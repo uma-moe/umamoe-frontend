@@ -9,6 +9,7 @@ import {
   type VeteranDisplayRecord
 } from '@/lib/profile/veterans/profile-veterans';
 import type { profileVeteranAffinity } from '@/lib/profile/veterans/profile-veteran-metrics';
+import type { VeteranVerdict } from '@/lib/profile/veterans/roster-verdict';
 import { getRankInfoFromScore } from '@/lib/rank';
 import type { AptitudeItem } from '@/components/game/AptitudeGrid.svelte';
 import type { StatStripItem } from '@/components/game/StatStrip.svelte';
@@ -35,6 +36,7 @@ export interface SummaryContext {
   affinity?: VeteranAffinity;
   targetId?: number;
   target?: CharacterData;
+  verdict?: VeteranVerdict;
 }
 
 export function factorGroups(items: ReturnType<typeof resolveVeteranFactors>) {
@@ -75,7 +77,7 @@ export function veteranStatTiles(v: Pick<StadiumMember, StatField>): StatStripIt
 
 export function veteranSummary(
   item: VeteranDisplayRecord,
-  { characters, affinity, targetId, target }: SummaryContext
+  { characters, affinity, targetId, target, verdict }: SummaryContext
 ): VeteranUiRecord {
   const v = item.veteran;
   return {
@@ -101,6 +103,7 @@ export function veteranSummary(
       { id: 'total', label: 'Total', value: item.total.toLocaleString() }
     ],
     sparks: factorGroups(item.factors),
+    verdict,
     parents: (v.succession_chara_array ?? [])
       .filter((parent) => parent.position_id === 10 || parent.position_id === 20)
       .map((parent) => ({

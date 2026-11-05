@@ -58,6 +58,17 @@
       {#if summary.detail}
         <span class="race-style">{summary.detail}</span>
       {/if}
+      {#if summary.verdict}
+        <span
+          class="verdict"
+          class:verdict-cut={summary.verdict.tone === 'cut' || summary.verdict.tone === 'free-cut'}
+          class:verdict-scarce={summary.verdict.tone === 'scarce'}
+          class:verdict-loop={summary.verdict.tone === 'loop'}
+          title={summary.verdict.reason}
+        >
+          {summary.verdict.label}
+        </span>
+      {/if}
       {#if score != null && rankPlacement === 'details'}
         <span class="rank-figure">
           <RankBadge
@@ -102,6 +113,27 @@
   .portrait {
     height: 60px;
     overflow: hidden;
+  }
+  .verdict {
+    padding: 1px 7px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    background: var(--surface-3);
+    border-radius: var(--radius-pill);
+  }
+  .verdict-cut {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+  }
+  .verdict-scarce {
+    color: var(--color-success);
+  }
+  .verdict-loop {
+    color: var(--color-warning);
+    background: var(--color-warning-soft);
   }
   .portrait img {
     width: 100%;

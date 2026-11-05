@@ -3,6 +3,8 @@
   import type { VeteranUiRecord } from '@/components/game/veteran-ui-types';
   import type { LineageBranch, LineageNodeData } from '@/components/lineage/lineage-types';
   import type { SkillData } from '@/lib/game-data/skills/skills';
+  import type { LoopStyle, TierOverride } from '@/lib/game-data/skills/loop-skill-tiers';
+  import type { TierOverrides } from '@/lib/profile/veterans/loop-skill-preferences';
   import { loadRaceHistory, type RaceHistoryEntry } from '@/lib/game-data/racing/races';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -19,7 +21,12 @@
     skillCatalog,
     family,
     accountId,
-    open = $bindable(false)
+    open = $bindable(false),
+    overrides,
+    styles,
+    tierSync,
+    onrate,
+    onratreset
   }: {
     veteran: ProfileVeteran;
     summary: VeteranUiRecord;
@@ -27,6 +34,11 @@
     family?: { root: LineageNodeData; branches: LineageBranch[] };
     accountId?: string;
     open?: boolean;
+    overrides?: TierOverrides;
+    styles?: readonly LoopStyle[];
+    tierSync?: string;
+    onrate?: (name: string, override: TierOverride | undefined) => void;
+    onratreset?: () => void;
   } = $props();
 
   let simError = $state(''),
@@ -154,6 +166,11 @@
         {raceError}
         onplanner={openPlanner}
         onschedule={() => (scheduleOpen = true)}
+        {overrides}
+        {styles}
+        {tierSync}
+        {onrate}
+        {onratreset}
       />
     {/key}
   {/if}

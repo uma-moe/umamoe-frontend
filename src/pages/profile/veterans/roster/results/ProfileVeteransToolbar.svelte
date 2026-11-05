@@ -10,9 +10,11 @@
     view: RosterView;
     count: number;
     total: number;
+    /** Present only for the owner's own collection. */
+    onscan?: () => void;
   }
 
-  let { filters, view, count, total }: Props = $props();
+  let { filters, view, count, total, onscan }: Props = $props();
 </script>
 
 <div
@@ -50,6 +52,16 @@
       Filters{#if filters.activeCount}
         <span class="active-count">{filters.activeCount}</span>
       {/if}
+    </Button>
+  {/if}
+  {#if onscan}
+    <Button
+      variant="secondary"
+      size="sm"
+      icon="search"
+      onclick={onscan}
+    >
+      Scan for Deletion
     </Button>
   {/if}
   <div class="desktop-sort sort">

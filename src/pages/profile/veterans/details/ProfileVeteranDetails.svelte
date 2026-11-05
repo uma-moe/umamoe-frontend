@@ -6,6 +6,9 @@
   import type { RaceHistoryEntry } from '@/lib/game-data/racing/races';
   import { encodedSkills, veteranCreationTime } from '@/lib/profile/veterans/profile-veterans';
   import { skillIcon } from '@/lib/game-assets/art-links';
+  import type { LoopStyle, TierOverride } from '@/lib/game-data/skills/loop-skill-tiers';
+  import type { TierOverrides } from '@/lib/profile/veterans/loop-skill-preferences';
+  import ProfileVeteranSkillRatings from './ProfileVeteranSkillRatings.svelte';
   import {
     resolveEncodedSkill,
     skillRarity,
@@ -34,7 +37,12 @@
     raceLoading,
     raceError,
     onplanner,
-    onschedule
+    onschedule,
+    overrides,
+    styles = [],
+    tierSync,
+    onrate,
+    onratreset
   }: {
     veteran: ProfileVeteran;
     summary: VeteranUiRecord;
@@ -45,6 +53,12 @@
     raceError: string;
     onplanner: () => void;
     onschedule: () => void;
+    /** The owner's skill ratings, so they can be edited in place. */
+    overrides?: TierOverrides;
+    styles?: readonly LoopStyle[];
+    tierSync?: string;
+    onrate?: (name: string, override: TierOverride | undefined) => void;
+    onratreset?: () => void;
   } = $props();
 
   let sparkSource = $state('family');
@@ -112,6 +126,40 @@
       framed
     />
   </section>
+  {#if summary.verdict}
+    <section
+      class="roster-verdict"
+      data-tone={summary.verdict.tone}
+      aria-label="Roster verdict"
+    >
+      <h3>
+        {summary.verdict.label}
+        <small>
+          {summary.verdict.threeStars} 3★ spark{summary.verdict.threeStars === 1 ? '' : 's'}{summary
+            .verdict.priority === 'none'
+            ? ''
+            : ` · ${summary.verdict.priority}`}
+        </small>
+      </h3>
+      <p>{summary.verdict.reason}</p>
+      {#if summary.verdict.unrated.length}
+        <p class="roster-verdict-unrated">
+          Not rated: {summary.verdict.unrated.join(', ')}.
+        </p>
+      {/if}
+    </section>
+  {/if}
+  {#if overrides && onrate}
+    <ProfileVeteranSkillRatings
+      {veteran}
+      {overrides}
+      {styles}
+      syncLabel={tierSync}
+      {onrate}
+      onreset={onratreset}
+      idPrefix={lineageId}
+    />
+  {/if}
   <div class="compact-overview">
     <section
       class="aptitudes"

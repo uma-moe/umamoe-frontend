@@ -4,6 +4,8 @@ import { skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
 import { encodedSkills, filterAndSortVeterans } from '@/lib/profile/veterans/profile-veterans';
 import { profileVeteranAffinity } from '@/lib/profile/veterans/profile-veteran-metrics';
 import { veteranQueryRow } from '@/lib/profile/veterans/profile-veteran-query';
+import { activeStyles, rosterVerdicts } from '@/lib/profile/veterans/roster-verdict';
+import type { LoopSkillTiers } from './loop-skill-tiers.svelte';
 import { VeteranAffinityEngine } from '@/lib/veterans/affinity/affinity-engine';
 import { veteranAffinityRepository } from '@/lib/veterans/affinity/affinity-repository';
 import type { ProfileResponse, ProfileVeteran } from '../../profile-repository';
@@ -18,6 +20,7 @@ interface CollectionSources {
   filters: RosterFilters;
   query: RosterQuery;
   picks: RosterCharacters;
+  tiers: LoopSkillTiers;
 }
 
 /** The veteran collection with per-veteran metrics and the filtered, sorted result list. */
@@ -42,6 +45,17 @@ export class RosterCollection {
 
   spByVeteran = $derived(
     new Map(this.veterans.map((v) => [v, skillPointTotal(this.skillCatalog, encodedSkills(v))]))
+  );
+
+  /** Running styles the pool shows the player breeding for; drives which tiers apply. */
+  loopStyles = $derived(activeStyles(this.veterans));
+
+  /** Keep-or-cut label per veteran, judged against the whole pool. */
+  verdictByVeteran = $derived.by(() =>
+    rosterVerdicts(this.veterans, {
+      overrides: this.#src.tiers.overrides,
+      styles: this.loopStyles
+    })
   );
 
   spCeiling = $derived(

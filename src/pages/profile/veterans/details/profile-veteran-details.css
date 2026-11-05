@@ -7,6 +7,46 @@
   display: grid;
   gap: 10px;
 }
+.roster-verdict {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-sm);
+}
+.roster-verdict h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.roster-verdict h3 small {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+.roster-verdict p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+.roster-verdict[data-tone='cut'] h3,
+.roster-verdict[data-tone='free-cut'] h3 {
+  color: var(--color-danger);
+}
+.roster-verdict[data-tone='scarce'] h3 {
+  color: var(--color-success);
+}
+.roster-verdict[data-tone='loop'] h3 {
+  color: var(--color-warning);
+}
+.roster-verdict-unrated {
+  padding-top: 4px;
+  border-top: 1px solid var(--surface-3);
+}
 .stat-overview {
   display: grid;
   gap: 8px;

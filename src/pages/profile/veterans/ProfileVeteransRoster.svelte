@@ -22,6 +22,7 @@
   import ProfileVeteranDialog from './details/ProfileVeteranDialog.svelte';
   import ProfileVeteransActiveFilters from './roster/filters/ProfileVeteransActiveFilters.svelte';
   import ProfileVeteransCharacterDialogs from './roster/ProfileVeteransCharacterDialogs.svelte';
+  import DeletionScanDialog from './roster/DeletionScanDialog.svelte';
   import ProfileVeteransFacets from './roster/filters/ProfileVeteransFacets.svelte';
   import ProfileVeteransFilterDrawer from './roster/filters/ProfileVeteransFilterDrawer.svelte';
   import ProfileVeteransQueryPanel from './roster/results/ProfileVeteransQueryPanel.svelte';
@@ -29,6 +30,7 @@
   import ProfileVeteransToolbar from './roster/results/ProfileVeteransToolbar.svelte';
   import { RosterCharacters } from './roster/roster-characters.svelte';
   import { RosterCollection } from './roster/roster-collection.svelte';
+  import { LoopSkillTiers } from './roster/loop-skill-tiers.svelte';
   import { RosterFilters } from './roster/filters/roster-filters.svelte';
   import { allDistances, distanceOptions, sortOptions } from './roster/roster-options';
   import { RosterQuery } from './roster/roster-query.svelte';
@@ -56,21 +58,37 @@
   const filters = new RosterFilters();
   const query = new RosterQuery(filters);
   const picks = new RosterCharacters(() => characters);
+  const tiers = new LoopSkillTiers();
   const collection = new RosterCollection({
     trainer: () => profile.trainer,
     characters: () => characters,
     filters,
     query,
-    picks
+    picks,
+    tiers
   });
 
   const view = new RosterView(filters, query);
+
+  /** Says where the player's own ratings live right now. */
+  const tierSyncLabel = $derived(
+    tiers.status === 'synced'
+      ? 'Saved to account'
+      : tiers.status === 'saving'
+        ? 'Saving…'
+        : tiers.status === 'loading'
+          ? 'Loading ratings…'
+          : tiers.status === 'error'
+            ? tiers.error || 'Save failed'
+            : 'Saved on this device'
+  );
 
   let virtualRange = $state<VirtualRange>({ start: 0, end: 0 });
   let detail = $state.raw<ProfileVeteran>(),
     detailOpen = $state(false);
 
   let previewPage = $state(1);
+  let scanOpen = $state(false);
   let initialized = $state('');
   let resourceError = $state('');
   let live = true;
@@ -108,7 +126,8 @@
       characters,
       affinity: collection.affinityByVeteran.get(veteran),
       targetId: picks.targetId,
-      target: picks.target
+      target: picks.target,
+      verdict: collection.verdictByVeteran.get(veteran)
     };
   }
 
@@ -160,6 +179,10 @@
   }
 
   onMount(watchFactors);
+  onMount(() => {
+    void tiers.load();
+    return () => tiers.destroy();
+  });
 
   onMount(() => picks.restoreTarget());
 
@@ -338,6 +361,7 @@
             {view}
             count={collection.filtered.length}
             total={collection.veterans.length}
+            onscan={isOwner ? () => (scanOpen = true) : undefined}
           />
         {/if}
 
@@ -426,8 +450,22 @@
     skillCatalog={collection.skillCatalog}
     family={lineageOf(detail)}
     bind:open={detailOpen}
+    overrides={tiers.overrides}
+    styles={collection.loopStyles}
+    tierSync={tierSyncLabel}
+    onrate={(name, override) => tiers.set(name, override)}
+    onratreset={() => tiers.clearAll()}
   />
 {/if}
+{#if isOwner && scanOpen}
+  <DeletionScanDialog
+    veterans={collection.veterans}
+    {characters}
+    overrides={tiers.overrides}
+    bind:open={scanOpen}
+  />
+{/if}
+
 <ProfileVeteransCharacterDialogs
   {picks}
   {filters}

@@ -1,5 +1,6 @@
 import type { SparkRecord } from '../sparks/SparkRow.svelte';
 import type { SparkTone } from '../sparks/SparkItem.svelte';
+import type { VeteranVerdict } from '@/lib/profile/veterans/roster-verdict';
 import type { AptitudeItem } from './AptitudeGrid.svelte';
 import type { StatStripItem } from './StatStrip.svelte';
 
@@ -33,6 +34,8 @@ export interface VeteranUiRecord {
   affinityNote?: string;
   affinityTarget?: { id: number; name: string };
   raceAffinity?: number;
+  /** Whether this veteran is worth its slot, and why. Absent outside the roster. */
+  verdict?: VeteranVerdict;
   combinedSparks?: VeteranSparkGroup[];
   stats?: StatStripItem[];
   aptitudes?: AptitudeItem[];
