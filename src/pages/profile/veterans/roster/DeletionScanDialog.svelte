@@ -6,6 +6,7 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
+  import Icon from '@/components/Icon.svelte';
   import { characterImagePath, type CharacterData } from '@/lib/game-data/characters';
   import type { ProfileVeteran } from '../../profile-repository';
   import type { TierOverrides } from '@/lib/profile/veterans/loop-skill-preferences';
@@ -14,6 +15,7 @@
     poolSparks,
     scanForDeletion,
     type PoolSpark,
+    type ScanEntry,
     type ScanOptions,
     type ScanReport,
     type ScanTier
@@ -34,12 +36,12 @@
     { value: '2', label: '2★ and up' }
   ];
 
-  const TIER_LABEL: Record<ScanTier, string> = {
-    free: 'Free cut',
-    safe: 'Safe',
-    risky: 'Risky',
-    protected: 'Protected'
-  };
+  const SECTIONS: readonly { tier: ScanTier; label: string; blurb: string }[] = [
+    { tier: 'free', label: 'Free cuts', blurb: 'nothing left to pass on' },
+    { tier: 'safe', label: 'Safe', blurb: 'every spark has copies to spare' },
+    { tier: 'risky', label: 'Risky', blurb: 'a spark gets thin' },
+    { tier: 'protected', label: 'Protected', blurb: 'kept on purpose' }
+  ];
 
   let keepCarriers = $state(DEFAULT_SCAN_OPTIONS.keepCarriers);
   let minLevel = $state<'2' | '3'>('3');
@@ -49,7 +51,14 @@
   let prioritySparks = $state<number[]>([]);
   let sparkQuery = $state('');
   let report = $state.raw<ScanReport>();
-  let shown = $state(40);
+  let expanded = $state<ReadonlySet<ProfileVeteran['id']>>(new Set());
+  let openSections = $state<Record<ScanTier, boolean>>({
+    free: true,
+    safe: true,
+    risky: true,
+    protected: false
+  });
+  let copied = $state(false);
 
   const availableSparks = $derived<PoolSpark[]>(poolSparks(veterans, Number(minLevel) as 2 | 3));
   const visibleSparks = $derived.by(() => {
@@ -70,19 +79,59 @@
     overrides
   });
 
+  /** Every entry must be visible somewhere, even one whose section is collapsed. */
+  const grouped = $derived.by(() => {
+    const buckets = new Map<ScanTier, ScanEntry[]>(SECTIONS.map((section) => [section.tier, []]));
+    for (const entry of report?.entries ?? []) buckets.get(entry.tier)!.push(entry);
+    return buckets;
+  });
+
+  const actionable = $derived(
+    (report?.entries ?? []).filter((entry) => entry.tier === 'free' || entry.tier === 'safe')
+  );
+
+  function scan(): void {
+    report = scanForDeletion(veterans, options);
+    expanded = new Set();
+    copied = false;
+  }
+
+  // The dialog opens to an answer rather than an empty panel.
+  $effect(() => {
+    if (open && !report) scan();
+  });
+
+  function toggleSection(tier: ScanTier): void {
+    openSections = { ...openSections, [tier]: !openSections[tier] };
+  }
+
   function togglePriority(id: number): void {
     prioritySparks = prioritySparks.includes(id)
       ? prioritySparks.filter((existing) => existing !== id)
       : [...prioritySparks, id];
   }
 
-  function scan(): void {
-    shown = 40;
-    report = scanForDeletion(veterans, options);
+  function toggleRow(id: ProfileVeteran['id']): void {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    expanded = next;
   }
 
   function name(veteran: ProfileVeteran): string {
     return characters.get(veteran.card_id ?? -1)?.name ?? `Card ${veteran.card_id ?? '?'}`;
+  }
+
+  async function copyList(): Promise<void> {
+    const lines = actionable.map(
+      (entry) => `${entry.order}. ${name(entry.veteran)} — ${entry.reason}`
+    );
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      copied = true;
+    } catch {
+      copied = false;
+    }
   }
 </script>
 
@@ -171,10 +220,7 @@
           tone="warning"
           title="Beta"
         >
-          <p>
-            Delete in the game yourself, working down the list. Treat the order as a hint, not an
-            instruction.
-          </p>
+          <p>Delete in the game yourself, working down the list. Treat the order as a hint.</p>
         </Banner>
       </section>
     </aside>
@@ -184,44 +230,94 @@
       aria-label="Deletion candidates"
     >
       {#if report}
-        <p class="scan-summary">
-          <strong>{report.counts.free + report.counts.safe}</strong>
-          can go before a spark runs thin — {report.counts.free} free, {report.counts.safe} safe, {report
-            .counts.risky} risky,
-          {report.counts.protected} protected.
-        </p>
+        <header class="scan-head">
+          <p class="scan-summary">
+            <strong>{actionable.length}</strong>
+            can go before a spark runs thin.
+          </p>
+          {#if actionable.length}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={copied ? 'check' : 'copy'}
+              onclick={copyList}
+            >
+              {copied ? 'Copied' : 'Copy list'}
+            </Button>
+          {/if}
+        </header>
 
-        <ol class="scan-list">
-          {#each report.entries.slice(0, shown) as entry (entry.veteran)}
-            <li data-tier={entry.tier}>
-              <span class="scan-order">{entry.order ?? '—'}</span>
-              {#if entry.veteran.card_id}
-                <img
-                  src={characterImagePath(entry.veteran.card_id)}
-                  alt=""
-                  loading="lazy"
-                />
+        {#each SECTIONS as section (section.tier)}
+          {@const entries = grouped.get(section.tier) ?? []}
+          {#if entries.length}
+            <section class="scan-section">
+              <button
+                type="button"
+                class="scan-section-head"
+                aria-expanded={openSections[section.tier]}
+                onclick={() => toggleSection(section.tier)}
+              >
+                <span class={openSections[section.tier] ? 'chevron open' : 'chevron'}>
+                  <Icon
+                    name="chevron"
+                    size={14}
+                  />
+                </span>
+                <span class="scan-section-label">{section.label}</span>
+                <span class="scan-section-count">{entries.length}</span>
+                <span class="scan-section-blurb">{section.blurb}</span>
+              </button>
+
+              {#if openSections[section.tier]}
+                <ol
+                  class="scan-list"
+                  data-tier={section.tier}
+                >
+                  {#each entries as entry (entry.veteran.id)}
+                    {@const isOpen = expanded.has(entry.veteran.id)}
+                    <li>
+                      <button
+                        type="button"
+                        class="scan-row"
+                        aria-expanded={isOpen}
+                        onclick={() => toggleRow(entry.veteran.id)}
+                      >
+                        <span class="scan-order">{entry.order ?? '—'}</span>
+                        {#if entry.veteran.card_id}
+                          <img
+                            src={characterImagePath(entry.veteran.card_id)}
+                            alt=""
+                            loading="lazy"
+                          />
+                        {/if}
+                        <span class="scan-body">
+                          <strong>{name(entry.veteran)}</strong>
+                          <small>{entry.reason}</small>
+                        </span>
+                        <span class="scan-sparks">{entry.sparks || ''}</span>
+                      </button>
+
+                      {#if isOpen}
+                        <ul class="scan-passes">
+                          {#each entry.passes as spark (spark.name)}
+                            <li class:at-risk={spark.atRisk}>
+                              <span>{spark.name}</span>
+                              <span class="scan-stars">{'★'.repeat(spark.level)}</span>
+                            </li>
+                          {:else}
+                            <li class="scan-passes-empty">Carries nothing at this star level.</li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    </li>
+                  {/each}
+                </ol>
               {/if}
-              <span class="scan-body">
-                <strong>{name(entry.veteran)}</strong>
-                <small>{entry.reason}</small>
-              </span>
-              <span class="scan-tier">{TIER_LABEL[entry.tier]}</span>
-            </li>
-          {/each}
-        </ol>
-
-        {#if report.entries.length > shown}
-          <Button
-            variant="ghost"
-            size="sm"
-            onclick={() => (shown += 40)}
-          >
-            Show {Math.min(40, report.entries.length - shown)} more
-          </Button>
-        {/if}
+            </section>
+          {/if}
+        {/each}
       {:else}
-        <p class="scan-empty">Set the options, then scan.</p>
+        <p class="scan-note">Set the options, then scan.</p>
       {/if}
     </section>
   </div>
@@ -240,19 +336,7 @@
     display: grid;
     gap: 10px;
     min-width: 0;
-  }
-  /* Desktop: settings beside the list, so a long result set does not push them away. */
-  @media (min-width: 900px) {
-    .scan {
-      grid-template-columns: 340px minmax(0, 1fr);
-      gap: 24px;
-      align-items: start;
-    }
-    .scan-results {
-      max-height: min(62vh, 640px);
-      overflow-y: auto;
-      padding-right: 4px;
-    }
+    align-content: start;
   }
   .scan-options {
     display: grid;
@@ -267,6 +351,20 @@
     font-size: 0.72rem;
     line-height: 1.35;
     color: var(--color-text-muted);
+  }
+  .scan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .scan-summary {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+  }
+  .scan-summary strong {
+    color: var(--color-text);
   }
   .scan-priority {
     display: grid;
@@ -295,37 +393,91 @@
   .scan-spark-list :global(label) {
     font-size: 0.74rem;
   }
-  .scan-summary {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
-  }
-  .scan-list {
+
+  /* Sections */
+  .scan-section {
     display: grid;
     gap: 4px;
+  }
+  .scan-section-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 5px 4px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .scan-section-head:hover {
+    background: var(--surface-2);
+  }
+  .chevron {
+    display: inline-flex;
+    flex: none;
+    transform: rotate(-90deg);
+    transition: transform 120ms ease;
+    color: var(--color-text-muted);
+  }
+  .chevron.open {
+    transform: none;
+  }
+  .scan-section-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .scan-section-count {
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+  }
+  .scan-section-blurb {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+  }
+
+  /* Rows */
+  .scan-list {
+    display: grid;
+    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .scan-list li {
+  .scan-row {
     display: grid;
-    grid-template-columns: 34px 32px minmax(0, 1fr) auto;
+    grid-template-columns: 30px 28px minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
-    padding: 5px 8px;
+    width: 100%;
+    padding: 4px 8px;
+    border: 0;
     border-radius: var(--radius-sm);
     background: var(--surface-2);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
   }
-  .scan-list li img {
-    width: 28px;
-    height: 28px;
+  .scan-row:hover {
+    background: var(--surface-3, var(--surface-2));
+    filter: brightness(1.08);
+  }
+  .scan-row img {
+    width: 26px;
+    height: 26px;
     object-fit: contain;
     object-position: center bottom;
   }
   .scan-order {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 700;
     text-align: right;
+    font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
   }
   .scan-body {
@@ -334,31 +486,75 @@
     min-width: 0;
   }
   .scan-body strong {
-    font-size: 0.82rem;
+    font-size: 0.8rem;
   }
   .scan-body small {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--color-text-muted);
   }
-  .scan-tier {
+  .scan-sparks {
     font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
   }
-  .scan-list li[data-tier='free'] .scan-tier {
+  .scan-list[data-tier='free'] .scan-order {
     color: var(--color-danger);
   }
-  .scan-list li[data-tier='safe'] .scan-tier {
+  .scan-list[data-tier='safe'] .scan-order {
     color: var(--color-success);
   }
-  .scan-list li[data-tier='risky'] .scan-tier {
+  .scan-list[data-tier='risky'] .scan-order {
     color: var(--color-warning);
   }
-  .scan-empty {
-    margin: 0;
-    font-size: 0.82rem;
+
+  /* Expanded spark detail: why this verdict, checkable at a glance. */
+  .scan-passes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 3px 0 6px 38px;
+    padding: 0;
+    list-style: none;
+  }
+  .scan-passes li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    font-size: 0.7rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
     color: var(--color-text-muted);
+  }
+  .scan-passes li.at-risk {
+    background: var(--color-warning-soft);
+    color: var(--color-text);
+  }
+  .scan-stars {
+    font-size: 0.62rem;
+    color: var(--color-warning);
+  }
+  .scan-passes-empty {
+    font-style: italic;
+  }
+
+  /* Desktop: settings beside the list, so a long result set does not push them away. */
+  @media (min-width: 900px) {
+    .scan {
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .scan-results {
+      max-height: min(62vh, 640px);
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .scan-setup {
+      align-content: start;
+    }
   }
 </style>

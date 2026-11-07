@@ -61,6 +61,13 @@ function keepTargetFor(keepCarriers: number, rate: number): number {
   return Math.max(1, Math.ceil((keepCarriers * REFERENCE_ACTIVATION) / Math.max(rate, 1)));
 }
 
+export interface ScanPass {
+  name: string;
+  level: number;
+  /** Losing this veteran would drop the spark under its keep target. */
+  atRisk: boolean;
+}
+
 export interface ScanEntry {
   veteran: ProfileVeteran;
   tier: ScanTier;
@@ -70,6 +77,8 @@ export interface ScanEntry {
   atRisk: string[];
   /** Distinct sparks this veteran can pass to a child it parents. */
   sparks: number;
+  /** Those sparks, so a verdict can be checked rather than taken on faith. */
+  passes: ScanPass[];
   /** How many veterans share this card. */
   copies: number;
   reason: string;
@@ -205,9 +214,14 @@ export function scanForDeletion(
     if (!best) break;
 
     const own = sparks.get(best)!;
-    const atRisk = [...own.entries()]
-      .filter(([id, spark]) => (live.get(id) ?? 0) <= targetFor(spark, id))
-      .map(([, spark]) => spark.name);
+    const passes: ScanPass[] = [...own.entries()]
+      .map(([id, spark]) => ({
+        name: spark.name,
+        level: spark.level,
+        atRisk: (live.get(id) ?? 0) <= targetFor(spark, id)
+      }))
+      .sort((left, right) => right.level - left.level || left.name.localeCompare(right.name));
+    const atRisk = passes.filter((spark) => spark.atRisk).map((spark) => spark.name);
     const tier: ScanTier = own.size === 0 ? 'free' : bestCost === 0 ? 'safe' : 'risky';
 
     entries.push({
@@ -216,6 +230,7 @@ export function scanForDeletion(
       order: ++order,
       atRisk,
       sparks: own.size,
+      passes,
       copies: (best.card_id != null && copies.get(best.card_id)) || 1,
       reason:
         own.size === 0
@@ -238,6 +253,9 @@ export function scanForDeletion(
       order: null,
       atRisk: [],
       sparks: own.size,
+      passes: [...own.entries()]
+        .map(([, spark]) => ({ name: spark.name, level: spark.level, atRisk: false }))
+        .sort((left, right) => right.level - left.level || left.name.localeCompare(right.name)),
       copies: (veteran.card_id != null && copies.get(veteran.card_id)) || 1,
       reason: protectedBecause(veteran, own) ?? 'Kept by the scan'
     });
