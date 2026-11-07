@@ -4,13 +4,16 @@
   import Slider from '@/components/controls/Slider.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import { characterImagePath, type CharacterData } from '@/lib/game-data/characters';
   import type { ProfileVeteran } from '../../profile-repository';
   import type { TierOverrides } from '@/lib/profile/veterans/loop-skill-preferences';
   import {
     DEFAULT_SCAN_OPTIONS,
+    poolSparks,
     scanForDeletion,
+    type PoolSpark,
     type ScanOptions,
     type ScanReport,
     type ScanTier
@@ -43,17 +46,35 @@
   let protectSoleCarriers = $state(true);
   let protectLoops = $state(true);
   let useRatings = $state(true);
+  let prioritySparks = $state<number[]>([]);
+  let sparkQuery = $state('');
   let report = $state.raw<ScanReport>();
   let shown = $state(40);
+
+  const availableSparks = $derived<PoolSpark[]>(poolSparks(veterans, Number(minLevel) as 2 | 3));
+  const visibleSparks = $derived.by(() => {
+    const query = sparkQuery.trim().toLowerCase();
+    const matches = query
+      ? availableSparks.filter((spark) => spark.name.toLowerCase().includes(query))
+      : availableSparks;
+    return matches.slice(0, 60);
+  });
 
   const options = $derived<Partial<ScanOptions>>({
     keepCarriers,
     minLevel: Number(minLevel) as 2 | 3,
     protectSoleCarriers,
     protectLoops,
+    prioritySparks,
     useRatings,
     overrides
   });
+
+  function togglePriority(id: number): void {
+    prioritySparks = prioritySparks.includes(id)
+      ? prioritySparks.filter((existing) => existing !== id)
+      : [...prioritySparks, id];
+  }
 
   function scan(): void {
     shown = 40;
@@ -78,13 +99,16 @@
       >
         <Slider
           id="scan-carriers"
-          label="Keep this many copies of every spark"
+          label="Keep this many copies of a rare spark"
           min={1}
-          max={20}
+          max={12}
           value={keepCarriers}
           showValueLabels
           onchange={(value) => (keepCarriers = value)}
         />
+        <p class="scan-note">
+          A blue passes 9 times in 10, so one copy is enough. Whites, pinks and races want more.
+        </p>
         <SegmentedControl
           label="Count sparks of"
           options={LEVEL_OPTIONS}
@@ -107,6 +131,33 @@
             bind:checked={useRatings}
           />
         </div>
+
+        <fieldset class="scan-priority">
+          <legend>Priority sparks</legend>
+          <TextField
+            id="scan-spark-query"
+            label="Filter sparks"
+            type="search"
+            hideLabel
+            placeholder="Filter sparks"
+            bind:value={sparkQuery}
+          />
+          {#if prioritySparks.length}
+            <p class="scan-note">{prioritySparks.length} picked, keeping extra copies.</p>
+          {/if}
+          <ul class="scan-spark-list">
+            {#each visibleSparks as spark (spark.id)}
+              <li>
+                <Checkbox
+                  id={`scan-spark-${spark.id}`}
+                  label={`${spark.name} — on ${spark.carriers}`}
+                  checked={prioritySparks.includes(spark.id)}
+                  onchange={() => togglePriority(spark.id)}
+                />
+              </li>
+            {/each}
+          </ul>
+        </fieldset>
         <Button
           variant="primary"
           size="sm"
@@ -210,6 +261,39 @@
   .scan-checks {
     display: grid;
     gap: 8px;
+  }
+  .scan-note {
+    margin: -4px 0 0;
+    font-size: 0.72rem;
+    line-height: 1.35;
+    color: var(--color-text-muted);
+  }
+  .scan-priority {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .scan-priority legend {
+    padding: 0;
+    margin-bottom: 2px;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .scan-spark-list {
+    display: grid;
+    gap: 2px;
+    max-height: 168px;
+    margin: 0;
+    padding: 4px 6px;
+    overflow-y: auto;
+    list-style: none;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  .scan-spark-list :global(label) {
+    font-size: 0.74rem;
   }
   .scan-summary {
     margin: 0;
