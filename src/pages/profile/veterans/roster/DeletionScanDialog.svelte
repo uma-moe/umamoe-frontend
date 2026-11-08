@@ -11,6 +11,8 @@
   import { characterImagePath, type CharacterData } from '@/lib/game-data/characters';
   import type { ProfileVeteran } from '../../profile-repository';
   import type { TierOverrides } from '@/lib/profile/veterans/loop-skill-preferences';
+  import { NO_OVERRIDES } from '@/lib/profile/veterans/loop-skill-preferences';
+  import { activeStyles, detectLoopBranches } from '@/lib/profile/veterans/roster-verdict';
   import {
     DEFAULT_SCAN_OPTIONS,
     poolSparks,
@@ -31,6 +33,13 @@
   }
 
   let { veterans, characters, overrides, open = $bindable(false) }: Props = $props();
+
+  const STYLE_LABEL: Record<string, string> = {
+    front: 'Front',
+    pace: 'Pace',
+    late: 'Late',
+    end: 'End'
+  };
 
   const LEVEL_OPTIONS = [
     { value: '3', label: '3★ only' },
@@ -114,6 +123,12 @@
     (report?.entries ?? []).filter((entry) => entry.tier === 'free' || entry.tier === 'safe')
   );
 
+  /** The loops the protect toggle acts on, so its effect is inspectable rather than asserted. */
+  const loops = $derived(detectLoopBranches(veterans).filter((branch) => branch.rising));
+  const styles = $derived(activeStyles(veterans));
+  const overrideCount = $derived(Object.keys(overrides ?? NO_OVERRIDES).length);
+  const styleNames = $derived(styles.map((style) => STYLE_LABEL[style] ?? style).join(', '));
+
   function scan(): void {
     report = scanForDeletion(veterans, options);
     expanded = undefined;
@@ -133,6 +148,10 @@
 
   function name(veteran: ProfileVeteran): string {
     return characters.get(veteran.card_id ?? -1)?.name ?? `Card ${veteran.card_id ?? '?'}`;
+  }
+
+  function nameOfCard(cardId: number): string {
+    return characters.get(cardId)?.name ?? `Card ${cardId}`;
   }
 
   async function copyList(): Promise<void> {
@@ -196,18 +215,52 @@
         />
         <Checkbox
           id="scan-loops"
-          label="Veterans carrying an active loop"
+          label="Veterans inside an active loop"
           bind:checked={protectLoops}
         />
+        {#if protectLoops}
+          <Disclosure
+            id="scan-loops-found"
+            title={loops.length
+              ? `${loops.length} loop${loops.length === 1 ? '' : 's'} found`
+              : 'No loops found'}
+            compact
+          >
+            {#if loops.length}
+              <ul class="scan-loop-list">
+                {#each loops as loop (loop.cardId)}
+                  <li>
+                    <strong>{nameOfCard(loop.cardId)}</strong>
+                    <span>{loop.recentRuns} recent runs, {loop.sparkIds.length} core sparks</span>
+                  </li>
+                {/each}
+              </ul>
+              <p class="scan-note">
+                A veteran is held only if it is that character and carries every core spark. 60-day
+                window, at least 4 runs, quality still climbing.
+              </p>
+            {:else}
+              <p class="scan-note">
+                No character has 4+ recent runs with a shared core that is still improving, so
+                nothing is held.
+              </p>
+            {/if}
+          </Disclosure>
+        {/if}
       </fieldset>
 
       <fieldset class="scan-checks">
         <legend>Value</legend>
         <Checkbox
           id="scan-ratings"
-          label="Use my skill ratings"
+          label="Sort ties by skill value"
           bind:checked={useRatings}
         />
+        <p class="scan-note">
+          {overrideCount ? `${overrideCount} of your ratings` : 'No ratings of your own yet'} on top of
+          the community sheet, read for {styleNames}. Ordering only: copies decide whether a veteran
+          is safe.
+        </p>
       </fieldset>
 
       <fieldset class="scan-priority">
@@ -410,6 +463,21 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+  .scan-loop-list {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 6px;
+    padding: 0;
+    list-style: none;
+  }
+  .scan-loop-list li {
+    display: grid;
+    gap: 1px;
+    font-size: 0.74rem;
+  }
+  .scan-loop-list span {
+    color: var(--color-text-muted);
   }
   .scan-checks legend,
   .scan-priority legend {

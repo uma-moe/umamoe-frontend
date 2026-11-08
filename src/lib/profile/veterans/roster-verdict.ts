@@ -210,6 +210,22 @@ export function detectLoopBranches(
   return branches.sort((left, right) => right.recentRuns - left.recentRuns);
 }
 
+/**
+ * The rising loop a veteran belongs to: it is that character, and it carries every spark the
+ * loop is converging on. Carrying one spark that happens to appear in another character's
+ * loop does not make it part of that loop.
+ */
+export function loopFor(
+  veteran: ProfileVeteran,
+  branches: readonly LoopBranch[],
+  sparkIds?: readonly number[]
+): LoopBranch | undefined {
+  const own = sparkIds ?? parentSparks(veteran).map((factor) => factor.id);
+  return branches.find(
+    (branch) => branch.cardId === veteran.card_id && branch.sparkIds.every((id) => own.includes(id))
+  );
+}
+
 function describe(
   entries: Scored[],
   exclusive: Scored[],
@@ -345,10 +361,10 @@ export function rosterVerdicts(
   for (const veteran of veterans) {
     const entries = scored.get(veteran)!;
     const exclusive = entries.filter((entry) => entry.carriers === 1);
-    const loop = loops.find(
-      (branch) =>
-        branch.cardId === veteran.card_id &&
-        branch.sparkIds.every((id) => entries.some((entry) => entry.factor.id === id))
+    const loop = loopFor(
+      veteran,
+      loops,
+      entries.map((entry) => entry.factor.id)
     );
     verdicts.set(veteran, describe(entries, exclusive, loop, shapes.get(veteran)!));
   }

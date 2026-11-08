@@ -212,4 +212,19 @@ describe('loop branches', () => {
     expect(detectLoopBranches(flat, NOW)[0]?.rising).toBe(false);
     expect(rosterVerdicts(flat, { now: NOW }).get(flat[0]!)?.tone).not.toBe('loop');
   });
+
+  it('does not hold a different character that shares one core spark', () => {
+    // SPEED is the loop's core, but this veteran is not that character.
+    const pool = [...loopRun, veteran(901, [SPEED, WIT])];
+    const verdicts = rosterVerdicts(pool, { now: NOW });
+    expect(verdicts.get(pool.at(-1)!)?.tone).not.toBe('loop');
+  });
+
+  it('does not hold the loop character if it carries only part of the core', () => {
+    const pool = [...loopRun, veteran(500, [SPEED], 1)];
+    const verdicts = rosterVerdicts(pool, { now: NOW });
+    // The original run's full-core veteran holds the loop; a partial one does not.
+    const partial = pool.at(-1)!;
+    expect(verdicts.get(partial)?.tone).not.toBe('loop');
+  });
 });

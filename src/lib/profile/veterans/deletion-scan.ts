@@ -1,6 +1,6 @@
 import type { ProfileVeteran } from '@/pages/profile/profile-repository';
 import { NO_OVERRIDES, resolveSkillTier, type TierOverrides } from './loop-skill-preferences';
-import { activeStyles, detectLoopBranches } from './roster-verdict';
+import { activeStyles, detectLoopBranches, loopFor } from './roster-verdict';
 import { veteranFactors } from './profile-veterans';
 import { copiesWorthKeeping, DEFAULT_KEEP_COPIES } from './spark-copies';
 
@@ -124,10 +124,11 @@ export function scanForDeletion(
     return priority.has(id) ? base + keepCarriers : base;
   };
 
-  const loopCore = new Set<number>();
+  /** A rising loop the veteran belongs to, which the sweep will not break up. */
+  const loopHolds = new Set<ProfileVeteran>();
   if (protectLoops) {
-    const branches = detectLoopBranches(veterans).filter((branch) => branch.rising);
-    for (const branch of branches) for (const id of branch.sparkIds) loopCore.add(id);
+    const rising = detectLoopBranches(veterans).filter((branch) => branch.rising);
+    for (const veteran of veterans) if (loopFor(veteran, rising)) loopHolds.add(veteran);
   }
 
   /** Sparks whose value decides how bad losing this veteran would be. */
@@ -144,8 +145,7 @@ export function scanForDeletion(
       const sole = [...own.keys()].filter((id) => (live.get(id) ?? 0) <= 1);
       if (sole.length) return 'Only copy of something';
     }
-    if (protectLoops && [...own.keys()].some((id) => loopCore.has(id)))
-      return 'Carries an active loop';
+    if (protectLoops && loopHolds.has(veteran)) return 'Carries an active loop';
     return null;
   };
 
