@@ -291,7 +291,9 @@
         key: (row) => row[rowKey] ?? row,
         searchText: (row) => columns.map((column) => row[column.key]).join(' '),
         estimate: compact ? 34 : 48,
-        root: maxHeight || fill ? 'closest' : null,
+        // Window against whatever actually scrolls this table: its own bounded container, a page section, or the
+        // dialog it sits in. Window scrolling stays the fallback when no ancestor scrolls.
+        root: 'closest',
         onrange: (range) => (virtualRange = range)
       }}
     >
