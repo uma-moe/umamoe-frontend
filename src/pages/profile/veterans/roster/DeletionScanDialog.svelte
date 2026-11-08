@@ -152,6 +152,7 @@
   bind:open
   title="Scan for deletion"
   maxWidth="1140px"
+  maxHeight="92dvh"
 >
   {#snippet actions()}
     <p class="scan-warning">
