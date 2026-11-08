@@ -2,6 +2,7 @@ import type { ProfileVeteran } from '@/pages/profile/profile-repository';
 import { NO_OVERRIDES, resolveSkillTier, type TierOverrides } from './loop-skill-preferences';
 import { activeStyles, detectLoopBranches } from './roster-verdict';
 import { veteranFactors } from './profile-veterans';
+import { copiesWorthKeeping, DEFAULT_KEEP_COPIES } from './spark-copies';
 
 export type ScanTier = 'free' | 'safe' | 'risky' | 'protected';
 
@@ -35,31 +36,6 @@ export const DEFAULT_SCAN_OPTIONS: ScanOptions = {
  * Chance a spark activates during inheritance, by factor type and star level.
  * Blue passes almost always; whites and pinks are rare enough that copies matter.
  */
-const ACTIVATION: Record<number, readonly [number, number, number]> = {
-  0: [70, 80, 90], // blue stat
-  1: [1, 3, 5], // pink aptitude
-  2: [1, 2, 3], // race
-  3: [3, 6, 9], // white skill
-  4: [3, 6, 9], // scenario
-  5: [5, 10, 15] // green, a character's own unique
-};
-
-/** A 3★ pink is the yardstick: `keepCarriers` copies of one of those. */
-const REFERENCE_ACTIVATION = 5;
-
-function activationRate(type: number, level: number): number {
-  const row = ACTIVATION[type];
-  if (!row) return REFERENCE_ACTIVATION;
-  return row[Math.min(Math.max(level, 1), 3) - 1]!;
-}
-
-/**
- * How many copies of this spark are worth holding. A 90% blue needs one; a 5% pink
- * needs `keepCarriers`; something rarer still needs more.
- */
-function keepTargetFor(keepCarriers: number, rate: number): number {
-  return Math.max(1, Math.ceil((keepCarriers * REFERENCE_ACTIVATION) / Math.max(rate, 1)));
-}
 
 export interface ScanPass {
   name: string;
@@ -144,7 +120,7 @@ export function scanForDeletion(
    * player nominated as a farm target keeps `keepCarriers` extra on top.
    */
   const targetFor = (spark: { type: number; level: number }, id: number): number => {
-    const base = keepTargetFor(keepCarriers, activationRate(spark.type, spark.level));
+    const base = copiesWorthKeeping(spark, keepCarriers);
     return priority.has(id) ? base + keepCarriers : base;
   };
 

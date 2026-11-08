@@ -16,6 +16,7 @@ import {
   veteranFactors,
   type ResolvedVeteranFactor
 } from './profile-veterans';
+import { sparkIsCovered } from './spark-copies';
 
 export type VerdictTone = 'free-cut' | 'cut' | 'loop' | 'scarce' | 'keep';
 
@@ -68,8 +69,6 @@ const LOOP_MIN_RUNS = 4;
 const LOOP_CORE_SHARE = 0.4;
 /** At or above this many carriers, one more copy of an ordinary spark adds nothing. */
 const CROWDED_CARRIERS = 10;
-/** Core skills want more copies: a 6/6 lineage is built by iterating on both parents. */
-const CORE_CARRIERS = 8;
 /** Sparks needed at each end of a run to read a quality trend. */
 const TREND_SAMPLE = 3;
 /** A style this rare in the pool is a side project, not what the player breeds for. */
@@ -159,13 +158,11 @@ function priorityOf(entries: Scored[]): VerdictPriority {
 }
 
 /**
- * A spark is redundant once enough other veterans can pass it. Core skills get a lower
- * bar because a 6/6 lineage is built by iterating. Unrated and ignored sparks fall back
- * to plain scarcity, so an unknown skill cannot condemn a veteran on its own.
+ * A spark is redundant once losing one carrier still leaves enough copies to be worth
+ * holding. Shared with the deletion scan so both call the same veteran the same thing.
  */
 function isRedundant(entry: Scored): boolean {
-  const threshold = entry.resolution.rank <= CORE_LOOP_RANK ? CORE_CARRIERS : CROWDED_CARRIERS;
-  return entry.carriers >= threshold;
+  return sparkIsCovered(entry.carriers, entry.factor);
 }
 
 /**

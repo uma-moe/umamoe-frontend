@@ -12,6 +12,7 @@ const STAMINA = 20;
 const POWER = 30;
 const GUTS = 40;
 const WIT = 50;
+const MILE = 320;
 
 function daysAgo(days: number): string {
   return new Date(NOW - days * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
@@ -88,9 +89,15 @@ describe('roster verdicts', () => {
     );
   });
 
-  it('keeps a veteran whose sparks are shared but not crowded', () => {
-    const verdicts = rosterVerdicts([veteran(1, [SPEED]), veteran(2, [SPEED])], { now: NOW });
+  it('keeps a veteran whose spark is worth more copies than the pool has', () => {
+    // A pink activates 5% of the time, so three copies are worth holding: two is not enough.
+    const verdicts = rosterVerdicts([veteran(1, [MILE]), veteran(2, [MILE])], { now: NOW });
     expect([...verdicts.values()].every((verdict) => verdict.tone === 'keep')).toBe(true);
+  });
+
+  it('cuts a blue that only needs one copy, because it activates 9 times in 10', () => {
+    const verdicts = rosterVerdicts([veteran(1, [SPEED]), veteran(2, [SPEED])], { now: NOW });
+    expect([...verdicts.values()].every((verdict) => verdict.tone === 'cut')).toBe(true);
   });
 
   it('ignores 1★ and 2★ sparks when deciding', () => {
@@ -108,18 +115,23 @@ describe('roster verdicts', () => {
 });
 
 describe('player-rated skills', () => {
-  // Nine carriers sits between the core bar (8) and the ordinary bar (10).
+  // Nine carriers of a blue: far more copies than the one a 90% spark needs.
   const shared = Array.from({ length: 9 }, (_, index) => veteran(200 + index, [SPEED]));
 
   it('rates an unknown skill as unrated instead of worthless', () => {
     const verdicts = rosterVerdicts(shared, { now: NOW });
     expect([...verdicts.values()][0]?.unrated).toEqual(['Speed']);
-    expect([...verdicts.values()].every((verdict) => verdict.tone === 'keep')).toBe(true);
+    expect([...verdicts.values()][0]?.priority).toBe('none');
   });
 
-  it('protects a skill the player rates as core', () => {
-    expect([...tones(shared).values()].every((tone) => tone === 'keep')).toBe(true);
-    expect([...tones(shared, { speed: 'T0' }).values()].every((tone) => tone === 'cut')).toBe(true);
+  it('lets a rating raise how much a spark is worth without changing who is expendable', () => {
+    // Copies decide expendability; the rating decides how worth farming the skill is.
+    const plain = [...rosterVerdicts(shared, { now: NOW }).values()];
+    const rated = [...rosterVerdicts(shared, { now: NOW, overrides: { speed: 'T0' } }).values()];
+    expect(plain.every((verdict) => verdict.tone === 'cut')).toBe(true);
+    expect(rated.every((verdict) => verdict.tone === 'cut')).toBe(true);
+    expect(plain[0]?.priority).toBe('none');
+    expect(rated[0]?.priority).toBe('core');
   });
 
   it('stops warning about a skill the player ignores', () => {
