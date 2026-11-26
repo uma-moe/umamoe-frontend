@@ -1,21 +1,37 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
+  import Checkbox from '@/components/controls/Checkbox.svelte';
   import Combobox from '@/components/controls/Combobox.svelte';
+  import SegmentedControl, { type Segment } from '@/components/controls/SegmentedControl.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import Artwork from '@/components/game/Artwork.svelte';
+  import SkillChip from '@/components/game/SkillChip.svelte';
+  import SkillPoints from '@/components/game/SkillPoints.svelte';
+  import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
+  import { skillIcon } from '@/lib/game-assets/art-links';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import {
+    resolveEncodedSkill,
+    skillPointTotal,
+    skillRarity,
+    type SkillData
+  } from '@/lib/game-data/skills/skills';
+  import { runnerChoices } from '@/pages/competitive/champions-meeting/archetypes/filters/archetype-matchers';
+  import {
+    buildRunner,
+    capturedSkillPoints,
     loadCmSummary,
+    loadTeamDetail,
     pct,
     styleColors,
     styleNames
   } from '@/pages/competitive/champions-meeting/cm-data';
-  import { runnerChoices } from '@/pages/competitive/champions-meeting/archetypes/filters/archetype-matchers';
-  import type { Performer, Summary } from '@/pages/competitive/hakuraku-types';
   import { SHORT_STYLE } from '@/pages/competitive/hakuraku-query';
+  import type { Build, Performer, Runner, Summary } from '@/pages/competitive/hakuraku-types';
+  import RunnerLineupRow from '@/pages/competitive/runners/RunnerLineupRow.svelte';
   import type { SimulatorUma } from '../../simulator-uma';
   import {
     closestCmDataset,
@@ -32,14 +48,19 @@
     type CmRunnerMatch
   } from './cm-runner-import';
 
-  const ROLE_CHIPS: ReadonlyArray<{ value: number | undefined; label: string; color?: string }> = [
-    { value: undefined, label: 'All roles' },
-    { value: 6, label: styleNames[6]!, color: styleColors[6] },
-    { value: 1, label: styleNames[1]!, color: styleColors[1] },
-    { value: 2, label: styleNames[2]!, color: styleColors[2] },
-    { value: 3, label: styleNames[3]!, color: styleColors[3] },
-    { value: 4, label: styleNames[4]!, color: styleColors[4] },
-    { value: 5, label: styleNames[5]!, color: styleColors[5] }
+  const ROLE_OPTIONS: Segment[] = [
+    { value: '', label: 'All' },
+    { value: '6', label: 'Debuffer', short: 'Debuff' },
+    { value: '1', label: 'Front Runner', short: 'Front' },
+    { value: '2', label: 'Pace Chaser', short: 'Pace' },
+    { value: '3', label: 'Late Surger', short: 'Late' },
+    { value: '4', label: 'End Closer', short: 'End' },
+    { value: '5', label: 'Runaway', short: 'Run' }
+  ];
+
+  const MODE_OPTIONS: Segment[] = [
+    { value: 'runners', label: 'Runners' },
+    { value: 'teams', label: 'Full teams' }
   ];
 
   const PAGE_SIZE = 24;
@@ -48,6 +69,7 @@
   let {
     open = $bindable(false),
     course,
+    skills,
     teamName,
     room,
     placed,
@@ -55,6 +77,7 @@
   }: {
     open?: boolean;
     course?: RaceCourse;
+    skills: Map<number, SkillData>;
     teamName: string;
     room: number;
     placed: SimulatorUma[];
@@ -67,8 +90,8 @@
   let datasetsLoading = $state(false);
   let snapshotId = $state('');
   let summary = $state.raw<Summary>();
-  let mode = $state<'runners' | 'teams'>('runners');
-  let role = $state<number | undefined>(undefined);
+  let mode = $state('runners');
+  let role = $state('');
   let characterFilter = $state('');
   let teams = $state.raw<Performer[]>([]);
   let offset = $state(0);
@@ -77,6 +100,9 @@
   let importing = $state(false);
   let error = $state('');
   let selectedKeys = $state<string[]>([]);
+  // Team details fetched on demand when an older snapshot's search rows omit learned skills.
+  let teamDetails = $state.raw(new Map<string, Build[]>());
+  let loadingDetails = $state.raw(new Set<string>());
 
   const activeDataset = $derived(datasets.find((item) => item.snapshot.snapshotId === snapshotId));
   const canLoadFullTeam = $derived(room >= 3);
@@ -84,7 +110,7 @@
 
   const filter = $derived.by((): CmRunnerFilter => {
     const parsed: CmRunnerFilter = {};
-    if (role !== undefined) parsed.style = role;
+    if (role) parsed.style = Number(role);
     if (characterFilter.startsWith('chara:')) {
       parsed.chara = Number(characterFilter.slice(6));
     } else if (characterFilter) {
@@ -135,8 +161,8 @@
           return;
         }
 
-        const preferred = course ? closestCmDataset(loaded, course) : loaded[0];
-        snapshotId = (preferred ?? loaded[0]!).snapshot.snapshotId;
+        const chosen = (course ? closestCmDataset(loaded, course) : undefined) ?? loaded[0];
+        if (chosen) snapshotId = chosen.snapshot.snapshotId;
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
@@ -157,6 +183,9 @@
     summary = undefined;
     characterFilter = '';
     selectedKeys = [];
+    teamDetails = new Map();
+    loadingDetails = new Set();
+
     loadCmSummary(snapshotId, controller.signal)
       .then((loaded) => {
         if (!controller.signal.aborted) summary = loaded;
@@ -213,6 +242,53 @@
     return () => controller.abort();
   });
 
+  function resolvedRunner(teamId: string, memberIndex: number, fallback: Runner): Runner {
+    return teamDetails.get(teamId)?.[memberIndex] ?? fallback;
+  }
+
+  function rankSkills(entries: [number, number][]) {
+    return entries
+      .map(([skillId, level]) => {
+        const encoded = skillId * 10 + (level || 1);
+        const { skill, inherited } = resolveEncodedSkill(skills, encoded);
+        return {
+          encoded,
+          unique: skillRarity(skill, inherited) === 'unique-main',
+          cost: skillPointTotal(skills, [encoded]) ?? -1
+        };
+      })
+      .sort(
+        (a, b) => Number(b.unique) - Number(a.unique) || b.cost - a.cost || a.encoded - b.encoded
+      );
+  }
+
+  async function ensureSkillsLoaded(teamId: string, runner: Runner): Promise<void> {
+    if (!snapshotId || runner.skills !== undefined) return;
+    if (teamDetails.has(teamId) || loadingDetails.has(teamId)) return;
+
+    const targetSnapshot = snapshotId;
+    const nextLoading = new Set(loadingDetails);
+    nextLoading.add(teamId);
+    loadingDetails = nextLoading;
+
+    try {
+      const detail = await loadTeamDetail(targetSnapshot, teamId);
+      if (snapshotId !== targetSnapshot) return;
+
+      const nextDetails = new Map(teamDetails);
+      nextDetails.set(teamId, detail.team.members);
+      teamDetails = nextDetails;
+    } catch {
+      /* Popover falls back to empty state when the detail cannot be fetched. */
+    } finally {
+      if (snapshotId === targetSnapshot) {
+        const remaining = new Set(loadingDetails);
+        remaining.delete(teamId);
+        loadingDetails = remaining;
+      }
+    }
+  }
+
   function runnerBlockedReason(match: CmRunnerMatch): string | undefined {
     const group = characterGroup(match.runner.card);
     if (placedCharacters.has(group)) return 'On ' + teamName;
@@ -223,8 +299,8 @@
     return undefined;
   }
 
-  function toggleRunner(match: CmRunnerMatch): void {
-    if (selectedKeys.includes(match.key)) {
+  function setRunnerSelected(match: CmRunnerMatch, checked: boolean): void {
+    if (!checked) {
       selectedKeys = selectedKeys.filter((key) => key !== match.key);
       return;
     }
@@ -244,7 +320,7 @@
         picks: selectedMatches.map((match) => ({
           teamId: match.teamId,
           memberIndex: match.memberIndex,
-          runner: match.runner
+          runner: resolvedRunner(match.teamId, match.memberIndex, match.runner)
         })),
         summary,
         course: activeDataset.course,
@@ -275,7 +351,7 @@
         picks: team.members.slice(0, room).map((member, memberIndex) => ({
           teamId: team.id,
           memberIndex,
-          runner: member
+          runner: resolvedRunner(team.id, memberIndex, member)
         })),
         summary,
         course: activeDataset.course,
@@ -296,95 +372,144 @@
   }
 </script>
 
+{#snippet skillsDropdown(teamId: string, runner: Runner, name: string)}
+  {@const skillList = runner.skills}
+  {@const fetching = loadingDetails.has(teamId)}
+  <span class="skill-summary">
+    <InspectPopover
+      label={'Skills for ' + name}
+      align="end"
+      onopenchange={(opened) => {
+        if (opened) void ensureSkillsLoaded(teamId, runner);
+      }}
+    >
+      {#snippet trigger()}
+        <span class="skill-count">
+          {#if skillList !== undefined}
+            {skillList.length === 1 ? '1 skill' : skillList.length + ' skills'}
+          {:else}
+            Skills
+          {/if}
+          <Icon
+            name="chevron"
+            size={11}
+          />
+        </span>
+      {/snippet}
+      {@const ranked = skillList ? rankSkills(skillList) : []}
+      <div class="skill-list-heading">
+        <div>
+          <strong>
+            Learned skills {#if skillList !== undefined}<span>{skillList.length}</span>{/if}
+          </strong>
+          <small>{name}</small>
+        </div>
+      </div>
+      {#if fetching}
+        <Spinner
+          centered
+          minHeight="64px"
+          label="Loading skills…"
+        />
+      {:else if ranked.length}
+        <ul class="all-skills">
+          {#each ranked as item}
+            {@const resolved = resolveEncodedSkill(skills, item.encoded)}
+            <li
+              class:owned-unique={item.unique}
+              data-sp={item.cost}
+            >
+              <SkillChip
+                name={resolved.skill?.name ?? 'Skill ' + Math.floor(item.encoded / 10)}
+                icon={skillIcon(resolved.skill?.icon)}
+                rarity={skillRarity(resolved.skill, resolved.inherited)}
+                level={item.unique || resolved.level > 1 ? 'Lv ' + resolved.level : undefined}
+                compact
+                fill
+              />
+              <span class="skill-cost">
+                {#if item.unique}
+                  Own unique
+                {:else}
+                  <SkillPoints value={item.cost >= 0 ? item.cost : null} />
+                {/if}
+              </span>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="empty-skills">No learned skills recorded.</p>
+      {/if}
+    </InspectPopover>
+  </span>
+{/snippet}
+
 <Dialog
   bind:open
   title={'Import from CM Data into ' + teamName}
-  description="Load real Champions Meeting teammates (like debuffers or fronts) or a full captured team."
+  description="Real CM builds — pick teammates or a full team"
   icon="race"
-  maxWidth="680px"
+  maxWidth="820px"
   compact
 >
   <div class="cm-import">
     <div class="cm-controls">
-      <div class="dataset-field">
-        <SelectFieldSlim
-          id="{uid}-dataset"
-          label="CM dataset"
-          hideLabel
-          disabled={datasetsLoading || !datasets.length}
-          bind:value={snapshotId}
-          options={datasets.map((item) => ({
-            value: item.snapshot.snapshotId,
-            label: item.snapshot.label
-          }))}
-        />
-      </div>
-      {#if canLoadFullTeam}
-        <div
-          class="mode-switch"
-          role="group"
-          aria-label="Import type"
-        >
-          <button
-            type="button"
-            class:active={effectiveMode === 'runners'}
-            onclick={() => (mode = 'runners')}
-          >
-            Runners
-          </button>
-          <button
-            type="button"
-            class:active={effectiveMode === 'teams'}
-            onclick={() => (mode = 'teams')}
-          >
-            Full teams
-          </button>
-        </div>
-      {/if}
-    </div>
-
-    {#if activeDataset}
-      <p class="dataset-meta">
-        <strong>{meetingName(activeDataset.snapshot)}</strong>
-        · {courseName(activeDataset.course)}
-        {#if course && activeDataset.course.course_id !== course.course_id}
-          <span>(closest CM dataset to your selected course)</span>
-        {/if}
-      </p>
-    {/if}
-
-    <div class="cm-filters">
-      <div
-        class="role-chips"
-        role="group"
-        aria-label="Filter by role"
-      >
-        {#each ROLE_CHIPS as chip (chip.label)}
-          <button
-            type="button"
-            class="role-chip"
-            class:active={role === chip.value}
-            style:--chip-color={chip.color ?? 'var(--accent-primary)'}
-            onclick={() => (role = chip.value)}
-          >
-            {chip.label}
-          </button>
-        {/each}
-      </div>
-      {#if summary}
-        <div class="uma-filter">
-          <Combobox
-            id="{uid}-character"
-            label="Filter by character"
+      <div class="top-row">
+        <div class="dataset-field">
+          <SelectFieldSlim
+            id="{uid}-dataset"
+            label="CM dataset"
             hideLabel
-            placeholder="Any Uma (filter by name)…"
-            prefixIcon="search"
-            options={characterOptions}
-            bind:value={characterFilter}
-            maxResults={16}
+            disabled={datasetsLoading || !datasets.length}
+            bind:value={snapshotId}
+            options={datasets.map((item) => ({
+              value: item.snapshot.snapshotId,
+              label: item.snapshot.label
+            }))}
           />
         </div>
+        {#if canLoadFullTeam}
+          <SegmentedControl
+            label="Import type"
+            compact
+            options={MODE_OPTIONS}
+            bind:value={mode}
+          />
+        {/if}
+      </div>
+
+      {#if activeDataset}
+        <p class="dataset-meta">
+          <strong>{meetingName(activeDataset.snapshot)}</strong>
+          · {courseName(activeDataset.course)}
+          {#if course && activeDataset.course.course_id !== course.course_id}
+            <span>(closest CM dataset to your selected course)</span>
+          {/if}
+        </p>
       {/if}
+
+      <div class="filter-row">
+        <SegmentedControl
+          label="Filter by role"
+          compact
+          options={ROLE_OPTIONS}
+          bind:value={role}
+        />
+        {#if summary}
+          <div class="uma-filter">
+            <Combobox
+              id="{uid}-character"
+              label="Filter by character"
+              hideLabel
+              placeholder="Any Uma…"
+              prefixIcon="search"
+              options={characterOptions}
+              bind:value={characterFilter}
+              maxResults={16}
+            />
+          </div>
+        {/if}
+      </div>
     </div>
 
     {#if error}
@@ -403,106 +528,144 @@
           minHeight="160px"
           label="Loading real CM builds…"
         />
+      {:else if !summary}
+        <Spinner
+          centered
+          minHeight="160px"
+          label="Loading CM summary…"
+        />
       {:else if effectiveMode === 'runners'}
         {#if runnerMatches.length === 0}
-          <p class="empty">No captured runners match those filters in this CM dataset.</p>
+          <EmptyState
+            compact
+            icon="search"
+            title="No matching CM builds"
+            description="No captured runners match those filters in this CM dataset."
+          />
         {:else}
-          <ul class="runner-list">
+          <ul
+            class="runner-list"
+            aria-label="Captured CM runners"
+          >
             {#each runnerMatches as match (match.key)}
-              {@const card = summary?.cards[match.runner.card]}
+              {@const member = resolvedRunner(match.teamId, match.memberIndex, match.runner)}
+              {@const card = summary.cards[member.card]}
+              {@const name = card?.name ?? 'Uma ' + member.card}
               {@const selected = selectedKeys.includes(match.key)}
               {@const blocked = runnerBlockedReason(match)}
-              <li>
-                <button
-                  type="button"
-                  class="runner-row"
-                  class:selected
-                  disabled={Boolean(blocked) || importing}
-                  aria-pressed={selected}
-                  onclick={() => toggleRunner(match)}
-                >
-                  <span
-                    class="check"
-                    aria-hidden="true"
-                  >
-                    {selected ? '✓' : ''}
-                  </span>
-                  <Artwork
-                    src={umaPortrait(match.runner.card)}
-                    alt=""
-                    size="sm"
+              <li
+                class="runner-item"
+                class:selected
+                class:blocked={Boolean(blocked)}
+              >
+                <label
+                  class="row-toggle"
+                  for="{uid}-{match.key}"
+                  aria-hidden="true"
+                ></label>
+                <span class="tick">
+                  <Checkbox
+                    id="{uid}-{match.key}"
+                    label={blocked ? name + ' (' + blocked + ')' : 'Select ' + name}
+                    hideLabel
+                    checked={selected}
+                    disabled={Boolean(blocked) || importing}
+                    onchange={(checked) => setRunnerSelected(match, checked)}
                   />
-                  <span class="runner-info">
-                    <span class="title-line">
-                      <strong>{card?.name ?? 'Uma ' + match.runner.card}</strong>
-                      {#if card?.outfit}
-                        <small class="outfit">{card.outfit}</small>
-                      {/if}
-                      <span
-                        class="role-badge"
-                        style:color={styleColors[match.runner.style]}
-                      >
-                        {styleNames[match.runner.style] ?? 'Runner'}
-                      </span>
+                </span>
+                <RunnerLineupRow
+                  runner={buildRunner(member, summary, match.memberIndex)}
+                  outfit={card?.outfit}
+                  style={styleNames[member.style]}
+                  color={styleColors[member.style]}
+                  sp={capturedSkillPoints(member, skills)}
+                >
+                  {#snippet metadata()}
+                    <span class="member-share">
+                      <strong>{pct(match.teamWinRate)}</strong>
+                      <small>team WR</small>
                     </span>
-                    <span class="meta-line">
-                      {#if match.runner.stats}
-                        <span class="stats">
-                          {match.runner.stats.join(' / ')}
-                        </span>
-                      {/if}
-                      {#if match.runner.skills}
-                        <span>{match.runner.skills.length} skills</span>
-                      {/if}
-                      <span>{pct(match.teamWinRate)} team WR</span>
-                    </span>
-                  </span>
-                  {#if blocked}
-                    <span class="blocked-tag">{blocked}</span>
-                  {/if}
-                </button>
+                    {#if blocked}
+                      <span class="blocked-tag">{blocked}</span>
+                    {/if}
+                    {@render skillsDropdown(match.teamId, member, name)}
+                  {/snippet}
+                </RunnerLineupRow>
               </li>
             {/each}
           </ul>
         {/if}
       {:else if teams.length === 0}
-        <p class="empty">No captured teams match those filters in this CM dataset.</p>
+        <EmptyState
+          compact
+          icon="search"
+          title="No matching CM teams"
+          description="No captured teams match those filters in this CM dataset."
+        />
       {:else}
-        <ul class="team-list">
-          {#each teams as captured (captured.id)}
-            <li class="captured-team">
-              <div class="captured-members">
-                {#each captured.members as member (member.id)}
-                  {@const card = summary?.cards[member.card]}
-                  <span class="captured-member">
-                    <Artwork
-                      src={umaPortrait(member.card)}
-                      alt=""
-                      size="xs"
-                    />
-                    <span class="member-copy">
-                      <strong>{card?.name ?? 'Uma ' + member.card}</strong>
-                      <small style:color={styleColors[member.style]}>
-                        {SHORT_STYLE[member.style] ?? styleNames[member.style]}
-                      </small>
-                    </span>
+        <ul
+          class="team-list"
+          aria-label="Captured CM teams"
+        >
+          {#each teams as captured, index (captured.id)}
+            <li class="team-row">
+              <header class="team-heading">
+                <div>
+                  <span class="team-number">#{index + 1}</span>
+                  <span class="lineup">
+                    {#each captured.members as member, i}
+                      {#if i}
+                        <span class="slash">/</span>
+                      {/if}
+                      <span
+                        style:color={styleColors[member.style]}
+                        title={styleNames[member.style]}
+                      >
+                        {SHORT_STYLE[member.style]}
+                      </span>
+                    {/each}
                   </span>
+                </div>
+                <div class="team-heading-end">
+                  <div class="team-rate">
+                    <strong>{pct(captured.n > 0 ? captured.wins / captured.n : 0)}</strong>
+                    <span>team wins</span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={importing}
+                    disabled={importing}
+                    onclick={() => void importFullTeam(captured)}
+                  >
+                    Load team
+                  </Button>
+                </div>
+              </header>
+              <div class="members">
+                {#each captured.members as rawMember, i (rawMember.id)}
+                  {@const member = resolvedRunner(captured.id, i, rawMember)}
+                  {@const card = summary.cards[member.card]}
+                  {@const name = card?.name ?? 'Uma ' + member.card}
+                  {@const share = captured.wins ? (captured.memberWins[i] ?? 0) / captured.wins : 0}
+                  <div class="member">
+                    <RunnerLineupRow
+                      runner={buildRunner(member, summary, i)}
+                      outfit={card?.outfit}
+                      style={styleNames[member.style]}
+                      color={styleColors[member.style]}
+                      sp={capturedSkillPoints(member, skills)}
+                    >
+                      {#snippet metadata()}
+                        <span class="member-share">
+                          <strong>{pct(share)}</strong>
+                          <small>of wins</small>
+                        </span>
+                        {@render skillsDropdown(captured.id, member, name)}
+                      {/snippet}
+                    </RunnerLineupRow>
+                  </div>
                 {/each}
-              </div>
-              <div class="captured-action">
-                <span class="wr">
-                  <strong>{pct(captured.n > 0 ? captured.wins / captured.n : 0)}</strong>
-                  <small>team WR</small>
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={importing}
-                  disabled={importing}
-                  onclick={() => void importFullTeam(captured)}
-                >
-                  Load team
-                </Button>
               </div>
             </li>
           {/each}

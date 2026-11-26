@@ -1,81 +1,38 @@
 .cm-import {
+  --control-height: 34px;
   display: grid;
   gap: 10px;
   min-width: 0;
 }
 .cm-controls {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.top-row,
+.filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-.dataset-field {
-  flex: 1 1 240px;
+  gap: 6px 8px;
   min-width: 0;
 }
-.mode-switch {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text-primary) 4%, var(--surface-1));
+.dataset-field {
+  flex: 1 1 260px;
+  min-width: 0;
 }
-.mode-switch button {
-  padding: 4px 10px;
-  border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.mode-switch button.active {
-  background: var(--surface-1);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.16);
+.uma-filter {
+  --combobox-max-height: 220px;
+  flex: 1 1 190px;
+  min-width: 0;
 }
 .dataset-meta {
   margin: 0;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 .dataset-meta strong {
   color: var(--text-primary);
-}
-.cm-filters {
-  display: grid;
-  gap: 8px;
-}
-.role-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.role-chip {
-  padding: 4px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.role-chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-.role-chip.active {
-  border-color: color-mix(in srgb, var(--chip-color) 55%, transparent);
-  background: color-mix(in srgb, var(--chip-color) 16%, transparent);
-  color: var(--text-primary);
-}
-.uma-filter {
-  --combobox-max-height: 220px;
-  min-width: 0;
 }
 .cm-error {
   margin: 0;
@@ -83,17 +40,10 @@
   color: var(--color-danger);
 }
 .cm-results {
-  max-height: min(360px, 46dvh);
+  max-height: min(440px, 52dvh);
   overflow-y: auto;
   padding-right: 2px;
   scrollbar-width: thin;
-}
-.empty {
-  margin: 0;
-  padding: 20px 10px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-secondary);
 }
 .runner-list,
 .team-list {
@@ -103,87 +53,76 @@
   padding: 0;
   list-style: none;
 }
-.runner-row {
-  display: grid;
-  grid-template-columns: 18px 36px minmax(0, 1fr) auto;
+/* Runner rows match CM Data's lineup cards and SimulatorRunnerCard's surface and skill dropdown. */
+.runner-item {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--card-surface-border, var(--border-subtle));
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--text-primary) 2%, var(--surface-1));
-  color: inherit;
-  text-align: left;
-  font: inherit;
+  background: var(--card-surface-bg, color-mix(in srgb, var(--text-primary) 3%, var(--surface-1)));
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+.row-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   cursor: pointer;
 }
-.runner-row:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
-.runner-row.selected {
-  border-color: color-mix(in srgb, var(--accent-primary) 60%, var(--border-subtle));
-  background: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-1));
-}
-.runner-row:disabled {
-  opacity: 0.55;
+.runner-item.blocked .row-toggle {
   cursor: not-allowed;
 }
-.check {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 700;
+.runner-item:hover:not(.blocked) {
+  border-color: var(--border-strong);
 }
-.runner-row.selected .check {
-  border-color: var(--accent-primary);
-  background: var(--accent-primary);
-  color: #fff;
+.runner-item.selected {
+  border-color: rgb(var(--accent-primary-rgb) / 0.5);
+  background: rgb(var(--accent-primary-rgb) / 0.08);
 }
-.runner-row > :global(.art) {
-  width: 36px;
-  height: 36px;
-  border: 0;
-  background: transparent;
+.runner-item.blocked {
+  opacity: 0.58;
 }
-.runner-row > :global(.art img) {
-  object-fit: contain;
-  object-position: center bottom;
-}
-.runner-info {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.title-line {
+.tick {
+  position: relative;
+  z-index: 2;
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
+}
+.runner-item > :global(.lineup-row) {
+  flex: 1;
+}
+.runner-item :global(.skill-summary) {
+  position: relative;
+  z-index: 2;
+}
+.runner-item :global(.member-results),
+.member :global(.member-results) {
+  font-size: 11px;
+  align-items: center;
+}
+.member-share {
+  display: inline-flex;
+  flex: none;
   align-items: baseline;
-  gap: 4px 8px;
-  font-size: 12px;
-}
-.title-line .outfit {
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-.role-badge {
-  font-size: 11px;
-  font-weight: 650;
-}
-.meta-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 11px;
-  color: var(--text-secondary);
+  gap: 4px;
   font-variant-numeric: tabular-nums;
 }
+.member-share > strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.member-share > small {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
 .blocked-tag {
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   font-size: 10px;
@@ -191,59 +130,210 @@
   color: var(--text-secondary);
   white-space: nowrap;
 }
-.captured-team {
+/* Full teams reuse CM Data's team card hierarchy. */
+.team-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--card-surface-border, var(--border-subtle));
+  border-radius: var(--radius-lg);
+  background: var(--card-surface-bg, var(--surface-1));
+}
+.team-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--text-primary) 2%, var(--surface-1));
-}
-.captured-members {
-  display: flex;
-  flex-wrap: wrap;
   gap: 8px 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.team-heading > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
-.captured-member {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.captured-member > :global(.art) {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  background: transparent;
-}
-.member-copy {
-  display: grid;
-  line-height: 1.2;
-  font-size: 12px;
-}
-.member-copy small {
-  font-size: 10px;
-  font-weight: 650;
-}
-.captured-action {
+.team-heading-end {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-left: auto;
 }
-.wr {
-  display: grid;
-  text-align: right;
-  line-height: 1.15;
+.team-number {
+  flex: none;
+  color: var(--text-secondary);
   font-size: 12px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.wr small {
+.lineup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.lineup .slash {
+  color: var(--text-muted);
+}
+.team-rate {
+  display: flex;
+  align-items: baseline;
+  flex: none;
+  gap: 4px;
+}
+.team-rate strong {
+  color: var(--accent-primary);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.team-rate > span {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.members {
+  display: grid;
+}
+.member {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 0;
+}
+.member + .member {
+  border-top: 1px solid var(--border-subtle);
+}
+.member :global(.lineup-row) {
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+}
+.member :global(.lineup-row .art) {
+  width: 40px;
+  height: 40px;
+}
+/* Skills dropdown matches SimulatorRunnerCard's learned-skills popover. */
+.skill-summary {
+  --inspect-popover-width: 320px;
+  --inspect-popover-padding: 0;
+  display: flex;
+}
+.skill-summary :global(.inspect) {
+  display: flex;
+}
+.skill-count {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.skill-count:hover {
+  color: var(--text-primary);
+}
+.skill-count :global(svg) {
+  flex: none;
+}
+.skill-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 34px 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.skill-list-heading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.skill-list-heading strong {
+  flex: none;
+  font-size: 12px;
+  font-weight: 650;
+}
+.skill-list-heading strong > span {
+  margin-left: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+}
+.skill-list-heading small {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skill-summary :global(.popover > .close) {
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+}
+.all-skills {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: min(340px, calc(100dvh - 120px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.all-skills li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 10px;
+}
+.all-skills li.owned-unique {
+  background: color-mix(in srgb, var(--accent-primary) 5%, transparent);
+}
+.all-skills :global(.skill-chip) {
+  min-width: 0;
+  min-height: 20px;
+  font-size: 11px;
+}
+.all-skills :global(.skill-chip img) {
+  width: 20px;
+  height: 20px;
+}
+.all-skills :global(.skill-body) {
+  min-height: 20px;
+  align-items: center;
+  padding-block: 1px;
+}
+.all-skills :global(.skill-name) {
+  white-space: nowrap;
+}
+.skill-cost {
+  text-align: right;
   font-size: 10px;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.empty-skills {
+  margin: 0;
+  padding: 12px 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+:global(:root:not([data-theme='light']))
+  .all-skills
+  :global(.skill-chip:not(.rarity-unique-main) .skill-body) {
+  background: color-mix(in srgb, var(--skill-text) 4%, var(--surface-1));
+  box-shadow: none;
 }
 .load-more {
   display: flex;
@@ -266,4 +356,19 @@
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+@media (max-width: 767px) {
+  .skill-summary :global(.inspect > .trigger) {
+    min-width: 0;
+    min-height: 32px;
+    margin-block: -8px;
+  }
+  .skill-list-heading {
+    padding-right: 48px;
+  }
+  .skill-summary :global(.popover > .close) {
+    width: var(--control-height);
+    min-height: var(--control-height);
+    height: var(--control-height);
+  }
 }

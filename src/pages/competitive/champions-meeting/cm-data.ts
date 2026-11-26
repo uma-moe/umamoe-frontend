@@ -1,4 +1,4 @@
-import type { Build, Runner, Summary, Snapshot, TeamDetail } from '../hakuraku-types';
+import type { Runner, Summary, Snapshot, TeamDetail } from '../hakuraku-types';
 import type { RaceRunner } from '@/lib/race/capture/race-capture-parser';
 import { loadCharacters } from '@/lib/game-data/characters';
 import { skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
@@ -123,7 +123,11 @@ export async function loadCmSummary(id: string, signal: AbortSignal): Promise<Su
   };
 }
 
-export function buildRunner(build: Build, data: Pick<Summary, 'cards'>, index = 0): RaceRunner {
+export function buildRunner(
+  build: Runner & { aptitudes?: [string, string, string] },
+  data: Pick<Summary, 'cards'>,
+  index = 0
+): RaceRunner {
   const grade = (value: string | undefined) =>
     value && /^[SABCDEFG]$/.test(value) ? 'GFEDCBAS'.indexOf(value) + 1 : undefined;
 

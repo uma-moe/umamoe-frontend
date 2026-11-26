@@ -215,6 +215,7 @@
 <CmRunnerImportDialog
   bind:open={cmOpen}
   {course}
+  {skills}
   teamName={target?.name ?? 'Team'}
   room={TEAM_SIZE - (target?.umas.length ?? 0)}
   placed={target?.umas ?? []}
