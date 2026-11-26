@@ -16,6 +16,7 @@ export const navigationBadges: Readonly<Record<string, 'New' | 'Updated' | 'Beta
   '/tools/skill-explorer': 'Beta',
   '/simulator/hp': 'New',
   '/simulator/skills': 'New',
+  '/simulator/teams': 'New',
   '/tools/master-data': 'New'
 };
 

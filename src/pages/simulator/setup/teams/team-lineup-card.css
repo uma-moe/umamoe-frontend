@@ -1,0 +1,92 @@
+/* A team: its name and buttons on one line, then its runners stacked, the open places last. */
+.team {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+.team.baseline {
+  border-color: color-mix(in srgb, var(--accent-primary) 40%, var(--border-subtle));
+}
+header {
+  --control-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+}
+.name :global(input) {
+  font-weight: 650;
+}
+.baseline-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  color: var(--accent-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.team-tools {
+  --tool: 26px;
+  flex: none;
+  display: flex;
+  gap: 3px;
+}
+.team-tools > span {
+  display: flex;
+}
+.team-tools :global(.ui-button) {
+  width: var(--tool);
+  min-width: var(--tool);
+  height: var(--tool);
+  min-height: var(--tool);
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+.team-tools .delete-control :global(.ui-button:hover:not(:disabled)) {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-color: color-mix(in srgb, var(--color-danger) 38%, transparent);
+}
+.team-changes {
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+.runners {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  container: setup-field / inline-size;
+}
+.open-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.open-place > span {
+  margin-right: auto;
+}
+@media (max-width: 767px) {
+  .team {
+    padding: 8px;
+  }
+  .team-tools {
+    --tool: var(--control-height);
+  }
+}

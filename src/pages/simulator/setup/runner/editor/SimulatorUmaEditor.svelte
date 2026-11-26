@@ -41,6 +41,7 @@
     course,
     adding = false,
     focusSkills = false,
+    raceEntry = true,
     open = $bindable(false),
     onsave
   }: {
@@ -50,6 +51,8 @@
     /** A new runner for the field rather than changes to one already there. */
     adding?: boolean;
     focusSkills?: boolean;
+    /** Her team and gate; off where the page seats her itself, as Team compare does. */
+    raceEntry?: boolean;
     open?: boolean;
     onsave: (uma: SimulatorUma) => void;
   } = $props();
@@ -285,29 +288,33 @@
               size={14}
             />
           </button>
-          <span class="team-control">
-            <SimulatorTeamPicker
-              label="Team color"
-              value={editing.teamId ?? 0}
-              onchange={(id) => (editing.teamId = id)}
-            />
-          </span>
+          {#if raceEntry}
+            <span class="team-control">
+              <SimulatorTeamPicker
+                label="Team color"
+                value={editing.teamId ?? 0}
+                onchange={(id) => (editing.teamId = id)}
+              />
+            </span>
+          {/if}
         </div>
         <TextField
           id="{uid}-name"
           label="Name"
           bind:value={editing.name}
         />
-        <TextField
-          id="{uid}-gate"
-          label="Gate"
-          type="number"
-          min={1}
-          max={18}
-          placeholder="Auto"
-          error={gateInvalid(gate) ? '1 to 18' : undefined}
-          bind:value={gate}
-        />
+        {#if raceEntry}
+          <TextField
+            id="{uid}-gate"
+            label="Gate"
+            type="number"
+            min={1}
+            max={18}
+            placeholder="Auto"
+            error={gateInvalid(gate) ? '1 to 18' : undefined}
+            bind:value={gate}
+          />
+        {/if}
         <TextField
           id="{uid}-fans"
           label="Fans"

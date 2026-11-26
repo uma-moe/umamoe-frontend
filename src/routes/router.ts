@@ -186,7 +186,8 @@ export const router = createRouter({
     layout: () => import('@/pages/simulator/shell/SimulatorLayout.svelte'),
     '/race': () => import('@/pages/simulator/RaceSimPage.svelte'),
     '/hp': () => import('@/pages/simulator/SimulatorPage.svelte'),
-    '/skills': () => import('@/pages/simulator/BuildPage.svelte')
+    '/skills': () => import('@/pages/simulator/BuildPage.svelte'),
+    '/teams': () => import('@/pages/simulator/TeamComparePage.svelte')
   },
   '/simulator/debug': {
     meta: { loadPage: () => import('@/pages/simulator/SimulatorDebugPage.svelte') },

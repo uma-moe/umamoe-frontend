@@ -184,6 +184,52 @@ describe('simulator lab repository', () => {
     ).rejects.toThrow(/incompatible results/);
   });
 
+  it('posts team comparisons to the backend route and validates paired differences', async () => {
+    const estimate = { samples: 200, mean: 0.4, standard_error: 0.03 };
+    const ranged = { ...estimate, ci: [0.34, 0.46] };
+    const member = {
+      win_rate: ranged,
+      place: { samples: 200, mean: 3.1, standard_error: 0.2 },
+      seconds_behind: { samples: 200, mean: 0.35, standard_error: 0.04 },
+      skills: [{ skill_id: 200531, proc_rate: 0.85 }]
+    };
+    const result = {
+      schema_version: 1,
+      engine_build: 'fixture',
+      source: { course_id: 10506, distinct_rooms: 200 },
+      seed: 42,
+      rooms: 200,
+      teams: [
+        { name: 'Base', win_rate: ranged, members: [member, member, member] },
+        { name: '+ Skill', win_rate: ranged, members: [member, member, member] }
+      ],
+      differences: [
+        { team: 1, against: 0, win_rate: { ...estimate, mean: 0.03, ci: [0.01, 0.05] } }
+      ]
+    };
+    const body = { teams: [{ name: 'Base' }, { name: '+ Skill' }] };
+    const request = vi.fn(async () => JSON.stringify(result));
+    const repository = createSimulatorRepository(request);
+
+    const run = await repository.teams({ body });
+
+    expect(request).toHaveBeenCalledWith('/api/sim/teams', {
+      method: 'POST',
+      headers: { accept: 'application/json' },
+      browserProof: false,
+      body,
+      responseType: 'text'
+    });
+    expect(run.result.teams).toHaveLength(2);
+    expect(run.result.differences).toHaveLength(1);
+
+    await expect(
+      createSimulatorRepository(async () => JSON.stringify({ ...result, differences: [] })).teams({
+        body
+      })
+    ).rejects.toThrow(/incompatible results/);
+  });
+
   it('rejects malformed rankings and explains an unavailable service', async () => {
     const repository = createSimulatorRepository(async () =>
       JSON.stringify({

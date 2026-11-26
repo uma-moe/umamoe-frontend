@@ -1,0 +1,82 @@
+.team-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.runner-diff {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.runner-tag {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.runner-tag::after {
+  content: ':';
+}
+.diff-same {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+.diff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.diff-chip.added {
+  background: rgb(var(--accent-success-rgb) / 0.14);
+  color: var(--accent-success);
+}
+.diff-chip.removed {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.diff-chip.changed,
+.diff-chip.swap {
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+  color: var(--text-primary);
+}
+.diff-chip.swap b {
+  color: var(--accent-primary);
+}
+.skill-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.skill-diff b {
+  font-size: 12px;
+  line-height: 1;
+}
+.skill-diff.added b {
+  color: var(--accent-success);
+}
+.skill-diff.removed b {
+  color: var(--color-danger);
+}
+.skill-diff.removed :global(.skill-chip) {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+.skill-diff :global(.skill-chip),
+.skill-diff :global(.skill-body) {
+  min-height: 20px;
+  font-size: 11px;
+}
+.skill-diff :global(.skill-chip img) {
+  width: 20px;
+  height: 20px;
+}

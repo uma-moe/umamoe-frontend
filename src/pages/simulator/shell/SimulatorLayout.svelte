@@ -38,6 +38,15 @@
       title: 'Build optimizer',
       blurb: 'Pick the skills to buy with her remaining SP, for CM or Team Trials.',
       load: () => import('../BuildPage.svelte')
+    },
+    {
+      id: 'teams',
+      path: '/simulator/teams',
+      label: 'Team compare',
+      icon: 'users',
+      title: 'Team compare',
+      blurb: 'Race your CM teams in the same real CM rooms and see which one wins more.',
+      load: () => import('../TeamComparePage.svelte')
     }
   ] as const;
 
