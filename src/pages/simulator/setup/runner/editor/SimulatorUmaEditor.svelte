@@ -98,9 +98,8 @@
 
   // Names and outfits for the character field, and the skills a unique must be among to be added.
   let characterLookup = $state.raw(new Map<number, CharacterData>()),
-    skillIds = $state.raw(new Set<number>());
-  /** Whether this draft has had its starting unique; only a new runner gets one on opening. */
-  let uniqueGiven = false;
+    skillIds = $state.raw(new Set<number>()),
+    needsUnique = $state(false);
 
   const raceCourse = $derived(course ?? selectedCourse());
   const character = $derived(draft?.cardId ? characterLookup.get(draft.cardId) : undefined);
@@ -153,25 +152,26 @@
   $effect(() => {
     if (!open) {
       characterOpen = false;
+      needsUnique = false;
       return;
     }
 
     draft = structuredClone($state.snapshot(uma));
     gate = uma.frameOrder ? String(uma.frameOrder) : '';
     fans = uma.fanCount === undefined ? '' : String(uma.fanCount);
-    uniqueGiven = !adding;
+    needsUnique = adding;
   });
 
-  // A new runner starts with a character, so she starts with that card's unique once the skill data is in.
+  // Reactive guard so re-opening for another new runner (including the same card on another team) still assigns her unique.
   $effect(() => {
-    if (uniqueGiven || !draft?.cardId || !skillIds.size) return;
+    if (!open || !needsUnique || !draft?.cardId || !skillIds.size) return;
 
     draft.skills = swapCharacterUnique({
       skills: draft.skills,
       nextCardId: draft.cardId,
       knownSkill: (skillId) => skillIds.has(skillId)
     });
-    uniqueGiven = true;
+    needsUnique = false;
   });
 
   $effect(() => {
@@ -223,6 +223,7 @@
     });
     draft.cardId = nextCardId;
     draft.name = chosen.name;
+    if (skillIds.size > 0) needsUnique = false;
   }
 
   function save() {

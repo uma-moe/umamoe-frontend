@@ -3,6 +3,7 @@ import { createSimulatorUma } from '../../simulator-uma';
 import {
   addTeamVariants,
   buildVariantTeam,
+  importCmTeamsIntoCompare,
   restoreTeamCompare,
   teamCompare,
   teamProblem,
@@ -98,6 +99,14 @@ describe('team lineups', () => {
         '+ Taking the Lead',
         '+ Groundwork'
       ]);
+
+      teamCompare.teams = [
+        { id: 'e1', name: 'Team 1', umas: [] },
+        { id: 'e2', name: 'Team 2', umas: [] }
+      ];
+      importCmTeamsIntoCompare([{ name: 'CM21 Team 1', umas: [first, second] }]);
+      expect(teamCompare.teams.map((team) => team.name)).toEqual(['CM21 Team 1']);
+      expect(teamCompare.teams[0]!.umas).toHaveLength(2);
     } finally {
       teamCompare.teams = previous;
     }

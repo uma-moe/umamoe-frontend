@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTrainee } from '../setup/trainee';
-import { buildTeamsRequest, MAX_TEAM_RACES, maxTeamRooms } from './teams-request';
+import { buildTeamsRequest, MAX_TEAM_ROOMS, maxTeamRooms } from './teams-request';
 
 const setup = {
   raceInstanceId: 800023,
@@ -33,13 +33,14 @@ describe('teams request', () => {
     expect(body.teams[1]!.runners[0]!.skills).toEqual([{ skill_id: 200531, level: 1 }]);
   });
 
-  it('keeps the rooms within what the simulator races for that many teams', () => {
+  it('caps shared rooms at 2,000 even for small team counts', () => {
     const teams = [team('A'), team('B'), team('C'), team('D'), team('E')];
 
     const body = buildTeamsRequest({ courseId: 10611, seed: 0, rooms: 9_999, setup, teams });
 
-    expect(maxTeamRooms(5)).toBe(MAX_TEAM_RACES / 5);
-    expect(body.rooms).toBe(MAX_TEAM_RACES / 5);
+    expect(maxTeamRooms(1)).toBe(MAX_TEAM_ROOMS);
+    expect(maxTeamRooms(5)).toBe(MAX_TEAM_ROOMS);
+    expect(body.rooms).toBe(MAX_TEAM_ROOMS);
   });
 
   it('names a blank team by its place', () => {

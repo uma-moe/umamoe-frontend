@@ -207,6 +207,15 @@
         >
           Add Uma
         </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="race"
+          title="Load real Champions Meeting teammates (debuffer, front, etc.) or a captured team"
+          onclick={() => onimport('cm-data')}
+        >
+          CM Data
+        </Button>
         <Menu
           label="Import"
           menuLabel={'Import runners into ' + team.name}

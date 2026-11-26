@@ -157,6 +157,48 @@ export async function openSimulatorField(
   await router.navigate('/simulator/race');
 }
 
+/** Loads CM Data lobby team(s) into Team Compare, matching the meeting's course when resolved. */
+export async function openTeamCompareFromCm(
+  teams: Array<{ name: string; umas: SimulatorUma[] }>,
+  options: { raceInstanceId?: number; startTimeType?: number } = {}
+): Promise<void> {
+  let importedCourse: string | undefined;
+  if (options.raceInstanceId) {
+    const { resolveRaceCourseIds } =
+      await import('@/pages/competitive/race-analysis/replay/replay-course');
+
+    const ids = await resolveRaceCourseIds([options.raceInstanceId]);
+    await ensureSimulatorCourses();
+    const id = ids.get(options.raceInstanceId);
+    importedCourse = id && simulatorCourseData.courses.has(id) ? String(id) : '';
+  }
+
+  if (importedCourse) {
+    simulatorSession.courseId = importedCourse;
+    simulatorSession.sourceCourseId = importedCourse;
+    simulatorSession.raceInstanceId = options.raceInstanceId ?? 0;
+
+    const course = selectedCourse();
+    if (course) {
+      for (const team of teams) {
+        for (const uma of team.umas) {
+          if (!uma.capturedAptitudes) continue;
+          uma.trainee.distanceAptitudes[course.distance_type - 1] = uma.capturedAptitudes[0];
+          uma.trainee.groundAptitudes[course.surface - 1] = uma.capturedAptitudes[1];
+        }
+      }
+    }
+  }
+
+  if (options.startTimeType) simulatorSession.startTime = String(options.startTimeType);
+
+  const { importCmTeamsIntoCompare } = await import('./setup/teams/team-lineups.svelte');
+  importCmTeamsIntoCompare(teams);
+
+  const { router } = await import('@/routes/router');
+  await router.navigate('/simulator/teams');
+}
+
 /** A condition another page sent, when one of the simulator's options holds it. */
 function conditionChoice(options: ConditionOption[], value: string | undefined) {
   return options.some((option) => option.value === value) ? value : undefined;

@@ -15,6 +15,8 @@ import {
 export const TEAM_SIZE = 3;
 export const MAX_TEAMS = 8;
 export const DEFAULT_ROOMS = 2_000;
+/** Every team races the same shared CM rooms, capped at 2,000 rooms per comparison. */
+export const MAX_TEAM_ROOMS = 2_000;
 /** The simulator races at most this many rooms per request, counted over every team. */
 export const MAX_TEAM_RACES = 20_000;
 /** The simulator takes names up to 120 bytes; 40 characters stay under it in any script. */
@@ -36,9 +38,9 @@ export interface TeamsBody {
   teams: Array<{ name: string; runners: FieldRunner[] }>;
 }
 
-/** The most rooms each of `teamCount` teams can race in one request. */
+/** The most shared rooms `teamCount` teams can race in one request. */
 export function maxTeamRooms(teamCount: number): number {
-  return Math.floor(MAX_TEAM_RACES / Math.max(1, teamCount));
+  return Math.min(MAX_TEAM_ROOMS, Math.floor(MAX_TEAM_RACES / Math.max(1, teamCount)));
 }
 
 /** A team's name as sent: trimmed and cut to the limit, or its place in the list when left blank. */

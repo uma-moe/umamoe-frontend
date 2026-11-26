@@ -133,6 +133,31 @@ export function removeTeamRunner(team: TeamLineup, uma: SimulatorUma): void {
   team.umas = team.umas.filter((item) => item.id !== uma.id);
 }
 
+/** Loads teams handed off from CM Data, replacing untouched empty placeholders and keeping within MAX_TEAMS. */
+export function importCmTeamsIntoCompare(
+  incoming: Array<{ name: string; umas: SimulatorUma[] }>
+): void {
+  const prepared = incoming
+    .filter((entry) => entry.umas.length > 0)
+    .slice(0, MAX_TEAMS)
+    .map((entry, index) => ({
+      id: crypto.randomUUID(),
+      name: entry.name.trim() || 'CM Team ' + (index + 1),
+      umas: entry.umas.slice(0, TEAM_SIZE).map((uma) => ({
+        ...structuredClone($state.snapshot(uma)),
+        id: crypto.randomUUID(),
+        teamId: undefined
+      }))
+    }));
+
+  if (prepared.length === 0) return;
+
+  const kept = teamCompare.teams.filter((team) => !isUntouchedEmptyTeam(team));
+  const roomForKept = Math.max(0, MAX_TEAMS - prepared.length);
+  teamCompare.teams = [...kept.slice(0, roomForKept), ...prepared];
+  saveTeamCompare();
+}
+
 /** Why the team can't race yet, or nothing when it can. */
 export function teamProblem(team: TeamLineup): string | undefined {
   const missing = TEAM_SIZE - team.umas.length;

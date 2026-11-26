@@ -5,7 +5,7 @@
   z-index: var(--z-header);
   display: flex;
   flex-direction: column;
-  width: min(380px, calc(100vw - 32px));
+  width: min(460px, calc(100vw - 32px));
   max-height: min(380px, calc(100dvh - 96px));
   overflow: hidden;
   border: 1px solid var(--border-secondary);
@@ -16,6 +16,7 @@
 .tray-header {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   padding: 6px;
@@ -67,7 +68,13 @@
 .expanded .tray-toggle > :global(svg) {
   transform: none;
 }
-.tray-header > :global(.ui-button) {
+.tray-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.tray-actions > :global(.ui-button) {
   flex: none;
   min-height: 36px;
 }

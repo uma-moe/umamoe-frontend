@@ -14,6 +14,7 @@
   import { MAX_TEAMS, TEAM_SIZE } from '../../requests/teams-request';
   import TeamLineupCard from './TeamLineupCard.svelte';
   import TeamVariantDialog from './TeamVariantDialog.svelte';
+  import CmRunnerImportDialog from './CmRunnerImportDialog.svelte';
   import { diffTeams, suggestVariantName } from './team-diff';
   import {
     addTeam,
@@ -41,6 +42,7 @@
     editorOpen = $state(false),
     variantTarget = $state<{ team: TeamLineup; uma: SimulatorUma } | null>(null),
     variantOpen = $state(false),
+    cmOpen = $state(false),
     veteransOpen = $state(false),
     codeOpen = $state(false),
     jsonOpen = $state(false),
@@ -113,6 +115,9 @@
     target = team;
     error = '';
     switch (id) {
+      case 'cm-data':
+        cmOpen = true;
+        break;
       case 'veterans':
         veteransOpen = true;
         break;
@@ -207,6 +212,14 @@
     oneditfull={editFullVariant}
   />
 {/if}
+<CmRunnerImportDialog
+  bind:open={cmOpen}
+  {course}
+  teamName={target?.name ?? 'Team'}
+  room={TEAM_SIZE - (target?.umas.length ?? 0)}
+  placed={target?.umas ?? []}
+  onimport={importInto}
+/>
 <SimulatorVeteranPicker
   bind:open={veteransOpen}
   {course}

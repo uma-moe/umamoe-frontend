@@ -103,7 +103,7 @@
       <h2>
         {trackName(course.race_track_id)}
         {course.distance.toLocaleString('en-US')} m
-        <small>{track}, {comparison.rooms.toLocaleString('en-US')} rooms per team</small>
+        <small>{track}, same {comparison.rooms.toLocaleString('en-US')} rooms</small>
       </h2>
       <p class="source">
         Every team raced the same {comparison.rooms.toLocaleString('en-US')} rooms, drawn from {source.distinct_rooms.toLocaleString(

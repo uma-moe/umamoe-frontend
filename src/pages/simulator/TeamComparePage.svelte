@@ -75,8 +75,7 @@
   const blocked = $derived.by(() => {
     if (!course) return 'Pick a track and course first.';
     if (seedInvalid) return 'Fix the seed first.';
-    if (roomsInvalid)
-      return 'Rooms per team must be 1 to ' + roomLimit.toLocaleString('en-US') + '.';
+    if (roomsInvalid) return 'Shared rooms must be 1 to ' + roomLimit.toLocaleString('en-US') + '.';
 
     for (const team of teamCompare.teams) {
       const problem = teamProblem(team);
@@ -195,7 +194,7 @@
       <SimSection
         number={1}
         title="Race"
-        note="Every team races the same real CM rooms"
+        note="Every team races the exact same real CM rooms, seeds, and gates"
       >
         {#snippet actions()}<CourseButtons details={false} />{/snippet}
         <RaceBar bare>
@@ -207,7 +206,7 @@
                   type="number"
                   min={1}
                   max={roomLimit}
-                  label="Rooms per team"
+                  label="Shared rooms"
                   error={roomsInvalid
                     ? 'Enter 1–' + roomLimit.toLocaleString('en-US') + '.'
                     : undefined}
@@ -262,12 +261,12 @@
         {:else}
           <strong>
             {teamCompare.teams.length}
-            {teamCompare.teams.length === 1 ? 'team' : 'teams'} × {Number(
+            {teamCompare.teams.length === 1 ? 'team' : 'teams'} on the same {Number(
               teamCompare.rooms
             ).toLocaleString('en-US')} rooms
           </strong>
           <span>
-            {races.toLocaleString('en-US')} races{course
+            {races.toLocaleString('en-US')} total races{course
               ? ', ' + courseLabel(course.course_id)
               : ''}
           </span>
