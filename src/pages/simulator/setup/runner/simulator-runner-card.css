@@ -280,13 +280,14 @@ h3 > .populated {
   padding: 4px 0;
   max-height: min(340px, calc(100dvh - 120px));
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 /* Every chip spans its column, so the list reads as even rows; the costs line up in one column beside them. */
 .all-skills li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   min-width: 0;

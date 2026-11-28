@@ -253,6 +253,7 @@
   .teams {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-items: start;
     gap: 10px;
     min-width: 0;
   }

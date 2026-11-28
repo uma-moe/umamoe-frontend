@@ -447,7 +447,7 @@
 <Dialog
   bind:open
   title={'Import from CM Data into ' + teamName}
-  description="Real CM builds — pick teammates or a full team"
+  description="Real CM builds, pick teammates or a full team"
   icon="race"
   maxWidth="820px"
   compact
@@ -481,7 +481,7 @@
       {#if activeDataset}
         <p class="dataset-meta">
           <strong>{meetingName(activeDataset.snapshot)}</strong>
-          · {courseName(activeDataset.course)}
+          <span>{courseName(activeDataset.course)}</span>
           {#if course && activeDataset.course.course_id !== course.course_id}
             <span>(closest CM dataset to your selected course)</span>
           {/if}

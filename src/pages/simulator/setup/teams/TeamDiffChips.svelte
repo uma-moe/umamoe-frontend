@@ -63,7 +63,7 @@
               icon={skillIcon(resolved.skill?.icon)}
               rarity={skillRarity(resolved.skill, resolved.inherited)}
               level={(skill.level ?? 1) > 1 ? 'Lv ' + skill.level : undefined}
-              compact
+              variant="row"
             />
           </span>
         {/each}
@@ -79,7 +79,7 @@
               {name}
               icon={skillIcon(resolved.skill?.icon)}
               rarity={skillRarity(resolved.skill, resolved.inherited)}
-              compact
+              variant="row"
             />
           </span>
         {/each}
@@ -95,7 +95,7 @@
               icon={skillIcon(resolved.skill?.icon)}
               rarity={skillRarity(resolved.skill, resolved.inherited)}
               level={'Lv ' + level.from + '→' + level.to}
-              compact
+              variant="row"
             />
           </span>
         {/each}

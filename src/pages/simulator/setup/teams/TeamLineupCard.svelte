@@ -61,6 +61,35 @@
   );
 </script>
 
+{#snippet openActions()}
+  <div class="open-actions">
+    <Button
+      variant="secondary"
+      size="sm"
+      icon="add"
+      onclick={() => onedit()}
+    >
+      Add Uma
+    </Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      icon="race"
+      title="Load real Champions Meeting teammates (debuffer, front, etc.) or a captured team"
+      onclick={() => onimport('cm-data')}
+    >
+      CM Data
+    </Button>
+    <Menu
+      label="Import"
+      menuLabel={'Import runners into ' + team.name}
+      icon="upload"
+      items={IMPORTS}
+      onselect={onimport}
+    />
+  </div>
+{/snippet}
+
 <section
   class="team"
   class:baseline={index === 0}
@@ -192,37 +221,18 @@
         {/snippet}
       </SimulatorRunnerCard>
     {/each}
-    {#if open > 0}
+    {#if open === TEAM_SIZE}
+      <div class="empty-team">
+        <div class="empty-copy">
+          <strong>No runners yet</strong>
+          <span>Add 3 runners from scratch, CM Data, or your Veterans.</span>
+        </div>
+        {@render openActions()}
+      </div>
+    {:else if open > 0}
       <div class="open-place">
-        <span>
-          {open === TEAM_SIZE
-            ? 'No runners yet'
-            : open + ' open ' + (open === 1 ? 'place' : 'places')}
-        </span>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon="add"
-          onclick={() => onedit()}
-        >
-          Add Uma
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon="race"
-          title="Load real Champions Meeting teammates (debuffer, front, etc.) or a captured team"
-          onclick={() => onimport('cm-data')}
-        >
-          CM Data
-        </Button>
-        <Menu
-          label="Import"
-          menuLabel={'Import runners into ' + team.name}
-          icon="upload"
-          items={IMPORTS}
-          onselect={onimport}
-        />
+        <span>{open} open {open === 1 ? 'place' : 'places'}</span>
+        {@render openActions()}
       </div>
     {/if}
   </div>

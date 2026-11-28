@@ -27,6 +27,10 @@
   min-width: 0;
 }
 .dataset-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   margin: 0;
   font-size: 11px;
   color: var(--text-secondary);
@@ -71,7 +75,7 @@
 .row-toggle {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 0;
   cursor: pointer;
 }
 .runner-item.blocked .row-toggle {
@@ -94,11 +98,14 @@
   display: flex;
 }
 .runner-item > :global(.lineup-row) {
-  flex: 1;
-}
-.runner-item :global(.skill-summary) {
   position: relative;
-  z-index: 2;
+  z-index: 1;
+  flex: 1;
+  pointer-events: none;
+}
+.runner-item :global(.skill-summary),
+.runner-item :global(.skill-points) {
+  pointer-events: auto;
 }
 .runner-item :global(.member-results),
 .member :global(.member-results) {
@@ -160,6 +167,14 @@
   align-items: center;
   gap: 10px;
   margin-left: auto;
+}
+.team-heading-end :global(.ui-button) {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 650;
 }
 .team-number {
   flex: none;
@@ -285,12 +300,13 @@
   padding: 4px 0;
   max-height: min(340px, calc(100dvh - 120px));
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .all-skills li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   min-width: 0;
