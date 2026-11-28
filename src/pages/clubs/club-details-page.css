@@ -2,8 +2,7 @@
   min-width: 0;
   max-width: 1440px;
   margin-inline: auto;
-  min-height: 80vh;
-  background: var(--bg-primary);
+  background: var(--page-backdrop);
   --control-height: 32px;
   --touch-target: 32px;
 }

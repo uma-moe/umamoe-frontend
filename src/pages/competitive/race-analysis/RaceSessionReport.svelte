@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
+  import type { SkillData } from '@/lib/game-data/skills/skills';
   import type { groupMultiRaceCaptures } from '@/lib/race/multi-race-analysis';
   import SelectField from '@/components/controls/SelectField.svelte';
   import SessionAnalysis from '@/pages/competitive/sessions/SessionAnalysis.svelte';
@@ -10,23 +11,38 @@
     total,
     groups,
     filtered,
+    activeRaceIndex,
     group = $bindable(),
     courses,
     skillNames,
+    skillCatalog,
     pending,
+    onselectrace,
     onreplay
   }: {
     total: number;
     groups: ReturnType<typeof groupMultiRaceCaptures>;
     filtered: ParsedRaceCapture[];
+    activeRaceIndex?: number;
     group: string;
     courses: CourseData | undefined;
     skillNames: Map<number, string>;
+    skillCatalog?: Map<number, SkillData>;
     pending: boolean;
+    onselectrace?: (index: number, runner?: number) => void;
     onreplay: (index: number, runner?: number, time?: number) => void;
   } = $props();
 
   const headingId = $props.id();
+  const raceContext = $derived.by(() => {
+    const first = filtered[0];
+    if (!first) return undefined;
+    const course = courses?.courses[first.courseId ?? ''];
+    return {
+      surface: course?.surface,
+      distance: course?.distance ?? first.raceDistance
+    };
+  });
 </script>
 
 <section
@@ -60,8 +76,12 @@
   </header>
   <SessionAnalysis
     captures={filtered}
+    {activeRaceIndex}
+    {raceContext}
     {skillNames}
+    {skillCatalog}
     {pending}
+    {onselectrace}
     {onreplay}
   />
 </section>

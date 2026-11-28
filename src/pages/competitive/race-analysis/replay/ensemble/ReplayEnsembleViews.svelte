@@ -33,7 +33,6 @@
       { value: 'course', label: 'Track & course' }
     ]}
   />
-  <span>Distributions at the same elapsed time</span>
 </div>
 {#if ensembleView === 'field'}
   <ReplayFieldSpread
@@ -62,9 +61,5 @@
     gap: 12px;
     flex-wrap: wrap;
     margin-bottom: 10px;
-  }
-  .ensemble-views > span {
-    font-size: 10px;
-    color: var(--text-secondary);
   }
 </style>

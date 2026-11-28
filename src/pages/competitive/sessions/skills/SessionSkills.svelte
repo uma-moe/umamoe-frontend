@@ -1,54 +1,115 @@
 <script lang="ts">
   import type { MultiRaceAnalysis } from '@/lib/race/multi-race-analysis';
+  import { runningStyleName } from '@/lib/race/replay/race-display';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
+  import TrackRangeInput from '@/components/controls/track-range/TrackRangeInput.svelte';
   import CmSkillComparison from '../../champions-meeting/skills/CmSkillComparison.svelte';
   import CmSkillTable from '../../champions-meeting/skills/CmSkillTable.svelte';
   import { number, styleColors, styleNames, styleOrder } from '../../champions-meeting/cm-data';
   import { skillRows } from '../../champions-meeting/skills/cm-skill-rows';
-  import { loadRaceCourse, type Course } from '../../race-analysis/replay/replay-course';
+  import {
+    loadRaceCourse,
+    loadReplayCourses,
+    type Course
+  } from '../../race-analysis/replay/replay-course';
   import SessionKpis from '../SessionKpis.svelte';
-  import { rate } from '../../analysis-view';
+  import { portrait, rate } from '../../analysis-view';
   import type { SessionKpi } from '../session-kpis';
   import { formatRate, isSmallSample, SMALL_SAMPLE } from '../session-insights';
+  import type { FocusedRace } from '../team/session-team-focus';
+  import type { UmaRecord } from '../umas/session-uma-records';
+  import { focusedSkillEntries } from './session-skill-analysis';
   import { sessionSkillData, skillUseSummaries } from './session-skill-data';
   import { SessionSkillDetails } from './session-skill-details';
 
   interface Props {
     analysis: MultiRaceAnalysis;
+    playerRaces: FocusedRace[];
+    umas: UmaRecord[];
+    runners?: string;
+    style?: string;
+    selectedUma?: string;
     skillNames: Map<number, string>;
-    /** The session's race, whose course the activation lanes are drawn on. */
+    courseId?: number;
     raceInstanceId?: number;
   }
 
-  let { analysis, skillNames, raceInstanceId }: Props = $props();
+  let {
+    analysis,
+    playerRaces,
+    umas,
+    runners = $bindable('all'),
+    style = $bindable('all'),
+    selectedUma = $bindable('all'),
+    skillNames,
+    courseId,
+    raceInstanceId
+  }: Props = $props();
 
-  /** A skill needs this many learners before its activation rate is worth calling out. */
   const RELIABILITY_SAMPLE = SMALL_SAMPLE * 2;
-  /** Win-rate gaps smaller than this many points are within a single result of each other here. */
   const NOTABLE_GAP = 2;
 
-  let search = $state(''),
-    style = $state('all'),
-    runners = $state('all'),
-    selected = $state<number[]>([]),
-    inspected = $state<number>(),
-    sortKey = $state('players'),
-    course = $state.raw<Course>(),
-    comparison = $state<HTMLElement>(),
-    tableSection = $state<HTMLElement>();
+  let search = $state('');
+  let minDistance = $state<number | undefined>(undefined);
+  let maxDistance = $state<number | undefined>(undefined);
+  let selected = $state<number[]>([]);
+  let inspected = $state<number>();
+  let sortKey = $state('procs');
+  let course = $state.raw<Course>();
+  let comparison = $state<HTMLElement>();
+  let tableSection = $state<HTMLElement>();
 
-  const hasPlayer = $derived(analysis.entries.some((entry) => entry.isPlayer));
+  const hasPlayer = $derived(playerRaces.length > 0);
+  const effectiveRunners = $derived(hasPlayer ? runners : 'all');
+
   const styleOptions = $derived(
-    styleOrder.filter((id) => analysis.entries.some((entry) => entry.strategy === id))
+    styleOrder.filter((styleId) => analysis.entries.some((entry) => entry.strategy === styleId))
   );
 
-  /** The runners every number in this view describes: all of them, or only the player's. */
-  const scopedEntries = $derived(
-    runners === 'own' ? analysis.entries.filter((entry) => entry.isPlayer) : analysis.entries
-  );
+  const umaOptions = $derived.by(() => {
+    if (effectiveRunners === 'own') {
+      return [
+        { value: 'all', label: 'All your Umas' },
+        ...umas.map((uma) => ({
+          value: uma.key,
+          label: uma.name,
+          image: portrait(uma.cardId),
+          description: `${runningStyleName(uma.style, true)}, ${uma.runs.length} ${uma.runs.length === 1 ? 'run' : 'runs'}`
+        }))
+      ];
+    }
+
+    return [
+      { value: 'all', label: 'All Umas' },
+      ...[...analysis.characters]
+        .sort((left, right) => right.races - left.races || left.name.localeCompare(right.name))
+        .map((chara) => ({
+          value: chara.key,
+          label: chara.name,
+          image: portrait(chara.cardId),
+          description: `${chara.races} ${chara.races === 1 ? 'entry' : 'entries'}`
+        }))
+    ];
+  });
+
+  $effect(() => {
+    if (selectedUma !== 'all' && !umaOptions.some((option) => option.value === selectedUma)) {
+      selectedUma = 'all';
+    }
+  });
+
+  const scopedEntries = $derived.by(() => {
+    if (effectiveRunners === 'own') {
+      return focusedSkillEntries(playerRaces, selectedUma);
+    }
+
+    return selectedUma === 'all'
+      ? analysis.entries
+      : analysis.entries.filter((entry) => entry.charaKey === selectedUma);
+  });
 
   const data = $derived(sessionSkillData(scopedEntries));
   const overview = $derived(data.overview);
@@ -56,8 +117,23 @@
   const courseMatch = $derived(course?.distance === overview.courseDistance ? course : undefined);
 
   const skills = $derived(skillRows(overview, style, skillName, { details: details.values }));
+
   const rows = $derived(
-    skills.filter((row) => row.name.toLowerCase().includes(search.trim().toLowerCase()))
+    skills.filter((row) => {
+      const query = search.trim().toLowerCase();
+      if (query && !row.name.toLowerCase().includes(query) && !String(row.id).includes(query)) {
+        return false;
+      }
+
+      if (minDistance !== undefined || maxDistance !== undefined) {
+        const mean = typeof row.meanDistance === 'number' ? row.meanDistance : Number.NaN;
+        if (!Number.isFinite(mean)) return false;
+        if (minDistance !== undefined && mean < minDistance) return false;
+        if (maxDistance !== undefined && mean > maxDistance) return false;
+      }
+
+      return true;
+    })
   );
 
   const kpis = $derived.by(() => {
@@ -122,31 +198,60 @@
     return list;
   });
 
-  function skillName(id: number) {
-    return skillNames.get(id) ?? 'Skill ' + id;
+  function skillName(skillId: number) {
+    return skillNames.get(skillId) ?? 'Skill ' + skillId;
   }
 
-  /** Narrows the table to one skill with its activation lanes open, from a figure that names it. */
-  function showSkill(id: number) {
-    search = skillName(id);
-    inspected = id;
+  function showSkill(skillId: number) {
+    search = skillName(skillId);
+    inspected = skillId;
     tableSection?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
 
-  /** Skills the other runners learned have no data among yours, so their lanes would stay empty. */
   function countRunners(scope: string) {
     runners = scope;
-    selected = selected.filter((id) => data.details[id]);
+    selectedUma = 'all';
+    selected = selected.filter((skillId) => data.details[skillId]);
     if (inspected !== undefined && !data.details[inspected]) inspected = undefined;
   }
 
+  function resetFilters() {
+    search = '';
+    style = 'all';
+    selectedUma = 'all';
+    minDistance = undefined;
+    maxDistance = undefined;
+  }
+
   $effect(() => {
+    const distance = overview.courseDistance;
+    if (distance <= 0) {
+      minDistance = undefined;
+      maxDistance = undefined;
+      return;
+    }
+
+    if (minDistance !== undefined && minDistance > distance) minDistance = undefined;
+    if (maxDistance !== undefined && maxDistance > distance) maxDistance = undefined;
+  });
+
+  $effect(() => {
+    const resolvedCourseId = courseId;
     const instance = raceInstanceId;
     course = undefined;
     let current = true;
 
-    // Lanes fall back to plain distance marks when the course cannot be resolved.
-    void loadRaceCourse(instance)
+    const load = async (): Promise<Course | undefined> => {
+      if (resolvedCourseId !== undefined) {
+        const catalog = await loadReplayCourses();
+        const found = catalog.courses[String(resolvedCourseId)];
+        if (found) return found;
+      }
+
+      return loadRaceCourse(instance);
+    };
+
+    void load()
       .then((value) => {
         if (current) course = value;
       })
@@ -178,21 +283,41 @@
       bind:value={style}
       options={[
         { value: 'all', label: 'All styles' },
-        ...styleOptions.map((id) => ({ value: String(id), label: styleNames[id]! }))
+        ...styleOptions.map((styleId) => ({ value: String(styleId), label: styleNames[styleId]! }))
       ]}
+    />
+    <SelectField
+      id="session-skill-uma"
+      label="Uma"
+      bind:value={selectedUma}
+      options={umaOptions}
     />
     {#if hasPlayer}
       <SegmentedControl
+        compact
         label="Runners counted"
         options={[
           { value: 'all', label: 'All runners' },
-          { value: 'own', label: 'Yours' }
+          { value: 'own', label: 'Own Umas' }
         ]}
-        bind:value={() => runners, countRunners}
+        bind:value={() => effectiveRunners, countRunners}
       />
     {/if}
     <p>{number(overview.players)} players across {number(overview.races)} races</p>
   </div>
+  {#if overview.courseDistance > 0}
+    <TrackRangeInput
+      id="session-skill-distance"
+      label="Mean activation distance"
+      distance={overview.courseDistance}
+      course={courseMatch}
+      bind:start={minDistance}
+      bind:end={maxDistance}
+      nullable
+      startLabel="Min"
+      endLabel="Max"
+    />
+  {/if}
   <section
     class="skill-list"
     bind:this={tableSection}
@@ -240,10 +365,7 @@
         variant="secondary"
         size="sm"
         icon="refresh"
-        onclick={() => {
-          search = '';
-          style = 'all';
-        }}
+        onclick={resetFilters}
       >
         Reset skill filters
       </Button>

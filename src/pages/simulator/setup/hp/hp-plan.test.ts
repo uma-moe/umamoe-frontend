@@ -6,6 +6,7 @@ import {
   planEvents,
   planStats,
   situationSeconds,
+  supportsPositionFight,
   uniqueRecovery
 } from './hp-plan';
 import {
@@ -177,6 +178,20 @@ describe('HP calculator plan', () => {
     expect(states).toContainEqual({ startDistanceM: 1000, durationSeconds: 10, downhill: true });
     expect(states.filter((state) => state.downhill)).toHaveLength(1);
     expect(situationSeconds('positionFight', 900, course)).toBeCloseTo(9.5, 1);
+
+    // Position fight only applies to Front Runners (Nige) and Runaways (Oonige).
+    expect(supportsPositionFight('Nige')).toBe(true);
+    expect(supportsPositionFight('Oonige')).toBe(true);
+    expect(supportsPositionFight('Senko')).toBe(false);
+    expect(supportsPositionFight('Sashi')).toBe(false);
+    expect(supportsPositionFight('Oikomi')).toBe(false);
+
+    const senko = planEvents(plan, course, 900, 1000, 'Senko');
+    expect(senko.states.some((state) => state.spotStruggle)).toBe(false);
+    expect(senko.markers.some((marker) => marker.label === 'Position fight')).toBe(false);
+
+    const oonige = planEvents(plan, course, 900, 1000, 'Oonige');
+    expect(oonige.states.some((state) => state.spotStruggle)).toBe(true);
   });
 
   it('adds green skills to the stats', () => {

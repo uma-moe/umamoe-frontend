@@ -54,6 +54,10 @@ describe('stamina request', () => {
 
     expect(body.uma.running_style).toBe('Nige');
     expect(body.full_spurt).toBe(true);
+    expect(Object.hasOwn(body, 'positionChecksPass')).toBe(false);
+    expect(
+      buildStaminaRequest({ ...baseForm(), positionChecksPass: true }).positionChecksPass
+    ).toBe(true);
     expect(body.effects).toEqual([]);
     expect(body.states).toEqual([]);
   });
@@ -139,6 +143,21 @@ describe('stamina request', () => {
     ]);
 
     expect(Object.hasOwn(body.states[0] ?? {}, 'rushed')).toBe(false);
+  });
+
+  it('drops spot_struggle on non-front styles and states starting at or past the finish', () => {
+    const body = buildStaminaRequest({
+      ...baseForm(),
+      runningStyle: 'Senko',
+      courseDistanceM: 2000,
+      states: [
+        { startDistanceM: 150, durationSeconds: 8, spotStruggle: true },
+        { startDistanceM: 150, durationSeconds: 8, spotStruggle: true, rushed: true },
+        { startDistanceM: 2000, durationSeconds: 5, dueling: true }
+      ]
+    });
+
+    expect(body.states).toEqual([{ start_distance_m: 150, duration_seconds: 8, rushed: true }]);
   });
 
   it('asks for sampled races, and rolls windows by chance within a spread that ends before the finish', () => {

@@ -12,7 +12,7 @@
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
-  import UmaChartPoint from '../../sessions/UmaChartPoint.svelte';
+  import UmaChartPoint from './UmaChartPoint.svelte';
 
   interface Props {
     visible: Pair[];

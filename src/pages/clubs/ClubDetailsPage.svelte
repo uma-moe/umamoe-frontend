@@ -25,6 +25,7 @@
   import TextField from '@/components/controls/TextField.svelte';
   import ToggleButton from '@/components/controls/ToggleButton.svelte';
   import { communityRepository } from './community-repository';
+  import { clubDefaultPeriod } from './club-query';
   import { exportClub } from './club-export';
   import ClubSettingsDialog from './ClubSettingsDialog.svelte';
   import ClubMemberProgression from './members/ClubMemberProgression.svelte';
@@ -35,14 +36,9 @@
   import { clubProgressionOption } from './charts/club-chart';
   import type { ClubDetails } from './community-types';
 
-  const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const defaultPeriod = clubDefaultPeriod();
 
-  jst.setUTCDate(jst.getUTCDate() - 1);
-
-  const initialPeriod = clubInitialPeriod(router.route.search, {
-    year: jst.getUTCFullYear(),
-    month: jst.getUTCMonth() + 1
-  });
+  const initialPeriod = clubInitialPeriod(router.route.search, defaultPeriod);
 
   let year = $state(initialPeriod.year);
   let month = $state(initialPeriod.month);
@@ -67,9 +63,10 @@
   let secondsUntilRefresh = $state(300);
 
   const clubId = $derived(Number(router.route.params.id || 0));
-  const isCurrentMonth = $derived(year === jst.getUTCFullYear() && month === jst.getUTCMonth() + 1);
+  const isCurrentMonth = $derived(year === defaultPeriod.year && month === defaultPeriod.month);
   const isLastMonth = $derived(
-    new Date(year, month).getTime() === new Date(jst.getUTCFullYear(), jst.getUTCMonth()).getTime()
+    new Date(year, month).getTime() ===
+      new Date(defaultPeriod.year, defaultPeriod.month - 1).getTime()
   );
 
   const isLive = $derived(

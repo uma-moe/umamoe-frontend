@@ -82,7 +82,6 @@
     min-width: 0;
     container: hp-counter / inline-size;
   }
-  /* Each kind in its game color: a tinted edge and label at zero, a tinted fill once counted. */
   .counter {
     --tier: 148 163 184;
     --tier-text: var(--text-primary);
@@ -92,13 +91,13 @@
     min-width: 0;
     min-height: var(--tile-height, 38px);
     padding: 2px 4px 2px 8px;
-    border: 1px solid rgb(var(--tier) / 0.3);
+    border: 1px solid var(--border-subtle);
     border-radius: 8px;
     background: var(--surface-2, transparent);
   }
   .counter.active {
-    border-color: rgb(var(--tier) / 0.6);
-    background: rgb(var(--tier) / 0.12);
+    border-color: var(--border-primary);
+    background: rgb(var(--tier) / 0.14);
   }
   .tier-gold {
     --tier: 255 193 7;
@@ -108,21 +107,9 @@
     --tier: 203 213 225;
     --tier-text: var(--text-primary);
   }
-  /* Unique: the game's rainbow edge. */
   .tier-unique {
     --tier: 255 209 102;
     --tier-text: #ffe8a6;
-    border-color: transparent;
-    background:
-      linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
-      linear-gradient(135deg, #ff8a65, #ffd166 30%, #5eead4 58%, #64b5f6 76%, #ce93d8) border-box;
-  }
-  .tier-unique.active {
-    border-color: transparent;
-    background:
-      linear-gradient(rgb(var(--tier) / 0.1), rgb(var(--tier) / 0.1)) padding-box,
-      linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
-      linear-gradient(135deg, #ff8a65, #ffd166 30%, #5eead4 58%, #64b5f6 76%, #ce93d8) border-box;
   }
   :global(:root[data-theme='light']) .tier-gold {
     --tier: 217 119 6;

@@ -246,7 +246,7 @@
     padding: 0 8px;
     border: 1px solid var(--border-primary);
     border-radius: 6px;
-    background: var(--bg-primary);
+    background: var(--factor-field-bg);
     color: var(--text-muted);
   }
   .find-field:focus-within {

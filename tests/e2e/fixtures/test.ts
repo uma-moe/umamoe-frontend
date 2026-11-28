@@ -128,7 +128,9 @@ export const test = base.extend<{
           if (!localStorage.getItem('page-introduction-audience-v1'))
             localStorage.setItem('page-introduction-audience-v1', 'existing');
           if (!localStorage.getItem('lastSeenUpdateVersion'))
-            localStorage.setItem('lastSeenUpdateVersion', '20');
+            localStorage.setItem('lastSeenUpdateVersion', '21');
+          if (localStorage.getItem('christmas-theme') === null)
+            localStorage.setItem('christmas-theme', 'false');
           if (useCachedProof)
             localStorage.setItem(
               'uma-browser-proof-v1',

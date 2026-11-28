@@ -2,6 +2,7 @@
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import { raceMetricHelp, type HorseDiagnostics } from '@/lib/race/capture/race-diagnostics';
   import { ordinalPlace } from '@/lib/race/replay/race-display';
+  import Button from '@/components/controls/Button.svelte';
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
@@ -44,7 +45,8 @@
   let sortDirection = $state<'ascending' | 'descending'>('ascending');
 
   const runner = $derived(capture.runners.find((r) => r.index === index));
-  const impact = $derived(skillImpacts?.of(capture));
+  const impact = $derived(skillImpacts?.of(capture, index));
+  const showsGain = $derived(Boolean(impact && impact.status !== 'idle'));
   const gains = $derived(
     impact?.status === 'ready' ? runnerSkillGains(capture, impact.impact, index) : undefined
   );
@@ -52,7 +54,7 @@
     const outcomes = skillRows(capture, index, horse, runner);
     if (!gains) return outcomes;
 
-    return outcomes.map((row) => ({ ...row, gain: shownGain(row)?.lengths ?? '—' }));
+    return outcomes.map((row) => ({ ...row, gain: shownGain(row)?.lengths ?? '-' }));
   });
   const columns = $derived.by(() => {
     const shown: TableColumn[] = [
@@ -60,12 +62,12 @@
       { key: 'status', label: 'Outcome' }
     ];
 
-    return impact ? [...shown, { key: 'gain', label: 'Gain', numeric: true }] : shown;
+    return showsGain ? [...shown, { key: 'gain', label: 'Gain', numeric: true }] : shown;
   });
   const skillColumns = $derived.by(() => {
     const ordered = sortKey ? [...rows].sort(compareRows) : rows;
 
-    if (skillsWidth < 680 || ordered.length < 2) return [ordered];
+    if (skillsWidth < 600 || ordered.length < 2) return [ordered];
 
     const midpoint = Math.ceil(ordered.length / 2);
     return [ordered.slice(0, midpoint), ordered.slice(midpoint)];
@@ -155,13 +157,23 @@
 
 <section
   class="report-block report-card skills-report"
+  class:has-gain={showsGain}
   aria-label="Runner skill procs"
 >
   <header class="section-heading">
     <h3>
       Skill procs <small>{activatedSkills}/{rows.length} activated</small>
     </h3>
-    {#if impact?.status === 'running'}
+    {#if impact?.status === 'idle' && skillImpacts?.measureRunner}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="chart"
+        onclick={() => void skillImpacts.measureRunner?.(capture, index)}
+      >
+        Measure gains
+      </Button>
+    {:else if impact?.status === 'running'}
       <span class="impact-status">
         <Spinner
           size={14}
@@ -179,13 +191,14 @@
           icon="refresh"
           label="Measure skill gains again"
           size="sm"
-          onclick={() => skillImpacts?.retry(capture)}
+          onclick={() => skillImpacts?.retry(capture, index)}
         />
       </span>
     {/if}
   </header>
   <div
     class="skill-columns"
+    style:--skill-columns={skillColumns.length}
     bind:clientWidth={skillsWidth}
   >
     {#each skillColumns as columnRows, columnIndex}
@@ -297,7 +310,7 @@
                 …
               </span>
             {:else}
-              <span class="gain-missing">—</span>
+              <span class="gain-missing">-</span>
             {/if}
           {/if}
         {/snippet}
@@ -319,22 +332,47 @@
   }
   .skill-columns {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
-    gap: 0 20px;
+    grid-template-columns: repeat(var(--skill-columns, 1), minmax(0, 1fr));
+    gap: 0 12px;
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--border-secondary) transparent;
   }
-  .skills-report :global(th:first-child) {
-    width: 50%;
-  }
-  /* A wide single table lets long skill names use its room, up to 260px. */
   .skill-chip-cell {
-    --skill-chip-width: max(176px, min(100%, 260px));
+    --skill-chip-width: 100%;
     display: inline-flex;
     width: 100%;
+    max-width: 260px;
+    min-width: 0;
     vertical-align: middle;
+  }
+  .skill-chip-cell :global(.skill-chip.fill) {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  @media (min-width: 768px) {
+    .skills-report :global(table) {
+      table-layout: fixed;
+    }
+    .skills-report :global(.compact th),
+    .skills-report :global(.compact td) {
+      padding: 3px 4px;
+    }
+    .skills-report :global(.sort) {
+      gap: 3px;
+    }
+    .skills-report :global(th:nth-child(2)) {
+      width: 108px;
+    }
+    .skills-report.has-gain :global(th:nth-child(3)) {
+      width: 70px;
+    }
+    .skill-status {
+      white-space: normal;
+      line-height: 1.15;
+    }
   }
   /* A phone's chip fills its half of the table; outcomes wrap to a gain's two lines so the gain stays in view. */
   @media (max-width: 767px) {

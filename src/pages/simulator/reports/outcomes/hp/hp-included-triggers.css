@@ -1,0 +1,191 @@
+.triggers-bar {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.triggers-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.triggers-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.summary-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.head-toggles {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.toggle-rest {
+  padding: 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.toggle-rest:hover,
+.toggle-rest:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-3, var(--surface-2));
+}
+
+.chip-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.trigger-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 7px 2px 5px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--chip-color, var(--accent-primary)) 12%, var(--surface-1));
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.trigger-chip img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-color, var(--accent-primary));
+}
+
+.chip-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trigger-chip.bucket .chip-name {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.chip-delta {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trigger-chip.positive .chip-delta {
+  color: var(--accent-success);
+}
+
+.trigger-chip.negative .chip-delta {
+  color: var(--accent-error);
+}
+
+.chip-at {
+  flex: none;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.unfired-grid.fired-rest li {
+  opacity: 0.94;
+}
+
+.none-note,
+.solo-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.solo-note {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Dense multi-column grid matching EstimateRunnerDetails when expanded. */
+.unfired-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 0 14px;
+  margin: 2px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--border-subtle);
+  list-style: none;
+}
+
+.solo-note + .unfired-grid {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.unfired-grid li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.unfired-grid li:first-child {
+  border-top: 0;
+}
+
+.unfired-grid img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.unfired-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unfired-kind {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}

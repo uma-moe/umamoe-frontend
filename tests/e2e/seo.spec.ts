@@ -197,7 +197,8 @@ test('metadata survives app startup and navigation without showing crawler copy'
   await mockDatabase(page);
   await context.addInitScript(() => {
     localStorage.setItem('page-introduction-audience-v1', 'existing');
-    localStorage.setItem('lastSeenUpdateVersion', '20');
+    localStorage.setItem('lastSeenUpdateVersion', '21');
+    localStorage.setItem('christmas-theme', 'false');
   });
 
   await page.goto('/');
@@ -240,7 +241,8 @@ test('lazy public pages keep one consistent set of metadata', async ({ page, con
   await mockResources(context);
   await context.addInitScript(() => {
     localStorage.setItem('page-introduction-audience-v1', 'existing');
-    localStorage.setItem('lastSeenUpdateVersion', '20');
+    localStorage.setItem('lastSeenUpdateVersion', '21');
+    localStorage.setItem('christmas-theme', 'false');
   });
 
   for (const path of ['/tools', '/privacy-policy', '/circles', '/timeline'] as const) {
@@ -270,7 +272,8 @@ test('timeline metadata stays available without showing crawler copy', async ({
   await mockResources(context);
   await context.addInitScript(() => {
     localStorage.setItem('page-introduction-audience-v1', 'existing');
-    localStorage.setItem('lastSeenUpdateVersion', '20');
+    localStorage.setItem('lastSeenUpdateVersion', '21');
+    localStorage.setItem('christmas-theme', 'false');
   });
 
   await page.goto('/timeline');

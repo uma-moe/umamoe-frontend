@@ -3,6 +3,7 @@
 - Open regular pull requests. Use a draft only when explicitly requested.
 - Keep the Sentry organization slug and organization domain private. Never include them in public source, commit messages, PR content, or logs. Read the organization from the `SENTRY_ORG` Actions secret and pass build credentials through secret mounts.
 - Before publishing Sentry changes, check the diff and PR text for identifying provider values. Do not include private Sentry dashboard links.
+- Never use em-dashes, semicolons in prose or UI copy, or middots in UI text, labels, tooltips, or replies. Use commas, periods, parentheses, slashes, or layout spacing instead, and use a plain hyphen (`-`) for empty or missing values.
 
 # Code quality
 

@@ -10,7 +10,7 @@
   min-height: 44px;
   padding-block: 8px;
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--color-canvas);
+  background: var(--page-backdrop);
 }
 .result-count {
   display: flex;

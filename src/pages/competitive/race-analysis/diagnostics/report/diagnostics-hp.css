@@ -4,8 +4,8 @@
 }
 .hp-overview {
   display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: 10px 24px;
+  grid-template-columns: minmax(0, 256px) minmax(0, 1fr);
+  gap: 10px 20px;
   margin: 8px 0 10px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-subtle);
@@ -48,12 +48,21 @@
   height: 8px;
   background: color-mix(in srgb, var(--need-line) 30%, transparent);
 }
+.hp-head-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
 .check-time {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
   color: var(--text-secondary);
+}
+.hp-chart-host {
+  min-width: 0;
 }
 /* Collapsed by default: the calculation is there for whoever wants the working. */
 .spurt-calculation {

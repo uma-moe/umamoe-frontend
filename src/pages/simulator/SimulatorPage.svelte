@@ -31,7 +31,8 @@
     saveSimulatorRunner,
     simulatorRunner
   } from './setup/runner/simulator-runner.svelte';
-  import { planEvents, planStats, type PlanMarker } from './setup/hp/hp-plan';
+  import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
+  import type { SimulatorUma } from './simulator-uma';
   import { hpSpread, hpVerdict } from './reports/outcomes/hp/hp-needed';
   import { racedStamina } from './reports/outcomes/stamina-report';
   import { traineeMotivation, traineeRunningStyle, traineeStats } from './setup/trainee';
@@ -56,19 +57,30 @@
    * rolls her pace, where her skills land, whether she gets rushed and her spurt's wit roll.
    */
   const SEED = 1,
-    SAMPLES = 100;
+    SAMPLES = 1000;
 
-  /** How long typing may pause before the result follows. */
-  const SETTLE_MS = 450;
+  /** Longer settle delay so users can tweak several inputs and click Recalculate themselves. */
+  const SETTLE_MS = 3000;
 
   let run = $state<
     | (SimulatorRun<StaminaResult> & {
         forced: boolean;
         course: RaceCourse;
         /** Stamina she raced with, her own and counted green skills included, and `base` without them. */
-        runner: { stamina: number; base: number; style: string; motivation: number };
+        runner: {
+          stamina: number;
+          base: number;
+          style: string;
+          motivation: number;
+          speed: number;
+          guts: number;
+          distanceAptitude: string;
+          distance: number;
+        };
         effects: StaminaEffectInput[];
         markers: PlanMarker[];
+        umaSkills: SimulatorUma['skills'];
+        plan: HpPlan;
         key: string;
       })
     | null
@@ -108,9 +120,12 @@
   );
 
   const trainee = $derived(simulatorRunner.uma.trainee);
+  const runningStyle = $derived(traineeRunningStyle(trainee));
   const stats = $derived(planStats(traineeStats(trainee), hpCalculator.plan));
   // What the counts and situations become on this course; the course strip shows it before calculating too.
-  const events = $derived(planEvents(hpCalculator.plan, geometry, stats.guts, stats.wisdom));
+  const events = $derived(
+    planEvents(hpCalculator.plan, geometry, stats.guts, stats.wisdom, runningStyle)
+  );
   const canRun = $derived(Boolean(course));
   const spread = $derived(run ? hpSpread(run.result, run.runner, run.forced) : undefined);
   // Everything the calculation depends on, so the result can follow the inputs.
@@ -127,10 +142,12 @@
     ])
   );
 
-  // The result is on its way to the current inputs.
-  const pending = $derived(
-    busy || (live && run !== null && run.key !== inputKey && failedKey !== inputKey)
+  // Inputs differ from the shown result and await either clicking Recalculate or the settle timer.
+  const dirty = $derived(
+    live && run !== null && run.key !== inputKey && failedKey !== inputKey && !busy
   );
+  // The result is on its way to the current inputs.
+  const pending = $derived(busy || dirty);
 
   const verdict = $derived(spread && run ? hpVerdict(spread, run.forced) : undefined);
   let resultPanel = $state<HTMLElement>();
@@ -141,6 +158,12 @@
   // Once she has a result, it follows the form a moment after each change.
   $effect(() => {
     const key = inputKey;
+    if (error && run?.key === key) {
+      error = '';
+      failedKey = '';
+      return;
+    }
+
     if (!live || !canRun || busy || run?.key === key || failedKey === key) return;
     const timer = setTimeout(() => void send(), SETTLE_MS);
     return () => clearTimeout(timer);
@@ -186,11 +209,15 @@
         styleAptitudes: traineeGrades(trainee.styleAptitudes),
         groundAptitudes: traineeGrades(trainee.groundAptitudes),
         fullSpurt: hpCalculator.fullSpurt === 'true',
+        positionChecksPass: true,
         skills: $state.snapshot(simulatorRunner.uma.skills),
         courseDistanceM: target.distance,
         effects: plan.effects,
         states: plan.states
       };
+
+      const distAptitude =
+        form.distanceAptitudes[Math.max(0, (target.distance_type ?? 3) - 1)] ?? 'A';
 
       const response = await simulatorRepository.stamina({ body: buildStaminaRequest(form) });
       run = {
@@ -207,10 +234,16 @@
             ) ?? stats.stamina,
           base: traineeStats(trainee).stamina,
           style: form.runningStyle,
-          motivation: form.motivation
+          motivation: form.motivation,
+          speed: stats.speed,
+          guts: stats.guts,
+          distanceAptitude: distAptitude,
+          distance: target.distance
         },
         effects: plan.effects,
         markers: plan.markers,
+        umaSkills: form.skills ?? [],
+        plan: structuredClone($state.snapshot(hpCalculator.plan)),
         key
       };
 
@@ -228,9 +261,9 @@
     resultPanel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
-  /** From the bar: calculates her the first time, then shows the result. */
+  /** From the bar: calculates her the first time (or retries after an error), then shows the result. */
   async function calculate() {
-    if (!run && !busy) await send();
+    if ((!run || error) && !busy) await send();
     showResult();
   }
 
@@ -273,6 +306,7 @@
         course={geometry}
         guts={stats.guts}
         wit={stats.wisdom}
+        {runningStyle}
         skillCount={simulatorRunner.uma.skills.length}
       />
     </div>
@@ -284,8 +318,10 @@
       {error}
       {busy}
       {pending}
+      {dirty}
       {canRun}
       oncalculate={calculate}
+      onrecalculate={send}
       onshow={showResult}
     />
     <aside
@@ -299,10 +335,14 @@
         forced={run?.forced}
         {busy}
         {pending}
+        {dirty}
         {error}
         onretry={canRun ? send : undefined}
+        onrecalculate={canRun ? send : undefined}
         blocked={course ? '' : 'Pick a track and course first.'}
         runner={run?.runner}
+        umaSkills={run ? run.umaSkills : simulatorRunner.uma.skills}
+        plan={run ? run.plan : hpCalculator.plan}
         markers={run ? run.markers : events.markers}
         course={run ? run.course : course}
         distance={run ? run.course.distance : geometry.distance}
@@ -378,7 +418,7 @@
     }
     .hp-form,
     .hp-result {
-      padding: 10px 12px;
+      padding: 8px;
     }
   }
 </style>

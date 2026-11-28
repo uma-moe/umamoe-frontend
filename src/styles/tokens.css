@@ -14,6 +14,7 @@
   --surface-overlay: #1a1a1a;
   --navbar-bg: rgb(18 18 18 / 0.95);
   --document-bg: var(--color-canvas);
+  --page-backdrop: var(--color-canvas);
   --tab-bar-bg: var(--component-bg);
   --tab-bar-border: rgb(255 255 255 / 0.08);
   --tab-btn-color: rgb(255 255 255 / 0.45);
@@ -284,10 +285,10 @@
 :root[data-theme='light'] {
   color-scheme: light;
   --bg-primary: #f3f5f8;
-  --bg-secondary: #ffffff;
+  --component-bg: #ffffff;
+  --bg-secondary: var(--component-bg);
   --bg-tertiary: #f7f9fc;
   --bg-quaternary: #edf2f7;
-  --component-bg: #ffffff;
   --surface-1: var(--component-bg);
   --surface-2: var(--component-bg);
   --surface-3: #f2f8ff;
@@ -295,14 +296,15 @@
   --surface-overlay: #ffffff;
   --navbar-bg: rgb(255 255 255 / 0.96);
   --document-bg: var(--color-canvas);
-  --tab-bar-bg: #ffffff;
+  --page-backdrop: var(--color-canvas);
+  --tab-bar-bg: var(--component-bg);
   --tab-bar-border: rgb(17 24 39 / 0.14);
   --tab-btn-color: #4b5563;
   --tab-btn-hover-bg: rgb(var(--accent-primary-rgb) / 0.08);
   --card-surface-bg: var(--component-bg);
   --card-surface-border: rgb(17 24 39 / 0.12);
   --card-surface-shadow: 0 12px 30px rgb(15 23 42 / 0.075);
-  --card-surface-hover-bg: #ffffff;
+  --card-surface-hover-bg: var(--component-bg);
   --card-surface-hover-border: rgb(var(--accent-primary-rgb) / 0.32);
   --card-surface-hover-shadow: var(--shadow-md);
   --hero-light-bg:
@@ -345,7 +347,7 @@
   --entry-affinity-color: #1565c0;
   --entry-affinity-gp-color: #7b1fa2;
   --entry-breeding-color: #9a5600;
-  --entry-card-bg: #ffffff;
+  --entry-card-bg: var(--card-surface-bg);
   --entry-card-border: rgb(17 24 39 / 0.16);
   --entry-stats-bg: rgb(17 24 39 / 0.065);
   --entry-stats-border: rgb(17 24 39 / 0.1);
@@ -387,7 +389,7 @@
   --factor-field-text: var(--text-primary);
   --factor-field-placeholder: #6b7280;
   --factor-field-arrow: #6b7280;
-  --factor-panel-bg: #ffffff;
+  --factor-panel-bg: var(--surface-overlay);
   --factor-panel-border: rgb(17 24 39 / 0.16);
   --factor-option-text: var(--text-primary);
   --factor-option-separator: rgb(17 24 39 / 0.08);
@@ -397,21 +399,22 @@
 
   --filter-mode-active-bg: rgb(var(--accent-primary-rgb) / 0.14);
   --filter-mode-active-color: #1d4ed8;
-  --filter-mode-toggle-bg: #ffffff;
+  --filter-mode-toggle-bg: var(--component-bg);
   --filter-mode-toggle-border: rgb(17 24 39 / 0.16);
   --filter-mode-option-hover-bg: rgb(var(--accent-primary-rgb) / 0.08);
   --filter-mode-active-shadow: 0 0 0 1px rgb(var(--accent-primary-rgb) / 0.24) inset;
-  --dialog-surface-bg: var(--card-surface-bg);
+  --dialog-surface-bg: var(--surface-overlay);
+  --dialog-header-bg: var(--dialog-surface-bg);
   --dialog-card-hover-bg: rgb(var(--accent-primary-rgb) / 0.08);
   --dialog-avatar-bg: #eef2f7;
   --dialog-avatar-border: rgb(17 24 39 / 0.16);
   --dialog-shadow: var(--shadow-dropdown);
-  --db-section-bg: #ffffff;
+  --db-section-bg: var(--surface-1);
   --db-section-border: rgb(17 24 39 / 0.14);
   --db-section-header-border: rgb(var(--accent-primary-rgb) / 0.24);
-  --factor-row-bg: #ffffff;
+  --factor-row-bg: var(--surface-1);
   --factor-row-border: rgb(17 24 39 / 0.14);
-  --factor-optional-bg: #ffffff;
+  --factor-optional-bg: var(--surface-1);
   --factor-optional-border: rgb(17 24 39 / 0.2);
   --overlay-action-bg: rgb(30 47 72 / 0.74);
   --overlay-action-color: #fff;

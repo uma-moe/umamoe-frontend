@@ -47,8 +47,8 @@ h2 {
 }
 .session-report {
   min-width: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 .replay-layout {
   display: grid;

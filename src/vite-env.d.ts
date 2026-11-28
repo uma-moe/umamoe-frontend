@@ -8,6 +8,7 @@ declare const __APP_CONFIG__: {
   providersEnabled: boolean;
   statusApiUrl: string;
   fuseSlots: Record<string, string>;
+  christmasTheme: boolean;
 };
 
 declare module '*.svelte' {

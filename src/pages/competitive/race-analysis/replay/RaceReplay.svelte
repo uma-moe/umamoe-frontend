@@ -4,6 +4,7 @@
   import { Spring } from 'svelte/motion';
   import { MediaQuery } from 'svelte/reactivity';
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { replayViewport } from '@/lib/race/replay/race-replay';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
@@ -22,6 +23,7 @@
   import { loadReplaySettings, saveReplaySettings } from './replay-settings';
   import { runnerCallouts, skillWindows } from './replay-callouts';
   import { finishCentre, finishFocus } from './replay-finish-camera';
+  import { defaultReplayRunner } from './default-replay-runner';
   import { ReplayState } from './replay-state.svelte';
   import ReplayReportHeader from './ReplayReportHeader.svelte';
   import ReplayDisplayOptions from './ReplayDisplayOptions.svelte';
@@ -44,6 +46,7 @@
     ensemble,
     selected = $bindable('0'),
     skillNames = new Map<number, string>(),
+    skillCatalog,
     headerActions,
     raceTools,
     simulationReport,
@@ -63,6 +66,7 @@
     ensembleTimeline?: EnsembleTimeline;
     selected?: string;
     skillNames?: Map<number, string>;
+    skillCatalog?: Map<number, SkillData>;
     headerActions?: Snippet;
     /** Controls for the whole race, after its section tabs. */
     raceTools?: Snippet;
@@ -122,11 +126,14 @@
     geometryError = $state('');
 
   let courses = $state.raw<CourseData>(),
+    loadedSkillCatalog = $state.raw<Map<number, SkillData>>(),
     courseError = $state(''),
     visibility = $state<Record<number, number>>({}),
     comparedHidden = $state<number[]>([]),
     fullscreenTarget = $state<HTMLDivElement>(),
     fullscreen = $state(false);
+
+  const effectiveSkillCatalog = $derived(skillCatalog ?? loadedSkillCatalog);
 
   let toggles = $state(savedSettings.toggles);
 
@@ -354,6 +361,12 @@
   const race = $derived(capture.original ?? capture.fileName + '#' + capture.randomSeed);
 
   let initialized = false;
+  let autoSelectedRunner: string | undefined;
+
+  function defaultRunnerId(): string {
+    const picked = defaultReplayRunner(capture, { skillCatalog: effectiveSkillCatalog });
+    return String(picked?.index ?? capture.runners[0]?.index ?? 0);
+  }
 
   // Starts each race over; the detailed simulation arriving for the race on screen keeps the reader's place.
   $effect(() => {
@@ -363,11 +376,28 @@
     untrack(() => {
       replay.pause();
       replay.time = capture.frames[0]?.time ?? 0;
-      if (!ensemble) selected = String(capture.runners[0]?.index ?? 0);
+      if (!ensemble) {
+        const next = defaultRunnerId();
+        selected = next;
+        autoSelectedRunner = next;
+      }
+
       trackOverride = '';
       visibility = {};
       comparedHidden = [];
       clip.close();
+    });
+  });
+
+  // If the skill catalog finishes loading before the user picks another runner, upgrade to the highest-SP default.
+  $effect(() => {
+    const catalog = effectiveSkillCatalog;
+    if (!catalog || ensemble || focus) return;
+    untrack(() => {
+      if (autoSelectedRunner === undefined || selected !== autoSelectedRunner) return;
+      const next = defaultRunnerId();
+      selected = next;
+      autoSelectedRunner = next;
     });
   });
 
@@ -377,6 +407,7 @@
     untrack(() => {
       if (target && capture.runners.some((r) => r.index === target.runner)) {
         selected = String(target.runner);
+        autoSelectedRunner = undefined;
         if (target.time !== undefined) replay.seek(target.time);
       }
     });
@@ -421,6 +452,14 @@
         if (alive) courseError = e.message;
       });
 
+    if (!skillCatalog) {
+      void loadSkills()
+        .then((value) => {
+          if (alive) loadedSkillCatalog = value;
+        })
+        .catch(() => {});
+    }
+
     if (!ensemble) void loadGeometry();
     return () => {
       alive = false;
@@ -430,6 +469,12 @@
   onDestroy(() => {
     replay.pause();
     clip.close();
+  });
+
+  $effect(() => {
+    hasSession;
+    overviewOnly;
+    if (!overviewOnly) void flush().then(trackSection);
   });
 
   $effect(() => {
@@ -499,6 +544,14 @@
     </div>
   {/if}
   <div class="race-panels">
+    {#if !overviewOnly && hasSession}
+      <div
+        class="session-report"
+        data-report-section="session"
+      >
+        {@render sessionReport?.()}
+      </div>
+    {/if}
     {#if !overviewOnly}
       <section
         class="analysis-section results-panel"
@@ -514,7 +567,7 @@
     {/if}
     <section
       class="analysis-section replay-panel"
-      data-report-section="replay"
+      data-report-section={overviewOnly ? undefined : 'replay'}
       aria-label="Race replay section"
       bind:this={analysisTarget}
     >
@@ -698,14 +751,6 @@
           </ReplayRunnerAnalysis>
         {/if}
       </section>
-      {#if hasSession}
-        <div
-          class="session-report"
-          data-report-section="session"
-        >
-          {@render sessionReport?.()}
-        </div>
-      {/if}
     {/if}
   </div>
   <ReplayBuildDialog

@@ -254,12 +254,12 @@ footer :global(.ui-button svg) {
 }
 :global([data-theme='light']) .manual-editor,
 :global([data-theme='light']) .manual-node {
-  background: #fff;
+  background: var(--card-surface-bg);
   box-shadow: var(--shadow-sm);
   border-color: var(--border-primary);
 }
 :global([data-theme='light']) footer {
-  background: #f8fafc;
+  background: var(--bg-tertiary);
 }
 :global([data-theme='light']) .tagline small {
   color: var(--text-muted);
@@ -370,7 +370,7 @@ footer :global(.ui-button svg) {
   font-size: 0.65rem;
 }
 :global([data-theme='light']) .best-fits {
-  background: white;
+  background: var(--surface-overlay);
   border-color: var(--border-primary);
   box-shadow: var(--shadow-dropdown);
 }

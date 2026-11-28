@@ -1,0 +1,312 @@
+.uma-results {
+  --control-height: 32px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+header,
+.results-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 6px;
+}
+h2 {
+  margin: 0;
+  font-size: 15px;
+}
+h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.results-title p {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.tolerance-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tolerance-input {
+  width: 88px;
+  --control-height: 30px;
+}
+.tolerance-input :global(.field) {
+  gap: 0;
+}
+.tolerance-input :global(input) {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.uma-results :global(table) {
+  font-size: 13px;
+}
+.uma-results :global(th) {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: normal;
+}
+.uma-results :global(th .sort) {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  gap: 3px;
+  text-align: inherit;
+}
+.uma-results :global(td) {
+  text-align: center;
+  vertical-align: middle;
+}
+.uma-results :global(th:first-child),
+.uma-results :global(td:first-child) {
+  text-align: left;
+  width: 1%;
+}
+.uma-results :global(.table-wrap.compact th) {
+  padding: 6px 8px;
+}
+.uma-results :global(.table-wrap.compact td) {
+  height: 62px;
+  padding: 6px 8px;
+}
+.uma-results :global(.column-help) {
+  margin-left: 1px;
+}
+.uma-results :global(.column-help .trigger) {
+  min-width: 16px;
+}
+.uma-results :global(tbody tr:has(.runner-name.focused)) {
+  background: var(--color-accent-soft);
+}
+.uma-results :global(tbody tr:has(.runner-name.focused) td.pinned) {
+  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--surface-1);
+}
+.uma-results :global(tbody tr:has(.runner-name.focused) td:first-child) {
+  box-shadow: inset 2px 0 var(--accent-primary);
+}
+
+.value {
+  display: block;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.few,
+.unmeasured {
+  color: var(--text-muted);
+}
+.mode-active {
+  color: var(--accent-warning);
+}
+.mode-time {
+  color: var(--accent-primary);
+}
+.pace-up {
+  color: var(--accent-success);
+}
+.pace-down {
+  color: var(--accent-primary);
+}
+
+.runner-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 210px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.rank-slot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+}
+.runner-meta {
+  flex: 1;
+  min-width: 0;
+}
+.runner-name strong {
+  display: block;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.runner-name small {
+  margin-top: 1px;
+}
+.runner-name :global(svg) {
+  flex: none;
+  color: var(--text-secondary);
+  opacity: 0.45;
+  transition:
+    opacity var(--duration-fast),
+    color var(--duration-fast);
+}
+.runner-name:hover,
+.runner-name.focused {
+  color: var(--accent-primary);
+}
+.runner-name:hover :global(svg),
+.runner-name.focused :global(svg) {
+  color: var(--accent-primary);
+  opacity: 1;
+}
+.runner-name:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 4px;
+}
+
+.style-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 52px;
+  height: 34px;
+  padding: 0 8px;
+  border: 2px solid var(--style-color);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--style-color) 16%, transparent);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.style-icon,
+.mood {
+  display: block;
+  margin: 0 auto;
+  flex: none;
+  width: 34px;
+  max-width: none;
+  height: 34px;
+}
+.mood-mix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.mood-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mood-count b {
+  font-weight: 650;
+}
+.mood-count img {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  max-width: none;
+}
+
+.result-stats {
+  display: inline-grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  gap: 4px 12px;
+  text-align: left;
+}
+.result-stats :global(.stats-container),
+.result-stats :global(.stats) {
+  display: contents;
+}
+.result-stats :global(.values dd) {
+  min-width: 4ch;
+  font-size: 13px;
+}
+.result-stats :global(img) {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 1500px) {
+  .result-stats {
+    gap: 4px 8px;
+  }
+}
+@media (max-width: 800px) {
+  .runner-name {
+    min-width: 0;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .runner-name :global(svg) {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .uma-results {
+    padding: 8px;
+  }
+  .uma-results :global(th),
+  .uma-results :global(th .sort) {
+    font-size: 10px;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .uma-results :global(.table-wrap.compact :is(th, td)) {
+    padding: 4px 6px;
+  }
+  .uma-results :global(.table-wrap.compact td) {
+    height: 48px;
+  }
+  .rank-slot:not(:has(*)) {
+    display: none;
+  }
+  .style-icon,
+  .mood {
+    width: 28px;
+    height: 28px;
+  }
+  .mood-mix {
+    gap: 6px;
+  }
+  .mood-count {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .mood-count img {
+    width: 22px;
+    height: 22px;
+  }
+}

@@ -38,6 +38,7 @@
     line-height: 1.2;
   }
   .toggle-field :global(.segments) {
+    --segmented-compact-height: var(--control-height);
     width: 100%;
   }
   .toggle-field :global(.segments button) {

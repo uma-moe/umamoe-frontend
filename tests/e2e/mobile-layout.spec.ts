@@ -64,7 +64,8 @@ async function prepareMouse(page: Page) {
   await mockResources(page.context());
   await page.addInitScript(() => {
     localStorage.setItem('page-introduction-audience-v1', 'existing');
-    localStorage.setItem('lastSeenUpdateVersion', '20');
+    localStorage.setItem('lastSeenUpdateVersion', '21');
+    localStorage.setItem('christmas-theme', 'false');
   });
 }
 

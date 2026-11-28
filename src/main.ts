@@ -4,6 +4,7 @@ import '@/services/sentry/sentry-start';
 import { mount } from 'svelte';
 import App from '@/App.svelte';
 import { initializeTheme } from '@/stores/theme';
+import { initializeChristmasTheme } from '@/stores/christmas';
 import { initializeWorkspace } from '@/lib/workspaces/workspace-state';
 import { initializeAuth } from '@/services/auth/auth-state';
 import '@/styles/global.css';
@@ -12,6 +13,7 @@ if (!('popover' in HTMLElement.prototype)) await import('@oddbird/popover-polyfi
 
 document.documentElement.dataset.appPhase = 'mounting';
 initializeTheme();
+initializeChristmasTheme();
 initializeWorkspace();
 // The callback owns session verification; an old stored session must not race it.
 if (location.pathname !== '/signin' || !new URLSearchParams(location.search).get('token'))
