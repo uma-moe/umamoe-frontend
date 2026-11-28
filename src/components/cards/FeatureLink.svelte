@@ -19,6 +19,7 @@
 <svelte:element
   this={href ? 'a' : 'div'}
   {href}
+  data-preload={href ? 'hover' : undefined}
   class="quick-link"
   class:disabled={!href}
   class:updated-feature={badge === 'Updated'}

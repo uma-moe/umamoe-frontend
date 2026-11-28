@@ -12,6 +12,7 @@
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { clubPolicyLabels as policyLabels } from '@/lib/clubs/club-display';
   import { communityRepository } from './community-repository';
+  import { clubPageSizeOptions, clubSortOptions, readClubsRouteState } from './club-query';
   import type { ClubQuery, ClubSummary, PagedResult } from './community-types';
 
   let result = $state<PagedResult<ClubSummary>>();
@@ -35,23 +36,14 @@
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let refreshTimer: ReturnType<typeof setInterval> | undefined;
-  const sortOptions = [
-    { value: 'rank', label: 'Rank' },
-    { value: 'fans', label: 'Total fans' },
-    { value: 'daily', label: 'Daily gain' },
-    { value: 'name', label: 'Name' },
-    { value: 'members', label: 'Members' }
-  ];
+  const sortOptions = clubSortOptions;
 
   const policyOptions = [
     { value: 'all', label: 'All Playstyles' },
     ...Object.entries(policyLabels).map(([value, label]) => ({ value, label }))
   ];
 
-  const pageSizeOptions = [20, 50, 100].map((value) => ({
-    value: String(value),
-    label: String(value)
-  }));
+  const pageSizeOptions = clubPageSizeOptions;
 
   const isTop100View = $derived(
     !committedSearch && page === 1 && pageSize === '100' && sortBy === 'rank'
@@ -107,28 +99,17 @@
   }
 
   function readQuery(): void {
-    const query = new URLSearchParams(location.search);
-    const requestedPage = Number(query.get('page') ?? 0);
-    page = Number.isSafeInteger(requestedPage) && requestedPage >= 0 ? requestedPage + 1 : 1;
-    pageSize = pageSizeOptions.some((option) => option.value === query.get('pageSize'))
-      ? query.get('pageSize')!
-      : '100';
-    search = query.get('query') || query.get('name') || '';
-    committedSearch = search;
-    searchKey = !query.get('query') && query.get('name') ? 'name' : 'query';
-    const requestedSort = query.get('sortBy');
-    sortBy =
-      requestedSort && sortOptions.some((option) => option.value === requestedSort)
-        ? requestedSort
-        : 'rank';
-    sortOrder = query.get('sortOrder') === 'desc' ? 'desc' : 'asc';
-    const requestedJoin = query.get('joinStyle');
-    joinStyle =
-      requestedJoin && ['open', 'approval', 'closed'].includes(requestedJoin)
-        ? requestedJoin
-        : 'all';
-    openSpots = query.get('hasSpots') === 'true';
-    policy = /^\d+$/.test(query.get('policy') ?? '') ? query.get('policy')! : 'all';
+    const state = readClubsRouteState(location.search);
+    page = state.page;
+    pageSize = state.pageSize;
+    search = state.search;
+    committedSearch = state.search;
+    searchKey = state.searchKey;
+    sortBy = state.sortBy;
+    sortOrder = state.sortOrder;
+    joinStyle = state.joinStyle;
+    openSpots = state.openSpots;
+    policy = state.policy;
   }
 
   function writeQuery(push = true): void {

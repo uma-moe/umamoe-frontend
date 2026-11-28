@@ -1,10 +1,11 @@
 export interface BrowserProofPort {
   proofHeader: string;
   ttlHeader: string;
+  sourceHeader?: string;
   getCached(): string | undefined;
   prime(): void;
   refresh(retryAfterFailure?: boolean): Promise<string>;
-  capture(token: string, ttlSeconds: number): void;
+  capture(token: string, ttlSeconds: number, source?: string): void;
   invalidate(token?: string): void;
 }
 
@@ -21,6 +22,8 @@ export interface HttpClientOptions {
   onRateLimit?: (notice: RateLimitNotice) => void;
   onUnauthorized?: (url: string) => void;
   retryCount?: number;
+  /** Safe own-API reads allowed to use the backend warmup burst before verification resolves. */
+  warmupReads?: number;
 }
 
 export interface HttpRequestOptions extends Omit<RequestInit, 'body'> {
@@ -36,6 +39,7 @@ interface PipelineRequest {
   init: RequestInit;
   ownApi: boolean;
   proofRequired: boolean;
+  explicitProof: boolean;
 }
 
 type Next = (request: PipelineRequest) => Promise<Response>;
@@ -73,6 +77,10 @@ const proofErrorCodes = new Set([
   'browser_proof_warmup_rate_limited',
   'browser_proof_warmup_exhausted'
 ]);
+
+function isWarmupRejectionCode(code: string | undefined): boolean {
+  return code === 'rate_limited' || proofErrorCodes.has(code ?? '');
+}
 
 function isOwnApi(url: string, baseUrl: string): boolean {
   if (url.startsWith('/api/') || url.startsWith('/ingest/') || url.startsWith('/search/'))
@@ -155,6 +163,39 @@ export function createHttpClient(options: HttpClientOptions = {}) {
   const baseUrl = options.baseUrl?.replace(/\/$/, '') ?? '';
   const fetcher = options.fetcher ?? fetch;
   const retryCount = options.retryCount ?? 1;
+  const warmupReadLimit = Math.max(0, options.warmupReads ?? 4);
+
+  let warmupReadsUsed = 0;
+  let warmupExhausted = false;
+
+  function resetWarmup(): void {
+    warmupReadsUsed = 0;
+    warmupExhausted = false;
+  }
+
+  function captureProof(port: BrowserProofPort, response: Response): void {
+    const returnedProof = response.headers.get(port.proofHeader)?.trim();
+    if (!returnedProof) return;
+
+    const returnedSource = port.sourceHeader
+      ? response.headers.get(port.sourceHeader)?.trim()
+      : undefined;
+
+    port.capture(returnedProof, Number(response.headers.get(port.ttlHeader) ?? 0), returnedSource);
+    if (port.getCached()) resetWarmup();
+  }
+
+  function canUseWarmup(request: PipelineRequest): boolean {
+    const method = (request.init.method ?? 'GET').toUpperCase();
+    return (
+      warmupReadLimit > 0 &&
+      !warmupExhausted &&
+      warmupReadsUsed < warmupReadLimit &&
+      request.ownApi &&
+      !request.explicitProof &&
+      (method === 'GET' || method === 'HEAD')
+    );
+  }
 
   const defaults: Middleware = async (request, next) => {
     const headers = new Headers(request.init.headers);
@@ -191,23 +232,50 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       headers.has('x-api-key')
     )
       return next(request);
-    // Share verification before sending protected requests; concurrent warmup
-    // requests exhaust the server allowance and produce avoidable 429 responses.
-    const cached = port.getCached() ?? (await port.refresh());
-    const sent = withHeaders(request, { [port.proofHeader]: cached });
+
+    const cached = port.getCached();
+    let sentProof: string | undefined = cached;
+    let sent = request;
+
+    if (cached) {
+      resetWarmup();
+      sent = withHeaders(request, { [port.proofHeader]: cached });
+    } else if (canUseWarmup(request)) {
+      // Allow initial own-API reads through the backend warmup burst while Turnstile resolves.
+      warmupReadsUsed += 1;
+      port.prime();
+    } else {
+      sentProof = await port.refresh();
+      resetWarmup();
+      sent = withHeaders(request, { [port.proofHeader]: sentProof });
+    }
+
     let response = await next(sent);
-    const returnedProof = response.headers.get(port.proofHeader)?.trim();
-    if (returnedProof)
-      port.capture(returnedProof, Number(response.headers.get(port.ttlHeader) ?? 0));
+    captureProof(port, response);
     if (response.status !== 403 && response.status !== 429) return response;
+
     const code = await errorCode(response);
-    if (!proofErrorCodes.has(code ?? '')) return response;
-    port.invalidate(cached);
+    const warmupRejected =
+      !sentProof &&
+      ((response.status === 403 && proofErrorCodes.has(code ?? '')) ||
+        (response.status === 429 && isWarmupRejectionCode(code)));
+
+    const proofRejected = Boolean(sentProof) && proofErrorCodes.has(code ?? '');
+    if (!warmupRejected && !proofRejected) return response;
+
+    if (sentProof) port.invalidate(sentProof);
+    else warmupExhausted = true;
+
     const fresh = await port.refresh();
+    resetWarmup();
+    if (request.init.signal?.aborted) {
+      throw (
+        request.init.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+      );
+    }
+
     response = await next(withHeaders(request, { [port.proofHeader]: fresh }));
-    const refreshedProof = response.headers.get(port.proofHeader)?.trim();
-    if (refreshedProof)
-      port.capture(refreshedProof, Number(response.headers.get(port.ttlHeader) ?? 0));
+    captureProof(port, response);
     return response;
   };
 
@@ -237,15 +305,12 @@ export function createHttpClient(options: HttpClientOptions = {}) {
   const rateLimit: Middleware = async (request, next) => {
     const response = await next(request);
     if (response.status === 429) {
-      const headers = new Headers(request.init.headers);
-      const code = await errorCode(response.clone());
+      const port = options.browserProof;
       const warmup =
-        Boolean(options.browserProof) &&
+        port !== undefined &&
         request.proofRequired &&
-        !headers.has(options.browserProof?.proofHeader ?? 'x-browser-proof') &&
-        (code === 'browser_proof_warmup_rate_limited' ||
-          code === 'browser_proof_warmup_exhausted' ||
-          code === 'rate_limited');
+        !new Headers(request.init.headers).has(port.proofHeader) &&
+        isWarmupRejectionCode(await errorCode(response.clone()));
 
       if (!warmup)
         options.onRateLimit?.({ retryAfterSeconds: retryAfterSeconds(response), url: request.url });
@@ -284,7 +349,13 @@ export function createHttpClient(options: HttpClientOptions = {}) {
     };
 
     const ownApi = isOwnApi(url, baseUrl);
-    const response = await pipeline({ url, init, ownApi, proofRequired: browserProof ?? ownApi });
+    const response = await pipeline({
+      url,
+      init,
+      ownApi,
+      proofRequired: browserProof ?? ownApi,
+      explicitProof: browserProof === true
+    });
     if (!response.ok)
       throw new HttpError(
         response.status,

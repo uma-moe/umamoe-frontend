@@ -5,6 +5,7 @@ function proofPort(overrides: Partial<BrowserProofPort> = {}): BrowserProofPort 
   return {
     proofHeader: 'x-browser-proof',
     ttlHeader: 'x-browser-proof-ttl',
+    sourceHeader: 'x-browser-proof-source',
     getCached: () => 'cached-proof',
     prime: vi.fn(),
     refresh: vi.fn(async () => 'fresh-proof'),
@@ -61,15 +62,91 @@ describe('typed HTTP middleware pipeline', () => {
 
     expect(onRateLimit).toHaveBeenCalledWith({ retryAfterSeconds: 12, url: '/search/query' });
     onRateLimit.mockClear();
-    const fetcher = vi.fn(async () => response());
-    const port = proofPort({ getCached: () => undefined });
+
+    const verifiedFetcher = vi.fn(async () => response());
+    const verifiedPort = proofPort();
     await expect(
-      createHttpClient({ fetcher, browserProof: port, onRateLimit }).request('/search/query')
+      createHttpClient({
+        fetcher: verifiedFetcher,
+        browserProof: verifiedPort,
+        onRateLimit
+      }).request('/search/query')
     ).rejects.toMatchObject({ status: 429 });
 
-    expect(port.refresh).toHaveBeenCalledOnce();
-    expect(fetcher).toHaveBeenCalledOnce();
+    expect(verifiedPort.refresh).not.toHaveBeenCalled();
+    expect(verifiedFetcher).toHaveBeenCalledOnce();
     expect(onRateLimit).toHaveBeenCalledWith({ retryAfterSeconds: 12, url: '/search/query' });
+  });
+
+  it('sends initial own-API reads via warmup while priming Turnstile, and retries with proof if warmup is rejected', async () => {
+    let cached: string | undefined;
+    const onRateLimit = vi.fn();
+    const port = proofPort({
+      getCached: () => cached,
+      refresh: vi.fn(async () => {
+        cached = 'fresh-proof';
+        return 'fresh-proof';
+      })
+    });
+
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ ok: true }, { headers: { 'x-browser-proof-source': 'warmup' } })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'retry-after': '120' } })
+      )
+      .mockResolvedValueOnce(Response.json({ recovered: true }));
+
+    const client = createHttpClient({ fetcher, browserProof: port, onRateLimit });
+
+    const first = await client.request('/api/v4/circles/list');
+    expect(first).toEqual({ ok: true });
+    expect(port.prime).toHaveBeenCalledOnce();
+    expect(port.refresh).not.toHaveBeenCalled();
+    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).has('x-browser-proof')).toBe(false);
+
+    const second = await client.request('/search/query');
+    expect(second).toEqual({ recovered: true });
+    expect(onRateLimit).not.toHaveBeenCalled();
+    expect(port.refresh).toHaveBeenCalledOnce();
+    expect(new Headers(fetcher.mock.calls[1]?.[1]?.headers).has('x-browser-proof')).toBe(false);
+    expect(new Headers(fetcher.mock.calls[2]?.[1]?.headers).get('x-browser-proof')).toBe(
+      'fresh-proof'
+    );
+  });
+
+  it('caps unverified warmup reads and holds writes and explicit proof requests until verified', async () => {
+    let verify!: (token: string) => void;
+    const verification = new Promise<string>((resolve) => (verify = resolve));
+    const port = proofPort({ getCached: () => undefined, refresh: vi.fn(() => verification) });
+    const fetcher = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      Response.json({ ok: true })
+    );
+    const client = createHttpClient({ fetcher, browserProof: port, warmupReads: 2 });
+
+    await client.request('/api/v4/circles/list');
+    await client.request('/api/v4/rankings/monthly');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(port.prime).toHaveBeenCalledTimes(2);
+    expect(port.refresh).not.toHaveBeenCalled();
+
+    const thirdRead = client.request('/api/v4/shame/hall');
+    const write = client.request('/api/tasks/submit', {
+      method: 'POST',
+      body: { trainer_id: '1' }
+    });
+    const resource = client.request('/resources/planner/manifest.json', { browserProof: true });
+    await Promise.resolve();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    verify('verified-proof');
+    await Promise.all([thirdRead, write, resource]);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    for (const [, init] of fetcher.mock.calls.slice(2)) {
+      expect(new Headers(init?.headers).get('x-browser-proof')).toBe('verified-proof');
+    }
   });
 
   it('waits for verification before sending parallel protected requests, while public requests proceed', async () => {
@@ -98,7 +175,7 @@ describe('typed HTTP middleware pipeline', () => {
       expect(new Headers(init?.headers).get('x-browser-proof')).toBe('verified-proof');
   });
 
-  it('does not send protected requests when verification fails', async () => {
+  it('does not send write or explicit proof requests when verification fails', async () => {
     const error = new Error('Browser verification could not load.');
     const port = proofPort({
       getCached: () => undefined,
@@ -108,8 +185,11 @@ describe('typed HTTP middleware pipeline', () => {
     });
 
     const fetcher = vi.fn();
+    const client = createHttpClient({ fetcher, browserProof: port });
+
+    await expect(client.request('/api/auth/me', { browserProof: true })).rejects.toBe(error);
     await expect(
-      createHttpClient({ fetcher, browserProof: port }).request('/api/auth/me')
+      client.request('/api/tasks/submit', { method: 'POST', body: { trainer_id: '1' } })
     ).rejects.toBe(error);
 
     expect(fetcher).not.toHaveBeenCalled();

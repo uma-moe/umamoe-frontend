@@ -1,4 +1,7 @@
-import type { ActivitySort } from '@/lib/activity/activity-types';
+import type {
+  ActivityQuery as ActivityHallQuery,
+  ActivitySort
+} from '@/lib/activity/activity-types';
 
 export interface ActivityQuery {
   page: number;
@@ -56,6 +59,18 @@ export function readActivityQuery(search: string): ActivityQuery {
         : 'score',
     minScore: query.get('minScore') ?? '0',
     minDays: query.get('minDays') ?? '1'
+  };
+}
+
+export function activityHallQueryFromSearch(search: string): ActivityHallQuery {
+  const query = readActivityQuery(search);
+  return {
+    page: query.page - 1,
+    limit: Number(query.pageSize),
+    query: query.search || undefined,
+    sortBy: query.sortBy,
+    minScore: Number(query.minScore),
+    minDays: Number(query.minDays)
   };
 }
 

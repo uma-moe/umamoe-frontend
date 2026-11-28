@@ -25,7 +25,9 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import ServiceNotices from './ServiceNotices.svelte';
   import StickyFooterAd from './ads/StickyFooterAd.svelte';
+  import { afterPageReady } from '@/routes/after-page-paint';
   import { syncFusePage } from '@/services/ads/fuse-ads';
+  import { browserProofPort } from '@/services/http/browser-proof';
 
   interface Props {
     children: Snippet;
@@ -162,6 +164,19 @@
   });
 
   onMount(syncFusePage);
+
+  onMount(() => {
+    const port = browserProofPort;
+    if (!port) return;
+    let active = true;
+    void afterPageReady().then(() => {
+      if (active) port.prime();
+    });
+
+    return () => {
+      active = false;
+    };
+  });
 
   onMount(() => {
     if (!('modelContext' in document) && !('modelContext' in navigator)) return;
