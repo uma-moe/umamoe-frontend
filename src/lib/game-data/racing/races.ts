@@ -4,6 +4,22 @@ import type { RaceBadgeData, RaceGrade, RaceScheduleYear } from '@/components/ga
 
 export type RaceYear = 'junior' | 'classic' | 'senior';
 
+interface RaceProgram {
+  program_id?: number;
+  month: number;
+  half: number;
+  turn_label?: string;
+  race_permission: number;
+}
+
+interface RaceWinSaddle {
+  saddle_id: number;
+  group_id?: number;
+  win_saddle_type?: number;
+  win_saddle_type_label?: string;
+  required_race_instance_ids?: number[];
+}
+
 interface RaceMapping {
   race_id?: number;
   race_instance_id: number;
@@ -11,20 +27,15 @@ interface RaceMapping {
   grade: number;
   name: string;
   short_name: string;
-  schedule: {
-    program_id?: number;
-    month: number;
-    half: number;
-    turn_label?: string;
-    race_permission: number;
-  }[];
-  win_saddles?: Array<{
-    saddle_id: number;
-    group_id?: number;
-    win_saddle_type?: number;
-    win_saddle_type_label?: string;
-    required_race_instance_ids?: number[];
-  }>;
+  schedule: RaceProgram[];
+  win_saddles?: RaceWinSaddle[];
+}
+
+interface RaceSlot {
+  year: RaceYear;
+  month: number;
+  half: number;
+  label: string;
 }
 
 export interface RaceHistoryEntry extends RaceBadgeData {
@@ -78,6 +89,7 @@ const yearLabels: Record<RaceYear, string> = {
 };
 
 const yearOrder: RaceYear[] = ['junior', 'classic', 'senior'];
+const turnsPerYear = 24;
 let raceMappingsPromise: Promise<RaceMapping[]> | undefined;
 resourceCache.onUpdate((name) => {
   if (name === 'race_to_saddle_mapping') raceMappingsPromise = undefined;
@@ -118,28 +130,33 @@ function raceBadge(race: RaceMapping, position?: number): RaceBadgeData {
   };
 }
 
-function raceSlots(
-  race: RaceMapping
-): Array<{ year: RaceYear; month: number; half: number; label: string }> {
-  const slots = new Map<string, { year: RaceYear; month: number; half: number; label: string }>();
-  for (const schedule of race.schedule ?? [])
-    for (const year of years(schedule.race_permission)) {
-      const key = slotKey(year, schedule.month, schedule.half);
-      if (!slots.has(key))
-        slots.set(key, {
-          year,
-          month: schedule.month,
-          half: schedule.half,
-          label: schedule.turn_label?.trim() || turnLabel(schedule.month, schedule.half)
-        });
+function careerTurn(slot: Pick<RaceSlot, 'year' | 'month' | 'half'>): number {
+  return yearOrder.indexOf(slot.year) * turnsPerYear + (slot.month - 1) * 2 + slot.half;
+}
+
+function programSlots(program: RaceProgram): RaceSlot[] {
+  return years(program.race_permission).map((year) => ({
+    year,
+    month: program.month,
+    half: program.half,
+    label: program.turn_label?.trim() || turnLabel(program.month, program.half)
+  }));
+}
+
+function raceSlots(race: RaceMapping): RaceSlot[] {
+  const slots = new Map<string, RaceSlot>();
+  for (const program of race.schedule ?? [])
+    for (const slot of programSlots(program)) {
+      const key = slotKey(slot.year, slot.month, slot.half);
+      if (!slots.has(key)) slots.set(key, slot);
     }
 
-  return [...slots.values()].sort(
-    (left, right) =>
-      yearOrder.indexOf(left.year) - yearOrder.indexOf(right.year) ||
-      left.month - right.month ||
-      left.half - right.half
-  );
+  return [...slots.values()].sort((left, right) => careerTurn(left) - careerTurn(right));
+}
+
+// A crown saddle is a title for winning several races, each of which has its own saddle.
+function isSingleRaceSaddle(saddle: RaceWinSaddle): boolean {
+  return saddle.required_race_instance_ids?.length === 1;
 }
 
 async function raceMappings(): Promise<RaceMapping[]> {
@@ -314,9 +331,7 @@ export async function loadRaceSaddleIndex(): Promise<Map<number, number[]>> {
   return new Map(
     (data.races ?? []).map((race) => [
       race.race_instance_id,
-      (race.win_saddles ?? [])
-        .filter((saddle) => saddle.required_race_instance_ids?.length === 1)
-        .map((saddle) => saddle.saddle_id)
+      (race.win_saddles ?? []).filter(isSingleRaceSaddle).map((saddle) => saddle.saddle_id)
     ])
   );
 }
@@ -359,99 +374,101 @@ export async function loadG1SaddleGroups(): Promise<Map<number, number>> {
   return groups;
 }
 
+interface RaceCalendar {
+  entries: RaceHistoryEntry[];
+  isFree: (slot: RaceSlot) => boolean;
+  record: (race: RaceMapping, slot: RaceSlot, position: number) => void;
+}
+
+function createRaceCalendar(): RaceCalendar {
+  const usedSlots = new Set<string>();
+  const entries: RaceHistoryEntry[] = [];
+  return {
+    entries,
+    isFree: (slot) => !usedSlots.has(slotKey(slot.year, slot.month, slot.half)),
+    record: (race, slot, position) => {
+      usedSlots.add(slotKey(slot.year, slot.month, slot.half));
+      entries.push({
+        ...raceBadge(race, position),
+        raceInstanceId: race.race_instance_id,
+        year: slot.year,
+        yearLabel: yearLabels[slot.year],
+        month: slot.month,
+        half: slot.half,
+        turnLabel: slot.label,
+        position,
+        won: position === 1
+      });
+    }
+  };
+}
+
+/** Results are listed in career order, so each race belongs after the one before it.
+ * Returns the race instances that were run. */
+function recordRunResults(
+  calendar: RaceCalendar,
+  programs: ReadonlyMap<number, { race: RaceMapping; program: RaceProgram }>,
+  runRaceIds: readonly number[]
+): Set<number> {
+  const runRaceInstanceIds = new Set<number>();
+  let latestTurn = 0;
+  for (const result of runRaceIds) {
+    const scheduled = programs.get(Math.floor(Number(result) / 100));
+    const position = Number(result) % 100;
+    if (!scheduled || position <= 0) continue;
+
+    const freeSlots = programSlots(scheduled.program).filter(calendar.isFree);
+    const slot = freeSlots.find((candidate) => careerTurn(candidate) > latestTurn) ?? freeSlots[0];
+    if (!slot) continue;
+
+    calendar.record(scheduled.race, slot, position);
+    runRaceInstanceIds.add(scheduled.race.race_instance_id);
+    latestTurn = Math.max(latestTurn, careerTurn(slot));
+  }
+
+  return runRaceInstanceIds;
+}
+
+/** Saddles carry no year, so a race with one possible turn claims it before a repeatable one. */
+function recordSaddleWins(calendar: RaceCalendar, wonRaces: readonly RaceMapping[]): void {
+  const wins = wonRaces.map((race) => ({ race, slots: raceSlots(race) }));
+  wins.sort((left, right) => left.slots.length - right.slots.length);
+
+  for (const win of wins) {
+    const slot = win.slots.find(calendar.isFree);
+    if (slot) calendar.record(win.race, slot, 1);
+  }
+}
+
 /** Resolve the compact Angular race-results and win-saddle payloads through
  * the same race schedule data used by filters and the planner. */
 export async function loadRaceHistory(
   winSaddleIds: readonly number[],
   runRaceIds: readonly number[]
 ): Promise<RaceHistoryEntry[]> {
-  const races = await raceMappings();
-  const raceById = new Map(races.map((race) => [race.race_instance_id, race]));
-  const raceByProgram = new Map<number, RaceMapping>();
-  const scheduleByProgram = new Map<number, RaceMapping['schedule'][number]>();
-  const racesBySaddle = new Map<number, RaceMapping[]>();
-  for (const race of races) {
-    for (const schedule of race.schedule ?? [])
-      if (schedule.program_id) {
-        raceByProgram.set(schedule.program_id, race);
-        scheduleByProgram.set(schedule.program_id, schedule);
-      }
+  const programs = new Map<number, { race: RaceMapping; program: RaceProgram }>();
+  const raceBySaddle = new Map<number, RaceMapping>();
+  for (const race of await raceMappings()) {
+    for (const program of race.schedule ?? [])
+      if (program.program_id) programs.set(program.program_id, { race, program });
 
     for (const saddle of race.win_saddles ?? [])
-      for (const raceId of saddle.required_race_instance_ids ?? []) {
-        const saddleRace = raceById.get(raceId);
-        if (!saddleRace) continue;
-        const values = racesBySaddle.get(saddle.saddle_id) ?? [];
-        if (!values.some((entry) => entry.race_instance_id === saddleRace.race_instance_id))
-          values.push(saddleRace);
-        racesBySaddle.set(saddle.saddle_id, values);
-      }
+      if (isSingleRaceSaddle(saddle)) raceBySaddle.set(saddle.saddle_id, race);
   }
 
-  const usedSlots = new Set<string>();
-  const seen = new Set<string>();
-  const entries: RaceHistoryEntry[] = [];
-  const add = (
-    race: RaceMapping,
-    slot: { year: RaceYear; month: number; half: number; label: string },
-    position: number
-  ): void => {
-    const identity = `${slotKey(slot.year, slot.month, slot.half)}:${race.race_instance_id}`;
-    if (seen.has(identity)) return;
-    seen.add(identity);
-    usedSlots.add(slotKey(slot.year, slot.month, slot.half));
-    entries.push({
-      ...raceBadge(race, position),
-      raceInstanceId: race.race_instance_id,
-      year: slot.year,
-      yearLabel: yearLabels[slot.year],
-      month: slot.month,
-      half: slot.half,
-      turnLabel: slot.label,
-      position,
-      won: position === 1
-    });
-  };
+  const calendar = createRaceCalendar();
+  const runRaceInstanceIds = recordRunResults(calendar, programs, runRaceIds);
 
-  for (const result of runRaceIds) {
-    const programId = Math.floor(Number(result) / 100);
-    const position = Number(result) % 100;
-    const race = raceByProgram.get(programId);
-    const schedule = scheduleByProgram.get(programId);
-    if (!race || !schedule || position <= 0) continue;
-    const year = years(schedule.race_permission).find(
-      (candidate) => !usedSlots.has(slotKey(candidate, schedule.month, schedule.half))
+  // A run result already places its race, so the saddle for it must not add the race again.
+  const saddleOnlyWins = winSaddleIds
+    .map((saddleId) => raceBySaddle.get(Number(saddleId)))
+    .filter(
+      (race): race is RaceMapping =>
+        race !== undefined && !runRaceInstanceIds.has(race.race_instance_id)
     );
 
-    if (!year) continue;
-    add(
-      race,
-      {
-        year,
-        month: schedule.month,
-        half: schedule.half,
-        label: schedule.turn_label?.trim() || turnLabel(schedule.month, schedule.half)
-      },
-      position
-    );
-  }
-
-  for (const saddleId of winSaddleIds)
-    for (const race of racesBySaddle.get(Number(saddleId)) ?? []) {
-      const slot = raceSlots(race).find(
-        (candidate) => !usedSlots.has(slotKey(candidate.year, candidate.month, candidate.half))
-      );
-
-      if (slot) add(race, slot, 1);
-    }
-
-  return entries.sort(
-    (left, right) =>
-      yearOrder.indexOf(left.year) - yearOrder.indexOf(right.year) ||
-      left.month - right.month ||
-      left.half - right.half ||
-      left.raceInstanceId - right.raceInstanceId
-  );
+  recordSaddleWins(calendar, saddleOnlyWins);
+  return calendar.entries.sort((left, right) => careerTurn(left) - careerTurn(right));
 }
 
 export function raceHistorySchedule(entries: readonly RaceHistoryEntry[]): RaceScheduleYear[] {

@@ -120,7 +120,7 @@ export class LineagePlannerTree {
         name: entry?.name ?? `Character ${id}`,
         image: characterImage(entry),
         sparks: sparksFrom(veteran),
-        winSaddleIds: veteran.win_saddle_id_array ?? veteran.race_results ?? [],
+        winSaddleIds: veteran.win_saddle_id_array ?? [],
         veteran,
         succession: undefined
       }

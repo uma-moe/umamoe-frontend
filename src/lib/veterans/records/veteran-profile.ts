@@ -20,6 +20,22 @@ const object = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+/** Game exports list each race run, which the API packs as program * 100 + placement. */
+function packedRaceResults(raw: Record<string, unknown>): number[] {
+  const packed = ids(raw.race_results);
+  if (packed.length) return packed;
+
+  const runs = Array.isArray(raw.race_result_list) ? raw.race_result_list.map(object) : [];
+  return runs.flatMap((run) => {
+    const programId = number(run.program_id);
+    const placement = number(run.result_rank);
+    if (programId === null || placement === null) return [];
+    if (programId <= 0 || placement <= 0 || placement >= 100) return [];
+
+    return [programId * 100 + placement];
+  });
+}
+
 export function veteranSupportCards(raw: {
   support_cards?: unknown;
   support_card_list?: unknown;
@@ -101,7 +117,7 @@ export function veteranProfile(record: VeteranRecord): ProfileVeteran {
     factor_info_array: payload.factor_info_array as ProfileVeteran['factor_info_array'],
     factors: record.factors.map((factor) => factor.id * 10 + factor.level),
     win_saddle_id_array: ids(raw.win_saddle_id_array),
-    race_results: ids(raw.race_results),
+    race_results: packedRaceResults(raw),
     support_cards: supports.map((card) => card.support_card_id),
     support_card_list: supports,
     creation_time: record.createdAt,
