@@ -24,7 +24,6 @@
   import MoeFooter from './MoeFooter.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import ServiceNotices from './ServiceNotices.svelte';
-  import SuggestionFab from '@/components/feedback/SuggestionFab.svelte';
   import StickyFooterAd from './ads/StickyFooterAd.svelte';
   import { syncFusePage } from '@/services/ads/fuse-ads';
 
@@ -50,6 +49,9 @@
   // The find bar stays out of the base shell until it is first asked for, from the footer or by Ctrl+F.
   let FindLoadedResults = $state<typeof import('./FindLoadedResults.svelte').default>();
   let findLoading: Promise<void> | undefined;
+
+  // The feedback chip loads after the first paint so it stays out of the base shell budget.
+  let SuggestionFab = $state<typeof import('@/components/feedback/SuggestionFab.svelte').default>();
 
   function loadTour(): Promise<void> {
     if (PageTour) return Promise.resolve();
@@ -163,6 +165,16 @@
   });
 
   onMount(syncFusePage);
+
+  onMount(() => {
+    void import('@/components/feedback/SuggestionFab.svelte')
+      .then((module) => {
+        SuggestionFab = module.default;
+      })
+      .catch((error: unknown) => {
+        console.warn('The feedback chip could not be loaded.', error);
+      });
+  });
 
   onMount(() => {
     if (!('modelContext' in document) && !('modelContext' in navigator)) return;
@@ -391,7 +403,9 @@
   <PageTour startRequest={tourRequest} />
 {/if}
 <ServiceNotices />
-<SuggestionFab />
+{#if SuggestionFab}
+  <SuggestionFab />
+{/if}
 {#if FindLoadedResults}
   <FindLoadedResults />
 {/if}
