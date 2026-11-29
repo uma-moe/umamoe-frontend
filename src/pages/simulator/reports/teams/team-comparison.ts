@@ -1,4 +1,10 @@
 import type { RangedRoomEstimate, TeamComparison } from '../../simulator-repository';
+import { replayTeamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
+
+/** The replay's team colours, then four more in the same pastel range, so eight teams keep apart. */
+const TEAM_COLORS = [...replayTeamColors, '#e3c26a', '#e88fae', '#8d9ff0', '#a9c46a'];
+
+export const teamColor = (index: number) => TEAM_COLORS[index % TEAM_COLORS.length]!;
 
 export type DifferenceVerdict = 'better' | 'worse' | 'unclear';
 

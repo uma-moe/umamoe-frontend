@@ -47,20 +47,17 @@
 }
 .diff-chip.added,
 .skill-diff.added {
-  border-color: rgb(var(--accent-success-rgb) / 0.28);
   background: rgb(var(--accent-success-rgb) / 0.12);
   color: var(--accent-success);
 }
 .diff-chip.removed,
 .skill-diff.removed {
-  border-color: color-mix(in srgb, var(--color-danger) 28%, transparent);
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 .diff-chip.changed,
 .diff-chip.swap,
 .skill-diff.changed {
-  border-color: color-mix(in srgb, var(--accent-primary) 26%, transparent);
   background: color-mix(in srgb, var(--accent-primary) 11%, transparent);
   color: var(--text-primary);
 }

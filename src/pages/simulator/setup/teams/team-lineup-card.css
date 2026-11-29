@@ -1,6 +1,9 @@
-/* A team: its name and uniform header controls on one line, then its runners stacked, open places last. */
+/* A team: its name and header controls, its status against the baseline, then its runners. The three rows share
+   the list's rows, so teams side by side line up row for row. */
 .team {
   display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
   align-content: start;
   gap: 8px;
   min-width: 0;
@@ -8,9 +11,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-1);
-}
-.team.baseline {
-  border-color: color-mix(in srgb, var(--accent-primary) 40%, var(--border-subtle));
 }
 header {
   --header-control: 30px;
@@ -28,11 +28,10 @@ header {
   font-weight: 650;
 }
 .baseline-tag {
-  flex: none;
   display: inline-flex;
   align-items: center;
-  height: var(--header-control);
-  padding: 0 10px;
+  min-height: 22px;
+  padding: 1px 7px;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
   color: var(--accent-primary);
@@ -80,10 +79,11 @@ header > :global(.ui-button svg) {
   background: var(--color-danger-soft);
   border-color: color-mix(in srgb, var(--color-danger) 38%, transparent);
 }
-.team-changes {
-  padding: 5px 8px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+.team-status {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
 }
 .runners {
   display: grid;
