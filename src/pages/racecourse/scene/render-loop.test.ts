@@ -30,9 +30,12 @@ function fakeFrames() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it('draws the first frame straight away, then one per animation frame', () => {
+  const startedAt = 1_000;
+  vi.spyOn(performance, 'now').mockReturnValue(startedAt);
   const frames = fakeFrames();
   const deltas: number[] = [];
   const loop = createRenderLoop((delta) => deltas.push(delta));
@@ -43,7 +46,7 @@ it('draws the first frame straight away, then one per animation frame', () => {
   expect(deltas[0]).toBeLessThan(0.05);
   expect(frames.waiting).toBe(1);
 
-  frames.run(performance.now() + 16);
+  frames.run(startedAt + 16);
   expect(deltas).toHaveLength(2);
   expect(deltas[1]).toBeCloseTo(0.016, 3);
 });
