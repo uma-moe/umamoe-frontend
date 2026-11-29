@@ -22,7 +22,7 @@
 </script>
 
 <section
-  class="stats"
+  class="stats statistics-strip"
   aria-label={label}
   aria-busy={busy}
 >

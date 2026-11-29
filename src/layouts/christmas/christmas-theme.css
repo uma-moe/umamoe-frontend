@@ -159,7 +159,7 @@
 :root[data-christmas='on'] [data-shell-utility],
 :root[data-christmas='on'] [data-shell-rail],
 :root[data-christmas='on'] .site-footer,
-:root[data-christmas='on'] .stats,
+:root[data-christmas='on'] .statistics-strip,
 :root[data-christmas='on'] .toolbar-shell,
 :root[data-christmas='on'] .quick-link,
 :root[data-christmas='on'] .card,
@@ -235,12 +235,12 @@
 }
 
 /* Give the bottom statistics bar a clean frosted top rim matching the cards. */
-:root[data-christmas='on'] .stats {
+:root[data-christmas='on'] .statistics-strip {
   border-top: 1px solid var(--card-surface-border);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
 }
 
-:root[data-christmas='on'][data-theme='light'] .stats {
+:root[data-christmas='on'][data-theme='light'] .statistics-strip {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.92);
 }
 
