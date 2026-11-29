@@ -1,0 +1,147 @@
+/* The session's Uma details sit inside the result card here, so they keep its padding instead of their own. */
+.uma-details-panel {
+  padding: 0;
+  background: none;
+}
+.report-heading h3 {
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.compare-with {
+  display: flex;
+  flex: 0 1 300px;
+  align-items: center;
+  gap: 8px;
+  min-width: min(100%, 220px);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* The figures read like the session's outcomes: a label over each figure. */
+.outcome-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+.outcome-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+}
+.outcome-metrics dt {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outcome-metrics dd {
+  display: grid;
+  margin: 0;
+}
+.outcome-metrics strong {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.outcome-metrics small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.lengths-against.better {
+  color: var(--color-success, #3fa66b);
+}
+.lengths-against.worse {
+  color: var(--color-danger);
+}
+.proc-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proc-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.proc-list li > span {
+  text-align: right;
+  color: var(--text-secondary);
+}
+.proc-list li.empty {
+  display: block;
+  color: var(--text-secondary);
+}
+.proc-list :global(.skill-chip) {
+  min-width: 0;
+  min-height: 22px;
+  font-size: 11px;
+}
+.proc-list :global(.skill-chip img) {
+  width: 20px;
+  height: 20px;
+}
+/* Two runners side by side, card by card, so each row compares like with like. */
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.compare-cell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 4px;
+  min-width: 0;
+}
+.compare-cell > :global(.report-card) {
+  height: 100%;
+}
+.owner {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.owner small {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.team-dot {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--team);
+}
+@media (max-width: 900px) {
+  .report-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .compare-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compare-with {
+    order: 2;
+    flex: 1 1 100%;
+  }
+}
