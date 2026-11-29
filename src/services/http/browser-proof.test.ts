@@ -71,6 +71,7 @@ it('times out a blocked script once and retries only when explicitly requested',
   const { browserProofPort: port, browserVerification } = await import('./browser-proof');
   const task = port!.refresh();
   const failure = expect(task).rejects.toThrow('could not load');
+  await vi.dynamicImportSettled();
   await vi.advanceTimersByTimeAsync(15_000);
   await failure;
   expect(document.getElementById('cf-turnstile-api')).toBeNull();
@@ -247,6 +248,7 @@ it('keeps waiting requests shared through a timeout and gives the visible fallba
   vi.stubGlobal('fetch', fetcher);
   const { browserProofPort: port, browserVerification } = await import('./browser-proof');
   const task = port!.refresh();
+  await vi.dynamicImportSettled();
   await vi.advanceTimersByTimeAsync(45_000);
   expect(window.turnstile.remove).toHaveBeenCalledOnce();
   expect(window.turnstile.render).toHaveBeenCalledTimes(2);
@@ -280,6 +282,7 @@ it('stops after the visible fallback times out until the visitor retries', async
   const { browserProofPort: port, browserVerification } = await import('./browser-proof');
   const task = port!.refresh();
   const failure = expect(task).rejects.toThrow('Turnstile challenge timed out.');
+  await vi.dynamicImportSettled();
   await vi.advanceTimersByTimeAsync(45_000 + 180_000);
   await failure;
   expect(window.turnstile.render).toHaveBeenCalledTimes(2);
@@ -329,4 +332,15 @@ it('lets Turnstile finish its timeout/reset handler before removing the widget',
   expect(resets).toHaveBeenCalledTimes(2);
   expect(window.turnstile.remove).toHaveBeenCalledOnce();
   expect(container.isConnected).toBe(false);
+});
+
+it('ignores warmup proof sources for persistence while accepting trusted crawler proofs', async () => {
+  const { browserProofPort: port } = await import('./browser-proof');
+
+  port!.capture('warmup-token', 30, 'warmup');
+  expect(port!.getCached()).toBeUndefined();
+  expect(localStorage.getItem('uma-browser-proof-v1')).toBeNull();
+
+  port!.capture('crawler-proof', 60, 'trusted_crawler');
+  expect(port!.getCached()).toBe('crawler-proof');
 });
