@@ -6,7 +6,8 @@ services:
       context: ../umamoe-resources
     environment:
       API_PROTECTION_BYPASS: "true"
-      DEBUG_MODE: "false"
+      # Planner resources only accept localhost pages in debug mode.
+      DEBUG_MODE: "true"
       RESOURCES_INTERNAL_HOST: 0.0.0.0
       RESOURCES_INTERNAL_PORT: "3204"
       MASTER_REFRESH_INTERVAL_SECONDS: "300"
