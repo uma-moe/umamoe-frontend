@@ -110,8 +110,9 @@
           'en-US'
         )} real CM rooms{source.from_course_id === undefined
           ? ''
-          : ' of ' + courseLabel(source.from_course_id) + ', adapted to this course'}, on the same
-        seeds and gates.
+          : ' of ' +
+            courseLabel(source.from_course_id) +
+            ' (their teams keep the builds they ran there)'}, on the same seeds and gates.
       </p>
     </div>
     {#if comparison.teams.length > 1}
