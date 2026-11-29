@@ -92,7 +92,6 @@
 
 <section
   class="team"
-  class:baseline={index === 0}
   aria-label={team.name}
 >
   <header>
@@ -105,14 +104,7 @@
         bind:value={team.name}
       />
     </div>
-    {#if index === 0}
-      <span
-        class="baseline-tag"
-        title="Results compare every other team with this one"
-      >
-        Baseline
-      </span>
-    {:else}
+    {#if index > 0}
       <Button
         variant="ghost"
         size="sm"
@@ -155,15 +147,22 @@
       </span>
     </div>
   </header>
-  {#if diff && baseline}
-    <div class="team-changes">
+  <div class="team-status">
+    {#if index === 0}
+      <span
+        class="baseline-tag"
+        title="Results compare every other team with this one"
+      >
+        Baseline
+      </span>
+    {:else if diff && baseline}
       <TeamDiffChips
         {diff}
         baselineName={baseline.name}
         {skills}
       />
-    </div>
-  {/if}
+    {/if}
+  </div>
   <div class="runners">
     {#each team.umas as uma, place (uma.id)}
       <SimulatorRunnerCard
