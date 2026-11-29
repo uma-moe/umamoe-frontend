@@ -61,10 +61,10 @@
   }
 
   $effect(() => {
-    if (!inView || !skillImpacts) return;
+    if (!inView || !skillImpacts?.measurableRace || !skillImpacts.measure) return;
 
     const race = skillImpacts.measurableRace(capture);
-    if (race) untrack(() => void skillImpacts.measure(race));
+    if (race) untrack(() => void skillImpacts.measure!(race));
   });
 </script>
 

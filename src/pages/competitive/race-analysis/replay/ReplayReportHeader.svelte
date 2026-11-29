@@ -110,7 +110,7 @@
   const simulationBadge = $derived(
     rerun ? { tone: 'accent' as const, label: 'Rerun' } : simulationBadges[simulation.status]
   );
-  const sections = $derived(hasSession ? [...raceSections, sessionSection] : raceSections);
+  const sections = $derived(hasSession ? [sessionSection, ...raceSections] : raceSections);
 </script>
 
 <header class="replay-header">

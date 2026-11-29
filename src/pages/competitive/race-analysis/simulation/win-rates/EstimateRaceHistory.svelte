@@ -108,8 +108,17 @@
                 class="race-group"
                 class:won={group.kind === 'team' &&
                   group.runners.some((odds) => odds.source === winner)}
+                class:own={group.kind === 'team' && group.own}
                 style:--team={groupColor(group)}
               >
+                {#if group.kind === 'team' && group.own}
+                  <span
+                    class="own-tag"
+                    aria-hidden="true"
+                  >
+                    You
+                  </span>
+                {/if}
                 {#each raceRunners(group, run) as odds (odds.source)}
                   {@const place = placeIn({ result, run, source: odds.source })}
                   {@const podium = place !== undefined && place <= PODIUM}

@@ -22,7 +22,7 @@
   padding: 8px var(--picker-inset);
   margin: 0 calc(-1 * var(--picker-inset)) 10px;
   border-block: 1px solid var(--border-subtle);
-  background: var(--bg-primary);
+  background: var(--dialog-muted-bg);
 }
 .spark-filter-groups {
   display: grid;

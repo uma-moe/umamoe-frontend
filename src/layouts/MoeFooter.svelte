@@ -26,6 +26,7 @@
       aria-label="uma.moe home"
     >
       <img
+        class="logo-mark-static"
         src="/logo.webp"
         alt=""
         width="22"
@@ -142,6 +143,10 @@
         </button>
       {/if}
     </span>
+    <p class="footer-credit">
+      Umamusume: Pretty Derby and its game assets are © Cygames, Inc. uma.moe is an unofficial fan
+      site and is not affiliated with or endorsed by Cygames.
+    </p>
   </div>
   {#if privacyUnavailable}
     <p
@@ -221,7 +226,9 @@
     min-height: 64px;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand links meta';
+    grid-template-areas:
+      'brand links meta'
+      'credit credit credit';
     align-items: center;
     gap: 12px 32px;
     margin: auto;
@@ -289,6 +296,15 @@
     font-size: 11px;
     white-space: nowrap;
   }
+  .footer-credit {
+    grid-area: credit;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+  }
   .privacy-notice {
     margin: 0;
     padding: 0 16px 12px;
@@ -299,7 +315,10 @@
   @media (max-width: 900px) {
     .footer-inner {
       grid-template-columns: 1fr auto;
-      grid-template-areas: 'brand meta' 'links links';
+      grid-template-areas:
+        'brand meta'
+        'links links'
+        'credit credit';
       gap: 4px 16px;
       padding: 14px 20px;
     }

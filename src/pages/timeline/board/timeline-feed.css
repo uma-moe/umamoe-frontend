@@ -6,7 +6,7 @@
   position: relative;
   width: 100%;
   padding: 12px 10px 24px 28px;
-  background: var(--color-canvas);
+  background: var(--page-backdrop);
 }
 .spine {
   position: absolute;

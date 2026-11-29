@@ -12,6 +12,7 @@
   import { router, pendingRoute } from '@/routes/router';
   import { navigationForPath, routeDefinitionForPath } from '@/routes/route-manifest';
   import { theme, toggleTheme } from '@/stores/theme';
+  import { christmasTheme, toggleChristmasTheme } from '@/stores/christmas';
   import { authUser, authReady, logout } from '@/services/auth/auth-state';
   import { activeWorkspace, workspaces } from '@/lib/workspaces/workspace-state';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
@@ -54,6 +55,34 @@
 
   // The feedback chip loads after the first paint so it stays out of the base shell budget.
   let SuggestionFab = $state<typeof import('@/components/feedback/SuggestionFab.svelte').default>();
+
+  // Christmas visuals and playful decorations load on demand so the base shell stays lean.
+  let christmasBundle = $state<typeof import('./christmas')>();
+  let christmasLoading: Promise<void> | undefined;
+
+  function loadChristmasBundle(): Promise<void> {
+    if (christmasBundle) return Promise.resolve();
+    return (christmasLoading ??= import('./christmas')
+      .then((module) => {
+        christmasBundle = module;
+      })
+      .catch((error: unknown) => {
+        console.warn('Christmas theme decorations could not be loaded.', error);
+      })
+      .finally(() => {
+        christmasLoading = undefined;
+      }));
+  }
+
+  function handleChristmasToggle(event: MouseEvent): void {
+    const button = event.currentTarget as HTMLElement;
+    toggleChristmasTheme();
+    if ($christmasTheme) {
+      void loadChristmasBundle().then(() => {
+        requestAnimationFrame(() => christmasBundle?.triggerBurstFromElement(button, 22));
+      });
+    }
+  }
 
   function loadTour(): Promise<void> {
     if (PageTour) return Promise.resolve();
@@ -211,6 +240,10 @@
   $effect(() => {
     if ($findRequested && !FindLoadedResults) void loadFindBar();
   });
+
+  $effect(() => {
+    if ($christmasTheme && !christmasBundle) void loadChristmasBundle();
+  });
 </script>
 
 <svelte:window
@@ -220,6 +253,10 @@
     if (menuOpen) menuTop = utilityBar.getBoundingClientRect().bottom;
   }}
 />
+
+{#if $christmasTheme && christmasBundle}
+  <christmasBundle.ChristmasAtmosphere />
+{/if}
 
 <div
   class="app-viewport"
@@ -287,6 +324,15 @@
             size={18}
           />
         </button>
+        <span class="christmas-toggle-wrap">
+          <IconButton
+            icon="snowflake"
+            label={$christmasTheme ? 'Disable Christmas theme' : 'Enable Christmas theme'}
+            title={$christmasTheme ? 'Christmas theme: on' : 'Christmas theme: off'}
+            selected={$christmasTheme}
+            onclick={handleChristmasToggle}
+          />
+        </span>
         <IconButton
           icon={$theme === 'dark' ? 'sun' : 'moon'}
           label="Toggle theme"
@@ -359,6 +405,9 @@
           </a>
         {/if}
       </div>
+      {#if $christmasTheme && christmasBundle}
+        <christmasBundle.ChristmasLights />
+      {/if}
     </header>
 
     <aside
@@ -382,6 +431,9 @@
           label="Main navigation"
         />
       </div>
+      {#if $christmasTheme && christmasBundle}
+        <christmasBundle.ChristmasBuddy placement="rail" />
+      {/if}
     </aside>
 
     <div class="route-content">
@@ -392,6 +444,9 @@
         {@render children()}
       </div>
       <MoeFooter />
+      {#if $christmasTheme && christmasBundle}
+        <christmasBundle.ChristmasBuddy placement="footer" />
+      {/if}
     </div>
   </div>
 </div>

@@ -30,6 +30,7 @@ export type IconName =
   | 'gamepad'
   | 'sun'
   | 'moon'
+  | 'snowflake'
   | 'user'
   | 'users'
   | 'eye'

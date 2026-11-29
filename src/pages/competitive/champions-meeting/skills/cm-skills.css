@@ -1,5 +1,8 @@
 .toolbar {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+}
+.distance-filter {
+  margin-bottom: 12px;
 }
 .usage-error {
   margin-bottom: 12px;

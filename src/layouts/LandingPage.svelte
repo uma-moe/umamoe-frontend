@@ -83,7 +83,7 @@
     --statistics-card-bg: var(--card-surface-bg);
     display: flex;
     flex-direction: column;
-    background: var(--bg-primary);
+    background: var(--page-backdrop);
   }
   .landing-hero {
     flex: 1;

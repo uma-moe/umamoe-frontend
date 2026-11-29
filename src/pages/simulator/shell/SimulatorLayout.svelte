@@ -72,7 +72,7 @@
 </script>
 
 <svelte:head>
-  <title>{tab.title} · uma.moe</title>
+  <title>{tab.title} - uma.moe</title>
   <meta
     name="robots"
     content="noindex, nofollow"
@@ -91,6 +91,7 @@
       <Tabs
         {items}
         value={tab.id}
+        compact
         label="Simulator mode"
       />
     </div>

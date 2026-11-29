@@ -134,7 +134,8 @@ export default defineConfig(async ({ mode, command }) => {
         providersEnabled: mode === 'production' || mode === 'beta',
         fuseSlots: environment.fuse.slots,
         statusApiUrl: environment.statusApiUrl,
-        assetOrigin
+        assetOrigin,
+        christmasTheme: environment.christmasTheme
       }),
       __UI_LAB_ENABLED__: JSON.stringify(mode !== 'production')
     },

@@ -451,7 +451,7 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--color-surface-2);
+    background: var(--table-pinned-bg, var(--color-surface-2));
     color: var(--color-text-muted);
     font-size: var(--font-xs);
     letter-spacing: 0.025em;
@@ -550,7 +550,7 @@
   }
   th.pinned {
     z-index: 3;
-    background: var(--color-surface-2);
+    background: var(--table-pinned-bg, var(--color-surface-2));
   }
   .scrolled-aside .pinned-edge {
     box-shadow: 8px 0 8px -8px rgb(0 0 0 / 0.55);

@@ -69,17 +69,17 @@ test('status details, build notification, and changelog work on desktop and mobi
   await page.getByRole('button', { name: 'What’s new', exact: true }).click();
   const updates = page.getByRole('dialog', { name: 'What’s new', exact: true });
   await expect(
-    updates.getByRole('heading', { name: 'Race replay & Skill Explorer update', exact: true })
+    updates.getByRole('heading', { name: 'December update', exact: true })
   ).toBeVisible();
 
-  await expect(updates.locator('.release-summary')).toContainText('Mostly usability improvements');
+  await expect(updates.locator('.release-summary')).toContainText('playful Christmas theme');
   const sections = [
-    'Race replay',
+    'Christmas theme',
+    'Multi-race & Race Analysis',
+    'HP Calculator & Simulator',
+    'Timeline, Carat Planner & Master Data',
     'Skill Explorer',
-    'Race Simulator',
-    'Smaller changes',
-    'Fixes',
-    'Coming next'
+    'Other improvements & fixes'
   ];
 
   for (const name of sections) {
@@ -126,7 +126,7 @@ test('status details, build notification, and changelog work on desktop and mobi
   await expect(updates.locator('details[open]')).toHaveCount(1);
   await updates.getByRole('button', { name: 'Latest release', exact: true }).click();
   await expect(
-    updates.getByRole('heading', { name: 'Race replay & Skill Explorer update', exact: true })
+    updates.getByRole('heading', { name: 'December update', exact: true })
   ).toBeVisible();
 
   await updates.getByRole('button', { name: 'Got it', exact: true }).click();
@@ -137,7 +137,7 @@ test('status details, build notification, and changelog work on desktop and mobi
   await updates.getByRole('button', { name: 'Got it', exact: true }).click();
   await expect(updates).toBeHidden();
   await expect(page).toHaveURL(currentUrl);
-  expect(await page.evaluate(() => localStorage.getItem('lastSeenUpdateVersion'))).toBe('20');
+  expect(await page.evaluate(() => localStorage.getItem('lastSeenUpdateVersion'))).toBe('21');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     page.viewportSize()!.width
   );
@@ -170,15 +170,15 @@ test('the latest update is announced once to returning visitors and stays availa
   page
 }) => {
   await page.goto('/tools');
-  await page.evaluate(() => localStorage.setItem('lastSeenUpdateVersion', '19'));
+  await page.evaluate(() => localStorage.setItem('lastSeenUpdateVersion', '20'));
   await page.reload();
   const updates = page.getByRole('dialog', { name: 'What’s new', exact: true });
   await expect(
-    updates.getByRole('heading', { name: 'Race replay & Skill Explorer update', exact: true })
+    updates.getByRole('heading', { name: 'December update', exact: true })
   ).toBeVisible();
 
   await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => localStorage.getItem('lastSeenUpdateVersion'))).toBe('20');
+  expect(await page.evaluate(() => localStorage.getItem('lastSeenUpdateVersion'))).toBe('21');
   await page.reload();
   await page.waitForTimeout(1800); // The automatic announcement checks after 1.5 seconds.
   await expect(updates).not.toBeVisible();
@@ -191,9 +191,9 @@ test('update links open the matching feature and remember dismissal', async ({ p
   await page.getByRole('button', { name: 'What’s new', exact: true }).click();
   const updates = page.getByRole('dialog', { name: 'What’s new', exact: true });
 
-  await updates.getByRole('link', { name: /Single race replays/ }).click();
+  await updates.getByRole('link', { name: /Overhauled multi-race session analysis/ }).click();
 
   await expect(page).toHaveURL(/\/competitive\/race-analysis$/);
   await expect(updates).toBeHidden();
-  expect(await page.evaluate(() => localStorage.getItem('lastSeenUpdateVersion'))).toBe('20');
+  expect(await page.evaluate(() => localStorage.getItem('lastSeenUpdateVersion'))).toBe('21');
 });

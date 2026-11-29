@@ -1,5 +1,7 @@
 <script lang="ts">
   import Artwork from '@/components/game/Artwork.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { portrait } from '@/pages/competitive/analysis-view';
   import { raceFieldSpread, type RaceTrajectory } from '@/lib/race/replay/race-ensemble';
   import type { RaceRunner } from '@/lib/race/capture/race-capture-parser';
@@ -33,7 +35,16 @@
 >
   <header>
     <strong>Field spread</strong>
-    <span>Gap to each race’s leader</span>
+    <InspectPopover
+      label="About field spread"
+      openOnHover
+    >
+      {#snippet trigger()}<InfoIcon />{/snippet}
+      <p class="spread-about">
+        Gap to each race’s leader at the same elapsed time. Gaps are measured within each race and
+        freeze once that race’s winner finishes.
+      </p>
+    </InspectPopover>
     <div class="legend">
       <i class="dot"></i>
       Mean
@@ -113,10 +124,6 @@
       </button>
     {/each}
   </div>
-  <p>
-    Aligned by elapsed time. Gaps are calculated within each race. Field gaps freeze when that
-    race’s winner finishes.
-  </p>
 </section>
 
 <style>
@@ -134,11 +141,6 @@
   }
   header > strong {
     font-size: 13px;
-  }
-  header > span,
-  p {
-    font-size: 10px;
-    color: var(--text-secondary);
   }
   .legend {
     margin-left: auto;
@@ -275,9 +277,12 @@
     font-size: 9px;
     color: var(--text-secondary);
   }
-  p {
-    margin: 6px 0 0;
+  .spread-about {
+    max-width: 38ch;
+    margin: 0;
+    font-size: 12px;
     line-height: 1.5;
+    color: var(--text-secondary);
   }
   @media (max-width: 600px) {
     .axis,
@@ -297,9 +302,6 @@
     }
     .spread-row {
       min-height: 32px;
-    }
-    header > span {
-      width: 100%;
     }
   }
 </style>

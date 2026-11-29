@@ -1,0 +1,358 @@
+/* Playful winter forest Christmas theme, bounded strictly under [data-christmas='on']. */
+
+:root[data-christmas='on'] {
+  /* Standardized 4-tier frosted winter surface palette: backdrop, glass surface, recessed well, solid overlay. */
+  --christmas-surface: rgb(15 24 42 / 0.82);
+  --christmas-well: rgb(10 17 31 / 0.86);
+  --christmas-elevated: rgb(22 35 58 / 0.88);
+  --christmas-overlay: #111b2e;
+
+  --bg-primary: #0c1424;
+  --page-backdrop: transparent;
+
+  --component-bg: var(--christmas-surface);
+  --bg-secondary: var(--christmas-surface);
+  --navbar-bg: var(--christmas-surface);
+  --surface-0: var(--christmas-surface);
+  --surface-1: var(--christmas-surface);
+  --surface-2: var(--christmas-surface);
+  --color-surface-1: var(--christmas-surface);
+  --color-surface-2: var(--christmas-surface);
+  --card-surface-bg: var(--christmas-surface);
+  --tab-bar-bg: var(--christmas-surface);
+  --db-section-bg: var(--christmas-surface);
+  --factor-row-bg: var(--christmas-surface);
+  --factor-optional-bg: var(--christmas-surface);
+  --entry-card-bg: var(--christmas-surface);
+  --shared-card-soft-bg: var(--christmas-surface);
+  --filter-mode-toggle-bg: var(--christmas-well);
+
+  --bg-tertiary: var(--christmas-well);
+  --factor-field-bg: var(--christmas-well);
+  --dialog-muted-bg: var(--christmas-well);
+  --entry-stats-bg: var(--christmas-well);
+
+  --bg-quaternary: var(--christmas-elevated);
+  --color-surface-3: var(--christmas-elevated);
+  --surface-3: rgb(210 232 255 / 0.1);
+  --surface-4: rgb(210 232 255 / 0.15);
+  --card-surface-hover-bg: var(--christmas-elevated);
+
+  --surface-overlay: var(--christmas-overlay);
+  --color-overlay: var(--christmas-overlay);
+  --dialog-surface-bg: var(--christmas-overlay);
+  --dialog-header-bg: var(--christmas-overlay);
+  --factor-panel-bg: var(--christmas-overlay);
+  --table-pinned-bg: var(--christmas-overlay);
+
+  --tab-bar-border: rgb(200 228 255 / 0.15);
+  --card-surface-border: rgb(198 226 255 / 0.18);
+  --card-surface-shadow:
+    0 10px 26px rgb(3 9 22 / 0.34), inset 0 0 18px rgb(192 226 255 / 0.06),
+    inset 0 1px 0 rgb(235 246 255 / 0.2);
+  --card-surface-hover-border: rgb(255 216 128 / 0.42);
+  --card-surface-hover-shadow:
+    0 14px 32px rgb(4 12 28 / 0.44), inset 0 0 20px rgb(210 236 255 / 0.09),
+    inset 0 1px 0 rgb(255 246 220 / 0.26);
+
+  --border-subtle: rgb(196 226 255 / 0.12);
+  --border-primary: rgb(196 226 255 / 0.2);
+  --border-secondary: rgb(212 235 255 / 0.3);
+  --border-strong: rgb(225 242 255 / 0.42);
+
+  --accent-primary: #ff8593;
+  --accent-primary-rgb: 255 133 147;
+  --button-primary-text: #1f0a0f;
+  --accent-secondary: #6ee7a8;
+  --accent-secondary-rgb: 110 231 168;
+  --color-accent: var(--accent-primary);
+  --color-accent-strong: #ff6b7a;
+  --color-accent-soft: rgb(var(--accent-primary-rgb) / 0.18);
+  --color-secondary: var(--accent-secondary);
+  --color-secondary-soft: rgb(var(--accent-secondary-rgb) / 0.16);
+
+  --gradient-brand: linear-gradient(106deg, #ffd4dc 0%, #fff2cc 48%, #9ef0ca 100%);
+  --gradient-heading: linear-gradient(104deg, #ffd6de 0%, #fff3cf 46%, #9ef0ca 100%);
+  --gradient-logo: linear-gradient(135deg, #ff8594 0%, #ffe08a 52%, #7beab1 100%);
+  --gradient-page-header: linear-gradient(135deg, rgb(255 133 147 / 0.14), rgb(110 231 168 / 0.14));
+
+  --frost-glint-a: rgb(255 244 210 / 0.09);
+  --frost-glint-b: rgb(186 228 255 / 0.04);
+}
+
+:root[data-christmas='on'][data-theme='light'] {
+  --christmas-surface: rgb(255 255 255 / 0.86);
+  --christmas-well: rgb(241 247 255 / 0.9);
+  --christmas-elevated: rgb(233 243 255 / 0.94);
+  --christmas-overlay: #ffffff;
+
+  --bg-primary: #eaf2fb;
+  --page-backdrop: transparent;
+  --hero-light-bg: transparent;
+  --filter-mode-toggle-bg: var(--christmas-surface);
+
+  --surface-3: rgb(240 247 255 / 0.9);
+  --surface-4: rgb(228 240 255 / 0.94);
+
+  --tab-bar-border: rgb(130 168 210 / 0.24);
+  --card-surface-border: rgb(136 176 220 / 0.32);
+  --card-surface-shadow:
+    0 10px 26px rgb(32 62 104 / 0.1), inset 0 0 16px rgb(174 212 248 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.96);
+  --card-surface-hover-border: rgb(201 42 62 / 0.34);
+  --card-surface-hover-shadow:
+    0 14px 30px rgb(32 62 104 / 0.15), inset 0 0 18px rgb(176 214 250 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 1);
+
+  --border-subtle: rgb(100 140 186 / 0.16);
+  --border-primary: rgb(100 140 186 / 0.25);
+  --border-secondary: rgb(82 122 172 / 0.35);
+  --border-strong: rgb(62 100 148 / 0.46);
+
+  --accent-primary: #c92a3e;
+  --accent-primary-rgb: 201 42 62;
+  --button-primary-text: #ffffff;
+  --accent-secondary: #147a52;
+  --accent-secondary-rgb: 20 122 82;
+  --color-accent: var(--accent-primary);
+  --color-accent-strong: #a81e30;
+  --color-accent-soft: rgb(var(--accent-primary-rgb) / 0.12);
+  --color-secondary: var(--accent-secondary);
+  --color-secondary-soft: rgb(var(--accent-secondary-rgb) / 0.12);
+
+  --gradient-brand: linear-gradient(106deg, #bf2238 0%, #c66a00 48%, #137850 100%);
+  --gradient-heading: linear-gradient(104deg, #bf2238 0%, #c66a00 48%, #137850 100%);
+  --gradient-logo: linear-gradient(135deg, #d63649 0%, #e09100 55%, #198754 100%);
+  --gradient-page-header: linear-gradient(135deg, rgb(201 42 62 / 0.1), rgb(20 122 82 / 0.1));
+
+  --frost-glint-a: rgb(255 255 255 / 0.42);
+  --frost-glint-b: rgb(172 214 252 / 0.14);
+}
+
+:root[data-christmas='on'] [data-app-shell] {
+  position: relative;
+  z-index: 1;
+}
+
+/* Remove non-seasonal radial hero gradients so the winter forest flows evenly everywhere. */
+:root[data-christmas='on'] .landing-page .hero,
+:root[data-christmas='on'] .tierlist-page {
+  position: relative;
+  background: transparent;
+}
+
+/* Give otherwise transparent toolbars and long-form prose pages a matching frosted card surface. */
+:root[data-christmas='on'] .toolbar-shell {
+  background: var(--bg-secondary);
+}
+
+:root[data-christmas='on'] .policy-content,
+:root[data-christmas='on'] .reader-main {
+  padding: var(--space-5);
+  border: 1px solid var(--card-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--card-surface-bg);
+  box-shadow: var(--card-surface-shadow);
+}
+
+/* Uniform, clean frosted winter glass across chrome and primary panels. */
+:root[data-christmas='on'] [data-shell-utility],
+:root[data-christmas='on'] [data-shell-rail],
+:root[data-christmas='on'] .site-footer,
+:root[data-christmas='on'] .stats,
+:root[data-christmas='on'] .toolbar-shell,
+:root[data-christmas='on'] .quick-link,
+:root[data-christmas='on'] .card,
+:root[data-christmas='on'] .surface,
+:root[data-christmas='on'] .circle-card,
+:root[data-christmas='on'] .settings-card,
+:root[data-christmas='on'] .workbench-panel,
+:root[data-christmas='on'] .policy-content,
+:root[data-christmas='on'] .reader-main {
+  backdrop-filter: blur(14px) saturate(1.18);
+}
+
+/* Subtle seamless frost sheen + soft cursor glass highlight on interactive cards. */
+:root[data-christmas='on'] .quick-link,
+:root[data-christmas='on'] .card,
+:root[data-christmas='on'] .circle-card,
+:root[data-christmas='on'] .settings-card {
+  background-color: var(--christmas-surface);
+  background-image:
+    radial-gradient(
+      200px circle at var(--frost-mx, -999px) var(--frost-my, -999px),
+      var(--frost-glint-a),
+      var(--frost-glint-b) 45%,
+      transparent 72%
+    ),
+    linear-gradient(180deg, rgb(220 240 255 / 0.05) 0%, transparent 42%);
+}
+
+:root[data-christmas='on'][data-theme='light'] .quick-link,
+:root[data-christmas='on'][data-theme='light'] .card,
+:root[data-christmas='on'][data-theme='light'] .circle-card,
+:root[data-christmas='on'][data-theme='light'] .settings-card {
+  background-image:
+    radial-gradient(
+      200px circle at var(--frost-mx, -999px) var(--frost-my, -999px),
+      var(--frost-glint-a),
+      var(--frost-glint-b) 45%,
+      transparent 72%
+    ),
+    linear-gradient(180deg, rgb(255 255 255 / 0.45) 0%, rgb(228 242 255 / 0.14) 100%);
+}
+
+/* Luminous frost-and-champagne hairline separating the footer cleanly. */
+:root[data-christmas='on'] .site-footer {
+  position: relative;
+}
+
+:root[data-christmas='on'] .site-footer::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(186 226 255 / 0.36) 20%,
+    rgb(255 218 130 / 0.6) 50%,
+    rgb(186 226 255 / 0.36) 80%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+:root[data-christmas='on'][data-theme='light'] .site-footer::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(130 176 224 / 0.35) 20%,
+    rgb(201 42 62 / 0.36) 50%,
+    rgb(130 176 224 / 0.35) 80%,
+    transparent 100%
+  );
+}
+
+/* Give the bottom statistics bar a clean frosted top rim matching the cards. */
+:root[data-christmas='on'] .stats {
+  border-top: 1px solid var(--card-surface-border);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+
+:root[data-christmas='on'][data-theme='light'] .stats {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.92);
+}
+
+/* Generous stage spacing so card snowdrifts breathe cleanly on desktop and mobile. */
+:root[data-christmas='on'] .landing-page .hero-subtitle {
+  margin-bottom: 2.35rem;
+}
+
+:root[data-christmas='on'] .quick-links {
+  gap: 1.75rem 1.5rem;
+}
+
+:root[data-christmas='on'] .quick-link {
+  overflow: visible;
+}
+
+:root[data-christmas='on'] .quick-link:not(.disabled):hover {
+  transform: translateY(-3px);
+  border-color: var(--card-surface-hover-border);
+}
+
+:root[data-christmas='on'] .quick-link:not(.disabled):hover svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--feature-accent) 45%, transparent));
+}
+
+@media (max-width: 767px) {
+  :root[data-christmas='on'] .landing-page .hero {
+    padding-top: 26px;
+  }
+  :root[data-christmas='on'] .landing-page .hero-subtitle {
+    margin-bottom: 22px;
+  }
+  :root[data-christmas='on'] .quick-links {
+    gap: 18px;
+  }
+}
+
+/* Festive Santa-hat logo paint using the bundled crimmas.webp mask, applied via CSS to static marks too. */
+:root[data-christmas='on'] .christmas-logo-mark,
+:root[data-christmas='on'] .logo-mark-static {
+  display: inline-block;
+  flex: none;
+  background: var(--gradient-logo);
+  -webkit-mask-image: url('/crimmas.webp');
+  mask-image: url('/crimmas.webp');
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  filter: drop-shadow(0 3px 10px rgb(255 216 140 / 0.25));
+}
+
+:root[data-christmas='on'] .logo-mark-static {
+  object-position: -99999px;
+}
+
+/* Keep hero title, headings, and subtitles luminous and crisp over the winter forest. */
+:root[data-christmas='on'] .brand-name {
+  filter: drop-shadow(0 3px 18px rgb(8 18 38 / 0.52));
+}
+
+:root[data-christmas='on'][data-theme='light'] .brand-name {
+  filter: drop-shadow(0 2px 12px rgb(255 255 255 / 0.92));
+}
+
+:root[data-christmas='on'] .page-heading h1,
+:root[data-christmas='on'] .page-heading p,
+:root[data-christmas='on'] .landing-page .hero-subtitle {
+  text-shadow: 0 2px 12px rgb(6 14 30 / 0.65);
+}
+
+:root[data-christmas='on'][data-theme='light'] .page-heading h1,
+:root[data-christmas='on'][data-theme='light'] .page-heading p,
+:root[data-christmas='on'][data-theme='light'] .landing-page .hero-subtitle {
+  color: #162436;
+  text-shadow: 0 1px 12px rgb(255 255 255 / 0.94);
+}
+
+/* Highlight the active snowflake toggle cleanly. */
+:root[data-christmas='on'] .christmas-toggle-wrap .icon-button.selected {
+  border-color: rgb(255 216 128 / 0.38);
+  background: rgb(var(--accent-primary-rgb) / 0.16);
+  color: var(--accent-primary);
+}
+
+:root[data-christmas='on'][data-theme='light'] .christmas-toggle-wrap .icon-button.selected {
+  border-color: rgb(201 42 62 / 0.32);
+  background: rgb(201 42 62 / 0.1);
+}
+
+:root[data-christmas='on'] .christmas-toggle-wrap .icon-button svg {
+  transition: transform 420ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+:root[data-christmas='on'] .christmas-toggle-wrap .icon-button:hover svg {
+  transform: rotate(60deg) scale(1.1);
+}
+
+/* Festive accent on the What's New dialog heading when Christmas theme is active. */
+:root[data-christmas='on'] .release-header.latest-header h2 {
+  background: var(--gradient-heading);
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-christmas='on'] .quick-link:not(.disabled):hover {
+    transform: translateY(-2px);
+  }
+  :root[data-christmas='on'] .christmas-toggle-wrap .icon-button:hover svg {
+    transform: none;
+  }
+}

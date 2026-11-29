@@ -3,6 +3,8 @@
   import IconButton from '@/components/controls/IconButton.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import HpCounter from './HpCounter.svelte';
   import SimSection from '../../shell/SimSection.svelte';
   import { hpCalculator } from './hp-calculator.svelte';
@@ -31,7 +33,7 @@
   const plan = $derived(hpCalculator.plan);
   const KINDS = [
     ['recovery', 'Recovery', 'recovery'],
-    ['speed', 'Speed', 'speed'],
+    ['speed', 'Velocity', 'velocity'],
     ['accel', 'Accel', 'acceleration'],
     ['debuffs', 'HP debuffs', 'HP debuff']
   ] as const;
@@ -108,12 +110,25 @@
 
 <SimSection
   number={3}
-  title="Skills"
-  note={skillCount
-    ? 'Her ' + skillCount + ' skills race as she has them; count only others'
-    : undefined}
+  title="Extra skills"
 >
   {#snippet actions()}
+    <InspectPopover
+      label="About extra skills"
+      openOnHover
+      align="end"
+    >
+      {#snippet trigger()}<InfoIcon />{/snippet}
+      <p class="about-skills">
+        {#if skillCount}
+          Her {skillCount} learned {skillCount === 1 ? 'skill races' : 'skills race'} automatically. Count
+          only additional hypothetical skills or opponent HP debuffs here.
+        {:else}
+          Count hypothetical recovery, velocity, acceleration, or opponent HP debuff skills on top
+          of the build above.
+        {/if}
+      </p>
+    </InspectPopover>
     {#if cleared && !total}<Button
         variant="ghost"
         size="sm"
@@ -275,6 +290,13 @@
     font-size: 11px;
     color: var(--text-secondary);
   }
+  .about-skills {
+    max-width: 34ch;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
   .green {
     --green: 76 175 80;
     display: inline-flex;
@@ -282,9 +304,9 @@
     gap: 4px;
     height: 26px;
     padding: 0 2px 0 5px;
-    border: 1px solid rgb(var(--green) / 0.55);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
-    background: rgb(var(--green) / 0.12);
+    background: rgb(var(--green) / 0.14);
     color: #a5d6a7;
     font-size: 12px;
     font-weight: 650;

@@ -7,7 +7,7 @@
   import { groupMultiRaceCaptures } from '@/lib/race/multi-race-analysis';
   import { resimulateRace } from '@/services/race/race-resimulation';
   import { loadCharacters } from '@/lib/game-data/characters';
-  import { loadSkills } from '@/lib/game-data/skills/skills';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { runnerName } from './race-character-display';
   import { demoSkills, makeDemoRaces } from '@/pages/competitive/demo-races';
   import RaceReplay from './replay/RaceReplay.svelte';
@@ -63,13 +63,15 @@
     skillImpacts.reset();
   });
 
+  let skillCatalog = $state.raw<Map<number, SkillData>>();
   let skillNames = $state.raw(new Map<number, string>());
 
   onMount(() => {
     void loadSkills()
-      .then(
-        (catalog) => (skillNames = new Map([...catalog].map(([id, skill]) => [id, skill.name])))
-      )
+      .then((catalog) => {
+        skillCatalog = catalog;
+        skillNames = new Map([...catalog].map(([id, skill]) => [id, skill.name]));
+      })
       .catch(() => {});
   });
 
@@ -86,6 +88,12 @@
   );
 
   const active = $derived(captures[Number(selected)]);
+  const activeFilteredIndex = $derived.by(() => {
+    const resolved = resolvedCaptures[Number(selected)];
+    if (!resolved) return undefined;
+    const index = filtered.indexOf(resolved);
+    return index >= 0 ? index : undefined;
+  });
   const activeCourse = $derived(active ? courses?.courses[active.courseId ?? ''] : undefined);
   const choices = $derived(raceChoices(captures));
 
@@ -249,12 +257,16 @@
       ?.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  async function watchRace(index: number, runner?: number, time?: number) {
+  async function selectRace(index: number, runner?: number, time?: number) {
     replayFocus = undefined;
-    selected = String(resolvedCaptures.indexOf(filtered[index]!));
+    const targetCapture = filtered[index];
+    selected = String(targetCapture ? resolvedCaptures.indexOf(targetCapture) : index);
     await tick();
     replayFocus = runner === undefined ? undefined : { runner, time };
+  }
 
+  async function watchRace(index: number, runner?: number, time?: number) {
+    await selectRace(index, runner, time);
     await tick();
     scrollReport('replay');
   }
@@ -296,9 +308,11 @@
     );
   }
 
-  /** The replay on screen goes first, so whichever race the reader opens gets its detailed simulation next. */
+  /** Prioritizes the race on screen when viewing one race, or the active condition group in a session. */
   function nextSimulation() {
-    return active && awaitsSimulation(active) ? active : captures.find(awaitsSimulation);
+    if (captures.length === 1 && active && awaitsSimulation(active)) return active;
+
+    return filtered.find(awaitsSimulation) ?? captures.find(awaitsSimulation);
   }
 
   /** Resimulates every capture still waiting, one at a time; races added meanwhile join the queue. */
@@ -347,10 +361,10 @@
 </script>
 
 <svelte:head>
-  <title>Race Analysis · uma.moe</title>
+  <title>Race Analysis - uma.moe</title>
   <meta
     name="description"
-    content="Upload one or multiple race captures for local replay and race analysis."
+    content="Upload one or multiple race captures for local replay and team session analysis."
   />
 </svelte:head>
 <div
@@ -450,6 +464,7 @@
           <RaceReplay
             capture={shown ?? active}
             skillNames={demo ? demoSkills : skillNames}
+            skillCatalog={demo ? undefined : skillCatalog}
             hasSession={captures.length > 1}
             focus={replayFocus}
             simulation={activeSimulation}
@@ -526,10 +541,13 @@
                   total={captures.length}
                   {groups}
                   {filtered}
+                  activeRaceIndex={activeFilteredIndex}
                   bind:group
                   {courses}
                   skillNames={demo ? demoSkills : skillNames}
+                  skillCatalog={demo ? undefined : skillCatalog}
                   pending={sessionBusy}
+                  onselectrace={selectRace}
                   onreplay={watchRace}
                 />
               {/if}

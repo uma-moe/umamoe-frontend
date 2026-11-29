@@ -1,6 +1,7 @@
 <script lang="ts">
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import type { StaminaResult } from '../../../simulator-repository';
-  import { finishHistogram } from './hp-result';
+  import { finishHistogram, spurtMarginHistogram } from './hp-result';
 
   interface Props {
     result?: StaminaResult;
@@ -8,19 +9,58 @@
 
   let { result }: Props = $props();
 
-  const histogram = $derived(finishHistogram(result));
+  let mode = $state<'spurt' | 'finish'>('spurt');
+
+  const spurtHist = $derived(spurtMarginHistogram(result));
+  const finishHist = $derived(finishHistogram(result));
+  const activeMode = $derived(mode === 'spurt' && spurtHist ? 'spurt' : 'finish');
+  const histogram = $derived(activeMode === 'spurt' ? spurtHist : finishHist);
+
+  const pos = (value: number, start: number, end: number) =>
+    Math.max(0, Math.min(100, ((value - start) / Math.max(1, end - start)) * 100));
 </script>
 
-<!-- How her HP at the finish spreads over the races. -->
-{#if histogram}<figure class="histogram">
-    <figcaption>HP at the finish, {histogram.races} races</figcaption>
+{#if histogram}
+  <figure class="histogram-card">
+    <figcaption class="hist-head">
+      <span class="hist-title">
+        {activeMode === 'spurt' ? 'Spurt check margin' : 'Finish HP'}
+        <small>{histogram.races} races</small>
+      </span>
+      {#if spurtHist && finishHist}
+        <SegmentedControl
+          compact
+          label="HP distribution metric"
+          options={[
+            { value: 'spurt', label: 'Spurt margin', short: 'Spurt' },
+            { value: 'finish', label: 'Finish HP', short: 'Finish' }
+          ]}
+          bind:value={mode}
+        />
+      {/if}
+    </figcaption>
     <div
       class="bars"
       role="img"
-      aria-label={'HP at the finish: ' +
+      aria-label={(activeMode === 'spurt' ? 'Spurt check margin: ' : 'HP at the finish: ') +
         histogram.counts.map((bin) => bin.count + ' races from ' + bin.from).join(', ')}
     >
-      {#each histogram.counts as bin}<i
+      {#if histogram.start < 0 && histogram.end > 0}
+        <i
+          class="zero-line"
+          style:left={pos(0, histogram.start, histogram.end) + '%'}
+          aria-hidden="true"
+        ></i>
+      {/if}
+      <i
+        class="median-line"
+        style:left={pos(histogram.median, histogram.start, histogram.end) + '%'}
+        title={'Median: ' + Math.round(histogram.median).toLocaleString('en-US') + ' HP'}
+        aria-hidden="true"
+      ></i>
+      {#each histogram.counts as bin}
+        <i
+          class="bin"
           class:short={bin.from + histogram.step <= 0}
           style:height={(bin.count / histogram.top) * 100 + '%'}
           title={bin.count +
@@ -31,51 +71,101 @@
                 ' to ' +
                 (bin.from + histogram.step - 1).toLocaleString('en-US')) +
             ' HP'}
-        ></i>{/each}
+        ></i>
+      {/each}
     </div>
     <div class="ends">
       <span>{histogram.low.toLocaleString('en-US')}</span>
-      {#each histogram.ticks as tick}<span
+      {#each histogram.ticks as tick}
+        <span
           class="tick"
-          style:left={((tick - histogram.start) / (histogram.end - histogram.start)) * 100 + '%'}
+          style:left={pos(tick, histogram.start, histogram.end) + '%'}
         >
           {tick.toLocaleString('en-US')}
-        </span>{/each}
+        </span>
+      {/each}
       <span>{histogram.high.toLocaleString('en-US')} HP</span>
     </div>
-  </figure>{/if}
+  </figure>
+{/if}
 
 <style>
-  @container hp-result (min-width: 900px) {
-    :global(.hp-result) > .histogram {
-      grid-column: 1;
-    }
-  }
-  .histogram {
+  .histogram-card {
     display: grid;
-    gap: 3px;
+    grid-template-rows: auto minmax(48px, 1fr) auto;
+    gap: 5px;
+    height: 100%;
+    box-sizing: border-box;
     margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    background: var(--surface-2, transparent);
+    border: 1px solid var(--border-subtle);
   }
-  .histogram figcaption {
-    font-size: 11px;
+
+  .hist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .hist-title {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .hist-title small {
+    margin-left: 6px;
+    font-size: 10px;
+    font-weight: 500;
     color: var(--text-secondary);
   }
+
   .bars {
+    position: relative;
     display: flex;
     align-items: flex-end;
     gap: 1px;
-    height: 56px;
+    height: 100%;
+    min-height: 48px;
     border-bottom: 1px solid var(--border-primary);
   }
-  .bars i {
+
+  .bin {
     flex: 1;
     min-height: 1px;
     border-radius: 2px 2px 0 0;
-    background: var(--accent-primary);
+    background: var(--accent-success);
+    opacity: 0.78;
   }
-  .bars i.short {
+
+  .bin.short {
     background: var(--accent-error);
   }
+
+  .zero-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--text-secondary);
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  .median-line {
+    position: absolute;
+    top: -2px;
+    bottom: 0;
+    width: 0;
+    border-left: 1.5px dashed var(--text-primary);
+    opacity: 0.8;
+    pointer-events: none;
+  }
+
   .ends {
     position: relative;
     display: flex;
@@ -84,8 +174,15 @@
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
+
   .ends .tick {
     position: absolute;
     transform: translateX(-50%);
+  }
+
+  @media (max-width: 600px) {
+    .histogram-card {
+      padding: 8px;
+    }
   }
 </style>

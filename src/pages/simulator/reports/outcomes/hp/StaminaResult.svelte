@@ -1,7 +1,12 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
-  import Dialog from '@/components/overlays/Dialog.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Icon from '@/components/Icon.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import Dialog from '@/components/overlays/Dialog.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import {
     DISTANCE_NAMES,
     SURFACE_NAMES,
@@ -9,30 +14,47 @@
     trackName,
     type RaceCourse
   } from '@/lib/game-data/racing/courses';
+  import {
+    loadSkillEffects,
+    type SkillEffectAlternative
+  } from '@/lib/game-data/skills/skill-effects';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
-  import type { PlanMarker } from '../../../setup/hp/hp-plan';
+  import { percent as fmtPct } from '@/pages/competitive/race-analysis/simulation/win-rates/estimate-format';
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
-  import HpChart from './HpChart.svelte';
+  import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
   import type { StaminaResult } from '../../../simulator-repository';
-  import { goldRecoveryNeeded, hpBill, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
-  import { whole } from './hp-result';
+  import type { SimulatorUma } from '../../../simulator-uma';
+  import HpChart from '@/components/charts/hp/HpChart.svelte';
+  import type { HpChartView } from '@/components/charts/hp/hp-chart';
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
+  import HpIncludedTriggers from './HpIncludedTriggers.svelte';
+  import {
+    hpBill,
+    hpCheckMilestones,
+    hpPhaseBudget,
+    hpSpread,
+    hpVerdict,
+    type HpRunner
+  } from './hp-needed';
+  import { signed, whole } from './hp-result';
+  import { buildHpTriggers } from './hp-triggers';
 
-  /**
-   * One HP calculation over many races, answer first: how often she spurts at top speed; the stamina that takes
-   * and how the worst races go; her HP across the course; then where her HP goes in the median race.
-   */
   let {
     result,
     raw = '',
     forced = false,
     busy = false,
     pending = false,
+    dirty = false,
     error = '',
     onretry,
+    onrecalculate,
     blocked = '',
     runner,
+    umaSkills = [],
+    plan,
     markers = [],
     course,
     distance
@@ -41,27 +63,27 @@
     raw?: string;
     forced?: boolean;
     busy?: boolean;
-    /** The inputs changed and a new result is on its way. */
     pending?: boolean;
-    /** Why the last calculation failed, shown in place of the answer. */
+    dirty?: boolean;
     error?: string;
-    /** Calculates again after an error; the run bar calculates the first time. */
     onretry?: () => void;
-    /** Why it cannot calculate yet. */
+    onrecalculate?: () => void;
     blocked?: string;
-    /** Stamina with green skills (and `base` without them), running style and motivation the result used. */
     runner?: HpRunner & { base?: number };
-    /** Where her skills and the situations between runners can happen, for the lanes under the chart. */
+    umaSkills?: SimulatorUma['skills'];
+    plan?: HpPlan;
     markers?: PlanMarker[];
-    /** The course she races, named over the chart. */
     course?: RaceCourse;
     distance?: number;
   } = $props();
 
   let rawOpen = $state(false);
+  let chartView = $state<HpChartView>('full');
+  let skillCatalog = $state.raw(new Map<number, SkillData>());
+  let skillEffects = $state.raw(new Map<number, SkillEffectAlternative[]>());
 
-  /** Before a result the course shows only to place her plan on it; a bare course says nothing yet. */
   const showsCourse = $derived(Boolean(distance) && (result !== undefined || markers.length > 0));
+
   const courseLabel = $derived(
     course
       ? [
@@ -76,32 +98,33 @@
           .join(', ')
       : ''
   );
-  const percent = (count: number, of: number) => (count / Math.max(1, of)) * 100 + '%';
 
-  const spread = $derived(result && runner ? hpSpread(result, runner, forced) : undefined);
+  const runnerWithDistance = $derived(
+    runner ? { ...runner, distance: runner.distance ?? distance } : undefined
+  );
+  const spread = $derived(
+    result && runnerWithDistance ? hpSpread(result, runnerWithDistance, forced) : undefined
+  );
   const verdict = $derived(spread ? hpVerdict(spread, forced) : undefined);
   const bill = $derived(result ? hpBill(result) : undefined);
+  const budget = $derived(result && distance ? hpPhaseBudget(result, distance) : undefined);
   const needed = $derived(spread?.needed);
-  // Enough for nine races in ten, for the median race, or not even that.
-  const cover = $derived.by(() => {
-    if (!needed || !runner) {
-      return '';
-    }
 
-    if (runner.stamina >= needed.p90) {
-      return 'good';
-    }
+  const fullSpurtPct = $derived(
+    spread ? Math.round((spread.full / Math.max(1, spread.races)) * 100) : undefined
+  );
+  const deathImpact = $derived(spread?.deathImpact);
 
-    if (runner.stamina >= needed.p50) {
-      return 'warn';
-    }
+  const spurtTargets = $derived(
+    result && runnerWithDistance && !forced
+      ? hpCheckMilestones(result, runnerWithDistance, 'spurt')
+      : undefined
+  );
 
-    return 'bad';
-  });
-
-  // Short in the worst races: the same HP as gold recovery skills, when a few would do.
-  const golds = $derived(
-    spread?.spare && result ? goldRecoveryNeeded(-spread.spare.p10, result.max_hp) : undefined
+  const hasReducedSpeed = $derived(
+    spread?.spurtSpeed !== undefined &&
+      spread?.fullSpurtSpeed !== undefined &&
+      spread.fullSpurtSpeed - spread.spurtSpeed >= 0.005
   );
 
   const decision = $derived(
@@ -109,162 +132,469 @@
       ? {
           at: result.spurt_calculation_distances[0]!,
           check: result.check_hp[0]!,
-          need: result.full_spurt_need_hp[0]!
+          need: result.full_spurt_need_hp[0]!,
+          delayedStart:
+            result.last_spurt_start_distance_m != null &&
+            result.last_spurt_start_distance_m > result.spurt_calculation_distances[0]!
+              ? result.last_spurt_start_distance_m
+              : undefined
         }
       : undefined
   );
 
-  /** HP at the finish, or what she was short when it ran out. */
-  const left = (value: number) => whole(Math.abs(value)) + (value < 0 ? ' HP short' : ' HP left');
-  /** HP over what a top-speed spurt needs at the spurt check, or what she was short of it. */
-  const spare = (value: number) => whole(Math.abs(value)) + (value < 0 ? ' HP short' : ' HP spare');
+  const decisionShort = $derived(Boolean(decision && decision.check < decision.need));
+
+  const triggers = $derived(
+    buildHpTriggers({
+      result,
+      umaSkills,
+      markers,
+      plan,
+      catalog: skillCatalog,
+      effects: skillEffects
+    })
+  );
+
+  const spurtRecalcs = $derived(
+    result && result.spurt_calculation_distances.length > 1
+      ? result.spurt_calculation_distances.map((dist, idx) => ({
+          distance: dist,
+          time: result.spurt_calculation_times[idx],
+          check: result.check_hp[idx],
+          need: result.full_spurt_need_hp[idx],
+          code: result.spurt_calculation_results[idx]
+        }))
+      : []
+  );
+
+  const shareWidth = (count: number, total: number) => (count / Math.max(1, total)) * 100 + '%';
+
+  function spurtDecisionText(code: number | undefined): string {
+    if (code === 1) return 'Full';
+    if (code === 2) return 'Reduced';
+    return 'None';
+  }
+
+  function formatLoss(lengths: number): string {
+    if (lengths < 0.05) return '<0.1 L';
+    return '−' + lengths.toFixed(1) + ' L';
+  }
+
+  onMount(() => {
+    void loadSkills()
+      .then((skills) => (skillCatalog = skills))
+      .catch(() => {});
+    void loadSkillEffects()
+      .then((effects) => (skillEffects = effects))
+      .catch(() => {});
+  });
 </script>
 
 <div
-  class="hp-result"
+  class="hp-output"
   aria-busy={busy}
 >
   <header class="top">
-    <h2>Result</h2>
-    {#if pending && result && !error}<span class="updating">Updating…</span>{/if}
-    {#if result && raw}<Button
+    <div class="top-title">
+      <h2>Result</h2>
+      <InspectPopover
+        label="About HP calculation"
+        openOnHover
+      >
+        {#snippet trigger()}<InfoIcon />{/snippet}
+        <p class="about-hp">
+          Simulates {spread && spread.races > 1
+            ? spread.races.toLocaleString('en-US') + ' solo races'
+            : 'a solo race'} at base pace with Ignore place enabled, rolling skill timing, rushing, and
+          wit checks{forced ? ', with full last spurt forced' : ''}. Place-gated skills trigger
+          normally. Skills that require overtaking or nearby runners won’t trigger solo.
+        </p>
+      </InspectPopover>
+      {#if dirty && onrecalculate && !error}
+        <Button
+          size="sm"
+          variant="primary"
+          icon="refresh"
+          onclick={onrecalculate}
+        >
+          Recalculate
+        </Button>
+      {:else if pending && result && !error}
+        <span class="updating">Updating…</span>
+      {/if}
+    </div>
+    {#if result && raw}
+      <Button
         size="sm"
         variant="ghost"
         onclick={() => (rawOpen = true)}
       >
         Raw data
-      </Button>{/if}
+      </Button>
+    {/if}
   </header>
 
-  <!-- The answer: how often she spurts at top speed, and why. -->
-  <div
-    class="answer {error && !busy ? 'bad' : (verdict?.tone ?? '')}"
-    role="status"
-  >
-    {#if error && !busy}
-      <p class="title">
+  {#if error && !busy}
+    <div
+      class="status-banner bad"
+      role="status"
+    >
+      <p class="status-title">
         <Icon
           name="warning"
-          size={18}
+          size={16}
         />Couldn’t calculate
       </p>
-      <p class="detail">{error}</p>
-    {:else if verdict && spread}
-      <p class="title">
-        <Icon
-          name={verdict.tone === 'good' ? 'check' : 'warning'}
-          size={18}
-        />{verdict.title}
-      </p>
-      <p class="detail">{verdict.detail}</p>
-      {#if spread.races > 1}<div
-          class="split"
-          aria-hidden="true"
+      <p class="status-detail">{error}</p>
+      {#if onretry}
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="refresh"
+          onclick={onretry}
         >
-          <i
-            class="full"
-            style:width={percent(spread.full, spread.races)}
-          ></i>
-          <i
-            class="reduced"
-            style:width={percent(spread.reduced, spread.races)}
-          ></i>
-          <i
-            class="none"
-            style:width={percent(spread.none, spread.races)}
-          ></i>
-        </div>{/if}
-    {:else}
-      <p class="title idle">Can she spurt at top speed all the way to the finish?</p>
-      <p class="detail">
+          Try again
+        </Button>
+      {/if}
+    </div>
+  {:else if !result || !spread || !verdict}
+    <div
+      class="status-banner"
+      role="status"
+    >
+      <p class="status-title">
+        {busy ? 'Simulating 1,000 races…' : 'Ready to calculate'}
+      </p>
+      <p class="status-detail">
         {blocked ||
           (busy
-            ? 'Racing her 100 times…'
-            : 'Set her up and press Calculate HP. After that, the result follows every change.')}
+            ? 'Checking full spurt rate, exhaustion impact, and skill triggers.'
+            : 'Press Calculate HP to simulate 1,000 solo races.')}
       </p>
-    {/if}
-    {#if error && !busy && onretry}<Button
-        size="sm"
-        variant="secondary"
-        icon="refresh"
-        onclick={onretry}
-      >
-        Try again
-      </Button>{/if}
-  </div>
-
-  <!-- What it takes, and how the worst races go. -->
-  {#if spread && result}<dl class="facts">
-      <div class={cover}>
-        <dt>Stamina needed</dt>
-        <dd>
-          {#if needed}<strong>≈ {whole(needed.p50)}</strong>
-            <small>
-              {whole(needed.p90)} for 9 races in 10, she has {whole(runner?.stamina)}
-            </small>{:else}—{/if}
-        </dd>
+    </div>
+  {:else}
+    <!-- Single slim KPI strip: full spurt, exhaustion length loss, stamina needed, spurt check & speed. -->
+    <div
+      class="kpi-strip"
+      role="status"
+    >
+      <div class={'kpi-cell ' + verdict.tone}>
+        <span class="kpi-label">{forced ? 'Spurt mode' : 'Full spurt'}</span>
+        <strong class="kpi-value">{forced ? 'Forced' : fullSpurtPct + '%'}</strong>
+        {#if !forced && spread.races > 1}
+          <div
+            class="split"
+            aria-hidden="true"
+          >
+            <i
+              class="full"
+              style:width={shareWidth(spread.full, spread.races)}
+            ></i>
+            <i
+              class="reduced"
+              style:width={shareWidth(spread.reduced, spread.races)}
+            ></i>
+            <i
+              class="none"
+              style:width={shareWidth(spread.none, spread.races)}
+            ></i>
+          </div>
+        {/if}
+        <span class="kpi-sub">
+          {#if forced}
+            Always max speed
+          {:else if spread.races === 1}
+            {spread.full ? 'Full speed' : spread.reduced ? 'Reduced spurt' : 'No spurt'}
+          {:else}
+            {[
+              spread.full.toLocaleString('en-US') + ' full',
+              spread.reduced ? spread.reduced.toLocaleString('en-US') + ' reduced' : '',
+              spread.none ? spread.none.toLocaleString('en-US') + ' none' : ''
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          {/if}
+        </span>
       </div>
-      {#if spread.races > 1 && spread.spare}<div>
-          <dt>Worst race in 10</dt>
-          <dd>
-            <strong class:bad={spread.spare.p10 < 0}>{spare(spread.spare.p10)}</strong>
-            <small>at the spurt check,</small>
-            <strong class:bad={spread.finish.p10 < 0}>{left(spread.finish.p10)}</strong>
-            <small>at the finish</small>
-          </dd>
-        </div>{/if}
-      <div>
-        <dt>Finish time</dt>
-        <dd>
-          <strong>{formatRaceTime(spread.time, 2)}</strong>
-          {#if spread.races > 1}<small>
-              median{spread.rushed ? ', rushed in ' + spread.rushed + ' races' : ''}
-            </small>{/if}
-        </dd>
+
+      <div class={'kpi-cell ' + (deathImpact ? deathImpact.tone : 'good')}>
+        <span class="kpi-label">Death impact</span>
+        <strong class="kpi-value">
+          {deathImpact ? formatLoss(deathImpact.lengthsLost.p50) : '0 L'}
+        </strong>
+        <span class="kpi-sub">
+          {#if deathImpact}
+            Ran out {Math.round(deathImpact.rate)}%, {Math.round(
+              deathImpact.remainingM.p50
+            ).toLocaleString('en-US')} m left{#if deathImpact.tone === 'good'}
+              <span>(minor)</span>
+            {/if}
+          {:else}
+            Never runs out, median <b>{signed(spread.finish.p50)} HP</b>
+          {/if}
+        </span>
       </div>
-    </dl>{/if}
 
-  <HpFinishHistogram {result} />
+      <div class="kpi-cell">
+        <span class="kpi-label">Stamina needed</span>
+        <strong class="kpi-value">
+          {needed ? '≈ ' + whole(needed.p50) : '-'}
+        </strong>
+        <span class="kpi-sub">
+          {#if needed}
+            <span>
+              90% no-death: <b>{whole(needed.p90)}</b>
+              ,
+            </span>
+            <span>
+              has <b>{whole(runner?.stamina)}</b>
+            </span>
+          {:else}
+            Has <b>{whole(runner?.stamina)}</b>
+          {/if}
+        </span>
+      </div>
 
-  <!-- The course she races, and her HP across it once calculated. -->
-  {#if distance && showsCourse}<div class="course-view">
-      {#if course}<p class="course-name">
-          <SimulatorCoursePreview
-            {course}
-            compact
+      <div class="kpi-cell">
+        <span class="kpi-label">Spurt check &amp; speed</span>
+        <strong class="kpi-value">
+          {#if decision}
+            <span class:num-bad={decisionShort}>{whole(decision.check)}</span>
+            <small>/ {whole(decision.need)} HP</small>
+          {:else}
+            {formatRaceTime(spread.time, 2)}
+          {/if}
+        </strong>
+        <span class="kpi-sub">
+          {#if spread.fullSpurtSpeed}
+            <span>
+              {#if hasReducedSpeed && spread.spurtSpeed !== undefined}
+                <b>{spread.spurtSpeed.toFixed(2)}</b>
+                / {spread.fullSpurtSpeed.toFixed(2)} m/s,
+              {:else}
+                <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
+                ,
+              {/if}
+            </span>
+          {/if}
+          {formatRaceTime(spread.time, 2)}
+          {#if spread.rushed > 0}
+            <span>, rushed {Math.round((spread.rushed / spread.races) * 100)}%</span>
+          {/if}
+          {#if result.wasted_recovery_hp >= 1}
+            <span>
+              , <span class="num-warn">overheal {whole(result.wasted_recovery_hp)}</span>
+            </span>
+          {/if}
+        </span>
+      </div>
+    </div>
+
+    <!-- Side-by-side workspace matching Replay Diagnostics' DiagnosticsHp layout. -->
+    <div class="hp-workspace">
+      <div class="hp-visuals">
+        {#if distance && showsCourse}
+          <section class="course-card">
+            {#if course}
+              <header class="course-head">
+                <SimulatorCoursePreview
+                  {course}
+                  compact
+                />
+                <span>
+                  <strong>{trackName(course.race_track_id)}</strong>
+                  {courseLabel}
+                </span>
+                <div class="course-head-right">
+                  {#if decision}
+                    <span class="check-badge">
+                      Check {Math.round(decision.at).toLocaleString('en-US')} m
+                    </span>
+                    <SegmentedControl
+                      compact
+                      label="HP chart zoom"
+                      options={[
+                        { value: 'full', label: 'Full race' },
+                        { value: 'spurt', label: 'Last spurt' }
+                      ]}
+                      value={chartView}
+                      onchange={(next) => (chartView = next as HpChartView)}
+                    />
+                  {/if}
+                </div>
+              </header>
+            {/if}
+            <HpChart
+              {distance}
+              events={triggers.courseEvents}
+              band={result?.distribution?.hp_band}
+              max={result?.max_hp}
+              {decision}
+              exhaustedAt={result?.exhausted_at?.distance_m}
+              view={chartView}
+              stale={pending}
+              height={204}
+            />
+          </section>
+        {/if}
+
+        <HpFinishHistogram {result} />
+      </div>
+
+      <div class="hp-ledger">
+        {#if bill}
+          <HpBill
+            {bill}
+            {budget}
+            median={Boolean(result.distribution)}
+            decided={Boolean(decision)}
           />
-          <span>
-            <strong>{trackName(course.race_track_id)}</strong>
-            {courseLabel}
-          </span>
-        </p>{/if}
-      <HpChart
-        {distance}
-        {markers}
-        band={result?.distribution?.hp_band}
-        max={result?.max_hp}
-        {decision}
-      />
-    </div>{/if}
+        {/if}
 
-  <!-- The bill: the median race's HP to the spurt decision, then to the finish. -->
-  {#if result && bill}<HpBill
-      {bill}
-      median={!!result.distribution}
-      decided={!!decision}
-    />
-    {#if cover && cover !== 'good' && needed && runner}<p class="fix">
-        To spurt at top speed in 9 races in 10: about {whole(needed.p90 - runner.stamina)} more stamina{golds &&
-        golds <= 3
-          ? ', or ' + golds + ' more gold recovery skill' + (golds > 1 ? 's' : '') + ' in mid race'
-          : ''}.
-      </p>{/if}
-    <p class="fine">
-      {spread && spread.races > 1 ? spread.races + ' races' : 'One race'} with her alone on the course
-      at base speed, each rolling her pace, where her skills land and whether she gets rushed{forced
-        ? ', with her spurt always at top speed'
-        : ''}.
-    </p>{/if}
+        {#if (spurtTargets?.milestones.length ?? 0) > 0 || deathImpact}
+          <section
+            class="targets-card"
+            aria-label="Full spurt targets"
+          >
+            <header class="card-head">
+              <h3>
+                {(spurtTargets?.milestones.length ?? 0) > 0
+                  ? 'Full spurt targets'
+                  : 'Exhaustion impact'}
+              </h3>
+              {#if spread.fullSpurtSpeed}
+                <span class="target-meta">
+                  {#if hasReducedSpeed && spread.spurtSpeed !== undefined}
+                    Spurt speed <b>{spread.spurtSpeed.toFixed(2)}</b>
+                    /
+                    <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
+                  {:else}
+                    Spurt speed <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
+                  {/if}
+                </span>
+              {/if}
+            </header>
+
+            {#if spurtTargets && spurtTargets.milestones.length > 0}
+              <table class="milestone-table">
+                <caption class="sr-only">
+                  Spurt speed, required HP or recoveries, and stamina for full spurt
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Full spurt</th>
+                    {#if spread.fullSpurtSpeed}
+                      <th scope="col">Spurt speed</th>
+                    {/if}
+                    <th scope="col">Requires</th>
+                    <th scope="col">Stamina</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each spurtTargets.milestones as item (item.rate)}
+                    <tr>
+                      <th scope="row">{fmtPct(item.rate * 100)}</th>
+                      {#if spread.fullSpurtSpeed}
+                        <td class="target-speed">
+                          {item.spurtSpeed !== undefined
+                            ? item.spurtSpeed.toFixed(2) + ' m/s'
+                            : spread.fullSpurtSpeed.toFixed(2) + ' m/s'}
+                        </td>
+                      {/if}
+                      <td
+                        class="target-req"
+                        title={item.recoveries
+                          ? 'Requires +' +
+                            Math.ceil(item.extraHp) +
+                            ' HP (' +
+                            item.recoveries +
+                            ', 1 white = 1.5%, 1 gold = 5.5%)'
+                          : 'Requires +' + Math.ceil(item.extraHp) + ' HP'}
+                      >
+                        <b>+{Math.ceil(item.extraHp)} HP</b>
+                        {#if item.recoveries}
+                          <small>({item.recoveries})</small>
+                        {/if}
+                      </td>
+                      <td class="target-stam">
+                        {item.extraStamina !== undefined && runner
+                          ? whole(runner.stamina + item.extraStamina)
+                          : '-'}
+                        {#if item.extraStamina !== undefined}
+                          <small>(+{whole(item.extraStamina)})</small>
+                        {/if}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
+
+            {#if deathImpact}
+              <div
+                class={'death-strip ' + deathImpact.tone}
+                class:with-border={(spurtTargets?.milestones.length ?? 0) > 0}
+              >
+                <span>
+                  Runs out in <b>{Math.round(deathImpact.rate)}%</b>
+                  of races ({Math.round(deathImpact.remainingM.p50).toLocaleString('en-US')} m left)
+                  {#if needed && runner && needed.p50 > runner.stamina}
+                    <span>(≈ {whole(needed.p50)} Stamina to finish)</span>
+                  {/if}
+                </span>
+                <strong class="death-loss">
+                  {formatLoss(deathImpact.lengthsLost.p50)}
+                  {#if deathImpact.lengthsLost.p90 - deathImpact.lengthsLost.p50 >= 0.15}
+                    <small>(p90 {formatLoss(deathImpact.lengthsLost.p90)})</small>
+                  {/if}
+                </strong>
+              </div>
+            {/if}
+          </section>
+        {/if}
+
+        {#if spurtRecalcs.length > 1}
+          <Disclosure
+            id="hp-spurt-recalcs"
+            title="Spurt recalculations"
+            description={spurtRecalcs.length + ' checks in median race'}
+            compact
+          >
+            <table class="recalc-table">
+              <thead>
+                <tr>
+                  <th scope="col">Distance</th>
+                  <th scope="col">Check HP</th>
+                  <th scope="col">Need HP</th>
+                  <th scope="col">Decision</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each spurtRecalcs as step, idx (idx)}
+                  <tr>
+                    <td>{Math.round(step.distance).toLocaleString('en-US')} m</td>
+                    <td
+                      class:num-bad={step.check != null &&
+                        step.need != null &&
+                        step.check < step.need}
+                    >
+                      {whole(step.check)}
+                    </td>
+                    <td>{whole(step.need)}</td>
+                    <td>{spurtDecisionText(step.code)}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </Disclosure>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  {#if triggers.owned.length > 0 || triggers.extra.length > 0}
+    <HpIncludedTriggers {triggers} />
+  {/if}
 </div>
 
 <Dialog

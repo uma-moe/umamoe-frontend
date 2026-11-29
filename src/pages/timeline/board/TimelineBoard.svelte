@@ -451,7 +451,7 @@
     flex: 1 1 0px;
     overflow: auto;
     overscroll-behavior-x: contain;
-    background: var(--color-canvas);
+    background: var(--page-backdrop);
     scrollbar-color: var(--border-secondary) transparent;
     scrollbar-width: thin;
   }

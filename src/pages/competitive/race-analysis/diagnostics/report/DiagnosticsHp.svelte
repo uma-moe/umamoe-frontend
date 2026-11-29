@@ -1,13 +1,20 @@
 <script lang="ts">
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import DataTable from '@/components/data/DataTable.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import HpChart from '@/components/charts/hp/HpChart.svelte';
+  import {
+    HP_MEDIAN_COLOR,
+    HP_NEED_COLOR,
+    type HpChartView
+  } from '@/components/charts/hp/hp-chart';
+  import { buildSingleRaceHpChart } from '@/components/charts/hp/replay-hp-chart';
   import SeekTimeButton from '../SeekTimeButton.svelte';
   import RaceSkill from '@/pages/competitive/runners/RaceSkill.svelte';
   import { fixed, number, signed } from '../diagnostics-format';
   import { delayedSpurt, hpReport, spurtOutcome, spurtSelection } from './hp-report';
-  import { hpColor, needColor } from './last-spurt-chart';
-  import LastSpurtChart from './LastSpurtChart.svelte';
+  import { timeAtDistance } from './last-spurt-chart';
   import SpurtCalculation from './SpurtCalculation.svelte';
 
   let {
@@ -30,6 +37,7 @@
   let effectsWidth = $state(0);
   let sortKey = $state('');
   let sortDirection = $state<'ascending' | 'descending'>('ascending');
+  let chartView = $state<HpChartView>('full');
 
   const report = $derived(hpReport(capture, index));
   const spurt = $derived(report.spurt);
@@ -41,13 +49,16 @@
     report.finalDecision === undefined ? undefined : spurtSelection(report.finalDecision)
   );
 
-  // The chart marks the first check, which the facts beside it describe.
-  const chartMarks = $derived({
-    checkDistance: report.checkDistance,
-    checkHp: report.checkHp,
-    needHp: report.requiredHp,
-    delayedStart: spurtDelayed ? spurt.start : undefined
-  });
+  const chartData = $derived(buildSingleRaceHpChart({ capture, index, distance, skillNames }));
+  const effectiveView = $derived<HpChartView>(
+    chartView === 'spurt' && chartData?.decision ? 'spurt' : 'full'
+  );
+
+  function seekDistance(value: number) {
+    if (!chartData) return;
+    const time = timeAtDistance(chartData.points, value);
+    if (time !== undefined) onseek(time);
+  }
 
   const lossTiming = $derived.by(() => {
     const { totalLoss, lossBeforeCheck } = report;
@@ -91,21 +102,35 @@
         </small>
       {/if}
     </h3>
-    {#if report.checkTime !== undefined}
-      <span class="check-time">
-        Spurt check
-        <SeekTimeButton
-          time={report.checkTime}
-          {onseek}
+    <div class="hp-head-tools">
+      {#if report.checkTime !== undefined}
+        <span class="check-time">
+          Spurt check
+          <SeekTimeButton
+            time={report.checkTime}
+            {onseek}
+          />
+        </span>
+      {/if}
+      {#if chartData?.decision}
+        <SegmentedControl
+          compact
+          label="HP chart zoom"
+          options={[
+            { value: 'full', label: 'Full race' },
+            { value: 'spurt', label: 'Last spurt' }
+          ]}
+          value={effectiveView}
+          onchange={(next) => (chartView = next as HpChartView)}
         />
-      </span>
-    {/if}
+      {/if}
+    </div>
   </header>
   <div class="hp-overview">
     <dl
       class="report-facts hp-facts"
-      style:--hp-line={hpColor}
-      style:--need-line={needColor}
+      style:--hp-line={HP_MEDIAN_COLOR}
+      style:--need-line={HP_NEED_COLOR}
     >
       <div>
         <dt>
@@ -205,13 +230,21 @@
         </dd>
       </div>
     </dl>
-    <LastSpurtChart
-      {capture}
-      {index}
-      {distance}
-      marks={chartMarks}
-      {onseek}
-    />
+    {#if chartData}
+      <div class="hp-chart-host">
+        <HpChart
+          distance={chartData.distance}
+          band={chartData.band}
+          max={chartData.maxHp}
+          decision={chartData.decision}
+          exhaustedAt={chartData.exhaustedAt}
+          events={chartData.events}
+          view={effectiveView}
+          height={176}
+          onaxisclick={seekDistance}
+        />
+      </div>
+    {/if}
   </div>
   {#if report.finalDecision}
     <div class="spurt-calculation">

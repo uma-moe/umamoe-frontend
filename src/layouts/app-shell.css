@@ -10,14 +10,14 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--color-canvas);
+  background: var(--page-backdrop);
   container: app-viewport / inline-size;
 }
 .app-shell {
   flex: 1;
   display: grid;
   grid-template-rows: auto 1fr;
-  background: var(--color-canvas);
+  background: var(--page-backdrop);
 }
 .utility-bar {
   position: sticky;
@@ -231,12 +231,26 @@
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
 }
+.christmas-toggle-wrap {
+  display: inline-flex;
+  flex: none;
+}
 @media (max-width: 359px) {
   .utility-bar {
     gap: 2px;
   }
   .utility-actions {
     gap: 0;
+  }
+  .account-action {
+    width: 34px;
+    height: 34px;
+  }
+  .veterans-action {
+    width: auto;
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 11px;
   }
   .mobile-heading {
     gap: 2px;

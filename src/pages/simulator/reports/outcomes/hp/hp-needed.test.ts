@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { StaminaDistribution, StaminaResult } from '../../../simulator-repository';
-import { goldRecoveryNeeded, hpBill, hpRaces, hpSpread, hpVerdict, quantile } from './hp-needed';
+import {
+  estimatedSpurtSpeed,
+  exhaustionLengthLoss,
+  formatRecoveriesNeeded,
+  fullSpurtSpeeds,
+  goldRecoveryNeeded,
+  hpBill,
+  hpCheckMilestones,
+  hpPhaseBudget,
+  hpRaces,
+  hpSpread,
+  hpVerdict,
+  quantile
+} from './hp-needed';
 
 const runner = { stamina: 900, style: 'Nige', motivation: 3 };
 
@@ -47,7 +60,7 @@ function sampled(): StaminaResult {
     finish_time_seconds: spare.map((_, index) => 150 + index / 10),
     recovered_hp: spare.map(() => 300),
     debuff_hp_loss: spare.map(() => 100),
-    wasted_recovery_hp: spare.map(() => 0),
+    wasted_recovery_hp: spare.map(() => 25),
     consumed_before_check_hp: spare.map(() => 1300),
     recovered_before_check_hp: spare.map(() => 200),
     debuff_before_check_hp: spare.map(() => 100),
@@ -59,7 +72,7 @@ function sampled(): StaminaResult {
   };
 
   expect(distribution.seeds).toHaveLength(n);
-  return { ...single, check_hp: [850], remaining_hp: 110, distribution };
+  return { ...single, check_hp: [850], remaining_hp: 110, wasted_recovery_hp: 25, distribution };
 }
 
 describe('HP races', () => {
@@ -99,87 +112,188 @@ describe('HP races', () => {
   });
 });
 
-describe('HP spread and verdict', () => {
+describe('HP spread, verdict, and milestones', () => {
   it('counts how she spurted and how her HP held across the races', () => {
     const spread = hpSpread(sampled(), runner, false);
     expect(spread).toMatchObject({ races: 10, full: 8, reduced: 1, none: 1, out: 1, rushed: 2 });
     expect(spread.spare).toEqual({ p10: -36, p50: 75, p90: 153 });
     expect(spread.finish.p10).toBeCloseTo(-13);
     expect(spread.time).toBeCloseTo(150.45);
-    // More spare HP at the decision means less stamina needed: the 90th percentile covers the worst races.
     expect(spread.needed!.p90).toBeGreaterThan(900);
     expect(spread.needed!.p50).toBeLessThan(900);
   });
 
-  it('answers from how she spurted, not from the request', () => {
+  it('answers concisely with full spurt and survival percentages', () => {
     const spread = hpSpread(sampled(), runner, false);
     expect(hpVerdict(spread, false)).toEqual({
       tone: 'warn',
-      title: 'Top-speed spurt in 80% of races',
-      detail:
-        'Top speed in 8 of 10 races, slower or later in 1 of 10. Her HP runs out in 1 of 10 races.'
+      title: 'Full spurt 80%',
+      detail: 'Survival 90%'
     });
 
     expect(hpVerdict({ ...spread, full: 10, reduced: 0, none: 0, out: 0 }, false)).toEqual({
       tone: 'good',
-      title: 'Enough HP to spurt at top speed',
-      detail: 'She spurts at top speed in all 10 races. Her HP lasts to the finish in all 10 races.'
+      title: 'Full spurt 100%',
+      detail: 'Survival 100%'
     });
 
-    expect(hpVerdict({ ...spread, full: 0, reduced: 3, none: 7 }, false).title).toBe(
-      'Not enough HP to spurt at top speed'
-    );
+    expect(hpVerdict({ ...spread, full: 0, reduced: 3, none: 7 }, false)).toEqual({
+      tone: 'bad',
+      title: 'Full spurt 0%',
+      detail: 'Survival 90%'
+    });
 
     expect(hpVerdict({ ...spread, full: 3 }, false).tone).toBe('bad');
   });
 
-  it('judges a forced full spurt by whether her HP lasts', () => {
+  it('judges a forced full spurt by survival', () => {
     const spread = hpSpread(sampled(), runner, true);
     expect(spread).toMatchObject({ full: 9, reduced: 0, none: 1 });
     expect(hpVerdict(spread, true)).toEqual({
       tone: 'warn',
-      title: 'Her HP runs out at top speed',
-      detail: 'Her HP runs out in 1 of 10 races.'
+      title: 'Survival 90%',
+      detail: 'HP runs out in 1 of 10 races'
     });
 
-    expect(hpVerdict({ ...spread, out: 0 }, true).title).toBe('Her HP lasts at top speed');
-    // One race reads without counts.
-    expect(hpVerdict(hpSpread(single, runner, false), false).detail).toBe(
-      'She spurts at top speed. Her HP lasts to the finish.'
-    );
+    expect(hpVerdict({ ...spread, out: 0 }, true)).toEqual({
+      tone: 'good',
+      title: 'Survival 100%',
+      detail: 'Full spurt forced, HP lasts every race'
+    });
   });
 
-  it('turns HP short into gold recovery skills', () => {
+  it('computes stamina milestone ladders for full spurt and survival checks', () => {
+    const spurtTargets = hpCheckMilestones(sampled(), runner, 'spurt');
+    expect(spurtTargets?.passRate).toBe(0.8);
+    expect(spurtTargets?.milestones.map((m) => m.rate)).toEqual([0.9, 0.95, 1]);
+    expect(spurtTargets?.milestones.at(-1)?.extraHp).toBe(90);
+    expect(spurtTargets?.milestones.at(-1)?.extraStamina).toBeGreaterThan(100);
+
+    const survivalTargets = hpCheckMilestones(sampled(), runner, 'survival');
+    expect(survivalTargets?.passRate).toBe(0.9);
+    expect(survivalTargets?.milestones.map((m) => m.rate)).toEqual([0.95, 1]);
+    expect(survivalTargets?.milestones.at(-1)?.extraHp).toBe(40);
+
+    const allPassed = hpCheckMilestones(single, runner, 'spurt');
+    expect(allPassed).toEqual({ passRate: 1, races: 1, milestones: [] });
+  });
+
+  it('turns HP short into gold and white recovery combinations', () => {
     expect(goldRecoveryNeeded(150, 2000)).toBe(2);
     expect(goldRecoveryNeeded(0, 2000)).toBeUndefined();
+
+    expect(formatRecoveriesNeeded(0, 2400)).toBeUndefined();
+    expect(formatRecoveriesNeeded(27, 2400)).toBe('1 white');
+    expect(formatRecoveriesNeeded(53, 2400)).toBe('2 whites');
+    expect(formatRecoveriesNeeded(100, 2400)).toBe('1 gold');
+    expect(formatRecoveriesNeeded(160, 2400)).toBe('1 gold + 1 white');
+    expect(formatRecoveriesNeeded(230, 2400)).toBe('2 golds');
+  });
+
+  it('estimates spurt speed scaling and milestone target spurt speeds', () => {
+    const speeds = fullSpurtSpeeds({
+      distance: 2000,
+      speed: 1200,
+      guts: 650,
+      style: 'Senko',
+      motivation: 5,
+      distanceAptitude: 'A'
+    });
+    expect(speeds.baseSpeed).toBe(20);
+    expect(speeds.lateSpeed).toBeLessThan(speeds.fullSpurtSpeed);
+    expect(speeds.fullSpurtSpeed).toBeGreaterThan(23);
+    expect(speeds.minSpeed).toBeLessThan(18);
+
+    const full = estimatedSpurtSpeed({
+      checkHp: 1200,
+      needHp: 1200,
+      baseSpeed: speeds.baseSpeed,
+      lateSpeed: speeds.lateSpeed,
+      fullSpurtSpeed: speeds.fullSpurtSpeed
+    });
+    const reduced = estimatedSpurtSpeed({
+      checkHp: 1120,
+      needHp: 1200,
+      baseSpeed: speeds.baseSpeed,
+      lateSpeed: speeds.lateSpeed,
+      fullSpurtSpeed: speeds.fullSpurtSpeed
+    });
+    expect(full).toBe(speeds.fullSpurtSpeed);
+    expect(reduced).toBeGreaterThan(speeds.lateSpeed);
+    expect(reduced).toBeLessThan(speeds.fullSpurtSpeed);
+
+    const targets = hpCheckMilestones(
+      sampled(),
+      { ...runner, speed: 1200, guts: 650, distance: 2500 },
+      'spurt'
+    );
+    expect(targets?.milestones.at(-1)?.recoveries).toBe('1 gold');
+    expect(targets?.milestones.at(-1)?.spurtSpeed).toBeCloseTo(
+      fullSpurtSpeeds({
+        distance: 2500,
+        speed: 1200,
+        guts: 650,
+        style: runner.style,
+        motivation: runner.motivation
+      }).fullSpurtSpeed
+    );
+
+    // Dying 1 m before finish loses virtually nothing; dying 150 m early loses multiple lengths.
+    const nearFinish = exhaustionLengthLoss({
+      remainingDistanceM: 1,
+      spurtSpeedMps: speeds.fullSpurtSpeed,
+      minSpeedMps: speeds.minSpeed
+    });
+    const earlyDeath = exhaustionLengthLoss({
+      remainingDistanceM: 150,
+      spurtSpeedMps: speeds.fullSpurtSpeed,
+      minSpeedMps: speeds.minSpeed
+    });
+
+    expect(nearFinish.lengthsLost).toBeLessThan(0.01);
+    expect(earlyDeath.lengthsLost).toBeGreaterThan(3);
   });
 });
 
 describe('HP bill', () => {
-  it('adds up the median race to the spurt decision and then to the finish', () => {
+  it('adds up the median race to the spurt check, then to the finish, and preserves overheal', () => {
     const bill = hpBill(sampled());
     expect(bill.before).toEqual([
       { label: 'Max HP', hp: 2000, start: true },
       { label: 'Running', hp: -1250 },
-      { label: 'Recovery skills', hp: 200 },
+      { label: 'Recovery', hp: 200 },
       { label: 'HP debuffs', hp: -100 },
-      { label: 'At the spurt check', hp: 850, total: true }
+      { label: 'At spurt check', hp: 850, total: true }
     ]);
 
     expect(bill.after).toEqual([
-      { label: 'At the spurt check', hp: 850, start: true },
+      { label: 'At spurt check', hp: 850, start: true },
       { label: 'Running', hp: -840 },
-      { label: 'Recovery skills', hp: 100 },
-      { label: 'Left at the finish', hp: 110, total: true }
+      { label: 'Recovery', hp: 100 },
+      { label: 'Finish HP', hp: 110, total: true }
     ]);
 
     expect(bill.decision).toEqual({ at: 1668, need: 760 });
+    expect(bill.wastedRecoveryHp).toBe(25);
   });
 
   it('is one part when the result has no split at the decision', () => {
     const bill = hpBill(single);
     expect(bill.after).toEqual([]);
-    expect(bill.before.at(-1)).toEqual({ label: 'Left at the finish', hp: 150, total: true });
+    expect(bill.before.at(-1)).toEqual({ label: 'Finish HP', hp: 150, total: true });
     expect(bill.before[1]).toEqual({ label: 'Running', hp: -2050 });
+    expect(bill.wastedRecoveryHp).toBe(0);
+  });
+
+  it('splits HP usage into four race phases reconciled against exact running totals', () => {
+    const budget = hpPhaseBudget(sampled(), 2500);
+    expect(budget.maxHp).toBe(2000);
+    expect(budget.recovered).toBe(300);
+    expect(budget.debuffs).toBe(100);
+    expect(budget.left).toBe(110);
+    expect(budget.short).toBe(0);
+    expect(budget.phases).toHaveLength(4);
+    expect(budget.phases[0]!.value + budget.phases[1]!.value).toBeCloseTo(1250);
+    expect(budget.phases[2]!.value + budget.phases[3]!.value).toBeCloseTo(840);
   });
 });

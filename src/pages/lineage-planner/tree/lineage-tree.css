@@ -88,7 +88,7 @@
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
   padding: 4px 8px;
-  background: var(--bg-primary);
+  background: var(--surface-1);
   color: var(--accent-pink);
   font-size: 11px;
   line-height: 16px;
@@ -223,7 +223,7 @@
   left: 50%;
   top: -35px;
   transform: translateX(-50%);
-  background: var(--bg-primary);
+  background: var(--surface-1);
   padding: 2px 5px;
   font-size: 10px;
 }
