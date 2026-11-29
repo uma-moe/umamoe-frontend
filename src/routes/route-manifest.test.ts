@@ -58,7 +58,8 @@ describe('Application route manifest', () => {
       '/timeline?tab=carat-planner',
       '/tools/gacha-simulator',
       '/tools/statistics',
-      '/tools/master-data'
+      '/tools/master-data',
+      '/tools/racecourse-viewer'
     ]);
     expect(tools.children?.map((child) => child.badge)).toEqual([
       'New',
@@ -69,7 +70,8 @@ describe('Application route manifest', () => {
       undefined,
       'New',
       undefined,
-      'New'
+      'New',
+      undefined
     ]);
     expect(tools.expanded).toBe(true);
     expect(tools.children?.filter((child) => child.current).map((child) => child.id)).toEqual([

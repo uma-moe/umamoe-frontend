@@ -50,6 +50,7 @@ const pageModules = {
   '/tools/master-data': () => import('@/pages/tools/MasterDataPage.svelte'),
   '/tools/gacha-simulator': () => import('@/pages/tools/GachaSimulatorPage.svelte'),
   '/tools/skill-explorer': () => import('@/pages/tools/SkillExplorerPage.svelte'),
+  '/tools/racecourse-viewer': () => import('@/pages/racecourse/RacecourseViewerPage.svelte'),
   '/research': () => import('@/pages/research-notes/ResearchPage.svelte'),
   '/research/:noteId': () => import('@/pages/research-notes/ResearchPage.svelte'),
   '/database': () => import('@/pages/database/DatabasePage.svelte'),

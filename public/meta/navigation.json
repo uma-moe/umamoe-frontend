@@ -127,6 +127,13 @@
           "description": "Simulate live, preliminary, and future character and support card banners with game pickup rates and 10-draw guarantees.",
           "path": "/tools/gacha-simulator",
           "adSurface": null
+        },
+        {
+          "id": "racecourse-viewer",
+          "title": "Racecourse Viewer",
+          "description": "Explore the Umamusume racecourses in 3D: orbit the track, zoom into the corners and stands, and switch between the courses the game races on.",
+          "path": "/tools/racecourse-viewer",
+          "adSurface": null
         }
       ]
     },

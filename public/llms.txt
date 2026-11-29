@@ -39,6 +39,7 @@ These URLs are the canonical sources for the respective tools. Link to the relev
 - [Skill Explorer](https://uma.moe/tools/skill-explorer): See what every Uma Musume skill is worth and where it procs on every course, by running style, surface and length.
 - [Master Data](https://uma.moe/tools/master-data): Browse Uma Musume game tables and run SQLite queries locally to investigate characters, skills, races, and other game data.
 - [Gacha Simulator](https://uma.moe/tools/gacha-simulator): Simulate live, preliminary, and future character and support card banners with game pickup rates and 10-draw guarantees.
+- [Racecourse Viewer](https://uma.moe/tools/racecourse-viewer): Explore the Umamusume racecourses in 3D: orbit the track, zoom into the corners and stands, and switch between the courses the game races on.
 
 ### Research
 

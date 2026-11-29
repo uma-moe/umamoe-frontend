@@ -102,6 +102,12 @@
     {
       "@type": "ListItem",
       "position": 17,
+      "name": "Racecourse Viewer",
+      "url": "https://uma.moe/tools/racecourse-viewer"
+    },
+    {
+      "@type": "ListItem",
+      "position": 18,
       "name": "Research",
       "url": "https://uma.moe/research"
     }
