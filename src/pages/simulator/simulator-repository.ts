@@ -602,7 +602,45 @@ export interface ComparedMember {
   /** 1 for a win. */
   place: RoomEstimate;
   seconds_behind: RoomEstimate;
+  /** Seconds on the race's shown clock. */
+  finish_time: RoomEstimate;
+  /** Game lengths behind the room's winner, 0 for a win. */
+  lengths_behind: RoomEstimate;
+  races: ComparedRaces;
   skills: Array<{ skill_id: number; proc_rate: number }>;
+}
+
+/** An HP skill applied to a runner: `hp` is what it changed, `late` once she was in the late race. */
+export interface ComparedHpEvent {
+  skill_id: number;
+  hp: number;
+  late: boolean;
+}
+
+/** One runner's race in every room, in room order: the same rooms in the same order for every team. */
+export interface ComparedRaces {
+  place: number[];
+  finish_time: number[];
+  lengths_behind: number[];
+  max_hp: number[];
+  /** HP at her own finish. */
+  final_hp: number[];
+  /** Course distance where her HP ran out before the finish. */
+  exhausted_at: (number | null)[];
+  /** The engine's last spurt decision at her finish: 1 full, 2 short, 4 or 8 none. */
+  spurt: number[];
+  spurt_start: (number | null)[];
+  check_distance: (number | null)[];
+  check_hp: (number | null)[];
+  need_hp: (number | null)[];
+  /** The first spurt check's decision, as `spurt` codes it. */
+  check_result: (number | null)[];
+  rushed_seconds: number[];
+  late_start: boolean[];
+  start_delay: number[];
+  hp_events: ComparedHpEvent[][];
+  /** Base64 of `hp_curve_points` bytes a room: HP as a share of her maximum times 250 at evenly spaced distances. */
+  hp_curve: string;
 }
 
 export interface ComparedTeam {
@@ -617,6 +655,8 @@ export interface TeamDifference {
   team: number;
   against: number;
   win_rate: RangedRoomEstimate;
+  /** Each runner against the same runner of `against`: lengths she finished ahead, positive when ahead. */
+  members: Array<{ lengths: RangedRoomEstimate }>;
 }
 
 export interface SimulatorInputWarning {
@@ -635,6 +675,7 @@ export interface TeamComparison {
   source: { course_id: number; from_course_id?: number; distinct_rooms: number };
   seed: number;
   rooms: number;
+  hp_curve_points: number;
   teams: ComparedTeam[];
   differences: TeamDifference[];
   warnings?: SimulatorInputWarning[];

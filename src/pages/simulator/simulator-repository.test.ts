@@ -187,24 +187,53 @@ describe('simulator lab repository', () => {
   it('posts team comparisons to the backend route and validates paired differences', async () => {
     const estimate = { samples: 200, mean: 0.4, standard_error: 0.03 };
     const ranged = { ...estimate, ci: [0.34, 0.46] };
+    const races = {
+      place: [1, 4],
+      finish_time: [121.3, 122.1],
+      lengths_behind: [0, 3.2],
+      max_hp: [2000, 2000],
+      final_hp: [310, 0],
+      exhausted_at: [null, 1880],
+      spurt: [1, 2],
+      spurt_start: [1333, 1402],
+      check_distance: [1333, 1333],
+      check_hp: [900, 640],
+      need_hp: [700, 720],
+      check_result: [1, 2],
+      rushed_seconds: [0, 3.5],
+      late_start: [false, true],
+      start_delay: [0.05, 0.12],
+      hp_events: [[{ skill_id: 200331, hp: 110, late: false }], []],
+      hp_curve: btoa(String.fromCharCode(250, 120, 30, 250, 90, 0))
+    };
     const member = {
       win_rate: ranged,
-      place: { samples: 200, mean: 3.1, standard_error: 0.2 },
-      seconds_behind: { samples: 200, mean: 0.35, standard_error: 0.04 },
-      skills: [{ skill_id: 200531, proc_rate: 0.85 }]
+      place: { samples: 2, mean: 2.5, standard_error: 1.5 },
+      seconds_behind: { samples: 2, mean: 0.35, standard_error: 0.04 },
+      finish_time: { samples: 2, mean: 121.7, standard_error: 0.4 },
+      lengths_behind: { samples: 2, mean: 1.6, standard_error: 1.6 },
+      skills: [{ skill_id: 200531, proc_rate: 0.85 }],
+      races
     };
+    const lengths = { ...estimate, mean: 0.4, ci: [0.1, 0.7] };
     const result = {
       schema_version: 1,
       engine_build: 'fixture',
       source: { course_id: 10506, distinct_rooms: 200 },
       seed: 42,
-      rooms: 200,
+      rooms: 2,
+      hp_curve_points: 3,
       teams: [
         { name: 'Base', win_rate: ranged, members: [member, member, member] },
         { name: '+ Skill', win_rate: ranged, members: [member, member, member] }
       ],
       differences: [
-        { team: 1, against: 0, win_rate: { ...estimate, mean: 0.03, ci: [0.01, 0.05] } }
+        {
+          team: 1,
+          against: 0,
+          win_rate: { ...estimate, mean: 0.03, ci: [0.01, 0.05] },
+          members: [{ lengths }, { lengths }, { lengths }]
+        }
       ]
     };
     const body = { teams: [{ name: 'Base' }, { name: '+ Skill' }] };
@@ -227,6 +256,15 @@ describe('simulator lab repository', () => {
       createSimulatorRepository(async () => JSON.stringify({ ...result, differences: [] })).teams({
         body
       })
+    ).rejects.toThrow(/incompatible results/);
+
+    const shortRaces = { ...member, races: { ...races, final_hp: [310] } };
+    const missingRoom = {
+      ...result,
+      teams: result.teams.map((team) => ({ ...team, members: [shortRaces, member, member] }))
+    };
+    await expect(
+      createSimulatorRepository(async () => JSON.stringify(missingRoom)).teams({ body })
     ).rejects.toThrow(/incompatible results/);
   });
 

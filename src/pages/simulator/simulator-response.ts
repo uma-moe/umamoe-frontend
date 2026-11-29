@@ -313,12 +313,67 @@ function rangedRoomEstimate(value: unknown): boolean {
   return roomEstimate(value) && isRecord(value) && numbers(value.ci) && value.ci.length === 2;
 }
 
+const MEASURED_RACE_FIELDS = [
+  'place',
+  'finish_time',
+  'lengths_behind',
+  'max_hp',
+  'final_hp',
+  'spurt',
+  'rushed_seconds',
+  'start_delay'
+] as const;
+
+const OPTIONAL_RACE_FIELDS = [
+  'exhausted_at',
+  'spurt_start',
+  'check_distance',
+  'check_hp',
+  'need_hp',
+  'check_result'
+] as const;
+
+function hpEvent(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value.skill_id) &&
+    Number.isFinite(value.hp) &&
+    typeof value.late === 'boolean'
+  );
+}
+
+/** A runner's race in every room: each field lists one entry a room. */
+function comparedRaces(value: unknown, rooms: number): boolean {
+  if (!isRecord(value)) return false;
+
+  const everyRoom = (field: unknown): field is unknown[] =>
+    Array.isArray(field) && field.length === rooms;
+  const measured = MEASURED_RACE_FIELDS.every(
+    (key) => everyRoom(value[key]) && numbers(value[key])
+  );
+  const optional = OPTIONAL_RACE_FIELDS.every((key) => {
+    const field = value[key];
+
+    return everyRoom(field) && field.every((entry) => entry === null || Number.isFinite(entry));
+  });
+  const lateStarts =
+    everyRoom(value.late_start) && value.late_start.every((late) => typeof late === 'boolean');
+  const hpEvents =
+    everyRoom(value.hp_events) &&
+    value.hp_events.every((events) => Array.isArray(events) && events.every(hpEvent));
+
+  return measured && optional && lateStarts && hpEvents && typeof value.hp_curve === 'string';
+}
+
 /** Every team sent comes back in order with its three runners, and every pair of teams is compared once. */
 function teamComparison(value: Record<string, unknown>, body: Record<string, unknown>): boolean {
   const sent = Array.isArray(body.teams) ? body.teams.length : 0;
   if (value.schema_version !== 1 || !isRecord(value.source)) return false;
   if (!Number.isInteger(value.source.course_id) || !Number.isInteger(value.source.distinct_rooms))
     return false;
+
+  const rooms = value.rooms;
+  if (!Number.isInteger(rooms) || !Number.isInteger(value.hp_curve_points)) return false;
 
   const teams = value.teams;
   if (!Array.isArray(teams) || teams.length !== sent) return false;
@@ -335,6 +390,9 @@ function teamComparison(value: Record<string, unknown>, body: Record<string, unk
           rangedRoomEstimate(member.win_rate) &&
           roomEstimate(member.place) &&
           roomEstimate(member.seconds_behind) &&
+          roomEstimate(member.finish_time) &&
+          roomEstimate(member.lengths_behind) &&
+          comparedRaces(member.races, Number(rooms)) &&
           Array.isArray(member.skills) &&
           member.skills.every(
             (skill) =>
@@ -355,7 +413,10 @@ function teamComparison(value: Record<string, unknown>, body: Record<string, unk
       Number.isInteger(difference.against) &&
       Number(difference.team) < sent &&
       Number(difference.against) < sent &&
-      rangedRoomEstimate(difference.win_rate)
+      rangedRoomEstimate(difference.win_rate) &&
+      Array.isArray(difference.members) &&
+      difference.members.length === 3 &&
+      difference.members.every((member) => isRecord(member) && rangedRoomEstimate(member.lengths))
   );
 }
 
