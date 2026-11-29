@@ -35,23 +35,6 @@
   margin-left: auto;
 }
 
-.toggle-rest {
-  padding: 2px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.toggle-rest:hover,
-.toggle-rest:focus-visible {
-  color: var(--text-primary);
-  background: var(--surface-3, var(--surface-2));
-}
-
 .chip-flow {
   display: flex;
   flex-wrap: wrap;
@@ -122,10 +105,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   white-space: nowrap;
-}
-
-.unfired-grid.fired-rest li {
-  opacity: 0.94;
 }
 
 .none-note,

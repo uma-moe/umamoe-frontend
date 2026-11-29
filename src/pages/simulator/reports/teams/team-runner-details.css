@@ -58,38 +58,6 @@
 .lengths-against.worse {
   color: var(--color-danger);
 }
-.proc-list {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.proc-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 48px;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.proc-list li > span {
-  text-align: right;
-  color: var(--text-secondary);
-}
-.proc-list li.empty {
-  display: block;
-  color: var(--text-secondary);
-}
-.proc-list :global(.skill-chip) {
-  min-width: 0;
-  min-height: 22px;
-  font-size: 11px;
-}
-.proc-list :global(.skill-chip img) {
-  width: 20px;
-  height: 20px;
-}
 /* Two runners side by side, card by card, so each row compares like with like. */
 .compare-grid {
   display: grid;
@@ -102,6 +70,9 @@
   grid-template-rows: auto 1fr;
   gap: 4px;
   min-width: 0;
+}
+.compare-cell.wide {
+  grid-column: 1 / -1;
 }
 .compare-cell > :global(.report-card) {
   height: 100%;

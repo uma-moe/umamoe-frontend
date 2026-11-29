@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import type { SimulatorUma } from '../../simulator-uma';
 import type { ComparedRaces } from '../../simulator-repository';
-import { decodeHpCurves, spurtOutcome, teamHpChart, teamRunnerSheet } from './team-runner-races';
+import type { ComparedMember } from '../../simulator-repository';
+import {
+  decodeHpCurves,
+  spurtOutcome,
+  teamHpChart,
+  teamRunnerSheet,
+  teamSkillRows
+} from './team-runner-races';
 
 const course = { course_id: 10504, race_track_id: 10005, distance: 2000, surface: 1 } as RaceCourse;
 
@@ -124,5 +131,33 @@ describe('team runner races', () => {
 
     expect(dryOnly?.exhaustedAt).toBe(1880);
     expect(firstOnly?.exhaustedAt).toBeUndefined();
+  });
+
+  it('reads her skill activations over the rooms for the session skill card', () => {
+    const estimate = { samples: 2, mean: 0, standard_error: 0 };
+    const member: ComparedMember = {
+      win_rate: { ...estimate, ci: [0, 0] },
+      place: estimate,
+      seconds_behind: estimate,
+      finish_time: estimate,
+      lengths_behind: estimate,
+      skills: [
+        { skill_id: 200331, proc_rate: 0.5 },
+        { skill_id: 100601, proc_rate: 1 }
+      ],
+      races
+    };
+
+    const rows = teamSkillRows({
+      member,
+      runner: sheet.record.representative,
+      skillName: (skillId) => 'Skill ' + skillId
+    });
+
+    expect(rows.map((row) => row.skillId)).toEqual([100601, 200331]);
+    expect(rows[0]).toMatchObject({ learnedRuns: 2, activatedRuns: 2, activationRate: 100 });
+    expect(rows[0]?.witNormalizedRate).toBe(100);
+    expect(rows[1]).toMatchObject({ activatedRuns: 1, runsInactive: 1, activationRate: 50 });
+    expect(rows[1]?.witNormalizedRate).toBeGreaterThan(50);
   });
 });
