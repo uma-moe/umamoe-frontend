@@ -4,6 +4,7 @@ import type { Component } from 'svelte';
 import DeferredPage from './DeferredPage.svelte';
 import TimelinePage from '@/pages/timeline/TimelinePage.svelte';
 import LegacyRedirectPage from './LegacyRedirectPage.svelte';
+import type { RouteSearchInput } from './route-preload';
 import { pendingPageRequests, whenPageRequestsIdle } from '@/services/http/page-request';
 
 type PageLoader = () => Promise<{ default: Component }>;
@@ -21,24 +22,6 @@ if (typeof location !== 'undefined' && location.pathname !== '/signin') {
 }
 
 export const pendingRoute = writable<string | null>(null);
-
-function preloadPageData({ pathname }: { pathname: string }): void {
-  if (pathname === '/timeline')
-    void import('@/pages/timeline/timeline-repository')
-      .then(({ timelineRepository }) => timelineRepository.load())
-      .catch(() => {});
-  if (pathname === '/tools/statistics')
-    void import('@/pages/statistics/statistics-repository')
-      .then(async ({ statisticsRepository }) => {
-        await Promise.all([
-          statisticsRepository.catalog(),
-          statisticsRepository
-            .datasets()
-            .then((datasets) => datasets[0] && statisticsRepository.global(datasets[0]))
-        ]);
-      })
-      .catch(() => {});
-}
 
 // Public URLs stay stable; each page owns its lazy-loaded implementation.
 const pageModules = {
@@ -89,13 +72,13 @@ function warmPageModules(): void {
     return;
   // Import code only, not page data. Native modules and hashed HTTP assets are
   // reused on navigation; one import per idle turn keeps startup/input first.
-  const pages = [
+  const pages: Array<() => Promise<unknown>> = [
     ...Object.values(pageModules),
     () => import('@/pages/timeline/TimelineContent.svelte')
   ];
 
-  // The planner shares its pickers with Database and Veterans.
-  pages.unshift(pageModules['/tools/lineage-planner']);
+  // The planner shares its pickers with Database and Veterans; route-preload warms beforeLoad helpers.
+  pages.unshift(pageModules['/tools/lineage-planner'], () => import('./route-preload'));
   function next(): void {
     const run = () => {
       if (!document.head) return;
@@ -147,11 +130,18 @@ const pageRoutes = Object.fromEntries(
 // Timeline is eager; its nested content imports must not be mistaken for a loader.
 const TimelineRoute: typeof TimelinePage = (anchor, props) => TimelinePage(anchor, props);
 
+const preloadableRoute =
+  /^\/(?:timeline|tools\/statistics|circles(?:\/\d+)?|rankings|activity(?:\/\d+)?)$/;
+
 const productRoutes = {
   hooks: {
-    beforeLoad: (context: { pathname: string }) => {
+    beforeLoad: (context: { pathname: string; search?: RouteSearchInput }) => {
       pendingRoute.set(context.pathname);
-      preloadPageData(context);
+      if (preloadableRoute.test(context.pathname)) {
+        void import('./route-preload')
+          .then(({ preloadRouteData }) => preloadRouteData(context))
+          .catch(() => {});
+      }
     },
     afterLoad: () => {
       pendingRoute.set(null);
@@ -164,7 +154,12 @@ const productRoutes = {
       pendingRoute.set(null);
     },
     onPreload: (context: { pathname: string; meta: { loadPage?: PageLoader } }) => {
-      preloadPageData(context);
+      if (context.pathname === '/timeline' || context.pathname === '/tools/statistics') {
+        void import('./route-preload')
+          .then(({ preloadStaticPageData }) => preloadStaticPageData(context))
+          .catch(() => {});
+      }
+
       void context.meta.loadPage?.().catch(() => {});
     }
   },

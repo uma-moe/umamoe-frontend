@@ -1,6 +1,6 @@
 .inheritance-database {
   min-height: calc(100dvh - var(--utility-height));
-  background: var(--color-canvas);
+  background: var(--page-backdrop);
   overflow-x: clip;
 }
 .content-container {

@@ -277,22 +277,22 @@
     color: var(--color-text-subtle);
   }
   .navigation {
-    gap: 4px;
-    padding: 4px;
+    gap: 3px;
+    padding: 3px;
     align-items: stretch;
     border-color: var(--tab-bar-border);
-    border-radius: 10px;
+    border-radius: 9px;
     background: var(--tab-bar-bg);
   }
   .navigation .tab {
     flex: 0 0 auto;
-    min-width: 92px;
-    min-height: 34px;
-    gap: 6px;
-    padding: 0 16px;
+    min-width: 82px;
+    min-height: 30px;
+    gap: 5px;
+    padding: 0 12px;
     border: 1px solid transparent;
-    border-radius: 8px;
-    font-size: 0.875rem;
+    border-radius: 7px;
+    font-size: 0.8125rem;
     font-weight: 500;
     color: var(--tab-btn-color);
     box-shadow: none;
@@ -379,8 +379,8 @@
   .compact .tab {
     flex: 0 0 auto;
     min-width: 0;
-    min-height: 28px;
-    padding: 0 10px;
+    min-height: 26px;
+    padding: 0 9px;
     gap: 5px;
     font-size: 11px;
     font-weight: 600;

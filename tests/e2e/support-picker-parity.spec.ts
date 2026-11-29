@@ -162,7 +162,8 @@ test('persistent resources render before the manifest, survive navigation, and r
   await mockResources(context);
   await context.addInitScript(() => {
     localStorage.setItem('page-introduction-audience-v1', 'existing');
-    localStorage.setItem('lastSeenUpdateVersion', '20');
+    localStorage.setItem('lastSeenUpdateVersion', '21');
+    localStorage.setItem('christmas-theme', 'false');
   });
 
   const page = await context.newPage(),

@@ -13,7 +13,7 @@
   import type { PagedResult, RankingTab, TrainerRanking } from '@/pages/clubs/community-types';
   import RankingsFilters from './RankingsFilters.svelte';
   import RankingsPaginator from './RankingsPaginator.svelte';
-  import { pageSizeOptions, rankingYears } from './rankings-options';
+  import { pageSizeOptions, rankingYears, readRankingsRouteState } from './rankings-options';
 
   const today = new Date();
 
@@ -65,28 +65,16 @@
 
   function readQuery(): void {
     if (searchTimer) clearTimeout(searchTimer);
-    const query = new URLSearchParams(location.search);
-    const requestedTab = query.get('tab');
-    tab = requestedTab === 'alltime' || requestedTab === 'gains' ? requestedTab : 'monthly';
-    page = Math.max(1, Number(query.get('page') ?? 0) + 1);
-    pageSize = pageSizeOptions.some((option) => option.value === query.get('pageSize'))
-      ? query.get('pageSize')!
-      : '100';
-    search = query.get('query') ?? '';
-    committedSearch = search;
-    const requestedMonth = Number(query.get('month'));
-    if (requestedMonth >= 1 && requestedMonth <= 12) month = String(requestedMonth);
-    const requestedYear = Number(query.get('year'));
-    if (years.some((option) => Number(option.value) === requestedYear))
-      year = String(requestedYear);
-    const requestedSort = query.get('sortBy');
-    if (
-      requestedSort &&
-      ['total_fans', 'total_gain', 'avg_day', 'avg_week', 'avg_month'].includes(requestedSort)
-    )
-      alltimeSort = requestedSort;
-    if (requestedSort && ['gain_3d', 'gain_7d', 'gain_30d'].includes(requestedSort))
-      gainsSort = requestedSort;
+    const state = readRankingsRouteState(location.search, today);
+    tab = state.tab;
+    page = state.page;
+    pageSize = state.pageSize;
+    search = state.search;
+    committedSearch = state.search;
+    month = state.month;
+    year = state.year;
+    alltimeSort = state.alltimeSort;
+    gainsSort = state.gainsSort;
   }
 
   function writeQuery(push = true): void {

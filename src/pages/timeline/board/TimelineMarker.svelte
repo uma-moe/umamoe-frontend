@@ -59,7 +59,7 @@
     height: auto;
     aspect-ratio: 512/125;
     object-fit: contain;
-    background: var(--bg-primary);
+    background: var(--factor-field-bg);
     border-bottom: 1px solid var(--border-subtle);
   }
   .marker-label {

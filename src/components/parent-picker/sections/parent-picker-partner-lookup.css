@@ -141,7 +141,7 @@
 }
 
 :global([data-theme='light']) .partner-input {
-  background: white;
+  background: var(--factor-field-bg);
 }
 :global([data-theme='light']) .partner-lookup h3 {
   color: var(--text-muted);

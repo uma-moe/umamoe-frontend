@@ -3,7 +3,7 @@
   import HpSkillCounts from './HpSkillCounts.svelte';
   import SimSection from '../../shell/SimSection.svelte';
   import { hpCalculator } from './hp-calculator.svelte';
-  import { rushChance, situationSeconds, type PlanCourse } from './hp-plan';
+  import { rushChance, situationSeconds, supportsPositionFight, type PlanCourse } from './hp-plan';
 
   /**
    * The quick input: how many skills of each kind to add beyond her own, and what happens between her and the other
@@ -14,6 +14,7 @@
     course,
     guts,
     wit,
+    runningStyle = 'Nige',
     skillCount = 0
   }: {
     course: PlanCourse;
@@ -21,11 +22,14 @@
     guts: number;
     /** Her wit with green skills, for her chance to get rushed. */
     wit: number;
+    /** Runner's running style; position fight applies only to Front Runners and Runaways. */
+    runningStyle?: string;
     /** How many skills her build has; the simulator races those itself. */
     skillCount?: number;
   } = $props();
 
   const plan = $derived(hpCalculator.plan);
+  const canPositionFight = $derived(supportsPositionFight(runningStyle));
   const downhills = $derived(
     (course.slopes ?? []).filter((slope) => slope.slope < 0 && slope.start < course.distance).length
   );
@@ -36,14 +40,30 @@
   });
 
   const SITUATIONS = $derived([
-    { key: 'positionFight', label: 'Position fight', where: 'early race, front runners' },
+    {
+      key: 'positionFight',
+      label: 'Position fight',
+      where: canPositionFight ? 'early race, front runners' : 'front runners & runaways only',
+      disabled: !canPositionFight
+    },
     {
       key: 'rushed',
       label: 'Rushed',
-      where: 'in ' + Math.round(rushChance(wit)) + '% of races, by her wit'
+      where: 'in ' + Math.round(rushChance(wit)) + '% of races, by her wit',
+      disabled: false
     },
-    { key: 'paceDown', label: 'Pace down', where: 'mid race, behind the leaders' },
-    { key: 'duel', label: 'Duel', where: 'final straight' }
+    {
+      key: 'paceDown',
+      label: 'Pace down',
+      where: 'mid race, behind the leaders',
+      disabled: false
+    },
+    {
+      key: 'duel',
+      label: 'Duel',
+      where: 'final straight',
+      disabled: false
+    }
   ] as const);
 </script>
 
@@ -52,17 +72,18 @@
 
   <SimSection
     number={4}
-    title="Between runners"
+    title="Race modes"
   >
     <ul
       class="situations"
-      aria-label="Between runners"
+      aria-label="Race modes"
     >
       {#each SITUATIONS as situation (situation.key)}
         {@const item = plan[situation.key]}
+        {@const active = item.on && !situation.disabled}
         {@const usual = situationSeconds(situation.key, guts, course)}
         <li
-          class:on={item.on}
+          class:on={active}
           role="group"
           aria-label={situation.label}
         >
@@ -71,7 +92,8 @@
               id={'hp-situation-' + situation.key}
               label={situation.label}
               description={situation.where}
-              checked={item.on}
+              disabled={situation.disabled}
+              checked={active}
               onchange={(checked) => (item.on = checked)}
             />
           </span>
@@ -88,7 +110,7 @@
               step="0.5"
               class:usual={item.seconds == null}
               aria-label={situation.label + ' seconds'}
-              disabled={!item.on}
+              disabled={!active}
               value={item.seconds ?? usual}
               oninput={(event) => {
                 const value = Number(event.currentTarget.value);
@@ -153,8 +175,8 @@
     border-radius: 6px;
   }
   .situations li.on {
-    border-color: rgb(var(--accent-primary-rgb) / 0.3);
-    background: rgb(var(--accent-primary-rgb) / 0.07);
+    border-color: var(--border-subtle);
+    background: var(--color-accent-soft);
   }
   .toggle {
     flex: 1;

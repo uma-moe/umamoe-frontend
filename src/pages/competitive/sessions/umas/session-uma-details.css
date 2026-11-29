@@ -1,0 +1,244 @@
+.uma-details-panel {
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+.report-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.report-heading h2 {
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.runner-switcher {
+  display: flex;
+  flex: 0 1 420px;
+  align-items: center;
+  gap: 4px;
+  min-width: min(100%, 260px);
+}
+.runner-select {
+  flex: 1;
+  min-width: 0;
+}
+.heading-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-left: auto;
+}
+.tolerance-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tolerance-input {
+  width: 84px;
+  --control-height: 30px;
+}
+.tolerance-input :global(.field) {
+  gap: 0;
+}
+.tolerance-input :global(input) {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.uma-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.report-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+.secondary-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.secondary-column > :global(:last-child) {
+  flex: 1;
+}
+
+/* Match Runner analysis's compact diagnostics table density across every card in the tab. */
+.uma-report :global(table) {
+  font-size: 12px;
+}
+.uma-report :global(.compact th),
+.uma-report :global(.compact td) {
+  padding: 3px 6px;
+}
+.uma-report :global(.compact td) {
+  height: 30px;
+  box-sizing: border-box;
+}
+.uma-report :global(th),
+.uma-report :global(.sort) {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.uma-report :global(.compact .sort) {
+  min-height: 22px;
+}
+
+.placements-mood-card {
+  container: placements-mood / inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.placements-mood-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 18px;
+  margin-top: 8px;
+}
+@container placements-mood (min-width: 540px) {
+  .placements-mood-body.has-mood {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: stretch;
+  }
+  .placements-mood-body.has-mood .mood-panel {
+    min-width: 0;
+    padding-left: 16px;
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+.placements {
+  display: grid;
+  grid-template-columns: repeat(var(--places), minmax(0, 1fr));
+  align-self: stretch;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+  text-align: center;
+}
+.placements li {
+  display: grid;
+  grid-template-rows: auto minmax(72px, 1fr) auto auto;
+  gap: 2px;
+  min-width: 0;
+}
+.placements strong {
+  font-size: 10px;
+  font-weight: 650;
+}
+.place-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.placements small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.bar {
+  display: flex;
+  align-items: flex-end;
+  min-height: 72px;
+}
+.bar i {
+  width: 100%;
+  min-height: 2px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+.bar i.podium {
+  background: color-mix(in srgb, var(--accent-primary) 75%, transparent);
+}
+.bar i.win {
+  background: var(--accent-warning);
+}
+
+.compact-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.compact-table thead th {
+  padding: 0 0 5px;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: right;
+  text-transform: uppercase;
+}
+.compact-table thead th:first-child {
+  text-align: left;
+}
+.compact-table tbody th,
+.compact-table tbody td {
+  padding: 5px 0;
+  border-top: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+.compact-table tbody th {
+  color: var(--text-primary);
+  font-weight: 500;
+  text-align: left;
+}
+.compact-table tbody td {
+  padding-left: 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+.compact-table small {
+  margin-left: 4px;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.mood-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mood-row-label img {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+@media (max-width: 1100px) {
+  .report-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .uma-details-panel {
+    padding: 8px;
+  }
+  .runner-switcher {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .heading-tools {
+    margin-left: 0;
+  }
+}

@@ -17,6 +17,7 @@
     rows,
     style,
     details,
+    prefetchIds,
     colors,
     skillName,
     caption,
@@ -33,6 +34,8 @@
     rows: ReturnType<typeof skillRows>;
     style: string;
     details: CmSkillDetails;
+    /** When set, keeps these skill IDs queued for timing prefetch instead of only visible rows. */
+    prefetchIds?: number[];
     colors: Record<number, string>;
     skillName: (id: number) => string;
     caption: string;
@@ -102,6 +105,11 @@
     bind:sortKey
     sortDirection="descending"
     onvisiblerows={(visible) => {
+      if (prefetchIds) {
+        details.prefetch(prefetchIds);
+        return;
+      }
+
       const needsAllTimings = sortKey === 'meanDistance' || sortKey === 'medianDistance';
       details.prefetch((needsAllTimings ? rows : visible).map((row) => Number(row.id)));
     }}

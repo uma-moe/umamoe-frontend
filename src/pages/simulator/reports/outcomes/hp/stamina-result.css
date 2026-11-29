@@ -1,71 +1,51 @@
-.hp-result {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-/* Wide, as under the form: the answer and its numbers on the left, the course and the bill on the right. */
-@container hp-result (min-width: 900px) {
-  .hp-result {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    column-gap: 24px;
-    align-items: start;
-    align-content: start;
-  }
-  .hp-result > * {
-    grid-column: 1;
-  }
-  .hp-result > .course-view {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-  }
-}
-/* The course named over the chart: its outline, the track, then surface, distance and turn. */
-.course-view {
+.hp-output {
   display: grid;
   gap: 8px;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
-.course-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.course-name strong {
-  margin-right: 6px;
-  color: var(--text-primary);
-  font-weight: 650;
-}
-@supports (container-type: inline-size) {
-  .hp-result {
-    grid-auto-flow: row dense;
-  }
-}
+
 .top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  min-height: 28px;
+  min-height: 26px;
 }
+
+.top-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .top h2 {
-  flex: 1;
   margin: 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 700;
 }
+
+.about-hp {
+  max-width: 40ch;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 .top :global(.ui-button) {
-  height: 28px;
-  min-height: 28px;
+  height: 26px;
+  min-height: 26px;
   font-size: 11px;
 }
+
 .updating {
   font-size: 11px;
   color: var(--text-secondary);
 }
-.updating:before {
+
+.updating::before {
   content: '';
   display: inline-block;
   width: 6px;
@@ -76,130 +56,413 @@
   vertical-align: middle;
   animation: pulse 0.9s ease-in-out infinite alternate;
 }
+
 @keyframes pulse {
   from {
     opacity: 0.25;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .updating:before {
+  .updating::before {
     animation: none;
   }
 }
-/* The answer leads: what she does, then why, then how the races split. */
-.answer {
+
+/* Status banner for idle and error states. */
+.status-banner {
   display: grid;
   gap: 3px;
   justify-items: start;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--border-subtle);
 }
-.answer p {
+
+.status-banner p {
   margin: 0;
 }
-.title {
+
+.status-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-}
-.title.idle {
-  font-size: 17px;
+  font-size: 13px;
   font-weight: 650;
 }
-.good .title {
-  color: var(--accent-success);
-}
-.warn .title {
-  color: var(--accent-warning);
-}
-.bad .title {
+
+.status-banner.bad .status-title {
   color: var(--accent-error);
 }
-.detail {
-  font-size: 13px;
+
+.status-detail {
+  font-size: 11px;
   color: var(--text-secondary);
 }
-.answer :global(.ui-button) {
-  margin-top: 6px;
+
+.status-banner :global(.ui-button) {
+  margin-top: 4px;
 }
-/* Full, slower and no spurt, as shares of the races. */
+
+/* One compact divided KPI strip across the top. */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: var(--radius-md);
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.kpi-cell {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px;
+}
+
+.kpi-cell + .kpi-cell {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.kpi-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.kpi-value {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.kpi-value small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.kpi-cell.good .kpi-value {
+  color: var(--accent-success);
+}
+
+.kpi-cell.warn .kpi-value {
+  color: var(--accent-warning);
+}
+
+.kpi-cell.bad .kpi-value {
+  color: var(--accent-error);
+}
+
+.kpi-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.kpi-sub b {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
 .split {
   display: flex;
   width: 100%;
-  height: 6px;
-  margin-top: 5px;
+  height: 4px;
+  margin-top: 1px;
   overflow: hidden;
-  border-radius: 3px;
-  background: var(--surface-2);
+  border-radius: 2px;
+  background: var(--surface-3, var(--border-subtle));
 }
+
 .split i {
   display: block;
 }
+
 .split .full {
   background: var(--accent-success);
 }
+
 .split .reduced {
   background: var(--accent-warning);
 }
+
 .split .none {
   background: var(--accent-error);
 }
-/* A few facts, a line each. */
-.facts {
+
+/* Side-by-side workspace: HP chart + histogram on the left, breakdown + targets on the right. */
+.hp-workspace {
   display: grid;
-  margin: 0;
-  border-top: 1px solid var(--border-subtle);
-}
-.facts > div {
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
   gap: 8px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--border-subtle);
+  align-items: stretch;
+  min-width: 0;
 }
-.facts dt {
-  font-size: 12px;
+
+.hp-visuals {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.hp-ledger {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.course-card {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.course-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 11px;
   color: var(--text-secondary);
 }
-.facts dd {
+
+.course-head strong {
+  margin-right: 4px;
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.course-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.check-badge {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Full spurt target ladder and exhaustion length-loss summary. */
+.targets-card {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card-head h3 {
   margin: 0;
   font-size: 12px;
+  font-weight: 650;
+}
+
+.target-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.target-meta b {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.milestone-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.facts strong {
-  font-size: 14px;
-  font-weight: 700;
+
+.milestone-table thead th {
+  padding: 0 0 3px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: right;
 }
-.facts small {
-  font-size: 11px;
+
+.milestone-table thead th:first-child {
+  text-align: left;
+}
+
+.milestone-table tbody th,
+.milestone-table td {
+  padding: 4px 0;
+  border-top: 1px solid var(--border-subtle);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.milestone-table tbody th {
+  font-weight: 650;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.target-speed {
+  padding-left: 8px;
   color: var(--text-secondary);
 }
-.facts .good strong {
-  color: var(--accent-success);
+
+.target-req {
+  padding-left: 10px;
+  color: var(--text-secondary);
 }
-.facts .warn strong {
+
+.target-req b {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.target-req small,
+.target-stam small {
+  margin-left: 2px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.target-stam {
+  padding-left: 10px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.num-warn {
   color: var(--accent-warning);
 }
-.facts .bad strong,
-.facts strong.bad {
+
+.num-bad {
   color: var(--accent-error);
 }
-.fix,
-.fine {
-  margin: 0;
-  font-size: 12px;
-}
-.fine {
+
+.death-strip {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   font-size: 11px;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
-pre {
+
+.death-strip.with-border {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.death-strip b {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.death-loss {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.death-loss small {
+  margin-left: 3px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.death-strip.good .death-loss {
+  color: var(--accent-success);
+}
+
+.death-strip.warn .death-loss {
+  color: var(--accent-warning);
+}
+
+.death-strip.bad .death-loss {
+  color: var(--accent-error);
+}
+
+.recalc-table {
+  width: 100%;
+  border-collapse: collapse;
   font-size: 11px;
-  max-height: 60dvh;
+  font-variant-numeric: tabular-nums;
+}
+
+.recalc-table th,
+.recalc-table td {
+  padding: 3px 6px;
+  border-top: 1px solid var(--border-subtle);
+  text-align: right;
+}
+
+.recalc-table th:first-child,
+.recalc-table td:first-child {
+  text-align: left;
+}
+
+.recalc-table thead th {
+  border-top: 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+pre {
+  margin: 0;
+  max-height: 60vh;
   overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+@media (max-width: 960px) {
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-cell:nth-child(3) {
+    border-left: 0;
+  }
+
+  .kpi-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .hp-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .kpi-value {
+    font-size: 16px;
+  }
 }

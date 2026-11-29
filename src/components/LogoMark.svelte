@@ -166,7 +166,7 @@
   </span>
 {:else}
   <img
-    class="mark"
+    class="mark logo-mark-static"
     src="/logo.webp"
     alt={label}
     width={size}

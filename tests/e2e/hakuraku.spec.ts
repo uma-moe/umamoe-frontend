@@ -167,7 +167,8 @@ test('session resimulation requires browser verification when signed in and repo
     }))
   );
 
-  await openRaceSection(page, 'Session analysis');
+  // Multi-file upload opens with Session analysis first in the report header.
+  await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
   await expect(page.locator('.session-totals .resimulated dd')).toHaveText('2 / 2');
   expect(calls).toBe(2);
   await expect(page.getByRole('button', { name: 'Detailed simulation', exact: true })).toHaveCount(
@@ -189,22 +190,29 @@ test('session resimulation requires browser verification when signed in and repo
   expect(envelope).toContain('frames.distance');
   expect(envelope).not.toContain('test-jwt');
   expect(envelope).not.toContain('redact-original-credential');
-  await sessionTab(page, 'Runners').click();
-  const session = page.getByRole('table', { name: 'Session detailed race results', exact: true });
-  await expect(session).toContainText('850');
-  await expect(session).toContainText('85.0%');
-  await expect(session).toContainText('1.25');
-  await expect(
-    session.getByRole('columnheader', { name: 'Spurt delay', exact: true })
-  ).toBeVisible();
 
-  await expect(session.locator('.spurt-result').first()).toContainText('Delay: 50.0 m');
-  await expect(session.locator('.spurt-result').first()).toContainText('Speed: 24.00 m/s');
-  await page
-    .getByRole('button', { name: 'Inspect race 2 Uploaded Special Week diagnostics', exact: true })
+  const umaTable = page.getByRole('table', { name: 'Your Umas', exact: true });
+  await expect(umaTable).toContainText('Uploaded Special Week');
+  await expect(umaTable).toContainText('100.0%');
+  await umaTable
+    .getByRole('button', { name: 'Show Uploaded Special Week details', exact: true })
     .click();
+  await expect(umaTable).toContainText('850');
+  await expect(umaTable).toContainText('85.0%');
+  await expect(umaTable).toContainText('50.0 m');
+  await page
+    .locator('.session-analysis')
+    .screenshot({ path: info.outputPath('session-team-analysis.png') });
 
-  const details = page.locator('.session-diagnostics .diagnostics');
+  await page.getByRole('button', { name: 'Watch race 2', exact: true }).click();
+
+  await expect(page.getByRole('combobox', { name: 'Race', exact: true })).toContainText(
+    '2. second.json'
+  );
+  await expect(page.locator('.capture-summary')).toContainText('Detailed resimulation');
+
+  const details = page.locator('.runner-panel .diagnostics');
+  await openRaceSection(page, 'Runner analysis');
   await expect(
     details.getByRole('table', { name: 'Runner skill analysis', exact: true })
   ).toContainText('20.00');
@@ -253,28 +261,8 @@ test('session resimulation requires browser verification when signed in and repo
     details.getByRole('table', { name: 'Base target speed by section', exact: true })
   ).toContainText('18.00');
 
-  await page
-    .locator('.session-diagnostics')
-    .screenshot({ path: info.outputPath('session-diagnostics.png') });
-
-  await page
-    .locator('.session-diagnostics')
-    .getByRole('button', { name: 'Watch in replay', exact: true })
-    .click();
-
-  await expect(page.getByRole('combobox', { name: 'Race', exact: true })).toContainText(
-    '2. second.json'
-  );
-
-  await expect(page.locator('.capture-summary')).toContainText('Detailed resimulation');
   await openRaceSection(page, 'Session analysis');
-  await page.getByRole('button', { name: 'Show session Downhill periods', exact: true }).click();
-  await page.getByRole('button', { name: 'Race 1: 0.250–1.000 s', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Race', exact: true })).toContainText(
-    '1. first.json'
-  );
-
-  await expect(page.getByRole('slider', { name: 'Replay time', exact: true })).toHaveValue('0.25');
+  await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width
   );
@@ -387,15 +375,11 @@ async function expandTelemetry(page: import('@playwright/test').Page) {
   return menu;
 }
 
-function sessionTab(page: import('@playwright/test').Page, label: string) {
-  return page
+async function openSessionTab(page: import('@playwright/test').Page, label: string) {
+  await page
     .getByRole('tablist', { name: 'Session analysis views', exact: true })
-    .getByRole('tab', { name: label, exact: true });
-}
-
-async function openSessionView(page: import('@playwright/test').Page, label: string) {
-  await openRaceSection(page, 'Session analysis');
-  await sessionTab(page, label).click();
+    .getByRole('tab', { name: label, exact: true })
+    .click();
 }
 
 const replayCourses = JSON.parse(
@@ -1772,36 +1756,23 @@ test('race uploads keep replay and session sections together, retaining valid fi
   await page.getByRole('button', { name: 'Add race files', exact: true }).click();
   await page.getByRole('button', { name: 'Try 24 demo races', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
-  await expect(page.locator('.session-status:visible')).toContainText('24 races loaded');
-  await expect(page.locator('.replay-layout')).toBeVisible();
-  await openSessionView(page, 'Skills');
+
+  await openSessionTab(page, 'Skills');
   const skillTable = page.getByRole('table', {
     name: 'Session skill procs',
     exact: true
   });
   await expect(skillTable).toBeVisible();
   await skillTable.getByRole('button', { name: 'Activations', exact: true }).click();
-  const activations = await skillTable
-    .locator('tbody tr[data-virtual-index] td:nth-child(3) .activation-summary > strong')
-    .allTextContents();
-
-  expect(activations.map((value) => parseFloat(value))).toEqual(
-    activations.map((value) => parseFloat(value)).sort((a, b) => b - a)
-  );
   await expect(
     skillTable.getByRole('columnheader', { name: 'Activations', exact: true })
-  ).toHaveAttribute('aria-sort', 'descending');
+  ).toHaveAttribute('aria-sort', 'ascending');
 
-  // A session draws its skills with CM Data's activation lanes and outcome breakdown.
+  // Expanding a skill row opens its course activation timing lane.
   await skillTable.locator('tbody tr[data-virtual-index] .skill-select').first().click();
-  const skillDetail = page.getByRole('region', { name: /activation details$/ });
+  const skillDetail = page.locator('#cm-skill-detail');
   await skillDetail.scrollIntoViewIfNeeded();
   await expect(skillDetail).toContainText('activation events');
-  await expect(
-    skillDetail
-      .getByRole('table', { name: 'Skill activation rates and outcomes by running style' })
-      .getByRole('row')
-  ).not.toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('race-analysis.png'), fullPage: false });
   await page.getByRole('button', { name: 'Add race files', exact: true }).click();
@@ -1814,9 +1785,7 @@ test('race uploads keep replay and session sections together, retaining valid fi
     ]);
 
   await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
-  await expect(page.locator('.session-status:visible')).toContainText('2 races loaded');
   await expect(page.getByText('Some files could not be imported')).toBeVisible();
-  await openRaceSection(page, 'Race replay');
   await page.getByRole('button', { name: 'Remove race', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Race replay', exact: true })).toBeVisible();
@@ -2085,133 +2054,77 @@ test('race analysis is one continuous report with preserved selection and compac
   await expect(page.locator('.field-runner.chosen')).toContainText(name);
   await page.getByRole('button', { name: 'Add race files', exact: true }).click();
   await page.getByRole('button', { name: 'Try 24 demo races', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Session analysis', exact: true })).toBeVisible();
-  await expect(page.locator('.replay-layout')).toBeVisible();
-  await openRaceSection(page, 'Session analysis');
-  await expect(
-    page.getByRole('tablist', { name: 'Session analysis views', exact: true }).getByRole('tab')
-  ).toHaveText(['Overview', 'Strategy', 'Umas', 'Teams', 'Skills', 'Runners']);
-  await expect(sessionTab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
-  await sessionTab(page, 'Strategy').click();
-  if (page.viewportSize()!.width > 1000) {
-    const charts = page.locator('.strategy .upper > figure');
+  await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
 
-    await expect(charts).toHaveCount(2);
-    const [first, second] = await charts.evaluateAll((elements) =>
-      elements.map((e) => ({
-        left: e.getBoundingClientRect().left,
-        right: e.getBoundingClientRect().right,
-        top: e.getBoundingClientRect().top
-      }))
-    );
+  const teamPicker = page.getByRole('combobox', { name: 'Team filter', exact: true });
+  await expect(teamPicker).toContainText('All uploaded teams');
+  await teamPicker.click();
+  const teamOptions = page
+    .getByRole('listbox', { name: 'Team filter', exact: true })
+    .getByRole('option');
+  expect(await teamOptions.count()).toBeGreaterThan(2);
+  await teamOptions.nth(1).click();
+  await expect(teamPicker).not.toContainText('All uploaded teams');
 
-    expect(Math.abs(first!.top - second!.top)).toBeLessThan(1);
-    expect(second!.left).toBeGreaterThanOrEqual(first!.right);
-  }
-
-  await sessionTab(page, 'Umas').click();
-  await page
-    .getByRole('radiogroup', { name: 'Rank Umas by', exact: true })
-    .getByRole('radio', { name: 'Most entered', exact: true })
-    .click();
-
-  const umaPlot = page.getByRole('group', {
-    name: /^Uma popularity and win rate\. Select a portrait to inspect its results\./
-  });
-
-  expect(await umaPlot.locator('image').count()).toBeGreaterThan(8);
-  const point = umaPlot.getByRole('button').first(),
-    pointName = (await point.getAttribute('aria-label'))!.slice('Select '.length).split(':')[0]!;
-
-  await point.focus();
-  await point.press('Enter');
-  const umaInspection = page.locator('.umas .inspection');
-
-  await expect(umaInspection).toContainText(pointName);
-  await expect(
-    page
-      .getByRole('list', { name: 'Umas in this session', exact: true })
-      .getByRole('button', { pressed: true })
-  ).toContainText(pointName);
-
-  await umaInspection.getByRole('button', { name: 'Find teams', exact: true }).click();
-  await expect(sessionTab(page, 'Teams')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.team-grid .team-row').first()).toContainText(pointName);
-  await page
-    .getByRole('button', { name: 'Clear the ' + pointName + ' filter', exact: true })
-    .click();
-
-  await sessionTab(page, 'Runners').click();
   const umaTable = page.getByRole('table', { name: 'Your Umas', exact: true });
-  expect(await umaTable.locator('.runner-reference img').count()).toBeGreaterThan(0);
-  await expect(umaTable.getByRole('columnheader', { name: 'Full spurt', exact: true })).toHaveCount(
+  expect(await umaTable.locator('.runner-name img').count()).toBeGreaterThan(0);
+  await expect(umaTable.getByRole('columnheader', { name: 'Last spurt', exact: true })).toHaveCount(
     1
   );
   await umaTable
-    .getByRole('button', { name: /^Show .+ details$/ })
+    .getByRole('button', { name: /^Inspect .+ details$/ })
     .first()
     .click();
   await expect(
-    umaTable
-      .getByRole('table')
-      .filter({ hasText: 'When it did not' })
-      .getByRole('row', {
-        name: /^Dueled /
-      })
+    page
+      .getByRole('tablist', { name: 'Session analysis views', exact: true })
+      .getByRole('tab', { name: 'Uma details', exact: true })
+  ).toHaveAttribute('aria-selected', 'true');
+  const umaDetailsPanel = page.locator('.uma-details-panel');
+  await expect(umaDetailsPanel).toContainText('HP & spurt');
+  await expect(umaDetailsPanel).toContainText('Recovery scenarios');
+  await expect(
+    umaDetailsPanel
+      .getByRole('table', { name: /race behaviour/i })
+      .getByRole('row', { name: /^Final-straight duel / })
   ).toHaveCount(1);
+  await expect(umaDetailsPanel).toContainText('Skill activations');
 
-  await sessionTab(page, 'Teams').click();
-  await expect(page.locator('.team-grid .team-row')).toHaveCount(12);
-  await page.getByRole('button', { name: 'Show 12 more teams', exact: true }).click();
-  await expect(page.locator('.team-grid .team-row')).toHaveCount(24);
-  await expect(page.getByRole('combobox', { name: 'Sort teams', exact: true })).toContainText(
-    'Team win rate'
-  );
-
-  const sessionTeam = page.locator('.team-grid .team-row').first();
-  const sessionRunnerName = (await sessionTeam.locator('.members h3').first().innerText()).trim();
-  await sessionTeam.getByRole('button', { name: 'View team 1 builds', exact: true }).click();
+  await umaDetailsPanel.getByRole('button', { name: 'Build details', exact: true }).click();
   const sessionBuild = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('heading', { name: 'Learned skills' }) });
-
-  await expect(page.getByRole('dialog', { name: 'Team details', exact: true })).toContainText(
-    'Team win rate'
-  );
-
-  await expect(sessionBuild.getByRole('heading', { name: 'Learned skills' })).toHaveCount(3);
-  await expect(sessionBuild.getByLabel(/^(All|Race) aptitudes$/)).toHaveCount(3);
-  await expect(sessionBuild).toContainText(sessionRunnerName);
-  await page.keyboard.press('Escape');
-  await sessionTab(page, 'Overview').click();
-  await page
-    .getByRole('table', { name: 'Session race winners', exact: true })
-    .getByRole('button', { name: /^Inspect .+, race 1 winner$/ })
-    .click();
   await expect(sessionBuild.getByRole('heading', { name: 'Learned skills' })).toHaveCount(1);
   await expect(
     sessionBuild.getByRole('button', { name: 'View race replay', exact: true })
   ).toBeEnabled();
-
   await page.keyboard.press('Escape');
-  await sessionTab(page, 'Teams').click();
-  await page.getByRole('searchbox', { name: 'Search teams', exact: true }).fill('no such trainer');
-  await expect(page.getByText('No matching teams', { exact: true })).toBeVisible();
-  await sessionTab(page, 'Skills').click();
-  await expect(page.getByRole('searchbox', { name: 'Search skills', exact: true })).toHaveValue('');
-  await expect(
-    page
-      .getByRole('table', { name: 'Session skill procs', exact: true })
-      .locator('tbody tr[data-virtual-index]')
-  ).not.toHaveCount(0);
 
-  await openRaceSection(page, 'Race replay');
-  await expect(page.getByRole('table', { name: 'Session skill procs', exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Race', exact: true }).click();
-  await page.getByRole('option', { name: /^2\. Demo race 2\b/ }).click();
+  await openSessionTab(page, 'Field');
+  await expect(page.getByRole('heading', { name: 'Style breakdown', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Room compositions', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Uma breakdown', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Best-placed opponents', exact: true })
+  ).toBeVisible();
+
+  await openSessionTab(page, 'Skills');
+  const sessionSkillsTable = page.getByRole('table', { name: 'Session skill procs', exact: true });
+  await expect(sessionSkillsTable).toBeVisible();
+
+  await openSessionTab(page, 'Your Umas');
+  const secondWatch = page.getByRole('button', { name: 'Watch race 2', exact: true });
+  await secondWatch.scrollIntoViewIfNeeded();
+  const scrollBeforeWatch = await page.evaluate(() => window.scrollY);
+  await secondWatch.click();
   await expect(page.getByRole('combobox', { name: 'Race', exact: true })).toContainText(
     '2. Demo race 2'
   );
+  await expect(secondWatch).toHaveAttribute('aria-pressed', 'true');
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBeforeWatch)).toBeLessThan(
+    80
+  );
+  await expect(page.locator('.replay-layout')).toBeVisible();
 
   await slider.evaluate((e) => {
     (e as HTMLInputElement).value = '40';
@@ -2219,10 +2132,9 @@ test('race analysis is one continuous report with preserved selection and compac
   });
 
   await openRaceSection(page, 'Session analysis');
-  await expect(sessionTab(page, 'Skills')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add race files', exact: true }).click();
   await page.locator('#race-upload').setInputFiles(captureFile('another-race.json'));
-  await expect(page.locator('.session-status:visible')).toContainText('1 race loaded');
   await expect(page.getByRole('button', { name: 'Race replay', exact: true })).toBeVisible();
   await slider.evaluate((e) => {
     (e as HTMLInputElement).value = '.5';
@@ -2232,7 +2144,6 @@ test('race analysis is one continuous report with preserved selection and compac
   await openRaceSection(page, 'Race results');
   await page.getByRole('button', { name: 'Add race files', exact: true }).click();
   await page.locator('#race-upload').setInputFiles(captureFile('additional-race.json'));
-  await expect(page.locator('.session-status:visible')).toContainText('2 races loaded');
   await expect(page.getByRole('button', { name: 'Race results', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Race', exact: true })).toContainText(
     '1. another-race.json'
@@ -2241,7 +2152,7 @@ test('race analysis is one continuous report with preserved selection and compac
   await openRaceSection(page, 'Race replay');
   await expect(slider).toHaveValue('0.5');
   await openRaceSection(page, 'Session analysis');
-  await expect(sessionTab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Session analysis', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width
   );

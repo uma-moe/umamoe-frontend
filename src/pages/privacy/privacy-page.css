@@ -1,7 +1,7 @@
 .privacy-page {
   min-height: 100%;
   padding: 0 0 3rem;
-  background: var(--bg-primary);
+  background: var(--page-backdrop);
 }
 .policy-content {
   max-width: 760px;

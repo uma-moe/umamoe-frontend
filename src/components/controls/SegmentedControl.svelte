@@ -158,13 +158,13 @@
   }
   .compact {
     box-sizing: border-box;
-    height: var(--control-height);
+    height: var(--segmented-compact-height, 26px);
     padding: 2px;
     align-items: stretch;
   }
   .compact button {
     min-height: 0;
-    padding-inline: 10px;
+    padding-inline: 8px;
     font-family: inherit;
     font-size: 11px;
     font-weight: 600;
@@ -178,6 +178,9 @@
     button {
       flex: 1 1 auto;
       padding-inline: 8px;
+    }
+    .compact {
+      height: var(--segmented-compact-height, 30px);
     }
     .compact button {
       padding-inline: 6px;

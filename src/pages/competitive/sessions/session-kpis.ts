@@ -1,6 +1,6 @@
-import type { MultiRaceCharacterStats } from '@/lib/race/multi-race-analysis';
 import type { IconName } from '@/components/icon-types';
 import { runningStyleName } from '@/lib/race/replay/race-display';
+import type { MultiRaceCharacterStats } from '@/lib/race/multi-race-analysis';
 import { rate } from '../analysis-view';
 import {
   formatRate,
@@ -11,15 +11,20 @@ import {
   type SessionBaseline,
   type StyleShare
 } from './session-insights';
-import type { SessionComposition, SessionTeam } from './session-statistics';
 
 export type KpiTone = 'over' | 'under' | 'even';
 
-/** What a tile's value belongs to: a running style, an Uma, or each style of a lineup. */
+/** What a tile's value belongs to: a running style, an Uma, or a race condition. */
 export interface KpiSubject {
   text: string;
   style?: number;
   cardId?: number;
+}
+
+export interface KpiAction {
+  label: string;
+  icon: IconName;
+  onselect: () => void;
 }
 
 /** One glanceable answer: a value, what it belongs to, and the baseline it beats or misses. */
@@ -29,35 +34,23 @@ export interface SessionKpi {
   value: string;
   subjects?: KpiSubject[];
   comparison?: { tone: KpiTone; text: string };
-  /** Colours the value itself, when the value is the thing that beats or misses the baseline. */
   tone?: KpiTone;
-  /** The count behind the value. */
   detail?: string;
-  /** The value comes from a small sample, so it is shown muted. */
   few?: boolean;
-  /** Opens the view or list that explains the value, as a labelled button on the tile. */
-  action?: { label: string; icon: IconName; onselect: () => void };
+  action?: KpiAction;
 }
-
-type KpiAction = SessionKpi['action'];
 
 /** Differences under this many points read as "about even" rather than above or below. */
 const EVEN_MARGIN = 2;
-
-/** A ratio this close to 1× reads as even. */
 const EVEN_RATIO = 0.1;
+const EVEN_SCORE_SHARE = 0.01;
 
-/** How a rate compares with its baseline, as the tone its text is coloured in. */
 export function toneAgainst(value: number, neutral: number): KpiTone {
   if (Math.abs(value - neutral) < EVEN_MARGIN) return 'even';
   return value > neutral ? 'over' : 'under';
 }
 
-/**
- * The class a listed rate takes: muted for a small sample, otherwise green above its baseline and
- * stepped back below it. Rates without a baseline are only muted.
- */
-export function rateClass(value: number, sample: number, neutral?: number) {
+export function rateClass(value: number, sample: number, neutral?: number): string | undefined {
   if (isSmallSample(sample)) return 'few';
   if (neutral === undefined) return undefined;
 
@@ -149,54 +142,6 @@ export function umaKpi(
   };
 }
 
-export function compositionKpi(
-  composition: SessionComposition,
-  baseline: SessionBaseline,
-  action?: KpiAction
-): SessionKpi {
-  const winRate = rate(composition.wins, composition.appearances);
-  const comparison = baseline.team === undefined ? undefined : againstEven(winRate, baseline.team);
-
-  return {
-    id: 'composition',
-    label: 'Best team styles',
-    value: formatRate(winRate),
-    subjects: composition.styles.map((style) => ({
-      text: runningStyleName(style, true),
-      style
-    })),
-    comparison,
-    tone: comparison?.tone,
-    detail: composition.wins + ' of ' + composition.appearances + ' team races',
-    few: isSmallSample(composition.appearances),
-    action
-  };
-}
-
-export function teamKpi(
-  team: SessionTeam,
-  baseline: SessionBaseline,
-  action?: KpiAction
-): SessionKpi {
-  const winRate = rate(team.wins, team.appearances);
-  const comparison = baseline.team === undefined ? undefined : againstEven(winRate, baseline.team);
-
-  return {
-    id: 'team-' + team.key,
-    label: 'Best team build',
-    value: formatRate(winRate),
-    subjects: [{ text: team.trainer }],
-    comparison,
-    tone: comparison?.tone,
-    detail: team.wins + ' of ' + team.appearances + ' races',
-    few: isSmallSample(team.appearances),
-    action
-  };
-}
-
-/** Score gaps within this share of the opponents' average read as an even match. */
-const EVEN_SCORE_SHARE = 0.01;
-
 export function opponentScoreKpi(scores: ScoreAverages): SessionKpi | undefined {
   const { player, opponents, bestOpponents } = scores;
   if (opponents === undefined) return undefined;
@@ -223,7 +168,7 @@ export function opponentScoreKpi(scores: ScoreAverages): SessionKpi | undefined 
 }
 
 /** Plain text for a tile, as a screen reader or a test reads it. */
-export function kpiText(kpi: SessionKpi) {
+export function kpiText(kpi: SessionKpi): string {
   return [
     kpi.label,
     ...(kpi.subjects ?? []).map((subject) => subject.text),

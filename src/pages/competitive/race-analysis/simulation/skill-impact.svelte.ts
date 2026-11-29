@@ -6,9 +6,19 @@ import { measureSkillImpact, type RaceSkillImpact } from '@/services/race/race-s
 import { fieldSkills, type SkillImpactRace } from './skill-impact';
 
 export type SkillImpactState =
+  | { status: 'idle' }
   | { status: 'running' }
   | { status: 'ready'; impact: RaceSkillImpact }
   | { status: 'failed'; reason: string };
+
+export interface SkillImpactProvider {
+  of(race: ParsedRaceCapture, runnerIndex?: number): SkillImpactState | undefined;
+  prepare?(race: SkillImpactRace): void;
+  measurableRace?(capture: ParsedRaceCapture): SkillImpactRace | undefined;
+  measure?(race: SkillImpactRace): Promise<void>;
+  measureRunner?(capture: ParsedRaceCapture, index: number): Promise<void>;
+  retry(race: ParsedRaceCapture, index?: number): void;
+}
 
 interface Measurement {
   race: SkillImpactRace;
@@ -18,7 +28,7 @@ interface Measurement {
 const contextKey = Symbol('race skill impacts');
 
 /** What each skill did in the simulated races on screen: one request measures a race's whole field. */
-export class RaceSkillImpacts {
+export class RaceSkillImpacts implements SkillImpactProvider {
   /** Keyed by the simulator's replay, so a recorded race and each of its reruns keep their own. */
   #races = new SvelteMap<DetailedReplay, SkillImpactRace>();
   #measurements = new SvelteMap<DetailedReplay, Measurement>();
@@ -85,11 +95,11 @@ export class RaceSkillImpacts {
   }
 }
 
-export function provideSkillImpacts(impacts: RaceSkillImpacts) {
+export function provideSkillImpacts(impacts: SkillImpactProvider) {
   setContext(contextKey, impacts);
 }
 
-/** The page's skill impacts, where a race analysis page measures them. */
-export function skillImpactsInContext(): RaceSkillImpacts | undefined {
-  return getContext<RaceSkillImpacts | undefined>(contextKey);
+/** The page's skill impacts, where a race analysis or simulator replay page measures them. */
+export function skillImpactsInContext(): SkillImpactProvider | undefined {
+  return getContext<SkillImpactProvider | undefined>(contextKey);
 }

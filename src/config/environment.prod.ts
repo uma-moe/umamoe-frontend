@@ -6,7 +6,7 @@ export const environment = {
   /** The bucket the game art is served from. */
   assetOrigin: 'https://assets.uma.moe',
   enableSearchV3: true, // Enable V3 unified search API
-  christmasTheme: false,
+  christmasTheme: true,
   googleAnalytics: {
     measurementId: ''
   },

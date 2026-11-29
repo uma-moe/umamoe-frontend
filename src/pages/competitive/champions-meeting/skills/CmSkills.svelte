@@ -1,7 +1,7 @@
 <script lang="ts">
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import type { Snapshot } from '../../hakuraku-types';
   import { cmGet, snapshotPath, number, styleNames, styleOrder, styleColors } from '../cm-data';
   import type { SkillOverview } from '../cm-exploration';
@@ -11,6 +11,7 @@
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
+  import TrackRangeInput from '@/components/controls/track-range/TrackRangeInput.svelte';
   import { loadRaceCourse, type Course } from '../../race-analysis/replay/replay-course';
   import { skillRows, validateSkillPlayerUsage, type SkillPlayerUsage } from './cm-skill-rows';
   import { validateSkillOverview } from './cm-skill-analysis';
@@ -26,6 +27,8 @@
     error = $state(''),
     attempt = $state(0),
     search = $state(''),
+    minDistance = $state<number | undefined>(undefined),
+    maxDistance = $state<number | undefined>(undefined),
     selected = $state<number[]>([]),
     inspectedSkill = $state<number>(),
     comparison = $state<HTMLElement>();
@@ -68,6 +71,8 @@
     attempt;
     overview = undefined;
     error = '';
+    minDistance = undefined;
+    maxDistance = undefined;
     selected = [];
     inspectedSkill = undefined;
     details.destroy();
@@ -114,13 +119,49 @@
   const skills = $derived(
     skillRows(overview, style, name, { details: details.values, usage, playersPending })
   );
-  const rows = $derived(
+  const hasDistanceFilter = $derived(minDistance !== undefined || maxDistance !== undefined);
+  const textFiltered = $derived(
     skills.filter((r) =>
       (r.name + ' ' + r.variants).toLowerCase().includes(search.trim().toLowerCase())
     )
   );
+  const distancePrefetchIds = $derived(
+    hasDistanceFilter ? textFiltered.map((r) => r.id) : undefined
+  );
+  const pendingTimings = $derived(
+    hasDistanceFilter
+      ? textFiltered.filter((r) => !details.values[r.id] && !details.errors[r.id]).length
+      : 0
+  );
+  const rows = $derived(
+    hasDistanceFilter
+      ? textFiltered.filter((r) => {
+          const mean = typeof r.meanDistance === 'number' ? r.meanDistance : Number.NaN;
+          if (!Number.isFinite(mean)) return false;
+          if (minDistance !== undefined && mean < minDistance) return false;
+          if (maxDistance !== undefined && mean > maxDistance) return false;
+
+          return true;
+        })
+      : textFiltered
+  );
 
   const courseMatch = $derived(course?.distance === overview?.courseDistance ? course : undefined);
+
+  $effect(() => {
+    if (!hasDistanceFilter || !overview) return;
+    void search;
+    void style;
+    const ids = untrack(() => textFiltered.map((row) => row.id));
+    details.prefetch(ids);
+  });
+
+  function resetFilters() {
+    search = '';
+    style = 'all';
+    minDistance = undefined;
+    maxDistance = undefined;
+  }
 </script>
 
 {#if error}
@@ -164,6 +205,21 @@
       {number(usage?.totalPlayers ?? overview.players)} players, {number(overview.races)} simulated races
     </p>
   </div>
+  {#if overview.courseDistance > 0}
+    <div class="distance-filter">
+      <TrackRangeInput
+        id="cm-skill-distance"
+        label="Mean activation distance"
+        distance={overview.courseDistance}
+        course={courseMatch}
+        bind:start={minDistance}
+        bind:end={maxDistance}
+        nullable
+        startLabel="Min"
+        endLabel="Max"
+      />
+    </div>
+  {/if}
   {#if usageError}
     <div
       class="usage-error"
@@ -188,7 +244,9 @@
   <section class="skill-list">
     <header>
       <h2>
-        Skill performance <span>{rows.length} skills</span>
+        Skill performance <span>
+          {rows.length} skills{#if pendingTimings > 0}, loading {pendingTimings} remaining{/if}
+        </span>
       </h2>
       {#if selected.length}
         <Button
@@ -207,6 +265,7 @@
       {rows}
       {style}
       {details}
+      prefetchIds={distancePrefetchIds}
       {colors}
       skillName={name}
       caption="CM Skill Analysis"
@@ -233,10 +292,7 @@
       <Button
         variant="secondary"
         size="sm"
-        onclick={() => {
-          search = '';
-          style = 'all';
-        }}
+        onclick={resetFilters}
       >
         Reset skill filters
       </Button>

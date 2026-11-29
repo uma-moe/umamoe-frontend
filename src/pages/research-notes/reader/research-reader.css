@@ -110,7 +110,7 @@
   overflow-x: auto;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
-  background: var(--bg-primary);
+  background: var(--factor-field-bg);
   font-size: 13px;
   line-height: 1.7;
   tab-size: 2;

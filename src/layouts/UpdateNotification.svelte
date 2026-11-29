@@ -7,12 +7,43 @@
   import { UPDATE_LOG, type ChangeCategory } from '@/services/site/update-log';
   import { CURRENT_UPDATE_VERSION } from '@/services/site/site-services';
   import { afterPageReady } from '@/routes/after-page-paint';
+  import { christmasTheme, toggleChristmasTheme } from '@/stores/christmas';
+  import { triggerBlizzard, triggerBurstFromElement } from './christmas/christmas-burst';
   import ReleaseTour from './updates/ReleaseTour.svelte';
 
   let { request = 0 }: { request?: number } = $props();
 
   let open = $state(false);
   let history = $state(false);
+  let cheerCount = $state(0);
+  let flurryActive = $state(false);
+  let flurryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const WINTER_BULBS = [
+    '#ffd97d',
+    '#ff7888',
+    '#fff2cc',
+    '#7dd3fc',
+    '#6ee7b7',
+    '#ffd97d',
+    '#ff7888',
+    '#fff2cc',
+    '#7dd3fc',
+    '#6ee7b7',
+    '#ffd97d',
+    '#ff7888'
+  ];
+
+  const WINTER_FLAKES = [
+    { left: 7, size: 5, dur: 5.2, delay: 0 },
+    { left: 17, size: 3.5, dur: 6.4, delay: 1.1 },
+    { left: 28, size: 5.5, dur: 4.8, delay: 0.4 },
+    { left: 40, size: 4, dur: 5.9, delay: 2.0 },
+    { left: 53, size: 5, dur: 5.1, delay: 0.8 },
+    { left: 66, size: 3.5, dur: 6.6, delay: 1.6 },
+    { left: 79, size: 5.5, dur: 4.9, delay: 0.2 },
+    { left: 91, size: 4, dur: 6.0, delay: 2.4 }
+  ];
 
   /** Development can suppress the automatic release dialog; the footer's What's new still opens it. */
   const autoOpen = !['false', '0'].includes(
@@ -27,7 +58,19 @@
   }));
 
   const latest = updates[0]!;
+  const isWinterRelease = latest.season === 'winter';
   const featuredCategories = latest.categories.filter((category) => category.preview);
+
+  function celebrateWinter(event: MouseEvent): void {
+    cheerCount += 1;
+    flurryActive = true;
+    if (flurryTimer) clearTimeout(flurryTimer);
+    flurryTimer = setTimeout(() => {
+      flurryActive = false;
+    }, 2800);
+    triggerBurstFromElement(event.currentTarget as HTMLElement, 24);
+    if ($christmasTheme) triggerBlizzard();
+  }
   const categoryIcons: Record<string, IconName> = {
     major: 'gauge',
     improvement: 'trending-up',
@@ -88,6 +131,7 @@
     return () => {
       stopped = true;
       clearInterval(timer);
+      if (flurryTimer) clearTimeout(flurryTimer);
     };
   });
 </script>
@@ -149,6 +193,7 @@
         class="release-header"
         data-nosnippet
         class:latest-header={!history}
+        class:winter-header={!history && isWinterRelease}
       >
         <span
           id={titleId}
@@ -172,6 +217,13 @@
               title="uma.moe {latest.version}"
             >
               {latest.version}
+            </span>
+          {:else if isWinterRelease}
+            <span
+              class="winter-emblem"
+              aria-hidden="true"
+            >
+              <span class="winter-emblem-mark"></span>
             </span>
           {/if}
           <div class="release-title">
@@ -237,8 +289,124 @@
           {/each}
         </div>
       {:else}
-        <div class="latest-release">
-          {#if latest.summary}
+        <div
+          class="latest-release"
+          class:winter-release={isWinterRelease}
+        >
+          {#if isWinterRelease}
+            <div
+              class="winter-banner"
+              class:flurry={flurryActive}
+            >
+              <div
+                class="winter-lights"
+                aria-hidden="true"
+              >
+                <svg
+                  class="winter-wire"
+                  viewBox="0 0 600 18"
+                  preserveAspectRatio="none"
+                >
+                  <path d="M0 1 Q75 14 150 2 Q225 14 300 2 Q375 14 450 2 Q525 14 600 1" />
+                </svg>
+                {#each WINTER_BULBS as color, index}
+                  <span
+                    class="winter-bulb"
+                    style:--bulb={color}
+                    style:--delay="{(index * 0.27) % 1.8}s"
+                  ></span>
+                {/each}
+              </div>
+              <div
+                class="winter-snowflakes"
+                aria-hidden="true"
+              >
+                {#each WINTER_FLAKES as flake}
+                  <span
+                    style:left="{flake.left}%"
+                    style:width="{flake.size}px"
+                    style:height="{flake.size}px"
+                    style:animation-duration="{flake.dur}s"
+                    style:animation-delay="{flake.delay}s"
+                  ></span>
+                {/each}
+              </div>
+              <div class="winter-banner-body">
+                <div class="winter-banner-copy">
+                  <span class="winter-kicker">
+                    <Icon
+                      name="snowflake"
+                      size={13}
+                    />
+                    Happy Holidays, Trainer
+                  </span>
+                  {#if latest.summary}
+                    <p class="release-summary">{latest.summary}</p>
+                  {/if}
+                  <div class="winter-banner-controls">
+                    <Button
+                      size="sm"
+                      variant={$christmasTheme ? 'primary' : 'secondary'}
+                      icon="snowflake"
+                      ariaPressed={$christmasTheme}
+                      onclick={toggleChristmasTheme}
+                    >
+                      Christmas theme: {$christmasTheme ? 'On' : 'Off'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="star"
+                      onclick={celebrateWinter}
+                    >
+                      {cheerCount > 0 ? 'More snow!' : 'Let it snow'}
+                    </Button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="winter-banner-art"
+                  aria-label="Tap Snow-Uma and holiday gift for a winter flurry"
+                  title="Tap for a winter flurry!"
+                  onclick={celebrateWinter}
+                >
+                  <img
+                    src="/snow-uma.webp"
+                    alt=""
+                    width="64"
+                    height="86"
+                    class="banner-uma"
+                    draggable="false"
+                    decoding="async"
+                  />
+                  <img
+                    src="/christmas-gift-1.webp"
+                    alt=""
+                    width="48"
+                    height="52"
+                    class="banner-gift"
+                    draggable="false"
+                    decoding="async"
+                  />
+                </button>
+              </div>
+              <svg
+                class="winter-snowbank"
+                viewBox="0 0 600 26"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  class="snowbank-rim"
+                  d="M0 15 Q90 3 195 14 T415 11 T600 15 L600 26 L0 26 Z"
+                />
+                <path
+                  class="snowbank-fill"
+                  d="M0 19 Q95 8 200 18 T420 15 T600 19 L600 26 L0 26 Z"
+                />
+              </svg>
+            </div>
+          {:else if latest.summary}
             <p class="release-summary">{latest.summary}</p>
           {/if}
           {#if featuredCategories.length}

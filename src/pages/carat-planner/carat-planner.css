@@ -4,7 +4,7 @@
   min-width: 0;
   width: 100%;
   padding: 16px var(--page-gutter-current) 40px;
-  background: var(--color-canvas);
+  background: var(--page-backdrop);
   font-size: 0.82rem;
 }
 .workbench-panel {

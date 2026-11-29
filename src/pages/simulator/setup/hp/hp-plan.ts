@@ -153,6 +153,11 @@ export function planStats(stats: TraineeStats, plan: HpPlan): TraineeStats {
   return result;
 }
 
+/** Only Front Runners (Nige) and Runaways (Oonige) can enter a position fight (spot struggle). */
+export function supportsPositionFight(runningStyle: string): boolean {
+  return runningStyle === 'Nige' || runningStyle === 'Oonige';
+}
+
 /** Chance in percent that she gets rushed in a race, from her wit. */
 export const rushChance = (wit: number) => (6.5 / Math.log10(0.1 * Math.max(1, wit) + 1)) ** 2;
 
@@ -202,7 +207,8 @@ export function planEvents(
   plan: HpPlan,
   course: PlanCourse,
   guts: number,
-  wit = 1000
+  wit = 1000,
+  runningStyle?: string
 ): { effects: StaminaEffectInput[]; states: StaminaStateInput[]; markers: PlanMarker[] } {
   const distance = course.distance;
   const midStart = distance / 6,
@@ -332,7 +338,10 @@ export function planEvents(
     markers.push({ kind: 'state', at: start, length: spread || seconds * 20, label });
   };
 
-  situation('positionFight', 150, { spotStruggle: true }, 'Position fight');
+  if (runningStyle === undefined || supportsPositionFight(runningStyle)) {
+    situation('positionFight', 150, { spotStruggle: true }, 'Position fight');
+  }
+
   const chance = Math.min(100, rushChance(wit));
   situation(
     'rushed',

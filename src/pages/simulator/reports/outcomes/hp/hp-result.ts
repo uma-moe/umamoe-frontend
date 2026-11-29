@@ -1,8 +1,8 @@
 import type { StaminaResult } from '../../../simulator-repository';
-import { hpRaces } from './hp-needed';
+import { hpRaces, quantile } from './hp-needed';
 
 export const whole = (value: number | null | undefined) =>
-  value == null || !Number.isFinite(value) ? '—' : Math.round(value).toLocaleString('en-US');
+  value == null || !Number.isFinite(value) ? '-' : Math.round(value).toLocaleString('en-US');
 
 export const signed = (value: number) => {
   let sign = '';
@@ -17,31 +17,51 @@ const nice = (value: number) => {
   return [1, 2, 5, 10].map((step) => step * power).find((step) => step >= value) ?? 10 * power;
 };
 
-// HP at the finish over every race, in about 40 bins of a round width, so a narrow spread still shows its shape:
-// below zero is what she was short when it ran out. Round values along the bottom say where the bars are.
-export function finishHistogram(result: StaminaResult | undefined) {
-  if (!result?.distribution) return undefined;
-  const values = hpRaces(result).map((race) => Math.round(race.finish));
-  const low = Math.min(...values),
-    high = Math.max(...values);
+export interface HpHistogram {
+  counts: Array<{ from: number; count: number }>;
+  step: number;
+  start: number;
+  end: number;
+  low: number;
+  high: number;
+  median: number;
+  ticks: number[];
+  top: number;
+  races: number;
+}
 
-  const step = nice((high - low + 1) / 40),
-    start = Math.floor(low / step) * step,
-    end = (Math.floor(high / step) + 1) * step;
+function buildHpHistogram(values: number[]): HpHistogram | undefined {
+  if (!values.length) return undefined;
 
-  const counts = Array.from({ length: (end - start) / step }, (_, index) => ({
-    from: start + index * step,
-    count: 0
-  }));
+  const sorted = [...values].sort((a, b) => a - b);
+  const low = sorted[0]!;
+  const high = sorted.at(-1)!;
+  const median = quantile(sorted, 0.5) ?? low;
 
-  for (const value of values) counts[Math.floor((value - start) / step)]!.count++;
-  const every = nice((end - start) / 5),
-    ticks: number[] = [];
+  const step = nice((high - low + 1) / 36);
+  const start = Math.floor(low / step) * step;
+  const end = (Math.floor(high / step) + 1) * step;
 
-  for (let at = Math.ceil(start / every) * every; at <= end; at += every)
-    // Clear of the lowest and highest values at the ends.
-    if ((at - start) / (end - start) > 0.1 && (at - start) / (end - start) < 0.86)
-      ticks.push(at || 0);
+  const counts = Array.from(
+    { length: Math.max(1, Math.round((end - start) / step)) },
+    (_, index) => ({
+      from: start + index * step,
+      count: 0
+    })
+  );
+
+  for (const value of values) {
+    const bin = Math.min(counts.length - 1, Math.max(0, Math.floor((value - start) / step)));
+    counts[bin]!.count++;
+  }
+
+  const every = nice((end - start) / 5);
+  const ticks: number[] = [];
+  for (let at = Math.ceil(start / every) * every; at <= end; at += every) {
+    const share = (at - start) / Math.max(1, end - start);
+    if (share > 0.1 && share < 0.86) ticks.push(at || 0);
+  }
+
   return {
     counts,
     step,
@@ -49,8 +69,24 @@ export function finishHistogram(result: StaminaResult | undefined) {
     end,
     low,
     high,
+    median,
     ticks,
-    top: Math.max(...counts.map((bin) => bin.count)),
+    top: Math.max(1, ...counts.map((bin) => bin.count)),
     races: values.length
   };
+}
+
+/** Distribution of finish HP across sampled races (negative = HP deficit on exhaustion). */
+export function finishHistogram(result: StaminaResult | undefined): HpHistogram | undefined {
+  if (!result?.distribution) return undefined;
+  return buildHpHistogram(hpRaces(result).map((race) => Math.round(race.finish)));
+}
+
+/** Distribution of first spurt-check margin (check HP minus full-spurt need) across sampled races. */
+export function spurtMarginHistogram(result: StaminaResult | undefined): HpHistogram | undefined {
+  if (!result?.distribution) return undefined;
+  const margins = hpRaces(result).flatMap((race) =>
+    race.check != null && race.need != null ? [Math.round(race.check - race.need)] : []
+  );
+  return buildHpHistogram(margins);
 }

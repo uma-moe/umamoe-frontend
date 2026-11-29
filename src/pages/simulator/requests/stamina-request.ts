@@ -129,6 +129,8 @@ export interface StaminaForm extends RaceSetupInput {
   /** Turf, Dirt. */
   groundAptitudes: Array<AptitudeGrade>;
   fullSpurt: boolean;
+  /** Optional: skill conditions on the runner's place always hold. Sent only when true. */
+  positionChecksPass?: boolean;
   /** Her own skills; the simulator races them, passives included, as a race would for her alone. */
   skills?: Array<MonteCarloSkillInput>;
   /** Races to sample on seeds `seed`, `seed + 1`, …; one when left out. */
@@ -170,11 +172,12 @@ export function buildStaminaRequest(form: StaminaForm) {
       ...(skills.length ? { skills } : {})
     },
     full_spurt: form.fullSpurt,
+    ...(form.positionChecksPass ? { positionChecksPass: true } : {}),
     ...(form.samples !== undefined && form.samples !== 1
       ? { samples: clampInt(form.samples, 1, MAX_STAMINA_SAMPLES, 1) }
       : {}),
     effects: buildEffects(form.effects ?? [], form.courseDistanceM),
-    states: buildStates(form.states ?? [], form.courseDistanceM)
+    states: buildStates(form.states ?? [], form.courseDistanceM, form.runningStyle)
   };
 }
 
@@ -226,18 +229,22 @@ function buildEffects(
  */
 function buildStates(
   states: Array<StaminaStateInput>,
-  courseDistanceM?: number
+  courseDistanceM?: number,
+  runningStyle?: string
 ): Array<StaminaState> {
   const finish =
     courseDistanceM !== undefined && Number.isFinite(courseDistanceM) && courseDistanceM > 0
       ? courseDistanceM
       : Number.POSITIVE_INFINITY;
+  const allowSpotStruggle =
+    runningStyle === undefined || runningStyle === 'Nige' || runningStyle === 'Oonige';
 
   const built: Array<StaminaState> = [];
 
   for (const state of states) {
     if (built.length >= MAX_STATE_WINDOWS) break;
     if (!Number.isFinite(state.startDistanceM) || state.startDistanceM < 0) continue;
+    if (state.startDistanceM >= finish) continue;
     if (!Number.isFinite(state.durationSeconds) || state.durationSeconds <= 0) continue;
 
     const body: StaminaState = {
@@ -245,7 +252,7 @@ function buildStates(
       duration_seconds: clampNumber(state.durationSeconds, 0.001, 1200, 1)
     };
 
-    if (state.spotStruggle) body.spot_struggle = true;
+    if (state.spotStruggle && allowSpotStruggle) body.spot_struggle = true;
     if (state.rushed) body.rushed = true;
     if (state.paceDown) body.pace_down = true;
     if (state.downhill) body.downhill = true;
@@ -268,6 +275,20 @@ function buildStates(
     ) {
       body.hp_consumption_multiplier = clampNumber(state.hpConsumptionMultiplier, 0, 10, 1);
     }
+
+    // If spot_struggle was the only flag on a non-front runner, skip the empty window.
+    const hadOnlyDisallowedSpot =
+      Boolean(state.spotStruggle) &&
+      !allowSpotStruggle &&
+      !body.rushed &&
+      !body.pace_down &&
+      !body.downhill &&
+      !body.dueling &&
+      body.target_speed_add_mps === undefined &&
+      body.current_speed_add_mps === undefined &&
+      body.acceleration_add_mps2 === undefined &&
+      body.hp_consumption_multiplier === undefined;
+    if (hadOnlyDisallowedSpot) continue;
 
     if (state.chance !== undefined && Number.isFinite(state.chance) && state.chance < 1) {
       body.chance = clampNumber(state.chance, 0, 1, 1);

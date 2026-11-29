@@ -814,12 +814,12 @@
 }
 
 [data-theme='light'] .uql-wiki-panel {
-  background: #ffffff;
+  background: var(--card-surface-bg);
   border-color: var(--light-card-border);
   box-shadow: var(--light-card-shadow);
 }
 [data-theme='light'] .uql-wiki-panel > summary {
-  background: #f8fafc;
+  background: var(--bg-tertiary);
 }
 [data-theme='light'] .uql-wiki-panel > summary:hover {
   background: rgb(var(--accent-primary-rgb) / 0.08);

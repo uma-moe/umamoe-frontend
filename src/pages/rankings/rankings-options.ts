@@ -1,3 +1,5 @@
+import type { RankingQuery, RankingTab } from '@/pages/clubs/community-types';
+
 export const months = [
   'January',
   'February',
@@ -23,4 +25,70 @@ export function rankingYears(today: Date) {
     value: String(2021 + index),
     label: String(2021 + index)
   }));
+}
+
+export interface RankingsRouteState {
+  tab: RankingTab;
+  page: number;
+  pageSize: string;
+  search: string;
+  month: string;
+  year: string;
+  alltimeSort: string;
+  gainsSort: string;
+}
+
+const alltimeSortOptions = ['total_fans', 'total_gain', 'avg_day', 'avg_week', 'avg_month'];
+const gainsSortOptions = ['gain_3d', 'gain_7d', 'gain_30d'];
+
+export function readRankingsRouteState(search: string, today = new Date()): RankingsRouteState {
+  const query = new URLSearchParams(search);
+  const years = rankingYears(today);
+  const requestedTab = query.get('tab');
+  const tab: RankingTab =
+    requestedTab === 'alltime' || requestedTab === 'gains' ? requestedTab : 'monthly';
+
+  const page = Math.max(1, Number(query.get('page') ?? 0) + 1);
+  const pageSize = pageSizeOptions.some((option) => option.value === query.get('pageSize'))
+    ? query.get('pageSize')!
+    : '100';
+
+  const text = query.get('query') ?? '';
+  const requestedMonth = Number(query.get('month'));
+  const month =
+    requestedMonth >= 1 && requestedMonth <= 12
+      ? String(requestedMonth)
+      : String(today.getMonth() + 1);
+
+  const requestedYear = Number(query.get('year'));
+  const year = years.some((option) => Number(option.value) === requestedYear)
+    ? String(requestedYear)
+    : String(today.getFullYear());
+
+  const requestedSort = query.get('sortBy');
+  const alltimeSort =
+    requestedSort && alltimeSortOptions.includes(requestedSort) ? requestedSort : 'avg_month';
+
+  const gainsSort =
+    requestedSort && gainsSortOptions.includes(requestedSort) ? requestedSort : 'gain_30d';
+
+  return { tab, page, pageSize, search: text, month, year, alltimeSort, gainsSort };
+}
+
+export function rankingQueryFromSearch(search: string, today = new Date()): RankingQuery {
+  const state = readRankingsRouteState(search, today);
+  return {
+    tab: state.tab,
+    page: state.page - 1,
+    pageSize: Number(state.pageSize),
+    query: state.search || undefined,
+    month: Number(state.month),
+    year: Number(state.year),
+    sortBy:
+      state.tab === 'alltime'
+        ? state.alltimeSort
+        : state.tab === 'gains'
+          ? state.gainsSort
+          : undefined
+  };
 }

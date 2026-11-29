@@ -65,10 +65,10 @@
   .source-page {
     min-width: 0;
     min-height: calc(100dvh - var(--utility-height));
-    background: var(--color-canvas);
+    background: var(--page-backdrop);
   }
   .source-hakuraku {
-    --haku-bg-0: var(--color-canvas);
+    --haku-bg-0: var(--page-backdrop);
     --haku-bg-1: var(--surface-1);
     --haku-bg-2: var(--surface-2);
     --haku-bg-3: var(--bg-quaternary);

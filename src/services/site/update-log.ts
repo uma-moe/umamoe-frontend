@@ -23,12 +23,120 @@ export interface UpdateEntry {
   title: string;
   date?: string;
   version?: string;
+  season?: 'winter';
   summary?: string;
   categories: ChangeCategory[];
 }
 
 // Define your updates here - newest first
 export const UPDATE_LOG: UpdateEntry[] = [
+  {
+    title: 'December update',
+    date: '2026-12-01',
+    season: 'winter',
+    summary:
+      'Multi-race session analysis, a clearer HP Calculator, screenshot imports, preliminary banner tracking, and a playful Christmas theme for December.',
+    categories: [
+      {
+        category: 'major',
+        label: 'Christmas theme',
+        icon: 'snowflake',
+        items: [
+          {
+            text: 'Added a playful snowy winter theme across the site with frosted winter glass panels, varied falling snow that piles onto cards, filters, panels, and bottom bars, wave fairy lights, a Santa-hat logo, and a Snow-Uma buddy.',
+            link: '/'
+          },
+          {
+            text: 'Brush snowdrifts off cards and bars with your cursor, tap the fairy lights, logo, or Snow-Uma for holiday surprises, or toggle the theme anytime with the snowflake button in the top bar.'
+          }
+        ]
+      },
+      {
+        category: 'major',
+        label: 'Multi-race & Race Analysis',
+        icon: 'analysis',
+        items: [
+          {
+            text: 'Overhauled multi-race session analysis with focused views for Your Umas, Uma details, Field, Skills, and Team Trials point breakdowns.',
+            link: '/competitive/race-analysis'
+          },
+          {
+            text: 'Win-rate estimates now include spurt and survival race history with runner details.'
+          },
+          {
+            text: 'Added Speed Up check ranges on the course map and pacemaker-based keep zone measurements.'
+          }
+        ]
+      },
+      {
+        category: 'major',
+        label: 'HP Calculator & Simulator',
+        icon: 'battery',
+        items: [
+          {
+            text: 'Reworked HP Calculator results with a phase-by-phase HP budget bar, included skill triggers, spurt and survival milestones, and clearer charts.',
+            link: '/simulator/hp'
+          },
+          {
+            text: 'Import runners into the simulator by pasting or uploading screenshots of their details screen, or from JSON files on every tab.',
+            link: '/simulator/race'
+          },
+          {
+            text: 'Populated CM runners are marked [Populated], keep any imported runners alongside them, and note when a runner was refit for another course.'
+          }
+        ]
+      },
+      {
+        category: 'improvement',
+        label: 'Timeline, Carat Planner & Master Data',
+        icon: 'timeline',
+        items: [
+          {
+            text: 'Preliminary CDN changes now show up early in Timeline, Carat Planner, and Master Data.',
+            link: '/timeline'
+          },
+          {
+            text: 'Carat Planner supports picking multiple rate-ups on select banners, lower-rarity featured trainees as targets, and safer merged banner switching.',
+            link: '/timeline?tab=carat-planner'
+          },
+          {
+            text: 'Master Data now orders releases cleanly by numeric resource version.',
+            link: '/tools/master-data'
+          }
+        ]
+      },
+      {
+        category: 'improvement',
+        label: 'Skill Explorer',
+        icon: 'search',
+        items: [
+          {
+            text: 'Toggle between inherited and own unique skills right from the chart bar, with own uniques wearing the rainbow edge.',
+            link: '/tools/skill-explorer'
+          },
+          {
+            text: 'Clicking the highlighted Uma again clears the highlight, and refreshed bundles now appear on the next load.'
+          }
+        ]
+      },
+      {
+        category: 'bugfix',
+        label: 'Other improvements & fixes',
+        icon: 'check',
+        items: [
+          {
+            text: 'Game art now loads from the asset bucket with automatic JP artwork fallback when Global has no image yet.'
+          },
+          {
+            text: 'Club fan gains over untracked clubless gaps spread cleanly across the missing days.'
+          },
+          {
+            text: 'Importing a veteran in the Lineage Planner replaces the old lineage cleanly, and Settings now reports login connection results after redirect.'
+          }
+        ]
+      }
+    ]
+  },
   {
     title: 'Race replay & Skill Explorer update',
     date: '2026-11-08',

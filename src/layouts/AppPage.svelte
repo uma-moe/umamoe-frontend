@@ -110,7 +110,7 @@
   .app-page {
     min-width: 0;
     padding-block: 0 var(--space-12);
-    background: var(--bg-primary);
+    background: var(--page-backdrop);
   }
   .full-bleed :global(.page-heading) {
     width: min(100%, var(--heading-max));

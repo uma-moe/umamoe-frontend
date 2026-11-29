@@ -80,7 +80,7 @@
     position: sticky;
     top: var(--utility-height);
     z-index: 10;
-    background: var(--document-bg);
+    background: var(--bg-secondary);
     display: flex;
     align-items: center;
     flex-wrap: wrap;

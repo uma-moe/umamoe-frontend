@@ -1,0 +1,56 @@
+.hp-chart {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.hp-chart.stale .echarts-wrap {
+  opacity: 0.45;
+}
+
+.echarts-wrap {
+  min-width: 0;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.k-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.k-line {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.k-band {
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  opacity: 0.32;
+}
+
+.k-dash {
+  width: 12px;
+  height: 0;
+  border-top: 2px dashed;
+}
+
+.k-pin {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
