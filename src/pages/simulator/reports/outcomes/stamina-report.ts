@@ -379,20 +379,22 @@ export function staminaReport(
   };
 }
 
-/** HP as a share of maximum HP at evenly spaced course distances, across every race. */
+/** HP as a share of maximum HP at evenly spaced course distances, across every race or only the races given. */
 export function hpByDistance(
   result: MonteCarloResult,
   source: number,
   distance: number,
-  points = 101
+  points = 101,
+  races?: readonly number[]
 ): { x: number[]; bands: ReportBand[] } | undefined {
   const t = telemetryOf(result);
   if (!t) return undefined;
   const runs = result.runs,
     x = Array.from({ length: points }, (_, index) => (distance * index) / (points - 1));
 
+  const included = races ?? Array.from({ length: runs }, (_, run) => run);
   const values: number[][] = x.map(() => []);
-  for (let run = 0; run < runs; run++) {
+  for (const run of included) {
     const curve = source * runs + run,
       finish = t.finish_seconds[curve]!,
       max = result.max_hp?.[run]?.[source] ?? telemetrySample(t, curve, 0, 3);

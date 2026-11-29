@@ -32,7 +32,6 @@
   import ReplayRoster from './stage/ReplayRoster.svelte';
   import ReplayCourseMap from './map/ReplayCourseMap.svelte';
   import ReplayPlayback, { type EnsembleTimeline } from './playback/ReplayPlayback.svelte';
-  import ReplayEnsembleViews from './ensemble/ReplayEnsembleViews.svelte';
   import ReplayRunnerAnalysis from './runner/ReplayRunnerAnalysis.svelte';
   import ReplayBuildDialog from './runner/ReplayBuildDialog.svelte';
   import ReplayClipDialog from './clip/ReplayClipDialog.svelte';
@@ -575,15 +574,8 @@
         class="replay-layout"
         bind:this={fullscreenTarget}
       >
-        {#if ensemble}
-          <ReplayEnsembleViews
-            {replay}
-            {ensemble}
-            {course}
-            courseId={Number(trackId)}
-            bind:selected
-          />
-        {:else}
+        <!-- A mean race over many runs has no single field to stage: it keeps the telemetry and its timeline. -->
+        {#if !ensemble}
           <div class="stage-heading">
             <div class="replay-view">
               <h2>Race replay</h2>

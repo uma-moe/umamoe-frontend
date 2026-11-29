@@ -19,6 +19,8 @@ export interface KpiSubject {
   text: string;
   style?: number;
   cardId?: number;
+  /** Shows the portrait alone and keeps the name as its label, for a tile that lists several Umas. */
+  portraitOnly?: boolean;
 }
 
 export interface KpiAction {

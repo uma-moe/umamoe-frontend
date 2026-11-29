@@ -5,7 +5,6 @@
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import SimulatorUmaEditor from '../../../setup/runner/editor/SimulatorUmaEditor.svelte';
   import RaceSkill from '@/pages/competitive/runners/RaceSkill.svelte';
-  import ReportRunnerPicker from '../../ReportRunnerPicker.svelte';
   import RunnerStatline from '../../RunnerStatline.svelte';
   import RunnerRaceAptitudes from '../../RunnerRaceAptitudes.svelte';
   import SimulatorRunnerFace from '../../SimulatorRunnerFace.svelte';
@@ -34,23 +33,20 @@
     input,
     result,
     umas,
-    sources,
+    runner: active,
     course,
     distance,
-    unit = 'lengths',
-    source = $bindable()
+    unit = 'lengths'
   }: {
     input: MonteCarloInput;
     result: MonteCarloResult;
     umas: SimulatorUma[];
-    /** The runners whose builds can be tried, as tabs. */
-    sources: number[];
+    /** The runner whose build is tried; alternatives entered for another runner wait until she is followed again. */
+    runner: number;
     /** The course the batch ran on: it decides which aptitudes count. */
     course?: RaceCourse;
     distance: number;
     unit?: MarginUnit;
-    /** The runner the report follows; picking a tab here follows her everywhere. */
-    source?: number;
   } = $props();
 
   const MAX_ALTERNATIVES = 3;
@@ -66,7 +62,6 @@
   let request: AbortController | undefined;
   onDestroy(() => request?.abort());
 
-  const active = $derived(source !== undefined && sources.includes(source) ? source : sources[0]!);
   const current = $derived(umas[active]!);
   const baseline = $derived(runnerOutcome(result, active));
   const rows = $derived(alternatives.filter((row) => row.source === active));
@@ -79,13 +74,6 @@
     const top = compared.reduce((a, b) => (b.mean > a.mean ? b : a));
     return top.mean > 0 ? top.row : undefined;
   });
-
-  const alternativeBadge = (runner: number) => {
-    const count = alternatives.filter((row) => row.source === runner).length;
-    return count
-      ? { badge: String(count), title: count + ' alternative build' + (count === 1 ? '' : 's') }
-      : undefined;
-  };
 
   const pct = (value: number | null | undefined) =>
     value == null ? '—' : n(value, value >= 10 || value === 0 ? 0 : 1) + '%';
@@ -207,16 +195,6 @@
       >
         Cancel
       </Button>{/if}{/snippet}
-  {#if sources.length > 1}
-    <ReportRunnerPicker
-      label="Runner for alternative builds"
-      {sources}
-      {active}
-      {umas}
-      summary={alternativeBadge}
-      onselect={(runner) => (source = runner)}
-    />
-  {/if}
   {#if error}
     <p
       role="alert"

@@ -33,6 +33,7 @@
         {#each kpi.subjects as subject, index (index)}
           <span
             class="subject"
+            title={subject.portraitOnly ? subject.text : undefined}
             style:color={subject.style === undefined ? undefined : styleColors[subject.style]}
           >
             {#if subject.cardId !== undefined}
@@ -44,7 +45,12 @@
             {:else if subject.style !== undefined}
               <i style:background={styleColors[subject.style]}></i>
             {/if}
-            <span class="subject-name">{subject.text}</span>
+            <span
+              class="subject-name"
+              class:sr-only={subject.portraitOnly}
+            >
+              {subject.text}
+            </span>
           </span>
         {/each}
       </span>

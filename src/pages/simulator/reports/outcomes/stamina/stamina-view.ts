@@ -18,9 +18,3 @@ export function staminaInput(
       } as Pick<MonteCarloInput['runners'][number], 'stats' | 'running_style' | 'motivation'>)
     : undefined;
 }
-
-export const whole = (value: number | undefined) =>
-  value == null || !Number.isFinite(value) ? '—' : Math.round(value).toLocaleString('en-US');
-
-export const percent = (value: number | undefined) =>
-  value == null ? '—' : (value > 0 && value < 1 ? '<1' : Math.round(value)) + '%';

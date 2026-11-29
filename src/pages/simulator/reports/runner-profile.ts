@@ -1,16 +1,40 @@
+import { statIcon } from '@/lib/game-assets/art-links';
 import { runningStyleName } from '@/lib/race/replay/race-display';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import type { AptitudeGradeValue } from '@/components/game/AptitudeGrade.svelte';
+import type { StatStripItem } from '@/components/game/StatStrip.svelte';
 import { APTITUDE_GRADES } from '../requests/stamina-request';
-import { RUNNING_STYLES } from '../setup/trainee';
+import { RUNNING_STYLES, traineeStats } from '../setup/trainee';
 import type { SimulatorUma } from '../simulator-uma';
+
+/** Her running style as the game numbers it: 1 Front Runner to 4 End Closer, 5 Runaway. */
+export const runnerStyleId = (uma: SimulatorUma) =>
+  RUNNING_STYLES.findIndex((value) => value === uma.trainee.runningStyle) + 1;
 
 /** The runner's running style as the game names it, such as "Pace Chaser". */
 export const runnerStyle = (uma: SimulatorUma, compact = false) =>
-  runningStyleName(
-    RUNNING_STYLES.findIndex((value) => value === uma.trainee.runningStyle) + 1,
-    compact
-  );
+  runningStyleName(runnerStyleId(uma), compact);
+
+const STAT_ITEMS = [
+  { key: 'speed', label: 'Speed', tone: 'speed' },
+  { key: 'stamina', label: 'Stamina', tone: 'stamina' },
+  { key: 'power', label: 'Power', tone: 'power' },
+  { key: 'guts', label: 'Guts', tone: 'guts' },
+  { key: 'wisdom', label: 'Wit', tone: 'wit' }
+] as const;
+
+/** Her five stats as entered for the run, for the shared stat strip. */
+export function runnerStatItems(uma: SimulatorUma): StatStripItem[] {
+  const stats = traineeStats(uma.trainee);
+
+  return STAT_ITEMS.map((item) => ({
+    id: item.tone,
+    label: item.label,
+    value: stats[item.key],
+    tone: item.tone,
+    icon: statIcon(item.tone)
+  }));
+}
 
 export interface RaceAptitude {
   key: 'surface' | 'distance' | 'style';

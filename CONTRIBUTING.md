@@ -9,7 +9,7 @@ Crowded pages are organized by feature. A page file composes sections and coordi
 - `pages/database/`: the page and repositories, with `search/` (filter, search, and layout state), `filters/`, `results/`, and `uql/`.
 - `pages/profile/`: the page and profile context, with `overview/`, `cm-logs/`, and `veterans/` (`roster/` and `details/`).
 - `pages/competitive/`: routed pages and shared data, with `champions-meeting/` (`archetypes/`, `uma/`, `skills/`, `strategy/`, `lobby/`), `race-analysis/` (`replay/`, `diagnostics/`, `results/`), `runners/`, and `sessions/`.
-- `pages/simulator/`: routed pages and shared state, with `setup/` (`runner/`, `hp/`, `build/`, `veterans/`), `courses/`, `requests/`, `shell/`, and `reports/`. Reports group outcomes, skills, replay, and telemetry with their related calculations and tests.
+- `pages/simulator/`: routed pages and shared state, with `setup/` (`runner/`, `hp/`, `build/`, `veterans/`), `courses/`, `requests/`, `shell/`, and `reports/`. Reports group the overview, runner details, outcomes, skills, replay, and telemetry with their related calculations and tests; `RaceSimResult.svelte` composes them as the sections of one page, and feeds the multi-race analysis's Uma cards through the adapters in `reports/runner/runner-records.ts` and `reports/replay/race-history.ts`.
 - `pages/carat-planner/`: the planner shell, with `setup/`, `manager/`, `goals/`, `income/`, `rewards/`, and `cloud/`. Its calculations live in `lib/carat-planner/`.
 - `pages/timeline/`: the page and content, with `board/`, `controls/`, and `details/`.
 - Smaller pages use one subfolder for their sections, such as `statistics/sections/`, `clubs/details/`, and `lineage-planner/tree/`.

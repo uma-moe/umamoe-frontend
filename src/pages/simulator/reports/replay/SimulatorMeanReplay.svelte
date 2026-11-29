@@ -140,7 +140,7 @@
     id="simulation-mean-replay"
     title={'Mean race' + (races ? ' over ' + races : '')}
     state={ensemble && Replay ? 'ready' : waiting ? 'loading' : 'empty'}
-    description="Every runner at her average position at the same race time, over the sampled races. Field spread shows how far behind each race’s leader she is. The graph draws every race faintly behind the average, and the skill rows share its clock. Select a runner in the field to follow her. Press Play to run the race from the start."
+    description="The followed runner’s speed, HP and gap to the leader over the race, averaged over the sampled races, with every race drawn faintly behind the average. The skill rows under it share its clock and show where each skill fires. Press Play to run the race from the start."
     emptyTitle={built?.error ? 'Mean race unavailable' : 'Race telemetry unavailable'}
     emptyDetail={built?.error ??
       (course

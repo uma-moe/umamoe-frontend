@@ -1,287 +1,363 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
-  import SimulatorFieldMatchups from './outcomes/SimulatorFieldMatchups.svelte';
-  import SimulatorCourseCharts from './telemetry/SimulatorCourseCharts.svelte';
-  import SimulatorBehaviour from './telemetry/SimulatorBehaviour.svelte';
-  import SimulatorSkillActivation from './skills/SimulatorSkillActivation.svelte';
+  import { onDestroy, untrack, type Snippet } from 'svelte';
+  import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
+  import type { RaceCourse } from '@/lib/game-data/racing/courses';
+  import { resolveEncodedSkill } from '@/lib/game-data/skills/skills';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import SessionRaceHistory from '@/pages/competitive/sessions/races/SessionRaceHistory.svelte';
+  import SessionUmaSkillsCard from '@/pages/competitive/sessions/umas/SessionUmaSkillsCard.svelte';
   import SimulatorBuildComparisons from './outcomes/alternatives/SimulatorBuildComparisons.svelte';
-  import SimulatorRunComparison from './outcomes/SimulatorRunComparison.svelte';
-  import SimulatorSkillImpact from './skills/impact/SimulatorSkillImpact.svelte';
-  import SimulatorMeanReplay from './replay/SimulatorMeanReplay.svelte';
+  import ReportMatchups from './outcomes/ReportMatchups.svelte';
+  import { fieldRows } from './overview/field-overview';
+  import ReportOverview from './overview/ReportOverview.svelte';
+  import { simulatorRaceHistory } from './replay/race-history';
   import ReportReplays from './replay/ReportReplays.svelte';
   import { ReportSample } from './replay/report-sample.svelte';
-  import SimulatorFieldOverview from './outcomes/SimulatorFieldOverview.svelte';
-  import ReportNavigation from './ReportNavigation.svelte';
-  import SimulatorStamina from './outcomes/stamina/SimulatorStamina.svelte';
-  import { SkillImpactStore } from './skills/impact/skill-impact.svelte';
+  import SimulatorMeanReplay from './replay/SimulatorMeanReplay.svelte';
+  import ReportData from './ReportData.svelte';
+  import ReportHeader from './ReportHeader.svelte';
+  import { REPORT_SECTIONS, SECTION_ATTRIBUTE, type ReportSectionId } from './report-sections';
+  import ReportRunnerDetails from './runner/ReportRunnerDetails.svelte';
+  import { runnerSheet, runnerSkillRows, type RunnerSheet } from './runner/runner-records';
+  import SimulatorRunnerFace from './SimulatorRunnerFace.svelte';
   import type { MarginUnit } from './simulation-comparison';
-  import { simulatorResults } from '../simulator-results';
-  import type { MonteCarloResult } from '../simulator-repository';
-  import type { RaceCourse } from '@/lib/game-data/racing/courses';
-  import type { SimulatorUma } from '../simulator-uma';
+  import { SkillImpactStore } from './skills/impact/skill-impact.svelte';
+  import SimulatorSkillImpact from './skills/impact/SimulatorSkillImpact.svelte';
+  import { ReportSkillCatalog } from './skills/report-skill-catalog.svelte';
   import type { MonteCarloInput } from '../requests/race-sim-request';
-  import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
+  import type { MonteCarloResult } from '../simulator-repository';
+  import type { SimulatorUma } from '../simulator-uma';
   import './simulation-report.css';
+
   let {
     result,
     input,
-    raw = '',
     umas,
     course,
     track = {},
     busy = false,
-    suspended = false
+    suspended = false,
+    heading = $bindable(),
+    headerActions
   }: {
     result?: MonteCarloResult;
     input?: MonteCarloInput;
-    raw?: string;
     umas: SimulatorUma[];
     course?: RaceCourse;
     track?: ParsedRaceCapture['track'];
     busy?: boolean;
     suspended?: boolean;
+    /** The results' title element, which the page focuses when they open. */
+    heading?: HTMLElement;
+    /** Actions on the whole batch, shown beside the title. */
+    headerActions?: Snippet;
   } = $props();
 
-  const metrics = $derived(result ? simulatorResults(result, umas.length) : []);
-  let selected = $state<number[]>(untrack(() => metrics.slice(0, 2).map((r) => r.source))),
-    inspected = $state(untrack(() => metrics[0]?.source ?? 0));
+  /** How far below the viewport's top a section has to reach before its tab is marked. */
+  const SECTION_LINE = 140;
 
-  let notice = $state('');
-  const sample = new ReportSample(() => ({ result, input, umas, course, track }));
-  onDestroy(() => sample.abort());
-  function choose(source: number) {
-    notice = '';
-    if (selected.includes(source)) {
-      if (selected.length > 1) {
-        selected = selected.filter((s) => s !== source);
-        if (inspected === source) inspected = selected[0]!;
-      }
+  const distance = $derived(course?.distance ?? result?.report?.distance_m.at(-1) ?? 2000);
+  const rows = $derived(result ? fieldRows(result, umas.length) : []);
 
-      return;
-    }
+  // The report opens on the runner the user entered, or on the favourite when the whole field was filled in.
+  let focus = $state(untrack(() => initialFocus()));
 
-    if (selected.length === 4) {
-      notice = 'Compare up to four runners. Deselect one to add another.';
-      return;
-    }
-
-    selected = [...selected, source];
-    inspected = source;
-  }
-
-  /** Every comparison is measured against the first selected runner. */
-  function makeReference(source: number) {
-    notice = '';
-    selected = [source, ...selected.filter((s) => s !== source)].slice(0, 4);
-    inspected = source;
-  }
-
-  /** Picked compares up to four runners in depth; whole field puts every runner on the same charts. */
-  let scope = $state<'picked' | 'field'>('picked'),
-    highlight = $state<number>();
+  /** A second runner shown beside the followed one, card for card. */
+  let compared = $state<number>();
 
   /** Margins and gains always show lengths and seconds; this picks which one leads. */
   let marginUnit = $state<MarginUnit>('lengths');
-  const reference = $derived(selected[0] ?? 0);
-  const scoped = $derived(
-    scope === 'field'
-      ? [reference, ...metrics.map((row) => row.source).filter((source) => source !== reference)]
-      : selected
-  );
 
-  let navHeight = $state(0);
-  // Highlighting a runner in the whole-field views also follows her on the course graph.
-  $effect(() => {
-    if (highlight !== undefined) inspected = highlight;
-  });
+  let report = $state<HTMLElement>();
+  let currentSection = $state<ReportSectionId>('results');
+
+  const sample = new ReportSample(() => ({ result, input, umas, course, track }));
+  onDestroy(() => sample.abort());
 
   // The report is keyed by run, so one store lives exactly as long as this batch.
   const impacts = untrack(() => (result ? new SkillImpactStore(result, input) : undefined));
+
+  const catalog = new ReportSkillCatalog('Skill names could not be loaded.');
+  const skillName = (skillId: number) =>
+    resolveEncodedSkill(catalog.lookup, skillId).skill?.name ?? 'Skill ' + skillId;
+
+  const sheets = $derived.by((): RunnerSheet[] => {
+    if (!result) return [];
+
+    const options = { result, input, umas, course, distance, skillName };
+    const shown = compared === undefined ? [focus] : [focus, compared];
+    return shown.map((source) => runnerSheet(options, source));
+  });
+
+  const skillCards = $derived(
+    result
+      ? sheets.map((sheet) => {
+          const source = Number(sheet.record.key);
+
+          return {
+            source,
+            rows: runnerSkillRows({
+              result,
+              source,
+              runner: sheet.record.representative,
+              skillName,
+              skillCatalog: catalog.lookup
+            })
+          };
+        })
+      : []
+  );
+
+  const history = $derived(
+    result ? simulatorRaceHistory({ result, umas, course, track, followed: focus }) : []
+  );
+
+  const sections = $derived(
+    REPORT_SECTIONS.filter((section) => section.id !== 'replay' || sample.open)
+  );
+
+  function initialFocus(): number {
+    const filledIn = umas.some((uma) => Boolean(uma.drawnFrom));
+    const own = filledIn ? rows.find((row) => !umas[row.source]!.drawnFrom) : undefined;
+
+    return (own ?? rows[0])?.source ?? 0;
+  }
+
+  function sectionElement(section: ReportSectionId) {
+    return report?.querySelector<HTMLElement>(`[${SECTION_ATTRIBUTE}="${section}"]`);
+  }
+
+  function jump(section: string) {
+    const target = sectionElement(section as ReportSectionId);
+    if (!target) return;
+
+    currentSection = section as ReportSectionId;
+    target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  /** Following the compared runner swaps the two, so the same pair stays on screen. */
+  function follow(source: number) {
+    if (!umas[source] || source === focus) return;
+
+    if (source === compared) compared = focus;
+    focus = source;
+  }
+
+  function compare(source: number | undefined) {
+    compared = source === focus ? undefined : source;
+  }
+
+  function inspect(source: number) {
+    follow(source);
+    jump('runner');
+  }
+
+  // The tab of the section in view is marked as the page scrolls.
+  $effect(() => {
+    if (!result) return;
+
+    let frame = 0;
+    const markSectionInView = () => {
+      frame = 0;
+      const atPageEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      let inView = sections[0]!.id;
+      for (const section of sections) {
+        const top = sectionElement(section.id)?.getBoundingClientRect().top;
+        if (top !== undefined && top <= SECTION_LINE) inView = section.id;
+      }
+
+      currentSection = atPageEnd ? sections.at(-1)!.id : inView;
+    };
+
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(markSectionInView);
+    };
+
+    addEventListener('scroll', schedule, { passive: true });
+    addEventListener('resize', schedule);
+    return () => {
+      removeEventListener('scroll', schedule);
+      removeEventListener('resize', schedule);
+      cancelAnimationFrame(frame);
+    };
+  });
 </script>
 
 <div
   class="simulation-report"
   aria-busy={busy}
+  bind:this={report}
 >
   {#if result}
-    <SimulatorFieldOverview
-      {result}
-      {umas}
+    <ReportHeader
       {course}
-      {selected}
-      {reference}
-      unit={marginUnit}
-      onreference={makeReference}
-      onchoose={choose}
-    />
-    <ReportNavigation
-      {result}
-      {umas}
-      {selected}
-      {scoped}
-      {reference}
-      {notice}
-      bind:scope
-      bind:marginUnit
-      bind:navHeight
-    />
-    <div
-      id="simulation-panel"
-      class="content-area"
-      style:--report-nav-offset={navHeight + 'px'}
+      {track}
+      runs={result.runs}
+      runners={umas.length}
+      {sections}
+      current={currentSection}
+      bind:heading
+      actions={headerActions}
+      onjump={jump}
     >
-      <div
-        id="report-overview"
-        class="report-anchor"
-      >
-        <SimulatorRunComparison
-          {result}
-          {umas}
-          {course}
-          sources={scoped}
-          {reference}
-          {scope}
-          unit={marginUnit}
-          bind:focus={highlight}
-        >
-          {#snippet lead()}<SimulatorMeanReplay
-              {result}
-              {umas}
-              {course}
-              {track}
-              {suspended}
-              bind:source={inspected}
-            />{/snippet}
-        </SimulatorRunComparison>
-      </div>
-      <section
-        id="report-stamina"
-        class="report-section report-anchor"
-        aria-label="Stamina and race details"
-      >
-        <header class="section-heading">
-          <div>
-            <h2>Stamina & race details</h2>
-            <p>
-              How much stamina each runner needs, where her HP goes, where she gains or loses ground
-              along the course, and how her races play out.
-            </p>
-          </div>
-        </header>
-        <div id="simulation-stamina">
-          <SimulatorStamina
-            {result}
-            {input}
-            {umas}
-            sources={scoped}
-            {selected}
-            distance={course?.distance ?? result.report?.distance_m.at(-1) ?? 2000}
-            bind:inspected
-            onreplay={(index) => sample.replay(index)}
-          />
-        </div>
-        {#if result.report}<div
-            id="simulation-progression"
-            class="section-gap"
-            role="region"
-            aria-label="Along the course"
-          >
-            <SimulatorCourseCharts
-              report={result.report}
-              {result}
-              {umas}
-              sources={scoped}
-              {reference}
-              focus={inspected}
-              distance={course?.distance ?? result.report.distance_m.at(-1) ?? 2000}
-              unit={marginUnit}
-            />
-          </div>{/if}
-        <div
-          class="section-gap"
-          role="region"
-          aria-label="Race behaviour"
-        >
-          <SimulatorBehaviour
-            {result}
-            {umas}
-            sources={scoped}
-          />
-        </div>
-      </section>
-      <div
-        id="report-skills"
-        class="report-anchor"
-      >
-        {#if impacts}<SimulatorSkillImpact
-            {result}
-            {umas}
-            sources={scoped}
-            distance={course?.distance ?? result.report?.distance_m.at(-1) ?? 2000}
-            {impacts}
-            unit={marginUnit}
-            bind:source={inspected}
-          >
-            {#snippet lead()}<div
-                id="simulation-skills"
-                class="skill-lead"
-                role="region"
-                aria-label="Skill activation"
-              >
-                <SimulatorSkillActivation
-                  {result}
-                  {umas}
-                  sources={scoped}
-                />
-              </div>{/snippet}
-            {#snippet children()}{#if input}<div
-                  class="section-gap"
-                  role="region"
-                  aria-label="Alternative builds"
-                >
-                  <SimulatorBuildComparisons
-                    {input}
-                    {result}
-                    {umas}
-                    sources={scoped}
-                    {course}
-                    distance={course?.distance ?? result.report?.distance_m.at(-1) ?? 2000}
-                    unit={marginUnit}
-                    bind:source={inspected}
-                  />
-                </div>{/if}{/snippet}
-          </SimulatorSkillImpact>{/if}
-      </div>
-      <section
-        id="report-field"
-        class="report-section report-anchor"
-        aria-label="Full field"
-      >
-        <header class="section-heading">
-          <div>
-            <h2>Full field</h2>
-            <p>
-              Every runner against every other runner in the same races. Each runner’s own results
-              are in the field panel at the top and in Who finishes ahead with All selected.
-            </p>
-          </div>
-        </header>
-        <div id="simulation-outcome">
-          <SimulatorFieldMatchups
-            {result}
-            {umas}
-          />
-        </div>
-      </section>
-      <ReportReplays
+      {#snippet tools()}
+        <SegmentedControl
+          compact
+          label="Margin unit"
+          options={[
+            { value: 'lengths', label: 'Lengths', short: 'L', title: 'Margins in lengths first' },
+            { value: 'seconds', label: 'Seconds', short: 's', title: 'Margins in seconds first' }
+          ]}
+          bind:value={marginUnit}
+        />
+      {/snippet}
+    </ReportHeader>
+
+    <div
+      class="report-section"
+      data-report-section="results"
+    >
+      <ReportOverview
         {result}
-        {input}
         {umas}
-        {course}
-        {selected}
-        {suspended}
-        {sample}
+        {rows}
+        {focus}
+        oninspect={inspect}
+      />
+      <SessionRaceHistory
+        races={history}
+        activeRaceIndex={sample.open ? sample.index : undefined}
+        focusLabel="Followed"
+        skillCatalog={catalog.lookup}
+        compact
+        onselectrace={(race) => void sample.replay(race)}
+        onbuild={(runner) => inspect(runner.sourceIndex ?? runner.index)}
       />
     </div>
-  {:else}<p>Run a simulation to compare outcomes.</p>{/if}
+
+    {#if sheets.length > 0}
+      <div data-report-section="runner">
+        <ReportRunnerDetails
+          {result}
+          {input}
+          {umas}
+          {course}
+          {rows}
+          {sheets}
+          {distance}
+          onfocus={follow}
+          oncompare={compare}
+        />
+      </div>
+    {/if}
+
+    <div data-report-section="race">
+      <SimulatorMeanReplay
+        {result}
+        {umas}
+        {course}
+        {track}
+        {suspended}
+        bind:source={() => focus, (next) => follow(next ?? focus)}
+      />
+    </div>
+
+    <section
+      class="report-panel"
+      data-report-section="skills"
+      aria-label="Skills"
+    >
+      <header class="panel-heading">
+        <h2>Skills</h2>
+        <small>{umas[focus]?.name}</small>
+      </header>
+      {#if skillCards.length > 1}
+        <div class="compare-grid">
+          {#each skillCards as card (card.source)}
+            <div class="compare-cell">
+              <span class="owner">
+                <SimulatorRunnerFace
+                  cardId={umas[card.source]?.cardId}
+                  size={16}
+                />
+                {umas[card.source]?.name}
+              </span>
+              <SessionUmaSkillsCard
+                umaName={umas[card.source]?.name ?? ''}
+                skills={card.rows}
+              />
+            </div>
+          {/each}
+        </div>
+      {:else if skillCards[0]}
+        <SessionUmaSkillsCard
+          umaName={umas[focus]?.name ?? ''}
+          skills={skillCards[0].rows}
+        />
+      {/if}
+      {#if impacts}
+        <SimulatorSkillImpact
+          {result}
+          {umas}
+          runner={focus}
+          {distance}
+          {impacts}
+          unit={marginUnit}
+        />
+      {/if}
+      {#if input}
+        <div
+          role="region"
+          aria-label="Alternative builds"
+        >
+          <SimulatorBuildComparisons
+            {input}
+            {result}
+            {umas}
+            runner={focus}
+            {course}
+            {distance}
+            unit={marginUnit}
+          />
+        </div>
+      {/if}
+    </section>
+
+    <section
+      class="report-panel"
+      data-report-section="matchups"
+      aria-label="Matchups"
+    >
+      <header class="panel-heading">
+        <h2>Matchups</h2>
+      </header>
+      <ReportMatchups
+        {result}
+        {umas}
+        {rows}
+        {distance}
+        unit={marginUnit}
+        oninspect={inspect}
+      />
+    </section>
+
+    {#if sample.open}
+      <div data-report-section="replay">
+        <ReportReplays
+          {result}
+          {suspended}
+          {sample}
+        />
+      </div>
+    {/if}
+
+    <ReportData
+      {result}
+      {input}
+      {umas}
+      {course}
+    />
+  {:else}
+    <p>Run a simulation to compare outcomes.</p>
+  {/if}
 </div>

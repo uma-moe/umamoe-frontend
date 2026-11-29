@@ -497,16 +497,10 @@ test('Single-race report uses the selected conditions and retains its editable s
   await page.getByRole('button', { name: 'Run one race', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit setup', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Race field', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'At a glance', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Field overview', exact: true })).toBeVisible();
   await page
-    .getByRole('navigation', { name: 'Simulation results sections' })
-    .getByRole('link', { name: 'Replays', exact: true })
-    .click();
-
-  await page
-    .getByRole('region', { name: 'Sampled races and reproducibility', exact: true })
-    .getByRole('button', { name: /^Typical race for / })
-    .first()
+    .getByRole('region', { name: 'Session races', exact: true })
+    .getByRole('button', { name: 'Watch race 1', exact: true })
     .click();
 
   await expect(page.locator('#simulation-samples .replay')).toBeVisible();
@@ -734,32 +728,94 @@ for (const count of [2, 9, 18])
             .getByRole('button', { name: /^Copy / })
             .first()
             .click();
+      await page.getByLabel('Sampled races', { exact: true }).fill('100');
       await page.getByRole('button', { name: 'Run 100 races', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Edit setup', exact: true })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Race field', exact: true })).toHaveCount(0);
-      // One long page: the section bar jumps to each section.
-      const tab = (name: string) =>
-        page
-          .getByRole('navigation', { name: 'Simulation results sections' })
-          .getByRole('link', { name, exact: true })
-          .click();
+      // One page of sections under the course header, whose tabs jump between them.
+      const tabs = page.getByRole('navigation', { name: 'Jump to results section' });
+      const tab = (name: string) => tabs.getByRole('button', { name, exact: true }).click();
+
+      await expect(tabs.getByRole('button')).toHaveCount(5);
+      for (const name of ['Results', 'Uma details', 'Race', 'Skills', 'Matchups'])
+        await expect(tabs.getByRole('button', { name, exact: true })).toBeVisible();
+
+      // Results: every runner's outcome on one line, favourite first; the runners a populate seated stay marked.
+      const fieldPanel = page.getByRole('region', { name: 'Field overview', exact: true }),
+        favouriteRow = fieldPanel.locator('tbody tr[data-virtual-index="0"]');
+
+      await expect(fieldPanel).toContainText('[Populated]');
+      await expect(favouriteRow.locator('[title^="Spurt often reduced"]')).toBeAttached();
+      await expect(favouriteRow.locator('[title^="Stamina OK"]')).toBeAttached();
+
+      // The race history lists the sampled races, each with a replay to open.
+      const races = page.getByRole('region', { name: 'Session races', exact: true });
+      await expect(races.getByRole('button', { name: /^Watch race \d+$/ })).toHaveCount(100);
+
+      // Opening a runner follows her in the Uma details, drawn with the multi-race analysis's cards.
+      await favouriteRow.getByRole('button', { name: /^Open .+ details$/ }).click();
+      const details = page.locator('[data-report-section="runner"]');
+      await expect(
+        details.getByRole('heading', { name: 'Uma details', exact: true })
+      ).toBeInViewport();
+
+      const hpCard = details.getByRole('region', { name: 'HP and spurt summary', exact: true });
+      await expect(hpCard).toContainText('Full last spurt');
+      await expect(hpCard).toContainText('Recovery scenarios');
+      if (count !== 2) {
+        await hpCard.scrollIntoViewIfNeeded();
+        await expect(hpCard.locator('.chart-host svg')).toHaveCount(1);
+      }
 
       await expect(
-        page.getByRole('navigation', { name: 'Simulation results sections' }).getByRole('link')
-      ).toHaveText(['Overview', 'Stamina & race', 'Skills', 'Full field', 'Replays']);
+        details
+          .getByRole('region', { name: 'Placements and mood breakdown', exact: true })
+          .locator('.placements li')
+      ).toHaveCount(count);
+      await expect(
+        details.getByRole('region', { name: 'Race behaviour', exact: true })
+      ).toContainText('Rushed');
 
-      // The overview opens with the race replay itself in mean mode (built from the report, no extra requests) and the skills on the course.
-      const glance = page.getByRole('region', { name: 'At a glance', exact: true }),
-        meanReplay = glance.getByRole('region', { name: 'Mean race replay', exact: true });
+      if (count !== 2)
+        await expect(
+          details.getByRole('region', { name: 'Where the HP goes', exact: true })
+        ).toContainText('Max');
 
+      // The next Uma in the switcher is the runner-up.
+      const followed = details.locator('.identity-title h3');
+      const favourite = await followed.innerText();
+      await details.getByRole('button', { name: 'Next Uma', exact: true }).click();
+      await expect(followed).not.toHaveText(favourite);
+      await details.getByRole('button', { name: 'Previous Uma', exact: true }).click();
+      await expect(followed).toHaveText(favourite);
+
+      // Comparing puts another runner's cards beside hers, card for card.
+      const compareWith = details.getByRole('combobox', { name: 'Compare with', exact: true });
+      await compareWith.click();
+      await page.getByRole('option').nth(1).click();
+      await expect(details.locator('.identity-title h3')).toHaveCount(2);
+      await expect(
+        details.getByRole('region', { name: 'HP and spurt summary', exact: true })
+      ).toHaveCount(2);
+      await expect(
+        page.getByRole('region', { name: 'Skill activations', exact: true })
+      ).toHaveCount(2);
+      await compareWith.click();
+      await page.getByRole('option', { name: 'No comparison', exact: true }).click();
+      await expect(details.locator('.identity-title h3')).toHaveCount(1);
+
+      // Race: the race replay's chart over the mean race (built from the report, no extra requests), with the
+      // skills on its clock and no field stage.
+      await tab('Race');
+      const meanReplay = page.getByRole('region', { name: 'Mean race replay', exact: true });
       await expect(meanReplay).toBeVisible();
-      expect(await glance.locator('figure h3').first().innerText()).toMatch(/^Mean race/);
-      // The runners a populate seated stay marked in the results.
-      await expect(glance).toContainText('[Populated]');
+      expect(await meanReplay.locator('figure h3').first().innerText()).toMatch(/^Mean race/);
       if (count === 2) await expect(meanReplay).toContainText('Race telemetry unavailable');
       else {
         await meanReplay.scrollIntoViewIfNeeded();
-        await expect(meanReplay.locator('.spread-row')).toHaveCount(count);
+        await expect(
+          meanReplay.getByRole('radiogroup', { name: 'Progression display' })
+        ).toHaveCount(0);
         // The mean race keeps only Play, the metrics and the speed: no Progress, step, restart, finish or expand buttons.
         const controls = meanReplay.getByRole('toolbar', {
           name: 'Playback and telemetry controls'
@@ -798,143 +854,37 @@ for (const count of [2, 9, 18])
         }
 
         await page.mouse.move(0, 0);
-        // Skills sit on the replay's own clock and follow the runner picked in the field spread.
-        const skills = meanReplay.getByRole('region', {
+        // Skills sit on the chart's own clock, for the followed runner.
+        const skillStrips = meanReplay.getByRole('region', {
           name: 'Skills over the race',
           exact: true
         });
 
-        const skillRow = skills.getByRole('button', { name: /fires in \d+% of races/ }).first();
+        const skillRow = skillStrips
+          .getByRole('button', { name: /fires in \d+% of races/ })
+          .first();
         await expect(skillRow).toBeVisible();
         await expect(skillRow.locator('.heat')).toBeAttached();
         await skillRow.hover();
         await expect(page.getByRole('tooltip').filter({ hasText: 'fires in' })).toBeVisible();
-        const names = await meanReplay.locator('.spread-row .identity strong').allInnerTexts();
-        await meanReplay.locator('.spread-row').nth(1).click();
-        await expect(skills.locator('.who')).toHaveText(names[1]!);
+        await expect(skillStrips.locator('.who')).toHaveText(favourite);
         const clock = controls.locator('p strong'),
           before = await clock.innerText();
 
         await skillRow.click();
         await expect(clock).not.toHaveText(before);
-        await meanReplay.locator('.spread-row').nth(0).click();
       }
 
-      const runnerChoices = async (expected: number) => {
-        const picker = page.getByRole('radiogroup', {
-          name: 'Runner for skill impact',
-          exact: true
-        });
-        await picker.scrollIntoViewIfNeeded();
-        await expect(picker.getByRole('radio')).toHaveCount(expected);
-      };
-
-      // The field panel carries each runner's outcome; the finish card says who beats the baseline.
-      const fieldPanel = page.getByRole('region', { name: 'Field overview', exact: true }),
-        baselineRow = fieldPanel.locator('tbody tr').first();
-
-      if (count > 10) {
-        await expect(fieldPanel.locator('tbody tr')).toHaveCount(6);
-        await fieldPanel
-          .getByRole('button', { name: 'Show all ' + count + ' runners', exact: true })
-          .click();
-      }
-
-      await expect(fieldPanel.locator('tbody tr')).toHaveCount(count);
-      await expect(baselineRow.locator('td.rate').first()).toHaveAttribute(
-        'title',
-        'Spurt often reduced'
-      );
-      await expect(baselineRow.locator('td.rate').nth(1)).toHaveAttribute('title', /^Stamina OK/);
-      const finish = page.getByRole('region', { name: 'Finish comparison', exact: true });
-      await expect(finish.locator('.row .heading .error')).toHaveCount(1);
-      const baselines = fieldPanel.getByRole('radio');
-      await baselines.nth(1).check();
-      await expect(finish.locator('.row .heading .clean')).toHaveCount(1);
-      await baselines.nth(0).check();
-      await expect(finish.locator('.row .heading .error')).toHaveCount(1);
-      // A picked runner gets the full matchup: worst, best, mean and median margins, how often she is ahead, and every race in the histogram.
-      const matchup = finish.locator('.row');
-      await expect(matchup.locator('.tile')).toHaveText([
-        /^Worst/,
-        /^Best/,
-        /^Mean/,
-        /^Median/,
-        /^Ahead in/
-      ]);
-      await expect(matchup.locator('.tile').last()).toContainText('30.0%');
-      await expect(matchup.locator('.bin').first()).toBeAttached();
-      await finish.getByRole('radio', { name: 'Finishing position', exact: true }).click();
-      await expect(finish.locator('.row')).toHaveCount(2);
-      await expect(finish.locator('.row').first().locator('.tile')).toHaveText([
-        /^Wins/,
-        /^Top 3/,
-        /^Average/,
-        /^Median/,
-        /^Worst/
-      ]);
-      const scope = page.getByRole('radiogroup', { name: 'Comparison scope', exact: true });
-      await scope.getByRole('radio', { name: /^All \d+$/ }).click();
-      await runnerChoices(count);
-      await finish.scrollIntoViewIfNeeded();
-      await expect(finish.locator('.line:not(.head):not(.foot)')).toHaveCount(count);
-      await scope.getByRole('radio', { name: / picked$/ }).click();
-      await runnerChoices(2);
-      // Full field: every runner against every other, strongest first; runner 0 finishes ahead of runner 1 in 70 races.
-      await tab('Full field');
-      const headToHead = page
-        .getByRole('region', { name: 'Full field', exact: true })
-        .getByRole('figure', { name: 'Head-to-head' });
-
-      await expect(headToHead.locator('tbody tr')).toHaveCount(count);
-      await expect(headToHead.locator('td.self')).toHaveCount(count);
-      await expect(headToHead.locator('td[title*=" in 70 of 100 races"]')).toHaveCount(1);
-      await tab('Stamina & race');
-      const stamina = page.getByRole('region', { name: 'Stamina and race details', exact: true });
-      await expect(
-        stamina.getByRole('heading', { name: 'Stamina & last spurt', exact: true })
-      ).toBeInViewport();
-
-      // Every picked runner gets a stamina row; with telemetry, the HP budget and the HP-by-distance chart follow.
-      await expect(
-        stamina.getByRole('figure', { name: 'Stamina & last spurt' }).locator('tbody tr')
-      ).toHaveCount(2);
-
-      if (count !== 2) {
-        await expect(stamina.locator('.budget:not(.head)')).toHaveCount(2);
-        const hpChart = stamina.getByRole('figure', { name: 'HP over the race' });
-        await hpChart.scrollIntoViewIfNeeded();
-        await expect(hpChart.locator('.chart-host svg')).toHaveCount(1);
-      }
-
-      // Along the course: the gap to the baseline and one movement value at a time, straight from the report.
-      const course = page.getByRole('region', { name: 'Along the course', exact: true });
-      await course.scrollIntoViewIfNeeded();
-      await expect(course.locator('.chart-host svg')).toHaveCount(2, { timeout: 30_000 });
-      await course.getByRole('radio').filter({ hasText: 'Lane' }).click();
-      await expect(course.locator('.chart-host svg')).toHaveCount(2);
       expect(replayRequests).toBe(0);
-      // Race behaviour leaves out race states none of the runners shown gets into.
-      const behaviour = page.getByRole('region', { name: 'Race behaviour', exact: true });
-      await expect(behaviour.locator('tbody tr')).toHaveCount(2);
-      await expect(behaviour.locator('thead th')).toHaveText([
-        'Runner',
-        'Start',
-        /^Position/,
-        /^Blocked/,
-        /^Rushed/,
-        'Downhill'
-      ]);
-      await expect(behaviour.locator('tbody tr').first()).toContainText('100%');
-      const overview = page.getByRole('region', { name: 'Field overview', exact: true });
-      await page.getByRole('button', { name: 'Choose runners', exact: true }).click();
-      await expect(overview).toBeInViewport();
-      await overview.getByRole('checkbox').nth(1).uncheck();
-      await expect(behaviour.locator('tbody tr')).toHaveCount(1);
-      await expect(course).toContainText('Pick a second runner');
-      await overview.getByRole('checkbox').nth(1).check();
+
+      // Skills: how often each learned skill activates, as the multi-race analysis lists it; worth needs its own run.
       await tab('Skills');
-      const impact = page.getByRole('region', { name: 'Skill impact', exact: true });
+      const skills = page.getByRole('region', { name: 'Skills', exact: true });
+      const activations = skills.getByRole('region', { name: 'Skill activations', exact: true });
+      await expect(activations.locator('tbody tr[data-virtual-index]').first()).toContainText('%');
+
+      const impact = skills.getByRole('region', { name: 'Skill impact', exact: true });
+      await expect(impact).toContainText('Not measured yet');
       await impact.getByRole('button', { name: /^Measure \d+ skills/ }).click();
       await expect(
         impact.getByRole('button', { name: 'All skills measured', exact: true })
@@ -948,33 +898,6 @@ for (const count of [2, 9, 18])
           .first()
       ).toContainText(' L');
 
-      // Skill activation: one row per learned skill, one column per runner shown, least reliable first.
-      const activation = page.getByRole('region', { name: 'Skill activation', exact: true }),
-        activationRows = activation.locator('.line:not(.head)');
-
-      await expect(activation.locator('.line.head').first().locator('.runner')).toHaveCount(2);
-      await expect(activation.locator('.rate').filter({ hasText: '100%' }).first()).toHaveAttribute(
-        'title',
-        /activates in 100 of 100 races/
-      );
-
-      await expect(activation.locator('.rate.never').first()).toHaveText('Never');
-      await expect(activationRows.first().locator('.rate.never, .rate.none')).not.toHaveCount(0);
-      const allRows = await activationRows.count();
-      await activation.getByRole('radio').filter({ hasText: 'Not always' }).click();
-      await expect(activationRows).not.toHaveCount(allRows);
-      await expect(activation.locator('.rate.never')).not.toHaveCount(0);
-      await activation.getByRole('radio').filter({ hasText: /^All/ }).click();
-      await expect(activationRows).toHaveCount(allRows);
-      if (count > 4) {
-        for (const index of [1, 2, 3]) await overview.getByRole('checkbox').nth(index).check();
-        await expect(overview.getByRole('checkbox').nth(4)).toBeDisabled();
-        await expect(activation.locator('.line.head').first().locator('.runner')).toHaveCount(4);
-        await expect(
-          page.getByRole('button', { name: 'Choose runners', exact: true })
-        ).toHaveAttribute('title', /^Comparing [^,]+, [^,]+ and [^,]+ with baseline /);
-      }
-
       const builds = page.getByRole('region', { name: 'Alternative builds', exact: true });
       await builds.getByRole('button', { name: 'Add alternative', exact: true }).click();
       const editor = page.getByRole('dialog', { name: 'Edit Uma', exact: true });
@@ -986,19 +909,29 @@ for (const count of [2, 9, 18])
       await expect(alternativeRows.locator('td[data-label="Gained"] strong')).toBeVisible();
       await builds.getByRole('button', { name: 'Remove Test alternative', exact: true }).click();
       await expect(alternativeRows).toHaveCount(0);
-      await tab('Replays');
+
+      // Matchups: every runner against every other, strongest first; runner 0 finishes ahead of runner 1 in 70 races.
+      await tab('Matchups');
+      const headToHead = page.getByRole('figure', { name: 'Head-to-head' });
+      await expect(headToHead.locator('tbody tr')).toHaveCount(count);
+      await expect(headToHead.locator('td.self')).toHaveCount(count);
+      await expect(headToHead.locator('td[title*=" in 70 of 100 races"]')).toHaveCount(1);
+      // Every other runner gets one line against the baseline, and the favourite's rival is ahead in 30 races.
+      const fieldFinishes = page.getByRole('figure', { name: 'Who finishes ahead' });
+      await expect(fieldFinishes.locator('.line:not(.head):not(.foot)')).toHaveCount(count - 1);
+      await expect(fieldFinishes).toContainText('30.0%');
+
+      await page.getByRole('button', { name: /^Setup, clocks and engine/ }).click();
       const downloadPromise = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download data', exact: true }).click();
       const exported = JSON.parse(readFileSync((await (await downloadPromise).path())!, 'utf8'));
       expect(exported.input).toEqual(submitted);
       expect(exported.result.report.samples).toBe(100);
-      await page
-        .getByRole('region', { name: 'Sampled races and reproducibility', exact: true })
-        .getByRole('button', { name: /^Typical race for / })
-        .first()
-        .click();
 
-      await expect(page.locator('.sample-heading')).toContainText('seed 0');
+      // A race from the history replays below, and the header gains a tab for it.
+      await races.getByRole('button', { name: 'Watch race 2', exact: true }).click();
+      await expect(page.locator('.sample-heading')).toContainText('Race 2 of 100');
+      await expect(tabs.getByRole('button', { name: 'Race replay', exact: true })).toBeVisible();
       await expect.poll(() => replayRequests).toBe(1);
       await page.getByRole('button', { name: 'Edit setup', exact: true }).click();
       await page.getByRole('button', { name: 'See result', exact: true }).click();
@@ -1379,26 +1312,22 @@ test('captured CM builds transfer to the simulator with the exact course and ski
   });
 
   await page.getByRole('button', { name: 'Run one race', exact: true }).click();
-  const tabs = page.getByRole('navigation', { name: 'Simulation results sections' });
-  await tabs.getByRole('link', { name: 'Skills', exact: true }).click();
   await expect(
     page
-      .getByRole('region', { name: 'Skill activation', exact: true })
-      .locator('.rate')
-      .filter({ hasText: '100%' })
+      .getByRole('region', { name: 'Skill activations', exact: true })
+      .locator('tbody tr[data-virtual-index]')
       .first()
-  ).toHaveAttribute('title', /activates in 1 of 1 races/);
+  ).toContainText('100.0%');
 
   await expect(page.getByRole('button', { name: 'Full race analysis', exact: true })).toHaveCount(
     0
   );
 
-  await tabs.getByRole('link', { name: 'Replays', exact: true }).click();
   await expect(
     page
-      .getByRole('region', { name: 'Sampled races and reproducibility', exact: true })
-      .getByRole('button', { name: /^Typical race for / })
-  ).toHaveCount(2);
+      .getByRole('region', { name: 'Session races', exact: true })
+      .getByRole('button', { name: /^Watch race \d+$/ })
+  ).toHaveCount(1);
 });
 
 test('CM builds from the captured teams page can be assigned to teams', async ({ page }) => {

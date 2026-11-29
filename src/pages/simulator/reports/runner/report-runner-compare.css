@@ -1,0 +1,16 @@
+.compare-with {
+  display: flex;
+  flex: 0 1 300px;
+  align-items: center;
+  gap: 8px;
+  min-width: min(100%, 220px);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+@media (max-width: 767px) {
+  .compare-with {
+    order: 2;
+    flex: 1 1 100%;
+  }
+}

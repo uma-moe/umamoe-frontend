@@ -17,6 +17,8 @@
     activeRaceIndex?: number;
     focusLabel?: string;
     skillCatalog?: Map<number, SkillData>;
+    /** Smaller entries in more columns, for a long list such as a simulated batch. */
+    compact?: boolean;
     onselectrace?: (raceIndex: number, runnerIndex?: number) => void;
     onbuild?: (runner: RaceRunner, raceIndex: number) => void;
   }
@@ -26,11 +28,14 @@
     activeRaceIndex,
     focusLabel = 'You',
     skillCatalog,
+    compact = false,
     onselectrace,
     onbuild
   }: Props = $props();
 
   const PODIUM = 3;
+  /** The race columns are sized for a Champions Meeting room; a larger field gets wider rows that may wrap. */
+  const ROOM_FIELD = 9;
   const VIEWS = [
     { value: 'places', label: 'Places' },
     { value: 'hp', label: 'Spurt and survival', short: 'HP' }
@@ -48,6 +53,7 @@
     )
   );
   const showsHp = $derived(hasHp && view === 'hp');
+  const largeField = $derived(races.some(({ capture }) => capture.runners.length > ROOM_FIELD));
 
   function orderedGroups(race: FocusedRace): RaceRunner[][] {
     const groups = raceTeams(race.capture);
@@ -144,6 +150,7 @@
 {#if races.length > 0}
   <section
     class="race-history-card"
+    class:compact
     aria-label="Session races"
   >
     <header class="history-head">
@@ -174,6 +181,7 @@
     <ol
       class="race-history"
       class:detailed={showsHp}
+      class:large-field={largeField}
     >
       {#each races as race (race.raceIndex)}
         {@const groups = orderedGroups(race)}

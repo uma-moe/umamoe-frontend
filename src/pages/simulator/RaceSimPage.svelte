@@ -25,6 +25,7 @@
   } from './setup/build/code/build-code';
   import RaceSimResult from './reports/RaceSimResult.svelte';
   import {
+    DEFAULT_MONTE_CARLO_RUNS,
     MAX_MONTE_CARLO_RUNS,
     buildMonteCarloRequest,
     type MonteCarloGateOrder,
@@ -76,10 +77,11 @@
   let gateOrder = $state<MonteCarloGateOrder>('sent'),
     // Skill conditions on the runner's place always hold, so even a small field can trigger them.
     positionChecksPass = $state(false),
-    runs = $state('100'),
+    runs = $state(String(DEFAULT_MONTE_CARLO_RUNS)),
     step = $state<'setup' | 'report'>('setup');
 
-  let reportHeading = $state<HTMLElement>();
+  let setupForm = $state<HTMLElement>();
+  let resultHeading = $state<HTMLElement>();
   let run = $state.raw<
     | (SimulatorRun<MonteCarloResult> & {
         /** Missing for a run another page finished from its own race data. */
@@ -158,8 +160,10 @@
   async function showStep(value: 'setup' | 'report') {
     step = value;
     await tick();
-    reportHeading?.focus({ preventScroll: true });
-    reportHeading?.scrollIntoView({ block: 'start' });
+
+    const landing = value === 'report' ? resultHeading : setupForm;
+    landing?.focus({ preventScroll: true });
+    landing?.scrollIntoView({ block: 'start' });
   }
 
   const course = $derived(selectedCourse());
@@ -462,48 +466,12 @@
     class="race-workspace"
     class:showing-report={step === 'report'}
   >
-    {#if step === 'report'}
-      <div class="step-heading">
-        <h2
-          class="step-title"
-          bind:this={reportHeading}
-          tabindex="-1"
-        >
-          {#if run}{trackName(run.course.race_track_id)}
-            {run.course.distance.toLocaleString('en-US')} m
-            <small>
-              {[run.track.condition, run.track.weather, run.track.season]
-                .filter(Boolean)
-                .join(', ')}, {run.result.runs.toLocaleString('en-US')}
-              {run.result.runs === 1 ? 'race' : 'races'}
-            </small>{:else}Results{/if}
-        </h2>
-        <div class="report-actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="edit"
-            disabled={busy}
-            onclick={() => showStep('setup')}
-          >
-            Edit setup
-          </Button><Button
-            size="sm"
-            icon="chart"
-            loading={busy}
-            disabled={!canRun || runsInvalid}
-            onclick={() => send(false)}
-          >
-            Run again
-          </Button>
-        </div>
-      </div>
-    {:else}
+    {#if step === 'setup'}
       <div
         class="race-form"
         role="group"
         aria-label="Race setup"
-        bind:this={reportHeading}
+        bind:this={setupForm}
         tabindex="-1"
       >
         <SimSection
@@ -712,13 +680,36 @@
           <RaceSimResult
             result={run.result}
             input={run.input}
-            raw={run.raw}
             umas={run.umas}
             course={run.course}
             track={run.track}
             {busy}
             suspended={step !== 'report'}
-          />
+            bind:heading={resultHeading}
+          >
+            {#snippet headerActions()}
+              <div class="report-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="edit"
+                  disabled={busy}
+                  onclick={() => showStep('setup')}
+                >
+                  Edit setup
+                </Button>
+                <Button
+                  size="sm"
+                  icon="chart"
+                  loading={busy}
+                  disabled={!canRun || runsInvalid}
+                  onclick={() => send(false)}
+                >
+                  Run again
+                </Button>
+              </div>
+            {/snippet}
+          </RaceSimResult>
         {/key}
       </div>
     {/if}

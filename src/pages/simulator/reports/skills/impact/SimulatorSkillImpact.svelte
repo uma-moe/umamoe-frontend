@@ -1,52 +1,36 @@
 <script lang="ts">
-  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
-  import type { Snippet } from 'svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
-  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { resolveEncodedSkill, skillPointTotal, skillRarity } from '@/lib/game-data/skills/skills';
   import { ReportSkillCatalog } from '../report-skill-catalog.svelte';
   import { skillDistributions } from '../skill-distributions';
   import { runnerColor } from '../../simulation-report';
-  import ReportRunnerPicker from '../../ReportRunnerPicker.svelte';
-  import {
-    formatMarginValue,
-    skillValue,
-    type MarginUnit,
-    type SkillValue
-  } from '../../simulation-comparison';
+  import { skillValue, type MarginUnit, type SkillValue } from '../../simulation-comparison';
   import { PRELIMINARY_RACES, type SkillImpactStore } from './skill-impact.svelte';
   import { sortRows, type SkillImpactRow, type SortDirection } from './skill-impact-gains';
-  import SkillImpactPlaceholder from './SkillImpactPlaceholder.svelte';
   import SkillImpactTable from './SkillImpactTable.svelte';
   import type { MonteCarloResult } from '../../../simulator-repository';
   import type { SimulatorUma } from '../../../simulator-uma';
 
+  /** What each of the followed runner's learned skills is worth at the finish, once measured. */
   let {
     result,
     umas,
-    sources,
+    runner,
     distance,
     impacts,
-    unit = 'lengths',
-    source = $bindable(),
-    lead,
-    children
+    unit = 'lengths'
   }: {
     result: MonteCarloResult;
     umas: SimulatorUma[];
-    sources: number[];
+    runner: number;
     distance: number;
     impacts: SkillImpactStore;
     /** Leading unit for gains; the other unit follows in brackets. */
     unit?: MarginUnit;
-    source?: number;
-    /** Shown first, directly under the section heading. */
-    lead?: Snippet;
-    children?: Snippet;
   } = $props();
 
   let sample = $state('quick');
@@ -57,33 +41,30 @@
     'Skill names could not be loaded. Measurements remain available.'
   );
 
-  const active = $derived(source !== undefined && sources.includes(source) ? source : sources[0]!);
-  const races = $derived(
-    sample === 'full' ? result.runs : Math.min(PRELIMINARY_RACES, result.runs)
-  );
+  const quickRaces = $derived(Math.min(PRELIMINARY_RACES, result.runs));
+  const races = $derived(sample === 'full' ? result.runs : quickRaces);
 
   const name = (id: number) => resolveEncodedSkill(catalog.lookup, id).skill?.name ?? 'Skill ' + id;
-  const owned = (runner: number) => umas[runner]!.skills.map((skill) => skill.skillId);
+  const learned = $derived(umas[runner]!.skills.map((skill) => skill.skillId));
   const unique = (id: number) => {
     const { skill, inherited } = resolveEncodedSkill(catalog.lookup, id);
     return skillRarity(skill, inherited) === 'unique-main';
   };
 
   const cost = (id: number) => (unique(id) ? null : skillPointTotal(catalog.lookup, [id]));
-  const value = (runner: number, id: number): SkillValue | undefined => {
+  const value = (id: number): SkillValue | undefined => {
     const outcome = impacts.get(runner, id);
     return outcome ? skillValue(result, runner, distance, outcome) : undefined;
   };
 
   // Learned skills only: effect suppression requires the skill on the build.
   const rows = $derived.by((): SkillImpactRow[] => {
-    const learned = owned(active);
-    const observed = skillDistributions(result, active, learned).rows.filter((row) =>
+    const observed = skillDistributions(result, runner, learned).rows.filter((row) =>
       learned.includes(row.id)
     );
 
     return observed.map((row) => {
-      const measured = value(active, row.id),
+      const measured = value(row.id),
         sp = cost(row.id);
 
       return {
@@ -96,77 +77,35 @@
         per100Seconds: measured && sp ? (measured.seconds / sp) * 100 : 0,
         sp: sp ?? 0,
         win: measured?.winChange ?? Number.NEGATIVE_INFINITY,
-        level: umas[active]!.skills.find((skill) => skill.skillId === row.id)?.level ?? 1
+        level: umas[runner]!.skills.find((skill) => skill.skillId === row.id)?.level ?? 1
       };
     });
   });
 
   const unmeasured = $derived(
-    rows.filter((row) => (impacts.get(active, row.id)?.count ?? 0) < races).length
+    rows.filter((row) => (impacts.get(runner, row.id)?.count ?? 0) < races).length
   );
 
-  const measuredRows = $derived(rows.filter((row) => row.measured));
-  // Each runner's tab says how far her skills are measured, or her most valuable skill once they all are.
-  const runnerSummary = (runner: number) => {
-    const ids = owned(runner),
-      done = ids.filter((id) => (impacts.get(runner, id)?.count ?? 0) >= races).length;
-
-    const gains = ids.flatMap((id) => {
-      const measured = value(runner, id);
-      return measured ? [measured] : [];
-    });
-
-    if (!gains.length) return { badge: String(ids.length), title: ids.length + ' learned skills' };
-
-    if (done < ids.length)
-      return {
-        badge: done + '/' + ids.length,
-        title: done + ' of ' + ids.length + ' skills measured'
-      };
-
-    const top = gains.reduce((a, b) => (b.lengths > a.lengths ? b : a));
-    const best = formatMarginValue(top.lengths, top.seconds, unit, 2);
-    return { badge: best, title: 'Every skill is measured, and the most valuable gains ' + best };
-  };
-
   const listed = $derived(sortRows(rows, sortKey, sortDirection, name));
+  const hasMeasurements = $derived(rows.some((row) => row.measured) || impacts.busy);
+
+  const description = $derived(
+    impacts.available
+      ? 'What each of ' +
+          umas[runner]!.name +
+          '’s skills is worth at the finish, as a bar on one shared scale with its 95% range as a thin line. Each measurement reruns this batch’s seeds with one skill’s effects suppressed while the field, gates and conditions stay fixed, so worth is the finish margin lost without it. Quick uses the first ' +
+          quickRaces +
+          ' races and All uses all ' +
+          result.runs +
+          '. Skills interact, so values do not add up to the build total. Click a column header to sort. An asterisk marks quick results.'
+      : 'Skill impact needs a report-enabled simulation. Run the simulation again to measure skills.'
+  );
 </script>
 
 <section
   id="simulation-skill-impact"
-  class="report-section"
   aria-label="Skill impact"
 >
-  <header class="section-heading">
-    <div>
-      <h2>Skills</h2>
-      <p>
-        How often each learned skill activates and what it is worth. Where skills fire is on the
-        heatmap under the race timeline.
-      </p>
-    </div>
-    <span class="section-tools">
-      <InspectPopover
-        label="How skill impact is measured"
-        align="end"
-      >
-        {#snippet trigger()}<InfoIcon />{/snippet}
-        <h3>Skill effect comparisons</h3>
-        <p>
-          Each measurement reruns this batch’s seeds with one skill’s effects suppressed while the
-          field, gates and conditions stay fixed. Skill checks, targeting and random values still
-          run, but recovery, bonuses and dependent activation counters do not apply. Later
-          state-dependent random draws can still diverge. Worth is the finish margin lost, in
-          lengths at her finishing speed.
-        </p>
-        <p>
-          Quick uses the first {Math.min(PRELIMINARY_RACES, result.runs)} races and Full uses all {result.runs}.
-          Skills interact, so values do not add up to the build total.
-        </p>
-      </InspectPopover>
-    </span>
-  </header>
-  {@render lead?.()}
   {#if catalog.error}
     <Banner
       title="Skill data unavailable"
@@ -176,14 +115,16 @@
       {catalog.error}
     </Banner>
   {/if}
-  {#if impacts.error}<Banner
+  {#if impacts.error}
+    <Banner
       title="Skill impact could not be measured"
       tone="danger"
       reportable={false}
       dismissible
     >
       {impacts.error}
-    </Banner>{/if}
+    </Banner>
+  {/if}
   {#if !result.skill_procs}
     <EmptyState
       icon="info"
@@ -193,13 +134,18 @@
   {:else}
     <ChartFrame
       id="skill-impact-runner"
-      title="Learned skills"
+      title="Skill worth"
       stickyContent
-      description={impacts.available
-        ? 'What each of ' +
-          umas[active]!.name +
-          '’s skills is worth at the finish, as a bar on one shared scale with its 95% range as a thin line. Measure to fill it in. Once a runner is measured, her tab shows her most valuable skill. Click a column header to sort. An asterisk marks quick results.'
-        : 'Skill impact needs a report-enabled simulation. Run the simulation again to measure skills.'}
+      state={hasMeasurements ? 'ready' : 'empty'}
+      emptyTitle="Not measured yet"
+      emptyDetail={'Measure reruns ' +
+        races +
+        ' races per skill with that skill switched off, ' +
+        (rows.length * races).toLocaleString('en-US') +
+        ' races for all ' +
+        rows.length +
+        ' skills.'}
+      {description}
     >
       {#snippet actions()}
         <SegmentedControl
@@ -208,8 +154,8 @@
           options={[
             {
               value: 'quick',
-              label: 'Quick ' + Math.min(PRELIMINARY_RACES, result.runs),
-              title: 'First ' + Math.min(PRELIMINARY_RACES, result.runs) + ' races per skill'
+              label: 'Quick ' + quickRaces,
+              title: 'First ' + quickRaces + ' races per skill'
             },
             {
               value: 'full',
@@ -239,7 +185,7 @@
             variant={unmeasured ? 'primary' : 'secondary'}
             icon="chart"
             disabled={!impacts.available || !unmeasured}
-            onclick={() => impacts.measure([{ source: active, ids: owned(active) }], races)}
+            onclick={() => impacts.measure([{ source: runner, ids: learned }], races)}
           >
             {unmeasured
               ? 'Measure ' +
@@ -251,41 +197,25 @@
           </Button>
         {/if}
       {/snippet}
-      {#if sources.length > 1}<ReportRunnerPicker
-          label="Runner for skill impact"
-          {sources}
-          {active}
-          {umas}
-          summary={runnerSummary}
-          onselect={(runner) => (source = runner)}
-        />{/if}
-      {#if !measuredRows.length}<SkillImpactPlaceholder
-          rows={listed}
-          busy={impacts.busy}
-          runnerName={umas[active]!.name}
-          {races}
-          {unique}
-        />
-      {:else}
-        <SkillImpactTable
-          rows={listed}
-          runnerName={umas[active]!.name}
-          color={runnerColor(active)}
-          {unit}
-          value={(id) => value(active, id)}
-          {unique}
-          bind:sortKey
-          bind:sortDirection
-        />
-      {/if}
+      <SkillImpactTable
+        rows={listed}
+        runnerName={umas[runner]!.name}
+        color={runnerColor(runner)}
+        {unit}
+        {value}
+        {unique}
+        bind:sortKey
+        bind:sortDirection
+      />
     </ChartFrame>
   {/if}
-  {@render children?.()}
 </section>
 
 <style>
-  .report-section > :global(.chart-frame) + :global(.chart-frame) {
-    margin-top: 8px;
+  section {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
   }
   .progress {
     font-size: 11px;

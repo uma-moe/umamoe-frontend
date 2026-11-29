@@ -1,0 +1,282 @@
+.field-results {
+  --control-height: 32px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+h2 {
+  margin: 0;
+  font-size: 15px;
+}
+header h3 {
+  margin: 0;
+  font-size: 13px;
+}
+header p {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.field-results :global(table) {
+  font-size: 13px;
+}
+.field-results :global(th) {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.field-results :global(th .sort) {
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: inherit;
+  text-transform: uppercase;
+}
+.field-results :global(td) {
+  text-align: center;
+  vertical-align: middle;
+}
+.field-results :global(th:first-child),
+.field-results :global(td:first-child) {
+  width: 1%;
+  text-align: left;
+}
+.field-results :global(.table-wrap.compact th) {
+  padding: 6px 8px;
+}
+.field-results :global(.table-wrap.compact td) {
+  height: 54px;
+  padding: 5px 8px;
+}
+.field-results :global(.column-help) {
+  margin-left: 1px;
+}
+.field-results :global(.column-help .trigger) {
+  min-width: 16px;
+}
+.field-results :global(tbody tr:has(.runner-name.focused)) {
+  background: var(--color-accent-soft);
+}
+.field-results :global(tbody tr:has(.runner-name.focused) td.pinned) {
+  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--surface-1);
+}
+.field-results :global(tbody tr:has(.runner-name.focused) td:first-child) {
+  box-shadow: inset 2px 0 var(--accent-primary);
+}
+
+.value {
+  display: block;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.value.winner {
+  font-weight: 700;
+}
+small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.unmeasured {
+  color: var(--text-muted);
+}
+.mode-active {
+  color: var(--accent-warning);
+}
+
+.runner-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.runner-meta {
+  flex: 1;
+  min-width: 0;
+}
+.runner-name strong {
+  display: block;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runner-name small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+}
+.team-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 3px;
+  border-radius: 50%;
+}
+.runner-name :global(svg) {
+  flex: none;
+  color: var(--text-secondary);
+  opacity: 0.45;
+  transition:
+    opacity var(--duration-fast),
+    color var(--duration-fast);
+}
+.runner-name:hover,
+.runner-name.focused {
+  color: var(--accent-primary);
+}
+.runner-name:hover :global(svg),
+.runner-name.focused :global(svg) {
+  color: var(--accent-primary);
+  opacity: 1;
+}
+.runner-name:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 4px;
+}
+
+.style-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 52px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--style-color) 24%, transparent);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.style-icon {
+  display: block;
+  flex: none;
+  width: 34px;
+  max-width: none;
+  height: 34px;
+  margin: 0 auto;
+}
+
+/* The share of races in each finishing place, read left to right from first place. */
+.places {
+  display: flex;
+  gap: 1px;
+  width: 100%;
+  min-width: 88px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.places i {
+  flex: 1 0 0;
+  min-width: 2px;
+}
+.places .first {
+  background: var(--accent-warning);
+}
+.places .second {
+  background: color-mix(in srgb, var(--accent-primary) 80%, transparent);
+}
+.places .third {
+  background: color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+.places .lower {
+  background: var(--border-primary);
+}
+
+.result-stats {
+  display: inline-grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  gap: 4px 12px;
+  text-align: left;
+}
+.result-stats :global(.stats-container),
+.result-stats :global(.stats) {
+  display: contents;
+}
+.result-stats :global(.values dd) {
+  min-width: 4ch;
+  font-size: 13px;
+}
+.result-stats :global(img) {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 1500px) {
+  .result-stats {
+    gap: 4px 8px;
+  }
+}
+@media (max-width: 800px) {
+  .runner-name {
+    min-width: 0;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .runner-name :global(svg) {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .field-results {
+    padding: 8px;
+  }
+  .field-results :global(th),
+  .field-results :global(th .sort) {
+    font-size: 10px;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .field-results :global(.table-wrap.compact :is(th, td)) {
+    padding: 4px 6px;
+  }
+  .field-results :global(.table-wrap.compact td) {
+    height: 46px;
+  }
+  .runner-name {
+    max-width: 124px;
+  }
+  /* The team's dot stands for its name where the pinned column is this narrow. */
+  .team-label {
+    display: none;
+  }
+  .style-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .places {
+    min-width: 72px;
+  }
+}

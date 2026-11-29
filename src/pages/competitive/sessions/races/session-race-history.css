@@ -76,6 +76,20 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* A field larger than a room needs about twice the row width, and wraps its teams where even that is too narrow. */
+.race-history.large-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container session-races (min-width: 1180px) {
+  .race-history.large-field {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.large-field .race-groups {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  row-gap: 8px;
+}
 .race-row {
   container: race-row / inline-size;
   display: grid;
@@ -258,6 +272,41 @@
     width: 24px;
     height: 24px;
   }
+}
+/* A long list keeps each race to one slim line: smaller portraits, no team tag, and as many columns as fit. */
+.compact .race-history {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  column-gap: 16px;
+}
+.compact .race-history.large-field {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+}
+.compact .race-row {
+  gap: 6px;
+  padding: 5px 4px 4px;
+}
+.compact .race-row :global(.ui-button) {
+  min-height: 24px;
+  height: 24px;
+}
+.compact .race-number {
+  font-size: 11px;
+}
+.compact .race-group {
+  padding: 2px;
+}
+.compact .own-tag {
+  display: none;
+}
+.compact .race-runner :global(.art) {
+  width: 22px;
+  height: 22px;
+}
+.compact .race-place {
+  bottom: -2px;
+  padding: 0 2px;
+  font-size: 8px;
+  line-height: 10px;
 }
 @media (max-width: 767px) {
   .race-history-card {

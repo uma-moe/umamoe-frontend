@@ -1,22 +1,17 @@
 <script lang="ts">
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import SimulatorRunnerFace from '../SimulatorRunnerFace.svelte';
-  import {
-    simulatorMatchups,
-    simulatorResults,
-    simulatorTeamResults
-  } from '../../simulator-results';
+  import { simulatorMatchups, simulatorResults } from '../../simulator-results';
   import { runnerColor } from '../simulation-report';
   import type { MonteCarloResult } from '../../simulator-repository';
   import type { SimulatorUma } from '../../simulator-uma';
 
-  /** Every runner against every other in the same races, plus team results when the field has teams. */
+  /** Every runner against every other in the same races. */
   let { result, umas }: { result: MonteCarloResult; umas: SimulatorUma[] } = $props();
 
   // Strongest first, so the top-left of the matrix reads as the field's pecking order.
   const order = $derived(simulatorResults(result, umas.length).map((row) => row.source));
   const pairs = $derived(simulatorMatchups(result, umas.length));
-  const teams = $derived(simulatorTeamResults(result, umas));
   const name = (source: number) => umas[source]!.name;
   const percent = (value: number) => {
     if (value >= 99.5) {
@@ -63,7 +58,7 @@
               class="opponent"
               title={name(opponent)}
             >
-              <span style:--runner={runnerColor(opponent)}>
+              <span>
                 <SimulatorRunnerFace
                   cardId={umas[opponent]!.cardId}
                   size={34}
@@ -127,48 +122,6 @@
   </div>
 </ChartFrame>
 
-{#if teams.length > 1}
-  <div class="section-gap">
-    <ChartFrame
-      id="simulation-teams"
-      title="Teams"
-      description="How often each team wins the race, with any of its runners, and its best finishing place on average. The bar shows the win rate and the line its 95% interval."
-    >
-      {#each teams as team (team.id)}
-        <div class="team">
-          <span class="members">
-            {#each team.sources as source (source)}<span
-                class="member"
-                style:--runner={runnerColor(source)}
-                title={name(source)}
-              >
-                <SimulatorRunnerFace
-                  cardId={umas[source]!.cardId}
-                  size={22}
-                />
-              </span>{/each}
-            <small>{team.sources.map(name).join(', ')}</small>
-          </span>
-          <span
-            class="bar"
-            role="img"
-            aria-label={'Wins ' + team.winRate.toFixed(1) + '%'}
-          >
-            <i style:width={team.winRate + '%'}></i>
-            <i
-              class="range"
-              style:left={team.interval[0] + '%'}
-              style:width={Math.max(0.5, team.interval[1] - team.interval[0]) + '%'}
-            ></i>
-          </span>
-          <b>{team.winRate.toFixed(1)}%</b>
-          <small class="place">best place {team.place?.toFixed(2) ?? '—'}</small>
-        </div>
-      {/each}
-    </ChartFrame>
-  </div>
-{/if}
-
 <style>
   .scroll {
     min-width: 0;
@@ -220,7 +173,6 @@
   .opponent span {
     display: flex;
     justify-content: center;
-    border-bottom: 2px solid var(--runner);
     padding-bottom: 2px;
   }
   .who {
@@ -263,69 +215,6 @@
   .reading {
     display: none;
   }
-  .section-gap {
-    margin-top: 8px;
-  }
-  .team {
-    display: grid;
-    grid-template-columns: minmax(160px, 1fr) minmax(120px, 2fr) 56px auto;
-    gap: 12px;
-    align-items: center;
-    min-height: 34px;
-    border-top: 1px solid var(--border-subtle);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  .team:first-of-type {
-    border-top: 0;
-  }
-  .members {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-  }
-  .members small {
-    margin-left: 6px;
-    font-size: 10px;
-    color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .member {
-    display: inline-flex;
-    border-bottom: 2px solid var(--runner);
-  }
-  .bar {
-    position: relative;
-    height: 10px;
-    border-radius: 5px;
-    background: var(--surface-3, var(--border-subtle));
-    overflow: hidden;
-  }
-  .bar > i {
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    border-radius: 5px;
-    background: var(--accent-primary);
-  }
-  .bar > i.range {
-    top: 4px;
-    bottom: 4px;
-    background: var(--text-primary);
-    opacity: 0.5;
-    border-radius: 0;
-  }
-  .team b {
-    text-align: right;
-    font-weight: 650;
-  }
-  .place {
-    font-size: 10px;
-    color: var(--text-secondary);
-  }
   /* A phone names each runner by portrait on both axes, so nine runners fit without scrolling sideways. */
   @media (max-width: 600px) {
     .reading {
@@ -351,7 +240,6 @@
     }
     .who span {
       justify-content: center;
-      border-bottom: 2px solid var(--runner);
     }
     .opponent :global(.face) {
       width: 28px;
@@ -363,18 +251,6 @@
     }
     td {
       height: 30px;
-    }
-    .team {
-      grid-template-columns: minmax(0, 1fr) 48px;
-      gap: 4px 8px;
-      padding-block: 4px;
-    }
-    .team .bar {
-      grid-column: 1/-1;
-      grid-row: 2;
-    }
-    .place {
-      display: none;
     }
   }
 </style>

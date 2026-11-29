@@ -149,38 +149,8 @@
     height: var(--setup-control-height);
   }
 }
-.step-title {
-  font-size: 24px;
-  letter-spacing: -0.03em;
-  margin: 0;
-  scroll-margin-top: 90px;
-}
-.step-title:focus {
-  outline: none;
-}
 .race-workspace.showing-report {
   gap: 10px;
-}
-.showing-report .step-title {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 10px;
-  font-size: 21px;
-}
-/* The race conditions and sample size sit beside the course name on the results heading. */
-.showing-report .step-title small {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--text-secondary);
-}
-.step-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 .report-actions {
   display: flex;
@@ -200,14 +170,10 @@
   container: race-main / inline-size;
 }
 @media (max-width: 767px) {
-  .step-title {
-    font-size: 21px;
-  }
   .report-actions {
-    gap: 4px;
-  }
-  .step-heading {
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
   .report-actions > :global(.ui-button) {
     font-size: 11px;

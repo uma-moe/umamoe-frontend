@@ -1,0 +1,209 @@
+/* Drawn as the race replay's header is: the course and the batch's actions share the top row, and the section tabs
+   and report tools run along a subrow of their own. */
+.report-header {
+  --header-inset: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title actions'
+    'tabs tabs';
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px var(--header-inset) 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+.report-title {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.course-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgb(var(--accent-primary-rgb) / 0.12);
+  color: var(--accent-primary);
+}
+.title-text {
+  min-width: 0;
+}
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  scroll-margin-top: 90px;
+}
+h2:focus {
+  outline: none;
+}
+.course-length {
+  margin-left: 4px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.title-line :global(.badge) {
+  flex: none;
+  min-height: 20px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+/* Every fact leads with its separator, and the list starts one separator further left with that strip clipped, so a
+   line never starts or ends on a dot when the facts wrap. */
+.race-facts {
+  --fact-separator-width: 15px;
+  margin: 2px 0 0 calc(var(--fact-separator-width) * -1);
+  overflow: hidden;
+  clip-path: inset(0 0 0 var(--fact-separator-width));
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.race-facts span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.race-facts span::before {
+  content: '·';
+  display: inline-block;
+  width: var(--fact-separator-width);
+  text-align: center;
+  opacity: 0.7;
+}
+.header-actions {
+  grid-area: actions;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.report-bar {
+  grid-area: tabs;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-inline: calc(var(--header-inset) * -1);
+  padding: 8px var(--header-inset) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.report-navigation {
+  display: flex;
+  min-width: 0;
+}
+.report-tools {
+  display: flex;
+  flex: none;
+}
+/* One tab group: the section in view reads as the selected tab. */
+.report-links {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--factor-field-bg);
+}
+.section-tab {
+  min-width: 0;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--factor-field-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.section-tab:hover {
+  color: var(--color-text);
+}
+.section-tab:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+.section-tab[aria-current='location'] {
+  border-color: rgb(var(--accent-primary-rgb) / 0.3);
+  background: rgb(var(--accent-primary-rgb) / 0.12);
+  color: var(--color-accent);
+}
+.tab-short {
+  display: none;
+}
+@media (max-width: 767px) {
+  /* The title takes the full width, so its facts stay on a line; the actions share the row under it evenly. */
+  .report-header {
+    --header-inset: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'title'
+      'actions'
+      'tabs';
+    gap: 8px 10px;
+  }
+  .header-actions {
+    justify-self: stretch;
+  }
+  .header-actions > :global(*) {
+    flex: 1;
+  }
+  .course-icon {
+    display: none;
+  }
+  .title-line {
+    flex-wrap: wrap;
+  }
+  h2 {
+    font-size: 15px;
+  }
+  .race-facts {
+    font-size: 11px;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .report-links {
+    flex: 1;
+  }
+  .report-navigation {
+    flex: 1;
+  }
+  .section-tab {
+    flex: 1 1 0;
+    padding-inline: 4px;
+  }
+  .section-tab :global(svg),
+  .tab-long {
+    display: none;
+  }
+  .tab-short {
+    display: inline;
+  }
+}
