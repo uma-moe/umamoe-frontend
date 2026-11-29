@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
   import {
     TRIGGER_COLORS,
     TRIGGER_LABELS,
@@ -9,28 +10,11 @@
 
   let { triggers }: { triggers: HpTriggerSummary } = $props();
 
-  let expandedGroup = $state<'other-fired' | 'unfired' | null>(null);
+  let showUnfired = $state(false);
 
   const metres = (value: number) => Math.round(value).toLocaleString('en-US') + ' m';
 
-  const HP_RELEVANT = new Set<HpTriggerKind>(['recovery', 'debuff', 'velocity']);
-
-  const hpRelevantFired = $derived(
-    triggers.owned
-      .filter((skill) => skill.fired && (HP_RELEVANT.has(skill.kind) || skill.hpDelta != null))
-      .sort((a, b) => {
-        const aDirect = a.kind === 'recovery' || a.kind === 'debuff' ? 0 : 1;
-        const bDirect = b.kind === 'recovery' || b.kind === 'debuff' ? 0 : 1;
-        if (aDirect !== bDirect) return aDirect - bDirect;
-        return (a.distances[0] ?? 0) - (b.distances[0] ?? 0);
-      })
-  );
-
-  const otherFired = $derived(
-    triggers.owned.filter(
-      (skill) => skill.fired && !HP_RELEVANT.has(skill.kind) && skill.hpDelta == null
-    )
-  );
+  const firedSkills = $derived(triggers.owned.filter((skill) => skill.fired));
 
   const unfiredOwned = $derived(
     triggers.hasObservation ? triggers.owned.filter((skill) => !skill.fired) : triggers.owned
@@ -43,35 +27,48 @@
       counts.set(skill.kind, (counts.get(skill.kind) ?? 0) + 1);
     }
 
-    return order
-      .filter((kind) => (counts.get(kind) ?? 0) > 0)
-      .map((kind) => ({
-        kind,
-        label: TRIGGER_LABELS[kind],
-        color: TRIGGER_COLORS[kind],
-        count: counts.get(kind)!
-      }));
+    return order.flatMap((kind) => {
+      const count = counts.get(kind) ?? 0;
+
+      return count > 0
+        ? [{ kind, label: TRIGGER_LABELS[kind], color: TRIGGER_COLORS[kind], count }]
+        : [];
+    });
   });
 
   const hasAny = $derived(triggers.owned.length > 0 || triggers.extra.length > 0);
 
-  function hpDeltaBadge(skill: HpSkillTrigger): string | undefined {
-    if (skill.hpDelta != null) {
+  function signed(value: number, text: string) {
+    if (value > 0) return '+' + text;
+    if (value < 0) return '−' + text;
+
+    return text;
+  }
+
+  function hpFigure(skill: HpSkillTrigger) {
+    if (skill.hpDelta !== undefined) {
       const rounded = Math.round(skill.hpDelta);
-      const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
-      return sign + Math.abs(rounded).toLocaleString('en-US') + ' HP';
+
+      return {
+        value: rounded,
+        text: signed(rounded, Math.abs(rounded).toLocaleString('en-US') + ' HP')
+      };
     }
 
-    if (skill.hpPercent != null) {
-      const sign = skill.hpPercent > 0 ? '+' : skill.hpPercent < 0 ? '−' : '';
-      return sign + Math.abs(skill.hpPercent).toFixed(1).replace(/\.0$/, '') + '%';
+    if (skill.hpPercent !== undefined) {
+      const percent = Math.abs(skill.hpPercent).toFixed(1).replace(/\.0$/, '');
+
+      return { value: skill.hpPercent, text: signed(skill.hpPercent, percent + '%') };
     }
 
     return undefined;
   }
 
-  function toggleGroup(group: 'other-fired' | 'unfired') {
-    expandedGroup = expandedGroup === group ? null : group;
+  function firedAt(skill: HpSkillTrigger) {
+    const fromStart =
+      skill.kind === 'passive' || skill.distances.every((distance) => distance <= 0);
+
+    return fromStart ? 'Start' : skill.distances.map(metres).join(', ');
   }
 </script>
 
@@ -95,54 +92,36 @@
             .join(', ')}
         {/if}
       </span>
-      <div class="head-toggles">
-        {#if triggers.hasObservation && otherFired.length > 0}
-          <button
-            type="button"
-            class="toggle-rest"
-            aria-expanded={expandedGroup === 'other-fired'}
-            onclick={() => toggleGroup('other-fired')}
+      {#if unfiredOwned.length > 0}
+        <span class="head-toggles">
+          <Button
+            variant="secondary"
+            size="sm"
+            ariaExpanded={showUnfired}
+            onclick={() => (showUnfired = !showUnfired)}
           >
-            {expandedGroup === 'other-fired'
-              ? 'Hide other fired'
-              : '+' + otherFired.length + ' other fired'}
-          </button>
-        {/if}
-        {#if unfiredOwned.length > 0}
-          <button
-            type="button"
-            class="toggle-rest"
-            aria-expanded={expandedGroup === 'unfired'}
-            onclick={() => toggleGroup('unfired')}
-          >
-            {#if expandedGroup === 'unfired'}
+            {#if showUnfired}
               Hide {triggers.hasObservation ? 'untriggered' : 'build skills'}
             {:else if triggers.hasObservation}
               +{unfiredOwned.length} not triggered
             {:else}
               Show {unfiredOwned.length} build skills
             {/if}
-          </button>
-        {/if}
-      </div>
+          </Button>
+        </span>
+      {/if}
     </header>
 
     <div class="chip-flow">
       {#if triggers.hasObservation}
-        {#each hpRelevantFired as skill (skill.skillId)}
-          {@const delta = hpDeltaBadge(skill)}
+        {#each firedSkills as skill (skill.skillId)}
+          {@const figure = hpFigure(skill)}
           <span
             class="trigger-chip"
-            class:positive={skill.hpPercent != null && skill.hpPercent > 0}
-            class:negative={skill.hpPercent != null && skill.hpPercent < 0}
+            class:positive={figure !== undefined && figure.value > 0}
+            class:negative={figure !== undefined && figure.value < 0}
             style:--chip-color={TRIGGER_COLORS[skill.kind]}
-            title={skill.tags.map((tag) => TRIGGER_LABELS[tag]).join(', ') +
-              (skill.hpPercent != null
-                ? ' (' +
-                  (skill.hpPercent > 0 ? '+' : '') +
-                  skill.hpPercent.toFixed(1).replace(/\.0$/, '') +
-                  '% max HP)'
-                : '')}
+            title={skill.tags.map((tag) => TRIGGER_LABELS[tag]).join(', ')}
           >
             {#if skill.icon}
               <img
@@ -159,16 +138,10 @@
               ></i>
             {/if}
             <strong class="chip-name">{skill.name}</strong>
-            {#if delta}
-              <span class="chip-delta">{delta}</span>
+            {#if figure}
+              <span class="chip-delta">{figure.text}</span>
             {/if}
-            <span class="chip-at">
-              {#if skill.kind === 'passive' || skill.distances.every((d) => d <= 0)}
-                Start
-              {:else}
-                {skill.distances.map(metres).join(', ')}
-              {/if}
-            </span>
+            <span class="chip-at">{firedAt(skill)}</span>
           </span>
         {/each}
       {:else if preCalcCounts.length > 0}
@@ -202,54 +175,12 @@
         </span>
       {/each}
 
-      {#if triggers.hasObservation && hpRelevantFired.length === 0 && triggers.extra.length === 0}
-        <span class="none-note">
-          {otherFired.length > 0
-            ? 'No recovery, HP debuff, or velocity skills fired in the median race.'
-            : 'No skills triggered in the median race.'}
-        </span>
+      {#if triggers.hasObservation && firedSkills.length === 0 && triggers.extra.length === 0}
+        <span class="none-note">No skills triggered in the median race.</span>
       {/if}
     </div>
 
-    {#if expandedGroup === 'other-fired' && otherFired.length > 0}
-      <ul
-        class="unfired-grid fired-rest"
-        aria-label="Other triggered build skills"
-      >
-        {#each otherFired as skill (skill.skillId)}
-          <li>
-            {#if skill.icon}
-              <img
-                src={skill.icon}
-                alt=""
-                width="18"
-                height="18"
-                loading="lazy"
-              />
-            {:else}
-              <i
-                class="dot"
-                style:background={TRIGGER_COLORS[skill.kind]}
-                aria-hidden="true"
-              ></i>
-            {/if}
-            <span
-              class="unfired-name"
-              title={skill.name}
-            >
-              {skill.name}
-            </span>
-            <span class="unfired-kind">
-              {skill.kind === 'passive' || skill.distances.every((d) => d <= 0)
-                ? 'Start'
-                : skill.distances.map(metres).join(', ')}
-            </span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-
-    {#if expandedGroup === 'unfired' && unfiredOwned.length > 0}
+    {#if showUnfired && unfiredOwned.length > 0}
       {#if triggers.hasObservation}
         <p class="solo-note">
           Place checks pass automatically in solo HP sim. Skills requiring overtaking, nearby
