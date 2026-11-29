@@ -2828,3 +2828,163 @@ test('JSON files load a career’s final turn, and the game API’s trained Uma 
     page.getByRole('region', { name: 'Race field', exact: true }).locator('.runner')
   ).toHaveCount(2);
 });
+
+test('Team compare branches skill variants, shows baseline diffs, and compares teams in real CM rooms', async ({
+  page
+}) => {
+  const savedRunner = (
+    id: string,
+    name: string,
+    cardId: number,
+    skills: Array<{ skillId: number; level: number }>
+  ) => ({
+    id,
+    name,
+    cardId,
+    skills,
+    trainee: {
+      speed: '1200',
+      stamina: '900',
+      power: '1000',
+      guts: '600',
+      wisdom: '800',
+      runningStyle: 'Nige',
+      motivation: '4',
+      distanceAptitudes: ['A', 'A', 'A', 'A'],
+      styleAptitudes: ['A', 'A', 'A', 'A'],
+      groundAptitudes: ['A', 'A']
+    }
+  });
+
+  await page.addInitScript(
+    (payload) => localStorage.setItem('uma.simulator.teams.v1', JSON.stringify(payload)),
+    {
+      rooms: '500',
+      teams: [
+        {
+          id: 'team-base',
+          name: 'Base CM',
+          umas: [
+            savedRunner('u-1', 'Silence Suzuka', 100202, [{ skillId: 200012, level: 1 }]),
+            savedRunner('u-2', 'Tokai Teio', 100303, []),
+            savedRunner('u-3', 'Gold Ship', 100703, [])
+          ]
+        },
+        { id: 'team-empty', name: 'Team 2', umas: [] }
+      ]
+    }
+  );
+
+  let sentTeams: Array<{ name: string; runners: Array<{ skills: Array<{ skill_id: number }> }> }> =
+    [];
+  await page.route('**/api/sim/teams', async (route) => {
+    const body = route.request().postDataJSON() as {
+      course_id: number;
+      seed: number;
+      rooms: number;
+      teams: typeof sentTeams;
+    };
+    sentTeams = body.teams;
+    const member = (rate: number) => ({
+      win_rate: {
+        samples: body.rooms,
+        mean: rate,
+        standard_error: 0.01,
+        ci: [rate - 0.02, rate + 0.02]
+      },
+      place: { samples: body.rooms, mean: 3.0, standard_error: 0.1 },
+      seconds_behind: { samples: body.rooms, mean: 0.25, standard_error: 0.02 },
+      skills: [{ skill_id: 200012, proc_rate: 1 }]
+    });
+    const rates = [0.35, 0.42, 0.31];
+    const differences: Array<{
+      team: number;
+      against: number;
+      win_rate: { samples: number; mean: number; standard_error: number; ci: [number, number] };
+    }> = [];
+    for (let i = 1; i < body.teams.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const delta = rates[i]! - rates[j]!;
+        differences.push({
+          team: i,
+          against: j,
+          win_rate: {
+            samples: body.rooms,
+            mean: delta,
+            standard_error: 0.01,
+            ci: [delta - 0.02, delta + 0.02]
+          }
+        });
+      }
+    }
+
+    await route.fulfill({
+      json: {
+        schema_version: 1,
+        engine_build: 'e2e',
+        source: { course_id: body.course_id, distinct_rooms: body.rooms },
+        seed: body.seed,
+        rooms: body.rooms,
+        teams: body.teams.map((team, index) => ({
+          name: team.name,
+          win_rate: {
+            samples: body.rooms,
+            mean: rates[index] ?? 0.3,
+            standard_error: 0.01,
+            ci: [(rates[index] ?? 0.3) - 0.02, (rates[index] ?? 0.3) + 0.02]
+          },
+          members: [member(0.2), member(0.1), member(0.05)]
+        })),
+        differences
+      }
+    });
+  });
+
+  await page.goto('/simulator/teams');
+  await page
+    .getByRole('button', { name: 'What if for Silence Suzuka on Base CM', exact: true })
+    .click();
+
+  const dialog = page.getByRole('dialog', { name: 'What if for Silence Suzuka', exact: true });
+  await expect(dialog).toBeVisible();
+  const skillInput = dialog.getByRole('combobox', { name: 'Add a skill to test', exact: true });
+  await skillInput.fill('Right-Handed ◎');
+  await page.getByRole('option', { name: 'Right-Handed ◎', exact: true }).click();
+  await skillInput.fill('Left-Handed ○');
+  await page.getByRole('option', { name: 'Left-Handed ○', exact: true }).click();
+
+  await dialog.getByRole('checkbox', { name: 'Separate team for each added skill' }).check();
+  await dialog.getByRole('button', { name: 'Add 2 variants', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // Untouched empty Team 2 is replaced, leaving Base CM and the two auto-named skill variants.
+  const rightCard = page.locator('section.team[aria-label="+ Right-Handed ◎"]');
+  const leftCard = page.locator('section.team[aria-label="+ Left-Handed ○"]');
+  await expect(rightCard).toBeVisible();
+  await expect(leftCard).toBeVisible();
+  await expect(rightCard.locator('.team-diff')).toContainText('Right-Handed ◎');
+  await expect(leftCard.locator('.team-diff')).toContainText('Left-Handed ○');
+
+  await page.getByRole('button', { name: 'Compare teams', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Team comparison', exact: true });
+  await expect(result).toBeVisible();
+
+  expect(sentTeams.map((team) => team.name)).toEqual([
+    'Base CM',
+    '+ Right-Handed ◎',
+    '+ Left-Handed ○'
+  ]);
+  expect(sentTeams[1]!.runners[0]!.skills.map((skill) => skill.skill_id)).toContain(200011);
+  expect(sentTeams[2]!.runners[0]!.skills.map((skill) => skill.skill_id)).toContain(200022);
+
+  await expect(result).toContainText('Most wins');
+  await expect(result).toContainText('Wins more');
+  await expect(result.locator('.team-diff')).toHaveCount(2);
+  await expect(result.locator('.team-diff').first()).toContainText('Right-Handed ◎');
+
+  // Switching the comparison baseline updates both verdicts and diff chips.
+  await result.getByRole('button', { name: /Compare with/i }).click();
+  await page.getByRole('option', { name: '+ Right-Handed ◎', exact: true }).click();
+  await expect(result.locator('.team-diff').first()).toContainText('−');
+  await expect(result.locator('.team-diff').first()).toContainText('Right-Handed ◎');
+});

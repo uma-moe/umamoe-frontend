@@ -586,6 +586,62 @@ export interface FieldResult {
   teams: FieldTeamResult[];
 }
 
+/** An average over the rooms a team raced. */
+export interface RoomEstimate {
+  samples: number;
+  mean: number;
+  standard_error: number;
+}
+
+/** A win rate or a difference of win rates, with its 95% range as `[lower, upper]`. */
+export interface RangedRoomEstimate extends RoomEstimate {
+  ci: [number, number];
+}
+
+/** One runner of a compared team, in the order the team listed her. */
+export interface ComparedMember {
+  win_rate: RangedRoomEstimate;
+  /** 1 for a win. */
+  place: RoomEstimate;
+  seconds_behind: RoomEstimate;
+  skills: Array<{ skill_id: number; proc_rate: number }>;
+}
+
+export interface ComparedTeam {
+  name: string;
+  /** The share of rooms one of its three won. */
+  win_rate: RangedRoomEstimate;
+  members: ComparedMember[];
+}
+
+/** `team` minus `against`, room by room: both raced the same rooms, seeds and gates. */
+export interface TeamDifference {
+  team: number;
+  against: number;
+  win_rate: RangedRoomEstimate;
+}
+
+export interface SimulatorInputWarning {
+  code: string;
+  message: string;
+  /** For team comparisons, the team's index. */
+  race?: number;
+  runner?: number;
+  skill_id?: number;
+}
+
+/** `/api/sim/teams` result: every team in request order, and every pair of them compared. */
+export interface TeamComparison {
+  schema_version: number;
+  engine_build: string;
+  source: { course_id: number; from_course_id?: number; distinct_rooms: number };
+  seed: number;
+  rooms: number;
+  teams: ComparedTeam[];
+  differences: TeamDifference[];
+  warnings?: SimulatorInputWarning[];
+}
+
 export type SimulatorHttpRequest = (
   path: string,
   options?: HttpRequestOptions
@@ -713,7 +769,8 @@ export function createSimulatorRepository(request: SimulatorHttpRequest) {
       post<DetailedReplay>('/api/sim/race', { ...run, body: { input: run.body } }),
     stamina: (run: SimulatorRunRequest) => post<StaminaResult>('/api/sim/stamina', run),
     optimize: (run: SimulatorRunRequest) => post<OptimizeResult>('/api/sim/optimize', run),
-    field: (run: SimulatorRunRequest) => post<FieldResult>('/api/sim/field', run)
+    field: (run: SimulatorRunRequest) => post<FieldResult>('/api/sim/field', run),
+    teams: (run: SimulatorRunRequest) => post<TeamComparison>('/api/sim/teams', run)
   };
 }
 

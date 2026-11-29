@@ -74,15 +74,27 @@
           size={16}
         />
       </button>
-      <Button
-        size="sm"
-        icon="stopwatch"
-        loading={lobby.opening}
-        disabled={!lobby.count || lobby.pending.length > 0}
-        onclick={lobby.openInSimulator}
-      >
-        Open in simulator
-      </Button>
+      <div class="tray-actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="users"
+          loading={lobby.openingTeams}
+          disabled={!lobby.count || lobby.pending.length > 0 || lobby.opening}
+          onclick={lobby.openInTeamCompare}
+        >
+          Team compare
+        </Button>
+        <Button
+          size="sm"
+          icon="stopwatch"
+          loading={lobby.opening}
+          disabled={!lobby.count || lobby.pending.length > 0 || lobby.openingTeams}
+          onclick={lobby.openInSimulator}
+        >
+          Open in simulator
+        </Button>
+      </div>
     </header>
     {#if lobby.error}
       <div

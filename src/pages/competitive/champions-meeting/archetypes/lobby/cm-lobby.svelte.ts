@@ -1,9 +1,14 @@
-import { openSimulatorField } from '@/pages/simulator/simulator-session.svelte';
+import {
+  openSimulatorField,
+  openTeamCompareFromCm
+} from '@/pages/simulator/simulator-session.svelte';
 import { simulatorUmaFromCm } from '@/pages/simulator/simulator-uma';
+import { meetingName, plausibleFanCount } from '@/pages/simulator/setup/cm-room/cm-room';
 import type { Build, Snapshot, Summary, TeamDetail } from '../../../hakuraku-types';
 import { loadTeamDetail } from '../../cm-data';
 import {
   emptyLobby,
+  LOBBY_TEAMS,
   lobbyTeamOf,
   placeRunner,
   placeTeam,
@@ -33,6 +38,7 @@ export class CmLobby {
   selected = $state<number | null>(null);
   error = $state('');
   opening = $state(false);
+  openingTeams = $state(false);
 
   readonly count = $derived(this.slots.filter((runner) => runner !== null).length);
 
@@ -169,6 +175,45 @@ export class CmLobby {
       this.error = error instanceof Error ? error.message : 'Could not open the lobby.';
     } finally {
       this.opening = false;
+    }
+  };
+
+  openInTeamCompare = async () => {
+    const { data, snapshot } = this.#source();
+    const prefix = snapshot ? meetingName(snapshot) + ' team' : 'CM team';
+    const teams: Array<{ name: string; umas: ReturnType<typeof simulatorUmaFromCm>[] }> = [];
+
+    for (let teamIndex = 0; teamIndex < LOBBY_TEAMS; teamIndex++) {
+      const umas = teamSlots(teamIndex).flatMap((slot) => {
+        const runner = this.slots[slot];
+        if (!runner) return [];
+        const uma = simulatorUmaFromCm(runner.build, data);
+        uma.fanCount = plausibleFanCount(Math.random);
+        uma.teamId = undefined;
+        return [uma];
+      });
+
+      if (umas.length > 0) {
+        teams.push({
+          name: teams.length === 0 ? prefix : prefix + ' ' + (teams.length + 1),
+          umas
+        });
+      }
+    }
+
+    if (!teams.length) return;
+
+    this.openingTeams = true;
+    this.error = '';
+    try {
+      await openTeamCompareFromCm(teams, {
+        raceInstanceId: snapshot?.raceInstanceId,
+        startTimeType: snapshot?.startTimeType
+      });
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : 'Could not open in Team compare.';
+    } finally {
+      this.openingTeams = false;
     }
   };
 

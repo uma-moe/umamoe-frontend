@@ -54,6 +54,7 @@ describe('Application route manifest', () => {
       '/tools/skill-explorer',
       '/simulator/hp',
       '/simulator/skills',
+      '/simulator/teams',
       '/tools/lineage-planner',
       '/timeline?tab=carat-planner',
       '/tools/gacha-simulator',
@@ -64,6 +65,7 @@ describe('Application route manifest', () => {
     expect(tools.children?.map((child) => child.badge)).toEqual([
       'New',
       'Beta',
+      'New',
       'New',
       'New',
       undefined,
@@ -114,7 +116,8 @@ describe('Application route manifest', () => {
   it.each([
     ['/simulator/race', 'race-simulator'],
     ['/simulator/hp', 'hp-calculator'],
-    ['/simulator/skills', 'build-optimizer']
+    ['/simulator/skills', 'build-optimizer'],
+    ['/simulator/teams', 'team-compare']
   ])('keeps %s selected under Tools', (path, id) => {
     const navigation = navigationForPath(path);
     const tools = navigation.main.find((item) => item.id === 'tools');

@@ -3,8 +3,13 @@ import type { Build, Summary, TeamDetail } from '../../../hakuraku-types';
 import { loadTeamDetail } from '../../cm-data';
 import { CmLobby } from './cm-lobby.svelte';
 
+import { openTeamCompareFromCm } from '@/pages/simulator/simulator-session.svelte';
+
 vi.mock('../../cm-data', () => ({ loadTeamDetail: vi.fn() }));
-vi.mock('@/pages/simulator/simulator-session.svelte', () => ({ openSimulatorField: vi.fn() }));
+vi.mock('@/pages/simulator/simulator-session.svelte', () => ({
+  openSimulatorField: vi.fn(),
+  openTeamCompareFromCm: vi.fn()
+}));
 
 const data: Summary = {
   snapshotId: 'meeting',
@@ -156,4 +161,18 @@ it('clears stale selection and capacity errors when a runner is removed', async 
   expect(lobby.selected).toBeNull();
   expect(lobby.error).toBe('');
   expect(lobby.count).toBe(2);
+});
+
+it('hands lobby teams off to Team compare with course metadata', async () => {
+  vi.mocked(loadTeamDetail).mockResolvedValue(teamDetail());
+  vi.mocked(openTeamCompareFromCm).mockResolvedValue(undefined);
+  const lobby = new CmLobby(() => ({ data }));
+  await lobby.toggleTeam('team');
+
+  await lobby.openInTeamCompare();
+
+  expect(openTeamCompareFromCm).toHaveBeenCalledTimes(1);
+  const [teams] = vi.mocked(openTeamCompareFromCm).mock.calls[0]!;
+  expect(teams).toHaveLength(1);
+  expect(teams[0]!.umas).toHaveLength(3);
 });

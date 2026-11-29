@@ -41,6 +41,7 @@
     course,
     adding = false,
     focusSkills = false,
+    raceEntry = true,
     open = $bindable(false),
     onsave
   }: {
@@ -50,6 +51,8 @@
     /** A new runner for the field rather than changes to one already there. */
     adding?: boolean;
     focusSkills?: boolean;
+    /** Her team and gate; off where the page seats her itself, as Team compare does. */
+    raceEntry?: boolean;
     open?: boolean;
     onsave: (uma: SimulatorUma) => void;
   } = $props();
@@ -95,9 +98,8 @@
 
   // Names and outfits for the character field, and the skills a unique must be among to be added.
   let characterLookup = $state.raw(new Map<number, CharacterData>()),
-    skillIds = $state.raw(new Set<number>());
-  /** Whether this draft has had its starting unique; only a new runner gets one on opening. */
-  let uniqueGiven = false;
+    skillIds = $state.raw(new Set<number>()),
+    needsUnique = $state(false);
 
   const raceCourse = $derived(course ?? selectedCourse());
   const character = $derived(draft?.cardId ? characterLookup.get(draft.cardId) : undefined);
@@ -150,25 +152,26 @@
   $effect(() => {
     if (!open) {
       characterOpen = false;
+      needsUnique = false;
       return;
     }
 
     draft = structuredClone($state.snapshot(uma));
     gate = uma.frameOrder ? String(uma.frameOrder) : '';
     fans = uma.fanCount === undefined ? '' : String(uma.fanCount);
-    uniqueGiven = !adding;
+    needsUnique = adding;
   });
 
-  // A new runner starts with a character, so she starts with that card's unique once the skill data is in.
+  // Reactive guard so re-opening for another new runner (including the same card on another team) still assigns her unique.
   $effect(() => {
-    if (uniqueGiven || !draft?.cardId || !skillIds.size) return;
+    if (!open || !needsUnique || !draft?.cardId || !skillIds.size) return;
 
     draft.skills = swapCharacterUnique({
       skills: draft.skills,
       nextCardId: draft.cardId,
       knownSkill: (skillId) => skillIds.has(skillId)
     });
-    uniqueGiven = true;
+    needsUnique = false;
   });
 
   $effect(() => {
@@ -220,6 +223,7 @@
     });
     draft.cardId = nextCardId;
     draft.name = chosen.name;
+    if (skillIds.size > 0) needsUnique = false;
   }
 
   function save() {
@@ -285,29 +289,33 @@
               size={14}
             />
           </button>
-          <span class="team-control">
-            <SimulatorTeamPicker
-              label="Team color"
-              value={editing.teamId ?? 0}
-              onchange={(id) => (editing.teamId = id)}
-            />
-          </span>
+          {#if raceEntry}
+            <span class="team-control">
+              <SimulatorTeamPicker
+                label="Team color"
+                value={editing.teamId ?? 0}
+                onchange={(id) => (editing.teamId = id)}
+              />
+            </span>
+          {/if}
         </div>
         <TextField
           id="{uid}-name"
           label="Name"
           bind:value={editing.name}
         />
-        <TextField
-          id="{uid}-gate"
-          label="Gate"
-          type="number"
-          min={1}
-          max={18}
-          placeholder="Auto"
-          error={gateInvalid(gate) ? '1 to 18' : undefined}
-          bind:value={gate}
-        />
+        {#if raceEntry}
+          <TextField
+            id="{uid}-gate"
+            label="Gate"
+            type="number"
+            min={1}
+            max={18}
+            placeholder="Auto"
+            error={gateInvalid(gate) ? '1 to 18' : undefined}
+            bind:value={gate}
+          />
+        {/if}
         <TextField
           id="{uid}-fans"
           label="Fans"

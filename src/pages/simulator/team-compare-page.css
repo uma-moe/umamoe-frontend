@@ -1,0 +1,73 @@
+/* Team compare: the setup as one form of numbered sections with the run bar under it, then the result. */
+.teams-workspace {
+  --setup-panel-padding: 20px;
+  --setup-control-height: 36px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.teams-form {
+  display: grid;
+  min-width: 0;
+  padding: 12px 18px;
+  container: race-form / inline-size;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+/* Rooms and seed, as the race sim's sample and seed fields beside or under the course; see RaceBar's `extra`. */
+.run-fields {
+  --control-height: var(--setup-control-height);
+  display: grid;
+  grid-template-columns: 140px 220px;
+  gap: 10px 16px;
+  align-items: start;
+}
+.run-field {
+  min-width: 0;
+}
+.run-field :global(.field) {
+  gap: 4px;
+}
+.run-field :global(input) {
+  font-size: 13px;
+}
+.seed-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  gap: 6px;
+  align-items: start;
+}
+.seed-setting > :global(.ui-button) {
+  width: 36px;
+  height: var(--setup-control-height);
+  margin-top: 18px;
+  padding: 0;
+}
+.teams-form :global(.profile.compact) {
+  background: var(--surface-2, transparent);
+}
+.team-result-panel {
+  min-width: 0;
+  scroll-margin-top: calc(var(--app-header-height, 64px) + 12px);
+}
+@container race-form (max-width: 560px) {
+  .run-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .teams-workspace {
+    --setup-panel-padding: 12px;
+    --setup-control-height: var(--control-height);
+  }
+  .teams-form {
+    padding: 10px 12px;
+  }
+  .seed-setting {
+    grid-template-columns: minmax(0, 1fr) var(--setup-control-height);
+  }
+  .seed-setting > :global(.ui-button) {
+    width: var(--setup-control-height);
+  }
+}

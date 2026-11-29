@@ -1,8 +1,8 @@
 import type { Snippet } from 'svelte';
 import type { IconName } from '@/components/icon-types';
 
-/** The three surfaces the simulator shell hosts. */
-export type SimulatorMode = 'stamina' | 'race' | 'build';
+/** The surfaces the simulator shell hosts. */
+export type SimulatorMode = 'stamina' | 'race' | 'build' | 'teams';
 
 /** A setup dialog opened from the simulator toolbar. */
 export interface SimulatorPanel {

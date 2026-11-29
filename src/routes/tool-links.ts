@@ -32,6 +32,14 @@ export const toolLinks = [
     description: 'Find the best skill buys'
   },
   {
+    id: 'team-compare',
+    href: '/simulator/teams',
+    icon: 'users' as const,
+    accent: 'pink',
+    title: 'Team Compare',
+    description: 'Compare CM teams in real rooms'
+  },
+  {
     id: 'lineage-planner',
     href: '/tools/lineage-planner',
     icon: 'lineage' as const,

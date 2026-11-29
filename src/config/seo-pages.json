@@ -144,6 +144,11 @@
     "description": "Compare Uma Musume skill purchases and find a build for your skill-point budget, course, and running style.",
     "index": false
   },
+  "/simulator/teams": {
+    "title": "Uma Musume Team Compare | uma.moe",
+    "description": "Compare Champions Meeting teams and skill or build iterations across the same real CM rooms.",
+    "index": false
+  },
   "/research": {
     "title": "Uma Musume Racing Research & Mechanics | uma.moe",
     "description": "Read Hakuraku research notes on Uma Musume racing, skills, simulation, and game mechanics.",

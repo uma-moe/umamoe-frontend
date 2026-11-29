@@ -300,6 +300,65 @@ function field(value: Record<string, unknown>): boolean {
   return runners >= 2 && runners <= 18;
 }
 
+function roomEstimate(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value.samples) &&
+    Number.isFinite(value.mean) &&
+    Number.isFinite(value.standard_error)
+  );
+}
+
+function rangedRoomEstimate(value: unknown): boolean {
+  return roomEstimate(value) && isRecord(value) && numbers(value.ci) && value.ci.length === 2;
+}
+
+/** Every team sent comes back in order with its three runners, and every pair of teams is compared once. */
+function teamComparison(value: Record<string, unknown>, body: Record<string, unknown>): boolean {
+  const sent = Array.isArray(body.teams) ? body.teams.length : 0;
+  if (value.schema_version !== 1 || !isRecord(value.source)) return false;
+  if (!Number.isInteger(value.source.course_id) || !Number.isInteger(value.source.distinct_rooms))
+    return false;
+
+  const teams = value.teams;
+  if (!Array.isArray(teams) || teams.length !== sent) return false;
+  const teamsValid = teams.every(
+    (team) =>
+      isRecord(team) &&
+      typeof team.name === 'string' &&
+      rangedRoomEstimate(team.win_rate) &&
+      Array.isArray(team.members) &&
+      team.members.length === 3 &&
+      team.members.every(
+        (member) =>
+          isRecord(member) &&
+          rangedRoomEstimate(member.win_rate) &&
+          roomEstimate(member.place) &&
+          roomEstimate(member.seconds_behind) &&
+          Array.isArray(member.skills) &&
+          member.skills.every(
+            (skill) =>
+              isRecord(skill) &&
+              Number.isInteger(skill.skill_id) &&
+              Number.isFinite(skill.proc_rate)
+          )
+      )
+  );
+
+  if (!teamsValid) return false;
+  const differences = value.differences;
+  if (!Array.isArray(differences) || differences.length !== (sent * (sent - 1)) / 2) return false;
+  return differences.every(
+    (difference) =>
+      isRecord(difference) &&
+      Number.isInteger(difference.team) &&
+      Number.isInteger(difference.against) &&
+      Number(difference.team) < sent &&
+      Number(difference.against) < sent &&
+      rangedRoomEstimate(difference.win_rate)
+  );
+}
+
 export function validateSimulatorResponse(
   path: string,
   body: Record<string, unknown>,
@@ -316,6 +375,7 @@ export function validateSimulatorResponse(
     validateDetailedReplay(result, input.runners.length);
   } else if (path.endsWith('/stamina')) valid = stamina(result);
   else if (path.endsWith('/field')) valid = field(result);
+  else if (path.endsWith('/teams')) valid = teamComparison(result, body);
   else if (path.endsWith('/optimize'))
     valid =
       typeof result.mode === 'string' &&

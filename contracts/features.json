@@ -378,6 +378,21 @@
       "source": "moe"
     },
     {
+      "id": "team-compare",
+      "title": "Team Compare",
+      "description": "Compare Champions Meeting teams in real CM rooms.",
+      "path": "/simulator/teams",
+      "group": "tools",
+      "icon": "users",
+      "navigation": "secondary",
+      "width": "wide",
+      "status": "available",
+      "dataOwnership": "local",
+      "indexable": false,
+      "adSurface": null,
+      "source": "moe"
+    },
+    {
       "id": "research",
       "title": "Research",
       "description": "Hakuraku research notes on racing and game mechanics.",
