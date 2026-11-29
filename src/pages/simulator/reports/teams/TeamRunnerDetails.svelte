@@ -373,10 +373,10 @@
         {/each}
       </div>
     {:else if shownEntry}
-      {@render outcomes(shownEntry)}
       <div class="report-grid">
         {@render hpCard(shownEntry)}
         <div class="secondary-column">
+          {@render outcomes(shownEntry)}
           {@render placements(shownEntry)}
         </div>
       </div>

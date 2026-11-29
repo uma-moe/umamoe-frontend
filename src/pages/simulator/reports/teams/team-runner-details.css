@@ -106,6 +106,10 @@
   .report-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Stacked, her outcomes lead as the tiles above them do. */
+  .report-grid .secondary-column {
+    order: -1;
+  }
 }
 @media (max-width: 767px) {
   .compare-grid {
