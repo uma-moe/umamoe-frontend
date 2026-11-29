@@ -25,6 +25,8 @@ export default defineConfig(async ({ mode, command }) => {
   const environment = mode === 'production' ? production : beta;
   const variables = loadEnv(mode, rootDirectory, 'VITE_');
   const assetOrigin = variables.VITE_ASSET_ORIGIN ?? environment.assetOrigin;
+  // The bucket allows only the site origins, so a local server can forward a path to it instead.
+  const proxiesGameArt = assetOrigin.startsWith('/');
   const uploadSourceMaps =
     Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG) &&
     ['production', 'beta'].includes(mode);
@@ -98,9 +100,10 @@ export default defineConfig(async ({ mode, command }) => {
       ...(mode === 'demo' ? [await demoData()] : []),
       {
         name: 'asset-origin-preconnect',
-        transformIndexHtml: () => [
-          { tag: 'link', attrs: { rel: 'preconnect', href: assetOrigin }, injectTo: 'head' }
-        ]
+        transformIndexHtml: () =>
+          proxiesGameArt
+            ? []
+            : [{ tag: 'link', attrs: { rel: 'preconnect', href: assetOrigin }, injectTo: 'head' }]
       },
       sentryVitePlugin({
         org: process.env.SENTRY_ORG,
@@ -196,7 +199,16 @@ export default defineConfig(async ({ mode, command }) => {
           target: variables.VITE_RESOURCE_PROXY_TARGET ?? 'http://127.0.0.1:3004',
           changeOrigin: true
         },
-        '/assets/data': { target: 'https://uma.moe', changeOrigin: true }
+        '/assets/data': { target: 'https://uma.moe', changeOrigin: true },
+        ...(proxiesGameArt
+          ? {
+              [assetOrigin]: {
+                target: environment.assetOrigin,
+                changeOrigin: true,
+                rewrite: (path: string) => path.slice(assetOrigin.length)
+              }
+            }
+          : {})
       }
     },
     test: {
