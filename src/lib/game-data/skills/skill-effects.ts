@@ -23,9 +23,19 @@ export interface SkillEffectAlternative {
   effects: SkillEffect[];
 }
 
+let effectsPromise: Promise<Map<number, SkillEffectAlternative[]>> | undefined;
+
 /** Global mechanic entries distinguish released skills from future names in the text resource. */
-export async function loadSkillEffects(): Promise<Map<number, SkillEffectAlternative[]>> {
-  return parseSkillEffects(await resourceCache.load<unknown>('simulator_skills'));
+export function loadSkillEffects(): Promise<Map<number, SkillEffectAlternative[]>> {
+  effectsPromise ??= resourceCache
+    .load<unknown>('simulator_skills')
+    .then(parseSkillEffects)
+    .catch((error: unknown) => {
+      effectsPromise = undefined;
+      throw error;
+    });
+
+  return effectsPromise;
 }
 
 export function releasedSkills(

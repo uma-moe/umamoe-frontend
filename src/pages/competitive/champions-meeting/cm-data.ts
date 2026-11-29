@@ -2,6 +2,7 @@ import type { Runner, Summary, Snapshot, TeamDetail } from '../hakuraku-types';
 import type { RaceRunner } from '@/lib/race/capture/race-capture-parser';
 import { loadCharacters } from '@/lib/game-data/characters';
 import { skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
+import { RequestCache } from '@/services/cache/request-cache';
 
 // Hakuraku's published SimData schema and chart semantics; see public/hakuraku/LICENSE.
 export const CM_API = 'https://hakuraku.moe/api/simdata';
@@ -61,7 +62,16 @@ export function capturedSkillPoints(
   );
 }
 
-export async function cmGet<T>(path: string, signal: AbortSignal, snapshotId?: string): Promise<T> {
+const sharedReads = new RequestCache();
+// Hakuraku publishes a new snapshot at most daily, and a published snapshot never changes.
+const manifestTtlMs = 5 * 60_000;
+const summaryTtlMs = 60 * 60_000;
+
+export async function cmGet<T>(
+  path: string,
+  signal?: AbortSignal,
+  snapshotId?: string
+): Promise<T> {
   const response = await fetch(CM_API + path, { signal, credentials: 'omit' });
   if (!response.ok) throw new Error('Hakuraku data is unavailable (HTTP ' + response.status + ').');
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -89,10 +99,19 @@ export function loadTeamDetail(
   );
 }
 
+/** The published snapshots, newest first, shared by every page that lists or picks a meeting. */
+export function loadCmManifest(): Promise<Manifest> {
+  return sharedReads.get('manifest', manifestTtlMs, () => cmGet<Manifest>('/manifest'));
+}
+
 /** Keep the published statistics, resolving display labels through uma.moe's catalog. */
-export async function loadCmSummary(id: string, signal: AbortSignal): Promise<Summary> {
+export function loadCmSummary(id: string): Promise<Summary> {
+  return sharedReads.get(`summary:${id}`, summaryTtlMs, () => readCmSummary(id));
+}
+
+async function readCmSummary(id: string): Promise<Summary> {
   const [data, characters] = await Promise.all([
-    cmGet<Summary>(snapshotPath(id, 'summary'), signal, id),
+    cmGet<Summary>(snapshotPath(id, 'summary'), undefined, id),
     loadCharacters().catch(() => new Map())
   ]);
 

@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'svelte';
 import type Badge from '@/components/Badge.svelte';
 import type { IconName } from '@/components/icon-types';
+import { RequestCache } from '@/services/cache/request-cache';
 import manifest from '../../../public/hakuraku/notes/manifest.json';
 
 export type ResearchNote = (typeof manifest)[number] & { pinned?: boolean };
@@ -72,6 +73,17 @@ export function topicDisplay(note: ResearchNote): TopicDisplay {
 
 export function findNote(id: string): ResearchNote | undefined {
   return researchNotes.find((note) => note.id === id);
+}
+
+const noteTexts = new RequestCache();
+
+/** A note's Markdown, kept for the session since notes only change with a deploy. */
+export function loadNoteText(note: ResearchNote): Promise<string> {
+  return noteTexts.get(note.filename, Infinity, async () => {
+    const response = await fetch('/hakuraku/notes/' + note.filename);
+    if (!response.ok) throw new Error('Note unavailable (' + response.status + ')');
+    return response.text();
+  });
 }
 
 export function readLibraryQuery(params: URLSearchParams): LibraryQuery {

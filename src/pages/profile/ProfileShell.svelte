@@ -134,7 +134,7 @@
 
     try {
       const [nextProfile, nextCharacters] = await Promise.all([
-        profileRepository.load(request.accountId, true, true),
+        profileRepository.loadCurrent(request.accountId, true),
         loadCharacters()
       ]);
 

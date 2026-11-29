@@ -243,6 +243,10 @@ export interface VeteranIngestResult {
   total: number;
 }
 
+const profileTtlMs = 5 * 60_000;
+// A profile page shows data no older than this, so a read started from a hovered link still serves it.
+const currentProfileMs = 30_000;
+
 export const profileRepository = {
   veteran(id: string, refresh = false): Promise<ProfileVeteran> {
     return sessionCache().get(
@@ -260,7 +264,7 @@ export const profileRepository = {
   ): Promise<ProfileResponse> {
     const profile = await sessionCache().get(
       `profile:${accountId}`,
-      5 * 60_000,
+      profileTtlMs,
       () =>
         appHttp.request<ProfileResponse>(`/api/v4/user/profile/${encodeURIComponent(accountId)}`),
       refresh
@@ -287,6 +291,14 @@ export const profileRepository = {
     } catch {
       return profile;
     }
+  },
+  /** The profile as read in the last half minute, or read again, for pages that must not show older data. */
+  loadCurrent(accountId: string, includeCircleDetails = false): Promise<ProfileResponse> {
+    const cache = sessionCache();
+    const key = `profile:${accountId}`;
+    const readRecently =
+      cache.isPending(key) || cache.remainingMs(key) > profileTtlMs - currentProfileMs;
+    return profileRepository.load(accountId, !readRecently, includeCircleDetails);
   },
   async visibility(accountId: string): Promise<ProfileVisibility> {
     sessionCache();

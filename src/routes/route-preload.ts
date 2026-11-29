@@ -7,6 +7,294 @@ export interface RoutePreloadContext {
   search?: RouteSearchInput;
 }
 
+interface PreloadRoute {
+  /** The id the path pattern captures, or an empty string. */
+  param: string;
+  /** The query string without `?`, parsed the way the page parses its own on mount. */
+  query: string;
+}
+
+type PreloadLoader = (route: PreloadRoute) => Promise<unknown>;
+
+interface PageDataPreload {
+  path: RegExp;
+  load?: PreloadLoader;
+  /** Reads uma.moe's backend API, whose few unverified warmup reads hover must not spend before verification. */
+  backendLoad?: PreloadLoader;
+}
+
+const profilePreload = {
+  load: async () => {
+    const [{ loadCharacters }, { loadFactors }] = await Promise.all([
+      import('@/lib/game-data/characters'),
+      import('@/lib/game-data/factors/factors')
+    ]);
+    return Promise.all([loadCharacters(), loadFactors()]);
+  },
+  backendLoad: async ({ param: accountId }: PreloadRoute) => {
+    const { profileRepository } = await import('@/pages/profile/profile-repository');
+    return profileRepository.load(accountId, false, true);
+  }
+} satisfies Omit<PageDataPreload, 'path'>;
+
+async function preloadInheritanceData(): Promise<unknown> {
+  const [characters, races, factors, { veteranAffinityRepository }] = await Promise.all([
+    import('@/lib/game-data/characters'),
+    import('@/lib/game-data/racing/races'),
+    import('@/lib/game-data/factors/factors'),
+    import('@/lib/veterans/affinity/affinity-repository')
+  ]);
+  return Promise.all([
+    characters.loadCharacters(),
+    races.loadG1SaddleGroups(),
+    factors.loadFactors(),
+    veteranAffinityRepository.load()
+  ]);
+}
+
+/** The first data each page reads on mount, warmed through the same repository calls so the page finds it cached. */
+const pageDataPreloads: PageDataPreload[] = [
+  {
+    path: /^\/(?:tools)?$/,
+    backendLoad: async () => {
+      const { loadSiteStatistics } = await import('@/services/site/site-statistics');
+      return loadSiteStatistics();
+    }
+  },
+  {
+    path: /^\/timeline$/,
+    load: async () => {
+      const { timelineRepository } = await import('@/pages/timeline/timeline-repository');
+      return timelineRepository.load();
+    },
+    backendLoad: async ({ query }) => {
+      const { plannerResourceRepository } =
+        await import('@/pages/carat-planner/planner-resource-repository');
+      const plannerTab = new URLSearchParams(query).get('tab') === 'carat-planner';
+      return plannerTab ? plannerResourceRepository.initial() : plannerResourceRepository.rewards();
+    }
+  },
+  {
+    path: /^\/tools\/statistics$/,
+    load: async () => {
+      const { statisticsRepository } = await import('@/pages/statistics/statistics-repository');
+      const latestDataset = statisticsRepository
+        .datasets()
+        .then((datasets) => datasets[0] && statisticsRepository.global(datasets[0]));
+      return Promise.all([statisticsRepository.catalog(), latestDataset]);
+    }
+  },
+  {
+    path: /^\/circles$/,
+    backendLoad: async ({ query }) => {
+      const [{ communityRepository }, { clubsQueryFromSearch }] = await Promise.all([
+        import('@/pages/clubs/community-repository'),
+        import('@/pages/clubs/club-query')
+      ]);
+      return communityRepository.clubs(clubsQueryFromSearch(query));
+    }
+  },
+  {
+    path: /^\/circles\/(\d+)$/,
+    backendLoad: async ({ param: clubId, query }) => {
+      const id = Number(clubId);
+      if (!Number.isSafeInteger(id) || id <= 0) return;
+
+      const [{ communityRepository }, { clubDefaultPeriod }, { clubInitialPeriod }] =
+        await Promise.all([
+          import('@/pages/clubs/community-repository'),
+          import('@/pages/clubs/club-query'),
+          import('@/lib/clubs/club-display')
+        ]);
+      const params = new URLSearchParams(query);
+      const requested = {
+        year: params.get('year') ?? undefined,
+        month: params.get('month') ?? undefined
+      };
+      const period = clubInitialPeriod(requested, clubDefaultPeriod());
+      return communityRepository.clubDetails(id, period.year, period.month);
+    }
+  },
+  {
+    path: /^\/rankings$/,
+    backendLoad: async ({ query }) => {
+      const [{ communityRepository }, { rankingQueryFromSearch }] = await Promise.all([
+        import('@/pages/clubs/community-repository'),
+        import('@/pages/rankings/rankings-options')
+      ]);
+      return communityRepository.rankings(rankingQueryFromSearch(query));
+    }
+  },
+  {
+    path: /^\/activity$/,
+    backendLoad: async ({ query }) => {
+      const [{ activityRepository }, { activityHallQueryFromSearch }] = await Promise.all([
+        import('@/pages/activity/activity-repository'),
+        import('@/pages/activity/activity-query')
+      ]);
+      return activityRepository.hall(activityHallQueryFromSearch(query));
+    }
+  },
+  {
+    path: /^\/activity\/(\d+)$/,
+    backendLoad: async ({ param: viewer }) => {
+      const viewerId = Number(viewer);
+      if (!Number.isSafeInteger(viewerId) || viewerId <= 0) return;
+
+      const { activityRepository } = await import('@/pages/activity/activity-repository');
+      return activityRepository.report(viewerId);
+    }
+  },
+  {
+    path: /^\/competitive$/,
+    load: async () => {
+      const { loadCmManifest } = await import('@/pages/competitive/champions-meeting/cm-data');
+      return loadCmManifest();
+    }
+  },
+  {
+    path: /^\/competitive\/cm-data$/,
+    load: async ({ query }) => {
+      const { loadCmManifest, loadCmSummary } =
+        await import('@/pages/competitive/champions-meeting/cm-data');
+      const manifest = await loadCmManifest();
+      const requestedId = new URLSearchParams(query).get('snapshot');
+      const snapshot =
+        manifest.snapshots.find((candidate) => candidate.snapshotId === requestedId) ??
+        manifest.snapshots[0];
+      if (!snapshot) return;
+
+      return loadCmSummary(snapshot.snapshotId);
+    }
+  },
+  {
+    path: /^\/competitive\/race-analysis$/,
+    load: async () => {
+      const [{ loadReplayCourses }, { loadSkills }] = await Promise.all([
+        import('@/pages/competitive/race-analysis/replay/replay-course'),
+        import('@/lib/game-data/skills/skills')
+      ]);
+      return Promise.all([loadReplayCourses(), loadSkills()]);
+    }
+  },
+  {
+    path: /^\/database$/,
+    load: async () => {
+      const [{ loadFactorArtwork }, { loadGameDataEntries }] = await Promise.all([
+        import('@/lib/game-data/factors/factors'),
+        import('@/lib/game-data/display-records')
+      ]);
+      return Promise.all([
+        preloadInheritanceData(),
+        loadFactorArtwork(),
+        loadGameDataEntries('characters'),
+        loadGameDataEntries('supports')
+      ]);
+    }
+  },
+  {
+    path: /^\/tools\/lineage-planner$/,
+    load: preloadInheritanceData
+  },
+  {
+    path: /^\/tools\/gacha-simulator$/,
+    load: async () => {
+      const [{ timelineRepository }, { loadCharacters }, { loadSupportCards }] = await Promise.all([
+        import('@/pages/timeline/timeline-repository'),
+        import('@/lib/game-data/characters'),
+        import('@/lib/game-data/support-cards/support-cards')
+      ]);
+      return Promise.all([timelineRepository.load(), loadCharacters(), loadSupportCards()]);
+    }
+  },
+  {
+    path: /^\/tools\/skill-explorer$/,
+    load: async () => {
+      const [
+        explorer,
+        selection,
+        statlines,
+        umas,
+        skills,
+        effects,
+        courses,
+        characters,
+        supportCards,
+        timeline
+      ] = await Promise.all([
+        import('@/pages/tools/skill-explorer/skill-explorer-data'),
+        import('@/pages/tools/skill-explorer/course-selection-storage'),
+        import('@/pages/tools/skill-explorer/statlines/statlines-data'),
+        import('@/pages/tools/skill-explorer/umas/uma-skills'),
+        import('@/lib/game-data/skills/skills'),
+        import('@/lib/game-data/skills/skill-effects'),
+        import('@/lib/game-data/racing/courses'),
+        import('@/lib/game-data/characters'),
+        import('@/lib/game-data/support-cards/support-cards'),
+        import('@/pages/timeline/timeline-repository')
+      ]);
+      const openingSelection = explorer
+        .loadExplorerIndex()
+        .then((index) => explorer.loadScope(selection.restoredScope(index.courses)));
+      return Promise.all([
+        openingSelection,
+        statlines.loadStatlines(),
+        umas.loadUmaSkills(),
+        skills.loadSkills(),
+        effects.loadSkillEffects(),
+        courses.loadCourses(),
+        characters.loadCharacterNames(),
+        characters.loadReleasedCharacters(),
+        supportCards.loadSupportCards(),
+        timeline.timelineRepository.load()
+      ]);
+    }
+  },
+  {
+    path: /^\/research\/([^/]+)$/,
+    load: async ({ param: noteId }) => {
+      const { findNote, loadNoteText } = await import('@/pages/research-notes/research-catalog');
+      const note = findNote(decodeURIComponent(noteId));
+      if (!note) return;
+
+      return loadNoteText(note);
+    }
+  },
+  {
+    path: /^\/veterans$/,
+    load: async () => {
+      const { loadCharacters } = await import('@/lib/game-data/characters');
+      return loadCharacters();
+    }
+  },
+  {
+    path: /^\/profile\/(\d+)(?:\/cm)?$/,
+    ...profilePreload
+  },
+  {
+    path: /^\/veterans\/(\d+)$/,
+    ...profilePreload
+  },
+  {
+    path: /^\/simulator\/(?:race|hp|skills|teams)$/,
+    load: async () => {
+      const [{ loadCourses }, { loadReleasedCharacters }, { loadSkills }, { loadReplayCourses }] =
+        await Promise.all([
+          import('@/lib/game-data/racing/courses'),
+          import('@/lib/game-data/characters'),
+          import('@/lib/game-data/skills/skills'),
+          import('@/pages/competitive/race-analysis/replay/replay-course')
+        ]);
+      return Promise.all([
+        loadCourses(),
+        loadReleasedCharacters(),
+        loadSkills(),
+        loadReplayCourses()
+      ]);
+    }
+  }
+];
+
 function serializeRouteSearch(search: RouteSearchInput): string | undefined {
   if (!search) return '';
   if (typeof search === 'string') return search;
@@ -20,115 +308,6 @@ function serializeRouteSearch(search: RouteSearchInput): string | undefined {
   }
 
   return params.toString();
-}
-
-function searchRecord(search: RouteSearchInput): { year?: string; month?: string } {
-  if (!search) return {};
-  if (typeof search === 'string') {
-    const params = new URLSearchParams(search);
-    return {
-      year: params.get('year') ?? undefined,
-      month: params.get('month') ?? undefined
-    };
-  }
-
-  return {
-    year: search.year !== undefined ? String(search.year) : undefined,
-    month: search.month !== undefined ? String(search.month) : undefined
-  };
-}
-
-/** Static catalog and dataset preloads safe to run on both hover and navigation. */
-export function preloadStaticPageData({ pathname }: RoutePreloadContext): void {
-  if (pathname === '/timeline') {
-    void import('@/pages/timeline/timeline-repository')
-      .then(({ timelineRepository }) => timelineRepository.load())
-      .catch(() => {});
-  }
-
-  if (pathname === '/tools/statistics') {
-    void import('@/pages/statistics/statistics-repository')
-      .then(async ({ statisticsRepository }) => {
-        await Promise.all([
-          statisticsRepository.catalog(),
-          statisticsRepository
-            .datasets()
-            .then((datasets) => datasets[0] && statisticsRepository.global(datasets[0]))
-        ]);
-      })
-      .catch(() => {});
-  }
-}
-
-/** Cached backend API preloads started on committed navigation so they overlap module loading. */
-export function preloadRouteApiData({ pathname, search }: RoutePreloadContext): void {
-  const queryString = serializeRouteSearch(search);
-  if (queryString === undefined) return;
-
-  if (pathname === '/circles') {
-    void Promise.all([
-      import('@/pages/clubs/community-repository'),
-      import('@/pages/clubs/club-query')
-    ])
-      .then(([{ communityRepository }, { clubsQueryFromSearch }]) =>
-        communityRepository.clubs(clubsQueryFromSearch(queryString))
-      )
-      .catch(() => {});
-    return;
-  }
-
-  const clubMatch = pathname.match(/^\/circles\/(\d+)$/);
-  if (clubMatch) {
-    const id = Number(clubMatch[1]);
-    if (Number.isSafeInteger(id) && id > 0) {
-      void Promise.all([
-        import('@/pages/clubs/community-repository'),
-        import('@/pages/clubs/club-query'),
-        import('@/lib/clubs/club-display')
-      ])
-        .then(([{ communityRepository }, { clubDefaultPeriod }, { clubInitialPeriod }]) => {
-          const period = clubInitialPeriod(searchRecord(search), clubDefaultPeriod());
-          return communityRepository.clubDetails(id, period.year, period.month);
-        })
-        .catch(() => {});
-    }
-
-    return;
-  }
-
-  if (pathname === '/rankings') {
-    void Promise.all([
-      import('@/pages/clubs/community-repository'),
-      import('@/pages/rankings/rankings-options')
-    ])
-      .then(([{ communityRepository }, { rankingQueryFromSearch }]) =>
-        communityRepository.rankings(rankingQueryFromSearch(queryString))
-      )
-      .catch(() => {});
-    return;
-  }
-
-  if (pathname === '/activity') {
-    void Promise.all([
-      import('@/pages/activity/activity-repository'),
-      import('@/pages/activity/activity-query')
-    ])
-      .then(([{ activityRepository }, { activityHallQueryFromSearch }]) =>
-        activityRepository.hall(activityHallQueryFromSearch(queryString))
-      )
-      .catch(() => {});
-    return;
-  }
-
-  const activityMatch = pathname.match(/^\/activity\/(\d+)$/);
-  if (activityMatch) {
-    const viewerId = Number(activityMatch[1]);
-    if (Number.isSafeInteger(viewerId) && viewerId > 0) {
-      void import('@/pages/activity/activity-repository')
-        .then(({ activityRepository }) => activityRepository.report(viewerId))
-        .catch(() => {});
-    }
-  }
 }
 
 function canPreloadApiOnHover(): boolean {
@@ -149,12 +328,30 @@ function canPreloadApiOnHover(): boolean {
   return true;
 }
 
-export function preloadRouteData(context: RoutePreloadContext): void {
-  preloadStaticPageData(context);
-  preloadRouteApiData(context);
+function preloadPageData({ pathname, search }: RoutePreloadContext, onHover: boolean): void {
+  const query = serializeRouteSearch(search);
+  if (query === undefined) return;
+
+  for (const preload of pageDataPreloads) {
+    const match = preload.path.exec(pathname);
+    if (!match) continue;
+
+    const route = { param: match[1] ?? '', query };
+    void preload.load?.(route).catch(() => {});
+    if (preload.backendLoad && (!onHover || canPreloadApiOnHover())) {
+      void preload.backendLoad(route).catch(() => {});
+    }
+
+    return;
+  }
 }
 
+/** Starts the page's first reads on committed navigation, so they overlap loading its code. */
+export function preloadRouteData(context: RoutePreloadContext): void {
+  preloadPageData(context, false);
+}
+
+/** Starts the page's first reads when a link to it is about to be opened. */
 export function preloadRouteOnHover(context: RoutePreloadContext): void {
-  preloadStaticPageData(context);
-  if (canPreloadApiOnHover()) preloadRouteApiData(context);
+  preloadPageData(context, true);
 }

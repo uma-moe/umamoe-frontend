@@ -17,11 +17,10 @@
   import CmSkills from './champions-meeting/skills/CmSkills.svelte';
   import type { Summary, Snapshot, Requirement } from './hakuraku-types';
   import {
-    cmGet,
+    loadCmManifest,
     loadCmSummary,
     styleColors,
-    accessibleColors,
-    type Manifest
+    accessibleColors
   } from './champions-meeting/cm-data';
   import { queryText } from './hakuraku-query';
 
@@ -80,7 +79,7 @@
     attempt;
     manifestError = '';
     const controller = new AbortController();
-    cmGet<Manifest>('/manifest', controller.signal)
+    loadCmManifest()
       .then((value) => {
         if (!controller.signal.aborted) {
           if (!Array.isArray(value.snapshots) || !value.snapshots.length)
@@ -105,7 +104,7 @@
     visited = [];
     if (!id) return;
     const controller = new AbortController();
-    loadCmSummary(id, controller.signal)
+    loadCmSummary(id)
       .then((value) => {
         if (!controller.signal.aborted) data = value;
       })

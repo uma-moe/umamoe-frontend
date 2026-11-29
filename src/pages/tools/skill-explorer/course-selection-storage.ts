@@ -1,3 +1,5 @@
+import type { ExplorerCourse, ExplorerScope } from './skill-explorer-data';
+
 const STORAGE_KEY = 'uma.skill-explorer.course';
 
 export interface SavedCourseSelection {
@@ -19,6 +21,15 @@ export function restoreCourseSelection(): SavedCourseSelection | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The selection the explorer opens with: the saved course while the model still values it, else every course. */
+export function restoredScope(courses: ExplorerCourse[]): ExplorerScope {
+  const saved = restoreCourseSelection();
+  const course = courses.find((candidate) => String(candidate.courseId) === saved?.courseId);
+  if (course) return { kind: 'course', course };
+
+  return { kind: 'group', surface: 'all', distance: 'all' };
 }
 
 export function saveCourseSelection(selection: SavedCourseSelection): void {

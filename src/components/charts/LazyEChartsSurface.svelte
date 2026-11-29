@@ -1,5 +1,15 @@
+<script
+  module
+  lang="ts"
+>
+  type ChartSurface = typeof import('./EChartsSurface.svelte').default;
+
+  // Kept across mounts, so a chart on a page opened again draws at once instead of waiting for the viewport.
+  let loadedSurface: ChartSurface | null = null;
+</script>
+
 <script lang="ts">
-  import { onMount, type Component } from 'svelte';
+  import { onMount } from 'svelte';
   import type { EChartsCoreOption } from 'echarts/core';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -34,7 +44,7 @@
 
   let host: HTMLDivElement;
 
-  let Surface = $state<Component<Props> | null>(null);
+  let Surface = $state<ChartSurface | null>(loadedSurface);
   let loading = $state(false);
   let failed = $state(false);
 
@@ -42,7 +52,8 @@
     if (loading || Surface) return;
     loading = true;
     try {
-      Surface = (await import('./EChartsSurface.svelte')).default;
+      loadedSurface = (await import('./EChartsSurface.svelte')).default;
+      Surface = loadedSurface;
     } catch {
       failed = true;
     } finally {
@@ -51,6 +62,7 @@
   }
 
   onMount(() => {
+    if (Surface) return;
     if (!('IntersectionObserver' in window)) {
       void load();
       return;

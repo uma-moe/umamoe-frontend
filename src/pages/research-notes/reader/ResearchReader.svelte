@@ -12,6 +12,7 @@
   import ResearchNoteCard from '../ResearchNoteCard.svelte';
   import { researchBlocks } from '../research-markdown';
   import {
+    loadNoteText,
     publishedDate,
     researchNotes,
     topicDisplay,
@@ -153,12 +154,10 @@
     readingTime = 0;
     loading = true;
 
-    const controller = new AbortController();
-    fetch('/hakuraku/notes/' + entry.filename, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Note unavailable (' + response.status + ')');
-        const text = await response.text();
-        if (controller.signal.aborted) return;
+    let current = true;
+    loadNoteText(entry)
+      .then((text) => {
+        if (!current) return;
 
         const prepared = prepareBlocks(text);
         readingTime = Math.max(1, Math.ceil(text.split(/\s+/).length / 220));
@@ -166,14 +165,15 @@
         outline = prepared.outline;
       })
       .catch((reason) => {
-        if (!controller.signal.aborted)
-          error = reason instanceof Error ? reason.message : 'Could not load note.';
+        if (current) error = reason instanceof Error ? reason.message : 'Could not load note.';
       })
       .finally(() => {
-        if (!controller.signal.aborted) loading = false;
+        if (current) loading = false;
       });
 
-    return () => controller.abort();
+    return () => {
+      current = false;
+    };
   });
 
   $effect(() => {

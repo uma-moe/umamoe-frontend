@@ -4,7 +4,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Icon from '@/components/Icon.svelte';
   import { describeCourse, trackName } from '@/lib/game-data/racing/courses';
-  import { cmGet, type Manifest } from '@/pages/competitive/champions-meeting/cm-data';
+  import { loadCmManifest } from '@/pages/competitive/champions-meeting/cm-data';
   import type { Snapshot } from '@/pages/competitive/hakuraku-types';
   import { loadCmBenchmark, type CmBenchmark } from '../courses/cm-benchmark';
   import SimulatorRunnerFace from '../reports/SimulatorRunnerFace.svelte';
@@ -40,7 +40,7 @@
     const controller = new AbortController();
     error = '';
     loading = true;
-    cmGet<Manifest>('/manifest', controller.signal)
+    loadCmManifest()
       .then((manifest) => {
         if (controller.signal.aborted) return;
         if (!manifest.snapshots?.length) throw Error('No CM datasets are available.');

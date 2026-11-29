@@ -74,7 +74,7 @@
     error = '';
     try {
       const [summary, teams] = await Promise.all([
-        loadCmSummary(chosen.snapshot.snapshotId, lifetime.signal),
+        loadCmSummary(chosen.snapshot.snapshotId),
         drawCmTeams({
           snapshotId: chosen.snapshot.snapshotId,
           count: LOBBY_TEAMS,

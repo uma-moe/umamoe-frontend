@@ -608,9 +608,9 @@
     const controller = new AbortController();
     scopeLoading = true;
     scopeError = '';
-    loadScope(requested, controller.signal)
+    loadScope(requested)
       .then((data) => {
-        scopeData = data;
+        if (!controller.signal.aborted) scopeData = data;
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

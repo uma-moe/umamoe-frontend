@@ -11,7 +11,6 @@
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { hoverIntentPreload } from '@/routes/hover-preload';
 
   interface Props {
     hall: ActivityHall;
@@ -61,7 +60,6 @@
           <div>
             <a
               href={`/activity/${entry.viewer_id}${typeof window === 'undefined' ? '' : window.location.search}`}
-              use:hoverIntentPreload
             >
               {entry.trainer_name || 'Unknown Trainer'}
             </a>
@@ -69,10 +67,7 @@
           </div>
           <p>
             {#if entry.circle_id}
-              <a
-                href={`/circles/${entry.circle_id}`}
-                use:hoverIntentPreload
-              >
+              <a href={`/circles/${entry.circle_id}`}>
                 {entry.circle_name || 'Club'}
                 {entry.circle_monthly_rank ? `#${entry.circle_monthly_rank}` : ''}
               </a>

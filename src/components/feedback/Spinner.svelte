@@ -49,10 +49,17 @@
 </span>
 
 <style>
+  /* Preloaded pages and data arrive within a few frames, so only a load the visitor would notice shows it. */
   .spinner {
     display: inline-flex;
     max-width: 100%;
     vertical-align: middle;
+    animation: spinner-reveal 0s 150ms both;
+  }
+  @keyframes spinner-reveal {
+    from {
+      visibility: hidden;
+    }
   }
   .spinner-content {
     display: inline-flex;

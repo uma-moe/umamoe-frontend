@@ -130,3 +130,36 @@ it('successful Veteran ingest invalidates cached profiles and details without ca
   await profileRepository.veteran('v1');
   expect(request).toHaveBeenCalledTimes(5);
 });
+
+it('serves a profile page from a read started in the last half minute, even one still in flight', async () => {
+  let release!: (value: unknown) => void;
+  const hoverRead = new Promise((resolve) => (release = resolve));
+  const request = vi.spyOn(appHttp, 'request').mockReturnValueOnce(hoverRead);
+
+  const preloaded = profileRepository.load('77');
+  const page = profileRepository.loadCurrent('77');
+  release({ trainer: { name: 'Preloaded' } });
+
+  expect((await page).trainer.name).toBe('Preloaded');
+  await preloaded;
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it('reads a profile again for its page once the cached read is older than half a minute', async () => {
+  vi.useFakeTimers();
+  try {
+    const request = vi
+      .spyOn(appHttp, 'request')
+      .mockResolvedValueOnce({ trainer: { name: 'Earlier' } })
+      .mockResolvedValueOnce({ trainer: { name: 'Current' } });
+
+    await profileRepository.load('88');
+    vi.advanceTimersByTime(31_000);
+    const page = await profileRepository.loadCurrent('88');
+
+    expect(page.trainer.name).toBe('Current');
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

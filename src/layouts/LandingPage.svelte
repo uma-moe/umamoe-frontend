@@ -31,14 +31,18 @@
   onMount(() => {
     if (statistics) return;
 
-    const controller = new AbortController();
-    void loadSiteStatistics(controller.signal)
-      .then((value) => (siteStats = value))
+    let mounted = true;
+    void loadSiteStatistics()
+      .then((value) => {
+        if (mounted) siteStats = value;
+      })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) console.warn('Site statistics could not be loaded.', error);
+        if (mounted) console.warn('Site statistics could not be loaded.', error);
       });
 
-    return () => controller.abort();
+    return () => {
+      mounted = false;
+    };
   });
 </script>
 

@@ -1,3 +1,4 @@
+import { RequestCache } from '@/services/cache/request-cache';
 import { fetchJsonResource, readJsonResponse } from '@/services/resources/json-response';
 import { finiteNumber, isRecord } from './json-guards';
 
@@ -831,12 +832,25 @@ export async function explorerFileUrl(path: string): Promise<string> {
   return version ? `${url}?v=${encodeURIComponent(version)}` : url;
 }
 
-export async function loadScope(scope: ExplorerScope, signal?: AbortSignal): Promise<ScopeData> {
-  return parseScope(
-    await fetchJsonResource<unknown>(
-      await explorerFileUrl(scopePath(scope)),
-      { signal },
-      'Skill values for this selection'
+const scopeReads = new RequestCache();
+const scopeTtlMs = 5 * 60_000;
+
+/**
+ * One selection's skill values, shared so a read started from a hovered link serves the page. Only the latest
+ * selection is kept: a visitor browsing courses would otherwise hold every course's values in memory.
+ */
+export function loadScope(scope: ExplorerScope): Promise<ScopeData> {
+  const path = scopePath(scope);
+  const isKnown = scopeReads.isPending(path) || scopeReads.remainingMs(path) > 0;
+  if (!isKnown) scopeReads.invalidate();
+
+  return scopeReads.get(path, scopeTtlMs, async () =>
+    parseScope(
+      await fetchJsonResource<unknown>(
+        await explorerFileUrl(path),
+        {},
+        'Skill values for this selection'
+      )
     )
   );
 }

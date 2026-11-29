@@ -76,7 +76,9 @@ function warmPageModules(): void {
   // reused on navigation; one import per idle turn keeps startup/input first.
   const pages: Array<() => Promise<unknown>> = [
     ...Object.values(pageModules),
-    () => import('@/pages/timeline/TimelineContent.svelte')
+    () => import('@/pages/timeline/TimelineContent.svelte'),
+    // Most data pages draw charts, whose renderer otherwise loads only once one scrolls near.
+    () => import('@/components/charts/EChartsSurface.svelte')
   ];
 
   // The planner shares its pickers with Database and Veterans; route-preload warms beforeLoad helpers.
@@ -132,22 +134,20 @@ const pageRoutes = Object.fromEntries(
 // Timeline is eager; its nested content imports must not be mistaken for a loader.
 const TimelineRoute: typeof TimelinePage = (anchor, props) => TimelinePage(anchor, props);
 
-const preloadableRoute =
-  /^\/(?:timeline|tools\/statistics|circles(?:\/\d+)?|rankings|activity(?:\/\d+)?)$/;
-
 const productRoutes = {
   hooks: {
     beforeLoad: (context: { pathname: string; search?: RouteSearchInput }) => {
       pendingRoute.set(context.pathname);
-      if (preloadableRoute.test(context.pathname)) {
-        void import('./route-preload')
-          .then(({ preloadRouteData }) => preloadRouteData(context))
-          .catch(() => {});
-      }
+      void import('./route-preload')
+        .then(({ preloadRouteData }) => preloadRouteData(context))
+        .catch(() => {});
     },
     afterLoad: () => {
       pendingRoute.set(null);
       warmPageModules();
+      void import('./link-preload')
+        .then(({ installLinkPreload }) => installLinkPreload())
+        .catch(() => {});
       void import('@/services/resources/resource-cache')
         .then(({ resourceCache }) => resourceCache.revalidate())
         .catch(() => {});
@@ -155,17 +155,8 @@ const productRoutes = {
     onError: () => {
       pendingRoute.set(null);
     },
-    onPreload: (context: {
-      pathname: string;
-      search?: RouteSearchInput;
-      meta: { loadPage?: PageLoader };
-    }) => {
-      if (preloadableRoute.test(context.pathname)) {
-        void import('./route-preload')
-          .then(({ preloadRouteOnHover }) => preloadRouteOnHover(context))
-          .catch(() => {});
-      }
-
+    // Page data is preloaded by link-preload, which sees the link's query string (sv-router drops it here).
+    onPreload: (context: { meta: { loadPage?: PageLoader } }) => {
       void context.meta.loadPage?.().catch(() => {});
     }
   },

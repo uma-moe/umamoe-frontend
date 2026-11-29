@@ -19,6 +19,10 @@
   );
 
   const definition = $derived(routeDefinitionForPath(router.route.pathname));
+  // A detail page (one club, one trainer) would flash its section's title before its own header.
+  const pageDefinition = $derived(
+    definition?.path === router.route.pathname ? definition : undefined
+  );
 
   const titles: Record<string, string> = {
     clubs: 'Club Leaderboard',
@@ -30,29 +34,37 @@
     tools: 'Tools & Calculators'
   };
 
-  const title = $derived(titles[definition?.id ?? ''] ?? definition?.title ?? 'uma.moe');
+  const title = $derived(titles[pageDefinition?.id ?? ''] ?? pageDefinition?.title ?? 'Page');
 </script>
+
+{#snippet pendingContent()}
+  <div
+    class="pending-content"
+    aria-busy="true"
+    aria-label={`${title} content`}
+  >
+    <Spinner
+      centered
+      label={'Loading ' + title + '…'}
+    />
+  </div>
+{/snippet}
 
 {#key loader}
   {#await page}
-    <AppPage
-      routeId={definition?.id ?? 'page'}
-      {title}
-      description={definition?.description}
-      width={definition?.width ?? 'normal'}
-      adsActive={false}
-    >
-      <div
-        class="pending-content"
-        aria-busy="true"
-        aria-label={`${title} content`}
+    {#if pageDefinition}
+      <AppPage
+        routeId={pageDefinition.id}
+        {title}
+        description={pageDefinition.description}
+        width={pageDefinition.width ?? 'normal'}
+        adsActive={false}
       >
-        <Spinner
-          centered
-          label={'Loading ' + title + '…'}
-        />
-      </div>
-    </AppPage>
+        {@render pendingContent()}
+      </AppPage>
+    {:else}
+      {@render pendingContent()}
+    {/if}
   {:then module}
     <module.default />
   {:catch}

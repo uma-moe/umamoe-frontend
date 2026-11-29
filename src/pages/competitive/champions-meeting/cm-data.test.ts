@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { cmGet, buildRunner, loadCmSummary, capturedSkillPoints } from './cm-data';
+import { cmGet, buildRunner, loadCmManifest, loadCmSummary, capturedSkillPoints } from './cm-data';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import * as characters from '@/lib/game-data/characters';
 import { parseQuery, matchesTeam } from '../hakuraku-query';
@@ -76,6 +76,18 @@ describe('Hakuraku data contracts', () => {
     );
   });
 
+  it('reads the manifest once for every page that lists meetings at the same time', async () => {
+    const manifest = { snapshots: [{ snapshotId: 'cm21' }] };
+    const fetchManifest = vi.fn(async () => new Response(JSON.stringify(manifest)));
+    vi.stubGlobal('fetch', fetchManifest);
+
+    const [competitive, cmData] = await Promise.all([loadCmManifest(), loadCmManifest()]);
+
+    expect(competitive).toEqual(manifest);
+    expect(cmData).toBe(competitive);
+    expect(fetchManifest).toHaveBeenCalledOnce();
+  });
+
   it('keeps distinct team slots and excludes matching runners', () => {
     const cards = { 100101: { chara: 1001, name: 'Special Week', outfit: 'Special Dreamer' } };
 
@@ -114,7 +126,7 @@ describe('Hakuraku data contracts', () => {
     };
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(data))));
-    const result = await loadCmSummary('cm20', new AbortController().signal);
+    const result = await loadCmSummary('cm20');
     expect(result.pairs[0]).toMatchObject({
       name: 'Shared Uma',
       outfit: 'Shared Outfit',

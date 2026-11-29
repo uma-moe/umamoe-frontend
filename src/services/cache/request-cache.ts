@@ -9,6 +9,10 @@ export class RequestCache {
   private readonly entries = new Map<string, CacheEntry<unknown>>();
   private readonly pending = new Map<string, Promise<unknown>>();
 
+  isPending(key: string): boolean {
+    return this.pending.has(key);
+  }
+
   remainingMs(key: string): number {
     return Math.max(0, (this.entries.get(key)?.expiresAt ?? 0) - Date.now());
   }

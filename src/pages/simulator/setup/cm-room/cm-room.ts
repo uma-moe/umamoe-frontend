@@ -1,4 +1,4 @@
-import { cmGet, snapshotPath, type Manifest } from '@/pages/competitive/champions-meeting/cm-data';
+import { cmGet, loadCmManifest, snapshotPath } from '@/pages/competitive/champions-meeting/cm-data';
 import { TEAM_SIZE } from '@/pages/competitive/champions-meeting/archetypes/lobby/lobby-slots';
 import type {
   Build,
@@ -42,7 +42,7 @@ const CM_FAN_COUNTS = [
 
 /** Every CM dataset with an exact simulator course, newest first as the manifest lists them. */
 export async function loadCmDatasets(signal: AbortSignal): Promise<CmDataset[]> {
-  const manifest = await cmGet<Manifest>('/manifest', signal);
+  const manifest = await loadCmManifest();
   const snapshots = Array.isArray(manifest.snapshots) ? manifest.snapshots : [];
   const [courseIds, courses] = await Promise.all([
     resolveRaceCourseIds(snapshots.map((snapshot) => snapshot.raceInstanceId)),

@@ -186,7 +186,7 @@
     teamDetails = new Map();
     loadingDetails = new Set();
 
-    loadCmSummary(snapshotId, controller.signal)
+    loadCmSummary(snapshotId)
       .then((loaded) => {
         if (!controller.signal.aborted) summary = loaded;
       })

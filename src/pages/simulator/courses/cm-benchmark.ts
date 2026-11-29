@@ -13,7 +13,7 @@ export async function loadCmBenchmark(snapshot: Snapshot, signal: AbortSignal) {
     );
   const id = snapshot.snapshotId;
   const [summary, search, courseIds, courses] = await Promise.all([
-    loadCmSummary(id, signal),
+    loadCmSummary(id),
     cmGet<TeamSearchResponse>(
       snapshotPath(
         id,

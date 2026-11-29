@@ -5,7 +5,7 @@
   import StatisticsStrip, { type StatisticsItem } from '@/components/data/StatisticsStrip.svelte';
   import Icon from '@/components/Icon.svelte';
   import LandingPage from '@/layouts/LandingPage.svelte';
-  import { cmGet, number, type Manifest } from './champions-meeting/cm-data';
+  import { loadCmManifest, number } from './champions-meeting/cm-data';
   import type { Snapshot } from './hakuraku-types';
 
   const sections = [
@@ -86,7 +86,7 @@
     error = '';
 
     try {
-      const manifest = await cmGet<Manifest>('/manifest', request.signal);
+      const manifest = await loadCmManifest();
       const current = manifest.snapshots[0];
 
       if (!current) {
