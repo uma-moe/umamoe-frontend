@@ -12,7 +12,6 @@
   import { router, pendingRoute } from '@/routes/router';
   import { navigationForPath, routeDefinitionForPath } from '@/routes/route-manifest';
   import { theme, toggleTheme } from '@/stores/theme';
-  import { christmasTheme, toggleChristmasTheme } from '@/stores/christmas';
   import { authUser, authReady, logout } from '@/services/auth/auth-state';
   import { activeWorkspace, workspaces } from '@/lib/workspaces/workspace-state';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
@@ -25,10 +24,10 @@
   import MoeFooter from './MoeFooter.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import ServiceNotices from './ServiceNotices.svelte';
-  import StickyFooterAd from './ads/StickyFooterAd.svelte';
   import { afterPageReady } from '@/routes/after-page-paint';
   import { syncFusePage } from '@/services/ads/fuse-ads';
   import { browserProofPort } from '@/services/http/browser-proof';
+  import type { ShellDecorationTargets } from './christmas/decorate-shell';
 
   interface Props {
     children: Snippet;
@@ -56,32 +55,17 @@
   // The feedback chip loads after the first paint so it stays out of the base shell budget.
   let SuggestionFab = $state<typeof import('@/components/feedback/SuggestionFab.svelte').default>();
 
-  // Christmas visuals and playful decorations load on demand so the base shell stays lean.
-  let christmasBundle = $state<typeof import('./christmas')>();
-  let christmasLoading: Promise<void> | undefined;
+  let viewport: HTMLElement;
+  let rail: HTMLElement;
+  let routeContent: HTMLElement;
 
-  function loadChristmasBundle(): Promise<void> {
-    if (christmasBundle) return Promise.resolve();
-    return (christmasLoading ??= import('./christmas')
-      .then((module) => {
-        christmasBundle = module;
-      })
-      .catch((error: unknown) => {
-        console.warn('Christmas theme decorations could not be loaded.', error);
-      })
-      .finally(() => {
-        christmasLoading = undefined;
-      }));
-  }
+  // The Christmas toggle and every decoration load after the first paint, outside the base shell.
+  let ChristmasToggle = $state<typeof import('./christmas/ChristmasToggle.svelte').default>();
+  // The sticky ad is fixed-position and starts its work on mount anyway, so loading it after paint shifts nothing.
+  let StickyFooterAd = $state<typeof import('./ads/StickyFooterAd.svelte').default>();
 
-  function handleChristmasToggle(event: MouseEvent): void {
-    const button = event.currentTarget as HTMLElement;
-    toggleChristmasTheme();
-    if ($christmasTheme) {
-      void loadChristmasBundle().then(() => {
-        requestAnimationFrame(() => christmasBundle?.triggerBurstFromElement(button, 22));
-      });
-    }
+  function shellTargets(): ShellDecorationTargets {
+    return { viewport, header: utilityBar, rail, routeContent };
   }
 
   function loadTour(): Promise<void> {
@@ -198,6 +182,26 @@
   onMount(syncFusePage);
 
   onMount(() => {
+    void import('./ads/StickyFooterAd.svelte')
+      .then((module) => {
+        StickyFooterAd = module.default;
+      })
+      .catch((error: unknown) => {
+        console.warn('The sticky footer ad could not be loaded.', error);
+      });
+  });
+
+  onMount(() => {
+    void import('./christmas/ChristmasToggle.svelte')
+      .then((module) => {
+        ChristmasToggle = module.default;
+      })
+      .catch((error: unknown) => {
+        console.warn('The Christmas toggle could not be loaded.', error);
+      });
+  });
+
+  onMount(() => {
     void import('@/components/feedback/SuggestionFab.svelte')
       .then((module) => {
         SuggestionFab = module.default;
@@ -240,10 +244,6 @@
   $effect(() => {
     if ($findRequested && !FindLoadedResults) void loadFindBar();
   });
-
-  $effect(() => {
-    if ($christmasTheme && !christmasBundle) void loadChristmasBundle();
-  });
 </script>
 
 <svelte:window
@@ -254,11 +254,8 @@
   }}
 />
 
-{#if $christmasTheme && christmasBundle}
-  <christmasBundle.ChristmasAtmosphere />
-{/if}
-
 <div
+  bind:this={viewport}
   class="app-viewport"
   data-app-shell
 >
@@ -325,13 +322,9 @@
           />
         </button>
         <span class="christmas-toggle-wrap">
-          <IconButton
-            icon="snowflake"
-            label={$christmasTheme ? 'Disable Christmas theme' : 'Enable Christmas theme'}
-            title={$christmasTheme ? 'Christmas theme: on' : 'Christmas theme: off'}
-            selected={$christmasTheme}
-            onclick={handleChristmasToggle}
-          />
+          {#if ChristmasToggle}
+            <ChristmasToggle {shellTargets} />
+          {/if}
         </span>
         <IconButton
           icon={$theme === 'dark' ? 'sun' : 'moon'}
@@ -405,12 +398,10 @@
           </a>
         {/if}
       </div>
-      {#if $christmasTheme && christmasBundle}
-        <christmasBundle.ChristmasLights />
-      {/if}
     </header>
 
     <aside
+      bind:this={rail}
       class="side-rail"
       data-shell-rail
     >
@@ -431,12 +422,12 @@
           label="Main navigation"
         />
       </div>
-      {#if $christmasTheme && christmasBundle}
-        <christmasBundle.ChristmasBuddy placement="rail" />
-      {/if}
     </aside>
 
-    <div class="route-content">
+    <div
+      bind:this={routeContent}
+      class="route-content"
+    >
       <div
         class="route-view"
         aria-busy={$pendingRoute !== null}
@@ -444,9 +435,6 @@
         {@render children()}
       </div>
       <MoeFooter />
-      {#if $christmasTheme && christmasBundle}
-        <christmasBundle.ChristmasBuddy placement="footer" />
-      {/if}
     </div>
   </div>
 </div>
@@ -479,7 +467,9 @@
 {#if FindLoadedResults}
   <FindLoadedResults />
 {/if}
-<StickyFooterAd />
+{#if StickyFooterAd}
+  <StickyFooterAd />
+{/if}
 {#if tourLoadError}
   <Dialog
     open

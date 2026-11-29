@@ -234,6 +234,8 @@
 .christmas-toggle-wrap {
   display: inline-flex;
   flex: none;
+  /* Holds the toggle's place while it loads after the first paint. */
+  min-width: var(--touch-target);
 }
 @media (max-width: 359px) {
   .utility-bar {
