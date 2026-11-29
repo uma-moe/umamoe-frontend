@@ -13,6 +13,7 @@ import {
   detailedSample,
   runnerHpResult
 } from '@/lib/race/capture/race-diagnostics';
+import { receivedSkills } from '@/lib/race/capture/received-skills';
 import type { RaceTrajectory } from '@/lib/race/replay/race-ensemble';
 import type { Course } from './replay-course';
 import { adjacentFrameTime } from './replay-timeline';
@@ -189,6 +190,11 @@ export class ReplayState {
     this.capture.events
       .filter((e) => e.type === 3 && e.params[0] === this.runner?.index)
       .sort((a, b) => a.frameTime - b.frameTime)
+  );
+
+  /** Skills from other runners that reached the selected runner, such as debuffs. */
+  received = $derived(
+    receivedSkills(this.capture).filter((skill) => skill.targetIndex === this.runner?.index)
   );
 
   currentHorse = $derived(this.frame?.horses[this.runner?.index ?? 0]);

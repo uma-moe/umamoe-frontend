@@ -8,6 +8,7 @@ import type {
 import { raceTimeAtDistance } from '@/lib/race/replay/race-replay';
 import { hpRemainingColor } from '@/lib/race/replay/race-display';
 import { diagnosticHorse } from '@/lib/race/capture/race-diagnostics';
+import type { ReceivedSkill } from '@/lib/race/capture/received-skills';
 import { chartTooltipStyle } from '@/components/charts/chart-tooltip';
 import { finalSpurtSection } from '@/lib/race/final-spurt';
 import { startDashEnd } from '@/lib/race/start-dash';
@@ -26,6 +27,8 @@ export interface TelemetrySignal {
 }
 
 type MarkArea = PhaseMarkArea;
+
+const DEBUFF_LINE_COLOR = '#ef4444';
 
 /** A mean race: every sampled race behind it, and each runner's mean signals at the mean capture's frames. */
 export interface TelemetryEnsemble {
@@ -109,12 +112,15 @@ export function telemetryPhases(
 
 export function telemetryMarkers({
   activations,
+  received,
   skillNames,
   runner,
   timeAt,
   distance
 }: {
   activations: RaceEvent[];
+  /** Skills other runners put on the followed runner. */
+  received: ReceivedSkill[];
   skillNames: Map<number, string>;
   runner: RaceRunner | undefined;
   timeAt: (distance: number) => number | undefined;
@@ -125,6 +131,11 @@ export function telemetryMarkers({
       name: skillNames.get(event.params[1]!) ?? 'Skill ' + event.params[1],
       xAxis: event.frameTime,
       lineStyle: { color: '#e8ad63', opacity: 0.5 }
+    })),
+    ...received.map((skill) => ({
+      name: skillNames.get(skill.skillId) ?? 'Skill ' + skill.skillId,
+      xAxis: skill.time,
+      lineStyle: { color: DEBUFF_LINE_COLOR, opacity: 0.6 }
     })),
     ...[
       { name: 'Final spurt window', distance: finalSpurtSection(distance).start },

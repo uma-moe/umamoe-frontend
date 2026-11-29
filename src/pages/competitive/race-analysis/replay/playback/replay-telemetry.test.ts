@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
 import type { ParsedRaceCapture, RaceRunner } from '@/lib/race/capture/race-capture-parser';
-import { telemetryOption, telemetrySignals, type TelemetryChart } from './replay-telemetry';
+import {
+  telemetryMarkers,
+  telemetryOption,
+  telemetrySignals,
+  type TelemetryChart
+} from './replay-telemetry';
 
 const runner: RaceRunner = {
   index: 0,
@@ -87,4 +92,25 @@ it('keeps acceleration to the bottom of the plot beside speed', () => {
   expect(speedAxis).toMatchObject({ min: 0 });
   // The racing range, -1 to 0.5 m/s², fills the bottom 40% of the axis.
   expect(accelerationAxis).toMatchObject({ min: -1, max: 2.75 });
+});
+
+it('marks a skill received from another runner apart from the runner’s own activations', () => {
+  const markers = telemetryMarkers({
+    activations: [{ frameTime: 6.19, type: 3, params: [0, 201072] }],
+    received: [{ time: 26.57, skillId: 201082, casterIndex: 3, targetIndex: 0 }],
+    skillNames: new Map([
+      [201072, 'Unyielding Spirit'],
+      [201082, 'Speed Eater']
+    ]),
+    runner,
+    timeAt: () => undefined,
+    distance: 2000
+  });
+  const [ownActivation, receivedSkill] = markers;
+
+  expect(markers.map((marker) => [marker.name, marker.xAxis])).toEqual([
+    ['Unyielding Spirit', 6.19],
+    ['Speed Eater', 26.57]
+  ]);
+  expect(receivedSkill?.lineStyle.color).not.toBe(ownActivation?.lineStyle.color);
 });

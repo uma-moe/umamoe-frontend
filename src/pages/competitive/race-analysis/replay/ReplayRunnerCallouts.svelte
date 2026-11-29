@@ -17,7 +17,10 @@
 >
   {#each callouts as callout (callout.key)}
     {#if callout.kind === 'skill'}
-      <span class="callout skill">
+      <span
+        class="callout skill"
+        class:debuff={callout.debuff}
+      >
         <RaceSkill
           id={callout.skillId}
           name={callout.label}
@@ -67,6 +70,17 @@
     border-radius: 6px;
     background: var(--surface-1);
     line-height: inherit;
+  }
+  /* Kept in step with the debuff chip colours in stage/canvas/skill-chip-colors.ts. */
+  .callout.debuff :global(.skill-chip) {
+    --skill-border: rgb(239 68 68 / 0.45);
+    --skill-bg: rgb(239 68 68 / 0.16);
+    --skill-text: #fca5a5;
+  }
+  :global([data-theme='light']) .callout.debuff :global(.skill-chip) {
+    --skill-border: rgb(220 38 38 / 0.36);
+    --skill-bg: rgb(220 38 38 / 0.1);
+    --skill-text: #b91c1c;
   }
   .callout.skill :global(.skill-chip.compact) {
     min-height: 18px;

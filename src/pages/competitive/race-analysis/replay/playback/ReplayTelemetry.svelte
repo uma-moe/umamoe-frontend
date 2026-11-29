@@ -93,6 +93,7 @@
         chartEvents,
         markers: telemetryMarkers({
           activations: replay.activations,
+          received: replay.received,
           skillNames,
           runner: replay.runner,
           timeAt: replay.runnerTimeAtDistance,

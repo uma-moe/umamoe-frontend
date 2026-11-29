@@ -10,7 +10,15 @@ import { laneY, type StageGeometry } from './position-scene';
 
 export type MarkerCallout =
   | { kind: 'mode'; key: string; text: string }
-  | { kind: 'skill'; key: string; name: string; timer?: string; rarity: SkillRarity };
+  | {
+      kind: 'skill';
+      key: string;
+      name: string;
+      timer?: string;
+      rarity: SkillRarity;
+      /** A skill another runner put on this one, drawn red instead of in its rarity colours. */
+      debuff: boolean;
+    };
 
 /** A runner on the race positions stage, placed and described for one frame. */
 export interface StageMarker {
@@ -44,7 +52,8 @@ export function markerCallouts(
       key: callout.key,
       name: resolved.skill?.name ?? callout.label,
       timer: calloutTimer(callout, timers),
-      rarity: skillRarity(resolved.skill, resolved.inherited)
+      rarity: skillRarity(resolved.skill, resolved.inherited),
+      debuff: callout.debuff
     };
   });
 }

@@ -77,6 +77,23 @@ export const UNIQUE_BORDER_STOPS: [number, string][] = [
   [1, '#ce93d8']
 ];
 
+// Kept in step with the debuff callout rules in ReplayRunnerCallouts.svelte.
+const DEBUFF_DARK: SkillChipColors = {
+  border: 'rgba(239, 68, 68, 0.45)',
+  background: 'rgba(239, 68, 68, 0.16)',
+  text: '#fca5a5'
+};
+
+const DEBUFF_LIGHT: SkillChipColors = {
+  border: 'rgba(220, 38, 38, 0.36)',
+  background: 'rgba(220, 38, 38, 0.1)',
+  text: '#b91c1c'
+};
+
 export function skillChipColors(rarity: SkillRarity, dark: boolean): SkillChipColors {
   return (dark ? DARK : LIGHT)[rarity];
+}
+
+export function debuffChipColors(dark: boolean): SkillChipColors {
+  return dark ? DEBUFF_DARK : DEBUFF_LIGHT;
 }

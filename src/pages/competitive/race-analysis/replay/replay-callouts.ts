@@ -4,10 +4,14 @@ import {
   diagnosticLabel,
   type TimedSpan
 } from '@/lib/race/capture/race-diagnostics';
+import { receivedSkills } from '@/lib/race/capture/received-skills';
 import { skillActivityRows } from '../results/skill-activity';
 
 /** Instant skills, or skills without a recorded duration, keep their label this long. */
 export const MINIMUM_SKILL_LABEL_SECONDS = 2;
+
+/** An event time and the simulator's span for the same activation can differ by rounding. */
+const SAME_ACTIVATION_SECONDS = 0.05;
 
 /**
  * A skill active from the gate for longer than any timed effect lasts, such as a passive course skill,
@@ -23,6 +27,8 @@ export interface SkillWindow {
   /** Absent when the recorded replay has no duration for the effect. */
   end?: number;
   wholeRace: boolean;
+  /** The runner whose skill reached this one, such as a debuff. Absent for a runner's own skills. */
+  caster?: number;
 }
 
 interface CalloutBase {
@@ -33,7 +39,13 @@ interface CalloutBase {
 }
 
 export type RunnerCallout =
-  (CalloutBase & { kind: 'skill'; skillId: number }) | (CalloutBase & { kind: 'mode' });
+  | (CalloutBase & {
+      kind: 'skill';
+      skillId: number;
+      /** A skill another runner put on this one. */
+      debuff: boolean;
+    })
+  | (CalloutBase & { kind: 'mode' });
 
 function lastsWholeRace(period: { start: number; end?: number }) {
   if (period.end === undefined) return false;
@@ -44,7 +56,7 @@ function lastsWholeRace(period: { start: number; end?: number }) {
   );
 }
 
-export function skillWindows(capture: ParsedRaceCapture): SkillWindow[] {
+function ownSkillWindows(capture: ParsedRaceCapture): SkillWindow[] {
   return capture.runners.flatMap((runner) =>
     skillActivityRows(capture, runner.index).flatMap((row) =>
       row.periods.map((period) => ({
@@ -56,6 +68,37 @@ export function skillWindows(capture: ParsedRaceCapture): SkillWindow[] {
       }))
     )
   );
+}
+
+/** A received effect lasts as long as its caster's own activation, when that is recorded. */
+function receivedSkillWindows(
+  capture: ParsedRaceCapture,
+  ownWindows: SkillWindow[]
+): SkillWindow[] {
+  return receivedSkills(capture).map((received) => {
+    const activation = ownWindows.find(
+      (window) =>
+        window.runner === received.casterIndex &&
+        window.skillId === received.skillId &&
+        received.time >= window.start - SAME_ACTIVATION_SECONDS &&
+        received.time <= (window.end ?? window.start) + SAME_ACTIVATION_SECONDS
+    );
+
+    return {
+      runner: received.targetIndex,
+      skillId: received.skillId,
+      start: received.time,
+      end: activation?.end,
+      wholeRace: false,
+      caster: received.casterIndex
+    };
+  });
+}
+
+/** Each runner's own skills, followed by the skills that reached her from other runners. */
+export function skillWindows(capture: ParsedRaceCapture): SkillWindow[] {
+  const ownWindows = ownSkillWindows(capture);
+  return [...ownWindows, ...receivedSkillWindows(capture, ownWindows)];
 }
 
 function skillCallouts(
@@ -73,13 +116,17 @@ function skillCallouts(
     if (time < window.start || time >= labelEnd) continue;
 
     const remaining = window.end !== undefined && window.end > time ? window.end - time : undefined;
+    const debuff = window.caster !== undefined;
     const list = callouts.get(window.runner) ?? [];
     list.push({
-      key: 'skill-' + window.skillId + '-' + window.start,
+      // Two runners can land the same skill on one target, so a received skill's key names its caster.
+      key:
+        (debuff ? 'debuff-' + window.caster + '-' : 'skill-') + window.skillId + '-' + window.start,
       kind: 'skill',
       skillId: window.skillId,
       label: skillNames.get(window.skillId) ?? 'Skill ' + window.skillId,
-      remaining
+      remaining,
+      debuff
     });
 
     callouts.set(window.runner, list);

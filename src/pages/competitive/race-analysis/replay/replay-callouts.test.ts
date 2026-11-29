@@ -23,6 +23,74 @@ function capture(spans: HorseDiagnostics['activeSkillSpans']): ParsedRaceCapture
   };
 }
 
+describe('skills received from another runner', () => {
+  const speedEater = 201082;
+  const casterGate = 3;
+  const targetGates = (1 << 0) | (1 << 5);
+
+  const labelsAt = (race: ParsedRaceCapture, runner: number, time: number) =>
+    runnerCallouts({
+      capture: race,
+      windows: skillWindows(race),
+      frame: undefined,
+      time,
+      skillNames: new Map([[speedEater, 'Speed Eater']]),
+      skills: true,
+      modes: false
+    }).get(runner) ?? [];
+
+  it('labels each runner the skill reached as a debuff', () => {
+    const recorded: ParsedRaceCapture = {
+      ...base,
+      events: [
+        { frameTime: 26.5, type: 3, params: [casterGate, speedEater, 53999, 0, targetGates, 0] }
+      ]
+    };
+
+    expect(labelsAt(recorded, 0, 27)).toMatchObject([
+      { kind: 'skill', skillId: speedEater, label: 'Speed Eater', debuff: true }
+    ]);
+    expect(labelsAt(recorded, 5, 27)).toMatchObject([{ kind: 'skill', debuff: true }]);
+    expect(labelsAt(recorded, casterGate, 27)).toMatchObject([
+      { kind: 'skill', skillId: speedEater, debuff: false }
+    ]);
+    expect(labelsAt(recorded, 1, 27)).toEqual([]);
+  });
+
+  it('keeps the label for as long as the caster’s activation lasts in a simulated race', () => {
+    const simulated: ParsedRaceCapture = {
+      ...base,
+      events: [
+        { frameTime: 80.72, type: 3, params: [casterGate, speedEater, 0, 0, targetGates, 0] }
+      ],
+      detailed: {
+        engineBuild: 'test',
+        seed: 1,
+        replay: { data: '' },
+        annotations: {
+          schemaVersion: 7,
+          flags: {},
+          horses: [
+            {
+              horseIndex: casterGate,
+              spans: [],
+              activeSkillSpans: [
+                { skillId: speedEater, detailIndex: 0, startTime: 80.72, endTime: 87.38 }
+              ]
+            }
+          ]
+        }
+      }
+    };
+
+    const [received] = labelsAt(simulated, 0, 85);
+
+    expect(received).toMatchObject({ kind: 'skill', debuff: true });
+    expect(received?.remaining).toBeCloseTo(2.38);
+    expect(labelsAt(simulated, 0, 87.5)).toEqual([]);
+  });
+});
+
 describe('whole-race skills', () => {
   const race = capture([
     { skillId: 10, detailIndex: 0, startTime: 0, endTime: 108.36 },

@@ -27,8 +27,8 @@
   </p>
   <p>
     Choose a single signal to focus on it, or enable Compare runners to add faint dotted traces for
-    the rest of the field. Race events show skill activation lines and front blocking intervals.
-    Expand the graph to zoom and pan.
+    the rest of the field. Race events show skill activation lines, skills received from other
+    runners and front blocking intervals. Expand the graph to zoom and pan.
   </p>
 {/if}
 

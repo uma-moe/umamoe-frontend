@@ -205,6 +205,23 @@ describe('race capture parser', () => {
     expect(parsed.runners[1]?.raw.support_card_list).toBeUndefined();
   });
 
+  it('names a runner after her owner, and after her trainer when no owner is recorded', () => {
+    const parsed = parseRaceCapture({
+      race_horse_data_array: [
+        { chara_name: 'Special Week', trainer_name: 'Room host', owner_trainer_name: 'Owner' },
+        { chara_name: 'Silence Suzuka', trainer_name: 'Trainer', owner_trainer_name: '' },
+        { chara_name: 'Air Groove' }
+      ],
+      race_scenario: scenario()
+    });
+
+    expect(parsed.runners.map((runner) => runner.trainerName)).toEqual([
+      'Owner',
+      'Trainer',
+      undefined
+    ]);
+  });
+
   it('retains race-instance IDs from room packets, filenames and archived replays', () => {
     const horses = [{ chara_name: 'Special Week' }],
       race_scenario = scenario();

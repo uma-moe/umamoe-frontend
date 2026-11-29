@@ -11,7 +11,12 @@ import {
   type Box,
   type Paint2D
 } from './canvas-paint';
-import { skillChipColors, UNIQUE_BORDER_STOPS, type SkillChipColors } from './skill-chip-colors';
+import {
+  debuffChipColors,
+  skillChipColors,
+  UNIQUE_BORDER_STOPS,
+  type SkillChipColors
+} from './skill-chip-colors';
 import type { StageImages } from './stage-images';
 import type { StagePalette } from './stage-palette';
 import { towardWhite } from '../../team-colors';
@@ -95,12 +100,14 @@ function drawSkillCallout(
   paint: MarkerPaint
 ) {
   const { palette } = paint;
-  const colors = skillChipColors(callout.rarity, palette.dark);
+  const colors = callout.debuff
+    ? debuffChipColors(palette.dark)
+    : skillChipColors(callout.rarity, palette.dark);
   const box = { x, y: top, width, height: SKILL_HEIGHT };
 
   // An opaque backing keeps the course from showing through the translucent rarity colours.
   fillRoundedRect(context, box, 6, palette.surface1);
-  if (callout.rarity === 'unique-main') {
+  if (callout.rarity === 'unique-main' && !callout.debuff) {
     const border = context.createLinearGradient(x, top, x + width, top + SKILL_HEIGHT);
     for (const [offset, color] of UNIQUE_BORDER_STOPS) border.addColorStop(offset, color);
     fillRoundedRect(context, box, 6, border);

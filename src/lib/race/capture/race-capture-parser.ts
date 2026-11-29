@@ -273,6 +273,17 @@ function horseActRunner(member: unknown): unknown {
   };
 }
 
+/**
+ * A runner entered by someone other than her owner, such as a practice room's borrowed runner, carries
+ * the entrant as trainer_name. The owner name is empty everywhere else.
+ */
+function ownerName(raw: Record<string, unknown>): string | undefined {
+  return (
+    text(raw, 'owner_trainer_name', 'ownerTrainerName') ??
+    text(raw, 'trainer_name', 'trainerName', 'user_name', 'userName')
+  );
+}
+
 function normalizeRunner(
   rawValue: unknown,
   index: number,
@@ -298,7 +309,7 @@ function normalizeRunner(
       'ownerTrainedCharaId'
     ),
     name,
-    trainerName: text(raw, 'trainer_name', 'trainerName', 'user_name', 'userName'),
+    trainerName: ownerName(raw),
     isPlayer: players.has(index),
     stats: {
       speed: numeric(raw, 'speed', 'speed_value', 'speedValue'),
