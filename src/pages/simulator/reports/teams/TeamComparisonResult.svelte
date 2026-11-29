@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
@@ -10,6 +10,10 @@
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
+  import {
+    loadSkillEffects,
+    type SkillEffectAlternative
+  } from '@/lib/game-data/skills/skill-effects';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import {
     identity,
@@ -68,12 +72,15 @@
   };
 
   const headingId = $props.id();
+  // The page mounts a result per run, so the opening runners are picked once: a rival beside the baseline's.
+  const hasRival = untrack(() => comparison.teams.length > 1);
 
   let baseline = $state('0'),
-    shownRunner = $state(comparison.teams.length > 1 ? '1:0' : '0:0'),
-    comparedRunner = $state<string | undefined>(comparison.teams.length > 1 ? '0:0' : undefined),
+    shownRunner = $state(hasRival ? '1:0' : '0:0'),
+    comparedRunner = $state<string | undefined>(hasRival ? '0:0' : undefined),
     details = $state<HTMLElement>(),
-    skills = $state.raw(new Map<number, SkillData>());
+    skills = $state.raw(new Map<number, SkillData>()),
+    skillEffects = $state.raw(new Map<number, SkillEffectAlternative[]>());
 
   const baselineIndex = $derived(Number(baseline));
   const leaders = $derived(leadingTeams(comparison));
@@ -87,7 +94,14 @@
         if (active) skills = value;
       })
       .catch(() => {
-        /* Without skill data the skill points read as a dash and the proc list shows skill numbers. */
+        /* Without skill data the skill points read as a dash and the skill cards show skill numbers. */
+      });
+    void loadSkillEffects()
+      .then((value) => {
+        if (active) skillEffects = value;
+      })
+      .catch(() => {
+        /* Without effects the Wit-normalised rates assume every skill takes a Wit check. */
       });
 
     return () => {
@@ -345,6 +359,7 @@
       {teams}
       {course}
       {skills}
+      {skillEffects}
       {baselineIndex}
       shown={shownRunner}
       compared={comparedRunner}

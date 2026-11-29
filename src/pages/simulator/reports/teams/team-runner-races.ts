@@ -1,6 +1,12 @@
 import type { HpBand, HpDecisionMark } from '@/components/charts/hp/hp-chart-types';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
+import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
+import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { RaceRunner } from '@/lib/race/capture/race-capture-parser';
+import {
+  expectedWitPassChance,
+  type TeamSkillRow
+} from '@/pages/competitive/sessions/skills/session-skill-analysis';
 import type { SessionHpChartData } from '@/pages/competitive/sessions/umas/session-uma-hp-band';
 import type {
   HpSkillEvent,
@@ -9,7 +15,7 @@ import type {
   UmaRun
 } from '@/pages/competitive/sessions/umas/session-uma-records';
 import { simulatorUmaSummary, type SimulatorUma } from '../../simulator-uma';
-import type { ComparedHpEvent, ComparedRaces } from '../../simulator-repository';
+import type { ComparedHpEvent, ComparedMember, ComparedRaces } from '../../simulator-repository';
 
 /** The simulator writes HP on its curves as a share of her maximum times this. */
 const HP_CURVE_SCALE = 250;
@@ -220,4 +226,58 @@ export function teamHpChart(options: {
     exhaustedAt: metresLeft === undefined ? undefined : distance - metresLeft,
     events: []
   };
+}
+
+/** How often each of her skills activated over the rooms, as the session's skill card reads it. */
+export function teamSkillRows(options: {
+  member: ComparedMember;
+  runner: RaceRunner;
+  skillName: (skillId: number) => string;
+  skillCatalog?: Map<number, SkillData>;
+  skillEffects?: Map<number, SkillEffectAlternative[]>;
+}): TeamSkillRow[] {
+  const { member, runner, skillName, skillCatalog, skillEffects } = options;
+  const rooms = member.races.place.length;
+
+  return member.skills
+    .map((skill): TeamSkillRow => {
+      const activatedRuns = Math.round(skill.proc_rate * rooms);
+      const activationRate = skill.proc_rate * 100;
+      const passChance = expectedWitPassChance({
+        runner,
+        skillId: skill.skill_id,
+        skillCatalog,
+        skillEffects
+      });
+
+      // The sim reports a share of rooms a skill, not its rooms, so wins by activation and distances stay empty.
+      return {
+        skillId: skill.skill_id,
+        name: skillName(skill.skill_id),
+        learnedRuns: rooms,
+        activatedRuns,
+        totalActivations: activatedRuns,
+        doubleProcRuns: 0,
+        activationRate,
+        witNormalizedRate: passChance === undefined ? undefined : activationRate / passChance,
+        winsActive: 0,
+        runsActive: activatedRuns,
+        winsInactive: 0,
+        runsInactive: rooms - activatedRuns,
+        activationDistances: [],
+        decisions: {
+          measured: 0,
+          activated: 0,
+          witChecked: 0,
+          witFailed: 0,
+          conditionFailed: 0,
+          preconditionFailed: 0,
+          impossible: 0
+        },
+        byUma: []
+      };
+    })
+    .sort(
+      (left, right) => right.activationRate - left.activationRate || left.skillId - right.skillId
+    );
 }

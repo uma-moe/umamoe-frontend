@@ -3,13 +3,14 @@
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
-  import SkillChip from '@/components/game/SkillChip.svelte';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
-  import { skillIcon } from '@/lib/game-assets/art-links';
-  import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+  import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
+  import type { SkillData } from '@/lib/game-data/skills/skills';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
   import SessionUmaHpCard from '@/pages/competitive/sessions/umas/SessionUmaHpCard.svelte';
   import SessionUmaPlacementsCard from '@/pages/competitive/sessions/umas/SessionUmaPlacementsCard.svelte';
+  import SessionUmaSkillsCard from '@/pages/competitive/sessions/umas/SessionUmaSkillsCard.svelte';
+  import type { TeamSkillRow } from '@/pages/competitive/sessions/skills/session-skill-analysis';
   import type { UmaRun } from '@/pages/competitive/sessions/umas/session-uma-records';
   import type { SimulatorUma } from '../../simulator-uma';
   import type { ComparedMember, TeamComparison } from '../../simulator-repository';
@@ -20,7 +21,12 @@
     signedLengthsText,
     teamColor
   } from './team-comparison';
-  import { teamHpChart, teamRunnerSheet, type TeamRunnerSheet } from './team-runner-races';
+  import {
+    teamHpChart,
+    teamRunnerSheet,
+    teamSkillRows,
+    type TeamRunnerSheet
+  } from './team-runner-races';
 
   /** One runner of the comparison over every room, read as the multi-race analysis reads an Uma of a session. */
   let {
@@ -28,6 +34,7 @@
     teams,
     course,
     skills,
+    skillEffects,
     baselineIndex,
     shown,
     compared,
@@ -38,6 +45,7 @@
     teams: Array<{ name: string; umas: SimulatorUma[] }>;
     course: RaceCourse;
     skills: Map<number, SkillData>;
+    skillEffects: Map<number, SkillEffectAlternative[]>;
     baselineIndex: number;
     /** `team:place` of the runner shown. */
     shown: string;
@@ -54,6 +62,7 @@
     name: string;
     member: ComparedMember;
     sheet: TeamRunnerSheet;
+    skillRows: TeamSkillRow[];
   }
 
   /** A CM room seats three teams of three. */
@@ -101,6 +110,7 @@
     const uma = teams[team]?.umas[place];
     if (!member || !uma) return undefined;
 
+    const skillName = (skillId: number) => skills.get(skillId)?.name ?? 'Skill ' + skillId;
     const sheet = teamRunnerSheet({
       key,
       uma,
@@ -108,10 +118,17 @@
       slot: place,
       course,
       curvePoints: comparison.hp_curve_points,
-      skillName: (skillId) => skills.get(skillId)?.name ?? 'Skill ' + skillId
+      skillName
+    });
+    const skillRows = teamSkillRows({
+      member,
+      runner: sheet.record.representative,
+      skillName,
+      skillCatalog: skills,
+      skillEffects
     });
 
-    return { key, team, place, name: uma.name, member, sheet };
+    return { key, team, place, name: uma.name, member, sheet, skillRows };
   }
 
   function step(offset: number) {
@@ -144,12 +161,6 @@
     const sorted = [...entry.member.races.finish_time].sort((a, b) => a - b);
 
     return sorted[sorted.length >> 1];
-  }
-
-  function procs(member: ComparedMember) {
-    return [...member.skills]
-      .sort((a, b) => b.proc_rate - a.proc_rate)
-      .map((skill) => ({ ...skill, ...resolveEncodedSkill(skills, skill.skill_id * 10 + 1) }));
   }
 </script>
 
@@ -244,38 +255,18 @@
 {/snippet}
 
 {#snippet skillActivations(entry: Entry)}
-  <section
-    class="report-block report-card"
-    aria-label={entry.name + ' skill activations'}
-  >
-    <header class="section-heading">
-      <h3>
-        Skill activations
-        <small>share of rooms</small>
-      </h3>
-    </header>
-    <ul class="proc-list">
-      {#each procs(entry.member) as skill (skill.skill_id)}
-        <li>
-          <SkillChip
-            name={skill.skill?.name ?? 'Skill ' + skill.skill_id}
-            icon={skillIcon(skill.skill?.icon)}
-            rarity={skillRarity(skill.skill, skill.inherited)}
-            compact
-            fill
-          />
-          <span>{percent(skill.proc_rate)}</span>
-        </li>
-      {:else}
-        <li class="empty">No skills.</li>
-      {/each}
-    </ul>
-  </section>
+  <SessionUmaSkillsCard
+    umaName={entry.name}
+    skills={entry.skillRows}
+  />
 {/snippet}
 
-<!-- Beside another runner, each card says whose it is: the columns stack on a narrow screen. -->
-{#snippet owned(entry: Entry, card: Snippet<[Entry]>)}
-  <div class="compare-cell">
+<!-- Beside another runner, each card says whose it is. -->
+{#snippet owned(entry: Entry, card: Snippet<[Entry]>, wide = false)}
+  <div
+    class="compare-cell"
+    class:wide
+  >
     <span
       class="owner"
       style:--team={teamColor(entry.team)}
@@ -367,8 +358,15 @@
 
   <div class="uma-report">
     {#if comparedEntry}
+      <!-- HP charts stack at full width so both runners' courses line up metre for metre. -->
       <div class="compare-grid">
-        {#each [outcomes, hpCard, placements, skillActivations] as card}
+        {#each entries as entry (entry.key)}
+          {@render owned(entry, outcomes)}
+        {/each}
+        {#each entries as entry (entry.key)}
+          {@render owned(entry, hpCard, true)}
+        {/each}
+        {#each [placements, skillActivations] as card}
           {#each entries as entry (entry.key)}
             {@render owned(entry, card)}
           {/each}
@@ -380,13 +378,14 @@
         {@render hpCard(shownEntry)}
         <div class="secondary-column">
           {@render placements(shownEntry)}
-          {@render skillActivations(shownEntry)}
         </div>
       </div>
+      {@render skillActivations(shownEntry)}
     {/if}
   </div>
 </div>
 
+<!-- svelte-ignore css_unused_selector (The session stylesheet also styles its own panel heading, a level above ours.) -->
 <style>
   @import '../../../competitive/sessions/umas/session-uma-details.css';
   @import '../../../competitive/race-analysis/diagnostics/diagnostics-section.css';
