@@ -162,8 +162,9 @@ header > :global(.ui-button svg) {
   .team {
     padding: 8px;
   }
+  /* The page's phone control height: the header's own --control-height reads this variable, so it can't be the source. */
   header {
-    --header-control: var(--control-height);
+    --header-control: var(--setup-control-height, 32px);
   }
   .open-actions {
     --action-height: var(--control-height);
