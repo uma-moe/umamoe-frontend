@@ -9,7 +9,7 @@
   } from '@/components/charts/hp/hp-chart';
   import { formatRate } from '../session-insights';
   import type { FocusedRace } from '../team/session-team-focus';
-  import { buildSessionHpChart } from './session-uma-hp-band';
+  import { buildSessionHpChart, type SessionHpChartData } from './session-uma-hp-band';
   import SessionUmaRecoveryCard from './SessionUmaRecoveryCard.svelte';
   import {
     average,
@@ -24,25 +24,46 @@
   interface Props {
     umaName: string;
     runs: UmaRun[];
-    playerRaces: FocusedRace[];
+    /** The races the runs come from, whose frames the chart is built from unless `chartFor` supplies it. */
+    playerRaces?: FocusedRace[];
     neutralWin: number;
     courseDistance?: number;
     survivalTolerance: number;
+    /** Builds the HP chart for the given runs when they do not come from recorded captures. */
+    chartFor?: (runs: UmaRun[]) => SessionHpChartData | undefined;
+    /**
+     * Whether a scenario also tells runs apart by how many debuffs hit her and whether she rushed. A large batch
+     * turns those into hundreds of near-identical scenarios, so it groups by her own recoveries alone.
+     */
+    scenariosCountDebuffs?: boolean;
+    /** How many scenarios show before the list scrolls; every scenario shows when unset. */
+    scenarioRows?: number;
   }
 
-  let { umaName, runs, playerRaces, neutralWin, courseDistance, survivalTolerance }: Props =
-    $props();
+  let {
+    umaName,
+    runs,
+    playerRaces = [],
+    neutralWin,
+    courseDistance,
+    survivalTolerance,
+    chartFor,
+    scenariosCountDebuffs = true,
+    scenarioRows
+  }: Props = $props();
+
+  const scenarioKey = (run: UmaRun) => recoveryScenarioKey(run, scenariosCountDebuffs);
 
   let chartView = $state<HpChartView>('full');
   let selectedScenarioKey = $state<string>();
 
   const activeScenarioKey = $derived(
-    selectedScenarioKey && runs.some((run) => recoveryScenarioKey(run) === selectedScenarioKey)
+    selectedScenarioKey && runs.some((run) => scenarioKey(run) === selectedScenarioKey)
       ? selectedScenarioKey
       : undefined
   );
   const activeRuns = $derived(
-    activeScenarioKey ? runs.filter((run) => recoveryScenarioKey(run) === activeScenarioKey) : runs
+    activeScenarioKey ? runs.filter((run) => scenarioKey(run) === activeScenarioKey) : runs
   );
 
   const conditions = $derived(runConditions(survivalTolerance));
@@ -138,7 +159,9 @@
   const hasLineKeys = $derived(
     avgCheckHp !== undefined || avgRequiredHp !== undefined || spurtDelayed
   );
-  const chartData = $derived(buildSessionHpChart(activeRuns, playerRaces, courseDistance));
+  const chartData = $derived(
+    chartFor ? chartFor(activeRuns) : buildSessionHpChart(activeRuns, playerRaces, courseDistance)
+  );
   const effectiveView = $derived<HpChartView>(
     chartView === 'spurt' && chartData?.decision ? 'spurt' : 'full'
   );
@@ -346,6 +369,8 @@
     {runs}
     {neutralWin}
     {survivalTolerance}
+    countDebuffs={scenariosCountDebuffs}
+    visibleRows={scenarioRows}
     selectedKey={activeScenarioKey}
     onselect={(key) => (selectedScenarioKey = key)}
   />

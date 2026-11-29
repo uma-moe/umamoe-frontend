@@ -25,16 +25,42 @@
     runs: UmaRun[];
     neutralWin: number;
     survivalTolerance: number;
+    /** Whether a scenario also tells runs apart by their debuff count and whether she rushed. */
+    countDebuffs?: boolean;
+    /** How many scenarios show before the list scrolls; every scenario shows when unset. */
+    visibleRows?: number;
     selectedKey?: string;
     onselect?: (scenarioKey: string | undefined) => void;
   }
 
-  let { umaName, runs, neutralWin, survivalTolerance, selectedKey, onselect }: Props = $props();
+  let {
+    umaName,
+    runs,
+    neutralWin,
+    survivalTolerance,
+    countDebuffs = true,
+    visibleRows,
+    selectedKey,
+    onselect
+  }: Props = $props();
+
+  /** Height of one scenario row and of the heading row, which the scrolling list is sized from. */
+  const ROW_HEIGHT = 30;
+  const HEADING_HEIGHT = 30;
 
   let sortKey = $state<SortKey | ''>('');
   let sortDirection = $state<'ascending' | 'descending'>('descending');
 
-  const scenarios = $derived(recoveryScenarios(runs, { survivalTolerance, includeDebuffs: true }));
+  const scenarios = $derived(
+    recoveryScenarios(runs, { survivalTolerance, includeDebuffs: countDebuffs })
+  );
+
+  // The summary row and the scenarios above the fold stay in view; the rarer ones scroll.
+  const listHeight = $derived(
+    visibleRows !== undefined && scenarios.length > visibleRows
+      ? HEADING_HEIGHT + (visibleRows + 1) * ROW_HEIGHT
+      : undefined
+  );
   const hasMultiple = $derived(scenarios.length > 1);
   const hasCheckHp = $derived(scenarios.some((scenario) => scenario.avgSpareHp !== undefined));
 
@@ -248,7 +274,11 @@
     </h4>
   </header>
 
-  <div class="scenario-table-wrap">
+  <div
+    class="scenario-table-wrap"
+    class:scrolling={listHeight !== undefined}
+    style:max-height={listHeight === undefined ? undefined : listHeight + 'px'}
+  >
     <table class="scenario-table">
       <caption class="sr-only">{umaName} recovery scenarios</caption>
       <thead>
@@ -465,6 +495,17 @@
   .scenario-table-wrap {
     max-width: 100%;
     overflow-x: auto;
+  }
+  .scenario-table-wrap.scrolling {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .scrolling .scenario-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--card-surface-bg);
   }
   .scenario-table {
     width: 100%;
