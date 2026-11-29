@@ -88,7 +88,6 @@ h2 {
 }
 /* Each team sits on a fill of its own colour, its runners on darker tiles inside it. */
 .result-team {
-  container: result-team / inline-size;
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
@@ -183,7 +182,9 @@ h3 {
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   color: var(--text-secondary);
 }
+/* The tiles query the list, not the team: a container's layout containment would turn the team's subgrid off. */
 .result-runners {
+  container: result-team / inline-size;
   display: grid;
   align-content: start;
   gap: 4px;
@@ -285,10 +286,12 @@ h3 {
 .runner-odds strong {
   font-size: 15px;
   font-weight: 700;
+  line-height: 1.25;
 }
 .runner-odds small {
   color: var(--text-secondary);
   font-size: 10px;
+  line-height: 1.3;
 }
 /* The skills popover opens from a square bordered button, as the replay's details do. */
 .runner-actions {
@@ -387,7 +390,7 @@ h3 {
   }
 }
 /* A narrow team gives the build and aptitudes the tile's full width under the name. */
-@container result-team (max-width: 360px) {
+@container result-team (max-width: 440px) {
   .result-runner {
     grid-template-areas:
       'portrait name name odds action'

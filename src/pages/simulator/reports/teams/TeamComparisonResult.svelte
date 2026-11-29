@@ -154,9 +154,8 @@
     {/if}
     <span class="runner-odds">
       <strong>{percent(member.win_rate.mean)}</strong>
-      <small>
-        Place {member.place.mean.toFixed(1)}, {member.seconds_behind.mean.toFixed(2)} s behind
-      </small>
+      <small>Place {member.place.mean.toFixed(1)}</small>
+      <small>{member.seconds_behind.mean.toFixed(2)} s behind</small>
     </span>
     <span class="runner-actions">
       <InspectPopover
