@@ -288,7 +288,7 @@ test('layout preview shows centered ad placeholders and keeps its footer dismiss
       adRequests.push(request.url());
   });
 
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 2240, height: 1080 });
   await page.goto('/ui?example=page-layout');
   await expect(page.locator('.app-page')).toBeVisible();
   const rail = page.locator('[data-ad-kind="rail"]:visible');
@@ -296,11 +296,12 @@ test('layout preview shows centered ad placeholders and keeps its footer dismiss
   const box = (await rail.boundingBox())!;
   expect(Math.abs(box.y + box.height / 2 - 540)).toBeLessThan(2);
   const footer = page.locator('.uma-footer-ad');
+  await expect(footer).toHaveCSS('position', 'fixed');
   const bounds = (await footer.boundingBox())!;
   const close = page.getByRole('button', { name: 'Close footer ad' });
   const closeBounds = (await close.boundingBox())!;
-  expect(closeBounds.x + closeBounds.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-  expect(closeBounds.y).toBeGreaterThanOrEqual(bounds.y);
+  expect(closeBounds.x + closeBounds.width).toBeCloseTo(bounds.x + bounds.width, 0);
+  expect(closeBounds.y + closeBounds.height).toBeCloseTo(bounds.y, 0);
   await close.click();
   await page.getByRole('tab', { name: 'Details', exact: true }).click();
   await page.getByRole('radio', { name: '320 × 50' }).click();

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Matches Publift tag 4302's m breakpoint (PAGE_LAYOUT.ads.desktopFooterMin).
   const DESKTOP_FOOTER_MIN = 1098;
+  const CLOSE_TAB_HEIGHT = 28;
 
   let closed = $state(false);
   let viewportWidth = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
@@ -25,7 +26,7 @@
   $effect(() => {
     document.documentElement.style.setProperty(
       '--footer-ad-height',
-      `${closed ? 0 : size.height}px`
+      `${closed ? 0 : size.height + CLOSE_TAB_HEIGHT}px`
     );
   });
 </script>
@@ -61,7 +62,7 @@
   .uma-footer-ad--placeholder {
     border: 1px dashed var(--accent-primary) !important;
     border-bottom: 0 !important;
-    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    border-radius: var(--radius-sm) 0 0 0;
     background: var(--surface-overlay) !important;
   }
   .footer-placeholder-body {
@@ -70,7 +71,7 @@
     place-items: center;
     align-content: center;
     gap: 2px;
-    padding: 4px 36px 4px 8px;
+    padding: 4px 8px;
     background: rgb(var(--accent-primary-rgb) / 0.1);
     color: var(--text-secondary);
     text-align: center;

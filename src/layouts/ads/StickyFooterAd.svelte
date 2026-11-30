@@ -65,45 +65,47 @@
             isElementVisible(frame, { visibilityProperty: true })
         );
 
-        // A retained creative that is hidden/collapsed is a close, not a replacement during refresh.
-        if (
-          shown.has(container) &&
-          (container.classList.contains('closed') ||
-            (!visible.length &&
-              creatives.some((frame) => shown.has(frame)) &&
-              isElementVisible(container, { visibilityProperty: true })))
-        ) {
+        // Only treat Publift's own .closed transition after display as a permanent dismissal.
+        // Unfilled GPT refreshes collapse/hide the inner slot div and should recover on the next refresh.
+        if (shown.has(container) && container.classList.contains('closed')) {
           dismiss();
           return;
         }
 
         if (visible.length && !container.classList.contains('closed')) {
           shown.add(container);
-          visible.forEach((frame) => shown.add(frame));
           const height = `${Math.max(...visible.map((frame) => frame.clientHeight))}px`;
           if (container.style.getPropertyValue('--footer-creative-height') !== height)
             container.style.setProperty('--footer-creative-height', height);
         }
 
+        let close = container.querySelector<HTMLButtonElement>('.footer-ad-close');
+        if (!close) {
+          close = document.createElement('button');
+          close.type = 'button';
+          close.className = 'footer-ad-close';
+          close.setAttribute('aria-label', 'Close footer ad');
+          close.title = 'Close footer ad';
+          close.textContent = '×';
+          close.onclick = dismiss;
+          container.append(close);
+        }
+
         const empty = !visible.length || container.classList.contains('closed');
         if (container.classList.contains('footer-ad-empty') !== empty)
           container.classList.toggle('footer-ad-empty', empty);
-        if (!empty) footerHeight = Math.max(footerHeight, container.getBoundingClientRect().height);
+
+        if (!empty) {
+          const containerHeight = container.getBoundingClientRect().height;
+          const closeHeight = close.getBoundingClientRect().height;
+          footerHeight = Math.max(footerHeight, containerHeight + closeHeight);
+        }
+
         for (const frame of creatives)
           if (!frames.has(frame)) {
             frames.add(frame);
             sizes.observe(frame);
           }
-
-        if (container.querySelector('.footer-ad-close')) return;
-        const close = document.createElement('button');
-        close.type = 'button';
-        close.className = 'footer-ad-close';
-        close.setAttribute('aria-label', 'Close footer ad');
-        close.title = 'Close footer ad';
-        close.textContent = '×';
-        close.onclick = dismiss;
-        container.append(close);
       });
 
       document.documentElement.style.setProperty('--footer-ad-height', `${footerHeight}px`);
@@ -116,16 +118,18 @@
     };
 
     const observer = new MutationObserver((records) => {
-      // Scrolling creatives change margin-top continuously; only visibility changes need a rescan.
+      // Scrolling creatives update margin-top on .fuse-slot-sticky continuously; ignore those ticks.
       if (
-        records.some(
-          (record) =>
-            record.type === 'childList' ||
-            record.attributeName !== 'style' ||
-            (record.target instanceof HTMLElement &&
-              (record.target.style.display === 'none' ||
-                record.target.style.visibility === 'hidden'))
-        )
+        records.some((record) => {
+          if (record.type === 'childList' || record.attributeName !== 'style') return true;
+          if (!(record.target instanceof HTMLElement)) return false;
+          if (!record.target.classList.contains('fuse-slot-sticky')) return true;
+          return (
+            record.target.style.display === 'none' ||
+            record.target.style.visibility === 'hidden' ||
+            record.target.closest('.footer-ad-empty') !== null
+          );
+        })
       )
         sync();
     });
@@ -224,12 +228,14 @@
     vertical-align: bottom;
   }
   :global(.uma-footer-ad.footer-ad-empty) {
+    background: transparent !important;
+    box-shadow: none !important;
     opacity: 0 !important;
     pointer-events: none !important;
   }
+  :global(.uma-footer-ad.footer-ad-empty .footer-ad-close),
   :global(.uma-footer-ad > [class$='-container-background']),
   :global(.uma-footer-ad > [class$='-button']),
-  :global(.uma-footer-ad:not(.uma-footer-ad--placeholder):not(:has(iframe))),
   :global(
     html.footer-ad-dismissed
       :is(
@@ -241,19 +247,20 @@
   }
   :global(.footer-ad-close) {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    right: 0;
+    bottom: 100%;
     z-index: 1;
     display: grid;
     place-items: center;
     width: 32px;
-    height: 32px;
+    height: 28px;
     padding: 0;
     border: 1px solid var(--border-primary);
-    border-radius: var(--radius-md);
+    border-bottom: 0;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     background: var(--surface-overlay);
     color: var(--text-secondary);
-    font-size: 24px;
+    font-size: 20px;
     line-height: 1;
     cursor: pointer;
   }
@@ -266,12 +273,10 @@
   }
   @media (max-width: 767px) {
     :global(.footer-ad-close) {
-      top: 2px;
-      right: 2px;
       width: 28px;
       height: 28px;
-      border-radius: 4px;
-      font-size: 20px;
+      border-radius: 4px 4px 0 0;
+      font-size: 18px;
     }
   }
 </style>

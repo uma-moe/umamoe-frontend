@@ -58,7 +58,9 @@ async function mockFooter(page: Page) {
           frame.style.cssText = 'border:0;vertical-align:bottom';
           frame.setAttribute('sandbox', 'allow-scripts');
           frame.srcdoc = '<body style="margin:0;background:#183342;color:white;display:grid;place-items:center;height:100vh;font:16px system-ui">Advertisement<button aria-label="Close creative" style="position:absolute;left:4px;top:4px;width:24px;height:24px" onclick="parent.postMessage(&quot;fixture:close-footer&quot;,&quot;*&quot;)">×</button></body>';
-          container.querySelector('.fuse-slot > div').replaceChildren(frame);
+          const slotWrapper = container.querySelector('.fuse-slot > div');
+          slotWrapper.style.display = '';
+          slotWrapper.replaceChildren(frame);
           container.querySelector('.' + name).style.alignItems = height > 126 ? 'baseline' : 'end';
           container.style.display = 'block';
           window.footerRefreshes++;
@@ -123,7 +125,10 @@ test('timeline ads, consent and tours work without checkVisibility on older Safa
   await updates.getByRole('button', { name: 'Got it', exact: true }).click();
 
   await footer.locator('.fuse-slot').evaluate((element) => (element.style.visibility = 'hidden'));
-  await expect(footer).toBeHidden();
+  await expect(footer).toHaveClass(/footer-ad-empty/);
+  await expect(page.getByRole('button', { name: 'Close footer ad', exact: true })).toBeHidden();
+  await footer.locator('.fuse-slot').evaluate((element) => (element.style.visibility = 'visible'));
+  await expect(page.getByRole('button', { name: 'Close footer ad', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.adDestroyed)).not.toContain(
     'fuse-injected-scrolling_sticky_footer-1'
   );
@@ -143,7 +148,7 @@ test('database scroll shortcut stays above the footer ad as it resizes and close
   await expect(shortcut).toBeInViewport();
   for (const height of [50, 100, 250]) {
     await page.evaluate((height) => window.refreshFooter(320, height), height);
-    await expect(shortcut).toHaveCSS('bottom', `${16 + Math.min(height, 126)}px`);
+    await expect(shortcut).toHaveCSS('bottom', `${16 + Math.min(height, 126) + 28}px`);
     await shortcut.click({ trial: true });
   }
 
@@ -175,11 +180,10 @@ test('footer follows creative refreshes, survives navigation, and stays closed u
     expect(wrapper.y + wrapper.height).toBeCloseTo(page.viewportSize()!.height, 0);
     expect(ad.y).toBeCloseTo(wrapper.y - offset, 0);
     expect(ad.x + ad.width / 2).toBeCloseTo(page.viewportSize()!.width / 2, 0);
-    const inset = isMobile ? 2 : 4;
     expect(button.width).toBe(isMobile ? 28 : 32);
-    expect(button.height).toBe(isMobile ? 28 : 32);
-    expect(button.x + button.width).toBeCloseTo(ad.x + ad.width - inset, 0);
-    expect(button.y).toBeCloseTo(wrapper.y + inset, 0);
+    expect(button.height).toBe(28);
+    expect(button.x + button.width).toBeCloseTo(ad.x + ad.width, 0);
+    expect(button.y + button.height).toBeCloseTo(wrapper.y, 0);
     await close.click({ trial: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
@@ -188,9 +192,15 @@ test('footer follows creative refreshes, survives navigation, and stays closed u
 
   await expect(close).toBeVisible();
   await checkGeometry(isMobile ? 320 : 728, isMobile ? 50 : 90);
-  // A refresh may remove the old iframe before the next creative arrives.
+  // A refresh may remove the old iframe before the next creative arrives; keep layout coords for Fuse checkInView.
   await frame.evaluate((element) => element.remove());
   await expect(close).toBeHidden();
+  expect(
+    await footer.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return getComputedStyle(element).display !== 'none' && rect.bottom > 0;
+    })
+  ).toBe(true);
   await page.clock.fastForward(1000);
   await page.evaluate(() =>
     window.refreshFooter(innerWidth < 768 ? 320 : 728, innerWidth < 768 ? 50 : 90)
@@ -338,31 +348,58 @@ test('footer follows creative refreshes, survives navigation, and stays closed u
   }
 });
 
-for (const mode of ['widget', 'hidden', 'collapsed'] as const) {
-  test(`publisher close (${mode}) dismisses the whole footer for this document`, async ({
+test('publisher widget close dismisses the whole footer for this document', async ({ page }) => {
+  await mockFooter(page);
+  await page.clock.install();
+  await page.goto('/database');
+  const footer = page.locator('.uma-footer-ad');
+  await expect(page.getByRole('button', { name: 'Close footer ad', exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.footerCloseMode = 'widget';
+  });
+
+  await footer.frameLocator('iframe').getByRole('button', { name: 'Close creative' }).click();
+  await expect(footer).toBeHidden();
+  expect(await page.evaluate(() => window.adDestroyed)).not.toContain(
+    'fuse-injected-scrolling_sticky_footer-1'
+  );
+  const refreshes = await page.evaluate(() => window.footerRefreshes);
+  await page.locator('.veterans-action').click();
+  await expect(page).toHaveURL(/\/veterans/);
+  await page.clock.fastForward(30_000);
+  expect(await page.evaluate(() => window.footerRefreshes)).toBe(refreshes);
+  await expect(footer).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Close footer ad', exact: true })).toBeVisible();
+});
+
+for (const mode of ['hidden', 'collapsed'] as const) {
+  test(`unfilled refresh (${mode}) hides footer temporarily and recovers on next refresh`, async ({
     page
   }) => {
     await mockFooter(page);
     await page.clock.install();
     await page.goto('/database');
     const footer = page.locator('.uma-footer-ad');
-    await expect(page.getByRole('button', { name: 'Close footer ad', exact: true })).toBeVisible();
+    const close = page.getByRole('button', { name: 'Close footer ad', exact: true });
+    await expect(close).toBeVisible();
     await page.evaluate((mode) => {
       window.footerCloseMode = mode;
     }, mode);
 
     await footer.frameLocator('iframe').getByRole('button', { name: 'Close creative' }).click();
-    await expect(footer).toBeHidden();
-    expect(await page.evaluate(() => window.adDestroyed)).not.toContain(
-      'fuse-injected-scrolling_sticky_footer-1'
-    );
+    await expect(footer).toHaveClass(/footer-ad-empty/);
+    await expect(close).toBeHidden();
+    expect(
+      await page.evaluate(() =>
+        document.documentElement.style.getPropertyValue('--footer-ad-height')
+      )
+    ).toBe('0px');
+
     const refreshes = await page.evaluate(() => window.footerRefreshes);
-    await page.locator('.veterans-action').click();
-    await expect(page).toHaveURL(/\/veterans/);
     await page.clock.fastForward(30_000);
-    expect(await page.evaluate(() => window.footerRefreshes)).toBe(refreshes);
-    await expect(footer).toBeHidden();
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Close footer ad', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.footerRefreshes)).toBeGreaterThan(refreshes);
+    await expect(footer).not.toHaveClass(/footer-ad-empty/);
+    await expect(close).toBeVisible();
   });
 }
