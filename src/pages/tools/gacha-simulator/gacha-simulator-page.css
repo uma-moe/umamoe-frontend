@@ -68,6 +68,9 @@ h2 {
   width: 30px;
   height: 30px;
 }
+.rarity-odds .rarity-stars {
+  font-size: 15px;
+}
 .rarity-emblem {
   display: block;
   object-fit: contain;
