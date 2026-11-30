@@ -3,12 +3,7 @@
   import SimulatorDistributionRow, {
     type DistributionTile
   } from '../SimulatorDistributionRow.svelte';
-  import {
-    histogramCounts,
-    marginValuesAxis,
-    signedSeconds,
-    type HistogramAxis
-  } from '../simulation-comparison';
+  import { histogramCounts, marginValuesAxis, signedSeconds } from '../simulation-comparison';
   import type { SimulatorUma } from '../../simulator-uma';
   import type { TeamComparison } from '../../simulator-repository';
   import RunnerGroupLabel from './RunnerGroupLabel.svelte';
@@ -17,7 +12,7 @@
 
   /**
    * Every runner against the same runner on the baseline team, room by room: how often she finishes earlier or later,
-   * and by how much. One line a team under each runner, on an axis the runner's lines share.
+   * and by how much. Against a single team each runner is one line; with more, a line a team under each runner.
    */
   let {
     comparison,
@@ -34,34 +29,53 @@
   const baseline = $derived(comparison.teams[baselineIndex]);
   const baselineName = $derived(baseline?.name ?? 'the baseline');
 
-  // A runner's teams share one axis. A change to one runner moves her far more than her teammates, so an axis for
-  // the whole chart would squeeze theirs into a single bar.
   const groups = $derived(
-    (baseline?.members ?? []).map((against, place) => {
-      const lines = comparison.teams.flatMap((team, index) => {
+    (baseline?.members ?? []).map((against, place) => ({
+      place,
+      lines: comparison.teams.flatMap((team, index) => {
         const member = team.members[place];
         if (index === baselineIndex || !member) return [];
 
-        return [{ team: index, name: team.name, lead: runnerLead(member.races, against.races) }];
-      });
-      const axis = marginValuesAxis(
-        lines.flatMap((line) => line.lead.changed),
-        'seconds'
-      );
+        return [{ team: index, lead: runnerLead(member.races, against.races) }];
+      })
+    }))
+  );
 
-      return { place, lines, axis };
-    })
+  const lines = $derived(groups.flatMap((group) => group.lines));
+  const lastLine = $derived(lines.at(-1));
+
+  /** The one team read against the baseline, when there is only one: its runners need no heading each. */
+  const onlyRival = $derived(
+    comparison.teams.length === 2 ? comparison.teams[lines[0]?.team ?? -1] : undefined
+  );
+
+  // Every line shares one axis and so one row of ticks, as the report's other margins do.
+  const axis = $derived(
+    marginValuesAxis(
+      lines.flatMap((line) => line.lead.changed),
+      'seconds'
+    )
+  );
+
+  const fineTicks = $derived(
+    axis.ticks.some((mark) => Math.abs(mark * 10 - Math.round(mark * 10)) > 1e-6)
   );
 
   const count = (value: number) => value.toLocaleString('en-US');
   const ofRooms = (rooms: number) => ' of ' + count(rooms) + ' rooms';
 
+  const runnerName = (team: number, place: number) =>
+    teams[team]?.umas[place]?.name ?? 'Runner ' + (place + 1);
+
+  /** What a line is called: her name against a single team, the team's name under her heading otherwise. */
+  const lineName = (team: number, place: number) =>
+    onlyRival ? runnerName(team, place) : (comparison.teams[team]?.name ?? 'Team ' + (team + 1));
+
   /** Seconds are written as a finish-time difference, as the report writes them: negative is earlier. */
-  function tick(axis: HistogramAxis, value: number) {
+  function tick(value: number) {
     if (Math.abs(value) < 1e-9) return '0';
 
-    const fine = axis.ticks.some((mark) => Math.abs(mark * 10 - Math.round(mark * 10)) > 1e-6);
-    return signedSeconds(-value, fine ? 2 : 1);
+    return signedSeconds(-value, fineTicks ? 2 : 1);
   }
 
   /** The side she is on more often takes its colour, and the other stays plain. */
@@ -84,14 +98,7 @@
     ];
   }
 
-  function binTitle(options: {
-    name: string;
-    axis: HistogramAxis;
-    counts: number[];
-    rooms: number;
-    bin: number;
-  }) {
-    const { name, axis, counts, rooms, bin } = options;
+  function binTitle(name: string, counts: number[], rooms: number, bin: number) {
     const from = axis.min + bin * axis.width,
       to = from + axis.width;
 
@@ -122,32 +129,31 @@
   <div class="rows">
     {#each groups as byRunner (byRunner.place)}
       {#each byRunner.lines as line, index (line.team)}
-        {@const axis = byRunner.axis}
+        {@const name = lineName(line.team, byRunner.place)}
         {@const counts = histogramCounts(line.lead.changed, axis)}
         <SimulatorDistributionRow
           runner={{
-            name: line.name,
+            name,
             cardId: teams[line.team]?.umas[byRunner.place]?.cardId,
             color: teamColor(line.team)
           }}
-          whoLabel="Team"
+          whoLabel={onlyRival?.name ?? 'Team'}
           tiles={standing(line.lead)}
           {counts}
           {axis}
-          tick={(value) => tick(axis, value)}
+          {tick}
           zero
           reversed
-          binTitle={(bin) =>
-            binTitle({ name: line.name, axis, counts, rooms: line.lead.rooms, bin })}
+          binTitle={(bin) => binTitle(name, counts, line.lead.rooms, bin)}
           binTone={(bin) => (axis.min + (bin + 0.5) * axis.width > 0 ? 'good' : 'bad')}
           marker={{ value: line.lead.mean, label: 'Average ' + signedSeconds(-line.lead.mean) }}
           compact
           header={byRunner.place === 0 && index === 0}
-          footer={index === byRunner.lines.length - 1}
+          footer={line === lastLine}
           chartLabel="Finish time in every room, earlier on the left"
         >
           {#snippet group()}
-            {#if index === 0}
+            {#if !onlyRival && index === 0}
               <RunnerGroupLabel
                 uma={teams[baselineIndex]?.umas[byRunner.place]}
                 place={byRunner.place}

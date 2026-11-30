@@ -3067,4 +3067,13 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
     /^−10\.0/,
     /^−20/
   ]);
+
+  // Against a single other team each runner is one line under one axis, headed by that team's name.
+  await page.getByRole('button', { name: 'Remove + Left-Handed ○', exact: true }).click();
+  await page.getByRole('button', { name: 'Compare teams', exact: true }).click();
+  await expect(roomsWon.getByRole('rowheader')).toHaveText(['Base CM', '+ Right-Handed ◎']);
+  await expect(leads.locator(chartLines)).toHaveCount(3);
+  await expect(leads.locator('.runner-group')).toHaveCount(0);
+  await expect(leads.locator('.line.head')).toContainText('+ Right-Handed ◎');
+  await expect(leads.locator('.axis')).toHaveCount(1);
 });
