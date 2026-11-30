@@ -184,6 +184,15 @@ function comparison(value: Record<string, unknown>, body: Record<string, unknown
   });
 }
 
+function skillHp(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) => isRecord(entry) && Number.isInteger(entry.skill_id) && Number.isFinite(entry.hp)
+    )
+  );
+}
+
 function stamina(value: Record<string, unknown>): boolean {
   if (
     typeof value.model !== 'string' ||
@@ -224,6 +233,7 @@ function stamina(value: Record<string, unknown>): boolean {
     !Number.isFinite(value.last_spurt_start_distance_m)
   )
     return false;
+  if (value.skill_hp !== undefined && !skillHp(value.skill_hp)) return false;
   if (value.exhausted_at === null) return true;
   return (
     isRecord(value.exhausted_at) &&

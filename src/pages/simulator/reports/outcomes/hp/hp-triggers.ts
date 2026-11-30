@@ -25,6 +25,8 @@ export interface HpSkillTrigger {
   hpPercent?: number;
   /** Estimated HP change using the calculated max HP. */
   hpDelta?: number;
+  /** HP she had at the finish because of this skill, as the simulator measured it in the median race. */
+  hpImpact?: number;
   fired: boolean;
   /** Every distance (in metres) where this skill triggered in the median race. */
   distances: number[];
@@ -157,6 +159,7 @@ export function buildHpTriggers({
     activationMap.set(act.skill_id, list);
   }
 
+  const impactById = new Map((result?.skill_hp ?? []).map((entry) => [entry.skill_id, entry.hp]));
   const levelById = new Map<number, number>(
     umaSkills.map((skill) => [skill.skillId, skill.level ?? 1])
   );
@@ -184,6 +187,7 @@ export function buildHpTriggers({
       tags,
       hpPercent,
       hpDelta,
+      hpImpact: impactById.get(skillId),
       fired: acts.length > 0,
       distances: acts.map((entry) => entry.distance),
       times: acts.map((entry) => entry.time)

@@ -45,20 +45,37 @@
     return text;
   }
 
+  function hpText(hp: number) {
+    return signed(hp, Math.abs(hp).toLocaleString('en-US') + ' HP');
+  }
+
+  /** The simulator's measure wins when it has one, and a skill it measured at 0 HP shows no figure. */
   function hpFigure(skill: HpSkillTrigger) {
-    if (skill.hpDelta !== undefined) {
-      const rounded = Math.round(skill.hpDelta);
+    if (skill.hpImpact !== undefined) {
+      const rounded = Math.round(skill.hpImpact);
+      if (rounded === 0) return undefined;
 
       return {
         value: rounded,
-        text: signed(rounded, Math.abs(rounded).toLocaleString('en-US') + ' HP')
+        text: hpText(rounded),
+        title: 'HP at the finish against the same race without it, both with a full last spurt'
       };
+    }
+
+    if (skill.hpDelta !== undefined) {
+      const rounded = Math.round(skill.hpDelta);
+
+      return { value: rounded, text: hpText(rounded), title: 'Its HP effect on her max HP' };
     }
 
     if (skill.hpPercent !== undefined) {
       const percent = Math.abs(skill.hpPercent).toFixed(1).replace(/\.0$/, '');
 
-      return { value: skill.hpPercent, text: signed(skill.hpPercent, percent + '%') };
+      return {
+        value: skill.hpPercent,
+        text: signed(skill.hpPercent, percent + '%'),
+        title: 'Its HP effect as a share of max HP'
+      };
     }
 
     return undefined;
@@ -139,7 +156,12 @@
             {/if}
             <strong class="chip-name">{skill.name}</strong>
             {#if figure}
-              <span class="chip-delta">{figure.text}</span>
+              <span
+                class="chip-delta"
+                title={figure.title}
+              >
+                {figure.text}
+              </span>
             {/if}
             <span class="chip-at">{firedAt(skill)}</span>
           </span>

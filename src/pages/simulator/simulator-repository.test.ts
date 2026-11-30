@@ -296,6 +296,46 @@ describe('simulator lab repository', () => {
     );
   });
 
+  it('reads what each fired skill did to her HP and rejects a malformed measure', async () => {
+    const result = {
+      model: 'fixture',
+      course_id: 10506,
+      seed: 7,
+      survived: true,
+      full_spurt: true,
+      max_hp: 2400,
+      remaining_hp: 120,
+      hp_deficit: 0,
+      minimum_hp: 120,
+      consumed_hp: 2410,
+      recovered_hp: 130,
+      debuff_hp_loss: 0,
+      wasted_recovery_hp: 0,
+      effects_applied: 0,
+      skill_activations: [{ skill_id: 200351, time_seconds: 54, distance_m: 1120 }],
+      skill_hp: [{ skill_id: 200351, hp: 131.8 }],
+      exhausted_at: null,
+      finish_time_seconds: 121.4,
+      last_spurt_start_distance_m: 1333.3,
+      last_spurt_decision: 1,
+      check_hp: [900],
+      spurt_calculation_times: [80.1],
+      spurt_calculation_distances: [1333.3],
+      full_spurt_need_hp: [700],
+      spurt_calculation_results: [1]
+    };
+    const malformed = { ...result, skill_hp: [{ skill_id: 200351, hp: 'a lot' }] };
+
+    const run = await createSimulatorRepository(async () => JSON.stringify(result)).stamina({
+      body: {}
+    });
+
+    expect(run.result.skill_hp).toEqual([{ skill_id: 200351, hp: 131.8 }]);
+    await expect(
+      createSimulatorRepository(async () => JSON.stringify(malformed)).stamina({ body: {} })
+    ).rejects.toThrow(/incompatible results/);
+  });
+
   it('explains local authentication failures without asking for a browser API key', async () => {
     const repository = createSimulatorRepository(async () => {
       throw new HttpError(
