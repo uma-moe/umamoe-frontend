@@ -124,6 +124,72 @@ describe('courseMarks', () => {
   });
 });
 
+describe('courseMarks run direction', () => {
+  const arrowCentres = (arrows: { triangles: readonly (readonly [number, number])[] }[]) =>
+    arrows.map((arrow) => {
+      const distances = arrow.triangles.map(([distance]) => distance);
+      return (Math.min(...distances) + Math.max(...distances)) / 2;
+    });
+
+  it('sets a chevron every 100 m between the distance ticks, clear of the spurt line', () => {
+    const { arrows } = courseMarks({ course: { ...MILE, distance: 1575 } });
+
+    const centres = arrowCentres(arrows);
+
+    expect(centres).toHaveLength(15);
+    expect(centres[0]).toBe(50);
+    expect(centres).not.toContain(1050);
+    expect(centres.at(-1)).toBe(1550);
+  });
+
+  it('points each chevron the way the race runs, in the middle of the lanes', () => {
+    const { arrows } = courseMarks({ course: MILE });
+
+    const corners = arrows[0]?.triangles ?? [];
+    const tip = corners.reduce((ahead, corner) => (corner[0] > ahead[0] ? corner : ahead));
+    const laterals = corners.map(([, lateral]) => lateral);
+
+    expect(tip).toEqual([56, 6.75]);
+    expect(Math.min(...laterals)).toBeCloseTo(6.75 - 4.455, 6);
+    expect(Math.max(...laterals)).toBeCloseTo(6.75 + 4.455, 6);
+  });
+
+  it('leaves the second pass over shared track to the first pass chevrons', () => {
+    const { arrows } = courseMarks({
+      course: MILE,
+      repeats: [{ start: 1100, end: 1600, lap: 1100 }]
+    });
+
+    const centres = arrowCentres(arrows);
+
+    expect(centres.every((centre) => centre < 1100)).toBe(true);
+  });
+
+  it('keeps a chevron off the line where the second pass begins', () => {
+    const { arrows } = courseMarks({
+      course: MILE,
+      repeats: [{ start: 1150.2, end: 1600, lap: 1150 }]
+    });
+
+    const centres = arrowCentres(arrows);
+
+    expect(centres).toContain(950);
+    expect(centres).not.toContain(1150);
+  });
+
+  it('keeps a first pass chevron off the finish line the second pass draws over it', () => {
+    const { arrows } = courseMarks({
+      course: MILE,
+      repeats: [{ start: 1200, end: 1600, lap: 1150 }]
+    });
+
+    const centres = arrowCentres(arrows);
+
+    expect(centres).toContain(350);
+    expect(centres).not.toContain(450);
+  });
+});
+
 describe('courseMarks on track run twice', () => {
   /** The final straight runs again over the first 500 m, 1,100 m later. */
   const SECOND_PASS = { start: 1100, end: 1600, lap: 1100 };

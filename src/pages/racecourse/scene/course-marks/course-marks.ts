@@ -1,6 +1,7 @@
 // What the viewer marks on the track for one course, in the replay course map's terms: the course
-// framed by white edges from start to a checkered finish, distance ticks, the final spurt window,
-// section strips outside the outer edge and slope strips inside the inner rail.
+// framed by white edges from start to a checkered finish, distance ticks, chevrons in the run
+// direction, the final spurt window, section strips outside the outer edge and slope strips inside
+// the inner rail.
 //
 // Everything is laid out in course space, metres into the race and metres out from the inner rail,
 // so it stays independent of the model it is drawn on.
@@ -34,6 +35,15 @@ const TICK_LENGTH = 4;
 const TICK_WIDTH = 1.5;
 const SPURT_DASH = 8;
 const SPURT_GAP = 5;
+/** A chevron every 100 m, halfway between the distance ticks. */
+const ARROW_STEP = 100;
+const ARROW_LENGTH = 12;
+/** How far behind the tip the chevron's notch sits, which sets how thick its arms are. */
+const ARROW_NOTCH = 4.5;
+/** Each arm reaches this share of the lane width out from the middle of the lanes. */
+const ARROW_SPREAD = 0.33;
+/** How far a chevron keeps from the lines across the track: start, finish, spurt and the run-twice ends. */
+const ARROW_CLEARANCE = 15;
 /** Distance labels every 200 m, as the course map's overview has them, and every 400 m past 2,600 m. */
 const DISTANCE_STEP = 200;
 const LONG_DISTANCE_STEP = 400;
@@ -66,9 +76,21 @@ export interface CourseLabel {
   fallbacks?: number[];
 }
 
+/** Corners in course space, `[distance, lateral]`. */
+export type CoursePoint = readonly [number, number];
+
+/** A chevron pointing the way the race runs, as filled triangles of three corners each. */
+export interface CourseArrow {
+  triangles: CoursePoint[];
+  color: string;
+  opacity: number;
+}
+
 export interface CourseMarks {
   /** In drawing order: later marks lie over earlier ones. */
   marks: CourseMark[];
+  /** Drawn over the marks. */
+  arrows: CourseArrow[];
   /** In order of importance: a later label gives way where it would overlap an earlier one. */
   labels: CourseLabel[];
 }
@@ -161,6 +183,19 @@ function spurtDashes(spurt: Stretch, laneWidth: number, color: string): CourseMa
     });
   }
   return dashes;
+}
+
+/** A chevron centred `at` metres into the race, its tip leading the way the race runs. */
+function chevron({ at, lateral, spread }: { at: number; lateral: number; spread: number }) {
+  const half = ARROW_LENGTH / 2;
+  const tip: CoursePoint = [at + half, lateral];
+  const notch: CoursePoint = [at + half - ARROW_NOTCH, lateral];
+
+  return [-1, 1].flatMap((side): CoursePoint[] => {
+    const wingFront: CoursePoint = [at - half + ARROW_NOTCH, lateral + side * spread];
+    const wingBack: CoursePoint = [at - half, lateral + side * spread];
+    return [wingFront, tip, notch, wingFront, notch, wingBack];
+  });
 }
 
 function distanceTicks(distance: number): number[] {
@@ -346,5 +381,28 @@ export function courseMarks({
     }))
   ];
 
-  return { marks, labels };
+  // Where the race runs over track again it runs the same way, so the first pass's chevrons do.
+  const passLines = [
+    0,
+    distance,
+    spurt.start,
+    ...repeats.flatMap((repeat) => [repeat.start, repeat.end])
+  ];
+  // A line across the second pass crosses the first pass's lanes at the same spot.
+  const crossLines = passLines.flatMap((line) => [
+    line,
+    ...repeats.filter((repeat) => covers([repeat], line)).map((repeat) => line - repeat.lap)
+  ]);
+  const arrowSpots: number[] = [];
+  for (let at = ARROW_STEP / 2; at < distance; at += ARROW_STEP) {
+    const clear = crossLines.every((line) => Math.abs(at - line) > ARROW_CLEARANCE);
+    if (clear && !covers(repeats, at)) arrowSpots.push(at);
+  }
+  const arrows = arrowSpots.map((at) => ({
+    triangles: chevron({ at, lateral: laneWidth / 2, spread: laneWidth * ARROW_SPREAD }),
+    color: RAIL_COLOR,
+    opacity: 0.9
+  }));
+
+  return { marks, arrows, labels };
 }

@@ -8,7 +8,7 @@ import {
   Mesh,
   MeshBasicMaterial
 } from 'three';
-import type { CourseMark } from './course-marks';
+import type { CourseMarks } from './course-marks';
 import type { TrackFrame } from './track-frame';
 
 /** How far apart a patch is sampled along the course, in metres: enough to follow a corner. */
@@ -18,7 +18,10 @@ const SAMPLE_STEP = 2;
  * Lays the marks on the track. They share one mesh drawn in the marks' order without writing depth,
  * so a later mark covers an earlier one and a lap that runs over itself blends instead of flickering.
  */
-export function createCourseMarksMesh(frame: TrackFrame, marks: readonly CourseMark[]): Mesh {
+export function createCourseMarksMesh(
+  frame: TrackFrame,
+  { marks, arrows }: Pick<CourseMarks, 'marks' | 'arrows'>
+): Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
@@ -48,6 +51,16 @@ export function createCourseMarksMesh(frame: TrackFrame, marks: readonly CourseM
           previous + 2
         );
       }
+    }
+  }
+
+  // A chevron is a few metres long, so its corners are laid on the track one by one.
+  for (const arrow of arrows) {
+    color.set(arrow.color);
+    for (const [distance, lateral] of arrow.triangles) {
+      indices.push(positions.length / 3);
+      positions.push(...frame.at(distance, lateral));
+      colors.push(color.r, color.g, color.b, arrow.opacity);
     }
   }
 

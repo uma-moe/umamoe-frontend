@@ -232,11 +232,11 @@ export function createRacecourseScene({
     });
     if (!frame) return;
 
-    const { marks, labels } = courseMarks({
+    const { marks, arrows, labels } = courseMarks({
       course: marked.course,
       repeats: repeatedStretches(marked.shape)
     });
-    marksMesh = createCourseMarksMesh(frame, marks);
+    marksMesh = createCourseMarksMesh(frame, { marks, arrows });
     scene.add(marksMesh);
     courseLabels.show(
       labels.map((label) => ({
