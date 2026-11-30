@@ -26,12 +26,11 @@
   import RaceSimResult from './reports/RaceSimResult.svelte';
   import RunOverlay from './shell/RunOverlay.svelte';
   import {
-    DEFAULT_MONTE_CARLO_RUNS,
-    MAX_MONTE_CARLO_RUNS,
     buildMonteCarloRequest,
     type MonteCarloGateOrder,
     type MonteCarloInput
   } from './requests/race-sim-request';
+  import { DEFAULT_MONTE_CARLO_RUNS, MAX_MONTE_CARLO_RUNS } from './requests/run-limits';
   import {
     simulatorRepository,
     type MonteCarloResult,

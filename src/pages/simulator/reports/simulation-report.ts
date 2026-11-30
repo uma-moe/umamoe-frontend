@@ -3,6 +3,7 @@ import { simulatorSampleSummary } from '../simulator-results';
 import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import type { SimulatorUma } from '../simulator-uma';
 import type { SkillDistributionRow } from './skills/skill-distributions';
+import { MAX_MONTE_CARLO_RUNS } from '../requests/run-limits';
 
 /** Mean, p10, median, p90, sample count. Lateral measurements are metres from the inner rail. */
 export type ReportBand = [number, number, number, number, number];
@@ -550,7 +551,7 @@ export function normalizeReportResponse(value: unknown): unknown {
       shape.length !== 3 ||
       !shape.every(Number.isInteger) ||
       shape[0] < 1 ||
-      shape[0] > 1000 ||
+      shape[0] > MAX_MONTE_CARLO_RUNS ||
       shape[1] < 2 ||
       shape[1] > 18 ||
       shape[2] < 2 ||

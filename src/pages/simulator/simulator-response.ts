@@ -1,5 +1,6 @@
 import { validateDetailedReplay } from '@/lib/race/capture/race-diagnostics';
 import { validateReport } from './reports/simulation-report';
+import { MAX_MONTE_CARLO_RUNS } from './requests/run-limits';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -67,8 +68,8 @@ function skillTraces(value: unknown, runs: number, count: number): boolean {
 
 function monteCarlo(value: Record<string, unknown>, body: Record<string, unknown>): boolean {
   const runs = Number(value.runs);
-  if (!Number.isInteger(runs) || runs < 1 || runs > 1000 || value.schema_version !== 5)
-    return false;
+  const validRuns = Number.isInteger(runs) && runs >= 1 && runs <= MAX_MONTE_CARLO_RUNS;
+  if (!validRuns || value.schema_version !== 5) return false;
   if (
     typeof value.engine_build !== 'string' ||
     !numbers(value.seeds) ||

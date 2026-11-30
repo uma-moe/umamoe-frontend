@@ -14,6 +14,7 @@ import {
   type RaceSetupInput,
   type TraineeStats
 } from './stamina-request';
+import { MAX_MONTE_CARLO_RUNS } from './run-limits';
 import { traineeUma, type Trainee } from '../setup/trainee';
 
 export type MonteCarloOutputMode = 'procs' | 'skills' | 'results' | 'report';
@@ -24,10 +25,6 @@ export type MonteCarloGateOrder = 'sent' | 'randomized';
 /** At most 18 runners per field; a race needs at least 2. */
 export const MIN_FIELD_RUNNERS = 2;
 export const MAX_FIELD_RUNNERS = 18;
-export const MAX_MONTE_CARLO_RUNS = 1000;
-
-/** A thousand races settle win rates to about a point and a half, and leave rare scenarios enough runs to read. */
-export const DEFAULT_MONTE_CARLO_RUNS = 1000;
 
 /**
  * Fans that reach the simulator's top fan-count tier (×1.2 from 160,000 up). Imports such as CM builds don't
