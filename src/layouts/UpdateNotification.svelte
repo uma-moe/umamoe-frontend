@@ -140,12 +140,30 @@
   <div class="release-highlights">
     {#each categories as category}
       <section class="highlight">
-        <h3>
-          <Icon
-            name={category.icon ?? categoryIcons[category.category] ?? 'star'}
-            size={15}
-          />{category.label}
-        </h3>
+        <header class="highlight-heading">
+          <h3>
+            <Icon
+              name={category.icon ?? categoryIcons[category.category] ?? 'star'}
+              size={15}
+            />{category.label}
+          </h3>
+          {#if category.isNew}
+            <small class="new-tag">New</small>
+          {/if}
+          {#if category.link}
+            <span class="highlight-action">
+              <Button
+                href={category.link}
+                size="sm"
+                variant="ghost"
+                icon="arrow-right"
+                ariaLabel={'Open ' + category.label}
+                title={'Open ' + category.label}
+                onclick={close}
+              />
+            </span>
+          {/if}
+        </header>
         <ul>
           {#each category.items as item}
             <li>
@@ -181,7 +199,7 @@
   <Dialog
     {open}
     title="What’s new"
-    maxWidth={history || !featuredCategories.length ? '580px' : '1000px'}
+    maxWidth={history ? '580px' : featuredCategories.length ? '1000px' : '1280px'}
     maxHeight="90dvh"
     mobileInset="16px"
     contentPadding="0"

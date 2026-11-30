@@ -72,14 +72,20 @@ test('status details, build notification, and changelog work on desktop and mobi
     updates.getByRole('heading', { name: 'December update', exact: true })
   ).toBeVisible();
 
-  await expect(updates.locator('.release-summary')).toContainText('playful Christmas theme');
+  await expect(updates.locator('.release-summary')).toContainText('three new tools');
   const sections = [
-    'Christmas theme',
-    'Multi-race & Race Analysis',
-    'HP Calculator & Simulator',
-    'Timeline, Carat Planner & Master Data',
+    'Team Compare',
+    'Gacha Simulator',
+    'Racecourse Viewer',
+    'Race Analysis',
+    'CM Data',
+    'Race Simulator',
+    'HP Calculator',
+    'Build Optimizer',
     'Skill Explorer',
-    'Other improvements & fixes'
+    'Timeline & Carat Planner',
+    'Around the site',
+    'Fixes'
   ];
 
   for (const name of sections) {
@@ -191,7 +197,7 @@ test('update links open the matching feature and remember dismissal', async ({ p
   await page.getByRole('button', { name: 'What’s new', exact: true }).click();
   const updates = page.getByRole('dialog', { name: 'What’s new', exact: true });
 
-  await updates.getByRole('link', { name: /Overhauled multi-race session analysis/ }).click();
+  await updates.getByRole('link', { name: 'Open Race Analysis', exact: true }).click();
 
   await expect(page).toHaveURL(/\/competitive\/race-analysis$/);
   await expect(updates).toBeHidden();

@@ -9,6 +9,10 @@ export interface ChangeCategory {
   category: 'major' | 'improvement' | 'minor' | 'bugfix';
   label: string;
   icon?: IconName;
+  /** The page the section is about, offered as its Open button. */
+  link?: string;
+  /** A page that did not exist before this release. */
+  isNew?: boolean;
   items: ChangeItem[];
   betaOnly?: boolean;
   preview?: {
@@ -35,104 +39,177 @@ export const UPDATE_LOG: UpdateEntry[] = [
     date: '2026-12-01',
     season: 'winter',
     summary:
-      'Multi-race session analysis, a clearer HP Calculator, screenshot imports, preliminary banner tracking, and a playful Christmas theme for December.',
+      'Both things I promised last time are in: multi-race analysis and simulator results that are easier to read. Also three new tools, a regrouped menu, and snow.',
     categories: [
       {
         category: 'major',
-        label: 'Christmas theme',
-        icon: 'snowflake',
+        label: 'Team Compare',
+        icon: 'users',
+        link: '/simulator/teams',
+        isNew: true,
         items: [
+          { text: 'Put your CM teams into the same real CM rooms and see which one wins more.' },
           {
-            text: 'Added a playful snowy winter theme across the site with frosted winter glass panels, varied falling snow that piles onto cards, filters, panels, and bottom bars, wave fairy lights, a Santa-hat logo, and a Snow-Uma buddy.',
-            link: '/'
+            text: 'The What if button swaps a skill or a whole build on one Uma and races it against the original.'
           },
-          {
-            text: 'Brush snowdrifts off cards and bars with your cursor, tap the fairy lights, logo, or Snow-Uma for holiday surprises, or toggle the theme anytime with the snowflake button in the top bar.'
-          }
+          { text: 'Results are shown as the difference to your first team, room by room.' }
         ]
       },
       {
         category: 'major',
-        label: 'Multi-race & Race Analysis',
+        label: 'Gacha Simulator',
+        icon: 'dice',
+        link: '/tools/gacha-simulator',
+        isNew: true,
+        items: [
+          { text: 'Pull on live, preliminary and future banners with the game’s rates.' },
+          { text: 'It can take its budget from your Carat Planner.' },
+          { text: 'Yes, the gates open like in the game.' }
+        ]
+      },
+      {
+        category: 'major',
+        label: 'Racecourse Viewer',
+        icon: 'stadium',
+        link: '/tools/racecourse-viewer',
+        isNew: true,
+        items: [
+          { text: 'The game’s racecourses in 3D. Drag and zoom like a map.' },
+          { text: 'Pick a course to see its line on the track and which way it runs.' }
+        ]
+      },
+      {
+        category: 'major',
+        label: 'Race Analysis',
         icon: 'analysis',
+        link: '/competitive/race-analysis',
         items: [
           {
-            text: 'Overhauled multi-race session analysis with focused views for Your Umas, Uma details, Field, Skills, and Team Trials point breakdowns.',
-            link: '/competitive/race-analysis'
+            text: 'Multi-race sessions have their own analysis: Your Umas, Uma details, Points, Field and Skills.'
           },
           {
-            text: 'Win-rate estimates now include spurt and survival race history with runner details.'
+            text: 'Team Trials files with several races are read as one session, with a points breakdown.'
           },
           {
-            text: 'Added Speed Up check ranges on the course map and pacemaker-based keep zone measurements.'
-          }
+            text: 'Win rate estimates list the races behind them, with spurt and survival per runner.'
+          },
+          {
+            text: 'The course map shows Speed Up check ranges. Keep zones are measured from the pacemaker.'
+          },
+          { text: 'Replays show which runners a debuff hit.' }
         ]
       },
       {
         category: 'major',
-        label: 'HP Calculator & Simulator',
-        icon: 'battery',
+        label: 'Race Simulator',
+        icon: 'stopwatch',
+        link: '/simulator/race',
         items: [
+          { text: 'The results are one page of sections, built like the race replay.' },
+          { text: 'Replay the fastest, the average or the slowest race of a run.' },
           {
-            text: 'Reworked HP Calculator results with a phase-by-phase HP budget bar, included skill triggers, spurt and survival milestones, and clearer charts.',
-            link: '/simulator/hp'
+            text: 'Skills show where they usually fire. If one never did, you see whether it was the Wit roll or the condition.'
           },
+          { text: 'Other builds are shown as changes to your current one.' },
+          { text: 'Runs go up to 10,000 races.' },
           {
-            text: 'Import runners into the simulator by pasting or uploading screenshots of their details screen, or from JSON files on every tab.',
-            link: '/simulator/race'
+            text: 'Import runners from a screenshot of their details screen, a JSON file or the top CM teams.'
           },
-          {
-            text: 'Populated CM runners are marked [Populated], keep any imported runners alongside them, and note when a runner was refit for another course.'
-          }
+          { text: 'Populating marks its runners and keeps yours.' }
         ]
       },
       {
         category: 'improvement',
-        label: 'Timeline, Carat Planner & Master Data',
-        icon: 'timeline',
+        label: 'HP Calculator',
+        icon: 'battery',
+        link: '/simulator/hp',
         items: [
           {
-            text: 'Preliminary CDN changes now show up early in Timeline, Carat Planner, and Master Data.',
-            link: '/timeline'
+            text: 'A new section, Where the HP goes, adds up the race from max HP to the finish, with a line for every skill.'
           },
-          {
-            text: 'Carat Planner supports picking multiple rate-ups on select banners, lower-rarity featured trainees as targets, and safer merged banner switching.',
-            link: '/timeline?tab=carat-planner'
-          },
-          {
-            text: 'Master Data now orders releases cleanly by numeric resource version.',
-            link: '/tools/master-data'
-          }
+          { text: 'Skills that did not trigger say why.' }
+        ]
+      },
+      {
+        category: 'improvement',
+        label: 'Build Optimizer',
+        icon: 'tune',
+        link: '/simulator/skills',
+        items: [
+          { text: 'Says when the runner-up build is as good as the recommended one.' },
+          { text: 'A skill’s score is what you would lose by dropping it.' }
         ]
       },
       {
         category: 'improvement',
         label: 'Skill Explorer',
         icon: 'search',
+        link: '/tools/skill-explorer',
         items: [
           {
-            text: 'Toggle between inherited and own unique skills right from the chart bar, with own uniques wearing the rainbow edge.',
-            link: '/tools/skill-explorer'
+            text: 'Each style is measured across four real CM ace builds instead of one generated build. Click Reference builds to see all four.'
           },
+          { text: 'New chart for win rate by proc position, and 95% intervals on the values.' },
+          { text: 'SP efficiency shows what a skill gives per skill point.' },
           {
-            text: 'Clicking the highlighted Uma again clears the highlight, and refreshed bundles now appear on the next load.'
+            text: 'Evolved skills are in, and you can switch between inherited and own uniques.'
           }
         ]
       },
       {
+        category: 'improvement',
+        label: 'Timeline & Carat Planner',
+        icon: 'timeline',
+        link: '/timeline',
+        items: [
+          {
+            text: 'Banners that show up in the game files early are listed as preliminary, here and in Master Data.'
+          },
+          { text: 'On select banners you can pick more than one rate-up.' },
+          { text: 'Lower rarity featured trainees can be pull targets.' }
+        ]
+      },
+      {
+        category: 'improvement',
+        label: 'CM Data',
+        icon: 'trophy',
+        link: '/competitive/cm-data',
+        items: [
+          {
+            text: 'Skill charts show how often a skill activates within a part of the track. Drag the two handles to set the range.'
+          }
+        ]
+      },
+      {
+        category: 'minor',
+        label: 'Around the site',
+        icon: 'compass',
+        items: [
+          {
+            text: 'The menu is regrouped into CM Data, Race Analysis, Simulator and Tools. All links still work.'
+          },
+          { text: 'Pages start loading when you hover a link, so they open faster.' },
+          {
+            text: 'New Feedback tab on the right edge of every page. Tell me what is broken or missing.'
+          },
+          { text: 'Database search can match trainer names exactly.' },
+          { text: 'JP art is shown where Global has no picture yet.' },
+          { text: 'Christmas theme. The snowflake in the top bar turns it off.' }
+        ]
+      },
+      {
         category: 'bugfix',
-        label: 'Other improvements & fixes',
+        label: 'Fixes',
         icon: 'check',
         items: [
           {
-            text: 'Game art now loads from the asset bucket with automatic JP artwork fallback when Global has no image yet.'
+            text: 'Club fan gains over days a trainer was clubless are spread across those days.'
           },
-          {
-            text: 'Club fan gains over untracked clubless gaps spread cleanly across the missing days.'
-          },
-          {
-            text: 'Importing a veteran in the Lineage Planner replaces the old lineage cleanly, and Settings now reports login connection results after redirect.'
-          }
+          { text: 'Importing a veteran in the Lineage Planner replaces the old lineage.' },
+          { text: 'Settings says whether connecting a login worked.' },
+          { text: 'Race history puts each race on the turn it was run.' },
+          { text: 'Carat Planner keeps your pulls when banners merge.' },
+          { text: 'Master Data lists versions in the right order.' }
         ]
       }
     ]

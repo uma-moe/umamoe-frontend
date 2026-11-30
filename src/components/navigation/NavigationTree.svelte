@@ -110,6 +110,7 @@
                 <small
                   class="navigation-badge section-badge"
                   class:new-badge={item.badge === 'New'}
+                  class:updated-badge={item.badge === 'Updated'}
                   id={`${navigationId}-badge-${item.id}`}
                   aria-hidden="true"
                 >
@@ -145,6 +146,7 @@
               <small
                 class="navigation-badge"
                 class:new-badge={item.badge === 'New'}
+                class:updated-badge={item.badge === 'Updated'}
                 id={`${navigationId}-badge-${item.id}`}
                 aria-hidden="true"
               >
@@ -203,6 +205,7 @@
                 <small
                   class="navigation-badge"
                   class:new-badge={child.badge === 'New'}
+                  class:updated-badge={child.badge === 'Updated'}
                   id={`${navigationId}-badge-${item.id}-${child.id}`}
                   aria-hidden="true"
                 >
@@ -338,6 +341,10 @@
   .navigation-tree .navigation-badge.new-badge {
     background: rgb(var(--accent-success-rgb) / 0.12);
     color: var(--accent-success);
+  }
+  .navigation-tree .navigation-badge.updated-badge {
+    background: rgb(var(--accent-warning-rgb) / 0.12);
+    color: var(--accent-warning);
   }
   .subsection-parent {
     font-weight: 600;

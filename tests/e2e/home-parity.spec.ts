@@ -75,11 +75,11 @@ test('Home and Tools keep link order, tool badges and the Angular theme preferen
   ]);
   await expect(cards.locator('strong')).toHaveText([
     'Database',
-    'CM DataNew',
-    'Race AnalysisNew',
+    'CM DataUpdated',
+    'Race AnalysisUpdated',
     'SimulatorNew',
     'Tools & AnalyticsNew',
-    'Timeline',
+    'TimelineUpdated',
     'Clubs',
     'Rankings'
   ]);
@@ -120,11 +120,11 @@ test('Home and Tools keep link order, tool badges and the Angular theme preferen
   await expect(page).toHaveURL(/\/tools$/);
   await expect(cards.locator('strong')).toHaveText([
     'Lineage Planner',
-    'Carat Planner',
+    'Carat PlannerUpdated',
     'Gacha SimulatorNew',
     'Team Stadium Statistics',
-    'Master DataNew',
-    'Racecourse Viewer'
+    'Master Data',
+    'Racecourse ViewerNew'
   ]);
   expect(
     await cards
@@ -139,7 +139,7 @@ test('Home and Tools keep link order, tool badges and the Angular theme preferen
     '/tools/racecourse-viewer'
   ]);
   await expect(cards.locator('[aria-disabled="true"]')).toHaveCount(0);
-  await expect(cards.locator('.updated-feature')).toHaveCount(0);
+  await expect(cards.locator('.updated-feature')).toHaveCount(1);
   for (const width of [1536, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await expect

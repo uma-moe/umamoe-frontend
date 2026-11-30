@@ -76,20 +76,29 @@ test('Tools and Timeline subsections navigate and track the active page in both 
     await expand('Tools');
     await expect(
       nav.getByRole('link', { name: 'Carat Planner', exact: true })
-    ).not.toHaveAccessibleDescription('Updated');
+    ).toHaveAccessibleDescription('Updated');
 
-    await expect(
-      nav.getByRole('link', { name: 'Lineage Planner', exact: true })
-    ).not.toHaveAccessibleDescription('Updated');
+    for (const name of ['Lineage Planner', 'Master Data']) {
+      await expect(nav.getByRole('link', { name, exact: true })).toHaveAccessibleDescription('');
+    }
 
-    await expect(
-      nav.getByRole('link', { name: 'Master Data', exact: true })
-    ).toHaveAccessibleDescription('New');
-
-    await expand('Simulator');
-    for (const name of ['Race Simulator', 'HP Calculator', 'Build Optimizer', 'Team Compare']) {
+    for (const name of ['Gacha Simulator', 'Racecourse Viewer']) {
       await expect(nav.getByRole('link', { name, exact: true })).toHaveAccessibleDescription('New');
     }
+
+    await expand('Simulator');
+    for (const name of ['Race Simulator', 'HP Calculator']) {
+      await expect(nav.getByRole('link', { name, exact: true })).toHaveAccessibleDescription(
+        'Updated'
+      );
+    }
+
+    await expect(
+      nav.getByRole('link', { name: 'Build Optimizer', exact: true })
+    ).toHaveAccessibleDescription('');
+    await expect(
+      nav.getByRole('link', { name: 'Team Compare', exact: true })
+    ).toHaveAccessibleDescription('New');
 
     await expect(
       nav.getByRole('link', { name: 'Skill Explorer', exact: true })
@@ -169,15 +178,15 @@ test('Mobile header stays visible and its menu supports subsections, dismissal a
 
     await expect(
       nav.getByRole('link', { name: 'Carat Planner', exact: true }).locator('.navigation-badge')
-    ).toHaveCount(0);
+    ).toHaveText('Updated');
 
     await expect(nav.getByRole('link', { name: 'Lineage Planner', exact: true })).toBeVisible();
     await expect(
       nav.getByRole('link', { name: 'Lineage Planner', exact: true }).locator('.navigation-badge')
     ).toHaveCount(0);
     await expect(
-      nav.getByRole('link', { name: 'Research', exact: true })
-    ).toHaveAccessibleDescription('New');
+      nav.getByRole('link', { name: 'Research', exact: true }).locator('.navigation-badge')
+    ).toHaveCount(0);
     await expect(
       nav.getByRole('button', { name: 'Open Simulator subsections', exact: true })
     ).toHaveAccessibleDescription('New');

@@ -6,19 +6,20 @@ import { toolLinks } from './tool-links';
 
 export type RouteGroup = 'main' | 'community' | 'competitive' | 'research' | 'tools' | 'system';
 
+// New marks what the December release added, Updated what it changed. Redo both with each release.
 export const navigationBadges: Readonly<Record<string, 'New' | 'Updated' | 'Beta' | undefined>> = {
-  '/competitive/race-analysis': 'New',
-  '/competitive/cm-data': 'New',
-  '/research': 'New',
+  '/competitive/cm-data': 'Updated',
+  '/competitive/race-analysis': 'Updated',
   '/simulator': 'New',
-  '/tools': 'New',
-  '/simulator/race': 'New',
-  '/tools/skill-explorer': 'Beta',
-  '/simulator/hp': 'New',
-  '/simulator/skills': 'New',
+  '/simulator/race': 'Updated',
+  '/simulator/hp': 'Updated',
   '/simulator/teams': 'New',
-  '/tools/master-data': 'New',
-  '/tools/gacha-simulator': 'New'
+  '/tools/skill-explorer': 'Beta',
+  '/tools': 'New',
+  '/tools/gacha-simulator': 'New',
+  '/tools/racecourse-viewer': 'New',
+  '/timeline': 'Updated',
+  '/timeline?tab=carat-planner': 'Updated'
 };
 
 export interface AppRouteDefinition {

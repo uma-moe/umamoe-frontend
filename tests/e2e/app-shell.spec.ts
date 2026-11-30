@@ -56,15 +56,15 @@ test('mobile shell exposes all destinations from the header', async ({ page }) =
   await expect(navigation.locator('.navigation-link')).toHaveText([
     'Database',
     'Veterans',
-    'CM Data New',
-    'Race Analysis New',
+    'CM Data Updated',
+    'Race Analysis Updated',
     'SimulatorNew',
     'ToolsNew',
-    'Timeline',
+    'TimelineUpdated',
     'Clubs',
     'Rankings',
     'Activity',
-    'Research New'
+    'Research'
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -72,7 +72,9 @@ test('mobile shell exposes all destinations from the header', async ({ page }) =
 test('1536px shell centers the Tools landing page beside the compact sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 1536, height: 864 });
   await page.goto('/tools');
-  await expect(page.locator('main .updated-feature')).toHaveCount(0);
+  await expect(page.locator('main .updated-feature strong')).toHaveText([
+    /Carat Planner\s*Updated/
+  ]);
 
   const rail = page.locator('[data-shell-rail]');
   const box = await rail.boundingBox();
@@ -107,10 +109,12 @@ test('Home keeps the Angular landing background full-width inside the new shell'
 }) => {
   await page.setViewportSize({ width: 1536, height: 864 });
   await page.goto('/');
-  await expect(page.locator('main .updated-feature')).toHaveCount(0);
+  await expect(page.locator('main .updated-feature strong')).toHaveText([
+    /CM Data\s*Updated/,
+    /Race Analysis\s*Updated/,
+    /Timeline\s*Updated/
+  ]);
   await expect(page.locator('main .new-feature strong')).toHaveText([
-    /CM Data\s*New/,
-    /Race Analysis\s*New/,
     /Simulator\s*New/,
     /Tools & Analytics\s*New/
   ]);

@@ -79,6 +79,34 @@ h3 {
   font-size: 13px;
   line-height: 1.5;
 }
+.highlight-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 6px;
+}
+.highlight-heading h3 {
+  min-width: 0;
+  margin: 0;
+}
+.highlight-action {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.new-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: rgb(var(--accent-success-rgb) / 0.14);
+  color: var(--accent-success);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
 .highlight h3 {
   display: flex;
   align-items: center;
@@ -142,21 +170,40 @@ ul {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* The columns follow the dialog's own width and balance their heights, so a long release stays even. */
+.latest-release {
+  container-type: inline-size;
+}
 .latest-release .release-highlights {
-  gap: 12px;
-  padding: 16px 20px 20px;
+  display: block;
+  columns: 2;
+  column-gap: 36px;
+  padding: 18px 24px 4px;
+}
+@container (min-width: 1040px) {
+  .latest-release .release-highlights {
+    columns: 3;
+  }
+}
+@container (max-width: 700px) {
+  .latest-release .release-highlights {
+    columns: 1;
+  }
 }
 .latest-release .highlight {
-  padding: 12px 14px 6px;
-  border: 1px solid color-mix(in srgb, var(--section-color) 18%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--section-color) 4%, transparent);
+  break-inside: avoid;
+  padding-bottom: 18px;
+}
+.latest-release .highlight-heading {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 .latest-release .highlight h3 {
   gap: 8px;
-  margin: 0 0 5px;
-  color: var(--section-color);
-  font-size: 13px;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 700;
   text-transform: none;
   letter-spacing: 0;
 }
@@ -164,19 +211,28 @@ ul {
   padding: 0;
   border: 0;
   background: none;
+  line-height: 1.5;
 }
 .latest-release .item-icon {
   display: none;
 }
 .latest-release .highlight li {
-  padding: 0;
+  position: relative;
+  padding: 0 0 0 14px;
+}
+.latest-release .highlight li::before {
+  content: '';
+  position: absolute;
+  top: calc(4px + 0.75em - 2px);
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-text-subtle);
 }
 .latest-release .change-text,
 .latest-release .change-link {
-  padding-block: 7px;
-}
-.latest-release .highlight li + li {
-  border-top: 1px solid color-mix(in srgb, var(--section-color) 10%, transparent);
+  padding-block: 4px;
 }
 .release-actions {
   width: 100%;
@@ -465,14 +521,6 @@ summary:hover {
   align-items: center;
   gap: 8px;
 }
-.winter-release .highlight:first-child {
-  --section-color: #ff8593;
-  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.22);
-}
-:global([data-theme='light']) .winter-release .highlight:first-child {
-  --section-color: #c92a3e;
-  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.9);
-}
 @keyframes winter-twinkle {
   0%,
   100% {
@@ -554,10 +602,10 @@ summary:hover {
     font-size: 13px;
   }
   .latest-release .release-highlights {
-    padding: 12px;
+    padding: 12px 12px 0;
   }
   .latest-release .highlight {
-    padding: 10px 12px 4px;
+    padding-bottom: 14px;
   }
   .change-link {
     min-height: 36px;

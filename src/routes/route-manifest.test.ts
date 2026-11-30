@@ -63,11 +63,11 @@ describe('Application route manifest', () => {
     ]);
     expect(tools.children?.map((child) => child.badge)).toEqual([
       undefined,
-      undefined,
+      'Updated',
       'New',
       undefined,
-      'New',
-      undefined
+      undefined,
+      'New'
     ]);
     expect(tools.expanded).toBe(true);
     expect(tools.children?.filter((child) => child.current).map((child) => child.id)).toEqual([
@@ -93,20 +93,24 @@ describe('Application route manifest', () => {
     expect(raceAnalysis.current).toBe(false);
     expect(cmData.children).toEqual([]);
     expect(raceAnalysis.children).toEqual([]);
-    expect([cmData.badge, raceAnalysis.badge]).toEqual(['New', 'New']);
+    expect([cmData.badge, raceAnalysis.badge]).toEqual(['Updated', 'Updated']);
     expect(navigation.some((item) => item.id === 'competitive')).toBe(false);
     expect(routeDefinitionForPath('/competitive')).toBeUndefined();
-    expect(navigation.find((item) => item.id === 'research')?.badge).toBe('New');
     expect(routeDefinitionForPath('/research/spot-struggle')?.id).toBe('research');
   });
 
-  it('retires badges from the previous usability release', () => {
+  it('tags what the December release changed and retires the tags of the release before', () => {
     const navigation = navigationForPath('/timeline', '?tab=carat-planner').main;
     const timeline = navigation.find((item) => item.id === 'timeline');
+    const tagOf = (id: string) => navigation.find((item) => item.id === id)?.badge;
 
-    expect(navigation.find((item) => item.id === 'database')?.badge).toBeUndefined();
-    expect(timeline?.badge).toBeUndefined();
-    expect(timeline?.children?.every((item) => item.badge === undefined)).toBe(true);
+    expect(timeline?.badge).toBe('Updated');
+    expect(timeline?.children?.map((item) => [item.id, item.badge])).toEqual([
+      ['events', undefined],
+      ['carat-planner', 'Updated']
+    ]);
+    expect(tagOf('database')).toBeUndefined();
+    expect(tagOf('research')).toBeUndefined();
   });
 
   it.each([
@@ -144,9 +148,9 @@ describe('Application route manifest', () => {
       '/tools/skill-explorer'
     ]);
     expect(simulator.children?.map((child) => child.badge)).toEqual([
-      'New',
-      'New',
-      'New',
+      'Updated',
+      'Updated',
+      undefined,
       'New',
       'Beta'
     ]);

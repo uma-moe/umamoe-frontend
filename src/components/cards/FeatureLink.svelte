@@ -8,12 +8,15 @@
     description: string;
     icon: IconName;
     href?: string;
+    /** The section the card stands for, when it opens one of that section's pages instead. */
+    badgeHref?: string;
     accent?: string;
   }
 
-  let { title, description, icon, href, accent = 'primary' }: Props = $props();
+  let { title, description, icon, href, badgeHref, accent = 'primary' }: Props = $props();
 
-  const badge = $derived(href ? navigationBadges[href] : undefined);
+  const badgeSource = $derived(badgeHref ?? href);
+  const badge = $derived(badgeSource ? navigationBadges[badgeSource] : undefined);
 </script>
 
 <svelte:element

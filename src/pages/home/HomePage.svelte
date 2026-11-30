@@ -62,6 +62,7 @@
     },
     {
       href: '/simulator/race',
+      badgeHref: '/simulator',
       icon: 'stopwatch' as const,
       accent: 'primary',
       title: 'Simulator',
