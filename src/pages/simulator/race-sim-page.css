@@ -6,6 +6,11 @@
   gap: 12px;
   min-width: 0;
 }
+/* A run under way covers the results it will replace; with none yet, the cover is the page. */
+.race-main.pending {
+  position: relative;
+  min-height: calc(100dvh - 180px);
+}
 .race-form {
   display: grid;
   min-width: 0;

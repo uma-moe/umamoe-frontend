@@ -24,6 +24,7 @@
     type BuildCodePage
   } from './setup/build/code/build-code';
   import RaceSimResult from './reports/RaceSimResult.svelte';
+  import RunOverlay from './shell/RunOverlay.svelte';
   import {
     DEFAULT_MONTE_CARLO_RUNS,
     MAX_MONTE_CARLO_RUNS,
@@ -82,6 +83,11 @@
 
   let setupForm = $state<HTMLElement>();
   let resultHeading = $state<HTMLElement>();
+  let runStatus = $state<HTMLElement>();
+
+  /** The run under way, which the results page shows until its results arrive. */
+  let pending = $state<{ title: string; detail: string }>();
+  let runRequest: AbortController | undefined;
   let run = $state.raw<
     | (SimulatorRun<MonteCarloResult> & {
         /** Missing for a run another page finished from its own race data. */
@@ -161,7 +167,7 @@
     step = value;
     await tick();
 
-    const landing = value === 'report' ? resultHeading : setupForm;
+    const landing = value === 'report' ? (runStatus ?? resultHeading) : setupForm;
     landing?.focus({ preventScroll: true });
     landing?.scrollIntoView({ block: 'start' });
   }
@@ -338,8 +344,27 @@
       season: optionLabel(SEASON_OPTIONS, simulatorSession.season)
     };
 
+    const races = single ? 1 : Number(runs);
+    const startedFrom = step;
+    const request = (runRequest = new AbortController());
+
     busy = true;
     error = '';
+    pending = {
+      title:
+        races === 1 ? 'Running one race' : 'Simulating ' + races.toLocaleString('en-US') + ' races',
+      detail:
+        umas.length +
+        ' runners on ' +
+        trackName(target.race_track_id) +
+        ' ' +
+        target.distance.toLocaleString('en-US') +
+        ' m'
+    };
+
+    // The results page opens at once and waits there, so a long run is never mistaken for a dead button.
+    await showStep('report');
+
     try {
       const body = buildMonteCarloRequest({
         courseId: target.course_id,
@@ -370,12 +395,16 @@
       let response;
       try {
         response = await simulatorRepository.monteCarlo({
-          body: { ...body, report_version: 2, output_format: 'msgpack' }
+          body: { ...body, report_version: 2, output_format: 'msgpack' },
+          signal: request.signal
         });
       } catch (reason) {
+        if (request.signal.aborted) throw reason;
+
         if (reason instanceof Error && /report_version/.test(reason.message)) {
           response = await simulatorRepository.monteCarlo({
-            body: { ...body, output_format: 'msgpack' }
+            body: { ...body, output_format: 'msgpack' },
+            signal: request.signal
           });
         } else {
           if (
@@ -384,17 +413,26 @@
           )
             throw reason;
           response = await simulatorRepository.monteCarlo({
-            body: { ...body, output_mode: 'procs', output_format: 'msgpack' }
+            body: { ...body, output_mode: 'procs', output_format: 'msgpack' },
+            signal: request.signal
           });
         }
       }
 
       run = { ...response, input: body.input, umas, course: target, track };
+      pending = undefined;
 
       await showStep('report');
     } catch (reason) {
-      error = reason instanceof Error ? reason.message : 'The simulation could not be completed.';
+      const cancelled = request.signal.aborted;
+      if (!cancelled)
+        error = reason instanceof Error ? reason.message : 'The simulation could not be completed.';
+
+      pending = undefined;
+      // Without new results the page goes back to where the run was started.
+      await showStep(run ? startedFrom : 'setup');
     } finally {
+      pending = undefined;
       busy = false;
     }
   }
@@ -671,46 +709,57 @@
         </Button>
       </RunBar>
     {/if}
-    {#if run}
+    {#if run || pending}
       <div
         class="race-main"
+        class:pending={Boolean(pending)}
         hidden={step !== 'report'}
       >
-        {#key run}
-          <RaceSimResult
-            result={run.result}
-            input={run.input}
-            umas={run.umas}
-            course={run.course}
-            track={run.track}
-            {busy}
-            suspended={step !== 'report'}
-            bind:heading={resultHeading}
-          >
-            {#snippet headerActions()}
-              <div class="report-actions">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon="edit"
-                  disabled={busy}
-                  onclick={() => showStep('setup')}
-                >
-                  Edit setup
-                </Button>
-                <Button
-                  size="sm"
-                  icon="chart"
-                  loading={busy}
-                  disabled={!canRun || runsInvalid}
-                  onclick={() => send(false)}
-                >
-                  Run again
-                </Button>
-              </div>
-            {/snippet}
-          </RaceSimResult>
-        {/key}
+        {#if pending}
+          <RunOverlay
+            title={pending.title}
+            detail={pending.detail}
+            bind:element={runStatus}
+            oncancel={() => runRequest?.abort()}
+          />
+        {/if}
+        {#if run}
+          {#key run}
+            <RaceSimResult
+              result={run.result}
+              input={run.input}
+              umas={run.umas}
+              course={run.course}
+              track={run.track}
+              {busy}
+              suspended={step !== 'report'}
+              bind:heading={resultHeading}
+            >
+              {#snippet headerActions()}
+                <div class="report-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon="edit"
+                    disabled={busy}
+                    onclick={() => showStep('setup')}
+                  >
+                    Edit setup
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon="chart"
+                    loading={busy}
+                    disabled={!canRun || runsInvalid}
+                    onclick={() => send(false)}
+                  >
+                    Run again
+                  </Button>
+                </div>
+              {/snippet}
+            </RaceSimResult>
+          {/key}
+        {/if}
       </div>
     {/if}
   </div>
