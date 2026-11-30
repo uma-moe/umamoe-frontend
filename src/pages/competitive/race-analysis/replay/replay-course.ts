@@ -178,6 +178,14 @@ export async function loadRaceCourse(raceInstanceId?: number): Promise<Course | 
   return id === undefined ? undefined : data.courses[id];
 }
 
+/** The lane span, in thousandths of a metre, of a course that does not state its own. */
+const DEFAULT_LANE_MAX = 11250;
+
+/** How far the course's lanes reach out from the inner rail, in metres. */
+export function courseLaneWidth(course: Pick<Course, 'laneMax'> | undefined): number {
+  return (course?.laneMax ?? DEFAULT_LANE_MAX) / 1000;
+}
+
 const SECTION_COLORS = {
   straight: '#64918c',
   finalStraight: '#419168',

@@ -12,9 +12,12 @@
     type RaceCourse
   } from '@/lib/game-data/racing/courses';
   import {
+    loadReplayCourses,
     loadReplayGeometry,
+    type Course as CourseLayout,
     type CourseShape
   } from '@/pages/competitive/race-analysis/replay/replay-course';
+  import type { MarkedCourse } from './scene/racecourse-scene';
   import RacecourseScene from './scene/RacecourseScene.svelte';
 
   const TRACK_PARAM = 'track';
@@ -23,6 +26,7 @@
   let models = $state.raw<RacecourseModel[]>([]);
   let courses = $state.raw<Map<number, RaceCourse>>(new Map());
   let shapes = $state.raw<Record<number, CourseShape>>({});
+  let layouts = $state.raw<Record<number, CourseLayout>>({});
   let loading = $state(true);
   let failure = $state('');
   let selected = $state('');
@@ -50,14 +54,20 @@
   );
   /** The whole course when it is published as one file, otherwise the prefabs it was assembled from. */
   const files = $derived(current ? (current.url ? [current.url] : current.parts) : []);
-  /** The racing line to mark on the model, once its geometry is in. */
-  const line = $derived(shapes[Number(courseId)]?.points as [number, number][] | undefined);
+  /** The course to mark on the model, once its line and sections are in. */
+  const marked = $derived.by<MarkedCourse | undefined>(() => {
+    const shape = shapes[Number(courseId)];
+    const course = layouts[Number(courseId)];
+    return shape && course ? { shape, course } : undefined;
+  });
 
   /** The course geometry is 16 MB, so it is fetched the first time a course is asked for. */
-  async function ensureGeometry(): Promise<void> {
+  async function ensureCourseMarks(): Promise<void> {
     if (Object.keys(shapes).length > 0) return;
     try {
-      shapes = await loadReplayGeometry();
+      const [geometry, data] = await Promise.all([loadReplayGeometry(), loadReplayCourses()]);
+      layouts = data.courses;
+      shapes = geometry;
     } catch {
       // Marking a course is a bonus: the viewer still works without it.
     }
@@ -86,7 +96,7 @@
 
   $effect(() => {
     if (!courseId) return;
-    void ensureGeometry();
+    void ensureCourseMarks();
   });
 
   $effect(() => {
@@ -120,9 +130,11 @@
 >
   <div class="racecourse-page">
     {#if loading}
-      <div class="racecourse-status">
-        <Spinner size={20} />
-        <span>Loading courses…</span>
+      <div class="racecourse-loading">
+        <Spinner
+          centered
+          label="Loading courses…"
+        />
       </div>
     {:else if !models.length}
       <EmptyState
@@ -168,7 +180,7 @@
 
       <RacecourseScene
         urls={files}
-        {line}
+        {marked}
         label={current?.name ?? 'Racecourse'}
       />
     {/if}

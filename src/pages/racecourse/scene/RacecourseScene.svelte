@@ -5,6 +5,7 @@
   import {
     createRacecourseScene,
     type CameraMode,
+    type MarkedCourse,
     type RacecourseScene as RacecourseSceneView
   } from './racecourse-scene';
   import { hasWebGL2 } from './webgl';
@@ -12,16 +13,17 @@
   interface Props {
     /** The files of the course to draw: one whole-course model, or the prefabs it is assembled from. */
     urls?: string[];
-    /** The racing line of the selected course, in simulator coordinates, to mark on the track. */
-    line?: readonly (readonly [number, number])[];
-    /** What the model shows, for the stage's accessible name and the loading card. */
+    /** The selected course, to mark on the track. */
+    marked?: MarkedCourse;
+    /** What the model shows, for the stage's accessible name and the loader. */
     label: string;
   }
 
-  let { urls = [], line, label }: Props = $props();
+  let { urls = [], marked, label }: Props = $props();
 
   let host: HTMLDivElement;
   let canvas: HTMLCanvasElement;
+  let labelLayer: HTMLDivElement;
   let view = $state.raw<RacecourseSceneView>();
   let unsupported = $state(false);
   let failure = $state('');
@@ -46,8 +48,8 @@
     percent = 0;
     try {
       await scene.load(targets);
-      // A new model drops the marked line; put back whatever course is selected.
-      scene.highlight(line);
+      // The marks are fitted to the model, so a new model is marked again.
+      scene.markCourse(marked);
     } catch {
       failure = 'This course model could not be loaded. Check the connection and try again.';
     } finally {
@@ -63,6 +65,7 @@
     view = createRacecourseScene({
       canvas,
       host,
+      labelLayer,
       handlers: {
         onProgress,
         onFailure,
@@ -83,12 +86,12 @@
     void show(scene, targets);
   });
 
-  // The marked line follows the course selection.
+  // The marks follow the course selection.
   $effect(() => {
     const scene = view;
-    const points = line;
+    const course = marked;
     if (!scene) return;
-    scene.highlight(points);
+    scene.markCourse(course);
   });
 
   // The rail outline follows the toggle; a new course redraws it from the scene itself.
@@ -101,7 +104,8 @@
 </script>
 
 <div
-  class="racecourse-stage"
+  class="racecourse-stage track-palette"
+  data-surface={marked?.course.surface === 2 ? 'dirt' : 'turf'}
   bind:this={host}
 >
   <p class="sr-only">
@@ -114,6 +118,11 @@
     bind:this={canvas}
     aria-hidden="true"
   ></canvas>
+  <div
+    class="racecourse-stage-labels"
+    bind:this={labelLayer}
+    aria-hidden="true"
+  ></div>
 
   {#if unsupported}
     <p
@@ -132,15 +141,20 @@
     </p>
   {:else if percent !== null}
     <!-- Switching courses keeps the old one on screen; this says what is happening over it. -->
-    <div
-      class="racecourse-stage-loading"
-      role="status"
-      aria-live="polite"
-    >
-      <div class="racecourse-stage-loading-card">
-        <Spinner size={22} />
-        <span class="racecourse-stage-loading-label">Loading {label}</span>
-        <span class="racecourse-stage-loading-bar">
+    <div class="racecourse-stage-loading">
+      <div class="racecourse-stage-loading-content">
+        <Spinner
+          centered
+          label={`Loading ${label}`}
+        />
+        <span
+          class="racecourse-stage-loading-bar"
+          role="progressbar"
+          aria-label={`Loading ${label}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
           <span
             class="racecourse-stage-loading-fill"
             style:width={`${percent}%`}
@@ -202,5 +216,6 @@
 </div>
 
 <style>
+  @import '../../competitive/race-analysis/replay/track-palette.css';
   @import './racecourse-stage.css';
 </style>

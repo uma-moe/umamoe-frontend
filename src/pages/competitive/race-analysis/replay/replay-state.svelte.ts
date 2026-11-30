@@ -15,7 +15,7 @@ import {
 } from '@/lib/race/capture/race-diagnostics';
 import { receivedSkills } from '@/lib/race/capture/received-skills';
 import type { RaceTrajectory } from '@/lib/race/replay/race-ensemble';
-import type { Course } from './replay-course';
+import { courseLaneWidth, type Course } from './replay-course';
 import { adjacentFrameTime } from './replay-timeline';
 import { teamColors } from './team-colors';
 import { RUNAWAY_SKILL_ID, speedUpCheckRanges } from './speed-up-check';
@@ -98,7 +98,7 @@ export class ReplayState {
     const capturedWidth = this.capture.laneDistanceMax;
     if (capturedWidth !== undefined && capturedWidth > 0)
       return capturedWidth > 3 ? capturedWidth : 11.25 * capturedWidth;
-    return (this.#source.course()?.laneMax ?? 11250) / 1000;
+    return courseLaneWidth(this.#source.course());
   });
 
   laneMetres = (value: number) => replayLaneMetres(value, this.laneWidth).toFixed(1);

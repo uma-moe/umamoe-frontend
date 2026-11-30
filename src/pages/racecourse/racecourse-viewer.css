@@ -10,12 +10,11 @@
   padding: var(--space-4) var(--page-gutter-current) var(--space-4);
 }
 
-.racecourse-status {
+/* Holds the place the stage will take, so the loader sits where the course will appear. */
+.racecourse-loading {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-4) 0;
-  color: var(--color-text-muted);
+  flex: 1 1 auto;
+  min-height: clamp(320px, 45vh, 900px);
 }
 
 .racecourse-toolbar {
@@ -42,4 +41,24 @@
   padding-inline: var(--space-3);
   font-size: var(--font-lg);
   font-weight: 600;
+}
+
+/* Both pickers share a phone's width; their own accessible names stand in for the row labels. */
+@media (max-width: 767px) {
+  .racecourse-toolbar {
+    gap: var(--space-2);
+  }
+
+  .racecourse-toolbar-label {
+    display: none;
+  }
+
+  .racecourse-toolbar :global(.field) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .racecourse-toolbar :global(.select-control) {
+    font-size: var(--font-md);
+  }
 }

@@ -5,14 +5,19 @@
 // rather than a constant size.
 //
 // This file coordinates. It holds what is on screen and how the camera is driven; the stage, the loop,
-// the sky, the trees, the marked line and the loading all live beside it.
+// the sky, the trees, the marked course and the loading all live beside it.
 
-import { Box3, Group, Sphere, Vector3, type Mesh, type Object3D } from 'three';
+import { Box3, Group, Sphere, Vector2, Vector3, type Mesh, type Object3D } from 'three';
+import type { Course, CourseShape } from '@/pages/competitive/race-analysis/replay/replay-course';
 import { createFlyCamera } from './fly-camera';
 import { applyUnityMaterials } from './unity-materials';
 import { collectBillboards, faceBillboards, type Billboard } from './billboards';
 import { collectSurfaces, courseBounds, createSurfaceQuery, findSkyNodes } from './course-model';
-import { buildRibbon, createCourseLine } from './course-line';
+import { createCourseLabelLayer } from './course-marks/course-labels';
+import { courseMarks } from './course-marks/course-marks';
+import { createCourseMarksMesh } from './course-marks/course-marks-mesh';
+import { repeatedStretches } from './course-marks/repeated-stretches';
+import { fitTrackFrame } from './course-marks/track-frame';
 import { disposeObjects } from './dispose';
 import {
   FLY_START,
@@ -62,7 +67,15 @@ export interface RacecourseSceneOptions {
   canvas: HTMLCanvasElement;
   /** The element the canvas fills; its size drives the renderer and the camera aspect. */
   host: HTMLElement;
+  /** An element over the canvas that the marked course's names are placed in. */
+  labelLayer: HTMLElement;
   handlers?: RacecourseSceneHandlers;
+}
+
+/** A course to mark on the track: the simulator's line for it, and its sections and slopes. */
+export interface MarkedCourse {
+  shape: CourseShape;
+  course: Course;
 }
 
 export interface RacecourseScene {
@@ -76,8 +89,8 @@ export interface RacecourseScene {
   topDown(): void;
   /** Moves the camera along its line of sight: `1` closes in, `-1` pulls back. */
   zoom(direction: 1 | -1): void;
-  /** Marks a course's racing line on the track, in simulator coordinates, or clears it. */
-  highlight(points?: readonly (readonly [number, number])[]): void;
+  /** Marks a course on the track the way the replay's course map draws it, or clears the marks. */
+  markCourse(marked?: MarkedCourse): void;
   /** Draws the edges of the racing surface, so the rail a marked course should follow is visible. */
   rails(on: boolean): void;
   dispose(): void;
@@ -86,6 +99,7 @@ export interface RacecourseScene {
 export function createRacecourseScene({
   canvas,
   host,
+  labelLayer,
   handlers = {}
 }: RacecourseSceneOptions): RacecourseScene {
   const stage = createStage({
@@ -99,6 +113,8 @@ export function createRacecourseScene({
 
   const fly = createFlyCamera({ camera, canvas, bounds: () => world });
   const loader = createCourseLoader((loaded, total) => handlers.onProgress?.(loaded, total));
+  const courseLabels = createCourseLabelLayer(labelLayer);
+  const stageSize = new Vector2();
 
   /** The course's sky, which follows the camera so the reader is always inside it. */
   let sky: CourseSky | undefined;
@@ -108,8 +124,8 @@ export function createRacecourseScene({
   let billboards: Billboard[] = [];
   /** The racing surface: the meshes a marked course is laid on. */
   let surfaces: Mesh[] = [];
-  /** The band drawn for the selected course's racing line. */
-  let courseLine: Mesh | undefined;
+  /** The strips, edges and lines drawn for the selected course. */
+  let marksMesh: Mesh | undefined;
   /** The rails drawn over the racing surface, when the reader asks to see them. */
   let railOutline: Group | undefined;
   let railsShown = false;
@@ -215,27 +231,41 @@ export function createRacecourseScene({
     camera.up.set(0, 1, 0);
   }
 
-  /**
-   * Marks a course's racing line. The simulator's line is laid on the track by `buildRibbon`; this only
-   * decides where the band goes and swaps the one on screen for it.
-   */
-  function highlight(points?: readonly (readonly [number, number])[]): void {
-    if (courseLine) {
-      courseLine.removeFromParent();
-      disposeObjects(courseLine);
-      courseLine = undefined;
-    }
-    if (!points || !model) return;
+  function clearMarks(): void {
+    courseLabels.show([]);
+    if (!marksMesh) return;
 
-    const ribbon = buildRibbon({
-      points,
+    marksMesh.removeFromParent();
+    disposeObjects(marksMesh);
+    marksMesh = undefined;
+  }
+
+  /** Swaps the marks on screen for the given course's, fitted onto the model that is loaded. */
+  function markCourse(marked?: MarkedCourse): void {
+    clearMarks();
+    if (!marked || !model) return;
+
+    const frame = fitTrackFrame({
+      line: marked.shape,
       centre: (area ?? courseBounds(model)).getBoundingSphere(new Sphere()).center,
       heightAt: createSurfaceQuery(surfaces, area?.max.y)
     });
-    if (!ribbon) return;
+    if (!frame) return;
 
-    courseLine = createCourseLine(ribbon);
-    scene.add(courseLine);
+    const { marks, labels } = courseMarks({
+      course: marked.course,
+      repeats: repeatedStretches(marked.shape)
+    });
+    marksMesh = createCourseMarksMesh(frame, marks);
+    scene.add(marksMesh);
+    courseLabels.show(
+      labels.map((label) => ({
+        ...label,
+        positions: [label.distance, ...(label.fallbacks ?? [])].map((distance) =>
+          frame.at(distance, label.lateral)
+        )
+      }))
+    );
   }
 
   function showRails(on: boolean): void {
@@ -339,11 +369,8 @@ export function createRacecourseScene({
     railsShown = false;
     rebuildRails();
     clear();
-    if (courseLine) {
-      courseLine.removeFromParent();
-      disposeObjects(courseLine);
-      courseLine = undefined;
-    }
+    clearMarks();
+    courseLabels.dispose();
     loader.dispose();
     stage.dispose();
   }
@@ -357,9 +384,11 @@ export function createRacecourseScene({
     faceBillboards(billboards, camera.position);
     if (sky) followSky(sky, camera);
     renderer.render(scene, camera);
+    renderer.getSize(stageSize);
+    courseLabels.update(camera, stageSize.x, stageSize.y);
   });
 
   renderLoop.start();
 
-  return { load, frame, freeCamera, topDown, zoom, highlight, rails: showRails, dispose };
+  return { load, frame, freeCamera, topDown, zoom, markCourse, rails: showRails, dispose };
 }

@@ -23,39 +23,83 @@
   cursor: grabbing;
 }
 
+/* Names on the marked course, written like the replay course map's labels. */
+.racecourse-stage-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.racecourse-stage-labels :global(.course-label) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--track-ink);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--track-ground),
+    0 0 4px var(--track-ground);
+  will-change: transform;
+}
+
+.racecourse-stage-labels :global(.course-label.boundary) {
+  color: var(--track-rail);
+  font-weight: 600;
+}
+
+/* A phase, section or slope is named on its mark's colour, as the map names it on the ribbon. */
+.racecourse-stage-labels :global(.course-label.phase),
+.racecourse-stage-labels :global(.course-label.section),
+.racecourse-stage-labels :global(.course-label.slope) {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--label-color);
+  color: #10161d;
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+.racecourse-stage-labels :global(.course-label.repeat) {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--track-ground);
+  color: var(--track-rail);
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: none;
+}
+
 .racecourse-stage-loading {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  /* The course being replaced stays visible, dimmed, behind the card. */
+  /* The course being replaced stays visible, dimmed, behind the loader. */
   background: color-mix(in srgb, var(--bg-primary) 55%, transparent);
   backdrop-filter: blur(2px);
 }
 
-.racecourse-stage-loading-card {
+/* The site's centred loader, with the download's progress under its caption. */
+.racecourse-stage-loading-content {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-1);
-  box-shadow: var(--shadow-md);
-  font-size: var(--font-sm);
-}
-
-.racecourse-stage-loading-label {
-  font-weight: 600;
-  white-space: nowrap;
+  width: min(240px, 80%);
+  height: 200px;
 }
 
 .racecourse-stage-loading-bar {
-  width: 120px;
+  flex: none;
+  width: 160px;
   height: 4px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-surface-3);
+  background: color-mix(in srgb, var(--color-text-muted) 30%, transparent);
 }
 
 .racecourse-stage-loading-fill {
