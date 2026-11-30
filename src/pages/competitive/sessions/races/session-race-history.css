@@ -308,6 +308,25 @@
   font-size: 8px;
   line-height: 10px;
 }
+/* Teams of a compact list stand in equal columns on their own colour, the winning team's strongest, so a column
+   reads down the list as one team's results. They wrap into further lines where the row is too narrow. */
+.compact .race-groups.teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--group-size, 3) * 24px + 4px), 1fr));
+  gap: 3px;
+}
+.compact .teams .race-group {
+  justify-content: center;
+  background: color-mix(in srgb, var(--team, var(--text-secondary)) 15%, transparent);
+  box-shadow: none;
+}
+.compact .teams .race-group.won {
+  background: color-mix(in srgb, var(--team, var(--accent-warning)) 48%, transparent);
+}
+.compact .teams .race-runner:not(.podium) :global(.art) {
+  opacity: 0.6;
+  filter: none;
+}
 @media (max-width: 767px) {
   .race-history-card {
     padding: 8px;

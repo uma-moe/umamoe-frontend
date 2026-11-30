@@ -91,10 +91,20 @@ export interface RunCondition {
   holds: (run: UmaRun) => boolean;
 }
 
+/** A scenario is told apart by the recovery skills that fired, or only by how many fired and when. */
+export type RecoveryNaming = 'skills' | 'count';
+
+export interface RecoveryScenarioOptions {
+  includeDebuffs?: boolean;
+  naming?: RecoveryNaming;
+}
+
 export interface RecoveryScenarioRow {
   key: string;
   label: string;
   recoveryLabel: string;
+  /** The skill combinations a scenario named by count stands for, most common first, one per line. */
+  detail?: string;
   drains: number;
   rushed: boolean;
   runs: number;
@@ -502,27 +512,49 @@ interface ScenarioDescriptor {
   key: string;
   label: string;
   recoveryLabel: string;
+  detail?: string;
   drains: number;
   rushed: boolean;
 }
 
-function scenarioDescriptor(run: UmaRun, includeDebuffs: boolean): ScenarioDescriptor {
-  const preLate = run.hpEvents
-    .filter((event) => event.kind === 'recovery' && event.timing === 'pre-late')
-    .map((event) => event.name);
-  const late = run.hpEvents
-    .filter((event) => event.kind === 'recovery' && event.timing === 'late')
-    .map((event) => event.name);
+/** How many skill combinations a scenario named by count lists before the rest are summed up. */
+const LISTED_COMBINATIONS = 4;
 
-  const recoveryParts: string[] = [];
-  if (preLate.length === 0 && late.length === 0) {
-    recoveryParts.push('No recoveries');
-  } else {
-    if (preLate.length > 0) recoveryParts.push(`${summarizeSkillNames(preLate)} (pre-late)`);
-    if (late.length > 0) recoveryParts.push(`${summarizeSkillNames(late)} (late)`);
-  }
+const NO_RECOVERIES = 'No recoveries';
 
-  const recoveryLabel = recoveryParts.join(', ');
+function recoveryNames(run: UmaRun, timing: HpSkillEvent['timing']): string[] {
+  return run.hpEvents
+    .filter((event) => event.kind === 'recovery' && event.timing === timing)
+    .map((event) => event.name);
+}
+
+function recoverySkillsLabel(preLate: string[], late: string[]): string {
+  if (preLate.length === 0 && late.length === 0) return NO_RECOVERIES;
+
+  const parts: string[] = [];
+  if (preLate.length > 0) parts.push(`${summarizeSkillNames(preLate)} (pre-late)`);
+  if (late.length > 0) parts.push(`${summarizeSkillNames(late)} (late)`);
+  return parts.join(', ');
+}
+
+/** Recoveries after the spurt check come too late for it, so their count is called out. */
+function recoveryCountLabel(preLate: number, late: number): string {
+  const total = preLate + late;
+  if (total === 0) return NO_RECOVERIES;
+
+  const recoveries = `${total} ${total === 1 ? 'recovery' : 'recoveries'}`;
+  return late === 0 ? recoveries : `${recoveries} (${late} late)`;
+}
+
+function scenarioDescriptor(run: UmaRun, options: RecoveryScenarioOptions): ScenarioDescriptor {
+  const includeDebuffs = options.includeDebuffs ?? true;
+  const preLate = recoveryNames(run, 'pre-late');
+  const late = recoveryNames(run, 'late');
+
+  const recoveryLabel =
+    options.naming === 'count'
+      ? recoveryCountLabel(preLate.length, late.length)
+      : recoverySkillsLabel(preLate, late);
   const parts = [recoveryLabel];
   const drains = includeDebuffs ? run.hpEvents.filter((event) => event.kind === 'drain').length : 0;
   const rushed = includeDebuffs && run.rushed;
@@ -534,8 +566,32 @@ function scenarioDescriptor(run: UmaRun, includeDebuffs: boolean): ScenarioDescr
   return { key: label, label, recoveryLabel, drains, rushed };
 }
 
-export function recoveryScenarioKey(run: UmaRun, includeDebuffs = true): string {
-  return scenarioDescriptor(run, includeDebuffs).key;
+export function recoveryScenarioKey(run: UmaRun, options: RecoveryScenarioOptions = {}): string {
+  return scenarioDescriptor(run, options).key;
+}
+
+/** The skill combinations behind a scenario named by count, as one line per combination. */
+function combinationsDetail(runs: UmaRun[]): string {
+  const counts = new Map<string, number>();
+  for (const run of runs) {
+    const combination = recoverySkillsLabel(
+      recoveryNames(run, 'pre-late'),
+      recoveryNames(run, 'late')
+    );
+    counts.set(combination, (counts.get(combination) ?? 0) + 1);
+  }
+
+  const mostCommonFirst = [...counts.entries()].sort((left, right) => right[1] - left[1]);
+  const lines = mostCommonFirst
+    .slice(0, LISTED_COMBINATIONS)
+    .map(([combination, count]) => `${count} ${count === 1 ? 'race' : 'races'}: ${combination}`);
+
+  const unlisted = mostCommonFirst.length - lines.length;
+  if (unlisted > 0) {
+    lines.push(`and ${unlisted} more ${unlisted === 1 ? 'combination' : 'combinations'}`);
+  }
+
+  return lines.join('\n');
 }
 
 export function summarizeScenarioRuns(
@@ -560,6 +616,7 @@ export function summarizeScenarioRuns(
     key: descriptor.key,
     label: descriptor.label,
     recoveryLabel: descriptor.recoveryLabel,
+    detail: descriptor.detail,
     drains: descriptor.drains,
     rushed: descriptor.rushed,
     runs: groupRuns.length,
@@ -593,21 +650,28 @@ export function summarizeScenarioRuns(
  */
 export function recoveryScenarios(
   runs: UmaRun[],
-  options: { survivalTolerance?: number; includeDebuffs?: boolean } = {}
+  options: RecoveryScenarioOptions & { survivalTolerance?: number } = {}
 ): RecoveryScenarioRow[] {
   const tolerance = options.survivalTolerance ?? 0;
-  const includeDebuffs = options.includeDebuffs ?? true;
   const groups = new Map<string, { descriptor: ScenarioDescriptor; runs: UmaRun[] }>();
 
   for (const run of runs) {
-    const descriptor = scenarioDescriptor(run, includeDebuffs);
+    const descriptor = scenarioDescriptor(run, options);
     const group = groups.get(descriptor.key) ?? { descriptor, runs: [] };
     group.runs.push(run);
     groups.set(descriptor.key, group);
   }
 
   return [...groups.values()]
-    .map((group) => summarizeScenarioRuns(group.descriptor, group.runs, runs.length, tolerance))
+    .map((group) => {
+      const standsForSkillMixes =
+        options.naming === 'count' && group.descriptor.recoveryLabel !== NO_RECOVERIES;
+      const descriptor = standsForSkillMixes
+        ? { ...group.descriptor, detail: combinationsDetail(group.runs) }
+        : group.descriptor;
+
+      return summarizeScenarioRuns(descriptor, group.runs, runs.length, tolerance);
+    })
     .sort((left, right) => right.runs - left.runs || right.winRate - left.winRate);
 }
 

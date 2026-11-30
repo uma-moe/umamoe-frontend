@@ -10,7 +10,7 @@
   import { hpReport } from '@/pages/competitive/race-analysis/diagnostics/report/hp-report';
   import { defaultReplayRunner } from '@/pages/competitive/race-analysis/replay/default-replay-runner';
   import { teamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
-  import { raceTeams, type FocusedRace } from '../team/session-team-focus';
+  import { raceTeams, runnerTeamId, type FocusedRace } from '../team/session-team-focus';
 
   interface Props {
     races: FocusedRace[];
@@ -64,6 +64,10 @@
       return rightFocused - leftFocused;
     });
   }
+
+  /** Groups split by team id are teams that race together; any other split only sets the followed runners apart. */
+  const isTeam = (group: RaceRunner[]) =>
+    group[0] !== undefined && runnerTeamId(group[0]) !== undefined;
 
   function runnerFinishTime(runner: RaceRunner | undefined): number | undefined {
     const result = runner?.result;
@@ -188,10 +192,12 @@
         {@const focusedIds = new Set(race.focusedRunners.map((runner) => runner.index))}
         {@const teamColor = teamColors(race.capture.runners)}
         {@const isActive = activeRaceIndex === race.raceIndex}
+        {@const largestGroup = Math.max(...groups.map((group) => group.length))}
         <li
           class="race-row"
           class:watching={isActive}
           style:--group-count={groups.length}
+          style:--group-size={largestGroup}
         >
           <span
             class="race-number"
@@ -199,7 +205,10 @@
           >
             #{race.raceIndex + 1}
           </span>
-          <span class="race-groups">
+          <span
+            class="race-groups"
+            class:teams={groups.every(isTeam)}
+          >
             {#each groups as group, groupIndex (groupIndex)}
               {@const isFocused = group.some((runner) => focusedIds.has(runner.index))}
               {@const won = group.some((runner) => runner.result?.finishOrder === 1)}

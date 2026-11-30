@@ -17,6 +17,7 @@
     recoveryScenarioKey,
     runConditions,
     shareOf,
+    type RecoveryNaming,
     type UmaRun
   } from './session-uma-records';
   import { theme } from '@/stores/theme';
@@ -38,6 +39,8 @@
     scenariosCountDebuffs?: boolean;
     /** How many scenarios show before the list scrolls; every scenario shows when unset. */
     scenarioRows?: number;
+    /** Names scenarios by their recovery skills, or by how many recoveries fired when a batch holds too many mixes. */
+    scenarioNaming?: RecoveryNaming;
   }
 
   let {
@@ -49,10 +52,12 @@
     survivalTolerance,
     chartFor,
     scenariosCountDebuffs = true,
-    scenarioRows
+    scenarioRows,
+    scenarioNaming = 'skills'
   }: Props = $props();
 
-  const scenarioKey = (run: UmaRun) => recoveryScenarioKey(run, scenariosCountDebuffs);
+  const scenarioKey = (run: UmaRun) =>
+    recoveryScenarioKey(run, { includeDebuffs: scenariosCountDebuffs, naming: scenarioNaming });
 
   let chartView = $state<HpChartView>('full');
   let selectedScenarioKey = $state<string>();
@@ -371,6 +376,7 @@
     {survivalTolerance}
     countDebuffs={scenariosCountDebuffs}
     visibleRows={scenarioRows}
+    naming={scenarioNaming}
     selectedKey={activeScenarioKey}
     onselect={(key) => (selectedScenarioKey = key)}
   />

@@ -37,6 +37,8 @@ export interface SessionKpi {
   subjects?: KpiSubject[];
   comparison?: { tone: KpiTone; text: string };
   tone?: KpiTone;
+  /** The colour of what the tile stands for, such as its team: it fills the tile softly and colours the value. */
+  color?: string;
   detail?: string;
   few?: boolean;
   action?: KpiAction;

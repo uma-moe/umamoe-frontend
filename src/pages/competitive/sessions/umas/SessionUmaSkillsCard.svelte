@@ -7,9 +7,17 @@
   interface Props {
     umaName: string;
     skills: TeamSkillRow[];
+    /**
+     * Whether skills without measured Wit checks show their activation rate with the expected Wit failures taken out.
+     * A batch that ran every race itself has no need for that estimate.
+     */
+    witNormalized?: boolean;
   }
 
-  let { umaName, skills }: Props = $props();
+  let { umaName, skills, witNormalized = true }: Props = $props();
+
+  /** The card width from which the skills split into two columns, by how many figures each row carries. */
+  const TWO_COLUMN_WIDTH = { measured: 960, normalized: 840, plain: 700 };
 
   let skillsWidth = $state(0);
   let sortKey = $state('activationRate');
@@ -38,7 +46,9 @@
       : [
           { key: 'name', label: 'Skill' },
           { key: 'activationRate', label: 'Act. %', numeric: true },
-          { key: 'witNormalizedRate', label: 'Wit norm', numeric: true },
+          ...(witNormalized
+            ? [{ key: 'witNormalizedRate', label: 'Wit norm', numeric: true }]
+            : []),
           { key: 'meanDistance', label: 'Mean dist', numeric: true }
         ]
   );
@@ -88,7 +98,10 @@
     return sortDirection === 'ascending' ? comparison : -comparison;
   }
 
-  const minTwoColumnWidth = $derived(hasMeasuredDecisions ? 960 : 840);
+  const minTwoColumnWidth = $derived.by(() => {
+    if (hasMeasuredDecisions) return TWO_COLUMN_WIDTH.measured;
+    return witNormalized ? TWO_COLUMN_WIDTH.normalized : TWO_COLUMN_WIDTH.plain;
+  });
 
   const skillColumns = $derived.by(() => {
     const ordered = sortKey ? [...rows].sort(compareRows) : rows;
@@ -124,6 +137,7 @@
 <section
   class="report-block report-card skills-report"
   class:measured={hasMeasuredDecisions}
+  class:normalized={!hasMeasuredDecisions && witNormalized}
   aria-label="Skill activations"
 >
   <header class="section-heading">
@@ -286,7 +300,7 @@
     .skills-report:not(.measured) :global(th:nth-child(3)) {
       width: 82px;
     }
-    .skills-report:not(.measured) :global(th:nth-child(4)) {
+    .skills-report.normalized :global(th:nth-child(4)) {
       width: 84px;
     }
   }

@@ -12,7 +12,15 @@
 
 {#snippet tile(kpi: SessionKpi)}
   <span class="kpi-label">
-    {kpi.label}
+    <span class="kpi-name">
+      {#if kpi.color !== undefined}
+        <i
+          class="kpi-swatch"
+          aria-hidden="true"
+        ></i>
+      {/if}
+      {kpi.label}
+    </span>
     {#if kpi.action}
       <span class="kpi-action">
         <Button
@@ -76,7 +84,11 @@
     aria-label={label}
   >
     {#each kpis as kpi (kpi.id)}
-      <div class="kpi">
+      <div
+        class="kpi"
+        class:tinted={kpi.color !== undefined}
+        style:--kpi-color={kpi.color}
+      >
         {@render tile(kpi)}
       </div>
     {/each}

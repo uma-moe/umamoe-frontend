@@ -125,6 +125,31 @@ describe('focused Uma records', () => {
     });
   });
 
+  it('names scenarios by how many recoveries fired, keeping the skill mixes as detail', () => {
+    const recovery = (name: string, timing: 'pre-late' | 'late') =>
+      ({ skillId: 1, name, timing, kind: 'recovery' }) as const;
+
+    const runs = [
+      run(1, { hpEvents: [recovery('Gourmand', 'pre-late'), recovery('Shake It Out', 'late')] }),
+      run(2, { hpEvents: [recovery('Triple 7s', 'pre-late'), recovery('Shake It Out', 'late')] }),
+      run(2, { hpEvents: [recovery('Triple 7s', 'pre-late'), recovery('Shake It Out', 'late')] }),
+      run(4, { hpEvents: [recovery('Gourmand', 'pre-late'), recovery('Triple 7s', 'pre-late')] }),
+      run(6)
+    ];
+
+    const byCount = recoveryScenarios(runs, { includeDebuffs: false, naming: 'count' });
+
+    expect(byCount.map((row) => [row.recoveryLabel, row.runs])).toEqual([
+      ['2 recoveries (1 late)', 3],
+      ['2 recoveries', 1],
+      ['No recoveries', 1]
+    ]);
+    expect(byCount[0]!.detail).toBe(
+      '2 races: Triple 7s (pre-late), Shake It Out (late)\n' +
+        '1 race: Gourmand (pre-late), Shake It Out (late)'
+    );
+  });
+
   it('splits spot struggle analysis by early Dodging Danger when learned', () => {
     const runs = [
       run(1, { spotStruggle: true, dodgingDangerEarly: true }),

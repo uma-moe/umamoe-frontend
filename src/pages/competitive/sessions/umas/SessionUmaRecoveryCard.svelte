@@ -5,6 +5,7 @@
   import {
     recoveryScenarios,
     summarizeScenarioRuns,
+    type RecoveryNaming,
     type RecoveryScenarioRow,
     type UmaRun
   } from './session-uma-records';
@@ -29,6 +30,8 @@
     countDebuffs?: boolean;
     /** How many scenarios show before the list scrolls; every scenario shows when unset. */
     visibleRows?: number;
+    /** Scenarios named by count are short, so the table drops columns instead of scrolling sideways. */
+    naming?: RecoveryNaming;
     selectedKey?: string;
     onselect?: (scenarioKey: string | undefined) => void;
   }
@@ -40,6 +43,7 @@
     survivalTolerance,
     countDebuffs = true,
     visibleRows,
+    naming = 'skills',
     selectedKey,
     onselect
   }: Props = $props();
@@ -52,7 +56,7 @@
   let sortDirection = $state<'ascending' | 'descending'>('descending');
 
   const scenarios = $derived(
-    recoveryScenarios(runs, { survivalTolerance, includeDebuffs: countDebuffs })
+    recoveryScenarios(runs, { survivalTolerance, includeDebuffs: countDebuffs, naming })
   );
 
   // The summary row and the scenarios above the fold stay in view; the rarer ones scroll.
@@ -171,6 +175,7 @@
             class="recovery-text"
             class:summary-label={isSummary}
             class:muted-recovery={mutedRecovery}
+            title={scenario.detail}
           >
             {scenario.recoveryLabel}
           </span>
@@ -189,6 +194,7 @@
           <span
             class="recovery-text"
             class:muted-recovery={mutedRecovery}
+            title={scenario.detail}
           >
             {scenario.recoveryLabel}
           </span>
@@ -232,7 +238,7 @@
         <span class="muted">-</span>
       {/if}
     </td>
-    <td class="numeric">
+    <td class="numeric delay">
       {#if scenario.avgDelay !== undefined}
         <span class:negative={scenario.avgDelay >= 3}>
           {scenario.avgDelay.toFixed(1)} m
@@ -242,7 +248,7 @@
       {/if}
     </td>
     {#if hasCheckHp}
-      <td class="numeric">
+      <td class="numeric spare">
         {#if scenario.avgSpareHp !== undefined}
           <span class={scenario.avgSpareHp >= 0 ? 'positive' : 'negative'}>
             {scenario.avgSpareHp >= 0 ? '+' : ''}{Math.round(scenario.avgSpareHp).toLocaleString()}
@@ -252,7 +258,7 @@
         {/if}
       </td>
     {/if}
-    <td class="numeric">
+    <td class="numeric finish-hp">
       {#if scenario.avgFinalHp !== undefined}
         <strong class={scenario.avgFinalHp > 0 ? 'positive' : 'negative'}>
           {Math.round(scenario.avgFinalHp).toLocaleString()}
@@ -264,7 +270,10 @@
   </tr>
 {/snippet}
 
-<div class="recovery-section">
+<div
+  class="recovery-section"
+  class:fitted={naming === 'count'}
+>
   <header class="recovery-heading">
     <h4>
       Recovery scenarios
@@ -379,7 +388,7 @@
           </th>
           <th
             scope="col"
-            class="numeric"
+            class="numeric delay"
             aria-sort={ariaSort('avgDelay')}
           >
             <button
@@ -399,7 +408,7 @@
           {#if hasCheckHp}
             <th
               scope="col"
-              class="numeric"
+              class="numeric spare"
               aria-sort={ariaSort('avgSpareHp')}
             >
               <button
@@ -419,7 +428,7 @@
           {/if}
           <th
             scope="col"
-            class="numeric"
+            class="numeric finish-hp"
             aria-sort={ariaSort('avgFinalHp')}
           >
             <button
@@ -495,6 +504,27 @@
   .scenario-table-wrap {
     max-width: 100%;
     overflow-x: auto;
+  }
+  /* A fitted table gives up its least-read columns as the card narrows, so it never scrolls sideways. */
+  .recovery-section.fitted {
+    container-type: inline-size;
+  }
+  .fitted .scenario-table-wrap {
+    overflow-x: hidden;
+  }
+  @container (max-width: 640px) {
+    .fitted .delay,
+    .fitted .spare {
+      display: none;
+    }
+  }
+  @container (max-width: 440px) {
+    .fitted .finish-hp {
+      display: none;
+    }
+    .fitted .scenario-table td small {
+      display: none;
+    }
   }
   .scenario-table-wrap.scrolling {
     overflow-y: auto;

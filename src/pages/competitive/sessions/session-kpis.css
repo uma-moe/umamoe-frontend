@@ -30,6 +30,29 @@
   font-size: 11px;
   line-height: 1.3;
 }
+.kpi-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.kpi-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--kpi-color);
+}
+.kpi.tinted {
+  background: color-mix(in srgb, var(--kpi-color) 16%, transparent);
+}
+.kpi.tinted .kpi-name {
+  color: color-mix(in srgb, var(--kpi-color) 45%, var(--text-primary));
+  font-weight: 600;
+}
+.kpi.tinted .kpi-headline strong {
+  color: color-mix(in srgb, var(--kpi-color) 62%, var(--text-primary));
+}
 .kpi-action {
   flex: none;
 }
