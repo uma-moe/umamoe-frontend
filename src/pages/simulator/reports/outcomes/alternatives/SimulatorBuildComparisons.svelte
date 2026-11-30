@@ -4,26 +4,25 @@
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
-  import AptitudeGrade from '@/components/game/AptitudeGrade.svelte';
-  import StatStrip from '@/components/game/StatStrip.svelte';
-  import { statIcon } from '@/lib/game-assets/art-links';
+  import SkillPoints, { LEARNED_SKILL_POINTS_NOTE } from '@/components/game/SkillPoints.svelte';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
-  import { skillPointsStat } from '@/pages/competitive/analysis-view';
   import RaceSkill from '@/pages/competitive/runners/RaceSkill.svelte';
   import SimulatorUmaEditor from '../../../setup/runner/editor/SimulatorUmaEditor.svelte';
   import RunnerRaceAptitudes from '../../RunnerRaceAptitudes.svelte';
-  import { runnerStatItems } from '../../runner-profile';
+  import RunnerStatline from '../../RunnerStatline.svelte';
   import SimulatorDistributionRow, {
     type DistributionTile
   } from '../../SimulatorDistributionRow.svelte';
   import SimulatorRunnerFace from '../../SimulatorRunnerFace.svelte';
   import { buildFieldRunners, type MonteCarloInput } from '../../../requests/race-sim-request';
+  import { MAX_COMPARISON_RACES } from '../../../requests/run-limits';
   import { simulatorRepository, type MonteCarloResult } from '../../../simulator-repository';
   import { compareOutcomes, reportNumber as n, runnerColor } from '../../simulation-report';
   import {
     finishSecondsToLengths,
+    finishTimeAxis,
     histogramCounts,
     marginValuesAxis,
     runnerOutcome,
@@ -31,8 +30,8 @@
     signedSeconds,
     type MarginUnit
   } from '../../simulation-comparison';
-  import { racesLabel } from '../run-comparison';
-  import { buildChanges, isSameBuild, type StatKey } from './build-changes';
+  import { finishTimeBinTitle, finishTimeDigits, racesLabel } from '../run-comparison';
+  import { buildChanges, isSameBuild } from './build-changes';
   import type { SimulatorUma } from '../../../simulator-uma';
 
   type Outcome = ReturnType<typeof compareOutcomes>;
@@ -46,8 +45,9 @@
   }
 
   /**
-   * Alternative builds for the followed runner, each raced over the batch's own races and read as a matchup against
-   * her current build: its key figures, and its gain in every race as the report draws any other margin.
+   * The followed runner's builds, one row each with the same parts: the build, its key figures and a histogram. The
+   * current build shows how it finishes; each alternative is raced over the batch's own races and read as a matchup
+   * against it, with its lead in every race drawn as the report draws any other margin.
    */
   let {
     input,
@@ -71,14 +71,6 @@
 
   const MAX_ALTERNATIVES = 3;
   const CURRENT_BUILD = 'the current build';
-
-  const STAT_ICONS: Record<StatKey, Parameters<typeof statIcon>[0]> = {
-    speed: 'speed',
-    stamina: 'stamina',
-    power: 'power',
-    guts: 'guts',
-    wisdom: 'wit'
-  };
 
   /** How an alternative stands against the current build, worded as the matchups word a pair of runners. */
   const VERDICT_PHRASES: Record<Verdict, string> = {
@@ -110,6 +102,9 @@
   const baseline = $derived(runnerOutcome(result, active));
   const rows = $derived(alternatives.filter((row) => row.source === active));
   const uncompared = $derived(rows.filter((row) => !row.outcome).length);
+
+  /** An alternative reruns the batch's first races, as many as one comparison may race. */
+  const comparedRaces = $derived(Math.min(result.runs, MAX_COMPARISON_RACES));
   const inSeconds = $derived(unit === 'seconds');
 
   const person = $derived({
@@ -125,23 +120,30 @@
       : undefined;
   });
 
-  const currentStats = $derived([
-    ...runnerStatItems(current),
-    skillPointsStat(
-      skillPointTotal(
-        catalog,
-        current.skills.map((skill) => skill.skillId)
-      )
-    )
-  ]);
+  /** What a build's learned skills cost; null until the skills can be priced. */
+  const skillPoints = (uma: SimulatorUma) =>
+    skillPointTotal(
+      catalog,
+      uma.skills.map((skill) => skill.skillId)
+    );
 
-  // Only a clear gain earns the tag: with a single compared build there is nothing to rank.
+  const currentSkillPoints = $derived(skillPoints(current));
+
+  const finishTimes = $derived(
+    result.finish_times.map((row) => row[active]!).filter(Number.isFinite)
+  );
+
+  const timeAxis = $derived(finishTimeAxis(finishTimes));
+  const timeCounts = $derived(histogramCounts(finishTimes, timeAxis));
+  const timeDigits = $derived(finishTimeDigits(timeAxis));
+
+  // Only a build that beats the current one earns the tag, and a single compared build has nothing to rank against.
   const best = $derived.by(() => {
-    const compared = rows.flatMap((row) => (row.outcome ? [{ row, mean: row.outcome.mean }] : []));
+    const compared = rows.flatMap((row) => (row.outcome ? [{ row, outcome: row.outcome }] : []));
     if (compared.length < 2) return undefined;
 
-    const top = compared.reduce((a, b) => (b.mean > a.mean ? b : a));
-    return top.mean > 0 ? top.row : undefined;
+    const top = compared.reduce((a, b) => (b.outcome.mean > a.outcome.mean ? b : a));
+    return verdict(top.outcome) === 'faster' ? top.row : undefined;
   });
 
   /** Lengths one second at the finish is worth at her finishing speed. */
@@ -201,7 +203,8 @@
     return gained(low).replace(/ [Ls]$/, '') + ' to ' + gained(high);
   }
 
-  const signedStat = (change: number) => (change > 0 ? '+' : '−') + Math.abs(change);
+  const signedPoints = (change: number) =>
+    (change > 0 ? '+' : '−') + Math.abs(change).toLocaleString('en-US');
 
   const currentTiles = $derived<DistributionTile[]>([
     {
@@ -262,9 +265,8 @@
     const same = outcome.count - changed;
     if (same === 0) return undefined;
 
-    return (
-      same.toLocaleString('en-US') + (same === 1 ? ' race' : ' races') + ' unchanged, left out'
-    );
+    // Short enough to sit between the two sides on a phone; the card's info says they are left out.
+    return same.toLocaleString('en-US') + ' unchanged';
   }
 
   const amount = (value: number) =>
@@ -344,7 +346,7 @@
       const response = await simulatorRepository.comparison({
         body: {
           input,
-          seeds: result.seeds,
+          seeds: result.seeds.slice(0, comparedRaces),
           source_input_index: snapshot,
           alternatives: variants.map(({ uma }) => ({
             name: uma.name,
@@ -371,76 +373,62 @@
   }
 </script>
 
-{#snippet changeChips(uma: SimulatorUma)}
+{#snippet buildLine(uma: SimulatorUma, against?: SimulatorUma)}
+  {@const cost = skillPoints(uma)}
+  {@const costChange =
+    against && cost !== null && currentSkillPoints !== null ? cost - currentSkillPoints : 0}
+  <div class="build-line">
+    <RunnerStatline
+      {uma}
+      baseline={against}
+      aligned
+    />
+    <span class="cost">
+      <SkillPoints
+        value={cost}
+        note={LEARNED_SKILL_POINTS_NOTE}
+      />
+      {#if costChange !== 0}
+        <small>{signedPoints(costChange)}</small>
+      {/if}
+    </span>
+    <RunnerRaceAptitudes
+      {uma}
+      {course}
+      baseline={against}
+    />
+    <span class="skill-count">{uma.skills.length} skills</span>
+  </div>
+{/snippet}
+
+{#snippet skillChanges(uma: SimulatorUma)}
   {@const changes = buildChanges(current, uma, course)}
-  <span class="change-list">
-    {#if isSameBuild(changes)}
-      <span class="muted">Same build</span>
-    {/if}
-    {#each changes.stats as stat (stat.key)}
-      <span
-        class="change stat"
-        class:up={stat.after > stat.before}
-        class:down={stat.after < stat.before}
-        title={stat.label + ' ' + stat.before + ' to ' + stat.after}
-      >
-        <img
-          src={statIcon(STAT_ICONS[stat.key])}
-          alt=""
-          decoding="async"
-        />
-        <span class="sr-only">{stat.label}</span>
-        {stat.after}
-        <small>{signedStat(stat.after - stat.before)}</small>
-      </span>
-    {/each}
-    {#each changes.aptitudes as aptitude (aptitude.key)}
-      <span
-        class="change aptitude"
-        title={aptitude.before.label +
-          ' ' +
-          aptitude.before.grade +
-          ' to ' +
-          aptitude.after.label +
-          ' ' +
-          aptitude.after.grade}
-      >
-        {aptitude.before.label}
-        <AptitudeGrade
-          grade={aptitude.before.grade}
-          label={aptitude.before.label}
-          size="xs"
-        />
-        <span aria-hidden="true">→</span>
-        {#if aptitude.after.label !== aptitude.before.label}
-          {aptitude.after.label}
-        {/if}
-        <AptitudeGrade
-          grade={aptitude.after.grade}
-          label={aptitude.after.label}
-          size="xs"
-        />
-      </span>
-    {/each}
-    {#each changes.added as skill (skill.skillId)}
-      <span
-        class="change skill added"
-        title="Added or changed"
-      >
-        <b>+</b>
-        <RaceSkill id={skill.skillId} />
-      </span>
-    {/each}
-    {#each changes.removed as skill (skill.skillId)}
-      <span
-        class="change skill removed"
-        title="Removed"
-      >
-        <b>−</b>
-        <RaceSkill id={skill.skillId} />
-      </span>
-    {/each}
-  </span>
+  {#if isSameBuild(changes)}
+    <p class="same">Same build</p>
+  {:else if changes.added.length > 0 || changes.removed.length > 0}
+    <dl class="skill-changes">
+      {#if changes.added.length > 0}
+        <div>
+          <dt title="Skills it adds or learns at another level">Adds</dt>
+          <dd>
+            {#each changes.added as skill (skill.skillId)}
+              <RaceSkill id={skill.skillId} />
+            {/each}
+          </dd>
+        </div>
+      {/if}
+      {#if changes.removed.length > 0}
+        <div class="dropped">
+          <dt>Drops</dt>
+          <dd>
+            {#each changes.removed as skill (skill.skillId)}
+              <RaceSkill id={skill.skillId} />
+            {/each}
+          </dd>
+        </div>
+      {/if}
+    </dl>
+  {/if}
 {/snippet}
 
 {#snippet rowActions(row: Alternative, index: number)}
@@ -467,7 +455,9 @@
   title="Try a different build"
   description={'Copy ' +
     current.name +
-    '’s build, change its stats, aptitudes, style or skills, and rerun the exact same races. Opponents, gates, conditions and seeds stay fixed, so the difference comes from the build. Each alternative lists what it changes and is read like a matchup against her current build. Gain is how far ahead of the current build it finishes on average, with its 95% range under it: it beats or loses to the current build when the whole range lies on one side, and is level with it otherwise. The histogram is its lead in every race, with the races it finishes ahead in on the left. Wins and full spurt show the new rate with the change in percentage points. Native random draws can diverge once a build changes, so small differences are noise.'}
+    '’s build, change its stats, aptitudes, style or skills, and rerun the exact same races (the first ' +
+    MAX_COMPARISON_RACES.toLocaleString('en-US') +
+    ' of a larger batch). Opponents, gates, conditions and seeds stay fixed, so the difference comes from the build. Every build is listed the same way: its stats, the skill points its skills cost, its aptitudes and its skills, with what an alternative changes marked. The current build shows how its finish times spread. An alternative is read like a matchup against it. Gain is how far ahead of the current build it finishes on average, with its 95% range under it: it beats or loses to the current build when the whole range lies on one side, and is level with it otherwise. The histogram is its lead in every race it changes, with the races it finishes ahead in on the left, and the races that finish the same with both builds are counted under it and left out. Wins and full spurt show the new rate with the change in percentage points. Native random draws can diverge once a build changes, so small differences are noise.'}
 >
   {#snippet actions()}
     <Button
@@ -517,6 +507,18 @@
       <SimulatorDistributionRow
         runner={person}
         tiles={currentTiles}
+        counts={timeCounts}
+        axis={timeAxis}
+        tick={(value) => formatRaceTime(value, timeDigits)}
+        binTitle={(bin) => finishTimeBinTitle(timeAxis, timeCounts, bin, finishTimes.length)}
+        marker={baseline.finish.count > 0
+          ? {
+              value: baseline.finish.median,
+              label: 'Median ' + formatRaceTime(baseline.finish.median, 2)
+            }
+          : undefined}
+        sides={{ left: 'faster', right: 'slower' }}
+        chartLabel="Finish time in every race"
       >
         {#snippet heading()}
           <SimulatorRunnerFace
@@ -525,22 +527,8 @@
           />
           <strong>Current build</strong>
         {/snippet}
-        {#snippet aside()}
-          <div class="build-facts">
-            <div class="build-stats">
-              <StatStrip
-                items={currentStats}
-                label={current.name + ' build stats'}
-                presentation="values"
-                compact
-              />
-            </div>
-            <RunnerRaceAptitudes
-              uma={current}
-              {course}
-            />
-            <span class="muted">{current.skills.length} skills</span>
-          </div>
+        {#snippet detail()}
+          {@render buildLine(current)}
         {/snippet}
       </SimulatorDistributionRow>
     </div>
@@ -582,7 +570,8 @@
                 {@render rowActions(row, index)}
               {/snippet}
               {#snippet detail()}
-                {@render changeChips(row.uma)}
+                {@render buildLine(row.uma, current)}
+                {@render skillChanges(row.uma)}
               {/snippet}
             </SimulatorDistributionRow>
           {:else}
@@ -595,7 +584,8 @@
                 {@render rowActions(row, index)}
               {/snippet}
               {#snippet detail()}
-                {@render changeChips(row.uma)}
+                {@render buildLine(row.uma, current)}
+                {@render skillChanges(row.uma)}
               {/snippet}
               {#snippet aside()}
                 <p class="pending">Not compared yet</p>
@@ -608,9 +598,9 @@
   </div>
   {#if !rows.length}
     <p class="note">
-      Add an alternative to copy {current.name}’s build, change it, and compare it on the same {result.runs.toLocaleString(
-        'en-US'
-      )} races.
+      Add an alternative to copy {current.name}’s build, change it, and compare it on
+      {comparedRaces < result.runs ? 'the first' : 'the same'}
+      {comparedRaces.toLocaleString('en-US')} races.
     </p>
   {/if}
 </ChartFrame>

@@ -12,10 +12,11 @@
 }
 .builds :global(.row) {
   border-top: 0;
-  padding-block: 10px;
+  padding-block: 12px;
 }
 .builds :global(.heading) {
   min-height: 28px;
+  margin-bottom: 4px;
 }
 .call.faster {
   color: var(--accent-success);
@@ -35,108 +36,90 @@
     height: 26px;
   }
 }
-.change-list {
-  display: flex;
-  flex-wrap: wrap;
+/*
+ * A build in two lines of fixed columns: stats with what its skills cost, then aptitudes with its skill count. Every
+ * build's lines share the columns, so an alternative's marked changes sit right under the current build's values.
+ */
+.build-line {
+  display: grid;
+  grid-template-columns: max-content max-content;
   align-items: center;
-  gap: 4px 6px;
-  margin-bottom: 8px;
+  gap: 4px 14px;
+  margin-bottom: 10px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
-.change {
+.cost {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   white-space: nowrap;
 }
-.change.stat {
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  line-height: 20px;
+.cost small {
+  color: var(--text-secondary);
+  font-size: 11px;
 }
-.change.stat img {
-  width: 14px;
-  height: 14px;
-  object-fit: contain;
+/* A phone's column is narrower than stats and cost side by side, so the cost joins the skill count on a third line. */
+@media (max-width: 700px) {
+  .build-line {
+    grid-template-areas:
+      'stats stats'
+      'aptitudes aptitudes'
+      'cost skills';
+    justify-content: start;
+  }
+  .build-line :global(.statline) {
+    grid-area: stats;
+  }
+  .build-line :global(.aptitudes) {
+    grid-area: aptitudes;
+  }
+  .cost {
+    grid-area: cost;
+  }
+  .skill-count {
+    grid-area: skills;
+  }
 }
-.change.stat small {
-  font-size: 10px;
-  font-weight: 600;
-}
-.change.stat.up {
-  background: rgb(var(--accent-success-rgb) / 0.12);
-  color: var(--accent-success);
-}
-.change.stat.down {
-  background: rgb(var(--accent-error-rgb) / 0.12);
-  color: var(--accent-error);
-}
-.change.aptitude {
+.skill-count,
+.pending,
+.same {
   color: var(--text-secondary);
 }
-/* Skill chips at chip height, so a changed skill sits on the same line as a changed stat. */
-.change-list :global(.skill-chip),
-.change-list :global(.skill-body) {
-  min-height: 22px;
-}
-.change-list :global(.skill-chip img) {
-  width: 22px;
-  height: 22px;
-}
-.skill b {
-  width: 10px;
-  font-size: 12px;
-  text-align: center;
-}
-.added b {
-  color: var(--accent-success);
-}
-.removed b {
-  color: var(--accent-error);
-}
-.removed :global(.skill-chip) {
-  opacity: 0.65;
-  text-decoration: line-through;
-}
-.muted,
-.pending {
-  color: var(--text-secondary);
-}
-.pending {
+.pending,
+.same {
   margin: 0;
   font-size: 12px;
 }
-/* The current build beside its figures: what every alternative starts from. */
-.build-facts {
+.same {
+  margin-bottom: 10px;
+}
+/* The skills an alternative adds and drops, each list under its own label. */
+.skill-changes {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.skill-changes > div {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.skill-changes dt {
+  color: var(--text-secondary);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.skill-changes dd {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 20px;
-  font-size: 12px;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
 }
-.build-stats {
-  display: inline-grid;
-  grid-template-columns: repeat(6, max-content);
-  align-items: center;
-  gap: 4px 12px;
-}
-.build-stats :global(.stats-container),
-.build-stats :global(.stats) {
-  display: contents;
-}
-.build-stats :global(.values dd) {
-  min-width: 4ch;
-  font-size: 13px;
-}
-.build-stats :global(img) {
-  width: 16px;
-  height: 16px;
-}
-/* Six figures do not fit one line of a phone, so they take two even rows of three. */
-@media (max-width: 700px) {
-  .build-stats {
-    grid-template-columns: repeat(3, max-content);
-  }
+.dropped dd :global(.skill-chip) {
+  opacity: 0.6;
+  text-decoration: line-through;
 }

@@ -63,6 +63,7 @@
     binTitle?: (index: number) => string;
     binTone?: (index: number) => BinTone;
     marker?: { value: number; label: string };
+    /** What lies to either side of the axis; on a margin axis (`zero`) the side that is ahead takes the runner's colour. */
     sides?: { left: string; leftCard?: number; right: string; rightCard?: number };
     /** Said between the two sides under a full row's histogram, such as which races it leaves out. */
     caption?: string;
@@ -236,7 +237,7 @@
         {@render ticks()}
       {/if}
       {#if sides && !aside}<div class="sides">
-          <span class:ahead={reversed}>
+          <span class:ahead={zero && reversed}>
             <span aria-hidden="true">◀</span>
             {#if sides.leftCard !== undefined}<SimulatorRunnerFace
                 cardId={sides.leftCard}
@@ -248,7 +249,7 @@
               median
             </span>{/if}
           {#if caption}<span class="caption">{caption}</span>{/if}
-          <span class:ahead={!reversed}>
+          <span class:ahead={zero && !reversed}>
             {sides.right}{#if sides.rightCard !== undefined}<SimulatorRunnerFace
                 cardId={sides.rightCard}
                 size={16}

@@ -7,7 +7,7 @@
   import { simulatorSampleSummary } from '../../simulator-results';
   import { runnerColor } from '../simulation-report';
   import { finishTimeAxis, histogramCounts, type HistogramAxis } from '../simulation-comparison';
-  import { person, racesLabel } from './run-comparison';
+  import { finishTimeBinTitle, finishTimeDigits, person } from './run-comparison';
   import type { MonteCarloResult } from '../../simulator-repository';
   import type { SimulatorUma } from '../../simulator-uma';
 
@@ -83,24 +83,10 @@
     ];
   }
 
-  const timeDigits = $derived.by(() => {
-    if (timeScale.ticks.some((tick) => Math.abs(tick * 10 - Math.round(tick * 10)) > 1e-6))
-      return 2;
-    if (timeScale.ticks.some((tick) => !Number.isInteger(tick))) return 1;
-    return 0;
-  });
-
+  const timeDigits = $derived(finishTimeDigits(timeScale));
   const timeTick = (value: number) => formatRaceTime(value, timeDigits);
-
-  function timeTitle(counts: number[], index: number) {
-    const from = timeScale.min + index * timeScale.width,
-      to = from + timeScale.width;
-
-    let interval = clock(from) + '–' + clock(to);
-    if (index === 0) interval = clock(to) + ' or faster';
-    else if (index === timeScale.bins - 1) interval = clock(from) + ' or slower';
-    return interval + ': ' + racesLabel(counts[index]!, result.runs);
-  }
+  const timeTitle = (counts: number[], index: number) =>
+    finishTimeBinTitle(timeScale, counts, index, result.runs);
 </script>
 
 {#each timeRows as source, index (source)}
