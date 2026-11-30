@@ -47,7 +47,9 @@
 
   let {
     runner,
+    whoLabel = 'Runner',
     heading,
+    group,
     detail,
     aside,
     tiles,
@@ -68,7 +70,11 @@
     onselect
   }: {
     runner: Runner;
+    /** What a compact line's first column lists, when its lines are not runners. */
+    whoLabel?: string;
     heading?: Snippet;
+    /** Shown over a compact line and under its column labels: a heading for the lines that follow. */
+    group?: Snippet;
     /** Shown under a full row's heading; a wide row then moves the tiles beside it. */
     detail?: Snippet;
     /** Shown in a full row in place of the histogram. */
@@ -209,10 +215,11 @@
       style:--stats={tiles.length}
       aria-hidden="true"
     >
-      <span>Runner</span>
+      <span>{whoLabel}</span>
       {#each tiles as tile}<span class="num">{tile.label}</span>{/each}
       <span>{chartLabel}</span>
     </div>{/if}
+  {@render group?.()}
   <div
     class="line"
     class:stacked={tiles.length >= 3}
@@ -237,8 +244,7 @@
       <span>{runner.name}</span>
     </button>
     {#each tiles as tile}<span
-        class="num"
-        class:ahead={tile.tone === 'ahead'}
+        class="num {tile.tone ?? ''}"
         title={tile.label + (tile.detail ? ', ' + tile.detail : '')}
       >
         <small class="label">{tile.label}</small>

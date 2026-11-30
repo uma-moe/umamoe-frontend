@@ -1,0 +1,189 @@
+/* One line a team on the columns the runner charts under it use: who, the bar, the figure, the comparison. */
+.rooms-won {
+  display: grid;
+  min-width: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.line {
+  display: grid;
+  grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) 52px 196px;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding-inline: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+.solo .line {
+  grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) 52px;
+}
+.line.head {
+  min-height: 22px;
+  padding-bottom: 4px;
+  border-top: 0;
+  align-items: end;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+}
+.team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.team span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--team);
+}
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.rate {
+  font-weight: 650;
+}
+
+/* The bar is as long as the team's win rate, in parts as long as each runner's share of it. */
+.shares {
+  position: relative;
+  display: flex;
+  gap: 1px;
+  height: 18px;
+  min-width: 0;
+}
+.share {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 2px;
+  padding-inline: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--team) 72%, var(--surface-1));
+  /* The team colours are light ones, which take dark type on either theme. */
+  color: #10151c;
+  white-space: nowrap;
+}
+.share:first-child {
+  border-radius: 3px 0 0 3px;
+}
+.share:last-of-type {
+  border-radius: 0 3px 3px 0;
+}
+.share:first-child:last-of-type {
+  border-radius: 3px;
+}
+.share b {
+  font-size: 10px;
+  font-weight: 650;
+}
+/* A part too short for its figure keeps the face, and one too short for that keeps only its colour. */
+@container (max-width: 52px) {
+  .share b {
+    display: none;
+  }
+}
+@container (max-width: 16px) {
+  .share :global(.face) {
+    display: none;
+  }
+}
+.baseline-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 0;
+  border-left: 2px dashed var(--text-primary);
+  transform: translateX(-1px);
+  opacity: 0.85;
+}
+
+/* Rooms gained grow left from the middle and rooms lost grow right, as far as the widest swing shown. */
+.against {
+  min-width: 0;
+}
+.swing {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+}
+.swing b {
+  font-size: 11px;
+  font-weight: 650;
+}
+.swing b.gained {
+  color: var(--accent-success);
+  text-align: right;
+}
+.swing b.lost {
+  color: var(--accent-error);
+}
+.swing-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 12px;
+}
+.half {
+  display: flex;
+  min-width: 0;
+}
+.half.gained {
+  justify-content: flex-end;
+  border-right: 1px solid var(--text-secondary);
+}
+.half i {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+}
+.half.gained i {
+  border-radius: 2px 0 0 2px;
+  background: var(--accent-success);
+}
+.half.lost i {
+  border-radius: 0 2px 2px 0;
+  background: var(--accent-error);
+}
+.tag {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--accent-primary);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.line.head .against {
+  text-align: center;
+}
+
+/* On a phone the bar takes a line of its own under the team and its rate, and the swing the line after. */
+@media (max-width: 600px) {
+  .line,
+  .solo .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 8px;
+    padding-block: 5px;
+  }
+  .line.head {
+    display: none;
+  }
+  .shares,
+  .against {
+    grid-column: 1 / -1;
+  }
+  .shares {
+    grid-row: 2;
+  }
+}

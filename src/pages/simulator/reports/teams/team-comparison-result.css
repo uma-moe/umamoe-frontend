@@ -1,3 +1,21 @@
+/* The teams' card, then the charts that read the same rooms, one under another. */
+.team-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+/* The charts are framed as the race report frames its own: a slim title row, and only as tall as their lines. */
+.team-report :global(.chart-frame) {
+  padding: 8px 10px;
+  gap: 6px;
+}
+.team-report :global(.chart-frame .plot) {
+  min-height: 0;
+}
+.team-report :global(.chart-frame figcaption h3) {
+  font-size: 13px;
+}
 /* Laid out like the replay's win rates: a heading line, then a column a team in its colour. */
 .team-result {
   container: team-result / inline-size;

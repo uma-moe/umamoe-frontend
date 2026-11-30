@@ -94,12 +94,14 @@
 /* Better and worse keep one colour each wherever a row is read against another: tiles, bars and the axis ends. */
 .tile.good strong,
 .tile small.good,
-.side.good {
+.side.good,
+.num.good {
   color: var(--accent-success);
 }
 .tile.bad strong,
 .tile small.bad,
-.side.bad {
+.side.bad,
+.num.bad {
   color: var(--accent-error);
 }
 /* The leading figure is set apart by its size; a fill would compete with the colours that say better and worse. */

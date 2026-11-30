@@ -9,6 +9,9 @@
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { portrait, styleColors } from '@/pages/competitive/analysis-view';
   import TeamDiffChips from '../../setup/teams/TeamDiffChips.svelte';
+  import TeamRoomsWon from './TeamRoomsWon.svelte';
+  import TeamRunnerHp from './TeamRunnerHp.svelte';
+  import TeamRunnerLeads from './TeamRunnerLeads.svelte';
   import { diffTeams } from '../../setup/teams/team-diff';
   import type { SimulatorUma } from '../../simulator-uma';
   import type { TeamComparison } from '../../simulator-repository';
@@ -36,7 +39,11 @@
     runnerRooms
   } from './team-runner-figures';
 
-  /** A finished comparison: a column a team, each runner read by how her races and her HP ended against the baseline's. */
+  /**
+   * A finished comparison. The teams lead, a column each, with every runner read by how her races and her HP ended
+   * against the baseline's. Under them, the same rooms as charts: where the wins come from, each runner's finish
+   * against her counterpart, and the HP her full spurts hang on.
+   */
   let {
     comparison,
     teams,
@@ -152,179 +159,198 @@
   </tr>
 {/snippet}
 
-<section
-  class="team-result"
-  aria-label="Team comparison"
->
-  <header class="result-head">
-    <div class="result-title">
-      <h2>
-        {trackName(course.race_track_id)}
-        {course.distance.toLocaleString('en-US')} m
-      </h2>
-      <InspectPopover label="About this comparison">
-        {#snippet trigger()}
-          <InfoIcon />
-        {/snippet}
-        <div class="about">
-          <p>
-            Every team raced the same {comparison.rooms.toLocaleString('en-US')} rooms, drawn from {source.distinct_rooms.toLocaleString(
-              'en-US'
-            )} real CM rooms{source.from_course_id === undefined
-              ? ''
-              : ' of ' +
-                courseLabel(source.from_course_id) +
-                ' (their teams keep the builds they ran there)'}, on the same seeds and gates.
-          </p>
-          {#if hasRivals}
+<div class="team-report">
+  <section
+    class="team-result"
+    aria-label="Team comparison"
+  >
+    <header class="result-head">
+      <div class="result-title">
+        <h2>
+          {trackName(course.race_track_id)}
+          {course.distance.toLocaleString('en-US')} m
+        </h2>
+        <InspectPopover label="About this comparison">
+          {#snippet trigger()}
+            <InfoIcon />
+          {/snippet}
+          <div class="about">
             <p>
-              Under each figure is its difference to the same runner on the baseline team, room by
-              room. It is coloured once its 95% range is clear of zero.
+              Every team raced the same {comparison.rooms.toLocaleString('en-US')} rooms, drawn from {source.distinct_rooms.toLocaleString(
+                'en-US'
+              )} real CM rooms{source.from_course_id === undefined
+                ? ''
+                : ' of ' +
+                  courseLabel(source.from_course_id) +
+                  ' (their teams keep the builds they ran there)'}, on the same seeds and gates.
             </p>
-          {/if}
-          <dl>
-            <div>
-              <dt>Place</dt>
-              <dd>Her average finishing place of the nine in a room.</dd>
-            </div>
-            <div>
-              <dt>Time</dt>
-              <dd>Her average finish time.</dd>
-            </div>
-            <div>
-              <dt>Full spurt</dt>
-              <dd>Rooms she spurted in at full speed from the first check.</dd>
-            </div>
-            <div>
-              <dt>Survived</dt>
-              <dd>Rooms she finished with HP left.</dd>
-            </div>
-            <div>
-              <dt>Finish HP</dt>
-              <dd>Her average HP at the finish.</dd>
-            </div>
-          </dl>
-        </div>
-      </InspectPopover>
-    </div>
-    <p class="facts">
-      <span>{track}</span>
-      <span>{comparison.rooms.toLocaleString('en-US')} rooms</span>
-      {#if source.from_course_id !== undefined}
-        <span>from {courseLabel(source.from_course_id)}</span>
-      {/if}
-    </p>
-    {#if hasRivals}
-      <div class="baseline-picker">
-        <span aria-hidden="true">Compare with</span>
-        <SelectField
-          id="team-result-baseline"
-          label="Compare with"
-          hideLabel
-          value={baseline}
-          onchange={(value) => (baseline = value)}
-          options={comparison.teams.map((team, index) => ({
-            value: String(index),
-            label: team.name
-          }))}
-        />
+            {#if hasRivals}
+              <p>
+                Under each figure is its difference to the same runner on the baseline team, room by
+                room. It is coloured once its 95% range is clear of zero.
+              </p>
+            {/if}
+            <dl>
+              <div>
+                <dt>Place</dt>
+                <dd>Her average finishing place of the nine in a room.</dd>
+              </div>
+              <div>
+                <dt>Time</dt>
+                <dd>Her average finish time.</dd>
+              </div>
+              <div>
+                <dt>Full spurt</dt>
+                <dd>Rooms she spurted in at full speed from the first check.</dd>
+              </div>
+              <div>
+                <dt>Survived</dt>
+                <dd>Rooms she finished with HP left.</dd>
+              </div>
+              <div>
+                <dt>Finish HP</dt>
+                <dd>Her average HP at the finish.</dd>
+              </div>
+            </dl>
+          </div>
+        </InspectPopover>
       </div>
+      <p class="facts">
+        <span>{track}</span>
+        <span>{comparison.rooms.toLocaleString('en-US')} rooms</span>
+        {#if source.from_course_id !== undefined}
+          <span>from {courseLabel(source.from_course_id)}</span>
+        {/if}
+      </p>
+      {#if hasRivals}
+        <div class="baseline-picker">
+          <span aria-hidden="true">Compare with</span>
+          <SelectField
+            id="team-result-baseline"
+            label="Compare with"
+            hideLabel
+            value={baseline}
+            onchange={(value) => (baseline = value)}
+            options={comparison.teams.map((team, index) => ({
+              value: String(index),
+              label: team.name
+            }))}
+          />
+        </div>
+      {/if}
+    </header>
+    {#if stale}
+      <p class="stale">The race or the teams changed after this run. Compare again to see them.</p>
     {/if}
-  </header>
-  {#if stale}
-    <p class="stale">The race or the teams changed after this run. Compare again to see them.</p>
-  {/if}
-  {#if comparison.warnings?.length}
-    <Banner
-      title="Some runners were raced with changes"
-      tone="warning"
-      reportable={false}
-    >
-      <ul class="warnings">
-        {#each comparison.warnings as warning}
-          <li>
-            {#if warning.race !== undefined && comparison.teams[warning.race]}
-              <strong>{comparison.teams[warning.race]!.name}:</strong>
-            {/if}
-            {warning.message}
-          </li>
-        {/each}
-      </ul>
-    </Banner>
-  {/if}
-  <div class="result-teams">
-    {#each comparison.teams as team, index}
-      {@const difference =
-        index === baselineIndex ? undefined : differenceAgainst(comparison, index, baselineIndex)}
-      {@const verdict = difference ? differenceVerdict(difference) : undefined}
-      {@const baselineTeam = teams[baselineIndex]}
-      {@const currentTeam = teams[index]}
-      {@const teamDiff =
-        index !== baselineIndex && baselineTeam && currentTeam
-          ? diffTeams(baselineTeam, currentTeam, course)
-          : undefined}
-      <section
-        class="result-team"
-        style:--team={teamColor(index)}
-        aria-label={team.name}
+    {#if comparison.warnings?.length}
+      <Banner
+        title="Some runners were raced with changes"
+        tone="warning"
+        reportable={false}
       >
-        <header class="group-head">
-          <span class="team-dot"></span>
-          <h3>{team.name}</h3>
-          {#if leaders.includes(index)}
-            <span class="tag">Most wins</span>
-          {/if}
-          <span class="team-rate">
-            <small>likely {percent(team.win_rate.ci[0])} to {percent(team.win_rate.ci[1])}</small>
-            <strong>{percent(team.win_rate.mean)}</strong>
-          </span>
-        </header>
-        <div class="versus">
-          {#if hasRivals && index === baselineIndex}
-            <span class="tag">Baseline</span>
-          {:else if difference && verdict}
-            <p>
-              <span
-                class="verdict {verdict}"
-                title={'Against ' + baselineName}
-              >
-                {VERDICTS[verdict]}
-              </span>
-              {differenceText(difference)},
-              <span class="range">{differenceRangeText(difference)}</span>
-            </p>
-            {#if teamDiff}
-              <TeamDiffChips
-                diff={teamDiff}
-                {baselineName}
-                {skills}
-                firedShare={firedShareOn(index)}
-              />
+        <ul class="warnings">
+          {#each comparison.warnings as warning}
+            <li>
+              {#if warning.race !== undefined && comparison.teams[warning.race]}
+                <strong>{comparison.teams[warning.race]!.name}:</strong>
+              {/if}
+              {warning.message}
+            </li>
+          {/each}
+        </ul>
+      </Banner>
+    {/if}
+    <div class="result-teams">
+      {#each comparison.teams as team, index}
+        {@const difference =
+          index === baselineIndex ? undefined : differenceAgainst(comparison, index, baselineIndex)}
+        {@const verdict = difference ? differenceVerdict(difference) : undefined}
+        {@const baselineTeam = teams[baselineIndex]}
+        {@const currentTeam = teams[index]}
+        {@const teamDiff =
+          index !== baselineIndex && baselineTeam && currentTeam
+            ? diffTeams(baselineTeam, currentTeam, course)
+            : undefined}
+        <section
+          class="result-team"
+          style:--team={teamColor(index)}
+          aria-label={team.name}
+        >
+          <header class="group-head">
+            <span class="team-dot"></span>
+            <h3>{team.name}</h3>
+            {#if leaders.includes(index)}
+              <span class="tag">Most wins</span>
             {/if}
-          {/if}
-        </div>
-        <div class="runner-table">
-          <table class="runners">
-            <caption class="sr-only">{team.name}, runner by runner</caption>
-            <thead>
-              <tr>
-                <th scope="col"><span class="sr-only">Runner</span></th>
-                {#each RUNNER_FIGURES as figure (figure)}
-                  <th scope="col">{figureLabel(figure)}</th>
+            <span class="team-rate">
+              <small>likely {percent(team.win_rate.ci[0])} to {percent(team.win_rate.ci[1])}</small>
+              <strong>{percent(team.win_rate.mean)}</strong>
+            </span>
+          </header>
+          <div class="versus">
+            {#if hasRivals && index === baselineIndex}
+              <span class="tag">Baseline</span>
+            {:else if difference && verdict}
+              <p>
+                <span
+                  class="verdict {verdict}"
+                  title={'Against ' + baselineName}
+                >
+                  {VERDICTS[verdict]}
+                </span>
+                {differenceText(difference)},
+                <span class="range">{differenceRangeText(difference)}</span>
+              </p>
+              {#if teamDiff}
+                <TeamDiffChips
+                  diff={teamDiff}
+                  {baselineName}
+                  {skills}
+                  firedShare={firedShareOn(index)}
+                />
+              {/if}
+            {/if}
+          </div>
+          <div class="runner-table">
+            <table class="runners">
+              <caption class="sr-only">{team.name}, runner by runner</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><span class="sr-only">Runner</span></th>
+                  {#each RUNNER_FIGURES as figure (figure)}
+                    <th scope="col">{figureLabel(figure)}</th>
+                  {/each}
+                </tr>
+              </thead>
+              <tbody>
+                {#each team.members as _, place}
+                  {@render runnerRow(index, place)}
                 {/each}
-              </tr>
-            </thead>
-            <tbody>
-              {#each team.members as _, place}
-                {@render runnerRow(index, place)}
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    {/each}
-  </div>
-</section>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {/each}
+    </div>
+  </section>
+  <TeamRoomsWon
+    {comparison}
+    {teams}
+    {baselineIndex}
+  />
+  {#if hasRivals}
+    <TeamRunnerLeads
+      {comparison}
+      {teams}
+      {baselineIndex}
+    />
+  {/if}
+  <TeamRunnerHp
+    {comparison}
+    {teams}
+    {baselineIndex}
+  />
+</div>
 
 <style>
   @import '../verdict-chip.css';

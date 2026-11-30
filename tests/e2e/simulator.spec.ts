@@ -3028,12 +3028,38 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
   await expect(page.getByRole('heading', { name: 'Runner details', exact: true })).toHaveCount(0);
   await expect(result).not.toContainText('Skill activations');
 
+  // Under the teams the same rooms read as charts. Rooms won: a line a team, and the rooms that changed hands.
+  const chartLines = '.line:not(.head):not(.foot)';
+  const roomsWon = page.getByRole('figure', { name: 'Rooms won', exact: true });
+  await expect(roomsWon.getByRole('rowheader')).toHaveText([
+    'Base CM',
+    '+ Right-Handed ◎',
+    '+ Left-Handed ○'
+  ]);
+  await expect(roomsWon.locator('.swing').first()).toContainText('+20');
+  await expect(roomsWon.locator('.swing').first()).toContainText('−0');
+  // Each runner against her counterpart on the baseline: a line for each of the two other teams.
+  const leads = page.getByRole('figure', { name: 'Finish against Base CM', exact: true });
+  await expect(leads.locator(chartLines)).toHaveCount(6);
+  await expect(leads.locator('.runner-group')).toHaveText([
+    /Silence Suzuka/,
+    /Tokai Teio/,
+    /Gold Ship/
+  ]);
+  // HP at the spurt check lists every team under each runner, the baseline too: she held 900 where 700 was needed.
+  const spurtHp = page.getByRole('figure', { name: 'HP at the spurt check', exact: true });
+  await expect(spurtHp.locator(chartLines)).toHaveCount(9);
+  await expect(spurtHp.locator(chartLines).first()).toContainText('+200');
+
   // Switching the comparison baseline updates the verdicts, the diff chips and every runner's differences.
   await result.getByRole('combobox', { name: 'Compare with', exact: true }).click();
   await page.getByRole('option', { name: '+ Right-Handed ◎', exact: true }).click();
   await expect(result.locator('.team-diff').first()).toContainText('−');
   await expect(result.locator('.team-diff').first()).toContainText('Right-Handed ◎');
   await expect(leadOf(rightTeam).locator('.difference')).toHaveCount(0);
+  await expect(
+    page.getByRole('figure', { name: 'Finish against + Right-Handed ◎', exact: true })
+  ).toBeVisible();
   await expect(leadOf(baseTeam).locator('.difference.worse')).toHaveText([
     /^−4\.0/,
     /^\+0\.1/,
