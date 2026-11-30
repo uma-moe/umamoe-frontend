@@ -4,13 +4,16 @@
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import { resolveEncodedSkill } from '@/lib/game-data/skills/skills';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import SessionRaceHistory from '@/pages/competitive/sessions/races/SessionRaceHistory.svelte';
+  import SessionKpis from '@/pages/competitive/sessions/SessionKpis.svelte';
   import SessionUmaSkillsCard from '@/pages/competitive/sessions/umas/SessionUmaSkillsCard.svelte';
   import SimulatorBuildComparisons from './outcomes/alternatives/SimulatorBuildComparisons.svelte';
   import ReportMatchups from './outcomes/ReportMatchups.svelte';
   import { fieldRows } from './overview/field-overview';
   import ReportOverview from './overview/ReportOverview.svelte';
-  import { simulatorRaceHistory } from './replay/race-history';
+  import { RACE_HISTORY_LIMIT, simulatorRaceHistory } from './replay/race-history';
+  import { raceReplayKpis } from './replay/representative-races';
   import ReportReplays from './replay/ReportReplays.svelte';
   import { ReportSample } from './replay/report-sample.svelte';
   import SimulatorMeanReplay from './replay/SimulatorMeanReplay.svelte';
@@ -72,6 +75,9 @@
   let report = $state<HTMLElement>();
   let currentSection = $state<ReportSectionId>('results');
 
+  /** A batch's races stay folded away behind the three that stand for it; a single race is its own list. */
+  let racesOpen = $state(false);
+
   const sample = new ReportSample(() => ({ result, input, umas, course, track }));
   onDestroy(() => sample.abort());
 
@@ -109,8 +115,11 @@
       : []
   );
 
+  const isBatch = $derived((result?.runs ?? 0) > 1);
+
+  // The list is only built once it is on screen: a batch's hundred races are nine hundred portraits.
   const history = $derived(
-    result
+    result && (racesOpen || !isBatch)
       ? simulatorRaceHistory({
           result,
           umas,
@@ -121,6 +130,19 @@
         })
       : []
   );
+
+  const replayKpis = $derived(
+    result && isBatch
+      ? raceReplayKpis({
+          result,
+          umas,
+          followed: focus,
+          onwatch: (race) => void sample.replay(race)
+        })
+      : []
+  );
+
+  const listedRaces = $derived(Math.min(result?.runs ?? 0, RACE_HISTORY_LIMIT));
 
   const sections = $derived(
     REPORT_SECTIONS.filter((section) => section.id !== 'replay' || sample.open)
@@ -193,6 +215,18 @@
   });
 </script>
 
+{#snippet raceList()}
+  <SessionRaceHistory
+    races={history}
+    activeRaceIndex={sample.open ? sample.index : undefined}
+    focusLabel="Followed"
+    skillCatalog={catalog.lookup}
+    compact
+    onselectrace={(race) => void sample.replay(race)}
+    onbuild={(runner) => inspect(runner.sourceIndex ?? runner.index)}
+  />
+{/snippet}
+
 {#snippet owner(source: number)}
   <span class="owner">
     <SimulatorRunnerFace
@@ -244,15 +278,25 @@
         {focus}
         oninspect={inspect}
       />
-      <SessionRaceHistory
-        races={history}
-        activeRaceIndex={sample.open ? sample.index : undefined}
-        focusLabel="Followed"
-        skillCatalog={catalog.lookup}
-        compact
-        onselectrace={(race) => void sample.replay(race)}
-        onbuild={(runner) => inspect(runner.sourceIndex ?? runner.index)}
-      />
+      {#if isBatch}
+        <SessionKpis
+          label="Race replays"
+          kpis={replayKpis}
+        />
+        <Disclosure
+          id="report-all-races"
+          title="All races"
+          description={listedRaces < result.runs
+            ? 'the first ' + listedRaces + ' of ' + result.runs.toLocaleString('en-US')
+            : listedRaces + ' races'}
+          icon="flag"
+          bind:open={racesOpen}
+        >
+          {@render raceList()}
+        </Disclosure>
+      {:else}
+        {@render raceList()}
+      {/if}
     </div>
 
     {#if sheets.length > 0}
