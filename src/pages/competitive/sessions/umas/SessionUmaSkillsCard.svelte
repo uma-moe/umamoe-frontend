@@ -294,8 +294,9 @@
     .skills-report.measured :global(th:nth-child(4)) {
       width: 88px;
     }
+    /* The mean distance is the last column, and its sortable header needs 88px to stay inside the table. */
     .skills-report.measured :global(th:nth-child(5)) {
-      width: 82px;
+      width: 88px;
     }
     .skills-report:not(.measured) :global(th:nth-child(3)) {
       width: 82px;
@@ -303,7 +304,6 @@
     .skills-report.normalized :global(th:nth-child(4)) {
       width: 84px;
     }
-    /* Without the Wit columns the mean distance is the third column and needs its full width. */
     .skills-report:not(.measured):not(.normalized) :global(th:nth-child(3)) {
       width: 88px;
     }

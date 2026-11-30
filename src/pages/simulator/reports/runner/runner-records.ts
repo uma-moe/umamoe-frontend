@@ -5,6 +5,7 @@ import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { RaceRunner } from '@/lib/race/capture/race-capture-parser';
 import {
   expectedWitPassChance,
+  type SkillDecisionCounts,
   type TeamSkillRow
 } from '@/pages/competitive/sessions/skills/session-skill-analysis';
 import type { SessionHpChartData } from '@/pages/competitive/sessions/umas/session-uma-hp-band';
@@ -22,7 +23,7 @@ import {
 } from '../outcomes/stamina-report';
 import { staminaInput } from '../outcomes/stamina/stamina-view';
 import { runnerStyleId } from '../runner-profile';
-import type { ReportDiagnostic } from '../simulation-report';
+import type { ReportDiagnostic, SkillLottery } from '../simulation-report';
 import type { MonteCarloInput } from '../../requests/race-sim-request';
 import type { MonteCarloResult } from '../../simulator-repository';
 import { simulatorSampleSummary } from '../../simulator-results';
@@ -209,6 +210,43 @@ export function runnerHpChart(options: {
   };
 }
 
+const UNMEASURED_DECISIONS: SkillDecisionCounts = {
+  measured: 0,
+  activated: 0,
+  witChecked: 0,
+  witFailed: 0,
+  conditionFailed: 0,
+  preconditionFailed: 0,
+  impossible: 0
+};
+
+/**
+ * Why a learned skill stayed silent in the races it did not activate in. The batch only tells a lost Wit roll from
+ * everything else, so every other silent race counts as a condition that was never met.
+ */
+function skillDecisions(options: {
+  /** Undefined for a skill that never rolls, such as a unique. */
+  lottery: SkillLottery | undefined;
+  runs: number;
+  activatedRuns: number;
+}): SkillDecisionCounts {
+  const { lottery, runs, activatedRuns } = options;
+  const [, rolled, lost] = lottery ?? [0, 0, 0];
+  const silentRuns = runs - activatedRuns;
+
+  // Another skill can set off one that lost its roll, so a lost roll explains a race only where it stayed silent.
+  const witFailed = Math.min(lost, silentRuns);
+
+  return {
+    ...UNMEASURED_DECISIONS,
+    measured: runs,
+    activated: activatedRuns,
+    witChecked: rolled,
+    witFailed,
+    conditionFailed: silentRuns - witFailed
+  };
+}
+
 /** How often each of one runner's learned skills activated over the batch, as the session's skill card reads it. */
 export function runnerSkillRows(options: {
   result: MonteCarloResult;
@@ -220,6 +258,12 @@ export function runnerSkillRows(options: {
 }): TeamSkillRow[] {
   const { result, source, runner, skillName, skillCatalog, skillEffects } = options;
   const learned = [...new Set(runner.skillIds)];
+
+  const lotteries = result.report?.runners.find(
+    (entry) => entry.source_input_index === source
+  )?.skill_lotteries;
+  const lotteryBySkill =
+    lotteries && new Map(lotteries.map((lottery) => [lottery[0], lottery] as const));
 
   // Activation distances of each learned skill in each race.
   const activations = new Map(
@@ -262,15 +306,13 @@ export function runnerSkillRows(options: {
         meanDistance: summary?.mean,
         medianDistance: summary?.median,
         activationDistances: distances,
-        decisions: {
-          measured: 0,
-          activated: 0,
-          witChecked: 0,
-          witFailed: 0,
-          conditionFailed: 0,
-          preconditionFailed: 0,
-          impossible: 0
-        },
+        decisions: lotteryBySkill
+          ? skillDecisions({
+              lottery: lotteryBySkill.get(skillId),
+              runs: result.runs,
+              activatedRuns: activeRaces.length
+            })
+          : { ...UNMEASURED_DECISIONS },
         byUma: []
       };
     })

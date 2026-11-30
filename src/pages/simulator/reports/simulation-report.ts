@@ -36,6 +36,9 @@ export interface ReportDiagnostic {
   skill_checks?: [number, number, [number, number, number]][];
 }
 
+/** One skill that rolls the Wit lottery: its id, the races it rolled in and the races it lost the roll. */
+export type SkillLottery = [skillId: number, rolled: number, lost: number];
+
 export interface SimulationReport {
   version: 1 | 2;
   clock: 'simulation_elapsed';
@@ -49,6 +52,8 @@ export interface SimulationReport {
     elapsed: ReportBand[][];
     diagnostics: ReportDiagnostic[];
     skill_checks?: [number, number, [number, number, number]][];
+    /** Absent from simulators that do not report the lottery yet. */
+    skill_lotteries?: SkillLottery[];
     representative_runs: [number, number, number];
   }[];
   crossing_times: number[][][] | Float32Array;
@@ -251,6 +256,18 @@ function skillChecks(value: unknown): boolean {
   });
 }
 
+function skillLotteries(value: unknown, runs: number): boolean {
+  if (!Array.isArray(value) || value.length > 65535) return false;
+
+  return value.every((lottery) => {
+    if (!Array.isArray(lottery) || lottery.length !== 3) return false;
+    if (!lottery.every((figure) => Number.isSafeInteger(figure) && figure >= 0)) return false;
+
+    const [, rolled, lost] = lottery;
+    return lost <= rolled && rolled <= runs;
+  });
+}
+
 function reportDiagnostic(value: unknown, count: number): boolean {
   if (!isRecord(value)) return false;
   const required = [
@@ -432,6 +449,9 @@ export function validateReport(
     )
       return false;
     if (runner.skill_checks !== undefined && !skillChecks(runner.skill_checks)) return false;
+    if (runner.skill_lotteries !== undefined && !skillLotteries(runner.skill_lotteries, runs))
+      return false;
+
     const samples = runner.representative_runs;
     if (
       !numbers(samples) ||

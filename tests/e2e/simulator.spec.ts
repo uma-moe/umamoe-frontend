@@ -580,6 +580,14 @@ for (const count of [2, 9, 18])
               band(100 - i)
             ]),
             diagnostics: seeds.map(() => diagnostic(source)),
+            // Every learned skill rolls each race; the first one never loses, as it fires in all of them.
+            skill_lotteries: body.input.runners[source].skills.map(
+              (skill: { skill_id: number }, index: number) => [
+                skill.skill_id,
+                runs,
+                index === 0 ? 0 : Math.min(runs, 10)
+              ]
+            ),
             representative_runs: [0, 0, runs - 1]
           })),
           crossing_times: seeds.map(() =>
@@ -883,6 +891,9 @@ for (const count of [2, 9, 18])
       const skills = page.getByRole('region', { name: 'Skills', exact: true });
       const activations = skills.getByRole('region', { name: 'Skill activations', exact: true });
       await expect(activations.locator('tbody tr[data-virtual-index]').first()).toContainText('%');
+      // Every race was simulated, so the table says why a skill stayed silent instead of estimating it.
+      await expect(activations.locator('thead').first()).toContainText('Wit fail');
+      await expect(activations.locator('thead').first()).not.toContainText('Wit norm');
 
       const impact = skills.getByRole('region', { name: 'Skill impact', exact: true });
       await expect(impact).toContainText('Not measured yet');

@@ -221,6 +221,59 @@ describe('runnerSkillRows', () => {
     expect(row!.activationRate).toBeCloseTo(66.67, 1);
     expect(row!.meanDistance).toBeCloseTo((600 + 640 + 1200) / 3);
   });
+
+  it('leaves the miss reasons unmeasured when the simulator reports no Wit lottery', () => {
+    const [row] = runnerSkillRows({
+      result: batch(),
+      source: 0,
+      runner: simulatorRunner(runner('Alpha'), 0),
+      skillName
+    });
+
+    expect(row!.decisions.measured).toBe(0);
+  });
+
+  it('splits the silent races into lost Wit rolls and unmet conditions', () => {
+    const result = batch();
+    const rolledThreeLostOne: [number, number, number] = [201, 3, 1];
+    result.report!.runners[0]!.skill_lotteries = [rolledThreeLostOne];
+
+    const [row] = runnerSkillRows({
+      result,
+      source: 0,
+      runner: simulatorRunner(runner('Alpha'), 0),
+      skillName
+    });
+
+    expect(row!.decisions).toEqual({
+      measured: 3,
+      activated: 2,
+      witChecked: 3,
+      witFailed: 1,
+      conditionFailed: 0,
+      preconditionFailed: 0,
+      impossible: 0
+    });
+  });
+
+  it('counts every silent race of a skill that never rolls as an unmet condition', () => {
+    const result = batch();
+    result.report!.runners[0]!.skill_lotteries = [];
+
+    const [row] = runnerSkillRows({
+      result,
+      source: 0,
+      runner: simulatorRunner(runner('Alpha'), 0),
+      skillName
+    });
+
+    expect(row!.decisions).toMatchObject({
+      measured: 3,
+      witChecked: 0,
+      witFailed: 0,
+      conditionFailed: 1
+    });
+  });
 });
 
 const teamColor = (teamId: number) => 'team-' + teamId;

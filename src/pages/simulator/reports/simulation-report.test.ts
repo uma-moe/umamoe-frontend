@@ -160,6 +160,23 @@ describe('simulation comparison report', () => {
     ).toBe(false);
   });
 
+  it('accepts Wit lottery counts that fit the batch and rejects impossible ones', () => {
+    const withLotteries = (lotteries: unknown) => ({
+      ...report,
+      runners: report.runners.map((runner) => ({ ...runner, skill_lotteries: lotteries }))
+    });
+
+    const rolledTwiceLostOnce = [[200332, 2, 1]];
+    const lostMoreThanRolled = [[200332, 2, 3]];
+    const rolledMoreThanRaces = [[200332, 3, 1]];
+    const missingLosses = [[200332, 2]];
+
+    expect(validateReport(withLotteries(rolledTwiceLostOnce), 2, 2)).toBe(true);
+    expect(validateReport(withLotteries(lostMoreThanRolled), 2, 2)).toBe(false);
+    expect(validateReport(withLotteries(rolledMoreThanRaces), 2, 2)).toBe(false);
+    expect(validateReport(withLotteries(missingLosses), 2, 2)).toBe(false);
+  });
+
   it('reuses the prefix of baseline seeds for preliminary build comparisons', () => {
     const alternative = {
       ...result,
