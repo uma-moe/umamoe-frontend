@@ -27,11 +27,19 @@
     entryRate,
     rarityRate,
     type GachaDrawResult,
-    type GachaKind
+    type GachaKind,
+    type GachaRarity
   } from '@/lib/gacha-simulator/gacha-draw';
+  import { supportRarityIcon } from '@/lib/game-assets/art-links';
+  import {
+    plannerBudgetAt,
+    type PlannerBudget,
+    type PlannerBudgetSource
+  } from '@/lib/gacha-simulator/planner-budget';
   import { timelineDisplayTitle } from '@/lib/timeline/events/timeline-pickups';
   import GachaBannerPicker from './gacha-simulator/GachaBannerPicker.svelte';
   import { spentLabel } from './gacha-simulator/gacha-copy';
+  import { loadPlannerBudgetSource } from './gacha-simulator/gacha-planner-repository';
   import { readQuickPulls, writeQuickPulls } from './gacha-simulator/gacha-preferences';
   import { readGachaQuery, writeGachaQuery } from './gacha-simulator/gacha-query';
   import GachaPullDialog from './gacha-simulator/GachaPullDialog.svelte';
@@ -53,33 +61,54 @@
     type GachaBanner
   } from './gacha-simulator/gacha-simulator-repository';
 
-  type FeaturedItem = GachaItemDisplay & { id: number; rate: number };
+  type FeaturedItem = GachaItemDisplay & { id: number; rate: number; rarity: GachaRarity };
+  type Wallet = Pick<PlannerBudget, 'tickets' | 'freeCarats' | 'paidCarats'>;
 
   const FEATURED_LIMIT = 3;
-  const DEFAULT_FREE_CARATS = 30_000;
+  /** Highest first, since the top rarity is what a pull is about. */
+  const RARITIES_DESCENDING: readonly GachaRarity[] = [3, 2, 1];
+  const SUPPORT_RARITY_NAMES = { 3: 'SSR', 2: 'SR', 1: 'R' } as const;
+  const DEFAULT_WALLET: Wallet = {
+    tickets: { character: 0, support: 0 },
+    freeCarats: 30_000,
+    paidCarats: 0
+  };
   /** How long a pull waits for its art before revealing anyway. */
   const ART_WAIT_MS = 4000;
 
   const repository = new GachaSimulatorRepository();
   const numberFormat = new Intl.NumberFormat();
   const percentFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+  /** Planner days are UTC calendar days. */
+  const planDateFormat = new Intl.DateTimeFormat(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC'
+  });
 
   let banners = $state<GachaBanner[]>([]);
   let catalog = $state<GachaDisplayCatalog>();
   let kind = $state<GachaKind>('character');
   let selectedId = $state('');
-  let ticketBudgets = $state<Record<GachaKind, number>>({ character: 0, support: 0 });
-  let freeCarats = $state(DEFAULT_FREE_CARATS);
+  let ticketBudgets = $state<Record<GachaKind, number>>({ ...DEFAULT_WALLET.tickets });
+  let freeCarats = $state(DEFAULT_WALLET.freeCarats);
   let paidCarats = $state(0);
   let sessions = $state<Record<string, GachaSession>>({});
   let loading = $state(true);
   let loadError = $state('');
   let dataWarning = $state('');
+  /** The Carat Planner plan in use on this browser, which prices each banner's budget. */
+  let plannerSource = $state.raw<PlannerBudgetSource>();
+  let plannerError = $state('');
+  /** Whether the budget on screen came from the plan, so a banner it cannot price resets it. */
+  let walletFromPlanner = false;
   let drawError = $state('');
   /** True while a pull is drawing and its art is loading, so the reveal lands on pictures. */
   let drawing = $state(false);
   /** Pulls without their deal and flourish, for someone reading numbers rather than watching. */
   let quickPulls = $state(false);
+  let showAllPickups = $state(false);
   let pulling = $state(false);
   let announcement = $state('');
   /** Bumped on every announcement, so a repeated message still replaces the live region's text. */
@@ -99,6 +128,11 @@
   );
   const session = $derived(
     selectedBanner ? (sessions[selectedBanner.event.id] ?? EMPTY_SESSION) : EMPTY_SESSION
+  );
+  const plannerBudget = $derived(
+    plannerSource && selectedBanner
+      ? plannerBudgetAt(plannerSource, selectedBanner.event)
+      : undefined
   );
   const drawCost = $derived(selectedBanner?.pool.cost ?? 150);
   /** The three purchases a banner offers, each with what it would spend and whether it can. */
@@ -130,9 +164,22 @@
       .map((entry) => ({
         id: entry.cardId,
         rate: entryRate(banner.pool, entry.cardId),
+        rarity: entry.rarity,
         ...gachaItemDisplay(entry.cardId, banner.pool.kind, currentCatalog)
-      }));
+      }))
+      .sort((left, right) => right.rarity - left.rarity || right.rate - left.rate);
   });
+  const visiblePickups = $derived(
+    showAllPickups ? featuredItems : featuredItems.slice(0, FEATURED_LIMIT)
+  );
+  const rarityOdds = $derived(
+    selectedBanner
+      ? RARITIES_DESCENDING.map((rarity) => ({
+          rarity,
+          rate: rarityRate(selectedBanner.pool, rarity)
+        }))
+      : []
+  );
   const topLabel = $derived(kind === 'support' ? 'SSR' : '3★');
   const middleLabel = $derived(kind === 'support' ? 'SR' : '2★');
   const lowLabel = $derived(kind === 'support' ? 'R' : '1★');
@@ -166,11 +213,13 @@
     loading = true;
     loadError = '';
     dataWarning = '';
+    plannerError = '';
 
     try {
-      const data = await repository.load();
+      const [data, planner] = await Promise.all([repository.load(), loadPlanner()]);
       if (token !== request) return;
 
+      plannerSource = planner;
       banners = data.banners;
       catalog = { characters: data.characters, supports: data.supports };
 
@@ -195,6 +244,16 @@
     }
   }
 
+  /** A plan that cannot be read leaves the default budget in place instead of failing the banners. */
+  async function loadPlanner(): Promise<PlannerBudgetSource | undefined> {
+    try {
+      return await loadPlannerBudgetSource();
+    } catch {
+      plannerError = 'Your Carat Planner budget could not be loaded.';
+      return undefined;
+    }
+  }
+
   /** The URL's type when the banners carry it, else whichever kind has any. */
   function availableKind(requested: GachaKind, available: readonly GachaBanner[]): GachaKind {
     if (available.some((banner) => banner.pool.kind === requested)) return requested;
@@ -216,10 +275,12 @@
   function selectKind(next: string) {
     kind = next === 'support' ? 'support' : 'character';
     selectedId = defaultBannerId(kind);
+    showAllPickups = false;
     writeGachaQuery({ kind, banner: selectedId });
   }
 
   function selectBanner(eventId: string) {
+    showAllPickups = false;
     writeGachaQuery({ kind, banner: eventId });
   }
 
@@ -265,9 +326,17 @@
   }
 
   function resetBudget() {
-    ticketBudgets = { character: 0, support: 0 };
-    freeCarats = DEFAULT_FREE_CARATS;
-    paidCarats = 0;
+    applyWallet(plannerBudget ?? DEFAULT_WALLET);
+  }
+
+  function applyWallet(wallet: Wallet) {
+    ticketBudgets = { ...wallet.tickets };
+    freeCarats = wallet.freeCarats;
+    paidCarats = wallet.paidCarats;
+  }
+
+  function planDateLabel(date: string): string {
+    return planDateFormat.format(new Date(`${date}T00:00:00Z`));
   }
 
   function draw(offer: GachaPurchaseOffer) {
@@ -362,6 +431,18 @@
       : 0;
   }
 
+  /* Each banner starts from the plan's wallet for it. A banner the plan cannot price goes back to the
+     defaults rather than keeping another banner's planned figures. */
+  $effect(() => {
+    const planned = plannerBudget;
+    untrack(() => {
+      if (planned) applyWallet(planned);
+      else if (walletFromPlanner) applyWallet(DEFAULT_WALLET);
+
+      walletFromPlanner = planned !== undefined;
+    });
+  });
+
   $effect(() => {
     const banner = selectedBanner;
     if (!banner || banner.event.id === announcedBannerId) return;
@@ -391,6 +472,21 @@
     content="Simulate live, preliminary, and future character and support card banners with game rates."
   />
 </svelte:head>
+
+{#snippet rarityMark(rarity: GachaRarity)}
+  {#if kind === 'support'}
+    <img
+      class="rarity-emblem"
+      src={supportRarityIcon(SUPPORT_RARITY_NAMES[rarity])}
+      alt={SUPPORT_RARITY_NAMES[rarity]}
+    />
+  {:else}
+    <span class="rarity-stars">
+      <span aria-hidden="true">{'★'.repeat(rarity)}</span>
+      <span class="sr-only">{rarity} star</span>
+    </span>
+  {/if}
+{/snippet}
 
 <AppPage
   routeId="gacha-simulator"
@@ -443,13 +539,28 @@
           onselect={selectBanner}
         />
         <div class="banner-details">
-          {#if selectedBanner.event.image}
-            <img
-              class="banner-image"
-              src={selectedBanner.event.image}
-              alt={`${timelineDisplayTitle(selectedBanner.event)} banner`}
-            />
-          {/if}
+          <div class="banner-visual">
+            {#if selectedBanner.event.image}
+              <img
+                class="banner-image"
+                src={selectedBanner.event.image}
+                alt={`${timelineDisplayTitle(selectedBanner.event)} banner`}
+              />
+            {/if}
+            <dl
+              class="rarity-odds"
+              aria-label="Rarity odds"
+            >
+              {#each rarityOdds as odds (odds.rarity)}
+                <div class:top={odds.rarity === 3}>
+                  <dt>
+                    {@render rarityMark(odds.rarity)}
+                  </dt>
+                  <dd>{percentFormat.format(odds.rate * 100)}%</dd>
+                </div>
+              {/each}
+            </dl>
+          </div>
           <div class="banner-info">
             <div class="banner-title">
               <h3>{timelineDisplayTitle(selectedBanner.event)}</h3>
@@ -471,61 +582,49 @@
             </div>
             {#if featuredItems.length}
               <ul
+                id="gacha-pickups"
                 class="pickup-rows"
                 aria-label="Featured pickups"
               >
-                {#each featuredItems.slice(0, FEATURED_LIMIT) as item (item.id)}
+                {#each visiblePickups as item (item.id)}
                   <li>
                     <img
+                      class="pickup-art"
                       src={item.thumbImage}
                       alt=""
                       loading="lazy"
                     />
-                    <span title={item.name}>{item.name}</span>
+                    <span class="pickup-rarity">
+                      {@render rarityMark(item.rarity)}
+                    </span>
+                    <span
+                      class="pickup-name"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </span>
                     <b>{pickupLabel(item.rate)}</b>
                   </li>
                 {/each}
               </ul>
               {#if featuredItems.length > FEATURED_LIMIT}
-                <InspectPopover label="All featured pickups">
-                  {#snippet trigger()}
-                    <span class="pickup-more">
-                      +{featuredItems.length - FEATURED_LIMIT} more
-                    </span>
-                  {/snippet}
-                  <ul
-                    class="pickup-rows popover-rows"
-                    aria-label="All featured pickups"
+                <div
+                  class="pickup-toggle"
+                  class:open={showAllPickups}
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="chevron"
+                    ariaExpanded={showAllPickups}
+                    ariaControls="gacha-pickups"
+                    onclick={() => (showAllPickups = !showAllPickups)}
                   >
-                    {#each featuredItems as item (item.id)}
-                      <li>
-                        <img
-                          src={item.thumbImage}
-                          alt=""
-                          loading="lazy"
-                        />
-                        <span title={item.name}>{item.name}</span>
-                        <b>{pickupLabel(item.rate)}</b>
-                      </li>
-                    {/each}
-                  </ul>
-                </InspectPopover>
+                    {showAllPickups ? 'Show fewer' : `Show all ${featuredItems.length} pickups`}
+                  </Button>
+                </div>
               {/if}
             {/if}
-            <dl class="rates">
-              <div>
-                <dt>{topLabel}</dt>
-                <dd>{percentFormat.format(rarityRate(selectedBanner.pool, 3) * 100)}%</dd>
-              </div>
-              <div>
-                <dt>{middleLabel}</dt>
-                <dd>{percentFormat.format(rarityRate(selectedBanner.pool, 2) * 100)}%</dd>
-              </div>
-              <div>
-                <dt>{lowLabel}</dt>
-                <dd>{percentFormat.format(rarityRate(selectedBanner.pool, 1) * 100)}%</dd>
-              </div>
-            </dl>
           </div>
         </div>
         <div class="pull-setup">
@@ -565,6 +664,26 @@
             />
           </div>
           <div class="budget-meta">
+            {#if plannerBudget}
+              <p class="budget-source">
+                <Icon
+                  name="calendar"
+                  size={14}
+                />
+                <span>
+                  Budget from <b>{plannerBudget.planName}</b>
+                  on {planDateLabel(plannerBudget.date)}
+                </span>
+              </p>
+            {:else if plannerError}
+              <p class="budget-source">
+                <Icon
+                  name="warning"
+                  size={14}
+                />
+                <span>{plannerError}</span>
+              </p>
+            {/if}
             <Checkbox
               id="gacha-quick-pulls"
               label="Skip pull animations"

@@ -28,6 +28,21 @@
   const FLIP_MS = REVEAL_TIMINGS.flip;
   const FLASH_MS = REVEAL_TIMINGS.flash;
 
+  /** A card with the tallest copy a pull can show (a title over the name, then both badges). */
+  const reservePlaceholder: SessionResult = {
+    cardId: 0,
+    rarity: 1,
+    odds: 0,
+    featured: true,
+    guaranteed: true,
+    name: '-',
+    subName: '-',
+    typeLabel: '-',
+    image: '',
+    thumbImage: '',
+    drawIndex: 0
+  };
+
   export interface GachaPurchaseOption {
     offer: GachaPurchaseOffer;
     plan: GachaSpend;
@@ -75,6 +90,8 @@
   let reveal = $state<RevealState>(IDLE_REVEAL);
   /** The draw the reveal belongs to, so a new batch cannot mount wearing the last pull's phase. */
   let revealFor = $state<number | undefined>(undefined);
+  /** The draw the reader skipped, which lands like a quick pull instead of finishing its turn. */
+  let skippedFor = $state<number | undefined>(undefined);
   /** The one timer the machine is waiting on. */
   let timer: number | undefined;
   /**
@@ -87,6 +104,7 @@
   const current = $derived(results[0]?.drawIndex);
   /** A batch only wears the phase that belongs to it. */
   const phase = $derived(revealFor === current ? reveal.phase : 'dealt');
+  const instant = $derived(quick || (current !== undefined && skippedFor === current));
   const boardOpen = $derived(isOpen(phase));
   const settling = $derived(results.length > 0 && phase !== 'lit' && phase !== 'settled');
   /** Where the board splits into rows of five, which is what the two waves take turns on. */
@@ -163,6 +181,7 @@
 
   /** Ends the deal and the flourish at once, landing on the finished pull. */
   function skip() {
+    skippedFor = current;
     dispatch({ type: 'skip' });
   }
 </script>
@@ -173,7 +192,6 @@
   icon="dice"
   maxWidth="960px"
   maxHeight="90vh"
-  height="90vh"
   mobileMaxHeight="97dvh"
   contentPadding="10px 12px"
   mobileContentPadding="6px"
@@ -181,6 +199,23 @@
   {onclose}
 >
   <div class="pull-grid">
+    <!-- An invisible ten-pull holds the stage at its full height, so the dialog keeps its size
+         whether it shows nothing, one card or ten. -->
+    <ol
+      class="result-grid stage-reserve"
+      class:characters={kind === 'character'}
+      aria-hidden="true"
+    >
+      {#each { length: 10 } as _, index (index)}
+        <li>
+          <GachaResultCard
+            result={reservePlaceholder}
+            {kind}
+            position={index + 1}
+          />
+        </li>
+      {/each}
+    </ol>
     {#if results.length}
       <ol
         class="result-grid"
@@ -205,8 +240,8 @@
               pull
               {phase}
               gateRarity={gateRarity(result, index)}
-              flourish={!quick}
-              instant={quick}
+              flourish={!instant}
+              {instant}
             />
           </li>
         {/each}

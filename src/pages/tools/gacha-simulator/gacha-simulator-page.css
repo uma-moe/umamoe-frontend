@@ -13,13 +13,19 @@ h3 {
 h2 {
   font-size: var(--font-md);
 }
-/* A phone gives the banner art its own row; the details read under it. */
+/* A phone stacks the art and its odds over the details. */
 .banner-details {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 10px;
   margin-top: 8px;
+}
+.banner-visual {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
 }
 .banner-image {
   width: 100%;
@@ -29,10 +35,55 @@ h2 {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
+.rarity-odds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.rarity-odds div {
+  min-width: 0;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.rarity-odds div + div {
+  border-left: 1px solid var(--border-subtle);
+}
+.rarity-odds dt {
+  display: flex;
+}
+.rarity-odds dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-md);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.rarity-odds .top dd {
+  color: var(--color-gold);
+}
+.rarity-odds .rarity-emblem {
+  width: 30px;
+  height: 30px;
+}
+.rarity-emblem {
+  display: block;
+  object-fit: contain;
+}
+.rarity-stars {
+  color: var(--color-gold);
+  font-size: 12px;
+  letter-spacing: -1px;
+  line-height: 1;
+  white-space: nowrap;
+}
 .banner-info {
   min-width: 0;
   display: grid;
-  gap: 5px;
+  align-content: start;
+  gap: 6px;
 }
 .banner-title {
   min-width: 0;
@@ -72,91 +123,72 @@ time {
   width: 13px;
   height: 13px;
 }
+/* The pickups read like the pull results: art, rarity, name, then the odds the banner gives it. */
 .pickup-rows {
   min-width: 0;
   display: grid;
-  gap: 2px;
-  margin: 0;
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
 .pickup-rows li {
   min-width: 0;
+  min-height: 38px;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: 32px 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding-block: 3px;
 }
-.pickup-rows img {
-  width: 22px;
-  height: 22px;
+.pickup-rows li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.pickup-art {
+  width: 32px;
+  height: 32px;
   display: block;
   object-fit: cover;
   object-position: top center;
   border-radius: var(--radius-xs);
   background: var(--surface-2);
 }
-.pickup-rows span {
+.pickup-rarity {
+  display: flex;
+  justify-content: center;
+}
+.pickup-rarity .rarity-emblem {
+  width: 26px;
+  height: 26px;
+}
+.pickup-name {
   min-width: 0;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--font-xs);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pickup-rows b {
   color: var(--color-accent);
-  font-size: 11px;
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.pickup-more {
+.pickup-toggle {
   justify-self: start;
-  padding-block: 2px;
-  color: var(--color-accent);
-  font-size: 11px;
-  font-weight: 650;
+  margin-left: -8px;
 }
-.popover-rows {
-  max-height: 240px;
-  overflow-y: auto;
-  padding-right: 4px;
+.pickup-toggle :global(svg) {
+  transition: transform 160ms ease;
 }
-.popover-rows img {
-  width: 24px;
-  height: 24px;
-}
-.popover-rows span {
-  font-size: 12px;
+.pickup-toggle.open :global(svg) {
+  transform: rotate(180deg);
 }
 p {
   margin: 0;
   color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.6;
-}
-.rates {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0;
-}
-.rates div {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-}
-dt {
-  color: var(--text-muted);
-  font-size: var(--font-xs);
-}
-dd {
-  margin: 0;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
-.rates dd {
-  font-size: var(--font-sm);
 }
 /* The setup surface: what the pull will spend, then the door into it. */
 .pull-setup {
@@ -171,9 +203,27 @@ dd {
 }
 .budget-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+.budget-source {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.budget-source :global(svg) {
+  flex: none;
+  color: var(--text-muted);
+}
+.budget-source b {
+  color: var(--color-text);
+  font-weight: 700;
 }
 .start-pull :global(.ui-button) {
   width: 100%;
@@ -207,15 +257,11 @@ dd {
   }
 }
 @media (min-width: 768px) {
+  /* The art and its odds hold the left, so the pickups get the room to read as a list. */
   .banner-details {
-    grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
-    align-items: center;
-    gap: 12px;
+    grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.1fr);
+    gap: 16px;
     margin-top: 10px;
-  }
-  .banner-image {
-    height: auto;
-    max-height: 156px;
   }
   .banner-info {
     gap: 7px;
@@ -231,20 +277,8 @@ dd {
     padding: 2px 9px;
     font-size: var(--font-xs);
   }
-  .pickup-rows {
-    max-width: 340px;
-  }
-  .pickup-rows li {
-    grid-template-columns: 26px minmax(0, 1fr) auto;
-    gap: 8px;
-  }
-  .pickup-rows img {
-    width: 26px;
-    height: 26px;
-  }
-  .pickup-rows span,
-  .pickup-rows b,
-  .pickup-more {
-    font-size: 12px;
+  .pickup-name,
+  .pickup-rows b {
+    font-size: var(--font-sm);
   }
 }

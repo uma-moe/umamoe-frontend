@@ -265,7 +265,15 @@ export function virtualScroll<T>(host: HTMLElement, initial: Options<T>) {
         : 0;
 
     view.top += correction;
-    if (navigateTo !== undefined && navigateTo >= 0 && navigateTo !== navigation && items.length) {
+    // The jump waits for a measured row: offsets built on the estimate alone can land many rows away.
+    const rowsMeasured = heights.size > 0;
+    if (
+      rowsMeasured &&
+      navigateTo !== undefined &&
+      navigateTo >= 0 &&
+      navigateTo !== navigation &&
+      items.length
+    ) {
       navigation = navigateTo;
       const row = Math.floor(Math.min(navigation, items.length - 1) / columns);
       const rowTop = offsets[row]!,

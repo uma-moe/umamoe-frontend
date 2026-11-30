@@ -6,6 +6,25 @@
   /* What two rows of cards have to fit: the dialog's tallest box, less its header and footer. */
   --row-height: calc((90vh - 11.5rem) / 2);
 }
+/* The reserve and the pull share one cell, so the stage is as tall as a full ten-pull. */
+.pull-grid > * {
+  width: 100%;
+  grid-area: 1 / 1;
+  align-self: center;
+}
+.stage-reserve {
+  visibility: hidden;
+  pointer-events: none;
+}
+.stage-reserve li {
+  animation: none;
+}
+/* A phone's dialog already fills the screen, so a reserve would only add scrolling. */
+@media (max-width: 767px) {
+  .stage-reserve {
+    display: none;
+  }
+}
 /* A trainee pull deals every gate at once, so its cards land together instead of rising in order. */
 .result-grid.at-once li {
   animation-delay: 0ms;

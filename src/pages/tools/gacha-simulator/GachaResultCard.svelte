@@ -279,7 +279,9 @@
     transform-style: preserve-3d;
     transform: rotateY(180deg);
   }
+  /* An open card rests face up, so a quick or skipped pull that drops the turn still shows its face. */
   .card-flip.open {
+    transform: none;
     /* A near-linear middle: a steeper curve blurs the card through edge-on, so it reads as a card
        that vanishes and comes back already half turned. */
     animation: card-turn var(--turn, 560ms) cubic-bezier(0.4, 0, 0.6, 1) both
@@ -438,8 +440,11 @@
   .gate.upgraded .gate-leaf {
     opacity: 1;
   }
-  /* A quick pull skips the wave, so the leaf is simply there. */
-  .instant .gate-leaf {
+  /* A quick or skipped pull drops the wave and the swing, so the doors are simply gone. */
+  .instant .gate-leaf,
+  .instant .gate-door,
+  .instant .veil,
+  .instant .gate.glow .gate-leaf::before {
     transition: none;
   }
   /* Every gate that changes pops as its wave lands, and the holo ones pop again — bigger — when the
