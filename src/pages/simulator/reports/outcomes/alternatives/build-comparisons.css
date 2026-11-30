@@ -1,56 +1,3 @@
-/* The build every alternative is measured against, as one compact card above them. */
-.current-build {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 18px;
-  margin: 2px 0 6px;
-  padding: 6px 14px 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--color-surface-2);
-  font-size: 12px;
-}
-.who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.who > span {
-  display: grid;
-  line-height: 1.2;
-}
-.who small {
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-.who strong {
-  font-size: 13px;
-  font-weight: 650;
-}
-.baseline {
-  display: flex;
-  gap: 16px;
-  /* Baseline results sit at the right edge, above the alternatives' results. */
-  margin: 0 0 0 auto;
-}
-.baseline div {
-  display: grid;
-  line-height: 1.2;
-}
-.baseline dt {
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-}
-.baseline dd {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 650;
-}
 .note {
   margin: 6px 0 2px;
   font-size: 12px;
@@ -64,22 +11,20 @@ table {
 }
 th,
 td {
-  padding: 3px 6px;
+  padding: 6px 8px;
   border-top: 1px solid var(--border-subtle);
   text-align: left;
   vertical-align: middle;
   font-weight: 400;
 }
 thead th {
-  padding-block: 0 2px;
+  padding-block: 0 4px;
   border-top: 0;
   font-size: 10px;
   font-weight: 500;
   color: var(--text-secondary);
 }
-.name,
-.stats,
-.aptitudes {
+.name {
   width: 1px;
   white-space: nowrap;
 }
@@ -91,37 +36,90 @@ tbody .name {
   align-items: center;
   gap: 6px;
 }
-.best {
+/* The current build is the row every alternative is read against. */
+.current th,
+.current td {
+  border-top: 0;
+  background: var(--color-surface-2);
+}
+.current th:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+.current td:last-child {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+.current + tr th,
+.current + tr td {
+  border-top: 0;
+}
+.current-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.verdict {
   padding: 1px 6px;
-  border: 1px solid rgb(var(--accent-primary-rgb) / 0.35);
   border-radius: 9px;
-  background: rgb(var(--accent-primary-rgb) / 0.12);
-  color: var(--accent-primary);
+  background: color-mix(in srgb, var(--text-secondary) 14%, transparent);
+  color: var(--text-secondary);
   font-size: 10px;
   font-weight: 600;
 }
-/* Skills take the spare width and wrap; everything else keeps its line. */
-.skills {
-  min-width: 120px;
+.verdict.faster {
+  background: rgb(var(--accent-success-rgb) / 0.14);
+  color: var(--accent-success);
 }
-.skill-changes {
+.verdict.slower {
+  background: rgb(var(--accent-error-rgb) / 0.14);
+  color: var(--accent-error);
+}
+.verdict.best {
+  background: rgb(var(--accent-primary-rgb) / 0.14);
+  color: var(--accent-primary);
+}
+.change-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  align-items: center;
+  gap: 4px 8px;
 }
-/* Skill chips at row height, so a changed skill does not make its row taller than the others. */
-.skill-changes :global(.skill-chip),
-.skill-changes :global(.skill-body) {
-  min-height: 20px;
-}
-.skill-changes :global(.skill-chip img) {
-  width: 20px;
-  height: 20px;
-}
-.skill {
+.change {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  white-space: nowrap;
+}
+.change.stat {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 650;
+  line-height: 18px;
+}
+.change.stat img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+.change.stat.up {
+  background: rgb(var(--accent-success-rgb) / 0.12);
+  color: var(--accent-success);
+}
+.change.stat.down {
+  background: rgb(var(--accent-error-rgb) / 0.12);
+  color: var(--accent-error);
+}
+.change.aptitude {
+  color: var(--text-secondary);
+}
+/* Skill chips at row height, so a changed skill does not make its row taller than the others. */
+.change-list :global(.skill-chip),
+.change-list :global(.skill-body) {
+  min-height: 20px;
+}
+.change-list :global(.skill-chip img) {
+  width: 20px;
+  height: 20px;
 }
 .skill b {
   width: 10px;
@@ -140,20 +138,20 @@ tbody .name {
 }
 .metric {
   width: 1px;
-  min-width: 84px;
+  min-width: 96px;
   text-align: right;
   white-space: nowrap;
 }
 td.metric {
-  line-height: 1.15;
+  line-height: 1.2;
 }
-/* Each result and its detail share one line, keeping every row at a single line's height. */
 td.metric strong {
-  font-size: 12px;
+  display: block;
+  font-size: 13px;
   font-weight: 650;
 }
 td.metric small {
-  margin-left: 6px;
+  display: block;
   font-size: 10px;
   color: var(--text-secondary);
 }
@@ -184,16 +182,8 @@ td.metric small {
     height: 26px;
   }
 }
-/* Medium widths: each result's detail goes under it, so the table still fits. */
-@media (max-width: 1550px) {
-  td.metric strong,
-  td.metric small {
-    display: block;
-    margin-left: 0;
-  }
-}
-/* Narrower screens: each build becomes a block, its name on top, then its build, then its results, each labelled. */
-@media (max-width: 1300px) {
+/* Narrow screens: each build becomes a block, its name and actions on top, then its changes, then its results. */
+@media (max-width: 860px) {
   table,
   tbody {
     display: block;
@@ -203,12 +193,18 @@ td.metric small {
   }
   tbody tr {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-    align-items: center;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    padding-block: 6px;
     border-top: 1px solid var(--border-subtle);
   }
-  tbody tr:first-child {
+  tbody tr.current,
+  tbody tr.current + tr {
     border-top: 0;
+  }
+  tbody tr.current {
+    border-radius: var(--radius-md);
+    background: var(--color-surface-2);
   }
   tbody th,
   tbody td {
@@ -216,33 +212,27 @@ td.metric small {
     min-width: 0;
     padding-block: 3px;
     border-top: 0;
+    border-radius: 0;
+    background: none;
   }
   tbody .name {
-    grid-column: 1 / -1;
-    padding-top: 8px;
+    grid-column: 1 / span 2;
+    white-space: normal;
   }
-  /* The stat line fits one column from here up, so the aptitudes can follow it directly. */
-  tbody .stats {
-    grid-column: 1;
+  tbody .row-actions {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    padding-inline: 8px;
   }
-  tbody .aptitudes {
-    grid-column: 2 / -1;
-    justify-self: start;
-  }
-  tbody .skills {
+  tbody .changes {
     grid-column: 1 / -1;
   }
   .metric {
-    padding-bottom: 8px;
     text-align: left;
   }
-  td.metric strong,
-  td.metric small {
-    display: block;
-    margin-left: 0;
-  }
   .metric.pending {
-    grid-column: span 3;
+    grid-column: 1 / -1;
     text-align: left;
   }
   td.metric[data-label]::before {
@@ -252,24 +242,6 @@ td.metric small {
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--text-secondary);
-  }
-  .row-actions {
-    width: auto;
-    padding-bottom: 8px;
-  }
-}
-@media (max-width: 1000px) {
-  tbody .stats {
-    grid-column: 1 / span 2;
-  }
-  tbody .aptitudes {
-    grid-column: 3 / -1;
-  }
-}
-@media (max-width: 600px) {
-  tbody .stats,
-  tbody .aptitudes {
-    grid-column: 1 / -1;
   }
   td.metric small {
     white-space: normal;

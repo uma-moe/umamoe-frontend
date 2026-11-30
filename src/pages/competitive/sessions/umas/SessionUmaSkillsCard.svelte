@@ -303,6 +303,10 @@
     .skills-report.normalized :global(th:nth-child(4)) {
       width: 84px;
     }
+    /* Without the Wit columns the mean distance is the third column and needs its full width. */
+    .skills-report:not(.measured):not(.normalized) :global(th:nth-child(3)) {
+      width: 88px;
+    }
   }
   .skill-rate {
     font-weight: 650;

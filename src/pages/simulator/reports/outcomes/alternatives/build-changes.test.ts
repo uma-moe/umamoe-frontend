@@ -33,8 +33,9 @@ describe('buildChanges', () => {
 
     const changes = buildChanges(current, alternative, mile);
 
-    expect(changes.statsChanged).toBe(true);
-    expect(changes.aptitudesChanged).toBe(false);
+    expect(changes.stats).toMatchObject([{ key: 'speed', label: 'Speed', after: 1250 }]);
+    expect(changes.stats[0]!.before).not.toBe(1250);
+    expect(changes.aptitudes).toEqual([]);
   });
 
   it('counts only the aptitudes this race applies', () => {
@@ -48,7 +49,7 @@ describe('buildChanges', () => {
     const onCourse = buildChanges(current, raceDistance, mile);
 
     expect(isSameBuild(offCourse)).toBe(true);
-    expect(onCourse.aptitudesChanged).toBe(true);
+    expect(onCourse.aptitudes).toMatchObject([{ key: 'distance', after: { grade: 'S' } }]);
   });
 
   it('treats a style change as an aptitude change', () => {
@@ -58,7 +59,7 @@ describe('buildChanges', () => {
 
     const changes = buildChanges(current, alternative, mile);
 
-    expect(changes.aptitudesChanged).toBe(true);
+    expect(changes.aptitudes.map((aptitude) => aptitude.key)).toEqual(['style']);
   });
 
   it('treats a skill learned at another level as added, not removed', () => {

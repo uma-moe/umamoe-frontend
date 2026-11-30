@@ -1,15 +1,37 @@
-import { raceAptitudes } from '../../runner-profile';
+import { raceAptitudes, type RaceAptitude } from '../../runner-profile';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import type { MonteCarloSkillInput } from '../../../requests/race-sim-request';
+import { traineeStats } from '../../../setup/trainee';
 import type { SimulatorUma } from '../../../simulator-uma';
 
-const STAT_KEYS = ['speed', 'stamina', 'power', 'guts', 'wisdom'] as const;
+const STATS = [
+  { key: 'speed', label: 'Speed' },
+  { key: 'stamina', label: 'Stamina' },
+  { key: 'power', label: 'Power' },
+  { key: 'guts', label: 'Guts' },
+  { key: 'wisdom', label: 'Wit' }
+] as const;
+
+export type StatKey = (typeof STATS)[number]['key'];
+
+export interface StatChange {
+  key: StatKey;
+  label: string;
+  before: number;
+  after: number;
+}
+
+export interface AptitudeChange {
+  key: RaceAptitude['key'];
+  before: RaceAptitude;
+  after: RaceAptitude;
+}
 
 /** What an alternative build changes, for this race, compared with the runner's current build. */
 export interface BuildChanges {
-  statsChanged: boolean;
-  /** The course's surface or distance aptitude, or the style or its aptitude, differs. */
-  aptitudesChanged: boolean;
+  stats: StatChange[];
+  /** The course's surface or distance aptitude, or the style or its aptitude, where they differ. */
+  aptitudes: AptitudeChange[];
   /** Skills the alternative adds or learns at another level. */
   added: MonteCarloSkillInput[];
   removed: MonteCarloSkillInput[];
@@ -20,15 +42,24 @@ export function buildChanges(
   alternative: SimulatorUma,
   course?: RaceCourse
 ): BuildChanges {
-  const statsChanged = STAT_KEYS.some((key) => alternative.trainee[key] !== current.trainee[key]);
+  const statsBefore = traineeStats(current.trainee),
+    statsAfter = traineeStats(alternative.trainee);
 
-  const before = raceAptitudes(current, course),
-    after = raceAptitudes(alternative, course);
-
-  const aptitudesChanged = after.some(
-    (aptitude, index) =>
-      aptitude.grade !== before[index]?.grade || aptitude.label !== before[index]?.label
+  const stats = STATS.filter((stat) => statsAfter[stat.key] !== statsBefore[stat.key]).map(
+    (stat): StatChange => ({
+      ...stat,
+      before: statsBefore[stat.key],
+      after: statsAfter[stat.key]
+    })
   );
+
+  const aptitudesBefore = raceAptitudes(current, course);
+  const aptitudes = raceAptitudes(alternative, course).flatMap((after, index): AptitudeChange[] => {
+    const before = aptitudesBefore[index];
+    const changed = before && (after.grade !== before.grade || after.label !== before.label);
+
+    return changed ? [{ key: after.key, before, after }] : [];
+  });
 
   const added = alternative.skills.filter(
     (skill) =>
@@ -39,11 +70,11 @@ export function buildChanges(
     (skill) => !alternative.skills.some((next) => next.skillId === skill.skillId)
   );
 
-  return { statsChanged, aptitudesChanged, added, removed };
+  return { stats, aptitudes, added, removed };
 }
 
 export const isSameBuild = (changes: BuildChanges) =>
-  !changes.statsChanged &&
-  !changes.aptitudesChanged &&
+  changes.stats.length === 0 &&
+  changes.aptitudes.length === 0 &&
   changes.added.length === 0 &&
   changes.removed.length === 0;

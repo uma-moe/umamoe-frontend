@@ -903,10 +903,11 @@ for (const count of [2, 9, 18])
       const editor = page.getByRole('dialog', { name: 'Edit Uma', exact: true });
       await editor.getByLabel('Name', { exact: true }).fill('Test alternative');
       await editor.getByRole('button', { name: 'Save Uma', exact: true }).click();
-      await builds.getByRole('button', { name: 'Compare 1 build', exact: true }).click();
-      const alternativeRows = builds.locator('tbody tr');
+      await builds.getByRole('button', { name: 'Run comparison', exact: true }).click();
+      const alternativeRows = builds.locator('tbody tr.alternative');
       await expect(alternativeRows).toHaveCount(1);
-      await expect(alternativeRows.locator('td[data-label="Gained"] strong')).toBeVisible();
+      await expect(alternativeRows.locator('td[data-label="Finish"] strong')).toBeVisible();
+      await expect(alternativeRows).toContainText('Same build');
       await builds.getByRole('button', { name: 'Remove Test alternative', exact: true }).click();
       await expect(alternativeRows).toHaveCount(0);
 
