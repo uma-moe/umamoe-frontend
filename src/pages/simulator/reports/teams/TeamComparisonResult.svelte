@@ -1,52 +1,41 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
-  import Button from '@/components/controls/Button.svelte';
+  import { onMount } from 'svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
-  import AptitudeGrade from '@/components/game/AptitudeGrade.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
-  import StatStrip from '@/components/game/StatStrip.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
-  import { formatRaceTime } from '@/lib/race/replay/race-display';
-  import {
-    loadSkillEffects,
-    type SkillEffectAlternative
-  } from '@/lib/game-data/skills/skill-effects';
-  import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
-  import {
-    identity,
-    portrait,
-    skillPointsStat,
-    stats,
-    styleColors
-  } from '@/pages/competitive/analysis-view';
-  import { raceAptitudes } from '@/pages/competitive/runners/race-aptitudes';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
+  import { portrait, styleColors } from '@/pages/competitive/analysis-view';
   import TeamDiffChips from '../../setup/teams/TeamDiffChips.svelte';
   import { diffTeams } from '../../setup/teams/team-diff';
-  import { simulatorUmaSummary, type SimulatorUma } from '../../simulator-uma';
-  import TeamRunnerDetails from './TeamRunnerDetails.svelte';
-  import type {
-    ComparedMember,
-    RangedRoomEstimate,
-    TeamComparison
-  } from '../../simulator-repository';
+  import type { SimulatorUma } from '../../simulator-uma';
+  import type { TeamComparison } from '../../simulator-repository';
+  import { runnerStyle, runnerStyleId } from '../runner-profile';
   import {
     differenceAgainst,
     differenceRangeText,
     differenceText,
     differenceVerdict,
     leadingTeams,
-    lengthsAgainst,
     percent,
-    signedLengthsText,
-    survivalShare,
     teamColor,
     type DifferenceVerdict
   } from './team-comparison';
+  import {
+    RUNNER_FIGURES,
+    RUNNER_FIGURE_LABELS,
+    figureDifferenceText,
+    figureRangeText,
+    figureText,
+    isEvenDifference,
+    pairedDifference,
+    roomAverage,
+    runnerRooms
+  } from './team-runner-figures';
 
-  /** A finished comparison laid out like the replay's win rates: a column of each team's runners in its colour. */
+  /** A finished comparison: a column a team, each runner read by her win rate and HP against the baseline's. */
   let {
     comparison,
     teams,
@@ -71,21 +60,19 @@
     unclear: 'Too close to call'
   };
 
-  const headingId = $props.id();
-  // The page mounts a result per run, so the opening runners are picked once: a rival beside the baseline's.
-  const hasRival = untrack(() => comparison.teams.length > 1);
-
   let baseline = $state('0'),
-    shownRunner = $state(hasRival ? '1:0' : '0:0'),
-    comparedRunner = $state<string | undefined>(hasRival ? '0:0' : undefined),
-    details = $state<HTMLElement>(),
-    skills = $state.raw(new Map<number, SkillData>()),
-    skillEffects = $state.raw(new Map<number, SkillEffectAlternative[]>());
+    skills = $state.raw(new Map<number, SkillData>());
 
   const baselineIndex = $derived(Number(baseline));
+  const baselineName = $derived(comparison.teams[baselineIndex]?.name ?? 'the baseline');
+  const hasRivals = $derived(comparison.teams.length > 1);
   const leaders = $derived(leadingTeams(comparison));
   const source = $derived(comparison.source);
-  const raceContext = $derived({ surface: course.surface, distance: course.distance });
+
+  // Read once a run: switching the baseline only pairs these anew.
+  const rooms = $derived(
+    comparison.teams.map((team) => team.members.map((member) => runnerRooms(member.races)))
+  );
 
   onMount(() => {
     let active = true;
@@ -94,14 +81,7 @@
         if (active) skills = value;
       })
       .catch(() => {
-        /* Without skill data the skill points read as a dash and the skill cards show skill numbers. */
-      });
-    void loadSkillEffects()
-      .then((value) => {
-        if (active) skillEffects = value;
-      })
-      .catch(() => {
-        /* Without effects the Wit-normalised rates assume every skill takes a Wit check. */
+        /* Without skill data the changed skills show their skill numbers. */
       });
 
     return () => {
@@ -109,147 +89,113 @@
     };
   });
 
-  function buildStats(uma: SimulatorUma, summary: ReturnType<typeof simulatorUmaSummary>) {
-    const encoded = uma.skills.map((skill) => skill.skillId * 10 + (skill.level ?? 1));
+  /** Her figures over the rooms, each beside its difference to the baseline team's runner in the same place. */
+  function runnerFigures(team: number, place: number) {
+    const own = rooms[team]?.[place];
+    const against = team === baselineIndex ? undefined : rooms[baselineIndex]?.[place];
 
-    return [...stats(summary), skillPointsStat(skillPointTotal(skills, encoded))];
+    return RUNNER_FIGURES.map((figure) => ({
+      figure,
+      value: own ? roomAverage(own[figure]) : undefined,
+      difference: own && against ? pairedDifference(own[figure], against[figure]) : undefined
+    }));
   }
 
-  function lengthsTitle(lengths: RangedRoomEstimate, baselineName: string) {
-    const range = signedLengthsText(lengths.ci[0]) + ' to ' + signedLengthsText(lengths.ci[1]);
+  /** How often a skill fired for a runner of `team`, for the skills its change chips list as added. */
+  function firedShareOn(team: number) {
+    return (uma: SimulatorUma, skillId: number) => {
+      const place = teams[team]?.umas.findIndex((runner) => runner.id === uma.id) ?? -1;
+      const fired = comparison.teams[team]?.members[place]?.skills.find(
+        (skill) => skill.skill_id === skillId
+      );
 
-    return 'Lengths ahead of the same runner on ' + baselineName + ', likely ' + range;
-  }
-
-  /** Shows her details beside the same runner on the baseline team, which is what a team copy changes. */
-  async function showRunner(team: number, place: number) {
-    shownRunner = team + ':' + place;
-    comparedRunner = team === baselineIndex ? undefined : baselineIndex + ':' + place;
-    await tick();
-    details?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return fired?.proc_rate;
+    };
   }
 </script>
 
-{#snippet runnerTile(
-  member: ComparedMember,
-  uma: SimulatorUma | undefined,
-  place: number,
-  team: number
-)}
-  {@const summary = uma ? simulatorUmaSummary(uma, place, course) : undefined}
+{#snippet runnerRow(team: number, place: number)}
+  {@const uma = teams[team]?.umas[place]}
   {@const name = uma?.name ?? 'Runner ' + (place + 1)}
-  {@const lengths =
-    team === baselineIndex ? undefined : lengthsAgainst(comparison, team, baselineIndex, place)}
-  {@const lengthsVerdict = lengths ? differenceVerdict(lengths) : undefined}
-  <li class="result-runner">
-    <span class="portrait">
-      <Artwork
-        src={portrait(uma?.cardId)}
-        alt=""
-        size="sm"
-      />
-    </span>
-    <span class="runner-name">
-      <strong>{name}</strong>
-      {#if summary}
-        <small style:--style={styleColors[Number(summary.raw.runningStyle)]}>
-          {identity(summary).detail}
-        </small>
-      {/if}
-    </span>
-    {#if uma && summary}
-      <span class="runner-stats">
-        <StatStrip
-          items={buildStats(uma, summary)}
-          label={name + ' build stats'}
-          presentation="values"
-          compact
+  <tr>
+    <th scope="row">
+      <span class="runner">
+        <Artwork
+          src={portrait(uma?.cardId)}
+          alt=""
+          size="xs"
         />
+        <span class="runner-name">
+          <strong title={name}>{name}</strong>
+          {#if uma}
+            <small style:--style={styleColors[runnerStyleId(uma)]}>{runnerStyle(uma)}</small>
+          {/if}
+        </span>
       </span>
-      <span
-        class="aptitudes"
-        aria-label={name + '’s aptitudes for this race'}
-      >
-        {#each raceAptitudes(summary, raceContext) as aptitude (aptitude.group)}
-          <span class="aptitude">
-            <small>{aptitude.label ?? aptitude.group}</small>
-            {#if aptitude.grade}
-              <AptitudeGrade
-                grade={aptitude.grade}
-                label={aptitude.group + ', ' + (aptitude.label ?? 'not detected')}
-                size="xs"
-              />
-            {:else}
-              <b class="no-grade">-</b>
-            {/if}
-          </span>
-        {/each}
-      </span>
-    {/if}
-    <span
-      class="race-figures"
-      aria-label={name + '’s races'}
-    >
-      <span class="figure">
-        <small>Time</small>
-        <b>{formatRaceTime(member.finish_time.mean, 2)}</b>
-      </span>
-      <span class="figure">
-        <small>Behind</small>
-        <b>{member.lengths_behind.mean.toFixed(1)} L</b>
-      </span>
-      <span class="figure">
-        <small>Survived</small>
-        <b>{Math.round(survivalShare(member.races) * 100)}%</b>
-      </span>
-    </span>
-    <span class="runner-odds">
-      <strong>{percent(member.win_rate.mean)}</strong>
-      <small>Place {member.place.mean.toFixed(1)}</small>
-      {#if lengths && lengthsVerdict}
-        <small
-          class="lengths-against {lengthsVerdict}"
-          title={lengthsTitle(lengths, comparison.teams[baselineIndex]?.name ?? 'the baseline')}
-        >
-          {signedLengthsText(lengths.mean)} vs base
-        </small>
-      {/if}
-    </span>
-    <span class="runner-actions">
-      <Button
-        variant="secondary"
-        size="sm"
-        icon="chart"
-        ariaLabel={'Details for ' + name + ' on ' + comparison.teams[team]?.name}
-        onclick={() => showRunner(team, place)}
-      />
-    </span>
-  </li>
+    </th>
+    {#each runnerFigures(team, place) as cell (cell.figure)}
+      <td>
+        <b>{cell.value === undefined ? '-' : figureText(cell.figure, cell.value)}</b>
+        {#if cell.difference}
+          <small
+            class="difference {differenceVerdict(cell.difference)}"
+            class:even={isEvenDifference(cell.figure, cell.difference.mean)}
+            title={figureRangeText(cell.figure, cell.difference) + ' against ' + baselineName}
+          >
+            {figureDifferenceText(cell.figure, cell.difference.mean)}
+            <span class="sr-only">against {baselineName}</span>
+          </small>
+        {/if}
+      </td>
+    {/each}
+  </tr>
 {/snippet}
 
 <section
   class="team-result"
-  aria-labelledby={headingId}
+  aria-label="Team comparison"
 >
   <header class="result-head">
     <div class="result-title">
-      <h2 id={headingId}>
+      <h2>
         {trackName(course.race_track_id)}
         {course.distance.toLocaleString('en-US')} m
       </h2>
-      <InspectPopover label="Where the rooms came from">
+      <InspectPopover label="About this comparison">
         {#snippet trigger()}
           <InfoIcon />
         {/snippet}
-        <p class="source">
-          Every team raced the same {comparison.rooms.toLocaleString('en-US')} rooms, drawn from {source.distinct_rooms.toLocaleString(
-            'en-US'
-          )} real CM rooms{source.from_course_id === undefined
-            ? ''
-            : ' of ' +
-              courseLabel(source.from_course_id) +
-              ' (their teams keep the builds they ran there)'}, on the same seeds and gates.
-        </p>
+        <div class="about">
+          <p>
+            Every team raced the same {comparison.rooms.toLocaleString('en-US')} rooms, drawn from {source.distinct_rooms.toLocaleString(
+              'en-US'
+            )} real CM rooms{source.from_course_id === undefined
+              ? ''
+              : ' of ' +
+                courseLabel(source.from_course_id) +
+                ' (their teams keep the builds they ran there)'}, on the same seeds and gates.
+          </p>
+          {#if hasRivals}
+            <p>
+              Under each figure is its difference to the same runner on the baseline team, room by
+              room. It is coloured once its 95% range is clear of zero.
+            </p>
+          {/if}
+          <dl>
+            <div>
+              <dt>Full spurt</dt>
+              <dd>Rooms she spurted in at full speed from the first check.</dd>
+            </div>
+            <div>
+              <dt>Survived</dt>
+              <dd>Rooms she finished with HP left.</dd>
+            </div>
+            <div>
+              <dt>Finish HP</dt>
+              <dd>Her average HP at the finish.</dd>
+            </div>
+          </dl>
+        </div>
       </InspectPopover>
     </div>
     <p class="facts">
@@ -259,7 +205,7 @@
         <span>from {courseLabel(source.from_course_id)}</span>
       {/if}
     </p>
-    {#if comparison.teams.length > 1}
+    {#if hasRivals}
       <div class="baseline-picker">
         <span aria-hidden="true">Compare with</span>
         <SelectField
@@ -325,47 +271,44 @@
           </span>
         </header>
         <div class="versus">
-          {#if comparison.teams.length > 1 && index === baselineIndex}
+          {#if hasRivals && index === baselineIndex}
             <span class="tag">Baseline</span>
           {:else if difference && verdict}
             <p>
               <span class="verdict {verdict}">{VERDICTS[verdict]}</span>
-              {differenceText(difference)} than {comparison.teams[baselineIndex]?.name},
+              {differenceText(difference, baselineName)},
               <span class="range">{differenceRangeText(difference)}</span>
             </p>
-            {#if teamDiff && baselineTeam}
+            {#if teamDiff}
               <TeamDiffChips
                 diff={teamDiff}
-                baselineName={comparison.teams[baselineIndex]?.name ?? baselineTeam.name}
+                {baselineName}
                 {skills}
+                firedShare={firedShareOn(index)}
               />
             {/if}
           {/if}
         </div>
-        <ul class="result-runners">
-          {#each team.members as member, place}
-            {@render runnerTile(member, teams[index]?.umas[place], place, index)}
-          {/each}
-        </ul>
+        <div class="runner-table">
+          <table class="runners">
+            <caption class="sr-only">{team.name}, runner by runner</caption>
+            <thead>
+              <tr>
+                <th scope="col"><span class="sr-only">Runner</span></th>
+                {#each RUNNER_FIGURES as figure (figure)}
+                  <th scope="col">{RUNNER_FIGURE_LABELS[figure]}</th>
+                {/each}
+              </tr>
+            </thead>
+            <tbody>
+              {#each team.members as _, place}
+                {@render runnerRow(index, place)}
+              {/each}
+            </tbody>
+          </table>
+        </div>
       </section>
     {/each}
-  </div>
-  <div
-    class="details-anchor"
-    bind:this={details}
-  >
-    <TeamRunnerDetails
-      {comparison}
-      {teams}
-      {course}
-      {skills}
-      {skillEffects}
-      {baselineIndex}
-      shown={shownRunner}
-      compared={comparedRunner}
-      onshow={(key) => (shownRunner = key)}
-      oncompare={(key) => (comparedRunner = key)}
-    />
   </div>
 </section>
 

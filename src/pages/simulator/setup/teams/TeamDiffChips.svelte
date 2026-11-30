@@ -2,16 +2,20 @@
   import SkillChip from '@/components/game/SkillChip.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
   import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+  import type { SimulatorUma } from '../../simulator-uma';
   import type { TeamDiff } from './team-diff';
 
   let {
     diff,
     baselineName,
-    skills
+    skills,
+    firedShare
   }: {
     diff: TeamDiff;
     baselineName: string;
     skills: Map<number, SkillData>;
+    /** Once the teams have raced: the share of rooms a runner's added skill fired in. */
+    firedShare?: (uma: SimulatorUma, skillId: number) => number | undefined;
   } = $props();
 
   function formatFans(value: number | undefined): string {
@@ -53,6 +57,7 @@
         {#each change.addedSkills as skill (skill.skillId)}
           {@const resolved = resolveEncodedSkill(skills, skill.skillId * 10 + (skill.level ?? 1))}
           {@const name = resolved.skill?.name ?? 'Skill ' + skill.skillId}
+          {@const fired = firedShare?.(change.uma, skill.skillId)}
           <span
             class="skill-diff added"
             title={'Added ' + name}
@@ -65,6 +70,9 @@
               level={(skill.level ?? 1) > 1 ? 'Lv ' + skill.level : undefined}
               variant="row"
             />
+            {#if fired !== undefined}
+              <small class="fired">fired {Math.round(fired * 100)}%</small>
+            {/if}
           </span>
         {/each}
         {#each change.removedSkills as skill (skill.skillId)}

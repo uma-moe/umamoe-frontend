@@ -2851,35 +2851,61 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
       teams: typeof sentTeams;
     };
     sentTeams = body.teams;
-    const member = (rate: number) => ({
-      win_rate: {
-        samples: body.rooms,
-        mean: rate,
-        standard_error: 0.01,
-        ci: [rate - 0.02, rate + 0.02]
-      },
-      place: { samples: body.rooms, mean: 3.0, standard_error: 0.1 },
-      seconds_behind: { samples: body.rooms, mean: 0.25, standard_error: 0.02 },
-      skills: [{ skill_id: 200012, proc_rate: 1 }]
-    });
+    const rooms = body.rooms;
+    const estimate = (mean: number) => ({ samples: rooms, mean, standard_error: 0.01 });
+    const ranged = (mean: number) => ({ ...estimate(mean), ci: [mean - 0.02, mean + 0.02] });
+    const everyRoom = <T>(value: (room: number) => T) =>
+      Array.from({ length: rooms }, (_, room) => value(room));
+
+    // She wins her first `wins` rooms, and runs out of HP on a short spurt in her last `dry`.
+    const member = (wins: number, dry: number, skillIds: number[]) => {
+      const ranDry = (room: number) => room >= rooms - dry;
+
+      return {
+        win_rate: ranged(wins / rooms),
+        place: estimate(3),
+        seconds_behind: estimate(0.25),
+        finish_time: estimate(95.2),
+        lengths_behind: estimate(1.5),
+        races: {
+          place: everyRoom((room) => (room < wins ? 1 : 3)),
+          finish_time: everyRoom(() => 95.2),
+          lengths_behind: everyRoom((room) => (room < wins ? 0 : 1.5)),
+          max_hp: everyRoom(() => 2000),
+          final_hp: everyRoom((room) => (ranDry(room) ? 0 : 200)),
+          exhausted_at: everyRoom((room) => (ranDry(room) ? 1500 : null)),
+          spurt: everyRoom((room) => (ranDry(room) ? 2 : 1)),
+          spurt_start: everyRoom(() => 1067),
+          check_distance: everyRoom(() => 1067),
+          check_hp: everyRoom(() => 900),
+          need_hp: everyRoom(() => 700),
+          check_result: everyRoom((room) => (ranDry(room) ? 2 : 1)),
+          rushed_seconds: everyRoom(() => 0),
+          late_start: everyRoom(() => false),
+          start_delay: everyRoom(() => 0.05),
+          hp_events: everyRoom(() => []),
+          hp_curve: ''
+        },
+        skills: skillIds.map((skill_id) => ({ skill_id, proc_rate: 0.8, mean_distance: 400 }))
+      };
+    };
+
     const rates = [0.35, 0.42, 0.31];
+    const leadWins = [100, 120, 90];
+    const leadDry = [100, 50, 100];
     const differences: Array<{
       team: number;
       against: number;
-      win_rate: { samples: number; mean: number; standard_error: number; ci: [number, number] };
+      win_rate: ReturnType<typeof ranged>;
+      members: Array<{ lengths: ReturnType<typeof ranged> }>;
     }> = [];
     for (let i = 1; i < body.teams.length; i++) {
       for (let j = 0; j < i; j++) {
-        const delta = rates[i]! - rates[j]!;
         differences.push({
           team: i,
           against: j,
-          win_rate: {
-            samples: body.rooms,
-            mean: delta,
-            standard_error: 0.01,
-            ci: [delta - 0.02, delta + 0.02]
-          }
+          win_rate: ranged(rates[i]! - rates[j]!),
+          members: [{ lengths: ranged(0.3) }, { lengths: ranged(0) }, { lengths: ranged(0) }]
         });
       }
     }
@@ -2888,18 +2914,22 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
       json: {
         schema_version: 1,
         engine_build: 'e2e',
-        source: { course_id: body.course_id, distinct_rooms: body.rooms },
+        source: { course_id: body.course_id, distinct_rooms: rooms },
         seed: body.seed,
-        rooms: body.rooms,
+        rooms,
+        hp_curve_points: 41,
         teams: body.teams.map((team, index) => ({
           name: team.name,
-          win_rate: {
-            samples: body.rooms,
-            mean: rates[index] ?? 0.3,
-            standard_error: 0.01,
-            ci: [(rates[index] ?? 0.3) - 0.02, (rates[index] ?? 0.3) + 0.02]
-          },
-          members: [member(0.2), member(0.1), member(0.05)]
+          win_rate: ranged(rates[index] ?? 0.3),
+          members: [
+            member(
+              leadWins[index] ?? 100,
+              leadDry[index] ?? 100,
+              team.runners[0]!.skills.map((skill) => skill.skill_id)
+            ),
+            member(50, 0, []),
+            member(25, 0, [])
+          ]
         })),
         differences
       }
@@ -2947,10 +2977,43 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
   await expect(result).toContainText('Wins more');
   await expect(result.locator('.team-diff')).toHaveCount(2);
   await expect(result.locator('.team-diff').first()).toContainText('Right-Handed ◎');
+  await expect(result.locator('.team-diff').first()).toContainText('fired 80%');
 
-  // Switching the comparison baseline updates both verdicts and diff chips.
-  await result.getByRole('button', { name: /Compare with/i }).click();
+  // A team reads as its runners' win rate and HP only: the baseline plain, the others with what changed against it.
+  const baseTeam = result.getByRole('region', { name: 'Base CM', exact: true });
+  const rightTeam = result.getByRole('region', { name: '+ Right-Handed ◎', exact: true });
+  const leadOf = (team: typeof baseTeam) => team.getByRole('row', { name: /Silence Suzuka/ });
+  await expect(rightTeam.getByRole('columnheader')).toHaveText([
+    'Runner',
+    'Win rate',
+    'Full spurt',
+    'Survived',
+    'Finish HP'
+  ]);
+  await expect(baseTeam.getByRole('row')).toHaveCount(4);
+  await expect(leadOf(baseTeam).locator('td b')).toHaveText(['20.0%', '80.0%', '80.0%', '160']);
+  await expect(leadOf(baseTeam).locator('.difference')).toHaveCount(0);
+  await expect(leadOf(rightTeam).locator('td b')).toHaveText(['24.0%', '90.0%', '90.0%', '180']);
+  await expect(leadOf(rightTeam).locator('.difference')).toHaveText([
+    /^\+4\.0/,
+    /^\+10\.0/,
+    /^\+10\.0/,
+    /^\+20/
+  ]);
+  await expect(leadOf(rightTeam).locator('.difference.better')).toHaveCount(4);
+  await expect(page.getByRole('heading', { name: 'Runner details', exact: true })).toHaveCount(0);
+  await expect(result).not.toContainText('Skill activations');
+
+  // Switching the comparison baseline updates the verdicts, the diff chips and every runner's differences.
+  await result.getByRole('combobox', { name: 'Compare with', exact: true }).click();
   await page.getByRole('option', { name: '+ Right-Handed ◎', exact: true }).click();
   await expect(result.locator('.team-diff').first()).toContainText('−');
   await expect(result.locator('.team-diff').first()).toContainText('Right-Handed ◎');
+  await expect(leadOf(rightTeam).locator('.difference')).toHaveCount(0);
+  await expect(leadOf(baseTeam).locator('.difference.worse')).toHaveText([
+    /^−4\.0/,
+    /^−10\.0/,
+    /^−10\.0/,
+    /^−20/
+  ]);
 });

@@ -5,9 +5,7 @@ import {
   differenceRangeText,
   differenceText,
   differenceVerdict,
-  leadingTeams,
-  lengthsAgainst,
-  signedLengthsText
+  leadingTeams
 } from './team-comparison';
 
 const ranged = (mean: number, ci: [number, number]): RangedRoomEstimate => ({
@@ -56,21 +54,6 @@ describe('team comparison', () => {
     expect(flipped?.ci).toEqual([0.007, 0.047]);
   });
 
-  it("reads a runner's lengths against her counterpart either way round", () => {
-    const listed = lengthsAgainst(comparison, 1, 0, 0);
-    const flipped = lengthsAgainst(comparison, 0, 1, 0);
-
-    expect(listed?.mean).toBe(-0.4);
-    expect(flipped?.mean).toBe(0.4);
-    expect(flipped?.ci).toEqual([0.2, 0.6]);
-  });
-
-  it('signs lengths and keeps an even result unsigned', () => {
-    expect(signedLengthsText(0.34)).toBe('+0.3 L');
-    expect(signedLengthsText(-1.25)).toBe('-1.3 L');
-    expect(signedLengthsText(0.04)).toBe('0.0 L');
-  });
-
   it('calls a difference only when its whole range is on one side', () => {
     expect(differenceVerdict(ranged(0.027, [0.007, 0.047]))).toBe('better');
     expect(differenceVerdict(ranged(-0.027, [-0.047, -0.007]))).toBe('worse');
@@ -79,8 +62,10 @@ describe('team comparison', () => {
 
   it('says a difference in wins per 100 rooms', () => {
     const worse = ranged(-0.027, [-0.047, 0.006]);
+    const even = ranged(0.0004, [-0.01, 0.011]);
 
-    expect(differenceText(worse)).toBe('2.7 fewer wins per 100 rooms');
+    expect(differenceText(worse, 'Base')).toBe('2.7 fewer wins per 100 rooms than Base');
+    expect(differenceText(even, 'Base')).toBe('The same wins as Base');
     expect(differenceRangeText(worse)).toBe('likely 4.7 fewer to 0.6 more');
   });
 

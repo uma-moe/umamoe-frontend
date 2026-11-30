@@ -69,6 +69,12 @@
   font-size: 12px;
   line-height: 1;
 }
+.skill-diff .fired {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+}
 .skill-diff :global(.skill-chip.row),
 .skill-diff :global(.skill-chip.row .skill-body),
 .skill-diff :global(.skill-chip.row.with-icon .skill-body) {

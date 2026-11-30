@@ -1,9 +1,4 @@
-import type {
-  ComparedRaces,
-  RangedRoomEstimate,
-  TeamComparison,
-  TeamDifference
-} from '../../simulator-repository';
+import type { RangedRoomEstimate, TeamComparison } from '../../simulator-repository';
 import { replayTeamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
 
 /** The replay's team colours, then four more in the same pastel range, so eight teams keep apart. */
@@ -13,44 +8,21 @@ export const teamColor = (index: number) => TEAM_COLORS[index % TEAM_COLORS.leng
 
 export type DifferenceVerdict = 'better' | 'worse' | 'unclear';
 
-/** `team` minus `baseline` room by room for the figure `pick` reads, whichever way round the pair is listed. */
-function pairedAgainst(
+/** `team`'s win rate minus `baseline`'s, room by room, whichever way round the pair is listed. */
+export function differenceAgainst(
   comparison: TeamComparison,
   team: number,
-  baseline: number,
-  pick: (difference: TeamDifference) => RangedRoomEstimate | undefined
+  baseline: number
 ): RangedRoomEstimate | undefined {
   for (const difference of comparison.differences) {
-    if (difference.team === team && difference.against === baseline) return pick(difference);
+    if (difference.team === team && difference.against === baseline) return difference.win_rate;
     if (difference.team !== baseline || difference.against !== team) continue;
 
-    const listed = pick(difference);
-    if (!listed) return undefined;
-
+    const listed = difference.win_rate;
     return { ...listed, mean: -listed.mean, ci: [-listed.ci[1], -listed.ci[0]] };
   }
 
   return undefined;
-}
-
-/** `team`'s win rate minus `baseline`'s, room by room. */
-export function differenceAgainst(comparison: TeamComparison, team: number, baseline: number) {
-  return pairedAgainst(comparison, team, baseline, (difference) => difference.win_rate);
-}
-
-/** Lengths `team`'s runner `member` finished ahead of `baseline`'s runner in the same place, room by room. */
-export function lengthsAgainst(
-  comparison: TeamComparison,
-  team: number,
-  baseline: number,
-  member: number
-) {
-  return pairedAgainst(
-    comparison,
-    team,
-    baseline,
-    (difference) => difference.members[member]?.lengths
-  );
 }
 
 /** Better or worse only when the whole 95% range lies on one side of an even result. */
@@ -75,11 +47,11 @@ function moreOrFewer(share: number): string {
   return roomsInHundred(share) + (share < 0 ? ' fewer' : ' more');
 }
 
-/** A difference in wins: `2.7 more wins per 100 rooms`. */
-export function differenceText(difference: RangedRoomEstimate): string {
-  if (roomsInHundred(difference.mean) === '0.0') return 'The same wins';
+/** A difference in wins against the named team: `2.7 more wins per 100 rooms than Base`. */
+export function differenceText(difference: RangedRoomEstimate, against: string): string {
+  if (roomsInHundred(difference.mean) === '0.0') return 'The same wins as ' + against;
 
-  return moreOrFewer(difference.mean) + ' wins per 100 rooms';
+  return moreOrFewer(difference.mean) + ' wins per 100 rooms than ' + against;
 }
 
 /** Where the difference likely lies, in the same words: `likely 4.7 fewer to 0.7 more`. */
@@ -94,20 +66,4 @@ export function leadingTeams(comparison: TeamComparison): number[] {
   if (rates.every((rate) => rate === best)) return [];
 
   return rates.flatMap((rate, index) => (rate === best ? [index] : []));
-}
-
-/** The share of rooms she finished without running out of HP. */
-export function survivalShare(races: ComparedRaces): number {
-  if (races.exhausted_at.length === 0) return 0;
-
-  const survived = races.exhausted_at.filter((distance) => distance === null).length;
-  return survived / races.exhausted_at.length;
-}
-
-/** Game lengths with a sign and one decimal: `+0.3 L`, `-1.2 L`, `0.0 L`. */
-export function signedLengthsText(lengths: number): string {
-  const rounded = Number(lengths.toFixed(1));
-  if (rounded === 0) return '0.0 L';
-
-  return (rounded > 0 ? '+' : '-') + Math.abs(rounded).toFixed(1) + ' L';
 }
