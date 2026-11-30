@@ -1,5 +1,7 @@
 <script lang="ts">
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import RaceSkill from '../../runners/RaceSkill.svelte';
   import { formatRate } from '../session-insights';
   import type { TeamSkillRow } from '../skills/session-skill-analysis';
@@ -34,6 +36,13 @@
       'Estimated activation rate divided by expected Wit pass probability when resimulated check results are unavailable.'
   };
 
+  const meanDistanceColumn: TableColumn = {
+    key: 'meanDistance',
+    label: 'Mean dist',
+    short: 'Dist',
+    numeric: true
+  };
+
   const columns = $derived<TableColumn[]>(
     hasMeasuredDecisions
       ? [
@@ -41,7 +50,7 @@
           { key: 'activationRate', label: 'Act. %', numeric: true },
           { key: 'witFailed', label: 'Wit fail', numeric: true },
           { key: 'condFailed', label: 'Cond fail', numeric: true, priority: 'secondary' },
-          { key: 'meanDistance', label: 'Mean dist', numeric: true }
+          meanDistanceColumn
         ]
       : [
           { key: 'name', label: 'Skill' },
@@ -49,9 +58,12 @@
           ...(witNormalized
             ? [{ key: 'witNormalizedRate', label: 'Wit norm', numeric: true }]
             : []),
-          { key: 'meanDistance', label: 'Mean dist', numeric: true }
+          meanDistanceColumn
         ]
   );
+
+  // A phone has no room for an info icon in each heading, so the card's heading explains the columns there.
+  const explainedColumns = $derived(columns.filter((column) => column.label in columnHelp));
 
   const skillById = $derived(new Map(skills.map((skill) => [skill.skillId, skill])));
 
@@ -145,6 +157,26 @@
       Skill activations
       <small>{activatedCount}/{skills.length} activated</small>
     </h3>
+    {#if explainedColumns.length > 0}
+      <span class="columns-help">
+        <InspectPopover
+          label="About the columns"
+          align="end"
+        >
+          {#snippet trigger()}
+            <InfoIcon />
+          {/snippet}
+          <dl>
+            {#each explainedColumns as column (column.key)}
+              <div class:secondary={column.priority === 'secondary'}>
+                <dt>{column.label}</dt>
+                <dd>{columnHelp[column.label]}</dd>
+              </div>
+            {/each}
+          </dl>
+        </InspectPopover>
+      </span>
+    {/if}
   </header>
   <div
     class="skill-columns"
@@ -339,9 +371,81 @@
     color: var(--text-secondary);
     font-size: 10px;
   }
+  .columns-help {
+    display: none;
+  }
+  .columns-help dl {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .columns-help dt {
+    font-weight: 650;
+  }
+  .columns-help dd {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+  /*
+   * On a phone the figures keep fixed widths with their counts underneath and the skill takes the rest, cut with an
+   * ellipsis where it is too long, so the table never scrolls sideways.
+   */
   @media (max-width: 767px) {
+    .skills-report :global(table) {
+      table-layout: fixed;
+    }
+    .skills-report :global(th),
+    .skills-report :global(td) {
+      padding-inline: 4px;
+    }
+    .skills-report :global(th:first-child),
+    .skills-report :global(td:first-child) {
+      padding-left: 0;
+    }
+    .skills-report :global(th:last-child),
+    .skills-report :global(td:last-child) {
+      padding-right: 0;
+    }
+    .skills-report :global(th:nth-child(2)) {
+      width: 60px;
+    }
+    .skills-report.measured :global(th:nth-child(3)) {
+      width: 48px;
+    }
+    .skills-report.measured :global(th:nth-child(4)) {
+      width: 58px;
+    }
+    .skills-report.normalized :global(th:nth-child(3)) {
+      width: 56px;
+    }
+    .skills-report :global(th:last-child) {
+      width: 50px;
+    }
+    .skills-report :global(.sort) {
+      gap: 3px;
+    }
+    .skills-report :global(td small) {
+      display: block;
+      margin-left: 0;
+    }
     .skills-report :global(.skill-chip-cell) {
       --skill-chip-width: min(100%, 240px);
+    }
+    .skills-report :global(.skill-chip-cell .skill-chip.fill) {
+      font-size: 11px;
+    }
+    .skills-report :global(.column-help) {
+      display: none;
+    }
+    .columns-help {
+      display: inline-flex;
+    }
+  }
+  @media (max-width: 520px) {
+    .columns-help .secondary {
+      display: none;
     }
   }
 </style>

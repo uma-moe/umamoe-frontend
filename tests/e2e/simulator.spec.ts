@@ -894,6 +894,12 @@ for (const count of [2, 9, 18])
       // Every race was simulated, so the table says why a skill stayed silent instead of estimating it.
       await expect(activations.locator('thead').first()).toContainText('Wit fail');
       await expect(activations.locator('thead').first()).not.toContainText('Wit norm');
+      // On a phone too the table keeps to the card's width: the figures take fixed columns and the skill the rest.
+      const sidewaysOverflow = await activations
+        .getByRole('region', { name: /skill activations.* scroll area$/ })
+        .first()
+        .evaluate((wrap) => wrap.scrollWidth - wrap.clientWidth);
+      expect(sidewaysOverflow).toBeLessThanOrEqual(1);
 
       const impact = skills.getByRole('region', { name: 'Skill impact', exact: true });
       await expect(impact).toContainText('Not measured yet');
