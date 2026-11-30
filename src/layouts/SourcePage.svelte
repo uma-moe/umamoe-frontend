@@ -12,6 +12,8 @@
     width?: PageWidth;
     source?: 'moe' | 'hakuraku';
     fullBleed?: boolean;
+    adsEnabled?: boolean;
+    topAd?: boolean;
   }
 
   let {
@@ -20,10 +22,18 @@
     title,
     width = 'normal',
     source = 'moe',
-    fullBleed = false
+    fullBleed = false,
+    adsEnabled = !fullBleed,
+    topAd = true
   }: Props = $props();
 
   const adSurface = $derived(adSurfaceForRoute(routeId));
+  const hasRightRail = $derived(
+    Boolean(adSurface && fuseIdForPlacement(`${adSurface}_sticky_vrec_right`))
+  );
+  const hasTopAd = $derived(
+    adsEnabled && topAd && Boolean(adSurface && fuseIdForPlacement(`${adSurface}_content_top`))
+  );
 </script>
 
 <PageFrame
@@ -32,8 +42,7 @@
   pageTitle={title}
   {width}
   {fullBleed}
-  adsEnabled={Boolean(adSurface && fuseIdForPlacement(`${adSurface}_sticky_vrec_right`)) &&
-    !fullBleed}
+  adsEnabled={adsEnabled && hasRightRail}
 >
   {#snippet leftAd()}
     <AdRegion
@@ -57,6 +66,17 @@
     class:source-moe={source === 'moe'}
     data-page-source={source}
   >
+    {#if hasTopAd}
+      <div class="source-page-top-ad">
+        <AdRegion
+          placement={`${adSurface}_content_top`}
+          kind="leaderboard"
+          sizes={['728x90', '320x50']}
+          active
+          railAlternative={hasRightRail}
+        />
+      </div>
+    {/if}
     {@render children()}
   </main>
 </PageFrame>
@@ -66,6 +86,9 @@
     min-width: 0;
     min-height: calc(100dvh - var(--utility-height));
     background: var(--page-backdrop);
+  }
+  .source-page-top-ad {
+    min-width: 0;
   }
   .source-hakuraku {
     --haku-bg-0: var(--page-backdrop);

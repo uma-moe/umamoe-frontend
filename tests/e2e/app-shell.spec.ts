@@ -15,7 +15,7 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
     await expect(
       page.locator(path === '/tools' ? '.hero-content' : '.inheritance-database')
     ).toBeVisible();
-    for (const width of [320, 768, 1024, 1301, 1366, 1536, 1699, 1700, 1920, 2560]) {
+    for (const width of [320, 768, 1024, 1301, 1366, 1536, 1699, 1700, 1920, 2214, 2215, 2560]) {
       await page.setViewportSize({ width, height: 960 });
       const content = await page
         .locator(path === '/tools' ? '.hero-content' : '[data-page-content]')
@@ -32,13 +32,13 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
 
       const right = page.locator('[data-ad-position="right-rail"]');
       const left = page.locator('[data-ad-position="left-rail"]');
-      if (path === '/database' && width >= 1700) {
+      if (path === '/database' && width >= 2215) {
         await expect(right).toBeVisible();
         const ad = await right.boundingBox();
         expect(ad!.x).toBeGreaterThanOrEqual(content!.x + content!.width - 1);
       } else await expect(right).toBeHidden();
 
-      if (path === '/database' && width >= 2200) {
+      if (path === '/database' && width >= 2215) {
         await expect(left).toBeVisible();
         const ad = await left.boundingBox();
         expect(ad!.x + ad!.width).toBeLessThanOrEqual(content!.x + 1);

@@ -1,10 +1,12 @@
 import { runtimeConfig } from '@/services/runtime-config';
 import { fuseAllowed, fuseScriptUrl, insertFuseScript } from './fuse-bootstrap';
-import { afterPageReady } from '@/routes/after-page-paint';
+import { afterPagePaint, afterPageReady } from '@/routes/after-page-paint';
 
 interface FuseTag {
   que?: Array<() => void>;
   registerZone?: (elementId: string) => void;
+  queueZone?: (elementId: string) => void;
+  runAuction?: () => void;
   destroyZone?: (elementId: string) => void;
   pageInit?: (options?: { blockingFuseIds?: string[]; blockingTimeout?: number }) => void;
 }
@@ -20,6 +22,9 @@ declare global {
     fusetag?: FuseTag;
   }
 }
+
+// Keep Fuse behind initial paint and fast API calls, without letting Turnstile or slow requests deadlock ads.
+const FUSE_STARTUP_WAIT_MS = 1500;
 
 const pending = new Map<string, { element: HTMLElement; fuseId: string }>();
 const registered = new Map<string, HTMLElement>();
@@ -38,11 +43,27 @@ function apiReady(): boolean {
   );
 }
 
+async function waitForAdStartup(): Promise<void> {
+  await afterPagePaint();
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+
+    const timer = window.setTimeout(finish, FUSE_STARTUP_WAIT_MS);
+    void afterPageReady().then(finish, finish);
+  });
+}
+
 export function loadFuse(): Promise<boolean> {
   if (!fuseEnabled()) return Promise.resolve(false);
   if (apiReady()) return Promise.resolve(true);
   if (startTask) return startTask;
-  startTask = afterPageReady()
+  startTask = waitForAdStartup()
     .then(() => {
       if (!fuseEnabled()) {
         startTask = undefined;
@@ -107,19 +128,32 @@ function scheduleZones(): void {
       return true;
     });
 
+    const freshZones = zones.filter(
+      ([elementId, { element }]) => registered.get(elementId) !== element
+    );
+
+    for (const [, { element, fuseId }] of freshZones) {
+      element.dataset.fuse = fuseId;
+    }
+
     // pageInit destroys provider-owned widgets, including the persistent footer.
     // Route slots have their own register/destroy lifecycle; initialize Fuse once per document.
     if (!initialized) {
-      tag.pageInit({ blockingFuseIds: [...used], blockingTimeout: 2000 });
+      tag.pageInit(used.size ? { blockingFuseIds: [...used], blockingTimeout: 2000 } : undefined);
       initialized = true;
     }
 
-    for (const [elementId, { element, fuseId }] of zones) {
-      if (registered.get(elementId) === element) continue;
-      element.dataset.fuse = fuseId;
-      tag.registerZone(elementId);
+    const queueZone = typeof tag.queueZone === 'function' ? tag.queueZone.bind(tag) : undefined;
+    const runAuction = typeof tag.runAuction === 'function' ? tag.runAuction.bind(tag) : undefined;
+    const registerZone = tag.registerZone.bind(tag);
+
+    for (const [elementId, { element }] of freshZones) {
+      if (queueZone && runAuction) queueZone(elementId);
+      else registerZone(elementId);
       registered.set(elementId, element);
     }
+
+    if (queueZone && runAuction && freshZones.length) runAuction();
   }, 30);
 }
 

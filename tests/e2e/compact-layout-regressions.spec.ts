@@ -68,9 +68,9 @@ test('profile club ranks fit the shared row and ads follow the standard breakpoi
   await expect(circle.getByText('Approval', { exact: true })).toBeVisible();
   const rail = page.locator('[data-route-id="profile"] [data-ad-position="right-rail"]');
   const inline = page.locator('[data-ad-target="profile_interscroller_1"]');
-  for (const width of [1920, 1700, 1699, 1536, 1301, 768, 320]) {
+  for (const width of [2560, 2215, 2214, 1920, 1536, 1301, 768, 320]) {
     await page.setViewportSize({ width, height: 1000 });
-    if (width >= 1700) {
+    if (width >= 2215) {
       await expect(rail).toBeVisible();
       await expect(inline).toBeHidden();
     } else {

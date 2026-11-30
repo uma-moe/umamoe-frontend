@@ -6,6 +6,7 @@ declare const __APP_CONFIG__: {
   siteKey: string;
   measurementId: string;
   providersEnabled: boolean;
+  adPlaceholders?: boolean;
   statusApiUrl: string;
   assetOrigin: string;
   fuseSlots: Record<string, string>;

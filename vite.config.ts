@@ -135,6 +135,8 @@ export default defineConfig(async ({ mode, command }) => {
         measurementId:
           variables.VITE_GOOGLE_ANALYTICS_ID ?? environment.googleAnalytics.measurementId,
         providersEnabled: mode === 'production' || mode === 'beta',
+        adPlaceholders:
+          variables.VITE_AD_PLACEHOLDERS === 'true' || environment.fuse.alwaysShowFallbacks,
         fuseSlots: environment.fuse.slots,
         statusApiUrl: environment.statusApiUrl,
         assetOrigin,

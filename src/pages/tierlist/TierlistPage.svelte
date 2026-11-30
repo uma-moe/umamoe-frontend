@@ -195,10 +195,6 @@
           description={`No LB${limitBreak} ${types[Number(type)]} cards were found.`}
         />
       {:else}
-        <ContentAd
-          routeId="tierlist"
-          top
-        />
         <section class="chart">
           <div
             class="card-chart"
@@ -311,7 +307,7 @@
         {/if}
         <ContentAd
           routeId="tierlist"
-          index={2}
+          index={1}
         />
         <section class="tier-info">
           <h2>Tierlist Information</h2>

@@ -58,9 +58,7 @@
           ]}
           bind:value={size}
         />
-        <p>
-          Close the footer using its inside corner button. Reload this preview to show it again.
-        </p>
+        <p>Close the footer using its top-right tab. Reload this preview to show it again.</p>
       </Card>
       {#each [1, 2, 3, 4] as row}
         <Card>

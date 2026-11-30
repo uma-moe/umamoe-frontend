@@ -68,6 +68,10 @@
   }: Props = $props();
 
   let virtualRange = $state<VirtualRange>({ start: 0, end: 0 });
+  const virtualizeResults = $derived(listMode !== 'paginated' && inheritance.records.length > 12);
+  const visibleRange = $derived(
+    virtualizeResults ? virtualRange : { start: 0, end: inheritance.records.length }
+  );
 
   function findRecordText(record: InheritanceRecord): string {
     const names = [record.mainParentId, record.leftParentId, record.rightParentId].map(
@@ -181,10 +185,6 @@
       </EmptyState>
     </div>
   {:else if inheritance.records.length}
-    <ContentAd
-      routeId="database"
-      top
-    />
     <div
       class="inheritance-list"
       use:virtualScroll={{
@@ -192,19 +192,20 @@
         searchText: findRecordText,
         key: (record) => record.id,
         estimate: 640,
+        active: virtualizeResults,
         onrange: (range) => (virtualRange = range),
         onend: canLoadMore ? onloadmore : undefined
       }}
     >
-      {#each inheritance.records.slice(virtualRange.start, virtualRange.end) as record, localIndex (record.id)}
-        {@const index = virtualRange.start + localIndex}
+      {#each inheritance.records.slice(visibleRange.start, visibleRange.end) as record, localIndex (record.id)}
+        {@const index = visibleRange.start + localIndex}
         <div data-virtual-index={index}>
           {@render card(
             record
           )}{#if index % 6 === 5 && index < inheritance.records.length - 1 && index < 42}
             <ContentAd
               routeId="database"
-              index={2 + Math.floor(index / 6)}
+              index={1 + Math.floor(index / 6)}
             />
           {/if}
         </div>

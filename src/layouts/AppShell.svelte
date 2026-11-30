@@ -25,9 +25,9 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import ServiceNotices from './ServiceNotices.svelte';
   import { afterPageReady } from '@/routes/after-page-paint';
-  import { syncFusePage } from '@/services/ads/fuse-ads';
   import { browserProofPort } from '@/services/http/browser-proof';
   import type { ShellDecorationTargets } from './christmas/decorate-shell';
+  import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
 
   interface Props {
     children: Snippet;
@@ -179,16 +179,20 @@
     };
   });
 
-  onMount(syncFusePage);
-
   onMount(() => {
-    void import('./ads/StickyFooterAd.svelte')
-      .then((module) => {
-        StickyFooterAd = module.default;
-      })
-      .catch((error: unknown) => {
-        console.warn('The sticky footer ad could not be loaded.', error);
-      });
+    let destroyed = false;
+    void Promise.all([
+      import('./ads/StickyFooterAd.svelte'),
+      import('@/services/ads/fuse-ads')
+    ]).then(([footerModule, fuseModule]) => {
+      if (destroyed) return;
+      StickyFooterAd = footerModule.default;
+      fuseModule.syncFusePage();
+    });
+
+    return () => {
+      destroyed = true;
+    };
   });
 
   onMount(() => {
@@ -235,6 +239,12 @@
       });
 
     return () => controller.abort();
+  });
+
+  $effect(() => {
+    router.route.pathname;
+    searchParams.toURLSearchParams().toString();
+    syncAdPlaceholders();
   });
 
   $effect(() => {
