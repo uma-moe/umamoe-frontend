@@ -180,6 +180,7 @@ export const previews: Preview[] = [
     group: 'Game displays',
     components: [
       'components/game/SkillChip.svelte',
+      'components/game/SkillChangeChip.svelte',
       'components/sparks/SparkRow.svelte',
       'components/sparks/SparkItem.svelte',
       'components/game/RankBadge.svelte',

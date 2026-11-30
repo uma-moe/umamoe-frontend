@@ -38,25 +38,22 @@ export function percent(share: number): string {
   return (share * 100).toFixed(1) + '%';
 }
 
-/** A difference of win rates as rooms in every 100, without its sign: -0.027 → `2.7`. */
-function roomsInHundred(share: number): string {
-  return Math.abs(share * 100).toFixed(1);
+/** A difference of win rates as wins in every 100 rooms with its sign: -0.027 → `−2.7`, and `0.0` when even. */
+function signedWins(share: number): string {
+  const size = Math.abs(share * 100).toFixed(1);
+  if (size === '0.0') return size;
+
+  return (share > 0 ? '+' : '−') + size;
 }
 
-function moreOrFewer(share: number): string {
-  return roomsInHundred(share) + (share < 0 ? ' fewer' : ' more');
+/** A difference in wins: `−2.7 wins per 100 rooms`. */
+export function differenceText(difference: RangedRoomEstimate): string {
+  return signedWins(difference.mean) + ' wins per 100 rooms';
 }
 
-/** A difference in wins against the named team: `2.7 more wins per 100 rooms than Base`. */
-export function differenceText(difference: RangedRoomEstimate, against: string): string {
-  if (roomsInHundred(difference.mean) === '0.0') return 'The same wins as ' + against;
-
-  return moreOrFewer(difference.mean) + ' wins per 100 rooms than ' + against;
-}
-
-/** Where the difference likely lies, in the same words: `likely 4.7 fewer to 0.7 more`. */
+/** Where the difference likely lies: `likely −4.7 to +0.7`. */
 export function differenceRangeText(difference: RangedRoomEstimate): string {
-  return 'likely ' + moreOrFewer(difference.ci[0]) + ' to ' + moreOrFewer(difference.ci[1]);
+  return 'likely ' + signedWins(difference.ci[0]) + ' to ' + signedWins(difference.ci[1]);
 }
 
 /** The team or teams with the most wins; none while every team won equally often. */

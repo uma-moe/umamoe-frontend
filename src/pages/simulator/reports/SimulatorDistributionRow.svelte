@@ -2,20 +2,28 @@
   lang="ts"
   module
 >
+  /** How a figure reads against what it is compared with: better is green, worse is red. */
+  export type ChangeTone = 'good' | 'bad' | '';
+
   export type DistributionTile = {
     label: string;
     value: string;
     detail?: string;
-    tone?: 'ahead' | '';
+    /** `ahead` gives the figure the runner's colour; a change tone says it is better or worse. */
+    tone?: 'ahead' | ChangeTone;
+    detailTone?: ChangeTone;
     main?: boolean;
     /** This figure is where the histogram's dashed marker stands, so the tile carries the marker's key. */
     marked?: boolean;
   };
 
-  export type BinTone = 'runner' | 'strong' | 'muted';
+  export type BinTone = 'runner' | 'strong' | 'muted' | 'good' | 'bad';
 
-  /** What one end of the axis means; a narrow axis says the short form. */
-  export type AxisSide = { text: string; short?: string; cardId?: number };
+  /**
+   * What one end of the axis means; a narrow axis says the short form. A change tone colours it in place of the
+   * runner's colour, which the side that is ahead takes otherwise.
+   */
+  export type AxisSide = { text: string; short?: string; cardId?: number; tone?: ChangeTone };
 </script>
 
 <script lang="ts">
@@ -27,8 +35,8 @@
   /**
    * One runner's results over every race: key figures as tiles and the races as a histogram on an axis shared by every row.
    * `compact` turns it into a single table line for whole-field views; the first compact row carries the column labels
-   * and the last one the axis. A full row with nothing to plot, such as the build others are measured against, puts its
-   * own content beside the tiles through `aside`.
+   * and the last one the axis. A full row with `detail` reads left to right as what it is, its figures and its
+   * histogram; one with nothing to plot yet puts its own content in the histogram's place through `aside`.
    */
   type Runner = { name: string; cardId?: number; color: string };
 
@@ -61,9 +69,9 @@
   }: {
     runner: Runner;
     heading?: Snippet;
-    /** Shown under a full row's heading, above its tiles. */
+    /** Shown under a full row's heading; a wide row then moves the tiles beside it. */
     detail?: Snippet;
-    /** Shown beside a full row's tiles in place of the histogram. */
+    /** Shown in a full row in place of the histogram. */
     aside?: Snippet;
     tiles: DistributionTile[];
     counts?: number[];
@@ -165,8 +173,8 @@
       </span>{/each}
     {#if axisSides}
       <span
-        class="side left"
-        class:ahead={zero && reversed}
+        class="side left {axisSides.left.tone ?? ''}"
+        class:ahead={axisSides.left.tone === undefined && zero && reversed}
         class:crowded={!layout.sides.left}
         bind:clientWidth={leftSideWidth}
       >
@@ -178,8 +186,8 @@
         {sideText(axisSides.left)}
       </span>
       <span
-        class="side right"
-        class:ahead={zero && !reversed}
+        class="side right {axisSides.right.tone ?? ''}"
+        class:ahead={axisSides.right.tone === undefined && zero && !reversed}
         class:crowded={!layout.sides.right}
         bind:clientWidth={rightSideWidth}
       >
@@ -249,36 +257,36 @@
 {:else}
   <div
     class="row"
+    class:detailed={detail !== undefined}
     style:--runner={runner.color}
   >
     <div class="summary">
       {#if heading}<p class="heading">{@render heading()}</p>{/if}
       {@render detail?.()}
-      {#if tiles.length > 0}
-        <dl
-          class="tiles"
-          style:--tiles={tiles.length}
-        >
-          {#each tiles as tile}<div
-              class="tile"
-              class:ahead={tile.tone === 'ahead'}
-              class:main={tile.main}
-            >
-              <dt>
-                {#if tile.marked}<i
-                    class="marker-key"
-                    aria-hidden="true"
-                  ></i>{/if}
-                {tile.label}
-              </dt>
-              <dd>
-                <strong>{tile.value}</strong>
-                {#if tile.detail}<small>{tile.detail}</small>{/if}
-              </dd>
-            </div>{/each}
-        </dl>
-      {/if}
     </div>
+    {#if tiles.length > 0}
+      <dl
+        class="tiles"
+        style:--tiles={tiles.length}
+      >
+        {#each tiles as tile}<div
+            class="tile {tile.tone ?? ''}"
+            class:main={tile.main}
+          >
+            <dt>
+              {#if tile.marked}<i
+                  class="marker-key"
+                  aria-hidden="true"
+                ></i>{/if}
+              {tile.label}
+            </dt>
+            <dd>
+              <strong>{tile.value}</strong>
+              {#if tile.detail}<small class={tile.detailTone}>{tile.detail}</small>{/if}
+            </dd>
+          </div>{/each}
+      </dl>
+    {/if}
     <div
       class="chart"
       class:aside={aside !== undefined}

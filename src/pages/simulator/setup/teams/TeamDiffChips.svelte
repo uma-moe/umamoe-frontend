@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SkillChip from '@/components/game/SkillChip.svelte';
-  import { skillIcon } from '@/lib/game-assets/art-links';
-  import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+  import SkillChangeChip from '@/components/game/SkillChangeChip.svelte';
+  import type { SkillData } from '@/lib/game-data/skills/skills';
+  import { learnedSkillChip } from '../../learned-skill-chip';
   import type { SimulatorUma } from '../../simulator-uma';
   import type { TeamDiff } from './team-diff';
 
@@ -55,57 +55,26 @@
       <span class="runner-diff">
         <span class="runner-tag">{change.uma.name}</span>
         {#each change.addedSkills as skill (skill.skillId)}
-          {@const resolved = resolveEncodedSkill(skills, skill.skillId * 10 + (skill.level ?? 1))}
-          {@const name = resolved.skill?.name ?? 'Skill ' + skill.skillId}
           {@const fired = firedShare?.(change.uma, skill.skillId)}
-          <span
-            class="skill-diff added"
-            title={'Added ' + name}
-          >
-            <b>+</b>
-            <SkillChip
-              {name}
-              icon={skillIcon(resolved.skill?.icon)}
-              rarity={skillRarity(resolved.skill, resolved.inherited)}
-              level={(skill.level ?? 1) > 1 ? 'Lv ' + skill.level : undefined}
-              variant="row"
-            />
-            {#if fired !== undefined}
-              <small class="fired">fired {Math.round(fired * 100)}%</small>
-            {/if}
-          </span>
+          <SkillChangeChip
+            change="added"
+            {...learnedSkillChip(skills, skill)}
+            level={(skill.level ?? 1) > 1 ? 'Lv ' + skill.level : undefined}
+            note={fired === undefined ? undefined : 'fired ' + Math.round(fired * 100) + '%'}
+          />
         {/each}
         {#each change.removedSkills as skill (skill.skillId)}
-          {@const resolved = resolveEncodedSkill(skills, skill.skillId * 10 + (skill.level ?? 1))}
-          {@const name = resolved.skill?.name ?? 'Skill ' + skill.skillId}
-          <span
-            class="skill-diff removed"
-            title={'Removed ' + name}
-          >
-            <b>−</b>
-            <SkillChip
-              {name}
-              icon={skillIcon(resolved.skill?.icon)}
-              rarity={skillRarity(resolved.skill, resolved.inherited)}
-              variant="row"
-            />
-          </span>
+          <SkillChangeChip
+            change="removed"
+            {...learnedSkillChip(skills, skill)}
+          />
         {/each}
         {#each change.levelChanges as level (level.skillId)}
-          {@const resolved = resolveEncodedSkill(skills, level.skillId * 10 + level.to)}
-          {@const name = resolved.skill?.name ?? 'Skill ' + level.skillId}
-          <span
-            class="skill-diff changed"
-            title={name + ' Lv ' + level.from + ' → Lv ' + level.to}
-          >
-            <SkillChip
-              {name}
-              icon={skillIcon(resolved.skill?.icon)}
-              rarity={skillRarity(resolved.skill, resolved.inherited)}
-              level={'Lv ' + level.from + '→' + level.to}
-              variant="row"
-            />
-          </span>
+          <SkillChangeChip
+            change="changed"
+            {...learnedSkillChip(skills, { skillId: level.skillId, level: level.to })}
+            level={'Lv ' + level.from + '→' + level.to}
+          />
         {/each}
         {#each change.statChanges as stat (stat.key)}
           <span

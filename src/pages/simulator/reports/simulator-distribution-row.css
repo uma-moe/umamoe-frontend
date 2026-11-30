@@ -1,8 +1,12 @@
-/* Full row */
+/* Full row: what it is over its figures, with the histogram beside both. */
 .row {
   display: grid;
+  grid-template-areas:
+    'summary chart'
+    'tiles chart';
   grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
-  gap: 6px 20px;
+  grid-template-rows: auto 1fr;
+  gap: 8px 20px;
   /* The histogram takes the row's whole height, so nothing beside the figures stays empty. */
   align-items: stretch;
   padding: 8px 0;
@@ -10,7 +14,7 @@
   min-width: 0;
 }
 .summary {
-  align-self: center;
+  grid-area: summary;
   min-width: 0;
 }
 .row:first-child {
@@ -29,6 +33,8 @@
   font-weight: 650;
 }
 .tiles {
+  grid-area: tiles;
+  align-self: start;
   display: grid;
   grid-template-columns: repeat(var(--tiles), minmax(0, 1fr));
   gap: 4px;
@@ -36,6 +42,7 @@
 }
 .tile {
   display: grid;
+  align-content: center;
   gap: 1px;
   padding: 5px 6px;
   border: 1px solid var(--border-subtle);
@@ -84,11 +91,24 @@
 .num.ahead {
   color: color-mix(in srgb, var(--runner) 80%, var(--text-primary));
 }
-/* The leading figure is set apart by its fill; borders on rounded tiles stay neutral. */
-.tile.main {
-  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+/* Better and worse keep one colour each wherever a row is read against another: tiles, bars and the axis ends. */
+.tile.good strong,
+.tile small.good,
+.side.good {
+  color: var(--accent-success);
+}
+.tile.bad strong,
+.tile small.bad,
+.side.bad {
+  color: var(--accent-error);
+}
+/* The leading figure is set apart by its size; a fill would compete with the colours that say better and worse. */
+.tile.main strong {
+  font-size: 16px;
+  font-weight: 700;
 }
 .chart {
+  grid-area: chart;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -151,6 +171,12 @@
 .bin.muted i {
   background: var(--text-secondary);
   opacity: 0.42;
+}
+.bin.good i {
+  background: var(--accent-success);
+}
+.bin.bad i {
+  background: var(--accent-error);
 }
 .bin:hover i {
   opacity: 1;
@@ -277,9 +303,34 @@
 .line.stacked {
   grid-template-columns: minmax(110px, 170px) repeat(var(--stats), 76px) minmax(0, 1fr);
 }
+/*
+ * A wide row with detail reads left to right: what it is, its figures two by two as tall as the row, its histogram.
+ * Without tiles yet, whatever stands in for the histogram takes their place too.
+ */
+@media (min-width: 1180px) {
+  .row.detailed {
+    grid-template-areas: 'summary tiles chart';
+    grid-template-columns: 352px 212px minmax(0, 1fr);
+    grid-template-rows: auto;
+    column-gap: 16px;
+  }
+  .row.detailed .tiles {
+    align-self: stretch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+  }
+  .row.detailed .chart.aside {
+    grid-column: tiles / chart;
+  }
+}
 @media (max-width: 860px) {
   .row {
+    grid-template-areas:
+      'summary'
+      'tiles'
+      'chart';
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
   }
 }
 @media (max-width: 600px) {
@@ -288,6 +339,9 @@
   }
   .tile strong {
     font-size: 12px;
+  }
+  .tile.main strong {
+    font-size: 13px;
   }
   .tile small {
     font-size: 9px;

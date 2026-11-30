@@ -58,37 +58,12 @@
   padding: 0;
   list-style: none;
 }
+/* An added skill is the same chip a comparison lists it on, with its remove button beside it. */
 .staged-skills li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
   min-width: 0;
-  padding: 2px 2px 2px 7px;
-  border: 1px solid rgb(var(--accent-success-rgb) / 0.36);
-  border-radius: var(--radius-sm);
-  background: rgb(var(--accent-success-rgb) / 0.08);
-}
-.add-badge {
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--accent-success);
-}
-.staged-skills :global(.skill-chip.row) {
-  min-width: 0;
-  min-height: 22px;
-  font-size: 12px;
-}
-.staged-skills :global(.skill-chip.row img) {
-  width: 22px;
-  height: 22px;
-}
-.staged-skills :global(.skill-chip.row .skill-body),
-.staged-skills :global(.skill-chip.row.with-icon .skill-body) {
-  min-height: 22px;
-  padding: 0 2px 0 5px;
 }
 .staged-skills :global(.icon-button) {
   width: 24px;

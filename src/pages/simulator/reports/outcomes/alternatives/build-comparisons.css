@@ -10,31 +10,28 @@
 .builds > [role='listitem'] + [role='listitem'] {
   border-top: 1px solid var(--border-subtle);
 }
-.builds :global(.row) {
+/* Only the build's own row: a skill chip inside it is a `.row` of its own kind. */
+.builds > [role='listitem'] > :global(.row) {
   border-top: 0;
-  padding-block: 12px;
+  padding-block: 10px;
 }
 .builds :global(.heading) {
-  min-height: 28px;
+  gap: 0 6px;
+  min-height: 26px;
   margin-bottom: 4px;
-}
-.call.faster {
-  color: var(--accent-success);
-}
-.call.slower {
-  color: var(--accent-error);
+  font-size: 13px;
 }
 .row-actions {
   display: inline-flex;
-  gap: 2px;
+  gap: 4px;
   margin-left: auto;
 }
-/* With a mouse, the row actions match the heading's line; touch screens keep the full touch target. */
-@media (pointer: fine) {
-  .row-actions :global(.icon-button) {
-    width: 26px;
-    height: 26px;
-  }
+/* Square, at the heading's height. */
+.row-actions :global(.ui-button) {
+  width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 0;
 }
 /*
  * A build as a short list of labelled lines. Every value starts on one edge and sits on the stat line's columns (an
@@ -44,7 +41,7 @@
 .facts {
   display: grid;
   gap: 3px;
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -97,7 +94,10 @@
   margin: 0;
   font-size: 12px;
 }
-.dropped dd :global(.skill-chip) {
-  opacity: 0.6;
-  text-decoration: line-through;
+/* A build that changes several skills lists them over as many lines as they need, from the first line down. */
+.changes {
+  align-items: start;
+}
+.changes dt {
+  line-height: 22px;
 }

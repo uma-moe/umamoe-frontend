@@ -25,74 +25,32 @@
   color: var(--text-secondary);
   font-style: italic;
 }
-.diff-chip,
-.skill-diff {
+/* A changed stat, style, aptitude or runner: the same chip the skill changes are drawn on. */
+.diff-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-height: 22px;
-  border: 1px solid transparent;
+  padding: 1px 7px;
   border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.diff-chip {
-  padding: 1px 7px;
-}
-.skill-diff {
-  min-width: 0;
-  padding: 1px 7px 1px 5px;
-}
-.diff-chip.added,
-.skill-diff.added {
+.diff-chip.added {
   background: rgb(var(--accent-success-rgb) / 0.12);
   color: var(--accent-success);
 }
-.diff-chip.removed,
-.skill-diff.removed {
+.diff-chip.removed {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
 .diff-chip.changed,
-.diff-chip.swap,
-.skill-diff.changed {
+.diff-chip.swap {
   background: color-mix(in srgb, var(--accent-primary) 11%, transparent);
   color: var(--text-primary);
 }
 .diff-chip.swap b {
   color: var(--accent-primary);
-}
-.skill-diff b {
-  flex: none;
-  font-size: 12px;
-  line-height: 1;
-}
-.skill-diff .fired {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 500;
-}
-.skill-diff :global(.skill-chip.row),
-.skill-diff :global(.skill-chip.row .skill-body),
-.skill-diff :global(.skill-chip.row.with-icon .skill-body) {
-  min-height: 18px;
-  font-size: 11px;
-}
-.skill-diff :global(.skill-chip.row img) {
-  width: 18px;
-  height: 18px;
-}
-.skill-diff :global(.skill-chip.row .skill-body),
-.skill-diff :global(.skill-chip.row.with-icon .skill-body) {
-  padding: 0 0 0 4px;
-}
-.skill-diff.removed :global(.skill-chip.row img) {
-  opacity: 0.55;
-}
-.skill-diff.removed :global(.skill-chip.row .skill-name) {
-  color: var(--text-secondary);
-  text-decoration: line-through;
 }

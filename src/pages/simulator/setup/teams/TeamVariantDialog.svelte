@@ -4,6 +4,7 @@
   import Combobox from '@/components/controls/Combobox.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import TextField from '@/components/controls/TextField.svelte';
+  import SkillChangeChip from '@/components/game/SkillChangeChip.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
   import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
@@ -15,6 +16,7 @@
     skillRarity,
     type SkillData
   } from '@/lib/game-data/skills/skills';
+  import { learnedSkillChip } from '../../learned-skill-chip';
   import { MAX_TEAMS, MAX_TEAM_NAME } from '../../requests/teams-request';
   import type { SimulatorUma } from '../../simulator-uma';
   import { selectableOwnedSkill } from '../runner/editor/uma-draft';
@@ -211,26 +213,16 @@
       {#if addedSkillIds.length > 0}
         <ul class="staged-skills">
           {#each addedSkillIds as skillId (skillId)}
-            {@const resolved = resolveEncodedSkill(skills, skillId * 10 + 1)}
-            {@const name = resolved.skill?.name ?? 'Skill ' + skillId}
+            {@const added = learnedSkillChip(skills, { skillId })}
             <li>
-              <span
-                class="add-badge"
-                aria-hidden="true"
-              >
-                +
-              </span>
-              <SkillChip
-                {name}
-                icon={skillIcon(resolved.skill?.icon)}
-                rarity={skillRarity(resolved.skill, resolved.inherited)}
-                variant="row"
-                fill
+              <SkillChangeChip
+                change="added"
+                {...added}
               />
               <IconButton
                 icon="close"
                 size="sm"
-                label={'Remove ' + name}
+                label={'Remove ' + added.name}
                 onclick={() => removeAddedSkill(skillId)}
               />
             </li>

@@ -2,21 +2,26 @@
   import { onDestroy, onMount } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
+  import SkillChangeChip from '@/components/game/SkillChangeChip.svelte';
   import SkillPoints, { LEARNED_SKILL_POINTS_NOTE } from '@/components/game/SkillPoints.svelte';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
-  import RaceSkill from '@/pages/competitive/runners/RaceSkill.svelte';
+  import { learnedSkillChip } from '../../../learned-skill-chip';
   import SimulatorUmaEditor from '../../../setup/runner/editor/SimulatorUmaEditor.svelte';
   import RunnerRaceAptitudes from '../../RunnerRaceAptitudes.svelte';
   import RunnerStatline from '../../RunnerStatline.svelte';
   import SimulatorDistributionRow, {
+    type ChangeTone,
     type DistributionTile
   } from '../../SimulatorDistributionRow.svelte';
   import SimulatorRunnerFace from '../../SimulatorRunnerFace.svelte';
-  import { buildFieldRunners, type MonteCarloInput } from '../../../requests/race-sim-request';
+  import {
+    buildFieldRunners,
+    type MonteCarloInput,
+    type MonteCarloSkillInput
+  } from '../../../requests/race-sim-request';
   import { MAX_COMPARISON_RACES } from '../../../requests/run-limits';
   import { simulatorRepository, type MonteCarloResult } from '../../../simulator-repository';
   import { compareOutcomes, reportNumber as n, runnerColor } from '../../simulation-report';
@@ -46,8 +51,8 @@
 
   /**
    * The followed runner's builds, one row each with the same parts: the build, its key figures and a histogram. The
-   * current build shows how it finishes; each alternative is raced over the batch's own races and read as a matchup
-   * against it, with its lead in every race drawn as the report draws any other margin.
+   * current build shows how it finishes; each alternative is raced over the batch's own races and read against it,
+   * with what it does better in green and what it does worse in red.
    */
   let {
     input,
@@ -72,11 +77,11 @@
   const MAX_ALTERNATIVES = 3;
   const CURRENT_BUILD = 'the current build';
 
-  /** How an alternative stands against the current build, worded as the matchups word a pair of runners. */
-  const VERDICT_PHRASES: Record<Verdict, string> = {
-    faster: 'beats',
-    slower: 'loses to',
-    unclear: 'is level with'
+  /** How an alternative stands against the current build, once its whole 95% range lies on one side. */
+  const VERDICTS: Record<Verdict, { label: string; tone: 'better' | 'worse' | 'unclear' }> = {
+    faster: { label: 'Faster', tone: 'better' },
+    slower: { label: 'Slower', tone: 'worse' },
+    unclear: { label: 'Too close to call', tone: 'unclear' }
   };
 
   let alternatives = $state<Alternative[]>([]),
@@ -179,8 +184,13 @@
     return (rounded > 0 ? '+' : '−') + Math.abs(rounded).toFixed(1) + ' pp';
   }
 
-  const ahead = (value: number | undefined) =>
-    value !== undefined && value >= 0.05 ? ('ahead' as const) : ('' as const);
+  /** Better or worse once a change is large enough to show at `digits` decimals; nothing while it rounds away. */
+  function changeTone(value: number | undefined, digits: number): ChangeTone {
+    const shown = value === undefined ? 0 : Number(value.toFixed(digits));
+    if (shown > 0) return 'good';
+    if (shown < 0) return 'bad';
+    return '';
+  }
 
   /** Whether the alternative is faster or slower beyond the batch's noise: its whole 95% range lies on one side. */
   function verdict(outcome: Outcome): Verdict | undefined {
@@ -223,28 +233,49 @@
       : [{ label: 'Full spurt', value: pct(baseline.fullSpurtRate) }])
   ]);
 
+  const behind = (outcome: Outcome) =>
+    outcome.gains.filter((gain) => gain < -SAME_FINISH_SECONDS).length;
+
+  /** The share of races on the side she is on more often, over the other side's share. */
+  function standingTile(outcome: Outcome): DistributionTile {
+    const share = (races: number) => pct(outcome.count ? (races / outcome.count) * 100 : 0);
+    const aheadIn = outcome.ahead,
+      behindIn = behind(outcome);
+
+    if (behindIn > aheadIn)
+      return {
+        label: 'Behind in',
+        value: share(behindIn),
+        detail: 'ahead in ' + share(aheadIn),
+        tone: 'bad'
+      };
+
+    return {
+      label: 'Ahead in',
+      value: share(aheadIn),
+      detail: 'behind in ' + share(behindIn),
+      tone: aheadIn > behindIn ? 'good' : ''
+    };
+  }
+
   function alternativeTiles(outcome: Outcome): DistributionTile[] {
-    const aheadRate = outcome.count ? (outcome.ahead / outcome.count) * 100 : 0;
+    // The gain is shown to two decimals in either unit, so its sign is read from the figure as it is written.
+    const gain = inSeconds ? outcome.mean : outcome.mean * lengthsPerSecond;
 
     return [
       {
         label: 'Gain',
         value: gained(outcome.mean),
         detail: outcome.interval ? gainedRange(outcome.interval) : undefined,
-        tone: ahead(outcome.mean),
+        tone: changeTone(gain, 2),
         main: true
       },
-      {
-        label: 'Ahead in',
-        value: pct(aheadRate),
-        detail: 'behind in ' + pct(outcome.count ? (behind(outcome) / outcome.count) * 100 : 0),
-        tone: outcome.ahead > behind(outcome) ? 'ahead' : ''
-      },
+      standingTile(outcome),
       {
         label: 'Wins',
         value: pct(outcome.wins.after),
         detail: points(outcome.winChange),
-        tone: ahead(outcome.winChange)
+        detailTone: changeTone(outcome.winChange, 1)
       },
       ...(outcome.fullSpurt && outcome.spurtChange !== undefined
         ? [
@@ -252,15 +283,12 @@
               label: 'Full spurt',
               value: pct(outcome.fullSpurt.after),
               detail: points(outcome.spurtChange),
-              tone: ahead(outcome.spurtChange)
+              detailTone: changeTone(outcome.spurtChange, 1)
             }
           ]
         : [])
     ];
   }
-
-  const behind = (outcome: Outcome) =>
-    outcome.gains.filter((gain) => gain < -SAME_FINISH_SECONDS).length;
 
   /** What the lead axis says at zero: the races the build leaves as they were, which its bars leave out. */
   function unchangedLabel(outcome: Outcome, changed: number) {
@@ -277,19 +305,28 @@
     const from = axis.min + bin * axis.width,
       to = from + axis.width;
 
-    const leader = from + to > 0 ? name : 'Current build';
+    const side = from + to > 0 ? ' ahead by ' : ' behind by ';
     const near = Math.min(Math.abs(from), Math.abs(to)),
       far = Math.max(Math.abs(from), Math.abs(to));
 
     return (
-      leader +
-      ' ahead by ' +
+      name +
+      side +
       amount(near).replace(/ [Ls]$/, '') +
       ' to ' +
       amount(far) +
       ': ' +
       racesLabel(counts[bin]!, races)
     );
+  }
+
+  /** A skill an alternative learns at another level reads as changed, with both levels. */
+  function skillChange(skill: MonteCarloSkillInput, before: MonteCarloSkillInput | undefined) {
+    const level = skill.level ?? 1;
+    if (before)
+      return { change: 'changed', level: 'Lv ' + (before.level ?? 1) + '→' + level } as const;
+
+    return { change: 'added', level: level > 1 ? 'Lv ' + level : undefined } as const;
   }
 
   function tick(value: number) {
@@ -415,27 +452,26 @@
         </span>
       </dd>
     </div>
-    {#if changes && changes.added.length > 0}
-      <div>
-        <dt title="Skills it adds or learns at another level">Adds</dt>
+    {#if against && changes && (changes.added.length > 0 || changes.removed.length > 0)}
+      <div class="changes">
+        <dt>Changes</dt>
         <dd>
           {#each changes.added as skill (skill.skillId)}
-            <RaceSkill id={skill.skillId} />
+            {@const before = against.skills.find((old) => old.skillId === skill.skillId)}
+            <SkillChangeChip
+              {...learnedSkillChip(catalog, skill)}
+              {...skillChange(skill, before)}
+            />
           {/each}
-        </dd>
-      </div>
-    {/if}
-    {#if changes && changes.removed.length > 0}
-      <div class="dropped">
-        <dt>Drops</dt>
-        <dd>
           {#each changes.removed as skill (skill.skillId)}
-            <RaceSkill id={skill.skillId} />
+            <SkillChangeChip
+              change="removed"
+              {...learnedSkillChip(catalog, skill)}
+            />
           {/each}
         </dd>
       </div>
-    {/if}
-    {#if changes && isSameBuild(changes)}
+    {:else if changes && isSameBuild(changes)}
       <div>
         <dt>Changes</dt>
         <dd class="unchanged">Same build</dd>
@@ -444,19 +480,30 @@
   </dl>
 {/snippet}
 
+<!-- Every build is the followed runner's, so each row opens on her face. -->
+{#snippet buildName(name: string)}
+  <SimulatorRunnerFace
+    cardId={current.cardId}
+    size={18}
+  />
+  <strong>{name}</strong>
+{/snippet}
+
 {#snippet rowActions(row: Alternative, index: number)}
   <span class="row-actions">
-    <IconButton
+    <Button
       size="sm"
+      variant="secondary"
       icon="edit"
-      label={'Edit ' + row.uma.name}
+      ariaLabel={'Edit ' + row.uma.name}
       disabled={busy}
       onclick={() => edit(row, index)}
     />
-    <IconButton
+    <Button
       size="sm"
+      variant="secondary"
       icon="trash"
-      label={'Remove ' + row.uma.name}
+      ariaLabel={'Remove ' + row.uma.name}
       disabled={busy}
       onclick={() => (alternatives = alternatives.filter((_, at) => at !== index))}
     />
@@ -470,7 +517,7 @@
     current.name +
     '’s build, change its stats, aptitudes, style or skills, and rerun the exact same races (the first ' +
     MAX_COMPARISON_RACES.toLocaleString('en-US') +
-    ' of a larger batch). Opponents, gates, conditions and seeds stay fixed, so the difference comes from the build. Every build is listed the same way: its stats, its aptitudes for this race, and how many skills it learned with the skill points they cost, with what an alternative changes marked. The current build shows how its finish times spread, with a dashed line at its typical finish. An alternative is read like a matchup against it. Gain is how far ahead of the current build it finishes on average, with its 95% range under it: it beats or loses to the current build when the whole range lies on one side, and is level with it otherwise. The histogram is its lead in every race it changes, with the races it finishes ahead in on the left. The races that finish the same with both builds are counted at zero on the axis and left out of the bars. Wins and full spurt show the new rate with the change in percentage points. Native random draws can diverge once a build changes, so small differences are noise.'}
+    ' of a larger batch). Opponents, gates, conditions and seeds stay fixed, so the difference comes from the build. Every build is listed the same way: its stats, its aptitudes for this race, and how many skills it learned with the skill points they cost, with what an alternative changes marked. The current build shows how its finish times spread, with a dashed line at its typical finish. An alternative is read against it, with what it does better in green and what it does worse in red. Gain is how far ahead of the current build it finishes on average, with its 95% range under it: the build is called faster or slower when the whole range lies on one side, and too close to call otherwise. The histogram is its lead in every race it changes: the races it finishes ahead in on the left, the ones it finishes behind in on the right. The races that finish the same with both builds are counted at zero on the axis and left out of the bars. Wins and full spurt show the new rate with the change in percentage points. Native random draws can diverge once a build changes, so small differences are noise.'}
 >
   {#snippet actions()}
     <Button
@@ -533,11 +580,7 @@
         chartLabel="Finish time in every race"
       >
         {#snippet heading()}
-          <SimulatorRunnerFace
-            cardId={current.cardId}
-            size={18}
-          />
-          <strong>Current build</strong>
+          {@render buildName('Current build')}
         {/snippet}
         {#snippet detail()}
           {@render buildFacts(current)}
@@ -565,19 +608,23 @@
               zero
               reversed
               binTitle={(bin) => binTitle(row.uma.name, counts, outcome.count, bin)}
-              binTone={(bin) => (axis.min + (bin + 0.5) * axis.width > 0 ? 'runner' : 'muted')}
+              binTone={(bin) => (axis.min + (bin + 0.5) * axis.width > 0 ? 'good' : 'bad')}
               sides={{
-                left: { text: row.uma.name + ' ahead', short: 'ahead' },
-                right: { text: 'Current build ahead', short: 'behind' }
+                left: { text: row.uma.name + ' ahead', short: 'ahead', tone: 'good' },
+                right: { text: row.uma.name + ' behind', short: 'behind', tone: 'bad' }
               }}
               zeroLabel={unchangedLabel(outcome, samples.length)}
               chartLabel={'Lead over ' + CURRENT_BUILD + ' in every race'}
             >
               {#snippet heading()}
-                <strong>{row.uma.name}</strong>
+                {@render buildName(row.uma.name)}
                 {#if call}
-                  <span class={'call ' + call}>{VERDICT_PHRASES[call]}</span>
-                  <span>{CURRENT_BUILD}</span>
+                  <span
+                    class="verdict {VERDICTS[call].tone}"
+                    title={'Against ' + CURRENT_BUILD}
+                  >
+                    {VERDICTS[call].label}
+                  </span>
                 {/if}
                 {#if row === best}
                   <Badge tone="success">Best</Badge>
@@ -594,7 +641,7 @@
               tiles={[]}
             >
               {#snippet heading()}
-                <strong>{row.uma.name}</strong>
+                {@render buildName(row.uma.name)}
                 {@render rowActions(row, index)}
               {/snippet}
               {#snippet detail()}
@@ -627,5 +674,6 @@
 {/if}
 
 <style>
+  @import '../../verdict-chip.css';
   @import './build-comparisons.css';
 </style>

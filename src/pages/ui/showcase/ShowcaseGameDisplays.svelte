@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
+  import SkillChangeChip from '@/components/game/SkillChangeChip.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
   import SparkRow from '@/components/sparks/SparkRow.svelte';
   import StatStrip from '@/components/game/StatStrip.svelte';
@@ -66,6 +67,23 @@
           level="Lv.2"
           rarity="unique-main"
         /><RankBadge label="UE1" />
+      </div>
+      <div class="preview-row">
+        <SkillChangeChip
+          change="added"
+          icon={skillRecoveryIcon}
+          name="Corner Recovery ○"
+          note="fired 93%"
+        /><SkillChangeChip
+          change="removed"
+          icon={skillSpeedIcon}
+          name="Homestretch Haste"
+        /><SkillChangeChip
+          change="changed"
+          icon={skillSpeedIcon}
+          name="Shooting Star"
+          level="Lv 2→4"
+        />
       </div>
       <StatStrip items={statFixtures} /><AptitudeGrid items={aptitudeFixtures} /><SparkRow
         tone="blue"

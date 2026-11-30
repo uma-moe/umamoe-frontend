@@ -1,0 +1,22 @@
+/* How a team or a build stands against what it is compared with, once its 95% range says so. */
+.verdict {
+  flex: none;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.verdict.better {
+  background: rgb(var(--accent-success-rgb) / 0.14);
+  color: var(--accent-success);
+}
+.verdict.worse {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.verdict.unclear {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-secondary);
+}

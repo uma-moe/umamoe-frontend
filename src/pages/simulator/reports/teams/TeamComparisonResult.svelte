@@ -25,17 +25,18 @@
   } from './team-comparison';
   import {
     RUNNER_FIGURES,
-    RUNNER_FIGURE_LABELS,
     figureDifferenceText,
+    figureLabel,
     figureRangeText,
     figureText,
+    figureVerdict,
     isEvenDifference,
     pairedDifference,
     roomAverage,
     runnerRooms
   } from './team-runner-figures';
 
-  /** A finished comparison: a column a team, each runner read by her win rate and HP against the baseline's. */
+  /** A finished comparison: a column a team, each runner read by how her races and her HP ended against the baseline's. */
   let {
     comparison,
     teams,
@@ -138,7 +139,7 @@
         <b>{cell.value === undefined ? '-' : figureText(cell.figure, cell.value)}</b>
         {#if cell.difference}
           <small
-            class="difference {differenceVerdict(cell.difference)}"
+            class="difference {figureVerdict(cell.figure, cell.difference)}"
             class:even={isEvenDifference(cell.figure, cell.difference.mean)}
             title={figureRangeText(cell.figure, cell.difference) + ' against ' + baselineName}
           >
@@ -182,6 +183,14 @@
             </p>
           {/if}
           <dl>
+            <div>
+              <dt>Place</dt>
+              <dd>Her average finishing place of the nine in a room.</dd>
+            </div>
+            <div>
+              <dt>Time</dt>
+              <dd>Her average finish time.</dd>
+            </div>
             <div>
               <dt>Full spurt</dt>
               <dd>Rooms she spurted in at full speed from the first check.</dd>
@@ -266,8 +275,8 @@
             <span class="tag">Most wins</span>
           {/if}
           <span class="team-rate">
-            <strong>{percent(team.win_rate.mean)}</strong>
             <small>likely {percent(team.win_rate.ci[0])} to {percent(team.win_rate.ci[1])}</small>
+            <strong>{percent(team.win_rate.mean)}</strong>
           </span>
         </header>
         <div class="versus">
@@ -275,8 +284,13 @@
             <span class="tag">Baseline</span>
           {:else if difference && verdict}
             <p>
-              <span class="verdict {verdict}">{VERDICTS[verdict]}</span>
-              {differenceText(difference, baselineName)},
+              <span
+                class="verdict {verdict}"
+                title={'Against ' + baselineName}
+              >
+                {VERDICTS[verdict]}
+              </span>
+              {differenceText(difference)},
               <span class="range">{differenceRangeText(difference)}</span>
             </p>
             {#if teamDiff}
@@ -296,7 +310,7 @@
               <tr>
                 <th scope="col"><span class="sr-only">Runner</span></th>
                 {#each RUNNER_FIGURES as figure (figure)}
-                  <th scope="col">{RUNNER_FIGURE_LABELS[figure]}</th>
+                  <th scope="col">{figureLabel(figure)}</th>
                 {/each}
               </tr>
             </thead>
@@ -313,5 +327,6 @@
 </section>
 
 <style>
+  @import '../verdict-chip.css';
   @import './team-comparison-result.css';
 </style>

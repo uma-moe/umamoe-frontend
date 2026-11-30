@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { ComparedRaces } from '../../simulator-repository';
+import type { ComparedRaces, RangedRoomEstimate } from '../../simulator-repository';
 import {
   figureDifferenceText,
   figureRangeText,
   figureText,
+  figureVerdict,
   isEvenDifference,
   pairedDifference,
   roomAverage,
@@ -36,6 +37,8 @@ describe('team runner figures', () => {
     const rooms = runnerRooms(races);
 
     expect(rooms.winRate).toEqual([1, 0, 0, 0]);
+    expect(rooms.place).toEqual([1, 3, 2, 6]);
+    expect(rooms.time).toEqual([95.1, 95.6, 95.4, 96.8]);
     expect(rooms.survived).toEqual([1, 1, 1, 0]);
     expect(rooms.finishHp).toEqual([310, 120, 40, 0]);
   });
@@ -74,9 +77,26 @@ describe('team runner figures', () => {
     expect(pairedDifference([], [])).toBeUndefined();
   });
 
-  it('writes shares in percent and HP in whole points', () => {
+  it('calls a higher share better and a higher place or time worse', () => {
+    const range = (ci: [number, number]): RangedRoomEstimate => ({
+      samples: 500,
+      mean: (ci[0] + ci[1]) / 2,
+      standard_error: 0,
+      ci
+    });
+
+    expect(figureVerdict('winRate', range([0.01, 0.03]))).toBe('better');
+    expect(figureVerdict('winRate', range([-0.03, -0.01]))).toBe('worse');
+    expect(figureVerdict('time', range([0.02, 0.08]))).toBe('worse');
+    expect(figureVerdict('place', range([-0.4, -0.1]))).toBe('better');
+    expect(figureVerdict('time', range([-0.02, 0.01]))).toBe('unclear');
+  });
+
+  it('writes each figure in its own unit', () => {
     expect(figureText('winRate', 0.4213)).toBe('42.1%');
     expect(figureText('survived', 1)).toBe('100.0%');
+    expect(figureText('place', 2.44)).toBe('2.4');
+    expect(figureText('time', 117.268)).toBe('1:57.27');
     expect(figureText('finishHp', 1408.6)).toBe('1,409');
   });
 
@@ -84,6 +104,9 @@ describe('team runner figures', () => {
     expect(figureDifferenceText('winRate', 0.0124)).toBe('+1.2');
     expect(figureDifferenceText('fullSpurt', -0.176)).toBe('−17.6');
     expect(figureDifferenceText('survived', -0.0004)).toBe('0.0');
+    expect(figureDifferenceText('place', -0.13)).toBe('−0.1');
+    expect(figureDifferenceText('time', 0.034)).toBe('+0.03');
+    expect(figureDifferenceText('time', -0.004)).toBe('0.00');
     expect(figureDifferenceText('finishHp', 1129.4)).toBe('+1,129');
     expect(figureDifferenceText('finishHp', -0.3)).toBe('0');
   });
@@ -99,6 +122,7 @@ describe('team runner figures', () => {
     const range = (ci: [number, number]) => ({ samples: 500, mean: 0, standard_error: 0, ci });
 
     expect(figureRangeText('winRate', range([-0.004, 0.028]))).toBe('likely −0.4 to +2.8 points');
+    expect(figureRangeText('time', range([-0.052, -0.011]))).toBe('likely −0.05 to −0.01 s');
     expect(figureRangeText('finishHp', range([96.2, 161.8]))).toBe('likely +96 to +162 HP');
   });
 });

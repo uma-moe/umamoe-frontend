@@ -946,9 +946,13 @@ for (const count of [2, 9, 18])
         'Changes'
       ]);
       await expect(alternativeRows).toContainText('Same build');
-      await expect(alternativeRows).toContainText('the current build');
-      // The words for either side share the tick line, so the histogram has no footer row of its own.
+      // The fixture's alternative finishes earlier over the batch, so it is called faster and its gain reads green.
+      await expect(alternativeRows.locator('.verdict.better')).toHaveText('Faster');
+      await expect(alternativeRows.locator('.tile.good', { hasText: 'Gain' })).toHaveCount(1);
+      // The words for either side share the tick line: ahead in green on the left, behind in red on the right.
       await expect(alternativeRows.locator('.axis .side')).toHaveCount(2);
+      await expect(alternativeRows.locator('.axis .side.good')).toContainText('ahead');
+      await expect(alternativeRows.locator('.axis .side.bad')).toContainText('behind');
       await builds.getByRole('button', { name: 'Remove Test alternative', exact: true }).click();
       await expect(alternativeRows).toHaveCount(0);
 
@@ -2986,21 +2990,41 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
   await expect(rightTeam.getByRole('columnheader')).toHaveText([
     'Runner',
     'Win rate',
+    'Place',
+    'Time',
     'Full spurt',
     'Survived',
     'Finish HP'
   ]);
   await expect(baseTeam.getByRole('row')).toHaveCount(4);
-  await expect(leadOf(baseTeam).locator('td b')).toHaveText(['20.0%', '80.0%', '80.0%', '160']);
+  await expect(leadOf(baseTeam).locator('td b')).toHaveText([
+    '20.0%',
+    '2.6',
+    '1:35.20',
+    '80.0%',
+    '80.0%',
+    '160'
+  ]);
   await expect(leadOf(baseTeam).locator('.difference')).toHaveCount(0);
-  await expect(leadOf(rightTeam).locator('td b')).toHaveText(['24.0%', '90.0%', '90.0%', '180']);
+  await expect(leadOf(rightTeam).locator('td b')).toHaveText([
+    '24.0%',
+    '2.5',
+    '1:35.20',
+    '90.0%',
+    '90.0%',
+    '180'
+  ]);
+  // A lower place is the better one, and a time that did not move is neither.
   await expect(leadOf(rightTeam).locator('.difference')).toHaveText([
     /^\+4\.0/,
+    /^−0\.1/,
+    /^0\.00/,
     /^\+10\.0/,
     /^\+10\.0/,
     /^\+20/
   ]);
-  await expect(leadOf(rightTeam).locator('.difference.better')).toHaveCount(4);
+  await expect(leadOf(rightTeam).locator('.difference.better')).toHaveCount(5);
+  await expect(leadOf(rightTeam).locator('.difference.even')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Runner details', exact: true })).toHaveCount(0);
   await expect(result).not.toContainText('Skill activations');
 
@@ -3012,6 +3036,7 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
   await expect(leadOf(rightTeam).locator('.difference')).toHaveCount(0);
   await expect(leadOf(baseTeam).locator('.difference.worse')).toHaveText([
     /^−4\.0/,
+    /^\+0\.1/,
     /^−10\.0/,
     /^−10\.0/,
     /^−20/

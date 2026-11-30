@@ -212,9 +212,10 @@
     width: 24px;
     height: 24px;
   }
+  /* The body is only as tall as its text, so the row centres name and level together beside the icon. */
   .row .skill-body,
   .row.with-icon .skill-body {
-    min-height: 24px;
+    min-height: 0;
     gap: 5px;
     padding: 0 2px 0 7px;
     border: 0;

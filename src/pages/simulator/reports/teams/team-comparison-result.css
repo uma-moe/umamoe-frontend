@@ -102,27 +102,32 @@ h2 {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-@container team-result (min-width: 700px) {
+@container team-result (min-width: 940px) {
   .result-teams {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* Each team sits on a fill of its own colour, its runners on darker tiles inside it. */
+/*
+ * Each team sits on a fill of its own colour, its runners on darker tiles inside it. Both are solid colours, so a
+ * runner's name can stay in place over the figures scrolling past it.
+ */
 .result-team {
+  --card: color-mix(in srgb, var(--team) 14%, var(--surface-1));
+  --tile: color-mix(in srgb, var(--surface-1) 55%, var(--card));
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
   gap: 4px;
   min-width: 0;
-  padding: 6px 8px 8px;
+  padding: 4px 8px 8px;
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--team) 14%, var(--surface-1));
+  background: var(--card);
 }
 .group-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
+  min-height: 26px;
   padding: 0 4px;
 }
 .team-dot {
@@ -151,57 +156,42 @@ h3 {
   font-weight: 650;
   white-space: nowrap;
 }
+/* The rate and its range share the heading's line. */
 .team-rate {
-  display: grid;
-  justify-items: end;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .team-rate strong {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 .team-rate small {
   color: var(--text-secondary);
   font-size: 10px;
 }
+/* The verdict and what the team changed run on as one line while they fit. */
 .versus {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   align-content: start;
-  justify-items: start;
-  gap: 4px;
+  align-items: center;
+  gap: 2px 10px;
   min-width: 0;
   padding: 0 4px 2px;
 }
 .versus p {
   margin: 0;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 22px;
 }
 .versus .range {
   color: var(--text-secondary);
   font-size: 11px;
-}
-.verdict {
-  margin-right: 4px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  font-size: 10px;
-  font-weight: 650;
-}
-.verdict.better {
-  background: color-mix(in srgb, var(--color-success, #3fa66b) 16%, transparent);
-  color: var(--color-success, #3fa66b);
-}
-.verdict.worse {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-.verdict.unclear {
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  color: var(--text-secondary);
 }
 /*
  * A team's runners are one small table: each figure over its difference to the baseline, on a darker tile a runner.
@@ -209,12 +199,16 @@ h3 {
  */
 .runner-table {
   container: runner-table / inline-size;
+  /* Holds the visually hidden labels inside, or the ones scrolled out of view would widen the page. */
+  position: relative;
   align-self: start;
   min-width: 0;
+  margin-block: -4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .runners {
   width: 100%;
-  margin-block: -4px;
   border-collapse: separate;
   border-spacing: 0 4px;
   table-layout: fixed;
@@ -230,12 +224,18 @@ h3 {
   white-space: nowrap;
 }
 .runners thead th:first-child {
-  width: 36%;
+  width: 28%;
+  background: var(--card);
+}
+.runners th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
 }
 .runners tbody th,
 .runners td {
   padding: 5px 8px 5px 0;
-  background: color-mix(in srgb, var(--surface-1) 55%, transparent);
+  background: var(--tile);
   vertical-align: middle;
 }
 .runners tbody th {
@@ -267,7 +267,7 @@ h3 {
   line-height: 12px;
 }
 .difference.better {
-  color: var(--color-success, #3fa66b);
+  color: var(--accent-success);
 }
 .difference.worse {
   color: var(--color-danger);
@@ -309,7 +309,7 @@ h3 {
  * An odd team out takes the whole row instead of leaving half of it empty: its heading in the left column and its
  * runners in the right one, each as wide as in the teams above it.
  */
-@container team-result (min-width: 700px) {
+@container team-result (min-width: 940px) {
   .result-team:last-child:nth-child(odd) {
     grid-column: 1 / -1;
     grid-row: auto;
@@ -328,13 +328,20 @@ h3 {
   .result-team:last-child:nth-child(odd) .runner-table {
     grid-column: 2;
     grid-row: 1 / -1;
-  }
-  .result-team:last-child:nth-child(odd) .runners {
     margin-block: 0 -4px;
   }
 }
-/* Four figures beside her name in a narrow team: tighter cells, so the name keeps its third of the row. */
-@container runner-table (max-width: 420px) {
+/*
+ * A narrow team keeps every figure: tighter cells, and under the width they need the figures scroll sideways past
+ * her name.
+ */
+@container runner-table (max-width: 470px) {
+  .runners {
+    min-width: 434px;
+  }
+  .runners thead th:first-child {
+    width: 116px;
+  }
   .runners thead th,
   .runners td {
     padding-right: 5px;

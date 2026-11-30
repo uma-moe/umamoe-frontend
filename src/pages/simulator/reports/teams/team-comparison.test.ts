@@ -64,9 +64,9 @@ describe('team comparison', () => {
     const worse = ranged(-0.027, [-0.047, 0.006]);
     const even = ranged(0.0004, [-0.01, 0.011]);
 
-    expect(differenceText(worse, 'Base')).toBe('2.7 fewer wins per 100 rooms than Base');
-    expect(differenceText(even, 'Base')).toBe('The same wins as Base');
-    expect(differenceRangeText(worse)).toBe('likely 4.7 fewer to 0.6 more');
+    expect(differenceText(worse)).toBe('−2.7 wins per 100 rooms');
+    expect(differenceText(even)).toBe('0.0 wins per 100 rooms');
+    expect(differenceRangeText(worse)).toBe('likely −4.7 to +0.6');
   });
 
   it('marks the team with the most wins, and none when all are even', () => {
