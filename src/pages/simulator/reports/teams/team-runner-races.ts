@@ -250,7 +250,7 @@ export function teamSkillRows(options: {
         skillEffects
       });
 
-      // The sim reports a share of rooms a skill, not its rooms, so wins by activation and distances stay empty.
+      // The sim reports a share of rooms and a mean distance a skill, not its rooms, so wins by activation stay empty.
       return {
         skillId: skill.skill_id,
         name: skillName(skill.skill_id),
@@ -264,6 +264,7 @@ export function teamSkillRows(options: {
         runsActive: activatedRuns,
         winsInactive: 0,
         runsInactive: rooms - activatedRuns,
+        meanDistance: skill.mean_distance ?? undefined,
         activationDistances: [],
         decisions: {
           measured: 0,
