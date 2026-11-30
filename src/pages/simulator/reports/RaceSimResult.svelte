@@ -8,6 +8,7 @@
   import SessionRaceHistory from '@/pages/competitive/sessions/races/SessionRaceHistory.svelte';
   import SessionKpis from '@/pages/competitive/sessions/SessionKpis.svelte';
   import SessionUmaSkillsCard from '@/pages/competitive/sessions/umas/SessionUmaSkillsCard.svelte';
+  import { detailBatch } from './detail-batch';
   import SimulatorBuildComparisons from './outcomes/alternatives/SimulatorBuildComparisons.svelte';
   import ReportMatchups from './outcomes/ReportMatchups.svelte';
   import { fieldRows } from './overview/field-overview';
@@ -63,6 +64,9 @@
   const distance = $derived(course?.distance ?? result?.report?.distance_m.at(-1) ?? 2000);
   const rows = $derived(result ? fieldRows(result, umas.length) : []);
 
+  // Results count every race; the views that read per-race detail take the races that carry it.
+  const detail = $derived(result ? detailBatch(result) : undefined);
+
   // The report opens on the runner the user entered, or on the favourite when the whole field was filled in.
   let focus = $state(untrack(() => initialFocus()));
 
@@ -82,29 +86,29 @@
   onDestroy(() => sample.abort());
 
   // The report is keyed by run, so one store lives exactly as long as this batch.
-  const impacts = untrack(() => (result ? new SkillImpactStore(result, input) : undefined));
+  const impacts = untrack(() => (detail ? new SkillImpactStore(detail, input) : undefined));
 
   const catalog = new ReportSkillCatalog('Skill names could not be loaded.');
   const skillName = (skillId: number) =>
     resolveEncodedSkill(catalog.lookup, skillId).skill?.name ?? 'Skill ' + skillId;
 
   const sheets = $derived.by((): RunnerSheet[] => {
-    if (!result) return [];
+    if (!detail) return [];
 
-    const options = { result, input, umas, course, distance, skillName };
+    const options = { result: detail, input, umas, course, distance, skillName };
     const shown = compared === undefined ? [focus] : [focus, compared];
     return shown.map((source) => runnerSheet(options, source));
   });
 
   const skillCards = $derived(
-    result
+    detail
       ? sheets.map((sheet) => {
           const source = Number(sheet.record.key);
 
           return {
             source,
             rows: runnerSkillRows({
-              result,
+              result: detail,
               source,
               runner: sheet.record.representative,
               skillName,
@@ -242,11 +246,12 @@
   aria-busy={busy}
   bind:this={report}
 >
-  {#if result}
+  {#if result && detail}
     <ReportHeader
       {course}
       {track}
       runs={result.runs}
+      detailedRuns={detail.runs}
       runners={umas.length}
       {sections}
       current={currentSection}
@@ -302,7 +307,7 @@
     {#if sheets.length > 0}
       <div data-report-section="runner">
         <ReportRunnerDetails
-          {result}
+          result={detail}
           {input}
           {umas}
           {course}
@@ -317,7 +322,7 @@
 
     <div data-report-section="race">
       <SimulatorMeanReplay
-        {result}
+        result={detail}
         {umas}
         {course}
         {track}
@@ -352,7 +357,7 @@
               <div class="compare-cell">
                 {@render owner(card.source)}
                 <SimulatorSkillImpact
-                  {result}
+                  result={detail}
                   {umas}
                   runner={card.source}
                   {distance}
@@ -371,7 +376,7 @@
         />
         {#if impacts}
           <SimulatorSkillImpact
-            {result}
+            result={detail}
             {umas}
             runner={focus}
             {distance}
@@ -387,7 +392,7 @@
         >
           <SimulatorBuildComparisons
             {input}
-            {result}
+            result={detail}
             {umas}
             runner={focus}
             {course}
@@ -407,7 +412,7 @@
         <h2>Matchups</h2>
       </header>
       <ReportMatchups
-        {result}
+        result={detail}
         {umas}
         {rows}
         {distance}

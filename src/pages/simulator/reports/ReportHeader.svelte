@@ -11,6 +11,7 @@
     course,
     track,
     runs,
+    detailedRuns = runs,
     runners,
     sections,
     current,
@@ -22,6 +23,8 @@
     course?: RaceCourse;
     track: ParsedRaceCapture['track'];
     runs: number;
+    /** The races that carry per-race detail, when a large batch keeps it for fewer than it ran. */
+    detailedRuns?: number;
     runners: number;
     sections: ReportSection[];
     /** The section in view, which its tab marks. */
@@ -53,6 +56,11 @@
     ].filter((fact) => fact !== undefined)
   );
   const racesLabel = $derived(runs.toLocaleString('en-US') + (runs === 1 ? ' race' : ' races'));
+  const detailLabel = $derived(
+    detailedRuns < runs
+      ? 'details from the first ' + detailedRuns.toLocaleString('en-US')
+      : undefined
+  );
 </script>
 
 <header class="report-header">
@@ -75,6 +83,18 @@
           {/if}
         </h2>
         <Badge tone="accent">{racesLabel}</Badge>
+        {#if detailLabel}
+          <span
+            class="detail-runs"
+            title={'Win rates, places, finish times, last spurts and HP results count all ' +
+              runs.toLocaleString('en-US') +
+              ' races. Uma details, the mean race, skills and matchups read the first ' +
+              detailedRuns.toLocaleString('en-US') +
+              ', the races the simulator keeps per-race data for.'}
+          >
+            {detailLabel}
+          </span>
+        {/if}
       </div>
       <p
         class="race-facts"

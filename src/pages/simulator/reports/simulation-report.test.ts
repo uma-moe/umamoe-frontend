@@ -252,6 +252,31 @@ describe('simulation comparison report', () => {
     ).not.toThrow();
   });
 
+  it('accepts a large batch whose per-race detail covers only its first races', () => {
+    const request = { input: { runners: [{}, {}] } };
+    const fourRaces = {
+      ...result,
+      runs: 4,
+      seeds: [42, 43, 44, 45],
+      finish_order: [...result.finish_order, ...result.finish_order],
+      finish_times: [...result.finish_times, ...result.finish_times],
+      last_spurt_decisions: undefined
+    };
+
+    const proc = { activations: [], effects: [] };
+    const detailedForTwo = { ...fourRaces, skill_procs: [proc, proc], report };
+    const procsDisagreeWithReport = { ...detailedForTwo, skill_procs: [proc, proc, proc] };
+    const detailBeyondTheBatch = { ...result, skill_procs: [proc, proc, proc] };
+
+    expect(() => validateSimulatorResponse('/monte-carlo', request, detailedForTwo)).not.toThrow();
+    expect(() =>
+      validateSimulatorResponse('/monte-carlo', request, procsDisagreeWithReport)
+    ).toThrow();
+    expect(() =>
+      validateSimulatorResponse('/monte-carlo', request, detailBeyondTheBatch)
+    ).toThrow();
+  });
+
   it('decodes maintained MessagePack and preserves authenticated request options', async () => {
     const packed = encode({ ...result, report });
     expect(

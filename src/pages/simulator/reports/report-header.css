@@ -64,6 +64,13 @@ h2:focus {
   padding-inline: 8px;
   white-space: nowrap;
 }
+/* Says which races the detail views read, when a large batch keeps per-race data for fewer than it ran. */
+.detail-runs {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
 /* Every fact leads with its separator, and the list starts one separator further left with that strip clipped, so a
    line never starts or ends on a dot when the facts wrap. */
 .race-facts {

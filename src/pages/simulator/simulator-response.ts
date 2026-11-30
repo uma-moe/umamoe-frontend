@@ -98,9 +98,15 @@ function monteCarlo(value: Record<string, unknown>, body: Record<string, unknown
   if (!rankings(value.finish_order, runs, count) || !matrix(value.finish_times, runs, count))
     return false;
 
-  for (const key of ['final_hp', 'last_spurt_decisions', 'hp_deficit', 'max_hp']) {
+  // A large batch carries per-race detail (procs, the report and what hangs on them) for its first races only.
+  const detailedRuns = detailRuns(value, runs);
+  if (detailedRuns === undefined) return false;
+
+  for (const key of ['final_hp', 'last_spurt_decisions', 'hp_deficit']) {
     if (value[key] != null && !matrix(value[key], runs, count)) return false;
   }
+
+  if (value.max_hp != null && !matrix(value.max_hp, detailedRuns, count)) return false;
 
   for (const key of [
     'spurt_calculation_times',
@@ -140,13 +146,28 @@ function monteCarlo(value: Record<string, unknown>, body: Record<string, unknown
       return false;
   }
 
-  if (value.skill_procs != null && !skillTraces(value.skill_procs, runs, count)) return false;
+  if (value.skill_procs != null && !skillTraces(value.skill_procs, detailedRuns, count))
+    return false;
   if (value.report == null) return true;
-  if (!validateReport(value.report, runs, count)) return false;
+  if (!validateReport(value.report, detailedRuns, count)) return false;
   if (value.report.version !== 2) return true;
   return (
-    matrix(value.max_hp, runs, count) && value.max_hp.every((row) => row.every((hp) => hp > 0))
+    matrix(value.max_hp, detailedRuns, count) &&
+    value.max_hp.every((row) => row.every((hp) => hp > 0))
   );
+}
+
+/** The races a response's per-race detail covers, or undefined when its parts disagree or exceed the batch. */
+function detailRuns(value: Record<string, unknown>, runs: number): number | undefined {
+  const reported = isRecord(value.report) ? value.report.samples : undefined;
+  const traced = Array.isArray(value.skill_procs) ? value.skill_procs.length : undefined;
+  const detailed = reported ?? traced ?? runs;
+
+  if (typeof detailed !== 'number' || !Number.isInteger(detailed)) return undefined;
+  if (detailed < 1 || detailed > runs) return undefined;
+  if (traced !== undefined && traced !== detailed) return undefined;
+
+  return detailed;
 }
 
 function comparison(value: Record<string, unknown>, body: Record<string, unknown>): boolean {
