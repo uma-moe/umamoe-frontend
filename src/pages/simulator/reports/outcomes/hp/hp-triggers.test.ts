@@ -106,6 +106,11 @@ describe('HP trigger classification', () => {
         { skill_id: 200012, time_seconds: 0, distance_m: 0 },
         { skill_id: 200351, time_seconds: 54.0, distance_m: 1120 },
         { skill_id: 200132, time_seconds: 62.5, distance_m: 1240 }
+      ],
+      skill_hp: [
+        { skill_id: 200012, hp: -6.4 },
+        { skill_id: 200351, hp: 131.8 },
+        { skill_id: 200132, hp: -3.1 }
       ]
     } as StaminaResult;
 
@@ -134,6 +139,7 @@ describe('HP trigger classification', () => {
     const maestro = summary.owned.find((s) => s.skillId === 200351);
     expect(maestro?.hpPercent).toBeCloseTo(5.5);
     expect(maestro?.hpDelta).toBeCloseTo(132);
+    expect(summary.owned.map((s) => s.hpImpact)).toEqual([-6.4, 131.8, -3.1, undefined]);
 
     expect(summary.extra.map((e) => [e.kind, e.label])).toEqual([
       ['velocity', 'Velocity (1 white) in the spurt'],

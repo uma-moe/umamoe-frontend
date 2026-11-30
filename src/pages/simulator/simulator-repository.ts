@@ -93,6 +93,11 @@ export interface StaminaResult {
   effects_applied: number;
   /** Her own skills that fired, passives at the start; missing from simulators older than skill racing. */
   skill_activations?: Array<{ skill_id: number; time_seconds: number; distance_m: number }>;
+  /**
+   * What each fired skill did to her HP at the finish, against the same race with it switched off and both with a full
+   * last spurt; missing from simulators older than this measure.
+   */
+  skill_hp?: Array<{ skill_id: number; hp: number }>;
   exhausted_at: { time_seconds: number; distance_m: number } | null;
   finish_time_seconds: number;
   last_spurt_start_distance_m: number | null;
