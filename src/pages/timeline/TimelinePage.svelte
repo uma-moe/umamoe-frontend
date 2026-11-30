@@ -15,7 +15,6 @@
     type TimelineStatus
   } from './timeline-controls';
   import type TimelineContent from './TimelineContent.svelte';
-  import TimelineDateDialog from './controls/TimelineDateDialog.svelte';
   import TimelineFilterPanel from './controls/TimelineFilterPanel.svelte';
   import TimelineToolbar from './controls/TimelineToolbar.svelte';
 
@@ -44,6 +43,7 @@
 
   let filtersOpen = $state(false);
   let dateOpen = $state(false);
+  let TimelineDateDialog = $state<typeof import('./controls/TimelineDateDialog.svelte').default>();
 
   let filterPanel = $state<HTMLElement>();
 
@@ -89,9 +89,16 @@
     content?.scrollToToday();
   }
 
-  function openDate(event: MouseEvent) {
+  // Loaded on first open to keep the dialog out of the base shell budget.
+  async function openDate(event: MouseEvent) {
     (event.currentTarget as HTMLElement).focus({ preventScroll: true });
-    dateOpen = true;
+
+    try {
+      TimelineDateDialog ??= (await import('./controls/TimelineDateDialog.svelte')).default;
+      dateOpen = true;
+    } catch (error: unknown) {
+      console.warn('The date picker could not be loaded. Opening it again will retry.', error);
+    }
   }
 
   function jumpSearch(offset: number) {
@@ -280,10 +287,12 @@
     </Banner>
   {/await}
 </AppPage>
-<TimelineDateDialog
-  bind:open={dateOpen}
-  onjump={(date) => content?.scrollToDate(date)}
-/>
+{#if TimelineDateDialog}
+  <TimelineDateDialog
+    bind:open={dateOpen}
+    onjump={(date) => content?.scrollToDate(date)}
+  />
+{/if}
 
 <style>
   .timeline-tabs {
