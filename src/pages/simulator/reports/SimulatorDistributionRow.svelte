@@ -8,13 +8,19 @@
     detail?: string;
     tone?: 'ahead' | '';
     main?: boolean;
+    /** This figure is where the histogram's dashed marker stands, so the tile carries the marker's key. */
+    marked?: boolean;
   };
 
   export type BinTone = 'runner' | 'strong' | 'muted';
+
+  /** What one end of the axis means; a narrow axis says the short form. */
+  export type AxisSide = { text: string; short?: string; cardId?: number };
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { layoutAxis } from './distribution-axis';
   import SimulatorRunnerFace from './SimulatorRunnerFace.svelte';
   import type { HistogramAxis } from './simulation-comparison';
 
@@ -27,6 +33,9 @@
   type Runner = { name: string; cardId?: number; color: string };
 
   const NO_AXIS: HistogramAxis = { min: 0, max: 1, width: 1, bins: 1, ticks: [] };
+
+  /** Under this many pixels the axis says each side's short form, which leaves the tick values their room. */
+  const NARROW_AXIS = 520;
 
   let {
     runner,
@@ -41,7 +50,7 @@
     binTone = () => 'runner',
     marker,
     sides,
-    caption,
+    zeroLabel,
     zero = false,
     reversed = false,
     compact = false,
@@ -63,10 +72,13 @@
     binTitle?: (index: number) => string;
     binTone?: (index: number) => BinTone;
     marker?: { value: number; label: string };
-    /** What lies to either side of the axis; on a margin axis (`zero`) the side that is ahead takes the runner's colour. */
-    sides?: { left: string; leftCard?: number; right: string; rightCard?: number };
-    /** Said between the two sides under a full row's histogram, such as which races it leaves out. */
-    caption?: string;
+    /**
+     * What each end of a full row's axis means, said on the tick line itself; on a margin axis (`zero`) the side that
+     * is ahead takes the runner's colour.
+     */
+    sides?: { left: AxisSide; right: AxisSide };
+    /** Said at zero in place of its tick value, such as how many races sit there and are left out of the bars. */
+    zeroLabel?: string;
     zero?: boolean;
     /** Draws the axis from its highest value on the left to its lowest on the right. */
     reversed?: boolean;
@@ -87,25 +99,30 @@
     runner.name + ': ' + tiles.map((tile) => tile.label + ' ' + tile.value).join(', ')
   );
 
-  // Labels keep at least ~52 px apart, so narrow phone columns show every second or third tick instead of overlapping.
-  let axisWidth = $state(600);
-  const labelled = $derived.by(() => {
-    const ticks = axis.ticks,
-      gap =
-        ticks.length > 1
-          ? (axisWidth * (ticks[1]! - ticks[0]!)) / (axis.max - axis.min)
-          : axisWidth,
-      every = Math.max(1, Math.ceil(52 / Math.max(1, gap)));
+  let axisWidth = $state(600),
+    leftSideWidth = $state(0),
+    rightSideWidth = $state(0);
 
-    const anchor = ticks.findIndex((value) => Math.abs(value) < 1e-9);
-    return ticks.filter((_, index) => (index - Math.max(0, anchor)) % every === 0);
-  });
+  const axisSides = $derived(compact ? undefined : sides);
+  const narrow = $derived(axisWidth < NARROW_AXIS);
+  const sideText = (side: AxisSide) => (narrow ? (side.short ?? side.text) : side.text);
+
+  const layout = $derived(
+    layoutAxis({
+      ticks: axis.ticks,
+      text: tick,
+      position: x,
+      width: axisWidth,
+      zeroText: zeroLabel,
+      sideWidths: axisSides ? { left: leftSideWidth, right: rightSideWidth } : undefined
+    })
+  );
 </script>
 
-{#snippet plot(height: number)}
+{#snippet plot(height?: number)}
   <div
     class="plot"
-    style:height={height + 'px'}
+    style:height={height === undefined ? undefined : height + 'px'}
     role="img"
     aria-label={summary}
   >
@@ -137,16 +154,43 @@
 {#snippet ticks()}
   <div
     class="axis"
-    aria-hidden="true"
     bind:clientWidth={axisWidth}
   >
-    {#each labelled as value}<span
-        style:left={x(value) + '%'}
-        class:start={x(value) < 3}
-        class:end={x(value) > 97}
+    {#each layout.labels as label (label.value)}<span
+        class="tick {label.anchor}"
+        style:left={label.at + '%'}
+        aria-hidden="true"
       >
-        {tick(value)}
+        {label.text}
       </span>{/each}
+    {#if axisSides}
+      <span
+        class="side left"
+        class:ahead={zero && reversed}
+        class:crowded={!layout.sides.left}
+        bind:clientWidth={leftSideWidth}
+      >
+        <span aria-hidden="true">◀</span>
+        {#if axisSides.left.cardId !== undefined}<SimulatorRunnerFace
+            cardId={axisSides.left.cardId}
+            size={14}
+          />{/if}
+        {sideText(axisSides.left)}
+      </span>
+      <span
+        class="side right"
+        class:ahead={zero && !reversed}
+        class:crowded={!layout.sides.right}
+        bind:clientWidth={rightSideWidth}
+      >
+        {#if axisSides.right.cardId !== undefined}<SimulatorRunnerFace
+            cardId={axisSides.right.cardId}
+            size={14}
+          />{/if}
+        {sideText(axisSides.right)}
+        <span aria-hidden="true">▶</span>
+      </span>
+    {/if}
   </div>
 {/snippet}
 
@@ -220,7 +264,13 @@
               class:ahead={tile.tone === 'ahead'}
               class:main={tile.main}
             >
-              <dt>{tile.label}</dt>
+              <dt>
+                {#if tile.marked}<i
+                    class="marker-key"
+                    aria-hidden="true"
+                  ></i>{/if}
+                {tile.label}
+              </dt>
               <dd>
                 <strong>{tile.value}</strong>
                 {#if tile.detail}<small>{tile.detail}</small>{/if}
@@ -229,34 +279,16 @@
         </dl>
       {/if}
     </div>
-    <div class="chart">
+    <div
+      class="chart"
+      class:aside={aside !== undefined}
+    >
       {#if aside}
         {@render aside()}
       {:else}
-        {@render plot(84)}
+        {@render plot()}
         {@render ticks()}
       {/if}
-      {#if sides && !aside}<div class="sides">
-          <span class:ahead={zero && reversed}>
-            <span aria-hidden="true">◀</span>
-            {#if sides.leftCard !== undefined}<SimulatorRunnerFace
-                cardId={sides.leftCard}
-                size={16}
-              />{/if}{sides.left}
-          </span>
-          {#if marker}<span class="marker-key">
-              <i aria-hidden="true"></i>
-              median
-            </span>{/if}
-          {#if caption}<span class="caption">{caption}</span>{/if}
-          <span class:ahead={zero && !reversed}>
-            {sides.right}{#if sides.rightCard !== undefined}<SimulatorRunnerFace
-                cardId={sides.rightCard}
-                size={16}
-              />{/if}
-            <span aria-hidden="true">▶</span>
-          </span>
-        </div>{/if}
     </div>
   </div>
 {/if}

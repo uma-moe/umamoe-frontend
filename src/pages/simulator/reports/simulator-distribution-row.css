@@ -3,9 +3,14 @@
   display: grid;
   grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
   gap: 6px 20px;
-  align-items: center;
+  /* The histogram takes the row's whole height, so nothing beside the figures stays empty. */
+  align-items: stretch;
   padding: 8px 0;
   border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+.summary {
+  align-self: center;
   min-width: 0;
 }
 .row:first-child {
@@ -38,6 +43,14 @@
   background: var(--surface-2, transparent);
   text-align: center;
   min-width: 0;
+}
+.tile dt .marker-key {
+  display: inline-block;
+  height: 8px;
+  margin-right: 2px;
+  border-left: 2px dashed var(--text-primary);
+  vertical-align: -1px;
+  opacity: 0.85;
 }
 .tile dt {
   font-size: 9px;
@@ -76,7 +89,16 @@
   background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
 }
 .chart {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+.chart.aside {
+  justify-content: center;
+}
+.chart > .plot {
+  flex: 1 1 auto;
+  min-height: 84px;
 }
 /* Histogram */
 .plot {
@@ -144,49 +166,46 @@
 }
 .axis {
   position: relative;
-  height: 15px;
+  height: 16px;
   font-size: 10px;
+  line-height: 14px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 }
-.axis span {
+.tick,
+.side {
   position: absolute;
   top: 2px;
-  transform: translateX(-50%);
   white-space: nowrap;
 }
-.axis span.start {
+.tick {
+  transform: translateX(-50%);
+}
+.tick.start {
   transform: none;
 }
-.axis span.end {
+.tick.end {
   transform: translateX(-100%);
 }
-.sides {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 10px;
-  color: var(--text-secondary);
-  margin-top: 1px;
-}
-.sides > span {
+/* The words at either end share the tick line; the ticks under them are left out. */
+.side {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.sides .ahead {
+.side.left {
+  left: 0;
+}
+.side.right {
+  right: 0;
+}
+.side.ahead {
   color: color-mix(in srgb, var(--runner) 75%, var(--text-secondary));
 }
-.marker-key i {
-  display: inline-block;
-  width: 0;
-  height: 10px;
-  border-left: 2px dashed var(--text-primary);
+/* Still measured while hidden, so it returns as soon as the axis has room for it. */
+.side.crowded {
+  visibility: hidden;
 }
 /* Compact line */
 .line {
@@ -276,9 +295,6 @@
   .tile dt {
     font-size: 8px;
     letter-spacing: 0.02em;
-  }
-  .sides .marker-key {
-    display: none;
   }
   .line {
     grid-template-columns: minmax(0, 92px) repeat(var(--stats), 46px) minmax(0, 1fr);

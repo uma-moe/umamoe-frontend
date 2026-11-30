@@ -73,7 +73,8 @@
         label: 'Median',
         value: clock(summary.median),
         detail: behindBest(summary.median),
-        main: true
+        main: true,
+        marked: true
       },
       {
         label: 'Spread',
@@ -102,7 +103,6 @@
       value: timeSummaries.get(source)!.median,
       label: 'Median ' + clock(timeSummaries.get(source)!.median)
     }}
-    sides={{ left: 'faster', right: 'slower' }}
     {compact}
     header={index === 0}
     footer={!compact || index === timeRows.length - 1}

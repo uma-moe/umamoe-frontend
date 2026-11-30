@@ -48,15 +48,16 @@
 </span>
 
 <style>
-  /* Read like the stat line: label and grade together, in fixed columns so builds listed one under another line up. */
+  /* Read like the stat line: label and grade together, each over two of its aligned columns (48px and a 2px gap). */
   .aptitudes {
     display: inline-grid;
-    grid-template-columns: repeat(3, 66px);
+    grid-template-columns: 98px 98px max-content;
     gap: 2px;
     white-space: nowrap;
   }
   .aptitude {
     display: flex;
+    justify-self: start;
     align-items: center;
     gap: 3px;
     padding: 1px 3px;

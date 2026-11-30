@@ -86,13 +86,13 @@
   }
   .aligned {
     display: inline-grid;
-    grid-template-columns: repeat(5, 46px);
+    grid-template-columns: repeat(5, 48px);
     gap: 2px;
   }
   .aligned .stat {
     min-width: 0;
-    gap: 3px;
-    padding: 1px 2px;
+    gap: 2px;
+    padding: 1px 3px;
     border-radius: 4px;
     line-height: 16px;
   }

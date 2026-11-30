@@ -104,7 +104,6 @@
     tick={(value) => String(value)}
     binTitle={(bin) => ordinal(bin + 1) + ': ' + racesLabel(binned[bin]!, result.runs)}
     binTone={placeTone}
-    sides={{ left: 'better', right: 'worse' }}
     {compact}
     header={index === 0}
     footer={!compact || index === placeRows.length - 1}

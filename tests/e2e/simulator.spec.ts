@@ -939,8 +939,16 @@ for (const count of [2, 9, 18])
       await expect(
         alternativeRows.locator('.tile', { hasText: 'Gain' }).locator('strong')
       ).toBeVisible();
+      await expect(alternativeRows.locator('.facts dt')).toHaveText([
+        'Stats',
+        'Aptitude',
+        'Skills',
+        'Changes'
+      ]);
       await expect(alternativeRows).toContainText('Same build');
       await expect(alternativeRows).toContainText('the current build');
+      // The words for either side share the tick line, so the histogram has no footer row of its own.
+      await expect(alternativeRows.locator('.axis .side')).toHaveCount(2);
       await builds.getByRole('button', { name: 'Remove Test alternative', exact: true }).click();
       await expect(alternativeRows).toHaveCount(0);
 

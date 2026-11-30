@@ -89,7 +89,8 @@
         value: margin(pair, key),
         detail: otherUnit(pair, key),
         tone: ahead(pair.lengths[key]),
-        main: key === 'median'
+        main: key === 'median',
+        marked: key === 'median'
       })),
       {
         label: 'Ahead in',
@@ -160,10 +161,16 @@
       label: 'Median ' + margin(pair, 'median')
     }}
     sides={{
-      left: label(pair.source) + ' ahead',
-      leftCard: umas[pair.source]!.cardId,
-      right: label(reference) + ' ahead',
-      rightCard: umas[reference]!.cardId
+      left: {
+        text: label(pair.source) + ' ahead',
+        short: 'ahead',
+        cardId: umas[pair.source]!.cardId
+      },
+      right: {
+        text: label(reference) + ' ahead',
+        short: 'ahead',
+        cardId: umas[reference]!.cardId
+      }
     }}
     {compact}
     header={index === 0}
