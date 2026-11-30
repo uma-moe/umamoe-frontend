@@ -78,7 +78,7 @@
       </div>
       <p
         class="race-facts"
-        title={facts.join(' · ')}
+        title={facts.join(', ')}
       >
         {#each facts as fact (fact)}
           <span>{fact}</span>

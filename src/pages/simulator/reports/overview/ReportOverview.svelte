@@ -1,6 +1,6 @@
 <script lang="ts">
   import SessionKpis from '@/pages/competitive/sessions/SessionKpis.svelte';
-  import { simulatorTeamLabel } from '../../simulator-roster.svelte';
+  import { simulatorTeamColor, simulatorTeamLabel } from '../../simulator-roster.svelte';
   import type { MonteCarloResult } from '../../simulator-repository';
   import type { SimulatorUma } from '../../simulator-uma';
   import { fieldKpis, type FieldRow } from './field-overview';
@@ -21,7 +21,15 @@
     oninspect: (source: number) => void;
   } = $props();
 
-  const kpis = $derived(fieldKpis({ rows, result, umas, teamLabel: simulatorTeamLabel }));
+  const kpis = $derived(
+    fieldKpis({
+      rows,
+      result,
+      umas,
+      teamLabel: simulatorTeamLabel,
+      teamColor: simulatorTeamColor
+    })
+  );
 </script>
 
 <div class="overview">

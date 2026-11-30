@@ -166,6 +166,8 @@
           type="button"
           class="runner-name"
           class:focused={focus === source}
+          class:teamed={hasTeams && Boolean(uma.teamId)}
+          style:--team={uma.teamColor ?? simulatorTeamColor(uma.teamId)}
           aria-label={'Open ' + uma.name + ' details'}
           onclick={(event) => {
             event.stopPropagation();
@@ -184,7 +186,6 @@
               {#if hasTeams}
                 <i
                   class="team-dot"
-                  style:background={uma.teamColor ?? simulatorTeamColor(uma.teamId)}
                   aria-hidden="true"
                 ></i>
                 <span class="team-label">{simulatorTeamLabel(uma.teamId, uma.teamColor)}</span>

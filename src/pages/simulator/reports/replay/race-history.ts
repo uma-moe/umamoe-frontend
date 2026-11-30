@@ -17,14 +17,22 @@ export function simulatorRaceHistory(options: {
   course?: RaceCourse;
   track?: ParsedRaceCapture['track'];
   followed: number;
+  /** The colour a team id is drawn in when its runners carry none of their own. */
+  teamColor: (teamId: number) => string;
 }): FocusedRace[] {
-  const { result, umas, course, track = {}, followed } = options;
+  const { result, umas, course, track = {}, followed, teamColor } = options;
   const followedTeam = umas[followed]?.teamId;
-  const entrants = umas.map((uma, source) => ({
-    ...simulatorUmaSummary(uma, source, course),
-    sourceIndex: source,
-    isPlayer: followedTeam ? uma.teamId === followedTeam : source === followed
-  }));
+  const entrants = umas.map((uma, source) => {
+    const summary = simulatorUmaSummary(uma, source, course);
+    const ownTeamColor = uma.teamId ? (uma.teamColor ?? teamColor(uma.teamId)) : undefined;
+
+    return {
+      ...summary,
+      raw: ownTeamColor === undefined ? summary.raw : { ...summary.raw, team_color: ownTeamColor },
+      sourceIndex: source,
+      isPlayer: followedTeam ? uma.teamId === followedTeam : source === followed
+    };
+  });
 
   return Array.from({ length: Math.min(result.runs, RACE_HISTORY_LIMIT) }, (_, race) => {
     const order = result.finish_order[race] ?? [];

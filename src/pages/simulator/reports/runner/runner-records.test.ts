@@ -223,11 +223,13 @@ describe('runnerSkillRows', () => {
   });
 });
 
+const teamColor = (teamId: number) => 'team-' + teamId;
+
 describe('simulatorRaceHistory', () => {
   it('lists each race with every runner’s finish and leads with the followed runner', () => {
     const umas = [runner('Alpha'), runner('Bravo')];
 
-    const history = simulatorRaceHistory({ result: batch(), umas, followed: 1 });
+    const history = simulatorRaceHistory({ result: batch(), umas, followed: 1, teamColor });
 
     expect(history).toHaveLength(3);
     expect(history[2]!.capture.randomSeed).toBe(13);
@@ -244,8 +246,13 @@ describe('simulatorRaceHistory', () => {
       runs: 1
     };
 
-    const [race] = simulatorRaceHistory({ result, umas, followed: 0 });
+    const [race] = simulatorRaceHistory({ result, umas, followed: 0, teamColor });
 
     expect(race!.focusedRunners.map((entry) => entry.name)).toEqual(['Alpha', 'Charlie']);
+    expect(race!.capture.runners.map((entry) => entry.raw.team_color)).toEqual([
+      'team-1',
+      'team-2',
+      'team-1'
+    ]);
   });
 });

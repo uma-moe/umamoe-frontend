@@ -77,7 +77,7 @@
         (compact
           ? 'Ahead in is how often she finishes ahead. Median is the typical margin.'
           : 'The tiles give her worst and best race, the average and the typical (median) race, and how often she finishes ahead.') +
-        ' Each bar counts the races that ended with that margin. Bars right of zero are races she finished ahead, in her colour, and bars left of zero are races ' +
+        ' Each bar counts the races that ended with that margin. Bars left of zero are races she finished ahead, in her colour, and bars right of zero are races ' +
         baselineName +
         ' finished ahead, in grey. The dashed line marks the median. Hover a bar for its races.'
       );

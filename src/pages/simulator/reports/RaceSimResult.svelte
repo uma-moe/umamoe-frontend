@@ -25,6 +25,7 @@
   import SimulatorSkillImpact from './skills/impact/SimulatorSkillImpact.svelte';
   import { ReportSkillCatalog } from './skills/report-skill-catalog.svelte';
   import type { MonteCarloInput } from '../requests/race-sim-request';
+  import { simulatorTeamColor } from '../simulator-roster.svelte';
   import type { MonteCarloResult } from '../simulator-repository';
   import type { SimulatorUma } from '../simulator-uma';
   import './simulation-report.css';
@@ -109,7 +110,16 @@
   );
 
   const history = $derived(
-    result ? simulatorRaceHistory({ result, umas, course, track, followed: focus }) : []
+    result
+      ? simulatorRaceHistory({
+          result,
+          umas,
+          course,
+          track,
+          followed: focus,
+          teamColor: simulatorTeamColor
+        })
+      : []
   );
 
   const sections = $derived(
@@ -182,6 +192,16 @@
     };
   });
 </script>
+
+{#snippet owner(source: number)}
+  <span class="owner">
+    <SimulatorRunnerFace
+      cardId={umas[source]?.cardId}
+      size={16}
+    />
+    {umas[source]?.name}
+  </span>
+{/snippet}
 
 <div
   class="simulation-report"
@@ -275,35 +295,46 @@
         <div class="compare-grid">
           {#each skillCards as card (card.source)}
             <div class="compare-cell">
-              <span class="owner">
-                <SimulatorRunnerFace
-                  cardId={umas[card.source]?.cardId}
-                  size={16}
-                />
-                {umas[card.source]?.name}
-              </span>
+              {@render owner(card.source)}
               <SessionUmaSkillsCard
                 umaName={umas[card.source]?.name ?? ''}
                 skills={card.rows}
+                witNormalized={false}
               />
             </div>
           {/each}
+          {#if impacts}
+            {#each skillCards as card (card.source)}
+              <div class="compare-cell">
+                {@render owner(card.source)}
+                <SimulatorSkillImpact
+                  {result}
+                  {umas}
+                  runner={card.source}
+                  {distance}
+                  {impacts}
+                  unit={marginUnit}
+                />
+              </div>
+            {/each}
+          {/if}
         </div>
       {:else if skillCards[0]}
         <SessionUmaSkillsCard
           umaName={umas[focus]?.name ?? ''}
           skills={skillCards[0].rows}
+          witNormalized={false}
         />
-      {/if}
-      {#if impacts}
-        <SimulatorSkillImpact
-          {result}
-          {umas}
-          runner={focus}
-          {distance}
-          {impacts}
-          unit={marginUnit}
-        />
+        {#if impacts}
+          <SimulatorSkillImpact
+            {result}
+            {umas}
+            runner={focus}
+            {distance}
+            {impacts}
+            unit={marginUnit}
+          />
+        {/if}
       {/if}
       {#if input}
         <div

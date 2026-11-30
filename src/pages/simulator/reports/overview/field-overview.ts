@@ -138,8 +138,9 @@ export function fieldKpis(options: {
   result: MonteCarloResult;
   umas: SimulatorUma[];
   teamLabel: (teamId: number, color?: string) => string;
+  teamColor: (teamId: number) => string;
 }): SessionKpi[] {
-  const { rows, result, umas, teamLabel } = options;
+  const { rows, result, umas, teamLabel, teamColor } = options;
   const favourite = rows[0];
   if (!favourite) return [];
 
@@ -149,11 +150,13 @@ export function fieldKpis(options: {
   if (teams.length > 1) {
     const teamTiles = teams.slice(0, MAX_TILES).map((team): SessionKpi => {
       const comparison = againstEven(team.winRate, 100 / teams.length);
+      const ownColor = umas[team.sources[0]!]!.teamColor;
 
       return {
         id: 'team-' + team.id,
-        label: teamLabel(team.id, umas[team.sources[0]!]!.teamColor) + ' won',
+        label: teamLabel(team.id, ownColor) + ' won',
         value: formatShare(team.winRate),
+        color: ownColor ?? teamColor(team.id),
         subjects: team.sources.map((source) => ({
           text: umas[source]!.name,
           cardId: umas[source]!.cardId,

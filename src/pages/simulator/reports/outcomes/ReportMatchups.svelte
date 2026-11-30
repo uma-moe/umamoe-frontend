@@ -50,12 +50,6 @@
 </script>
 
 <div class="matchups">
-  <div id="simulation-outcome">
-    <SimulatorFieldMatchups
-      {result}
-      {umas}
-    />
-  </div>
   <FinishDistributions
     id="simulation-field-finishes"
     title="Who finishes ahead"
@@ -81,6 +75,12 @@
       </div>
     {/snippet}
   </FinishDistributions>
+  <div id="simulation-outcome">
+    <SimulatorFieldMatchups
+      {result}
+      {umas}
+    />
+  </div>
 </div>
 
 <style>

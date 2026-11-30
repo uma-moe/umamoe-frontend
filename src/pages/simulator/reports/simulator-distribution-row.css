@@ -106,6 +106,9 @@
   align-items: flex-end;
   gap: 1px;
 }
+.bars.reversed {
+  flex-direction: row-reverse;
+}
 .bin {
   flex: 1 1 0;
   height: 100%;

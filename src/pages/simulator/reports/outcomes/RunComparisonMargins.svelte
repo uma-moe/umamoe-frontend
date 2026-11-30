@@ -36,7 +36,8 @@
   const label = (source: number) => umas[source]!.name;
   const counts = (samples: number[], scale: HistogramAxis) => histogramCounts(samples, scale);
   const seconds = $derived(unit === 'seconds');
-  // Margin: every runner against the baseline in the same race. Seconds are binned as seconds ahead so right stays ahead.
+  // Margin: every runner against the baseline in the same race. Seconds are binned as seconds ahead, and the axis
+  // runs from ahead on the left to behind on the right, as places and times do: better is always left.
   const pairs = $derived(
     new Map(
       sources
@@ -151,6 +152,7 @@
     axis={marginScale}
     tick={marginTick}
     zero
+    reversed
     binTitle={(bin) => marginTitle(pair, binned, bin)}
     binTone={(bin) => (marginScale.min + (bin + 0.5) * marginScale.width > 0 ? 'runner' : 'muted')}
     marker={{
@@ -158,10 +160,10 @@
       label: 'Median ' + margin(pair, 'median')
     }}
     sides={{
-      left: label(reference) + ' ahead',
-      leftCard: umas[reference]!.cardId,
-      right: label(pair.source) + ' ahead',
-      rightCard: umas[pair.source]!.cardId
+      left: label(pair.source) + ' ahead',
+      leftCard: umas[pair.source]!.cardId,
+      right: label(reference) + ' ahead',
+      rightCard: umas[reference]!.cardId
     }}
     {compact}
     header={index === 0}

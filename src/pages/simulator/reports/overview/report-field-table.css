@@ -141,6 +141,17 @@ small {
   height: 7px;
   margin-left: 3px;
   border-radius: 50%;
+  background: var(--team);
+}
+/* A runner in a team sits on her team's colour, so a table sorted by wins still shows who runs together. */
+.runner-name.teamed {
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--team) 16%, transparent);
+}
+.runner-name.teamed .team-label {
+  color: color-mix(in srgb, var(--team) 55%, var(--text-primary));
+  font-weight: 600;
 }
 .runner-name :global(svg) {
   flex: none;

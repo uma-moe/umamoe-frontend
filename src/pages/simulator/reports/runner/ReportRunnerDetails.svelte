@@ -150,6 +150,7 @@
     chartFor={hpChartFor(entry)}
     scenariosCountDebuffs={false}
     scenarioRows={SCENARIO_ROWS}
+    scenarioNaming="count"
   />
 {/snippet}
 

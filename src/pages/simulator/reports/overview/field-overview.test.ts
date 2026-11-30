@@ -97,6 +97,7 @@ function runner(name: string, teamId?: number): SimulatorUma {
 }
 
 const teamLabel = (teamId: number) => 'Team ' + teamId;
+const teamColor = (teamId: number) => '#00000' + teamId;
 
 describe('formatShare', () => {
   it('keeps one decimal only where a whole percent would hide a small share', () => {
@@ -156,7 +157,7 @@ describe('fieldKpis', () => {
     const umas = [runner('Alpha'), runner('Bravo'), runner('Charlie')];
     const rows = fieldRows(result, umas.length);
 
-    const kpis = fieldKpis({ rows, result, umas, teamLabel });
+    const kpis = fieldKpis({ rows, result, umas, teamLabel, teamColor });
 
     expect(kpis.map((kpi) => kpi.id)).toEqual(['favourite', 'rival', 'full-spurt', 'hp-lasts']);
     expect(kpis[0]).toMatchObject({ value: '75%', subjects: [{ text: 'Bravo' }] });
@@ -169,12 +170,13 @@ describe('fieldKpis', () => {
     const umas = [runner('Alpha', 1), runner('Bravo', 2), runner('Charlie', 2)];
     const rows = fieldRows(result, umas.length);
 
-    const kpis = fieldKpis({ rows, result, umas, teamLabel });
+    const kpis = fieldKpis({ rows, result, umas, teamLabel, teamColor });
 
     expect(kpis.map((kpi) => kpi.id)).toEqual(['team-2', 'team-1', 'favourite']);
     expect(kpis[0]).toMatchObject({
       label: 'Team 2 won',
       value: '75%',
+      color: '#000002',
       tone: 'over',
       detail: '3 of 4 races'
     });

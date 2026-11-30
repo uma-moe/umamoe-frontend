@@ -37,6 +37,7 @@
     marker,
     sides,
     zero = false,
+    reversed = false,
     compact = false,
     header = false,
     footer = true,
@@ -54,6 +55,8 @@
     marker?: { value: number; label: string };
     sides?: { left: string; leftCard?: number; right: string; rightCard?: number };
     zero?: boolean;
+    /** Draws the axis from its highest value on the left to its lowest on the right. */
+    reversed?: boolean;
     compact?: boolean;
     header?: boolean;
     footer?: boolean;
@@ -62,8 +65,10 @@
   } = $props();
 
   const peak = $derived(Math.max(1, ...counts));
-  const x = (value: number) =>
-    Math.max(0, Math.min(100, ((value - axis.min) / (axis.max - axis.min)) * 100));
+  const x = (value: number) => {
+    const fromMin = Math.max(0, Math.min(100, ((value - axis.min) / (axis.max - axis.min)) * 100));
+    return reversed ? 100 - fromMin : fromMin;
+  };
 
   const summary = $derived(
     runner.name + ': ' + tiles.map((tile) => tile.label + ' ' + tile.value).join(', ')
@@ -96,7 +101,10 @@
         class:zero={zero && Math.abs(value) < 1e-9}
         style:left={x(value) + '%'}
       ></i>{/each}
-    <div class="bars">
+    <div
+      class="bars"
+      class:reversed
+    >
       {#each counts as count, index}<span
           class="bin {binTone(index)}"
           title={binTitle(index)}
@@ -209,7 +217,7 @@
       {@render plot(84)}
       {@render ticks()}
       {#if sides}<div class="sides">
-          <span>
+          <span class:ahead={reversed}>
             <span aria-hidden="true">◀</span>
             {#if sides.leftCard !== undefined}<SimulatorRunnerFace
                 cardId={sides.leftCard}
@@ -220,7 +228,7 @@
               <i aria-hidden="true"></i>
               median
             </span>{/if}
-          <span class="ahead">
+          <span class:ahead={!reversed}>
             {sides.right}{#if sides.rightCard !== undefined}<SimulatorRunnerFace
                 cardId={sides.rightCard}
                 size={16}

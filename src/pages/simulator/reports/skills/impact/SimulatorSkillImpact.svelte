@@ -102,10 +102,7 @@
   );
 </script>
 
-<section
-  id="simulation-skill-impact"
-  aria-label="Skill impact"
->
+<section aria-label="Skill impact">
   {#if catalog.error}
     <Banner
       title="Skill data unavailable"
@@ -133,7 +130,7 @@
     />
   {:else}
     <ChartFrame
-      id="skill-impact-runner"
+      id={'skill-impact-runner-' + runner}
       title="Skill worth"
       stickyContent
       state={hasMeasurements ? 'ready' : 'empty'}
