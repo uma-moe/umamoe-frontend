@@ -309,7 +309,7 @@
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
-/* The inspected distance and its action share a line, and its six figures the line under it. */
+/* The inspected distance and its action share a line, and its figures the line under it. */
 .lane-inspection {
   display: grid;
   grid-template-areas:
@@ -317,7 +317,7 @@
     'figures figures';
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 16px;
+  gap: 6px 16px;
   padding-top: 6px;
   margin-top: 4px;
   border-top: 1px solid var(--border-subtle);
@@ -351,30 +351,45 @@
 .lane-inspection dl {
   grid-area: figures;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 0;
 }
-.lane-inspection dt {
-  white-space: nowrap;
+/* Every figure is a column of its own behind a hairline: what it is, its share, then the count behind it. */
+.lane-inspection dl > div {
+  min-width: 0;
+  padding-inline: 12px;
+  border-left: 1px solid var(--border-subtle);
+}
+.lane-inspection dl > div:first-child {
+  padding-left: 0;
+  border-left: 0;
 }
 .lane-inspection dt {
   font-size: 11px;
   line-height: 16px;
   color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lane-inspection dd {
+  display: grid;
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.lane-inspection small {
+.lane-inspection dd strong {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.lane-inspection dd small {
+  min-height: 14px;
   color: var(--text-secondary);
   font-size: 11px;
-  margin-left: 4px;
+  line-height: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .chart-instruction {
   color: var(--text-secondary);
@@ -392,21 +407,47 @@
   align-items: center;
   min-height: 24px;
 }
-/* A wide card has room for everything on one line: each figure beside its label. */
-@container skill-timing (min-width: 1280px) {
+/* A wide card has room for one band: the distance, its figures, then the action. */
+@container skill-timing (min-width: 1100px) {
   .lane-inspection {
     grid-template-areas: 'distance figures action';
-    grid-template-columns: minmax(180px, 1fr) auto auto;
-    gap: 16px 24px;
-  }
-  .lane-inspection dl {
-    grid-template-columns: repeat(6, auto);
+    grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) auto;
     gap: 16px;
   }
+  .lane-inspection .inspection-distance {
+    display: grid;
+    gap: 2px;
+  }
+  .lane-inspection dl > div:first-child {
+    padding-left: 12px;
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+/* A phone has no room for five figures abreast: the three shares of the activations take one line and the
+   two win rates the next. */
+@container skill-timing (max-width: 620px) {
+  .lane-inspection {
+    grid-template-areas:
+      'distance'
+      'figures'
+      'action';
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .lane-inspection dl {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    row-gap: 8px;
+  }
   .lane-inspection dl > div {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
+    grid-column: span 2;
+    padding-inline: 6px;
+  }
+  .lane-inspection dl > div:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+  .lane-inspection dl > div:nth-child(4) {
+    padding-left: 0;
+    border-left: 0;
   }
 }
 @container skill-timing (max-width: 760px) {
@@ -423,18 +464,6 @@
   .chart-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
-  }
-  .lane-inspection {
-    grid-template-areas:
-      'distance'
-      'figures'
-      'action';
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .lane-inspection dl {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px 12px;
   }
   .course-name {
     grid-column: 1 / -1;

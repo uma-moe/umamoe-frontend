@@ -794,16 +794,12 @@ test('skill outcomes distinguish repeated procs, variants and selected first-act
   await page.locator('.skill-list').screenshot({ path: info.outputPath('cm-skill-colors.png') });
   const chart = expanded.getByRole('slider', { name: /activation distribution$/ });
   await chart.press('Home');
-  await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
-    'First activations 2'
-  );
-  // Those two are a tenth of the 20 entries that activated it, and a fifteenth of the 30 that learned it.
-  await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
-    'Of activated 10.0%'
-  );
-  await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
-    'Of learners 6.7%'
-  );
+  // Every figure leads with its share. The two first activations here are a tenth of the 20 entries that
+  // activated the skill, and a fifteenth of the 30 that learned it.
+  const figures = expanded.getByLabel('Outcomes at inspected distance').locator('dl > div');
+  await expect(figures).toHaveCount(5);
+  await expect(figures.filter({ hasText: 'Of activated' })).toContainText(/10\.0%\s*2 runners/);
+  await expect(figures.filter({ hasText: 'Of learners' })).toContainText(/6\.7%\s*of 30/);
   await expanded.getByRole('combobox', { name: 'Outcome measure', exact: true }).click();
   await page.getByRole('option', { name: 'Runner entries', exact: true }).click();
   await chart.press('Shift+ArrowRight');

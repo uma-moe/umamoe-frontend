@@ -19,11 +19,11 @@
   import { courseTerrain, slopeLabel } from '../../race-analysis/replay/replay-timeline';
   import {
     activationTiming,
-    rangeActivationShares,
     skillBucketMetrics,
     skillLearners,
     type BucketRange
   } from './cm-skill-analysis';
+  import { rangeFigures } from './cm-skill-range-figures';
   import CmSkillBreakdown from './CmSkillBreakdown.svelte';
   import CmSkillComparisonReadout from './CmSkillComparisonReadout.svelte';
   import { comparisonLines, type ComparisonScale } from './cm-skill-comparison';
@@ -343,10 +343,6 @@
     aria-label={removable ? 'Skill activation comparison' : 'Skill activation lanes'}
   >
     {#each plottedLanes as lane}
-      {@const reading = lane.detail
-        ? skillBucketMetrics(lane.detail.styles, style, range ?? { start: cursor, end: cursor })
-        : undefined}
-      {@const shares = reading ? rangeActivationShares(reading.entries, lane.learners) : undefined}
       <section
         class="lane"
         style:--lane-color="var(--accent-primary)"
@@ -694,7 +690,19 @@
               {skillName}
               onremove={remove}
             />
-          {:else}<aside
+          {:else}
+            {@const figures = rangeFigures({
+              counts: lane.detail
+                ? skillBucketMetrics(
+                    lane.detail.styles,
+                    style,
+                    range ?? { start: cursor, end: cursor }
+                  )
+                : undefined,
+              totalEvents: lane.total,
+              learners: lane.learners
+            })}
+            <aside
               class="lane-inspection"
               aria-label="Outcomes at inspected distance"
             >
@@ -710,45 +718,15 @@
                 </p>
               </div>
               <dl>
-                <div>
-                  <dt>Activation events</dt>
-                  <dd>
-                    {reading ? number(reading.procs) : '—'}
-                    <small>{reading ? pct(reading.procs / Math.max(1, lane.total)) : ''}</small>
-                  </dd>
-                </div>
-                <div>
-                  <dt>First activations</dt>
-                  <dd>{reading ? number(reading.entries) : '—'}</dd>
-                </div>
-                <div
-                  title="Runners whose first activation fell here, as a share of the runners that activated the skill at all"
-                >
-                  <dt>Of activated</dt>
-                  <dd>{shares?.ofActivated === undefined ? '—' : pct(shares.ofActivated)}</dd>
-                </div>
-                <div
-                  title="Runners whose first activation fell here, as a share of every runner that learned the skill: the share of activated runners times the activation rate"
-                >
-                  <dt>Of learners</dt>
-                  <dd>{shares?.ofLearners === undefined ? '—' : pct(shares.ofLearners)}</dd>
-                </div>
-                <div>
-                  <dt>Individual wins</dt>
-                  <dd>
-                    {reading ? number(reading.wins) : '—'}
-                    <small>{reading?.entries ? pct(reading.wins / reading.entries) : '—'}</small>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Team wins</dt>
-                  <dd>
-                    {reading ? number(reading.teamWins) : '—'}
-                    <small>
-                      {reading?.entries ? pct(reading.teamWins / reading.entries) : '—'}
-                    </small>
-                  </dd>
-                </div>
+                {#each figures as figure (figure.label)}
+                  <div title={figure.hint}>
+                    <dt>{figure.label}</dt>
+                    <dd>
+                      <strong>{figure.share}</strong>
+                      <small>{figure.count}</small>
+                    </dd>
+                  </div>
+                {/each}
               </dl>
               <div class="inspection-action">
                 {#if range}
@@ -763,7 +741,8 @@
                   <p class="chart-instruction">Move the handles to select a range.</p>
                 {/if}
               </div>
-            </aside>{/if}
+            </aside>
+          {/if}
         </div>
         {#if !removable && lane.detail}
           <CmSkillBreakdown
