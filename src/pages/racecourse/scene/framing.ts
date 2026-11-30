@@ -22,18 +22,9 @@ export const FRAME_MARGIN = 1.12;
 export const OPENING_DIRECTION = new Vector3(0.4, 0.85, 0.45).normalize();
 /** A phone is taller than the course is wide: look down more so the ring uses the height. */
 export const PORTRAIT_DIRECTION = new Vector3(0.25, 0.93, 0.28).normalize();
-/**
- * Where the fly camera starts, read off a view worth keeping: low over the infield, looking at the course.
- * It is in the model's own space, so it is a spot on one course rather than a rule for all of them.
- */
-export const FLY_START = new Vector3(16, 13, -11);
 
 /** The camera's far plane reaches past the frame by this many course radii. */
 const FAR_REACH = 4;
-/** A zoom step is this share of the distance to what the camera is looking at. */
-const ZOOM_SPAN = 0.25;
-/** Unless that is tiny, in which case it is this many metres. */
-const ZOOM_MINIMUM = 4;
 
 export interface BoxSize {
   x: number;
@@ -88,12 +79,4 @@ export function topDownDistance({ size, aspect, fov }: Omit<ViewGeometry, 'direc
 /** The far plane for a camera standing `distance` from a course of `sceneRadius`. */
 export function farFor(distance: number, sceneRadius: number): number {
   return distance + sceneRadius * FAR_REACH;
-}
-
-/**
- * Zoom, Google-Maps style: a step along the line of sight, sized by how far the camera already is
- * from what it is looking at.
- */
-export function zoomStep(span: number, direction: 1 | -1): number {
-  return Math.max(span * ZOOM_SPAN, ZOOM_MINIMUM) * direction;
 }

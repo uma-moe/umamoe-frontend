@@ -4,7 +4,6 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import {
     createRacecourseScene,
-    type CameraMode,
     type MarkedCourse,
     type RacecourseScene as RacecourseSceneView
   } from './racecourse-scene';
@@ -21,6 +20,9 @@
 
   let { urls = [], marked, label }: Props = $props();
 
+  const stageId = $props.id();
+  const instructionsId = `${stageId}-instructions`;
+
   let host: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let labelLayer: HTMLDivElement;
@@ -28,11 +30,9 @@
   let unsupported = $state(false);
   let failure = $state('');
   let percent = $state<number | null>(null);
-  /** How the camera is driven, which decides what the controls and the hint offer. */
-  let mode = $state<CameraMode>('fly');
   /** Whether the racing surface's edges are drawn over the course. */
   let rails = $state(false);
-  /** Where the fly camera is, shown so a view can be quoted and reproduced. */
+  /** Where the camera is, shown so a view can be quoted and reproduced. */
   let spot = $state<{ x: number; y: number; z: number }>();
 
   function onProgress(loaded: number, total: number) {
@@ -69,7 +69,6 @@
       handlers: {
         onProgress,
         onFailure,
-        onViewChange: (next) => (mode = next),
         onCameraMove: (x, y, z) => (spot = { x, y, z })
       }
     });
@@ -103,15 +102,24 @@
   });
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (The stage takes the keys that move the view.) -->
 <div
   class="racecourse-stage track-palette"
   data-surface={marked?.course.surface === 2 ? 'dirt' : 'turf'}
+  role="group"
+  tabindex="0"
+  aria-label={`3D view of the ${label} course`}
+  aria-describedby={instructionsId}
   bind:this={host}
 >
-  <p class="sr-only">
-    Interactive 3D view of the {label} course. Click to capture the pointer, then move the mouse to look
-    and use W, A, S, D to fly, Q and E to drop and rise. The buttons zoom, frame the course again, and
-    look straight down at it.
+  <p
+    id={instructionsId}
+    class="sr-only"
+  >
+    Drag to move over the course. Drag with the right mouse button, or with two fingers, to turn and
+    tilt, and scroll or pinch to zoom. While the view has focus, W, A, S, D or the arrow keys move
+    it, Q and E turn it, R and F tilt it, and plus and minus zoom. The buttons zoom, frame the whole
+    course, and look straight down at it.
   </p>
 
   <canvas
@@ -163,16 +171,18 @@
       </div>
     </div>
   {:else}
-    <p class="racecourse-stage-hint">
-      {#if mode === 'topDown'}
-        Straight down
-      {:else}
-        Click to look · WASD to fly · Q/E down and up
-      {/if}
+    <p
+      class="racecourse-stage-hint"
+      aria-hidden="true"
+    >
+      <span class="hint-pointer">
+        Drag to move, right-drag to turn, scroll to zoom, or WASD and Q/E
+      </span>
+      <span class="hint-touch">Drag to move, pinch to zoom, two fingers to turn</span>
     </p>
-    {#if mode === 'fly' && spot}
+    {#if spot}
       <p class="racecourse-stage-spot">
-        {spot.x.toFixed(0)} · {spot.y.toFixed(0)} · {spot.z.toFixed(0)}
+        {spot.x.toFixed(0)}, {spot.y.toFixed(0)}, {spot.z.toFixed(0)}
       </p>
     {/if}
   {/if}
@@ -194,9 +204,9 @@
       />
       <IconButton
         icon="compass"
-        label="Free camera"
+        label="Frame the whole course"
         size="sm"
-        onclick={() => view?.freeCamera()}
+        onclick={() => view?.frame()}
       />
       <IconButton
         icon="grid"

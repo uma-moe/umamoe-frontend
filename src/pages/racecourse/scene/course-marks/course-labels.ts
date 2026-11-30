@@ -92,7 +92,7 @@ export function createCourseLabelLayer(layer: HTMLElement): CourseLabelLayer {
         bottom: y + size.height + margin
       };
 
-      const onStage = box.right > 0 && box.left < width && box.bottom > 0 && box.top < height;
+      const onStage = box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height;
       if (!onStage || placed.some((other) => overlaps(box, other))) return undefined;
 
       return { x, y, box };

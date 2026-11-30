@@ -15,11 +15,21 @@ export interface Stretch {
   end: number;
 }
 
+export interface RepeatedStretch extends Stretch {
+  /** How far back in the race the earlier pass covered the same track, in metres. */
+  lap: number;
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((left, right) => left - right);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
 /**
  * The stretches, in metres into the race, that cover track the race has already run. The line is
  * the inner rail sampled evenly over the course, so both passes follow the same points.
  */
-export function repeatedStretches(shape: CourseShape): Stretch[] {
+export function repeatedStretches(shape: CourseShape): RepeatedStretch[] {
   const { points, distance } = shape;
   if (points.length < 2 || !(distance > 0)) return [];
 
@@ -27,25 +37,36 @@ export function repeatedStretches(shape: CourseShape): Stretch[] {
   const match = Math.max(MINIMUM_MATCH, spacing * 1.5);
   const lapPoints = Math.ceil(MINIMUM_LAP / spacing);
 
-  const repeats = points.map(([x, z], index) => {
+  // For each point, how many points back the nearest earlier pass over the same track lies.
+  const lapsBack = points.map(([x, z], index) => {
+    let nearest = match;
+    let back: number | undefined;
     for (let earlier = 0; earlier <= index - lapPoints; earlier += 1) {
       const [earlierX, earlierZ] = points[earlier] ?? FAR_AWAY;
-      if (Math.hypot(x - earlierX, z - earlierZ) <= match) return true;
+      const gap = Math.hypot(x - earlierX, z - earlierZ);
+      if (gap > nearest) continue;
+
+      nearest = gap;
+      back = index - earlier;
     }
-    return false;
+    return back;
   });
 
-  const stretches: Stretch[] = [];
+  const stretches: RepeatedStretch[] = [];
   let runStart: number | undefined;
-  for (let index = 0; index <= repeats.length; index += 1) {
-    if (repeats[index]) {
+  for (let index = 0; index <= lapsBack.length; index += 1) {
+    if (lapsBack[index] !== undefined) {
       runStart ??= index;
       continue;
     }
     if (runStart === undefined) continue;
 
-    const stretch = { start: runStart * spacing, end: (index - 1) * spacing };
-    if (stretch.end - stretch.start >= MINIMUM_STRETCH) stretches.push(stretch);
+    const start = runStart * spacing;
+    const end = (index - 1) * spacing;
+    const run = lapsBack
+      .slice(runStart, index)
+      .filter((back): back is number => back !== undefined);
+    if (end - start >= MINIMUM_STRETCH) stretches.push({ start, end, lap: median(run) * spacing });
     runStart = undefined;
   }
 

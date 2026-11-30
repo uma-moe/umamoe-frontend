@@ -72,12 +72,19 @@ export function worldBounds(sky: CourseSky | undefined, sceneRadius: number): Sp
 /**
  * Keeps the sky around the reader. The dome is painted on its inside, so from above the course it reads
  * as a bowl; sliding it under the camera and growing it to stay outside the camera means the reader is
- * always inside it and sees sky rather than the shape of the dome.
+ * always inside it and sees sky rather than the shape of the dome. `courseRadius` is how far the course
+ * reaches from the dome's centre, which the dome has to stay beyond.
  */
-export function followSky(sky: CourseSky, camera: PerspectiveCamera): void {
+export function followSky(sky: CourseSky, camera: PerspectiveCamera, courseRadius: number): void {
   const distance = camera.position.distanceTo(sky.centre);
   const above = Math.max(camera.position.y - sky.centre.y, 0);
-  const factor = skyFollowFactor({ distance, above, fov: camera.fov, radius: sky.radius });
+  const factor = skyFollowFactor({
+    distance,
+    above,
+    fov: camera.fov,
+    radius: sky.radius,
+    courseRadius
+  });
 
   sky.node.position.set(
     sky.base.x + (camera.position.x - sky.centre.x),
@@ -92,18 +99,25 @@ export function skyFollowFactor({
   distance,
   above,
   fov,
-  radius
+  radius,
+  courseRadius
 }: {
   distance: number;
   above: number;
   fov: number;
   radius: number;
+  courseRadius: number;
 }): number {
-  // Two floors on the size: big enough to stay outside the camera, and big enough that the dome's rim
-  // falls outside the vertical field of view. A rim crossing the frame reads as a band of sky laid
-  // over the course instead of as the sky behind it.
+  // Two floors on the size: big enough to hold the camera and the far side of the course, and big
+  // enough that the dome's rim falls outside the vertical field of view. A dome that ends short of the
+  // course paints over its far side, and a rim crossing the frame reads as a band of sky laid over the
+  // course instead of as the sky behind it.
   const halfFov = Math.tan((fov * Math.PI) / 360) * RIM_INSIDE_FOV;
-  return Math.max(1, (distance * DOME_CLEARANCE) / radius, above / halfFov / radius);
+  return Math.max(
+    1,
+    ((distance + courseRadius) * DOME_CLEARANCE) / radius,
+    above / halfFov / radius
+  );
 }
 
 /**

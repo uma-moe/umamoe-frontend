@@ -40,6 +40,7 @@ describe('repeatedStretches', () => {
     expect(secondLap?.end).toBe(800);
     expect(secondLap?.start).toBeGreaterThan(390);
     expect(secondLap?.start).toBeLessThanOrEqual(400);
+    expect(secondLap?.lap).toBe(400);
   });
 
   it('finds the closing stretch of a course that finishes past its own start', () => {
@@ -48,6 +49,7 @@ describe('repeatedStretches', () => {
     const [overlap] = repeatedStretches(lapAndAHalf);
 
     expect(overlap?.end).toBe(600);
+    expect(overlap?.lap).toBe(400);
   });
 
   it('ignores a line too short to repeat', () => {

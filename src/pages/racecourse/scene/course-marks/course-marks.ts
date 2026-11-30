@@ -13,7 +13,7 @@ import {
   type Course
 } from '@/pages/competitive/race-analysis/replay/replay-course';
 import { slopeText } from '@/pages/competitive/race-analysis/replay/replay-timeline';
-import type { Stretch } from './repeated-stretches';
+import type { RepeatedStretch, Stretch } from './repeated-stretches';
 
 /** The track's own colours from the replay palette, which a WebGL vertex colour cannot read. */
 const RAIL_COLOR = '#e8ecf0';
@@ -27,8 +27,6 @@ const REPEAT_TINT = 0.35;
 const EDGE_WIDTH = 1.5;
 const STRIP_GAP = 1;
 const STRIP_WIDTH = 5;
-/** A second pass's strip sits beside the first pass's, one strip further from the lanes. */
-const STRIP_STACK = STRIP_GAP + STRIP_WIDTH;
 const CROSS_LINE = 1.5;
 const CHECKER_ROW = 1.5;
 const CHECKER_SQUARE = 1.5;
@@ -40,12 +38,12 @@ const SPURT_GAP = 5;
 const DISTANCE_STEP = 200;
 const LONG_DISTANCE_STEP = 400;
 const LONG_COURSE = 2600;
-/** How far into the infield the start, finish and distance names sit, beyond both slope strips. */
-const LABEL_INSET = STRIP_GAP + STRIP_STACK + STRIP_WIDTH + 3;
-/** How far a second pass's names sit from the first pass's, so both stay readable. */
+/** How far into the infield the start, finish and distance names sit, beyond the slope strips. */
+const LABEL_INSET = STRIP_GAP + STRIP_WIDTH + 4;
+/** How far a second pass's distance names sit from the first pass's, so both stay readable. */
 const LABEL_ROW = 16;
 
-/** A patch of colour from `start` to `end` metres into the race, `inner` to `outer` metres out from the rail. */
+/** A patch of colour from `start` to `end` metres into the race, `inner` to `outer` metres out. */
 export interface CourseMark {
   start: number;
   end: number;
@@ -75,29 +73,42 @@ export interface CourseMarks {
   labels: CourseLabel[];
 }
 
+/**
+ * Which pass over its track a piece of the race is: the only one, the first of two, or the second,
+ * which runs over track the race already covered.
+ */
+type Pass = 'once' | 'first' | 'second';
+
 interface Piece extends Stretch {
-  repeated: boolean;
-}
-
-function isRepeated(at: number, repeats: readonly Stretch[]): boolean {
-  return repeats.some((repeat) => at >= repeat.start && at <= repeat.end);
-}
-
-/** Cuts a stretch where it enters and leaves track the race already covered. */
-function splitByRepeats(stretch: Stretch, repeats: readonly Stretch[]): Piece[] {
-  const cuts = repeats
-    .flatMap((repeat) => [repeat.start, repeat.end])
-    .filter((cut) => cut > stretch.start && cut < stretch.end);
-  const bounds = [stretch.start, ...cuts.sort((left, right) => left - right), stretch.end];
-
-  return bounds.slice(1).map((end, index) => {
-    const start = bounds[index] ?? stretch.start;
-    return { start, end, repeated: isRepeated((start + end) / 2, repeats) };
-  });
+  pass: Pass;
 }
 
 function along(stretch: Stretch, share: number): number {
   return stretch.start + (stretch.end - stretch.start) * share;
+}
+
+function covers(stretches: readonly Stretch[], at: number): boolean {
+  return stretches.some((stretch) => at >= stretch.start && at <= stretch.end);
+}
+
+/** Cuts a stretch where it enters or leaves track that two passes share. */
+function splitByPass(
+  stretch: Stretch,
+  { repeats, reruns }: { repeats: readonly Stretch[]; reruns: readonly Stretch[] }
+): Piece[] {
+  const cuts = [...repeats, ...reruns]
+    .flatMap((shared) => [shared.start, shared.end])
+    .filter((cut) => cut > stretch.start && cut < stretch.end)
+    .sort((left, right) => left - right);
+  const bounds = [stretch.start, ...cuts, stretch.end];
+
+  return bounds.slice(1).map((end, index): Piece => {
+    const piece = { start: bounds[index] ?? stretch.start, end };
+    const middle = along(piece, 0.5);
+    if (covers(repeats, middle)) return { ...piece, pass: 'second' };
+    if (covers(reruns, middle)) return { ...piece, pass: 'first' };
+    return { ...piece, pass: 'once' };
+  });
 }
 
 function longest(pieces: readonly Piece[]): Piece | undefined {
@@ -105,6 +116,15 @@ function longest(pieces: readonly Piece[]): Piece | undefined {
     (best, piece) => (!best || piece.end - piece.start > best.end - best.start ? piece : best),
     undefined
   );
+}
+
+/** A name that can slide along its stretch when the middle is taken. */
+function stretchLabel(stretch: Stretch, lateral: number) {
+  return {
+    distance: along(stretch, 0.5),
+    lateral,
+    fallbacks: [along(stretch, 0.75), along(stretch, 0.25)]
+  };
 }
 
 function finishChecker(distance: number, laneWidth: number): CourseMark[] {
@@ -156,34 +176,58 @@ export function courseMarks({
 }: {
   course: Course;
   /** Stretches of the race that run over track it already covered. */
-  repeats?: readonly Stretch[];
+  repeats?: readonly RepeatedStretch[];
 }): CourseMarks {
   const { distance } = course;
   const laneWidth = courseLaneWidth(course);
   const spurt = finalSpurtSection(distance);
   const ticks = distanceTicks(distance);
+  // The first pass over the track each repeated stretch runs again.
+  const reruns = repeats.map((repeat) => ({
+    start: Math.max(0, repeat.start - repeat.lap),
+    end: Math.max(0, repeat.end - repeat.lap)
+  }));
+  const shared = { repeats, reruns };
 
-  const sectionStrip = (repeated: boolean) => {
-    const inner = laneWidth + STRIP_GAP + (repeated ? STRIP_STACK : 0);
-    return { inner, outer: inner + STRIP_WIDTH };
+  // Where two passes share track, each keeps half of the strip: the first inside, the second outside.
+  const sectionStrip = { inner: laneWidth + STRIP_GAP, outer: laneWidth + STRIP_GAP + STRIP_WIDTH };
+  const sectionMiddle = (sectionStrip.inner + sectionStrip.outer) / 2;
+  const sectionHalf = (pass: Pass) => {
+    if (pass === 'first') return { inner: sectionStrip.inner, outer: sectionMiddle };
+    if (pass === 'second') return { inner: sectionMiddle, outer: sectionStrip.outer };
+    return sectionStrip;
   };
-  const slopeStrip = (repeated: boolean) => {
-    const outer = -STRIP_GAP - (repeated ? STRIP_STACK : 0);
-    return { inner: outer - STRIP_WIDTH, outer };
+  const slopeStrip = { inner: -STRIP_GAP - STRIP_WIDTH, outer: -STRIP_GAP };
+  const repeatLine = {
+    inner: sectionStrip.outer + STRIP_GAP,
+    outer: sectionStrip.outer + STRIP_GAP + EDGE_WIDTH
   };
 
   const sections = numberedSegments(course)
     .filter((section) => section.end > 0 && section.start < distance)
     .map((section) => {
       const stretch = { start: Math.max(0, section.start), end: Math.min(distance, section.end) };
-      return { ...section, pieces: splitByRepeats(stretch, repeats) };
+      return { ...section, pieces: splitByPass(stretch, shared) };
     });
+  // A hill is ground, so the pass over it again is the same hill: it is drawn and named once.
   const hills = course.slopes
     .filter((slope) => slope.slope !== 0)
     .map((slope) => {
       const stretch = { start: slope.start, end: Math.min(distance, slope.start + slope.length) };
-      return { ...slope, color: slopeColor(slope.slope), pieces: splitByRepeats(stretch, repeats) };
+      const pieces = splitByPass(stretch, shared).filter((piece) => piece.pass !== 'second');
+      return { ...slope, color: slopeColor(slope.slope), pieces };
     });
+
+  // A second pass named like the section it runs over again, a straight after a straight, adds nothing.
+  const namesItsFirstPass = (label: string, piece: Piece) => {
+    const middle = along(piece, 0.5);
+    const repeat = repeats.find((stretch) => covers([stretch], middle));
+    if (piece.pass !== 'second' || !repeat) return false;
+
+    const earlier = middle - repeat.lap;
+    const firstPass = sections.find((section) => earlier >= section.start && earlier < section.end);
+    return firstPass?.label === label;
+  };
 
   const raced = { start: 0, end: distance };
   const across = (at: number, color: string): CourseMark => ({
@@ -194,11 +238,20 @@ export function courseMarks({
     color,
     opacity: 1
   });
+  const repeatEnd = (at: number): CourseMark => ({
+    start: at - EDGE_WIDTH / 2,
+    end: at + EDGE_WIDTH / 2,
+    inner: laneWidth,
+    outer: repeatLine.outer,
+    color: RAIL_COLOR,
+    opacity: 0.95
+  });
 
   const marks: CourseMark[] = [
     { ...raced, inner: 0, outer: laneWidth, color: RAIL_COLOR, opacity: COURSE_TINT },
     ...repeats.map((repeat) => ({
-      ...repeat,
+      start: repeat.start,
+      end: repeat.end,
       inner: 0,
       outer: laneWidth,
       color: RAIL_COLOR,
@@ -222,7 +275,7 @@ export function courseMarks({
       hill.pieces.map((piece) => ({
         start: piece.start,
         end: piece.end,
-        ...slopeStrip(piece.repeated),
+        ...slopeStrip,
         color: hill.color,
         opacity: 0.85
       }))
@@ -231,34 +284,18 @@ export function courseMarks({
       section.pieces.map((piece) => ({
         start: piece.start,
         end: piece.end,
-        ...sectionStrip(piece.repeated),
+        ...sectionHalf(piece.pass),
         color: section.color,
         opacity: 0.9
       }))
-    )
+    ),
+    // One unbroken line beside the strips from where the second pass begins to where it ends.
+    ...repeats.flatMap((repeat) => [
+      { start: repeat.start, end: repeat.end, ...repeatLine, color: RAIL_COLOR, opacity: 0.95 },
+      repeatEnd(repeat.start),
+      repeatEnd(repeat.end)
+    ])
   ];
-
-  // A second pass's name sits a row beyond the first pass's, which names the same stretch of track.
-  const stripLabel = ({
-    pieces,
-    strip,
-    away
-  }: {
-    pieces: readonly Piece[];
-    strip: (repeated: boolean) => { inner: number; outer: number };
-    away: 1 | -1;
-  }) => {
-    const piece = longest(pieces);
-    if (!piece) return undefined;
-
-    const { inner, outer } = strip(false);
-    const centre = (inner + outer) / 2;
-    return {
-      distance: along(piece, 0.5),
-      lateral: piece.repeated ? centre + away * LABEL_ROW : centre,
-      fallbacks: [along(piece, 0.75), along(piece, 0.25)]
-    };
-  };
 
   const labels: CourseLabel[] = [
     { text: 'Start', kind: 'boundary', distance: 0, lateral: -LABEL_INSET },
@@ -273,27 +310,39 @@ export function courseMarks({
     ...repeats.map((repeat) => ({
       text: 'Run twice',
       kind: 'repeat' as const,
-      distance: along(repeat, 0.5),
-      lateral: laneWidth / 2,
-      fallbacks: [along(repeat, 0.75), along(repeat, 0.25)]
+      ...stretchLabel(repeat, (repeatLine.inner + repeatLine.outer) / 2)
     })),
     ...sections.flatMap((section) => {
-      const place = stripLabel({ pieces: section.pieces, strip: sectionStrip, away: 1 });
-      return place
-        ? [{ text: section.label, kind: 'section' as const, color: section.color, ...place }]
-        : [];
+      const piece = longest(section.pieces);
+      if (!piece || namesItsFirstPass(section.label, piece)) return [];
+
+      return [
+        {
+          text: section.label,
+          kind: 'section' as const,
+          color: section.color,
+          ...stretchLabel(piece, sectionMiddle)
+        }
+      ];
     }),
     ...hills.flatMap((hill) => {
-      const place = stripLabel({ pieces: hill.pieces, strip: slopeStrip, away: -1 });
-      return place
-        ? [{ text: slopeText(hill.slope), kind: 'slope' as const, color: hill.color, ...place }]
-        : [];
+      const piece = longest(hill.pieces);
+      if (!piece) return [];
+
+      return [
+        {
+          text: slopeText(hill.slope),
+          kind: 'slope' as const,
+          color: hill.color,
+          ...stretchLabel(piece, (slopeStrip.inner + slopeStrip.outer) / 2)
+        }
+      ];
     }),
     ...ticks.map((tick) => ({
       text: `${tick.toLocaleString('en-US')} m`,
       kind: 'distance' as const,
       distance: tick,
-      lateral: -LABEL_INSET - (isRepeated(tick, repeats) ? LABEL_ROW : 0)
+      lateral: -LABEL_INSET - (covers(repeats, tick) ? LABEL_ROW : 0)
     }))
   ];
 

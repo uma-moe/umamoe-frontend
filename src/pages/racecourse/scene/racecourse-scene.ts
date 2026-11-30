@@ -1,4 +1,4 @@
-// The three.js side of the racecourse viewer: one scene, one course at a time, flown freely.
+// The three.js side of the racecourse viewer: one scene, one course at a time, moved like a map.
 //
 // The models are the game's own geometry with its baked textures embedded, drawn in game units
 // (Tokyo measures ~1429 x 63 x 979), so the camera frames whatever the loaded model turns out to be
@@ -9,7 +9,6 @@
 
 import { Box3, Group, Sphere, Vector2, Vector3, type Mesh, type Object3D } from 'three';
 import type { Course, CourseShape } from '@/pages/competitive/race-analysis/replay/replay-course';
-import { createFlyCamera } from './fly-camera';
 import { applyUnityMaterials } from './unity-materials';
 import { collectBillboards, faceBillboards, type Billboard } from './billboards';
 import { collectSurfaces, courseBounds, createSurfaceQuery, findSkyNodes } from './course-model';
@@ -20,16 +19,15 @@ import { repeatedStretches } from './course-marks/repeated-stretches';
 import { fitTrackFrame } from './course-marks/track-frame';
 import { disposeObjects } from './dispose';
 import {
-  FLY_START,
   NEAR_PLANE,
   OPENING_DIRECTION,
   PORTRAIT_DIRECTION,
   farFor,
   fitDistance,
-  topDownDistance,
-  zoomStep
+  topDownDistance
 } from './framing';
 import { assembleCourse, createCourseLoader, type LoadedCourse } from './loading';
+import { createMapCamera } from './map-camera';
 import { createRailOutline } from './rail-outline';
 import { createRenderLoop } from './render-loop';
 import {
@@ -46,26 +44,28 @@ import {
 } from './sky';
 import { createStage } from './stage';
 
-/** How often the fly camera's position is reported to the stage, in milliseconds. */
+/** How often the camera's position is reported to the stage, in milliseconds. */
 const CAMERA_REPORT_INTERVAL = 120;
-/** The radius assumed before a course is loaded, so zoom has something to size itself by. */
+/** The radius assumed before a course is loaded, so the far plane has something to size itself by. */
 const NO_COURSE_RADIUS = 1000;
-
-/** The camera is free, or pinned straight down: there is no third mode. */
-export type CameraMode = 'fly' | 'topDown';
+/** How much further back than the framed views the reader may pull the camera. */
+const FARTHEST_VIEW = 1.6;
+/** Straight down has no compass, so the camera leans this share of its height south of the centre. */
+const NORTH_UP_LEAN = 1e-3;
 
 export interface RacecourseSceneHandlers {
   onProgress?: (loaded: number, total: number) => void;
   onFailure?: (message: string) => void;
-  /** How the camera is driven now, so the controls and the hint can say what the reader can do. */
-  onViewChange?: (mode: CameraMode) => void;
-  /** Where the camera is, while the reader flies it, so the stage can show it. */
+  /** Where the camera is, so the stage can show it. */
   onCameraMove?: (x: number, y: number, z: number) => void;
 }
 
 export interface RacecourseSceneOptions {
   canvas: HTMLCanvasElement;
-  /** The element the canvas fills; its size drives the renderer and the camera aspect. */
+  /**
+   * The element the canvas fills. Its size drives the renderer and the camera aspect, and it takes
+   * the keys that move the view while it has focus.
+   */
   host: HTMLElement;
   /** An element over the canvas that the marked course's names are placed in. */
   labelLayer: HTMLElement;
@@ -83,11 +83,9 @@ export interface RacecourseScene {
   load(targets: string[]): Promise<void>;
   /** Puts the camera back around the current model. */
   frame(): void;
-  /** Hands over a free camera standing on the spot a good view was read from. */
-  freeCamera(): void;
   /** Looks straight down at the course, north up: the whole ring flat in the frame. */
   topDown(): void;
-  /** Moves the camera along its line of sight: `1` closes in, `-1` pulls back. */
+  /** Closes in on what the camera looks at (`1`) or pulls back from it (`-1`). */
   zoom(direction: 1 | -1): void;
   /** Marks a course on the track the way the replay's course map draws it, or clears the marks. */
   markCourse(marked?: MarkedCourse): void;
@@ -111,14 +109,14 @@ export function createRacecourseScene({
   });
   const { renderer, scene, camera, fog } = stage;
 
-  const fly = createFlyCamera({ camera, canvas, bounds: () => world });
+  const mapCamera = createMapCamera({ camera, canvas, keyTarget: host });
   const loader = createCourseLoader((loaded, total) => handlers.onProgress?.(loaded, total));
   const courseLabels = createCourseLabelLayer(labelLayer);
   const stageSize = new Vector2();
 
   /** The course's sky, which follows the camera so the reader is always inside it. */
   let sky: CourseSky | undefined;
-  /** How far the reader may fly from the course: well past the dome, so the opening frame fits. */
+  /** How far the camera may stand from the course: well past the dome, so the opening frame fits. */
   let world: Sphere | undefined;
   /** Trees inside the oval. They are flat quads, so they only read as trees when they face the camera. */
   let billboards: Billboard[] = [];
@@ -132,23 +130,11 @@ export function createRacecourseScene({
   let model: Object3D | undefined;
   let area: Box3 | undefined;
   let sceneRadius = NO_COURSE_RADIUS;
-  /** The centre of the framed view, so zoom and the straight-down shot agree on it. */
-  let framed: Vector3 | undefined;
-  /**
-   * How the camera is driven: the reader flies it, or the straight-down view holds still and only the
-   * buttons move it. A top-down shot has nowhere to look around from, so it takes no pointer and no
-   * movement keys.
-   */
-  let mode: CameraMode = 'fly';
+  /** How far the racing surface reaches from its centre, which the followed sky has to stay beyond. */
+  let courseRadius = NO_COURSE_RADIUS;
   /** The stage is gone: nothing more may be drawn on it or shown in it. */
   let stopped = false;
   let lastReport = 0;
-
-  function setMode(next: CameraMode): void {
-    if (mode === next) return;
-    mode = next;
-    handlers.onViewChange?.(mode);
-  }
 
   /** Puts the near and far planes where a camera this far out needs them. */
   function setCameraReach(distance: number): void {
@@ -157,15 +143,40 @@ export function createRacecourseScene({
     camera.updateProjectionMatrix();
   }
 
+  /** The racing surface's box, which the framed views fit and the camera is kept around. */
+  function courseBox(): Box3 | undefined {
+    const box = area ?? (model ? courseBounds(model) : undefined);
+    return box && !box.isEmpty() ? box : undefined;
+  }
+
+  /**
+   * Keeps what the camera looks at over the course, and the camera no further back than a little past
+   * the framed views, which depend on the stage's shape.
+   */
+  function limitView({ box, centre }: { box: Box3; centre: Vector3 }): void {
+    const size = box.getSize(new Vector3());
+    const geometry = { size, aspect: camera.aspect, fov: camera.fov };
+    const framedDistance = Math.max(
+      fitDistance({ ...geometry, direction: OPENING_DIRECTION }),
+      fitDistance({ ...geometry, direction: PORTRAIT_DIRECTION }),
+      topDownDistance(geometry)
+    );
+    const reach = box.getBoundingSphere(new Sphere()).radius;
+    const farthest = Math.min(framedDistance * FARTHEST_VIEW, world?.radius ?? Infinity);
+
+    mapCamera.setLimits({ centre, reach, farthest });
+    setCameraReach(farthest + reach);
+  }
+
   /**
    * Frames the whole course in the stage from the opening direction: fits the box's silhouette the
    * way a model viewer does, rather than all eight corners, and never starts outside the sky dome.
    */
   function frame(): void {
-    if (!model) return;
-    const box = area ?? courseBounds(model);
-    if (box.isEmpty()) return;
-    const sphere = box.getBoundingSphere(new Sphere());
+    const box = courseBox();
+    if (!box) return;
+    const centre = box.getCenter(new Vector3());
+    limitView({ box, centre });
 
     const direction = camera.aspect < 1 ? PORTRAIT_DIRECTION : OPENING_DIRECTION;
     const distance = fitDistance({
@@ -174,36 +185,11 @@ export function createRacecourseScene({
       direction,
       fov: camera.fov
     });
-    setCameraReach(distance);
-
-    camera.position.copy(sphere.center).addScaledVector(direction, distance);
-    camera.lookAt(sphere.center);
-
-    framed = sphere.center.clone();
-    setMode('fly');
-    fly.enable();
-
-    // The fly camera starts looking wherever the camera points; it takes over on the first input.
+    mapCamera.look(centre.clone().addScaledVector(direction, distance), centre);
   }
 
-  /** Stands a free camera on the spot the view was read from, looking at the course. */
-  function freeCamera(): void {
-    if (!model) return;
-    const centre = framed ?? (area ?? courseBounds(model)).getBoundingSphere(new Sphere()).center;
-    camera.position.copy(FLY_START);
-    camera.lookAt(centre);
-    setMode('fly');
-    fly.enable();
-  }
-
-  /** Zoom, Google-Maps style: a step along the line of sight, sized by how far out the camera is. */
   function zoom(direction: 1 | -1): void {
-    const target = framed ?? area?.getCenter(new Vector3());
-    const span = target ? camera.position.distanceTo(target) : sceneRadius;
-    camera.position.addScaledVector(
-      camera.getWorldDirection(new Vector3()),
-      zoomStep(span, direction)
-    );
+    mapCamera.zoom(direction);
   }
 
   /**
@@ -211,24 +197,18 @@ export function createRacecourseScene({
    * whole ring in the stage.
    */
   function topDown(): void {
-    const box = area ?? (model ? courseBounds(model) : undefined);
-    if (!box || box.isEmpty()) return;
-    const centre = framed ?? box.getBoundingSphere(new Sphere()).center;
-    fly.disable();
-    setMode('topDown');
+    const box = courseBox();
+    if (!box) return;
+    const centre = box.getCenter(new Vector3());
+    limitView({ box, centre });
 
     const distance = topDownDistance({
       size: box.getSize(new Vector3()),
       aspect: camera.aspect,
       fov: camera.fov
     });
-    setCameraReach(distance);
-
-    camera.position.set(centre.x, centre.y + distance, centre.z);
-    // Looking along the up vector leaves the roll undefined, so north is made the up of the shot.
-    camera.up.set(0, 0, -1);
-    camera.lookAt(centre);
-    camera.up.set(0, 1, 0);
+    const above = new Vector3(centre.x, centre.y + distance, centre.z + distance * NORTH_UP_LEAN);
+    mapCamera.look(above, centre);
   }
 
   function clearMarks(): void {
@@ -327,6 +307,7 @@ export function createRacecourseScene({
     world = worldBounds(sky, sceneRadius);
 
     area = courseBounds(loaded);
+    courseRadius = area.getBoundingSphere(new Sphere()).radius;
     billboards = collectBillboards(loaded, area);
     surfaces = collectSurfaces(loaded);
     rebuildRails();
@@ -341,7 +322,7 @@ export function createRacecourseScene({
     }
 
     frame();
-    if (sky) followSky(sky, camera);
+    if (sky) followSky(sky, camera, courseRadius);
 
     if (previous) {
       previous.removeFromParent();
@@ -365,7 +346,7 @@ export function createRacecourseScene({
 
   function dispose(): void {
     stop();
-    fly.dispose();
+    mapCamera.dispose();
     railsShown = false;
     rebuildRails();
     clear();
@@ -376,13 +357,13 @@ export function createRacecourseScene({
   }
 
   const renderLoop = createRenderLoop((delta, now) => {
-    if (mode === 'fly') fly.update(delta);
-    if (mode === 'fly' && now - lastReport > CAMERA_REPORT_INTERVAL) {
+    mapCamera.update(delta);
+    if (now - lastReport > CAMERA_REPORT_INTERVAL) {
       lastReport = now;
       handlers.onCameraMove?.(camera.position.x, camera.position.y, camera.position.z);
     }
     faceBillboards(billboards, camera.position);
-    if (sky) followSky(sky, camera);
+    if (sky) followSky(sky, camera, courseRadius);
     renderer.render(scene, camera);
     renderer.getSize(stageSize);
     courseLabels.update(camera, stageSize.x, stageSize.y);
@@ -390,5 +371,5 @@ export function createRacecourseScene({
 
   renderLoop.start();
 
-  return { load, frame, freeCamera, topDown, zoom, markCourse, rails: showRails, dispose };
+  return { load, frame, topDown, zoom, markCourse, rails: showRails, dispose };
 }

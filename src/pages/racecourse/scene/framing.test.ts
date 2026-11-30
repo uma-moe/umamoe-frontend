@@ -6,8 +6,7 @@ import {
   OPENING_DIRECTION,
   farFor,
   fitDistance,
-  topDownDistance,
-  zoomStep
+  topDownDistance
 } from './framing';
 
 const tanHalfFov = Math.tan((CAMERA_FOV * Math.PI) / 360);
@@ -89,10 +88,4 @@ describe('topDownDistance', () => {
 
 it('puts the far plane past the frame by four course radii', () => {
   expect(farFor(800, 500)).toBe(2800);
-});
-
-it('zooms a quarter of the way, and never less than four metres', () => {
-  expect(zoomStep(1000, 1)).toBe(250);
-  expect(zoomStep(1000, -1)).toBe(-250);
-  expect(zoomStep(4, 1)).toBe(4);
 });

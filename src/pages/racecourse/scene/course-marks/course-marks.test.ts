@@ -125,7 +125,8 @@ describe('courseMarks', () => {
 });
 
 describe('courseMarks on track run twice', () => {
-  const SECOND_PASS = { start: 1100, end: 1600 };
+  /** The final straight runs again over the first 500 m, 1,100 m later. */
+  const SECOND_PASS = { start: 1100, end: 1600, lap: 1100 };
 
   it('names the second pass and tints it more strongly than the rest of the course', () => {
     const { marks, labels } = courseMarks({ course: MILE, repeats: [SECOND_PASS] });
@@ -139,34 +140,91 @@ describe('courseMarks on track run twice', () => {
       [0, 1600],
       [1100, 1600]
     ]);
-    expect(repeatName).toMatchObject({ text: 'Run twice', distance: 1350 });
+    expect(repeatName).toMatchObject({ text: 'Run twice', distance: 1350, lateral: 21.25 });
   });
 
-  it('moves the second pass strips one strip further from the lanes', () => {
-    const { marks } = courseMarks({ course: MILE, repeats: [{ start: 1200, end: 1600 }] });
+  it('draws one unbroken line beside the strips for the whole second pass', () => {
+    const { marks } = courseMarks({ course: MILE, repeats: [SECOND_PASS] });
 
-    const finalStraightStrips = marks.filter((mark) => mark.color === '#419168');
+    const line = marks.filter((mark) => mark.inner === 20.5 && mark.outer === 22);
+    const ends = marks.filter((mark) => mark.inner === 13.5 && mark.outer === 22);
+
+    expect(line.map((mark) => [mark.start, mark.end])).toEqual([[1100, 1600]]);
+    expect(ends.map((mark) => (mark.start + mark.end) / 2)).toEqual([1100, 1600]);
+  });
+
+  it('splits a shared section strip in half: the first pass inside, the second outside', () => {
+    const { marks } = courseMarks({
+      course: MILE,
+      repeats: [{ start: 1200, end: 1600, lap: 1100 }]
+    });
+
+    const straight = marks.filter((mark) => mark.color === '#64918c');
+    const finalStraight = marks.filter((mark) => mark.color === '#419168');
+
+    expect(straight.map((mark) => [mark.start, mark.end, mark.inner, mark.outer])).toEqual([
+      [0, 100, 14.5, 19.5],
+      [100, 500, 14.5, 17]
+    ]);
+    expect(finalStraight.map((mark) => [mark.start, mark.end, mark.inner, mark.outer])).toEqual([
+      [1100, 1200, 14.5, 19.5],
+      [1200, 1600, 17, 19.5]
+    ]);
+  });
+
+  it('leaves out a second pass name that repeats the first pass name on the same track', () => {
+    // The back straight at 1,000 m is the opening straight again when a lap is 1,000 m long.
+    const course: Course = {
+      ...MILE,
+      distance: 2000,
+      straights: [
+        { start: 0, end: 400 },
+        { start: 1000, end: 1400 },
+        { start: 1700, end: 2000 }
+      ],
+      corners: [
+        { start: 400, length: 300 },
+        { start: 700, length: 300 },
+        { start: 1400, length: 300 }
+      ],
+      slopes: []
+    };
+    const sectionNames = (lap: number) =>
+      courseMarks({ course, repeats: [{ start: 1000, end: 1400, lap }] })
+        .labels.filter((label) => label.kind === 'section')
+        .map((label) => label.text);
+
+    const sameTrack = sectionNames(1000);
+    const otherTrack = sectionNames(600);
+
+    expect(sameTrack).toEqual([
+      'Straight',
+      'Corner 1',
+      'Corner 2',
+      'Final corner',
+      'Final straight'
+    ]);
+    expect(otherTrack).toEqual([
+      'Straight',
+      'Corner 1',
+      'Corner 2',
+      'Straight',
+      'Final corner',
+      'Final straight'
+    ]);
+  });
+
+  it('draws and names a hill once, on the first pass over it', () => {
+    const { marks, labels } = courseMarks({
+      course: MILE,
+      repeats: [{ start: 1100, end: 1600, lap: 900 }]
+    });
+
     const downhillStrips = marks.filter((mark) => mark.color === '#719bdd');
+    const slopeNames = labels.filter((label) => label.kind === 'slope');
 
-    expect(finalStraightStrips.map((mark) => [mark.start, mark.end, mark.inner])).toEqual([
-      [1100, 1200, 14.5],
-      [1200, 1600, 20.5]
-    ]);
-    expect(downhillStrips.map((mark) => [mark.start, mark.end, mark.outer])).toEqual([
-      [1200, 1350, -7]
-    ]);
-  });
-
-  it('names a second pass section and slope a row beyond the first pass names', () => {
-    const { labels } = courseMarks({ course: MILE, repeats: [{ start: 1100, end: 1600 }] });
-
-    const straight = labels.find((label) => label.text === 'Straight');
-    const finalStraight = labels.find((label) => label.text === 'Final straight');
-    const uphill = labels.find((label) => label.kind === 'slope' && label.distance === 400);
-    const downhill = labels.find((label) => label.kind === 'slope' && label.distance === 1275);
-
-    expect(finalStraight?.lateral).toBe((straight?.lateral ?? 0) + 16);
-    expect(downhill?.lateral).toBe((uphill?.lateral ?? 0) - 16);
+    expect(downhillStrips).toEqual([]);
+    expect(slopeNames.map((label) => label.text)).toEqual(['▲ Uphill +1.5%']);
   });
 
   it('sets the second pass distance names one row further into the infield', () => {

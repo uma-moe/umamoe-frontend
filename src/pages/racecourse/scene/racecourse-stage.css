@@ -122,12 +122,28 @@
 .racecourse-stage-hint {
   position: absolute;
   inset: auto auto var(--space-2) var(--space-3);
+  max-width: calc(100% - 2 * var(--space-3));
   padding: 2px var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--color-overlay);
   color: var(--color-text-muted);
   font-size: var(--font-xs);
   pointer-events: none;
+}
+
+/* A touch screen has no right button or keys, so it is told its own gestures. */
+.hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .hint-pointer {
+    display: none;
+  }
+
+  .hint-touch {
+    display: inline;
+  }
 }
 
 /* Where the camera is, so a view can be quoted and brought back. */
@@ -170,5 +186,10 @@
 @media (max-width: 767px) {
   .racecourse-stage {
     min-height: clamp(260px, 45vh, 520px);
+  }
+
+  /* The gesture hint needs the bottom edge more than the camera's coordinates do. */
+  .racecourse-stage-spot {
+    display: none;
   }
 }
