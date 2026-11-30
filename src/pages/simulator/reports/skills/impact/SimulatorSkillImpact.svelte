@@ -8,7 +8,12 @@
   import { ReportSkillCatalog } from '../report-skill-catalog.svelte';
   import { skillDistributions } from '../skill-distributions';
   import { runnerColor } from '../../simulation-report';
-  import { skillValue, type MarginUnit, type SkillValue } from '../../simulation-comparison';
+  import {
+    SKILL_WORTH_RACES,
+    skillValue,
+    type MarginUnit,
+    type SkillValue
+  } from '../../simulation-comparison';
   import { PRELIMINARY_RACES, type SkillImpactStore } from './skill-impact.svelte';
   import { sortRows, type SkillImpactRow, type SortDirection } from './skill-impact-gains';
   import SkillImpactTable from './SkillImpactTable.svelte';
@@ -42,7 +47,8 @@
   );
 
   const quickRaces = $derived(Math.min(PRELIMINARY_RACES, result.runs));
-  const races = $derived(sample === 'full' ? result.runs : quickRaces);
+  const fullRaces = $derived(Math.min(SKILL_WORTH_RACES, result.runs));
+  const races = $derived(sample === 'full' ? fullRaces : quickRaces);
 
   const name = (id: number) => resolveEncodedSkill(catalog.lookup, id).skill?.name ?? 'Skill ' + id;
   const learned = $derived(umas[runner]!.skills.map((skill) => skill.skillId));
@@ -95,8 +101,8 @@
           umas[runner]!.name +
           '’s skills is worth at the finish, as a bar on one shared scale with its 95% range as a thin line. Each measurement reruns this batch’s seeds with one skill’s effects suppressed while the field, gates and conditions stay fixed, so worth is the finish margin lost without it. Quick uses the first ' +
           quickRaces +
-          ' races and All uses all ' +
-          result.runs +
+          ' races and Full uses the first ' +
+          fullRaces +
           '. Skills interact, so values do not add up to the build total. Click a column header to sort. An asterisk marks quick results.'
       : 'Skill impact needs a report-enabled simulation. Run the simulation again to measure skills.'
   );
@@ -156,8 +162,8 @@
             },
             {
               value: 'full',
-              label: 'All ' + result.runs,
-              title: 'All ' + result.runs + ' races per skill'
+              label: 'Full ' + fullRaces,
+              title: 'First ' + fullRaces + ' races per skill'
             }
           ]}
           bind:value={sample}

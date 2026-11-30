@@ -237,6 +237,20 @@ describe('whole field and skill value', () => {
     expect(value.preliminary).toBe(false);
   });
 
+  it('settles a skill over 200 races of a larger batch, and marks fewer as preliminary', () => {
+    const thousandRaces = { ...fixture(), runs: 1000 };
+    const measuredOver = (count: number) =>
+      skillValue(thousandRaces, 1, 2000, {
+        mean: -0.25,
+        interval: [-0.3, -0.2],
+        winChange: -10,
+        count
+      });
+
+    expect(measuredOver(200).preliminary).toBe(false);
+    expect(measuredOver(32).preliminary).toBe(true);
+  });
+
   it('shows every margin in both units with the chosen one first', () => {
     // Ahead by 2.1 L means crossing the line 0.21 s earlier: a negative finish-time difference.
     expect(formatMargin(2.1, 0.21, 'lengths')).toBe('+2.1 L (−0.21 s)');

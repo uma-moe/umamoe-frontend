@@ -469,6 +469,12 @@ export function finishSecondsToLengths(
   return (seconds * (simulated / official) * finishSpeed) / LENGTH_METRES;
 }
 
+/**
+ * A skill's worth is settled over this many of the batch's races. Every skill reruns them once, so rerunning a whole
+ * large batch per skill would cost far more than the narrower range is worth.
+ */
+export const SKILL_WORTH_RACES = 200;
+
 /** A paired remove-skill comparison, expressed as what the skill is worth to the runner who owns it. */
 export interface SkillValue {
   lengths: number;
@@ -511,7 +517,7 @@ export function skillValue(
     winChange: -outcome.winChange,
     ...(outcome.spurtChange == null ? {} : { spurtChange: -outcome.spurtChange }),
     count: outcome.count,
-    preliminary: outcome.count < result.runs
+    preliminary: outcome.count < Math.min(SKILL_WORTH_RACES, result.runs)
   };
 }
 
