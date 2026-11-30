@@ -5,17 +5,25 @@
   import { buildVersion, serviceStatus } from '@/services/site/site-services';
   import { copyText } from '@/lib/clipboard';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
-  import Checkbox from '@/components/controls/Checkbox.svelte';
-  import Dialog from '@/components/overlays/Dialog.svelte';
-  import { virtualScrolling, setVirtualScrolling } from '@/stores/virtual-scrolling';
   import { availableFindSources, findRequested, findSources } from '@/lib/find-loaded';
 
   let privacyUnavailable = $state(false);
   let settingsOpen = $state(false);
   let copied = $state(false);
+  let GlobalSettingsDialog = $state<typeof import('./GlobalSettingsDialog.svelte').default>();
 
   const version = buildVersion();
   const year = new Date().getFullYear();
+
+  // Loaded on first open to keep the dialog out of the base shell budget.
+  async function openSettings(): Promise<void> {
+    try {
+      GlobalSettingsDialog ??= (await import('./GlobalSettingsDialog.svelte')).default;
+      settingsOpen = true;
+    } catch (error: unknown) {
+      console.warn('Global settings could not be loaded. Opening them again will retry.', error);
+    }
+  }
 </script>
 
 <footer class="site-footer">
@@ -110,7 +118,7 @@
       <button
         type="button"
         aria-haspopup="dialog"
-        onclick={() => (settingsOpen = true)}
+        onclick={openSettings}
       >
         <Icon
           name="tune"
@@ -158,21 +166,9 @@
   {/if}
 </footer>
 
-<Dialog
-  bind:open={settingsOpen}
-  title="Global settings"
-  icon="tune"
-  description="Applies across the site. Saved on this device."
->
-  <Checkbox
-    id="global-virtual-scrolling"
-    label="Virtual scrolling"
-    ariaLabel="Virtual scrolling"
-    checked={$virtualScrolling}
-    onchange={setVirtualScrolling}
-    description="Render nearby items to keep long lists fast. Turn off to keep all loaded items on the page."
-  />
-</Dialog>
+{#if GlobalSettingsDialog}
+  <GlobalSettingsDialog bind:open={settingsOpen} />
+{/if}
 
 <style>
   .site-footer {
