@@ -607,7 +607,8 @@ export interface ComparedMember {
   /** Game lengths behind the room's winner, 0 for a win. */
   lengths_behind: RoomEstimate;
   races: ComparedRaces;
-  skills: Array<{ skill_id: number; proc_rate: number }>;
+  /** `mean_distance` is where her skill first fired, averaged over the rooms it fired in, null when it never did. */
+  skills: Array<{ skill_id: number; proc_rate: number; mean_distance: number | null }>;
 }
 
 /** An HP skill applied to a runner: `hp` is what it changed, `late` once she was in the late race. */

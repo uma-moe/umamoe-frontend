@@ -142,8 +142,8 @@ describe('team runner races', () => {
       finish_time: estimate,
       lengths_behind: estimate,
       skills: [
-        { skill_id: 200331, proc_rate: 0.5 },
-        { skill_id: 100601, proc_rate: 1 }
+        { skill_id: 200331, proc_rate: 0.5, mean_distance: 1058 },
+        { skill_id: 100601, proc_rate: 1, mean_distance: 0 }
       ],
       races
     };
@@ -157,7 +157,13 @@ describe('team runner races', () => {
     expect(rows.map((row) => row.skillId)).toEqual([100601, 200331]);
     expect(rows[0]).toMatchObject({ learnedRuns: 2, activatedRuns: 2, activationRate: 100 });
     expect(rows[0]?.witNormalizedRate).toBe(100);
-    expect(rows[1]).toMatchObject({ activatedRuns: 1, runsInactive: 1, activationRate: 50 });
+    expect(rows[0]?.meanDistance).toBe(0);
+    expect(rows[1]).toMatchObject({
+      activatedRuns: 1,
+      runsInactive: 1,
+      activationRate: 50,
+      meanDistance: 1058
+    });
     expect(rows[1]?.witNormalizedRate).toBeGreaterThan(50);
   });
 });

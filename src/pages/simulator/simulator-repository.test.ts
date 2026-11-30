@@ -212,7 +212,7 @@ describe('simulator lab repository', () => {
       seconds_behind: { samples: 2, mean: 0.35, standard_error: 0.04 },
       finish_time: { samples: 2, mean: 121.7, standard_error: 0.4 },
       lengths_behind: { samples: 2, mean: 1.6, standard_error: 1.6 },
-      skills: [{ skill_id: 200531, proc_rate: 0.85 }],
+      skills: [{ skill_id: 200531, proc_rate: 0.85, mean_distance: 1042.5 }],
       races
     };
     const lengths = { ...estimate, mean: 0.4, ci: [0.1, 0.7] };

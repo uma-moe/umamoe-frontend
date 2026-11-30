@@ -398,7 +398,8 @@ function teamComparison(value: Record<string, unknown>, body: Record<string, unk
             (skill) =>
               isRecord(skill) &&
               Number.isInteger(skill.skill_id) &&
-              Number.isFinite(skill.proc_rate)
+              Number.isFinite(skill.proc_rate) &&
+              (skill.mean_distance === null || Number.isFinite(skill.mean_distance))
           )
       )
   );
