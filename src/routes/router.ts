@@ -4,6 +4,7 @@ import type { Component } from 'svelte';
 import DeferredPage from './DeferredPage.svelte';
 import TimelinePage from '@/pages/timeline/TimelinePage.svelte';
 import LegacyRedirectPage from './LegacyRedirectPage.svelte';
+import { pagesAlreadyWarmed, rememberPagesWarmed } from './page-warmup';
 import type { RouteSearchInput } from './route-preload';
 import { pendingPageRequests, whenPageRequestsIdle } from '@/services/http/page-request';
 
@@ -66,12 +67,21 @@ const pageModules = {
   '/shame': () => import('./LegacyRedirectPage.svelte')
 } as const;
 
+/** This chunk names every page chunk by its hash, so its own address changes whenever any page's code does. */
+const PAGE_CODE_BUILD = import.meta.url;
+
 let warmingPages = false;
 function warmPageModules(): void {
   if (warmingPages) return;
   warmingPages = true;
+  // The dev server sends every module on its own and uncached, so warming all pages there is thousands of requests.
+  if (import.meta.env.DEV) return;
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
     return;
+  // Once per build is enough: afterwards the HTTP cache has every page, and opening one reads it from there.
+  if (pagesAlreadyWarmed(PAGE_CODE_BUILD)) return;
+
+  let everyPageLoaded = true;
   // Import code only, not page data. Native modules and hashed HTTP assets are
   // reused on navigation; one import per idle turn keeps startup/input first.
   const pages: Array<() => Promise<unknown>> = [
@@ -104,11 +114,18 @@ function warmPageModules(): void {
           .then(async () => {
             await load();
           })
-          .catch(() => {})
+          .catch(() => {
+            everyPageLoaded = false;
+          })
           .finally(next);
     };
 
-    if (!pages.length) return;
+    if (!pages.length) {
+      // A page that failed to load is still missing, so the next page load tries the whole set again.
+      if (everyPageLoaded) rememberPagesWarmed(PAGE_CODE_BUILD);
+      return;
+    }
+
     if ('requestIdleCallback' in window) window.requestIdleCallback(run);
     else setTimeout(run, 100);
   }
