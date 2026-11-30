@@ -188,13 +188,45 @@ small {
   font-weight: 800;
   text-transform: uppercase;
 }
-.style-icon {
+.style-mood {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.style-icon,
+.mood {
   display: block;
   flex: none;
   width: 34px;
   max-width: none;
   height: 34px;
-  margin: 0 auto;
+}
+/* Labelled values in two lines, as the race results list incidents, so they line up from runner to runner. */
+.mode-values {
+  display: inline-grid;
+  grid-template-columns: max-content max-content;
+  align-items: baseline;
+  gap: 0 6px;
+  margin: 0;
+  line-height: 1.35;
+  text-align: left;
+}
+.mode-values > div {
+  display: contents;
+}
+.mode-values dt {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.mode-values dd {
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mode-values dd small {
+  display: inline;
+  margin: 0 0 0 2px;
 }
 
 /* The share of races in each finishing place, read left to right from first place. */
@@ -283,9 +315,13 @@ small {
   .team-label {
     display: none;
   }
-  .style-icon {
+  .style-icon,
+  .mood {
     width: 28px;
     height: 28px;
+  }
+  .style-mood {
+    gap: 4px;
   }
   .places {
     min-width: 72px;

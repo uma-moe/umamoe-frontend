@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSimulatorUma, type SimulatorUma } from '../../simulator-uma';
 import type { MonteCarloResult } from '../../simulator-repository';
 import type { ReportDiagnostic, SimulationReport } from '../simulation-report';
-import { fieldKpis, fieldRows, formatShare } from './field-overview';
+import { fieldKpis, fieldRows, formatShare, runnerMood } from './field-overview';
 
 const DISTANCE = 2000;
 
@@ -108,6 +108,33 @@ describe('formatShare', () => {
   });
 });
 
+describe('runnerMood', () => {
+  const GREAT = 5,
+    NORMAL = 3;
+
+  it('is the mood she was entered with when the batch drew none', () => {
+    expect(runnerMood(batch(), 0, GREAT)).toBe(GREAT);
+  });
+
+  it('is the drawn mood when every race gave her the same one', () => {
+    const result = { ...batch(), moods: [0, 1, 2, 3].map(() => [NORMAL, GREAT, GREAT]) };
+
+    expect(runnerMood(result, 0, GREAT)).toBe(NORMAL);
+  });
+
+  it('is unknown when her mood changed from race to race', () => {
+    const result = {
+      ...batch(),
+      moods: [
+        [NORMAL, GREAT, GREAT],
+        [GREAT, GREAT, GREAT]
+      ]
+    };
+
+    expect(runnerMood(result, 0, GREAT)).toBeUndefined();
+  });
+});
+
 describe('fieldRows', () => {
   it('lists every runner with most wins first', () => {
     const rows = fieldRows(batch(), 3);
@@ -140,6 +167,16 @@ describe('fieldRows', () => {
     expect(rushedRunner.outcome.exhaustedRate).toBe(25);
     expect(rushedRunner.spurtSpeed).toBe(20);
     expect(rushedRunner.behaviour).toMatchObject({ rushed: 50, rushedFor: 4, blocked: 0 });
+  });
+
+  it('counts late starts and how long her duels last', () => {
+    const result = batch();
+    const diagnostics = result.report!.runners[0]!.diagnostics;
+    diagnostics[0] = { ...diagnostics[0]!, start_delay_seconds: 0.09, duel_seconds: 3 };
+
+    const behaviour = fieldRows(result, 3).find((row) => row.source === 0)!.behaviour!;
+
+    expect(behaviour).toMatchObject({ lateStarts: 25, duels: 25, duelFor: 3 });
   });
 
   it('leaves behaviour out when the batch collected no diagnostics', () => {

@@ -3,11 +3,16 @@ import type { MonteCarloResult } from '../../simulator-repository';
 
 type TimedState = 'blocked_seconds' | 'rushed_seconds' | 'spot_struggle_seconds' | 'duel_seconds';
 
+/** From this start delay a start counts as late, as the race results flag it. */
+const LATE_START_SECONDS = 0.08;
+
 /** How one runner's races play out besides speed and stamina, over every sampled race. */
 export interface RunnerBehaviour {
   source: number;
   /** Mean start delay in seconds. */
   start?: number;
+  /** Share of races she starts late in, in percent. */
+  lateStarts: number;
   /** Mean place when the mid race and the late race start. */
   mid?: number;
   late?: number;
@@ -20,6 +25,7 @@ export interface RunnerBehaviour {
   downhill?: number;
   fights: number;
   duels: number;
+  duelFor?: number;
 }
 
 export function runnerBehaviour(
@@ -41,6 +47,10 @@ export function runnerBehaviour(
   return {
     source,
     start: reportMean(diagnostics.map((row) => row.start_delay_seconds)),
+    lateStarts:
+      (diagnostics.filter((row) => row.start_delay_seconds >= LATE_START_SECONDS).length /
+        diagnostics.length) *
+      100,
     mid: reportMean(diagnostics.map((row) => row.mid_place ?? undefined)),
     late: reportMean(diagnostics.map((row) => row.late_place ?? undefined)),
     blocked: shareWith('blocked_seconds'),
@@ -49,6 +59,7 @@ export function runnerBehaviour(
     rushedFor: lengthWhenPresent('rushed_seconds'),
     downhill: reportMean(diagnostics.map((row) => row.downhill_seconds)),
     fights: shareWith('spot_struggle_seconds'),
-    duels: shareWith('duel_seconds')
+    duels: shareWith('duel_seconds'),
+    duelFor: lengthWhenPresent('duel_seconds')
   };
 }

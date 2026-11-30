@@ -28,6 +28,23 @@ export interface FieldRow {
   secondsBehind: number;
 }
 
+/**
+ * The mood a runner raced every sampled race in: the one she was entered with, unless the batch drew moods per race.
+ * Undefined when her mood differed from race to race.
+ */
+export function runnerMood(
+  result: MonteCarloResult,
+  source: number,
+  entered: number
+): number | undefined {
+  if (!result.moods?.length) return entered;
+
+  const first = result.moods[0]?.[source];
+  const sameEveryRace = result.moods.every((moods) => moods[source] === first);
+
+  return sameEveryRace ? first : undefined;
+}
+
 /** Shares read as whole percent, with one decimal only where a whole number would hide a small share. */
 export function formatShare(value: number): string {
   const whole = value >= 99.95 || value <= 0.05 || value >= 10;

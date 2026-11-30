@@ -38,9 +38,9 @@
     {kpis}
   />
   <ReportFieldTable
+    {result}
     {rows}
     {umas}
-    runs={result.runs}
     {focus}
     {oninspect}
   />
