@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import ContentAd from '@/layouts/ads/ContentAd.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
@@ -115,10 +114,6 @@
     {#if affinityError}
       {@render affinityFailure()}
     {/if}
-    <ContentAd
-      routeId="database"
-      top
-    />
     <div class="inheritance-list">
       {#each visibleBookmarks as record (record.id)}
         {@render card(record)}

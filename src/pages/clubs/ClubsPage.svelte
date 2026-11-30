@@ -397,10 +397,6 @@
       </Button>
     </div>
   {:else if visibleClubs.length}
-    <ContentAd
-      routeId="clubs"
-      top
-    />
     <section
       use:virtualScroll={{
         items: visibleClubs,
@@ -427,7 +423,7 @@
           {#if index % 20 === 19 && index < visibleClubs.length - 1 && index < 60}
             <ContentAd
               routeId="clubs"
-              index={2 + Math.floor(index / 20)}
+              index={1 + Math.floor(index / 20)}
             />
           {/if}
         </div>

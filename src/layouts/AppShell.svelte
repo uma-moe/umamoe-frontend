@@ -24,8 +24,7 @@
   import MoeFooter from './MoeFooter.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import ServiceNotices from './ServiceNotices.svelte';
-  import StickyFooterAd from './ads/StickyFooterAd.svelte';
-  import { syncFusePage } from '@/services/ads/fuse-ads';
+  import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
 
   interface Props {
     children: Snippet;
@@ -161,7 +160,23 @@
     };
   });
 
-  onMount(syncFusePage);
+  let StickyFooterAd = $state<typeof import('./ads/StickyFooterAd.svelte').default>();
+
+  onMount(() => {
+    let destroyed = false;
+    void Promise.all([
+      import('./ads/StickyFooterAd.svelte'),
+      import('@/services/ads/fuse-ads')
+    ]).then(([footerModule, fuseModule]) => {
+      if (destroyed) return;
+      StickyFooterAd = footerModule.default;
+      fuseModule.syncFusePage();
+    });
+
+    return () => {
+      destroyed = true;
+    };
+  });
 
   onMount(() => {
     if (!('modelContext' in document) && !('modelContext' in navigator)) return;
@@ -174,6 +189,12 @@
       });
 
     return () => controller.abort();
+  });
+
+  $effect(() => {
+    router.route.pathname;
+    searchParams.toURLSearchParams().toString();
+    syncAdPlaceholders();
   });
 
   $effect(() => {
@@ -393,7 +414,9 @@
 {#if FindLoadedResults}
   <FindLoadedResults />
 {/if}
-<StickyFooterAd />
+{#if StickyFooterAd}
+  <StickyFooterAd />
+{/if}
 {#if tourLoadError}
   <Dialog
     open

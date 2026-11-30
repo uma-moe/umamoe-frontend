@@ -9,6 +9,7 @@ import {
 } from './breakpoints';
 import adRegionSource from './ads/AdRegion.svelte?raw';
 import pageFrameSource from './PageFrame.svelte?raw';
+import stickyFooterSource from './ads/StickyFooterPlaceholder.svelte?raw';
 
 const tokenSource = readFileSync(path.join(process.cwd(), 'src', 'styles', 'tokens.css'), 'utf8');
 
@@ -59,8 +60,8 @@ describe('screen layout contract', () => {
     expect(tokenSource).toContain('--ad-inline-mobile-height: 100px');
     expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.railMin}px`);
     expect(adRegionSource).toContain(`min-width: ${PAGE_LAYOUT.ads.railMin}px`);
-    expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.counterRailMin}px`);
     expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.balancedRailsMin}px`);
+    expect(stickyFooterSource).toContain(`= ${PAGE_LAYOUT.ads.desktopFooterMin}`);
     expect(pageFrameSource).toContain('has-ad-rails');
     expect(pageFrameSource).toContain("grid-template-areas: 'content right-ad'");
     expect(pageFrameSource).toContain('var(--page-content-current)');

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { isElementVisible } from '@/lib/element-visibility';
+  import { adPlaceholdersEnabled } from '@/services/ads/ad-placeholders';
   import { fuseEnabled } from '@/services/ads/fuse-ads';
 
   const containers =
@@ -10,7 +11,7 @@
     '.publift-widget-sticky_footer-button, .publift-widget-scrolling_sticky_footer-button';
 
   onMount(() => {
-    if (!fuseEnabled()) return;
+    if ($adPlaceholdersEnabled || !fuseEnabled()) return;
     const observed = new WeakSet<HTMLElement>();
     const shown = new WeakSet<Element>();
     const frames = new Set<HTMLIFrameElement>();
@@ -167,6 +168,12 @@
   });
 </script>
 
+{#if $adPlaceholdersEnabled}
+  {#await import('./StickyFooterPlaceholder.svelte') then module}
+    <module.default />
+  {/await}
+{/if}
+
 <style>
   /* Fit the creative's width while retaining the publisher's scrolling viewport. */
   :global(.uma-footer-ad) {
@@ -222,7 +229,7 @@
   }
   :global(.uma-footer-ad > [class$='-container-background']),
   :global(.uma-footer-ad > [class$='-button']),
-  :global(.uma-footer-ad:not(:has(iframe))),
+  :global(.uma-footer-ad:not(.uma-footer-ad--placeholder):not(:has(iframe))),
   :global(
     html.footer-ad-dismissed
       :is(

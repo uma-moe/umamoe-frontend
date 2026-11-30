@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { adPlaceholdersEnabled } from '@/services/ads/ad-placeholders';
   import { fuseIdForPlacement } from '@/services/ads/ad-slots';
   import { registerFuseZone } from '@/services/ads/fuse-ads';
 
@@ -27,16 +28,30 @@
 
   const elementId = $derived(`ad-${placement.replaceAll(/[^a-zA-Z0-9_-]/g, '-')}`);
   const fuseId = $derived(fuseIdForPlacement(placement));
+  const showPlaceholder = $derived(preview || $adPlaceholdersEnabled);
 
   let region: HTMLElement | undefined = $state();
+  let measuredSize = $state('');
 
   $effect(() => {
-    if (!active || preview || !fuseId || !region) return;
+    if (!active || !region) return;
     const element = region;
+    const targetId = elementId;
+    const slotId = fuseId;
+    const placeholder = showPlaceholder;
     let unregister: (() => void) | undefined;
+
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
-      if (entry.contentRect.width > 0) unregister ??= registerFuseZone(elementId, fuseId);
+      const width = Math.round(entry.contentRect.width);
+      const height = Math.round(entry.contentRect.height);
+      if (placeholder) {
+        measuredSize = width > 0 && height > 0 ? `${width}x${height}` : '';
+        return;
+      }
+
+      if (!slotId) return;
+      if (width > 0) unregister ??= registerFuseZone(targetId, slotId);
       else {
         unregister?.();
         unregister = undefined;
@@ -56,13 +71,14 @@
     bind:this={region}
     id={`${elementId}-region`}
     class="ad-region ad-region--{kind}"
-    class:preview
+    class:preview={showPlaceholder}
     class:rail-alternative={railAlternative}
     aria-label="Sponsored content"
     data-ad-kind={kind}
     data-ad-placement={placement}
     data-ad-sizes={sizes.join(',')}
     data-ad-behavior={railAlternative ? 'rail-alternative' : 'persistent'}
+    data-ad-placeholder={showPlaceholder ? 'true' : undefined}
   >
     <div
       class="ad-target"
@@ -71,10 +87,11 @@
     >
       {#if children}
         {@render children()}
-      {:else if preview}
-        <span>
-          <strong>Sponsored</strong>
-          <small>{placement}, {sizes.join(' / ')}</small>
+      {:else if showPlaceholder}
+        <span class="placeholder-meta">
+          <strong>Ad placeholder ({kind})</strong>
+          <small>{fuseId || placement}</small>
+          <small>{sizes.join(' / ')}{measuredSize ? ` (${measuredSize})` : ''}</small>
         </span>
       {/if}
     </div>
@@ -133,9 +150,10 @@
     max-height: var(--ad-rail-height);
   }
   .preview {
-    border: 1px dashed var(--color-border-strong);
-    background: var(--color-surface-1);
-    color: var(--color-text-subtle);
+    border: 1px dashed var(--accent-primary);
+    border-radius: var(--radius-sm);
+    background: rgb(var(--accent-primary-rgb) / 0.08);
+    color: var(--text-secondary);
   }
   .preview span {
     display: grid;
@@ -145,15 +163,16 @@
     text-align: center;
   }
   .preview strong {
-    color: var(--color-text-muted);
-    font-size: 9px;
+    color: var(--accent-primary);
+    font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
   }
   .preview small {
     max-width: 100%;
     overflow: hidden;
-    font-size: 8px;
+    font-size: 10px;
+    font-family: var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -171,7 +190,7 @@
     }
   }
 
-  @media (min-width: 1700px) {
+  @media (min-width: 2215px) {
     .rail-alternative {
       display: none;
     }

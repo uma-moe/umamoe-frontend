@@ -215,31 +215,8 @@
     }
   }
 
-  /* Publisher targeting uses viewport width, including the browser scrollbar. */
-  @media (min-width: 1700px) {
-    .page-grid.has-ad-rails {
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
-      grid-template-areas: 'content right-ad';
-    }
-    .page-grid.has-ad-rails .ad-rail--right {
-      display: block;
-    }
-  }
-
-  /* At the 1080p scale, one 240px counter-rail balances the 240px navigation rail. */
-  @container app-viewport (min-width: 1800px) and (max-width: 2199px) {
-    .page-grid.has-ad-rails {
-      grid-template-columns: minmax(0, 1fr) var(--rail-expanded);
-      grid-template-areas: 'content right-ad';
-      gap: 0;
-    }
-    .page-grid.has-ad-rails .ad-rail--right {
-      display: block;
-    }
-  }
-
-  /* The larger 2560-class scale has room for a balanced pair of Publift rails. */
-  @media (min-width: 2200px) {
+  /* Publift tag 4302 only serves rail sizes at its xl breakpoint (2215px). */
+  @media (min-width: 2215px) {
     .page-grid.has-ad-rails {
       grid-template-columns: var(--ad-rail-width) minmax(960px, 1fr) var(--ad-rail-width);
       grid-template-areas: 'left-ad content right-ad';
@@ -250,16 +227,13 @@
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
       grid-template-areas: 'content right-ad';
     }
-    .page-grid.has-ad-rails .ad-rail--left:has(> :global(.ad-region)),
-    .page-grid.has-ad-rails .ad-rail--right {
-      display: block;
-    }
-  }
-
-  @media (min-width: 1700px) {
     .page-grid.has-ad-rails:not(:has(.ad-rail--left)) {
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
       gap: var(--space-3);
+    }
+    .page-grid.has-ad-rails .ad-rail--left:has(> :global(.ad-region)),
+    .page-grid.has-ad-rails .ad-rail--right {
+      display: block;
     }
   }
 </style>

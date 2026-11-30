@@ -1,10 +1,13 @@
+import { readAdPlaceholdersEnabled } from './ad-placeholders';
+
 export const fuseScriptUrl = 'https://cdn.fuseplatform.net/publift/tags/2/4302/fuse.js';
 
 export function fuseAllowed(providersEnabled: boolean): boolean {
   if (
     !providersEnabled ||
     typeof window === 'undefined' ||
-    /^\/ui(?:-lab)?\/?$/.test(location.pathname)
+    /^\/ui(?:-lab)?\/?$/.test(location.pathname) ||
+    readAdPlaceholdersEnabled()
   )
     return false;
   try {
@@ -32,7 +35,6 @@ export function insertFuseScript(url: string): HTMLScriptElement {
   const script = document.createElement('script');
   script.id = 'publift-fuse-js';
   script.async = true;
-  script.fetchPriority = 'low';
   script.src = url;
   script.dataset.state = 'loading';
   script.addEventListener(

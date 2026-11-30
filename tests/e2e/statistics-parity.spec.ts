@@ -613,7 +613,7 @@ test('Statistics uses the standard frame, grouped tabs and a centered right rail
   isMobile
 }) => {
   test.skip(isMobile, 'Desktop rail layout');
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 2560, height: 1080 });
   await mockStatistics(page);
   await page.goto('/tools/statistics');
   await expect(page.getByRole('tablist', { name: 'Statistics sections' })).toHaveClass(
@@ -646,7 +646,7 @@ test('Statistics uses the standard frame, grouped tabs and a centered right rail
   expect(columns[2]).toBeLessThan(columns[1]);
   const box = (await rail.boundingBox())!;
   expect(box.y + box.height / 2).toBeCloseTo(540, 0);
-  for (const width of [1536, 1920, 2200]) {
+  for (const width of [1536, 1920, 2215]) {
     await page.setViewportSize({ width, height: 1080 });
     const frame = page.locator('[data-route-id="statistics"]');
     await expect(frame).toHaveAttribute('data-page-width', 'wide');
@@ -671,7 +671,7 @@ test('Statistics uses the standard frame, grouped tabs and a centered right rail
     expect(geometry.width).toBeGreaterThan(1300);
     expect(geometry.heading).toBeCloseTo(geometry.summary, 0);
     expect(geometry.headerTop).toBe(geometry.frameTop);
-    expect(geometry.columns).toBe(width >= 1700 ? 2 : 1);
+    expect(geometry.columns).toBe(width >= 2215 ? 2 : 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({
       path: test.info().outputPath(`statistics-standard-frame-${width}.png`),

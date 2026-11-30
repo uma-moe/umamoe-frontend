@@ -22,6 +22,7 @@
     fullBleed?: boolean;
     adsEnabled?: boolean;
     adsActive?: boolean;
+    topAd?: boolean;
     /** Ad placements to use when the route is not in the feature manifest, such as "tools". */
     adSurface?: string;
     fill?: boolean;
@@ -44,6 +45,7 @@
     fullBleed = false,
     adsEnabled = !fullBleed,
     adsActive = true,
+    topAd = true,
     adSurface: adSurfaceOverride,
     fill = false,
     mobileHeading = 'default',
@@ -51,6 +53,12 @@
   }: Props = $props();
 
   const adSurface = $derived(adSurfaceOverride ?? adSurfaceForRoute(routeId));
+  const hasRightRail = $derived(
+    Boolean(adSurface && fuseIdForPlacement(`${adSurface}_sticky_vrec_right`))
+  );
+  const hasTopAd = $derived(
+    adsEnabled && topAd && Boolean(adSurface && fuseIdForPlacement(`${adSurface}_content_top`))
+  );
 </script>
 
 <PageFrame
@@ -60,8 +68,7 @@
   {width}
   {fullBleed}
   {fill}
-  adsEnabled={adsEnabled &&
-    Boolean(adSurface && fuseIdForPlacement(`${adSurface}_sticky_vrec_right`))}
+  adsEnabled={adsEnabled && hasRightRail}
   labelledby={`${routeId}-title`}
 >
   {#snippet leftAd()}
@@ -102,7 +109,18 @@
       {mobileHeading}
       compact={compactHeading}
     />
-    <div class="page-sections">{@render children()}</div>
+    <div class="page-sections">
+      {#if hasTopAd}
+        <AdRegion
+          placement={`${adSurface}_content_top`}
+          kind="leaderboard"
+          sizes={['728x90', '320x50']}
+          active={adsActive}
+          railAlternative={hasRightRail}
+        />
+      {/if}
+      {@render children()}
+    </div>
   </main>
 </PageFrame>
 

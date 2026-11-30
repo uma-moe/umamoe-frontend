@@ -231,10 +231,6 @@
       <p>No rankings found.</p>
     </div>
   {:else}
-    <ContentAd
-      routeId="rankings"
-      top
-    />
     <section
       use:virtualScroll={{
         items: result.items,
@@ -264,7 +260,7 @@
           />{#if index % 20 === 19 && index < result.items.length - 1 && index < 60}
             <ContentAd
               routeId="rankings"
-              index={2 + Math.floor(index / 20)}
+              index={1 + Math.floor(index / 20)}
             />
           {/if}
         </div>

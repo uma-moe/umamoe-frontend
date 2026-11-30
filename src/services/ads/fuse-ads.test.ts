@@ -15,6 +15,7 @@ afterEach(() => {
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete window.fusetag;
+  delete window.__UMAMOE_AD_PLACEHOLDERS__;
 });
 
 function zone(id: string) {
@@ -42,7 +43,9 @@ it('loads one provider script while honoring provider mode and stored opt-outs',
   expect(document.querySelectorAll('#publift-fuse-js')).toHaveLength(1);
   expect(document.head.firstElementChild).toBe(script);
   expect(script.async).toBe(true);
-  expect(script.fetchPriority).toBe('low');
+  history.replaceState(null, '', '/database?ad_placeholders=1');
+  expect(fuseAllowed(true)).toBe(false);
+  localStorage.clear();
   history.replaceState(null, '', '/ui');
   expect(fuseAllowed(true)).toBe(false);
 });
@@ -195,4 +198,53 @@ it('prevents two active zones sharing a publisher slot and skips unmounted pendi
   await vi.advanceTimersByTimeAsync(40);
   expect(document.getElementById('first')!.dataset.fuse).toBeUndefined();
   expect(registerZone.mock.calls).toEqual([['first'], ['duplicate']]);
+});
+
+it('starts Fuse after the startup wait cap when a page request stalls on verification', async () => {
+  const { withPageRequest } = await import('@/services/http/page-request');
+  let release!: () => void;
+  const stalled = withPageRequest(() => new Promise<void>((resolve) => (release = resolve)));
+  const { loadFuse } = await import('./fuse-ads');
+
+  const task = loadFuse();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(document.getElementById('publift-fuse-js')).toBeNull();
+
+  await vi.advanceTimersByTimeAsync(600);
+  const script = document.getElementById('publift-fuse-js');
+  expect(script).not.toBeNull();
+
+  Object.assign(window.fusetag!, { pageInit: vi.fn(), registerZone: vi.fn() });
+  window.fusetag!.que!.forEach((ready) => ready());
+  expect(await task).toBe(true);
+
+  release();
+  await stalled;
+});
+
+it('sets data-fuse before pageInit and batches new slots with queueZone and runAuction', async () => {
+  const calls: string[] = [];
+  let fuseIdsAtPageInit: string[] = [];
+  window.fusetag = {
+    pageInit: () => {
+      fuseIdsAtPageInit = [...document.querySelectorAll<HTMLElement>('[data-fuse]')].map(
+        (el) => el.dataset.fuse ?? ''
+      );
+      calls.push('page');
+    },
+    registerZone: (id) => calls.push(`register:${id}`),
+    queueZone: (id) => calls.push(`queue:${id}`),
+    runAuction: () => calls.push('auction'),
+    destroyZone: (id) => calls.push(`destroy:${id}`)
+  };
+
+  const { registerFuseZone } = await import('./fuse-ads');
+  zone('slot-a');
+  zone('slot-b');
+  registerFuseZone('slot-a', 'database_header');
+  registerFuseZone('slot-b', 'database_incontent_1');
+  await vi.advanceTimersByTimeAsync(40);
+
+  expect(fuseIdsAtPageInit).toEqual(['database_header', 'database_incontent_1']);
+  expect(calls).toEqual(['page', 'queue:slot-a', 'queue:slot-b', 'auction']);
 });

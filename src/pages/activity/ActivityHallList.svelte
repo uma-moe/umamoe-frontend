@@ -22,10 +22,6 @@
   let virtualRange = $state<VirtualRange>({ start: 0, end: 0 });
 </script>
 
-<ContentAd
-  routeId="activity"
-  top
-/>
 <div class="list-meta">
   <span>{hall.total.toLocaleString()} accounts</span>
   {#if hall.last_refreshed_at}
@@ -116,7 +112,7 @@
       {#if index === 14 || index === 34}
         <ContentAd
           routeId="activity"
-          index={index === 14 ? 2 : 3}
+          index={index === 14 ? 1 : 2}
         />
       {/if}
     </div>

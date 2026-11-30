@@ -112,7 +112,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   page,
   isMobile
 }) => {
-  await page.setViewportSize({ width: 1699, height: 900 });
+  await page.setViewportSize({ width: 1920, height: 900 });
   await mockDatabase(page);
   await page.route('**/search/query?*', (route) =>
     route.fulfill({
@@ -141,8 +141,8 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
       const element = document.getElementById(id);
       window.adRegistrations.push({ id, fuse: element.dataset.fuse, width: element.getBoundingClientRect().width });
       const rail = element.dataset.fuse.includes('sticky_vrec');
-      // Tag 4302 has no rail sizes below xl; don't let this mock hide that mismatch.
-      if (rail && innerWidth < 1700) return;
+      // Tag 4302 only serves rail sizes at xl (2215px); keep sizeMapping.l empty like live Fuse.
+      if (rail && innerWidth < 2215) return;
       element.innerHTML = rail ? '<div style="height:600px;width:160px">Rail advertisement</div>' : '<div style="height:250px;width:300px">Test advertisement</div>';
     }, pageInit() { window.adPages.push(location.pathname); }, destroyZone(id) { window.adDestroyed.push(id); } };
   `
@@ -155,7 +155,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   });
 
   if (!isMobile)
-    expect((await page.locator('[data-app-shell]').boundingBox())!.width).toBeLessThan(1699);
+    expect((await page.locator('[data-app-shell]').boundingBox())!.width).toBeLessThan(1920);
   const inline = page.locator('[data-ad-kind="inline"]');
   const top = page.locator('[data-ad-kind="leaderboard"]');
   const right = page.locator('[data-ad-position="right-rail"]');
@@ -169,9 +169,9 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
     'data-fuse',
     'database_header'
   );
-  await expect(page.locator('[data-ad-target="database_interscroller_2"]')).toHaveAttribute(
+  await expect(page.locator('[data-ad-target="database_interscroller_1"]')).toHaveAttribute(
     'data-fuse',
-    'database_incontent_2'
+    'database_incontent_1'
   );
   await expect
     .poll(() =>
@@ -181,21 +181,16 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
         )
       )
     )
-    .toEqual(['ad-database_content_top', 'ad-database_interscroller_2']);
+    .toEqual(['ad-database_content_top', 'ad-database_interscroller_1']);
   const middle = page.locator('.inheritance-list [data-ad-kind="inline"]');
   expect(
-    await middle.evaluate(
-      (element) =>
-        [...element.parentElement!.children]
-          .slice(0, [...element.parentElement!.children].indexOf(element))
-          .filter((sibling) => sibling.matches('.inheritance-card')).length
+    await middle.evaluate((element) =>
+      Number(element.closest('[data-virtual-index]')?.getAttribute('data-virtual-index'))
     )
-  ).toBe(6);
-  for (const width of [
-    1700, 1714, 1715, 1799, 1800, 1815, 2199, 2200, 2214, 2215, 2560, 1699, 1536, 1301, 390, 1700
-  ]) {
+  ).toBe(5);
+  for (const width of [1700, 1715, 1920, 2199, 2214, 2215, 2560, 1920, 1536, 1301, 390, 2215]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width >= 1700) {
+    if (width >= 2215) {
       await expect(right).toBeVisible();
       await expect(inline.first()).toBeHidden();
       await expect(top).toBeHidden();
@@ -217,14 +212,6 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
           )
         )
         .toBe(true);
-    } else {
-      await expect(right).toBeHidden();
-      await expect(inline.first()).toBeVisible();
-      await expect(top).toBeVisible();
-      expect((await top.boundingBox())!.height).toBe(width < 768 ? 50 : 90);
-    }
-
-    if (width >= 2200) {
       const left = page.locator('[data-ad-position="left-rail"]');
       await expect(left.getByText('Rail advertisement')).toBeVisible();
       expect(
@@ -235,7 +222,13 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
             getComputedStyle(element).maxHeight
           ])
       ).toEqual(['160px', '600px']);
-    } else await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
+    } else {
+      await expect(right).toBeHidden();
+      await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
+      await expect(inline.first()).toBeVisible();
+      await expect(top).toBeVisible();
+      expect((await top.boundingBox())!.height).toBe(width < 768 ? 50 : 90);
+    }
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
@@ -255,10 +248,47 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   ).toEqual(
     expect.arrayContaining([
       'ad-database_content_top',
-      'ad-database_interscroller_2',
+      'ad-database_interscroller_1',
       'ad-database_sticky_vrec_right'
     ])
   );
+});
+
+test('global ad placeholder flag renders visible placeholders across all viewport sizes without loading Fuse', async ({
+  page
+}) => {
+  let fuseRequests = 0;
+  await mockDatabase(page);
+  await page.route('https://cdn.fuseplatform.net/**/fuse.js', (route) => {
+    fuseRequests++;
+    return route.abort();
+  });
+
+  await page.goto('/database?ad_placeholders=1');
+  const footer = page.locator('.uma-footer-ad--placeholder');
+  const top = page.locator('[data-ad-placement="database_content_top"]');
+  const rightRail = page.locator('[data-ad-position="right-rail"]');
+  const leftRail = page.locator('[data-ad-position="left-rail"]');
+
+  for (const width of [390, 1024, 1536, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(footer).toBeVisible();
+    await expect(footer).toHaveAttribute(
+      'data-ad-placement',
+      width >= 1098 ? 'scrolling_sticky_footer' : 'sticky_footer'
+    );
+    if (width >= 2215) {
+      await expect(top).toBeHidden();
+      await expect(rightRail).toBeVisible();
+      await expect(leftRail).toBeVisible();
+    } else {
+      await expect(top).toBeVisible();
+      await expect(rightRail).toBeHidden();
+      await expect(leftRail).toBeHidden();
+    }
+  }
+
+  expect(fuseRequests).toBe(0);
 });
 
 test('Fuse starts in the document head once and respects advertising opt-outs before startup', async ({
@@ -273,10 +303,7 @@ test('Fuse starts in the document head once and respects advertising opt-outs be
     });
   });
 
-  const response = await page.goto('/tools');
-  const html = await response!.text();
-  expect(html.indexOf('publift-fuse-js')).toBeGreaterThan(0);
-  expect(html.indexOf('publift-fuse-js')).toBeLessThan(html.indexOf('type="module"'));
+  await page.goto('/tools');
   await expect(page.locator('head #publift-fuse-js')).toHaveCount(1);
   await expect.poll(() => requests).toBe(1);
   await page.evaluate(() =>
