@@ -30,7 +30,10 @@ export function createStage({ canvas, host, haze, fogBand, onContextLost }: Stag
     canvas,
     antialias: true,
     alpha: true,
-    powerPreference: 'high-performance'
+    powerPreference: 'high-performance',
+    // The ground is stacked layers centimetres apart, which a linear depth buffer cannot tell
+    // apart from a kilometre away, so they flickered through each other.
+    logarithmicDepthBuffer: true
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 

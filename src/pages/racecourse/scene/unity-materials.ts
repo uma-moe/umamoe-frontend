@@ -97,7 +97,11 @@ function softenLightmap(texture: Texture): Texture {
   return softened;
 }
 
+// The logdepthbuf chunks write the stage's logarithmic depth, so these meshes sort with the rest.
 const vertexShader = /* glsl */ `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+
   attribute vec2 uv1;
   attribute vec4 aUnityColor;
 
@@ -110,10 +114,13 @@ const vertexShader = /* glsl */ `
     vUv1 = uv1;
     vColor = aUnityColor;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    #include <logdepthbuf_vertex>
   }
 `;
 
 const fragmentShader = /* glsl */ `
+  #include <logdepthbuf_pars_fragment>
+
   uniform sampler2D uMainTex;
   uniform sampler2D uSubTex;
   uniform sampler2D uLightTex;
@@ -128,6 +135,8 @@ const fragmentShader = /* glsl */ `
   varying vec4 vColor;
 
   void main() {
+    #include <logdepthbuf_fragment>
+
     vec4 main = texture2D(uMainTex, vUv0);
     vec4 sub = texture2D(uSubTex, vUv0);
     vec3 albedo = mix(main.rgb, sub.rgb, uMultimapRate);

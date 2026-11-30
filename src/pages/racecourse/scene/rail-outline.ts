@@ -9,6 +9,8 @@ const RAIL_OUTLINE = 0xff3ea5;
  * in the mesh rather than a free edge, so this is what both the outline and the band go by.
  */
 const RAIL_EDGE_ANGLE = 20;
+/** Lines on the surface's own edges would share its depth, and depth offsets do not apply to lines. */
+const RAIL_LIFT = 0.1;
 
 /**
  * Draws the racing surface's own edges: the two rails, and the ends of the ribbon. A marked course is
@@ -20,16 +22,12 @@ export function createRailOutline(surfaces: readonly Mesh[]): Group {
     if (!surface.geometry) continue;
     const edges = new LineSegments(
       new EdgesGeometry(surface.geometry, RAIL_EDGE_ANGLE),
-      new LineBasicMaterial({
-        color: RAIL_OUTLINE,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -4
-      })
+      new LineBasicMaterial({ color: RAIL_OUTLINE, depthWrite: false })
     );
     // The geometry is in the mesh's own frame, so the line takes the mesh's place in the world.
     surface.updateWorldMatrix(true, false);
     edges.applyMatrix4(surface.matrixWorld);
+    edges.position.y += RAIL_LIFT;
     edges.renderOrder = 3;
     group.add(edges);
   }
