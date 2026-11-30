@@ -798,6 +798,13 @@ test('skill outcomes distinguish repeated procs, variants and selected first-act
   await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
     'First activations 2'
   );
+  // Those two are a tenth of the 20 entries that activated it, and a fifteenth of the 30 that learned it.
+  await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
+    'Of activated 10.0%'
+  );
+  await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
+    'Of learners 6.7%'
+  );
   await expanded.getByRole('combobox', { name: 'Outcome measure', exact: true }).click();
   await page.getByRole('option', { name: 'Runner entries', exact: true }).click();
   await chart.press('Shift+ArrowRight');

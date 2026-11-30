@@ -10,7 +10,13 @@
   import { courseSegments, type Course } from '../../race-analysis/replay/replay-course';
   import { finalSpurtSection, FINAL_SPURT_HELP } from '@/lib/race/final-spurt';
   import { courseTerrain, slopeLabel } from '../../race-analysis/replay/replay-timeline';
-  import { activationTiming, skillBucketMetrics, type BucketRange } from './cm-skill-analysis';
+  import {
+    activationTiming,
+    rangeActivationShares,
+    skillBucketMetrics,
+    skillLearners,
+    type BucketRange
+  } from './cm-skill-analysis';
   import CmSkillBreakdown from './CmSkillBreakdown.svelte';
   import CmSkillComparisonReadout from './CmSkillComparisonReadout.svelte';
   import { comparisonLines } from './cm-skill-comparison';
@@ -318,6 +324,9 @@
       {@const reading = lane.detail
         ? skillBucketMetrics(lane.detail.styles, style, range ?? { start: cursor, end: cursor })
         : undefined}
+      {@const shares = reading
+        ? rangeActivationShares(reading.entries, skillLearners(overview, lane.id, style))
+        : undefined}
       <section
         class="lane"
         style:--lane-color="var(--accent-primary)"
@@ -385,6 +394,11 @@
                   : 'Bars count every activation, including repeats, and scale to each skill’s peak.'}
                 Outcome rates count each runner entry once, at its first activation. Mean and median distances
                 are bucket estimates, and the central 80% spans the 10th–90th percentile.
+              </p>
+              <p>
+                Of activated is how often a first activation falls at the inspected distance among
+                the runners that activated the skill at all. Of learners counts every runner that
+                learned it, so it is that share times the activation rate.
               </p>
             </div>
           </InspectPopover>
@@ -637,6 +651,7 @@
             </div>
             <CmSkillComparisonReadout
               series={lineData.lines}
+              {overview}
               {details}
               {style}
               {cursor}
@@ -670,6 +685,18 @@
                 <div>
                   <dt>First activations</dt>
                   <dd>{reading ? number(reading.entries) : '—'}</dd>
+                </div>
+                <div
+                  title="Runners whose first activation fell here, as a share of the runners that activated the skill at all"
+                >
+                  <dt>Of activated</dt>
+                  <dd>{shares?.ofActivated === undefined ? '—' : pct(shares.ofActivated)}</dd>
+                </div>
+                <div
+                  title="Runners whose first activation fell here, as a share of every runner that learned the skill: the share of activated runners times the activation rate"
+                >
+                  <dt>Of learners</dt>
+                  <dd>{shares?.ofLearners === undefined ? '—' : pct(shares.ofLearners)}</dd>
                 </div>
                 <div>
                   <dt>Individual wins</dt>

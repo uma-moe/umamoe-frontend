@@ -317,15 +317,25 @@
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
+/* The inspected distance and its action share a line, and its six figures the line under it. */
 .lane-inspection {
   display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) minmax(0, 4fr) auto;
+  grid-template-areas:
+    'distance action'
+    'figures figures';
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
+  gap: 4px 16px;
   padding-top: 6px;
   margin-top: 4px;
   border-top: 1px solid var(--border-subtle);
   min-width: 0;
+}
+.lane-inspection .inspection-distance {
+  grid-area: distance;
+}
+.lane-inspection .inspection-action {
+  grid-area: action;
 }
 .inspection-distance {
   display: flex;
@@ -347,15 +357,14 @@
   text-overflow: ellipsis;
 }
 .lane-inspection dl {
+  grid-area: figures;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px 16px;
   margin: 0;
 }
-.lane-inspection dl > div {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+.lane-inspection dt {
+  white-space: nowrap;
 }
 .lane-inspection dt {
   font-size: 11px;
@@ -391,6 +400,23 @@
   align-items: center;
   min-height: 24px;
 }
+/* A wide card has room for everything on one line: each figure beside its label. */
+@container skill-timing (min-width: 1280px) {
+  .lane-inspection {
+    grid-template-areas: 'distance figures action';
+    grid-template-columns: minmax(180px, 1fr) auto auto;
+    gap: 16px 24px;
+  }
+  .lane-inspection dl {
+    grid-template-columns: repeat(6, auto);
+    gap: 16px;
+  }
+  .lane-inspection dl > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+}
 @container skill-timing (max-width: 760px) {
   .chart-heading {
     display: grid;
@@ -407,15 +433,16 @@
     gap: 8px;
   }
   .lane-inspection {
+    grid-template-areas:
+      'distance'
+      'figures'
+      'action';
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .lane-inspection dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 16px;
-  }
-  .lane-inspection dl > div {
-    display: block;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
   }
   .course-name {
     grid-column: 1 / -1;

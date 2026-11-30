@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   activationTiming,
+  rangeActivationShares,
   skillBucketMetrics,
   skillCohorts,
+  skillLearners,
   validateSkillDetail,
   validateSkillOverview
 } from './cm-skill-analysis';
@@ -139,6 +141,30 @@ describe('captured skill analysis', () => {
     expect(cohorts[0]?.total.entries).toBe(18);
     expect(cohorts[1]?.total.wins).toBe(3);
     expect(skillBucketMetrics(detail.styles, '1', { start: 0, end: 0 }).entries).toBe(2);
+  });
+
+  it('counts a range against the entries that activated the skill and against all that learned it', () => {
+    const learners = skillLearners(overview, 1, 'all');
+    const inRange = skillBucketMetrics(detail.styles, 'all', { start: 70, end: 70 });
+
+    const shares = rangeActivationShares(inRange.entries, learners);
+
+    expect(learners).toEqual({ learned: 30, activated: 20 });
+    expect(shares.ofActivated).toBeCloseTo(0.9);
+    // Nine in ten of the two in three that activate it at all.
+    expect(shares.ofLearners).toBeCloseTo(0.6);
+  });
+
+  it('keeps the learners of one running style apart, and has no share without any', () => {
+    const frontRunners = skillLearners(overview, 1, '1');
+    const nobody = skillLearners(overview, 999, 'all');
+
+    expect(frontRunners).toEqual({ learned: 20, activated: 12 });
+    expect(nobody).toEqual({ learned: 0, activated: 0 });
+    expect(rangeActivationShares(0, nobody)).toEqual({
+      ofActivated: undefined,
+      ofLearners: undefined
+    });
   });
 
   it('estimates timing at bucket midpoints and leaves empty timing unavailable', () => {

@@ -114,6 +114,39 @@ export function skillBucketMetrics(
   return result;
 }
 
+/** The runner entries that carry a skill, and the ones among them that activated it at least once. */
+export type SkillLearners = { learned: number; activated: number };
+
+export function skillLearners(
+  overview: SkillOverview,
+  skillId: number,
+  style: string
+): SkillLearners {
+  const styles = selectedStyles(Object.keys(skillStyles), style);
+  const learners: SkillLearners = { learned: 0, activated: 0 };
+
+  for (const row of overview.rows) {
+    if (row[0] !== skillId || !styles.includes(row[1])) continue;
+
+    learners.learned += row[3];
+    learners.activated += row[4];
+  }
+
+  return learners;
+}
+
+/**
+ * How likely a first activation falls in a distance range, counted both ways: among the entries that activated the
+ * skill at all, and among every entry that learned it. The second is the first times the activation rate, so it
+ * also says how often the skill stays silent.
+ */
+export function rangeActivationShares(firstActivations: number, learners: SkillLearners) {
+  return {
+    ofActivated: learners.activated > 0 ? firstActivations / learners.activated : undefined,
+    ofLearners: learners.learned > 0 ? firstActivations / learners.learned : undefined
+  };
+}
+
 export function activationTiming(bins: number[], distance: number) {
   const count = bins.reduce((sum, value) => sum + value, 0);
   if (!count) return undefined;

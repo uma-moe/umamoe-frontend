@@ -3,12 +3,19 @@
   import Button from '@/components/controls/Button.svelte';
   import RaceSkill from '../../runners/RaceSkill.svelte';
   import { number, pct } from '../cm-data';
-  import { skillBucketMetrics, type BucketRange } from './cm-skill-analysis';
+  import type { SkillOverview } from '../cm-exploration';
+  import {
+    rangeActivationShares,
+    skillBucketMetrics,
+    skillLearners,
+    type BucketRange
+  } from './cm-skill-analysis';
   import type { comparisonLines } from './cm-skill-comparison';
   import type { CmSkillDetails } from './cm-skill-details.svelte';
 
   let {
     series,
+    overview,
     details,
     style,
     cursor,
@@ -17,6 +24,7 @@
     onremove
   }: {
     series: ReturnType<typeof comparisonLines>['lines'];
+    overview: SkillOverview;
     details: CmSkillDetails;
     style: string;
     cursor: number;
@@ -26,12 +34,16 @@
   } = $props();
 
   const rows = $derived(
-    series.map((entry) => ({
-      ...entry,
-      reading: entry.detail
+    series.map((entry) => {
+      const reading = entry.detail
         ? skillBucketMetrics(entry.detail.styles, style, range ?? { start: cursor, end: cursor })
-        : undefined
-    }))
+        : undefined;
+      const shares = reading
+        ? rangeActivationShares(reading.entries, skillLearners(overview, entry.id, style))
+        : undefined;
+
+      return { ...entry, reading, shares };
+    })
   );
 </script>
 
@@ -56,6 +68,18 @@
           Activation events
         </th>
         <th scope="col">First activations</th>
+        <th
+          scope="col"
+          title="Runners whose first activation fell here, as a share of the runners that activated the skill at all."
+        >
+          Of activated
+        </th>
+        <th
+          scope="col"
+          title="Runners whose first activation fell here, as a share of every runner that learned the skill: the share of activated runners times the activation rate."
+        >
+          Of learners
+        </th>
         <th scope="col">Individual wins</th>
         <th scope="col">Team wins</th>
         <th scope="col">Mean / median</th>
@@ -87,7 +111,7 @@
           </th>
           {#if details.errors[row.id]}
             <td
-              colspan="6"
+              colspan="8"
               class="load-state"
             >
               <span role="alert">{details.errors[row.id]}</span>
@@ -101,7 +125,7 @@
             </td>
           {:else if !row.reading}
             <td
-              colspan="6"
+              colspan="8"
               class="load-state"
             >
               <span role="status">Loading activation data…</span>
@@ -112,6 +136,8 @@
               <small>{pct(row.reading.procs / Math.max(1, row.total))}</small>
             </td>
             <td>{number(row.reading.entries)}</td>
+            <td>{row.shares?.ofActivated === undefined ? '—' : pct(row.shares.ofActivated)}</td>
+            <td>{row.shares?.ofLearners === undefined ? '—' : pct(row.shares.ofLearners)}</td>
             <td>
               {number(row.reading.wins)}
               <small>
