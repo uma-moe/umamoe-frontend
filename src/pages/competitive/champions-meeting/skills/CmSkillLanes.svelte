@@ -2,11 +2,18 @@
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import TrackRangeHandles from '@/components/controls/track-range/TrackRangeHandles.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { pct, number } from '../cm-data';
-  import { activationBins, centralActivationWindow, type SkillOverview } from '../cm-exploration';
+  import {
+    activationBins,
+    centralActivationWindow,
+    firstActivationBins,
+    type SkillOverview
+  } from '../cm-exploration';
   import { courseSegments, type Course } from '../../race-analysis/replay/replay-course';
   import { finalSpurtSection, FINAL_SPURT_HELP } from '@/lib/race/final-spurt';
   import { courseTerrain, slopeLabel } from '../../race-analysis/replay/replay-timeline';
@@ -19,7 +26,7 @@
   } from './cm-skill-analysis';
   import CmSkillBreakdown from './CmSkillBreakdown.svelte';
   import CmSkillComparisonReadout from './CmSkillComparisonReadout.svelte';
-  import { comparisonLines } from './cm-skill-comparison';
+  import { comparisonLines, type ComparisonScale } from './cm-skill-comparison';
   import type { CmSkillDetails } from './cm-skill-details.svelte';
 
   let {
@@ -48,12 +55,15 @@
     courseLabel?: string;
   } = $props();
 
+  /** The chart counts in hundredths of the course, so a range has 101 edges its handles can sit on. */
+  const BUCKETS = 100;
+
   const helpId = $props.id();
 
   let cursor = $state(50);
   let range = $state<BucketRange>();
+  let lineScale = $state<ComparisonScale>('peak');
   let anchor: number | undefined;
-  let dragging = false;
 
   $effect(() => {
     overview.snapshotId;
@@ -72,6 +82,13 @@
       const detail = details.values[id],
         bins = detail ? activationBins(detail, style) : Array<number>(100).fill(0);
 
+      const learners = skillLearners(overview, id, style);
+      const learnerShares = detail
+        ? firstActivationBins(detail, style).map((entries) =>
+            learners.learned > 0 ? entries / learners.learned : 0
+          )
+        : undefined;
+
       const peak = Math.max(1, ...bins);
       const bars = bins
         .map((count, bin) => {
@@ -88,6 +105,8 @@
         bins,
         peak,
         bars,
+        learners,
+        learnerShares,
         total: bins.reduce((sum, n) => sum + n, 0),
         timing: activationTiming(bins, overview.courseDistance),
         window: detail ? centralActivationWindow(bins, detail.courseDistance) : undefined
@@ -96,7 +115,7 @@
   );
 
   const plottedLanes = $derived(removable ? lanes.slice(0, 1) : lanes);
-  const lineData = $derived(comparisonLines(lanes));
+  const lineData = $derived(comparisonLines(lanes, lineScale));
 
   const distanceLabel = $derived(
     Math.round((cursor * overview.courseDistance) / 100) +
@@ -115,9 +134,13 @@
             return label + (details.errors[series.id] ? 'data unavailable' : 'loading');
           const count = series.bins[cursor] ?? 0;
 
-          const relative = removable
-            ? pct(count / series.peak) + ' of this skill’s peak'
-            : pct(count / Math.max(1, series.total));
+          if (!removable)
+            return number(count) + ' events, ' + pct(count / Math.max(1, series.total));
+
+          const relative =
+            lineScale === 'learners'
+              ? pct(series.learnerShares?.[cursor] ?? 0) + ' of its learners start it here'
+              : pct(count / series.peak) + ' of this skill’s peak';
           return label + number(count) + ' events, ' + relative;
         })
         .join('; ')
@@ -253,30 +276,32 @@
     cancelPointer();
     range = undefined;
     anchor = undefined;
-    dragging = false;
   }
 
-  function beginRange(event: PointerEvent) {
-    if (event.button !== 0) return;
-    cancelPointer();
-    dragging = true;
+  /** The handles sit on bucket edges; a range that spans the whole course is no range. */
+  function selectEdges(start: number | undefined, end: number | undefined) {
+    const from = start ?? 0,
+      to = end ?? BUCKETS;
+
+    range = from <= 0 && to >= BUCKETS ? undefined : { start: from, end: to - 1 };
     anchor = undefined;
+  }
+
+  const edgeDistance = (edge: number) =>
+    number(Math.round((edge * overview.courseDistance) / BUCKETS)) + ' m';
+
+  /** A press inspects the distance under it, so touch reads the chart without a hover. */
+  function inspectPress(event: PointerEvent) {
+    if (event.button !== 0) return;
+
     const chart = event.currentTarget;
     if (!(chart instanceof SVGSVGElement)) return;
-    if (event.isTrusted) chart.setPointerCapture(event.pointerId);
+
+    cancelPointer();
+    anchor = undefined;
     target = chart;
     clientX = event.clientX;
     readPointer();
-    anchor = cursor;
-  }
-
-  function endRange() {
-    if (frame) {
-      cancelPointer();
-      readPointer();
-    }
-    dragging = false;
-    anchor = undefined;
   }
 
   function readPointer() {
@@ -284,9 +309,6 @@
     const rect = target.getBoundingClientRect();
     if (!rect.width) return;
     cursor = Math.max(0, Math.min(99, Math.floor(((clientX - rect.left) / rect.width) * 100)));
-    if (dragging && anchor !== undefined && cursor !== anchor) {
-      range = { start: Math.min(anchor, cursor), end: Math.max(anchor, cursor) };
-    }
   }
 
   function inspectDistance(event: PointerEvent) {
@@ -311,9 +333,9 @@
     id={helpId}
     class="sr-only"
   >
-    Hover or tap to inspect a distance. Use arrow keys, Home or End while focused. Drag or hold
-    Shift with arrow keys to select a range, and press Escape to clear it. {removable
-      ? 'Each line is normalized so its busiest distance bucket is 100%.'
+    Hover or tap to inspect a distance. Use arrow keys, Home or End while focused. Move the two
+    handles, or hold Shift with arrow keys, to select a range, and press Escape to clear it. {removable
+      ? 'Each line is drawn to its own busiest distance bucket, or as a share of its learners.'
       : 'Bars count all activations.'} Outcomes count each runner entry once, at its first activation.
   </span>
   <div
@@ -324,9 +346,7 @@
       {@const reading = lane.detail
         ? skillBucketMetrics(lane.detail.styles, style, range ?? { start: cursor, end: cursor })
         : undefined}
-      {@const shares = reading
-        ? rangeActivationShares(reading.entries, skillLearners(overview, lane.id, style))
-        : undefined}
+      {@const shares = reading ? rangeActivationShares(reading.entries, lane.learners) : undefined}
       <section
         class="lane"
         style:--lane-color="var(--accent-primary)"
@@ -341,7 +361,24 @@
               </span>
             {/if}
             {#if removable}
-              <span class="event-count">Activations scaled to each skill’s peak</span>
+              <SegmentedControl
+                compact
+                label="Line scale"
+                options={[
+                  { value: 'peak', label: 'Own peak', title: 'Each skill drawn to its own peak' },
+                  {
+                    value: 'learners',
+                    label: 'Of learners',
+                    title: 'Each skill as a share of the runners that learned it'
+                  }
+                ]}
+                bind:value={() => lineScale, (next) => (lineScale = next as ComparisonScale)}
+              />
+              <span class="event-count">
+                {lineScale === 'learners'
+                  ? 'First activations as a share of each skill’s learners'
+                  : 'Activations scaled to each skill’s peak'}
+              </span>
             {:else}
               <span class="event-count">
                 <strong>{details.values[lane.id] ? number(lane.total) : '—'}</strong>
@@ -382,15 +419,16 @@
             <div class="activation-help">
               <h3>Activation distances</h3>
               <p>
-                Hover or tap to inspect a bucket. Drag across the chart, or hold Shift with the
-                arrow keys, to compare outcomes in a distance range. Escape clears the range.
+                Hover or tap to inspect a bucket. Move the two handles on the chart, or hold Shift
+                with the arrow keys, to compare outcomes in a distance range. Escape clears the
+                range.
               </p>
               <p>
                 {FINAL_SPURT_HELP} The final leg is a separate boundary at the last sixth of the course.
               </p>
               <p>
                 {removable
-                  ? 'Each skill is scaled independently so its busiest distance bucket is 100%. This compares activation patterns regardless of event totals or how spread out the activations are. The table retains actual counts and outcome rates. Colour and dash patterns identify each skill.'
+                  ? 'Own peak scales each skill independently so its busiest distance bucket is 100%, which compares activation patterns regardless of event totals. Of learners draws each skill’s first activations as a share of the runners that learned it, all on one scale, so a skill that rarely activates stays low. The table retains actual counts and outcome rates. Colour and dash patterns identify each skill.'
                   : 'Bars count every activation, including repeats, and scale to each skill’s peak.'}
                 Outcome rates count each runner entry once, at its first activation. Mean and median distances
                 are bucket estimates, and the central 80% spans the 10th–90th percentile.
@@ -480,10 +518,7 @@
                     aria-valuetext={cursorDescription}
                     preserveAspectRatio="none"
                     onpointermove={inspectDistance}
-                    onpointerdown={beginRange}
-                    onpointerup={endRange}
-                    onpointercancel={endRange}
-                    onlostpointercapture={endRange}
+                    onpointerdown={inspectPress}
                     onkeydown={inspectWithKeyboard}
                   >
                     {#each [0, 250, 500, 750, 1000] as x}
@@ -547,22 +582,13 @@
                         </title>
                       </line>
                     {/if}
-                    {#if range}
-                      <rect
-                        class="selected-range"
-                        x={range.start * 10}
-                        y="18"
-                        width={(range.end - range.start + 1) * 10}
-                        height="82"
-                      />
-                    {/if}
                   </svg>
                 {/if}
                 {#if removable && lanes.every((series) => series.detail && !series.total)}
                   <p class="comparison-empty">No activation events in this running style.</p>
                 {/if}
                 {#if removable}<span class="line-scale">
-                    100%
+                    {lineScale === 'learners' ? pct(lineData.top) : '100%'}
                     <span>0%</span>
                   </span>{/if}
                 <div class="distance-axis">
@@ -622,6 +648,15 @@
                   style:left={cursor + 0.5 + '%'}
                   aria-hidden="true"
                 ></span>
+                <TrackRangeHandles
+                  label="Activation distance range"
+                  distance={BUCKETS}
+                  start={range?.start}
+                  end={range ? range.end + 1 : undefined}
+                  minSpan={1}
+                  format={edgeDistance}
+                  onchange={selectEdges}
+                />
               {/if}
             </div>
           </div>
@@ -646,7 +681,7 @@
                   >
                     Clear distance range
                   </Button>
-                {:else}<p class="chart-instruction">Drag to select a distance range.</p>{/if}
+                {:else}<p class="chart-instruction">Move the handles to select a range.</p>{/if}
               </div>
             </div>
             <CmSkillComparisonReadout
@@ -725,7 +760,7 @@
                     Clear distance range
                   </Button>
                 {:else}
-                  <p class="chart-instruction">Drag to select a distance range.</p>
+                  <p class="chart-instruction">Move the handles to select a range.</p>
                 {/if}
               </div>
             </aside>{/if}

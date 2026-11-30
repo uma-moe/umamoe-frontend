@@ -84,13 +84,19 @@ export function fieldRows(pairs: Pair[], minimum: number, search: string) {
   return [...groups.values()].sort((a, b) => b.share - a.share);
 }
 
-export function activationBins(detail: SkillDetail, style = 'all'): number[] {
+/** One count of every bucket row, summed into the chart's 100 distance buckets for the chosen running style. */
+function bucketCounts(
+  detail: SkillDetail,
+  style: string,
+  pick: (row: SkillBuckets[string][number]) => number
+): number[] {
   const result = Array<number>(100).fill(0);
-  for (const [key, bins] of Object.entries(detail.styles)) {
+  for (const [key, rows] of Object.entries(detail.styles)) {
     if (style !== 'all' && skillStyles[key] !== Number(style)) continue;
-    for (const [index, count] of bins) {
+    for (const row of rows) {
       // The source places events before the first distance bucket at -1.
-      const bucket = index === -1 ? 0 : index;
+      const bucket = row[0] === -1 ? 0 : row[0];
+      const count = pick(row);
       if (
         Number.isInteger(bucket) &&
         bucket >= 0 &&
@@ -103,6 +109,16 @@ export function activationBins(detail: SkillDetail, style = 'all'): number[] {
   }
 
   return result;
+}
+
+/** Every activation in each bucket, repeats included. */
+export function activationBins(detail: SkillDetail, style = 'all'): number[] {
+  return bucketCounts(detail, style, (row) => row[1]);
+}
+
+/** The runner entries whose first activation fell in each bucket: each entry once, however often the skill fired. */
+export function firstActivationBins(detail: SkillDetail, style = 'all'): number[] {
+  return bucketCounts(detail, style, (row) => row[2]);
 }
 
 export function centralActivationWindow(bins: number[], distance: number) {

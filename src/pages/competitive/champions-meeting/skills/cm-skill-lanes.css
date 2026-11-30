@@ -227,14 +227,6 @@
   stroke-dasharray: 3 3;
   vector-effect: non-scaling-stroke;
 }
-.selected-range {
-  fill: var(--accent-primary);
-  fill-opacity: 0.12;
-  stroke: var(--accent-primary);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-}
 .course-bands {
   position: relative;
   height: 16px;

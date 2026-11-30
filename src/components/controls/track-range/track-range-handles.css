@@ -1,0 +1,159 @@
+/* The two handles of a distance range and the dimmed course outside them, for any plot they are laid over. */
+.track-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.track-scrim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--bg-primary) 66%, transparent);
+  pointer-events: none;
+}
+
+.track-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 22px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.track-handle.on-top {
+  z-index: 6;
+}
+
+.track-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--accent-primary);
+  transition:
+    background-color var(--duration-fast),
+    width var(--duration-fast);
+}
+
+.track-handle:hover::before,
+.track-handle.active::before,
+.track-handle:focus-visible::before {
+  width: 2px;
+}
+
+.track-handle.start::before {
+  left: 50%;
+}
+
+.track-handle.end::before {
+  right: 50%;
+}
+
+.handle-grip {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 18px;
+  transform: translateY(-50%);
+  background: var(--accent-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  transition:
+    transform var(--duration-fast),
+    background-color var(--duration-fast);
+}
+
+.handle-grip::before,
+.handle-grip::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 1px;
+  border-radius: 1px;
+  background: var(--button-primary-text);
+  opacity: 0.85;
+}
+
+.handle-grip::before {
+  left: 2.5px;
+}
+
+.handle-grip::after {
+  right: 2.5px;
+}
+
+.track-handle.start .handle-grip {
+  left: 50%;
+  border-radius: 0 4px 4px 0;
+}
+
+.track-handle.end .handle-grip {
+  right: 50%;
+  border-radius: 4px 0 0 4px;
+}
+
+.track-handle:hover .handle-grip,
+.track-handle.active .handle-grip,
+.track-handle:focus-visible .handle-grip {
+  transform: translateY(-50%) scaleY(1.08);
+  filter: brightness(1.1);
+}
+
+.track-handle:focus-visible {
+  outline: 0;
+}
+
+.track-handle:focus-visible .handle-grip {
+  box-shadow:
+    0 0 0 2px var(--bg-primary),
+    0 0 0 4px var(--accent-primary);
+}
+
+.handle-readout {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border: 1px solid var(--accent-primary);
+  border-radius: 4px;
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.track-handle.active .handle-readout,
+.track-handle:focus-visible .handle-readout {
+  opacity: 1;
+}
+
+.track-handle.align-left .handle-readout {
+  left: 50%;
+  transform: none;
+}
+
+.track-handle.align-right .handle-readout {
+  left: auto;
+  right: 50%;
+  transform: none;
+}
+
+@media (max-width: 767px) {
+  .track-handle {
+    width: 28px;
+  }
+}

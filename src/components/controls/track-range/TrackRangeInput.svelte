@@ -789,4 +789,5 @@
 
 <style>
   @import './track-range.css';
+  @import './track-range-handles.css';
 </style>

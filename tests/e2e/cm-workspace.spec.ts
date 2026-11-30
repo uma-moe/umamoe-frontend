@@ -440,10 +440,9 @@ test('skill details expand within the selected row and comparison stays independ
     .getByRole('button', { name: 'How to read activation distances', exact: true })
     .click();
   await table.getByRole('button', { name: 'Players', exact: true }).click();
-  await expect(inspector.getByRole('slider')).toHaveAttribute(
-    'aria-label',
-    'Skill 10071 activation distribution'
-  );
+  await expect(
+    inspector.getByRole('slider', { name: 'Skill 10071 activation distribution', exact: true })
+  ).toBeVisible();
   await expect(inspect).toHaveAttribute('aria-expanded', 'true');
   await expect(
     table.getByRole('button', { name: 'Add Skill 10071 to comparison', exact: true })
@@ -655,7 +654,7 @@ test('skill rows load timing automatically and share it with inline details and 
   await expect(row.locator('td[data-label="Median distance"]')).toHaveText(/^~[\d,]+ m$/);
   await row.getByRole('button', { name: 'Inspect Skill 10071', exact: true }).click();
   const inspector = page.locator('#cm-skill-detail');
-  await expect(inspector.getByRole('slider')).toBeVisible();
+  await expect(inspector.getByRole('slider', { name: /activation distribution$/ })).toBeVisible();
   const mean = await row.locator('td[data-label="Mean distance"]').innerText();
   expect(mean).toMatch(/^~[\d,]+ m$/);
 
@@ -793,7 +792,7 @@ test('skill outcomes distinguish repeated procs, variants and selected first-act
   await page.getByRole('checkbox', { name: 'Colorblind palette', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Display options', exact: true }).click();
   await page.locator('.skill-list').screenshot({ path: info.outputPath('cm-skill-colors.png') });
-  const chart = expanded.getByRole('slider');
+  const chart = expanded.getByRole('slider', { name: /activation distribution$/ });
   await chart.press('Home');
   await expect(expanded.getByLabel('Outcomes at inspected distance')).toContainText(
     'First activations 2'
@@ -813,13 +812,32 @@ test('skill outcomes distinguish repeated procs, variants and selected first-act
   await expect(expanded.locator('.range-toolbar')).toContainText('Selected 0–50 m');
   await chart.press('Escape');
   await expect(breakdown.locator('.outcome-rows tr')).toHaveCount(5);
-  await chart.scrollIntoViewIfNeeded();
-  const box = await chart.boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.move(box!.x + box!.width * 0.705, box!.y + box!.height / 2);
+  // A range is set with the two handles on the chart: the end one starts at the finish and moves in.
+  const startHandle = expanded.getByRole('slider', {
+    name: 'Activation distance range start',
+    exact: true
+  });
+  const endHandle = expanded.getByRole('slider', {
+    name: 'Activation distance range end',
+    exact: true
+  });
+  await expect(startHandle).toHaveAttribute('aria-valuetext', '0 m');
+  await expect(endHandle).toHaveAttribute('aria-valuetext', '2,500 m');
+  await endHandle.scrollIntoViewIfNeeded();
+  const plot = await expanded.locator('.chart-stack').boundingBox();
+  const grip = await endHandle.boundingBox();
+  expect(plot).not.toBeNull();
+  expect(grip).not.toBeNull();
+  await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box!.x + box!.width * 0.005, box!.y + box!.height / 2, { steps: 4 });
+  await page.mouse.move(plot!.x + plot!.width * 0.71, grip!.y + grip!.height / 2, { steps: 4 });
   await page.mouse.up();
+  await expect(expanded.locator('.range-toolbar')).toContainText('Selected 0–1775 m');
+  await expect(expanded.locator('.track-scrim')).toHaveCount(2);
+  // The keyboard moves a handle a bucket at a time, and the two never cross.
+  await startHandle.press('ArrowRight');
+  await expect(expanded.locator('.range-toolbar')).toContainText('Selected 25–1775 m');
+  await startHandle.press('ArrowLeft');
   await expect(expanded.locator('.range-toolbar')).toContainText('Selected 0–1775 m');
   await expect(breakdown.locator('.outcome-rows tr').first().locator('td').last()).toHaveText('20');
   await expanded.getByRole('button', { name: 'Clear distance range', exact: true }).click();
@@ -944,7 +962,25 @@ test('compared skills use a compact table with expandable outcomes and shared di
     .click();
   await expect(secondSkill.locator('.cohort-row')).toHaveCount(2);
 
-  const chart = comparison.getByRole('slider');
+  // Lines scaled to their own peak can be redrawn as shares of each skill's learners, on one scale.
+  await expect(comparison.locator('.line-scale')).toContainText('100%');
+  await comparison
+    .getByRole('radio', {
+      name: 'Each skill as a share of the runners that learned it',
+      exact: true
+    })
+    .click();
+  await expect(comparison.locator('.line-scale')).not.toContainText('100%');
+  await expect(comparison.locator('.event-count')).toContainText('share of each skill’s learners');
+  await comparison
+    .getByRole('radio', { name: 'Each skill drawn to its own peak', exact: true })
+    .click();
+  await expect(comparison.locator('.line-scale')).toContainText('100%');
+
+  const chart = comparison.getByRole('slider', {
+    name: 'Compared skill activation distributions',
+    exact: true
+  });
   await chart.press('Home');
   await chart.press('Shift+ArrowRight');
   await expect(firstSkill.locator('.cohort-row')).toHaveCount(2);

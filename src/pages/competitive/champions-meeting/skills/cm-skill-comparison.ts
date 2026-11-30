@@ -6,7 +6,12 @@ export type SkillDistribution = {
   bins: number[];
   total: number;
   timing?: { mean: number; median: number };
+  /** The share of the skill's learners whose first activation falls in each bucket. */
+  learnerShares?: number[];
 };
+
+/** `peak` draws every skill to its own busiest bucket; `learners` draws them all as shares of their learners. */
+export type ComparisonScale = 'peak' | 'learners';
 
 // Distinct dashes keep the legend usable without relying on hue alone.
 const firstStyle = { color: 'var(--comparison-blue)', dash: '' };
@@ -19,11 +24,23 @@ const seriesStyles = [
   { color: 'var(--comparison-yellow)', dash: '12 4' }
 ];
 
-export function comparisonLines(distributions: SkillDistribution[]) {
+export function comparisonLines(
+  distributions: SkillDistribution[],
+  scale: ComparisonScale = 'peak'
+) {
+  // By learners every line is measured against the tallest bucket of them all, so a skill that rarely activates
+  // stays as low as it is.
+  const sharedPeak =
+    scale === 'learners'
+      ? Math.max(0, ...distributions.flatMap((series) => series.learnerShares ?? []))
+      : 0;
+
   const lines = distributions.map((series, index) => {
     const appearance = seriesStyles[index % seriesStyles.length] ?? firstStyle;
-    const peak = Math.max(0, ...series.bins);
-    const normalizedBins = series.bins.map((count) => (peak ? count / peak : 0));
+    const values =
+      scale === 'learners' ? (series.learnerShares ?? series.bins.map(() => 0)) : series.bins;
+    const peak = scale === 'learners' ? sharedPeak : Math.max(0, ...series.bins);
+    const normalizedBins = values.map((value) => (peak ? value / peak : 0));
 
     return {
       ...series,
@@ -38,5 +55,6 @@ export function comparisonLines(distributions: SkillDistribution[]) {
     };
   });
 
-  return { lines };
+  /** What the top of the chart stands for: a skill's own peak, or this share of its learners. */
+  return { lines, top: scale === 'learners' ? sharedPeak : 1 };
 }
