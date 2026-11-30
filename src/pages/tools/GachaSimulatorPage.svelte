@@ -30,7 +30,6 @@
     type GachaKind,
     type GachaRarity
   } from '@/lib/gacha-simulator/gacha-draw';
-  import { supportRarityIcon } from '@/lib/game-assets/art-links';
   import {
     plannerBudgetAt,
     type PlannerBudget,
@@ -43,7 +42,9 @@
   import { readQuickPulls, writeQuickPulls } from './gacha-simulator/gacha-preferences';
   import { readGachaQuery, writeGachaQuery } from './gacha-simulator/gacha-query';
   import GachaPullDialog from './gacha-simulator/GachaPullDialog.svelte';
+  import GachaPickupRow from './gacha-simulator/GachaPickupRow.svelte';
   import GachaPullHistory from './gacha-simulator/GachaPullHistory.svelte';
+  import GachaRarityMark from './gacha-simulator/GachaRarityMark.svelte';
   import {
     appendPullBatch,
     EMPTY_SESSION,
@@ -67,7 +68,6 @@
   const FEATURED_LIMIT = 3;
   /** Highest first, since the top rarity is what a pull is about. */
   const RARITIES_DESCENDING: readonly GachaRarity[] = [3, 2, 1];
-  const SUPPORT_RARITY_NAMES = { 3: 'SSR', 2: 'SR', 1: 'R' } as const;
   const DEFAULT_WALLET: Wallet = {
     tickets: { character: 0, support: 0 },
     freeCarats: 30_000,
@@ -473,21 +473,6 @@
   />
 </svelte:head>
 
-{#snippet rarityMark(rarity: GachaRarity)}
-  {#if kind === 'support'}
-    <img
-      class="rarity-emblem"
-      src={supportRarityIcon(SUPPORT_RARITY_NAMES[rarity])}
-      alt={SUPPORT_RARITY_NAMES[rarity]}
-    />
-  {:else}
-    <span class="rarity-stars">
-      <span aria-hidden="true">{'★'.repeat(rarity)}</span>
-      <span class="sr-only">{rarity} star</span>
-    </span>
-  {/if}
-{/snippet}
-
 <AppPage
   routeId="gacha-simulator"
   title="Gacha Simulator"
@@ -554,7 +539,11 @@
               {#each rarityOdds as odds (odds.rarity)}
                 <div class:top={odds.rarity === 3}>
                   <dt>
-                    {@render rarityMark(odds.rarity)}
+                    <GachaRarityMark
+                      {kind}
+                      rarity={odds.rarity}
+                      size={30}
+                    />
                   </dt>
                   <dd>{percentFormat.format(odds.rate * 100)}%</dd>
                 </div>
@@ -587,24 +576,11 @@
                 aria-label="Featured pickups"
               >
                 {#each visiblePickups as item (item.id)}
-                  <li>
-                    <img
-                      class="pickup-art"
-                      src={item.thumbImage}
-                      alt=""
-                      loading="lazy"
-                    />
-                    <span class="pickup-rarity">
-                      {@render rarityMark(item.rarity)}
-                    </span>
-                    <span
-                      class="pickup-name"
-                      title={item.name}
-                    >
-                      {item.name}
-                    </span>
-                    <b>{pickupLabel(item.rate)}</b>
-                  </li>
+                  <GachaPickupRow
+                    pickup={item}
+                    {kind}
+                    value={pickupLabel(item.rate)}
+                  />
                 {/each}
               </ul>
               {#if featuredItems.length > FEATURED_LIMIT}
@@ -729,6 +705,7 @@
         <GachaPullHistory
           {session}
           {kind}
+          pickups={featuredItems}
           {topLabel}
           {middleLabel}
           {lowLabel}

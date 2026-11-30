@@ -28,8 +28,8 @@ export function gachaPurchaseOffers(costPerDraw: number): readonly GachaPurchase
       cost: SINGLE_PAID_COST,
       payWith: ['paidCarats'],
       guaranteed: false,
-      label: '1 Draw · 50 paid Carats',
-      historyLabel: '1 draw · paid Carats'
+      label: '1 Draw (50 paid Carats)',
+      historyLabel: '1 draw with paid Carats'
     },
     {
       id: 'ten-tickets',
@@ -37,8 +37,8 @@ export function gachaPurchaseOffers(costPerDraw: number): readonly GachaPurchase
       cost: 10,
       payWith: ['tickets'],
       guaranteed: false,
-      label: '10 Draws · 10 tickets',
-      historyLabel: '10 draws · tickets'
+      label: '10 Draws (10 tickets)',
+      historyLabel: '10 draws with tickets'
     },
     {
       id: 'ten-carats',
@@ -46,8 +46,8 @@ export function gachaPurchaseOffers(costPerDraw: number): readonly GachaPurchase
       cost: costPerDraw * 10,
       payWith: ['freeCarats', 'paidCarats'],
       guaranteed: true,
-      label: `10 Draws · ${caratTenCost} Carats`,
-      historyLabel: '10 draws · Carats'
+      label: `10 Draws (${caratTenCost} Carats)`,
+      historyLabel: '10 draws with Carats'
     }
   ];
 }

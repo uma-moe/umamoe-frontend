@@ -64,24 +64,6 @@ h2 {
 .rarity-odds .top dd {
   color: var(--color-gold);
 }
-.rarity-odds .rarity-emblem {
-  width: 30px;
-  height: 30px;
-}
-.rarity-odds .rarity-stars {
-  font-size: 15px;
-}
-.rarity-emblem {
-  display: block;
-  object-fit: contain;
-}
-.rarity-stars {
-  color: var(--color-gold);
-  font-size: 12px;
-  letter-spacing: -1px;
-  line-height: 1;
-  white-space: nowrap;
-}
 .banner-info {
   min-width: 0;
   display: grid;
@@ -126,56 +108,12 @@ time {
   width: 13px;
   height: 13px;
 }
-/* The pickups read like the pull results: art, rarity, name, then the odds the banner gives it. */
 .pickup-rows {
   min-width: 0;
   display: grid;
   margin: 2px 0 0;
   padding: 0;
   list-style: none;
-}
-.pickup-rows li {
-  min-width: 0;
-  min-height: 38px;
-  display: grid;
-  grid-template-columns: 32px 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding-block: 3px;
-}
-.pickup-rows li + li {
-  border-top: 1px solid var(--border-subtle);
-}
-.pickup-art {
-  width: 32px;
-  height: 32px;
-  display: block;
-  object-fit: cover;
-  object-position: top center;
-  border-radius: var(--radius-xs);
-  background: var(--surface-2);
-}
-.pickup-rarity {
-  display: flex;
-  justify-content: center;
-}
-.pickup-rarity .rarity-emblem {
-  width: 26px;
-  height: 26px;
-}
-.pickup-name {
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--font-xs);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pickup-rows b {
-  color: var(--color-accent);
-  font-size: var(--font-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .pickup-toggle {
   justify-self: start;
@@ -279,9 +217,5 @@ p {
     min-height: 24px;
     padding: 2px 9px;
     font-size: var(--font-xs);
-  }
-  .pickup-name,
-  .pickup-rows b {
-    font-size: var(--font-sm);
   }
 }

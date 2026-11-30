@@ -34,7 +34,10 @@ export interface GachaSession {
   draws: number;
   top: number;
   middle: number;
+  /** Every rate-up copy on the banner. */
   featured: number;
+  /** Rate-up copies by card id, kept whole when old pulls drop off. */
+  featuredCopies: Readonly<Record<number, number>>;
 }
 
 export const EMPTY_SESSION: GachaSession = {
@@ -43,7 +46,8 @@ export const EMPTY_SESSION: GachaSession = {
   draws: 0,
   top: 0,
   middle: 0,
-  featured: 0
+  featured: 0,
+  featuredCopies: {}
 };
 
 /** The cards a session holds before its oldest pulls drop off, which bounds the images on screen. */
@@ -57,8 +61,21 @@ export function appendPullBatch(session: GachaSession, batch: PullBatch): GachaS
     draws: session.draws + batch.count,
     top: session.top + batch.topCount,
     middle: session.middle + batch.middleCount,
-    featured: session.featured + batch.featuredCount
+    featured: session.featured + batch.featuredCount,
+    featuredCopies: addFeaturedCopies(session.featuredCopies, batch.results)
   };
+}
+
+function addFeaturedCopies(
+  copies: Readonly<Record<number, number>>,
+  results: readonly SessionResult[]
+): Record<number, number> {
+  const next = { ...copies };
+  for (const result of results) {
+    if (result.featured) next[result.cardId] = (next[result.cardId] ?? 0) + 1;
+  }
+
+  return next;
 }
 
 function keepNewest(batches: PullBatch[]): PullBatch[] {

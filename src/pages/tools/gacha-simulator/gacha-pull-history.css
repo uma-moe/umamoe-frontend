@@ -25,17 +25,19 @@ h2 {
 .history-totals {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 0 8px;
-  padding: 8px;
-  background: var(--surface-2);
+  margin: 0 0 6px;
 }
 .history-totals div {
   min-width: 0;
+  min-height: 34px;
   display: flex;
   align-items: baseline;
   justify-content: center;
   gap: 5px;
+  padding-top: 7px;
+}
+.history-totals div + div {
+  border-left: 1px solid var(--border-subtle);
 }
 dt {
   color: var(--text-muted);
@@ -45,6 +47,27 @@ dd {
   margin: 0;
   font-size: var(--font-md);
   font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.rate-up-total dd {
+  color: var(--color-accent);
+}
+.rate-up-hits {
+  min-width: 0;
+  display: grid;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.pull-list {
+  border-top: 1px solid var(--border-subtle);
+}
+.pull-list-title {
+  font-size: var(--font-sm);
+}
+.pull-list-count {
+  color: var(--text-muted);
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
 }
 .history-note {
@@ -113,6 +136,8 @@ dd {
   font-weight: 650;
 }
 .history-counts {
+  display: flex;
+  gap: 10px;
   color: var(--text-muted);
   font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;

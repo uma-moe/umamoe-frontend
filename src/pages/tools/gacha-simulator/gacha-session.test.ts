@@ -23,7 +23,7 @@ function batch(id: number, count: PullBatch['count'], topCount = 0, middleCount 
   return {
     id,
     count,
-    purchase: '10 draws · Carats',
+    purchase: '10 draws with Carats',
     guaranteed: true,
     results,
     topNames: topCount ? ['Top card'] : [],
@@ -33,6 +33,16 @@ function batch(id: number, count: PullBatch['count'], topCount = 0, middleCount 
     featuredCount: 0,
     spend: { tickets: 0, freeCarats: count * 150, paidCarats: 0 }
   };
+}
+
+/** Turns the first draws of a pull into the given rate-up cards. */
+function withRateUps(pull: PullBatch, cardIds: number[]): PullBatch {
+  const results = pull.results.map((result, index) => {
+    const cardId = cardIds[index];
+    return cardId === undefined ? result : { ...result, cardId, featured: true };
+  });
+
+  return { ...pull, results, featuredCount: cardIds.length };
 }
 
 describe('gacha session', () => {
@@ -45,6 +55,15 @@ describe('gacha session', () => {
     expect(second.draws).toBe(11);
     expect(second.top).toBe(1);
     expect(second.middle).toBe(4);
+  });
+
+  it('counts each rate-up card across pulls', () => {
+    const first = withRateUps(batch(1, 10), [30001, 30002]);
+    const second = withRateUps(batch(2, 1), [30001]);
+
+    const session = appendPullBatch(appendPullBatch(EMPTY_SESSION, first), second);
+
+    expect(session.featuredCopies).toEqual({ 30001: 2, 30002: 1 });
   });
 
   it('drops the oldest pulls once the session holds its limit, keeping the totals', () => {
