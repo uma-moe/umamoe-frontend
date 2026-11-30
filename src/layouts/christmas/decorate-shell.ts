@@ -1,6 +1,5 @@
 import { mount, unmount } from 'svelte';
 import ChristmasAtmosphere from './ChristmasAtmosphere.svelte';
-import ChristmasBuddy from './ChristmasBuddy.svelte';
 import ChristmasLights from './ChristmasLights.svelte';
 
 export interface ShellDecorationTargets {
@@ -20,9 +19,7 @@ export function decorateShell(targets: ShellDecorationTargets): () => void {
     ...(viewportParent
       ? [mount(ChristmasAtmosphere, { target: viewportParent, anchor: targets.viewport })]
       : []),
-    mount(ChristmasLights, { target: targets.header }),
-    mount(ChristmasBuddy, { target: targets.rail, props: { placement: 'rail' } }),
-    mount(ChristmasBuddy, { target: targets.routeContent, props: { placement: 'footer' } })
+    mount(ChristmasLights, { target: targets.header })
   ];
 
   return () => {

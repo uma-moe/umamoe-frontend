@@ -345,16 +345,6 @@ summary:hover {
   -webkit-mask-position: center;
   mask-position: center;
 }
-.winter-header h2 {
-  background: linear-gradient(104deg, #ffd6de 0%, #fff3cf 46%, #9ef0ca 100%);
-  background-clip: text;
-  color: transparent;
-}
-:global([data-theme='light']) .winter-header h2 {
-  background: linear-gradient(104deg, #bf2238 0%, #c66a00 48%, #137850 100%);
-  background-clip: text;
-  color: transparent;
-}
 .winter-banner {
   position: relative;
   overflow: hidden;
@@ -438,33 +428,6 @@ summary:hover {
   gap: 10px;
   min-width: 0;
   flex: 1;
-}
-.winter-banner-art {
-  flex: none;
-  display: flex;
-  align-items: flex-end;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  transition: transform 200ms cubic-bezier(0.22, 1.4, 0.36, 1);
-}
-.winter-banner-art:hover {
-  transform: translateY(-3px) scale(1.04);
-}
-.banner-uma {
-  width: 62px;
-  height: auto;
-  display: block;
-  filter: drop-shadow(0 6px 12px rgb(4 12 28 / 0.4));
-}
-.banner-gift {
-  width: 44px;
-  height: auto;
-  display: block;
-  margin-left: -14px;
-  margin-bottom: 1px;
-  filter: drop-shadow(0 5px 10px rgb(4 12 28 / 0.36));
 }
 .winter-snowbank {
   position: absolute;
@@ -570,13 +533,6 @@ summary:hover {
   .winter-banner-body {
     padding: 4px 12px 24px;
     gap: 10px;
-  }
-  .banner-uma {
-    width: 48px;
-  }
-  .banner-gift {
-    width: 34px;
-    margin-left: -10px;
   }
   summary {
     padding: 10px 12px;

@@ -211,7 +211,6 @@
         class="release-header"
         data-nosnippet
         class:latest-header={!history}
-        class:winter-header={!history && isWinterRelease}
       >
         <span
           id={titleId}
@@ -381,32 +380,6 @@
                     </Button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  class="winter-banner-art"
-                  aria-label="Tap Snow-Uma and holiday gift for a winter flurry"
-                  title="Tap for a winter flurry!"
-                  onclick={celebrateWinter}
-                >
-                  <img
-                    src="/snow-uma.webp"
-                    alt=""
-                    width="64"
-                    height="86"
-                    class="banner-uma"
-                    draggable="false"
-                    decoding="async"
-                  />
-                  <img
-                    src="/christmas-gift-1.webp"
-                    alt=""
-                    width="48"
-                    height="52"
-                    class="banner-gift"
-                    draggable="false"
-                    decoding="async"
-                  />
-                </button>
               </div>
               <svg
                 class="winter-snowbank"

@@ -41,14 +41,6 @@ test('Christmas theme defaults on, toggles cleanly, and plays nicely across desk
   await heroLogo.click();
   await expect(page.locator('.holiday-cheer')).toBeVisible();
 
-  // Interactive Snow-Uma buddy responds in the rail (desktop) or footer (mobile).
-  const buddy = page
-    .getByRole('button', { name: 'Tap Snow-Uma for a holiday cheer', exact: true })
-    .locator('visible=true')
-    .first();
-  await buddy.scrollIntoViewIfNeeded();
-  await buddy.click();
-
   // Interactive fairy light bulbs can be popped without shifting layout.
   await page.locator('.christmas-lights .bulb').first().click();
 

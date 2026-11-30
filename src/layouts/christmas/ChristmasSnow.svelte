@@ -85,7 +85,7 @@
     '.workbench-panel',
     '.policy-content',
     '.reader-main',
-    '.stats',
+    '.statistics-strip',
     '.site-footer'
   ].join(', ');
 
@@ -147,7 +147,10 @@
 
   function classifySurface(element: Element): SnowSurfaceKind {
     if (element.classList.contains('quick-link')) return 'hero-card';
-    if (element.classList.contains('stats') || element.classList.contains('site-footer')) {
+    if (
+      element.classList.contains('statistics-strip') ||
+      element.classList.contains('site-footer')
+    ) {
       return 'strip';
     }
 
@@ -384,7 +387,7 @@
         if (rect.top < clip.top - 14 || rect.top > height + 18) continue;
         if (rect.right <= clip.left + 20 || rect.left >= width - 10) continue;
 
-        if (element.classList.contains('stats')) {
+        if (element.classList.contains('statistics-strip')) {
           statsBottom = rect.bottom;
         }
 

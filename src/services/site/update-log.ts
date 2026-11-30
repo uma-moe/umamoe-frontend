@@ -64,7 +64,7 @@ export const UPDATE_LOG: UpdateEntry[] = [
         items: [
           { text: 'Pull on live, preliminary and future banners with the game’s rates.' },
           { text: 'It can take its budget from your Carat Planner.' },
-          { text: 'Yes, the gates open like in the game.' }
+          { text: 'Every pull opens with a quirky animation.' }
         ]
       },
       {
@@ -127,7 +127,9 @@ export const UPDATE_LOG: UpdateEntry[] = [
           {
             text: 'A new section, Where the HP goes, adds up the race from max HP to the finish, with a line for every skill.'
           },
-          { text: 'Skills that did not trigger say why.' }
+          {
+            text: 'Skills that could not trigger in this race are listed with the reason, like Rainy weather only.'
+          }
         ]
       },
       {
