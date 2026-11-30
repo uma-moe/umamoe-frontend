@@ -33,19 +33,13 @@ test('Home and Tools fill all four Angular counters through the shared statistic
       });
 
       expect(background).toEqual({ left: 0, right: 0 });
-      if (path === '/tools') {
-        const heroHeight = await page.locator('.hero').evaluate((element) => {
-          const headerHeight = document
-            .querySelector('[data-shell-utility]')!
-            .getBoundingClientRect().height;
-          return {
-            actual: element.getBoundingClientRect().height,
-            expected: innerHeight - headerHeight
-          };
-        });
 
-        expect(heroHeight.actual).toBeGreaterThanOrEqual(heroHeight.expected);
-      }
+      // A short list of links must still stretch the hero, so no gap opens under the footer.
+      const gapUnderPage = await page
+        .locator('.route-content')
+        .evaluate((element) => innerHeight - element.getBoundingClientRect().bottom);
+
+      expect(gapUnderPage).toBeLessThanOrEqual(0.5);
     }
   }
 });
@@ -69,10 +63,21 @@ test('Home and Tools keep link order, tool badges and the Angular theme preferen
     await cards
       .getByRole('link')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href')))
-  ).toEqual(['/database', '/competitive', '/tools', '/timeline', '/circles', '/rankings']);
+  ).toEqual([
+    '/database',
+    '/competitive/cm-data',
+    '/competitive/race-analysis',
+    '/simulator/race',
+    '/tools',
+    '/timeline',
+    '/circles',
+    '/rankings'
+  ]);
   await expect(cards.locator('strong')).toHaveText([
     'Database',
-    'CompetitiveNew',
+    'CM DataNew',
+    'Race AnalysisNew',
+    'SimulatorNew',
     'Tools & AnalyticsNew',
     'Timeline',
     'Clubs',
@@ -114,30 +119,24 @@ test('Home and Tools keep link order, tool badges and the Angular theme preferen
   await toolsLink.press('Enter');
   await expect(page).toHaveURL(/\/tools$/);
   await expect(cards.locator('strong')).toHaveText([
-    'Race SimulatorNew',
-    'Skill ExplorerNew',
-    'HP CalculatorNew',
-    'Build OptimizerNew',
-    'Team CompareNew',
     'Lineage Planner',
     'Carat Planner',
+    'Gacha SimulatorNew',
     'Team Stadium Statistics',
-    'Master DataNew'
+    'Master DataNew',
+    'Racecourse Viewer'
   ]);
   expect(
     await cards
       .getByRole('link')
       .evaluateAll((links) => links.map((link) => link.getAttribute('href')))
   ).toEqual([
-    '/simulator/race',
-    '/tools/skill-explorer',
-    '/simulator/hp',
-    '/simulator/skills',
-    '/simulator/teams',
     '/tools/lineage-planner',
     '/timeline?tab=carat-planner',
+    '/tools/gacha-simulator',
     '/tools/statistics',
-    '/tools/master-data'
+    '/tools/master-data',
+    '/tools/racecourse-viewer'
   ]);
   await expect(cards.locator('[aria-disabled="true"]')).toHaveCount(0);
   await expect(cards.locator('.updated-feature')).toHaveCount(0);

@@ -82,16 +82,21 @@ test('Tools and Timeline subsections navigate and track the active page in both 
       nav.getByRole('link', { name: 'Lineage Planner', exact: true })
     ).not.toHaveAccessibleDescription('Updated');
 
-    for (const name of [
-      'Race Simulator',
-      'Skill Explorer',
-      'HP Calculator',
-      'Build Optimizer',
-      'Master Data'
-    ]) {
+    await expect(
+      nav.getByRole('link', { name: 'Master Data', exact: true })
+    ).toHaveAccessibleDescription('New');
+
+    await expand('Simulator');
+    for (const name of ['Race Simulator', 'HP Calculator', 'Build Optimizer', 'Team Compare']) {
       await expect(nav.getByRole('link', { name, exact: true })).toHaveAccessibleDescription('New');
     }
 
+    await expect(
+      nav.getByRole('link', { name: 'Skill Explorer', exact: true })
+    ).toHaveAccessibleDescription('Beta');
+    await expect(nav.locator('.subsection-parent')).toHaveCount(0);
+
+    await expand('Tools');
     await nav.getByRole('link', { name: 'Team Stadium Statistics', exact: true }).click();
     await expect(page.locator('[data-route-id="statistics"]')).toBeVisible();
     await expand('Tools');
@@ -157,7 +162,7 @@ test('Mobile header stays visible and its menu supports subsections, dismissal a
     await button.click();
     const nav = page.getByRole('navigation', { name: 'Mobile navigation', exact: true });
     await expect(nav).toBeVisible();
-    await expect(nav.locator('.navigation-link')).toHaveCount(9);
+    await expect(nav.locator('.navigation-link')).toHaveCount(11);
     await expect(
       nav.getByRole('link', { name: 'Database', exact: true }).locator('.navigation-badge')
     ).toHaveCount(0);
@@ -174,7 +179,7 @@ test('Mobile header stays visible and its menu supports subsections, dismissal a
       nav.getByRole('link', { name: 'Research', exact: true })
     ).toHaveAccessibleDescription('New');
     await expect(
-      nav.getByRole('link', { name: 'Race Simulator', exact: true })
+      nav.getByRole('button', { name: 'Open Simulator subsections', exact: true })
     ).toHaveAccessibleDescription('New');
 
     const menuBox = (await page.locator('#app-mobile-navigation').boundingBox())!,

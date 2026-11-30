@@ -7,10 +7,10 @@ import { toolLinks } from './tool-links';
 export type RouteGroup = 'main' | 'community' | 'competitive' | 'research' | 'tools' | 'system';
 
 export const navigationBadges: Readonly<Record<string, 'New' | 'Updated' | 'Beta' | undefined>> = {
-  '/competitive': 'New',
   '/competitive/race-analysis': 'New',
   '/competitive/cm-data': 'New',
   '/research': 'New',
+  '/simulator': 'New',
   '/tools': 'New',
   '/simulator/race': 'New',
   '/tools/skill-explorer': 'Beta',
@@ -76,12 +76,14 @@ function routesByIds(ids: readonly string[]): AppRouteDefinition[] {
   });
 }
 
-// The logo remains the Home affordance; tool pages stay under their section. The order
-// follows the home page links; Veterans and Activity sit beside their closest section.
+// The logo remains the Home affordance. The order follows the home page links; Veterans and
+// Activity sit beside their closest section.
 const mainRouteIds = [
   'database',
   'veterans',
-  'competitive',
+  'cm-data',
+  'race-analysis',
+  'simulator',
   'tools',
   'timeline',
   'clubs',
@@ -89,6 +91,41 @@ const mainRouteIds = [
   'activity',
   'research'
 ] as const;
+
+// Skill Explorer shows the simulator's results, so it sits with it while keeping its /tools address.
+const simulatorPageIds = [
+  'race-simulator',
+  'hp-calculator',
+  'build-optimizer',
+  'team-compare',
+  'skill-explorer'
+] as const;
+
+function sectionPages(
+  sectionId: string,
+  pathname: string,
+  planner: NavigationSubItem
+): NavigationSubItem[] {
+  if (sectionId === 'simulator') {
+    return routesByIds(simulatorPageIds).map((page) => directItem(page, pathname));
+  }
+
+  if (sectionId === 'tools') {
+    return toolLinks.map((tool) => {
+      if (tool.id === 'carat-planner') return planner;
+
+      return {
+        id: tool.id,
+        label: tool.title,
+        href: tool.href,
+        badge: navigationBadges[tool.href],
+        current: pathMatches(tool.href, pathname)
+      };
+    });
+  }
+
+  return [];
+}
 
 export function navigationForPath(
   pathname: string,
@@ -108,26 +145,12 @@ export function navigationForPath(
 
   const main = routesByIds(mainRouteIds).map((route) => {
     const item = directItem(route, pathname);
-    const children: NavigationSubItem[] =
-      route.id === 'tools'
-        ? toolLinks.map((tool) => {
-            if (tool.id === 'carat-planner') return planner;
+    const children = sectionPages(route.id, pathname, planner);
 
-            return {
-              id: tool.id,
-              label: tool.title,
-              href: tool.href,
-              badge: navigationBadges[tool.href],
-              current: pathMatches(tool.href, pathname)
-            };
-          })
-        : appRoutes
-            .filter(
-              (child) => child.navigation === 'secondary' && child.path.startsWith(`${route.path}/`)
-            )
-            .map((child) => directItem(child, pathname));
-
-    if (children.some((child) => child.current)) item.current = true;
+    // A section's pages need not share its address, so they decide whether it is the open one.
+    if (children.length > 0) {
+      item.current = pathname === route.path || children.some((child) => child.current);
+    }
 
     if (route.id === 'timeline')
       children.push(
@@ -139,7 +162,14 @@ export function navigationForPath(
         },
         planner
       );
-    return { ...item, children, expanded: item.current && children.length > 0 };
+
+    return {
+      ...item,
+      children,
+      // The simulator opens on one of its tabs, so its section has no page of its own.
+      groupOnly: route.id === 'simulator',
+      expanded: item.current && children.length > 0
+    };
   });
 
   const mobilePrimaryIds = new Set<string>(mobilePrimaryRouteIds);

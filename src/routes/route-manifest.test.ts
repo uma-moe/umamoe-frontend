@@ -15,7 +15,9 @@ describe('Application route manifest', () => {
     expect(navigation.main.map((item) => item.id)).toEqual([
       'database',
       'veterans',
-      'competitive',
+      'cm-data',
+      'race-analysis',
+      'simulator',
       'tools',
       'timeline',
       'clubs',
@@ -25,7 +27,9 @@ describe('Application route manifest', () => {
     ]);
     expect(navigation.mobileMore.map((item) => item.id)).toEqual([
       'veterans',
-      'competitive',
+      'cm-data',
+      'race-analysis',
+      'simulator',
       'tools',
       'timeline',
       'research'
@@ -35,7 +39,7 @@ describe('Application route manifest', () => {
     expect(navigation.main.some((item) => item.id === 'lineage-planner')).toBe(false);
     expect(
       appRoutes.filter((route) => route.source === 'hakuraku').map((route) => route.id)
-    ).toEqual(['competitive', 'race-analysis', 'cm-data', 'master-data', 'research']);
+    ).toEqual(['race-analysis', 'cm-data', 'master-data', 'research']);
   });
 
   it('assigns only the two approved page widths', () => {
@@ -50,11 +54,6 @@ describe('Application route manifest', () => {
     )!;
 
     expect(tools.children?.map((child) => child.href)).toEqual([
-      '/simulator/race',
-      '/tools/skill-explorer',
-      '/simulator/hp',
-      '/simulator/skills',
-      '/simulator/teams',
       '/tools/lineage-planner',
       '/timeline?tab=carat-planner',
       '/tools/gacha-simulator',
@@ -63,11 +62,6 @@ describe('Application route manifest', () => {
       '/tools/racecourse-viewer'
     ]);
     expect(tools.children?.map((child) => child.badge)).toEqual([
-      'New',
-      'Beta',
-      'New',
-      'New',
-      'New',
       undefined,
       undefined,
       'New',
@@ -90,16 +84,18 @@ describe('Application route manifest', () => {
     }
   });
 
-  it('groups the migrated race pages under Competitive and keeps Research separate', () => {
+  it('lists CM Data and Race Analysis as their own entries and keeps Research separate', () => {
     const navigation = navigationForPath('/competitive/cm-data').main;
-    const competitive = navigation.find((item) => item.id === 'competitive')!;
-    expect(competitive.expanded).toBe(true);
-    expect(competitive.children?.filter((item) => item.current).map((item) => item.id)).toEqual([
-      'cm-data'
-    ]);
-    expect(competitive.children?.map((item) => item.id)).toEqual(['race-analysis', 'cm-data']);
-    expect(competitive.badge).toBe('New');
-    expect(competitive.children?.map((item) => item.badge)).toEqual(['New', 'New']);
+    const cmData = navigation.find((item) => item.id === 'cm-data')!;
+    const raceAnalysis = navigation.find((item) => item.id === 'race-analysis')!;
+
+    expect(cmData.current).toBe(true);
+    expect(raceAnalysis.current).toBe(false);
+    expect(cmData.children).toEqual([]);
+    expect(raceAnalysis.children).toEqual([]);
+    expect([cmData.badge, raceAnalysis.badge]).toEqual(['New', 'New']);
+    expect(navigation.some((item) => item.id === 'competitive')).toBe(false);
+    expect(routeDefinitionForPath('/competitive')).toBeUndefined();
     expect(navigation.find((item) => item.id === 'research')?.badge).toBe('New');
     expect(routeDefinitionForPath('/research/spot-struggle')?.id).toBe('research');
   });
@@ -117,17 +113,43 @@ describe('Application route manifest', () => {
     ['/simulator/race', 'race-simulator'],
     ['/simulator/hp', 'hp-calculator'],
     ['/simulator/skills', 'build-optimizer'],
-    ['/simulator/teams', 'team-compare']
-  ])('keeps %s selected under Tools', (path, id) => {
-    const navigation = navigationForPath(path);
-    const tools = navigation.main.find((item) => item.id === 'tools');
+    ['/simulator/teams', 'team-compare'],
+    ['/tools/skill-explorer', 'skill-explorer']
+  ])('keeps %s selected under Simulator', (path, id) => {
+    const navigation = navigationForPath(path).main;
+    const simulator = navigation.find((item) => item.id === 'simulator');
+    const tools = navigation.find((item) => item.id === 'tools');
 
-    expect(tools?.current).toBe(true);
-    expect(tools?.expanded).toBe(true);
-    expect(tools?.children?.filter((child) => child.current).map((child) => child.id)).toEqual([
+    expect(simulator?.current).toBe(true);
+    expect(simulator?.expanded).toBe(true);
+    expect(simulator?.children?.filter((child) => child.current).map((child) => child.id)).toEqual([
       id
     ]);
+    expect(tools?.current).toBe(false);
+    expect(tools?.expanded).toBe(false);
     expect(routeDefinitionForPath(path)?.id).toBe(id);
+  });
+
+  it('groups the simulator pages without a page for the section itself', () => {
+    const simulator = navigationForPath('/database').main.find((item) => item.id === 'simulator')!;
+
+    expect(simulator.groupOnly).toBe(true);
+    expect(simulator.badge).toBe('New');
+    expect(simulator.expanded).toBe(false);
+    expect(simulator.children?.map((child) => child.href)).toEqual([
+      '/simulator/race',
+      '/simulator/hp',
+      '/simulator/skills',
+      '/simulator/teams',
+      '/tools/skill-explorer'
+    ]);
+    expect(simulator.children?.map((child) => child.badge)).toEqual([
+      'New',
+      'New',
+      'New',
+      'New',
+      'Beta'
+    ]);
   });
 
   it('excludes the support card tierlist from all product routes and navigation', () => {

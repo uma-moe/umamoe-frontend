@@ -1,45 +1,5 @@
 export const toolLinks = [
   {
-    id: 'race-simulator',
-    href: '/simulator/race',
-    icon: 'stopwatch' as const,
-    accent: 'pink',
-    title: 'Race Simulator',
-    description: 'Simulate race outcomes'
-  },
-  {
-    id: 'skill-explorer',
-    href: '/tools/skill-explorer',
-    icon: 'chart' as const,
-    accent: 'pink',
-    title: 'Skill Explorer',
-    description: 'Skill values per course'
-  },
-  {
-    id: 'hp-calculator',
-    href: '/simulator/hp',
-    icon: 'battery' as const,
-    accent: 'warning',
-    title: 'HP Calculator',
-    description: 'Check HP for a full spurt'
-  },
-  {
-    id: 'build-optimizer',
-    href: '/simulator/skills',
-    icon: 'tune' as const,
-    accent: 'success',
-    title: 'Build Optimizer',
-    description: 'Find the best skill buys'
-  },
-  {
-    id: 'team-compare',
-    href: '/simulator/teams',
-    icon: 'users' as const,
-    accent: 'pink',
-    title: 'Team Compare',
-    description: 'Compare CM teams in real rooms'
-  },
-  {
     id: 'lineage-planner',
     href: '/tools/lineage-planner',
     icon: 'lineage' as const,

@@ -11,7 +11,6 @@
     description,
     heading,
     controls,
-    statistics,
     children
   }: {
     routeId: string;
@@ -21,16 +20,12 @@
     heading?: Snippet;
     /** Filters or search between the description and the links. */
     controls?: Snippet;
-    /** Replaces the site-wide statistics strip with figures for this section. */
-    statistics?: Snippet;
     children: Snippet;
   } = $props();
 
   let siteStats = $state<SiteStatistics>();
 
   onMount(() => {
-    if (statistics) return;
-
     let mounted = true;
     void loadSiteStatistics()
       .then((value) => {
@@ -75,11 +70,7 @@
     railAlternative={false}
     top
   />
-  {#if statistics}
-    {@render statistics()}
-  {:else}
-    <SiteStatisticsStrip stats={siteStats} />
-  {/if}
+  <SiteStatisticsStrip stats={siteStats} />
 </div>
 
 <style>

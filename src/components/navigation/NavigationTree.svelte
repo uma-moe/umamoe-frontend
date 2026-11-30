@@ -167,20 +167,25 @@
           class="navigation-subsections"
           id={`${navigationId}-subsections-${item.id}`}
         >
-          <a
-            class="subsection-parent"
-            href={item.href}
-            data-preload="hover"
-            aria-label={item.label}
-            aria-current={item.current && !item.children.some((child) => child.current)
-              ? 'page'
-              : undefined}
-            onclick={handleNavigate}
-            onkeydown={handleKeydown}
-          >
-            <span>{item.label}</span>
-            <small>Open section</small>
-          </a>
+          {#if item.groupOnly}
+            <!-- The compact rail's flyout still needs to name the section it lists. -->
+            <span class="subsection-title">{item.label}</span>
+          {:else}
+            <a
+              class="subsection-parent"
+              href={item.href}
+              data-preload="hover"
+              aria-label={item.label}
+              aria-current={item.current && !item.children.some((child) => child.current)
+                ? 'page'
+                : undefined}
+              onclick={handleNavigate}
+              onkeydown={handleKeydown}
+            >
+              <span>{item.label}</span>
+              <small>Open section</small>
+            </a>
+          {/if}
           {#each item.children as child (child.id)}
             <a
               href={child.href}
@@ -341,6 +346,9 @@
     font-size: 9px;
     font-weight: 400;
   }
+  .subsection-title {
+    display: none;
+  }
 
   @container app-viewport (min-width: 768px) and (max-width: 1799px) {
     .navigation-tree:not(.sheet) .navigation-parent {
@@ -413,6 +421,17 @@
       border-radius: 0;
       color: var(--color-text);
       font-weight: 750;
+    }
+    .navigation-tree:not(.sheet) .subsection-title {
+      display: grid;
+      min-height: 38px;
+      align-items: center;
+      padding: 3px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--color-text);
+      font-size: var(--font-xs);
+      font-weight: 750;
+      line-height: 1.25;
     }
     .navigation-tree:not(.sheet) .subsection-parent small {
       font-size: 9px;

@@ -146,13 +146,6 @@ const pageDataPreloads: PageDataPreload[] = [
     }
   },
   {
-    path: /^\/competitive$/,
-    load: async () => {
-      const { loadCmManifest } = await import('@/pages/competitive/champions-meeting/cm-data');
-      return loadCmManifest();
-    }
-  },
-  {
     path: /^\/competitive\/cm-data$/,
     load: async ({ query }) => {
       const { loadCmManifest, loadCmSummary } =

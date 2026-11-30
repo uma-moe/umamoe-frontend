@@ -47,11 +47,25 @@
       description: 'Browse the Database'
     },
     {
-      href: '/competitive',
+      href: '/competitive/cm-data',
       icon: 'trophy' as const,
       accent: 'warning',
-      title: 'Competitive',
-      description: 'Race Analysis and CM Data'
+      title: 'CM Data',
+      description: 'Umas and Skills per CM'
+    },
+    {
+      href: '/competitive/race-analysis',
+      icon: 'analysis' as const,
+      accent: 'success',
+      title: 'Race Analysis',
+      description: 'Replay and Compare Races'
+    },
+    {
+      href: '/simulator/race',
+      icon: 'stopwatch' as const,
+      accent: 'primary',
+      title: 'Simulator',
+      description: 'Simulate Races, HP and Builds'
     },
     {
       href: '/tools',

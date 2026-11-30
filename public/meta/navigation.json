@@ -60,13 +60,6 @@
       "title": "Competitive",
       "items": [
         {
-          "id": "competitive",
-          "title": "Competitive",
-          "description": "Explore Uma Musume Global race replays, Champions Meeting data, and competitive racing tools.",
-          "path": "/competitive",
-          "adSurface": null
-        },
-        {
           "id": "race-analysis",
           "title": "Race Analysis",
           "description": "Upload Uma Musume races to inspect runner speed, HP, positioning, skill activations, and race mechanics in an interactive replay.",

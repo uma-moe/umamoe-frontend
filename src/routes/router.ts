@@ -27,7 +27,6 @@ export const pendingRoute = writable<string | null>(null);
 // Public URLs stay stable; each page owns its lazy-loaded implementation.
 const pageModules = {
   '/': () => import('@/pages/home/HomePage.svelte'),
-  '/competitive': () => import('@/pages/competitive/CompetitivePage.svelte'),
   '/competitive/race-analysis': () =>
     import('@/pages/competitive/race-analysis/RaceAnalysisPage.svelte'),
   '/competitive/cm-data': () => import('@/pages/competitive/CmDataPage.svelte'),
@@ -61,6 +60,7 @@ const pageModules = {
   // The backend returns finished login connects here with ?success= or ?error=.
   '/auth/connect': () => import('@/pages/settings/SettingsPage.svelte'),
   '/wip': () => import('@/pages/errors/WipPage.svelte'),
+  '/competitive': () => import('./LegacyRedirectPage.svelte'),
   '/inheritance': () => import('./LegacyRedirectPage.svelte'),
   '/support-cards': () => import('./LegacyRedirectPage.svelte'),
   '/shame/:viewerId': () => import('./LegacyRedirectPage.svelte'),

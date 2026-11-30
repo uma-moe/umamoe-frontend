@@ -56,7 +56,9 @@ test('mobile shell exposes all destinations from the header', async ({ page }) =
   await expect(navigation.locator('.navigation-link')).toHaveText([
     'Database',
     'Veterans',
-    'CompetitiveNew',
+    'CM Data New',
+    'Race Analysis New',
+    'SimulatorNew',
     'ToolsNew',
     'Timeline',
     'Clubs',
@@ -107,7 +109,9 @@ test('Home keeps the Angular landing background full-width inside the new shell'
   await page.goto('/');
   await expect(page.locator('main .updated-feature')).toHaveCount(0);
   await expect(page.locator('main .new-feature strong')).toHaveText([
-    /Competitive\s*New/,
+    /CM Data\s*New/,
+    /Race Analysis\s*New/,
+    /Simulator\s*New/,
     /Tools & Analytics\s*New/
   ]);
 

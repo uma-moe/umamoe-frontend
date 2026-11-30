@@ -2158,21 +2158,9 @@ test('race analysis is one continuous report with preserved selection and compac
   );
 });
 
-test('Competitive preserves its landing layout and shows the current meeting with a retry', async ({
-  page
-}, info) => {
-  let fail = true;
+test('the retired Competitive address opens CM Data', async ({ page }) => {
   await page.route('https://hakuraku.moe/api/simdata/**', async (route) => {
     const manifest = new URL(route.request().url()).pathname.endsWith('/manifest');
-    if (fail && manifest) {
-      await route.fulfill({
-        status: 503,
-        json: { error: 'temporarily unavailable' },
-        headers: { 'access-control-allow-origin': '*' }
-      });
-
-      return;
-    }
 
     await route.fulfill({
       json: manifest ? cmFixture.manifest : cmFixture.summary,
@@ -2181,35 +2169,9 @@ test('Competitive preserves its landing layout and shows the current meeting wit
   });
 
   await page.goto('/competitive');
-  const sections = page.locator('.quick-links a');
-  await expect(sections).toHaveCount(4);
-  expect(
-    await sections.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
-  ).toEqual(['/competitive/race-analysis', '/competitive/cm-data', '/simulator/race', '/research']);
-  await expect(page.getByRole('main').getByRole('link', { name: /Master Data/ })).toHaveCount(0);
 
-  const meeting = page.getByRole('region', { name: 'Current Champions Meeting', exact: true });
-  await expect(meeting.getByRole('alert')).toContainText(
-    'Current Champions Meeting figures are unavailable.'
-  );
-  await expect(sections.filter({ hasText: 'CM Data' })).toHaveAttribute(
-    'href',
-    '/competitive/cm-data'
-  );
-  fail = false;
-  await meeting.getByRole('button', { name: 'Retry', exact: true }).click();
-
-  const current = cmFixture.manifest.snapshots[0];
-  await expect(meeting).toContainText(current.meta.populationRaces.toLocaleString('en-US'));
-  await expect(meeting).toContainText(current.meta.populationOwners.toLocaleString('en-US'));
-  await expect(meeting.getByRole('link', { name: new RegExp(current.cmId, 'i') })).toHaveAttribute(
-    'href',
-    '/competitive/cm-data?snapshot=' + encodeURIComponent(current.snapshotId)
-  );
-  await page.screenshot({ path: info.outputPath('competitive.png'), fullPage: true });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    page.viewportSize()!.width
-  );
+  await expect(page).toHaveURL(/\/competitive\/cm-data$/);
+  await expect(page.locator('[data-route-id="cm-data"]')).toBeVisible();
 });
 
 test('CM uses Hakuraku charts and captured teams without inventing a replay catalogue', async ({
