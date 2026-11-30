@@ -10,16 +10,28 @@ import { quantile } from '../outcomes/hp/hp-needed';
 import { simulatorSampleSummary } from '../../simulator-results';
 import type { MonteCarloResult, SimulatorProc } from '../../simulator-repository';
 
-/**
- * A half-second grid over the replay clock; each point counts the races that start the skill within a second of it.
- * A skill whose starts nearly all fall within FIXED seconds always fires at the same spot.
- */
+/** A half-second grid over the replay clock; each point counts the races that start the skill within a second of it. */
 export const STEP = 0.5,
-  REACH = 1,
-  FIXED = 3;
+  REACH = 1;
 
-/** A row's whiskers span this share of the skill's starts, leaving out the rare early and late ones. */
-const WHISKER_SHARE = 0.95;
+/** A skill whose starts nearly all fall within this many metres always fires at the same spot. */
+export const FIXED_METRES = 40;
+
+/** A skill's range spans this share of its starts, leaving out the rare early and late ones. */
+const RANGE_SHARE = 0.95;
+
+/** The middle half, the median, and the stretch most of a skill's starts fall in. */
+function startSpread(sorted: number[]) {
+  const tail = (1 - RANGE_SHARE) / 2;
+
+  return {
+    low: quantile(sorted, tail)!,
+    q1: quantile(sorted, 0.25)!,
+    median: quantile(sorted, 0.5)!,
+    q3: quantile(sorted, 0.75)!,
+    high: quantile(sorted, 1 - tail)!
+  };
+}
 
 /** What a skill does, which decides the chart line its row is drawn in the colour of. */
 export type SkillKind = 'speed' | 'acceleration' | 'recovery' | 'rivals' | 'other';
@@ -170,7 +182,8 @@ export function windowSkills(
       name = resolved.skill?.name ?? 'Skill ' + row.id;
 
     const passive = row.procs.every(({ proc }) => proc[6] < 0),
-      starts = row.procs.map(({ proc }) => proc[4]).sort((a, b) => a - b);
+      starts = row.procs.map(({ proc }) => proc[4]).sort((a, b) => a - b),
+      distances = row.procs.map(({ proc }) => proc[5]).sort((a, b) => a - b);
 
     // A race counts once per grid point, even when the skill starts twice near it.
     const counts = new Int32Array(points),
@@ -195,14 +208,8 @@ export function windowSkills(
       lasting = row.procs.map(({ proc }) => proc[6]).filter((value) => value > 0);
 
     const duration = lasting.length ? simulatorSampleSummary(lasting)!.median : 0;
-    const tail = (1 - WHISKER_SHARE) / 2;
-    const spread = {
-      low: quantile(starts, tail)!,
-      q1: quantile(starts, 0.25)!,
-      median: summary.median,
-      q3: quantile(starts, 0.75)!,
-      high: quantile(starts, 1 - tail)!
-    };
+    const spread = startSpread(starts),
+      metres = startSpread(distances);
 
     const places = new Map<string, Set<number>>();
     for (const { run, proc } of row.procs) {
@@ -232,20 +239,19 @@ export function windowSkills(
       races: row.triggered,
       passive,
       summary,
-      /** Start times on the replay clock: the middle half, the median, and the stretch 95% of them fall in. */
-      spread,
-      starts,
-      /** How far into the race it usually starts, in metres. */
-      distance: row.distances?.median,
-      fixed: spread.high - spread.low <= FIXED,
+      /** How far into the race it starts, in metres. */
+      metres,
+      distances,
+      fixed: metres.high - metres.low <= FIXED_METRES,
       duration,
       share,
       kind: headline.kind,
       effect: headline.effect && size !== undefined ? effectLabel(headline.effect.type, size) : '',
-      /** The boxplot of its starts, as shares of the clock in percent. */
-      box: { from: at(spread.q1), to: at(spread.q3) },
-      whisker: { from: at(spread.low), to: at(spread.high) },
-      median: at(spread.median),
+      /** Where it is usually active on the clock, in percent: from its usual start for as long as it lasts. */
+      active: { from: at(spread.median), to: at(spread.median + duration) },
+      /** When it starts, in percent of the clock: the stretch 95% of its starts fall in, and their middle half. */
+      range: { from: at(spread.low), to: at(spread.high) },
+      middle: { from: at(spread.q1), to: at(spread.q3) },
       places: [...places]
         .map(([place, runs]) => ({ place, share: runs.size / Math.max(1, result.runs) }))
         .sort((a, b) => b.share - a.share)
@@ -289,24 +295,24 @@ export function skillSpeedBonus(result: MonteCarloResult, runner: number, grid: 
 export type SkillSpeedBonus = NonNullable<ReturnType<typeof skillSpeedBonus>>;
 
 /**
- * How the skill's starts spread between the ends of its whiskers, as bar heights from 0 to 1 of the fullest bin.
- * The rare starts outside the whiskers are left out, so one stray race does not flatten the shape.
+ * How the skill's starts spread over the course between the ends of its range, as bar heights from 0 to 1 of the
+ * fullest bin. The rare starts outside the range are left out, so one stray race does not flatten the shape.
  */
 export function startHistogram(skill: WindowSkill, bins: number) {
-  const { low, high } = skill.spread;
+  const { low, high } = skill.metres;
   const span = Math.max(Number.EPSILON, high - low),
     counts = Array<number>(bins).fill(0);
 
-  for (const start of skill.starts) {
-    if (start < low || start > high) continue;
-    counts[Math.min(bins - 1, Math.floor(((start - low) / span) * bins))]!++;
+  for (const distance of skill.distances) {
+    if (distance < low || distance > high) continue;
+    counts[Math.min(bins - 1, Math.floor(((distance - low) / span) * bins))]!++;
   }
 
   const fullest = Math.max(1, ...counts);
   return {
     bars: counts.map((count) => count / fullest),
-    /** Where a moment on the clock sits between the ends, from 0 to 1; undefined outside them. */
-    at: (moment: number) => (moment < low || moment > high ? undefined : (moment - low) / span)
+    /** Where a distance sits between the ends, from 0 to 1. */
+    at: (distance: number) => Math.max(0, Math.min(1, (distance - low) / span))
   };
 }
 
@@ -321,15 +327,16 @@ export type WindowTip = {
 
 export const clock = (value: number) => formatRaceTime(Math.max(0, value), 1);
 export const pct = (value: number) => Math.round(value) + '%';
+export const metresLabel = (value: number) => Math.round(value).toLocaleString('en-US') + ' m';
 export const timing = (skill: WindowSkill) =>
   skill.fixed
-    ? 'Usually starts at ' + clock(skill.spread.median) + ', ' + skill.places[0]!.place
+    ? 'Usually starts at ' + metresLabel(skill.metres.median) + ', ' + skill.places[0]!.place
     : 'Usually starts at ' +
-      clock(skill.spread.median) +
+      metresLabel(skill.metres.median) +
       ', 95% of its starts fall between ' +
-      clock(skill.spread.low) +
+      metresLabel(skill.metres.low) +
       ' and ' +
-      clock(skill.spread.high);
+      metresLabel(skill.metres.high);
 
 export const lasting = (skill: WindowSkill) =>
   skill.duration ? 'lasts about ' + skill.duration.toFixed(1) + ' s' : 'instant effect';

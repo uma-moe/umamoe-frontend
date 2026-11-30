@@ -55,30 +55,28 @@
   display: inline-block;
   flex: none;
 }
-.k-boxplot {
+.k-active {
+  width: 18px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--text-secondary);
+}
+.k-range {
   position: relative;
-  width: 30px;
-  height: 10px;
+  width: 26px;
+  height: 4px;
   background: linear-gradient(
       color-mix(in srgb, var(--text-secondary) 55%, transparent),
       color-mix(in srgb, var(--text-secondary) 55%, transparent)
     )
     center / 100% 2px no-repeat;
 }
-.k-boxplot::before {
+.k-range::before {
   content: '';
   position: absolute;
-  inset: 0 8px;
-  border-radius: 3px;
-  background: var(--text-secondary);
-}
-.k-boxplot::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: 13px;
-  width: 2px;
-  background: var(--surface-1);
+  inset: 0 7px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-secondary) 80%, transparent);
 }
 .k-kind {
   width: 8px;
@@ -144,49 +142,49 @@
   width: 1px;
   background: var(--border-subtle);
 }
-.whisker {
-  top: 50%;
+/* The upper lane of a row: where the skill is usually active. */
+.active {
+  top: 3px;
+  height: 9px;
+  min-width: 4px;
+  border-radius: 4.5px;
+  background: var(--kind);
+  opacity: var(--strength, 1);
+}
+.instant {
+  top: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--kind);
+  opacity: var(--strength, 1);
+  transform: translateX(-50%);
+}
+/* The lower lane: the range its starts fall in, thin for 95% of them and thicker for the middle half. */
+.range {
+  top: 16px;
   height: 2px;
   min-width: 2px;
   border-radius: 1px;
-  background: color-mix(in srgb, var(--kind) 50%, transparent);
-  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--kind) 45%, transparent);
 }
-/* A box that fires in few races fades toward the surface, and still covers the whisker behind it. */
-.box {
-  top: 5px;
-  bottom: 5px;
-  min-width: 5px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--kind) calc(var(--strength, 1) * 100%), var(--surface-1));
+.middle {
+  top: 15px;
+  height: 4px;
+  min-width: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--kind) 80%, var(--surface-1));
 }
-.median {
-  top: 3px;
-  bottom: 3px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--text-primary);
-  transform: translateX(-1px);
-}
-/* The size sits on the row's surface, so a whisker does not run through the figure. */
 .effect {
   position: absolute;
-  top: 50%;
-  z-index: 1;
-  margin-inline: 4px;
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: var(--surface-1);
+  top: 2px;
+  margin-inline: 6px;
   color: color-mix(in srgb, var(--kind) 70%, var(--text-primary));
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: 11px;
   white-space: nowrap;
   pointer-events: none;
-  transform: translateY(-50%);
-}
-.effect .for {
-  color: var(--text-secondary);
 }
 .cursor {
   inset-block: 0;
@@ -294,16 +292,18 @@
   .bonus .plot {
     height: 24px;
   }
-  .box {
-    top: 4px;
-    bottom: 4px;
+  .active,
+  .instant {
+    top: 1px;
   }
-  .median {
-    top: 2px;
-    bottom: 2px;
+  .range {
+    top: 13px;
   }
-  .effect .for {
-    display: none;
+  .middle {
+    top: 12px;
+  }
+  .effect {
+    top: 0;
   }
 }
 .spurt-window {

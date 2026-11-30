@@ -2,7 +2,7 @@
   import {
     SKILL_KIND_COLORS,
     SKILL_KIND_LABELS,
-    clock,
+    metresLabel,
     pct,
     startHistogram,
     type WindowSkill,
@@ -11,10 +11,9 @@
 
   interface Props {
     tip?: WindowTip;
-    shareAt: (skill: WindowSkill, moment: number) => number;
   }
 
-  let { tip, shareAt }: Props = $props();
+  let { tip }: Props = $props();
 
   const HISTOGRAM_BINS = 28;
   /** A bin with a start in it stays visible beside a much fuller one. */
@@ -32,7 +31,6 @@
     skill && !skill.passive && !skill.fixed ? startHistogram(skill, HISTOGRAM_BINS) : undefined
   );
 
-  const marker = $derived(tip?.moment === undefined ? undefined : histogram?.at(tip.moment));
   const hiddenPlaces = $derived(Math.max(0, (skill?.places.length ?? 0) - LISTED_PLACES));
 
   function left(x: number, width: number) {
@@ -52,18 +50,6 @@
   function lasts(shown: WindowSkill) {
     if (shown.passive) return 'Whole race';
     return shown.duration > 0 ? shown.duration.toFixed(1) + ' s' : 'Instant';
-  }
-
-  function usualStart(shown: WindowSkill) {
-    const distance = shown.distance === undefined ? '' : ' at ' + Math.round(shown.distance) + ' m';
-    return 'usually ' + clock(shown.spread.median) + distance;
-  }
-
-  function startsHere(shown: WindowSkill, moment: number) {
-    const share = shareAt(shown, moment);
-    return share > 0
-      ? pct(share * 100) + ' of races start it within a second'
-      : 'no race starts it here';
   }
 
   // The card is measured once its content is in, so a taller skill is placed by its own height.
@@ -132,7 +118,7 @@
       <section>
         <h4>
           Starts
-          <span>{usualStart(skill)}</span>
+          <span>usually at {metresLabel(skill.metres.median)}</span>
         </h4>
         {#if histogram}
           <div class="shape">
@@ -151,15 +137,9 @@
                 />
               {/each}
             </svg>
-            {#if marker !== undefined}
-              <i
-                class="marker"
-                style:left={marker * 100 + '%'}
-              ></i>
-            {/if}
           </div>
-          {@const boxFrom = histogram.at(skill.spread.q1) ?? 0}
-          {@const boxTo = histogram.at(skill.spread.q3) ?? 1}
+          {@const boxFrom = histogram.at(skill.metres.q1)}
+          {@const boxTo = histogram.at(skill.metres.q3)}
           <div class="boxplot">
             <i
               class="box"
@@ -168,16 +148,16 @@
             ></i>
             <i
               class="median"
-              style:left={(histogram.at(skill.spread.median) ?? 0.5) * 100 + '%'}
+              style:left={histogram.at(skill.metres.median) * 100 + '%'}
             ></i>
           </div>
           <div class="ends">
-            <span>{clock(skill.spread.low)}</span>
+            <span>{metresLabel(skill.metres.low)}</span>
             <span>95% of its starts</span>
-            <span>{clock(skill.spread.high)}</span>
+            <span>{metresLabel(skill.metres.high)}</span>
           </div>
         {:else}
-          <p class="steady">Within a few seconds of the same moment in every race.</p>
+          <p class="steady">At the same spot on the course in every race.</p>
         {/if}
       </section>
       <section>
@@ -198,13 +178,7 @@
         {/if}
       </section>
       {#if tip.moment !== undefined}
-        <footer>
-          <span>
-            <b>{clock(tip.moment)}</b>
-            {startsHere(skill, tip.moment)}
-          </span>
-          <span>Click to watch it in the replay</span>
-        </footer>
+        <footer>Click to watch it in the replay</footer>
       {/if}
     {/if}
   {/if}

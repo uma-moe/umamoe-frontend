@@ -28,7 +28,8 @@
 
   /**
    * The followed runner's skills under the replay's course strip, on its clock and sorted by when they usually fire.
-   * Each row is a boxplot of when the skill starts, in the colour of the chart line it moves, with its size beside it.
+   * A row's bar is where the skill is usually active, in the colour of the chart line it moves, with its size beside
+   * it; the strip under the bar is the range its starts fall in.
    */
   let {
     result,
@@ -55,10 +56,8 @@
     onseek: (time: number) => void;
   } = $props();
 
-  /** Whiskers ending past this share of the clock have their size written before them, where it is not cut off. */
-  const LABEL_FLIP = 78;
-  /** The share of the clock a size needs before the whiskers to be written there, on the narrowest chart. */
-  const LABEL_ROOM = 30;
+  /** A bar ending past this share of the clock has its size written before it, where it is not cut off. */
+  const LABEL_FLIP = 82;
   /** A skill that fires in few races is drawn fainter, down to this opacity. */
   const FAINTEST = 0.3;
   /** A skill counts as acting at the cursor from this share of races starting it within a second. */
@@ -72,7 +71,7 @@
     'Skill names could not be loaded. Observations remain available.'
   );
 
-  // Rows take the colours of the chart lines above them, so a blue box reads as speed without a key.
+  // Rows take the colours of the chart lines above them, so a blue bar reads as speed without a key.
   const signalColors = $derived(
     new Map(telemetrySignals($theme === 'dark', true).map((signal) => [signal.value, signal.color]))
   );
@@ -112,14 +111,11 @@
   const live = (skill: WindowSkill) => shareAt(skill, time) >= LIVE_SHARE;
   const strength = (skill: WindowSkill) => FAINTEST + (1 - FAINTEST) * (skill.rate / 100);
 
-  /** The size sits past the whiskers where there is room, and otherwise beside the box, over the whisker. */
+  /** The size is written after the bar, or before it where the bar ends too close to the finish. */
   function sizePlace(skill: WindowSkill): { left?: string; right?: string } {
-    const after = (edge: number) => ({ left: edge + '%' });
-    const before = (edge: number) => ({ right: 100 - edge + '%' });
+    const barEnd = skill.duration > 0 ? skill.active.to : skill.active.from;
 
-    if (skill.whisker.to <= LABEL_FLIP) return after(skill.whisker.to);
-    if (skill.whisker.from >= LABEL_ROOM) return before(skill.whisker.from);
-    return skill.box.to <= LABEL_FLIP ? after(skill.box.to) : before(skill.box.from);
+    return barEnd <= LABEL_FLIP ? { left: barEnd + '%' } : { right: 100 - skill.active.from + '%' };
   }
 
   function point(event: PointerEvent, skill: WindowSkill, overLane: boolean) {
@@ -180,20 +176,23 @@
           when it usually fires. Pick another runner to see hers.
         </p>
         <p>
-          Each row is a boxplot of when the skill starts. The box holds the middle half of its
-          starts, the tick in it is the usual start, and the line reaches as far as 95% of them. A
-          short box fires at the same spot every race, a long one can start anywhere in that
-          stretch. A faint box fires in few races.
+          The bar is where the skill is usually active: it begins at its usual start and is as long
+          as its effect lasts. A dot is an effect that lands at once, such as a recovery. A faint
+          bar fires in few races.
+        </p>
+        <p>
+          The strip under the bar is when it starts across all races: the thin line reaches as far
+          as 95% of its starts and the thicker part holds the middle half. A short strip fires at
+          the same spot every race, a long one can start anywhere in that stretch.
         </p>
         <p>
           The colour says what the skill changes, in the colour of that line in the chart, and the
-          figures beside the row are by how much and for how long. Speed from skills adds up her
-          speed skills at every moment, averaged over every race, so a skill that fires in half the
-          races counts half.
+          figure beside the bar is by how much. Speed from skills adds up her speed skills at every
+          moment, averaged over every race, so a skill that fires in half the races counts half.
         </p>
         <p>
-          Hover a skill for what it does, the shape of its starts and where on the course it fires.
-          Click its row to watch it in the replay.
+          Hover a skill for what it does, where on the course it starts and how often. Click its row
+          to watch it in the replay.
         </p>
       </InspectPopover>
     </div>
@@ -202,8 +201,12 @@
       aria-hidden="true"
     >
       <span>
-        <i class="k-boxplot"></i>
-        when it starts (box: half of its starts, line: 95%)
+        <i class="k-active"></i>
+        usually active
+      </span>
+      <span>
+        <i class="k-range"></i>
+        starts (thick: half of them, thin: 95%)
       </span>
       {#each kinds as kind (kind)}
         <span style:--kind={SKILL_KIND_COLORS[kind]}>
@@ -309,19 +312,27 @@
             title={FINAL_SPURT_HELP}
           ></i>
         {/if}
+        {#if skill.duration > 0}
+          <i
+            class="active"
+            style:left={skill.active.from + '%'}
+            style:width={skill.active.to - skill.active.from + '%'}
+          ></i>
+        {:else}
+          <i
+            class="instant"
+            style:left={skill.active.from + '%'}
+          ></i>
+        {/if}
         <i
-          class="whisker"
-          style:left={skill.whisker.from + '%'}
-          style:width={skill.whisker.to - skill.whisker.from + '%'}
+          class="range"
+          style:left={skill.range.from + '%'}
+          style:width={skill.range.to - skill.range.from + '%'}
         ></i>
         <i
-          class="box"
-          style:left={skill.box.from + '%'}
-          style:width={skill.box.to - skill.box.from + '%'}
-        ></i>
-        <i
-          class="median"
-          style:left={skill.median + '%'}
+          class="middle"
+          style:left={skill.middle.from + '%'}
+          style:width={skill.middle.to - skill.middle.from + '%'}
         ></i>
         {#if skill.effect}
           <span
@@ -330,9 +341,6 @@
             style:right={place.right}
           >
             {skill.effect}
-            {#if skill.duration > 0}
-              <span class="for">for {skill.duration.toFixed(1)} s</span>
-            {/if}
           </span>
         {/if}
         <i
@@ -380,10 +388,7 @@
       {silent} learned {silent === 1 ? 'skill' : 'skills'} never fired.
     </p>
   {/if}
-  <SkillWindowsTip
-    {tip}
-    {shareAt}
-  />
+  <SkillWindowsTip {tip} />
 </section>
 
 <style>

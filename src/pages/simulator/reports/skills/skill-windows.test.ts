@@ -28,43 +28,56 @@ function onlySkill(starts: number[]) {
   return windowSkills(racesStartingAt(starts), 0, [SKILL], new Map(), grid, [])[0]!;
 }
 
-it('draws a skill as a boxplot of its starts, with whiskers around 95% of them', () => {
+it('places the bar where the skill is usually active and the range around 95% of its starts', () => {
   const everySecondFromTenToFifty = Array.from({ length: 41 }, (_, index) => 10 + index);
 
   const skill = onlySkill(everySecondFromTenToFifty);
 
-  expect(skill.spread).toEqual({ low: 11, q1: 20, median: 30, q3: 40, high: 49 });
-  expect(skill.box).toEqual({ from: 20, to: 40 });
-  expect(skill.whisker).toEqual({ from: 11, to: 49 });
-  expect(skill.median).toBe(30);
+  expect(skill.active).toEqual({ from: 30, to: 34 });
+  expect(skill.range).toEqual({ from: 11, to: 49 });
+  expect(skill.middle).toEqual({ from: 20, to: 40 });
+});
+
+it('measures where on the course it starts in metres', () => {
+  const everySecondFromTenToFifty = Array.from({ length: 41 }, (_, index) => 10 + index);
+
+  const skill = onlySkill(everySecondFromTenToFifty);
+
+  expect(skill.metres).toEqual({
+    low: expect.closeTo(220),
+    q1: 400,
+    median: 600,
+    q3: 800,
+    high: expect.closeTo(980)
+  });
   expect(skill.fixed).toBe(false);
 });
 
-it('names what the skill does and where it usually starts', () => {
+it('names what the skill does', () => {
   const skill = onlySkill([20, 30, 40]);
 
   expect(skill).toMatchObject({
     kind: 'speed',
     effect: '+0.35 m/s',
     duration: 4,
-    distance: 600,
     races: 3,
     rate: 100
   });
 });
 
-it('treats a skill that starts at the same moment every race as fixed', () => {
-  const skill = onlySkill([30, 30.5, 31, 31.5]);
+it('treats a skill that starts at the same spot every race as fixed', () => {
+  const withinThirtyMetres = [30, 30.5, 31, 31.5];
+
+  const skill = onlySkill(withinThirtyMetres);
 
   expect(skill.fixed).toBe(true);
 });
 
-it('bins the starts between the whiskers and scales the bars to the fullest bin', () => {
-  const twoEarlyOneLate = [10, 10, 10, 10, 20, 20];
+it('bins the starts by distance within the range and scales the bars to the fullest bin', () => {
+  const fourAtTwoHundredMetresTwoAtFourHundred = [10, 10, 10, 10, 20, 20];
 
-  const histogram = startHistogram(onlySkill(twoEarlyOneLate), 2);
+  const histogram = startHistogram(onlySkill(fourAtTwoHundredMetresTwoAtFourHundred), 2);
 
   expect(histogram.bars).toEqual([1, 0.5]);
-  expect(histogram.at(15)).toBe(0.5);
-  expect(histogram.at(25)).toBeUndefined();
+  expect(histogram.at(300)).toBe(0.5);
 });
