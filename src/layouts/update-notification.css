@@ -310,7 +310,6 @@ details[open] .disclosure {
   transform: rotate(180deg);
 }
 details[open] > summary {
-  box-shadow: inset 3px 0 var(--color-accent);
   background: var(--dialog-surface-bg);
 }
 details[open] .history-title strong,
