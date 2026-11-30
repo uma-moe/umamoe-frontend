@@ -1,23 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import {
-  artUrl,
-  loadRacecourseModels,
-  racecourseModels,
-  selectVariants
-} from './racecourse-models';
+import { runtimeConfig } from '@/services/runtime-config';
+import { loadRacecourseModels, racecourseModels, selectVariants } from './racecourse-models';
 
-const ROOT = 'https://assets.uma.moe';
-
-describe('artUrl', () => {
-  it('resolves rooted and relative links against the art root', () => {
-    expect(artUrl('/art/umas/100101/model.glb', '/art/index.json')).toBe(
-      `${ROOT}/art/umas/100101/model.glb`
-    );
-    expect(artUrl('model.glb', '/art/racecourses/10006/index.json')).toBe(
-      `${ROOT}/art/racecourses/10006/model.glb`
-    );
-  });
-});
+/** Documents link from the root of Global's tree, so `/art/...` resolves below `en/`. */
+const ROOT = `${runtimeConfig.assetOrigin}/en`;
 
 describe('selectVariants', () => {
   const parts = [
@@ -73,6 +59,14 @@ describe('racecourseModels', () => {
       url: `${ROOT}/art/racecourses/10006/model.glb`,
       parts: []
     });
+  });
+
+  it('skips a model link that does not start at the tree root', () => {
+    const models = racecourseModels({
+      racecourses: [{ id: 10006, name: 'Tokyo', model: 'model.glb' }]
+    });
+
+    expect(models).toEqual([]);
   });
 });
 

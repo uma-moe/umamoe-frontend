@@ -11,13 +11,22 @@ const JP_ART_TREE = 'jp';
 /** Timeline banners are published in Global's tree only. */
 export const TIMELINE_FOLDER = 'timeline/';
 
+function artTreeOrigin(tree: string): string {
+  return `${runtimeConfig.assetOrigin}/${tree}`;
+}
+
 function artFolder(tree: string): string {
-  return `${runtimeConfig.assetOrigin}/${tree}/art/`;
+  return `${artTreeOrigin(tree)}/art/`;
 }
 
 /** A file below Global's `art/` tree. */
 export function artLink(key: string): string {
   return `${artFolder(GLOBAL_ART_TREE)}${key}`;
+}
+
+/** A link from one of Global's art documents, which start at the tree root (`/art/...`). */
+export function globalTreeLink(rootLink: string): string {
+  return `${artTreeOrigin(GLOBAL_ART_TREE)}${rootLink}`;
 }
 
 /** The same game-art file in JP's tree for a link into Global's; undefined for any other link. */

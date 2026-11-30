@@ -6,8 +6,8 @@
 // the parts are narrowed to one variant per slot the way the pipeline assembles the whole model.
 
 import { trackName } from '@/lib/game-data/racing/courses';
+import { globalTreeLink } from './art-trees';
 
-const ART_ROOT = 'https://assets.uma.moe';
 const INDEX_PATH = '/art/index.json';
 /** The section of `art/index.json` that lists the courses. */
 const SECTION = 'racecourses';
@@ -39,12 +39,6 @@ export interface RacecourseModel {
   parts: string[];
 }
 
-/** Absolute URL for a link from a document, which may be rooted at `/` or relative to it. */
-export function artUrl(link: string, from: string): string {
-  if (link.startsWith('/')) return `${ART_ROOT}${link}`;
-  return new URL(link, `${ART_ROOT}${from}`).toString();
-}
-
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null
     ? (value as Record<string, unknown>)
@@ -55,12 +49,26 @@ function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** The tree's documents link every file from the tree root (`/art/...`); anything else is ignored. */
+function rootLink(value: unknown): string | undefined {
+  const link = asString(value);
+  return link?.startsWith('/') ? link : undefined;
+}
+
 /** The path a document gives for its model, whether it is a plain link or `{ file }`. */
 function modelLink(entry: Record<string, unknown>): string | undefined {
-  const model = entry.model;
-  if (typeof model === 'string') return model;
-  const record = asRecord(model);
-  return record ? asString(record.file) : undefined;
+  const record = asRecord(entry.model);
+  return record ? rootLink(record.file) : rootLink(entry.model);
+}
+
+async function readDocument(
+  fetchImpl: typeof fetch,
+  link: string
+): Promise<Record<string, unknown> | undefined> {
+  const response = await fetchImpl(globalTreeLink(link), {
+    headers: { accept: 'application/json' }
+  });
+  return response.ok ? asRecord(await response.json()) : undefined;
 }
 
 /** `0000_002.glb` is slot `0000`, variant `002`. */
@@ -121,25 +129,22 @@ export function sharedSky(links: string[], target = VARIANT): string | undefined
 
 function course(
   entry: Record<string, unknown>,
-  docPath: string,
   document: Record<string, unknown>
 ): RacecourseModel | undefined {
   const id = typeof entry.id === 'number' ? entry.id : Number(asString(entry.id));
   if (!Number.isFinite(id)) return undefined;
 
-  const from = docPath.replace(/\/[^/]*$/, '/');
   const link = modelLink(document);
   const parts = Array.isArray(document.parts)
     ? document.parts.flatMap((part) => {
-        const path = asString(part);
-        return path ? [artUrl(path, from)] : [];
+        const path = rootLink(part);
+        return path ? [globalTreeLink(path)] : [];
       })
     : [];
 
-  const url = link ? artUrl(link, from) : undefined;
+  const url = link ? globalTreeLink(link) : undefined;
   if (!url && parts.length === 0) return undefined;
 
-  const file = (url ?? parts[0] ?? '').split('/').pop() ?? '';
   const named = asString(entry.name) ?? asString(document.name);
   return {
     trackId: id,
@@ -152,26 +157,18 @@ function course(
   };
 }
 
-/** Turns the `racecourses` listing into courses, reading the document each entry points at. */
-export function racecourseModels(
-  listing: unknown,
-  listingPath = `/art/${SECTION}/index.json`
-): RacecourseModel[] {
+/** Turns the `racecourses` listing into the courses whose entry carries the model itself. */
+export function racecourseModels(listing: unknown): RacecourseModel[] {
   const entries = asRecord(listing)?.[SECTION];
   if (!Array.isArray(entries)) return [];
 
   const models: RacecourseModel[] = [];
   for (const entry of entries) {
     const record = asRecord(entry);
-    if (!record) continue;
-    const id = typeof record.id === 'number' ? String(record.id) : asString(record.id);
-    if (!id) continue;
-    const docPath =
-      asString(record.index) ?? `${listingPath.replace(/index\.json$/, '')}${id}/index.json`;
-    // A listing may carry the model itself; then no document read is needed.
-    const inline = modelLink(record);
-    const course_ = inline ? course(record, docPath, { ...record, model: inline }) : undefined;
-    if (course_) models.push(course_);
+    if (!record || !modelLink(record)) continue;
+
+    const model = course(record, record);
+    if (model) models.push(model);
   }
   return models.sort((left, right) => left.name.localeCompare(right.name));
 }
@@ -180,14 +177,14 @@ export function racecourseModels(
 export async function loadArtIndex(
   fetchImpl: typeof fetch = fetch
 ): Promise<Record<string, string>> {
-  const response = await fetchImpl(`${ART_ROOT}${INDEX_PATH}`, {
+  const response = await fetchImpl(globalTreeLink(INDEX_PATH), {
     headers: { accept: 'application/json' }
   });
   if (!response.ok) throw new Error(`Asset index unavailable (${response.status})`);
   const sections = asRecord(asRecord(await response.json())?.sections) ?? {};
   return Object.fromEntries(
     Object.entries(sections).flatMap(([name, link]) => {
-      const path = asString(link);
+      const path = rootLink(link);
       return path ? [[name, path]] : [];
     })
   );
@@ -201,11 +198,8 @@ export async function loadRacecourseModels(
   const section = sections[SECTION];
   if (!section) throw new Error('The art tree has no racecourses section yet');
 
-  const listingUrl = artUrl(section, INDEX_PATH);
-  const listing = await fetchImpl(listingUrl, { headers: { accept: 'application/json' } }).then(
-    (response) => (response.ok ? response.json() : undefined)
-  );
-  const entries = asRecord(listing)?.[SECTION];
+  const listing = await readDocument(fetchImpl, section);
+  const entries = listing?.[SECTION];
   if (!Array.isArray(entries)) throw new Error('Course listing unavailable');
 
   const courses = await Promise.all(
@@ -214,15 +208,12 @@ export async function loadRacecourseModels(
       if (!record) return undefined;
       const id = typeof record.id === 'number' ? String(record.id) : asString(record.id);
       if (!id) return undefined;
-      const docPath =
-        asString(record.index) ?? `${listingUrl.replace(/index\.json$/, '')}${id}/index.json`;
+      if (modelLink(record)) return course(record, record);
 
-      if (modelLink(record)) return course(record, docPath, record);
-      const document = await fetchImpl(artUrl(docPath, INDEX_PATH), {
-        headers: { accept: 'application/json' }
-      }).then((response) => (response.ok ? response.json() : undefined));
-      const docRecord = asRecord(document);
-      return docRecord ? course(record, docPath, docRecord) : undefined;
+      const documentLink =
+        rootLink(record.index) ?? `${section.replace(/index\.json$/, '')}${id}/index.json`;
+      const document = await readDocument(fetchImpl, documentLink);
+      return document ? course(record, document) : undefined;
     })
   );
 
@@ -238,25 +229,17 @@ export async function loadRacecourseModels(
 /** The files under the shared folder, read once from the course tree. */
 async function sharedSkyLinks(fetchImpl: typeof fetch, section: string): Promise<string[]> {
   const base = section.replace(/index\.json$/, '');
-  const read = async (path: string) => {
-    const body = await fetchImpl(artUrl(path, INDEX_PATH), {
-      headers: { accept: 'application/json' }
-    }).then((response) => (response.ok ? response.json() : undefined));
-    return asRecord(body);
-  };
-
-  const shared = await read(`${base}shared/index.json`);
+  const shared = await readDocument(fetchImpl, `${base}shared/index.json`);
   const folders = Array.isArray(shared?.folders) ? shared.folders : [];
-  const skies = folders.flatMap((folder) => {
-    const path = asString(folder);
-    return path && /skies/.test(path) ? [path] : [];
-  });
-  if (skies.length === 0) return [];
+  const skiesFolder = folders
+    .map(rootLink)
+    .find((path) => path !== undefined && /skies/.test(path));
+  if (!skiesFolder) return [];
 
-  const listing = await read(skies[0]!);
+  const listing = await readDocument(fetchImpl, skiesFolder);
   const files = Array.isArray(listing?.files) ? listing.files : [];
   return files.flatMap((file) => {
-    const path = asString(file);
-    return path ? [artUrl(path, skies[0]!)] : [];
+    const path = rootLink(file);
+    return path ? [globalTreeLink(path)] : [];
   });
 }
