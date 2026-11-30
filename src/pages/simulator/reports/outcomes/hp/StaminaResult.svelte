@@ -30,8 +30,8 @@
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
+  import { hpLedger } from './hp-ledger';
   import {
-    hpBill,
     hpCheckMilestones,
     hpPhaseBudget,
     hpSpread,
@@ -40,6 +40,7 @@
   } from './hp-needed';
   import { signed, whole } from './hp-result';
   import { buildHpTriggers } from './hp-triggers';
+  import { runningStyleValue, witActivationChance, type HpRaceFacts } from './hp-untriggered';
 
   let {
     result,
@@ -57,6 +58,7 @@
     plan,
     markers = [],
     course,
+    conditions,
     distance
   }: {
     result?: StaminaResult;
@@ -69,11 +71,13 @@
     onretry?: () => void;
     onrecalculate?: () => void;
     blocked?: string;
-    runner?: HpRunner & { base?: number };
+    runner?: HpRunner & { base?: number; wit?: number };
     umaSkills?: SimulatorUma['skills'];
     plan?: HpPlan;
     markers?: PlanMarker[];
     course?: RaceCourse;
+    /** The ground, weather and season the result ran in, as the simulator numbers them. */
+    conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;
     distance?: number;
   } = $props();
 
@@ -106,7 +110,6 @@
     result && runnerWithDistance ? hpSpread(result, runnerWithDistance, forced) : undefined
   );
   const verdict = $derived(spread ? hpVerdict(spread, forced) : undefined);
-  const bill = $derived(result ? hpBill(result) : undefined);
   const budget = $derived(result && distance ? hpPhaseBudget(result, distance) : undefined);
   const needed = $derived(spread?.needed);
 
@@ -144,16 +147,37 @@
 
   const decisionShort = $derived(Boolean(decision && decision.check < decision.need));
 
+  const raceFacts = $derived<HpRaceFacts | undefined>(
+    course && runner && conditions
+      ? {
+          ...conditions,
+          runningStyle: runningStyleValue(runner.style),
+          distanceType: course.distance_type,
+          surface: course.surface,
+          rotation: course.turn,
+          trackId: course.race_track_id,
+          distance: course.distance
+        }
+      : undefined
+  );
+
+  const activationChance = $derived(
+    runner?.wit ? witActivationChance(runner.wit, runner.motivation) : undefined
+  );
+
   const triggers = $derived(
     buildHpTriggers({
       result,
       umaSkills,
       markers,
       plan,
+      race: raceFacts,
       catalog: skillCatalog,
       effects: skillEffects
     })
   );
+
+  const ledger = $derived(result ? hpLedger(result, triggers.owned) : undefined);
 
   const spurtRecalcs = $derived(
     result && result.spurt_calculation_distances.length > 1
@@ -205,9 +229,10 @@
         <p class="about-hp">
           Simulates {spread && spread.races > 1
             ? spread.races.toLocaleString('en-US') + ' solo races'
-            : 'a solo race'} at base pace with Ignore place enabled, rolling skill timing, rushing, and
-          wit checks{forced ? ', with full last spurt forced' : ''}. Place-gated skills trigger
-          normally. Skills that require overtaking or nearby runners won’t trigger solo.
+            : 'a solo race'} at base pace, rolling skill timing, rushing, and wit checks{forced
+            ? ', with full last spurt forced'
+            : ''}. She runs alone, so conditions on her place or on the runners around her count as
+          met. Skills for another distance, surface, ground or running style never trigger.
         </p>
       </InspectPopover>
       {#if dirty && onrecalculate && !error}
@@ -442,12 +467,11 @@
       </div>
 
       <div class="hp-ledger">
-        {#if bill}
+        {#if ledger}
           <HpBill
-            {bill}
+            {ledger}
             {budget}
             median={Boolean(result.distribution)}
-            decided={Boolean(decision)}
           />
         {/if}
 
@@ -593,7 +617,10 @@
   {/if}
 
   {#if triggers.owned.length > 0 || triggers.extra.length > 0}
-    <HpIncludedTriggers {triggers} />
+    <HpIncludedTriggers
+      {triggers}
+      {activationChance}
+    />
   {/if}
 </div>
 

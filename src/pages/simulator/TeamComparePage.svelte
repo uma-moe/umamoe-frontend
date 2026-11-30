@@ -272,17 +272,6 @@
           </span>
         {/if}
       {/snippet}
-      {#if run}
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="chart"
-          disabled={busy}
-          onclick={showResult}
-        >
-          See result
-        </Button>
-      {/if}
       <Button
         size="sm"
         icon="chart"

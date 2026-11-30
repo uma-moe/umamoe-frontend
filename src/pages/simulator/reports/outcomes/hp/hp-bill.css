@@ -1,0 +1,125 @@
+.bill-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.bill-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bill-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger.with-budget {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ledger.with-budget tr:first-child > * {
+  padding-top: 6px;
+}
+
+.ledger th,
+.ledger td {
+  padding: 2px 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.ledger td {
+  padding-left: 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.start th,
+.start td {
+  color: var(--text-secondary);
+}
+
+.plus td {
+  color: var(--accent-success);
+}
+
+.minus td {
+  color: var(--accent-error);
+}
+
+/* A skill sits under the Skills line it adds up to, a step in and a size down. */
+.item th {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 12px;
+  font-size: 11px;
+}
+
+.item td {
+  font-size: 11px;
+}
+
+.item img {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.total th,
+.total td {
+  border-top: 1px solid var(--border-primary);
+  font-weight: 700;
+}
+
+.total.short td {
+  color: var(--accent-error);
+}
+
+.overheal {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--accent-warning);
+  font-variant-numeric: tabular-nums;
+}
+
+.overheal strong {
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .bill-card {
+    padding: 8px;
+  }
+}

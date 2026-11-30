@@ -1735,6 +1735,10 @@ test('HP calculator races her many times and answers with how often she spurts a
         { skill_id: 200012, time_seconds: 0, distance_m: 0 },
         { skill_id: 200351, time_seconds: 56.2, distance_m: 1120 }
       ],
+      skill_hp: [
+        { skill_id: 200012, hp: -6.2 },
+        { skill_id: 200351, hp: 131.4 }
+      ],
       exhausted_at: null,
       finish_time_seconds: 149.284,
       last_spurt_start_distance_m: 1668,
@@ -1770,7 +1774,8 @@ test('HP calculator races her many times and answers with how often she spurts a
   const editor = page.getByRole('dialog', { name: 'Edit Uma', exact: true });
   for (const [typed, option] of [
     ['Swinging', /Swinging Maestro/],
-    ['Right-Handed', /Right-Handed ○/]
+    ['Right-Handed', /Right-Handed ○/],
+    ['Left-Handed', /Left-Handed ○/]
   ] as const) {
     await editor.getByRole('combobox', { name: 'Add a skill' }).fill(typed);
     await page.getByRole('option', { name: option }).first().click();
@@ -1859,6 +1864,13 @@ test('HP calculator races her many times and answers with how often she spurts a
   await expect(included).toContainText('Swinging Maestro');
   await expect(included).toContainText('1,120 m');
   await expect(included).toContainText('Velocity (1 white)');
+  // A skill that stayed silent says why: this right-handed course rules Left-Handed out.
+  await expect(included.locator('.summary-meta')).toContainText('2 fired, 1 not for this race');
+  await included.getByRole('button', { name: '+1 not triggered', exact: true }).click();
+  await expect(included.getByRole('list', { name: 'Skills this race rules out' })).toContainText(
+    'Left-handed only'
+  );
+  await included.getByRole('button', { name: 'Hide untriggered', exact: true }).click();
 
   expect(sent?.samples).toBe(1000);
   expect(sent?.seed).toBe(1);
@@ -1888,13 +1900,16 @@ test('HP calculator races her many times and answers with how often she spurts a
       (state) => state.target_speed_add_mps === 0.15 && (state.start_spread_m ?? 0) > 0
     )
   ).toBe(true);
-  // HP breakdown adds up the median race to the spurt check, then to the finish.
-  const before = result.getByRole('table', { name: 'Before spurt check' });
-  await expect(before.getByRole('row', { name: /At spurt check/ })).toContainText('912');
-  await expect(before.getByRole('row', { name: /Full-spurt need/ })).toContainText('771');
-  await expect(
-    result.getByRole('table', { name: 'Last spurt' }).getByRole('row', { name: /Finish HP/ })
-  ).toContainText('146');
+  // HP breakdown is one sum of the median race. Each skill the simulator measured has its own line, the
+  // recovery her Maestro gave leaves the race's total, and running is what remains.
+  const ledger = result.getByRole('table', { name: 'HP from the start to the finish' });
+  await expect(ledger.getByRole('row', { name: /Max HP/ })).toContainText('2,614');
+  await expect(ledger.getByRole('row', { name: /Running/ })).toContainText('−2,905');
+  await expect(ledger.getByRole('row', { name: /^Skills/ })).toContainText('+125');
+  await expect(ledger.getByRole('row', { name: /Swinging Maestro/ })).toContainText('+131');
+  await expect(ledger.getByRole('row', { name: /Right-Handed/ })).toContainText('−6');
+  await expect(ledger.getByRole('row', { name: /Other recovery/ })).toContainText('+312');
+  await expect(ledger.getByRole('row', { name: /Finish HP/ })).toContainText('146');
 
   // After that the result follows the form (after a deliberate pause, or immediately via Recalculate).
   await page.getByRole('button', { name: 'More gold recovery skills', exact: true }).click();

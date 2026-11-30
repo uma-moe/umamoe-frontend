@@ -71,7 +71,6 @@
   let busy = $state(false);
   /** The Setup row has room for her SP and fans, so the skills on offer leave them out. */
   let budgetInSetup = $state(false);
-  let resultPanel = $state<HTMLElement>();
   let codeOpen = $state(false);
   let codeText = $state('');
   let jsonOpen = $state(false);
@@ -387,12 +386,10 @@
       {current}
       setup={planSetup}
       onsend={send}
-      onshow={() => resultPanel?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
     />
     <aside
       class="build-side"
       aria-label="Build optimizer result"
-      bind:this={resultPanel}
     >
       <h2 class="sr-only">Build optimizer result</h2>
       <BuildResult

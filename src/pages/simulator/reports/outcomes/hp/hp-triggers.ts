@@ -11,6 +11,7 @@ import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
 import { GREEN_BONUS, STAT_KEYS, STAT_LABELS } from '../../../setup/hp/hp-plan';
 import type { StaminaResult } from '../../../simulator-repository';
 import type { SimulatorUma } from '../../../simulator-uma';
+import { silentReason, type HpRaceFacts, type SilentReason } from './hp-untriggered';
 
 export { TRIGGER_COLORS, TRIGGER_LABELS, type HpCourseEvent, type HpTriggerKind };
 
@@ -28,6 +29,8 @@ export interface HpSkillTrigger {
   /** HP she had at the finish because of this skill, as the simulator measured it in the median race. */
   hpImpact?: number;
   fired: boolean;
+  /** Why it did not fire in an observed race, when the race it ran in is known. */
+  silent?: SilentReason;
   /** Every distance (in metres) where this skill triggered in the median race. */
   distances: number[];
   times: number[];
@@ -140,6 +143,7 @@ export function buildHpTriggers({
   umaSkills = [],
   markers = [],
   plan,
+  race,
   catalog,
   effects
 }: {
@@ -147,6 +151,8 @@ export function buildHpTriggers({
   umaSkills?: SimulatorUma['skills'];
   markers?: PlanMarker[];
   plan?: HpPlan;
+  /** The race the result ran, to tell a skill it rules out from one that only missed. */
+  race?: HpRaceFacts;
   catalog: Map<number, SkillData>;
   effects: ReadonlyMap<number, SkillEffectAlternative[]>;
 }): HpTriggerSummary {
@@ -178,6 +184,10 @@ export function buildHpTriggers({
     const hpDelta =
       hpPercent !== undefined && result?.max_hp ? (hpPercent / 100) * result.max_hp : undefined;
 
+    const fired = acts.length > 0;
+    const silent =
+      hasObservation && !fired && race ? silentReason(skill?.conditions ?? '', race) : undefined;
+
     return {
       skillId,
       name: skill?.name ?? 'Skill ' + skillId,
@@ -188,7 +198,8 @@ export function buildHpTriggers({
       hpPercent,
       hpDelta,
       hpImpact: impactById.get(skillId),
-      fired: acts.length > 0,
+      fired,
+      silent,
       distances: acts.map((entry) => entry.distance),
       times: acts.map((entry) => entry.time)
     };

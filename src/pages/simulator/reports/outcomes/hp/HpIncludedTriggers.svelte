@@ -8,7 +8,13 @@
     type HpTriggerSummary
   } from './hp-triggers';
 
-  let { triggers }: { triggers: HpTriggerSummary } = $props();
+  interface Props {
+    triggers: HpTriggerSummary;
+    /** The share of her races in which a skill passes its wit roll, when her wit is known. */
+    activationChance?: number;
+  }
+
+  let { triggers, activationChance }: Props = $props();
 
   let showUnfired = $state(false);
 
@@ -18,6 +24,20 @@
 
   const unfiredOwned = $derived(
     triggers.hasObservation ? triggers.owned.filter((skill) => !skill.fired) : triggers.owned
+  );
+
+  const ruledOut = $derived(unfiredOwned.filter((skill) => skill.silent?.kind === 'ruled-out'));
+  const missed = $derived(unfiredOwned.filter((skill) => skill.silent?.kind !== 'ruled-out'));
+
+  const observedSummary = $derived(
+    [
+      triggers.firedCount + ' fired',
+      missed.length > 0 ? missed.length + ' missed' : '',
+      ruledOut.length > 0 ? ruledOut.length + ' not for this race' : '',
+      triggers.extra.length > 0 ? '+' + triggers.extra.length + ' extra' : ''
+    ]
+      .filter(Boolean)
+      .join(', ')
   );
 
   const preCalcCounts = $derived.by(() => {
@@ -49,18 +69,9 @@
     return signed(hp, Math.abs(hp).toLocaleString('en-US') + ' HP');
   }
 
-  /** The simulator's measure wins when it has one, and a skill it measured at 0 HP shows no figure. */
+  /** A skill the simulator measured has its HP in the breakdown, so a chip only estimates the ones it did not. */
   function hpFigure(skill: HpSkillTrigger) {
-    if (skill.hpImpact !== undefined) {
-      const rounded = Math.round(skill.hpImpact);
-      if (rounded === 0) return undefined;
-
-      return {
-        value: rounded,
-        text: hpText(rounded),
-        title: 'HP at the finish against the same race without it, both with a full last spurt'
-      };
-    }
+    if (skill.hpImpact !== undefined) return undefined;
 
     if (skill.hpDelta !== undefined) {
       const rounded = Math.round(skill.hpDelta);
@@ -89,6 +100,42 @@
   }
 </script>
 
+{#snippet unfiredList(skills: HpSkillTrigger[], label: string)}
+  <ul
+    class="unfired-grid"
+    aria-label={label}
+  >
+    {#each skills as skill (skill.skillId)}
+      <li>
+        {#if skill.icon}
+          <img
+            src={skill.icon}
+            alt=""
+            width="18"
+            height="18"
+            loading="lazy"
+          />
+        {:else}
+          <i
+            class="dot"
+            style:background={TRIGGER_COLORS[skill.kind]}
+            aria-hidden="true"
+          ></i>
+        {/if}
+        <span
+          class="unfired-name"
+          title={skill.name}
+        >
+          {skill.name}
+        </span>
+        <span class="unfired-kind">
+          {skill.silent?.kind === 'ruled-out' ? skill.silent.text : TRIGGER_LABELS[skill.kind]}
+        </span>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 {#if hasAny}
   <section
     class="triggers-bar"
@@ -98,8 +145,7 @@
       <h3>Skills &amp; triggers</h3>
       <span class="summary-meta">
         {#if triggers.hasObservation && triggers.owned.length > 0}
-          {triggers.firedCount}/{triggers.owned.length} fired{#if triggers.extra.length}, +{triggers
-              .extra.length} extra{/if}
+          {observedSummary}
         {:else}
           {[
             triggers.owned.length ? triggers.owned.length + ' build' : '',
@@ -203,43 +249,31 @@
     </div>
 
     {#if showUnfired && unfiredOwned.length > 0}
-      {#if triggers.hasObservation}
-        <p class="solo-note">
-          Place checks pass automatically in solo HP sim. Skills requiring overtaking, nearby
-          runners, blocking, or other track conditions won’t trigger here.
-        </p>
+      {#if !triggers.hasObservation}
+        {@render unfiredList(unfiredOwned, 'Build skills')}
+      {:else}
+        {#if missed.length > 0}
+          <div class="unfired-group">
+            <h4>
+              Missed in the median race <span>{missed.length}</span>
+            </h4>
+            <p class="group-note">
+              They can trigger in this race. The list is the median race alone{#if activationChance !== undefined},
+                and a skill passes its wit roll in about {Math.round(activationChance * 100)}% of
+                her races{/if}.
+            </p>
+            {@render unfiredList(missed, 'Skills that missed in the median race')}
+          </div>
+        {/if}
+        {#if ruledOut.length > 0}
+          <div class="unfired-group reasons">
+            <h4>
+              Not for this race <span>{ruledOut.length}</span>
+            </h4>
+            {@render unfiredList(ruledOut, 'Skills this race rules out')}
+          </div>
+        {/if}
       {/if}
-      <ul
-        class="unfired-grid"
-        aria-label={triggers.hasObservation ? 'Build skills not triggered' : 'Build skills'}
-      >
-        {#each unfiredOwned as skill (skill.skillId)}
-          <li>
-            {#if skill.icon}
-              <img
-                src={skill.icon}
-                alt=""
-                width="18"
-                height="18"
-                loading="lazy"
-              />
-            {:else}
-              <i
-                class="dot"
-                style:background={TRIGGER_COLORS[skill.kind]}
-                aria-hidden="true"
-              ></i>
-            {/if}
-            <span
-              class="unfired-name"
-              title={skill.name}
-            >
-              {skill.name}
-            </span>
-            <span class="unfired-kind">{TRIGGER_LABELS[skill.kind]}</span>
-          </li>
-        {/each}
-      </ul>
     {/if}
   </section>
 {/if}

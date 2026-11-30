@@ -20,7 +20,13 @@ export interface HpRunner {
   distance?: number;
 }
 
-const MOTIVATION_MOD: Record<number, number> = { 1: 0.96, 2: 0.98, 3: 1, 4: 1.02, 5: 1.04 };
+export const MOTIVATION_MOD: Record<number, number> = {
+  1: 0.96,
+  2: 0.98,
+  3: 1,
+  4: 1.02,
+  5: 1.04
+};
 const STYLE_LATE_SPEED: Record<string, number> = {
   Nige: 0.962,
   Senko: 0.975,

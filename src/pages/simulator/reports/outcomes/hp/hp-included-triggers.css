@@ -35,6 +35,14 @@
   margin-left: auto;
 }
 
+/* A toggle beside the 12px heading, not an action of the page. */
+.head-toggles :global(.ui-button) {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
 .chip-flow {
   display: flex;
   flex-wrap: wrap;
@@ -108,15 +116,42 @@
 }
 
 .none-note,
-.solo-note {
+.group-note {
   margin: 0;
   font-size: 11px;
   color: var(--text-secondary);
 }
 
-.solo-note {
+/* The untriggered skills of an observed race, sorted by why they stayed silent. */
+.unfired-group {
+  display: grid;
+  gap: 2px;
   padding-top: 6px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.unfired-group h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.unfired-group h4 span {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.unfired-group .unfired-grid {
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+}
+
+/* A reason such as "Good, Soft or Heavy ground only" needs a wider column than a kind. */
+.unfired-group.reasons .unfired-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
 }
 
 /* Dense multi-column grid matching EstimateRunnerDetails when expanded. */
@@ -128,11 +163,6 @@
   padding: 6px 0 0;
   border-top: 1px solid var(--border-subtle);
   list-style: none;
-}
-
-.solo-note + .unfired-grid {
-  padding-top: 2px;
-  border-top: 0;
 }
 
 .unfired-grid li {

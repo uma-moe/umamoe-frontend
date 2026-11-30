@@ -4,15 +4,7 @@
  * "Pace chaser · Random point of the final corner · In the front half of the field".
  */
 
-type Operator = '==' | '!=' | '>=' | '<=' | '>' | '<';
-
-interface Term {
-  key: string;
-  op: Operator;
-  value: number;
-}
-
-const TERM = /^([a-z_]+)(==|!=|>=|<=|>|<)(-?\d+(?:\.\d+)?)$/;
+import { parseConditionTerms, type ConditionTerm } from '@/lib/game-data/skills/skill-conditions';
 
 const STYLES = ['', 'Front runner', 'Pace chaser', 'Late surger', 'End closer'];
 const STYLE_KEYS: Record<string, string> = {
@@ -57,19 +49,6 @@ const GATE_SECTIONS: Record<string, [number, number]> = {
   activate_count_heal: [0, 24]
 };
 
-function parseTerm(text: string): Term | undefined {
-  const match = TERM.exec(text.trim());
-  if (match === null) return undefined;
-  return { key: match[1]!, op: match[2] as Operator, value: Number(match[3]) };
-}
-
-function parseAlternative(text: string): Term[] {
-  return text
-    .split('&')
-    .map(parseTerm)
-    .filter((term): term is Term => term !== undefined);
-}
-
 function ordinal(value: number): string {
   const tens = value % 100;
   if (tens >= 11 && tens <= 13) return `${value}th`;
@@ -85,13 +64,13 @@ function named(names: string[], value: number, what: string): string {
 }
 
 /** A term the table does not know, still readable: `blocked_side_continuetime>=2` → "blocked side continuetime ≥ 2". */
-function plainTerm({ key, op, value }: Term): string {
+function plainTerm({ key, op, value }: ConditionTerm): string {
   const symbol = { '==': '=', '!=': '≠', '>=': '≥', '<=': '≤', '>': '>', '<': '<' }[op];
   return `${key.replaceAll('_', ' ').trim()} ${symbol} ${value}`;
 }
 
 /** One term in words, or none when it says nothing a reader needs (`always==1`). */
-function describeTerm(term: Term, trackName: (id: number) => string): string | undefined {
+function describeTerm(term: ConditionTerm, trackName: (id: number) => string): string | undefined {
   const { key, op, value } = term;
   const at = op === '==';
   const styleCount = /^running_style_count_(nige|senko|sashi|oikomi)_otherself$/.exec(key);
@@ -263,7 +242,7 @@ function describeTerm(term: Term, trackName: (id: number) => string): string | u
 }
 
 /** Two `remain_distance` bounds a few metres apart are one point: "200 m from the finish". */
-function mergeRemainingDistance(terms: Term[]): Term[] {
+function mergeRemainingDistance(terms: ConditionTerm[]): ConditionTerm[] {
   const upper = terms.find((term) => term.key === 'remain_distance' && term.op.startsWith('<'));
   const lower = terms.find((term) => term.key === 'remain_distance' && term.op.startsWith('>'));
   if (upper === undefined || lower === undefined || upper.value - lower.value > 20) return terms;
@@ -285,7 +264,7 @@ export function describeRequirements(
   const seen = new Set<string>();
   const alternatives: string[][] = [];
   for (const text of conditions.split('@')) {
-    const phrases = mergeRemainingDistance(parseAlternative(text)).flatMap((term) => {
+    const phrases = mergeRemainingDistance(parseConditionTerms(text)).flatMap((term) => {
       if (term.key === 'remain_point') return [`${term.value} m from the finish`];
       const phrase = describeTerm(term, trackName);
       return phrase === undefined ? [] : [phrase];
@@ -303,7 +282,7 @@ export function describeRequirements(
 
 /** The count gate a skill waits on, when it waits on others' activations. */
 export function countGate(conditions: string): CountGate | undefined {
-  for (const term of conditions.split('@').flatMap(parseAlternative)) {
+  for (const term of conditions.split('@').flatMap(parseConditionTerms)) {
     const sections = GATE_SECTIONS[term.key];
     if (sections !== undefined && term.op.startsWith('>')) {
       return {

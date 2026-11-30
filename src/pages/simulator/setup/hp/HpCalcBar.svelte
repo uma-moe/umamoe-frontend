@@ -5,8 +5,8 @@
   import RunBar from '../../shell/RunBar.svelte';
 
   /**
-   * The HP calculator's run bar: Calculate HP until calculated once, then nudges clicking Recalculate
-   * whenever inputs change before the slower auto-recalc timer fires.
+   * The HP calculator's run bar: Calculate HP until calculated once, then Recalculate, which waits disabled
+   * until an input changes and then runs ahead of the slower auto-recalc timer.
    */
   interface Props {
     hasCourse: boolean;
@@ -20,7 +20,6 @@
     canRun: boolean;
     oncalculate: () => void;
     onrecalculate?: () => void;
-    onshow: () => void;
   }
 
   let {
@@ -34,8 +33,7 @@
     dirty = false,
     canRun,
     oncalculate,
-    onrecalculate,
-    onshow
+    onrecalculate
   }: Props = $props();
 
   const failed = $derived(Boolean(error) && !busy);
@@ -91,23 +89,14 @@
       {#if detail}<span>{detail}</span>{/if}
     {/if}
   {/snippet}
-  {#if hasRun && (dirty || failed)}
+  {#if hasRun}
     <Button
       size="sm"
       icon="refresh"
-      disabled={busy || !canRun}
+      disabled={busy || !canRun || !(dirty || failed)}
       onclick={onrecalculate ?? oncalculate}
     >
       Recalculate
-    </Button>
-  {:else if hasRun}
-    <Button
-      variant="ghost"
-      size="sm"
-      icon="chart"
-      onclick={onshow}
-    >
-      See result
     </Button>
   {:else}
     <Button

@@ -17,10 +17,9 @@
     /** What a search would plan with, such as the skills on offer and her SP. */
     setup: string;
     onsend: () => void;
-    onshow: () => void;
   }
 
-  let { blocked, busy, error, result, pick, current, setup, onsend, onshow }: Props = $props();
+  let { blocked, busy, error, result, pick, current, setup, onsend }: Props = $props();
 
   const status = $derived.by(() => {
     if (busy) {
@@ -61,14 +60,6 @@
       {#if !showsResult}<span>{setup}</span>{/if}
     {/if}
   {/snippet}
-  {#if result}<Button
-      variant="ghost"
-      size="sm"
-      icon="chart"
-      onclick={onshow}
-    >
-      See result
-    </Button>{/if}
   <Button
     size="sm"
     icon="tune"

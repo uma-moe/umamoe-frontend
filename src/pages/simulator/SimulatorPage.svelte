@@ -74,9 +74,12 @@
           motivation: number;
           speed: number;
           guts: number;
+          /** The wit her skills rolled against, before mood. */
+          wit: number;
           distanceAptitude: string;
           distance: number;
         };
+        conditions: { ground: number; weather: number; season: number };
         effects: StaminaEffectInput[];
         markers: PlanMarker[];
         umaSkills: SimulatorUma['skills'];
@@ -237,9 +240,11 @@
           motivation: form.motivation,
           speed: stats.speed,
           guts: stats.guts,
+          wit: stats.wisdom,
           distanceAptitude: distAptitude,
           distance: target.distance
         },
+        conditions: { ground: form.ground, weather: form.weather, season: form.season },
         effects: plan.effects,
         markers: plan.markers,
         umaSkills: form.skills ?? [],
@@ -322,7 +327,6 @@
       {canRun}
       oncalculate={calculate}
       onrecalculate={send}
-      onshow={showResult}
     />
     <aside
       class="hp-result"
@@ -345,6 +349,7 @@
         plan={run ? run.plan : hpCalculator.plan}
         markers={run ? run.markers : events.markers}
         course={run ? run.course : course}
+        conditions={run?.conditions}
         distance={run ? run.course.distance : geometry.distance}
       />
     </aside>
