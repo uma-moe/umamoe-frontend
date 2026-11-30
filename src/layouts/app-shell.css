@@ -231,6 +231,30 @@
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
 }
+.sheet-feedback {
+  width: 100%;
+  min-height: 40px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--border-primary);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-feedback:hover,
+.sheet-feedback:focus-visible {
+  background: var(--surface-2);
+  color: var(--color-text);
+}
 .christmas-toggle-wrap {
   display: inline-flex;
   flex: none;

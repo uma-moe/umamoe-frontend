@@ -27,6 +27,7 @@
   import { afterPageReady } from '@/routes/after-page-paint';
   import { browserProofPort } from '@/services/http/browser-proof';
   import type { ShellDecorationTargets } from './christmas/decorate-shell';
+  import { requestFeedback } from '@/components/feedback/send-feedback';
   import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
 
   interface Props {
@@ -464,6 +465,20 @@
       variant="sheet"
       onnavigate={closeNavigation}
     />
+    <button
+      type="button"
+      class="sheet-feedback"
+      onclick={() => {
+        closeNavigation();
+        requestFeedback();
+      }}
+    >
+      <Icon
+        name="send"
+        size={18}
+      />
+      <span>Send feedback</span>
+    </button>
   {/if}
 </div>
 

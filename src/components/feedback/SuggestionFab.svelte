@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Icon from '@/components/Icon.svelte';
+  import { SEND_FEEDBACK_EVENT } from './send-feedback';
 
   /**
    * The shell only carries this chip; the dialog, form and HTTP client load on
@@ -25,6 +27,13 @@
         loading = undefined;
       });
   }
+
+  // Phones hide the tab and open feedback from the navigation sheet instead.
+  onMount(() => {
+    window.addEventListener(SEND_FEEDBACK_EVENT, openDialog);
+
+    return () => window.removeEventListener(SEND_FEEDBACK_EVENT, openDialog);
+  });
 </script>
 
 <button
@@ -82,15 +91,11 @@
     outline: 2px solid var(--accent-primary);
     outline-offset: -2px;
   }
-  @media (max-width: 560px) {
-    /* On a phone the label would cover a whole card edge, so the tab keeps to its icon. */
-    .suggestion-fab span {
-      display: none;
-    }
+  /* Below the desktop rail the tab would sit on top of page controls, so the navigation sheet
+     carries a Send feedback row instead. */
+  @media (max-width: 767px) {
     .suggestion-fab {
-      justify-content: center;
-      height: 34px;
-      padding: 0;
+      display: none;
     }
   }
 </style>
