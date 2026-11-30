@@ -3,103 +3,67 @@
   font-size: 12px;
   color: var(--text-secondary);
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.builds {
+  min-width: 0;
 }
-th,
-td {
-  padding: 6px 8px;
+/* Each build is one matchup row; the rows keep the line the row component draws between siblings. */
+.builds > [role='listitem'] + [role='listitem'] {
   border-top: 1px solid var(--border-subtle);
-  text-align: left;
-  vertical-align: middle;
-  font-weight: 400;
 }
-thead th {
-  padding-block: 0 4px;
+.builds :global(.row) {
   border-top: 0;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--text-secondary);
+  padding-block: 10px;
 }
-.name {
-  width: 1px;
-  white-space: nowrap;
+.builds :global(.heading) {
+  min-height: 28px;
 }
-tbody .name {
-  font-weight: 650;
-}
-.label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-/* The current build is the row every alternative is read against. */
-.current th,
-.current td {
-  border-top: 0;
-  background: var(--color-surface-2);
-}
-.current th:first-child {
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
-}
-.current td:last-child {
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-.current + tr th,
-.current + tr td {
-  border-top: 0;
-}
-.current-build {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-}
-.verdict {
-  padding: 1px 6px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text-secondary) 14%, transparent);
-  color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 600;
-}
-.verdict.faster {
-  background: rgb(var(--accent-success-rgb) / 0.14);
+.call.faster {
   color: var(--accent-success);
 }
-.verdict.slower {
-  background: rgb(var(--accent-error-rgb) / 0.14);
+.call.slower {
   color: var(--accent-error);
 }
-.verdict.best {
-  background: rgb(var(--accent-primary-rgb) / 0.14);
-  color: var(--accent-primary);
+.row-actions {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+/* With a mouse, the row actions match the heading's line; touch screens keep the full touch target. */
+@media (pointer: fine) {
+  .row-actions :global(.icon-button) {
+    width: 26px;
+    height: 26px;
+  }
 }
 .change-list {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
 }
 .change {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   white-space: nowrap;
 }
 .change.stat {
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   font-weight: 650;
-  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
 }
 .change.stat img {
   width: 14px;
   height: 14px;
   object-fit: contain;
+}
+.change.stat small {
+  font-size: 10px;
+  font-weight: 600;
 }
 .change.stat.up {
   background: rgb(var(--accent-success-rgb) / 0.12);
@@ -112,14 +76,14 @@ tbody .name {
 .change.aptitude {
   color: var(--text-secondary);
 }
-/* Skill chips at row height, so a changed skill does not make its row taller than the others. */
+/* Skill chips at chip height, so a changed skill sits on the same line as a changed stat. */
 .change-list :global(.skill-chip),
 .change-list :global(.skill-body) {
-  min-height: 20px;
+  min-height: 22px;
 }
 .change-list :global(.skill-chip img) {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 .skill b {
   width: 10px;
@@ -136,114 +100,43 @@ tbody .name {
   opacity: 0.65;
   text-decoration: line-through;
 }
-.metric {
-  width: 1px;
-  min-width: 96px;
-  text-align: right;
-  white-space: nowrap;
-}
-td.metric {
-  line-height: 1.2;
-}
-td.metric strong {
-  display: block;
-  font-size: 13px;
-  font-weight: 650;
-}
-td.metric small {
-  display: block;
-  font-size: 10px;
+.muted,
+.pending {
   color: var(--text-secondary);
 }
-.metric.pending {
-  text-align: center;
+.pending {
+  margin: 0;
+  font-size: 12px;
 }
-.muted {
-  color: var(--text-secondary);
-}
-.good strong {
-  color: var(--accent-success);
-}
-.bad strong {
-  color: var(--accent-error);
-}
-.row-actions {
-  width: 1px;
-  padding-inline: 4px 0;
-}
-.actions {
+/* The current build beside its figures: what every alternative starts from. */
+.build-facts {
   display: flex;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  font-size: 12px;
 }
-/* With a mouse, the row actions match the row height; touch screens keep the full touch target. */
-@media (pointer: fine) {
-  .actions :global(.icon-button) {
-    width: 26px;
-    height: 26px;
-  }
+.build-stats {
+  display: inline-grid;
+  grid-template-columns: repeat(6, max-content);
+  align-items: center;
+  gap: 4px 12px;
 }
-/* Narrow screens: each build becomes a block, its name and actions on top, then its changes, then its results. */
-@media (max-width: 860px) {
-  table,
-  tbody {
-    display: block;
-  }
-  thead {
-    display: none;
-  }
-  tbody tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-    padding-block: 6px;
-    border-top: 1px solid var(--border-subtle);
-  }
-  tbody tr.current,
-  tbody tr.current + tr {
-    border-top: 0;
-  }
-  tbody tr.current {
-    border-radius: var(--radius-md);
-    background: var(--color-surface-2);
-  }
-  tbody th,
-  tbody td {
-    width: auto;
-    min-width: 0;
-    padding-block: 3px;
-    border-top: 0;
-    border-radius: 0;
-    background: none;
-  }
-  tbody .name {
-    grid-column: 1 / span 2;
-    white-space: normal;
-  }
-  tbody .row-actions {
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
-    padding-inline: 8px;
-  }
-  tbody .changes {
-    grid-column: 1 / -1;
-  }
-  .metric {
-    text-align: left;
-  }
-  .metric.pending {
-    grid-column: 1 / -1;
-    text-align: left;
-  }
-  td.metric[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 9px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-  }
-  td.metric small {
-    white-space: normal;
+.build-stats :global(.stats-container),
+.build-stats :global(.stats) {
+  display: contents;
+}
+.build-stats :global(.values dd) {
+  min-width: 4ch;
+  font-size: 13px;
+}
+.build-stats :global(img) {
+  width: 16px;
+  height: 16px;
+}
+/* Six figures do not fit one line of a phone, so they take two even rows of three. */
+@media (max-width: 700px) {
+  .build-stats {
+    grid-template-columns: repeat(3, max-content);
   }
 }

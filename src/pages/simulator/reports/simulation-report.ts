@@ -177,6 +177,10 @@ export function compareOutcomes(
   return {
     ...s,
     interval,
+    /** Seconds the alternative finishes earlier in each race; negative where it is slower. */
+    gains,
+    /** Races the alternative finishes ahead of the baseline in. */
+    ahead: gains.filter((gain) => gain > 0).length,
     wins,
     fullSpurt,
     winChange: wins.after - wins.before,

@@ -576,6 +576,11 @@ export function histogramAxis(
 /** One axis for every pair's margin, in the leading unit and measured as "ahead" (right is ahead). */
 export function marginAxis(pairs: HeadToHead[], unit: MarginUnit): HistogramAxis {
   const values = pairs.flatMap((pair) => (unit === 'seconds' ? pair.secondsSamples : pair.samples));
+  return marginValuesAxis(values, unit);
+}
+
+/** A margin axis over values already in the leading unit, with zero always on it. */
+export function marginValuesAxis(values: number[], unit: MarginUnit): HistogramAxis {
   return unit === 'seconds'
     ? histogramAxis(values, {
         steps: [0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.25, 0.5, 1],

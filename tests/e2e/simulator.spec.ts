@@ -756,8 +756,16 @@ for (const count of [2, 9, 18])
       await expect(favouriteRow.locator('[title^="Spurt often reduced"]')).toBeAttached();
       await expect(favouriteRow.locator('[title^="Stamina OK"]')).toBeAttached();
 
-      // The race history lists the sampled races, each with a replay to open.
+      // Three races stand for the batch: the followed runner's fastest, average and slowest.
+      const replays = page.getByRole('region', { name: 'Race replays', exact: true });
+      await expect(replays.getByRole('button', { name: /^Watch: / })).toHaveCount(3);
+      await expect(replays).toContainText('Fastest race');
+      await expect(replays).toContainText('Slowest race');
+
+      // The whole race list stays folded away until it is asked for, each race with a replay to open.
       const races = page.getByRole('region', { name: 'Session races', exact: true });
+      await expect(races).toHaveCount(0);
+      await page.getByRole('button', { name: 'All races', exact: true }).click();
       await expect(races.getByRole('button', { name: /^Watch race \d+$/ })).toHaveCount(100);
 
       // Opening a runner follows her in the Uma details, drawn with the multi-race analysis's cards.
@@ -872,8 +880,8 @@ for (const count of [2, 9, 18])
           .getByRole('button', { name: /fires in \d+% of races/ })
           .first();
         await expect(skillRow).toBeVisible();
-        await expect(skillRow.locator('.whisker')).toBeAttached();
-        await expect(skillRow.locator('.box')).toBeAttached();
+        await expect(skillRow.locator('.active, .instant')).toBeAttached();
+        await expect(skillRow.locator('.range')).toBeAttached();
         await skillRow.hover();
         await expect(page.getByRole('tooltip').filter({ hasText: 'fires in' })).toBeVisible();
         await expect(skillStrips.locator('.who')).toHaveText(favourite);
@@ -922,10 +930,17 @@ for (const count of [2, 9, 18])
       await editor.getByLabel('Name', { exact: true }).fill('Test alternative');
       await editor.getByRole('button', { name: 'Save Uma', exact: true }).click();
       await builds.getByRole('button', { name: 'Run comparison', exact: true }).click();
-      const alternativeRows = builds.locator('tbody tr.alternative');
+      // An alternative reads like a matchup against the current build: its figures, then its lead in every race.
+      const alternativeRows = builds.getByRole('listitem', {
+        name: 'Test alternative',
+        exact: true
+      });
       await expect(alternativeRows).toHaveCount(1);
-      await expect(alternativeRows.locator('td[data-label="Finish"] strong')).toBeVisible();
+      await expect(
+        alternativeRows.locator('.tile', { hasText: 'Gain' }).locator('strong')
+      ).toBeVisible();
       await expect(alternativeRows).toContainText('Same build');
+      await expect(alternativeRows).toContainText('the current build');
       await builds.getByRole('button', { name: 'Remove Test alternative', exact: true }).click();
       await expect(alternativeRows).toHaveCount(0);
 

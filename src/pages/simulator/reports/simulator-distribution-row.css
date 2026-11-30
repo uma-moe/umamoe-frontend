@@ -71,9 +71,9 @@
 .num.ahead {
   color: color-mix(in srgb, var(--runner) 80%, var(--text-primary));
 }
+/* The leading figure is set apart by its fill; borders on rounded tiles stay neutral. */
 .tile.main {
-  border-color: color-mix(in srgb, var(--accent-primary) 55%, transparent);
-  background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
 }
 .chart {
   min-width: 0;

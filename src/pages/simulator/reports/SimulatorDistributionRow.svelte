@@ -21,46 +21,58 @@
   /**
    * One runner's results over every race: key figures as tiles and the races as a histogram on an axis shared by every row.
    * `compact` turns it into a single table line for whole-field views; the first compact row carries the column labels
-   * and the last one the axis.
+   * and the last one the axis. A full row with nothing to plot, such as the build others are measured against, puts its
+   * own content beside the tiles through `aside`.
    */
   type Runner = { name: string; cardId?: number; color: string };
+
+  const NO_AXIS: HistogramAxis = { min: 0, max: 1, width: 1, bins: 1, ticks: [] };
 
   let {
     runner,
     heading,
+    detail,
+    aside,
     tiles,
-    counts,
-    axis,
-    tick,
-    binTitle,
+    counts = [],
+    axis = NO_AXIS,
+    tick = String,
+    binTitle = () => '',
     binTone = () => 'runner',
     marker,
     sides,
+    caption,
     zero = false,
     reversed = false,
     compact = false,
     header = false,
     footer = true,
-    chartLabel,
+    chartLabel = '',
     onselect
   }: {
     runner: Runner;
     heading?: Snippet;
+    /** Shown under a full row's heading, above its tiles. */
+    detail?: Snippet;
+    /** Shown beside a full row's tiles in place of the histogram. */
+    aside?: Snippet;
     tiles: DistributionTile[];
-    counts: number[];
-    axis: HistogramAxis;
-    tick: (value: number) => string;
-    binTitle: (index: number) => string;
+    counts?: number[];
+    axis?: HistogramAxis;
+    tick?: (value: number) => string;
+    binTitle?: (index: number) => string;
     binTone?: (index: number) => BinTone;
     marker?: { value: number; label: string };
     sides?: { left: string; leftCard?: number; right: string; rightCard?: number };
+    /** Said between the two sides under a full row's histogram, such as which races it leaves out. */
+    caption?: string;
     zero?: boolean;
     /** Draws the axis from its highest value on the left to its lowest on the right. */
     reversed?: boolean;
     compact?: boolean;
     header?: boolean;
     footer?: boolean;
-    chartLabel: string;
+    chartLabel?: string;
     onselect?: () => void;
   } = $props();
 
@@ -196,27 +208,34 @@
   >
     <div class="summary">
       {#if heading}<p class="heading">{@render heading()}</p>{/if}
-      <dl
-        class="tiles"
-        style:--tiles={tiles.length}
-      >
-        {#each tiles as tile}<div
-            class="tile"
-            class:ahead={tile.tone === 'ahead'}
-            class:main={tile.main}
-          >
-            <dt>{tile.label}</dt>
-            <dd>
-              <strong>{tile.value}</strong>
-              {#if tile.detail}<small>{tile.detail}</small>{/if}
-            </dd>
-          </div>{/each}
-      </dl>
+      {@render detail?.()}
+      {#if tiles.length > 0}
+        <dl
+          class="tiles"
+          style:--tiles={tiles.length}
+        >
+          {#each tiles as tile}<div
+              class="tile"
+              class:ahead={tile.tone === 'ahead'}
+              class:main={tile.main}
+            >
+              <dt>{tile.label}</dt>
+              <dd>
+                <strong>{tile.value}</strong>
+                {#if tile.detail}<small>{tile.detail}</small>{/if}
+              </dd>
+            </div>{/each}
+        </dl>
+      {/if}
     </div>
     <div class="chart">
-      {@render plot(84)}
-      {@render ticks()}
-      {#if sides}<div class="sides">
+      {#if aside}
+        {@render aside()}
+      {:else}
+        {@render plot(84)}
+        {@render ticks()}
+      {/if}
+      {#if sides && !aside}<div class="sides">
           <span class:ahead={reversed}>
             <span aria-hidden="true">◀</span>
             {#if sides.leftCard !== undefined}<SimulatorRunnerFace
@@ -228,6 +247,7 @@
               <i aria-hidden="true"></i>
               median
             </span>{/if}
+          {#if caption}<span class="caption">{caption}</span>{/if}
           <span class:ahead={!reversed}>
             {sides.right}{#if sides.rightCard !== undefined}<SimulatorRunnerFace
                 cardId={sides.rightCard}
