@@ -69,9 +69,18 @@
     return signed(hp, Math.abs(hp).toLocaleString('en-US') + ' HP');
   }
 
-  /** A skill the simulator measured has its HP in the breakdown, so a chip only estimates the ones it did not. */
+  /** The simulator's measure wins when it has one, and a skill it measured at 0 HP shows no figure. */
   function hpFigure(skill: HpSkillTrigger) {
-    if (skill.hpImpact !== undefined) return undefined;
+    if (skill.hpImpact !== undefined) {
+      const rounded = Math.round(skill.hpImpact);
+      if (rounded === 0) return undefined;
+
+      return {
+        value: rounded,
+        text: hpText(rounded),
+        title: 'HP at the finish against the same race without it, both with a full last spurt'
+      };
+    }
 
     if (skill.hpDelta !== undefined) {
       const rounded = Math.round(skill.hpDelta);

@@ -13,7 +13,7 @@
 
   let { ledger, budget, median }: Props = $props();
 
-  const hasSkills = $derived(ledger.skills.length > 0);
+  const hasSkills = $derived(ledger.measuredSkills > 0);
 </script>
 
 <section
@@ -48,7 +48,7 @@
       </tr>
       <tr
         class:minus={ledger.running < 0}
-        title={hasSkills ? 'HP her running used, apart from the skills below' : undefined}
+        title={hasSkills ? 'HP her running used, apart from her skills' : undefined}
       >
         <th scope="row">Running</th>
         <td>{signed(ledger.running)}</td>
@@ -57,32 +57,11 @@
         <tr
           class:minus={ledger.skillsTotal < 0}
           class:plus={ledger.skillsTotal > 0}
-          title="Her finish HP with each skill against the same race without it"
+          title="Her finish HP with each skill against the same race without it. Each skill's figure is on its chip under Skills & triggers."
         >
           <th scope="row">Skills</th>
           <td>{signed(ledger.skillsTotal)}</td>
         </tr>
-        {#each ledger.skills as skill (skill.skillId)}
-          <tr
-            class="item"
-            class:minus={skill.hp < 0}
-            class:plus={skill.hp > 0}
-          >
-            <th scope="row">
-              {#if skill.icon}
-                <img
-                  src={skill.icon}
-                  alt=""
-                  width="16"
-                  height="16"
-                  loading="lazy"
-                />
-              {/if}
-              <span class="item-name">{skill.name}</span>
-            </th>
-            <td>{signed(skill.hp)}</td>
-          </tr>
-        {/each}
       {/if}
       {#if ledger.recovery > 0}
         <tr class="plus">

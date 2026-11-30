@@ -46,7 +46,7 @@ const addsUp = (ledger: HpLedger) =>
   ledger.maxHp + ledger.running + ledger.skillsTotal + ledger.recovery - ledger.debuffs;
 
 describe('hpLedger', () => {
-  it('gives each skill that changed her HP a line and leaves the rest to running', () => {
+  it('sums the skills that changed her HP and leaves the rest to running', () => {
     const owned = [
       skill({ skillId: 1, hpImpact: -11.2 }),
       skill({ skillId: 2, hpImpact: -54.4 }),
@@ -57,10 +57,7 @@ describe('hpLedger', () => {
 
     const ledger = hpLedger(race, owned);
 
-    expect(ledger.skills.map((line) => [line.skillId, line.hp])).toEqual([
-      [2, -54],
-      [1, -11]
-    ]);
+    expect(ledger.measuredSkills).toBe(2);
     expect(ledger.skillsTotal).toBe(-65);
     expect(ledger.debuffs).toBe(48);
     expect(ledger.running).toBe(-2282);
@@ -111,7 +108,7 @@ describe('hpLedger', () => {
 
     expect(ledger.exhausted).toBe(true);
     expect(ledger.finish).toBe(-120);
-    expect(ledger.skills).toEqual([]);
+    expect(ledger.measuredSkills).toBe(0);
     expect(addsUp(ledger)).toBe(-120);
   });
 });

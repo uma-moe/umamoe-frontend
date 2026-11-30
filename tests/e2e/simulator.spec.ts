@@ -1900,14 +1900,14 @@ test('HP calculator races her many times and answers with how often she spurts a
       (state) => state.target_speed_add_mps === 0.15 && (state.start_spread_m ?? 0) > 0
     )
   ).toBe(true);
-  // HP breakdown is one sum of the median race. Each skill the simulator measured has its own line, the
-  // recovery her Maestro gave leaves the race's total, and running is what remains.
+  // HP breakdown is one sum of the median race. Her measured skills are one total line (each skill's figure is on
+  // its chip), the recovery her Maestro gave leaves the race's total, and running is what remains.
   const ledger = result.getByRole('table', { name: 'HP from the start to the finish' });
   await expect(ledger.getByRole('row', { name: /Max HP/ })).toContainText('2,614');
   await expect(ledger.getByRole('row', { name: /Running/ })).toContainText('−2,905');
   await expect(ledger.getByRole('row', { name: /^Skills/ })).toContainText('+125');
-  await expect(ledger.getByRole('row', { name: /Swinging Maestro/ })).toContainText('+131');
-  await expect(ledger.getByRole('row', { name: /Right-Handed/ })).toContainText('−6');
+  await expect(ledger.getByRole('row', { name: /Swinging Maestro/ })).toHaveCount(0);
+  await expect(included).toContainText('+131 HP');
   await expect(ledger.getByRole('row', { name: /Other recovery/ })).toContainText('+312');
   await expect(ledger.getByRole('row', { name: /Finish HP/ })).toContainText('146');
 
