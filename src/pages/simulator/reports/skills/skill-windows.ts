@@ -6,77 +6,101 @@ import {
   type Course
 } from '@/pages/competitive/race-analysis/replay/replay-course';
 import { skillDistributions } from './skill-distributions';
+import { quantile } from '../outcomes/hp/hp-needed';
 import { simulatorSampleSummary } from '../../simulator-results';
-import type { MonteCarloResult } from '../../simulator-repository';
+import type { MonteCarloResult, SimulatorProc } from '../../simulator-repository';
 
 /**
- * A half-second grid; each point counts the races that start the skill within a second of it.
- * Heat runs on a log scale from LOW to HIGH of races, so 2% and 6% look different while 60% still stands out.
- * Core spots are peaks where at least SPOT of races start within that second.
+ * A half-second grid over the replay clock; each point counts the races that start the skill within a second of it.
+ * A skill whose starts nearly all fall within FIXED seconds always fires at the same spot.
  */
 export const STEP = 0.5,
   REACH = 1,
-  LOW = 0.01,
-  HIGH = 0.6,
-  SPOT = 0.2,
   FIXED = 3;
 
-/** Magma, a perceptually even heat ramp: dark purple for rare, through pink and orange, to cream for most races. Light mode runs it the other way so more is always more visible. */
-export const RAMP_DARK = [
-  [44, 17, 72, 0.85],
-  [120, 35, 128, 0.95],
-  [205, 64, 110, 1],
-  [246, 138, 88, 1],
-  [253, 231, 169, 1]
-];
+/** A row's whiskers span this share of the skill's starts, leaving out the rare early and late ones. */
+const WHISKER_SHARE = 0.95;
 
-export const RAMP_LIGHT = [
-  [253, 231, 169, 1],
-  [246, 138, 88, 1],
-  [205, 64, 110, 1],
-  [120, 35, 128, 1],
-  [44, 17, 72, 1]
-];
+/** What a skill does, which decides the chart line its row is drawn in the colour of. */
+export type SkillKind = 'speed' | 'acceleration' | 'recovery' | 'rivals' | 'other';
 
-const heat = (share: number) =>
-  share <= 0
-    ? 0
-    : Math.max(0, Math.min(1, Math.log(Math.max(share, LOW) / LOW) / Math.log(HIGH / LOW)));
+export const SKILL_KIND_LABELS: Record<SkillKind, string> = {
+  speed: 'Speed',
+  acceleration: 'Acceleration',
+  recovery: 'Recovery',
+  rivals: 'Slows or drains rivals',
+  other: 'Other'
+};
 
-function color(share: number, ramp: number[][]) {
-  if (share <= 0) return 'rgba(0,0,0,0)';
-  const t = heat(share) * (ramp.length - 1),
-    index = Math.min(ramp.length - 2, Math.floor(t)),
-    mix = t - index,
-    [a, b] = [ramp[index]!, ramp[index + 1]!];
+/** A skill is drawn in the colour of the chart line it moves; the section sets the signal colours. */
+export const SKILL_KIND_COLORS: Record<SkillKind, string> = {
+  speed: 'var(--signal-speed)',
+  acceleration: 'var(--signal-acceleration)',
+  recovery: 'var(--signal-recovery)',
+  rivals: 'var(--accent-warning)',
+  other: 'var(--text-secondary)'
+};
 
-  return (
-    'rgba(' +
-    [0, 1, 2]
-      .map((channel) => Math.round(a[channel]! + (b[channel]! - a[channel]!) * mix))
-      .join(',') +
-    ',' +
-    (a[3]! + (b[3]! - a[3]!) * mix).toFixed(2) +
-    ')'
-  );
+/** Effect types of a proc, as the game's skill data numbers them. */
+const HP_RATE = 9,
+  CURRENT_SPEED = 21,
+  CURRENT_SPEED_WITH_DECELERATION = 22,
+  TARGET_SPEED = 27,
+  ACCELERATION = 31;
+
+const SPEED_EFFECTS = [TARGET_SPEED, CURRENT_SPEED, CURRENT_SPEED_WITH_DECELERATION];
+
+interface ProcEffect {
+  type: number;
+  /** The effect lands on the runner who fired the skill. */
+  self: boolean;
+  value: number;
 }
 
-/** Light smoothing over the half-second grid so the heat shows the shape, not single-race noise. */
-const smooth = (values: number[]) =>
-  values.map((_, index) => {
-    let sum = 0,
-      weight = 0;
+/** The effects one activation applied; a proc's targets are a bit per runner slot. */
+function procEffects(result: MonteCarloResult, run: number, proc: SimulatorProc): ProcEffect[] {
+  const trace = result.skill_procs?.[run];
+  if (!trace) return [];
 
-    for (let offset = -2; offset <= 2; offset++) {
-      const value = values[index + offset];
-      if (value === undefined) continue;
-      const w = 3 - Math.abs(offset);
-      sum += value * w;
-      weight += w;
-    }
+  const ownSlot = 1 << proc[0];
+  return trace.effects
+    .slice(proc[8], proc[8] + proc[9])
+    .map(([, type, targets, value]) => ({ type, self: (targets & ownSlot) !== 0, value }));
+}
 
-    return values[index]! > 0 || sum > 0 ? sum / weight : 0;
-  });
+const isOwnSpeed = (effect: ProcEffect) =>
+  effect.self && effect.value > 0 && SPEED_EFFECTS.includes(effect.type);
+
+/** The effect a skill is known for: her own speed first, then acceleration, recovery, and what it does to rivals. */
+function headlineEffect(effects: ProcEffect[]): { kind: SkillKind; effect?: ProcEffect } {
+  const own = (type: number) =>
+    effects.find((effect) => effect.self && effect.value > 0 && effect.type === type);
+
+  const speed = effects.find(isOwnSpeed);
+  if (speed) return { kind: 'speed', effect: speed };
+
+  const acceleration = own(ACCELERATION);
+  if (acceleration) return { kind: 'acceleration', effect: acceleration };
+
+  const recovery = own(HP_RATE);
+  if (recovery) return { kind: 'recovery', effect: recovery };
+
+  const onRivals = effects.find((effect) => !effect.self && effect.value < 0);
+  if (onRivals) return { kind: 'rivals', effect: onRivals };
+
+  return { kind: 'other' };
+}
+
+const signed = (value: number, digits: number) =>
+  (value < 0 ? '−' : '+') + Math.abs(value).toFixed(digits);
+
+/** The headline effect's size in the unit of the chart line it moves. */
+function effectLabel(type: number, value: number): string {
+  if (type === HP_RATE) return signed(value * 100, 1) + '% HP';
+  if (type === ACCELERATION) return signed(value, 2) + ' m/s²';
+  if (SPEED_EFFECTS.includes(type)) return signed(value, 2) + ' m/s';
+  return '';
+}
 
 /** Course sections named as in the Course strip, placed on the replay clock where the mean race's leader enters them. */
 export function windowSections(
@@ -115,45 +139,20 @@ export function windowGrid(startTime: number, endTime: number) {
     points,
     pointOf: (value: number) =>
       Math.max(0, Math.min(points - 1, Math.round((value - startTime) / STEP))),
-    pointAt: (index: number) => Math.max(0, Math.min(100, ((index * STEP) / span) * 100)),
     at: (value: number) => Math.max(0, Math.min(100, ((value - startTime) / span) * 100))
   };
 }
 
 export type WindowGrid = ReturnType<typeof windowGrid>;
 
-/** Peaks of at least SPOT, one per hill: two peaks count as separate spots only if the strip dips below half the smaller one between them. */
-function spots(share: number[], startTime: number) {
-  const peaks = share
-    .flatMap((value, index) =>
-      value >= SPOT && value >= (share[index - 1] ?? 0) && value > (share[index + 1] ?? 0)
-        ? [index]
-        : []
-    )
-    .sort((a, b) => share[b]! - share[a]!);
-
-  const kept: number[] = [];
-  for (const peak of peaks) {
-    const sameHill = kept.some((other) => {
-      const [from, to] = peak < other ? [peak, other] : [other, peak];
-      return Math.min(...share.slice(from, to + 1)) >= share[peak]! / 2;
-    });
-
-    if (!sameHill) kept.push(peak);
-  }
-
-  return kept.map((index) => ({ time: startTime + index * STEP, share: share[index]! }));
-}
-
-/** Each learned skill that fired, with its heat strip, core spots and where on the course it starts. */
+/** Each learned skill that fired: what it does, when it usually acts and where on the course it starts. */
 export function windowSkills(
   result: MonteCarloResult,
   runner: number,
   owned: number[],
   skillLookup: Map<number, SkillData>,
   grid: WindowGrid,
-  sections: WindowSection[],
-  ramp: number[][]
+  sections: WindowSection[]
 ) {
   const sectionAt = (distance: number) =>
     sections.find(
@@ -161,7 +160,7 @@ export function windowSkills(
         distance >= section.start && (distance < section.end || index === sections.length - 1)
     )?.name ?? 'The race';
 
-  const { points, pointOf, pointAt } = grid;
+  const { points, pointOf, at } = grid;
   const table = skillDistributions(result, runner, owned).rows.filter(
     (row) => owned.includes(row.id) && row.triggered
   );
@@ -195,29 +194,58 @@ export function windowSkills(
     const summary = simulatorSampleSummary(starts)!,
       lasting = row.procs.map(({ proc }) => proc[6]).filter((value) => value > 0);
 
+    const duration = lasting.length ? simulatorSampleSummary(lasting)!.median : 0;
+    const tail = (1 - WHISKER_SHARE) / 2;
+    const spread = {
+      low: quantile(starts, tail)!,
+      q1: quantile(starts, 0.25)!,
+      median: summary.median,
+      q3: quantile(starts, 0.75)!,
+      high: quantile(starts, 1 - tail)!
+    };
+
     const places = new Map<string, Set<number>>();
     for (const { run, proc } of row.procs) {
       const place = sectionAt(proc[5]);
       places.set(place, (places.get(place) ?? new Set()).add(run));
     }
 
+    // Every activation of a skill applies the same effects, scaled, so the first one names what it does.
+    const first = row.procs[0]!;
+    const headline = headlineEffect(procEffects(result, first.run, first.proc));
+    const sizes = headline.effect
+      ? row.procs.flatMap(({ run, proc }) =>
+          procEffects(result, run, proc)
+            .filter((effect) => effect.type === headline.effect!.type)
+            .map((effect) => effect.value)
+        )
+      : [];
+
+    const size = simulatorSampleSummary(sizes)?.median;
+
     return {
       id: row.id,
       name,
+      description: resolved.skill?.description ?? '',
       icon: skillIcon(resolved.skill?.icon),
       rate: row.rate,
+      races: row.triggered,
       passive,
       summary,
-      fixed: summary.p90 - summary.p10 <= FIXED,
-      duration: lasting.length ? simulatorSampleSummary(lasting)!.median : 0,
+      /** Start times on the replay clock: the middle half, the median, and the stretch 95% of them fall in. */
+      spread,
+      starts,
+      /** How far into the race it usually starts, in metres. */
+      distance: row.distances?.median,
+      fixed: spread.high - spread.low <= FIXED,
+      duration,
       share,
-      spots: spots(share, grid.startTime),
-      gradient:
-        'linear-gradient(to right,' +
-        smooth(share)
-          .map((value, index) => color(value, ramp) + ' ' + pointAt(index).toFixed(2) + '%')
-          .join(',') +
-        ')',
+      kind: headline.kind,
+      effect: headline.effect && size !== undefined ? effectLabel(headline.effect.type, size) : '',
+      /** The boxplot of its starts, as shares of the clock in percent. */
+      box: { from: at(spread.q1), to: at(spread.q3) },
+      whisker: { from: at(spread.low), to: at(spread.high) },
+      median: at(spread.median),
       places: [...places]
         .map(([place, runs]) => ({ place, share: runs.size / Math.max(1, result.runs) }))
         .sort((a, b) => b.share - a.share)
@@ -227,9 +255,65 @@ export function windowSkills(
 
 export type WindowSkill = ReturnType<typeof windowSkills>[number];
 
+/**
+ * The speed her skills add at each grid point, averaged over every race of the batch, in m/s: a skill that fires in
+ * half the races adds half its speed. Undefined when no skill of hers adds speed.
+ */
+export function skillSpeedBonus(result: MonteCarloResult, runner: number, grid: WindowGrid) {
+  const total = new Float64Array(grid.points);
+
+  result.skill_procs?.forEach((trace, run) => {
+    for (const proc of trace.activations) {
+      const lasts = proc[6];
+      if (proc[0] !== runner || lasts <= 0) continue;
+
+      const added = procEffects(result, run, proc)
+        .filter(isOwnSpeed)
+        .reduce((sum, effect) => sum + effect.value, 0);
+      if (added <= 0) continue;
+
+      const from = grid.pointOf(proc[4]),
+        to = grid.pointOf(proc[4] + lasts);
+
+      for (let index = from; index <= to; index++) total[index]! += added;
+    }
+  });
+
+  const values = Array.from(total, (sum) => sum / Math.max(1, result.runs));
+  const peak = Math.max(...values);
+  if (peak <= 0) return undefined;
+
+  return { values, peak, peakTime: grid.startTime + values.indexOf(peak) * STEP };
+}
+
+export type SkillSpeedBonus = NonNullable<ReturnType<typeof skillSpeedBonus>>;
+
+/**
+ * How the skill's starts spread between the ends of its whiskers, as bar heights from 0 to 1 of the fullest bin.
+ * The rare starts outside the whiskers are left out, so one stray race does not flatten the shape.
+ */
+export function startHistogram(skill: WindowSkill, bins: number) {
+  const { low, high } = skill.spread;
+  const span = Math.max(Number.EPSILON, high - low),
+    counts = Array<number>(bins).fill(0);
+
+  for (const start of skill.starts) {
+    if (start < low || start > high) continue;
+    counts[Math.min(bins - 1, Math.floor(((start - low) / span) * bins))]!++;
+  }
+
+  const fullest = Math.max(1, ...counts);
+  return {
+    bars: counts.map((count) => count / fullest),
+    /** Where a moment on the clock sits between the ends, from 0 to 1; undefined outside them. */
+    at: (moment: number) => (moment < low || moment > high ? undefined : (moment - low) / span)
+  };
+}
+
 export type WindowTip = {
   skill: WindowSkill;
-  moment: number;
+  /** The moment under the pointer, when it is over the skill's lane and not over its name. */
+  moment?: number;
   x: number;
   below: number;
   above: number;
@@ -239,17 +323,24 @@ export const clock = (value: number) => formatRaceTime(Math.max(0, value), 1);
 export const pct = (value: number) => Math.round(value) + '%';
 export const timing = (skill: WindowSkill) =>
   skill.fixed
-    ? 'Usually at ' + clock(skill.summary.median) + ', ' + skill.places[0]!.place
-    : '80% of its starts fall between ' +
-      clock(skill.summary.p10) +
+    ? 'Usually starts at ' + clock(skill.spread.median) + ', ' + skill.places[0]!.place
+    : 'Usually starts at ' +
+      clock(skill.spread.median) +
+      ', 95% of its starts fall between ' +
+      clock(skill.spread.low) +
       ' and ' +
-      clock(skill.summary.p90);
+      clock(skill.spread.high);
+
+export const lasting = (skill: WindowSkill) =>
+  skill.duration ? 'lasts about ' + skill.duration.toFixed(1) + ' s' : 'instant effect';
 
 export const describe = (skill: WindowSkill) =>
   skill.name +
   ' fires in ' +
   pct(skill.rate) +
   ' of races. ' +
+  (skill.effect ? SKILL_KIND_LABELS[skill.kind] + ' ' + skill.effect + '. ' : '') +
   timing(skill) +
-  '. ' +
-  (skill.duration ? 'Lasts about ' + skill.duration.toFixed(1) + ' s.' : 'Instant effect.');
+  ', ' +
+  lasting(skill) +
+  '.';

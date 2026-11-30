@@ -42,7 +42,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 18px;
+  gap: 2px 16px;
   min-width: 0;
 }
 .key > span {
@@ -55,42 +55,43 @@
   display: inline-block;
   flex: none;
 }
-.ramp {
-  display: inline-grid !important;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 1px 0 !important;
-  align-items: end;
-  width: 110px;
+.k-boxplot {
+  position: relative;
+  width: 30px;
+  height: 10px;
+  background: linear-gradient(
+      color-mix(in srgb, var(--text-secondary) 55%, transparent),
+      color-mix(in srgb, var(--text-secondary) 55%, transparent)
+    )
+    center / 100% 2px no-repeat;
 }
-.ramp i {
-  grid-column: 1/-1;
-  height: 8px;
-  border-radius: 4px;
+.k-boxplot::before {
+  content: '';
+  position: absolute;
+  inset: 0 8px;
+  border-radius: 3px;
+  background: var(--text-secondary);
 }
-.ramp small {
-  font-size: 9px;
-  line-height: 1;
+.k-boxplot::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 13px;
+  width: 2px;
+  background: var(--surface-1);
 }
-.ramp small:nth-of-type(2) {
-  text-align: center;
-}
-.ramp small:last-child {
-  text-align: right;
-}
-.k-spot {
+.k-kind {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  background: var(--text-primary);
-  box-shadow:
-    0 0 0 2px var(--surface-1),
-    0 0 0 3px var(--text-secondary);
+  border-radius: 2px;
+  background: var(--kind);
 }
 .value {
   font-size: 10px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 .row {
   height: 22px;
@@ -116,11 +117,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.track {
+.track,
+.plot {
   position: relative;
   height: 100%;
   min-width: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 60%, transparent);
+}
+.track {
   cursor: pointer;
   outline: none;
 }
@@ -130,7 +134,8 @@
 .track:focus-visible {
   box-shadow: inset 0 0 0 1px var(--accent-primary);
 }
-.track > i {
+.track > i,
+.plot > i {
   position: absolute;
   pointer-events: none;
 }
@@ -139,26 +144,49 @@
   width: 1px;
   background: var(--border-subtle);
 }
-.lane,
-.heat {
+.whisker {
+  top: 50%;
+  height: 2px;
+  min-width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--kind) 50%, transparent);
+  transform: translateY(-50%);
+}
+/* A box that fires in few races fades toward the surface, and still covers the whisker behind it. */
+.box {
   top: 5px;
   bottom: 5px;
-  left: 0;
-  right: 0;
-  border-radius: 6px;
+  min-width: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--kind) calc(var(--strength, 1) * 100%), var(--surface-1));
 }
-.lane {
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
-}
-.spot {
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.median {
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 1px;
   background: var(--text-primary);
-  box-shadow: 0 0 0 2px var(--surface-1);
-  transform: translate(-50%, -50%);
+  transform: translateX(-1px);
+}
+/* The size sits on the row's surface, so a whisker does not run through the figure. */
+.effect {
+  position: absolute;
+  top: 50%;
   z-index: 1;
+  margin-inline: 4px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: var(--surface-1);
+  color: color-mix(in srgb, var(--kind) 70%, var(--text-primary));
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.effect .for {
+  color: var(--text-secondary);
 }
 .cursor {
   inset-block: 0;
@@ -169,6 +197,23 @@
 }
 .live .label {
   color: var(--text-primary);
+}
+.bonus {
+  height: 30px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.plot svg {
+  position: absolute;
+  inset: 3px 0 0;
+  width: 100%;
+  height: calc(100% - 3px);
+}
+.plot path {
+  fill: color-mix(in srgb, var(--signal-speed) 35%, transparent);
+  stroke: var(--signal-speed);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
 }
 .always {
   min-height: 24px;
@@ -205,7 +250,8 @@
  */
 @media (max-width: 700px) {
   .line.head,
-  .line.row {
+  .line.row,
+  .line.bonus {
     grid-template-areas:
       'label label value'
       '. track .';
@@ -236,17 +282,28 @@
   .head .key {
     display: none;
   }
-  .row {
+  .row,
+  .bonus {
     height: auto;
   }
-  .row .track {
+  .row .track,
+  .bonus .plot {
     grid-area: track;
     height: 18px;
   }
-  .lane,
-  .heat {
-    top: 3px;
-    bottom: 3px;
+  .bonus .plot {
+    height: 24px;
+  }
+  .box {
+    top: 4px;
+    bottom: 4px;
+  }
+  .median {
+    top: 2px;
+    bottom: 2px;
+  }
+  .effect .for {
+    display: none;
   }
 }
 .spurt-window {
@@ -255,6 +312,5 @@
   bottom: 0;
   right: 0;
   border-left: 1px dashed var(--accent-warning);
-  border-top: 1px solid var(--accent-warning);
   pointer-events: none;
 }

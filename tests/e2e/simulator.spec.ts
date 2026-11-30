@@ -864,7 +864,8 @@ for (const count of [2, 9, 18])
           .getByRole('button', { name: /fires in \d+% of races/ })
           .first();
         await expect(skillRow).toBeVisible();
-        await expect(skillRow.locator('.heat')).toBeAttached();
+        await expect(skillRow.locator('.whisker')).toBeAttached();
+        await expect(skillRow.locator('.box')).toBeAttached();
         await skillRow.hover();
         await expect(page.getByRole('tooltip').filter({ hasText: 'fires in' })).toBeVisible();
         await expect(skillStrips.locator('.who')).toHaveText(favourite);
