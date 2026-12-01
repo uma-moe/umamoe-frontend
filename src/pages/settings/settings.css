@@ -433,7 +433,43 @@
   color: #a5d6a7;
   font-size: 0.8rem;
 }
+.settings-page .delete-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+.settings-page .delete-account-row p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.settings-page .delete-account-row .ui-button {
+  flex: none;
+}
+.settings-page .delete-account-details {
+  display: grid;
+  gap: 0.75rem;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+.settings-page .delete-account-details p {
+  margin: 0;
+}
+.settings-page .delete-account-details ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--text-secondary);
+}
 @media (max-width: 640px) {
+  .settings-page .delete-account-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
   .settings-page .content-container {
     gap: 1rem;
     padding-bottom: calc(1rem + var(--bottom-nav-height));

@@ -80,7 +80,7 @@
   <div class="privacy-page">
     <PageHeading
       title="Privacy Policy"
-      description="Last updated: October 1, 2026"
+      description="Last updated: December 1, 2026"
     />
     <div class="policy-content">
       {#if privacyNotice}
@@ -447,7 +447,8 @@
           >
             Contact section
           </button>
-          . We will respond within 30 days.
+          . We will respond within 30 days. To erase your account yourself, sign in and use Delete Account
+          in your account settings.
         </p>
       </section>
 
@@ -461,7 +462,8 @@
         <ul>
           <li>
             <strong>Account Data:</strong>
-            Retained while your account exists. Deleted upon request.
+            Retained while your account exists. You can delete your account and everything saved to it
+            at any time under Delete Account in your account settings.
           </li>
           <li>
             <strong>Linked Game Accounts:</strong>

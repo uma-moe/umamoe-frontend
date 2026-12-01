@@ -39,7 +39,7 @@ Shared game resources have separate owners:
 
 Keep resource URLs, backend artifact names, and persistent cache keys stable when renaming frontend modules. Imports point to their current owners rather than forwarding files at old locations.
 
-For example, `src/pages/settings/SettingsPage.svelte` handles authentication and composes linked accounts, connected logins, and API keys. Each settings component owns that feature's loading state, actions, and markup. Shared settings styles live beside them in `settings.css`, scoped under `.settings-page`.
+For example, `src/pages/settings/SettingsPage.svelte` handles authentication and composes linked accounts, connected logins, API keys, and account deletion. Each settings component owns that feature's loading state, actions, and markup. Shared settings styles live beside them in `settings.css`, scoped under `.settings-page`.
 
 ## Component structure
 

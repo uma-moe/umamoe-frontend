@@ -9,6 +9,7 @@
   import LinkedAccountsSettings from './LinkedAccountsSettings.svelte';
   import ConnectedLoginsSettings from './ConnectedLoginsSettings.svelte';
   import ApiKeySettings from './ApiKeySettings.svelte';
+  import DeleteAccountSettings from './DeleteAccountSettings.svelte';
   import './settings.css';
 
   let loadError = $state('');
@@ -55,6 +56,7 @@
         <ContentAd routeId="settings" />
         <ConnectedLoginsSettings onerror={(message) => (loadError = message)} />
         <ApiKeySettings />
+        <DeleteAccountSettings />
       </div>
     {/if}
   </div>

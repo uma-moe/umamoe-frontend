@@ -33,11 +33,24 @@ async function mockSettings(page: Page) {
 
   const mutations: Array<{ path: string; method: string; body?: unknown }> = [];
   await page.addInitScript(() => localStorage.setItem('auth_token', 'settings-parity-token'));
-  await page.route('**/api/auth/me', (route) =>
-    route.fulfill({
+  let accountDeleted = false;
+  await page.route('**/api/auth/me', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      mutations.push({ path: '/api/auth/me', method: 'DELETE' });
+      accountDeleted = true;
+      await route.fulfill({ json: { status: 'deleted' } });
+      return;
+    }
+
+    if (accountDeleted) {
+      await route.fulfill({ status: 404, json: { error: 'User not found', status: 404 } });
+      return;
+    }
+
+    await route.fulfill({
       json: { id: 'owner', display_name: 'Owner', created_at: '2025-01-01T00:00:00Z' }
-    })
-  );
+    });
+  });
 
   await page.route('**/api/auth/accounts', (route) => route.fulfill({ json: accounts }));
   await page.route('**/api/auth/identities', (route) =>
@@ -158,6 +171,61 @@ test('Settings preserves linked-account, verification, identity, and API-key wor
   expect(
     mutations.some((item) => item.path === '/api/auth/api-keys/key-1' && item.method === 'DELETE')
   ).toBe(true);
+});
+
+test('Settings deletes the account only after confirmation, then signs out', async ({ page }) => {
+  const mutations = await mockSettings(page);
+  const accountRequests = () => mutations.filter((item) => item.path === '/api/auth/me');
+  await page.goto('/settings');
+  const openConfirmation = page
+    .locator('.settings-card')
+    .getByRole('button', { name: 'Delete account', exact: true });
+
+  const confirmation = page.getByRole('dialog', { name: 'Delete your account?', exact: true });
+
+  await openConfirmation.click();
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  expect(accountRequests()).toEqual([]);
+
+  await openConfirmation.click();
+  await confirmation.getByRole('button', { name: 'Delete account', exact: true }).click();
+  const deleted = page.getByRole('dialog', { name: 'Account deleted', exact: true });
+  await expect(deleted).toBeVisible();
+  expect(accountRequests()).toEqual([{ path: '/api/auth/me', method: 'DELETE' }]);
+  expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBeNull();
+
+  await deleted.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('a refused account deletion says why and keeps the session', async ({ page }) => {
+  await mockSettings(page);
+  await page.route('**/api/auth/me', (route) =>
+    route.request().method() === 'DELETE'
+      ? route.fulfill({
+          status: 403,
+          json: { error: 'This environment is read-only for user writes.', status: 403 }
+        })
+      : route.fallback()
+  );
+
+  await page.goto('/settings');
+  await page
+    .locator('.settings-card')
+    .getByRole('button', { name: 'Delete account', exact: true })
+    .click();
+
+  const confirmation = page.getByRole('dialog', { name: 'Delete your account?', exact: true });
+  await confirmation.getByRole('button', { name: 'Delete account', exact: true }).click();
+
+  await expect(confirmation.getByRole('alert')).toContainText(
+    'This environment is read-only for user writes.'
+  );
+  await expect(confirmation.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe(
+    'settings-parity-token'
+  );
 });
 
 test('populated Settings shares the wide page layout and responsive ad placements', async ({
