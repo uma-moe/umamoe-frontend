@@ -1,0 +1,242 @@
+import { appHttp } from '@/services/http/app-http';
+
+export interface CompanionSyncPrefs {
+  account_id: string;
+  sync_support_roster: boolean;
+  sync_cm_results: boolean;
+  sync_achievements: boolean;
+  sync_gacha_pulls: boolean;
+  sync_training_runs: boolean;
+  sync_replays: boolean;
+  sync_profile_live: boolean;
+  allow_anon_aggregates: boolean;
+  updated_at: string;
+}
+
+export type UpdateCompanionSyncPrefs = Omit<CompanionSyncPrefs, 'account_id' | 'updated_at'>;
+
+export interface TrainingRunRow {
+  run_id: string;
+  account_id: string;
+  trained_chara_id: number | null;
+  card_id: number | null;
+  scenario_id: number;
+  run_mode: 'manual' | 'independent';
+  has_turn_log: boolean;
+  r2_key: string | null;
+  r2_archived_key: string | null;
+  r2_size_bytes: number | null;
+  rank_score: number | null;
+  luck_score: number | null;
+  final_stats: Record<string, unknown>;
+  deck: unknown[];
+  parents: unknown[];
+  sparks: Record<string, unknown>;
+  summary_metrics: Record<string, unknown>;
+  share_id: string | null;
+  visibility: 'private' | 'unlisted' | 'public';
+  share_scope: 'summary_only' | 'full_replay';
+  redact_trainer: boolean;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TrainingRunDetail extends TrainingRunRow {
+  turn_log?: unknown;
+  share_cdn_url?: string;
+}
+
+export type UpdateRunShareRequest = {
+  visibility: 'private' | 'unlisted' | 'public';
+  share_scope?: 'summary_only' | 'full_replay';
+  redact_trainer?: boolean;
+};
+
+export interface RunShareResponse {
+  run_id: string;
+  visibility: string;
+  share_scope: string;
+  redact_trainer: boolean;
+  share_id: string | null;
+  share_cdn_url: string | null;
+}
+
+export interface RaceReplayRow {
+  replay_id: string;
+  account_id: string;
+  race_kind: string;
+  race_id: number | null;
+  cm_id: number | null;
+  r2_key: string;
+  r2_size_bytes: number | null;
+  summary: Record<string, unknown>;
+  share_id: string | null;
+  visibility: 'private' | 'unlisted' | 'public';
+  redact_trainer: boolean;
+  recorded_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AnalyticsRollupEntry {
+  scenario_id: number;
+  run_mode: 'manual' | 'independent';
+  run_count: number;
+  best_rank_score: number;
+  avg_rank_score: number;
+  total_sparks_3star: number;
+  avg_luck_score: number | null;
+  last_run_at: string | null;
+}
+
+export interface AnalyticsSummaryResponse {
+  account_id: string;
+  manual: AnalyticsRollupEntry[];
+  independent: AnalyticsRollupEntry[];
+}
+
+export interface AutomationAttestationStatus {
+  attested: boolean;
+  policy_version: string | null;
+  accepted_at: string | null;
+}
+
+export interface CompanionExportBundle {
+  account_id: string;
+  exported_at: string;
+  prefs: CompanionSyncPrefs;
+  support_roster: unknown[];
+  cm_results: unknown[];
+  achievements: unknown[];
+  gacha_pulls: unknown[];
+  training_runs: TrainingRunRow[];
+  race_replays: RaceReplayRow[];
+  analytics_rollup: unknown[];
+  automation_attested: boolean;
+  r2_objects: {
+    runs_prefix: string;
+    replays_prefix: string;
+    raw_run_keys: string[];
+    archived_run_keys: string[];
+    replay_keys: string[];
+  };
+}
+
+export interface CompanionDeleteSummary {
+  account_id: string;
+  deleted_postgres_rows: number;
+  deleted_r2_objects: number;
+  r2_cleanup_performed: boolean;
+}
+
+export interface CompanionIngestResponse {
+  status: string;
+  skipped: boolean;
+  reason?: string;
+  inserted: number;
+  updated: number;
+  deleted: number;
+  total: number;
+  id?: string;
+  r2_key?: string;
+}
+
+export interface HeartbeatResponse {
+  account_id: string;
+  server_time: string;
+  prefs: CompanionSyncPrefs;
+}
+
+export interface RunListFilters {
+  scenario_id?: number;
+  run_mode?: 'manual' | 'independent';
+  visibility?: 'private' | 'unlisted' | 'public';
+  limit?: number;
+  offset?: number;
+}
+
+const enc = (value: string) => encodeURIComponent(value);
+
+export const companionRepository = {
+  getPrefs: (accountId: string) =>
+    appHttp.request<CompanionSyncPrefs>(`/api/v4/companion/prefs/${enc(accountId)}`),
+
+  updatePrefs: (accountId: string, body: UpdateCompanionSyncPrefs) =>
+    appHttp.request<CompanionSyncPrefs>(`/api/v4/companion/prefs/${enc(accountId)}`, {
+      method: 'PUT',
+      body
+    }),
+
+  getAnalytics: (accountId: string) =>
+    appHttp.request<AnalyticsSummaryResponse>(`/api/v4/companion/analytics/${enc(accountId)}`),
+
+  listRuns: (accountId: string, filters: RunListFilters = {}) =>
+    appHttp.request<TrainingRunRow[]>(`/api/v4/companion/runs/${enc(accountId)}`, {
+      query: {
+        scenario_id: filters.scenario_id,
+        run_mode: filters.run_mode,
+        visibility: filters.visibility,
+        limit: filters.limit,
+        offset: filters.offset
+      }
+    }),
+
+  getRunDetail: (accountId: string, runId: string, includeLog = false) =>
+    appHttp.request<TrainingRunDetail>(`/api/v4/companion/runs/${enc(accountId)}/${enc(runId)}`, {
+      query: { include_log: includeLog ? 'true' : undefined }
+    }),
+
+  updateRunShare: (accountId: string, runId: string, body: UpdateRunShareRequest) =>
+    appHttp.request<RunShareResponse>(
+      `/api/v4/companion/runs/${enc(accountId)}/${enc(runId)}/share`,
+      { method: 'PATCH', body }
+    ),
+
+  deleteRun: (accountId: string, runId: string) =>
+    appHttp.request<{ deleted: boolean; run_id: string }>(
+      `/api/v4/companion/runs/${enc(accountId)}/${enc(runId)}`,
+      { method: 'DELETE' }
+    ),
+
+  listReplays: (accountId: string) =>
+    appHttp.request<RaceReplayRow[]>(`/api/v4/companion/replays/${enc(accountId)}`),
+
+  getAttestation: (accountId: string) =>
+    appHttp.request<AutomationAttestationStatus>(
+      `/api/v4/companion/automation/attestation/${enc(accountId)}`
+    ),
+
+  recordAttestation: (accountId: string, policyVersion: string) =>
+    appHttp.request<AutomationAttestationStatus>(
+      `/api/v4/companion/automation/attestation/${enc(accountId)}`,
+      { method: 'POST', body: { policy_version: policyVersion } }
+    ),
+
+  exportData: (accountId: string) =>
+    appHttp.request<CompanionExportBundle>(`/api/v4/companion/export/${enc(accountId)}`),
+
+  deleteAllData: (accountId: string) =>
+    appHttp.request<CompanionDeleteSummary>(`/api/v4/companion/data/${enc(accountId)}`, {
+      method: 'DELETE'
+    }),
+
+  heartbeat: (accountId: string) =>
+    appHttp.request<HeartbeatResponse>(`/ingest/companion/heartbeat?account_id=${enc(accountId)}`, {
+      method: 'POST',
+      body: {}
+    }),
+
+  postIngestTest: (
+    endpointPath: string,
+    accountId: string,
+    body: Record<string, unknown> | unknown[]
+  ) => {
+    const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
+    return appHttp.request<CompanionIngestResponse>(`${cleanPath}?account_id=${enc(accountId)}`, {
+      method: 'POST',
+      body
+    });
+  }
+};
