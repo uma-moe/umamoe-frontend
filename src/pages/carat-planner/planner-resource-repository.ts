@@ -311,6 +311,10 @@ export const plannerResourceRepository = {
   core(refresh = false): Promise<PlannerCoreResource> {
     return artifact<PlannerCoreResource>('planner_core.json', refresh);
   },
+  /** Every standard scout's card list, undecoded. Rejects for a resource set without the file. */
+  gachaPools(refresh = false): Promise<unknown> {
+    return artifact<unknown>('planner_gacha_pools.json', refresh);
+  },
   async rewards(refresh = false): Promise<PlannerRewardResource> {
     const rewards = await artifact<PlannerRewardResource>('planner_rewards.json', refresh);
     const cached = normalizedRewards.get(rewards);
