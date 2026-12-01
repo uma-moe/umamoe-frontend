@@ -19,7 +19,7 @@ type PreloadLoader = (route: PreloadRoute) => Promise<unknown>;
 interface PageDataPreload {
   path: RegExp;
   load?: PreloadLoader;
-  /** Reads uma.moe's backend API, whose few unverified warmup reads hover must not spend before verification. */
+  /** Reads uma.moe's backend API. On hover it waits for verification instead of spending the warmup reads. */
   backendLoad?: PreloadLoader;
 }
 
@@ -311,22 +311,36 @@ function serializeRouteSearch(search: RouteSearchInput): string | undefined {
   return params.toString();
 }
 
-function canPreloadApiOnHover(): boolean {
-  if (
-    typeof navigator !== 'undefined' &&
-    (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-  ) {
-    return false;
-  }
+const hoverPreloadPatienceMs = 10_000;
 
-  // Keep speculative hover preloads off the unverified warmup burst so sweeping links cannot
-  // exhaust initial warmup reads before Turnstile resolves.
-  if (browserProofPort && !browserProofPort.getCached()) {
+async function apiPreloadAllowedOnHover(): Promise<boolean> {
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    ?.saveData;
+  if (saveData) return false;
+  if (!browserProofPort) return true;
+
+  if (browserProofPort.getCached()) {
     browserProofPort.prime();
-    return false;
+    return true;
   }
 
-  return true;
+  // Wait for verification rather than spend the unverified warmup reads, which a sweep across
+  // links would exhaust before Turnstile resolves.
+  try {
+    await browserProofPort.refresh();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function preloadBackendOnHover(backendLoad: PreloadLoader, route: PreloadRoute) {
+  const hoveredAt = Date.now();
+  if (!(await apiPreloadAllowedOnHover())) return;
+
+  // A visible challenge can take minutes. The visitor has moved on by then, so skip the burst of stale hovers.
+  const hoverIsStale = Date.now() - hoveredAt > hoverPreloadPatienceMs;
+  if (!hoverIsStale) await backendLoad(route);
 }
 
 function preloadPageData({ pathname, search }: RoutePreloadContext, onHover: boolean): void {
@@ -339,7 +353,9 @@ function preloadPageData({ pathname, search }: RoutePreloadContext, onHover: boo
 
     const route = { param: match[1] ?? '', query };
     void preload.load?.(route).catch(() => {});
-    if (preload.backendLoad && (!onHover || canPreloadApiOnHover())) {
+    if (preload.backendLoad && onHover) {
+      void preloadBackendOnHover(preload.backendLoad, route).catch(() => {});
+    } else if (preload.backendLoad) {
       void preload.backendLoad(route).catch(() => {});
     }
 

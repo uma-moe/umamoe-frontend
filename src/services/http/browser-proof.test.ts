@@ -37,7 +37,7 @@ it('uses configured beta verification, shares a challenge, exchanges and caches 
 
   const fetcher = vi.fn(
     async () =>
-      new Response(null, { headers: { 'X-Browser-Proof': 'proof', 'X-Browser-Proof-TTL': '60' } })
+      new Response(null, { headers: { 'X-Browser-Proof': 'proof', 'X-Browser-Proof-TTL': '300' } })
   );
 
   vi.stubGlobal('fetch', fetcher);
@@ -91,7 +91,7 @@ it('times out a blocked script once and retries only when explicitly requested',
 it('reuses server proof after reload, observes other tabs and respects expiry and rejection', async () => {
   vi.useFakeTimers();
   const { browserProofPort: first } = await import('./browser-proof');
-  first!.capture('server-proof', 60);
+  first!.capture('server-proof', 300);
   vi.resetModules();
   const { browserProofPort: reloaded } = await import('./browser-proof');
   expect(reloaded!.getCached()).toBe('server-proof');
@@ -105,6 +105,41 @@ it('reuses server proof after reload, observes other tabs and respects expiry an
   first!.capture('replacement', 60);
   reloaded!.invalidate('replacement');
   expect(first!.getCached()).toBeUndefined();
+});
+
+it('renews a proof in its last minute and keeps sending it until the new one arrives', async () => {
+  vi.useFakeTimers();
+  let callback!: (token: string) => void;
+  window.turnstile = {
+    render: vi.fn((_container, options) => {
+      callback = options.callback;
+      return 'widget';
+    }),
+    execute: vi.fn(() => queueMicrotask(() => callback('challenge'))),
+    remove: vi.fn()
+  };
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(null, {
+          headers: { 'X-Browser-Proof': 'renewed', 'X-Browser-Proof-TTL': '300' }
+        })
+    )
+  );
+  const { browserProofPort: port } = await import('./browser-proof');
+  port!.capture('current', 300);
+
+  port!.prime();
+  expect(window.turnstile.render).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(250_000);
+  port!.prime();
+  expect(port!.getCached()).toBe('current');
+
+  await vi.waitFor(() => expect(port!.getCached()).toBe('renewed'));
+  expect(window.turnstile.render).toHaveBeenCalledOnce();
 });
 
 it('rejects malformed stored proofs and supports browsers with storage disabled', async () => {
@@ -147,7 +182,7 @@ it('reuses proof when storage is readable but writes fail, and never restores a 
     throw new Error('blocked');
   });
 
-  port!.capture('memory-proof', 60);
+  port!.capture('memory-proof', 300);
   expect(port!.getCached()).toBe('memory-proof');
   port!.prime();
   expect(document.getElementById('cf-turnstile-api')).toBeNull();

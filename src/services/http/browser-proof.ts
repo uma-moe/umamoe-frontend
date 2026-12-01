@@ -29,6 +29,8 @@ let memoryOnly = false;
 let refreshTask: Promise<string> | undefined;
 let challengeModule: typeof import('./browser-proof-challenge') | undefined;
 const proofStorageKey = 'uma-browser-proof-v1';
+// Proofs live five minutes. Renewing in the last one keeps an active visitor from waiting on Turnstile.
+const renewBeforeExpiryMs = 60_000;
 
 function parseStoredProof(value: unknown): CachedProof | undefined {
   if (value === null || typeof value !== 'object') return;
@@ -53,6 +55,12 @@ function readProof() {
   }
 
   return cached;
+}
+
+function usableProof(): CachedProof | undefined {
+  const proof = readProof();
+  if (!proof || proof.expiresAt - Date.now() <= 5000) return undefined;
+  return proof;
 }
 
 function saveProof(token: string, ttlSeconds: number) {
@@ -94,12 +102,14 @@ const port: BrowserProofPort = {
   ttlHeader,
   sourceHeader,
   getCached() {
-    readProof();
-    if (!cached || cached.expiresAt - Date.now() <= 5000) return undefined;
-    return cached.token;
+    return usableProof()?.token;
   },
   prime() {
-    if (!port.getCached() && !refreshTask) void port.refresh().catch(() => undefined);
+    if (refreshTask) return;
+
+    const proof = usableProof();
+    const expiresSoon = proof !== undefined && proof.expiresAt - Date.now() <= renewBeforeExpiryMs;
+    if (proof === undefined || expiresSoon) void port.refresh().catch(() => undefined);
   },
   refresh(retryAfterFailure = false) {
     // Keep failures shared too, so parallel API calls cannot restart a blocked challenge.

@@ -26,6 +26,7 @@ const sparkNote = { id: 'spark odds', filename: 'spark-odds.md' };
 
 let cachedProof: string | undefined = 'verified-proof';
 const prime = vi.fn();
+const refresh = vi.fn(async () => 'fresh-proof');
 
 vi.mock('@/pages/clubs/community-repository', () => ({
   communityRepository: { clubs, clubDetails, rankings }
@@ -63,7 +64,8 @@ vi.mock('@/pages/research-notes/research-catalog', () => ({
 vi.mock('@/services/http/browser-proof', () => ({
   browserProofPort: {
     getCached: () => cachedProof,
-    prime
+    prime,
+    refresh
   }
 }));
 
@@ -163,24 +165,60 @@ describe('hover route data preloading', () => {
     Reflect.deleteProperty(navigator, 'connection');
   });
 
-  it('preloads cached API data on hover once browser proof is available', async () => {
+  it('preloads API data on hover with the cached proof and lets it renew', async () => {
     const { preloadRouteOnHover } = await import('./route-preload');
 
     preloadRouteOnHover({ pathname: '/circles', search: {} });
+
     await vi.waitFor(() => expect(clubs).toHaveBeenCalledOnce());
-    expect(prime).not.toHaveBeenCalled();
+    expect(prime).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
-  it('primes verification without spending warmup reads on hover when unverified', async () => {
+  it('waits for verification on hover instead of spending warmup reads', async () => {
     const { preloadRouteOnHover } = await import('./route-preload');
     cachedProof = undefined;
+    let verify!: (proof: string) => void;
+    refresh.mockImplementationOnce(() => new Promise((resolve) => (verify = resolve)));
 
     preloadRouteOnHover({ pathname: '/rankings', search: {} });
     preloadRouteOnHover({ pathname: '/timeline', search: {} });
     await vi.waitFor(() => expect(timelineLoad).toHaveBeenCalledOnce());
-
-    expect(prime).toHaveBeenCalled();
     expect(rankings).not.toHaveBeenCalled();
+
+    verify('fresh-proof');
+
+    await vi.waitFor(() => expect(rankings).toHaveBeenCalledOnce());
+  });
+
+  it('drops a hover whose verification took longer than the visitor would wait', async () => {
+    const { preloadRouteOnHover } = await import('./route-preload');
+    cachedProof = undefined;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    let verify!: (proof: string) => void;
+    refresh.mockImplementationOnce(() => new Promise((resolve) => (verify = resolve)));
+
+    preloadRouteOnHover({ pathname: '/circles', search: {} });
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    now.mockReturnValue(1_000_000 + 60_000);
+    verify('fresh-proof');
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(clubs).not.toHaveBeenCalled();
+    now.mockRestore();
+  });
+
+  it('skips the hover API preload when verification fails', async () => {
+    const { preloadRouteOnHover } = await import('./route-preload');
+    cachedProof = undefined;
+    refresh.mockRejectedValueOnce(new Error('Turnstile challenge failed.'));
+
+    preloadRouteOnHover({ pathname: '/activity', search: {} });
+
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(hall).not.toHaveBeenCalled();
   });
 
   it('skips hover API preloading when Save-Data is enabled', async () => {
@@ -254,14 +292,18 @@ describe('page data preloads beyond the lists', () => {
     await vi.waitFor(() => expect(plannerInitial).toHaveBeenCalledOnce());
   });
 
-  it("warms a profile's game data on hover but holds its backend read until the browser is verified", async () => {
+  it("warms a profile's game data on hover and reads it from the backend once verified", async () => {
     const { preloadRouteOnHover } = await import('./route-preload');
     cachedProof = undefined;
+    let verify!: (proof: string) => void;
+    refresh.mockImplementationOnce(() => new Promise((resolve) => (verify = resolve)));
 
     preloadRouteOnHover({ pathname: '/veterans/123456' });
-
     await vi.waitFor(() => expect(loadCharacters).toHaveBeenCalledOnce());
     expect(profileLoad).not.toHaveBeenCalled();
-    expect(prime).toHaveBeenCalled();
+
+    verify('fresh-proof');
+
+    await vi.waitFor(() => expect(profileLoad).toHaveBeenCalledWith('123456', false, true));
   });
 });
