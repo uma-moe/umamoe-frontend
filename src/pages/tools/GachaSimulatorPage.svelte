@@ -169,8 +169,14 @@
       }))
       .sort((left, right) => right.rarity - left.rarity || right.rate - left.rate);
   });
-  const leadPickups = $derived(featuredItems.slice(0, FEATURED_LIMIT));
-  const morePickups = $derived(featuredItems.slice(FEATURED_LIMIT));
+  /** A longer list gives its last lead row to the toggle, so the details keep the same height. */
+  const leadPickups = $derived(
+    featuredItems.slice(
+      0,
+      featuredItems.length > FEATURED_LIMIT ? FEATURED_LIMIT - 1 : FEATURED_LIMIT
+    )
+  );
+  const morePickups = $derived(featuredItems.slice(leadPickups.length));
   const rarityOdds = $derived(
     selectedBanner
       ? RARITIES_DESCENDING.map((rarity) => ({
@@ -572,23 +578,6 @@
                 {/snippet}
                 <p>{sourceHelp}</p>
               </InspectPopover>
-              {#if morePickups.length}
-                <div
-                  class="pickup-toggle"
-                  class:open={showAllPickups}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="chevron"
-                    ariaExpanded={showAllPickups}
-                    ariaControls="gacha-more-pickups"
-                    onclick={() => (showAllPickups = !showAllPickups)}
-                  >
-                    {showAllPickups ? 'Show fewer' : `Show all ${featuredItems.length} pickups`}
-                  </Button>
-                </div>
-              {/if}
             </div>
             {#if leadPickups.length}
               <ul
@@ -607,6 +596,35 @@
             {/if}
           </div>
           {#if morePickups.length}
+            <div
+              class="pickup-more"
+              class:open={showAllPickups}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="chevron"
+                ariaExpanded={showAllPickups}
+                ariaControls="gacha-more-pickups"
+                onclick={() => (showAllPickups = !showAllPickups)}
+              >
+                <span
+                  class="more-thumbs"
+                  aria-hidden="true"
+                >
+                  {#if !showAllPickups}
+                    {#each morePickups.slice(0, 3) as item (item.id)}
+                      <img
+                        src={item.thumbImage}
+                        alt=""
+                        loading="lazy"
+                      />
+                    {/each}
+                  {/if}
+                </span>
+                {showAllPickups ? 'Show fewer pickups' : `${morePickups.length} more pickups`}
+              </Button>
+            </div>
             <ul
               id="gacha-more-pickups"
               class="pickup-rows more-pickups"

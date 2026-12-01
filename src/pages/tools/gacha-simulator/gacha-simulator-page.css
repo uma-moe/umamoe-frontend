@@ -105,7 +105,6 @@ h3 {
 }
 .banner-meta {
   min-width: 0;
-  min-height: 24px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -123,22 +122,6 @@ time {
   width: 13px;
   height: 13px;
 }
-/* The toggle rides the date line, so a long pickup list costs the details no extra row. */
-.pickup-toggle {
-  margin-left: auto;
-}
-.pickup-toggle :global(.ui-button) {
-  min-height: 24px;
-  padding: 0 6px;
-  font-size: var(--font-xs);
-  white-space: nowrap;
-}
-.pickup-toggle :global(svg) {
-  transition: transform 160ms ease;
-}
-.pickup-toggle.open :global(svg) {
-  transform: rotate(180deg);
-}
 .pickup-rows {
   min-width: 0;
   display: grid;
@@ -149,6 +132,57 @@ time {
 /* The lead pickups sit on the column's foot, level with the odds across from them. */
 .banner-info .pickup-rows {
   margin-top: auto;
+}
+/* The toggle is the list's last row: the next pickups' portraits, how many there are, and the chevron
+   where a row keeps its rate. A phone moves it under the opened list. */
+.pickup-more {
+  order: 1;
+  margin-top: -10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.pickup-more :global(.ui-button) {
+  width: 100%;
+  min-height: 38px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 2px 0 0;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-xs);
+}
+.pickup-more :global(.ui-button > span) {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.pickup-more :global(.ui-button > svg) {
+  order: 1;
+  transition: transform 160ms ease;
+}
+.pickup-more.open :global(.ui-button > svg) {
+  transform: rotate(180deg);
+}
+/* As wide as a row's portrait and rarity columns, so the label starts where the names do. */
+.more-thumbs {
+  width: 68px;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.more-thumbs img {
+  width: 26px;
+  height: 26px;
+  display: block;
+  object-fit: cover;
+  object-position: top center;
+  border: 2px solid var(--card-surface-bg);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+}
+.more-thumbs img + img {
+  margin-left: -8px;
 }
 /* The rest of a long list opens under the art and the lead pickups, across the whole card. */
 .more-pickups {
@@ -258,14 +292,31 @@ p {
   /* Equal halves: the art with its odds, and the banner's name, dates and lead pickups. */
   .banner-details {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 16px;
+    gap: 0 16px;
+  }
+  /* The art spans the details and the toggle row under them. */
+  .banner-visual {
+    grid-row: 1 / span 2;
+  }
+  .pickup-more {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 0;
+  }
+  .pickup-more :global(.ui-button) {
+    font-size: var(--font-sm);
   }
   .banner-details.without-art {
     grid-template-columns: minmax(0, 1fr);
   }
+  .banner-details.without-art > * {
+    grid-column: 1;
+    grid-row: auto;
+  }
   .more-pickups {
-    margin-top: 0;
+    margin-top: 8px;
     grid-column: 1 / -1;
+    grid-row: 3;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 16px;
   }
