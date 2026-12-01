@@ -543,7 +543,7 @@
   }
   @media (min-width: 1715px) {
     @container timeline-viewport (min-height:616px) {
-      .timeline-right-rail {
+      :global(html:not(.ads-collapsed)) .timeline-right-rail {
         display: block;
       }
     }

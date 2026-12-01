@@ -57,6 +57,11 @@ export const adPlaceholdersEnabled = {
 
 export function syncAdPlaceholders(): boolean {
   const enabled = readAdPlaceholdersEnabled();
+  if (
+    typeof document !== 'undefined' &&
+    (enabled || (typeof location !== 'undefined' && /^\/ui(?:-lab)?\/?$/.test(location.pathname)))
+  )
+    document.documentElement.classList.remove('ads-collapsed');
   store.set(enabled);
   return enabled;
 }
@@ -64,6 +69,8 @@ export function syncAdPlaceholders(): boolean {
 export function setAdPlaceholdersEnabled(enabled: boolean): void {
   if (typeof window !== 'undefined') {
     window.__UMAMOE_AD_PLACEHOLDERS__ = enabled;
+    if (enabled && typeof document !== 'undefined')
+      document.documentElement.classList.remove('ads-collapsed');
     try {
       localStorage.setItem(AD_PLACEHOLDERS_STORAGE_KEY, String(enabled));
     } catch {

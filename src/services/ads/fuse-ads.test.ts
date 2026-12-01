@@ -12,6 +12,7 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   localStorage.clear();
+  document.documentElement.classList.remove('ads-collapsed');
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete window.fusetag;
@@ -247,4 +248,52 @@ it('sets data-fuse before pageInit and batches new slots with queueZone and runA
 
   expect(fuseIdsAtPageInit).toEqual(['database_header', 'database_incontent_1']);
   expect(calls).toEqual(['page', 'queue:slot-a', 'queue:slot-b', 'auction']);
+});
+
+it('collapses ad slots when Fuse is blocked, stubbed by a noop surrogate, or opted out, and recovers cleanly', async () => {
+  const { loadFuse } = await import('./fuse-ads');
+  const { setAdPlaceholdersEnabled, syncAdPlaceholders } = await import('./ad-placeholders');
+
+  const blocked = loadFuse();
+  await vi.advanceTimersByTimeAsync(50);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(false);
+  document.getElementById('publift-fuse-js')!.dispatchEvent(new Event('error'));
+  expect(await blocked).toBe(false);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(true);
+
+  setAdPlaceholdersEnabled(true);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(false);
+  setAdPlaceholdersEnabled(false);
+  expect(await loadFuse()).toBe(false);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(true);
+
+  history.replaceState(null, '', '/ui');
+  syncAdPlaceholders();
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(false);
+});
+
+it('collapses immediately when an adblocker serves a 200 OK noop script and clears on late recovery', async () => {
+  const { loadFuse } = await import('./fuse-ads');
+  const task = loadFuse();
+  await vi.advanceTimersByTimeAsync(50);
+  document.getElementById('publift-fuse-js')!.dispatchEvent(new Event('load'));
+  expect(await task).toBe(false);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(true);
+
+  Object.assign(window.fusetag!, { pageInit: vi.fn(), registerZone: vi.fn() });
+  window.fusetag!.que!.forEach((ready) => ready());
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(false);
+});
+
+it('collapses ad slots on advertising opt-out without collapsing placeholder preview mode', async () => {
+  localStorage.setItem('cookie-consent', JSON.stringify({ advertising: false }));
+  const { loadFuse } = await import('./fuse-ads');
+  expect(await loadFuse()).toBe(false);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(true);
+
+  localStorage.clear();
+  document.documentElement.classList.remove('ads-collapsed');
+  history.replaceState(null, '', '/database?ad_placeholders=1');
+  expect(await loadFuse()).toBe(false);
+  expect(document.documentElement.classList.contains('ads-collapsed')).toBe(false);
 });

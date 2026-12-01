@@ -195,4 +195,8 @@
       display: none;
     }
   }
+
+  :global(html.ads-collapsed) .ad-region:not(.preview) {
+    display: none;
+  }
 </style>

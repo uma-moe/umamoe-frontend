@@ -1,9 +1,12 @@
 import { runtimeConfig } from '@/services/runtime-config';
+import { readAdPlaceholdersEnabled } from './ad-placeholders';
 import { fuseAllowed, fuseScriptUrl, insertFuseScript } from './fuse-bootstrap';
 import { afterPagePaint, afterPageReady } from '@/routes/after-page-paint';
 
 interface FuseTag {
   que?: Array<() => void>;
+  loading?: boolean;
+  initialised?: boolean;
   registerZone?: (elementId: string) => void;
   queueZone?: (elementId: string) => void;
   runAuction?: () => void;
@@ -29,11 +32,22 @@ const FUSE_STARTUP_WAIT_MS = 1500;
 const pending = new Map<string, { element: HTMLElement; fuseId: string }>();
 const registered = new Map<string, HTMLElement>();
 let startTask: Promise<boolean> | undefined;
+let loadFailed = false;
 let pageInitTimer: number | undefined;
 let initialized = false;
 
 export function fuseEnabled(): boolean {
   return fuseAllowed(runtimeConfig.providersEnabled);
+}
+
+function isPreviewRoute(): boolean {
+  return typeof location !== 'undefined' && /^\/ui(?:-lab)?\/?$/.test(location.pathname);
+}
+
+function setAdsCollapsed(collapsed: boolean): void {
+  if (typeof document === 'undefined') return;
+  const active = collapsed && !readAdPlaceholdersEnabled() && !isPreviewRoute();
+  document.documentElement.classList.toggle('ads-collapsed', active);
 }
 
 function apiReady(): boolean {
@@ -60,27 +74,42 @@ async function waitForAdStartup(): Promise<void> {
 }
 
 export function loadFuse(): Promise<boolean> {
-  if (!fuseEnabled()) return Promise.resolve(false);
-  if (apiReady()) return Promise.resolve(true);
-  if (startTask) return startTask;
+  if (!fuseEnabled()) {
+    setAdsCollapsed(runtimeConfig.providersEnabled);
+    return Promise.resolve(false);
+  }
+  if (apiReady()) {
+    loadFailed = false;
+    setAdsCollapsed(false);
+    return Promise.resolve(true);
+  }
+  if (startTask) {
+    if (loadFailed) setAdsCollapsed(true);
+    return startTask;
+  }
   startTask = waitForAdStartup()
     .then(() => {
       if (!fuseEnabled()) {
         startTask = undefined;
+        setAdsCollapsed(runtimeConfig.providersEnabled);
         return false;
       }
 
       const script = insertFuseScript(fuseScriptUrl);
       return new Promise<boolean>((resolve) => {
         if (script.dataset.state === 'error') {
+          loadFailed = true;
+          setAdsCollapsed(true);
           resolve(false);
           return;
         }
 
         const finish = (loaded: boolean) => {
           window.clearTimeout(timeout);
-          script.removeEventListener('load', ready);
+          script.removeEventListener('load', onLoad);
           script.removeEventListener('error', failed);
+          loadFailed = !loaded;
+          setAdsCollapsed(!loaded);
           resolve(loaded);
         };
 
@@ -92,12 +121,22 @@ export function loadFuse(): Promise<boolean> {
           }
         };
 
+        const onLoad = () => {
+          if (apiReady()) {
+            ready();
+            return;
+          }
+          // Ad blockers can return a 200 OK noop surrogate instead of aborting the script request.
+          if (window.fusetag?.loading === undefined && !window.fusetag?.initialised) finish(false);
+        };
+
         const failed = () => finish(false);
         const timeout = window.setTimeout(() => finish(false), 15_000);
         window.fusetag?.que?.push(ready);
-        script.addEventListener('load', ready, { once: true });
+        script.addEventListener('load', onLoad, { once: true });
         script.addEventListener('error', failed, { once: true });
-        ready();
+        if (script.dataset.state === 'loaded') onLoad();
+        else ready();
       });
     })
     .catch(() => {

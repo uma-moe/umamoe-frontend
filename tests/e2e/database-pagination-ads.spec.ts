@@ -321,3 +321,67 @@ test('Fuse starts in the document head once and respects advertising opt-outs be
   await expect(page.locator('#publift-fuse-js')).toHaveCount(0);
   expect(requests).toBe(1);
 });
+
+test('blocked advertising collapses ad rails and expands content to full width on desktop while keeping placeholder mode usable', async ({
+  page,
+  isMobile
+}) => {
+  test.skip(isMobile, 'Desktop rail collapse check');
+  await mockDatabase(page);
+  await page.route('**/search/query?*', (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 12 }, (_, index) => {
+          const item = record(String(123456789012 + index));
+          item.inheritance.inheritance_id = index + 1;
+          return item;
+        }),
+        total: 12,
+        page: 0,
+        limit: 12,
+        total_pages: 1
+      }
+    })
+  );
+
+  // Measure baseline 1080p content width with ads active.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/database');
+  await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
+  const contentWithAds = (await page.locator('[data-page-content]').boundingBox())!.width;
+
+  // Simulate an adblocker aborting fuse.js.
+  await page.unroute('https://cdn.fuseplatform.net/**/fuse.js');
+  await page.route('https://cdn.fuseplatform.net/**/fuse.js', (route) =>
+    route.abort('blockedbyclient')
+  );
+
+  await page.goto('/database');
+  await expect(page.locator('html')).toHaveClass(/\bads-collapsed\b/);
+  await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
+  await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
+  await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeHidden();
+  await expect(page.locator('[data-ad-kind="inline"]')).toBeHidden();
+
+  const contentCollapsed = (await page.locator('[data-page-content]').boundingBox())!.width;
+  expect(contentCollapsed).toBeGreaterThan(contentWithAds + 200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  // Check 2560p ultrawide and 1536p laptop viewports stay collapsed with no overflow.
+  for (const width of [2560, 1536]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
+    await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
+    await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeHidden();
+    await expect(page.locator('[data-ad-kind="inline"]')).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+  }
+
+  // Enabling placeholder preview mode overrides collapse even while fuse.js is blocked.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate(() => window.setAdPlaceholders?.(true));
+  await expect(page.locator('html')).not.toHaveClass(/\bads-collapsed\b/);
+  await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
+});
