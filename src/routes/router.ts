@@ -201,5 +201,21 @@ export const router = createRouter({
   '/simulator/debug': {
     meta: { loadPage: () => import('@/pages/simulator/SimulatorDebugPage.svelte') },
     '/': DeferredPage
+  },
+  '/companion': {
+    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
+    '/': DeferredPage
+  },
+  '/companion/setup': {
+    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
+    '/': DeferredPage
+  },
+  '/companion/sync': {
+    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
+    '/': DeferredPage
+  },
+  '/companion/runs': {
+    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
+    '/': DeferredPage
   }
 });

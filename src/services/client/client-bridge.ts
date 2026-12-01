@@ -59,6 +59,10 @@ export class ClientBridge {
     clientConnection.set(this.#descriptor ? 'detected' : 'not-installed');
   }
 
+  requestSnapshot(): void {
+    this.transport.requestSnapshot();
+  }
+
   useCloudFallback(): void {
     this.#manualDisconnect = true;
     this.#clearReconnect();
