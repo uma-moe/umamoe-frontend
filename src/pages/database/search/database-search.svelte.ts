@@ -1,10 +1,15 @@
 import type { InheritanceSearchResult } from '@/lib/inheritance/search/inheritance-search';
 import { withPageRequest } from '@/services/http/page-request';
-import { inheritanceRepository } from '../inheritance-repository';
+import { inheritanceRepository, type InheritanceSearchRequest } from '../inheritance-repository';
 import { DATABASE_LIST_MODE_KEY, encodeDatabaseFilterState } from '../database-preferences';
 import type { DatabaseDisplay } from '../results/card/database-display.svelte';
 import type { DatabaseUqlState } from '../uql/database-uql-state.svelte';
 import type { DatabaseFilters } from './database-filters.svelte';
+import {
+  DATABASE_PAGE_SIZE,
+  DEFAULT_DATABASE_LIST_MODE,
+  requestedDatabasePage
+} from './database-initial-search';
 
 export interface DatabaseSearchSource {
   filters: DatabaseFilters;
@@ -13,15 +18,10 @@ export interface DatabaseSearchSource {
   touring: () => boolean;
 }
 
-const lowEndDevice =
-  typeof navigator !== 'undefined' &&
-  (((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ||
-    navigator.hardwareConcurrency <= 4);
-
 /** The debounced, abortable inheritance search with its paging, tab and share-URL state. */
 export class DatabaseSearch {
-  readonly pageSize = lowEndDevice ? 8 : 12;
-  listMode = $state<'infinite' | 'paginated'>(lowEndDevice ? 'paginated' : 'infinite');
+  readonly pageSize = DATABASE_PAGE_SIZE;
+  listMode = $state<'infinite' | 'paginated'>(DEFAULT_DATABASE_LIST_MODE);
   page = $state(1);
   activeTab = $state<'database' | 'bookmarks'>('database');
   pendingSearch = $state(false);
@@ -73,8 +73,8 @@ export class DatabaseSearch {
     if (storedListMode === 'infinite' || storedListMode === 'paginated')
       this.listMode = storedListMode;
     display.restore();
-    const requestedPage = Number(query.get('page'));
-    if (Number.isInteger(requestedPage) && requestedPage > 0) {
+    const requestedPage = requestedDatabasePage(query);
+    if (requestedPage !== undefined) {
       this.page = requestedPage;
       this.listMode = 'paginated';
     }
@@ -98,6 +98,19 @@ export class DatabaseSearch {
   start(): void {
     this.initialized = true;
     this.schedule(true);
+    this.#showCachedResult();
+  }
+
+  /** Renders a hover-preloaded or recent first page before the queued search confirms it. */
+  #showCachedResult(): void {
+    if (this.activeTab !== 'database' || this.#source.touring()) return;
+
+    try {
+      const cached = inheritanceRepository.cachedSearch(this.#request());
+      if (cached) this.#show(cached, this.page);
+    } catch {
+      /* A query that cannot be built yet waits for the queued search to report it. */
+    }
   }
 
   schedule = (immediate = false): void => {
@@ -204,34 +217,48 @@ export class DatabaseSearch {
     });
   }
 
-  async #run(): Promise<void> {
+  #request(): InheritanceSearchRequest {
     const { filters, uql } = this.#source;
+    return {
+      filters: filters.values,
+      page: this.page - 1,
+      limit: this.pageSize,
+      mode: filters.mode,
+      validation: uql.validation
+    };
+  }
+
+  #show(result: InheritanceSearchResult, requestedPage: number): void {
+    const records =
+      this.listMode === 'infinite' && requestedPage > 1
+        ? [...this.inheritance.records, ...result.records]
+        : result.records;
+
+    this.inheritance = {
+      ...result,
+      records: [...new Map(records.map((record) => [record.id, record])).values()]
+    };
+  }
+
+  async #run(): Promise<void> {
     this.#controller?.abort();
     this.#controller = new AbortController();
     const controller = this.#controller;
     const requestedPage = this.page;
-    this.loading = true;
     this.error = '';
     try {
-      const result = await inheritanceRepository.search(
-        filters.values,
-        requestedPage - 1,
-        this.pageSize,
-        controller.signal,
-        filters.mode,
-        uql.validation
-      );
+      const request = this.#request();
+      // A preloaded or recent result renders without a loading state in between.
+      const cached = inheritanceRepository.cachedSearch(request);
+      if (cached) {
+        this.#show(cached, requestedPage);
+        return;
+      }
 
+      this.loading = true;
+      const result = await inheritanceRepository.search(request, controller.signal);
       if (controller.signal.aborted) return;
-      const records =
-        this.listMode === 'infinite' && requestedPage > 1
-          ? [...this.inheritance.records, ...result.records]
-          : result.records;
-
-      this.inheritance = {
-        ...result,
-        records: [...new Map(records.map((record) => [record.id, record])).values()]
-      };
+      this.#show(result, requestedPage);
     } catch (reason) {
       if (!controller.signal.aborted)
         this.error =

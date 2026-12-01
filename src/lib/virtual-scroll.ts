@@ -183,8 +183,16 @@ export function virtualScroll<T>(host: HTMLElement, initial: Options<T>) {
   }
 
   function render(prepare = false) {
-    if (options.active === false || !host.getClientRects().length || !host.clientWidth) return;
+    if (!host.getClientRects().length || !host.clientWidth) return;
     let view = geometry();
+    // A short list renders every row itself, but must still ask for the next page.
+    if (options.active === false) {
+      topSpacer.remove();
+      bottomSpacer.remove();
+      if (nearRenderedEnd(view)) options.onend?.();
+      return;
+    }
+
     const navigateTo = findIndex ?? options.navigateTo;
     if (!enabled) {
       for (const node of observed) resize.unobserve(node);
@@ -208,11 +216,7 @@ export function virtualScroll<T>(host: HTMLElement, initial: Options<T>) {
         }
       }
 
-      if (
-        items.length &&
-        view.top + 3 * view.height >= host.getBoundingClientRect().height / view.scale
-      )
-        options.onend?.();
+      if (nearRenderedEnd(view)) options.onend?.();
       return;
     }
 
@@ -326,6 +330,11 @@ export function virtualScroll<T>(host: HTMLElement, initial: Options<T>) {
     if (pending) buffer();
     // Check distance on every scroll, measurement and options update, even after jumping past the end.
     if (items.length && view.top + 3 * view.height >= total()) options.onend?.();
+  }
+
+  function nearRenderedEnd(view: { top: number; height: number; scale: number }) {
+    const renderedHeight = host.getBoundingClientRect().height / view.scale;
+    return items.length > 0 && view.top + 3 * view.height >= renderedHeight;
   }
 
   function rebuild() {

@@ -12,14 +12,13 @@ import type { SelectableParent } from '@/lib/veterans/parents/parent-picker';
 import { restoreSavedParent } from '../database-legacy';
 import { automaticInheritanceSort } from '../database-local-results';
 import {
-  decodeDatabaseFilterState,
   filtersFromCompactState,
-  readDatabasePreferences,
   writeDatabasePreferences,
   type CompactDatabaseFilterState,
   type SavedDatabaseFilterState
 } from '../database-preferences';
 import type { DatabaseUqlState } from '../uql/database-uql-state.svelte';
+import { restoreDatabaseFilters } from './database-initial-search';
 
 export interface DatabaseFiltersSource {
   userId: () => string | number | undefined;
@@ -190,21 +189,12 @@ export class DatabaseFilters {
 
   /** Restores the shared URL filters, or the stored ones, plus a linked Trainer ID. */
   restore(query: URLSearchParams): void {
-    const queryState = query.get('filters');
-    if (queryState) {
-      try {
-        this.compact = decodeDatabaseFilterState(queryState);
-        this.mode = this.compact.uql ? 'uql' : 'advanced';
-        this.values = filtersFromCompactState(this.compact, this.mode);
-      } catch {
-        /* Ignore malformed shared filter URLs, matching Angular. */
-      }
-    } else {
-      const restored = readDatabasePreferences(localStorage);
+    const restored = restoreDatabaseFilters(query, localStorage);
+    if (restored) {
       this.mode = restored.mode;
       this.values = restored.filters;
       this.compact = restored.compact;
-      this.saved = restored.saved;
+      if (restored.saved) this.saved = restored.saved;
     }
 
     const linkedTrainerId = query.get('trainer_id')?.trim();

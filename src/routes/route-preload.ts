@@ -183,6 +183,14 @@ const pageDataPreloads: PageDataPreload[] = [
         loadGameDataEntries('characters'),
         loadGameDataEntries('supports')
       ]);
+    },
+    backendLoad: async ({ query }) => {
+      const [{ initialDatabaseSearch }, { inheritanceRepository }] = await Promise.all([
+        import('@/pages/database/search/database-initial-search'),
+        import('@/pages/database/inheritance-repository')
+      ]);
+      const request = initialDatabaseSearch(query, localStorage);
+      return request && inheritanceRepository.preloadSearch(request);
     }
   },
   {
