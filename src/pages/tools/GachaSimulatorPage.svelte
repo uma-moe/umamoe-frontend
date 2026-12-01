@@ -40,7 +40,12 @@
   import GachaBannerPicker from './gacha-simulator/GachaBannerPicker.svelte';
   import { spentLabel } from './gacha-simulator/gacha-copy';
   import { loadPlannerBudgetSource } from './gacha-simulator/gacha-planner-repository';
-  import { readQuickPulls, writeQuickPulls } from './gacha-simulator/gacha-preferences';
+  import {
+    readPullSounds,
+    readQuickPulls,
+    writePullSounds,
+    writeQuickPulls
+  } from './gacha-simulator/gacha-preferences';
   import { readGachaQuery, writeGachaQuery } from './gacha-simulator/gacha-query';
   import GachaPullDialog from './gacha-simulator/GachaPullDialog.svelte';
   import GachaPickupRow from './gacha-simulator/GachaPickupRow.svelte';
@@ -110,6 +115,8 @@
   let drawing = $state(false);
   /** Pulls without their deal and flourish, for someone reading numbers rather than watching. */
   let quickPulls = $state(false);
+  /** The sounds a pull makes, which the reader can turn off for good. */
+  let pullSounds = $state(true);
   let showAllPickups = $state(false);
   let pulling = $state(false);
   let announcement = $state('');
@@ -483,6 +490,7 @@
 
   onMount(() => {
     quickPulls = readQuickPulls();
+    pullSounds = readPullSounds();
     void load();
     return () => {
       request++;
@@ -735,6 +743,12 @@
               bind:checked={quickPulls}
               onchange={(checked) => writeQuickPulls(checked)}
             />
+            <Checkbox
+              id="gacha-pull-sounds"
+              label="Sound effects"
+              bind:checked={pullSounds}
+              onchange={(checked) => writePullSounds(checked)}
+            />
             <div
               class="start-pull"
               bind:this={startPull}
@@ -783,6 +797,7 @@
       {purchases}
       {drawing}
       quick={quickPulls}
+      sound={pullSounds}
       blockedNote={blockedReason}
       {announcement}
       {announcementSeq}
