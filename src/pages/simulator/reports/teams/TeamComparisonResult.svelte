@@ -227,7 +227,9 @@
         <span>{track}</span>
         <span>{comparison.rooms.toLocaleString('en-US')} rooms</span>
         {#if source.from_course_id !== undefined}
-          <span>opponents from {sourceLabel(source.from_course_id)}</span>
+          <span>
+            opponents from {sourceLabel(source.from_course_id)}{source.fit ? ' (adjusted)' : ''}
+          </span>
         {/if}
       </p>
       {#if hasRivals}

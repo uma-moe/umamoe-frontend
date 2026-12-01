@@ -15,6 +15,7 @@
   import TeamLineups from './setup/teams/TeamLineups.svelte';
   import TeamComparisonResult from './reports/teams/TeamComparisonResult.svelte';
   import {
+    closestCmDataset,
     courseName,
     loadCmDatasets,
     meetingName,
@@ -108,16 +109,34 @@
   );
 
   const sourceDatasets = $derived(newestCmPerCourse(cmDatasets ?? []));
+  const closestDataset = $derived(
+    course && cmDatasets ? closestCmDataset(cmDatasets, course) : undefined
+  );
+
   const sourceOptions = $derived.by((): SelectOption[] => {
-    const closest = { value: '', label: 'Closest CM' };
+    const closest = {
+      value: '',
+      label: 'Closest matching CM' + fitNote(closestDataset?.course.course_id),
+      description: closestDataset
+        ? meetingName(closestDataset.snapshot) + ', ' + courseName(closestDataset.course)
+        : undefined
+    };
+
     const listed = sourceDatasets.map((dataset) => ({
       value: String(dataset.course.course_id),
-      label: meetingName(dataset.snapshot) + ', ' + courseName(dataset.course)
+      label: meetingName(dataset.snapshot) + fitNote(dataset.course.course_id),
+      description: courseName(dataset.course)
     }));
     // Until the CM list loads, or when it fails to, a saved pick shows by its course.
+    const savedCourseId = Number(teamCompare.source);
     const saved =
       !cmDatasets && teamCompare.source
-        ? [{ value: teamCompare.source, label: courseLabel(Number(teamCompare.source)) }]
+        ? [
+            {
+              value: teamCompare.source,
+              label: courseLabel(savedCourseId) + fitNote(savedCourseId)
+            }
+          ]
         : [];
 
     return [closest, ...saved, ...listed];
@@ -153,6 +172,14 @@
           raceCourse.distance.toLocaleString('en-US') +
           ' m'
       : 'course ' + courseId;
+  }
+
+  /** The simulator fits the stamina of opponents whose rooms come from another course. */
+  function fitNote(sourceCourseId: number | undefined): string {
+    const borrowed =
+      course !== undefined && sourceCourseId !== undefined && sourceCourseId !== course.course_id;
+
+    return borrowed ? ' (adjusted)' : '';
   }
 
   /** The CM whose rooms the teams raced, by its course: "CM20 on Nakayama Turf 2,500 m". */
