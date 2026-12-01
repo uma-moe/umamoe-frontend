@@ -507,6 +507,13 @@
       <section aria-labelledby="banner-setup-title">
         <div class="section-heading">
           <h2 id="banner-setup-title">Banner</h2>
+          <div class="banner-search">
+            <GachaBannerPicker
+              banners={kindBanners}
+              bind:value={selectedId}
+              onselect={selectBanner}
+            />
+          </div>
           <SegmentedControl
             compact
             label="Gacha type"
@@ -518,38 +525,17 @@
             onchange={selectKind}
           />
         </div>
-        <GachaBannerPicker
-          banners={kindBanners}
-          bind:value={selectedId}
-          onselect={selectBanner}
-        />
-        <div class="banner-details">
-          <div class="banner-visual">
-            {#if selectedBanner.event.image}
-              <img
-                class="banner-image"
-                src={selectedBanner.event.image}
-                alt={`${timelineDisplayTitle(selectedBanner.event)} banner`}
-              />
-            {/if}
-            <dl
-              class="rarity-odds"
-              aria-label="Rarity odds"
-            >
-              {#each rarityOdds as odds (odds.rarity)}
-                <div class:top={odds.rarity === 3}>
-                  <dt>
-                    <GachaRarityMark
-                      {kind}
-                      rarity={odds.rarity}
-                      size={30}
-                    />
-                  </dt>
-                  <dd>{percentFormat.format(odds.rate * 100)}%</dd>
-                </div>
-              {/each}
-            </dl>
-          </div>
+        <div
+          class="banner-details"
+          class:without-art={!selectedBanner.event.image}
+        >
+          {#if selectedBanner.event.image}
+            <img
+              class="banner-image"
+              src={selectedBanner.event.image}
+              alt={`${timelineDisplayTitle(selectedBanner.event)} banner`}
+            />
+          {/if}
           <div class="banner-info">
             <div class="banner-title">
               <h3>{timelineDisplayTitle(selectedBanner.event)}</h3>
@@ -601,10 +587,27 @@
                 </div>
               {/if}
             {/if}
+            <dl
+              class="rarity-odds"
+              aria-label="Rarity odds"
+            >
+              {#each rarityOdds as odds (odds.rarity)}
+                <div class:top={odds.rarity === 3}>
+                  <dt>
+                    <GachaRarityMark
+                      {kind}
+                      rarity={odds.rarity}
+                      size={26}
+                    />
+                  </dt>
+                  <dd>{percentFormat.format(odds.rate * 100)}%</dd>
+                </div>
+              {/each}
+            </dl>
           </div>
         </div>
         <div class="pull-setup">
-          <div class="budget-fields">
+          <div class="pull-controls">
             <TextField
               id="gacha-ticket-budget"
               label={kind === 'support' ? 'Support tickets' : 'Trainee tickets'}
@@ -638,6 +641,18 @@
               oninput={(event) => updateCarats(event, true)}
               onblur={(event) => restoreBudgetField(event, paidCarats)}
             />
+            <div
+              class="start-pull"
+              bind:this={startPull}
+            >
+              <Button
+                icon="dice"
+                disabled={!anyPurchaseAffordable}
+                onclick={() => (pulling = true)}
+              >
+                Start Pulls
+              </Button>
+            </div>
           </div>
           <div class="budget-meta">
             {#if plannerBudget}
@@ -673,18 +688,6 @@
               onclick={resetBudget}
             >
               Reset budget
-            </Button>
-          </div>
-          <div
-            class="start-pull"
-            bind:this={startPull}
-          >
-            <Button
-              icon="dice"
-              disabled={!anyPurchaseAffordable}
-              onclick={() => (pulling = true)}
-            >
-              Start Pulls
             </Button>
           </div>
           {#if blockedReason}

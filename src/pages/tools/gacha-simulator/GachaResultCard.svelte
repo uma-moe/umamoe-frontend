@@ -137,7 +137,7 @@
           <Badge tone="accent">Featured</Badge>
         {/if}
         {#if result.guaranteed}
-          <Badge>10th · SR+</Badge>
+          <Badge>10th SR+</Badge>
         {/if}
       </div>
     {/if}
@@ -280,22 +280,29 @@
     transform: rotateY(180deg);
   }
   /* An open card rests face up, so a quick or skipped pull that drops the turn still shows its face. */
+  /* Turns fill backwards only: a landed card drops its transform, so its text is not left on a
+     composited 3D layer that renders soft. */
   .card-flip.open {
     transform: none;
     /* A near-linear middle: a steeper curve blurs the card through edge-on, so it reads as a card
        that vanishes and comes back already half turned. */
-    animation: card-turn var(--turn, 560ms) cubic-bezier(0.4, 0, 0.6, 1) both
+    animation: card-turn var(--turn, 560ms) cubic-bezier(0.4, 0, 0.6, 1) backwards
       calc(var(--reveal-index, 0) * var(--stagger, 45ms) + var(--lead-in, 100ms));
   }
   /* The lift rides on the scene, so the turn keeps one continuous speed instead of stalling halfway.
      The face is held back until the card is past edge-on, which stops it bleeding through the back. */
   .card-scene.open {
-    animation: card-lift var(--turn, 560ms) ease-in-out both
+    animation: card-lift var(--turn, 560ms) ease-in-out backwards
       calc(var(--reveal-index, 0) * var(--stagger, 45ms) + var(--lead-in, 100ms));
   }
   .card-flip.open .card-face {
-    animation: card-face-shown var(--turn, 560ms) linear both
+    animation: card-face-shown var(--turn, 560ms) linear backwards
       calc(var(--reveal-index, 0) * var(--stagger, 45ms) + var(--lead-in, 100ms));
+  }
+  /* Firefox paints the face's filtered corner badges through the back despite backface-visibility,
+     so a face-down card hides its face outright. */
+  .card-flip:not(.open) .card-face {
+    opacity: 0;
   }
   @keyframes card-lift {
     0% {
@@ -694,23 +701,31 @@
     display: block;
     filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
   }
-  /* The game's own icon for what the card trains, in the corner the game puts it. */
+  /* The game's own icon for what the card trains, opposite the draw number along the art's foot. */
   .type-icon {
     position: absolute;
-    top: 0;
-    right: 0;
+    right: 4px;
+    bottom: 4px;
     width: 20%;
   }
-  /* A support card wears both corner badges along its top edge: rarity left, type right. */
+  /* The art runs under the frame band, so a support card's badges sit inside it. Percentage margins
+     follow the card's width like the band does: the rarity emblem meets the band's inner edge at the
+     top and clears the rounded corner, and the bottom badges keep off the side bands. */
   .result.framed .rarity-art {
     top: 0;
-    left: 8px;
+    left: 0;
     z-index: 20;
+    margin: 4.5% 0 0 6%;
   }
   .result.framed .type-icon {
-    top: 0;
-    right: 0px;
+    right: 0;
     z-index: 20;
+    margin-right: calc(4.5% + 4px);
+  }
+  .result.framed .position {
+    left: 0;
+    z-index: 20;
+    margin-left: calc(4.5% + 4px);
   }
   .type-icon img {
     width: 100%;
@@ -823,7 +838,7 @@
     /* The reveal blooms, then the halo keeps breathing for as long as the pull is on screen. */
     animation:
       card-bloom 1150ms var(--easing-standard)
-        calc(var(--reveal-index, 0) * var(--stagger, 45ms) + 40ms) both,
+        calc(var(--reveal-index, 0) * var(--stagger, 45ms) + 40ms) backwards,
       card-glow 3600ms ease-in-out calc(var(--reveal-index, 0) * var(--stagger, 45ms) + 1190ms)
         infinite alternate;
   }
@@ -834,7 +849,7 @@
   }
   .result.celebrate-top .card-flip.open .card-face {
     animation:
-      card-face-shown var(--turn, 560ms) linear both
+      card-face-shown var(--turn, 560ms) linear backwards
         calc(var(--reveal-index, 0) * var(--stagger, 45ms) + var(--lead-in, 100ms)),
       card-halo 1150ms var(--easing-standard)
         calc(var(--reveal-index, 0) * var(--stagger, 45ms) + 40ms) both,

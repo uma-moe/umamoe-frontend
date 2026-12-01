@@ -1,10 +1,22 @@
+/* A phone puts the banner search on its own line under the title and type. */
 .section-heading {
-  min-height: var(--control-height);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title type'
+    'search search';
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+}
+.section-heading h2 {
+  grid-area: title;
+}
+.section-heading > :global(:last-child) {
+  grid-area: type;
+}
+.banner-search {
+  min-width: 0;
+  grid-area: search;
 }
 h2,
 h3 {
@@ -13,19 +25,13 @@ h3 {
 h2 {
   font-size: var(--font-md);
 }
-/* A phone stacks the art and its odds over the details. */
+/* A phone stacks the art over the details. */
 .banner-details {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  margin-top: 8px;
-}
-.banner-visual {
-  min-width: 0;
-  display: grid;
-  align-content: start;
-  gap: 6px;
+  margin-top: 10px;
 }
 .banner-image {
   width: 100%;
@@ -39,10 +45,11 @@ h2 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
+  border-top: 1px solid var(--border-subtle);
 }
 .rarity-odds div {
   min-width: 0;
-  min-height: 34px;
+  min-height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,9 +73,13 @@ h2 {
 }
 .banner-info {
   min-width: 0;
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+}
+/* The odds close the column level with the bottom of the art. */
+.banner-info .rarity-odds {
+  margin-top: auto;
 }
 .banner-title {
   min-width: 0;
@@ -116,7 +127,7 @@ time {
   list-style: none;
 }
 .pickup-toggle {
-  justify-self: start;
+  align-self: flex-start;
   margin-left: -8px;
 }
 .pickup-toggle :global(svg) {
@@ -134,13 +145,18 @@ p {
 /* The setup surface: what the pull will spend, then the door into it. */
 .pull-setup {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin-top: 12px;
 }
-.budget-fields {
+/* A phone gives Start Pulls its own full-width row under the three budget fields. */
+.pull-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
   gap: 10px;
+}
+.start-pull {
+  grid-column: 1 / -1;
 }
 .budget-meta {
   display: flex;
@@ -180,29 +196,49 @@ p {
   flex: none;
 }
 @media (max-width: 560px) {
-  .budget-fields {
+  .pull-controls {
     gap: 6px;
   }
-  .budget-fields :global(.prefix-icon) {
+  .pull-controls :global(.prefix-icon) {
     display: none;
   }
-  .budget-fields :global(.field-label) {
+  .pull-controls :global(.field-label) {
     font-size: 11px;
   }
-  .budget-fields :global(input[type='number']) {
+  .pull-controls :global(input[type='number']) {
     padding: 0 6px;
     font-size: 12px;
   }
-  .budget-fields :global(.number-controls) {
+  .pull-controls :global(.number-controls) {
     display: none;
   }
 }
 @media (min-width: 768px) {
-  /* The art and its odds hold the left, so the pickups get the room to read as a list. */
+  .section-heading {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'title search type';
+    gap: 12px;
+  }
+  .banner-search {
+    max-width: 560px;
+  }
+  /* The art holds the left, so the pickups and odds get the room to read as a list. */
   .banner-details {
-    grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.15fr);
     gap: 16px;
-    margin-top: 10px;
+  }
+  .banner-details.without-art {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pull-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(160px, auto);
+  }
+  .start-pull {
+    grid-column: auto;
+  }
+  /* Level with the budget inputs it sits beside. */
+  .start-pull :global(.ui-button) {
+    min-height: var(--control-height);
   }
   .banner-info {
     gap: 7px;
