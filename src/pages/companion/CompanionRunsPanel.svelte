@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -131,14 +132,17 @@
   let ingestError = $state('');
 
   $effect(() => {
-    if (!accountId) {
+    const target = accountId;
+    if (!target) {
       analytics = null;
       runs = [];
       replays = [];
       selectedRunDetail = null;
       return;
     }
-    void loadRunsAndAnalytics(accountId);
+    untrack(() => {
+      void loadRunsAndAnalytics(target);
+    });
   });
 
   async function loadRunsAndAnalytics(targetAccount: string): Promise<void> {

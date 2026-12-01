@@ -14,6 +14,8 @@ import { LoopbackWebSocketTransport } from '@/services/client/websocket-transpor
 
 const PAIRING_STORAGE_KEY = 'uma:companion-pairing';
 const MAX_ENVELOPE_LOG = 50;
+const AUTO_PAIR_TIMEOUT_MS = 2500;
+const AUTO_PAIR_RETRY_MS = 4000;
 
 export const DEFAULT_COMPANION_WS_ENDPOINT = 'ws://127.0.0.1:42420/ws';
 
@@ -22,6 +24,8 @@ export interface CompanionBridgeConnectInput {
   token: string;
   ttlMinutes: number;
 }
+
+type FetchLike = typeof fetch;
 
 export class CompanionBridgeSession {
   active = $state(false);
@@ -32,11 +36,15 @@ export class CompanionBridgeSession {
 
   readonly #transport: ClientTransport;
   readonly #bridge: ClientBridge;
+  readonly #fetcher: FetchLike;
   #unsubscribers: Array<() => void> = [];
+  #autoPairTimer: ReturnType<typeof setTimeout> | undefined;
+  #pairingInFlight = false;
 
-  constructor(transport?: ClientTransport, autoReconnect = true) {
+  constructor(transport?: ClientTransport, autoReconnect = true, fetcher?: FetchLike) {
     this.#transport = transport ?? new LoopbackWebSocketTransport();
     this.#bridge = new ClientBridge(this.#transport, { autoReconnect });
+    this.#fetcher = fetcher ?? ((input, init) => window.fetch(input, init));
   }
 
   activate(search = ''): CompanionBridgeConnectInput | null {
@@ -69,15 +77,87 @@ export class CompanionBridgeSession {
 
     const saved = readSavedPairing();
     if (saved) {
-      void this.connect(saved).catch(() => undefined);
+      void this.connect(saved).catch(() => {
+        if (this.active) void this.autoPair(saved.endpoint);
+      });
       return saved;
     }
 
+    void this.autoPair(DEFAULT_COMPANION_WS_ENDPOINT);
     return null;
+  }
+
+  async autoPair(endpoint = DEFAULT_COMPANION_WS_ENDPOINT): Promise<boolean> {
+    if (!this.active || this.#pairingInFlight) return false;
+    this.#clearAutoPairTimer();
+    this.#pairingInFlight = true;
+    this.lastError = '';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AUTO_PAIR_TIMEOUT_MS);
+
+    try {
+      const pairUrl = pairUrlFromWsEndpoint(endpoint);
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1';
+      const response = await this.#fetcher(pairUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origin }),
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        throw new Error(`Pairing handshake returned HTTP ${response.status}.`);
+      }
+
+      const data = (await response.json()) as {
+        endpoint?: unknown;
+        token?: unknown;
+        expiresAt?: unknown;
+        ttlMinutes?: unknown;
+      };
+
+      const resolvedEndpoint =
+        typeof data.endpoint === 'string' && data.endpoint.trim()
+          ? data.endpoint.trim()
+          : endpoint.trim();
+      const token = typeof data.token === 'string' ? data.token.trim() : '';
+      const ttlMinutes =
+        typeof data.ttlMinutes === 'number' && data.ttlMinutes > 0 ? data.ttlMinutes : 15;
+      const expiresAt =
+        typeof data.expiresAt === 'string' && Number.isFinite(Date.parse(data.expiresAt))
+          ? data.expiresAt
+          : new Date(Date.now() + ttlMinutes * 60_000).toISOString();
+
+      const descriptor: ClientConnectionDescriptor = {
+        endpoint: resolvedEndpoint,
+        token,
+        expiresAt
+      };
+      validateDescriptor(descriptor);
+      savePairing({ endpoint: resolvedEndpoint, token, ttlMinutes });
+      await this.#bridge.connect(descriptor);
+      return true;
+    } catch (reason: unknown) {
+      clientConnection.set('not-installed');
+      if (reason instanceof Error && reason.message.includes('device')) {
+        this.lastError = reason.message;
+      }
+      if (this.active) {
+        this.#autoPairTimer = setTimeout(() => {
+          void this.autoPair(endpoint);
+        }, AUTO_PAIR_RETRY_MS);
+      }
+      return false;
+    } finally {
+      clearTimeout(timer);
+      this.#pairingInFlight = false;
+    }
   }
 
   async connect(input: CompanionBridgeConnectInput): Promise<void> {
     if (!this.active) this.activate();
+    this.#clearAutoPairTimer();
     this.lastError = '';
 
     const ttlMinutes = Math.max(1, Math.min(1440, Number(input.ttlMinutes) || 15));
@@ -99,6 +179,7 @@ export class CompanionBridgeSession {
   }
 
   disconnect(): void {
+    this.#clearAutoPairTimer();
     this.lastError = '';
     this.#bridge.disconnect();
   }
@@ -108,6 +189,7 @@ export class CompanionBridgeSession {
   }
 
   useCloudFallback(): void {
+    this.#clearAutoPairTimer();
     this.lastError = '';
     this.#bridge.useCloudFallback();
   }
@@ -118,6 +200,7 @@ export class CompanionBridgeSession {
   }
 
   stop(): void {
+    this.#clearAutoPairTimer();
     if (!this.active) return;
     this.active = false;
     this.#bridge.disconnect();
@@ -125,6 +208,23 @@ export class CompanionBridgeSession {
     this.#unsubscribers = [];
     this.lastError = '';
   }
+
+  #clearAutoPairTimer(): void {
+    if (this.#autoPairTimer) clearTimeout(this.#autoPairTimer);
+    this.#autoPairTimer = undefined;
+  }
+}
+
+export function pairUrlFromWsEndpoint(wsEndpoint: string): string {
+  const parsed = new URL(wsEndpoint.trim());
+  if (!['ws:', 'wss:'].includes(parsed.protocol)) {
+    throw new Error('Pairing endpoint must use WebSocket transport.');
+  }
+  if (!['127.0.0.1', '[::1]', 'localhost'].includes(parsed.hostname)) {
+    throw new Error('Pairing endpoint must stay on this device.');
+  }
+  const httpProtocol = parsed.protocol === 'wss:' ? 'https:' : 'http:';
+  return `${httpProtocol}//${parsed.host}/pair`;
 }
 
 export function parsePairingFromSearch(search: string): CompanionBridgeConnectInput | null {

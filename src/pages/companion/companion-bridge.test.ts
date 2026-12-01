@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clientConnection,
   clientLastEnvelope,
@@ -10,7 +10,11 @@ import type {
   ClientTransport,
   ClientTransportStatus
 } from '@/services/client/client-types';
-import { CompanionBridgeSession, parsePairingFromSearch } from './companion-bridge.svelte';
+import {
+  CompanionBridgeSession,
+  pairUrlFromWsEndpoint,
+  parsePairingFromSearch
+} from './companion-bridge.svelte';
 
 class FakeTransport implements ClientTransport {
   connectCalls = 0;
@@ -56,23 +60,32 @@ describe('CompanionBridgeSession', () => {
     clientLastEvent.set(null);
   });
 
-  it('does not connect until activated on the companion route and disconnects on stop', async () => {
+  it('auto-pairs via loopback POST /pair on activate and disconnects cleanly on stop', async () => {
     const transport = new FakeTransport();
-    const session = new CompanionBridgeSession(transport, false);
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            endpoint: 'ws://127.0.0.1:42420/ws',
+            token: 'auto-paired-token',
+            expiresAt: '2999-01-01T00:00:00.000Z'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const session = new CompanionBridgeSession(transport, false, fetcher);
 
     expect(transport.connectCalls).toBe(0);
     expect(session.active).toBe(false);
 
     session.activate();
     expect(session.active).toBe(true);
-    expect(transport.connectCalls).toBe(0);
 
-    await session.connect({
-      endpoint: 'ws://127.0.0.1:42420/ws',
-      token: 'dev-pairing-code',
-      ttlMinutes: 15
-    });
-    expect(transport.connectCalls).toBe(1);
+    await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+    expect(fetcher).toHaveBeenCalledWith(
+      'http://127.0.0.1:42420/pair',
+      expect.objectContaining({ method: 'POST' })
+    );
     expect(session.connectionState).toBe('connected');
 
     transport.emit({
@@ -95,11 +108,15 @@ describe('CompanionBridgeSession', () => {
     expect(transport.disconnectCalls).toBe(1);
   });
 
-  it('rejects non-loopback WebSocket endpoints', async () => {
+  it('rejects non-loopback WebSocket endpoints in connect and pairUrlFromWsEndpoint', async () => {
     const transport = new FakeTransport();
-    const session = new CompanionBridgeSession(transport, false);
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
     session.activate();
 
+    expect(() => pairUrlFromWsEndpoint('wss://evil.example/ws')).toThrow(
+      'Pairing endpoint must stay on this device.'
+    );
     await expect(
       session.connect({
         endpoint: 'wss://evil.example/ws',
@@ -109,6 +126,7 @@ describe('CompanionBridgeSession', () => {
     ).rejects.toThrow('Pairing endpoint must stay on this device.');
     expect(transport.connectCalls).toBe(0);
     expect(session.lastError).toContain('stay on this device');
+    session.stop();
   });
 
   it('parses pairing parameters when launched from companion deep link', () => {

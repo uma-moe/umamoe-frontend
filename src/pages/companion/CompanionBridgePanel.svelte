@@ -36,7 +36,17 @@
     if (initialTtlMinutes) ttlMinutes = initialTtlMinutes;
   });
 
-  async function handleConnect(): Promise<void> {
+  async function handleAutoPair(): Promise<void> {
+    if (connecting) return;
+    connecting = true;
+    try {
+      await session.autoPair(endpoint);
+    } finally {
+      connecting = false;
+    }
+  }
+
+  async function handleManualConnect(): Promise<void> {
     if (connecting) return;
     connecting = true;
     try {
@@ -85,9 +95,9 @@
       <strong>2. Local WebSocket bridge</strong>
       <span>
         {#if session.connectionState === 'connected'}
-          Connected on {endpoint}.
+          Auto-paired and connected on {endpoint}.
         {:else}
-          Bridge stays idle outside /companion (current state: {session.connectionState}).
+          Auto-pairing with local client on {endpoint} (state: {session.connectionState}).
         {/if}
       </span>
     </li>
@@ -111,7 +121,8 @@
   >
     <h2 id="ws-bridge-heading">Local WebSocket bridge</h2>
     <p class="companion-muted">
-      Starts only while you remain on /companion and disconnects cleanly when leaving this route.
+      Auto-pairs with http://127.0.0.1:42420/pair on entering /companion and disconnects cleanly
+      when leaving this route.
     </p>
 
     {#if session.lastError}
@@ -124,47 +135,13 @@
       </Banner>
     {/if}
 
-    <div class="companion-field">
-      <label for="ws-endpoint">Loopback WebSocket endpoint</label>
-      <input
-        id="ws-endpoint"
-        class="companion-input"
-        type="text"
-        bind:value={endpoint}
-        placeholder="ws://127.0.0.1:42420/ws"
-      />
-    </div>
-
-    <div class="companion-field">
-      <label for="ws-token">Short-lived pairing token</label>
-      <input
-        id="ws-token"
-        class="companion-input"
-        type="text"
-        bind:value={token}
-        placeholder="Enter pairing code shown by desktop client"
-      />
-    </div>
-
-    <div class="companion-field">
-      <label for="ws-ttl">Pairing TTL (minutes)</label>
-      <input
-        id="ws-ttl"
-        class="companion-input"
-        type="number"
-        min="1"
-        max="1440"
-        bind:value={ttlMinutes}
-      />
-    </div>
-
     <div class="companion-actions">
       <Button
         variant="primary"
         loading={connecting}
-        onclick={() => void handleConnect()}
+        onclick={() => void handleAutoPair()}
       >
-        Connect
+        Auto-Pair Now
       </Button>
       <Button
         variant="secondary"
@@ -186,6 +163,55 @@
         Cloud Fallback
       </Button>
     </div>
+
+    <details class="companion-manual">
+      <summary>Manual pairing override</summary>
+      <div class="companion-manual-fields">
+        <div class="companion-field">
+          <label for="ws-endpoint">Loopback WebSocket endpoint</label>
+          <input
+            id="ws-endpoint"
+            class="companion-input"
+            type="text"
+            bind:value={endpoint}
+            placeholder="ws://127.0.0.1:42420/ws"
+          />
+        </div>
+
+        <div class="companion-field">
+          <label for="ws-token">Short-lived pairing token</label>
+          <input
+            id="ws-token"
+            class="companion-input"
+            type="text"
+            bind:value={token}
+            placeholder="Enter pairing code shown by desktop client"
+          />
+        </div>
+
+        <div class="companion-field">
+          <label for="ws-ttl">Pairing TTL (minutes)</label>
+          <input
+            id="ws-ttl"
+            class="companion-input"
+            type="number"
+            min="1"
+            max="1440"
+            bind:value={ttlMinutes}
+          />
+        </div>
+
+        <div class="companion-actions">
+          <Button
+            variant="secondary"
+            loading={connecting}
+            onclick={() => void handleManualConnect()}
+          >
+            Manual Connect
+          </Button>
+        </div>
+      </div>
+    </details>
 
     <p class="companion-muted">
       Last envelope timestamp: {session.lastEventAt ?? '-'}
@@ -235,7 +261,7 @@
 
     {#if !session.envelopes.length}
       <p class="companion-muted">
-        No envelopes received yet. Connect to a local companion server to inspect live events.
+        No envelopes received yet. Waiting for local companion handshake or snapshot events.
       </p>
     {:else}
       <div class="companion-log">
@@ -320,6 +346,27 @@
     font-size: var(--font-xs);
   }
 
+  .companion-manual {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--factor-field-bg);
+  }
+
+  .companion-manual summary {
+    cursor: pointer;
+    font-size: var(--font-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  .companion-manual-fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
   .companion-field {
     display: flex;
     flex-direction: column;
@@ -339,7 +386,7 @@
     padding: 8px 10px;
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
+    background: var(--color-surface-2);
     color: var(--factor-field-text);
     font-family: inherit;
     font-size: var(--font-sm);
