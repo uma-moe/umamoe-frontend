@@ -8,7 +8,9 @@
     type AnalyticsSummaryResponse,
     type RaceReplayRow,
     type TrainingRunDetail,
-    type TrainingRunRow
+    type TrainingRunRow,
+    type TtCutoffsResponse,
+    type TtVolumeResponse
   } from './companion-repository';
 
   interface Props {
@@ -26,6 +28,10 @@
   let replays = $state<RaceReplayRow[]>([]);
   let selectedRunDetail = $state<TrainingRunDetail | null>(null);
   let busyRunId = $state('');
+  let ttRegion = $state<'global' | 'jp'>('global');
+  let ttCutoffs = $state<TtCutoffsResponse | null>(null);
+  let ttVolume = $state<TtVolumeResponse | null>(null);
+  let ttLoading = $state(false);
 
   const ingestPresets: Record<string, { path: string; payload: unknown }> = {
     'Manual Run': {
@@ -115,6 +121,97 @@
         replay_payload: { frames: [{ t: 0, positions: [0, 0, 0] }] }
       }
     },
+    'LoH Season Result': {
+      path: '/ingest/loh-result',
+      payload: {
+        heroes_id: 11,
+        region: 'global',
+        stage: 2,
+        stage_step: 4,
+        league_rank: 15,
+        league_score: 33400,
+        ranking: 142,
+        is_finalist: true,
+        hero_gauge: 100,
+        team_name: 'Bridge Test Team',
+        chara_stats: [
+          {
+            trained_chara_id: 700001,
+            card_id: 100101,
+            running_style: 1,
+            rank_count_1: 18,
+            rank_count_2: 7,
+            rank_count_3: 3,
+            rank_count_unplaced: 2
+          }
+        ]
+      }
+    },
+    'LoH Borders & Top-96': {
+      path: '/ingest/loh-rankings',
+      payload: {
+        heroes_id: 11,
+        region: 'global',
+        borders: [{ ranking_range_id: 1, league_score: 36800 }],
+        ranking_entries: [
+          {
+            rank: 1,
+            league_score: 38200,
+            viewer_id: 123456789,
+            snapshot_id: 1,
+            team_name: 'Sample Top Team',
+            leader_chara_id: 100101
+          }
+        ]
+      }
+    },
+    'TT Cutoff & Player Volume': {
+      path: '/ingest/tt-cutoff',
+      payload: {
+        region: 'global',
+        term_id: 202601,
+        team_class: 6,
+        border_line: {
+          promotion_rank: 0,
+          keep_rank: 12500,
+          demotion_rank: 31250,
+          promotion_point: 0,
+          keep_point: 542000,
+          demotion_point: 485000
+        },
+        observed_rank: 8200,
+        best_point: 561000
+      }
+    },
+    'CM Chara Stats': {
+      path: '/ingest/cm-chara-stats',
+      payload: {
+        cm_id: 22,
+        stats: [
+          {
+            trained_chara_id: 500101,
+            card_id: 100101,
+            race_count: 20,
+            win_count: 9,
+            second_count: 6,
+            third_count: 3
+          }
+        ]
+      }
+    },
+    'Event (Training Challenge)': {
+      path: '/ingest/event-record',
+      payload: {
+        event_type: 'training_challenge',
+        event_id: 301,
+        region: 'global',
+        score: 48200,
+        rank: 124,
+        win_count: 5,
+        clear_count: 5,
+        details_json: { mission_clear_count: 15 }
+      }
+    },
     'Auth-Leak Guard (expect 400)': {
       path: '/ingest/training-run',
       payload: {
@@ -138,12 +235,33 @@
       runs = [];
       replays = [];
       selectedRunDetail = null;
+      ttCutoffs = null;
+      ttVolume = null;
       return;
     }
     untrack(() => {
       void loadRunsAndAnalytics(target);
+      void loadTeamTrials(ttRegion);
     });
   });
+
+  async function loadTeamTrials(region: 'global' | 'jp' = ttRegion): Promise<void> {
+    ttRegion = region;
+    ttLoading = true;
+    try {
+      const [cutoffsRes, volumeRes] = await Promise.all([
+        companionRepository.getTtCutoffs(region),
+        companionRepository.getTtVolume(region, 12)
+      ]);
+      ttCutoffs = cutoffsRes;
+      ttVolume = volumeRes;
+    } catch {
+      ttCutoffs = null;
+      ttVolume = null;
+    } finally {
+      ttLoading = false;
+    }
+  }
 
   async function loadRunsAndAnalytics(targetAccount: string): Promise<void> {
     loading = true;
@@ -332,6 +450,99 @@
           {/if}
         </div>
       </div>
+    {/if}
+  </section>
+
+  <section
+    class="companion-card"
+    aria-labelledby="tt-cutoffs-heading"
+  >
+    <div class="companion-run-header">
+      <h2 id="tt-cutoffs-heading">Team Trials Cutoffs and Estimated Player Volume</h2>
+      <div class="companion-actions">
+        <Button
+          variant={ttRegion === 'global' ? 'primary' : 'ghost'}
+          size="sm"
+          onclick={() => void loadTeamTrials('global')}
+        >
+          Global
+        </Button>
+        <Button
+          variant={ttRegion === 'jp' ? 'primary' : 'ghost'}
+          size="sm"
+          onclick={() => void loadTeamTrials('jp')}
+        >
+          JP
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onclick={() => void loadTeamTrials(ttRegion)}
+        >
+          Refresh
+        </Button>
+      </div>
+    </div>
+
+    {#if ttLoading && !ttCutoffs}
+      <Spinner
+        centered
+        minHeight="80px"
+        label="Loading Team Trials cutoffs..."
+      />
+    {:else if ttCutoffs}
+      <p class="companion-muted">
+        Latest term: {ttCutoffs.term_id ?? 'None yet'}, Estimated active players: {ttCutoffs.estimated_total_players !==
+        null
+          ? ttCutoffs.estimated_total_players.toLocaleString()
+          : 'Waiting for class border observations'}
+      </p>
+
+      {#if !ttCutoffs.classes.length}
+        <p class="companion-muted">
+          No Team Trials class cutoffs recorded yet for {ttRegion.toUpperCase()}.
+        </p>
+      {:else}
+        <div class="companion-tt-grid">
+          {#each ttCutoffs.classes as cls (cls.team_class)}
+            <div class="companion-metric-box">
+              <h3>Class {cls.team_class}</h3>
+              <p class="companion-muted">
+                Est. players: {cls.estimated_class_players !== null
+                  ? cls.estimated_class_players.toLocaleString()
+                  : 'N/A'} (Samples: {cls.sample_count})
+              </p>
+              <p class="companion-muted">
+                Promo: {cls.promotion_point.toLocaleString()} pts (rank {cls.promotion_rank.toLocaleString()})
+              </p>
+              <p class="companion-muted">
+                Keep: {cls.keep_point.toLocaleString()} pts (rank {cls.keep_rank.toLocaleString()})
+              </p>
+              <p class="companion-muted">
+                Demote: {cls.demotion_point.toLocaleString()} pts (rank {cls.demotion_rank.toLocaleString()})
+              </p>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      {#if ttVolume?.terms?.length}
+        <div class="companion-metric-box">
+          <h3>Recent term volume ({ttVolume.terms.length})</h3>
+          <p class="companion-muted">
+            {ttVolume.terms
+              .map(
+                (t) =>
+                  `Term ${t.term_id}: ${t.estimated_total_players !== null ? t.estimated_total_players.toLocaleString() : 'N/A'}`
+              )
+              .join(', ')}
+          </p>
+        </div>
+      {/if}
+    {:else}
+      <p class="companion-muted">
+        Team Trials cutoff data is unavailable for {ttRegion.toUpperCase()}.
+      </p>
     {/if}
   </section>
 
@@ -527,6 +738,12 @@
   .companion-metrics {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .companion-tt-grid {
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   }
 
   @media (min-width: 720px) {

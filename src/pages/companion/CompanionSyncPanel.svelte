@@ -49,7 +49,12 @@
     {
       key: 'sync_cm_results',
       label: 'Champions Meeting results',
-      description: 'Record league, round results, and final placements.'
+      description: 'Record league, round results, final placements, and runner race counts.'
+    },
+    {
+      key: 'sync_loh_results',
+      label: 'League of Heroes results',
+      description: 'Record LoH league score, final standing, and character race history.'
     },
     {
       key: 'sync_achievements',
@@ -70,6 +75,11 @@
       key: 'sync_replays',
       label: 'Race replays',
       description: 'Upload captured race replay payloads to private R2.'
+    },
+    {
+      key: 'sync_events',
+      label: 'Special events and challenges',
+      description: 'Sync Training Challenge, Team Building, Challenge Match, Story, and Raid data.'
     },
     {
       key: 'allow_anon_aggregates',
@@ -117,10 +127,12 @@
       prefs = await companionRepository.updatePrefs(accountId, {
         sync_support_roster: prefs.sync_support_roster,
         sync_cm_results: prefs.sync_cm_results,
+        sync_loh_results: prefs.sync_loh_results,
         sync_achievements: prefs.sync_achievements,
         sync_gacha_pulls: prefs.sync_gacha_pulls,
         sync_training_runs: prefs.sync_training_runs,
         sync_replays: prefs.sync_replays,
+        sync_events: prefs.sync_events,
         sync_profile_live: prefs.sync_profile_live,
         allow_anon_aggregates: prefs.allow_anon_aggregates
       });

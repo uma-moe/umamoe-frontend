@@ -4,10 +4,12 @@ export interface CompanionSyncPrefs {
   account_id: string;
   sync_support_roster: boolean;
   sync_cm_results: boolean;
+  sync_loh_results: boolean;
   sync_achievements: boolean;
   sync_gacha_pulls: boolean;
   sync_training_runs: boolean;
   sync_replays: boolean;
+  sync_events: boolean;
   sync_profile_live: boolean;
   allow_anon_aggregates: boolean;
   updated_at: string;
@@ -103,16 +105,58 @@ export interface AutomationAttestationStatus {
   accepted_at: string | null;
 }
 
+export interface LohAccountResponse {
+  results: unknown[];
+  chara_stats: unknown[];
+}
+
+export interface TtClassCutoffSummary {
+  team_class: number;
+  promotion_rank: number;
+  keep_rank: number;
+  demotion_rank: number;
+  promotion_point: number;
+  keep_point: number;
+  demotion_point: number;
+  max_observed_rank: number;
+  estimated_class_players: number | null;
+  sample_count: number;
+  observed_at: string;
+}
+
+export interface TtCutoffsResponse {
+  region: string;
+  term_id: number | null;
+  estimated_total_players: number | null;
+  classes: TtClassCutoffSummary[];
+  history: unknown[];
+}
+
+export interface TtVolumeTermSummary {
+  term_id: number;
+  estimated_total_players: number | null;
+  classes: TtClassCutoffSummary[];
+}
+
+export interface TtVolumeResponse {
+  region: string;
+  terms: TtVolumeTermSummary[];
+}
+
 export interface CompanionExportBundle {
   account_id: string;
   exported_at: string;
   prefs: CompanionSyncPrefs;
   support_roster: unknown[];
   cm_results: unknown[];
+  cm_chara_stats: unknown[];
+  loh_results: unknown[];
+  loh_chara_stats: unknown[];
   achievements: unknown[];
   gacha_pulls: unknown[];
   training_runs: TrainingRunRow[];
   race_replays: RaceReplayRow[];
+  event_records: unknown[];
   analytics_rollup: unknown[];
   automation_attested: boolean;
   r2_objects: {
@@ -220,6 +264,29 @@ export const companionRepository = {
   deleteAllData: (accountId: string) =>
     appHttp.request<CompanionDeleteSummary>(`/api/v4/companion/data/${enc(accountId)}`, {
       method: 'DELETE'
+    }),
+
+  getLohResults: (accountId: string) =>
+    appHttp.request<LohAccountResponse>(`/api/v4/companion/loh/${enc(accountId)}`),
+
+  getLohBorders: (heroesId: number, region = 'global') =>
+    appHttp.request<unknown[]>(`/api/v4/companion/loh/borders/${heroesId}`, {
+      query: { region }
+    }),
+
+  getTtCutoffs: (region = 'global', termId?: number) =>
+    appHttp.request<TtCutoffsResponse>('/api/v4/companion/tt/cutoffs', {
+      query: { region, term_id: termId }
+    }),
+
+  getTtVolume: (region = 'global', limit = 26) =>
+    appHttp.request<TtVolumeResponse>('/api/v4/companion/tt/volume', {
+      query: { region, limit }
+    }),
+
+  getEvents: (accountId: string, eventType?: string) =>
+    appHttp.request<unknown[]>(`/api/v4/companion/events/${enc(accountId)}`, {
+      query: { event_type: eventType }
     }),
 
   heartbeat: (accountId: string) =>
