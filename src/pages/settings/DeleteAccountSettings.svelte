@@ -3,17 +3,17 @@
   import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import { logout } from '@/services/auth/auth-state';
-  import { deleteAccount } from './account-deletion';
-  import { settingsErrorMessage as message } from './settings-errors';
+  import { deleteAccount, describeDeletionFailure } from './account-deletion';
 
-  type DeletionStep = 'confirm' | 'deleting' | 'deleted';
+  type DeletionStep = 'confirm' | 'deleting' | 'deleted' | 'session-ended';
 
   let dialogOpen = $state(false);
   let step = $state<DeletionStep>('confirm');
   let deleteError = $state('');
 
   function openConfirmation(): void {
-    deleteError = '';
+    // An ended session keeps its explanation, because retrying cannot succeed.
+    if (step === 'confirm') deleteError = '';
     dialogOpen = true;
   }
 
@@ -28,9 +28,15 @@
       // The dialog may have been closed while the request ran, and the result still has to be seen.
       dialogOpen = true;
     } catch (reason) {
-      deleteError = message(reason);
-      step = 'confirm';
+      const failure = describeDeletionFailure(reason);
+      deleteError = failure.message;
+      step = failure.sessionEnded ? 'session-ended' : 'confirm';
     }
+  }
+
+  function signInAgain(): void {
+    // A full load, like signing out, so the ended session's state does not linger.
+    window.location.assign('/login');
   }
 
   function leaveWhenDeleted(): void {
@@ -48,8 +54,8 @@
   </header>
   <div class="card-body delete-account-row">
     <p>
-      Permanently deletes your uma.moe account and everything saved to it. Trainer profiles, clubs
-      and rankings come from the game and stay.
+      Permanently deletes your login, linked game accounts, uploaded veterans, API keys, bookmarks,
+      saved partners and synced Carat Planner plans.
     </p>
     <Button
       variant="danger"
@@ -83,10 +89,7 @@
         <li>Bookmarks and saved partners</li>
         <li>Synced Carat Planner plans and their share links</li>
       </ul>
-      <p>
-        Trainer profiles, clubs and rankings come from the game and stay. A profile you have hidden
-        stays hidden.
-      </p>
+      <p>A profile you have hidden stays hidden.</p>
       {#if deleteError}
         <p
           class="error-msg"
@@ -108,14 +111,18 @@
       >
         Cancel
       </Button>
-      <Button
-        variant="danger"
-        icon="trash"
-        loading={step === 'deleting'}
-        onclick={confirmDeletion}
-      >
-        Delete account
-      </Button>
+      {#if step === 'session-ended'}
+        <Button onclick={signInAgain}>Sign in</Button>
+      {:else}
+        <Button
+          variant="danger"
+          icon="trash"
+          loading={step === 'deleting'}
+          onclick={confirmDeletion}
+        >
+          Delete account
+        </Button>
+      {/if}
     {/if}
   {/snippet}
 </Dialog>

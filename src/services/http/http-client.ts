@@ -45,7 +45,7 @@ interface PipelineRequest {
 type Next = (request: PipelineRequest) => Promise<Response>;
 type Middleware = (request: PipelineRequest, next: Next) => Promise<Response>;
 
-function backendErrorMessage(body: unknown): string | undefined {
+export function backendErrorMessage(body: unknown): string | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const details = body as Record<string, unknown>;
   return [details.message, details.detail, details.error]

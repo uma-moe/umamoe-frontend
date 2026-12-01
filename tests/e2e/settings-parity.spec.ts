@@ -219,13 +219,44 @@ test('a refused account deletion says why and keeps the session', async ({ page 
   const confirmation = page.getByRole('dialog', { name: 'Delete your account?', exact: true });
   await confirmation.getByRole('button', { name: 'Delete account', exact: true }).click();
 
-  await expect(confirmation.getByRole('alert')).toContainText(
+  await expect(confirmation.getByRole('alert')).toHaveText(
     'This environment is read-only for user writes.'
   );
   await expect(confirmation.getByRole('button', { name: 'Delete account' })).toBeEnabled();
   expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe(
     'settings-parity-token'
   );
+});
+
+test('an ended session cannot delete the account and offers to sign in again', async ({ page }) => {
+  await mockSettings(page);
+  let sessionEnded = false;
+  await page.route('**/api/auth/me', (route) => {
+    if (route.request().method() === 'DELETE') sessionEnded = true;
+    if (!sessionEnded) return route.fallback();
+
+    return route.fulfill({
+      status: 401,
+      json: { error: 'Your session has expired. Sign in again.', status: 401 }
+    });
+  });
+
+  await page.goto('/settings');
+  await page
+    .locator('.settings-card')
+    .getByRole('button', { name: 'Delete account', exact: true })
+    .click();
+
+  const confirmation = page.getByRole('dialog', { name: 'Delete your account?', exact: true });
+  await confirmation.getByRole('button', { name: 'Delete account', exact: true }).click();
+
+  await expect(confirmation.getByRole('alert')).toHaveText(
+    'Your session has expired. Sign in again to delete your account.'
+  );
+  await expect(confirmation.getByRole('button', { name: 'Delete account' })).toHaveCount(0);
+
+  await confirmation.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test('populated Settings shares the wide page layout and responsive ad placements', async ({
