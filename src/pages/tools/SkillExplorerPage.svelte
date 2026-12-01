@@ -677,6 +677,13 @@
   description="Overview of individual skill value and activation timing across every course."
   width="wide"
 >
+  <Banner
+    title="Still being built"
+    reportable={false}
+  >
+    Skill Explorer is still in development, and its data is not fully updated yet. Values and
+    activation timings can change as the remaining courses and skills are recalculated.
+  </Banner>
   {#if pageError}
     <Banner
       title="Skill Explorer unavailable"
