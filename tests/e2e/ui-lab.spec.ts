@@ -288,7 +288,7 @@ test('layout preview shows centered ad placeholders and keeps its footer dismiss
       adRequests.push(request.url());
   });
 
-  await page.setViewportSize({ width: 2240, height: 1080 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/ui?example=page-layout');
   await expect(page.locator('.app-page')).toBeVisible();
   const rail = page.locator('[data-ad-kind="rail"]:visible');

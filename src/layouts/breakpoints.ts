@@ -22,7 +22,7 @@ export const SCREEN_LAYOUTS: readonly ScreenLayoutContract[] = [
     label: 'Compact',
     min: 768,
     max: 1799,
-    navigation: '64px navigation rail, inline ads below 2215px and ad rails at 2215px and above'
+    navigation: '64px navigation rail, inline ads below 1715px and a right ad rail above'
   },
   { id: 'expanded', label: 'Expanded', min: 1800, navigation: '240px navigation rail' }
 ] as const;
@@ -58,8 +58,9 @@ export const PAGE_LAYOUT = {
   ads: {
     railWidth: 160,
     railGap: 20,
-    // Publift tag 4302 defines fuse_breakpoints.xl at 2215px and leaves sizeMapping.l empty on rails.
-    railMin: 2215,
+    // Matches Publift tag 4302 fuse_breakpoints: l (1715px) for right rail and xl (2215px) for dual rails.
+    railMin: 1715,
+    counterRailMin: 1800,
     balancedRailsMin: 2215,
     desktopFooterMin: 1098,
     leaderboardHeight: 90,

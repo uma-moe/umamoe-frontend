@@ -112,7 +112,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   page,
   isMobile
 }) => {
-  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.setViewportSize({ width: 1714, height: 900 });
   await mockDatabase(page);
   await page.route('**/search/query?*', (route) =>
     route.fulfill({
@@ -141,8 +141,9 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
       const element = document.getElementById(id);
       window.adRegistrations.push({ id, fuse: element.dataset.fuse, width: element.getBoundingClientRect().width });
       const rail = element.dataset.fuse.includes('sticky_vrec');
-      // Tag 4302 only serves rail sizes at xl (2215px); keep sizeMapping.l empty like live Fuse.
-      if (rail && innerWidth < 2215) return;
+      const leftRail = element.dataset.fuse.includes('_lhs');
+      if (leftRail && innerWidth < 2215) return;
+      if (rail && innerWidth < 1715) return;
       element.innerHTML = rail ? '<div style="height:600px;width:160px">Rail advertisement</div>' : '<div style="height:250px;width:300px">Test advertisement</div>';
     }, pageInit() { window.adPages.push(location.pathname); }, destroyZone(id) { window.adDestroyed.push(id); } };
   `
@@ -155,7 +156,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   });
 
   if (!isMobile)
-    expect((await page.locator('[data-app-shell]').boundingBox())!.width).toBeLessThan(1920);
+    expect((await page.locator('[data-app-shell]').boundingBox())!.width).toBeLessThan(1714);
   const inline = page.locator('[data-ad-kind="inline"]');
   const top = page.locator('[data-ad-kind="leaderboard"]');
   const right = page.locator('[data-ad-position="right-rail"]');
@@ -188,9 +189,11 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
       Number(element.closest('[data-virtual-index]')?.getAttribute('data-virtual-index'))
     )
   ).toBe(5);
-  for (const width of [1700, 1715, 1920, 2199, 2214, 2215, 2560, 1920, 1536, 1301, 390, 2215]) {
+  for (const width of [
+    1714, 1715, 1799, 1800, 1815, 1920, 2214, 2215, 2560, 1920, 1536, 1301, 390, 1715
+  ]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width >= 2215) {
+    if (width >= 1715) {
       await expect(right).toBeVisible();
       await expect(inline.first()).toBeHidden();
       await expect(top).toBeHidden();
@@ -212,6 +215,14 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
           )
         )
         .toBe(true);
+    } else {
+      await expect(right).toBeHidden();
+      await expect(inline.first()).toBeVisible();
+      await expect(top).toBeVisible();
+      expect((await top.boundingBox())!.height).toBe(width < 768 ? 50 : 90);
+    }
+
+    if (width >= 2215) {
       const left = page.locator('[data-ad-position="left-rail"]');
       await expect(left.getByText('Rail advertisement')).toBeVisible();
       expect(
@@ -222,13 +233,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
             getComputedStyle(element).maxHeight
           ])
       ).toEqual(['160px', '600px']);
-    } else {
-      await expect(right).toBeHidden();
-      await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
-      await expect(inline.first()).toBeVisible();
-      await expect(top).toBeVisible();
-      expect((await top.boundingBox())!.height).toBe(width < 768 ? 50 : 90);
-    }
+    } else await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
@@ -277,15 +282,16 @@ test('global ad placeholder flag renders visible placeholders across all viewpor
       'data-ad-placement',
       width >= 1098 ? 'scrolling_sticky_footer' : 'sticky_footer'
     );
-    if (width >= 2215) {
+    if (width >= 1715) {
       await expect(top).toBeHidden();
       await expect(rightRail).toBeVisible();
-      await expect(leftRail).toBeVisible();
     } else {
       await expect(top).toBeVisible();
       await expect(rightRail).toBeHidden();
-      await expect(leftRail).toBeHidden();
     }
+
+    if (width >= 2215) await expect(leftRail).toBeVisible();
+    else await expect(leftRail).toBeHidden();
   }
 
   expect(fuseRequests).toBe(0);

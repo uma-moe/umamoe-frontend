@@ -60,6 +60,7 @@ describe('screen layout contract', () => {
     expect(tokenSource).toContain('--ad-inline-mobile-height: 100px');
     expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.railMin}px`);
     expect(adRegionSource).toContain(`min-width: ${PAGE_LAYOUT.ads.railMin}px`);
+    expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.counterRailMin}px`);
     expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.balancedRailsMin}px`);
     expect(stickyFooterSource).toContain(`= ${PAGE_LAYOUT.ads.desktopFooterMin}`);
     expect(pageFrameSource).toContain('has-ad-rails');

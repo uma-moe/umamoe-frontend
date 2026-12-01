@@ -190,7 +190,7 @@
     }
   }
 
-  @media (min-width: 2215px) {
+  @media (min-width: 1715px) {
     .rail-alternative {
       display: none;
     }
