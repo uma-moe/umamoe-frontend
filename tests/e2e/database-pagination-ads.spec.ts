@@ -190,10 +190,10 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
     )
   ).toBe(5);
   for (const width of [
-    1714, 1715, 1799, 1800, 1815, 1920, 2214, 2215, 2560, 1920, 1536, 1301, 390, 1715
+    1714, 1715, 1799, 1800, 1815, 1920, 2214, 2215, 2560, 1920, 1536, 1301, 390, 2215
   ]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width >= 1715) {
+    if (width >= 2215) {
       await expect(right).toBeVisible();
       await expect(inline.first()).toBeHidden();
       await expect(top).toBeHidden();
@@ -344,19 +344,27 @@ test('blocked advertising collapses ad rails and expands content to full width o
     })
   );
 
-  // Measure baseline 1080p content width with ads active.
+  // Default 1080p uses full width with header/inline ads; ?ad=1 enables the 1080p right rail.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/database');
-  await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
-  const contentWithAds = (await page.locator('[data-page-content]').boundingBox())!.width;
+  await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
+  await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeVisible();
+  const fullWidthDefault = (await page.locator('[data-page-content]').boundingBox())!.width;
 
-  // Simulate an adblocker aborting fuse.js.
+  await page.goto('/database?ad=1');
+  await expect(page.locator('html')).toHaveClass(/\bads-rail-l\b/);
+  await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
+  await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeHidden();
+  const contentWithAds = (await page.locator('[data-page-content]').boundingBox())!.width;
+  expect(fullWidthDefault).toBeGreaterThan(contentWithAds + 200);
+
+  // Simulate an adblocker aborting fuse.js while ?ad=1 is enabled.
   await page.unroute('https://cdn.fuseplatform.net/**/fuse.js');
   await page.route('https://cdn.fuseplatform.net/**/fuse.js', (route) =>
     route.abort('blockedbyclient')
   );
 
-  await page.goto('/database');
+  await page.goto('/database?ad=1');
   await expect(page.locator('html')).toHaveClass(/\bads-collapsed\b/);
   await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
   await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();

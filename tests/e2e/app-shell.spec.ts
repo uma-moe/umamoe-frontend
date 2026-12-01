@@ -32,7 +32,7 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
 
       const right = page.locator('[data-ad-position="right-rail"]');
       const left = page.locator('[data-ad-position="left-rail"]');
-      if (path === '/database' && width >= 1715) {
+      if (path === '/database' && width >= 2215) {
         await expect(right).toBeVisible();
         const ad = await right.boundingBox();
         expect(ad!.x).toBeGreaterThanOrEqual(content!.x + content!.width - 1);

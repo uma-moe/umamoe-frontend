@@ -190,7 +190,13 @@
     }
   }
 
-  @media (min-width: 1715px) {
+  @media (min-width: 1715px) and (max-width: 2214px) {
+    :global(html.ads-rail-l) .rail-alternative {
+      display: none;
+    }
+  }
+
+  @media (min-width: 2215px) {
     .rail-alternative {
       display: none;
     }

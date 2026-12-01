@@ -12,7 +12,8 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   localStorage.clear();
-  document.documentElement.classList.remove('ads-collapsed');
+  sessionStorage.clear();
+  document.documentElement.classList.remove('ads-collapsed', 'ads-rail-l');
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete window.fusetag;
@@ -296,4 +297,31 @@ it('collapses ad slots on advertising opt-out without collapsing placeholder pre
   history.replaceState(null, '', '/database?ad_placeholders=1');
   expect(await loadFuse()).toBe(false);
   expect(document.documentElement.classList.contains('ads-collapsed')).toBe(false);
+});
+
+it('toggles the opt-in 1080p right rail via ?ad=1 / ?ad=0 and placeholder mode', async () => {
+  const { syncAdPlaceholders, setAdPlaceholdersEnabled } = await import('./ad-placeholders');
+
+  syncAdPlaceholders();
+  expect(document.documentElement.classList.contains('ads-rail-l')).toBe(false);
+
+  history.replaceState(null, '', '/database?ad=1');
+  syncAdPlaceholders();
+  expect(document.documentElement.classList.contains('ads-rail-l')).toBe(true);
+
+  // Persists across SPA route changes in the same tab.
+  history.replaceState(null, '', '/rankings');
+  syncAdPlaceholders();
+  expect(document.documentElement.classList.contains('ads-rail-l')).toBe(true);
+
+  // ?ad=0 disables the opt-in rail cleanly.
+  history.replaceState(null, '', '/rankings?ad=0');
+  syncAdPlaceholders();
+  expect(document.documentElement.classList.contains('ads-rail-l')).toBe(false);
+
+  // Placeholder preview mode also enables the 1080p rail preview.
+  setAdPlaceholdersEnabled(true);
+  expect(document.documentElement.classList.contains('ads-rail-l')).toBe(true);
+  setAdPlaceholdersEnabled(false);
+  expect(document.documentElement.classList.contains('ads-rail-l')).toBe(false);
 });

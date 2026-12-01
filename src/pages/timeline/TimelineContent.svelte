@@ -541,7 +541,14 @@
     top: calc((100dvh - var(--ad-rail-height)) / 2 - var(--timeline-viewport-top, 0px));
     z-index: var(--z-rail);
   }
-  @media (min-width: 1715px) {
+  @media (min-width: 1715px) and (max-width: 2214px) {
+    @container timeline-viewport (min-height:616px) {
+      :global(html.ads-rail-l:not(.ads-collapsed)) .timeline-right-rail {
+        display: block;
+      }
+    }
+  }
+  @media (min-width: 2215px) {
     @container timeline-viewport (min-height:616px) {
       :global(html:not(.ads-collapsed)) .timeline-right-rail {
         display: block;

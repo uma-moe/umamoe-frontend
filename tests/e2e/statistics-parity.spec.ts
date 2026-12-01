@@ -613,7 +613,7 @@ test('Statistics uses the standard frame, grouped tabs and a centered right rail
   isMobile
 }) => {
   test.skip(isMobile, 'Desktop rail layout');
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 2215, height: 1080 });
   await mockStatistics(page);
   await page.goto('/tools/statistics');
   await expect(page.getByRole('tablist', { name: 'Statistics sections' })).toHaveClass(
@@ -671,7 +671,7 @@ test('Statistics uses the standard frame, grouped tabs and a centered right rail
     expect(geometry.width).toBeGreaterThan(1300);
     expect(geometry.heading).toBeCloseTo(geometry.summary, 0);
     expect(geometry.headerTop).toBe(geometry.frameTop);
-    expect(geometry.columns).toBe(width >= 1715 ? 2 : 1);
+    expect(geometry.columns).toBe(width >= 2215 ? 2 : 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({
       path: test.info().outputPath(`statistics-standard-frame-${width}.png`),

@@ -1,5 +1,5 @@
 import { runtimeConfig } from '@/services/runtime-config';
-import { readAdPlaceholdersEnabled } from './ad-placeholders';
+import { isAdPreviewRoute, readAdPlaceholdersEnabled } from './ad-placeholders';
 import { fuseAllowed, fuseScriptUrl, insertFuseScript } from './fuse-bootstrap';
 import { afterPagePaint, afterPageReady } from '@/routes/after-page-paint';
 
@@ -40,13 +40,9 @@ export function fuseEnabled(): boolean {
   return fuseAllowed(runtimeConfig.providersEnabled);
 }
 
-function isPreviewRoute(): boolean {
-  return typeof location !== 'undefined' && /^\/ui(?:-lab)?\/?$/.test(location.pathname);
-}
-
 function setAdsCollapsed(collapsed: boolean): void {
   if (typeof document === 'undefined') return;
-  const active = collapsed && !readAdPlaceholdersEnabled() && !isPreviewRoute();
+  const active = collapsed && !readAdPlaceholdersEnabled() && !isAdPreviewRoute();
   document.documentElement.classList.toggle('ads-collapsed', active);
 }
 

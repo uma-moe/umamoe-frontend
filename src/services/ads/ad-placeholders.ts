@@ -2,8 +2,10 @@ import { writable } from 'svelte/store';
 import { runtimeConfig } from '@/services/runtime-config';
 
 export const AD_PLACEHOLDERS_STORAGE_KEY = 'umamoe-ad-placeholders-v1';
+export const AD_RAIL_L_STORAGE_KEY = 'umamoe-ad-rail-l-v1';
 
 const QUERY_KEYS = ['ad_placeholders', 'ads_placeholders', 'ads_preview', 'fuse_placeholders'];
+const RAIL_L_QUERY_KEYS = ['ad', 'ad_rail', 'ad_rails'];
 const TRUTHY_VALUES = new Set(['true', '1', 'on']);
 const FALSY_VALUES = new Set(['false', '0', 'off']);
 
@@ -49,6 +51,36 @@ export function readAdPlaceholdersEnabled(): boolean {
   return fallback;
 }
 
+export function isAdPreviewRoute(): boolean {
+  return typeof location !== 'undefined' && /^\/ui(?:-lab)?\/?$/.test(location.pathname);
+}
+
+export function readAdRailLEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(location.search);
+    for (const key of RAIL_L_QUERY_KEYS) {
+      const parsed = parseFlag(params.get(key));
+      if (parsed !== undefined) {
+        if (parsed) sessionStorage.setItem(AD_RAIL_L_STORAGE_KEY, 'true');
+        else sessionStorage.removeItem(AD_RAIL_L_STORAGE_KEY);
+        return parsed;
+      }
+    }
+
+    return parseFlag(sessionStorage.getItem(AD_RAIL_L_STORAGE_KEY)) === true;
+  } catch {
+    return false;
+  }
+}
+
+function syncDocumentAdClasses(placeholders: boolean): void {
+  if (typeof document === 'undefined') return;
+  if (placeholders || isAdPreviewRoute())
+    document.documentElement.classList.remove('ads-collapsed');
+  document.documentElement.classList.toggle('ads-rail-l', placeholders || readAdRailLEnabled());
+}
+
 const store = writable<boolean>(readAdPlaceholdersEnabled());
 
 export const adPlaceholdersEnabled = {
@@ -57,11 +89,7 @@ export const adPlaceholdersEnabled = {
 
 export function syncAdPlaceholders(): boolean {
   const enabled = readAdPlaceholdersEnabled();
-  if (
-    typeof document !== 'undefined' &&
-    (enabled || (typeof location !== 'undefined' && /^\/ui(?:-lab)?\/?$/.test(location.pathname)))
-  )
-    document.documentElement.classList.remove('ads-collapsed');
+  syncDocumentAdClasses(enabled);
   store.set(enabled);
   return enabled;
 }
@@ -69,8 +97,7 @@ export function syncAdPlaceholders(): boolean {
 export function setAdPlaceholdersEnabled(enabled: boolean): void {
   if (typeof window !== 'undefined') {
     window.__UMAMOE_AD_PLACEHOLDERS__ = enabled;
-    if (enabled && typeof document !== 'undefined')
-      document.documentElement.classList.remove('ads-collapsed');
+    syncDocumentAdClasses(enabled);
     try {
       localStorage.setItem(AD_PLACEHOLDERS_STORAGE_KEY, String(enabled));
     } catch {
