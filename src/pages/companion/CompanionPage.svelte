@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Tabs from '@/components/navigation/Tabs.svelte';
@@ -38,7 +39,7 @@
     { id: 'runs', label: 'Runs & Ingest Test' }
   ];
 
-  $effect(() => {
+  onMount(() => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
     const initialPairing = session.activate(search);
     if (initialPairing) {

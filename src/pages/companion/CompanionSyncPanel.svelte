@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -78,12 +79,15 @@
   ];
 
   $effect(() => {
-    if (!accountId) {
+    const target = accountId;
+    if (!target) {
       prefs = null;
       attestation = null;
       return;
     }
-    void loadAll(accountId);
+    untrack(() => {
+      void loadAll(target);
+    });
   });
 
   async function loadAll(targetAccount: string): Promise<void> {
