@@ -5,27 +5,29 @@ import {
   type SupportCardData
 } from '@/lib/game-data/support-cards/support-cards';
 import type { GachaKind, GachaPool, GachaPoolSource } from '@/lib/gacha-simulator/gacha-draw';
-import { createPlannerGachaPool } from '@/lib/gacha-simulator/planner-gacha-pool';
+import {
+  decodeGachaPoolMembers,
+  NO_POOL_MEMBERS,
+  type GachaPoolMemberIndex
+} from '@/lib/gacha-simulator/gacha-pool-members';
+import {
+  createPlannerGachaPool,
+  publishedPoolCards,
+  releasedPoolCards,
+  type GachaPoolCatalog,
+  type PoolCard
+} from '@/lib/gacha-simulator/planner-gacha-pool';
 import { plannerResourceRepository } from '@/pages/carat-planner/planner-resource-repository';
 import { timelineRepository, type TimelineRecord } from '@/pages/timeline/timeline-repository';
-import { MasterDataSession } from '@/pages/tools/master-data/master-data-session.svelte';
-import type { ExactGachaPools } from './exact-gacha-pools';
-import { parseGachaPools } from './gacha-pool-parser';
 import { loadJpGachaCatalog } from './jp-gacha-catalog';
 
 const STANDARD_SCOUT = 3;
-const POOL_QUERY = `
-  SELECT data.id, data.card_type, data.cost_single, data.draw_guarantee_rarity,
-         available.card_id, available.rarity, available.odds, available.is_pickup
-  FROM gacha_data AS data
-  JOIN gacha_available AS available ON available.gacha_id = data.id
-  WHERE data.type = 3 AND data.card_type IN (1, 2)
-  ORDER BY data.id, available.card_id
-`;
 
 export interface GachaBanner {
   event: TimelineRecord;
   pool: GachaPool;
+  /** Whether the pool's cards are the game's own list or a guess from JP's release dates. */
+  cardList: 'game' | 'release-dates';
 }
 
 export interface GachaSimulatorData {
@@ -38,11 +40,15 @@ export interface GachaSimulatorData {
 interface ScoutBanner {
   event: TimelineRecord;
   kind: GachaKind;
-  jpReleaseDate: Date;
+}
+
+/** What the release-date guess reads, for a scout without a published card list. */
+interface ReleasedCardSources {
+  catalog: GachaPoolCatalog;
+  scoutedTopRarity: ReadonlySet<number>;
 }
 
 let pendingData: Promise<GachaSimulatorData> | undefined;
-let pendingExactPools: Promise<ExactGachaPools> | undefined;
 
 /** One read shared by the hover preload and the page. A failed read is dropped, so a retry reads again. */
 export function loadGachaSimulatorData(): Promise<GachaSimulatorData> {
@@ -55,24 +61,10 @@ export function loadGachaSimulatorData(): Promise<GachaSimulatorData> {
 }
 
 /**
- * The game's own card list for every Global pool, read from the game database. The planner pools
- * already carry the same rates, so the page shows those first and reads this once it is usable.
- */
-export function loadExactGachaPools(): Promise<ExactGachaPools> {
-  pendingExactPools ??= readExactGachaPools().catch((error: unknown) => {
-    pendingExactPools = undefined;
-    throw error;
-  });
-
-  return pendingExactPools;
-}
-
-/**
- * Reads the banners the way the Carat Planner does: the timeline names them and the planner's gacha
- * files carry each one's rates, taken from the Global, preliminary and JP game data when those files
- * are built. The rest of a pool is every card JP had released by the banner's date, which is close
- * to the game's list but not it: the catalog dates many early cards to launch day and cannot tell an
- * event reward from a scout card below the top rarity. `loadExactGachaPools` settles that.
+ * Reads the banners the way the Carat Planner does: the timeline names them, and the planner's
+ * files carry each one's rates and every card of its pool, taken from the Global, preliminary and
+ * JP game data when those files are built. A scout the files list no cards for gets every card JP
+ * had released by its date instead, and says so in `cardList`.
  */
 async function readGachaSimulatorData(): Promise<GachaSimulatorData> {
   const [timeline, globalCharacters, globalSupportCards, core] = await Promise.all([
@@ -82,38 +74,38 @@ async function readGachaSimulatorData(): Promise<GachaSimulatorData> {
     plannerResourceRepository.core()
   ]);
   const scouts = timeline.events.flatMap(scoutBanner);
-  const [gachas, jpCatalog] = await Promise.all([
+  const [gachas, jpCatalog, poolMembers] = await Promise.all([
     plannerResourceRepository.gachasFor(
       scouts.map(({ event }) => event),
       core
     ),
-    loadJpGachaCatalog(timeline.catalog.characters, globalSupportCards)
+    loadJpGachaCatalog(timeline.catalog.characters, globalSupportCards),
+    loadPoolMembers()
   ]);
 
   const gachaByEvent = new Map(gachas.map((gacha) => [gacha.event_id, gacha]));
-  const scoutedTopRarity = topRarityPickups(gachas);
-  const poolCatalog = {
-    characters: [...jpCatalog.characters.values()],
-    supports: [...jpCatalog.supports.values()]
+  const releasedCardSources: ReleasedCardSources = {
+    catalog: {
+      characters: [...jpCatalog.characters.values()],
+      supports: [...jpCatalog.supports.values()]
+    },
+    scoutedTopRarity: topRarityPickups(gachas)
   };
 
   const banners = scouts
-    .flatMap(({ event, kind, jpReleaseDate }): GachaBanner[] => {
+    .flatMap(({ event, kind }): GachaBanner[] => {
       const gacha = gachaByEvent.get(event.id);
       if (!gacha) return [];
 
+      const members = poolMembers[kind].get(gacha.gacha_id);
       try {
-        const pool = createPlannerGachaPool({
-          gacha,
-          kind,
-          jpReleaseDate,
-          catalog: poolCatalog,
-          scoutedTopRarity,
-          source: poolSource(gacha)
-        });
-        return [{ event, pool }];
+        const cards = members
+          ? publishedPoolCards(members)
+          : releasedCards(event, kind, releasedCardSources);
+        const pool = createPlannerGachaPool({ gacha, kind, cards, source: poolSource(gacha) });
+        return [{ event, pool, cardList: members ? 'game' : 'release-dates' }];
       } catch {
-        // Collection banners and incomplete rates stay out rather than drawing from wrong odds.
+        // Select scouts and incomplete rates stay out rather than drawing from wrong odds.
         return [];
       }
     })
@@ -136,13 +128,41 @@ async function readGachaSimulatorData(): Promise<GachaSimulatorData> {
   };
 }
 
-/** A standard character or support scout the timeline can place in JP's release history. */
+/** A standard character or support scout. */
 function scoutBanner(event: TimelineRecord): ScoutBanner[] {
   const kind = bannerKind(event);
   const isStandardScout = event.gachaType === STANDARD_SCOUT && event.gachaId !== undefined;
-  if (!kind || !isStandardScout || !event.jpReleaseDate) return [];
+  if (!kind || !isStandardScout) return [];
 
-  return [{ event, kind, jpReleaseDate: event.jpReleaseDate }];
+  return [{ event, kind }];
+}
+
+/**
+ * The card lists arrived in a later resource set than the rates. Without them, or when they
+ * cannot be read, every pool falls back to the release-date guess.
+ */
+async function loadPoolMembers(): Promise<GachaPoolMemberIndex> {
+  try {
+    return decodeGachaPoolMembers(await plannerResourceRepository.gachaPools());
+  } catch {
+    return NO_POOL_MEMBERS;
+  }
+}
+
+/** The guess needs the banner's place in JP's release history, which a Global-only scout lacks. */
+function releasedCards(
+  event: TimelineRecord,
+  kind: GachaKind,
+  { catalog, scoutedTopRarity }: ReleasedCardSources
+): PoolCard[] {
+  if (!event.jpReleaseDate) throw new Error('The banner has no JP release date.');
+
+  return releasedPoolCards({
+    kind,
+    jpReleaseDate: event.jpReleaseDate,
+    catalog,
+    scoutedTopRarity
+  });
 }
 
 function bannerKind(event: TimelineRecord): GachaKind | undefined {
@@ -166,38 +186,4 @@ function poolSource(gacha: PlannerGachaEntry): GachaPoolSource {
   if (gacha.provenance === 'global_master') return 'live';
   if (gacha.provenance === 'global_early_master') return 'preliminary';
   return 'estimated';
-}
-
-async function readExactGachaPools(): Promise<ExactGachaPools> {
-  const session = new MasterDataSession();
-  try {
-    if (!(await session.openPublished()))
-      throw new Error(session.loadError || 'The game database could not be opened.');
-
-    const live = await readPools(session, 'live');
-    let preliminary = new Map<number, GachaPool>();
-    try {
-      if (await session.openPreliminary()) preliminary = await readPools(session, 'preliminary');
-    } catch {
-      // A preliminary banner keeps the planner's pool.
-    }
-
-    return { live, preliminary };
-  } finally {
-    session.destroy();
-  }
-}
-
-async function readPools(
-  session: MasterDataSession,
-  source: GachaPoolSource
-): Promise<Map<number, GachaPool>> {
-  await session.run(POOL_QUERY);
-  if (session.queryError) throw new Error(session.queryError);
-
-  const result = session.result;
-  if (!result) throw new Error('The game database returned no gacha pools.');
-  if (result.truncated) throw new Error('The gacha pool response was too large to read safely.');
-
-  return parseGachaPools(result.values, source);
 }
