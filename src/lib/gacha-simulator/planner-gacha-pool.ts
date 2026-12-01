@@ -1,18 +1,29 @@
 import type { PlannerGachaEntry, PlannerPickupRate } from '@/lib/carat-planner/carat-planner';
 import type { CharacterData } from '@/lib/game-data/characters';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-cards';
-import type { GachaKind, GachaPool, GachaPoolEntry, GachaRarity } from './gacha-draw';
+import type {
+  GachaKind,
+  GachaPool,
+  GachaPoolEntry,
+  GachaPoolSource,
+  GachaRarity
+} from './gacha-draw';
 
-export interface FutureGachaCatalog {
+export interface GachaPoolCatalog {
   characters: readonly CharacterData[];
   supports: readonly SupportCardData[];
 }
 
-interface FuturePoolInput {
+interface PlannerPoolInput {
   gacha: PlannerGachaEntry;
   kind: GachaKind;
+  /** The banner's date in JP, which the catalog's release dates are measured against. */
   jpReleaseDate: Date;
-  catalog: FutureGachaCatalog;
+  catalog: GachaPoolCatalog;
+  /** Top-rarity cards some scout has featured. A card handed out as a reward never is, and never
+   * joins a pool; lower rarities carry no such record, so they count from their release. */
+  scoutedTopRarity: ReadonlySet<number>;
+  source: GachaPoolSource;
 }
 
 interface Candidate {
@@ -21,16 +32,19 @@ interface Candidate {
 }
 
 const RARITIES = [1, 2, 3] as const;
+const TOP_RARITY = 3;
 const TOTAL_ODDS = 1_000_000;
 
-/** Rebuild a future pool from inferred pickup rates and cards released by the JP banner
- * date. Non-featured weights are split evenly as they are in the master data. */
-export function createFutureGachaPool({
+/** Builds a banner's pool from the planner's published rates and the cards JP had released by the
+ * banner's date. Non-featured weights are split evenly as they are in the master data. */
+export function createPlannerGachaPool({
   gacha,
   kind,
   jpReleaseDate,
-  catalog
-}: FuturePoolInput): GachaPool {
+  catalog,
+  scoutedTopRarity,
+  source
+}: PlannerPoolInput): GachaPool {
   if (Number.isNaN(jpReleaseDate.getTime())) throw new Error('The JP banner date is invalid.');
 
   const candidates = (kind === 'character' ? catalog.characters : catalog.supports)
@@ -45,7 +59,8 @@ export function createFutureGachaPool({
       )
         return [];
 
-      return [{ id, rarity: card.rarity }];
+      const neverScouted = card.rarity === TOP_RARITY && !scoutedTopRarity.has(id);
+      return neverScouted ? [] : [{ id, rarity: card.rarity }];
     })
     .sort((left, right) => left.id - right.id);
   const candidateById = new Map(candidates.map((candidate) => [candidate.id, candidate]));
@@ -82,7 +97,7 @@ export function createFutureGachaPool({
     kind,
     cost: gacha.jewel_cost_per_pull ?? 150,
     guaranteedRarity: 2,
-    source: 'estimated',
+    source,
     entries
   };
 }

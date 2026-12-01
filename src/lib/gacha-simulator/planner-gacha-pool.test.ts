@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlannerGachaEntry } from '@/lib/carat-planner/carat-planner';
 import type { CharacterData } from '@/lib/game-data/characters';
-import { createFutureGachaPool } from './future-gacha-pool';
+import { createPlannerGachaPool } from './planner-gacha-pool';
 import { rarityRate } from './gacha-draw';
 
 function character(id: number, rarity: 1 | 2 | 3, releaseDate: string): CharacterData {
@@ -30,9 +30,9 @@ const gacha: PlannerGachaEntry = {
   ]
 };
 
-describe('future gacha pools', () => {
+describe('planner gacha pools', () => {
   it('preserves published rates and splits the remainder across JP-released cards', () => {
-    const pool = createFutureGachaPool({
+    const pool = createPlannerGachaPool({
       gacha,
       kind: 'character',
       jpReleaseDate: new Date('2026-04-20T03:00:00Z'),
@@ -46,7 +46,9 @@ describe('future gacha pools', () => {
           character(111901, 3, '2026-04-21')
         ],
         supports: []
-      }
+      },
+      scoutedTopRarity: new Set([100401, 111801, 111901]),
+      source: 'estimated'
     });
 
     expect(pool.source).toBe('estimated');
@@ -62,13 +64,42 @@ describe('future gacha pools', () => {
     expect(rarityRate(pool, 3)).toBe(0.03);
   });
 
+  it('leaves out a top-rarity card no scout has featured, such as an event reward', () => {
+    const eventRewardId = 100501;
+
+    const pool = createPlannerGachaPool({
+      gacha,
+      kind: 'character',
+      jpReleaseDate: new Date('2026-04-20T03:00:00Z'),
+      catalog: {
+        characters: [
+          character(100101, 1, '2021-02-24'),
+          character(100301, 2, '2021-02-24'),
+          character(100401, 3, '2021-02-24'),
+          character(eventRewardId, 3, '2021-02-24'),
+          character(111801, 3, '2026-04-20')
+        ],
+        supports: []
+      },
+      scoutedTopRarity: new Set([100401, 111801]),
+      source: 'live'
+    });
+
+    const pooledIds = pool.entries.map((entry) => entry.cardId);
+    expect(pooledIds).not.toContain(eventRewardId);
+    expect(pool.source).toBe('live');
+    expect(rarityRate(pool, 3)).toBe(0.03);
+  });
+
   it('rejects rates without a valid remainder pool', () => {
     expect(() =>
-      createFutureGachaPool({
+      createPlannerGachaPool({
         gacha,
         kind: 'character',
         jpReleaseDate: new Date('2026-04-20'),
-        catalog: { characters: [character(111801, 3, '2026-04-20')], supports: [] }
+        catalog: { characters: [character(111801, 3, '2026-04-20')], supports: [] },
+        scoutedTopRarity: new Set([111801]),
+        source: 'estimated'
       })
     ).toThrow('remainder pool');
   });

@@ -206,6 +206,12 @@ const pageDataPreloads: PageDataPreload[] = [
         import('@/lib/game-data/support-cards/support-cards')
       ]);
       return Promise.all([timelineRepository.load(), loadCharacters(), loadSupportCards()]);
+    },
+    // The banners' rates are the planner's protected gacha files.
+    backendLoad: async () => {
+      const { loadGachaSimulatorData } =
+        await import('@/pages/tools/gacha-simulator/gacha-simulator-repository');
+      return loadGachaSimulatorData();
     }
   },
   {

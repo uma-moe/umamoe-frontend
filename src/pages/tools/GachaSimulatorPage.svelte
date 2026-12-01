@@ -36,6 +36,7 @@
     type PlannerBudgetSource
   } from '@/lib/gacha-simulator/planner-budget';
   import { timelineDisplayTitle } from '@/lib/timeline/events/timeline-pickups';
+  import { afterPageReady } from '@/routes/after-page-paint';
   import GachaBannerPicker from './gacha-simulator/GachaBannerPicker.svelte';
   import { spentLabel } from './gacha-simulator/gacha-copy';
   import { loadPlannerBudgetSource } from './gacha-simulator/gacha-planner-repository';
@@ -57,8 +58,10 @@
     type GachaDisplayCatalog,
     type GachaItemDisplay
   } from './gacha-simulator/gacha-display';
+  import { exactGachaPool, type ExactGachaPools } from './gacha-simulator/exact-gacha-pools';
   import {
-    GachaSimulatorRepository,
+    loadExactGachaPools,
+    loadGachaSimulatorData,
     type GachaBanner
   } from './gacha-simulator/gacha-simulator-repository';
 
@@ -76,7 +79,6 @@
   /** How long a pull waits for its art before revealing anyway. */
   const ART_WAIT_MS = 4000;
 
-  const repository = new GachaSimulatorRepository();
   const numberFormat = new Intl.NumberFormat();
   const percentFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
   /** Planner days are UTC calendar days. */
@@ -116,6 +118,8 @@
   let announcedBannerId = '';
   let startPull = $state<HTMLDivElement>();
   let request = 0;
+  /** The game's own card lists. Read at draw time only, so their arrival redraws nothing. */
+  let exactPools: ExactGachaPools | undefined;
 
   const currentBudget = $derived<GachaBudget>({
     tickets: ticketBudgets[kind],
@@ -202,7 +206,7 @@
         ? 'Rates and every card come from the current Global game data.'
         : pool.source === 'preliminary'
           ? 'Rates and every card come from the preliminary Global game data, which can still change.'
-          : 'Featured cards come from JP. The standard 3% / 18% / 79% rates and the rest of the pool are inferred, so treat these odds as an estimate.';
+          : 'Rates and featured cards come from the JP game data, and the rest of the pool is every card JP had released by then. Treat these odds as an estimate for Global.';
 
     return [
       source,
@@ -221,7 +225,7 @@
     plannerError = '';
 
     try {
-      const [data, planner] = await Promise.all([repository.load(), loadPlanner()]);
+      const [data, planner] = await Promise.all([loadGachaSimulatorData(), loadPlanner()]);
       if (token !== request) return;
 
       plannerSource = planner;
@@ -241,11 +245,27 @@
       if (staleBanner || requested.kind !== kind) writeGachaQuery({ kind, banner: selectedId });
 
       dataWarning = data.warning ?? '';
+      void loadExactPools(token);
     } catch (error) {
       if (token === request)
         loadError = error instanceof Error ? error.message : 'The banners could not be loaded.';
     } finally {
       if (token === request) loading = false;
+    }
+  }
+
+  /** The banners already carry the game's rates. This settles which cards fill the rest of a pool,
+   * after the page is usable, and a draw keeps the planner's pool if it cannot be read. */
+  async function loadExactPools(token: number) {
+    try {
+      await afterPageReady();
+      const pools = await loadExactGachaPools();
+      if (token === request) exactPools = pools;
+    } catch (error: unknown) {
+      console.warn(
+        'The game database pools could not be read. Draws use the planner pools.',
+        error
+      );
     }
   }
 
@@ -365,7 +385,8 @@
 
     let drawn: GachaDrawResult[];
     try {
-      drawn = drawGacha(banner.pool, offer.count, { guaranteed: offer.guaranteed });
+      const pool = exactGachaPool(banner, exactPools) ?? banner.pool;
+      drawn = drawGacha(pool, offer.count, { guaranteed: offer.guaranteed });
     } catch (error) {
       drawError = error instanceof Error ? error.message : 'This banner could not be drawn.';
       return;
@@ -465,7 +486,6 @@
     void load();
     return () => {
       request++;
-      repository.destroy();
     };
   });
 </script>
