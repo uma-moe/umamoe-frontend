@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import './christmas-theme.css';
-  import ChristmasSnow from './ChristmasSnow.svelte';
+  import ChristmasSnow from './snow/ChristmasSnow.svelte';
+
+  let { capsHost }: { capsHost: HTMLElement } = $props();
 
   const FROST_CARD_SELECTOR = '.quick-link, .card, .circle-card, .settings-card';
 
@@ -69,7 +71,7 @@
   <div class="christmas-forest"></div>
   <div class="christmas-scrim"></div>
 </div>
-<ChristmasSnow />
+<ChristmasSnow {capsHost} />
 
 <style>
   .christmas-backdrop {

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { theme } from '@/stores/theme';
-  import { onBlizzard, onChristmasBurst, type ChristmasBurstDetail } from './christmas-burst';
+  import { onBlizzard, onChristmasBurst, type ChristmasBurstDetail } from '../christmas-burst';
+  import { mountAnchoredSnowCaps, type AnchoredSnowCaps } from './anchored-snow-caps';
   import {
     createSnowPile,
     depositSnow,
@@ -14,6 +15,16 @@
     type SnowPuffSpawn,
     type SnowSurfaceKind
   } from './snow-piles';
+  import {
+    HOVER_SHAKE_SELECTOR,
+    capForSurface,
+    classifySurface,
+    findSnowSurfaces,
+    isFooterUnderStatisticsStrip,
+    isSurfaceLargeEnough
+  } from './snow-surfaces';
+
+  let { capsHost }: { capsHost: HTMLElement } = $props();
 
   type FlakeKind = 'bokeh' | 'puff' | 'crystal' | 'frost-star' | 'diamond';
 
@@ -73,26 +84,10 @@
   const LIGHT_BURST_COLORS = ['#c92a3e', '#d68910', '#188656', '#3282d6', '#ffffff'];
   const INTERACTIVE_SELECTOR =
     'a, button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [contenteditable]';
-
-  // Top-level surfaces across the site where snow naturally lands and piles up.
-  const SNOW_SURFACE_SELECTOR = [
-    '.quick-link',
-    '.filter-shell > header',
-    '.card',
-    '.inheritance-card',
-    '.circle-card',
-    '.settings-card',
-    '.workbench-panel',
-    '.policy-content',
-    '.reader-main',
-    '.statistics-strip',
-    '.site-footer'
-  ].join(', ');
-
-  const EXCLUDED_ANCESTOR_SELECTOR = 'dialog, [popover], .modal, .menu-panel, .popover';
-  const HOVER_SHAKE_SELECTOR =
-    '.quick-link, .card--interactive, .note-link > .card, .circle-card, .filter-shell > header';
   const MAX_VISIBLE_SURFACES = 28;
+  // Touch scrolling runs off the main thread, where caps redrawn on the fixed canvas would trail their cards.
+  const HANDHELD_QUERY = '(hover: none) and (pointer: coarse)';
+  const NO_CLIP = { left: 0, top: 0 };
 
   let canvas: HTMLCanvasElement;
   let isLight = $derived($theme === 'light');
@@ -143,33 +138,6 @@
       twinklePhase: Math.random() * Math.PI * 2,
       vx: 0
     };
-  }
-
-  function classifySurface(element: Element): SnowSurfaceKind {
-    if (element.classList.contains('quick-link')) return 'hero-card';
-    if (
-      element.classList.contains('statistics-strip') ||
-      element.classList.contains('site-footer')
-    ) {
-      return 'strip';
-    }
-
-    if (
-      element.classList.contains('inheritance-card') ||
-      (element.classList.contains('circle-card') && element.classList.contains('row'))
-    ) {
-      return 'compact-card';
-    }
-
-    return 'panel';
-  }
-
-  function capForSurface(kind: SnowSurfaceKind, viewportWidth: number): number {
-    const mobile = viewportWidth < 768;
-    if (kind === 'hero-card') return mobile ? 8.5 : 13.5;
-    if (kind === 'strip') return mobile ? 5.5 : 8.5;
-    if (kind === 'compact-card') return mobile ? 4.5 : 6.5;
-    return mobile ? 5.5 : 9;
   }
 
   /** Delicate six-armed crystal snowflake with subtle forked barbs. */
@@ -258,7 +226,9 @@
     if (!context) return;
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handheldQuery = window.matchMedia(HANDHELD_QUERY);
     let reducedMotion = motionQuery.matches;
+    let anchoredCaps: AnchoredSnowCaps | undefined;
     let width = 0;
     let height = 0;
     let flakes: Snowflake[] = [];
@@ -298,17 +268,7 @@
 
     function refreshSurfaceElements(): void {
       surfacesDirty = false;
-      const raw = document.querySelectorAll(SNOW_SURFACE_SELECTOR);
-      const filtered: Element[] = [];
-
-      for (const element of raw) {
-        if (element.closest(EXCLUDED_ANCESTOR_SELECTOR)) continue;
-        // Skip nested cards inside another snow-catching card/panel so drifts never double-stack.
-        if (element.parentElement?.closest(SNOW_SURFACE_SELECTOR)) continue;
-        filtered.push(element);
-      }
-
-      cachedElements = filtered;
+      cachedElements = findSnowSurfaces(document);
     }
 
     function getOrCreatePile(element: Element, kind: SnowSurfaceKind, cap: number): SnowPile {
@@ -377,28 +337,15 @@
       if (surfacesDirty) refreshSurfaceElements();
       if (!cachedElements.length) return [];
 
-      let statsBottom: number | null = null;
       const items: VisibleSnowSurface[] = [];
 
       for (const element of cachedElements) {
         if (!element.isConnected) continue;
         const rect = element.getBoundingClientRect();
-        if (rect.width < 110 || rect.height < 34) continue;
+        if (!isSurfaceLargeEnough(rect)) continue;
         if (rect.top < clip.top - 14 || rect.top > height + 18) continue;
         if (rect.right <= clip.left + 20 || rect.left >= width - 10) continue;
-
-        if (element.classList.contains('statistics-strip')) {
-          statsBottom = rect.bottom;
-        }
-
-        // Skip footer snowbank when a stats strip sits directly above it so bands do not stack.
-        if (
-          element.classList.contains('site-footer') &&
-          statsBottom !== null &&
-          Math.abs(rect.top - statsBottom) < 10
-        ) {
-          continue;
-        }
+        if (isFooterUnderStatisticsStrip(element, rect)) continue;
 
         const kind = classifySurface(element);
         const cap = capForSurface(kind, width);
@@ -434,8 +381,9 @@
       }
 
       const light = isLight;
-      const clip = contentClipBounds();
-      const surfaces = collectVisibleSurfaces(clip);
+      const canvasPiles = anchoredCaps === undefined;
+      const clip = canvasPiles ? contentClipBounds() : NO_CLIP;
+      const surfaces = canvasPiles ? collectVisibleSurfaces(clip) : [];
       const windWave =
         Math.sin(elapsed * 0.32) * 12 +
         Math.cos(elapsed * 0.16) * 7 +
@@ -723,6 +671,11 @@
       if (!target) return;
 
       const interactiveCard = target.closest(HOVER_SHAKE_SELECTOR);
+      if (interactiveCard && anchoredCaps) {
+        addPuffs(anchoredCaps.shake(interactiveCard), false);
+        return;
+      }
+
       if (interactiveCard) {
         const pile = piles.get(interactiveCard);
         if (pile) {
@@ -740,6 +693,18 @@
     function handleVisibility(): void {
       if (document.hidden) stopLoop();
       else startLoop();
+    }
+
+    function applyInputMode(): void {
+      if (handheldQuery.matches) {
+        anchoredCaps ??= mountAnchoredSnowCaps(capsHost, isLight);
+      } else {
+        anchoredCaps?.destroy();
+        anchoredCaps = undefined;
+      }
+
+      surfacesDirty = true;
+      if (reducedMotion) renderFrame(0);
     }
 
     function handleMotionChange(event: MediaQueryListEvent): void {
@@ -760,10 +725,12 @@
     const appShell = document.querySelector('[data-app-shell]') ?? document.body;
     observer.observe(appShell, { childList: true, subtree: true });
 
+    applyInputMode();
     resize();
     startLoop();
 
-    const stopTheme = theme.subscribe(() => {
+    const stopTheme = theme.subscribe((value) => {
+      anchoredCaps?.setLight(value === 'light');
       if (reducedMotion) renderFrame(0);
     });
     const stopBurst = onChristmasBurst(spawnBurst);
@@ -780,9 +747,11 @@
     window.addEventListener('click', handleWindowClick, { passive: true });
     document.addEventListener('visibilitychange', handleVisibility);
     motionQuery.addEventListener('change', handleMotionChange);
+    handheldQuery.addEventListener('change', applyInputMode);
 
     return () => {
       stopLoop();
+      anchoredCaps?.destroy();
       observer.disconnect();
       stopTheme();
       stopBurst();
@@ -793,6 +762,7 @@
       window.removeEventListener('click', handleWindowClick);
       document.removeEventListener('visibilitychange', handleVisibility);
       motionQuery.removeEventListener('change', handleMotionChange);
+      handheldQuery.removeEventListener('change', applyInputMode);
     };
   });
 </script>

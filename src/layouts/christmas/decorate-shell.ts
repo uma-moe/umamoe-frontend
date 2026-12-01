@@ -17,7 +17,13 @@ export function decorateShell(targets: ShellDecorationTargets): () => void {
   const viewportParent = targets.viewport.parentElement;
   const decorations = [
     ...(viewportParent
-      ? [mount(ChristmasAtmosphere, { target: viewportParent, anchor: targets.viewport })]
+      ? [
+          mount(ChristmasAtmosphere, {
+            target: viewportParent,
+            anchor: targets.viewport,
+            props: { capsHost: targets.routeContent }
+          })
+        ]
       : []),
     mount(ChristmasLights, { target: targets.header })
   ];

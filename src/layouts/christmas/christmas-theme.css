@@ -134,6 +134,27 @@
   z-index: 1;
 }
 
+/* Touch devices draw snow caps once into this layer, so they scroll with their cards (snow/anchored-snow-caps.ts). */
+:root[data-christmas='on'] .route-content {
+  position: relative;
+}
+
+.christmas-snow-caps {
+  position: absolute;
+  inset: 0;
+  /* Above page content like the snow canvas, under the rail and header. */
+  z-index: calc(var(--z-rail) - 1);
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.christmas-snow-cap {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
 /* Remove non-seasonal radial hero gradients so the winter forest flows evenly everywhere. */
 :root[data-christmas='on'] .landing-page .hero,
 :root[data-christmas='on'] .tierlist-page {
