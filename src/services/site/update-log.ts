@@ -65,9 +65,7 @@ export const UPDATE_LOG: UpdateEntry[] = [
         items: [
           { text: 'Pull on live, preliminary and future banners with the game’s rates.' },
           { text: 'It can take its budget from your Carat Planner.' },
-          {
-            text: 'Every pull opens with a quirky animation and little sound effects, which you can turn off.'
-          }
+          { text: 'Every pull opens with a quirky animation.' }
         ]
       },
       {

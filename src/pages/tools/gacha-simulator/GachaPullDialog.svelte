@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import type { GachaSpend } from '@/lib/gacha-simulator/gacha-budget';
-  import type { GachaKind, GachaRarity } from '@/lib/gacha-simulator/gacha-draw';
+  import type { GachaKind } from '@/lib/gacha-simulator/gacha-draw';
   import type { GachaPurchaseOffer } from '@/lib/gacha-simulator/gacha-purchases';
   import GachaResultCard from './GachaResultCard.svelte';
   import type { SessionResult } from './gacha-session';
@@ -16,8 +16,6 @@
     type RevealEvent,
     type RevealState
   } from './gacha-reveal';
-  import { createGachaSounds } from './sound/gacha-sounds';
-  import { landedCues, revealCues } from './sound/reveal-cues';
 
   /**
    * A pull's beats are the reveal machine's; the cards read the same timings from these custom
@@ -63,8 +61,6 @@
     drawing: boolean;
     /** Skip the deal and the flourish, keeping only the wait for the art. */
     quick: boolean;
-    /** Play the pull's sounds. */
-    sound: boolean;
     blockedNote?: string;
     /** The draw message the page already built, announced from inside the modal. */
     announcement: string;
@@ -81,7 +77,6 @@
     purchases,
     drawing,
     quick,
-    sound,
     blockedNote,
     announcement,
     announcementSeq,
@@ -99,7 +94,6 @@
   let skippedFor = $state<number | undefined>(undefined);
   /** The one timer the machine is waiting on. */
   let timer: number | undefined;
-  const sounds = createGachaSounds();
   /**
    * How many colour waves have run: 0 while the gates are plain, then one per wave that lands. A
    * board with a holo always runs two; without one, a second wave only runs if there is a row left
@@ -161,10 +155,6 @@
       // Behind a closed dialog these are another banner's last pull, which lands as it was left.
       const landsAtOnce = still || !open;
       dispatch(landsAtOnce ? { type: 'skip' } : { type: 'pull', count, kind, waves, beat });
-
-      if (!sound || !open) return;
-      const rarities: GachaRarity[] = results.map((result) => result.rarity);
-      sounds.play(still ? landedCues(rarities) : revealCues({ kind, rarities, waves, beat }));
     });
 
     return () => window.clearTimeout(timer);
@@ -195,21 +185,7 @@
   function skip() {
     skippedFor = current;
     dispatch({ type: 'skip' });
-    sounds.stop();
-    if (sound) sounds.play(landedCues(results.map((result) => result.rarity)));
   }
-
-  /* A pull still playing is cut off when the dialog closes or its sounds are turned off. */
-  $effect(() => {
-    if (!open || !sound) sounds.stop();
-  });
-
-  /* The recordings are fetched as the dialog opens, so the first pull already has them. */
-  $effect(() => {
-    if (open && sound) sounds.preload();
-  });
-
-  onDestroy(() => sounds.close());
 </script>
 
 <Dialog
@@ -305,7 +281,6 @@
               disabled={drawing || plan.shortfall > 0}
               onclick={() => {
                 pending = offer.id;
-                if (sound) sounds.unlock();
                 onpull(offer);
               }}
             >
