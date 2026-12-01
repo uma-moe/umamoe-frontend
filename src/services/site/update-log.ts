@@ -36,6 +36,7 @@ export interface UpdateEntry {
 export const UPDATE_LOG: UpdateEntry[] = [
   {
     title: 'December update',
+    version: '2.3',
     date: '2026-12-01',
     season: 'winter',
     summary:
@@ -64,7 +65,9 @@ export const UPDATE_LOG: UpdateEntry[] = [
         items: [
           { text: 'Pull on live, preliminary and future banners with the game’s rates.' },
           { text: 'It can take its budget from your Carat Planner.' },
-          { text: 'Every pull opens with a quirky animation.' }
+          {
+            text: 'Every pull opens with a quirky animation and little sound effects, which you can turn off.'
+          }
         ]
       },
       {
