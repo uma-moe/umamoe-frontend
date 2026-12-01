@@ -114,23 +114,27 @@
       {:else}
         <span class="rarity">{rarityLabel}</span>
       {/if}
-      {#if result.typeIcon}
-        <span class="type-icon">
-          <img
-            src={result.typeIcon}
-            alt={result.typeLabel}
-            loading="lazy"
-          />
-        </span>
-      {/if}
     </div>
   </div>
   <div class="result-copy">
     {#if result.subName}
       <span class="sub-name">[{result.subName}]</span>
     {/if}
-    <strong title={result.name}>{result.ownerName ?? result.name}</strong>
-    <span class="type">{result.typeLabel}</span>
+    <div class="identity">
+      <div class="identity-text">
+        <strong title={result.name}>{result.ownerName ?? result.name}</strong>
+        <span class="type">{result.typeLabel}</span>
+      </div>
+      {#if result.typeIcon}
+        <!-- The type is spelled out beside it, so the icon adds nothing for a screen reader. -->
+        <img
+          class="type-icon"
+          src={result.typeIcon}
+          alt=""
+          loading="lazy"
+        />
+      {/if}
+    </div>
     {#if result.featured || result.guaranteed}
       <div class="flags">
         {#if result.featured}
@@ -701,37 +705,18 @@
     display: block;
     filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
   }
-  /* The game's own icon for what the card trains, opposite the draw number along the art's foot. */
-  .type-icon {
-    position: absolute;
-    right: 4px;
-    bottom: 4px;
-    width: 20%;
-  }
-  /* The art runs under the frame band, so a support card's badges sit inside it. Percentage margins
-     follow the card's width like the band does: the rarity emblem meets the band's inner edge at the
-     top and clears the rounded corner, and the bottom badges keep off the side bands. */
+  /* A support card's emblem hangs from the card's top edge, over the frame band, and starts past the
+     corner's curve (11.1% of the width) so the rounded border never cuts into it. */
   .result.framed .rarity-art {
     top: 0;
-    left: 0;
+    left: 12%;
     z-index: 20;
-    margin: 4.5% 0 0 6%;
   }
-  .result.framed .type-icon {
-    right: 0;
-    z-index: 20;
-    margin-right: calc(4.5% + 4px);
-  }
+  /* The art runs under the frame band, so the draw number keeps off the side band. */
   .result.framed .position {
     left: 0;
     z-index: 20;
     margin-left: calc(4.5% + 4px);
-  }
-  .type-icon img {
-    width: 100%;
-    height: auto;
-    display: block;
-    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
   }
   .result-copy {
     min-width: 0;
@@ -740,6 +725,25 @@
     align-content: start;
     gap: 3px;
     padding: 7px;
+  }
+  /* The name and what the card trains, with the game's icon for that type on their right. */
+  .identity {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .identity-text {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    gap: 3px;
+  }
+  .type-icon {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    object-fit: contain;
   }
   strong,
   .type,
@@ -775,6 +779,13 @@
   @media (max-width: 767px) {
     .result-copy {
       padding: 6px;
+    }
+    .identity {
+      gap: 4px;
+    }
+    .type-icon {
+      width: 20px;
+      height: 20px;
     }
   }
 

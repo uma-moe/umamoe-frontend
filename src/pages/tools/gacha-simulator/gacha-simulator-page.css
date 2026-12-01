@@ -25,13 +25,19 @@ h3 {
 h2 {
   font-size: var(--font-md);
 }
-/* A phone stacks the art over the details. */
+/* A phone stacks the art and its odds over the details. */
 .banner-details {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 10px;
+}
+.banner-visual {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .banner-image {
   width: 100%;
@@ -41,15 +47,16 @@ h2 {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
+/* The odds take whatever height the pickups beside them leave, so both columns end level. */
 .rarity-odds {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
-  border-top: 1px solid var(--border-subtle);
 }
 .rarity-odds div {
   min-width: 0;
-  min-height: 32px;
+  min-height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -77,10 +84,6 @@ h2 {
   flex-direction: column;
   gap: 6px;
 }
-/* The odds close the column level with the bottom of the art. */
-.banner-info .rarity-odds {
-  margin-top: auto;
-}
 .banner-title {
   min-width: 0;
   display: flex;
@@ -102,6 +105,7 @@ h3 {
 }
 .banner-meta {
   min-width: 0;
+  min-height: 24px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -119,22 +123,40 @@ time {
   width: 13px;
   height: 13px;
 }
-.pickup-rows {
-  min-width: 0;
-  display: grid;
-  margin: 2px 0 0;
-  padding: 0;
-  list-style: none;
-}
+/* The toggle rides the date line, so a long pickup list costs the details no extra row. */
 .pickup-toggle {
-  align-self: flex-start;
-  margin-left: -8px;
+  margin-left: auto;
+}
+.pickup-toggle :global(.ui-button) {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: var(--font-xs);
+  white-space: nowrap;
 }
 .pickup-toggle :global(svg) {
   transition: transform 160ms ease;
 }
 .pickup-toggle.open :global(svg) {
   transform: rotate(180deg);
+}
+.pickup-rows {
+  min-width: 0;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The lead pickups sit on the column's foot, level with the odds across from them. */
+.banner-info .pickup-rows {
+  margin-top: auto;
+}
+/* The rest of a long list opens under the art and the lead pickups, across the whole card. */
+.more-pickups {
+  margin-top: -10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.more-pickups[hidden] {
+  display: none;
 }
 p {
   margin: 0;
@@ -145,32 +167,43 @@ p {
 /* The setup surface: what the pull will spend, then the door into it. */
 .pull-setup {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin-top: 12px;
 }
-/* A phone gives Start Pulls its own full-width row under the three budget fields. */
-.pull-controls {
+.budget-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: end;
-  gap: 10px;
+  gap: 6px;
 }
-.start-pull {
-  grid-column: 1 / -1;
+/* A phone keeps the reset as a square beside the fields; its label stays for screen readers. */
+.reset-budget :global(.ui-button) {
+  width: var(--control-height);
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0;
 }
-.budget-meta {
+.reset-budget :global(.ui-button > span) {
+  width: 1px;
+  height: 1px;
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pull-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: 8px 12px;
 }
 .budget-source {
   min-width: 0;
+  flex: 1 1 100%;
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 auto 0 0;
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-xs);
 }
@@ -181,6 +214,10 @@ p {
 .budget-source b {
   color: var(--color-text);
   font-weight: 700;
+}
+/* Start Pulls takes the rest of the row, and a row of its own once the options fill a phone's. */
+.start-pull {
+  flex: 1 1 200px;
 }
 .start-pull :global(.ui-button) {
   width: 100%;
@@ -196,47 +233,67 @@ p {
   flex: none;
 }
 @media (max-width: 560px) {
-  .pull-controls {
-    gap: 6px;
-  }
-  .pull-controls :global(.prefix-icon) {
+  .budget-fields :global(.prefix-icon) {
     display: none;
   }
-  .pull-controls :global(.field-label) {
+  .budget-fields :global(.field-label) {
     font-size: 11px;
   }
-  .pull-controls :global(input[type='number']) {
+  .budget-fields :global(input[type='number']) {
     padding: 0 6px;
     font-size: 12px;
   }
-  .pull-controls :global(.number-controls) {
+  .budget-fields :global(.number-controls) {
     display: none;
   }
 }
 @media (min-width: 768px) {
+  /* The type chips share the row with the banner search, so they share its height. */
   .section-heading {
+    --segmented-compact-height: var(--control-height);
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'title search type';
     gap: 12px;
   }
-  .banner-search {
-    max-width: 560px;
-  }
-  /* The art holds the left, so the pickups and odds get the room to read as a list. */
+  /* Equal halves: the art with its odds, and the banner's name, dates and lead pickups. */
   .banner-details {
-    grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.15fr);
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
   }
   .banner-details.without-art {
     grid-template-columns: minmax(0, 1fr);
   }
-  .pull-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(160px, auto);
+  .more-pickups {
+    margin-top: 0;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
   }
-  .start-pull {
-    grid-column: auto;
+  /* Two columns start two rows, so the second pickup needs no rule above it either. */
+  .more-pickups > :global(li:nth-child(2)) {
+    border-top: 0;
   }
-  /* Level with the budget inputs it sits beside. */
+  .budget-fields {
+    gap: 10px;
+  }
+  .reset-budget :global(.ui-button) {
+    width: auto;
+    padding: 0 14px;
+  }
+  .reset-budget :global(.ui-button > span) {
+    width: auto;
+    height: auto;
+    position: static;
+    overflow: visible;
+    clip-path: none;
+  }
+  .pull-actions {
+    flex-wrap: nowrap;
+  }
+  .budget-source {
+    flex: 0 1 auto;
+  }
+  /* Level with the option beside it. */
   .start-pull :global(.ui-button) {
     min-height: var(--control-height);
   }
@@ -254,4 +311,8 @@ p {
     padding: 2px 9px;
     font-size: var(--font-xs);
   }
+}
+/* A banner without art keeps its odds under the details. */
+.banner-details.without-art .banner-visual {
+  order: 1;
 }

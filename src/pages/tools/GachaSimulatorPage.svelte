@@ -169,9 +169,8 @@
       }))
       .sort((left, right) => right.rarity - left.rarity || right.rate - left.rate);
   });
-  const visiblePickups = $derived(
-    showAllPickups ? featuredItems : featuredItems.slice(0, FEATURED_LIMIT)
-  );
+  const leadPickups = $derived(featuredItems.slice(0, FEATURED_LIMIT));
+  const morePickups = $derived(featuredItems.slice(FEATURED_LIMIT));
   const rarityOdds = $derived(
     selectedBanner
       ? RARITIES_DESCENDING.map((rarity) => ({
@@ -529,13 +528,32 @@
           class="banner-details"
           class:without-art={!selectedBanner.event.image}
         >
-          {#if selectedBanner.event.image}
-            <img
-              class="banner-image"
-              src={selectedBanner.event.image}
-              alt={`${timelineDisplayTitle(selectedBanner.event)} banner`}
-            />
-          {/if}
+          <div class="banner-visual">
+            {#if selectedBanner.event.image}
+              <img
+                class="banner-image"
+                src={selectedBanner.event.image}
+                alt={`${timelineDisplayTitle(selectedBanner.event)} banner`}
+              />
+            {/if}
+            <dl
+              class="rarity-odds"
+              aria-label="Rarity odds"
+            >
+              {#each rarityOdds as odds (odds.rarity)}
+                <div class:top={odds.rarity === 3}>
+                  <dt>
+                    <GachaRarityMark
+                      {kind}
+                      rarity={odds.rarity}
+                      size={30}
+                    />
+                  </dt>
+                  <dd>{percentFormat.format(odds.rate * 100)}%</dd>
+                </div>
+              {/each}
+            </dl>
+          </div>
           <div class="banner-info">
             <div class="banner-title">
               <h3>{timelineDisplayTitle(selectedBanner.event)}</h3>
@@ -554,22 +572,7 @@
                 {/snippet}
                 <p>{sourceHelp}</p>
               </InspectPopover>
-            </div>
-            {#if featuredItems.length}
-              <ul
-                id="gacha-pickups"
-                class="pickup-rows"
-                aria-label="Featured pickups"
-              >
-                {#each visiblePickups as item (item.id)}
-                  <GachaPickupRow
-                    pickup={item}
-                    {kind}
-                    value={pickupLabel(item.rate)}
-                  />
-                {/each}
-              </ul>
-              {#if featuredItems.length > FEATURED_LIMIT}
+              {#if morePickups.length}
                 <div
                   class="pickup-toggle"
                   class:open={showAllPickups}
@@ -579,35 +582,51 @@
                     size="sm"
                     icon="chevron"
                     ariaExpanded={showAllPickups}
-                    ariaControls="gacha-pickups"
+                    ariaControls="gacha-more-pickups"
                     onclick={() => (showAllPickups = !showAllPickups)}
                   >
                     {showAllPickups ? 'Show fewer' : `Show all ${featuredItems.length} pickups`}
                   </Button>
                 </div>
               {/if}
+            </div>
+            {#if leadPickups.length}
+              <ul
+                id="gacha-pickups"
+                class="pickup-rows"
+                aria-label="Featured pickups"
+              >
+                {#each leadPickups as item (item.id)}
+                  <GachaPickupRow
+                    pickup={item}
+                    {kind}
+                    value={pickupLabel(item.rate)}
+                  />
+                {/each}
+              </ul>
             {/if}
-            <dl
-              class="rarity-odds"
-              aria-label="Rarity odds"
-            >
-              {#each rarityOdds as odds (odds.rarity)}
-                <div class:top={odds.rarity === 3}>
-                  <dt>
-                    <GachaRarityMark
-                      {kind}
-                      rarity={odds.rarity}
-                      size={26}
-                    />
-                  </dt>
-                  <dd>{percentFormat.format(odds.rate * 100)}%</dd>
-                </div>
-              {/each}
-            </dl>
           </div>
+          {#if morePickups.length}
+            <ul
+              id="gacha-more-pickups"
+              class="pickup-rows more-pickups"
+              aria-label="More featured pickups"
+              hidden={!showAllPickups}
+            >
+              {#if showAllPickups}
+                {#each morePickups as item (item.id)}
+                  <GachaPickupRow
+                    pickup={item}
+                    {kind}
+                    value={pickupLabel(item.rate)}
+                  />
+                {/each}
+              {/if}
+            </ul>
+          {/if}
         </div>
         <div class="pull-setup">
-          <div class="pull-controls">
+          <div class="budget-fields">
             <TextField
               id="gacha-ticket-budget"
               label={kind === 'support' ? 'Support tickets' : 'Trainee tickets'}
@@ -641,20 +660,17 @@
               oninput={(event) => updateCarats(event, true)}
               onblur={(event) => restoreBudgetField(event, paidCarats)}
             />
-            <div
-              class="start-pull"
-              bind:this={startPull}
-            >
+            <div class="reset-budget">
               <Button
-                icon="dice"
-                disabled={!anyPurchaseAffordable}
-                onclick={() => (pulling = true)}
+                variant="secondary"
+                icon="refresh"
+                onclick={resetBudget}
               >
-                Start Pulls
+                Reset budget
               </Button>
             </div>
           </div>
-          <div class="budget-meta">
+          <div class="pull-actions">
             {#if plannerBudget}
               <p class="budget-source">
                 <Icon
@@ -681,14 +697,18 @@
               bind:checked={quickPulls}
               onchange={(checked) => writeQuickPulls(checked)}
             />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="refresh"
-              onclick={resetBudget}
+            <div
+              class="start-pull"
+              bind:this={startPull}
             >
-              Reset budget
-            </Button>
+              <Button
+                icon="dice"
+                disabled={!anyPurchaseAffordable}
+                onclick={() => (pulling = true)}
+              >
+                Start Pulls
+              </Button>
+            </div>
           </div>
           {#if blockedReason}
             <p class="draw-blocked">

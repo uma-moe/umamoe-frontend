@@ -54,13 +54,18 @@
 }
 
 .view-controls {
-  --control-height: 34px;
+  --control-height: 36px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.45rem 0.6rem;
   padding-top: 0.55rem;
   border-top: 1px solid var(--border-subtle);
+}
+
+/* The style and unique chips stand beside the axis select, so they share its height. */
+.bar-primary {
+  --segmented-compact-height: var(--control-height);
 }
 
 .bar-primary,
