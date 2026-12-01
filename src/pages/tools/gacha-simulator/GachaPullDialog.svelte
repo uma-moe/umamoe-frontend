@@ -158,9 +158,11 @@
        effect depend on the phase it just wrote. */
     untrack(() => {
       revealFor = newest;
-      dispatch(still ? { type: 'skip' } : { type: 'pull', count, kind, waves, beat });
+      // Behind a closed dialog these are another banner's last pull, which lands as it was left.
+      const landsAtOnce = still || !open;
+      dispatch(landsAtOnce ? { type: 'skip' } : { type: 'pull', count, kind, waves, beat });
 
-      if (!sound) return;
+      if (!sound || !open) return;
       const rarities: GachaRarity[] = results.map((result) => result.rarity);
       sounds.play(still ? landedCues(rarities) : revealCues({ kind, rarities, waves, beat }));
     });
@@ -200,6 +202,11 @@
   /* A pull still playing is cut off when the dialog closes or its sounds are turned off. */
   $effect(() => {
     if (!open || !sound) sounds.stop();
+  });
+
+  /* The recordings are fetched as the dialog opens, so the first pull already has them. */
+  $effect(() => {
+    if (open && sound) sounds.preload();
   });
 
   onDestroy(() => sounds.close());

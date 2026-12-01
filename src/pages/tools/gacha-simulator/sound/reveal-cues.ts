@@ -23,7 +23,7 @@ export interface RevealCue {
   /** Milliseconds after the pull lands on the board. */
   at: number;
   name: RevealCueName;
-  /** The card's place on the board, which varies the pitch of a sound that repeats. */
+  /** The card's place on the board, or which wave it is: a sound that repeats varies by it. */
   index: number;
 }
 
