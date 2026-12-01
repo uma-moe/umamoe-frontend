@@ -1,7 +1,6 @@
 import { appHttp } from '@/services/http/app-http';
 import type {
   ApiKey,
-  AuthIdentity,
   AuthLoginResponse,
   AuthUser,
   LinkedAccount,
@@ -57,15 +56,6 @@ export const authRepository = {
     updateAccounts(
       appHttp.request<void>(`/api/auth/link/${encodeURIComponent(accountId)}`, { method: 'DELETE' })
     ),
-  identities: () => appHttp.request<AuthIdentity[]>('/api/auth/identities'),
-  connectProvider: (provider: string) =>
-    appHttp.request<AuthLoginResponse>(`/api/auth/connect/${encodeURIComponent(provider)}`, {
-      query: { origin: window.location.origin }
-    }),
-  disconnectProvider: (provider: string) =>
-    appHttp.request<void>(`/api/auth/disconnect/${encodeURIComponent(provider)}`, {
-      method: 'DELETE'
-    }),
   apiKeys: () => appHttp.request<ApiKey[]>('/api/auth/api-keys'),
   createApiKey: (name: string) =>
     appHttp.request<ApiKey>('/api/auth/api-keys', { method: 'POST', body: { name } }),

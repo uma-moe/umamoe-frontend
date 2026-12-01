@@ -280,6 +280,98 @@ test('a login that already has its own account says how to move it', async ({ pa
   await expect(page).toHaveURL(/\/settings$/);
 });
 
+function connectedLoginsCard(page: Page) {
+  return page
+    .locator('.settings-card')
+    .filter({ has: page.getByRole('heading', { name: 'Connected Logins', exact: true }) });
+}
+
+/** Answers connect completions and records what the site sent for each. */
+async function mockConnectCompletion(
+  page: Page,
+  answer: (request: { token: string; move_login: boolean }) => unknown
+) {
+  const completions: Array<{ token: string; move_login: boolean }> = [];
+  await page.route('**/api/auth/connect/complete', async (route) => {
+    const request = route.request().postDataJSON();
+    completions.push(request);
+    await route.fulfill({ json: answer(request) });
+  });
+
+  return completions;
+}
+
+test('the site finishes a verified login and shows it connected', async ({ page }) => {
+  await mockSettings(page);
+  const completions = await mockConnectCompletion(page, () => ({
+    status: 'connected',
+    provider: 'discord'
+  }));
+
+  await page.goto('/auth/connect?pending=connect-token&provider=discord');
+
+  await expect(connectedLoginsCard(page).getByText('Discord connected')).toBeVisible();
+  expect(completions).toEqual([{ token: 'connect-token', move_login: false }]);
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test('a login held by an unused account moves only after confirmation', async ({ page }) => {
+  await mockSettings(page);
+  const completions = await mockConnectCompletion(page, (request) =>
+    request.move_login
+      ? { status: 'connected', provider: 'discord' }
+      : { status: 'needs_confirmation', provider: 'discord', other_account: 'unused' }
+  );
+
+  const confirmation = page.getByRole('dialog', { name: 'Move this login here?', exact: true });
+
+  await page.goto('/auth/connect?pending=connect-token&provider=discord');
+  await expect(confirmation).toContainText('That account has nothing saved');
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  expect(completions).toEqual([{ token: 'connect-token', move_login: false }]);
+
+  await page.goto('/auth/connect?pending=connect-token&provider=discord');
+  await confirmation.getByRole('button', { name: 'Move login', exact: true }).click();
+  await expect(connectedLoginsCard(page).getByText('Discord connected')).toBeVisible();
+  await expect(confirmation).toBeHidden();
+  expect(completions.at(-1)).toEqual({ token: 'connect-token', move_login: true });
+});
+
+test('a login whose account has saved data is not moved', async ({ page }) => {
+  await mockSettings(page);
+  await mockConnectCompletion(page, () => ({ status: 'blocked', provider: 'discord' }));
+
+  await page.goto('/auth/connect?pending=connect-token&provider=discord');
+
+  const logins = connectedLoginsCard(page);
+  await expect(
+    logins.getByText(
+      'That login has its own uma.moe account with saved data, so it was not moved here.'
+    )
+  ).toBeVisible();
+  await expect(logins.getByText(/use Delete Account in Account Settings/)).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Move this login here?' })).toBeHidden();
+});
+
+test('connecting a login asks the backend to let the site finish it', async ({ page }) => {
+  await mockSettings(page);
+  await page.route('**/api/auth/identities', (route) =>
+    route.fulfill({ json: [{ provider: 'google', provider_id: 'g-1', display_name: 'Owner' }] })
+  );
+
+  const connectRequest = page.waitForRequest('**/api/auth/connect/discord*');
+  await page.route('**/api/auth/connect/discord*', (route) =>
+    route.fulfill({ json: { url: '/settings', state: 'connect-state' } })
+  );
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Connect Discord', exact: true }).click();
+
+  const query = new URL((await connectRequest).url()).searchParams;
+  expect(query.get('finish_in_app')).toBe('true');
+});
+
 test('populated Settings shares the wide page layout and responsive ad placements', async ({
   page
 }) => {

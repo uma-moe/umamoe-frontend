@@ -22,6 +22,14 @@ describe('readConnectResult', () => {
     });
   });
 
+  it('hands a verified login on to be finished by the site', () => {
+    const url = new URL('https://uma.moe/auth/connect?pending=connect-token&provider=discord');
+
+    const result = readConnectResult(url);
+
+    expect(result).toEqual({ status: 'pending', token: 'connect-token' });
+  });
+
   it('passes other backend errors through without advice', () => {
     const result = readConnectResult(new URL('https://uma.moe/auth/connect?error=Nope'));
 

@@ -5,9 +5,25 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
-  import { authRepository } from '@/services/auth/auth-repository';
+  import Dialog from '@/components/overlays/Dialog.svelte';
   import { settingsErrorMessage as message } from './settings-errors';
-  import { readConnectResult, type ConnectFailure } from './connect-result';
+  import {
+    completionFailureMessage,
+    loginConnections,
+    type ConnectCompletion,
+    type OtherAccount
+  } from './login-connections';
+  import {
+    LOGIN_ACCOUNT_HAS_SAVED_DATA,
+    readConnectResult,
+    type ConnectFailure
+  } from './connect-result';
+
+  interface LoginMove {
+    token: string;
+    provider: string;
+    otherAccount: OtherAccount;
+  }
 
   let { onerror }: { onerror: (message: string) => void } = $props();
 
@@ -16,6 +32,9 @@
   let loadError = $state('');
   let connectedProvider = $state('');
   let connectFailure = $state<ConnectFailure | null>(null);
+  let finishingConnect = $state(false);
+  let loginMove = $state<LoginMove | null>(null);
+  let moveDialogOpen = $state(false);
 
   let identitiesRequest = 0;
 
@@ -30,7 +49,7 @@
     loading = true;
     loadError = '';
     try {
-      const result = await authRepository.identities();
+      const result = await loginConnections.list();
       if (request === identitiesRequest) identities = result;
     } catch (reason) {
       if (request === identitiesRequest) loadError = message(reason);
@@ -44,7 +63,7 @@
     onerror('');
     busy[`connect:${provider}`] = true;
     try {
-      window.location.assign((await authRepository.connectProvider(provider)).url);
+      window.location.assign((await loginConnections.start(provider)).url);
     } catch (reason) {
       onerror(message(reason));
       delete busy[`connect:${provider}`];
@@ -56,7 +75,7 @@
     onerror('');
     busy[`disconnect:${identity.provider}`] = true;
     try {
-      await authRepository.disconnectProvider(identity.provider);
+      await loginConnections.disconnect(identity.provider);
       await loadIdentities();
     } catch (reason) {
       onerror(message(reason));
@@ -65,12 +84,55 @@
     }
   }
 
+  function showCompletion(token: string, completion: ConnectCompletion): void {
+    switch (completion.status) {
+      case 'connected':
+        moveDialogOpen = false;
+        connectedProvider = completion.provider;
+        void loadIdentities();
+        return;
+      case 'needs_confirmation':
+        loginMove = {
+          token,
+          provider: completion.provider,
+          otherAccount: completion.other_account
+        };
+        moveDialogOpen = true;
+        return;
+      case 'blocked':
+        moveDialogOpen = false;
+        connectFailure = LOGIN_ACCOUNT_HAS_SAVED_DATA;
+        return;
+      default:
+        completion satisfies never;
+    }
+  }
+
+  async function finishConnect(token: string, moveLogin: boolean): Promise<void> {
+    if (finishingConnect) return;
+
+    finishingConnect = true;
+    try {
+      showCompletion(token, await loginConnections.complete(token, moveLogin));
+    } catch (reason) {
+      moveDialogOpen = false;
+      connectFailure = { status: 'failed', message: completionFailureMessage(reason) };
+    } finally {
+      finishingConnect = false;
+    }
+  }
+
+  function confirmMove(): void {
+    if (loginMove) void finishConnect(loginMove.token, true);
+  }
+
   function showConnectResult(): void {
     const result = readConnectResult(new URL(window.location.href));
     if (!result) return;
 
     history.replaceState(history.state, '', '/settings');
     if (result.status === 'connected') connectedProvider = result.provider;
+    else if (result.status === 'pending') void finishConnect(result.token, false);
     else connectFailure = result;
   }
 
@@ -89,11 +151,11 @@
     <h2>Connected Logins</h2>
   </header>
   <div class="card-body">
-    {#if loading}
+    {#if loading || (finishingConnect && !moveDialogOpen)}
       <Spinner
         centered
         minHeight="120px"
-        label="Loading connected logins…"
+        label={finishingConnect ? 'Connecting login…' : 'Loading connected logins…'}
       />
     {:else if loadError}
       <Banner
@@ -180,3 +242,39 @@
     {/if}
   </div>
 </section>
+
+<Dialog
+  bind:open={moveDialogOpen}
+  title="Move this login here?"
+  icon="connect"
+  maxWidth="480px"
+>
+  {#if loginMove}
+    <p class="move-login-details">
+      {#if loginMove.otherAccount === 'unused'}
+        {providerLabel(loginMove.provider)} already has its own uma.moe account, which is what signing
+        in with it once creates. That account has nothing saved, so it will be removed and
+        {providerLabel(loginMove.provider)} will sign in to this account instead.
+      {:else}
+        {providerLabel(loginMove.provider)} is connected to another uma.moe account. Moving it here removes
+        it from that account, which keeps its other login and everything saved to it.
+      {/if}
+    </p>
+  {/if}
+  {#snippet actions()}
+    <Button
+      variant="secondary"
+      disabled={finishingConnect}
+      onclick={() => (moveDialogOpen = false)}
+    >
+      Cancel
+    </Button>
+    <Button
+      icon="connect"
+      loading={finishingConnect}
+      onclick={confirmMove}
+    >
+      Move login
+    </Button>
+  {/snippet}
+</Dialog>
