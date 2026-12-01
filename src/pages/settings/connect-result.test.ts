@@ -8,7 +8,7 @@ describe('readConnectResult', () => {
     expect(result).toEqual({ status: 'connected', provider: 'discord' });
   });
 
-  it('explains an identity that belongs to another account', () => {
+  it('says how to free a login that already has its own account', () => {
     const url = new URL('https://uma.moe/auth/connect');
     url.searchParams.set('error', 'This SSO account is already linked to another user');
 
@@ -16,12 +16,13 @@ describe('readConnectResult', () => {
 
     expect(result).toEqual({
       status: 'failed',
-      message:
-        'That login already belongs to a different uma.moe account, so it was not connected here.'
+      message: 'That login already has its own uma.moe account, so it was not connected here.',
+      advice:
+        'To move it, sign in with that login and use Delete Account in Account Settings. Then sign in to this account again and connect it.'
     });
   });
 
-  it('passes other backend errors through', () => {
+  it('passes other backend errors through without advice', () => {
     const result = readConnectResult(new URL('https://uma.moe/auth/connect?error=Nope'));
 
     expect(result).toEqual({ status: 'failed', message: 'Nope' });

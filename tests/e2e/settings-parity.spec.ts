@@ -259,6 +259,27 @@ test('an ended session cannot delete the account and offers to sign in again', a
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test('a login that already has its own account says how to move it', async ({ page }) => {
+  await mockSettings(page);
+  await page.goto(
+    '/auth/connect?error=' +
+      encodeURIComponent('This SSO account is already linked to another user')
+  );
+
+  const logins = page
+    .locator('.settings-card')
+    .filter({ has: page.getByRole('heading', { name: 'Connected Logins', exact: true }) });
+
+  await expect(
+    logins.getByText(
+      'That login already has its own uma.moe account, so it was not connected here.'
+    )
+  ).toBeVisible();
+  await expect(logins.getByText(/use Delete Account in Account Settings/)).toBeVisible();
+  await expect(logins.getByRole('link', { name: 'Report on Discord' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test('populated Settings shares the wide page layout and responsive ad placements', async ({
   page
 }) => {

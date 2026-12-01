@@ -7,7 +7,7 @@
   import Icon from '@/components/Icon.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
   import { settingsErrorMessage as message } from './settings-errors';
-  import { readConnectResult } from './connect-result';
+  import { readConnectResult, type ConnectFailure } from './connect-result';
 
   let { onerror }: { onerror: (message: string) => void } = $props();
 
@@ -15,6 +15,7 @@
   let loading = $state(true);
   let loadError = $state('');
   let connectedProvider = $state('');
+  let connectFailure = $state<ConnectFailure | null>(null);
 
   let identitiesRequest = 0;
 
@@ -70,7 +71,7 @@
 
     history.replaceState(history.state, '', '/settings');
     if (result.status === 'connected') connectedProvider = result.provider;
-    else onerror(result.message);
+    else connectFailure = result;
   }
 
   onMount(() => {
@@ -107,6 +108,18 @@
         </Button>
       </Banner>
     {:else}
+      {#if connectFailure}
+        <Banner
+          title={connectFailure.message}
+          tone="danger"
+          dismissible
+          reportable={connectFailure.advice === undefined}
+        >
+          {#if connectFailure.advice}
+            <p>{connectFailure.advice}</p>
+          {/if}
+        </Banner>
+      {/if}
       {#if connectedProvider}
         <Banner
           title="{providerLabel(connectedProvider)} connected"

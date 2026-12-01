@@ -248,6 +248,9 @@
   display: grid;
   gap: 0.5rem;
 }
+.settings-page .card-body > .banner + .identity-list {
+  margin-top: 0.75rem;
+}
 .settings-page .identity-row {
   min-height: 50px;
   display: flex;
