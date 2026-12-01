@@ -62,4 +62,31 @@ describe('companionRepository', () => {
       body: { scenario_id: 2, run_mode: 'independent' }
     });
   });
+
+  it('requests LoH, Team Trials cutoffs/volume, and event endpoints cleanly', async () => {
+    const { companionRepository } = await import('./companion-repository');
+
+    await companionRepository.getLohResults('987654');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/loh/987654');
+
+    await companionRepository.getLohBorders(4001, 'jp');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/loh/borders/4001', {
+      query: { region: 'jp' }
+    });
+
+    await companionRepository.getTtCutoffs('global', 120);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/tt/cutoffs', {
+      query: { region: 'global', term_id: 120 }
+    });
+
+    await companionRepository.getTtVolume('jp', 12);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/tt/volume', {
+      query: { region: 'jp', limit: 12 }
+    });
+
+    await companionRepository.getEvents('987654', 'training_challenge');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/events/987654', {
+      query: { event_type: 'training_challenge' }
+    });
+  });
 });
