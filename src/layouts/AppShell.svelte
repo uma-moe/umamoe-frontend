@@ -27,7 +27,6 @@
   import { afterPageReady } from '@/routes/after-page-paint';
   import { browserProofPort } from '@/services/http/browser-proof';
   import type { ShellDecorationTargets } from './christmas/decorate-shell';
-  import { requestFeedback } from '@/components/feedback/send-feedback';
   import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
 
   interface Props {
@@ -53,8 +52,10 @@
   let FindLoadedResults = $state<typeof import('./FindLoadedResults.svelte').default>();
   let findLoading: Promise<void> | undefined;
 
-  // The feedback chip loads after the first paint so it stays out of the base shell budget.
-  let SuggestionFab = $state<typeof import('@/components/feedback/SuggestionFab.svelte').default>();
+  // The feedback dialog, form and HTTP client load on first open to stay out of the base shell budget.
+  let SuggestionDialog =
+    $state<typeof import('@/components/feedback/SuggestionDialog.svelte').default>();
+  let feedbackOpen = $state(false);
 
   let viewport: HTMLElement;
   let rail: HTMLElement;
@@ -206,15 +207,14 @@
       });
   });
 
-  onMount(() => {
-    void import('@/components/feedback/SuggestionFab.svelte')
-      .then((module) => {
-        SuggestionFab = module.default;
-      })
-      .catch((error: unknown) => {
-        console.warn('The feedback chip could not be loaded.', error);
-      });
-  });
+  async function openFeedback(): Promise<void> {
+    try {
+      SuggestionDialog ??= (await import('@/components/feedback/SuggestionDialog.svelte')).default;
+      feedbackOpen = true;
+    } catch (error: unknown) {
+      console.warn('Feedback could not be loaded. Opening it again will retry.', error);
+    }
+  }
 
   onMount(() => {
     const port = browserProofPort;
@@ -321,6 +321,18 @@
         </a>
       </nav>
       <div class="utility-actions">
+        <button
+          class="account-action feedback-action"
+          type="button"
+          aria-label="Send feedback"
+          title="Send feedback"
+          onclick={openFeedback}
+        >
+          <Icon
+            name="send"
+            size={18}
+          />
+        </button>
         <button
           class="account-action"
           type="button"
@@ -470,7 +482,7 @@
       class="sheet-feedback"
       onclick={() => {
         closeNavigation();
-        requestFeedback();
+        void openFeedback();
       }}
     >
       <Icon
@@ -486,8 +498,8 @@
   <PageTour startRequest={tourRequest} />
 {/if}
 <ServiceNotices />
-{#if SuggestionFab}
-  <SuggestionFab />
+{#if SuggestionDialog}
+  <SuggestionDialog bind:open={feedbackOpen} />
 {/if}
 {#if FindLoadedResults}
   <FindLoadedResults />

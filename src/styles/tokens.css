@@ -279,6 +279,8 @@
   --timeline-toolbar-height: calc(58px + env(safe-area-inset-bottom));
   --z-rail: 30;
   --z-header: 40;
+  --z-snow: 45;
+  --z-sticky-ad: 50;
   --z-overlay: 80;
 }
 

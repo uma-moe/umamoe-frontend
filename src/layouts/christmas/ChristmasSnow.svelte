@@ -807,7 +807,7 @@
   .christmas-snow {
     position: fixed;
     inset: 0;
-    z-index: 45;
+    z-index: var(--z-snow);
     width: 100%;
     height: 100%;
     pointer-events: none;

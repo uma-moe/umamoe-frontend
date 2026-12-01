@@ -197,7 +197,7 @@
     box-shadow:
       0 0 0 1px var(--border-primary),
       var(--shadow-md) !important;
-    z-index: var(--z-rail) !important;
+    z-index: var(--z-sticky-ad) !important;
     transition: none !important;
   }
   :global(

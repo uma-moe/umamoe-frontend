@@ -146,6 +146,11 @@
   background: var(--bg-secondary);
 }
 
+/* The phone menu sheet covers page content, so frosted glass would show the page through it. */
+:root[data-christmas='on'] .mobile-navigation {
+  background: var(--christmas-overlay);
+}
+
 :root[data-christmas='on'] .policy-content,
 :root[data-christmas='on'] .reader-main {
   padding: var(--space-5);

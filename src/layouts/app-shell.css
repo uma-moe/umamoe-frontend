@@ -289,6 +289,10 @@
   .utility-bar {
     background: var(--bg-secondary);
   }
+  /* Phones open feedback from the navigation sheet. */
+  .feedback-action {
+    display: none;
+  }
   .mobile-brand strong {
     display: none;
   }
