@@ -5,6 +5,7 @@ import {
   closestCmDataset,
   drawCmTeams,
   fillNotice,
+  newestCmPerCourse,
   plausibleFanCount,
   simulatorTeams,
   type CapturedTeam,
@@ -204,10 +205,37 @@ describe('choosing the CM data for a course', () => {
     expect(closestCmDataset(datasets, kyoto2200)?.snapshot.snapshotId).toBe('cm19');
   });
 
-  it('falls back to the same surface and distance category, nearest distance first', () => {
+  it('falls back to the same surface and distance category', () => {
     const tokyo2400 = course(10510, 1, 2400, 3, 10006);
 
     expect(closestCmDataset(datasets, tokyo2400)?.snapshot.snapshotId).toBe('cm19');
+  });
+
+  it('takes the newest meeting of the distance category over an older one nearer in metres', () => {
+    const tokyo2400 = course(10510, 1, 2400, 3, 10006);
+    const newerMedium = [dataset('CM23', course(10905, 1, 2000, 3, 10009)), ...datasets];
+
+    expect(closestCmDataset(newerMedium, tokyo2400)?.snapshot.snapshotId).toBe('cm23');
+  });
+
+  it('takes the next distance category over a newer meeting further away', () => {
+    const kyoto3200 = course(10812, 1, 3200, 4, 10008);
+    const newerMile = [dataset('CM23', course(10503, 1, 1600, 2, 10006)), datasets[2]!];
+
+    expect(closestCmDataset(datasets, kyoto3200)?.snapshot.snapshotId).toBe('cm20');
+    expect(closestCmDataset(newerMile, kyoto3200)?.snapshot.snapshotId).toBe('cm19');
+  });
+
+  it('lists each course once, by its newest meeting', () => {
+    const twins = [
+      dataset('CM23', kyoto2200),
+      dataset('CM22', nakayama2500),
+      dataset('CM19', kyoto2200)
+    ];
+
+    const listed = newestCmPerCourse(twins).map((entry) => entry.snapshot.snapshotId);
+
+    expect(listed).toEqual(['cm23', 'cm22']);
   });
 
   it('keeps the surface ahead of the distance', () => {

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import SelectField, { type SelectOption } from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import { trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
   import { HttpError } from '@/services/http/http-client';
@@ -13,6 +14,13 @@
   import SimulatorCourseProfile from './courses/SimulatorCourseProfile.svelte';
   import TeamLineups from './setup/teams/TeamLineups.svelte';
   import TeamComparisonResult from './reports/teams/TeamComparisonResult.svelte';
+  import {
+    courseName,
+    loadCmDatasets,
+    meetingName,
+    newestCmPerCourse,
+    type CmDataset
+  } from './setup/cm-room/cm-room';
   import { buildTeamsRequest, maxTeamRooms } from './requests/teams-request';
   import type { RaceSetupInput } from './requests/stamina-request';
   import { simulatorRepository, type TeamComparison } from './simulator-repository';
@@ -35,7 +43,8 @@
 
   let busy = $state(false),
     error = $state(''),
-    resultPanel = $state<HTMLElement>();
+    resultPanel = $state<HTMLElement>(),
+    cmDatasets = $state.raw<CmDataset[]>();
 
   let run = $state.raw<{
     result: TeamComparison;
@@ -90,12 +99,48 @@
   const inputKey = $derived(
     JSON.stringify([
       course?.course_id,
+      teamCompare.source,
       setup,
       simulatorSession.seed,
       teamCompare.rooms,
       teamCompare.teams
     ])
   );
+
+  const sourceDatasets = $derived(newestCmPerCourse(cmDatasets ?? []));
+  const sourceOptions = $derived.by((): SelectOption[] => {
+    const closest = { value: '', label: 'Closest CM' };
+    const listed = sourceDatasets.map((dataset) => ({
+      value: String(dataset.course.course_id),
+      label: meetingName(dataset.snapshot) + ', ' + courseName(dataset.course)
+    }));
+    // Until the CM list loads, or when it fails to, a saved pick shows by its course.
+    const saved =
+      !cmDatasets && teamCompare.source
+        ? [{ value: teamCompare.source, label: courseLabel(Number(teamCompare.source)) }]
+        : [];
+
+    return [closest, ...saved, ...listed];
+  });
+
+  onMount(() => {
+    const controller = new AbortController();
+    loadCmDatasets(controller.signal)
+      .then((datasets) => {
+        if (controller.signal.aborted) return;
+
+        cmDatasets = datasets;
+        const listed = newestCmPerCourse(datasets).some(
+          (dataset) => String(dataset.course.course_id) === teamCompare.source
+        );
+        if (!listed) teamCompare.source = '';
+      })
+      .catch(() => {
+        /* Without the CM list the closest CM's rooms still work, and the simulator checks a saved pick. */
+      });
+
+    return () => controller.abort();
+  });
 
   /** A non-negative seed the simulator's signed 32-bit field accepts. */
   const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
@@ -108,6 +153,15 @@
           raceCourse.distance.toLocaleString('en-US') +
           ' m'
       : 'course ' + courseId;
+  }
+
+  /** The CM whose rooms the teams raced, by its course: "CM20 on Nakayama Turf 2,500 m". */
+  function sourceLabel(courseId: number): string {
+    const dataset = sourceDatasets.find((item) => item.course.course_id === courseId);
+
+    return dataset
+      ? meetingName(dataset.snapshot) + ' on ' + courseName(dataset.course)
+      : courseLabel(courseId);
   }
 
   /** Why a comparison failed, in words: a simulator without CM data or a busy one needs explaining. */
@@ -143,6 +197,7 @@
     try {
       const body = buildTeamsRequest({
         courseId: target.course_id,
+        sourceCourseId: teamCompare.source ? Number(teamCompare.source) : undefined,
         seed: Number(simulatorSession.seed),
         rooms: Number(teamCompare.rooms),
         setup: $state.snapshot(setup),
@@ -233,6 +288,14 @@
                   onclick={() => (simulatorSession.seed = String(randomSeed()))}
                 />
               </div>
+              <div class="run-field source">
+                <SelectField
+                  id="teams-source"
+                  label="Opponents from"
+                  options={sourceOptions}
+                  bind:value={teamCompare.source}
+                />
+              </div>
             </div>
           {/snippet}
         </RaceBar>
@@ -293,7 +356,7 @@
             teams={run.teams}
             course={run.course}
             track={run.track}
-            {courseLabel}
+            {sourceLabel}
             stale={run.key !== inputKey}
           />
         {/key}

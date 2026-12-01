@@ -33,6 +33,23 @@ describe('teams request', () => {
     expect(body.teams[1]!.runners[0]!.skills).toEqual([{ skill_id: 200531, level: 1 }]);
   });
 
+  it('races the rooms of a picked CM course', () => {
+    const teams = [team('Base')];
+
+    const picked = buildTeamsRequest({
+      courseId: 10811,
+      sourceCourseId: 10506,
+      seed: 0,
+      rooms: 10,
+      setup,
+      teams
+    });
+    const closest = buildTeamsRequest({ courseId: 10811, seed: 0, rooms: 10, setup, teams });
+
+    expect(picked.source_course_id).toBe(10506);
+    expect('source_course_id' in closest).toBe(false);
+  });
+
   it('caps shared rooms at 2,000 even for small team counts', () => {
     const teams = [team('A'), team('B'), team('C'), team('D'), team('E')];
 

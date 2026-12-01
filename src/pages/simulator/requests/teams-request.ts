@@ -24,6 +24,8 @@ export const MAX_TEAM_NAME = 40;
 
 export interface TeamsForm {
   courseId: number;
+  /** The CM course whose rooms the teams race. Left out, the simulator takes the closest course with rooms. */
+  sourceCourseId?: number;
   seed: number;
   rooms: number;
   setup: RaceSetupInput;
@@ -32,6 +34,7 @@ export interface TeamsForm {
 
 export interface TeamsBody {
   course_id: number;
+  source_course_id?: number;
   seed: number;
   rooms: number;
   setup: RaceSetup;
@@ -62,8 +65,16 @@ export function buildTeamsRequest(form: TeamsForm): TeamsBody {
   });
 
   const rooms = Number.isFinite(form.rooms) ? Math.round(form.rooms) : DEFAULT_ROOMS;
+  const sourceCourseId =
+    form.sourceCourseId !== undefined &&
+    Number.isInteger(form.sourceCourseId) &&
+    form.sourceCourseId > 0
+      ? form.sourceCourseId
+      : undefined;
+
   return {
     course_id: Math.max(0, Math.round(form.courseId)),
+    ...(sourceCourseId === undefined ? {} : { source_course_id: sourceCourseId }),
     seed: Number.isFinite(form.seed) ? Math.trunc(form.seed) | 0 : 0,
     rooms: Math.min(maxTeamRooms(teams.length), Math.max(1, rooms)),
     setup: buildRaceSetup(form.setup),

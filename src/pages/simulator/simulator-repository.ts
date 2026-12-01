@@ -680,7 +680,13 @@ export interface SimulatorInputWarning {
 export interface TeamComparison {
   schema_version: number;
   engine_build: string;
-  source: { course_id: number; from_course_id?: number; distinct_rooms: number };
+  source: {
+    course_id: number;
+    from_course_id?: number;
+    distinct_rooms: number;
+    /** Opponents borrowed from another course: how many distinct builds there were, and how many got stamina moved. */
+    fit?: { runners: number; stamina: number };
+  };
   seed: number;
   rooms: number;
   hp_curve_points: number;

@@ -15,11 +15,11 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
 }
-/* Rooms and seed, as the race sim's sample and seed fields beside or under the course; see RaceBar's `extra`. */
+/* Rooms, seed and the opponents' CM, as the race sim's run fields beside or under the course; see RaceBar's `extra`. */
 .run-fields {
   --control-height: var(--setup-control-height);
   display: grid;
-  grid-template-columns: 140px 220px;
+  grid-template-columns: 140px 220px 260px;
   gap: 10px 16px;
   align-items: start;
 }
@@ -50,6 +50,14 @@
 .team-result-panel {
   min-width: 0;
   scroll-margin-top: calc(var(--app-header-height, 64px) + 12px);
+}
+@container race-form (max-width: 700px) {
+  .run-fields {
+    grid-template-columns: 140px 220px;
+  }
+  .run-field.source {
+    grid-column: 1 / -1;
+  }
 }
 @container race-form (max-width: 560px) {
   .run-fields {

@@ -59,35 +59,48 @@ export async function loadCmDatasets(signal: AbortSignal): Promise<CmDataset[]> 
 }
 
 /**
- * The dataset raced on this course, or else the closest one: same surface first, then the same distance category,
- * the nearest distance and the same racetrack. Ties go to the newest meeting.
+ * The newest dataset raced on this course, or else the closest one, as the simulator picks CM rooms: same surface
+ * first, then the fewest distance categories apart, the newest meeting, the nearest distance and the same racetrack.
+ * Players of the newest CM at a distance build as the next one there will be built.
  */
 export function closestCmDataset(datasets: CmDataset[], course: RaceCourse): CmDataset | undefined {
-  let closest: CmDataset | undefined;
-  for (const dataset of datasets) {
-    if (!closest || compareCloseness(dataset.course, closest.course, course) < 0) closest = dataset;
-  }
+  let closest: { dataset: CmDataset; key: number[] } | undefined;
+  datasets.forEach((dataset, age) => {
+    const key = closenessKey(dataset.course, age, course);
+    if (!closest || isCloser(key, closest.key)) closest = { dataset, key };
+  });
 
-  return closest;
+  return closest?.dataset;
 }
 
-function compareCloseness(candidate: RaceCourse, current: RaceCourse, target: RaceCourse): number {
-  const candidateKey = closenessKey(candidate, target);
-  const currentKey = closenessKey(current, target);
-  const difference = candidateKey.findIndex((value, index) => value !== currentKey[index]);
+function isCloser(candidate: number[], current: number[]): boolean {
+  const difference = candidate.findIndex((value, index) => value !== current[index]);
 
-  return difference < 0 ? 0 : candidateKey[difference]! - currentKey[difference]!;
+  return difference >= 0 && candidate[difference]! < current[difference]!;
 }
 
-/** Lower is closer, compared in order. */
-function closenessKey(candidate: RaceCourse, target: RaceCourse): number[] {
+/** Lower is closer, compared in order. `age` is the dataset's place in the newest-first list. */
+function closenessKey(candidate: RaceCourse, age: number, target: RaceCourse): number[] {
   return [
     Number(candidate.course_id !== target.course_id),
     Number(candidate.surface !== target.surface),
-    Number(candidate.distance_type !== target.distance_type),
+    Math.abs(candidate.distance_type - target.distance_type),
+    age,
     Math.abs(candidate.distance - target.distance),
     Number(candidate.race_track_id !== target.race_track_id)
   ];
+}
+
+/** The newest dataset of each course, newest first: the simulator races a course's newest CM rooms. */
+export function newestCmPerCourse(datasets: CmDataset[]): CmDataset[] {
+  const seen = new Set<number>();
+
+  return datasets.filter((dataset) => {
+    if (seen.has(dataset.course.course_id)) return false;
+
+    seen.add(dataset.course.course_id);
+    return true;
+  });
 }
 
 /** What the filled room is: real CM Uma, and from which meeting when the course has none of its own. */

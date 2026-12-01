@@ -49,7 +49,7 @@
     teams,
     course,
     track,
-    courseLabel,
+    sourceLabel,
     stale = false
   }: {
     comparison: TeamComparison;
@@ -57,7 +57,8 @@
     teams: Array<{ name: string; umas: SimulatorUma[] }>;
     course: RaceCourse;
     track: string;
-    courseLabel: (courseId: number) => string;
+    /** The CM and course of the rooms raced, by the course's id. */
+    sourceLabel: (courseId: number) => string;
     /** The setup changed after this run. */
     stale?: boolean;
   } = $props();
@@ -180,10 +181,17 @@
                 'en-US'
               )} real CM rooms{source.from_course_id === undefined
                 ? ''
-                : ' of ' +
-                  courseLabel(source.from_course_id) +
-                  ' (their teams keep the builds they ran there)'}, on the same seeds and gates.
+                : ' of ' + sourceLabel(source.from_course_id)}, on the same seeds and gates.
             </p>
+            {#if source.fit}
+              <p>
+                Opponents from that course got the stamina to cover a full spurt here about as well
+                as they did there, the points taken from or given back to their speed. They keep
+                their skills. {source.fit.stamina.toLocaleString('en-US')} of {source.fit.runners.toLocaleString(
+                  'en-US'
+                )} builds needed the change.
+              </p>
+            {/if}
             {#if hasRivals}
               <p>
                 Under each figure is its difference to the same runner on the baseline team, room by
@@ -219,7 +227,7 @@
         <span>{track}</span>
         <span>{comparison.rooms.toLocaleString('en-US')} rooms</span>
         {#if source.from_course_id !== undefined}
-          <span>from {courseLabel(source.from_course_id)}</span>
+          <span>opponents from {sourceLabel(source.from_course_id)}</span>
         {/if}
       </p>
       {#if hasRivals}

@@ -9,9 +9,16 @@ export interface TeamLineup {
   umas: SimulatorUma[];
 }
 
+/** The Team compare form. `source` is the CM course id whose rooms the teams race, empty for the closest one. */
+export interface TeamCompareForm {
+  teams: TeamLineup[];
+  rooms: string;
+  source: string;
+}
+
 const STORAGE_KEY = 'uma.simulator.teams.v1';
 
-export const teamCompare = $state<{ teams: TeamLineup[]; rooms: string }>(restore());
+export const teamCompare = $state<TeamCompareForm>(restore());
 
 const characterGroup = (cardId?: number) => Math.floor((cardId ?? 0) / 100);
 
@@ -182,8 +189,12 @@ export function saveTeamCompare(): void {
 }
 
 /** Reads saved teams without trusting their shape: runners go through the simulator's own restore. */
-export function restoreTeamCompare(saved: unknown): { teams: TeamLineup[]; rooms: string } {
-  const fresh = { teams: [emptyTeam('Team 1'), emptyTeam('Team 2')], rooms: String(DEFAULT_ROOMS) };
+export function restoreTeamCompare(saved: unknown): TeamCompareForm {
+  const fresh = {
+    teams: [emptyTeam('Team 1'), emptyTeam('Team 2')],
+    rooms: String(DEFAULT_ROOMS),
+    source: ''
+  };
   if (!saved || typeof saved !== 'object' || !('teams' in saved) || !Array.isArray(saved.teams))
     return fresh;
 
@@ -205,10 +216,15 @@ export function restoreTeamCompare(saved: unknown): { teams: TeamLineup[]; rooms
   });
 
   const rooms = 'rooms' in saved && typeof saved.rooms === 'string' ? saved.rooms : fresh.rooms;
-  return teams.length ? { teams, rooms } : fresh;
+  const source =
+    'source' in saved && typeof saved.source === 'string' && /^\d+$/.test(saved.source)
+      ? saved.source
+      : fresh.source;
+
+  return teams.length ? { teams, rooms, source } : fresh;
 }
 
-function restore(): { teams: TeamLineup[]; rooms: string } {
+function restore(): TeamCompareForm {
   try {
     return restoreTeamCompare(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
   } catch {

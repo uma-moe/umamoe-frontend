@@ -29,10 +29,21 @@ describe('team lineups', () => {
     const restored = restoreTeamCompare(saved);
 
     expect(restored.rooms).toBe('3000');
+    expect(restored.source).toBe('');
     expect(restored.teams).toHaveLength(1);
     expect(restored.teams[0]!.umas.map((runner) => runner.cardId)).toEqual([
       100101, 100201, 100301
     ]);
+  });
+
+  it('restores the picked CM rooms, and the closest ones when the saved pick is not a course', () => {
+    const teams = [{ name: 'Base', umas: [uma(100101)] }];
+
+    const picked = restoreTeamCompare({ teams, source: '10506' });
+    const broken = restoreTeamCompare({ teams, source: 'CM20' });
+
+    expect(picked.source).toBe('10506');
+    expect(broken.source).toBe('');
   });
 
   it('starts with two empty teams when nothing was saved', () => {
