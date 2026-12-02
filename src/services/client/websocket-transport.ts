@@ -5,11 +5,39 @@ import type {
   ClientTransportStatus
 } from './client-types';
 
+const ALLOWED_ENVELOPE_TYPES = new Set<string>([
+  'client.status',
+  'account.context',
+  'veterans.snapshot',
+  'veterans.delta',
+  'race.lifecycle',
+  'race.data',
+  'import.progress',
+  'persistence.status',
+  'error',
+  'training.turn',
+  'training.run',
+  'gacha.pull',
+  'profile.sync',
+  'support_roster.snapshot',
+  'cm.result',
+  'cm.race_history',
+  'achievements.snapshot',
+  'titles.snapshot'
+]);
+
+const ARRAY_PAYLOAD_TYPES = new Set<string>([
+  'support_roster.snapshot',
+  'titles.snapshot',
+  'achievements.snapshot'
+]);
+
 export class LoopbackWebSocketTransport implements ClientTransport {
   #socket: WebSocket | null = null;
   #listeners = new Set<(envelope: ClientEnvelope) => void>();
   #statusListeners = new Set<(status: ClientTransportStatus) => void>();
   #lastSequence = -1;
+  #lastSessionKey: string | null = null;
 
   async connect(descriptor: ClientConnectionDescriptor): Promise<void> {
     const endpoint = new URL(descriptor.endpoint);
@@ -53,6 +81,8 @@ export class LoopbackWebSocketTransport implements ClientTransport {
   disconnect(): void {
     this.#socket?.close(1000, 'Website disconnected');
     this.#socket = null;
+    this.#lastSequence = -1;
+    this.#lastSessionKey = null;
   }
 
   requestSnapshot(): void {
@@ -80,7 +110,15 @@ export class LoopbackWebSocketTransport implements ClientTransport {
       return;
     }
 
-    if (!isClientEnvelope(envelope) || envelope.sequence <= this.#lastSequence) return;
+    if (!isClientEnvelope(envelope)) return;
+
+    const sessionKey = extractMessageSessionKey(envelope.messageId);
+    if (sessionKey && this.#lastSessionKey && sessionKey !== this.#lastSessionKey) {
+      this.#lastSequence = -1;
+    }
+    if (sessionKey) this.#lastSessionKey = sessionKey;
+
+    if (envelope.sequence <= this.#lastSequence) return;
     if (this.#lastSequence >= 0 && envelope.sequence !== this.#lastSequence + 1)
       this.requestSnapshot();
     this.#lastSequence = envelope.sequence;
@@ -90,6 +128,14 @@ export class LoopbackWebSocketTransport implements ClientTransport {
   #emitStatus(status: ClientTransportStatus): void {
     for (const listener of this.#statusListeners) listener(status);
   }
+}
+
+function extractMessageSessionKey(messageId: string): string | null {
+  const dashIdx = messageId.lastIndexOf('-');
+  if (dashIdx <= 0) return null;
+  const suffix = messageId.slice(dashIdx + 1);
+  if (!/^\d+$/.test(suffix)) return null;
+  return messageId.slice(0, dashIdx);
 }
 
 function isClientEnvelope(value: unknown): value is ClientEnvelope {
@@ -106,24 +152,15 @@ function isClientEnvelope(value: unknown): value is ClientEnvelope {
     value.sequence < 0
   )
     return false;
-  if (
-    typeof value.type !== 'string' ||
-    ![
-      'client.status',
-      'account.context',
-      'veterans.snapshot',
-      'veterans.delta',
-      'race.lifecycle',
-      'race.data',
-      'import.progress',
-      'persistence.status',
-      'error'
-    ].includes(value.type)
-  )
-    return false;
+  if (typeof value.type !== 'string' || !ALLOWED_ENVELOPE_TYPES.has(value.type)) return false;
   if (typeof value.mode !== 'string' || !['snapshot', 'delta', 'event'].includes(value.mode))
     return false;
   if (value.accountRef != null && typeof value.accountRef !== 'string') return false;
+  if (value.source != null && typeof value.source !== 'string') return false;
+  if (value.region != null && typeof value.region !== 'string') return false;
+  if (ARRAY_PAYLOAD_TYPES.has(value.type)) {
+    return Array.isArray(value.payload) || isRecord(value.payload);
+  }
   return isRecord(value.payload);
 }
 

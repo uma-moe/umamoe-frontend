@@ -11,9 +11,14 @@ import type {
 } from '@/services/client/client-types';
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
 import { LoopbackWebSocketTransport } from '@/services/client/websocket-transport';
+import {
+  CompanionIngestForwarder,
+  type ActiveManualRunState,
+  type IngestPoster
+} from './companion-ingest-forwarder';
 
 const PAIRING_STORAGE_KEY = 'uma:companion-pairing';
-const MAX_ENVELOPE_LOG = 50;
+const MAX_ENVELOPE_LOG = 100;
 const AUTO_PAIR_TIMEOUT_MS = 2500;
 const AUTO_PAIR_RETRY_MS = 4000;
 
@@ -33,18 +38,49 @@ export class CompanionBridgeSession {
   lastError = $state('');
   lastEventAt = $state<string | null>(null);
   envelopes = $state<ClientEnvelope[]>([]);
+  autoSyncEnabled = $state(true);
+  activeRun = $state<ActiveManualRunState | null>(null);
+  syncPendingCount = $state(0);
+  syncUploadedCount = $state(0);
+  syncFailedCount = $state(0);
+  lastSyncAt = $state<string | null>(null);
+  lastSyncError = $state('');
 
   readonly #transport: ClientTransport;
   readonly #bridge: ClientBridge;
   readonly #fetcher: FetchLike;
+  readonly #forwarder: CompanionIngestForwarder;
   #unsubscribers: Array<() => void> = [];
   #autoPairTimer: ReturnType<typeof setTimeout> | undefined;
   #pairingInFlight = false;
 
-  constructor(transport?: ClientTransport, autoReconnect = true, fetcher?: FetchLike) {
+  constructor(
+    transport?: ClientTransport,
+    autoReconnect = true,
+    fetcher?: FetchLike,
+    poster?: IngestPoster
+  ) {
     this.#transport = transport ?? new LoopbackWebSocketTransport();
     this.#bridge = new ClientBridge(this.#transport, { autoReconnect });
     this.#fetcher = fetcher ?? ((input, init) => window.fetch(input, init));
+    this.#forwarder = new CompanionIngestForwarder({ poster });
+  }
+
+  setAccountId(accountId: string): void {
+    this.#forwarder.setAccountId(accountId);
+  }
+
+  setAutoSyncEnabled(enabled: boolean): void {
+    this.autoSyncEnabled = enabled;
+    this.#forwarder.setEnabled(enabled);
+  }
+
+  finalizeActiveRun(): boolean {
+    return this.#forwarder.finalizeActiveRun();
+  }
+
+  async flushSync(): Promise<void> {
+    await this.#forwarder.flush();
   }
 
   activate(search = ''): CompanionBridgeConnectInput | null {
@@ -66,6 +102,18 @@ export class CompanionBridgeSession {
         );
         if (!alreadyLogged)
           this.envelopes = [envelope, ...this.envelopes].slice(0, MAX_ENVELOPE_LOG);
+      }),
+      this.#transport.subscribe((envelope) => {
+        this.#forwarder.ingestEnvelope(envelope);
+      }),
+      this.#forwarder.subscribe((snap) => {
+        this.autoSyncEnabled = snap.enabled;
+        this.activeRun = snap.activeRun;
+        this.syncPendingCount = snap.pendingCount;
+        this.syncUploadedCount = snap.uploadedCount;
+        this.syncFailedCount = snap.failedCount;
+        this.lastSyncAt = snap.lastUploadedAt;
+        this.lastSyncError = snap.lastError;
       })
     );
 

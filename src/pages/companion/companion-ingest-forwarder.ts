@@ -1,0 +1,709 @@
+import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
+import { companionRepository, type CompanionIngestResponse } from './companion-repository';
+
+export type IngestPoster = (
+  endpointPath: string,
+  accountId: string,
+  body: Record<string, unknown> | unknown[]
+) => Promise<CompanionIngestResponse>;
+
+export interface ActiveManualRunState {
+  runId: string;
+  cardId: number | null;
+  scenarioId: number;
+  region: 'global' | 'jp';
+  startedAt: string;
+  lastTurn: number;
+  uploadedTurns: number[];
+  lastStats: Record<string, unknown>;
+  deck: unknown[];
+  summaryMetrics: Record<string, unknown>;
+}
+
+export interface IngestForwarderSnapshot {
+  enabled: boolean;
+  accountId: string;
+  activeRun: ActiveManualRunState | null;
+  pendingCount: number;
+  uploadedCount: number;
+  failedCount: number;
+  lastUploadedAt: string | null;
+  lastError: string;
+}
+
+const ACTIVE_RUN_STORAGE_PREFIX = 'uma:companion-active-run:';
+const MAX_SENT_KEYS = 4096;
+const MAX_RETRY_ATTEMPTS = 3;
+const BASE_RETRY_DELAY_MS = 250;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function asInt(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  return null;
+}
+
+function normalizeRegion(raw: unknown): 'global' | 'jp' {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'jp' ? 'jp' : 'global';
+}
+
+function createRunUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function statsArrayToObject(stats: unknown): Record<string, unknown> {
+  if (Array.isArray(stats) && stats.length >= 5) {
+    return {
+      speed: Number(stats[0] ?? 0),
+      stamina: Number(stats[1] ?? 0),
+      power: Number(stats[2] ?? 0),
+      guts: Number(stats[3] ?? 0),
+      wit: Number(stats[4] ?? 0)
+    };
+  }
+  return isRecord(stats) ? { ...stats } : {};
+}
+
+function extractDeckIds(deck: unknown): unknown[] {
+  if (!Array.isArray(deck)) return [];
+  return deck.map((item) => {
+    if (isRecord(item) && typeof item.support_card_id === 'number') {
+      return item.support_card_id;
+    }
+    return item;
+  });
+}
+
+function countThreeStarSparks(factors: unknown): number {
+  if (!Array.isArray(factors)) return 0;
+  let total = 0;
+  for (const item of factors) {
+    if (!isRecord(item)) continue;
+    const rarity = asInt(item.rarity);
+    if (rarity === 3) total += 1;
+  }
+  return total;
+}
+
+function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
+  if (!accountId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${ACTIVE_RUN_STORAGE_PREFIX}${accountId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveManualRunState>;
+    if (typeof parsed.runId !== 'string' || !parsed.runId || typeof parsed.scenarioId !== 'number')
+      return null;
+    return {
+      runId: parsed.runId,
+      cardId: typeof parsed.cardId === 'number' ? parsed.cardId : null,
+      scenarioId: parsed.scenarioId,
+      region: normalizeRegion(parsed.region),
+      startedAt: typeof parsed.startedAt === 'string' ? parsed.startedAt : new Date().toISOString(),
+      lastTurn: typeof parsed.lastTurn === 'number' ? parsed.lastTurn : 0,
+      uploadedTurns: Array.isArray(parsed.uploadedTurns)
+        ? parsed.uploadedTurns.filter((n): n is number => typeof n === 'number')
+        : [],
+      lastStats: isRecord(parsed.lastStats) ? parsed.lastStats : {},
+      deck: Array.isArray(parsed.deck) ? parsed.deck : [],
+      summaryMetrics: isRecord(parsed.summaryMetrics) ? parsed.summaryMetrics : {}
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredActiveRun(accountId: string, state: ActiveManualRunState | null): void {
+  if (!accountId || typeof window === 'undefined') return;
+  try {
+    const key = `${ACTIVE_RUN_STORAGE_PREFIX}${accountId}`;
+    if (!state) {
+      window.sessionStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, JSON.stringify(state));
+    }
+  } catch {
+    /* Ignore sessionStorage quota or privacy mode errors. */
+  }
+}
+
+function isNonRetryableError(reason: unknown): boolean {
+  if (!isRecord(reason)) return false;
+  const status = typeof reason.status === 'number' ? reason.status : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 429;
+}
+
+interface QueuedJob {
+  dedupeKey?: string;
+  endpointPath: string;
+  accountId: string;
+  body: Record<string, unknown> | unknown[];
+}
+
+export class CompanionIngestForwarder {
+  #poster: IngestPoster;
+  #retryDelayMs: number;
+  #enabled = true;
+  #accountId = '';
+  #activeRun: ActiveManualRunState | null = null;
+  #sentKeys = new Set<string>();
+  #queue: QueuedJob[] = [];
+  #drainPromise: Promise<void> | null = null;
+  #uploadedCount = 0;
+  #failedCount = 0;
+  #lastUploadedAt: string | null = null;
+  #lastError = '';
+  #listeners = new Set<(snapshot: IngestForwarderSnapshot) => void>();
+
+  constructor(options: { poster?: IngestPoster; retryDelayMs?: number; enabled?: boolean } = {}) {
+    this.#poster =
+      options.poster ??
+      ((endpointPath, accountId, body) =>
+        companionRepository.postIngestTest(endpointPath, accountId, body));
+    this.#retryDelayMs = options.retryDelayMs ?? BASE_RETRY_DELAY_MS;
+    if (options.enabled !== undefined) this.#enabled = options.enabled;
+  }
+
+  subscribe(listener: (snapshot: IngestForwarderSnapshot) => void): () => void {
+    this.#listeners.add(listener);
+    listener(this.snapshot());
+    return () => this.#listeners.delete(listener);
+  }
+
+  snapshot(): IngestForwarderSnapshot {
+    return {
+      enabled: this.#enabled,
+      accountId: this.#accountId,
+      activeRun: this.#activeRun
+        ? { ...this.#activeRun, uploadedTurns: [...this.#activeRun.uploadedTurns] }
+        : null,
+      pendingCount: this.#queue.length + (this.#drainPromise ? 1 : 0),
+      uploadedCount: this.#uploadedCount,
+      failedCount: this.#failedCount,
+      lastUploadedAt: this.#lastUploadedAt,
+      lastError: this.#lastError
+    };
+  }
+
+  setEnabled(enabled: boolean): void {
+    if (this.#enabled === enabled) return;
+    this.#enabled = enabled;
+    this.#emit();
+  }
+
+  setAccountId(accountId: string): void {
+    const clean = accountId.trim();
+    if (this.#accountId === clean) return;
+    this.#accountId = clean;
+    this.#activeRun = clean ? readStoredActiveRun(clean) : null;
+    this.#emit();
+  }
+
+  ingestEnvelope(envelope: ClientEnvelope): void {
+    if (!this.#enabled || !this.#accountId) return;
+
+    switch (envelope.type) {
+      case 'training.turn':
+        this.#handleTrainingTurn(envelope);
+        break;
+      case 'training.run':
+        this.#handleTrainingRun(envelope);
+        break;
+      case 'veterans.delta':
+        this.#handleVeteransDelta(envelope);
+        break;
+      case 'veterans.snapshot':
+        this.#handleVeteransSnapshot(envelope);
+        break;
+      case 'profile.sync':
+        this.#handleProfileSync(envelope);
+        break;
+      case 'support_roster.snapshot':
+        this.#handleSupportRoster(envelope);
+        break;
+      case 'gacha.pull':
+        this.#handleGachaPull(envelope);
+        break;
+      case 'cm.result':
+        this.#handleCmResult(envelope);
+        break;
+      case 'achievements.snapshot':
+        this.#handleAchievements(envelope, 'trophy');
+        break;
+      case 'titles.snapshot':
+        this.#handleAchievements(envelope, 'title');
+        break;
+      default:
+        break;
+    }
+  }
+
+  finalizeActiveRun(overrides: Record<string, unknown> = {}): boolean {
+    if (!this.#accountId || !this.#activeRun || this.#activeRun.uploadedTurns.length === 0) {
+      return false;
+    }
+    const run = this.#activeRun;
+    this.#enqueue({
+      dedupeKey: `${run.runId}:complete`,
+      endpointPath: '/ingest/training-run',
+      accountId: this.#accountId,
+      body: {
+        run_id: run.runId,
+        region: run.region,
+        scenario_id: run.scenarioId,
+        card_id: run.cardId,
+        run_mode: 'manual',
+        status: 'completed',
+        turn_count: run.uploadedTurns.length,
+        last_turn: run.lastTurn,
+        final_stats: run.lastStats,
+        deck: run.deck,
+        summary_metrics: run.summaryMetrics,
+        started_at: run.startedAt,
+        completed_at: new Date().toISOString(),
+        ...overrides
+      }
+    });
+    this.#setActiveRun(null);
+    return true;
+  }
+
+  async flush(): Promise<void> {
+    while (this.#drainPromise || this.#queue.length > 0) {
+      await this.#drain();
+    }
+  }
+
+  #setActiveRun(next: ActiveManualRunState | null): void {
+    this.#activeRun = next;
+    writeStoredActiveRun(this.#accountId, next);
+    this.#emit();
+  }
+
+  #handleTrainingTurn(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const payload = envelope.payload;
+    const turn = asInt(payload.turn);
+    if (turn === null || turn < 1 || turn > 999) return;
+
+    const scenarioId = asInt(payload.scenario_id) ?? 1;
+    const cardId = asInt(payload.card_id);
+    const region = normalizeRegion(envelope.region);
+    const stats = statsArrayToObject(payload.stats);
+    const deck = extractDeckIds(payload.deck);
+    const summaryMetrics = {
+      turn,
+      fans: asInt(payload.fans) ?? 0,
+      skill_points: asInt(payload.skill_points) ?? 0,
+      energy: asInt(payload.energy) ?? 0,
+      max_energy: asInt(payload.max_energy) ?? 0,
+      mood: asInt(payload.mood) ?? 0
+    };
+
+    const active = this.#activeRun;
+    const isSameRun =
+      active !== null &&
+      active.cardId === cardId &&
+      active.scenarioId === scenarioId &&
+      turn >= active.lastTurn;
+
+    if (!isSameRun && active && active.uploadedTurns.length > 0) {
+      this.finalizeActiveRun({ completed_at: envelope.timestamp });
+    }
+
+    const current: ActiveManualRunState = isSameRun
+      ? active
+      : {
+          runId: createRunUuid(),
+          cardId,
+          scenarioId,
+          region,
+          startedAt: envelope.timestamp,
+          lastTurn: turn,
+          uploadedTurns: [],
+          lastStats: stats,
+          deck,
+          summaryMetrics
+        };
+
+    const captureId =
+      typeof payload.capture_id === 'string' && payload.capture_id ? payload.capture_id : undefined;
+    const dedupeKey = `${current.runId}:turn:${turn}:${captureId ?? turn}`;
+    if (!current.uploadedTurns.includes(turn)) {
+      current.uploadedTurns.push(turn);
+      current.uploadedTurns.sort((a, b) => a - b);
+    }
+    current.lastTurn = Math.max(current.lastTurn, turn);
+    current.region = region;
+    if (Object.keys(stats).length > 0) current.lastStats = stats;
+    if (deck.length > 0) current.deck = deck;
+    current.summaryMetrics = summaryMetrics;
+    this.#setActiveRun(current);
+
+    this.#enqueue({
+      dedupeKey,
+      endpointPath: '/ingest/training-run/turn',
+      accountId: this.#accountId,
+      body: {
+        run_id: current.runId,
+        region,
+        scenario_id: scenarioId,
+        card_id: cardId,
+        run_mode: 'manual',
+        final_stats: current.lastStats,
+        deck: current.deck,
+        summary_metrics: current.summaryMetrics,
+        started_at: current.startedAt,
+        turn,
+        capture_id: captureId,
+        captured_at: envelope.timestamp,
+        payload
+      }
+    });
+  }
+
+  #handleTrainingRun(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const payload = envelope.payload;
+    const explicitMode =
+      payload.run_mode === 'independent' || payload.run_mode === 'manual' ? payload.run_mode : null;
+    const inferredIndependent =
+      envelope.source === 'idle-export' || payload.auto === true || payload.is_independent === true;
+    const runMode: 'manual' | 'independent' =
+      explicitMode ?? (inferredIndependent ? 'independent' : 'manual');
+
+    const scenarioId = asInt(payload.scenario_id) ?? this.#activeRun?.scenarioId ?? 1;
+    const cardId = asInt(payload.card_id) ?? this.#activeRun?.cardId ?? null;
+    const region = normalizeRegion(payload.region ?? envelope.region);
+
+    if (runMode === 'independent') {
+      const { turn_log: _omitTurnLog, turns: _omitTurns, ...summaryOnly } = payload;
+      this.#enqueue({
+        dedupeKey: `ind-run:${typeof payload.run_id === 'string' ? payload.run_id : envelope.messageId}`,
+        endpointPath: '/ingest/training-run',
+        accountId: this.#accountId,
+        body: {
+          ...summaryOnly,
+          region,
+          scenario_id: scenarioId,
+          card_id: cardId,
+          run_mode: 'independent',
+          status: 'completed',
+          completed_at: payload.completed_at ?? envelope.timestamp
+        }
+      });
+      return;
+    }
+
+    const matchesActive =
+      this.#activeRun !== null &&
+      (this.#activeRun.cardId === cardId || cardId === null) &&
+      this.#activeRun.scenarioId === scenarioId;
+
+    const runId =
+      typeof payload.run_id === 'string' && payload.run_id
+        ? payload.run_id
+        : matchesActive && this.#activeRun
+          ? this.#activeRun.runId
+          : createRunUuid();
+
+    this.#enqueue({
+      dedupeKey: `manual-run:${runId}`,
+      endpointPath: '/ingest/training-run',
+      accountId: this.#accountId,
+      body: {
+        ...payload,
+        run_id: runId,
+        region,
+        scenario_id: scenarioId,
+        card_id: cardId,
+        run_mode: 'manual',
+        status: payload.status ?? 'completed',
+        completed_at: payload.completed_at ?? envelope.timestamp
+      }
+    });
+
+    if (matchesActive) {
+      this.#setActiveRun(null);
+    }
+  }
+
+  #handleVeteransDelta(envelope: ClientEnvelope): void {
+    const veterans = extractVeteransList(envelope.payload);
+    if (veterans.length === 0) return;
+
+    const captureId =
+      isRecord(envelope.payload) && typeof envelope.payload.capture_id === 'string'
+        ? envelope.payload.capture_id
+        : envelope.messageId;
+
+    this.#enqueue({
+      dedupeKey: `vet-delta:${captureId}`,
+      endpointPath: '/ingest/veteran/append',
+      accountId: this.#accountId,
+      body: veterans
+    });
+
+    const active = this.#activeRun;
+    if (!active || active.uploadedTurns.length === 0) return;
+
+    const match = veterans.find(
+      (vet) => isRecord(vet) && active.cardId !== null && asInt(vet.card_id) === active.cardId
+    );
+    if (!isRecord(match)) return;
+
+    const factors = Array.isArray(match.factor_info_array) ? match.factor_info_array : [];
+    const parents = Array.isArray(match.succession_chara_array) ? match.succession_chara_array : [];
+    const deck = Array.isArray(match.support_card_list)
+      ? extractDeckIds(match.support_card_list)
+      : active.deck;
+
+    this.finalizeActiveRun({
+      trained_chara_id: asInt(match.trained_chara_id),
+      rank_score: asInt(match.rank_score),
+      sparks_3star_count: countThreeStarSparks(factors),
+      final_stats: {
+        speed: asInt(match.speed) ?? active.lastStats.speed ?? 0,
+        stamina: asInt(match.stamina) ?? active.lastStats.stamina ?? 0,
+        power: asInt(match.power) ?? active.lastStats.power ?? 0,
+        guts: asInt(match.guts) ?? active.lastStats.guts ?? 0,
+        wit: asInt(match.wiz) ?? active.lastStats.wit ?? 0
+      },
+      deck,
+      parents,
+      sparks: { factors },
+      completed_at: envelope.timestamp
+    });
+  }
+
+  #handleVeteransSnapshot(envelope: ClientEnvelope): void {
+    const veterans = extractVeteransList(envelope.payload);
+    if (veterans.length === 0) return;
+
+    const captureId =
+      isRecord(envelope.payload) && typeof envelope.payload.capture_id === 'string'
+        ? envelope.payload.capture_id
+        : envelope.messageId;
+
+    this.#enqueue({
+      dedupeKey: `vet-snap:${captureId}`,
+      endpointPath: '/ingest/veteran',
+      accountId: this.#accountId,
+      body: veterans
+    });
+  }
+
+  #handleProfileSync(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const supportCardId = asInt(p.lent_support_card_id);
+    const body: Record<string, unknown> = {
+      name: typeof p.name === 'string' ? p.name : undefined,
+      follower_num: asInt(p.follower_num),
+      own_follow_num: asInt(p.own_follow_num),
+      fans: asInt(p.fans)
+    };
+    if (supportCardId !== null && supportCardId > 0) {
+      body.support_card = {
+        support_card_id: supportCardId,
+        limit_break_count: asInt(p.lent_support_lb) ?? 0,
+        experience: asInt(p.lent_support_exp) ?? 0
+      };
+    }
+    this.#enqueue({
+      dedupeKey: `profile:${envelope.messageId}`,
+      endpointPath: '/ingest/profile',
+      accountId: this.#accountId,
+      body
+    });
+  }
+
+  #handleSupportRoster(envelope: ClientEnvelope): void {
+    const cardsRaw = Array.isArray(envelope.payload)
+      ? envelope.payload
+      : isRecord(envelope.payload) && Array.isArray(envelope.payload.cards)
+        ? envelope.payload.cards
+        : [];
+    if (cardsRaw.length === 0) return;
+
+    this.#enqueue({
+      dedupeKey: `roster:${envelope.messageId}`,
+      endpointPath: '/ingest/support-roster',
+      accountId: this.#accountId,
+      body: {
+        replace_all: true,
+        cards: cardsRaw
+      }
+    });
+  }
+
+  #handleGachaPull(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const cards = Array.isArray(p.cards) ? p.cards : [];
+    if (cards.length === 0) return;
+
+    const captureId =
+      typeof p.capture_id === 'string' && p.capture_id ? p.capture_id : envelope.messageId;
+    const bannerId = asInt(p.gacha_id) ?? 0;
+
+    const pulls = cards
+      .map((card, idx) => {
+        if (!isRecord(card)) return null;
+        const itemId = asInt(card.card_id);
+        if (itemId === null) return null;
+        const cardType = asInt(card.card_type) ?? 1;
+        return {
+          pull_uid: `${captureId}:${idx}`,
+          banner_id: bannerId,
+          gacha_type: cardType === 2 ? 'support' : 'character',
+          rarity: asInt(card.rarity) ?? 3,
+          item_id: itemId,
+          is_pickup: Boolean(card.is_pickup),
+          is_free: Boolean(card.is_free),
+          pulled_at: envelope.timestamp
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (pulls.length === 0) return;
+    this.#enqueue({
+      dedupeKey: `gacha:${captureId}`,
+      endpointPath: '/ingest/gacha-pulls',
+      accountId: this.#accountId,
+      body: { pulls }
+    });
+  }
+
+  #handleCmResult(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const cmId = asInt(p.cm_id);
+    const roundNo = asInt(p.round_no);
+    if (cmId === null || roundNo === null) return;
+
+    const wins = asInt(p.wins) ?? 0;
+    const races = asInt(p.races) ?? wins;
+    this.#enqueue({
+      dedupeKey: `cm:${cmId}:${roundNo}:${envelope.messageId}`,
+      endpointPath: '/ingest/cm-result',
+      accountId: this.#accountId,
+      body: {
+        cm_id: cmId,
+        round_no: roundNo,
+        league: typeof p.league === 'string' && p.league ? p.league : 'graded',
+        wins,
+        losses: Math.max(0, races - wins),
+        team_json: Array.isArray(p.team_trained_chara_ids) ? p.team_trained_chara_ids : [],
+        recorded_at: envelope.timestamp
+      }
+    });
+  }
+
+  #handleAchievements(envelope: ClientEnvelope, kind: 'trophy' | 'title'): void {
+    const raw = Array.isArray(envelope.payload) ? envelope.payload : [];
+    if (raw.length === 0) return;
+
+    const items = raw
+      .map((entry) => {
+        if (!isRecord(entry)) return null;
+        const itemId = kind === 'title' ? asInt(entry.title_id) : asInt(entry.trophy_id);
+        if (itemId === null) return null;
+        return {
+          kind,
+          item_id: itemId,
+          meta_json: entry,
+          unlocked_at: typeof entry.unlocked_at === 'string' ? entry.unlocked_at : undefined
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (items.length === 0) return;
+    this.#enqueue({
+      dedupeKey: `ach:${kind}:${envelope.messageId}`,
+      endpointPath: '/ingest/achievements',
+      accountId: this.#accountId,
+      body: { items }
+    });
+  }
+
+  #enqueue(job: QueuedJob): void {
+    if (job.dedupeKey) {
+      if (this.#sentKeys.has(job.dedupeKey)) return;
+      if (this.#sentKeys.size >= MAX_SENT_KEYS) {
+        const first = this.#sentKeys.values().next().value;
+        if (first !== undefined) this.#sentKeys.delete(first);
+      }
+      this.#sentKeys.add(job.dedupeKey);
+    }
+
+    this.#queue.push(job);
+    this.#emit();
+    void this.#drain();
+  }
+
+  #drain(): Promise<void> {
+    if (this.#drainPromise) return this.#drainPromise;
+    this.#drainPromise = (async () => {
+      this.#emit();
+      try {
+        while (this.#queue.length > 0) {
+          const job = this.#queue.shift();
+          if (!job) break;
+          await this.#sendWithRetry(job);
+        }
+      } finally {
+        this.#drainPromise = null;
+        this.#emit();
+      }
+    })();
+    return this.#drainPromise;
+  }
+
+  async #sendWithRetry(job: QueuedJob): Promise<void> {
+    for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
+      try {
+        await this.#poster(job.endpointPath, job.accountId, job.body);
+        this.#uploadedCount += 1;
+        this.#lastUploadedAt = new Date().toISOString();
+        this.#lastError = '';
+        this.#emit();
+        return;
+      } catch (reason: unknown) {
+        const message =
+          reason instanceof Error ? reason.message : 'Companion ingest upload failed.';
+        if (attempt >= MAX_RETRY_ATTEMPTS || isNonRetryableError(reason)) {
+          this.#failedCount += 1;
+          this.#lastError = message;
+          this.#emit();
+          return;
+        }
+        await sleep(this.#retryDelayMs * attempt);
+      }
+    }
+  }
+
+  #emit(): void {
+    const snap = this.snapshot();
+    for (const listener of this.#listeners) listener(snap);
+  }
+}
+
+function extractVeteransList(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  if (isRecord(payload) && Array.isArray(payload.veterans)) return payload.veterans;
+  return [];
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

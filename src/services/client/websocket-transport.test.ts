@@ -81,3 +81,58 @@ it('rejects invalid expiry dates before opening a socket', async () => {
 
   expect(SocketStub.instances).toHaveLength(0);
 });
+
+it('forwards training, gacha, profile, and array snapshot envelopes and resets sequence when companion restarts', async () => {
+  const transport = new LoopbackWebSocketTransport();
+  const received: Array<{ type: string; sequence: number; messageId: string }> = [];
+  transport.subscribe((env) =>
+    received.push({ type: env.type, sequence: env.sequence, messageId: env.messageId })
+  );
+  const connection = transport.connect(descriptor());
+  const socket = SocketStub.instances[0];
+  if (!socket) throw new Error('Expected a WebSocket connection.');
+  socket.onopen?.();
+  await connection;
+
+  socket.receive({
+    protocolVersion: 1,
+    messageId: 'procA-0',
+    sequence: 0,
+    timestamp: new Date().toISOString(),
+    source: 'training-tracker',
+    region: 'global',
+    type: 'training.turn',
+    mode: 'event',
+    payload: { turn: 1, card_id: 100101 }
+  });
+  socket.receive({
+    protocolVersion: 1,
+    messageId: 'procA-1',
+    sequence: 1,
+    timestamp: new Date().toISOString(),
+    source: 'training-tracker',
+    region: 'global',
+    type: 'support_roster.snapshot',
+    mode: 'snapshot',
+    payload: [{ support_card_id: 30028, limit_break: 4, level: 50, experience: 1000 }]
+  });
+  // Companion process restarts with a new process tag and sequence 0.
+  socket.receive({
+    protocolVersion: 1,
+    messageId: 'procB-0',
+    sequence: 0,
+    timestamp: new Date().toISOString(),
+    source: 'training-tracker',
+    region: 'jp',
+    type: 'training.turn',
+    mode: 'event',
+    payload: { turn: 2, card_id: 100101 }
+  });
+
+  expect(received).toHaveLength(3);
+  expect(received[0]?.type).toBe('training.turn');
+  expect(received[1]?.type).toBe('support_roster.snapshot');
+  expect(received[2]?.messageId).toBe('procB-0');
+
+  transport.disconnect();
+});

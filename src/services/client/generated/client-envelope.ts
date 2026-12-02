@@ -11,6 +11,8 @@ export interface ClientEnvelope {
   sequence: number;
   timestamp: string;
   accountRef?: string | null;
+  source?: string;
+  region?: string;
   type:
     | "client.status"
     | "account.context"
@@ -20,9 +22,20 @@ export interface ClientEnvelope {
     | "race.data"
     | "import.progress"
     | "persistence.status"
-    | "error";
+    | "error"
+    | "training.turn"
+    | "training.run"
+    | "gacha.pull"
+    | "profile.sync"
+    | "support_roster.snapshot"
+    | "cm.result"
+    | "cm.race_history"
+    | "achievements.snapshot"
+    | "titles.snapshot";
   mode: "snapshot" | "delta" | "event";
-  payload: {
-    [k: string]: unknown;
-  };
+  payload:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[];
 }

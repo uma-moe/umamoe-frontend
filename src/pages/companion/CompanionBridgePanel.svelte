@@ -217,6 +217,51 @@
       Last envelope timestamp: {session.lastEventAt ?? '-'}
     </p>
 
+    <div class="companion-sync-box">
+      <div class="companion-run-header">
+        <strong>Live ingest auto-forwarder</strong>
+        <Button
+          variant={session.autoSyncEnabled ? 'secondary' : 'ghost'}
+          size="sm"
+          onclick={() => session.setAutoSyncEnabled(!session.autoSyncEnabled)}
+        >
+          {session.autoSyncEnabled ? 'Auto-Sync: On' : 'Auto-Sync: Off'}
+        </Button>
+      </div>
+      <p class="companion-muted">
+        Uploaded: {session.syncUploadedCount} | Queued: {session.syncPendingCount} | Failed:{' '}
+        {session.syncFailedCount}
+        {#if session.lastSyncAt}
+          | Last upload: {session.lastSyncAt}
+        {/if}
+      </p>
+      {#if session.activeRun}
+        <p class="companion-muted">
+          Active manual run ({session.activeRun.region.toUpperCase()}):{' '}
+          {session.activeRun.runId} - turn {session.activeRun.lastTurn} (
+          {session.activeRun.uploadedTurns.length} turn file(s))
+        </p>
+        <div class="companion-actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            onclick={() => session.finalizeActiveRun()}
+          >
+            Finalize Active Run
+          </Button>
+        </div>
+      {/if}
+      {#if session.lastSyncError}
+        <Banner
+          title="Auto-sync upload error"
+          tone="warning"
+          reportable={false}
+        >
+          {session.lastSyncError}
+        </Banner>
+      {/if}
+    </div>
+
     <div class="companion-actions">
       <Button
         variant="secondary"
@@ -446,5 +491,15 @@
     overflow-x: auto;
     white-space: pre-wrap;
     word-break: break-word;
+  }
+
+  .companion-sync-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--factor-field-bg);
   }
 </style>

@@ -22,7 +22,9 @@ describe('companionRepository', () => {
     expect(request).toHaveBeenLastCalledWith('/api/v4/companion/runs/123456', {
       query: {
         scenario_id: undefined,
+        region: undefined,
         run_mode: 'manual',
+        status: undefined,
         visibility: undefined,
         limit: 25,
         offset: undefined

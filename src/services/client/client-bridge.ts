@@ -73,7 +73,11 @@ export class ClientBridge {
   #receive(envelope: ClientEnvelope): void {
     clientLastEnvelope.set(envelope);
     clientLastEvent.set(envelope.timestamp);
-    if (envelope.type === 'error' && envelope.payload.code === 'PROTOCOL_VERSION')
+    if (
+      envelope.type === 'error' &&
+      !Array.isArray(envelope.payload) &&
+      envelope.payload.code === 'PROTOCOL_VERSION'
+    )
       clientConnection.set('version-incompatible');
   }
 

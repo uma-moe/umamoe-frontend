@@ -37,15 +37,17 @@
     'Manual Run': {
       path: '/ingest/training-run',
       payload: {
+        region: 'global',
         scenario_id: 2,
         card_id: 100101,
         run_mode: 'manual',
+        status: 'completed',
         rank_score: 26500,
         luck_score: 0.72,
         sparks_3star_count: 1,
         final_stats: { speed: 1200, stamina: 1050, power: 1180, guts: 650, wit: 1120 },
         deck: [30028, 30037, 30016, 30019, 30024, 30034],
-        summary_metrics: { turns: 78 },
+        summary_metrics: { turns: 2 },
         turn_log: {
           turns: [
             { turn: 1, action: 'speed' },
@@ -54,12 +56,32 @@
         }
       }
     },
+    'Manual Run Turn': {
+      path: '/ingest/training-run/turn',
+      payload: {
+        run_id: '11111111-1111-4111-8111-111111111111',
+        region: 'global',
+        scenario_id: 2,
+        card_id: 100101,
+        run_mode: 'manual',
+        turn: 1,
+        payload: {
+          turn: 1,
+          month: 1,
+          card_id: 100101,
+          scenario_id: 2,
+          stats: [300, 200, 250, 150, 200]
+        }
+      }
+    },
     'Independent Run': {
       path: '/ingest/training-run',
       payload: {
+        region: 'global',
         scenario_id: 2,
         card_id: 100101,
         run_mode: 'independent',
+        status: 'completed',
         rank_score: 21400,
         luck_score: 0.12,
         sparks_3star_count: 0,
@@ -633,14 +655,18 @@
             <div class="companion-run-item">
               <div class="companion-run-header">
                 <strong>
-                  {run.run_mode} - scenario {run.scenario_id} (rank {run.rank_score ?? '-'})
+                  {run.run_mode} ({run.region}, {run.status}) - scenario {run.scenario_id} (rank{' '}
+                  {run.rank_score ?? '-'})
                 </strong>
                 <span class="companion-muted">
-                  visibility: {run.visibility} / scope: {run.share_scope}
+                  turns: {run.turn_count} | visibility: {run.visibility} / scope: {run.share_scope}
                 </span>
               </div>
               <span class="companion-muted">
-                run_id: {run.run_id} / r2_key: {run.r2_key ?? '-'}
+                run_id: {run.run_id} / folder: {run.r2_prefix ?? run.r2_key ?? '-'}
+                {#if run.r2_turns_prefix}
+                  / turns: {run.r2_turns_prefix}
+                {/if}
               </span>
 
               <div class="companion-actions">

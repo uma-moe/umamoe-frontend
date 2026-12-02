@@ -23,9 +23,15 @@ export interface TrainingRunRow {
   trained_chara_id: number | null;
   card_id: number | null;
   scenario_id: number;
+  region: 'global' | 'jp' | string;
   run_mode: 'manual' | 'independent';
+  status: 'in_progress' | 'completed' | 'abandoned' | string;
   has_turn_log: boolean;
+  turn_count: number;
+  last_turn: number | null;
   r2_key: string | null;
+  r2_prefix: string | null;
+  r2_turns_prefix: string | null;
   r2_archived_key: string | null;
   r2_size_bytes: number | null;
   rank_score: number | null;
@@ -185,6 +191,8 @@ export interface CompanionIngestResponse {
   total: number;
   id?: string;
   r2_key?: string;
+  r2_prefix?: string;
+  r2_turns_prefix?: string;
 }
 
 export interface HeartbeatResponse {
@@ -195,7 +203,9 @@ export interface HeartbeatResponse {
 
 export interface RunListFilters {
   scenario_id?: number;
+  region?: 'global' | 'jp';
   run_mode?: 'manual' | 'independent';
+  status?: 'in_progress' | 'completed' | 'abandoned';
   visibility?: 'private' | 'unlisted' | 'public';
   limit?: number;
   offset?: number;
@@ -220,7 +230,9 @@ export const companionRepository = {
     appHttp.request<TrainingRunRow[]>(`/api/v4/companion/runs/${enc(accountId)}`, {
       query: {
         scenario_id: filters.scenario_id,
+        region: filters.region,
         run_mode: filters.run_mode,
+        status: filters.status,
         visibility: filters.visibility,
         limit: filters.limit,
         offset: filters.offset

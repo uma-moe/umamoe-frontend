@@ -54,6 +54,10 @@
   });
 
   $effect(() => {
+    session.setAccountId(selectedAccountId);
+  });
+
+  $effect(() => {
     if (!$authReady) return;
     if (!$authUser) {
       verifiedAccounts = [];

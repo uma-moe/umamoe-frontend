@@ -138,4 +138,59 @@ describe('CompanionBridgeSession', () => {
     });
     expect(parsePairingFromSearch('')).toBeNull();
   });
+
+  it('forwards training.turn frames from transport directly to ingest without dropping turns', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            endpoint: 'ws://127.0.0.1:42420/ws',
+            token: 'auto-paired-token',
+            expiresAt: '2999-01-01T00:00:00.000Z'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const poster = vi.fn(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const session = new CompanionBridgeSession(transport, false, fetcher, poster);
+    session.setAccountId('123456789012');
+    session.activate();
+
+    await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'tag-1',
+      sequence: 1,
+      timestamp: '2026-12-02T15:00:00.000Z',
+      source: 'training-tracker',
+      region: 'global',
+      type: 'training.turn',
+      mode: 'event',
+      payload: {
+        capture_id: 'cap-1',
+        turn: 1,
+        card_id: 100101,
+        scenario_id: 2,
+        stats: [300, 200, 250, 150, 200]
+      }
+    });
+
+    await session.flushSync();
+    expect(poster).toHaveBeenCalledWith(
+      '/ingest/training-run/turn',
+      '123456789012',
+      expect.objectContaining({ turn: 1, run_mode: 'manual', region: 'global' })
+    );
+    expect(session.syncUploadedCount).toBe(1);
+    session.stop();
+  });
 });

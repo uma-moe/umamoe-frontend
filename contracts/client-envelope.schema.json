@@ -11,8 +11,31 @@
     "sequence": { "type": "integer", "minimum": 0 },
     "timestamp": { "type": "string", "format": "date-time" },
     "accountRef": { "type": ["string", "null"] },
-    "type": { "enum": ["client.status", "account.context", "veterans.snapshot", "veterans.delta", "race.lifecycle", "race.data", "import.progress", "persistence.status", "error"] },
+    "source": { "type": "string" },
+    "region": { "type": "string" },
+    "type": {
+      "enum": [
+        "client.status",
+        "account.context",
+        "veterans.snapshot",
+        "veterans.delta",
+        "race.lifecycle",
+        "race.data",
+        "import.progress",
+        "persistence.status",
+        "error",
+        "training.turn",
+        "training.run",
+        "gacha.pull",
+        "profile.sync",
+        "support_roster.snapshot",
+        "cm.result",
+        "cm.race_history",
+        "achievements.snapshot",
+        "titles.snapshot"
+      ]
+    },
     "mode": { "enum": ["snapshot", "delta", "event"] },
-    "payload": { "type": "object" }
+    "payload": { "type": ["object", "array"] }
   }
 }
