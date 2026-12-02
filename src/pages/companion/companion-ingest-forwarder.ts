@@ -1,11 +1,27 @@
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
-import { companionRepository, type CompanionIngestResponse } from './companion-repository';
+import {
+  postIngestBatchDirect,
+  type BatchIngestItem,
+  type BatchIngestResponse
+} from './companion-batch-client';
+import { extractDetectedTrainerId } from './companion-envelope-summary';
+import { type CompanionIngestResponse } from './companion-repository';
 
 export type IngestPoster = (
   endpointPath: string,
   accountId: string,
   body: Record<string, unknown> | unknown[]
 ) => Promise<CompanionIngestResponse>;
+
+export type BatchIngestPoster = (
+  items: BatchIngestItem[],
+  accountId?: string
+) => Promise<BatchIngestResponse>;
+
+export interface AccountNotLinkedNotice {
+  accountId: string | null;
+  message: string;
+}
 
 export interface ActiveManualRunState {
   runId: string;
@@ -23,6 +39,8 @@ export interface ActiveManualRunState {
 export interface IngestForwarderSnapshot {
   enabled: boolean;
   accountId: string;
+  detectedAccountId: string | null;
+  accountNotLinked: AccountNotLinkedNotice | null;
   activeRun: ActiveManualRunState | null;
   pendingCount: number;
   uploadedCount: number;
@@ -35,6 +53,20 @@ const ACTIVE_RUN_STORAGE_PREFIX = 'uma:companion-active-run:';
 const MAX_SENT_KEYS = 4096;
 const MAX_RETRY_ATTEMPTS = 3;
 const BASE_RETRY_DELAY_MS = 250;
+const DEFAULT_BATCH_WINDOW_MS = 120;
+const DEFAULT_MAX_BATCH_SIZE = 25;
+
+const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
+  '/ingest/training-run/turn': 'training_run_turn',
+  '/ingest/training-run': 'training_run',
+  '/ingest/veteran': 'veterans',
+  '/ingest/veteran/append': 'veterans_append',
+  '/ingest/profile': 'profile',
+  '/ingest/support-roster': 'support_roster',
+  '/ingest/gacha-pulls': 'gacha_pulls',
+  '/ingest/cm-result': 'cm_result',
+  '/ingest/achievements': 'achievements'
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -95,9 +127,9 @@ function countThreeStarSparks(factors: unknown): number {
 }
 
 function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
-  if (!accountId || typeof window === 'undefined') return null;
+  if (!accountId || typeof sessionStorage === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(`${ACTIVE_RUN_STORAGE_PREFIX}${accountId}`);
+    const raw = sessionStorage.getItem(`${ACTIVE_RUN_STORAGE_PREFIX}${accountId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ActiveManualRunState>;
     if (typeof parsed.runId !== 'string' || !parsed.runId || typeof parsed.scenarioId !== 'number')
@@ -121,24 +153,50 @@ function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
   }
 }
 
-function writeStoredActiveRun(accountId: string, state: ActiveManualRunState | null): void {
-  if (!accountId || typeof window === 'undefined') return;
+export function writeStoredActiveRun(accountId: string, state: ActiveManualRunState | null): void {
+  if (!accountId || typeof sessionStorage === 'undefined') return;
   try {
     const key = `${ACTIVE_RUN_STORAGE_PREFIX}${accountId}`;
     if (!state) {
-      window.sessionStorage.removeItem(key);
+      sessionStorage.removeItem(key);
     } else {
-      window.sessionStorage.setItem(key, JSON.stringify(state));
+      sessionStorage.setItem(key, JSON.stringify(state));
     }
   } catch {
     /* Ignore sessionStorage quota or privacy mode errors. */
   }
 }
 
+function isRetryableStatus(status: number | undefined): boolean {
+  if (status === undefined) return true;
+  return status >= 500 || status === 429 || status === 408;
+}
+
 function isNonRetryableError(reason: unknown): boolean {
   if (!isRecord(reason)) return false;
   const status = typeof reason.status === 'number' ? reason.status : undefined;
-  return status !== undefined && status >= 400 && status < 500 && status !== 429;
+  return status !== undefined && status >= 400 && status < 500 && status !== 429 && status !== 408;
+}
+
+function extractAccountNotLinked(
+  reason: unknown,
+  fallbackAccountId: string
+): AccountNotLinkedNotice | null {
+  if (!isRecord(reason)) return null;
+  const status = typeof reason.status === 'number' ? reason.status : undefined;
+  const body = isRecord(reason.body) ? reason.body : reason;
+  const code = typeof body.code === 'string' ? body.code : undefined;
+  if (status !== 403 || code !== 'account_not_linked') return null;
+
+  const accountId =
+    typeof body.account_id === 'string' && body.account_id
+      ? body.account_id
+      : fallbackAccountId || null;
+  const message =
+    typeof body.error === 'string' && body.error
+      ? body.error
+      : 'No verified linked account. Link and verify your trainer account first.';
+  return { accountId, message };
 }
 
 interface QueuedJob {
@@ -146,16 +204,34 @@ interface QueuedJob {
   endpointPath: string;
   accountId: string;
   body: Record<string, unknown> | unknown[];
+  attempt: number;
+}
+
+export interface CompanionIngestForwarderOptions {
+  poster?: IngestPoster;
+  batchPoster?: BatchIngestPoster;
+  retryDelayMs?: number;
+  batchWindowMs?: number;
+  maxBatchSize?: number;
+  enabled?: boolean;
+  onSessionUnauthorized?: () => void;
 }
 
 export class CompanionIngestForwarder {
-  #poster: IngestPoster;
+  #poster: IngestPoster | null;
+  #batchPoster: BatchIngestPoster | null;
   #retryDelayMs: number;
+  #batchWindowMs: number;
+  #maxBatchSize: number;
   #enabled = true;
   #accountId = '';
+  #detectedAccountId: string | null = null;
+  #accountNotLinked: AccountNotLinkedNotice | null = null;
+  #onSessionUnauthorized?: () => void;
   #activeRun: ActiveManualRunState | null = null;
   #sentKeys = new Set<string>();
   #queue: QueuedJob[] = [];
+  #coalesceTimer: ReturnType<typeof setTimeout> | null = null;
   #drainPromise: Promise<void> | null = null;
   #uploadedCount = 0;
   #failedCount = 0;
@@ -163,12 +239,19 @@ export class CompanionIngestForwarder {
   #lastError = '';
   #listeners = new Set<(snapshot: IngestForwarderSnapshot) => void>();
 
-  constructor(options: { poster?: IngestPoster; retryDelayMs?: number; enabled?: boolean } = {}) {
-    this.#poster =
-      options.poster ??
-      ((endpointPath, accountId, body) =>
-        companionRepository.postIngestTest(endpointPath, accountId, body));
+  constructor(options: CompanionIngestForwarderOptions = {}) {
+    if (options.poster && !options.batchPoster) {
+      this.#poster = options.poster;
+      this.#batchPoster = null;
+    } else {
+      this.#poster = options.poster ?? null;
+      this.#batchPoster =
+        options.batchPoster ?? ((items, accountId) => postIngestBatchDirect(items, accountId));
+    }
     this.#retryDelayMs = options.retryDelayMs ?? BASE_RETRY_DELAY_MS;
+    this.#batchWindowMs = options.batchWindowMs ?? DEFAULT_BATCH_WINDOW_MS;
+    this.#maxBatchSize = Math.max(1, Math.min(100, options.maxBatchSize ?? DEFAULT_MAX_BATCH_SIZE));
+    this.#onSessionUnauthorized = options.onSessionUnauthorized;
     if (options.enabled !== undefined) this.#enabled = options.enabled;
   }
 
@@ -182,6 +265,8 @@ export class CompanionIngestForwarder {
     return {
       enabled: this.#enabled,
       accountId: this.#accountId,
+      detectedAccountId: this.#detectedAccountId,
+      accountNotLinked: this.#accountNotLinked ? { ...this.#accountNotLinked } : null,
       activeRun: this.#activeRun
         ? { ...this.#activeRun, uploadedTurns: [...this.#activeRun.uploadedTurns] }
         : null,
@@ -203,11 +288,28 @@ export class CompanionIngestForwarder {
     const clean = accountId.trim();
     if (this.#accountId === clean) return;
     this.#accountId = clean;
+    this.#accountNotLinked = null;
     this.#activeRun = clean ? readStoredActiveRun(clean) : null;
     this.#emit();
   }
 
+  setActiveRun(next: ActiveManualRunState | null): void {
+    this.#setActiveRun(next);
+  }
+
+  clearAccountNotLinked(): void {
+    if (!this.#accountNotLinked) return;
+    this.#accountNotLinked = null;
+    this.#emit();
+  }
+
   ingestEnvelope(envelope: ClientEnvelope): void {
+    const detected = extractDetectedTrainerId(envelope);
+    if (detected && detected !== this.#detectedAccountId) {
+      this.#detectedAccountId = detected;
+      this.#emit();
+    }
+
     if (!this.#enabled || !this.#accountId) return;
 
     switch (envelope.type) {
@@ -255,6 +357,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `${run.runId}:complete`,
       endpointPath: '/ingest/training-run',
       accountId: this.#accountId,
+      attempt: 1,
       body: {
         run_id: run.runId,
         region: run.region,
@@ -277,6 +380,7 @@ export class CompanionIngestForwarder {
   }
 
   async flush(): Promise<void> {
+    this.#clearCoalesceTimer();
     while (this.#drainPromise || this.#queue.length > 0) {
       await this.#drain();
     }
@@ -352,6 +456,7 @@ export class CompanionIngestForwarder {
       dedupeKey,
       endpointPath: '/ingest/training-run/turn',
       accountId: this.#accountId,
+      attempt: 1,
       body: {
         run_id: current.runId,
         region,
@@ -390,6 +495,7 @@ export class CompanionIngestForwarder {
         dedupeKey: `ind-run:${typeof payload.run_id === 'string' ? payload.run_id : envelope.messageId}`,
         endpointPath: '/ingest/training-run',
         accountId: this.#accountId,
+        attempt: 1,
         body: {
           ...summaryOnly,
           region,
@@ -419,6 +525,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `manual-run:${runId}`,
       endpointPath: '/ingest/training-run',
       accountId: this.#accountId,
+      attempt: 1,
       body: {
         ...payload,
         run_id: runId,
@@ -449,6 +556,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `vet-delta:${captureId}`,
       endpointPath: '/ingest/veteran/append',
       accountId: this.#accountId,
+      attempt: 1,
       body: veterans
     });
 
@@ -497,6 +605,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `vet-snap:${captureId}`,
       endpointPath: '/ingest/veteran',
       accountId: this.#accountId,
+      attempt: 1,
       body: veterans
     });
   }
@@ -522,6 +631,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `profile:${envelope.messageId}`,
       endpointPath: '/ingest/profile',
       accountId: this.#accountId,
+      attempt: 1,
       body
     });
   }
@@ -538,6 +648,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `roster:${envelope.messageId}`,
       endpointPath: '/ingest/support-roster',
       accountId: this.#accountId,
+      attempt: 1,
       body: {
         replace_all: true,
         cards: cardsRaw
@@ -579,6 +690,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `gacha:${captureId}`,
       endpointPath: '/ingest/gacha-pulls',
       accountId: this.#accountId,
+      attempt: 1,
       body: { pulls }
     });
   }
@@ -596,6 +708,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `cm:${cmId}:${roundNo}:${envelope.messageId}`,
       endpointPath: '/ingest/cm-result',
       accountId: this.#accountId,
+      attempt: 1,
       body: {
         cm_id: cmId,
         round_no: roundNo,
@@ -631,6 +744,7 @@ export class CompanionIngestForwarder {
       dedupeKey: `ach:${kind}:${envelope.messageId}`,
       endpointPath: '/ingest/achievements',
       accountId: this.#accountId,
+      attempt: 1,
       body: { items }
     });
   }
@@ -647,18 +761,49 @@ export class CompanionIngestForwarder {
 
     this.#queue.push(job);
     this.#emit();
-    void this.#drain();
+    this.#scheduleDrain();
+  }
+
+  #scheduleDrain(): void {
+    if (this.#drainPromise) return;
+    if (
+      !this.#batchPoster ||
+      this.#queue.length >= this.#maxBatchSize ||
+      this.#batchWindowMs <= 0
+    ) {
+      this.#clearCoalesceTimer();
+      void this.#drain();
+      return;
+    }
+    if (this.#coalesceTimer) return;
+    this.#coalesceTimer = setTimeout(() => {
+      this.#coalesceTimer = null;
+      void this.#drain();
+    }, this.#batchWindowMs);
+  }
+
+  #clearCoalesceTimer(): void {
+    if (this.#coalesceTimer) {
+      clearTimeout(this.#coalesceTimer);
+      this.#coalesceTimer = null;
+    }
   }
 
   #drain(): Promise<void> {
     if (this.#drainPromise) return this.#drainPromise;
+    this.#clearCoalesceTimer();
     this.#drainPromise = (async () => {
       this.#emit();
       try {
         while (this.#queue.length > 0) {
-          const job = this.#queue.shift();
-          if (!job) break;
-          await this.#sendWithRetry(job);
+          if (this.#batchPoster) {
+            const batchJobs = this.#queue.splice(0, this.#maxBatchSize);
+            await this.#sendBatch(batchJobs);
+          } else {
+            const job = this.#queue.shift();
+            if (!job) break;
+            await this.#sendWithRetry(job);
+          }
         }
       } finally {
         this.#drainPromise = null;
@@ -668,16 +813,137 @@ export class CompanionIngestForwarder {
     return this.#drainPromise;
   }
 
+  async #sendBatch(jobs: QueuedJob[]): Promise<void> {
+    if (!this.#batchPoster || jobs.length === 0) return;
+
+    const unmapped: QueuedJob[] = [];
+    const batchJobs: QueuedJob[] = [];
+    const batchItems: BatchIngestItem[] = [];
+
+    for (const job of jobs) {
+      const batchType = ENDPOINT_TO_BATCH_TYPE[job.endpointPath];
+      if (!batchType) {
+        unmapped.push(job);
+        continue;
+      }
+      batchJobs.push(job);
+      batchItems.push({
+        id: job.dedupeKey,
+        account_id: job.accountId || undefined,
+        type: batchType,
+        payload: job.body
+      });
+    }
+
+    for (const job of unmapped) {
+      await this.#sendWithRetry(job);
+    }
+    if (batchJobs.length === 0) return;
+
+    const maxAttempt = batchJobs.reduce((m, j) => Math.max(m, j.attempt), 1);
+    const defaultAccountId = batchJobs[0]?.accountId || undefined;
+
+    try {
+      const response = await this.#batchPoster(batchItems, defaultAccountId);
+      const retryableJobs: QueuedJob[] = [];
+
+      for (let i = 0; i < batchJobs.length; i++) {
+        const job = batchJobs[i];
+        if (!job) continue;
+        const result = response.results.find((r) => r.index === i) ?? response.results[i];
+        if (!result || result.ok) {
+          this.#uploadedCount += 1;
+          this.#lastUploadedAt = new Date().toISOString();
+          this.#lastError = '';
+          this.#accountNotLinked = null;
+          continue;
+        }
+
+        if (result.status === 403 && result.code === 'account_not_linked') {
+          this.#failedCount += 1;
+          this.#accountNotLinked = {
+            accountId: result.account_id ?? (job.accountId || null),
+            message:
+              result.error ??
+              'No verified linked account. Link and verify your trainer account first.'
+          };
+          this.#lastError = this.#accountNotLinked.message;
+          continue;
+        }
+
+        if (isRetryableStatus(result.status) && job.attempt < MAX_RETRY_ATTEMPTS) {
+          retryableJobs.push({ ...job, attempt: job.attempt + 1 });
+        } else {
+          this.#failedCount += 1;
+          this.#lastError = result.error ?? `Batch item failed with HTTP ${result.status}.`;
+        }
+      }
+
+      if (retryableJobs.length > 0) {
+        await sleep(this.#retryDelayMs * maxAttempt);
+        this.#queue.unshift(...retryableJobs);
+      }
+      this.#emit();
+    } catch (reason: unknown) {
+      const unlinked = extractAccountNotLinked(reason, defaultAccountId ?? '');
+      if (unlinked) {
+        this.#failedCount += batchJobs.length;
+        this.#accountNotLinked = unlinked;
+        this.#lastError = unlinked.message;
+        this.#emit();
+        return;
+      }
+
+      const status =
+        isRecord(reason) && typeof reason.status === 'number' ? reason.status : undefined;
+      if (status === 401) {
+        this.#onSessionUnauthorized?.();
+        this.#failedCount += batchJobs.length;
+        this.#lastError =
+          reason instanceof Error ? reason.message : 'Companion session unauthorized (401).';
+        this.#emit();
+        return;
+      }
+
+      const message = reason instanceof Error ? reason.message : 'Companion ingest batch failed.';
+      if (!isNonRetryableError(reason) && maxAttempt < MAX_RETRY_ATTEMPTS) {
+        await sleep(this.#retryDelayMs * maxAttempt);
+        const retried = batchJobs.map((j) => ({ ...j, attempt: j.attempt + 1 }));
+        this.#queue.unshift(...retried);
+        return;
+      }
+
+      this.#failedCount += batchJobs.length;
+      this.#lastError = message;
+      this.#emit();
+    }
+  }
+
   async #sendWithRetry(job: QueuedJob): Promise<void> {
+    if (!this.#poster) return;
     for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
       try {
         await this.#poster(job.endpointPath, job.accountId, job.body);
         this.#uploadedCount += 1;
         this.#lastUploadedAt = new Date().toISOString();
         this.#lastError = '';
+        this.#accountNotLinked = null;
         this.#emit();
         return;
       } catch (reason: unknown) {
+        const unlinked = extractAccountNotLinked(reason, job.accountId);
+        if (unlinked) {
+          this.#failedCount += 1;
+          this.#accountNotLinked = unlinked;
+          this.#lastError = unlinked.message;
+          this.#emit();
+          return;
+        }
+        const status =
+          isRecord(reason) && typeof reason.status === 'number' ? reason.status : undefined;
+        if (status === 401) {
+          this.#onSessionUnauthorized?.();
+        }
         const message =
           reason instanceof Error ? reason.message : 'Companion ingest upload failed.';
         if (attempt >= MAX_RETRY_ATTEMPTS || isNonRetryableError(reason)) {

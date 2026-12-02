@@ -1,4 +1,33 @@
 import { appHttp } from '@/services/http/app-http';
+import {
+  buildGzipRequestInit,
+  postIngestBatchDirect,
+  type BatchIngestItem,
+  type BatchIngestItemResult,
+  type BatchIngestResponse,
+  type DirectBatchOptions
+} from './companion-batch-client';
+
+export type { BatchIngestItem, BatchIngestItemResult, BatchIngestResponse, DirectBatchOptions };
+
+export interface CompanionSessionSummary {
+  session_id: string;
+  device_name: string;
+  token_prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface CreateCompanionSessionResponse {
+  session_id: string;
+  device_name: string;
+  token: string;
+  token_prefix: string;
+  scopes: string[];
+  created_at: string;
+}
 
 export interface CompanionSyncPrefs {
   account_id: string;
@@ -306,6 +335,45 @@ export const companionRepository = {
       method: 'POST',
       body: {}
     }),
+
+  listSessions: (includeRevoked = false) =>
+    appHttp.request<CompanionSessionSummary[]>('/api/v4/companion/sessions', {
+      query: { include_revoked: includeRevoked ? 'true' : undefined }
+    }),
+
+  createSession: (deviceName?: string) =>
+    appHttp.request<CreateCompanionSessionResponse>('/api/v4/companion/sessions', {
+      method: 'POST',
+      body: deviceName?.trim() ? { device_name: deviceName.trim() } : {}
+    }),
+
+  revokeSession: (sessionId: string) =>
+    appHttp.request<{ status: string; session_id: string }>(
+      `/api/v4/companion/sessions/${enc(sessionId)}`,
+      { method: 'DELETE' }
+    ),
+
+  revokeAllSessions: () =>
+    appHttp.request<{ status: string; revoked_count: number }>('/api/v4/companion/sessions', {
+      method: 'DELETE'
+    }),
+
+  postIngestBatch: async (
+    items: BatchIngestItem[],
+    accountId?: string,
+    options: DirectBatchOptions = {}
+  ): Promise<BatchIngestResponse> => {
+    if (options.companionToken?.trim() || options.bearerToken?.trim()) {
+      return postIngestBatchDirect(items, accountId, options);
+    }
+    const { body, headers } = await buildGzipRequestInit({ items });
+    return appHttp.request<BatchIngestResponse>('/ingest/batch', {
+      method: 'POST',
+      query: { account_id: accountId || undefined },
+      body,
+      headers
+    });
+  },
 
   postIngestTest: (
     endpointPath: string,

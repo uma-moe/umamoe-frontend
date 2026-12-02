@@ -91,4 +91,70 @@ describe('companionRepository', () => {
       query: { event_type: 'training_challenge' }
     });
   });
+
+  it('calls companion session management endpoints and batch ingest with companion token', async () => {
+    const { companionRepository } = await import('./companion-repository');
+
+    await companionRepository.listSessions();
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/sessions', {
+      query: { include_revoked: undefined }
+    });
+
+    await companionRepository.listSessions(true);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/sessions', {
+      query: { include_revoked: 'true' }
+    });
+
+    await companionRepository.createSession('Gaming PC');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/sessions', {
+      method: 'POST',
+      body: { device_name: 'Gaming PC' }
+    });
+
+    await companionRepository.revokeSession('sess-123');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/sessions/sess-123', {
+      method: 'DELETE'
+    });
+
+    await companionRepository.revokeAllSessions();
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/sessions', {
+      method: 'DELETE'
+    });
+
+    const { postIngestBatchDirect } = await import('./companion-batch-client');
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 'ok',
+            total: 1,
+            succeeded: 1,
+            skipped: 0,
+            failed: 0,
+            results: [{ index: 0, type: 'profile', ok: true, status: 200 }]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+
+    const batchRes = await postIngestBatchDirect(
+      [{ type: 'profile', payload: { trainer_name: 'Gold Ship' } }],
+      '280420104509',
+      {
+        companionToken: 'uma_cmp_testtoken',
+        fetcher
+      }
+    );
+
+    expect(batchRes.succeeded).toBe(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      '/ingest/batch?account_id=280420104509',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'X-Companion-Token': 'uma_cmp_testtoken'
+        })
+      })
+    );
+  });
 });

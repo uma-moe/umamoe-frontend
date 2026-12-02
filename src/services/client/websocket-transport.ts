@@ -52,20 +52,20 @@ export class LoopbackWebSocketTransport implements ClientTransport {
     endpoint.searchParams.set('token', descriptor.token);
     await new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(endpoint);
-      const timeout = window.setTimeout(() => {
+      const timeout = globalThis.setTimeout(() => {
         socket.close();
         reject(new Error('Local client connection timed out.'));
       }, 4000);
 
       socket.onopen = () => {
-        window.clearTimeout(timeout);
+        globalThis.clearTimeout(timeout);
         this.#socket = socket;
         this.#emitStatus('open');
         resolve();
       };
 
       socket.onerror = () => {
-        window.clearTimeout(timeout);
+        globalThis.clearTimeout(timeout);
         this.#emitStatus('error');
         reject(new Error('Could not connect to the local client.'));
       };

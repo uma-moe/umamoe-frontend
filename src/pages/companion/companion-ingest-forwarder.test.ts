@@ -230,4 +230,108 @@ describe('CompanionIngestForwarder', () => {
       })
     );
   });
+
+  it('coalesces queued jobs into batchPoster and retries only retryable 5xx failures', async () => {
+    let callCount = 0;
+    const batchPoster = vi.fn(async (items: Array<{ type: string; payload: unknown }>) => {
+      callCount += 1;
+      if (callCount === 1) {
+        return {
+          status: 'partial' as const,
+          total: items.length,
+          succeeded: 1,
+          skipped: 0,
+          failed: items.length - 1,
+          results: [
+            { index: 0, type: items[0]!.type, ok: true, status: 200 },
+            { index: 1, type: items[1]!.type, ok: false, status: 503, error: 'Temporary outage' }
+          ]
+        };
+      }
+      return {
+        status: 'ok' as const,
+        total: items.length,
+        succeeded: items.length,
+        skipped: 0,
+        failed: 0,
+        results: items.map((item, index) => ({ index, type: item.type, ok: true, status: 200 }))
+      };
+    });
+
+    const forwarder = new CompanionIngestForwarder({ batchPoster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        type: 'profile.sync',
+        payload: { account_id: '123456789012', trainer_name: 'Tester' }
+      })
+    );
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        type: 'training.turn',
+        payload: {
+          capture_id: 'm-batch-1',
+          turn: 3,
+          card_id: 100101,
+          scenario_id: 2,
+          stats: [200, 200, 200, 200, 200]
+        }
+      })
+    );
+
+    await forwarder.flush();
+
+    expect(batchPoster).toHaveBeenCalledTimes(2);
+    expect(batchPoster.mock.calls[0]?.[0]).toHaveLength(2);
+    expect(batchPoster.mock.calls[1]?.[0]).toHaveLength(1);
+    expect(forwarder.snapshot().uploadedCount).toBe(2);
+    expect(forwarder.snapshot().failedCount).toBe(0);
+    expect(forwarder.snapshot().detectedAccountId).toBe('123456789012');
+  });
+
+  it('records accountNotLinked when batch item returns 403 account_not_linked', async () => {
+    const batchPoster = vi.fn(async (items: Array<{ type: string }>) => ({
+      status: 'error' as const,
+      total: items.length,
+      succeeded: 0,
+      skipped: 0,
+      failed: items.length,
+      results: [
+        {
+          index: 0,
+          type: items[0]!.type,
+          ok: false,
+          status: 403,
+          code: 'account_not_linked',
+          account_id: '280420104509',
+          error: 'No verified linked account.'
+        }
+      ]
+    }));
+
+    const forwarder = new CompanionIngestForwarder({ batchPoster, retryDelayMs: 0 });
+    forwarder.setAccountId('280420104509');
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        type: 'profile.sync',
+        payload: { account_id: '280420104509' }
+      })
+    );
+
+    await forwarder.flush();
+
+    expect(batchPoster).toHaveBeenCalledTimes(1);
+    expect(forwarder.snapshot().failedCount).toBe(1);
+    expect(forwarder.snapshot().accountNotLinked).toEqual({
+      accountId: '280420104509',
+      message: 'No verified linked account.'
+    });
+
+    forwarder.clearAccountNotLinked();
+    expect(forwarder.snapshot().accountNotLinked).toBeNull();
+  });
 });

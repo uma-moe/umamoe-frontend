@@ -6,6 +6,7 @@
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authReady, authUser } from '@/services/auth/auth-state';
+  import { getAuthToken } from '@/services/auth/auth-token';
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
@@ -53,9 +54,50 @@
     };
   });
 
+  let companionToken = $state<string | null>(null);
+
   $effect(() => {
     session.setAccountId(selectedAccountId);
   });
+
+  $effect(() => {
+    session.setAuthTokens({
+      companionToken,
+      bearerToken: $authUser ? (getAuthToken() ?? null) : null
+    });
+  });
+
+  async function reloadLinkedAccounts(preferredAccountId?: string): Promise<void> {
+    if (!$authUser) {
+      verifiedAccounts = [];
+      selectedAccountId = '';
+      accountsError = '';
+      return;
+    }
+
+    const accounts = await authRepository.linkedAccounts(true);
+    const verified = accounts.filter((account) => account.verification_status === 'verified');
+    verifiedAccounts = verified;
+    if (
+      preferredAccountId &&
+      verified.some((account) => account.account_id === preferredAccountId)
+    ) {
+      selectedAccountId = preferredAccountId;
+    } else if (!verified.some((account) => account.account_id === selectedAccountId)) {
+      selectedAccountId = verified[0]?.account_id ?? '';
+    }
+    accountsError = '';
+  }
+
+  async function handleAccountVerified(accountId: string): Promise<void> {
+    try {
+      await reloadLinkedAccounts(accountId);
+      session.clearAccountNotLinked();
+    } catch (reason: unknown) {
+      accountsError =
+        reason instanceof Error ? reason.message : 'Could not load linked trainer accounts.';
+    }
+  }
 
   $effect(() => {
     if (!$authReady) return;
@@ -67,22 +109,11 @@
     }
 
     let cancelled = false;
-    void authRepository
-      .linkedAccounts(true)
-      .then((accounts) => {
-        if (cancelled) return;
-        const verified = accounts.filter((account) => account.verification_status === 'verified');
-        verifiedAccounts = verified;
-        if (!verified.some((account) => account.account_id === selectedAccountId)) {
-          selectedAccountId = verified[0]?.account_id ?? '';
-        }
-        accountsError = '';
-      })
-      .catch((reason: unknown) => {
-        if (cancelled) return;
-        accountsError =
-          reason instanceof Error ? reason.message : 'Could not load linked trainer accounts.';
-      });
+    void reloadLinkedAccounts().catch((reason: unknown) => {
+      if (cancelled) return;
+      accountsError =
+        reason instanceof Error ? reason.message : 'Could not load linked trainer accounts.';
+    });
 
     return () => {
       cancelled = true;
@@ -195,6 +226,9 @@
         {session}
         accountId={selectedAccountId}
         isSignedIn={Boolean($authUser)}
+        verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
+        onTokenChanged={(token) => (companionToken = token)}
+        onAccountVerified={handleAccountVerified}
         {initialEndpoint}
         {initialToken}
         {initialTtlMinutes}

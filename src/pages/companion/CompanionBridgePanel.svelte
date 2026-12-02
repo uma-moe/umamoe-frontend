@@ -1,13 +1,21 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
+  import { copyText } from '@/lib/clipboard';
+  import { authRepository } from '@/services/auth/auth-repository';
+  import type { LinkedAccount } from '@/services/auth/auth-types';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
   import { companionRepository, type HeartbeatResponse } from './companion-repository';
+  import CompanionSessionsPanel from './CompanionSessionsPanel.svelte';
 
   interface Props {
     session: CompanionBridgeSession;
     accountId: string;
     isSignedIn: boolean;
+    verifiedAccountIds?: string[];
+    onTokenChanged?: (token: string | null) => void;
+    onAccountVerified?: (accountId: string) => Promise<void> | void;
     initialEndpoint?: string;
     initialToken?: string;
     initialTtlMinutes?: number;
@@ -17,10 +25,135 @@
     session,
     accountId,
     isSignedIn,
+    verifiedAccountIds = [],
+    onTokenChanged,
+    onAccountVerified,
     initialEndpoint = DEFAULT_COMPANION_WS_ENDPOINT,
     initialToken = '',
     initialTtlMinutes = 15
   }: Props = $props();
+
+  let linkAccountIdInput = $state('');
+  let linkingAccount = $state<LinkedAccount | null>(null);
+  let linkBusy = $state(false);
+  let verifyBusy = $state(false);
+  let linkFeedback = $state('');
+  let linkError = $state('');
+  let verifyCooldownSeconds = $state(0);
+  let verifyCooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+  const detectedAccountCandidate = $derived(
+    session.accountNotLinked?.accountId ?? session.detectedTrainerId ?? ''
+  );
+
+  const showInlineLinkCard = $derived(
+    isSignedIn &&
+      (!accountId ||
+        Boolean(session.accountNotLinked) ||
+        Boolean(
+          session.detectedTrainerId && !verifiedAccountIds.includes(session.detectedTrainerId)
+        ))
+  );
+
+  $effect(() => {
+    if (!linkAccountIdInput && detectedAccountCandidate) {
+      linkAccountIdInput = detectedAccountCandidate;
+    }
+  });
+
+  onDestroy(() => {
+    if (verifyCooldownTimer) {
+      clearInterval(verifyCooldownTimer);
+      verifyCooldownTimer = null;
+    }
+  });
+
+  function startVerifyCooldown(seconds = 5): void {
+    if (verifyCooldownTimer) {
+      clearInterval(verifyCooldownTimer);
+    }
+    verifyCooldownSeconds = seconds;
+    verifyCooldownTimer = setInterval(() => {
+      if (verifyCooldownSeconds <= 1) {
+        verifyCooldownSeconds = 0;
+        if (verifyCooldownTimer) {
+          clearInterval(verifyCooldownTimer);
+          verifyCooldownTimer = null;
+        }
+      } else {
+        verifyCooldownSeconds -= 1;
+      }
+    }, 1000);
+  }
+
+  async function handleLinkAccount(): Promise<void> {
+    const trimmed = linkAccountIdInput.trim();
+    if (!/^\d{9,12}$/.test(trimmed)) {
+      linkError = 'Enter a valid Trainer ID (9-12 digits).';
+      return;
+    }
+    linkBusy = true;
+    linkError = '';
+    linkFeedback = '';
+    try {
+      const linked = await authRepository.linkAccount(trimmed);
+      linkingAccount = linked;
+      if (linked.verification_status === 'verified') {
+        linkFeedback = `Trainer ID ${linked.account_id} is already verified.`;
+        await onAccountVerified?.(linked.account_id);
+      } else {
+        linkFeedback =
+          'Put the verification token in your in-game profile comment, then click Verify.';
+      }
+    } catch (reason: unknown) {
+      linkError = reason instanceof Error ? reason.message : 'Failed to start Trainer ID linking.';
+    } finally {
+      linkBusy = false;
+    }
+  }
+
+  async function handleVerifyAccount(): Promise<void> {
+    const targetId = (linkingAccount?.account_id ?? linkAccountIdInput).trim();
+    if (!targetId) {
+      linkError = 'Link a Trainer ID first before verifying.';
+      return;
+    }
+    verifyBusy = true;
+    linkError = '';
+    linkFeedback = '';
+    try {
+      const result = await authRepository.verifyAccount(targetId);
+      if ('account_id' in result) {
+        linkingAccount = result;
+        if (result.verification_status === 'verified') {
+          linkFeedback = `Verified Trainer ID ${result.account_id}.`;
+          await onAccountVerified?.(result.account_id);
+          return;
+        }
+      } else if (result.status === 'verified') {
+        linkFeedback = `Verified Trainer ID ${targetId}.`;
+        await onAccountVerified?.(targetId);
+        return;
+      }
+      linkError =
+        'message' in result && result.message
+          ? result.message
+          : 'Verification comment not found yet. Wait a few seconds and try again.';
+      startVerifyCooldown(5);
+    } catch (reason: unknown) {
+      linkError = reason instanceof Error ? reason.message : 'Verification request failed.';
+      startVerifyCooldown(5);
+    } finally {
+      verifyBusy = false;
+    }
+  }
+
+  async function handleCopyVerificationToken(token: string): Promise<void> {
+    const copied = await copyText(token);
+    if (copied) {
+      linkFeedback = 'Verification token copied to clipboard.';
+    }
+  }
 
   let endpoint = $state(DEFAULT_COMPANION_WS_ENDPOINT);
   let token = $state('');
@@ -251,6 +384,11 @@
           </Button>
         </div>
       {/if}
+      {#if session.standbyOtherTab}
+        <p class="companion-muted">
+          Another uma.moe tab is currently the active companion uploader.
+        </p>
+      {/if}
       {#if session.lastSyncError}
         <Banner
           title="Auto-sync upload error"
@@ -288,6 +426,105 @@
     {/if}
   </section>
 
+  <CompanionSessionsPanel
+    {isSignedIn}
+    sessionUnauthorized={session.sessionUnauthorized}
+    {onTokenChanged}
+  />
+
+  {#if showInlineLinkCard}
+    <section
+      class="companion-card"
+      aria-labelledby="inline-link-trainer-heading"
+    >
+      <div class="companion-run-header">
+        <div>
+          <h2 id="inline-link-trainer-heading">Link &amp; Verify Trainer Account</h2>
+          <p class="companion-muted">
+            {#if session.accountNotLinked}
+              Ingest rejected uploads for Trainer ID {session.accountNotLinked.accountId} until it is
+              linked and verified on this account.
+            {:else if detectedAccountCandidate}
+              Detected Trainer ID {detectedAccountCandidate} from the live companion stream. Link and
+              verify it to enable automatic uploads.
+            {:else}
+              Link and verify your Uma Musume Trainer ID to attribute live companion runs to your
+              account.
+            {/if}
+          </p>
+        </div>
+      </div>
+
+      <div class="companion-actions">
+        <input
+          type="text"
+          inputmode="numeric"
+          placeholder="Trainer ID (e.g. 123456789012)"
+          aria-label="Trainer ID to link"
+          bind:value={linkAccountIdInput}
+        />
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={linkBusy || verifyBusy}
+          onclick={() => void handleLinkAccount()}
+        >
+          {linkBusy ? 'Linking...' : 'Link Trainer ID'}
+        </Button>
+        {#if linkingAccount && linkingAccount.verification_status !== 'verified'}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={verifyBusy || verifyCooldownSeconds > 0}
+            onclick={() => void handleVerifyAccount()}
+          >
+            {#if verifyBusy}
+              Verifying...
+            {:else if verifyCooldownSeconds > 0}
+              Retry in {verifyCooldownSeconds}s
+            {:else}
+              Verify Comment
+            {/if}
+          </Button>
+        {/if}
+      </div>
+
+      {#if linkingAccount?.verification_token && linkingAccount.verification_status !== 'verified'}
+        <div class="companion-sync-box">
+          <p class="companion-muted">
+            Add this code to your in-game Trainer Profile comment, wait a few seconds, then click
+            <strong>Verify Comment</strong>
+            :
+          </p>
+          <div class="companion-actions">
+            <code>{linkingAccount.verification_token}</code>
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() =>
+                void handleCopyVerificationToken(linkingAccount?.verification_token ?? '')}
+            >
+              Copy code
+            </Button>
+          </div>
+        </div>
+      {/if}
+
+      {#if linkFeedback}
+        <p class="companion-muted">{linkFeedback}</p>
+      {/if}
+      {#if linkError}
+        <Banner
+          title="Trainer verification"
+          tone="warning"
+          reportable={false}
+        >
+          {linkError}
+        </Banner>
+      {/if}
+    </section>
+  {/if}
+
   <section
     class="companion-card"
     aria-labelledby="ws-stream-heading"
@@ -314,9 +551,13 @@
           <div class="companion-log-item">
             <div class="companion-log-meta">
               <span>{envelope.type} ({envelope.mode})</span>
-              <span>seq {envelope.sequence} - {envelope.timestamp}</span>
+              <span>
+                seq {envelope.sequence} - {envelope.byteSize >= 1024
+                  ? `${(envelope.byteSize / 1024).toFixed(1)} KB`
+                  : `${envelope.byteSize} B`} - {envelope.timestamp}
+              </span>
             </div>
-            <pre class="companion-pre">{JSON.stringify(envelope.payload, null, 2)}</pre>
+            <pre class="companion-pre">{envelope.preview}</pre>
           </div>
         {/each}
       </div>

@@ -193,4 +193,48 @@ describe('CompanionBridgeSession', () => {
     expect(session.syncUploadedCount).toBe(1);
     session.stop();
   });
+
+  it('bounds envelope log to 25 summarized previews, tracks detectedTrainerId, and clears log on stop', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            endpoint: 'ws://127.0.0.1:42420/ws',
+            token: 'auto-paired-token',
+            expiresAt: '2999-01-01T00:00:00.000Z'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+
+    const hugeString = 'x'.repeat(2000);
+    for (let i = 1; i <= 30; i += 1) {
+      transport.emit({
+        protocolVersion: 1,
+        messageId: `msg-${i}`,
+        sequence: i,
+        timestamp: '2026-12-02T15:00:00.000Z',
+        source: 'training-tracker',
+        region: 'global',
+        type: 'profile.sync',
+        mode: 'snapshot',
+        payload: {
+          account_id: '280420104509',
+          blob: hugeString
+        }
+      });
+    }
+
+    expect(session.envelopes).toHaveLength(25);
+    expect(session.envelopes[0]?.sequence).toBe(30);
+    expect(session.envelopes[0]?.preview.length).toBeLessThanOrEqual(512);
+    expect(session.detectedTrainerId).toBe('280420104509');
+
+    session.stop();
+    expect(session.envelopes).toHaveLength(0);
+  });
 });

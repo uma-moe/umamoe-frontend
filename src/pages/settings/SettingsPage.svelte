@@ -10,6 +10,7 @@
   import ConnectedLoginsSettings from './ConnectedLoginsSettings.svelte';
   import ApiKeySettings from './ApiKeySettings.svelte';
   import DeleteAccountSettings from './DeleteAccountSettings.svelte';
+  import CompanionSessionsPanel from '../companion/CompanionSessionsPanel.svelte';
   import './settings.css';
 
   let loadError = $state('');
@@ -56,6 +57,7 @@
         <ContentAd routeId="settings" />
         <ConnectedLoginsSettings onerror={(message) => (loadError = message)} />
         <ApiKeySettings />
+        <CompanionSessionsPanel isSignedIn={Boolean($authUser)} />
         <DeleteAccountSettings />
       </div>
     {/if}
