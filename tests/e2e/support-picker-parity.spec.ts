@@ -172,7 +172,7 @@ test('Group support cards keep their own label, type filter and icon', async ({ 
   await expect(rows.first()).toContainText('Heirs to the Throne');
   await expect(rows.first().locator('img[alt="Group support"]')).toHaveAttribute(
     'src',
-    '/assets/images/icon/stats/group.webp'
+    gameArt('ui/stats/group.webp')
   );
 });
 

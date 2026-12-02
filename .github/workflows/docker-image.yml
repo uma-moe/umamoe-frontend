@@ -16,11 +16,6 @@ on:
         required: false
         default: ''
         type: string
-      deploy_assets:
-        description: force-deploy the assets bundle even if no asset inputs changed
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -31,9 +26,7 @@ env:
   CACHE_SCOPE: 'spa-artifacts'
   DEPLOY_USER: 'github'
   BETA_REMOTE_SHELL_DIR: '/var/www/html/umamoe_beta'
-  BETA_REMOTE_ASSETS_DIR: '/var/www/html/umamoe_beta/assets'
   PROD_REMOTE_SHELL_DIR: '/var/www/html/umamoe'
-  PROD_REMOTE_ASSETS_DIR: '/var/www/html/umamoe/assets'
 
 concurrency:
   group: "deploy-${{ github.workflow }}-${{ github.ref }}"
@@ -45,7 +38,6 @@ jobs:
     outputs:
       build_script: ${{ steps.plan.outputs.build_script }}
       deploy_target: ${{ steps.plan.outputs.deploy_target }}
-      should_deploy_assets: ${{ steps.assets_plan.outputs.should_build }}
 
     steps:
       - name: Checkout
@@ -53,24 +45,8 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
-      - name: Check deployment decisions and asset permissions
+      - name: Check shell deployment rules
         run: node scripts/test-deploy-assets.cjs
-
-      - name: Detect asset-affecting changes
-        id: asset_changes
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            assets:
-              - '.github/workflows/docker-image.yml'
-              - 'Dockerfile'
-              - '.dockerignore'
-              - 'vite.config.ts'
-              - 'src/**'
-              - 'public/**'
-              - 'package.json'
-              - 'package-lock.json'
-              - 'scripts/**'
 
       - name: Choose deployment plan
         id: plan
@@ -152,19 +128,6 @@ jobs:
 
           echo "turnstile_site_key_sha=$(printf '%s' "$BETA_TURNSTILE_SITE_KEY" | sha256sum | awk '{print $1}')" >> "$GITHUB_OUTPUT"
           echo "frontend_config_sha=$(printf '%s:%s' "$BETA_TURNSTILE_SITE_KEY" "$GOOGLE_ANALYTICS_MEASUREMENT" | sha256sum | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-
-      - name: Decide whether assets should deploy
-        id: assets_plan
-        shell: bash
-        run: |
-          should_build=false
-          if [[ "${{ steps.asset_changes.outputs.assets }}" == "true" ]]; then
-            should_build=true
-          fi
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ github.event.inputs.deploy_assets || 'false' }}" == "true" ]]; then
-            should_build=true
-          fi
-          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -277,22 +240,6 @@ jobs:
             exit 1
           fi
 
-      - name: Build assets artifact
-        if: steps.assets_plan.outputs.should_build == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./Dockerfile
-          target: assets
-          platforms: ${{ env.PLATFORM }}
-          pull: true
-          build-args: |
-            BUILD_SCRIPT=${{ steps.plan.outputs.build_script }}
-            FRONTEND_CONFIG_FINGERPRINT=${{ steps.frontend_config.outputs.frontend_config_sha }}
-          outputs: type=local,dest=${{ runner.temp }}/assets-export
-          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
-          cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
-
       # The deploy jobs take the bundles from the Actions cache, not from artifacts: artifact storage
       # counts against the organisation's quota, and a full quota blocked deploys. A cache restores
       # to the path it was saved from, so the deploy jobs read these export paths. Keys have no
@@ -304,13 +251,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/shell-export/var/www/html/umamoe
           key: shell-site-${{ github.run_id }}
-
-      - name: Hand the assets bundle to the deploy jobs
-        if: github.event_name != 'pull_request' && steps.assets_plan.outputs.should_build == 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/assets-export/assets
-          key: asset-site-${{ github.run_id }}
 
   build_production:
     name: Build Production Shell
@@ -521,77 +461,12 @@ jobs:
           path: ${{ runner.temp }}/production-shell-export/var/www/html/umamoe
           key: production-shell-site-${{ github.run_id }}
 
-  release:
-    name: Check Release Kind
-    # The timeline sync commits WebP images, their manifests and its state files every day. A push
-    # to the default branch whose only changes since the last production deploy are that data
-    # deploys through beta-auto and production-auto, which need no approval and serve the default
-    # branch only. Everything else, including a sync on top of code that hasn't been released yet,
-    # waits in beta / production.
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      deployments: read
-    outputs:
-      data_only: ${{ steps.check.outputs.data_only }}
-    steps:
-      - name: Compare with the last production deploy
-        id: check
-        # If the check itself fails, the deploy falls back to the approval environments.
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          # The files sync-timeline-images.yml commits.
-          data_paths='^(src/assets/timeline-images/.+\.(webp|json)|timeline-image-sync/[^/]+\.json)$'
-
-          # Newest successful deployment to an environment, as "created_at sha".
-          latest_success() {
-            gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$1&per_page=30" \
-              --jq '.[] | "\(.id) \(.sha) \(.created_at)"' |
-              while read -r id sha created; do
-                state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
-                if [[ "$state" == success || "$state" == inactive ]]; then
-                  echo "$created $sha"
-                  break
-                fi
-              done
-          }
-
-          data_only=false
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then
-            deployed=$({ latest_success production; latest_success production-auto; } | sort -r | head -1 | cut -d' ' -f2)
-            if [[ -z "$deployed" ]]; then
-              echo "No earlier production deploy found."
-            else
-              compare="repos/$GITHUB_REPOSITORY/compare/$deployed...$GITHUB_SHA"
-              read -r status count < <(gh api "$compare" --jq '"\(.status) \(.files | length)"')
-              changed=$(gh api "$compare" --jq '.files[] | .filename, (.previous_filename // empty)')
-              other=$(grep -vE "$data_paths" <<< "$changed" || true)
-              echo "Production runs ${deployed:0:7}. Compared with it, this push is '$status' with $count changed file(s)."
-              # The compare API lists at most 300 files; a longer list is never just sync data.
-              if [[ "$status" == ahead && "$count" -lt 300 && -n "$changed" && -z "$other" ]]; then
-                data_only=true
-              elif [[ -n "$other" ]]; then
-                echo "Changed besides sync data:"
-                head -20 <<< "$other" | sed 's/^/  /'
-              fi
-            fi
-          fi
-          echo "Sync data only: $data_only"
-          echo "data_only=$data_only" >> "$GITHUB_OUTPUT"
-
   deploy_beta:
     if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta'
     needs:
       - build
-      - release
     runs-on: ubuntu-latest
-    environment: ${{ needs.release.outputs.data_only == 'true' && 'beta-auto' || 'beta' }}
+    environment: beta
     steps:
       - name: Take the shell bundle from the build job
         uses: actions/cache/restore@v4
@@ -600,21 +475,12 @@ jobs:
           key: shell-site-${{ github.run_id }}
           fail-on-cache-miss: true
 
-      - name: Take the assets bundle from the build job
-        if: needs.build.outputs.should_deploy_assets == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/assets-export/assets
-          key: asset-site-${{ github.run_id }}
-          fail-on-cache-miss: true
-
       - name: Mask deployment metadata
         shell: bash
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           REMOTE_SHELL_DIR: ${{ env.BETA_REMOTE_SHELL_DIR }}
-          REMOTE_ASSETS_DIR: ${{ env.BETA_REMOTE_ASSETS_DIR }}
         run: |
           set -euo pipefail
 
@@ -627,7 +493,6 @@ jobs:
 
           mask_value "$DEPLOY_HOST"
           mask_value "$REMOTE_SHELL_DIR"
-          mask_value "$REMOTE_ASSETS_DIR"
 
           while IFS= read -r known_host_line; do
             mask_value "$known_host_line"
@@ -671,31 +536,6 @@ jobs:
           ssh -o LogLevel=ERROR -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             "mkdir -p '$REMOTE_SHELL_DIR'"
 
-      - name: Ensure remote asset directories are writable
-        if: needs.build.outputs.should_deploy_assets == 'true'
-        shell: bash
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-          REMOTE_ASSETS_DIR: ${{ env.BETA_REMOTE_ASSETS_DIR }}
-        run: |
-          set -euo pipefail
-          ssh -o LogLevel=ERROR -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "set -e;
-             mkdir -p '$REMOTE_ASSETS_DIR/data' '$REMOTE_ASSETS_DIR/images' '$REMOTE_ASSETS_DIR/timeline-images';
-             # Writable parents can still contain files owned by another user.
-             docker run --rm -v '$REMOTE_ASSETS_DIR/data:/target/data' -v '$REMOTE_ASSETS_DIR/images:/target/images' -v '$REMOTE_ASSETS_DIR/timeline-images:/target/timeline-images' alpine:3.20 chown -R \"\$(id -u):\$(id -g)\" /target/data /target/images /target/timeline-images;
-             # Statistics may be a protected mount managed outside this deploy.
-             chmod -R u+rwX '$REMOTE_ASSETS_DIR/data' '$REMOTE_ASSETS_DIR/images' '$REMOTE_ASSETS_DIR/timeline-images';
-             for writable_dir in '$REMOTE_ASSETS_DIR/data' '$REMOTE_ASSETS_DIR/images' '$REMOTE_ASSETS_DIR/timeline-images'; do
-               write_test=\"\$writable_dir/.rsync-write-test\";
-               if ! touch \"\$write_test\" 2>/dev/null; then
-                 echo \"Remote asset directory is not writable by the deploy user: \$writable_dir\" >&2;
-                 exit 1;
-               fi;
-               rm -f \"\$write_test\";
-             done"
-
       - name: Deploy beta shell bundle
         shell: bash
         env:
@@ -711,37 +551,14 @@ jobs:
             "${{ runner.temp }}/shell-export/var/www/html/umamoe/" \
             "$DEPLOY_USER@$DEPLOY_HOST:${{ env.BETA_REMOTE_SHELL_DIR }}/"
 
-      - name: Deploy beta assets bundle
-        if: needs.build.outputs.should_deploy_assets == 'true'
-        shell: bash
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-        run: |
-          # Avoid --inplace: stale remote files may not be writable by the deploy user.
-          for relative_dir in \
-            images \
-            timeline-images; do
-            source_dir="${{ runner.temp }}/assets-export/assets/${relative_dir}"
-            if [[ -d "$source_dir" ]]; then
-              ssh -o LogLevel=ERROR -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-                "mkdir -p '${{ env.BETA_REMOTE_ASSETS_DIR }}/${relative_dir}'"
-              rsync -az --no-perms --no-owner --no-group \
-                -e "ssh -o LogLevel=ERROR -p $DEPLOY_PORT" \
-                "$source_dir/" \
-                "$DEPLOY_USER@$DEPLOY_HOST:${{ env.BETA_REMOTE_ASSETS_DIR }}/${relative_dir}/"
-            fi
-          done
-
   deploy_production:
     if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta' && (github.ref_name == 'main' || github.ref_name == 'master')
     needs:
       - build
       - build_production
-      - release
       - deploy_beta
     runs-on: ubuntu-latest
-    environment: ${{ needs.release.outputs.data_only == 'true' && 'production-auto' || 'production' }}
+    environment: production
     steps:
       - name: Take the production shell bundle from the build job
         uses: actions/cache/restore@v4
@@ -750,21 +567,12 @@ jobs:
           key: production-shell-site-${{ github.run_id }}
           fail-on-cache-miss: true
 
-      - name: Take the assets bundle from the build job
-        if: needs.build.outputs.should_deploy_assets == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/assets-export/assets
-          key: asset-site-${{ github.run_id }}
-          fail-on-cache-miss: true
-
       - name: Mask deployment metadata
         shell: bash
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           REMOTE_SHELL_DIR: ${{ env.PROD_REMOTE_SHELL_DIR }}
-          REMOTE_ASSETS_DIR: ${{ env.PROD_REMOTE_ASSETS_DIR }}
         run: |
           set -euo pipefail
 
@@ -777,7 +585,6 @@ jobs:
 
           mask_value "$DEPLOY_HOST"
           mask_value "$REMOTE_SHELL_DIR"
-          mask_value "$REMOTE_ASSETS_DIR"
 
           while IFS= read -r known_host_line; do
             mask_value "$known_host_line"
@@ -819,31 +626,6 @@ jobs:
           ssh -o LogLevel=ERROR -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             "mkdir -p '$REMOTE_SHELL_DIR'"
 
-      - name: Ensure remote asset directories are writable
-        if: needs.build.outputs.should_deploy_assets == 'true'
-        shell: bash
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-          REMOTE_ASSETS_DIR: ${{ env.PROD_REMOTE_ASSETS_DIR }}
-        run: |
-          set -euo pipefail
-          ssh -o LogLevel=ERROR -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "set -e;
-             mkdir -p '$REMOTE_ASSETS_DIR/data' '$REMOTE_ASSETS_DIR/images' '$REMOTE_ASSETS_DIR/timeline-images';
-             # Writable parents can still contain files owned by another user.
-             docker run --rm -v '$REMOTE_ASSETS_DIR/data:/target/data' -v '$REMOTE_ASSETS_DIR/images:/target/images' -v '$REMOTE_ASSETS_DIR/timeline-images:/target/timeline-images' alpine:3.20 chown -R \"\$(id -u):\$(id -g)\" /target/data /target/images /target/timeline-images;
-             # Statistics may be a protected mount managed outside this deploy.
-             chmod -R u+rwX '$REMOTE_ASSETS_DIR/data' '$REMOTE_ASSETS_DIR/images' '$REMOTE_ASSETS_DIR/timeline-images';
-             for writable_dir in '$REMOTE_ASSETS_DIR/data' '$REMOTE_ASSETS_DIR/images' '$REMOTE_ASSETS_DIR/timeline-images'; do
-               write_test=\"\$writable_dir/.rsync-write-test\";
-               if ! touch \"\$write_test\" 2>/dev/null; then
-                 echo \"Remote asset directory is not writable by the deploy user: \$writable_dir\" >&2;
-                 exit 1;
-               fi;
-               rm -f \"\$write_test\";
-             done"
-
       - name: Deploy production shell bundle
         shell: bash
         env:
@@ -858,25 +640,3 @@ jobs:
             -e "ssh -o LogLevel=ERROR -p $DEPLOY_PORT" \
             "${{ runner.temp }}/production-shell-export/var/www/html/umamoe/" \
             "$DEPLOY_USER@$DEPLOY_HOST:${{ env.PROD_REMOTE_SHELL_DIR }}/"
-
-      - name: Deploy production assets bundle
-        if: needs.build.outputs.should_deploy_assets == 'true'
-        shell: bash
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-        run: |
-          # Avoid --inplace: stale remote files may not be writable by the deploy user.
-          for relative_dir in \
-            images \
-            timeline-images; do
-            source_dir="${{ runner.temp }}/assets-export/assets/${relative_dir}"
-            if [[ -d "$source_dir" ]]; then
-              ssh -o LogLevel=ERROR -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-                "mkdir -p '${{ env.PROD_REMOTE_ASSETS_DIR }}/${relative_dir}'"
-              rsync -az --no-perms --no-owner --no-group \
-                -e "ssh -o LogLevel=ERROR -p $DEPLOY_PORT" \
-                "$source_dir/" \
-                "$DEPLOY_USER@$DEPLOY_HOST:${{ env.PROD_REMOTE_ASSETS_DIR }}/${relative_dir}/"
-            fi
-          done

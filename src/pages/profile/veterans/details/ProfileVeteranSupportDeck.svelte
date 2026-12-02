@@ -53,7 +53,6 @@
         <li title={card ? `${card.name}, ${supportTypeName(card.type)}` : `Support card ${id}`}>
           <Artwork
             src={supportCardHalf(id)}
-            fallbackSrc="/assets/images/placeholder-card.webp"
             alt={card?.name ?? `Support card ${id}`}
             kind="card"
             size="sm"

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { blankWebp } from './api.ts';
 import { detailRewards, detailTimeline, mockTimelineDetails } from './timeline-details.ts';
 
 const media = 'assets/images/character/banner/2021_30002.webp';
@@ -96,7 +97,7 @@ export async function mockTimelineCards(page: Page) {
 
   await page.route('https://example.test/source-banner.webp', (route) =>
     route.fulfill({
-      path: 'src/pages/ui/fixtures/timeline-support-banner.webp',
+      body: blankWebp,
       contentType: 'image/webp'
     })
   );

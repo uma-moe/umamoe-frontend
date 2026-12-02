@@ -1,19 +1,29 @@
-import { raceBanner, statIcon } from '@/lib/game-assets/art-links';
+import {
+  itemIcon,
+  raceBanner,
+  skillIcon,
+  statIcon,
+  supportCardFull,
+  supportCardHalf,
+  timelineBanner as timelineBannerLink,
+  umaPortrait
+} from '@/lib/game-assets/art-links';
 import type { OptimalRaceRecommendation } from '@/lib/game-data/racing/races';
 import type { VeteranUiRecord } from '@/components/game/veteran-ui-types';
 import type { LineageBranch, LineageNodeData } from '@/components/lineage/lineage-types';
 import type { RaceScheduleYear } from '@/components/game/race-types';
-import oguriCapImage from './fixtures/oguri-cap.webp';
-import mejiroMcQueenImage from './fixtures/mejiro-mcqueen.webp';
-import kitasanBlackImage from './fixtures/kitasan-black.webp';
-import kitasanBlackSupportImage from './fixtures/kitasan-black-support.webp';
-import skillSpeedIcon from './fixtures/skill-speed.webp';
-import skillRecoveryIcon from './fixtures/skill-recovery.webp';
-import caratIcon from './fixtures/item-carats.webp';
-import supportCardSpeed from './fixtures/support-card-speed.webp';
-import supportCardStamina from './fixtures/support-card-stamina.webp';
-import supportCardPower from './fixtures/support-card-power.webp';
-import timelineBanner from './fixtures/timeline-support-banner.webp';
+
+const oguriCapImage = umaPortrait(100601);
+const mejiroMcQueenImage = umaPortrait(101301);
+const kitasanBlackImage = umaPortrait(106801);
+const kitasanBlackSupportImage = supportCardHalf(30028);
+const skillSpeedIcon = skillIcon('utx_ico_skill_20011') ?? '';
+const skillRecoveryIcon = skillIcon('utx_ico_skill_20021') ?? '';
+const caratIcon = itemIcon(43);
+const supportCardSpeed = supportCardFull(30028);
+const supportCardStamina = supportCardFull(30022);
+const supportCardPower = supportCardFull(10003);
+const timelineBanner = timelineBannerLink('assets/images/support/banner/2022_30137.webp') ?? '';
 
 const raceImageG1 = raceBanner(1001);
 const raceImageG2 = raceBanner(2001);

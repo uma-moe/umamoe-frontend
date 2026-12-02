@@ -54,7 +54,3 @@ RUN set -eu; \
 FROM scratch AS shell
 
 COPY --from=shell-files /var/www/html/umamoe/ /var/www/html/umamoe/
-
-FROM scratch AS assets
-
-COPY --from=build /app/dist/assets/ /assets/

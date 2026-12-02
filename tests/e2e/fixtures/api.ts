@@ -26,7 +26,7 @@ export function gameArt(key: string): string {
   return `${GAME_ART_ORIGIN}/en/art/${key}`;
 }
 
-const blankWebp = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
+export const blankWebp = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
 
 // Runs stay offline; the CORS header lets the replay canvas read portraits as the bucket allows.
 export async function mockGameArt(target: Page | BrowserContext): Promise<void> {

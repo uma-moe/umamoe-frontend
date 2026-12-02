@@ -248,18 +248,14 @@
       <div class="summary-meta">
         {#if scenario}
           <div class="scenario-mark">
-            <svg
-              viewBox={scenario.viewBox}
-              role="img"
-              aria-label={scenario.label}
-            >
-              <title>{scenario.label}</title>
-              <image
-                href={scenario.image}
-                width={scenario.width}
-                height={scenario.height}
-              />
-            </svg>
+            <img
+              src={scenario.image}
+              alt={scenario.label}
+              title={scenario.label}
+              width="80"
+              height="44"
+              decoding="async"
+            />
           </div>
         {/if}
         {#if record.rarity || record.rankScore}
