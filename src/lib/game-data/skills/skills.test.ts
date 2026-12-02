@@ -8,6 +8,7 @@ import {
   resolveEncodedSkill,
   skillRarity,
   skillPointTotal,
+  skillSearchKeywords,
   sortEncodedSkills,
   type SkillData
 } from './skills';
@@ -155,4 +156,6 @@ it('normalizes evolution metadata and prices evolved skills through their base s
   const lookup = new Map([white, gold, evo].map((entry) => [entry.skill_id, entry]));
   expect(skillPointTotal(lookup, [1001011111])).toBe(360);
   expect(skillPointTotal(lookup, [1001011111, 2013521])).toBe(360);
+  expect(skillSearchKeywords(evo, lookup)).toBe('skill 100101111 evolved evo Gourmand');
+  expect(skillSearchKeywords(gold, lookup)).toBe('skill 201351');
 });

@@ -100,6 +100,20 @@ export function isEvoSkill(skill: Pick<SkillData, 'skill_id' | 'rarity'> | undef
   return skill.rarity === EVO_SKILL_RARITY || skill.skill_id >= CHARACTER_EVO_ID_FROM;
 }
 
+/** Search keywords for skill pickers: includes the ID, plus "evolved" and base skill name for evolutions. */
+export function skillSearchKeywords(
+  skill: SkillData,
+  skills: ReadonlyMap<number, SkillData>
+): string {
+  const parts = ['skill', String(skill.skill_id)];
+  if (isEvoSkill(skill)) {
+    parts.push('evolved', 'evo');
+    const base = skill.evolvesFrom != null ? skills.get(skill.evolvesFrom)?.name : undefined;
+    if (base) parts.push(base);
+  }
+  return parts.join(' ');
+}
+
 export function skillRarity(
   skill: SkillData | undefined,
   inherited: boolean

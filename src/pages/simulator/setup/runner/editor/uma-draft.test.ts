@@ -134,7 +134,7 @@ describe('uma draft', () => {
     expect(selectableOwnedSkill(normal, undefined)).toBe(true);
   });
 
-  it('allows evolved skills for her card, scenario evos for any card, and all evos when no card is set', () => {
+  it('allows evolved skills regardless of the selected card', () => {
     const specialWeekEvo = skill({
       skill_id: 100101111,
       name: 'Gluttonous Ruler',
@@ -153,11 +153,11 @@ describe('uma draft', () => {
     });
 
     expect(selectableOwnedSkill(specialWeekEvo, 100101)).toBe(true);
-    expect(selectableOwnedSkill(specialWeekEvo, 100201)).toBe(false);
+    expect(selectableOwnedSkill(specialWeekEvo, 100201)).toBe(true);
     expect(selectableOwnedSkill(specialWeekEvo, undefined)).toBe(true);
 
     expect(selectableOwnedSkill(metadataEvo, 113501)).toBe(true);
-    expect(selectableOwnedSkill(metadataEvo, 100101)).toBe(false);
+    expect(selectableOwnedSkill(metadataEvo, 100101)).toBe(true);
     expect(selectableOwnedSkill(metadataEvo, undefined)).toBe(true);
 
     expect(selectableOwnedSkill(scenarioEvo, 100101)).toBe(true);

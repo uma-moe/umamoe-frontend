@@ -4,6 +4,7 @@
   import SkillChip from '@/components/game/SkillChip.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
   import { loadSkills, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+  import { resourceCache } from '@/services/resources/resource-cache';
   import type { SimulatorUma } from '../../simulator-uma';
   import { missingCharacterUnique } from './editor/uma-draft';
 
@@ -24,16 +25,24 @@
 
   onMount(() => {
     let active = true;
-    void loadSkills()
-      .then((value) => {
-        if (active) skillLookup = value;
-      })
-      .catch(() => {
-        // The chips fall back to their ids; the dialog reports its own load errors.
-      });
+    const refreshSkills = () => {
+      void loadSkills()
+        .then((value) => {
+          if (active) skillLookup = value;
+        })
+        .catch(() => {
+          // The chips fall back to their ids; the dialog reports its own load errors.
+        });
+    };
+
+    refreshSkills();
+    const stopUpdates = resourceCache.onUpdate((name) => {
+      if (name === 'skills') refreshSkills();
+    });
 
     return () => {
       active = false;
+      stopUpdates();
     };
   });
 

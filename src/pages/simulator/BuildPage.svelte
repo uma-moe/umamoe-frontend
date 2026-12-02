@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { loadReleasedSkillIds, loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
+  import { resourceCache } from '@/services/resources/resource-cache';
   import { buildOptimizeRequest, type OptimizeBody } from './requests/optimize-request';
   import { simulatorRepository, type OptimizeResult } from './simulator-repository';
   import { buildRaces, fieldWhere } from './setup/build/build-races';
@@ -101,19 +102,27 @@
     openLinkedCode();
 
     let active = true;
-    void Promise.all([loadSkills(), loadReleasedSkillIds()])
-      .then(([value, ids]) => {
-        if (!active) return;
-        skillLookup = value;
-        released = ids;
-      })
-      .catch((reason: unknown) => {
-        if (active)
-          error = reason instanceof Error ? reason.message : 'Skill data could not be loaded.';
-      });
+    const refreshSkillCatalog = () => {
+      void Promise.all([loadSkills(), loadReleasedSkillIds()])
+        .then(([value, ids]) => {
+          if (!active) return;
+          skillLookup = value;
+          released = ids;
+        })
+        .catch((reason: unknown) => {
+          if (active)
+            error = reason instanceof Error ? reason.message : 'Skill data could not be loaded.';
+        });
+    };
+
+    refreshSkillCatalog();
+    const stopUpdates = resourceCache.onUpdate((name) => {
+      if (name === 'skills' || name === 'simulator_skills') refreshSkillCatalog();
+    });
 
     return () => {
       active = false;
+      stopUpdates();
     };
   });
 
@@ -374,7 +383,6 @@
         {skillLookup}
         {released}
         {owned}
-        cardId={simulatorRunner.uma.cardId}
         showBudget={!budgetInSetup}
       />
     </div>

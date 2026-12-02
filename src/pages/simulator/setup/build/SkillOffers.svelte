@@ -4,7 +4,7 @@
   import IconButton from '@/components/controls/IconButton.svelte';
   import Combobox, { type ComboboxOption } from '@/components/controls/Combobox.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
-  import { type SkillData } from '@/lib/game-data/skills/skills';
+  import { skillSearchKeywords, type SkillData } from '@/lib/game-data/skills/skills';
   import { sortByGameOrder } from '@/lib/game-data/skills/skill-order';
   import SimSection from '../../shell/SimSection.svelte';
   import BuildBudget from './BuildBudget.svelte';
@@ -19,7 +19,6 @@
     type PricedOffer
   } from './skill-offers';
   import SkillPoints from '@/components/game/SkillPoints.svelte';
-  import { selectableOwnedSkill } from '../runner/editor/uma-draft';
 
   /**
    * The skills she can buy at the end of her career, each with its hint level and what it costs with it, against the SP
@@ -31,7 +30,6 @@
     skillLookup,
     released,
     owned = [],
-    cardId,
     showBudget = true
   }: {
     number?: number;
@@ -40,8 +38,6 @@
     released: ReadonlySet<number>;
     /** Skills she already has, which upgrades build on. */
     owned?: number[];
-    /** Her card, so character-exclusive evolution skills match her card when set. */
-    cardId?: number;
     /** Her SP, fans and Fast Learner sit here, above the skills, unless the Setup row has room for them. */
     showBudget?: boolean;
   } = $props();
@@ -56,14 +52,13 @@
   const inShopOrder = $derived(sortByGameOrder(offers.priced, (offer) => offer.skill));
 
   // Everything out on Global she could buy and does not have or have on offer yet: inherited uniques, buyable skills,
-  // and evolution skills eligible for her card, priced in the catalog.
+  // and evolution skills priced in the catalog.
   const options = $derived<ComboboxOption[]>(
     [...skillLookup.values()]
       .filter(
         (skill) =>
           released.has(skill.skill_id) &&
           (isInheritedUnique(skill) || !skill.unique) &&
-          selectableOwnedSkill(skill, cardId) &&
           skill.name &&
           baseCost(skill) != null &&
           !owned.includes(skill.skill_id) &&
@@ -73,7 +68,7 @@
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
-        keywords: 'skill ' + skill.skill_id,
+        keywords: skillSearchKeywords(skill, skillLookup),
         image: skillIcon(skill.icon)
       }))
   );

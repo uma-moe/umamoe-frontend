@@ -9,8 +9,10 @@
     loadSkills,
     skillPointTotal,
     skillRarity,
+    skillSearchKeywords,
     type SkillData
   } from '@/lib/game-data/skills/skills';
+  import { resourceCache } from '@/services/resources/resource-cache';
   import type { MonteCarloSkillInput } from '../../../requests/race-sim-request';
   import SkillPoints, { LEARNED_SKILL_POINTS_NOTE } from '@/components/game/SkillPoints.svelte';
   import { selectableOwnedSkill } from './uma-draft';
@@ -44,20 +46,38 @@
   let searchAnchor = $state<HTMLDivElement>();
 
   $effect(() => {
-    void loadSkills()
-      .then((loaded) => {
-        skillLookup = loaded;
-      })
-      .catch(() => {
-        error = 'Skill data could not be loaded.';
-      });
-    void loadReleasedSkillIds()
-      .then((loaded) => {
-        releasedIds = loaded;
-      })
-      .catch(() => {
-        // Keep the full skill catalog usable if simulator_skills fails to load.
-      });
+    let active = true;
+    const refreshSkills = () => {
+      void loadSkills()
+        .then((loaded) => {
+          if (active) skillLookup = loaded;
+        })
+        .catch(() => {
+          if (active) error = 'Skill data could not be loaded.';
+        });
+    };
+    const refreshReleased = () => {
+      void loadReleasedSkillIds()
+        .then((loaded) => {
+          if (active) releasedIds = loaded;
+        })
+        .catch(() => {
+          // Keep the full skill catalog usable if simulator_skills fails to load.
+        });
+    };
+
+    refreshSkills();
+    refreshReleased();
+
+    const stopUpdates = resourceCache.onUpdate((name) => {
+      if (name === 'skills') refreshSkills();
+      if (name === 'simulator_skills') refreshReleased();
+    });
+
+    return () => {
+      active = false;
+      stopUpdates();
+    };
   });
 
   const options = $derived(
@@ -71,7 +91,7 @@
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
-        keywords: `skill ${skill.skill_id}`,
+        keywords: skillSearchKeywords(skill, skillLookup),
         image: skillIcon(skill.icon)
       }))
   );

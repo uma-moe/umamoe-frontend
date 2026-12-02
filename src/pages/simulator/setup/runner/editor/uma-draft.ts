@@ -62,24 +62,12 @@ export function inheritedUniqueSkillId(cardId: number): number {
   return characterUniqueSkillId(cardId) + 800000;
 }
 
-/** Trainee cards that own a character evolution skill, or undefined when any card can take it (scenario evos). */
-export function evoSkillCardIds(skill: SkillData): number[] | undefined {
-  if (skill.characterIds && skill.characterIds.length > 0) return skill.characterIds;
-  // Character evolution IDs encode the owning card ID in the leading 6 digits (e.g. 100101111 -> 100101).
-  if (skill.skill_id >= 100_000_000) return [Math.floor(skill.skill_id / 1000)];
-  return undefined;
-}
-
 /**
  * Personal uniques belong to one Uma and a runner cannot inherit her own, so neither shows up in the picker.
- * Evolved skills (rarity 6) are filtered to her own card when one is picked, and all shown when no card is set.
+ * Evolved skills (rarity 6) are selectable on any runner.
  */
 export function selectableOwnedSkill(skill: SkillData, cardId: number | undefined): boolean {
-  if (isEvoSkill(skill)) {
-    if (cardId === undefined) return true;
-    const owners = evoSkillCardIds(skill);
-    return owners === undefined || owners.includes(cardId);
-  }
+  if (isEvoSkill(skill)) return true;
 
   if (cardId === undefined) return Boolean(skill.inherited) || (!skill.unique && skill.rarity < 4);
 

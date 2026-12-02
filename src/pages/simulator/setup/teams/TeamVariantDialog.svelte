@@ -15,8 +15,10 @@
     resolveEncodedSkill,
     skillPointTotal,
     skillRarity,
+    skillSearchKeywords,
     type SkillData
   } from '@/lib/game-data/skills/skills';
+  import { resourceCache } from '@/services/resources/resource-cache';
   import { learnedSkillChip } from '../../learned-skill-chip';
   import { MAX_TEAMS, MAX_TEAM_NAME } from '../../requests/teams-request';
   import type { SimulatorUma } from '../../simulator-uma';
@@ -57,13 +59,26 @@
   let releasedIds = $state<ReadonlySet<number>>(new Set());
 
   $effect(() => {
-    void loadReleasedSkillIds()
-      .then((loaded) => {
-        releasedIds = loaded;
-      })
-      .catch(() => {
-        // Keep the dialog usable if simulator_skills is unavailable.
-      });
+    let active = true;
+    const refreshReleased = () => {
+      void loadReleasedSkillIds()
+        .then((loaded) => {
+          if (active) releasedIds = loaded;
+        })
+        .catch(() => {
+          // Keep the dialog usable if simulator_skills is unavailable.
+        });
+    };
+
+    refreshReleased();
+    const stopUpdates = resourceCache.onUpdate((name) => {
+      if (name === 'simulator_skills') refreshReleased();
+    });
+
+    return () => {
+      active = false;
+      stopUpdates();
+    };
   });
 
   $effect(() => {
@@ -113,7 +128,7 @@
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
-        keywords: 'skill ' + skill.skill_id,
+        keywords: skillSearchKeywords(skill, skills),
         image: skillIcon(skill.icon)
       }))
   );

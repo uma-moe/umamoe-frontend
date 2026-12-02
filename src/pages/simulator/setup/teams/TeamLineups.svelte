@@ -4,6 +4,7 @@
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
+  import { resourceCache } from '@/services/resources/resource-cache';
   import SimSection from '../../shell/SimSection.svelte';
   import SimulatorUmaEditor from '../runner/editor/SimulatorUmaEditor.svelte';
   import SimulatorVeteranPicker from '../veterans/SimulatorVeteranPicker.svelte';
@@ -53,14 +54,18 @@
 
   onMount(() => {
     let active = true;
-    void loadSkills()
-      .then((value) => {
-        if (active) skills = value;
-      })
-      .catch((reason: unknown) => {
-        if (active)
-          error = reason instanceof Error ? reason.message : 'Skill data could not be loaded.';
-      });
+    const refreshSkills = () => {
+      void loadSkills()
+        .then((value) => {
+          if (active) skills = value;
+        })
+        .catch((reason: unknown) => {
+          if (active)
+            error = reason instanceof Error ? reason.message : 'Skill data could not be loaded.';
+        });
+    };
+
+    refreshSkills();
 
     void loadCharacters()
       .then((value) => {
@@ -71,8 +76,13 @@
           error = reason instanceof Error ? reason.message : 'Character data could not be loaded.';
       });
 
+    const stopUpdates = resourceCache.onUpdate((name) => {
+      if (name === 'skills') refreshSkills();
+    });
+
     return () => {
       active = false;
+      stopUpdates();
     };
   });
 
