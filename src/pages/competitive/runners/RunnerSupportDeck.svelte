@@ -54,7 +54,6 @@
           <span class="support-art">
             <Artwork
               src={supportCardHalf(card.id)}
-              fallbackSrc="/assets/images/placeholder-card.webp"
               alt={display?.character ?? 'Support ' + card.id}
               kind="card"
               size="sm"

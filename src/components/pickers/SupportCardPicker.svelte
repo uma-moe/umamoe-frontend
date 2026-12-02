@@ -208,7 +208,6 @@
       >
         <Artwork
           src={option.image}
-          fallbackSrc="/assets/images/placeholder-card.webp"
           alt=""
           kind="card"
         />

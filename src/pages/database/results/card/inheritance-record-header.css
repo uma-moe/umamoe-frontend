@@ -183,10 +183,11 @@
   padding-left: 16px;
   border-left: 1px solid var(--border-subtle);
 }
-.scenario-mark svg {
+.scenario-mark img {
   display: block;
   width: 80px;
   height: 44px;
+  object-fit: contain;
 }
 .rank-score {
   display: flex;
@@ -256,7 +257,7 @@
     padding: 0;
     border: 0;
   }
-  .scenario-mark svg {
+  .scenario-mark img {
     width: 64px;
     height: 32px;
   }
