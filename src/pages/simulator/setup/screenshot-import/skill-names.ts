@@ -1,4 +1,4 @@
-import type { SkillData } from '@/lib/game-data/skills/skills';
+import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
 
 /** The symbol some skill names end in, which tells a skill from its stronger or weaker version. */
 export type SkillMark = '○' | '◎' | '×';
@@ -95,7 +95,8 @@ export function buildSkillNameIndex(
       name: skill.name,
       key,
       mark: nameMark(skill.name),
-      personalUnique: !inheritedUnique && (skill.unique === true || skill.rarity >= 4),
+      personalUnique:
+        !inheritedUnique && !isEvoSkill(skill) && (skill.unique === true || skill.rarity >= 4),
       inheritedUnique
     };
     byKey.set(key, [...(byKey.get(key) ?? []), entry]);

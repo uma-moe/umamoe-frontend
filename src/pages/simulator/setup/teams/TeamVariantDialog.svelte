@@ -11,6 +11,7 @@
   import { skillIcon } from '@/lib/game-assets/art-links';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import {
+    loadReleasedSkillIds,
     resolveEncodedSkill,
     skillPointTotal,
     skillRarity,
@@ -53,6 +54,17 @@
   let customName = $state('');
   let query = $state('');
   let searchAnchor = $state<HTMLDivElement>();
+  let releasedIds = $state<ReadonlySet<number>>(new Set());
+
+  $effect(() => {
+    void loadReleasedSkillIds()
+      .then((loaded) => {
+        releasedIds = loaded;
+      })
+      .catch(() => {
+        // Keep the dialog usable if simulator_skills is unavailable.
+      });
+  });
 
   $effect(() => {
     if (!open) return;
@@ -93,6 +105,7 @@
     [...skills.values()]
       .filter(
         (skill) =>
+          (releasedIds.size === 0 || releasedIds.has(skill.skill_id)) &&
           selectableOwnedSkill(skill, uma.cardId) &&
           !ownedSkillIds.has(skill.skill_id) &&
           !addedSkillIds.includes(skill.skill_id)

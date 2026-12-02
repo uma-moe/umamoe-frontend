@@ -1,4 +1,4 @@
-import type { SkillData } from '@/lib/game-data/skills/skills';
+import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
 import type { MonteCarloSkillInput } from '../../../requests/race-sim-request';
 import type { SimulatorUma } from '../../../simulator-uma';
 import { TRAINEE_MAX_STAT, TRAINEE_MIN_STAT } from '../../trainee';
@@ -62,8 +62,25 @@ export function inheritedUniqueSkillId(cardId: number): number {
   return characterUniqueSkillId(cardId) + 800000;
 }
 
-/** Personal uniques belong to one Uma and a runner cannot inherit her own, so neither shows up in the picker. */
+/** Trainee cards that own a character evolution skill, or undefined when any card can take it (scenario evos). */
+export function evoSkillCardIds(skill: SkillData): number[] | undefined {
+  if (skill.characterIds && skill.characterIds.length > 0) return skill.characterIds;
+  // Character evolution IDs encode the owning card ID in the leading 6 digits (e.g. 100101111 -> 100101).
+  if (skill.skill_id >= 100_000_000) return [Math.floor(skill.skill_id / 1000)];
+  return undefined;
+}
+
+/**
+ * Personal uniques belong to one Uma and a runner cannot inherit her own, so neither shows up in the picker.
+ * Evolved skills (rarity 6) are filtered to her own card when one is picked, and all shown when no card is set.
+ */
 export function selectableOwnedSkill(skill: SkillData, cardId: number | undefined): boolean {
+  if (isEvoSkill(skill)) {
+    if (cardId === undefined) return true;
+    const owners = evoSkillCardIds(skill);
+    return owners === undefined || owners.includes(cardId);
+  }
+
   if (cardId === undefined) return Boolean(skill.inherited) || (!skill.unique && skill.rarity < 4);
 
   const personalUnique = !skill.inherited && (skill.unique || skill.rarity >= 4);

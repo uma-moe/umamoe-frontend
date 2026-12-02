@@ -1,5 +1,9 @@
 /* The game's skill tiers as a tint: gold skills and uniques recolour a row or chip that sets the white default in
    `--tier` (an RGB triple) and `--tier-text`. Import after the component's own sheet, so the tier wins. */
+.tier-evolved {
+  --tier: 244 114 182;
+  --tier-text: #fbcfe8;
+}
 .tier-gold {
   --tier: 255 193 7;
   --tier-text: #ffe08a;
@@ -7,6 +11,10 @@
 .tier-unique {
   --tier: 206 147 216;
   --tier-text: #e1bee7;
+}
+:global(:root[data-theme='light']) .tier-evolved {
+  --tier: 219 39 119;
+  --tier-text: #9d174d;
 }
 :global(:root[data-theme='light']) .tier-gold {
   --tier: 217 119 6;

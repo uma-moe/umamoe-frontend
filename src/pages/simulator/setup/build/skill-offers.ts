@@ -1,4 +1,4 @@
-import type { SkillData } from '@/lib/game-data/skills/skills';
+import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
 import type { OptimizePurchaseInput } from '../../requests/optimize-request';
 
 /**
@@ -14,8 +14,9 @@ export interface SkillOffer {
   locked?: boolean;
 }
 
-/** The game's tier of a skill, for its tint: a unique, a gold skill, or a white one. */
-export function skillTier(skill: SkillData): 'unique' | 'gold' | 'white' {
+/** The game's tier of a skill, for its tint: an evolved skill, a unique, a gold skill, or a white one. */
+export function skillTier(skill: SkillData): 'evolved' | 'unique' | 'gold' | 'white' {
+  if (isEvoSkill(skill)) return 'evolved';
   // The catalog gives inherited uniques a white rarity.
   if (skill.rarity >= 3 || isInheritedUnique(skill)) return 'unique';
   if (skill.rarity === 2) return 'gold';
@@ -46,9 +47,10 @@ export function isInheritedUnique(skill: SkillData): boolean {
   return skill.skill_id >= 900_000 && skill.skill_id < 1_000_000;
 }
 
-/** A skill's base cost: its catalog cost, or the inherited unique cost. */
+/** A skill's base cost: its catalog cost, the inherited unique cost, or 0 for an evolution step on a known base skill. */
 export function baseCost(skill: SkillData): number | undefined {
   if (isInheritedUnique(skill)) return INHERITED_UNIQUE_COST;
+  if (isEvoSkill(skill)) return skill.baseCost ?? (skill.evolvesFrom != null ? 0 : undefined);
   return skill.baseCost;
 }
 
@@ -106,6 +108,10 @@ export function upgradedSkill(
   skill: SkillData,
   skillLookup: Map<number, SkillData>
 ): SkillData | undefined {
+  if (isEvoSkill(skill) && skill.evolvesFrom != null) {
+    return skillLookup.get(skill.evolvesFrom);
+  }
+
   const group = groupSkills(Math.floor(skill.skill_id / 10), skillLookup);
 
   const rank = groupRank(skill, group);
@@ -184,7 +190,9 @@ export function offerPurchases(
     while (tier && !owned.includes(tier.skill_id) && !index.has(tier.skill_id)) {
       (offer.bundled ??= []).push(tier);
       const tierBase = baseCost(tier);
-      offer.cost += tierBase == null ? 0 : offerCost(tierBase, 0, fastLearner);
+      // An evolution itself costs 0 SP, so a hint entered on a standalone evo offer discounts its bundled base gold.
+      const tierHint = tier === lower && isEvoSkill(offer.skill) ? offer.hint : 0;
+      offer.cost += tierBase == null ? 0 : offerCost(tierBase, tierHint, fastLearner);
       tier = upgradedSkill(tier, skillLookup);
     }
 
