@@ -3,7 +3,6 @@ import { writable } from 'svelte/store';
 import type { Component } from 'svelte';
 import DeferredPage from './DeferredPage.svelte';
 import TimelinePage from '@/pages/timeline/TimelinePage.svelte';
-import LegacyRedirectPage from './LegacyRedirectPage.svelte';
 import { pagesAlreadyWarmed, rememberPagesWarmed } from './page-warmup';
 import type { RouteSearchInput } from './route-preload';
 import { pendingPageRequests, whenPageRequestsIdle } from '@/services/http/page-request';
@@ -24,6 +23,14 @@ if (typeof location !== 'undefined' && location.pathname !== '/signin') {
 
 export const pendingRoute = writable<string | null>(null);
 
+const loadResearchPage: PageLoader = () => import('@/pages/research-notes/ResearchPage.svelte');
+const loadClubDetailsPage: PageLoader = () => import('@/pages/clubs/ClubDetailsPage.svelte');
+const loadActivityPage: PageLoader = () => import('@/pages/activity/ActivityPage.svelte');
+const loadProfilePlaceholderPage: PageLoader = () =>
+  import('@/pages/profile/ProfilePlaceholderPage.svelte');
+const loadSettingsPage: PageLoader = () => import('@/pages/settings/SettingsPage.svelte');
+const loadLegacyRedirectPage: PageLoader = () => import('./LegacyRedirectPage.svelte');
+
 // Public URLs stay stable; each page owns its lazy-loaded implementation.
 const pageModules = {
   '/': () => import('@/pages/home/HomePage.svelte'),
@@ -34,15 +41,15 @@ const pageModules = {
   '/tools/gacha-simulator': () => import('@/pages/tools/GachaSimulatorPage.svelte'),
   '/tools/skill-explorer': () => import('@/pages/tools/SkillExplorerPage.svelte'),
   '/tools/racecourse-viewer': () => import('@/pages/racecourse/RacecourseViewerPage.svelte'),
-  '/research': () => import('@/pages/research-notes/ResearchPage.svelte'),
-  '/research/:noteId': () => import('@/pages/research-notes/ResearchPage.svelte'),
+  '/research': loadResearchPage,
+  '/research/:noteId': loadResearchPage,
   '/database': () => import('@/pages/database/DatabasePage.svelte'),
   '/circles': () => import('@/pages/clubs/ClubsPage.svelte'),
-  '/circles/:id/:exportFormat': () => import('@/pages/clubs/ClubDetailsPage.svelte'),
-  '/circles/:id': () => import('@/pages/clubs/ClubDetailsPage.svelte'),
+  '/circles/:id/:exportFormat': loadClubDetailsPage,
+  '/circles/:id': loadClubDetailsPage,
   '/rankings': () => import('@/pages/rankings/RankingsPage.svelte'),
-  '/activity/:viewerId': () => import('@/pages/activity/ActivityPage.svelte'),
-  '/activity': () => import('@/pages/activity/ActivityPage.svelte'),
+  '/activity/:viewerId': loadActivityPage,
+  '/activity': loadActivityPage,
   '/tools/statistics': () => import('@/pages/statistics/StatisticsPage.svelte'),
   '/tools/lineage-planner': () => import('@/pages/lineage-planner/LineagePlannerPage.svelte'),
   '/tools': () => import('@/pages/tools/ToolsPage.svelte'),
@@ -51,20 +58,20 @@ const pageModules = {
   '/signin': () => import('@/pages/auth/AuthCallbackPage.svelte'),
   '/veterans': () => import('@/pages/veterans/VeteransBrowserPage.svelte'),
   '/veterans/:accountId': () => import('@/pages/veterans/ProfileVeteransPage.svelte'),
-  '/profile/:accountId/veterans': () => import('./LegacyRedirectPage.svelte'),
+  '/profile/:accountId/veterans': loadLegacyRedirectPage,
   '/profile/:accountId/cm': () => import('@/pages/profile/cm-logs/CmLogsPage.svelte'),
-  '/profile/:accountId/achievements': () => import('@/pages/profile/ProfilePlaceholderPage.svelte'),
-  '/profile/:accountId/titles': () => import('@/pages/profile/ProfilePlaceholderPage.svelte'),
+  '/profile/:accountId/achievements': loadProfilePlaceholderPage,
+  '/profile/:accountId/titles': loadProfilePlaceholderPage,
   '/profile/:accountId': () => import('@/pages/profile/ProfilePage.svelte'),
-  '/settings': () => import('@/pages/settings/SettingsPage.svelte'),
+  '/settings': loadSettingsPage,
   // The backend returns finished login connects here with ?success= or ?error=.
-  '/auth/connect': () => import('@/pages/settings/SettingsPage.svelte'),
+  '/auth/connect': loadSettingsPage,
   '/wip': () => import('@/pages/errors/WipPage.svelte'),
-  '/competitive': () => import('./LegacyRedirectPage.svelte'),
-  '/inheritance': () => import('./LegacyRedirectPage.svelte'),
-  '/support-cards': () => import('./LegacyRedirectPage.svelte'),
-  '/shame/:viewerId': () => import('./LegacyRedirectPage.svelte'),
-  '/shame': () => import('./LegacyRedirectPage.svelte')
+  '/competitive': loadLegacyRedirectPage,
+  '/inheritance': loadLegacyRedirectPage,
+  '/support-cards': loadLegacyRedirectPage,
+  '/shame/:viewerId': loadLegacyRedirectPage,
+  '/shame': loadLegacyRedirectPage
 } as const;
 
 /** This chunk names every page chunk by its hash, so its own address changes whenever any page's code does. */
@@ -85,7 +92,7 @@ function warmPageModules(): void {
   // Import code only, not page data. Native modules and hashed HTTP assets are
   // reused on navigation; one import per idle turn keeps startup/input first.
   const pages: Array<() => Promise<unknown>> = [
-    ...Object.values(pageModules),
+    ...new Set(Object.values(pageModules)),
     () => import('@/pages/timeline/TimelineContent.svelte'),
     // Most data pages draw charts, whose renderer otherwise loads only once one scrolls near.
     () => import('@/components/charts/EChartsSurface.svelte')
@@ -179,16 +186,26 @@ const productRoutes = {
   },
   ...pageRoutes,
   '/timeline': TimelineRoute,
-  '*': LegacyRedirectPage
+  '*': loadLegacyRedirectPage
 } as const;
 
 // The gallery is available by direct URL only and stays out of the initial
 // bundle; the simulator debug view sits beside the product page the same way.
 // None of these are in the feature manifest, so none appear in navigation.
+const uiLabRoute = {
+  meta: { loadPage: () => import('@/pages/ui/UiLabPage.svelte') },
+  '/': DeferredPage
+} as const;
+
+const companionRoute = {
+  meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
+  '/': DeferredPage
+} as const;
+
 export const router = createRouter({
   ...productRoutes,
-  '/ui': { meta: { loadPage: () => import('@/pages/ui/UiLabPage.svelte') }, '/': DeferredPage },
-  '/ui-lab': { meta: { loadPage: () => import('@/pages/ui/UiLabPage.svelte') }, '/': DeferredPage },
+  '/ui': uiLabRoute,
+  '/ui-lab': uiLabRoute,
   // The simulator tabs share one layout, so the heading and tabs stay while the tab below changes. Each tab's code
   // loads before the switch; the layout warms all three, so switching shows the next tab at once.
   '/simulator': {
@@ -202,20 +219,6 @@ export const router = createRouter({
     meta: { loadPage: () => import('@/pages/simulator/SimulatorDebugPage.svelte') },
     '/': DeferredPage
   },
-  '/companion': {
-    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
-    '/': DeferredPage
-  },
-  '/companion/setup': {
-    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
-    '/': DeferredPage
-  },
-  '/companion/sync': {
-    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
-    '/': DeferredPage
-  },
-  '/companion/runs': {
-    meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
-    '/': DeferredPage
-  }
+  '/companion': companionRoute,
+  '/companion/:tab': companionRoute
 });
