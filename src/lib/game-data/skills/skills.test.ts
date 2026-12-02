@@ -127,3 +127,32 @@ it('classifies and sorts evolved skills cleanly without confusing them with inhe
     1000111, 100101111, 2005111
   ]);
 });
+
+it('normalizes evolution metadata and prices evolved skills through their base skill', () => {
+  const white = normalizeSkill({
+    skill_id: 201352,
+    name: 'Hydrate',
+    rarity: 1,
+    base_cost: 180
+  });
+  const gold = normalizeSkill({
+    skill_id: 201351,
+    name: 'Gourmand',
+    rarity: 2,
+    base_cost: 180
+  });
+  const evo = normalizeSkill({
+    skill_id: 100101111,
+    name: 'Gluttonous Ruler',
+    rarity: 6,
+    evolves_from: 201351,
+    character_ids: [100101]
+  });
+
+  expect(evo.evolvesFrom).toBe(201351);
+  expect(evo.characterIds).toEqual([100101]);
+
+  const lookup = new Map([white, gold, evo].map((entry) => [entry.skill_id, entry]));
+  expect(skillPointTotal(lookup, [1001011111])).toBe(360);
+  expect(skillPointTotal(lookup, [1001011111, 2013521])).toBe(360);
+});

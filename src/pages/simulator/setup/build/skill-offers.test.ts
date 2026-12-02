@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from '@/lib/game-data/skills/skills';
 import {
+  baseCost,
   isInheritedUnique,
   offerCost,
   offerPurchases,
@@ -176,5 +177,52 @@ describe('inherited uniques', () => {
 
   it('tints an inherited unique as a unique', () => {
     expect(skillTier(inherited)).toBe('unique');
+  });
+});
+
+describe('evolved skill offers', () => {
+  const evo = normalizeSkill({
+    skill_id: 100101111,
+    name: 'Gluttonous Ruler',
+    rarity: 6,
+    evolves_from: 200351,
+    character_ids: [100101]
+  });
+  const evoCatalog = new Map([...catalog, [evo.skill_id, evo]]);
+
+  it('tints an evolved skill as evolved and resolves its base gold skill', () => {
+    expect(skillTier(evo)).toBe('evolved');
+    expect(baseCost(evo)).toBe(0);
+    expect(upgradedSkill(evo, evoCatalog)?.skill_id).toBe(200351);
+  });
+
+  it('prices an evolution at 0 SP when she owns or offers its base gold, and bundles gold plus white otherwise', () => {
+    const ownsGold = offerPurchases([{ skillId: 100101111, hint: 0 }], [200351], evoCatalog);
+    expect(ownsGold.purchases).toEqual([
+      { name: 'Gluttonous Ruler', cost: 0, skills: [100101111], replaces: [200351] }
+    ]);
+    expect(ownsGold.priced[0]!.needs).toBe('owned');
+
+    const withGold = offerPurchases(
+      [
+        { skillId: 200351, hint: 1 },
+        { skillId: 100101111, hint: 0 }
+      ],
+      [200352],
+      evoCatalog
+    );
+    expect(withGold.purchases[1]).toEqual({
+      name: 'Gluttonous Ruler',
+      cost: 0,
+      skills: [100101111],
+      requires: [0],
+      replaces: [200351]
+    });
+
+    const standalone = offerPurchases([{ skillId: 100101111, hint: 1 }], [], evoCatalog);
+    expect(standalone.purchases).toEqual([
+      { name: 'Gluttonous Ruler', cost: 153 + 170, skills: [100101111] }
+    ]);
+    expect(standalone.priced[0]!.bundled?.map((s) => s.skill_id)).toEqual([200351, 200352]);
   });
 });

@@ -1,6 +1,11 @@
 import type { MonteCarloResult } from '../simulator-repository';
 import { simulatorSampleSummary } from '../simulator-results';
-import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+import {
+  isEvoSkill,
+  resolveEncodedSkill,
+  skillRarity,
+  type SkillData
+} from '@/lib/game-data/skills/skills';
 import type { SimulatorUma } from '../simulator-uma';
 import type { SkillDistributionRow } from './skills/skill-distributions';
 import { MAX_MONTE_CARLO_RUNS } from '../requests/run-limits';
@@ -225,6 +230,8 @@ export function prioritySkills(
           return { reason: 'Acceleration window', priority: 75 };
 
         if (unique) return { reason: 'Inherited unique', priority: 70 };
+
+        if (isEvoSkill(skill)) return { reason: 'Evolved skill', priority: 65 };
 
         if (skill?.rarity === 2) return { reason: 'Gold skill', priority: 60 };
 

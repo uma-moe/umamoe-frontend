@@ -5,6 +5,7 @@
   import SkillChip from '@/components/game/SkillChip.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
   import {
+    loadReleasedSkillIds,
     loadSkills,
     skillPointTotal,
     skillRarity,
@@ -35,6 +36,7 @@
   const headingId = $derived(`${idPrefix}-skills-title`);
 
   let skillLookup = $state<Map<number, SkillData>>(new Map());
+  let releasedIds = $state<ReadonlySet<number>>(new Set());
   let query = $state('');
   let error = $state('');
   // Anchors the suggestion panel: it has to escape the scrolling sidebar, which
@@ -49,12 +51,20 @@
       .catch(() => {
         error = 'Skill data could not be loaded.';
       });
+    void loadReleasedSkillIds()
+      .then((loaded) => {
+        releasedIds = loaded;
+      })
+      .catch(() => {
+        // Keep the full skill catalog usable if simulator_skills fails to load.
+      });
   });
 
   const options = $derived(
     [...skillLookup.values()]
       .filter(
         (skill) =>
+          (releasedIds.size === 0 || releasedIds.has(skill.skill_id)) &&
           selectableOwnedSkill(skill, cardId) &&
           !skills.some((picked) => picked.skillId === skill.skill_id)
       )

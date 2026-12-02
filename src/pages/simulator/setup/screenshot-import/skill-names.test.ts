@@ -20,7 +20,8 @@ const skills = new Map(
     skill(100011, 'Shooting Star', { rarity: 5, unique: true }),
     skill(900011, 'Shooting Star', { inherited: true }),
     skill(201601, 'Swinging Maestro', { rarity: 2 }),
-    skill(201602, 'Swinging Master', { rarity: 2 })
+    skill(201602, 'Swinging Master', { rarity: 2 }),
+    skill(100101111, 'Gluttonous Ruler', { rarity: 6 })
   ].map((entry) => [entry.skill_id, entry])
 );
 const index = buildSkillNameIndex(skills);
@@ -141,6 +142,16 @@ describe('matchSkillLine', () => {
     expect(matchSkillLine(released, 'Swinging Mast')).toMatchObject({
       kind: 'choice',
       candidates: [201601]
+    });
+  });
+
+  it('does not treat rarity-6 evolution skills as personal uniques', () => {
+    const entry = index.byKey.get('gluttonousruler')?.[0];
+    expect(entry).toMatchObject({ skillId: 100101111, personalUnique: false });
+    expect(matchSkillLine(index, 'Gluttonous Ruler')).toMatchObject({
+      kind: 'skill',
+      skillId: 100101111,
+      level: 1
     });
   });
 });

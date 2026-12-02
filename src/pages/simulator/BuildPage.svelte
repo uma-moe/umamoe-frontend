@@ -374,6 +374,7 @@
         {skillLookup}
         {released}
         {owned}
+        cardId={simulatorRunner.uma.cardId}
         showBudget={!budgetInSetup}
       />
     </div>

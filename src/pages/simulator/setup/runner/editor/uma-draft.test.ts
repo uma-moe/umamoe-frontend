@@ -133,4 +133,34 @@ describe('uma draft', () => {
     expect(selectableOwnedSkill(inherited, undefined)).toBe(true);
     expect(selectableOwnedSkill(normal, undefined)).toBe(true);
   });
+
+  it('allows evolved skills for her card, scenario evos for any card, and all evos when no card is set', () => {
+    const specialWeekEvo = skill({
+      skill_id: 100101111,
+      name: 'Gluttonous Ruler',
+      rarity: 6
+    });
+    const metadataEvo = skill({
+      skill_id: 91101351,
+      name: 'Succession Evo',
+      rarity: 6,
+      characterIds: [113501]
+    });
+    const scenarioEvo = skill({
+      skill_id: 407011,
+      name: 'Scenario Evo',
+      rarity: 6
+    });
+
+    expect(selectableOwnedSkill(specialWeekEvo, 100101)).toBe(true);
+    expect(selectableOwnedSkill(specialWeekEvo, 100201)).toBe(false);
+    expect(selectableOwnedSkill(specialWeekEvo, undefined)).toBe(true);
+
+    expect(selectableOwnedSkill(metadataEvo, 113501)).toBe(true);
+    expect(selectableOwnedSkill(metadataEvo, 100101)).toBe(false);
+    expect(selectableOwnedSkill(metadataEvo, undefined)).toBe(true);
+
+    expect(selectableOwnedSkill(scenarioEvo, 100101)).toBe(true);
+    expect(selectableOwnedSkill(scenarioEvo, undefined)).toBe(true);
+  });
 });

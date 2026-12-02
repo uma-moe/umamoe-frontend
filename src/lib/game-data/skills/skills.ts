@@ -6,6 +6,10 @@ export interface SkillData {
   rarity: number;
   icon: string;
   baseCost?: number;
+  /** The base skill an evolved skill upgrades from, when master upgrade tables map it. */
+  evolvesFrom?: number;
+  /** Trainee cards that can learn this skill natively (or evolve into it). */
+  characterIds?: number[];
   /** `disp_order` in the game's skill list: 10 for a character unique, 30 for an inherited one, 990 and up for the rest. */
   order?: number;
   effect?: string;
@@ -61,6 +65,15 @@ export function normalizeSkill(entry: Record<string, unknown>): SkillData {
       Number(entry.base_cost) >= 0
         ? Number(entry.base_cost)
         : undefined,
+    evolvesFrom:
+      entry.evolves_from != null &&
+      Number.isInteger(Number(entry.evolves_from)) &&
+      Number(entry.evolves_from) > 0
+        ? Number(entry.evolves_from)
+        : undefined,
+    characterIds: Array.isArray(entry.character_ids)
+      ? entry.character_ids.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+      : undefined,
     order:
       entry.disp_order != null && Number(entry.disp_order) > 0
         ? Number(entry.disp_order)
@@ -199,13 +212,19 @@ export function skillPointTotal(
       continue;
     }
 
-    if (skill.baseCost == null) return null;
-    costs.set(skill.skill_id, skill.baseCost);
-    const paired = skills.get(skill.skill_id % 10 === 1 ? skill.skill_id + 1 : skill.skill_id - 1);
+    const priced =
+      isEvoSkill(skill) && skill.baseCost == null && skill.evolvesFrom != null
+        ? skills.get(skill.evolvesFrom)
+        : skill;
+    if (!priced || priced.baseCost == null) return null;
+    costs.set(priced.skill_id, priced.baseCost);
+    const paired = skills.get(
+      priced.skill_id % 10 === 1 ? priced.skill_id + 1 : priced.skill_id - 1
+    );
     if (
       paired &&
-      (skill.rarity === 2 ||
-        (skill.rarity === 1 && skill.name.endsWith('◎') && paired.name.endsWith('○')))
+      (priced.rarity === 2 ||
+        (priced.rarity === 1 && priced.name.endsWith('◎') && paired.name.endsWith('○')))
     ) {
       if (paired.baseCost == null) return null;
       costs.set(paired.skill_id, paired.baseCost);
