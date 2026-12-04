@@ -530,17 +530,29 @@ describe('value axis', () => {
     expect(valuePercent(0.2, axis)).toBeLessThan(100);
   });
 
-  it('reaches down to +1.0% on every track', () => {
-    const axis = valueAxis([2, 8]);
+  it('adds a ±1% buffer zone around the highest and lowest displayed skills instead of anchoring at +1%', () => {
+    const axis = valueAxis([4.5, 14.5]);
 
-    expect(valuePercent(1, axis)).toBeCloseTo(100);
-    expect(axis.ticks[0]).toBe(1);
+    expect(valuePercent(15.5, axis)).toBeCloseTo(0);
+    expect(valuePercent(3.5, axis)).toBeCloseTo(100);
+    expect(valuePercent(4.5, axis)).toBeGreaterThan(80);
+    expect(valuePercent(14.5, axis)).toBeLessThan(15);
   });
 
-  it('keeps more room below a skill under the floor than above the strongest', () => {
-    const axis = valueAxis([0.2, 0.6]);
+  it('keeps positive-only views non-negative even when the lowest skill is below 1%', () => {
+    const axis = valueAxis([0.3, 12]);
 
-    expect(100 - valuePercent(0.2, axis)).toBeGreaterThan(valuePercent(0.6, axis) * 2);
+    expect(axis.low).toBeGreaterThanOrEqual(0);
+    expect(valuePercent(0.3, axis)).toBeLessThan(100);
+    expect(valuePercent(13, axis)).toBeCloseTo(0);
+  });
+
+  it('buffers below negative skills when any displayed skill is negative', () => {
+    const axis = valueAxis([-0.5, 10]);
+
+    expect(valuePercent(-1.5, axis)).toBeCloseTo(100);
+    expect(valuePercent(11, axis)).toBeLessThanOrEqual(1);
+    expect(valuePercent(10, axis)).toBeGreaterThan(3);
   });
 
   it('spreads small values more than large ones', () => {
