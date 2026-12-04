@@ -51,6 +51,21 @@
   font-size: 13px;
   font-weight: 600;
 }
+.quick-save {
+  display: grid;
+}
+.quick-save :global(.ui-button) {
+  min-width: 0;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.quick-save :global(.ui-button > span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .save-hint {
   margin: 0;
   color: var(--text-muted);
@@ -84,7 +99,12 @@
   min-width: 0;
   width: 100%;
 }
-.save-item :global(.icon-button:hover) {
+.save-item :global(.icon-button:not(:disabled):hover) {
+  color: var(--accent-primary);
+  background: rgb(var(--accent-primary-rgb) / 0.12);
+}
+/* Delete is always the row's last action. */
+.save-item :global(.icon-button:last-child:hover) {
   color: var(--accent-error);
   background: rgb(var(--accent-error-rgb) / 0.12);
 }
@@ -170,7 +190,8 @@
 }
 @media (max-width: 767px) {
   .save-row :global(input),
-  .save-row :global(.ui-button) {
+  .save-row :global(.ui-button),
+  .quick-save :global(.ui-button) {
     min-height: var(--touch-target);
   }
   .save-item :global(.icon-button) {
