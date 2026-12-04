@@ -30,7 +30,13 @@
   let saveName = $state('');
   let savesError = $state('');
   let saveAction = $state<{ kind: 'overwrite' | 'delete'; name: string } | null>(null);
+  // The save the current tree came from or was last saved to, offered as a one-click save target.
+  let activeSave = $state<string | null>(null);
   let importInput = $state<HTMLInputElement>();
+
+  const quickSaveName = $derived(
+    activeSave !== null && Object.hasOwn(saves, activeSave) ? activeSave : null
+  );
 
   function readSaves(): boolean {
     savesError = '';
@@ -78,6 +84,19 @@
     if (writeSaves({ ...saves, [name]: payload })) {
       savesOpen = false;
       saveName = '';
+      activeSave = name;
+      notify(`Saved “${name}”`, 'success');
+    }
+  }
+
+  function saveToActive(): void {
+    const name = quickSaveName;
+    const payload = buildPlannerPayload(nodes);
+    if (name === null || !payload.length) return;
+    if (!readSaves()) return;
+
+    if (writeSaves({ ...saves, [name]: payload })) {
+      savesOpen = false;
       notify(`Saved “${name}”`, 'success');
     }
   }
@@ -92,6 +111,7 @@
 
     onapply(payload);
     savesOpen = false;
+    activeSave = name;
     notify(`Loaded “${name}”`, 'success');
   }
 
@@ -112,8 +132,14 @@
     if (action.kind === 'delete') delete next[action.name];
     if (!writeSaves(next)) return;
     notify(`${action.kind === 'delete' ? 'Deleted' : 'Saved'} “${action.name}”`, 'success');
-    if (action.kind === 'delete') openSaves();
-    else saveName = '';
+    if (action.kind === 'delete') {
+      if (activeSave === action.name) activeSave = null;
+      openSaves();
+      return;
+    }
+
+    saveName = '';
+    activeSave = action.name;
   }
 
   function cancelSaveAction(): void {
@@ -158,6 +184,7 @@
       if (!payload) throw new Error();
       onapply(payload);
       savesOpen = false;
+      activeSave = null;
       notify('Imported tree', 'success');
     } catch {
       notify(
@@ -220,6 +247,18 @@
               size={14}
             />Save current tree
           </h3>
+          {#if quickSaveName !== null}
+            <div class="quick-save">
+              <Button
+                icon="save"
+                disabled={!filledCount || Boolean(savesError)}
+                onclick={saveToActive}
+              >
+                Save to “{quickSaveName}”
+              </Button>
+            </div>
+            <p class="save-hint">Or save as a new tree:</p>
+          {/if}
           <form
             class="save-row"
             onsubmit={(event) => {
@@ -279,6 +318,17 @@
                       </span>
                     </span>
                   </Button>
+                  <IconButton
+                    icon="save"
+                    label={`Overwrite ${name}`}
+                    title="Overwrite with the current tree"
+                    size="sm"
+                    disabled={!filledCount}
+                    onclick={() => {
+                      savesOpen = false;
+                      saveAction = { kind: 'overwrite', name };
+                    }}
+                  />
                   <IconButton
                     icon="trash"
                     label={`Delete ${name}`}
