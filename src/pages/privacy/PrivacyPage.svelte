@@ -147,6 +147,12 @@
             Keys you generate to access our API programmatically.
           </li>
           <li>
+            <strong>Feedback:</strong>
+            Messages you send through the feedback form, together with the Discord handle you optionally
+            leave so we can ask a follow up question. Feedback goes to a private team channel that visitors
+            cannot read.
+          </li>
+          <li>
             <strong>User Preferences:</strong>
             Filters, settings, and customization choices stored in your browser.
           </li>
@@ -484,6 +490,11 @@
           <li>
             <strong>Security Logs:</strong>
             Retained for up to 12 months, then deleted.
+          </li>
+          <li>
+            <strong>Feedback:</strong>
+            Kept in the private team channel until it has been acted on and is no longer needed. The contact
+            handle is only used to follow up on that feedback.
           </li>
         </ul>
         <p>When data is no longer needed, we securely delete or anonymize it.</p>
