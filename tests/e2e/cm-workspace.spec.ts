@@ -8,7 +8,7 @@ const fixture = JSON.parse(
 );
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://hakuraku.moe/api/simdata/**', async (route) => {
+  await page.route('https://uma.moe/api/simdata/**', async (route) => {
     const url = new URL(route.request().url());
     let payload: unknown;
     const id = url.pathname.split('/snapshots/')[1]?.split('/')[0] ?? fixture.summary.snapshotId;

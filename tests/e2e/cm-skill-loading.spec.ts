@@ -17,7 +17,7 @@ test('skill loading prioritizes visible timings and does not wait for the summar
   let detailRequests = 0;
   let concurrentDetails = 0;
   let peakConcurrentDetails = 0;
-  await page.route('https://hakuraku.moe/api/simdata/**', async (route) => {
+  await page.route('https://uma.moe/api/simdata/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     let payload: unknown;
     if (path.endsWith('/manifest'))
