@@ -1111,7 +1111,7 @@ test.skip('CM Data opens a Veteran search with common benchmark opponents, seeds
   });
 
   await expect(page.locator('.feedback')).toContainText('4');
-  await page.route('https://hakuraku.moe/api/simdata/**', (route) => {
+  await page.route('https://uma.moe/api/simdata/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/teams'))
       expect(JSON.parse(new URL(route.request().url()).searchParams.get('slots')!)).toEqual([
@@ -1290,7 +1290,7 @@ test.skip('Veteran collection search evaluates every legal team and imports the 
 test('captured CM builds transfer to the simulator with the exact course and skill levels', async ({
   page
 }) => {
-  await page.route('https://hakuraku.moe/api/simdata/**', (route) => {
+  await page.route('https://uma.moe/api/simdata/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const team = cm.teams.teams.find(
       (team: { id: string }) => team.id === decodeURIComponent(path.split('/').at(-1)!)
@@ -1397,7 +1397,7 @@ test('CM builds from the captured teams page can be assigned to teams', async ({
     })
   );
 
-  await page.route('https://hakuraku.moe/api/simdata/**', (route) => {
+  await page.route('https://uma.moe/api/simdata/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const team = cm.teams.teams.find(
       (team: { id: string }) => team.id === decodeURIComponent(path.split('/').at(-1)!)

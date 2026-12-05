@@ -212,7 +212,7 @@
         size={48}
         centered
         minHeight="clamp(320px, 60dvh, 700px)"
-        label="Loading Hakuraku datasets…"
+        label="Loading CM datasets…"
       />
     {/if}
     {#if snapshot && (data || tab === 'skills')}

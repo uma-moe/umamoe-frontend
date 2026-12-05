@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { cmGet, buildRunner, loadCmManifest, loadCmSummary, capturedSkillPoints } from './cm-data';
+import {
+  CM_API,
+  cmGet,
+  buildRunner,
+  loadCmManifest,
+  loadCmSummary,
+  capturedSkillPoints
+} from './cm-data';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import * as characters from '@/lib/game-data/characters';
 import { parseQuery, matchesTeam } from '../hakuraku-query';
@@ -56,6 +63,22 @@ describe('Hakuraku data contracts', () => {
     expect(capturedSkillPoints({ skills: [[999999, 1]] }, catalog)).toBeNull();
     expect(capturedSkillPoints({ skillPoints: NaN })).toBeNull();
     expect(capturedSkillPoints({ skillPoints: Infinity })).toBeNull();
+  });
+
+  it('fetches CM endpoints from uma.moe without credentials', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ snapshots: [] })))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(CM_API).toBe('https://uma.moe/api/simdata');
+    await expect(cmGet('/manifest')).resolves.toEqual({ snapshots: [] });
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://uma.moe/api/simdata/manifest', {
+      signal: undefined,
+      credentials: 'omit'
+    });
+    await expect(cmGet('/manifest')).rejects.toThrow('CM data is unavailable (HTTP 503).');
   });
 
   it('reads gzip responses and rejects a different snapshot', async () => {

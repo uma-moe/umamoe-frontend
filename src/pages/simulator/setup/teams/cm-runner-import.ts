@@ -114,7 +114,7 @@ export async function searchCmTeams({
   );
 
   if (!Array.isArray(page.teams)) {
-    throw new Error('Hakuraku returned an unexpected team list. Try again later.');
+    throw new Error('CM data returned an unexpected team list. Try again later.');
   }
 
   return page;
