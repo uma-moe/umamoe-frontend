@@ -44,7 +44,9 @@ export class DatabaseFilters {
   #disposed = false;
   #source: DatabaseFiltersSource;
 
-  activeCount = $derived(activeInheritanceFilterCount(this.values));
+  activeCount = $derived(
+    activeInheritanceFilterCount(inheritanceRequestFilters(this.values, this.mode))
+  );
   legacyRestoreKey = $derived(JSON.stringify(this.compact.vet));
   selectedVeteranId = $derived(this.selectedParent?.pickerId ?? '');
   sharedLegacyLabel = $derived(
@@ -90,6 +92,7 @@ export class DatabaseFilters {
 
   clear = (): void => {
     this.selectedParent = undefined;
+    this.includeMaxFollowers = false;
     this.values = emptyInheritanceFilters();
     this.compact = {};
 
@@ -102,6 +105,7 @@ export class DatabaseFilters {
     this.compact = next;
     this.mode = mode;
     this.values = filtersFromCompactState(this.compact, this.mode);
+    this.includeMaxFollowers = (this.values.maxFollowerNum ?? 999) >= 1000;
     this.#source.onreset();
   };
 

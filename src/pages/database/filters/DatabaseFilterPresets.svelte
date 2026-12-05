@@ -4,9 +4,10 @@
     type FilterPreset
   } from '@/components/filters/FilterPresetMenu.svelte';
   import { copyText } from '@/lib/clipboard';
-  import type {
-    InheritanceFilterMode,
-    InheritanceSearchFilters
+  import {
+    inheritanceRequestFilters,
+    type InheritanceFilterMode,
+    type InheritanceSearchFilters
   } from '@/lib/inheritance/search/inheritance-search';
   import {
     compactStateFromFilters,
@@ -49,12 +50,17 @@
       (entry) => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase()
     );
 
+    const activeFilters =
+      filterMode === 'uql'
+        ? inheritanceRequestFilters(filters, 'uql')
+        : { ...filters, uql: undefined };
+
     const preset: SavedDatabaseFilterPreset = {
       version: 1,
       id: existing?.id ?? crypto.randomUUID(),
       name,
       mode: filterMode,
-      state: encodeDatabaseFilterState(compactStateFromFilters(filters, compactState)),
+      state: encodeDatabaseFilterState(compactStateFromFilters(activeFilters, compactState)),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     };

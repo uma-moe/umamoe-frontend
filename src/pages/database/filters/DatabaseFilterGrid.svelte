@@ -117,10 +117,15 @@
 
   function selectTarget(value: string): void {
     filters.playerCharaId = singleNumber(value);
-    if (filters.playerCharaId)
+    if (filters.playerCharaId) {
       filters.mainParentIds = filters.mainParentIds.filter(
         (id) => baseId(id) !== baseId(filters.playerCharaId)
       );
+      filters.includeMainParentIds = filters.includeMainParentIds.filter(
+        (id) => baseId(id) !== baseId(filters.playerCharaId)
+      );
+    }
+
     onchange();
   }
 
@@ -149,7 +154,13 @@
     const ids = selectedNumbers(values);
     const added = new Set(ids.filter((id) => !filters[keys[rule]].includes(id)).map(baseId));
     filters[keys[rule]] = ids;
+    if (rule === 'allow-main')
+      filters.includeMainParentIds = filters.includeMainParentIds.filter((id) => ids.includes(id));
     filters[opposites[rule]] = filters[opposites[rule]].filter((id) => !added.has(baseId(id)));
+    if (rule === 'hide-main')
+      filters.includeMainParentIds = filters.includeMainParentIds.filter(
+        (id) => !added.has(baseId(id))
+      );
     if (rule === 'allow-main' && added.has(baseId(filters.playerCharaId)))
       filters.playerCharaId = undefined;
     if (rule === 'allow-great') {
