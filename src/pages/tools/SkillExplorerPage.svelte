@@ -4,6 +4,7 @@
   import Banner from '@/components/feedback/Banner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
+  import SkillChip from '@/components/game/SkillChip.svelte';
   import type { SelectOption } from '@/components/controls/SelectField.svelte';
   import { umaPortrait, skillIcon } from '@/lib/game-assets/art-links';
   import {
@@ -108,6 +109,8 @@
 
   /** Skills named as feeding a count gate. */
   const FEEDERS_SHOWN = 5;
+  /** Maximum pending skill chips displayed in the live build banner before collapsing to "+N more". */
+  const PENDING_SKILLS_SHOWN = 12;
 
   let index = $state.raw<ExplorerIndex>();
   // Both a named skill and its Global mechanic entry are required; names include future translations.
@@ -425,7 +428,7 @@
 
   /** A skill as other skills' cards name it: a unique by its character, any other (including evolved) by its icon. */
   function relatedSkill(skillId: number): RelatedSkill {
-    const skill = skills.get(skillId);
+    const skill = skills.get(skillId) ?? allSkills.get(skillId);
     const card = isEvoSkill(skill) ? undefined : index?.skills.get(skillId)?.card;
     return {
       skillId,
@@ -434,6 +437,16 @@
       rarity: skillRarity(skill, Boolean(skill?.inherited))
     };
   }
+
+  const buildingStatus = $derived(index?.building);
+  const pendingSkillViews = $derived(
+    (buildingStatus?.pendingSkills ?? []).map((entry) => ({
+      ...relatedSkill(entry.id),
+      stylesDone: entry.stylesDone,
+      stylesTotal: entry.stylesTotal,
+      tier: entry.tier
+    }))
+  );
 
   /** Partners are found for the reference build only. Named without their gains: the model's sizes run several times
    *  what races show, while its picks mostly hold. */
@@ -677,13 +690,47 @@
   description="Overview of individual skill value and activation timing across every course."
   width="wide"
 >
-  <Banner
-    title="Still being built"
-    reportable={false}
-  >
-    Skill Explorer is still in development, and its data is not fully updated yet. Values and
-    activation timings can change as the remaining courses and skills are recalculated.
-  </Banner>
+  {#if buildingStatus}
+    <Banner
+      title="Still being built"
+      reportable={false}
+    >
+      {#if buildingStatus.stylesDone < buildingStatus.stylesTotal}
+        <p class="building-copy">
+          Recalculating courses (Tier {buildingStatus.tier} of {buildingStatus.maxTier},
+          {buildingStatus.stylesDone} / {buildingStatus.stylesTotal} course styles complete). Values and
+          activation timings can change as the remaining courses finish.
+        </p>
+      {/if}
+      {#if pendingSkillViews.length > 0}
+        <p class="building-copy">
+          Still calculating newly added {pendingSkillViews.length === 1 ? 'skill' : 'skills'} (values
+          and activation timings for {pendingSkillViews.length === 1
+            ? 'this skill'
+            : 'these skills'}
+          may still change):
+        </p>
+        <ul class="building-skills">
+          {#each pendingSkillViews.slice(0, PENDING_SKILLS_SHOWN) as pending (pending.skillId)}
+            <li
+              title={`Tier ${pending.tier} of ${buildingStatus.maxTier} (${pending.stylesDone} / ${pending.stylesTotal} course styles)`}
+            >
+              <SkillChip
+                name={pending.name}
+                icon={pending.image}
+                rarity={pending.rarity}
+              />
+            </li>
+          {/each}
+          {#if pendingSkillViews.length > PENDING_SKILLS_SHOWN}
+            <li class="building-more">
+              +{pendingSkillViews.length - PENDING_SKILLS_SHOWN} more
+            </li>
+          {/if}
+        </ul>
+      {/if}
+    </Banner>
+  {/if}
   {#if pageError}
     <Banner
       title="Skill Explorer unavailable"
@@ -797,7 +844,7 @@
           xSplit={view.xSplit}
           ySplit={view.ySplit}
           yUnitSuffix={view.yUnitSuffix}
-          yFloor={view.yFloor}
+          yBuffer={view.yBuffer}
           {yTitle}
           format={formatWinPoints}
           quadrants={view.quadrants}

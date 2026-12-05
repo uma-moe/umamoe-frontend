@@ -58,12 +58,31 @@ export interface ExplorerModel {
   checkpoint: string;
 }
 
+/** Per-skill recalculation progress for a newly released skill. */
+export interface PendingSkillStatus {
+  id: number;
+  stylesDone: number;
+  stylesTotal: number;
+  tier: number;
+}
+
+/** Live build progress reported by the simulator while courses or new skills are still being calculated. */
+export interface ExplorerBuildStatus {
+  stylesDone: number;
+  stylesTotal: number;
+  tier: number;
+  maxTier: number;
+  pendingSkills: PendingSkillStatus[];
+}
+
 export interface ExplorerIndex {
   buildSize: number;
   model: ExplorerModel;
   skills: Map<number, SkillFacts>;
   /** Evolved skill ID -> base gold skill ID it evolves from. */
   evolvesFrom: Map<number, number>;
+  /** Present while the simulator is still calculating courses or newly added skills; absent once complete. */
+  building?: ExplorerBuildStatus;
   courses: ExplorerCourse[];
 }
 
@@ -308,14 +327,41 @@ function parseEvolvesFrom(value: unknown): Map<number, number> {
   );
 }
 
+function parsePendingSkill(value: unknown): PendingSkillStatus {
+  if (!isRecord(value)) throw new Error('Skill Explorer index has an invalid pending skill.');
+  return {
+    id: finiteNumber(value.id, 'pending skill id'),
+    stylesDone: finiteNumber(value.stylesDone, 'pending skill styles done'),
+    stylesTotal: finiteNumber(value.stylesTotal, 'pending skill styles total'),
+    tier: finiteNumber(value.tier, 'pending skill tier')
+  };
+}
+
+function parseBuildStatus(value: unknown): ExplorerBuildStatus | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw new Error('Skill Explorer index has an invalid build status.');
+  const pendingSkills = Array.isArray(value.pendingSkills)
+    ? value.pendingSkills.map(parsePendingSkill)
+    : [];
+  return {
+    stylesDone: finiteNumber(value.stylesDone, 'build styles done'),
+    stylesTotal: finiteNumber(value.stylesTotal, 'build styles total'),
+    tier: finiteNumber(value.tier, 'build tier'),
+    maxTier: finiteNumber(value.maxTier, 'build max tier'),
+    pendingSkills
+  };
+}
+
 export function parseIndex(value: unknown): ExplorerIndex {
   if (!isRecord(value) || !Array.isArray(value.courses))
     throw new Error('Skill Explorer index is invalid.');
+  const building = parseBuildStatus(value.building);
   return {
     buildSize: finiteNumber(value.buildSize, 'build size'),
     model: parseModel(value.model),
     skills: parseSkillFacts(value.skills),
     evolvesFrom: parseEvolvesFrom(value.evolvesFrom),
+    ...(building !== undefined ? { building } : {}),
     courses: value.courses.map(parseCourse)
   };
 }

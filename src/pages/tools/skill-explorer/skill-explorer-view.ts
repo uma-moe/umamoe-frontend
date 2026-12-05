@@ -222,8 +222,8 @@ export interface PlotView {
   ySplit: number;
   /** Optional unit suffix appended to the median/efficiency readout (e.g. `'/ 100 SP'`). */
   yUnitSuffix?: string;
-  /** Optional lower floor for the root-scaled vertical axis (`0.5` for WR / 100 SP efficiency). */
-  yFloor?: number;
+  /** Optional ±buffer added above the highest and below the lowest displayed skill on the vertical axis. */
+  yBuffer?: number;
   quadrants: QuadrantLabels;
   /** Behind the skills on the proc point axis: the race's phases, and where the final spurt can begin. */
   bands: readonly PlotBand[];
@@ -539,7 +539,7 @@ export function plotView(options: PlotOptions): PlotView {
     xSplit: (xAxis.min + xAxis.max) / 2,
     ySplit,
     yUnitSuffix: '/ 100 SP',
-    yFloor: 0.4,
+    yBuffer: 0.35,
     quadrants: {
       topLeft: 'Efficient cheap',
       topRight: 'Efficient costly',
