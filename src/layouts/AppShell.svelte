@@ -15,8 +15,6 @@
   import { authUser, authReady, logout } from '@/services/auth/auth-state';
   import { activeWorkspace, workspaces } from '@/lib/workspaces/workspace-state';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
-  import Dialog from '@/components/overlays/Dialog.svelte';
-  import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import LogoMark from '@/components/LogoMark.svelte';
@@ -43,6 +41,7 @@
 
   let menuTop = $state(60);
   let PageTour = $state<typeof import('@/components/tours/PageTour.svelte').default>();
+  let TourErrorDialog = $state<typeof import('@/components/overlays/Dialog.svelte').default>();
   let tourRequest = $state(0);
   let tourLoadError = $state(false);
 
@@ -79,6 +78,9 @@
       })
       .catch(() => {
         tourLoadError = true;
+        void import('@/components/overlays/Dialog.svelte').then((module) => {
+          TourErrorDialog = module.default;
+        });
       })
       .finally(() => {
         tourLoading = undefined;
@@ -109,6 +111,7 @@
   }
 
   const currentRoute = $derived(routeDefinitionForPath(router.route.pathname));
+  const isCompanion = $derived(router.route.pathname.startsWith('/companion'));
   const navigation = $derived(
     navigationForPath(router.route.pathname, searchParams.toURLSearchParams().toString())
   );
@@ -146,6 +149,7 @@
         href: `/profile/${profile.accountId}`
       })),
     { id: 'settings', label: 'Settings', icon: 'tune', href: '/settings' },
+    { id: 'companion', label: 'Companion', icon: 'gamepad', href: '/companion' },
     { id: 'logout', label: 'Sign out', icon: 'arrow-right', separator: true }
   ]);
 
@@ -160,6 +164,20 @@
 
   onMount(() => {
     if (tourAudience() === 'new') void loadTour();
+    try {
+      const railSide = sessionStorage.getItem('uma:companion-rail');
+      if (railSide === 'left' || railSide === 'right')
+        document.documentElement.dataset.companionRail = railSide;
+    } catch {
+      /* Ignore storage errors. */
+    }
+    void import('./christmas/ChristmasToggle.svelte')
+      .then((module) => {
+        ChristmasToggle = module.default;
+      })
+      .catch((error: unknown) => {
+        console.warn('The Christmas toggle could not be loaded.', error);
+      });
   });
 
   // Analytics loads after the first paint to keep it out of the base shell; the page-view effect below sends the
@@ -195,16 +213,6 @@
     return () => {
       destroyed = true;
     };
-  });
-
-  onMount(() => {
-    void import('./christmas/ChristmasToggle.svelte')
-      .then((module) => {
-        ChristmasToggle = module.default;
-      })
-      .catch((error: unknown) => {
-        console.warn('The Christmas toggle could not be loaded.', error);
-      });
   });
 
   async function openFeedback(): Promise<void> {
@@ -255,6 +263,27 @@
   $effect(() => {
     if ($findRequested && !FindLoadedResults) void loadFindBar();
   });
+
+  $effect(() => {
+    if (isCompanion) return;
+    let railSide: string | null = null;
+    try {
+      railSide = sessionStorage.getItem('uma:companion-rail');
+    } catch {
+      /* Ignore storage errors. */
+    }
+    if (railSide !== 'left' && railSide !== 'right') return;
+    document.documentElement.dataset.companionRail = railSide;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void import('@/pages/companion/companion-rail-sync').then((module) => {
+      if (!cancelled) stop = module.startCompanionRailSync();
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  });
 </script>
 
 <svelte:window
@@ -270,7 +299,10 @@
   class="app-viewport"
   data-app-shell
 >
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    data-companion={isCompanion ? '' : undefined}
+  >
     <header
       bind:this={utilityBar}
       class="utility-bar"
@@ -440,6 +472,18 @@
         </span>
       </a>
       <div class="rail-scroll">
+        <a
+          class="rail-companion-link"
+          href="/companion/career"
+          title="Companion"
+          aria-label="Companion"
+          aria-current={isCompanion ? 'page' : undefined}
+        >
+          <Icon
+            name="gamepad"
+            size={18}
+          />
+        </a>
         <NavigationTree
           items={navigation.main}
           label="Main navigation"
@@ -507,8 +551,8 @@
 {#if StickyFooterAd}
   <StickyFooterAd />
 {/if}
-{#if tourLoadError}
-  <Dialog
+{#if tourLoadError && TourErrorDialog}
+  <TourErrorDialog
     open
     title="Tour unavailable"
     onclose={() => (tourLoadError = false)}
@@ -516,14 +560,15 @@
     <p>
       The guided tour could not be loaded. Reload this page, then use the help button to try again.
     </p>
-    <Button
-      size="sm"
-      variant="secondary"
+    <button
+      type="button"
+      class="account-action"
+      style="width:auto;padding:0 12px;"
       onclick={() => location.reload()}
     >
       Reload page
-    </Button>
-  </Dialog>
+    </button>
+  </TourErrorDialog>
 {/if}
 
 <style>

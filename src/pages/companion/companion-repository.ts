@@ -230,6 +230,42 @@ export interface HeartbeatResponse {
   prefs: CompanionSyncPrefs;
 }
 
+export interface SupportRosterEntry {
+  account_id: string;
+  support_card_id: number;
+  limit_break: number;
+  level: number;
+  experience: number;
+  updated_at: string;
+}
+
+export interface PublicRunShareResponse {
+  share_id: string;
+  run_id: string;
+  account_id: string | null;
+  trained_chara_id: number | null;
+  card_id: number | null;
+  scenario_id: number;
+  region: string;
+  run_mode: 'manual' | 'independent';
+  status: string;
+  has_turn_log: boolean;
+  turn_count: number;
+  visibility: string;
+  share_scope: string;
+  redact_trainer: boolean;
+  rank_score: number | null;
+  luck_score: number | null;
+  final_stats: Record<string, unknown>;
+  deck: unknown[];
+  parents: unknown[];
+  sparks: Record<string, unknown>;
+  summary_metrics: Record<string, unknown>;
+  completed_at: string | null;
+  cdn_url: string;
+  turn_log?: unknown;
+}
+
 export interface RunListFilters {
   scenario_id?: number;
   region?: 'global' | 'jp';
@@ -254,6 +290,14 @@ export const companionRepository = {
 
   getAnalytics: (accountId: string) =>
     appHttp.request<AnalyticsSummaryResponse>(`/api/v4/companion/analytics/${enc(accountId)}`),
+
+  getSupportRoster: (accountId: string) =>
+    appHttp.request<SupportRosterEntry[]>(`/api/v4/companion/roster/${enc(accountId)}`),
+
+  getPublicRunShare: (shareId: string, includeLog = true) =>
+    appHttp.request<PublicRunShareResponse>(`/api/v4/companion/shares/runs/${enc(shareId)}`, {
+      query: { include_log: includeLog ? 'true' : undefined }
+    }),
 
   listRuns: (accountId: string, filters: RunListFilters = {}) =>
     appHttp.request<TrainingRunRow[]>(`/api/v4/companion/runs/${enc(accountId)}`, {

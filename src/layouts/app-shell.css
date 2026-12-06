@@ -19,6 +19,53 @@
   grid-template-rows: auto 1fr;
   background: var(--page-backdrop);
 }
+.app-shell[data-companion] {
+  grid-template-columns: minmax(0, 1fr) 52px;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.app-shell[data-companion] .utility-bar,
+.app-shell[data-companion] .route-content > :global(footer) {
+  display: none;
+}
+.app-shell[data-companion] .side-rail {
+  position: sticky;
+  z-index: var(--z-rail);
+  top: 0;
+  height: 100%;
+  max-height: 100dvh;
+  min-height: 0;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 8px;
+  border-right: 0;
+  border-left: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+}
+.app-shell[data-companion] .rail-brand {
+  height: var(--utility-height);
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-bottom: 1px solid var(--border-primary);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.app-shell[data-companion] .rail-scroll {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 6px 4px 0;
+}
+.app-shell[data-companion] .route-content {
+  grid-column: 1;
+  grid-row: 1;
+  min-height: 100dvh;
+}
 .utility-bar {
   position: sticky;
   z-index: var(--z-header);
@@ -359,22 +406,69 @@
     grid-column: 2;
     grid-row: 2;
   }
+  .app-shell[data-companion] {
+    grid-template-columns: minmax(0, 1fr) 52px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app-shell[data-companion] .side-rail {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    border-right: 0;
+    border-left: 1px solid var(--border-primary);
+  }
+  .app-shell[data-companion] .route-content {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+@container app-viewport (max-width: 1799px) {
+  .app-shell[data-companion] .rail-brand {
+    height: 46px;
+  }
+  .app-shell[data-companion] .rail-brand :global(svg) {
+    width: 30px;
+    height: 30px;
+  }
+  .app-shell[data-companion] .rail-brand > span {
+    display: none;
+  }
+  .app-shell[data-companion] .side-rail :global(.navigation-tree:not(.sheet) .navigation-tip) {
+    left: auto;
+    right: calc(100% + 9px);
+    background: var(--factor-panel-bg);
+  }
+  .app-shell[data-companion]
+    .side-rail
+    :global(.navigation-tree:not(.sheet) .navigation-subsections) {
+    left: auto;
+    right: calc(100% + 9px);
+    border-left-color: var(--border-primary);
+    border-right-color: var(--border-subtle);
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    background: var(--factor-panel-bg);
+  }
 }
 
 @container app-viewport (min-width: 1800px) {
   .app-shell {
     grid-template-columns: var(--rail-expanded) minmax(0, 1fr);
   }
+  .app-shell[data-companion] {
+    grid-template-columns: minmax(0, 1fr) var(--rail-expanded);
+  }
   .utility-bar {
     padding-inline: var(--page-gutter-expanded);
   }
-  .rail-brand {
+  .rail-brand,
+  .app-shell[data-companion] .rail-brand {
     display: flex;
     justify-content: flex-start;
     gap: 10px;
     padding: 0 calc(var(--space-3) + var(--space-2));
   }
-  .rail-brand > span {
+  .rail-brand > span,
+  .app-shell[data-companion] .rail-brand > span {
     display: flex;
     flex-direction: column;
     line-height: 1.1;
@@ -387,9 +481,229 @@
     font-size: 10px;
     text-transform: uppercase;
   }
-  .rail-scroll {
+  .rail-scroll,
+  .app-shell[data-companion] .rail-scroll {
     overflow-y: auto;
     padding: var(--space-3) var(--space-3) 0;
     scrollbar-width: thin;
+  }
+}
+
+.rail-companion-link {
+  display: none;
+  width: 38px;
+  height: 38px;
+  margin-inline: auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.rail-companion-link:hover {
+  background: var(--surface-2);
+  color: var(--color-text);
+}
+
+.rail-companion-link[aria-current='page'] {
+  border-color: color-mix(in srgb, var(--stat-speed) 42%, var(--border-primary));
+  background: color-mix(in srgb, var(--stat-speed) 16%, var(--surface-2));
+  color: var(--stat-speed);
+}
+
+/* Keep companion hotbar colors locked to semantic blue even during seasonal Christmas theme. */
+.app-shell[data-companion] .side-rail,
+:global(:root[data-companion-rail]) .app-shell .side-rail {
+  --accent-primary: var(--stat-speed);
+  --accent-primary-rgb: 100 181 246;
+  --color-accent: var(--stat-speed);
+  --color-accent-soft: rgb(100 181 246 / 0.16);
+}
+
+:global(:root[data-theme='light']) .app-shell[data-companion] .side-rail,
+:global(:root[data-theme='light'][data-companion-rail]) .app-shell .side-rail {
+  --accent-primary-rgb: 23 105 170;
+  --color-accent-soft: rgb(23 105 170 / 0.12);
+}
+
+/* Companion browser sessions always keep the compact hotbar pinned on the right across every
+   screen and resolution (1080p, 2K, 4K), switching to the left only in Pop-out window mode. */
+:global(:root[data-companion-rail]) .rail-companion-link {
+  display: grid;
+}
+
+:global(:root[data-companion-rail]) .mobile-heading .menu-toggle {
+  display: none;
+}
+
+:global(:root[data-companion-rail='right']) .app-shell {
+  grid-template-columns: minmax(0, 1fr) var(--companion-rail-width, 52px) !important;
+}
+
+:global(:root[data-companion-rail='right']) .app-shell .side-rail {
+  position: sticky;
+  z-index: var(--z-rail);
+  top: 0;
+  height: 100%;
+  max-height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  padding: 0 0 8px;
+  border-right: 0;
+  border-left: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+}
+
+:global(:root[data-companion-rail='right']) .app-shell .utility-bar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+:global(:root[data-companion-rail='right']) .app-shell .route-content {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+:global(:root[data-companion-rail='right']) .app-shell[data-companion] .route-content {
+  grid-row: 1;
+}
+
+:global(:root[data-companion-rail='left']) .app-shell {
+  grid-template-columns: var(--companion-rail-width, 52px) minmax(0, 1fr) !important;
+}
+
+:global(:root[data-companion-rail='left']) .app-shell .side-rail {
+  position: sticky;
+  z-index: var(--z-rail);
+  top: 0;
+  height: 100%;
+  max-height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  padding: 0 0 8px;
+  border-left: 0;
+  border-right: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+}
+
+:global(:root[data-companion-rail='left']) .app-shell .utility-bar {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:global(:root[data-companion-rail='left']) .app-shell .route-content {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+:global(:root[data-companion-rail='left']) .app-shell[data-companion] .route-content {
+  grid-row: 1;
+}
+
+:global(:root[data-companion-rail]) .app-shell .rail-brand {
+  height: 46px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border-bottom: 1px solid var(--border-primary);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+:global(:root[data-companion-rail]) .app-shell .rail-brand :global(svg) {
+  width: 30px;
+  height: 30px;
+}
+
+:global(:root[data-companion-rail]) .app-shell .rail-brand > span {
+  display: none;
+}
+
+:global(:root[data-companion-rail]) .app-shell .rail-scroll {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 6px 4px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+:global(:root[data-companion-rail='right'])
+  .app-shell
+  .side-rail
+  :global(.navigation-tree:not(.sheet) .navigation-tip) {
+  left: auto;
+  right: calc(100% + 9px);
+  background: var(--factor-panel-bg);
+}
+
+:global(:root[data-companion-rail='right'])
+  .app-shell
+  .side-rail
+  :global(.navigation-tree:not(.sheet) .navigation-subsections) {
+  left: auto;
+  right: calc(100% + 9px);
+  border-left-color: var(--border-primary);
+  border-right-color: var(--border-subtle);
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--factor-panel-bg);
+}
+
+:global(:root[data-companion-rail='left'])
+  .app-shell
+  .side-rail
+  :global(.navigation-tree:not(.sheet) .navigation-tip) {
+  left: calc(100% + 9px);
+  right: auto;
+  background: var(--factor-panel-bg);
+}
+
+:global(:root[data-companion-rail='left'])
+  .app-shell
+  .side-rail
+  :global(.navigation-tree:not(.sheet) .navigation-subsections) {
+  left: calc(100% + 9px);
+  right: auto;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--factor-panel-bg);
+}
+
+/* Give 4K fullscreen screens a comfortable icon-only hotbar width while staying in flyout mode (<100px). */
+@container app-viewport (min-width: 2200px) {
+  :global(:root[data-companion-rail]) .app-shell {
+    --companion-rail-width: 64px;
+  }
+  :global(:root[data-companion-rail]) .app-shell .rail-brand {
+    height: 58px;
+  }
+  :global(:root[data-companion-rail]) .app-shell .rail-brand :global(svg) {
+    width: 36px;
+    height: 36px;
+  }
+  :global(:root[data-companion-rail]) .rail-companion-link {
+    width: 46px;
+    height: 46px;
+  }
+  :global(:root[data-companion-rail]) .rail-companion-link :global(svg),
+  :global(:root[data-companion-rail])
+    .side-rail
+    :global(.navigation-tree:not(.sheet) .navigation-link svg) {
+    width: 23px;
+    height: 23px;
+  }
+  :global(:root[data-companion-rail])
+    .side-rail
+    :global(.navigation-tree:not(.sheet) .navigation-link) {
+    min-height: 46px;
   }
 }

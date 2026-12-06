@@ -63,6 +63,10 @@ export class ClientBridge {
     this.transport.requestSnapshot();
   }
 
+  send(message: Record<string, unknown>): void {
+    this.transport.send?.(message);
+  }
+
   useCloudFallback(): void {
     this.#manualDisconnect = true;
     this.#clearReconnect();

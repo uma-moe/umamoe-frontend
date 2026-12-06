@@ -122,7 +122,12 @@
           return;
         }
 
-        if (document.hidden || document.querySelector('dialog[open], [data-tour-overlay]')) return;
+        if (
+          document.hidden ||
+          location.pathname.startsWith('/companion') ||
+          document.querySelector('dialog[open], [data-tour-overlay]')
+        )
+          return;
         open = true;
         clearInterval(timer);
       }, 1500);

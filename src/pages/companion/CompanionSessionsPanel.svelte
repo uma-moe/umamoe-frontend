@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import Icon from '@/components/Icon.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import { copyText } from '@/lib/clipboard';
   import { companionRepository, type CompanionSessionSummary } from './companion-repository';
   import {
@@ -17,10 +19,16 @@
   interface Props {
     isSignedIn: boolean;
     sessionUnauthorized?: boolean;
+    showOpenCompanionLink?: boolean;
     onTokenChanged?: (token: string | null) => void;
   }
 
-  let { isSignedIn, sessionUnauthorized = false, onTokenChanged }: Props = $props();
+  let {
+    isSignedIn,
+    sessionUnauthorized = false,
+    showOpenCompanionLink = false,
+    onTokenChanged
+  }: Props = $props();
 
   const initialStoredSession = readStoredCompanionSession();
 
@@ -188,21 +196,32 @@
     <div>
       <h2 id="cmp-sessions-heading">Companion Sessions</h2>
       <p class="cmp-sessions-muted">
-        Dedicated non-expiring tokens scoped strictly to companion uploads (
-        <code>/ingest/*</code>
-        ) and read-only sync prefs. Existing tokens are kept and reused unless missing or revoked.
+        Upload tokens scoped to companion ingest and read-only sync preferences. Existing tokens are
+        reused automatically unless revoked.
       </p>
     </div>
-    {#if isSignedIn && sessions.length > 0}
-      <Button
-        variant="danger"
-        size="sm"
-        loading={busy['revoke-all']}
-        onclick={() => void handleRevokeAll()}
-      >
-        Revoke All
-      </Button>
-    {/if}
+    <div class="cmp-sessions-actions">
+      {#if showOpenCompanionLink}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="gamepad"
+          href="/companion"
+        >
+          Open Companion
+        </Button>
+      {/if}
+      {#if isSignedIn && sessions.length > 0}
+        <Button
+          variant="danger"
+          size="sm"
+          loading={busy['revoke-all']}
+          onclick={() => void handleRevokeAll()}
+        >
+          Revoke All
+        </Button>
+      {/if}
+    </div>
   </header>
 
   {#if !isSignedIn}
@@ -213,7 +232,7 @@
     <Spinner
       centered
       minHeight="96px"
-      label="Loading companion sessions…"
+      label="Loading companion sessions"
     />
   {:else}
     {#if loadError}
@@ -232,8 +251,8 @@
         tone="warning"
         reportable={false}
       >
-        This device's stored token returned 401 Unauthorized. Click Reconnect Companion to mint a
-        replacement and clean up the stale entry for this device.
+        This device token returned 401 Unauthorized. Click Reconnect Companion to mint a replacement
+        for this device.
       </Banner>
     {/if}
 
@@ -253,7 +272,7 @@
           <div>
             <strong>This device connected</strong>
             <span class="cmp-sessions-muted">
-              Reusing <code>{storedSession.tokenPrefix}…</code>
+              Reusing <code>{storedSession.tokenPrefix}...</code>
               ({storedSession.deviceName})
             </span>
           </div>
@@ -261,6 +280,7 @@
             <Button
               variant="secondary"
               size="sm"
+              icon={copiedValue === storedSession.token ? 'check' : 'copy'}
               onclick={() => void copyValue(storedSession?.token ?? '')}
             >
               {copiedValue === storedSession.token ? 'Copied' : 'Copy Token'}
@@ -275,14 +295,16 @@
             void handleConnectBrowser();
           }}
         >
-          <input
-            class="cmp-input"
-            type="text"
-            aria-label="Browser device name"
-            maxlength="128"
-            bind:value={browserDeviceName}
-            placeholder="Browser Companion"
-          />
+          <div class="cmp-field-grow">
+            <TextField
+              id="cmp-browser-device"
+              label="Device name"
+              hideLabel
+              maxlength={128}
+              bind:value={browserDeviceName}
+              placeholder="Browser Companion"
+            />
+          </div>
           <Button
             type="submit"
             variant="primary"
@@ -297,18 +319,15 @@
 
     {#if newlyMintedToken}
       <div class="cmp-new-token">
-        <strong>Token ready for {newlyMintedDevice} — copy now (shown once)</strong>
+        <strong>Token ready for {newlyMintedDevice} (shown once)</strong>
         <div class="cmp-token-row">
           <code>{newlyMintedToken}</code>
           <Button
             variant="secondary"
             size="sm"
+            icon={copiedValue === newlyMintedToken ? 'check' : 'copy'}
             onclick={() => void copyValue(newlyMintedToken ?? '')}
           >
-            <Icon
-              name={copiedValue === newlyMintedToken ? 'check' : 'copy'}
-              size={14}
-            />
             {copiedValue === newlyMintedToken ? 'Copied' : 'Copy'}
           </Button>
         </div>
@@ -322,13 +341,13 @@
             <div class="cmp-session-info">
               <div class="cmp-session-title">
                 <strong>{item.device_name}</strong>
-                <code>{item.token_prefix}…</code>
+                <code>{item.token_prefix}...</code>
                 {#if storedSession?.sessionId === item.session_id}
-                  <span class="cmp-badge-self">This device</span>
+                  <Badge tone="accent">This device</Badge>
                 {/if}
               </div>
               <small class="cmp-sessions-muted">
-                Last active: {formatDateTime(item.last_used_at)} · Created{' '}
+                Last active: {formatDateTime(item.last_used_at)}, Created{' '}
                 {formatDateTime(item.created_at)}
               </small>
             </div>
@@ -347,8 +366,12 @@
       <p class="cmp-sessions-muted">No active companion sessions yet.</p>
     {/if}
 
-    <details class="cmp-other-device">
-      <summary>Mint token for another device (desktop companion / laptop)</summary>
+    <Disclosure
+      id="cmp-other-device-panel"
+      title="Mint token for another device"
+      description="Desktop PC or laptop"
+      compact
+    >
       <form
         class="cmp-connect-form"
         onsubmit={(event) => {
@@ -356,14 +379,16 @@
           void handleMintExternalDevice();
         }}
       >
-        <input
-          class="cmp-input"
-          type="text"
-          aria-label="Other device name"
-          maxlength="128"
-          bind:value={externalDeviceName}
-          placeholder="e.g. Gaming PC"
-        />
+        <div class="cmp-field-grow">
+          <TextField
+            id="cmp-external-device"
+            label="Other device name"
+            hideLabel
+            maxlength={128}
+            bind:value={externalDeviceName}
+            placeholder="Gaming PC"
+          />
+        </div>
         <Button
           type="submit"
           variant="secondary"
@@ -374,7 +399,7 @@
           Mint Device Token
         </Button>
       </form>
-    </details>
+    </Disclosure>
   {/if}
 </section>
 
@@ -384,9 +409,9 @@
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-4);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--card-surface-border);
     border-radius: var(--radius-lg);
-    background: var(--color-surface-2);
+    background: var(--card-surface-bg);
   }
 
   .cmp-sessions-header {
@@ -410,9 +435,9 @@
 
   .cmp-local-box {
     padding: var(--space-3);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
+    background: var(--surface-2);
   }
 
   .cmp-local-row {
@@ -435,16 +460,9 @@
     align-items: center;
   }
 
-  .cmp-input {
+  .cmp-field-grow {
     flex: 1 1 200px;
     min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid var(--factor-field-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-2);
-    color: var(--factor-field-text);
-    font-family: inherit;
-    font-size: var(--font-sm);
   }
 
   .cmp-new-token {
@@ -452,9 +470,9 @@
     flex-direction: column;
     gap: var(--space-2);
     padding: var(--space-3);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
+    background: var(--surface-2);
     font-size: var(--font-sm);
   }
 
@@ -484,9 +502,9 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
+    background: var(--surface-2);
   }
 
   .cmp-session-info {
@@ -504,32 +522,10 @@
     font-size: var(--font-sm);
   }
 
-  .cmp-badge-self {
-    padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--color-border);
-    font-size: var(--font-xs);
-    font-weight: 600;
-  }
-
   .cmp-sessions-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
-  }
-
-  .cmp-other-device {
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
-  }
-
-  .cmp-other-device summary {
-    cursor: pointer;
-    font-size: var(--font-xs);
-    font-weight: 600;
-    color: var(--color-text-muted);
-    margin-bottom: var(--space-2);
   }
 </style>

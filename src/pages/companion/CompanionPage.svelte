@@ -1,44 +1,238 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
+  import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
-  import Tabs from '@/components/navigation/Tabs.svelte';
+  import LogoMark from '@/components/LogoMark.svelte';
+  import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { getAuthToken } from '@/services/auth/auth-token';
   import type { LinkedAccount } from '@/services/auth/auth-types';
+  import { theme, toggleTheme } from '@/stores/theme';
+  import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
+  import { formatDesktopWindowLayout, type DesktopWindowAction } from './companion-live-state';
+  import {
+    chooseCompanionStageLayout,
+    COMPANION_DESIGN_WIDTH,
+    COMPANION_TALL_DESIGN_WIDTH,
+    computeCompanionStageGeometry
+  } from './companion-scale';
+  import {
+    applyCompanionRailSide,
+    clearCompanionRailSide,
+    railSideFromWindowLayout,
+    readStoredCompanionRailSide
+  } from './companion-rail-sync';
+  import { readStoredCompanionSession } from './companion-sessions';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
 
-  type CompanionTab = 'setup' | 'sync' | 'runs';
+  type CompanionTab = 'setup' | 'career' | 'runs' | 'sync';
 
-  function initialTabFromPath(pathname: string): CompanionTab {
-    if (pathname === '/companion/sync') return 'sync';
-    if (pathname === '/companion/runs') return 'runs';
-    return 'setup';
+  function initialTabFromUrl(
+    pathname: string,
+    search: string
+  ): {
+    tab: CompanionTab;
+    explicit: boolean;
+  } {
+    const params = new URLSearchParams(search);
+    if (params.get('setup') === '1') return { tab: 'setup', explicit: true };
+    if (pathname === '/companion/career') return { tab: 'career', explicit: true };
+    if (pathname === '/companion/runs') return { tab: 'runs', explicit: true };
+    if (pathname === '/companion/sync') return { tab: 'sync', explicit: true };
+    if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };
+    return { tab: 'career', explicit: false };
   }
 
-  let activeTab = $state<CompanionTab>(
-    typeof window !== 'undefined' ? initialTabFromPath(window.location.pathname) : 'setup'
-  );
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? initialTabFromUrl(window.location.pathname, window.location.search)
+      : { tab: 'setup' as CompanionTab, explicit: false };
+
+  let activeTab = $state<CompanionTab>(initialRoute.tab);
+  let userSelectedTab = $state(initialRoute.explicit);
+  let autoJumpedToCareer = $state(false);
   let verifiedAccounts = $state<LinkedAccount[]>([]);
   let selectedAccountId = $state('');
   let accountsError = $state('');
+  let companionToken = $state<string | null>(readStoredCompanionSession()?.token ?? null);
 
   let initialEndpoint = $state(DEFAULT_COMPANION_WS_ENDPOINT);
   let initialToken = $state('');
   let initialTtlMinutes = $state(15);
 
+  let viewportEl = $state<HTMLDivElement>();
+  let stageEl = $state<HTMLElement>();
+  let availWidth = $state(COMPANION_DESIGN_WIDTH);
+  let availHeight = $state(1000);
+  let stageNaturalHeight = $state(900);
+  let careerCockpitActive = $state(false);
+
   const session = new CompanionBridgeSession();
 
-  const tabItems = [
-    { id: 'setup', label: 'Setup & Bridge' },
-    { id: 'sync', label: 'Sync & Privacy' },
-    { id: 'runs', label: 'Runs & Ingest Test' }
+  const hasLiveCareer = $derived(Boolean(session.liveTurn || session.livePacket));
+  const liveTurnNumber = $derived(session.livePacket?.turn ?? session.liveTurn?.turn ?? null);
+  const fitViewportHeight = $derived(
+    activeTab === 'career' && (hasLiveCareer || careerCockpitActive)
+  );
+  const stageLayout = $derived(
+    chooseCompanionStageLayout(availWidth, availHeight, fitViewportHeight)
+  );
+  const stageMinDesignWidth = $derived(
+    stageLayout === 'tall' ? COMPANION_TALL_DESIGN_WIDTH : COMPANION_DESIGN_WIDTH
+  );
+
+  const stageGeometry = $derived(
+    computeCompanionStageGeometry({
+      availWidth,
+      availHeight,
+      naturalHeight: stageNaturalHeight,
+      fitHeight: fitViewportHeight,
+      designWidth: stageMinDesignWidth
+    })
+  );
+  const stageScale = $derived(stageGeometry.scale);
+  const stageWidth = $derived(stageGeometry.stageWidth);
+
+  function measureViewport(): void {
+    if (viewportEl && viewportEl.clientWidth > 0) {
+      availWidth = viewportEl.clientWidth;
+    } else if (typeof window !== 'undefined') {
+      availWidth = Math.max(320, window.innerWidth - 52);
+    }
+    if (typeof window !== 'undefined' && window.innerHeight > 0) {
+      availHeight = window.innerHeight;
+    }
+  }
+
+  function measureStage(): void {
+    if (stageEl && stageEl.offsetHeight > 0) {
+      const next = stageEl.offsetHeight;
+      if (Math.abs(next - stageNaturalHeight) >= 4) {
+        stageNaturalHeight = next;
+      }
+    }
+  }
+
+  const navTabs: ReadonlyArray<{ id: CompanionTab; label: string; title: string }> = [
+    {
+      id: 'career',
+      label: 'Career Helper',
+      title: 'Live turn cockpit, training matrix, SP planner, and event effects'
+    },
+    {
+      id: 'setup',
+      label: 'Setup',
+      title: 'Desktop companion pairing, game hook status, and docking preferences'
+    },
+    {
+      id: 'runs',
+      label: 'Runs',
+      title: 'Saved career history, analytics rollups, and Team Trials data'
+    },
+    {
+      id: 'sync',
+      label: 'Sync',
+      title: 'Cloud sync toggles, privacy preferences, and export controls'
+    }
   ];
+
+  const windowMenuItems = $derived<MenuItem[]>([
+    {
+      id: 'career-slot',
+      label: 'Career Profile Slot',
+      description: 'Overlay inside landscape Uma Musume right pane',
+      icon: 'grid',
+      checked: session.desktopStatus?.windowLayout === 'career-slot'
+    },
+    {
+      id: 'beside-game',
+      label: 'Tile Beside Game',
+      description: 'Dock game left and companion flush right',
+      icon: 'crop',
+      checked: session.desktopStatus?.windowLayout === 'beside-game'
+    },
+    {
+      id: 'pop-out',
+      label: 'Pop-out Window',
+      description: 'Detached always-on-top floating window',
+      icon: 'expand',
+      checked: session.desktopStatus?.windowLayout === 'pop-out'
+    },
+    {
+      id: 'right-third',
+      label: 'Right 1/3 Sidebar',
+      checked: session.desktopStatus?.windowLayout === 'right-third',
+      separator: true
+    },
+    {
+      id: 'right-half',
+      label: 'Right 1/2 Screen',
+      checked: session.desktopStatus?.windowLayout === 'right-half'
+    },
+    {
+      id: 'full',
+      label: 'Full Screen',
+      checked: session.desktopStatus?.windowLayout === 'full'
+    },
+    {
+      id: 'game-windowed',
+      label: 'Game: Windowed',
+      checked: session.desktopStatus?.gameDisplayMode === 'windowed',
+      separator: true
+    },
+    {
+      id: 'game-bordered-full',
+      label: 'Game: Bordered Fullscreen',
+      checked: session.desktopStatus?.gameDisplayMode === 'bordered-full'
+    },
+    {
+      id: 'game-borderless',
+      label: 'Game: Borderless Fullscreen',
+      checked: session.desktopStatus?.gameDisplayMode === 'borderless'
+    },
+    {
+      id: 'toggle-topmost',
+      label: 'Keep Companion on Top',
+      toggle: true,
+      checked: Boolean(session.desktopStatus?.alwaysOnTop),
+      separator: true
+    },
+    {
+      id: 'open_browser',
+      label: 'Open in New Browser Tab',
+      icon: 'external'
+    }
+  ]);
+
+  const accountOptions = $derived(
+    verifiedAccounts.map((account) => ({
+      value: account.account_id,
+      label: account.trainer_name || account.account_id,
+      description: account.account_id
+    }))
+  );
+
+  const connectionLabel = $derived.by(() => {
+    switch (session.connectionState) {
+      case 'connected':
+        return session.desktopStatus?.pluginConnected ? 'Live' : 'Connected';
+      case 'pairing':
+        return 'Pairing';
+      case 'reconnecting':
+        return 'Reconnecting';
+      case 'cloud-fallback':
+        return 'Cloud';
+      default:
+        return 'Offline';
+    }
+  });
 
   onMount(() => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
@@ -49,12 +243,43 @@
       initialTtlMinutes = initialPairing.ttlMinutes;
     }
 
+    measureViewport();
+    measureStage();
+
+    const ro = new ResizeObserver(() => {
+      measureViewport();
+      measureStage();
+    });
+    if (viewportEl) ro.observe(viewportEl);
+    if (stageEl) ro.observe(stageEl);
+
     return () => {
+      ro.disconnect();
       session.stop();
+      if (!readStoredCompanionRailSide()) {
+        clearCompanionRailSide();
+      }
     };
   });
 
-  let companionToken = $state<string | null>(null);
+  $effect(() => {
+    stageLayout;
+    if (typeof requestAnimationFrame === 'undefined') return;
+    const raf = requestAnimationFrame(() => measureStage());
+    return () => cancelAnimationFrame(raf);
+  });
+
+  $effect(() => {
+    if (typeof document === 'undefined') return;
+    if (session.desktopStatus) {
+      applyCompanionRailSide(railSideFromWindowLayout(session.desktopStatus.windowLayout), true);
+      return;
+    }
+    // Preserve an already-established companion session side (e.g. 'left' while popped out)
+    // until desktopStatus arrives, and do not hijack normal web browsers on other tabs.
+    const existing = readStoredCompanionRailSide();
+    applyCompanionRailSide(existing ?? 'right', false);
+  });
 
   $effect(() => {
     session.setAccountId(selectedAccountId);
@@ -65,6 +290,39 @@
       companionToken,
       bearerToken: $authUser ? (getAuthToken() ?? null) : null
     });
+  });
+
+  $effect(() => {
+    if (userSelectedTab) return;
+    if (session.desktopStatus?.silentMode) {
+      activeTab = 'setup';
+    } else if (session.desktopStatus && !session.desktopStatus.setupCompleted && !hasLiveCareer) {
+      activeTab = 'setup';
+    }
+  });
+
+  $effect(() => {
+    if (!hasLiveCareer) {
+      autoJumpedToCareer = false;
+      return;
+    }
+    if (userSelectedTab) return;
+    if (!autoJumpedToCareer) {
+      autoJumpedToCareer = true;
+      if (activeTab !== 'career') {
+        activeTab = 'career';
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          params.delete('setup');
+          const query = params.toString();
+          window.history.replaceState(
+            null,
+            '',
+            query ? `/companion/career?${query}` : '/companion/career'
+          );
+        }
+      }
+    }
   });
 
   async function reloadLinkedAccounts(preferredAccountId?: string): Promise<void> {
@@ -120,125 +378,252 @@
     };
   });
 
-  function selectTab(next: string): void {
-    const tab = next as CompanionTab;
-    activeTab = tab;
+  function selectTab(next: CompanionTab): void {
+    userSelectedTab = true;
+    activeTab = next;
     if (typeof window === 'undefined') return;
     const nextPath =
-      tab === 'sync' ? '/companion/sync' : tab === 'runs' ? '/companion/runs' : '/companion';
-    const search = window.location.search;
-    window.history.replaceState(null, '', `${nextPath}${search}`);
+      next === 'career'
+        ? '/companion/career'
+        : next === 'runs'
+          ? '/companion/runs'
+          : next === 'sync'
+            ? '/companion/sync'
+            : '/companion';
+    const params = new URLSearchParams(window.location.search);
+    if (next !== 'setup') params.delete('setup');
+    const query = params.toString();
+    window.history.replaceState(null, '', query ? `${nextPath}?${query}` : nextPath);
   }
 </script>
 
+<svelte:window onresize={measureViewport} />
+
 <svelte:head>
-  <title>Companion Setup - uma.moe</title>
-  <meta
-    name="robots"
-    content="noindex, nofollow"
-  />
+  <title>Companion - uma.moe</title>
 </svelte:head>
 
 <PageFrame
   routeId="companion"
-  pageTitle="Companion Setup"
+  pageTitle="Companion"
   width="wide"
+  fullBleed
+  fill
   adsEnabled={false}
   labelledby="companion-page-title"
 >
-  <main class="companion-shell">
-    <header class="companion-intro">
-      <div>
-        <h1 id="companion-page-title">
-          Companion Setup & Bridge <span class="companion-badge">hidden</span>
-        </h1>
-        <p>
-          Direct-access page for testing the local loopback WebSocket bridge, backend sync
-          preferences, and ingest endpoints.
-        </p>
-      </div>
-
-      <div class="companion-status-bar">
-        <span
-          class="companion-pill"
-          class:companion-pill--connected={session.connectionState === 'connected'}
-        >
-          WS Bridge: {session.connectionState}
-        </span>
-
-        {#if $authUser}
-          {#if verifiedAccounts.length > 0}
-            <div class="companion-account-picker">
-              <label for="companion-account-select">Trainer account</label>
-              <select
-                id="companion-account-select"
-                class="companion-select"
-                bind:value={selectedAccountId}
-              >
-                {#each verifiedAccounts as account (account.account_id)}
-                  <option value={account.account_id}>
-                    {account.trainer_name || 'Trainer'} ({account.account_id})
-                  </option>
-                {/each}
-              </select>
-            </div>
-          {:else}
-            <Button
-              variant="secondary"
-              size="sm"
-              href="/settings"
-            >
-              Link Account in Settings
-            </Button>
-          {/if}
-        {:else if $authReady}
-          <Button
-            variant="secondary"
-            size="sm"
-            href="/login"
+  <div
+    bind:this={viewportEl}
+    class="companion-viewport"
+    class:companion-viewport--fit={fitViewportHeight}
+  >
+    <main
+      bind:this={stageEl}
+      class="companion-shell"
+      data-companion-stage
+      data-stage-layout={stageLayout}
+      data-scale={stageScale}
+      style:width={`${stageWidth}px`}
+      style:zoom={stageScale}
+    >
+      <header class="companion-chrome-bar">
+        <div class="companion-chrome-left">
+          <a
+            class="companion-brand"
+            href="/"
+            title="uma.moe home"
+            aria-label="uma.moe home"
           >
-            Sign in to Test API
+            <LogoMark size={20} />
+            <h1 id="companion-page-title">Companion</h1>
+          </a>
+
+          <nav
+            class="companion-inline-tabs"
+            aria-label="Companion sections"
+          >
+            {#each navTabs as tab (tab.id)}
+              <button
+                type="button"
+                class="companion-tab-btn"
+                class:is-active={activeTab === tab.id}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+                title={tab.title}
+                onclick={() => selectTab(tab.id)}
+              >
+                <span>{tab.label}</span>
+                {#if tab.id === 'career' && hasLiveCareer}
+                  <span
+                    class="tab-live-dot"
+                    title="Live career active"
+                  ></span>
+                {/if}
+              </button>
+            {/each}
+          </nav>
+
+          <span
+            class="companion-pill"
+            title={`Desktop companion bridge: ${session.connectionState}`}
+          >
+            <span
+              class="status-dot"
+              class:status-dot--connected={session.connectionState === 'connected'}
+              class:status-dot--pairing={session.connectionState === 'pairing' ||
+                session.connectionState === 'reconnecting'}
+            ></span>
+            <span>{connectionLabel}</span>
+          </span>
+          {#if session.desktopStatus?.silentMode}
+            <span
+              class="companion-pill"
+              title="Silent Mode active"
+            >
+              <span class="status-dot status-dot--silent"></span>
+              <span>Silent</span>
+            </span>
+          {/if}
+        </div>
+
+        <div class="companion-controls">
+          {#if session.connectionState === 'connected' && session.desktopStatus?.capabilities.windowDocking}
+            <div
+              class="companion-dock-controls"
+              aria-label="Window docking presets"
+            >
+              <span class="dock-kicker">Window</span>
+              <button
+                type="button"
+                class="quick-layout-btn"
+                class:is-active={session.desktopStatus.windowLayout === 'career-slot'}
+                title="Overlay inside Uma Musume's right Career Profile pane"
+                onclick={() => session.sendWindowAction('career-slot')}
+              >
+                Career Slot
+              </button>
+              <button
+                type="button"
+                class="quick-layout-btn"
+                class:is-active={session.desktopStatus.windowLayout === 'beside-game'}
+                title="Tile game left and companion flush right"
+                onclick={() => session.sendWindowAction('beside-game')}
+              >
+                Side-by-Side
+              </button>
+              <div class="companion-layout-menu">
+                <Menu
+                  label={session.desktopStatus.windowLayout === 'career-slot' ||
+                  session.desktopStatus.windowLayout === 'beside-game'
+                    ? 'Layouts'
+                    : formatDesktopWindowLayout(session.desktopStatus.windowLayout)}
+                  ariaLabel="Window layout and game display options"
+                  menuLabel="Window & game display"
+                  icon="crop"
+                  items={windowMenuItems}
+                  onselect={(id) => session.sendWindowAction(id as DesktopWindowAction)}
+                />
+              </div>
+            </div>
+          {/if}
+
+          <div class="companion-account-group">
+            {#if $authUser}
+              {#if verifiedAccounts.length > 0}
+                <div class="companion-account-select">
+                  <SelectField
+                    id="companion-account-select"
+                    label="Trainer account"
+                    hideLabel
+                    prefixIcon="user"
+                    options={accountOptions}
+                    bind:value={selectedAccountId}
+                  />
+                </div>
+              {:else}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  href="/settings"
+                >
+                  Link
+                </Button>
+              {/if}
+            {:else if $authReady}
+              <Button
+                variant="secondary"
+                size="sm"
+                href="/login?returnTo=/companion"
+              >
+                Sign In
+              </Button>
+            {/if}
+
+            <IconButton
+              icon={$theme === 'dark' ? 'sun' : 'moon'}
+              size="sm"
+              label="Toggle theme"
+              title="Toggle dark / light theme"
+              onclick={toggleTheme}
+            />
+          </div>
+        </div>
+      </header>
+
+      {#if accountsError}
+        <Banner
+          title="Account lookup failed"
+          tone="warning"
+          reportable={false}
+        >
+          {accountsError}
+        </Banner>
+      {/if}
+
+      {#if hasLiveCareer && activeTab !== 'career'}
+        <div class="companion-live-bar">
+          <span>
+            Live career active{liveTurnNumber !== null ? ` (Turn ${liveTurnNumber})` : ''}.
+          </span>
+          <Button
+            variant="primary"
+            size="sm"
+            icon="gamepad"
+            onclick={() => selectTab('career')}
+          >
+            Open Career Helper
           </Button>
-        {/if}
-      </div>
-    </header>
+        </div>
+      {/if}
 
-    {#if accountsError}
-      <Banner
-        title="Account lookup failed"
-        tone="warning"
-        reportable={false}
-      >
-        {accountsError}
-      </Banner>
-    {/if}
-
-    <Tabs
-      items={tabItems}
-      value={activeTab}
-      variant="segmented"
-      label="Companion sections"
-      onchange={selectTab}
-    />
-
-    {#if activeTab === 'setup'}
-      <CompanionBridgePanel
-        {session}
-        accountId={selectedAccountId}
-        isSignedIn={Boolean($authUser)}
-        verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
-        onTokenChanged={(token) => (companionToken = token)}
-        onAccountVerified={handleAccountVerified}
-        {initialEndpoint}
-        {initialToken}
-        {initialTtlMinutes}
-      />
-    {:else if activeTab === 'sync'}
-      <CompanionSyncPanel accountId={selectedAccountId} />
-    {:else}
-      <CompanionRunsPanel accountId={selectedAccountId} />
-    {/if}
-  </main>
+      {#if activeTab === 'setup'}
+        <CompanionBridgePanel
+          {session}
+          accountId={selectedAccountId}
+          isSignedIn={Boolean($authUser)}
+          {companionToken}
+          verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
+          onTokenChanged={(token) => (companionToken = token)}
+          onAccountVerified={handleAccountVerified}
+          onOpenCareerHelper={() => selectTab('career')}
+          {initialEndpoint}
+          {initialToken}
+          {initialTtlMinutes}
+        />
+      {:else if activeTab === 'career'}
+        <CareerHelperPanel
+          {session}
+          accountId={selectedAccountId}
+          {stageLayout}
+          onOpenSetup={() => selectTab('setup')}
+          onCockpitActiveChange={(active) => (careerCockpitActive = active)}
+        />
+      {:else if activeTab === 'runs'}
+        <CompanionRunsPanel accountId={selectedAccountId} />
+      {:else}
+        <CompanionSyncPanel accountId={selectedAccountId} />
+      {/if}
+    </main>
+  </div>
 </PageFrame>
 
 <style>

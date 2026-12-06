@@ -10,6 +10,7 @@ interface RaceProgram {
   half: number;
   turn_label?: string;
   race_permission: number;
+  need_fan_count?: number;
 }
 
 interface RaceWinSaddle {
@@ -438,6 +439,45 @@ function recordSaddleWins(calendar: RaceCalendar, wonRaces: readonly RaceMapping
     const slot = win.slots.find(calendar.isFree);
     if (slot) calendar.record(win.race, slot, 1);
   }
+}
+
+export interface RaceProgramEntry extends RaceBadgeData {
+  programId: number;
+  baseProgramId?: number;
+  raceInstanceId: number;
+  month: number;
+  half: number;
+  turnLabel: string;
+  years: RaceYear[];
+  needFanCount?: number;
+  distance?: number;
+  ground?: number;
+  fanCount?: number;
+  fillyOnly?: boolean;
+  hasG1Spark?: boolean;
+}
+
+export async function loadRaceProgramLookup(): Promise<Map<number, RaceProgramEntry>> {
+  const programs = new Map<number, RaceProgramEntry>();
+  for (const race of await raceMappings()) {
+    for (const program of race.schedule ?? []) {
+      if (!program.program_id) continue;
+      programs.set(program.program_id, {
+        ...raceBadge(race),
+        programId: program.program_id,
+        raceInstanceId: race.race_instance_id,
+        month: program.month,
+        half: program.half,
+        turnLabel: program.turn_label?.trim() || turnLabel(program.month, program.half),
+        years: years(program.race_permission),
+        needFanCount:
+          typeof program.need_fan_count === 'number' && Number.isFinite(program.need_fan_count)
+            ? program.need_fan_count
+            : undefined
+      });
+    }
+  }
+  return programs;
 }
 
 /** Resolve the compact Angular race-results and win-saddle payloads through

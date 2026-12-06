@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
+  import Checkbox from '@/components/controls/Checkbox.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import {
@@ -69,12 +71,12 @@
     {
       key: 'sync_training_runs',
       label: 'Training runs',
-      description: 'Save manual turn logs to private R2 and independent run summaries to Postgres.'
+      description: 'Save manual turn logs to private storage and run summaries to your account.'
     },
     {
       key: 'sync_replays',
       label: 'Race replays',
-      description: 'Upload captured race replay payloads to private R2.'
+      description: 'Upload captured race replay payloads to private storage.'
     },
     {
       key: 'sync_events',
@@ -189,7 +191,7 @@
     try {
       deleteResult = await companionRepository.deleteAllData(accountId);
       deleteConfirmText = '';
-      notice = 'All companion Postgres rows and R2 objects were deleted.';
+      notice = 'All companion records and stored files were deleted.';
       await loadAll(accountId);
     } catch (reason: unknown) {
       error = reason instanceof Error ? reason.message : 'Delete request failed.';
@@ -211,205 +213,210 @@
   <Spinner
     centered
     minHeight="160px"
-    label="Loading companion preferences..."
+    label="Loading companion preferences"
   />
 {:else}
-  {#if error}
-    <Banner
-      title={error}
-      tone="danger"
-      reportable={false}
-    />
-  {/if}
-  {#if notice}
-    <Banner
-      title={notice}
-      tone="success"
-      reportable={false}
-    />
-  {/if}
+  <div class="sync-stack">
+    {#if error}
+      <Banner
+        title={error}
+        tone="danger"
+        reportable={false}
+      />
+    {/if}
+    {#if notice}
+      <Banner
+        title={notice}
+        tone="success"
+        reportable={false}
+      />
+    {/if}
 
-  {#if prefs}
-    <section
-      class="companion-card"
-      aria-labelledby="sync-prefs-heading"
-    >
-      <div class="companion-run-header">
-        <h2 id="sync-prefs-heading">Collection and sync preferences</h2>
-        <span class="companion-muted">Updated: {prefs.updated_at}</span>
-      </div>
+    {#if prefs}
+      <section
+        class="sync-card"
+        aria-labelledby="sync-prefs-heading"
+      >
+        <div class="sync-header">
+          <h2 id="sync-prefs-heading">Collection &amp; Sync Preferences</h2>
+          <div class="sync-actions">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="refresh"
+              onclick={() => void loadAll(accountId)}
+            >
+              Reload
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon="save"
+              loading={saving}
+              onclick={() => void savePrefs()}
+            >
+              Save Preferences
+            </Button>
+          </div>
+        </div>
 
-      <div class="companion-checks">
-        {#each prefFlags as flag (flag.key)}
-          <label class="companion-check">
-            <input
-              type="checkbox"
+        <div class="sync-checks">
+          {#each prefFlags as flag (flag.key)}
+            <Checkbox
+              id={`sync-pref-${flag.key}`}
+              label={flag.label}
+              description={flag.description}
+              variant="field"
               bind:checked={prefs[flag.key]}
             />
-            <div>
-              <strong>{flag.label}</strong>
-              <span>{flag.description}</span>
-            </div>
-          </label>
-        {/each}
-      </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
 
-      <div class="companion-actions">
-        <Button
-          variant="primary"
-          loading={saving}
-          onclick={() => void savePrefs()}
-        >
-          Save Preferences
-        </Button>
-        <Button
-          variant="ghost"
-          onclick={() => void loadAll(accountId)}
-        >
-          Reload
-        </Button>
-      </div>
-    </section>
-  {/if}
+    <div class="sync-pair">
+      <section
+        class="sync-card"
+        aria-labelledby="automation-gate-heading"
+      >
+        <h2 id="automation-gate-heading">Experimental Automation Gate</h2>
+        <p class="sync-muted">
+          Stores only a server-peppered SHA-256 hash of your account ID, never plaintext trainer
+          identifiers.
+        </p>
 
-  <div class="companion-grid companion-grid--2col">
-    <section
-      class="companion-card"
-      aria-labelledby="automation-gate-heading"
-    >
-      <h2 id="automation-gate-heading">Experimental automation gate</h2>
-      <p class="companion-muted">
-        Stores only a server-peppered SHA-256 hash of your account ID, never plaintext trainer
-        identifiers.
-      </p>
+        {#if attestation?.attested}
+          <Banner
+            title={`Attested (policy ${attestation.policy_version ?? 'v1.0'})`}
+            tone="success"
+            reportable={false}
+          >
+            Accepted at: {attestation.accepted_at ?? '-'}
+          </Banner>
+        {:else}
+          <Banner
+            title="Not yet attested"
+            tone="warning"
+            reportable={false}
+          >
+            Confirm the own-risk acknowledgement to record a hashed attestation.
+          </Banner>
+        {/if}
 
-      {#if attestation?.attested}
-        <Banner
-          title={`Attested (policy ${attestation.policy_version ?? 'v1.0'})`}
-          tone="success"
-          reportable={false}
-        >
-          Accepted at: {attestation.accepted_at ?? '-'}
-        </Banner>
-      {:else}
-        <Banner
-          title="Not yet attested"
-          tone="warning"
-          reportable={false}
-        >
-          Confirm the own-risk acknowledgement to test the hashed attestation endpoint.
-        </Banner>
-      {/if}
-
-      <label class="companion-check">
-        <input
-          type="checkbox"
+        <Checkbox
+          id="sync-policy-risk"
+          label="I acknowledge experimental automation is at my own risk (v1.0)"
+          description={`Records a one-way hashed attestation for account ${accountId}.`}
+          variant="field"
           bind:checked={acceptPolicyRisk}
         />
-        <div>
-          <strong>I acknowledge experimental automation is at my own risk (v1.0)</strong>
-          <span>Records a one-way hashed attestation for account {accountId}.</span>
+
+        <div class="sync-actions">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!acceptPolicyRisk}
+            loading={attestBusy}
+            onclick={() => void recordAttestation()}
+          >
+            Record Hashed Attestation
+          </Button>
         </div>
-      </label>
+      </section>
 
-      <div class="companion-actions">
-        <Button
-          variant="secondary"
-          disabled={!acceptPolicyRisk}
-          loading={attestBusy}
-          onclick={() => void recordAttestation()}
-        >
-          Record Hashed Attestation
-        </Button>
-      </div>
-    </section>
+      <section
+        class="sync-card"
+        aria-labelledby="gdpr-controls-heading"
+      >
+        <div class="sync-header">
+          <h2 id="gdpr-controls-heading">Export &amp; Permanent Delete</h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="shield"
+            href="/privacy-policy"
+          >
+            Privacy Policy
+          </Button>
+        </div>
+        <p class="sync-muted">
+          Download all companion records as JSON or purge every database row and stored file for
+          this account.
+        </p>
 
-    <section
-      class="companion-card"
-      aria-labelledby="gdpr-controls-heading"
-    >
-      <h2 id="gdpr-controls-heading">Export and hard delete</h2>
-      <p class="companion-muted">
-        Download all companion records as JSON or purge every Postgres row and R2 object for this
-        account.
-      </p>
+        <div class="sync-actions">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="download"
+            loading={exportBusy}
+            onclick={() => void exportJson()}
+          >
+            Export Companion JSON
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="tune"
+            href="/settings"
+          >
+            Account Settings
+          </Button>
+        </div>
 
-      <div class="companion-actions">
-        <Button
-          variant="secondary"
-          loading={exportBusy}
-          onclick={() => void exportJson()}
-        >
-          Export Companion JSON
-        </Button>
-      </div>
-
-      <div class="companion-field">
-        <label for="delete-confirm-account">
-          Type trainer ID ({accountId}) to enable permanent delete
-        </label>
-        <input
+        <TextField
           id="delete-confirm-account"
-          class="companion-input"
-          type="text"
+          label={`Type Trainer ID (${accountId}) to enable delete`}
           bind:value={deleteConfirmText}
           placeholder={accountId}
         />
-      </div>
 
-      <div class="companion-actions">
-        <Button
-          variant="danger"
-          disabled={deleteConfirmText.trim() !== accountId}
-          loading={deleteBusy}
-          onclick={() => void deleteAll()}
-        >
-          Delete All Companion Data
-        </Button>
-      </div>
+        <div class="sync-actions">
+          <Button
+            variant="danger"
+            size="sm"
+            icon="trash"
+            disabled={deleteConfirmText.trim() !== accountId}
+            loading={deleteBusy}
+            onclick={() => void deleteAll()}
+          >
+            Delete All Companion Data
+          </Button>
+        </div>
 
-      {#if deleteResult}
-        <pre class="companion-pre">{JSON.stringify(deleteResult, null, 2)}</pre>
-      {/if}
-    </section>
+        {#if deleteResult}
+          <pre class="sync-pre">{JSON.stringify(deleteResult, null, 2)}</pre>
+        {/if}
+      </section>
+    </div>
   </div>
 {/if}
 
 <style>
-  .companion-grid {
-    display: grid;
-    gap: var(--space-4);
-    align-items: start;
+  .sync-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
   }
 
-  @media (min-width: 960px) {
-    .companion-grid--2col {
-      grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
-    }
-  }
-
-  .companion-card {
+  .sync-card {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-4);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--card-surface-border);
     border-radius: var(--radius-lg);
-    background: var(--color-surface-2);
+    background: var(--card-surface-bg);
+    box-shadow: var(--card-surface-shadow);
+    min-width: 0;
   }
 
-  .companion-card h2 {
+  .sync-card h2 {
     margin: 0;
     font-size: var(--font-md);
   }
 
-  .companion-muted {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--font-sm);
-  }
-
-  .companion-run-header {
+  .sync-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -417,81 +424,45 @@
     gap: var(--space-2);
   }
 
-  .companion-checks {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  @media (min-width: 640px) {
-    .companion-checks {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  .companion-check {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
-    cursor: pointer;
-  }
-
-  .companion-check strong {
-    display: block;
-    font-size: var(--font-sm);
-  }
-
-  .companion-check span {
-    display: block;
+  .sync-muted {
+    margin: 0;
     color: var(--color-text-muted);
-    font-size: var(--font-xs);
-  }
-
-  .companion-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .companion-field label {
-    font-size: var(--font-xs);
-    font-weight: 600;
-    color: var(--color-text);
-  }
-
-  .companion-input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    border: 1px solid var(--factor-field-border);
-    border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
-    color: var(--factor-field-text);
-    font-family: inherit;
     font-size: var(--font-sm);
   }
 
-  .companion-input:focus-visible {
-    border-color: var(--factor-field-focus-border);
-    outline: none;
+  .sync-checks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
   }
 
-  .companion-actions {
+  .sync-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+  }
+
+  .sync-actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
   }
 
-  .companion-pre {
-    margin: var(--space-2) 0 0;
+  .sync-stack :global(.ui-button--sm) {
+    min-height: 32px;
+    height: 32px;
+    padding-block: 0;
+    white-space: nowrap;
+  }
+
+  .sync-pre {
+    margin: 0;
     padding: var(--space-2);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    background: var(--color-surface-2);
+    background: var(--surface-2);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: var(--font-xs);
     overflow-x: auto;

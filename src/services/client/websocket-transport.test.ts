@@ -136,3 +136,39 @@ it('forwards training, gacha, profile, and array snapshot envelopes and resets s
 
   transport.disconnect();
 });
+
+it('resets sequence tracking on requestSnapshot and reconnect so full snapshots are re-accepted', async () => {
+  const transport = new LoopbackWebSocketTransport();
+  const received: number[] = [];
+  transport.subscribe((env) => received.push(env.sequence));
+
+  const firstConn = transport.connect(descriptor());
+  const firstSocket = SocketStub.instances[0];
+  if (!firstSocket) throw new Error('Expected initial WebSocket.');
+  firstSocket.onopen?.();
+  await firstConn;
+
+  firstSocket.receive(envelope(0));
+  firstSocket.receive(envelope(1));
+  expect(received).toEqual([0, 1]);
+
+  transport.requestSnapshot();
+  expect(firstSocket.send).toHaveBeenCalledWith(
+    JSON.stringify({ type: 'snapshot.request', afterSequence: -1 })
+  );
+  firstSocket.receive(envelope(0));
+  firstSocket.receive(envelope(1));
+  expect(received).toEqual([0, 1, 0, 1]);
+
+  const secondConn = transport.connect(descriptor());
+  const secondSocket = SocketStub.instances[1];
+  if (!secondSocket) throw new Error('Expected replacement WebSocket.');
+  expect(firstSocket.close).toHaveBeenCalledWith(1000, 'Reconnecting');
+  secondSocket.onopen?.();
+  await secondConn;
+
+  secondSocket.receive(envelope(0));
+  expect(received).toEqual([0, 1, 0, 1, 0]);
+
+  transport.disconnect();
+});

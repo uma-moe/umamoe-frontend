@@ -19,9 +19,10 @@
 
     void completeLogin(token)
       .then(() => {
-        let destination: '/' | '/veterans' = '/';
+        let destination: '/' | '/veterans' | '/companion' = '/';
         try {
-          if (sessionStorage.getItem('auth_return_to') === '/veterans') destination = '/veterans';
+          const returnTo = sessionStorage.getItem('auth_return_to');
+          if (returnTo === '/veterans' || returnTo === '/companion') destination = returnTo;
           sessionStorage.removeItem('auth_return_to');
         } catch {
           /* Fall back to Home when session storage is unavailable. */

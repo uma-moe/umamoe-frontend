@@ -357,7 +357,7 @@
     display: none;
   }
 
-  @container app-viewport (min-width: 768px) and (max-width: 1799px) {
+  @container app-viewport (max-width: 1799px) {
     .navigation-tree:not(.sheet) .navigation-parent {
       display: block;
     }
@@ -475,6 +475,135 @@
     }
     /* The open flyout already names the section and sits where the tip would. */
     .navigation-tree:not(.sheet) .open > .navigation-parent + .navigation-tip {
+      opacity: 0;
+    }
+  }
+
+  /* Companion hotbar stays compact 52px icon-only even on 2K/4K screens (>= 1800px). */
+  @container app-viewport (min-width: 1800px) {
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-parent {
+      display: block;
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-link {
+      min-height: var(--touch-target);
+      display: grid;
+      grid-template-columns: 1fr;
+      place-items: center;
+      padding: 0;
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-label,
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-link small {
+      display: none;
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-link.has-badge {
+      position: relative;
+    }
+    :global(:root[data-companion-rail])
+      .navigation-tree:not(.sheet)
+      .navigation-link.has-badge::after {
+      content: '';
+      position: absolute;
+      top: 6px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--color-accent);
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-disclosure {
+      position: relative;
+      width: 100%;
+      grid-template-columns: 1fr 12px;
+      column-gap: 0;
+      padding: 0 4px 0 10px;
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .disclosure-chevron,
+    :global(:root[data-companion-rail])
+      .navigation-tree:not(.sheet)
+      .open
+      > .navigation-parent
+      .disclosure-chevron {
+      transform: rotate(-90deg);
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-subsections {
+      position: absolute;
+      z-index: var(--z-overlay);
+      top: -1px;
+      left: calc(100% + 9px);
+      width: 204px;
+      margin: 0;
+      padding: 4px 6px 6px;
+      border: 1px solid var(--border-primary);
+      border-left-color: var(--border-subtle);
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      background: var(--bg-secondary);
+      box-shadow: var(--shadow-md);
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-subsections a {
+      min-height: 34px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-inline: 10px;
+      font-size: var(--font-xs);
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .subsection-parent {
+      display: grid !important;
+      min-height: 38px;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      color: var(--color-text);
+      font-weight: 750;
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .subsection-title {
+      display: grid;
+      min-height: 38px;
+      align-items: center;
+      padding: 3px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--color-text);
+      font-size: var(--font-xs);
+      font-weight: 750;
+      line-height: 1.25;
+    }
+    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-tip {
+      position: absolute;
+      z-index: var(--z-overlay);
+      top: 50%;
+      left: calc(100% + 9px);
+      display: block;
+      width: max-content;
+      max-width: 220px;
+      padding: 5px 9px;
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius-sm);
+      background: var(--bg-secondary);
+      box-shadow: var(--shadow-md);
+      color: var(--color-text);
+      font-size: var(--font-xs);
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-50%);
+      transition: opacity var(--duration-fast);
+    }
+    @media (hover: hover) {
+      :global(:root[data-companion-rail])
+        .navigation-tree:not(.sheet)
+        .navigation-parent:hover
+        + .navigation-tip {
+        opacity: 1;
+      }
+    }
+    :global(:root[data-companion-rail])
+      .navigation-tree:not(.sheet)
+      .navigation-parent:has(:focus-visible)
+      + .navigation-tip {
+      opacity: 1;
+    }
+    :global(:root[data-companion-rail])
+      .navigation-tree:not(.sheet)
+      .open
+      > .navigation-parent
+      + .navigation-tip {
       opacity: 0;
     }
   }

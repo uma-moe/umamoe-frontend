@@ -6,7 +6,7 @@ export function fuseAllowed(providersEnabled: boolean): boolean {
   if (
     !providersEnabled ||
     typeof window === 'undefined' ||
-    /^\/ui(?:-lab)?\/?$/.test(location.pathname) ||
+    /^\/(?:ui(?:-lab)?|companion)(?:\/|$)/.test(location.pathname) ||
     readAdPlaceholdersEnabled()
   )
     return false;

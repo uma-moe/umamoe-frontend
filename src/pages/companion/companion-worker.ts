@@ -15,11 +15,30 @@ import {
   type ActiveManualRunState,
   type IngestForwarderSnapshot
 } from './companion-ingest-forwarder';
+import {
+  parseCareerFactorsFromVeteransDelta,
+  parseDesktopCompanionStatus,
+  parseLiveCareerEvent,
+  parseLiveCareerFactors,
+  parseLiveCareerPacket,
+  parseLiveEventEffects,
+  parseLiveRaceResult,
+  parseLiveTrainingTurn,
+  shouldAcceptCareerPacket,
+  type DesktopCompanionStatus,
+  type LiveCareerEventPayload,
+  type LiveCareerFactorsPayload,
+  type LiveCareerPacketPayload,
+  type LiveEventEffectsPayload,
+  type LiveRaceResultPayload,
+  type LiveTrainingTurnPayload
+} from './companion-live-state';
 
 export type WorkerInboundMessage =
   | { type: 'connect'; descriptor: ClientConnectionDescriptor }
   | { type: 'disconnect' }
   | { type: 'request-snapshot' }
+  | { type: 'send-command'; command: Record<string, unknown> }
   | { type: 'use-cloud-fallback' }
   | { type: 'set-account'; accountId: string; activeRun?: ActiveManualRunState | null }
   | { type: 'set-auto-sync'; enabled: boolean }
@@ -32,8 +51,22 @@ export type WorkerOutboundMessage =
   | { type: 'connection'; state: ClientConnectionState; timestamp?: string }
   | { type: 'envelope-summary'; summary: CompanionEnvelopeSummary }
   | { type: 'detected-trainer'; accountId: string }
+  | { type: 'desktop-status'; status: DesktopCompanionStatus }
+  | { type: 'token-handed-off' }
+  | { type: 'career-turn'; turn: LiveTrainingTurnPayload; timestamp: string }
+  | { type: 'career-packet'; packet: LiveCareerPacketPayload; timestamp: string }
+  | { type: 'career-event'; event: LiveCareerEventPayload; timestamp: string }
+  | { type: 'career-event-effects'; effects: LiveEventEffectsPayload; timestamp: string }
+  | {
+      type: 'career-factors';
+      factors: LiveCareerFactorsPayload;
+      timestamp: string;
+      fromVeteransDelta?: boolean;
+    }
+  | { type: 'career-race-result'; result: LiveRaceResultPayload; timestamp: string }
   | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
   | { type: 'session-unauthorized' }
+  | { type: 'pairing-rejected'; endpoint: string }
   | { type: 'error'; message: string }
   | { type: 'flushed'; requestId: number };
 
@@ -45,6 +78,11 @@ let currentDescriptor: ClientConnectionDescriptor | null = null;
 let manualDisconnect = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let connectingPromise: Promise<void> | null = null;
+let socketOpen = false;
+let userAutoSyncEnabled = true;
+let desktopStatus: DesktopCompanionStatus | null = null;
+let handedOffToken: string | null = null;
+let latestCareerPacket: LiveCareerPacketPayload | null = null;
 
 function post(message: WorkerOutboundMessage): void {
   self.postMessage(message);
@@ -60,11 +98,78 @@ const forwarder = new CompanionIngestForwarder({
   onSessionUnauthorized: () => post({ type: 'session-unauthorized' })
 });
 
+function syncForwarderEnabled(): void {
+  const desktopHandlesUploads = Boolean(desktopStatus?.uploadKey);
+  forwarder.setEnabled(userAutoSyncEnabled && !desktopHandlesUploads);
+}
+
+function maybeHandoffCompanionToken(): void {
+  if (!socketOpen || !companionToken || !desktopStatus || desktopStatus.uploadKey) return;
+  if (handedOffToken === companionToken) return;
+  handedOffToken = companionToken;
+  transport.send({ type: 'companion.token', token: companionToken });
+  post({ type: 'token-handed-off' });
+}
+
 forwarder.subscribe((snapshot) => {
   post({ type: 'sync-snapshot', snapshot });
 });
 
 transport.subscribe((envelope) => {
+  if (envelope.type === 'client.status') {
+    const parsedStatus = parseDesktopCompanionStatus(envelope.payload);
+    if (parsedStatus) {
+      desktopStatus = parsedStatus;
+      syncForwarderEnabled();
+      post({ type: 'desktop-status', status: parsedStatus });
+      maybeHandoffCompanionToken();
+    }
+  } else if (envelope.type === 'training.turn') {
+    const parsedTurn = parseLiveTrainingTurn(envelope);
+    if (parsedTurn) {
+      post({ type: 'career-turn', turn: parsedTurn, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.packet') {
+    const parsedPacket = parseLiveCareerPacket(envelope);
+    if (parsedPacket && shouldAcceptCareerPacket(latestCareerPacket, parsedPacket)) {
+      latestCareerPacket = parsedPacket;
+      post({ type: 'career-packet', packet: parsedPacket, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.event') {
+    const parsedEvent = parseLiveCareerEvent(envelope);
+    if (parsedEvent) {
+      post({ type: 'career-event', event: parsedEvent, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.event_effects') {
+    const parsedEffects = parseLiveEventEffects(envelope);
+    if (parsedEffects) {
+      post({ type: 'career-event-effects', effects: parsedEffects, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.factors') {
+    const parsedFactors = parseLiveCareerFactors(envelope);
+    if (parsedFactors) {
+      post({ type: 'career-factors', factors: parsedFactors, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.race_result') {
+    const parsedResult = parseLiveRaceResult(envelope);
+    if (parsedResult) {
+      post({ type: 'career-race-result', result: parsedResult, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'veterans.delta') {
+    const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(
+      envelope,
+      latestCareerPacket?.card_id ?? null
+    );
+    if (parsedDeltaFactors) {
+      post({
+        type: 'career-factors',
+        factors: parsedDeltaFactors,
+        timestamp: envelope.timestamp,
+        fromVeteransDelta: true
+      });
+    }
+  }
+
   forwarder.ingestEnvelope(envelope);
   const detected = extractDetectedTrainerId(envelope);
   if (detected) {
@@ -84,13 +189,21 @@ transport.subscribe((envelope) => {
 
 transport.subscribeStatus((status: ClientTransportStatus) => {
   if (status === 'open') {
+    socketOpen = true;
+    handedOffToken = null;
     post({ type: 'connection', state: 'connected' });
+    maybeHandoffCompanionToken();
     return;
   }
+  socketOpen = false;
+  handedOffToken = null;
   if (status !== 'closed' || manualDisconnect) return;
 
   if (!currentDescriptor || Date.parse(currentDescriptor.expiresAt) <= Date.now()) {
     post({ type: 'connection', state: 'detected' });
+    if (currentDescriptor) {
+      post({ type: 'pairing-rejected', endpoint: currentDescriptor.endpoint });
+    }
     return;
   }
 
@@ -122,6 +235,9 @@ async function connectDescriptor(descriptor: ClientConnectionDescriptor): Promis
         reason instanceof Error ? reason.message : 'Could not connect to local companion.';
       post({ type: 'connection', state: 'not-installed' });
       post({ type: 'error', message: msg });
+      if (!manualDisconnect) {
+        post({ type: 'pairing-rejected', endpoint: descriptor.endpoint });
+      }
       throw reason;
     })
     .finally(() => {
@@ -139,6 +255,8 @@ self.onmessage = (event: MessageEvent<WorkerInboundMessage>) => {
       break;
     case 'disconnect':
       manualDisconnect = true;
+      socketOpen = false;
+      handedOffToken = null;
       clearReconnect();
       transport.disconnect();
       post({ type: 'connection', state: currentDescriptor ? 'detected' : 'not-installed' });
@@ -146,8 +264,13 @@ self.onmessage = (event: MessageEvent<WorkerInboundMessage>) => {
     case 'request-snapshot':
       transport.requestSnapshot();
       break;
+    case 'send-command':
+      transport.send(msg.command);
+      break;
     case 'use-cloud-fallback':
       manualDisconnect = true;
+      socketOpen = false;
+      handedOffToken = null;
       clearReconnect();
       transport.disconnect();
       post({ type: 'connection', state: 'cloud-fallback' });
@@ -159,11 +282,13 @@ self.onmessage = (event: MessageEvent<WorkerInboundMessage>) => {
       }
       break;
     case 'set-auto-sync':
-      forwarder.setEnabled(msg.enabled);
+      userAutoSyncEnabled = msg.enabled;
+      syncForwarderEnabled();
       break;
     case 'set-auth':
       companionToken = msg.companionToken;
       bearerToken = msg.bearerToken;
+      maybeHandoffCompanionToken();
       break;
     case 'clear-account-not-linked':
       forwarder.clearAccountNotLinked();

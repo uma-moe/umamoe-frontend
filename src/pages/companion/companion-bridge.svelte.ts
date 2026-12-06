@@ -25,6 +25,29 @@ import {
   type IngestForwarderSnapshot,
   type IngestPoster
 } from './companion-ingest-forwarder';
+import {
+  parseCareerFactorsFromVeteransDelta,
+  parseDesktopCompanionStatus,
+  parseLiveCareerEvent,
+  parseLiveCareerFactors,
+  parseLiveCareerPacket,
+  parseLiveEventEffects,
+  parseLiveRaceResult,
+  parseLiveTrainingTurn,
+  shouldAcceptCareerPacket,
+  toDesktopWireWindowAction,
+  toDesktopWireWindowLayout,
+  type ChoiceRewardOptionPayload,
+  type DesktopCompanionStatus,
+  type DesktopWindowAction,
+  type DesktopWindowLayout,
+  type LiveCareerEventPayload,
+  type LiveCareerFactorsPayload,
+  type LiveCareerPacketPayload,
+  type LiveEventEffectsPayload,
+  type LiveRaceResultPayload,
+  type LiveTrainingTurnPayload
+} from './companion-live-state';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './companion-worker';
 
 const PAIRING_STORAGE_KEY = 'uma:companion-pairing';
@@ -46,15 +69,103 @@ export interface CompanionAuthTokens {
   bearerToken: string | null;
 }
 
+export interface DesktopSettingsPatch {
+  silentMode?: boolean;
+  setupCompleted?: boolean;
+  openOnGameStart?: boolean;
+  windowLayout?: DesktopWindowLayout;
+  discordRpc?: boolean;
+  closeWindow?: boolean;
+}
+
+export type { DesktopWindowAction };
+
 type FetchLike = typeof fetch;
+
+export interface TurnHistoryEntry {
+  turn: number;
+  cardId: number;
+  scenarioId: number;
+  stats: [number, number, number, number, number];
+  energy: number;
+  skillPoints: number;
+  fans: number;
+  mood: number;
+  evaluationValue: number | null;
+  facilityLevels?: [number, number, number, number, number];
+  offeredGains?: Array<[number, number, number, number, number]>;
+  skillIds?: number[];
+  eventStoryIds?: number[];
+  raceResult?: {
+    programId: number;
+    resultRank: number;
+    statGains: [number, number, number, number, number];
+    skillPoints: number;
+    energyDelta: number;
+    fans: number;
+  };
+  timestamp: string;
+}
+
+interface MirroredBridgeState {
+  connectionState: ClientConnectionState;
+  lastError: string;
+  lastEventAt: string | null;
+  companionHttpOrigin: string;
+  envelopes: CompanionEnvelopeSummary[];
+  desktopHandlesUploads: boolean;
+  desktopStatus: DesktopCompanionStatus | null;
+  tokenHandedOff: boolean;
+  liveTurn: LiveTrainingTurnPayload | null;
+  liveTurnAt: string | null;
+  livePacket: LiveCareerPacketPayload | null;
+  livePacketAt: string | null;
+  liveEvent: LiveCareerEventPayload | null;
+  liveEventEffects: LiveEventEffectsPayload | null;
+  liveFactors: LiveCareerFactorsPayload | null;
+  lastRaceResult: LiveRaceResultPayload | null;
+  liveTurnHistory: TurnHistoryEntry[];
+  activeRun: ActiveManualRunState | null;
+  detectedTrainerId: string | null;
+  accountNotLinked: AccountNotLinkedNotice | null;
+  sessionUnauthorized: boolean;
+  syncPendingCount: number;
+  syncUploadedCount: number;
+  syncFailedCount: number;
+  lastSyncAt: string | null;
+  lastSyncError: string;
+}
+
+type LeaderChannelMessage =
+  | { type: 'leader-released' }
+  | { type: 'request-state' }
+  | { type: 'state-sync'; state: MirroredBridgeState }
+  | { type: 'proxy-command'; command: Record<string, unknown> }
+  | { type: 'proxy-snapshot' }
+  | { type: 'proxy-auto-pair'; endpoint: string }
+  | { type: 'proxy-disconnect' };
 
 export class CompanionBridgeSession {
   active = $state(false);
   connectionState = $state<ClientConnectionState>('not-installed');
   lastError = $state('');
   lastEventAt = $state<string | null>(null);
+  companionHttpOrigin = $state('http://127.0.0.1:42420');
   envelopes = $state.raw<CompanionEnvelopeSummary[]>([]);
   autoSyncEnabled = $state(true);
+  desktopHandlesUploads = $state(false);
+  desktopStatus = $state<DesktopCompanionStatus | null>(null);
+  tokenHandedOff = $state(false);
+  liveTurn = $state.raw<LiveTrainingTurnPayload | null>(null);
+  liveTurnAt = $state<string | null>(null);
+  livePacket = $state.raw<LiveCareerPacketPayload | null>(null);
+  livePacketAt = $state<string | null>(null);
+  liveEvent = $state.raw<LiveCareerEventPayload | null>(null);
+  liveEventEffects = $state.raw<LiveEventEffectsPayload | null>(null);
+  liveFactors = $state.raw<LiveCareerFactorsPayload | null>(null);
+  lastRaceResult = $state.raw<LiveRaceResultPayload | null>(null);
+  eventEffectsCache = $state.raw<ReadonlyMap<number, ChoiceRewardOptionPayload[]>>(new Map());
+  liveTurnHistory = $state.raw<TurnHistoryEntry[]>([]);
   activeRun = $state<ActiveManualRunState | null>(null);
   detectedTrainerId = $state<string | null>(null);
   accountNotLinked = $state<AccountNotLinkedNotice | null>(null);
@@ -76,14 +187,21 @@ export class CompanionBridgeSession {
   #worker: Worker | null = null;
   #leaderChannel: BroadcastChannel | null = null;
   #releaseLeaderLock: (() => void) | null = null;
+  #leaderWaitController: AbortController | null = null;
+  #broadcastQueued = false;
   #flushCounter = 0;
   #flushWaiters = new Map<number, () => void>();
   #accountId = '';
   #authTokens: CompanionAuthTokens = { companionToken: null, bearerToken: null };
+  #userAutoSyncEnabled = true;
+  #handedOffToken: string | null = null;
   #unsubscribers: Array<() => void> = [];
   #autoPairTimer: ReturnType<typeof setTimeout> | undefined;
   #pairingInFlight = false;
+  #manualDisconnect = false;
   #initialSearch = '';
+  #liveFactorsFromDirect = false;
+  #pendingRaceResult: LiveRaceResultPayload | null = null;
 
   constructor(
     transport?: ClientTransport,
@@ -140,20 +258,140 @@ export class CompanionBridgeSession {
     if (this.#authTokens.companionToken) {
       this.sessionUnauthorized = false;
     }
-    this.#postToWorker({
-      type: 'set-auth',
-      companionToken: this.#authTokens.companionToken,
-      bearerToken: this.#authTokens.bearerToken
-    });
+    if (this.#worker) {
+      this.#postToWorker({
+        type: 'set-auth',
+        companionToken: this.#authTokens.companionToken,
+        bearerToken: this.#authTokens.bearerToken
+      });
+      return;
+    }
+    this.#maybeHandoffTokenDirect();
   }
 
   setAutoSyncEnabled(enabled: boolean): void {
+    this.#userAutoSyncEnabled = enabled;
     this.autoSyncEnabled = enabled;
     if (this.#forwarder) {
-      this.#forwarder.setEnabled(enabled);
+      this.#forwarder.setEnabled(enabled && !this.desktopHandlesUploads);
       return;
     }
     this.#postToWorker({ type: 'set-auto-sync', enabled });
+  }
+
+  sendCompanionToken(token: string): boolean {
+    const trimmed = token.trim();
+    if (!trimmed || this.connectionState !== 'connected') return false;
+    this.#handedOffToken = trimmed;
+    this.tokenHandedOff = true;
+    return this.#sendCommand({ type: 'companion.token', token: trimmed });
+  }
+
+  updateDesktopSettings(patch: DesktopSettingsPatch): boolean {
+    if (this.connectionState !== 'connected') return false;
+    const command: Record<string, unknown> = { type: 'companion.settings' };
+    if (patch.silentMode !== undefined) command.silentMode = patch.silentMode;
+    if (patch.setupCompleted !== undefined) command.setupCompleted = patch.setupCompleted;
+    if (patch.openOnGameStart !== undefined) command.openOnGameStart = patch.openOnGameStart;
+    if (patch.windowLayout !== undefined) {
+      command.windowLayout = toDesktopWireWindowLayout(patch.windowLayout);
+    }
+    if (patch.discordRpc !== undefined) command.discordRpc = patch.discordRpc;
+    if (patch.closeWindow !== undefined) command.closeWindow = patch.closeWindow;
+
+    if (this.desktopStatus) {
+      this.desktopStatus = {
+        ...this.desktopStatus,
+        silentMode: patch.silentMode ?? this.desktopStatus.silentMode,
+        setupCompleted: patch.setupCompleted ?? this.desktopStatus.setupCompleted,
+        openOnGameStart: patch.openOnGameStart ?? this.desktopStatus.openOnGameStart,
+        windowLayout: patch.windowLayout ?? this.desktopStatus.windowLayout,
+        discordRpc: patch.discordRpc ?? this.desktopStatus.discordRpc
+      };
+    }
+
+    return this.#sendCommand(command);
+  }
+
+  sendWindowAction(action: DesktopWindowAction): boolean {
+    if (this.connectionState !== 'connected') return false;
+    if (this.desktopStatus) {
+      if (
+        action === 'right-half' ||
+        action === 'right-third' ||
+        action === 'full' ||
+        action === 'beside-game' ||
+        action === 'career-slot' ||
+        action === 'pop-out'
+      ) {
+        this.desktopStatus = { ...this.desktopStatus, windowLayout: action };
+      } else if (action === 'game-windowed') {
+        this.desktopStatus = { ...this.desktopStatus, gameDisplayMode: 'windowed' };
+      } else if (action === 'game-bordered-full') {
+        this.desktopStatus = { ...this.desktopStatus, gameDisplayMode: 'bordered-full' };
+      } else if (action === 'game-borderless') {
+        this.desktopStatus = { ...this.desktopStatus, gameDisplayMode: 'borderless' };
+      } else if (action === 'toggle-topmost') {
+        this.desktopStatus = {
+          ...this.desktopStatus,
+          alwaysOnTop: !this.desktopStatus.alwaysOnTop
+        };
+      } else if (action === 'topmost-on') {
+        this.desktopStatus = { ...this.desktopStatus, alwaysOnTop: true };
+      } else if (action === 'topmost-off') {
+        this.desktopStatus = { ...this.desktopStatus, alwaysOnTop: false };
+      }
+    }
+    return this.#sendCommand({
+      type: 'companion.window',
+      action: toDesktopWireWindowAction(action)
+    });
+  }
+
+  dismissActiveEvent(): void {
+    this.liveEvent = null;
+    this.liveEventEffects = null;
+    this.#scheduleStateBroadcast();
+  }
+
+  dismissLiveFactors(): void {
+    this.liveFactors = null;
+    this.#liveFactorsFromDirect = false;
+    this.#scheduleStateBroadcast();
+  }
+
+  mergeEventEffectsCache(entries: ReadonlyMap<number, ChoiceRewardOptionPayload[]>): void {
+    if (entries.size === 0) return;
+    const next = new Map(this.eventEffectsCache);
+    for (const [storyId, choices] of entries) {
+      if (!next.has(storyId)) next.set(storyId, choices);
+    }
+    this.eventEffectsCache = next;
+    if (this.liveEvent && !this.liveEventEffects) {
+      const hit = next.get(this.liveEvent.story_id);
+      if (hit) {
+        this.liveEventEffects = {
+          story_id: this.liveEvent.story_id,
+          cached: true,
+          choices: hit
+        };
+      }
+    }
+  }
+
+  clearLiveCareer(): void {
+    this.liveTurn = null;
+    this.liveTurnAt = null;
+    this.livePacket = null;
+    this.livePacketAt = null;
+    this.liveEvent = null;
+    this.liveEventEffects = null;
+    this.liveFactors = null;
+    this.lastRaceResult = null;
+    this.#liveFactorsFromDirect = false;
+    this.#pendingRaceResult = null;
+    this.liveTurnHistory = [];
+    this.#scheduleStateBroadcast();
   }
 
   clearAccountNotLinked(): void {
@@ -192,6 +430,7 @@ export class CompanionBridgeSession {
   activate(search = ''): CompanionBridgeConnectInput | null {
     if (this.active) return readSavedPairing();
     this.active = true;
+    this.#manualDisconnect = false;
     this.lastError = '';
     this.#initialSearch = search;
 
@@ -205,11 +444,60 @@ export class CompanionBridgeSession {
       this.#unsubscribers.push(
         clientConnection.subscribe((value) => {
           this.connectionState = value;
+          if (value === 'connected') {
+            this.#maybeHandoffTokenDirect();
+          } else {
+            this.#handedOffToken = null;
+          }
         }),
         clientLastEvent.subscribe((value) => {
           this.lastEventAt = value;
         }),
         this.#transport.subscribe((envelope) => {
+          if (envelope.type === 'client.status') {
+            const parsedStatus = parseDesktopCompanionStatus(envelope.payload);
+            if (parsedStatus) {
+              this.#applyDesktopStatus(parsedStatus);
+              this.#maybeHandoffTokenDirect();
+            }
+          } else if (envelope.type === 'training.turn') {
+            const parsedTurn = parseLiveTrainingTurn(envelope);
+            if (parsedTurn) {
+              this.#applyLiveTurn(parsedTurn, envelope.timestamp);
+            }
+          } else if (envelope.type === 'career.packet') {
+            const parsedPacket = parseLiveCareerPacket(envelope);
+            if (parsedPacket && shouldAcceptCareerPacket(this.livePacket, parsedPacket)) {
+              this.#applyLivePacket(parsedPacket, envelope.timestamp);
+            }
+          } else if (envelope.type === 'career.event') {
+            const parsedEvent = parseLiveCareerEvent(envelope);
+            if (parsedEvent) {
+              this.#applyLiveEvent(parsedEvent);
+            }
+          } else if (envelope.type === 'career.event_effects') {
+            const parsedEffects = parseLiveEventEffects(envelope);
+            if (parsedEffects) {
+              this.#applyLiveEventEffects(parsedEffects);
+            }
+          } else if (envelope.type === 'career.factors') {
+            const parsedFactors = parseLiveCareerFactors(envelope);
+            if (parsedFactors) {
+              this.#applyLiveFactors(parsedFactors, false);
+            }
+          } else if (envelope.type === 'career.race_result') {
+            const parsedResult = parseLiveRaceResult(envelope);
+            if (parsedResult) {
+              this.#applyLiveRaceResult(parsedResult);
+            }
+          } else if (envelope.type === 'veterans.delta') {
+            const activeCard = this.livePacket?.card_id ?? this.liveTurn?.card_id ?? null;
+            const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(envelope, activeCard);
+            if (parsedDeltaFactors) {
+              this.#applyLiveFactors(parsedDeltaFactors, true);
+            }
+          }
+
           const detected = extractDetectedTrainerId(envelope);
           if (detected) this.detectedTrainerId = detected;
           this.#recordEnvelopeSummary(summarizeEnvelope(envelope));
@@ -225,8 +513,12 @@ export class CompanionBridgeSession {
 
   async autoPair(endpoint = DEFAULT_COMPANION_WS_ENDPOINT): Promise<boolean> {
     if (!this.active || this.#pairingInFlight) return false;
-    if (this.standbyOtherTab) return false;
+    if (this.standbyOtherTab) {
+      this.#postChannel({ type: 'proxy-auto-pair', endpoint });
+      return true;
+    }
 
+    this.#manualDisconnect = false;
     this.#clearAutoPairTimer();
     this.#pairingInFlight = true;
     this.lastError = '';
@@ -295,6 +587,7 @@ export class CompanionBridgeSession {
 
   async connect(input: CompanionBridgeConnectInput): Promise<void> {
     if (!this.active) this.activate();
+    this.#manualDisconnect = false;
     this.#clearAutoPairTimer();
     this.lastError = '';
 
@@ -317,26 +610,34 @@ export class CompanionBridgeSession {
   }
 
   disconnect(): void {
+    this.#manualDisconnect = true;
     this.#clearAutoPairTimer();
     this.lastError = '';
+    this.#handedOffToken = null;
     if (this.#bridge) {
       this.#bridge.disconnect();
     } else if (this.#worker) {
       this.#postToWorker({ type: 'disconnect' });
+    } else if (this.standbyOtherTab) {
+      this.#postChannel({ type: 'proxy-disconnect' });
     }
   }
 
   requestSnapshot(): void {
     if (this.#bridge) {
       this.#bridge.requestSnapshot();
-    } else {
+    } else if (this.#worker) {
       this.#postToWorker({ type: 'request-snapshot' });
+    } else if (this.standbyOtherTab) {
+      this.#postChannel({ type: 'proxy-snapshot' });
     }
   }
 
   useCloudFallback(): void {
+    this.#manualDisconnect = true;
     this.#clearAutoPairTimer();
     this.lastError = '';
+    this.#handedOffToken = null;
     if (this.#bridge) {
       this.#bridge.useCloudFallback();
     } else {
@@ -353,6 +654,13 @@ export class CompanionBridgeSession {
     this.#clearAutoPairTimer();
     if (!this.active) return;
     this.active = false;
+    this.#handedOffToken = null;
+    this.#broadcastQueued = false;
+
+    if (this.#leaderWaitController) {
+      this.#leaderWaitController.abort();
+      this.#leaderWaitController = null;
+    }
 
     if (this.#bridge) {
       this.#bridge.disconnect();
@@ -374,19 +682,418 @@ export class CompanionBridgeSession {
     if (this.#releaseLeaderLock) {
       this.#releaseLeaderLock();
       this.#releaseLeaderLock = null;
-      try {
-        this.#leaderChannel?.postMessage({ type: 'leader-released' });
-      } catch {
-        /* BroadcastChannel may already be closing. */
-      }
     }
 
     this.#leaderChannel?.close();
     this.#leaderChannel = null;
     this.standbyOtherTab = false;
     this.envelopes = [];
+    this.liveTurn = null;
+    this.liveTurnAt = null;
+    this.livePacket = null;
+    this.livePacketAt = null;
+    this.liveEvent = null;
+    this.liveEventEffects = null;
+    this.liveFactors = null;
+    this.lastRaceResult = null;
+    this.#liveFactorsFromDirect = false;
+    this.#pendingRaceResult = null;
+    this.liveTurnHistory = [];
+    this.desktopStatus = null;
+    this.desktopHandlesUploads = false;
+    this.tokenHandedOff = false;
     clientLastEnvelope.set(null);
     this.lastError = '';
+  }
+
+  #sendCommand(command: Record<string, unknown>): boolean {
+    if (this.#bridge) {
+      this.#bridge.send(command);
+      return true;
+    }
+    if (this.#worker) {
+      this.#postToWorker({ type: 'send-command', command });
+      this.#scheduleStateBroadcast();
+      return true;
+    }
+    if (this.standbyOtherTab && this.#leaderChannel) {
+      this.#postChannel({ type: 'proxy-command', command });
+      return true;
+    }
+    return false;
+  }
+
+  #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
+    this.liveTurn = turn;
+    this.liveTurnAt = timestamp;
+    if (
+      this.liveFactors &&
+      (turn.turn <= 3 ||
+        (turn.turn <= 72 && turn.card_id > 0 && turn.card_id !== this.liveFactors.card_id))
+    ) {
+      this.liveFactors = null;
+      this.#liveFactorsFromDirect = false;
+    }
+    const levels: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    const offered: Array<[number, number, number, number, number]> = [
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0]
+    ];
+    let hasLevels = false;
+    let hasOffers = false;
+    for (const fac of turn.facilities) {
+      if (fac.facility >= 0 && fac.facility < 5) {
+        if (typeof fac.level === 'number' && fac.level > 0) {
+          levels[fac.facility] = fac.level;
+          hasLevels = true;
+        }
+        if (fac.gains.some((g) => g > 0)) {
+          offered[fac.facility] = [...fac.gains];
+          hasOffers = true;
+        }
+      }
+    }
+    this.#recordHistoryEntry({
+      turn: turn.turn,
+      cardId: turn.card_id,
+      scenarioId: turn.scenario_id,
+      stats: [...turn.stats],
+      energy: turn.energy,
+      skillPoints: turn.skill_points,
+      fans: turn.fans,
+      mood: turn.mood,
+      evaluationValue: turn.evaluation_value,
+      facilityLevels: hasLevels ? levels : undefined,
+      offeredGains: hasOffers ? offered : undefined,
+      skillIds: turn.skills.map((s) => s.skill_id),
+      timestamp
+    });
+  }
+
+  #applyLivePacket(packet: LiveCareerPacketPayload, timestamp: string): void {
+    this.livePacket = packet;
+    this.livePacketAt = timestamp;
+    if (packet.kind === 'home') {
+      this.liveEvent = null;
+      this.liveEventEffects = null;
+      if (this.liveFactors && (packet.turn <= 72 || packet.card_id !== this.liveFactors.card_id)) {
+        this.liveFactors = null;
+        this.#liveFactorsFromDirect = false;
+      }
+    }
+    const common =
+      packet.data.single_mode_load_common &&
+      typeof packet.data.single_mode_load_common === 'object' &&
+      !Array.isArray(packet.data.single_mode_load_common)
+        ? (packet.data.single_mode_load_common as Record<string, unknown>)
+        : null;
+    const rawChara =
+      packet.data.chara_info && typeof packet.data.chara_info === 'object'
+        ? (packet.data.chara_info as Record<string, unknown>)
+        : common?.chara_info && typeof common.chara_info === 'object'
+          ? (common.chara_info as Record<string, unknown>)
+          : null;
+    const rawHome =
+      packet.data.home_info && typeof packet.data.home_info === 'object'
+        ? (packet.data.home_info as Record<string, unknown>)
+        : common?.home_info && typeof common.home_info === 'object'
+          ? (common.home_info as Record<string, unknown>)
+          : null;
+    if (rawChara && typeof rawChara.speed === 'number') {
+      const n = (v: unknown, fb = 0) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : fb;
+      const rawSkills = Array.isArray(rawChara.skill_array)
+        ? rawChara.skill_array
+            .map((s) =>
+              s && typeof s === 'object' ? n((s as Record<string, unknown>).skill_id) : 0
+            )
+            .filter((id) => id > 0)
+        : undefined;
+      const cmdToFac = (cmdId: number): number => {
+        if (cmdId === 101 || cmdId === 601 || cmdId === 1101 || cmdId === 2101) return 0;
+        if (cmdId === 105 || cmdId === 602 || cmdId === 1102 || cmdId === 2102) return 1;
+        if (cmdId === 102 || cmdId === 603 || cmdId === 1103 || cmdId === 2103) return 2;
+        if (cmdId === 103 || cmdId === 604 || cmdId === 1104 || cmdId === 2104) return 3;
+        if (cmdId === 106 || cmdId === 605 || cmdId === 1105 || cmdId === 2105) return 4;
+        return -1;
+      };
+      const levels: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+      let hasLevels = false;
+      if (Array.isArray(rawChara.training_level_info_array)) {
+        for (const item of rawChara.training_level_info_array) {
+          if (!item || typeof item !== 'object') continue;
+          const rec = item as Record<string, unknown>;
+          const cid = n(rec.command_id);
+          // Skip temporary Summer Camp Lv.5 overrides (601..605) when reading persistent base levels.
+          if (cid >= 601 && cid <= 605) continue;
+          const f = cmdToFac(cid);
+          const lvl = n(rec.level);
+          if (f >= 0 && lvl > 0) {
+            levels[f] = lvl;
+            hasLevels = true;
+          }
+        }
+      }
+      const offered: Array<[number, number, number, number, number]> = [
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0]
+      ];
+      let hasOffers = false;
+      if (Array.isArray(rawHome?.command_info_array)) {
+        for (const cmd of rawHome.command_info_array) {
+          if (!cmd || typeof cmd !== 'object') continue;
+          const rec = cmd as Record<string, unknown>;
+          const f = cmdToFac(n(rec.command_id));
+          if (f < 0 || !Array.isArray(rec.params_inc_dec_info_array)) continue;
+          for (const p of rec.params_inc_dec_info_array) {
+            if (!p || typeof p !== 'object') continue;
+            const pr = p as Record<string, unknown>;
+            const t = n(pr.target_type);
+            const v = n(pr.value);
+            if (t >= 1 && t <= 5 && v > 0) {
+              offered[f]![t - 1] = (offered[f]![t - 1] ?? 0) + v;
+              hasOffers = true;
+            }
+          }
+        }
+      }
+      this.#recordHistoryEntry({
+        turn: packet.turn,
+        cardId: packet.card_id,
+        scenarioId: packet.scenario_id,
+        stats: [
+          n(rawChara.speed),
+          n(rawChara.stamina),
+          n(rawChara.power),
+          n(rawChara.guts),
+          n(rawChara.wiz)
+        ],
+        energy: n(rawChara.vital, 100),
+        skillPoints: n(rawChara.skill_point),
+        fans: packet.fans || n(rawChara.fans),
+        mood: n(rawChara.motivation, 3),
+        evaluationValue:
+          this.liveTurn?.turn === packet.turn ? this.liveTurn.evaluation_value : null,
+        facilityLevels: hasLevels ? levels : undefined,
+        offeredGains: hasOffers ? offered : undefined,
+        skillIds: rawSkills,
+        timestamp
+      });
+    }
+  }
+
+  #applyLiveEvent(event: LiveCareerEventPayload): void {
+    this.liveEvent = event;
+    const cached = this.eventEffectsCache.get(event.story_id);
+    this.liveEventEffects = cached
+      ? { story_id: event.story_id, cached: true, choices: cached }
+      : null;
+    const prev = this.liveTurnHistory;
+    const last = prev[prev.length - 1];
+    if (last && last.turn === event.turn && last.cardId === event.card_id) {
+      const existing = last.eventStoryIds ?? [];
+      if (!existing.includes(event.story_id)) {
+        this.liveTurnHistory = [
+          ...prev.slice(0, -1),
+          { ...last, eventStoryIds: [...existing, event.story_id] }
+        ];
+      }
+    }
+  }
+
+  #applyLiveEventEffects(effects: LiveEventEffectsPayload): void {
+    if (effects.story_id > 0) {
+      const next = new Map(this.eventEffectsCache);
+      next.set(effects.story_id, effects.choices);
+      this.eventEffectsCache = next;
+    }
+    if (!this.liveEvent || effects.story_id === 0 || this.liveEvent.story_id === effects.story_id) {
+      this.liveEventEffects = effects;
+    }
+  }
+
+  #applyLiveFactors(factors: LiveCareerFactorsPayload, fromVeteransDelta: boolean): void {
+    if (fromVeteransDelta && this.#liveFactorsFromDirect && this.liveFactors) {
+      if (
+        this.liveFactors.trained_chara_id > 0 &&
+        factors.trained_chara_id > 0 &&
+        this.liveFactors.trained_chara_id === factors.trained_chara_id
+      ) {
+        return;
+      }
+      if (this.liveFactors.card_id === factors.card_id) {
+        return;
+      }
+    }
+
+    const prev = this.liveFactors;
+    const sameRunAsPrev =
+      prev !== null &&
+      ((factors.trained_chara_id > 0 &&
+        prev.trained_chara_id > 0 &&
+        factors.trained_chara_id === prev.trained_chara_id) ||
+        factors.trained_chara_id === 0 ||
+        (factors.card_id > 0 && prev.card_id === factors.card_id && factors.stage === 'reroll'));
+
+    let merged: LiveCareerFactorsPayload = factors;
+    if (sameRunAsPrev && prev) {
+      const incomingHasStats = factors.stats.some((v) => v > 0);
+      merged = {
+        capture_id: factors.capture_id,
+        trained_chara_id: factors.trained_chara_id || prev.trained_chara_id,
+        card_id: factors.card_id || prev.card_id,
+        scenario_id: factors.scenario_id || prev.scenario_id,
+        rank_score: factors.rank_score || prev.rank_score,
+        rarity: incomingHasStats ? factors.rarity : prev.rarity || factors.rarity,
+        stats: incomingHasStats ? factors.stats : prev.stats,
+        aptitudes: factors.aptitudes ?? prev.aptitudes,
+        factors: factors.factors.length > 0 ? factors.factors : prev.factors,
+        candidate_factors: factors.candidate_factors,
+        reroll_count: Math.max(factors.reroll_count, prev.reroll_count),
+        max_reroll_count: factors.max_reroll_count ?? prev.max_reroll_count,
+        skill_ids: factors.skill_ids.length > 0 ? factors.skill_ids : prev.skill_ids,
+        win_saddle_ids:
+          factors.win_saddle_ids.length > 0 ? factors.win_saddle_ids : prev.win_saddle_ids,
+        stage: factors.stage
+      };
+    }
+
+    if (merged.stats.every((v) => v <= 0) && this.liveTurn) {
+      const matchesTurn =
+        merged.card_id === 0 ||
+        this.liveTurn.card_id === 0 ||
+        merged.card_id === this.liveTurn.card_id;
+      if (matchesTurn) {
+        merged = {
+          ...merged,
+          card_id: merged.card_id || this.liveTurn.card_id,
+          scenario_id: merged.scenario_id || this.liveTurn.scenario_id,
+          rank_score: merged.rank_score || this.liveTurn.evaluation_value || 0,
+          rarity: this.liveTurn.star || merged.rarity,
+          stats: [...this.liveTurn.stats],
+          aptitudes: merged.aptitudes ?? this.liveTurn.aptitudes,
+          skill_ids:
+            merged.skill_ids.length > 0
+              ? merged.skill_ids
+              : this.liveTurn.skills.map((s) => s.skill_id)
+        };
+      }
+    }
+
+    this.liveFactors = merged;
+    this.#liveFactorsFromDirect = !fromVeteransDelta;
+  }
+
+  #applyLiveRaceResult(result: LiveRaceResultPayload): void {
+    this.lastRaceResult = result;
+    const prev = this.liveTurnHistory;
+    const last = prev[prev.length - 1];
+    const prior = prev.length >= 2 ? (prev[prev.length - 2] ?? null) : null;
+    const lastIsPostRaceEntry =
+      last !== undefined &&
+      ((result.turn > 0 && last.turn === result.turn + 1) ||
+        (prior !== null &&
+          last.fans > prior.fans &&
+          (result.turn === 0 || last.turn === result.turn)));
+
+    if (lastIsPostRaceEntry && last) {
+      this.#pendingRaceResult = null;
+      this.liveTurnHistory = [
+        ...prev.slice(0, -1),
+        {
+          ...last,
+          raceResult: {
+            programId: result.program_id,
+            resultRank: result.result_rank,
+            statGains: [...result.stat_gains],
+            skillPoints: result.skill_points,
+            energyDelta: result.energy_delta,
+            fans: result.fans
+          }
+        }
+      ];
+    } else {
+      this.#pendingRaceResult = result;
+    }
+  }
+
+  #recordHistoryEntry(entry: TurnHistoryEntry): void {
+    const prev = this.liveTurnHistory;
+    const last = prev[prev.length - 1];
+    if (
+      !last ||
+      last.cardId !== entry.cardId ||
+      last.scenarioId !== entry.scenarioId ||
+      entry.turn < last.turn
+    ) {
+      this.#pendingRaceResult = null;
+      this.liveTurnHistory = [entry];
+      return;
+    }
+
+    let nextEntry = entry;
+    const pending = this.#pendingRaceResult;
+    if (
+      pending &&
+      !nextEntry.raceResult &&
+      entry.turn > last.turn &&
+      (pending.turn === 0 || entry.turn === pending.turn || entry.turn === pending.turn + 1)
+    ) {
+      nextEntry = {
+        ...entry,
+        raceResult: {
+          programId: pending.program_id,
+          resultRank: pending.result_rank,
+          statGains: [...pending.stat_gains],
+          skillPoints: pending.skill_points,
+          energyDelta: pending.energy_delta,
+          fans: pending.fans
+        }
+      };
+      this.#pendingRaceResult = null;
+    }
+
+    if (last.turn === nextEntry.turn) {
+      this.liveTurnHistory = [
+        ...prev.slice(0, -1),
+        {
+          ...nextEntry,
+          evaluationValue: nextEntry.evaluationValue ?? last.evaluationValue,
+          facilityLevels: nextEntry.facilityLevels ?? last.facilityLevels,
+          offeredGains: nextEntry.offeredGains ?? last.offeredGains,
+          skillIds: nextEntry.skillIds ?? last.skillIds,
+          eventStoryIds: last.eventStoryIds,
+          raceResult: nextEntry.raceResult ?? last.raceResult
+        }
+      ];
+      return;
+    }
+    this.liveTurnHistory = [...prev, nextEntry].slice(-80);
+  }
+
+  #applyDesktopStatus(status: DesktopCompanionStatus): void {
+    this.desktopStatus = status;
+    this.desktopHandlesUploads = status.uploadKey;
+    if (status.uploadKey) {
+      this.tokenHandedOff = true;
+    }
+    if (this.#forwarder) {
+      this.#forwarder.setEnabled(this.#userAutoSyncEnabled && !status.uploadKey);
+    }
+  }
+
+  #maybeHandoffTokenDirect(): void {
+    const token = this.#authTokens.companionToken;
+    if (!token || this.connectionState !== 'connected') return;
+    if (!this.desktopStatus || this.desktopStatus.uploadKey) return;
+    if (this.#handedOffToken === token) return;
+    this.sendCompanionToken(token);
   }
 
   #startPairingFromSearchOrSaved(search: string): CompanionBridgeConnectInput | null {
@@ -409,6 +1116,11 @@ export class CompanionBridgeSession {
   }
 
   async #connectDescriptor(descriptor: ClientConnectionDescriptor): Promise<void> {
+    try {
+      this.companionHttpOrigin = httpOriginFromWsEndpoint(descriptor.endpoint);
+    } catch {
+      /* Keep previous HTTP origin on invalid endpoint. */
+    }
     if (this.#bridge) {
       await this.#bridge.connect(descriptor);
       return;
@@ -416,35 +1128,204 @@ export class CompanionBridgeSession {
     this.#postToWorker({ type: 'connect', descriptor });
   }
 
+  #postChannel(message: LeaderChannelMessage): void {
+    if (!this.#leaderChannel) return;
+    try {
+      this.#leaderChannel.postMessage(message);
+    } catch {
+      /* Channel may already be closing or payload uncloneable. */
+    }
+  }
+
+  #snapshotMirroredState(): MirroredBridgeState {
+    return {
+      connectionState: this.connectionState,
+      lastError: this.lastError,
+      lastEventAt: this.lastEventAt,
+      companionHttpOrigin: this.companionHttpOrigin,
+      envelopes: this.envelopes.slice(0, MAX_ENVELOPE_LOG),
+      desktopHandlesUploads: this.desktopHandlesUploads,
+      desktopStatus: this.desktopStatus ? $state.snapshot(this.desktopStatus) : null,
+      tokenHandedOff: this.tokenHandedOff,
+      liveTurn: this.liveTurn,
+      liveTurnAt: this.liveTurnAt,
+      livePacket: this.livePacket,
+      livePacketAt: this.livePacketAt,
+      liveEvent: this.liveEvent,
+      liveEventEffects: this.liveEventEffects,
+      liveFactors: this.liveFactors,
+      lastRaceResult: this.lastRaceResult,
+      liveTurnHistory: this.liveTurnHistory,
+      activeRun: this.activeRun ? $state.snapshot(this.activeRun) : null,
+      detectedTrainerId: this.detectedTrainerId,
+      accountNotLinked: this.accountNotLinked ? $state.snapshot(this.accountNotLinked) : null,
+      sessionUnauthorized: this.sessionUnauthorized,
+      syncPendingCount: this.syncPendingCount,
+      syncUploadedCount: this.syncUploadedCount,
+      syncFailedCount: this.syncFailedCount,
+      lastSyncAt: this.lastSyncAt,
+      lastSyncError: this.lastSyncError
+    };
+  }
+
+  #scheduleStateBroadcast(): void {
+    if (!this.#worker || !this.#leaderChannel || this.standbyOtherTab || this.#broadcastQueued) {
+      return;
+    }
+    this.#broadcastQueued = true;
+    queueMicrotask(() => {
+      this.#broadcastQueued = false;
+      if (!this.active || !this.#worker || !this.#leaderChannel || this.standbyOtherTab) return;
+      this.#postChannel({ type: 'state-sync', state: this.#snapshotMirroredState() });
+    });
+  }
+
+  #applyMirroredState(state: MirroredBridgeState): void {
+    this.#setConnectionState(state.connectionState);
+    this.lastError = state.lastError;
+    this.lastEventAt = state.lastEventAt;
+    clientLastEvent.set(state.lastEventAt);
+    this.companionHttpOrigin = state.companionHttpOrigin;
+    this.envelopes = state.envelopes;
+    this.desktopHandlesUploads = state.desktopHandlesUploads;
+    this.desktopStatus = state.desktopStatus;
+    this.tokenHandedOff = state.tokenHandedOff;
+    this.liveTurn = state.liveTurn;
+    this.liveTurnAt = state.liveTurnAt;
+    this.livePacket = state.livePacket;
+    this.livePacketAt = state.livePacketAt;
+    this.liveEvent = state.liveEvent;
+    this.liveEventEffects = state.liveEventEffects;
+    this.liveFactors = state.liveFactors;
+    this.lastRaceResult = state.lastRaceResult;
+    this.liveTurnHistory = state.liveTurnHistory;
+    this.activeRun = state.activeRun;
+    this.detectedTrainerId = state.detectedTrainerId;
+    this.accountNotLinked = state.accountNotLinked;
+    this.sessionUnauthorized = state.sessionUnauthorized;
+    this.syncPendingCount = state.syncPendingCount;
+    this.syncUploadedCount = state.syncUploadedCount;
+    this.syncFailedCount = state.syncFailedCount;
+    this.lastSyncAt = state.lastSyncAt;
+    this.lastSyncError = state.lastSyncError;
+  }
+
   #setupLeaderChannel(): void {
     if (typeof BroadcastChannel === 'undefined' || this.#leaderChannel) return;
     this.#leaderChannel = new BroadcastChannel(LEADER_CHANNEL_NAME);
-    this.#leaderChannel.onmessage = (event: MessageEvent<{ type?: string }>) => {
-      if (event.data?.type === 'leader-released' && this.active && this.standbyOtherTab) {
-        void this.#acquireLeaderAndBoot();
+    this.#leaderChannel.onmessage = (event: MessageEvent<LeaderChannelMessage>) => {
+      const data = event.data;
+      if (!data || !this.active) return;
+
+      if (this.standbyOtherTab) {
+        if (data.type === 'state-sync') {
+          this.#applyMirroredState(data.state);
+        } else if (data.type === 'leader-released') {
+          this.#waitForLeaderLock();
+        }
+        return;
+      }
+
+      if (!this.#worker) return;
+      switch (data.type) {
+        case 'request-state':
+          this.#postChannel({ type: 'state-sync', state: this.#snapshotMirroredState() });
+          break;
+        case 'proxy-command':
+          this.#postToWorker({ type: 'send-command', command: data.command });
+          break;
+        case 'proxy-snapshot':
+          this.#postToWorker({ type: 'request-snapshot' });
+          break;
+        case 'proxy-auto-pair':
+          void this.autoPair(data.endpoint);
+          break;
+        case 'proxy-disconnect':
+          this.disconnect();
+          break;
       }
     };
+  }
+
+  #waitForLeaderLock(): void {
+    if (!this.active || !this.standbyOtherTab) return;
+    if (
+      this.#leaderWaitController ||
+      typeof navigator === 'undefined' ||
+      !navigator.locks?.request
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    this.#leaderWaitController = controller;
+    void navigator.locks
+      .request(LEADER_LOCK_NAME, { signal: controller.signal }, async () => {
+        if (this.#leaderWaitController === controller) {
+          this.#leaderWaitController = null;
+        }
+        if (!this.active) return;
+        this.standbyOtherTab = false;
+        this.#startWorker();
+
+        try {
+          await new Promise<void>((resolve) => {
+            this.#releaseLeaderLock = resolve;
+          });
+        } finally {
+          this.#releaseLeaderLock = null;
+        }
+      })
+      .finally(() => {
+        if (this.#leaderWaitController === controller) {
+          this.#leaderWaitController = null;
+        }
+        if (!this.standbyOtherTab && this.#leaderChannel) {
+          this.#postChannel({ type: 'leader-released' });
+        }
+      })
+      .catch(() => {
+        if (this.#leaderWaitController === controller) {
+          this.#leaderWaitController = null;
+        }
+      });
   }
 
   async #acquireLeaderAndBoot(): Promise<void> {
     if (!this.active) return;
 
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-      await navigator.locks.request(LEADER_LOCK_NAME, { ifAvailable: true }, async (lock) => {
-        if (!lock) {
-          this.standbyOtherTab = true;
-          this.isBackgroundWorkerActive = false;
-          return;
-        }
+      let acquired = false;
+      void navigator.locks
+        .request(LEADER_LOCK_NAME, { ifAvailable: true }, async (lock) => {
+          if (!lock) {
+            if (!this.active) return;
+            this.standbyOtherTab = true;
+            this.isBackgroundWorkerActive = false;
+            this.#postChannel({ type: 'request-state' });
+            this.#waitForLeaderLock();
+            return;
+          }
 
-        if (!this.active) return;
-        this.standbyOtherTab = false;
-        this.#startWorker();
+          acquired = true;
+          if (!this.active) return;
+          this.standbyOtherTab = false;
+          this.#startWorker();
 
-        await new Promise<void>((resolve) => {
-          this.#releaseLeaderLock = resolve;
-        });
-      });
+          try {
+            await new Promise<void>((resolve) => {
+              this.#releaseLeaderLock = resolve;
+            });
+          } finally {
+            this.#releaseLeaderLock = null;
+          }
+        })
+        .finally(() => {
+          if (acquired && this.#leaderChannel) {
+            this.#postChannel({ type: 'leader-released' });
+          }
+        })
+        .catch(() => undefined);
       return;
     }
 
@@ -469,26 +1350,76 @@ export class CompanionBridgeSession {
             this.lastEventAt = msg.timestamp;
             clientLastEvent.set(msg.timestamp);
           }
+          this.#scheduleStateBroadcast();
           break;
         case 'envelope-summary':
           this.#recordEnvelopeSummary(msg.summary);
           this.lastEventAt = msg.summary.timestamp;
           clientLastEvent.set(msg.summary.timestamp);
+          this.#scheduleStateBroadcast();
           break;
         case 'detected-trainer':
           this.detectedTrainerId = msg.accountId;
+          this.#scheduleStateBroadcast();
+          break;
+        case 'desktop-status':
+          this.#applyDesktopStatus(msg.status);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'token-handed-off':
+          this.tokenHandedOff = true;
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-turn':
+          this.#applyLiveTurn(msg.turn, msg.timestamp);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-packet':
+          if (shouldAcceptCareerPacket(this.livePacket, msg.packet)) {
+            this.#applyLivePacket(msg.packet, msg.timestamp);
+            this.#scheduleStateBroadcast();
+          }
+          break;
+        case 'career-event':
+          this.#applyLiveEvent(msg.event);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-event-effects':
+          this.#applyLiveEventEffects(msg.effects);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-factors':
+          this.#applyLiveFactors(msg.factors, Boolean(msg.fromVeteransDelta));
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-race-result':
+          this.#applyLiveRaceResult(msg.result);
+          this.#scheduleStateBroadcast();
           break;
         case 'sync-snapshot':
           this.#applyForwarderSnapshot(msg.snapshot);
           if (this.#accountId) {
             writeStoredActiveRun(this.#accountId, msg.snapshot.activeRun);
           }
+          this.#scheduleStateBroadcast();
           break;
         case 'session-unauthorized':
           this.sessionUnauthorized = true;
+          this.#scheduleStateBroadcast();
+          break;
+        case 'pairing-rejected':
+          clearSavedPairing();
+          if (this.active && !this.standbyOtherTab && !this.#manualDisconnect) {
+            this.#clearAutoPairTimer();
+            const targetEndpoint = msg.endpoint || DEFAULT_COMPANION_WS_ENDPOINT;
+            this.#autoPairTimer = setTimeout(() => {
+              void this.autoPair(targetEndpoint);
+            }, 300);
+          }
           break;
         case 'error':
           this.lastError = msg.message;
+          this.#scheduleStateBroadcast();
           break;
         case 'flushed': {
           const resolve = this.#flushWaiters.get(msg.requestId);
@@ -503,6 +1434,7 @@ export class CompanionBridgeSession {
 
     worker.onerror = (event) => {
       this.lastError = event.message || 'Companion background worker failed.';
+      this.#scheduleStateBroadcast();
     };
 
     this.#postToWorker({
@@ -510,7 +1442,7 @@ export class CompanionBridgeSession {
       companionToken: this.#authTokens.companionToken,
       bearerToken: this.#authTokens.bearerToken
     });
-    this.#postToWorker({ type: 'set-auto-sync', enabled: this.autoSyncEnabled });
+    this.#postToWorker({ type: 'set-auto-sync', enabled: this.#userAutoSyncEnabled });
     if (this.#accountId) {
       this.#postToWorker({
         type: 'set-account',
@@ -541,7 +1473,6 @@ export class CompanionBridgeSession {
   }
 
   #applyForwarderSnapshot(snap: IngestForwarderSnapshot): void {
-    this.autoSyncEnabled = snap.enabled;
     this.activeRun = snap.activeRun;
     if (snap.detectedAccountId) {
       this.detectedTrainerId = snap.detectedAccountId;
@@ -560,7 +1491,7 @@ export class CompanionBridgeSession {
   }
 }
 
-export function pairUrlFromWsEndpoint(wsEndpoint: string): string {
+export function httpOriginFromWsEndpoint(wsEndpoint: string): string {
   const parsed = new URL(wsEndpoint.trim());
   if (!['ws:', 'wss:'].includes(parsed.protocol)) {
     throw new Error('Pairing endpoint must use WebSocket transport.');
@@ -569,7 +1500,11 @@ export function pairUrlFromWsEndpoint(wsEndpoint: string): string {
     throw new Error('Pairing endpoint must stay on this device.');
   }
   const httpProtocol = parsed.protocol === 'wss:' ? 'https:' : 'http:';
-  return `${httpProtocol}//${parsed.host}/pair`;
+  return `${httpProtocol}//${parsed.host}`;
+}
+
+export function pairUrlFromWsEndpoint(wsEndpoint: string): string {
+  return `${httpOriginFromWsEndpoint(wsEndpoint)}/pair`;
 }
 
 export function parsePairingFromSearch(search: string): CompanionBridgeConnectInput | null {
@@ -626,6 +1561,14 @@ function savePairing(input: CompanionBridgeConnectInput): void {
       JSON.stringify({ ...input, savedAt: Date.now() })
     );
   } catch {
-    /* Session storage may be disabled; pairing still works for this route mount. */
+    /* Session storage may be disabled. Pairing still works for this route mount. */
+  }
+}
+
+function clearSavedPairing(): void {
+  try {
+    window.sessionStorage.removeItem(PAIRING_STORAGE_KEY);
+  } catch {
+    /* Session storage may be disabled. */
   }
 }

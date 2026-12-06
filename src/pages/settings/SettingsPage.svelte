@@ -57,7 +57,10 @@
         <ContentAd routeId="settings" />
         <ConnectedLoginsSettings onerror={(message) => (loadError = message)} />
         <ApiKeySettings />
-        <CompanionSessionsPanel isSignedIn={Boolean($authUser)} />
+        <CompanionSessionsPanel
+          isSignedIn={Boolean($authUser)}
+          showOpenCompanionLink
+        />
         <DeleteAccountSettings />
       </div>
     {/if}

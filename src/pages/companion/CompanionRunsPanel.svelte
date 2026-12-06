@@ -1,8 +1,23 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
+  import Artwork from '@/components/game/Artwork.svelte';
+  import RankBadge from '@/components/game/RankBadge.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
+  import { scenarioLabel } from '@/lib/game-data/scenarios';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
+  import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
+  import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
+  import RunAnalysisView from '@/pages/training/RunAnalysisView.svelte';
+  import { trainingRepository } from '@/pages/training/training-repository';
+  import type { ScenarioBenchmarks } from '@/pages/training/training-types';
   import {
     companionRepository,
     type AnalyticsSummaryResponse,
@@ -23,6 +38,10 @@
   let error = $state('');
   let notice = $state('');
 
+  let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
+  let supportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
+  let skills = $state.raw<ReadonlyMap<number, SkillData>>(new Map());
+  let scenarioBenchmarks = $state.raw<ReadonlyMap<number, ScenarioBenchmarks>>(new Map());
   let analytics = $state<AnalyticsSummaryResponse | null>(null);
   let runs = $state<TrainingRunRow[]>([]);
   let replays = $state<RaceReplayRow[]>([]);
@@ -32,6 +51,11 @@
   let ttCutoffs = $state<TtCutoffsResponse | null>(null);
   let ttVolume = $state<TtVolumeResponse | null>(null);
   let ttLoading = $state(false);
+
+  const regionOptions = [
+    { value: 'global', label: 'Global' },
+    { value: 'jp', label: 'JP' }
+  ];
 
   const ingestPresets: Record<string, { path: string; payload: unknown }> = {
     'Manual Run': {
@@ -110,84 +134,7 @@
         team_json: [{ card_id: 100101, rank_score: 25400 }]
       }
     },
-    Achievements: {
-      path: '/ingest/achievements',
-      payload: {
-        items: [{ kind: 'title', item_id: 101, meta_json: { source: 'bridge-test' } }]
-      }
-    },
-    'Gacha Pulls': {
-      path: '/ingest/gacha-pulls',
-      payload: {
-        pulls: [
-          {
-            pull_uid: 'test-pull-0001',
-            banner_id: 3001,
-            gacha_type: 'character',
-            rarity: 3,
-            item_id: 100101,
-            is_pickup: true,
-            is_free: false,
-            pity_count: 42
-          }
-        ]
-      }
-    },
-    'Race Replay': {
-      path: '/ingest/race-replay',
-      payload: {
-        race_kind: 'cm',
-        race_id: 9001,
-        cm_id: 22,
-        summary: { distance: 2000, track: 'Tokyo' },
-        replay_payload: { frames: [{ t: 0, positions: [0, 0, 0] }] }
-      }
-    },
-    'LoH Season Result': {
-      path: '/ingest/loh-result',
-      payload: {
-        heroes_id: 11,
-        region: 'global',
-        stage: 2,
-        stage_step: 4,
-        league_rank: 15,
-        league_score: 33400,
-        ranking: 142,
-        is_finalist: true,
-        hero_gauge: 100,
-        team_name: 'Bridge Test Team',
-        chara_stats: [
-          {
-            trained_chara_id: 700001,
-            card_id: 100101,
-            running_style: 1,
-            rank_count_1: 18,
-            rank_count_2: 7,
-            rank_count_3: 3,
-            rank_count_unplaced: 2
-          }
-        ]
-      }
-    },
-    'LoH Borders & Top-96': {
-      path: '/ingest/loh-rankings',
-      payload: {
-        heroes_id: 11,
-        region: 'global',
-        borders: [{ ranking_range_id: 1, league_score: 36800 }],
-        ranking_entries: [
-          {
-            rank: 1,
-            league_score: 38200,
-            viewer_id: 123456789,
-            snapshot_id: 1,
-            team_name: 'Sample Top Team',
-            leader_chara_id: 100101
-          }
-        ]
-      }
-    },
-    'TT Cutoff & Player Volume': {
+    'TT Cutoff': {
       path: '/ingest/tt-cutoff',
       payload: {
         region: 'global',
@@ -205,35 +152,6 @@
         best_point: 561000
       }
     },
-    'CM Chara Stats': {
-      path: '/ingest/cm-chara-stats',
-      payload: {
-        cm_id: 22,
-        stats: [
-          {
-            trained_chara_id: 500101,
-            card_id: 100101,
-            race_count: 20,
-            win_count: 9,
-            second_count: 6,
-            third_count: 3
-          }
-        ]
-      }
-    },
-    'Event (Training Challenge)': {
-      path: '/ingest/event-record',
-      payload: {
-        event_type: 'training_challenge',
-        event_id: 301,
-        region: 'global',
-        score: 48200,
-        rank: 124,
-        win_count: 5,
-        clear_count: 5,
-        details_json: { mission_clear_count: 15 }
-      }
-    },
     'Auth-Leak Guard (expect 400)': {
       path: '/ingest/training-run',
       payload: {
@@ -249,6 +167,31 @@
   let ingestBusy = $state(false);
   let ingestResultText = $state('');
   let ingestError = $state('');
+
+  onMount(() => {
+    let active = true;
+    void Promise.allSettled([
+      loadCharacters(),
+      loadSupportCards(),
+      loadSkills(),
+      trainingRepository.loadDataset(false)
+    ]).then(([charRes, suppRes, skillRes, benchRes]) => {
+      if (!active) return;
+      if (charRes.status === 'fulfilled') characters = charRes.value;
+      if (suppRes.status === 'fulfilled') {
+        supportCards = new Map(suppRes.value.map((c) => [Number(c.id), c]));
+      }
+      if (skillRes.status === 'fulfilled') skills = skillRes.value;
+      if (benchRes.status === 'fulfilled') {
+        scenarioBenchmarks = new Map(
+          benchRes.value.benchmarks.scenarios.map((s) => [s.scenario_id, s])
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  });
 
   $effect(() => {
     const target = accountId;
@@ -406,6 +349,15 @@
       busyRunId = '';
     }
   }
+
+  function traineeLabel(cardId: number | null): string {
+    if (!cardId) return 'Unknown trainee';
+    return characters.get(cardId)?.name ?? `Trainee ${cardId}`;
+  }
+
+  function formatScenario(scenarioId: number): string {
+    return scenarioLabel(scenarioId) ?? `Scenario ${scenarioId}`;
+  }
 </script>
 
 {#if !accountId}
@@ -414,265 +366,189 @@
     tone="info"
     reportable={false}
   >
-    Sign in and verify a linked trainer account to view stored runs or send ingest test payloads.
+    Sign in and verify a linked trainer account to view your career benchmarks, stored runs, and
+    Team Trials cutoffs.
   </Banner>
 {:else}
-  {#if error}
-    <Banner
-      title={error}
-      tone="danger"
-      reportable={false}
-    />
-  {/if}
-  {#if notice}
-    <Banner
-      title={notice}
-      tone="success"
-      reportable={false}
-    />
-  {/if}
-
-  <section
-    class="companion-card"
-    aria-labelledby="analytics-heading"
-  >
-    <div class="companion-run-header">
-      <h2 id="analytics-heading">Segregated analytics rollup (Manual vs Independent)</h2>
-      <Button
-        variant="ghost"
-        size="sm"
-        onclick={() => void loadRunsAndAnalytics(accountId)}
-      >
-        Refresh
-      </Button>
-    </div>
-
-    {#if loading && !analytics}
-      <Spinner
-        centered
-        minHeight="100px"
-        label="Loading analytics..."
+  <div class="runs-stack">
+    {#if error}
+      <Banner
+        title={error}
+        tone="danger"
+        reportable={false}
       />
-    {:else if analytics}
-      <div class="companion-metrics">
-        <div class="companion-metric-box">
-          <h3>Manual runs ({analytics.manual.length} scenario group(s))</h3>
-          {#if !analytics.manual.length}
-            <p class="companion-muted">No manual runs recorded yet.</p>
-          {:else}
-            <pre class="companion-pre">{JSON.stringify(analytics.manual, null, 2)}</pre>
-          {/if}
-        </div>
-        <div class="companion-metric-box">
-          <h3>Independent / auto runs ({analytics.independent.length} scenario group(s))</h3>
-          {#if !analytics.independent.length}
-            <p class="companion-muted">No independent runs recorded yet.</p>
-          {:else}
-            <pre class="companion-pre">{JSON.stringify(analytics.independent, null, 2)}</pre>
-          {/if}
-        </div>
-      </div>
     {/if}
-  </section>
+    {#if notice}
+      <Banner
+        title={notice}
+        tone="success"
+        reportable={false}
+      />
+    {/if}
 
-  <section
-    class="companion-card"
-    aria-labelledby="tt-cutoffs-heading"
-  >
-    <div class="companion-run-header">
-      <h2 id="tt-cutoffs-heading">Team Trials Cutoffs and Estimated Player Volume</h2>
-      <div class="companion-actions">
-        <Button
-          variant={ttRegion === 'global' ? 'primary' : 'ghost'}
-          size="sm"
-          onclick={() => void loadTeamTrials('global')}
-        >
-          Global
-        </Button>
-        <Button
-          variant={ttRegion === 'jp' ? 'primary' : 'ghost'}
-          size="sm"
-          onclick={() => void loadTeamTrials('jp')}
-        >
-          JP
-        </Button>
+    <section
+      class="runs-card"
+      aria-labelledby="analytics-heading"
+    >
+      <div class="runs-head">
+        <h2 id="analytics-heading">Career Benchmarks (Manual vs Independent)</h2>
         <Button
           variant="ghost"
           size="sm"
-          onclick={() => void loadTeamTrials(ttRegion)}
+          icon="refresh"
+          onclick={() => void loadRunsAndAnalytics(accountId)}
         >
           Refresh
         </Button>
       </div>
-    </div>
 
-    {#if ttLoading && !ttCutoffs}
-      <Spinner
-        centered
-        minHeight="80px"
-        label="Loading Team Trials cutoffs..."
-      />
-    {:else if ttCutoffs}
-      <p class="companion-muted">
-        Latest term: {ttCutoffs.term_id ?? 'None yet'}, Estimated active players: {ttCutoffs.estimated_total_players !==
-        null
-          ? ttCutoffs.estimated_total_players.toLocaleString()
-          : 'Waiting for class border observations'}
-      </p>
-
-      {#if !ttCutoffs.classes.length}
-        <p class="companion-muted">
-          No Team Trials class cutoffs recorded yet for {ttRegion.toUpperCase()}.
-        </p>
-      {:else}
-        <div class="companion-tt-grid">
-          {#each ttCutoffs.classes as cls (cls.team_class)}
-            <div class="companion-metric-box">
-              <h3>Class {cls.team_class}</h3>
-              <p class="companion-muted">
-                Est. players: {cls.estimated_class_players !== null
-                  ? cls.estimated_class_players.toLocaleString()
-                  : 'N/A'} (Samples: {cls.sample_count})
-              </p>
-              <p class="companion-muted">
-                Promo: {cls.promotion_point.toLocaleString()} pts (rank {cls.promotion_rank.toLocaleString()})
-              </p>
-              <p class="companion-muted">
-                Keep: {cls.keep_point.toLocaleString()} pts (rank {cls.keep_rank.toLocaleString()})
-              </p>
-              <p class="companion-muted">
-                Demote: {cls.demotion_point.toLocaleString()} pts (rank {cls.demotion_rank.toLocaleString()})
-              </p>
-            </div>
-          {/each}
-        </div>
-      {/if}
-
-      {#if ttVolume?.terms?.length}
-        <div class="companion-metric-box">
-          <h3>Recent term volume ({ttVolume.terms.length})</h3>
-          <p class="companion-muted">
-            {ttVolume.terms
-              .map(
-                (t) =>
-                  `Term ${t.term_id}: ${t.estimated_total_players !== null ? t.estimated_total_players.toLocaleString() : 'N/A'}`
-              )
-              .join(', ')}
-          </p>
-        </div>
-      {/if}
-    {:else}
-      <p class="companion-muted">
-        Team Trials cutoff data is unavailable for {ttRegion.toUpperCase()}.
-      </p>
-    {/if}
-  </section>
-
-  <div class="companion-grid companion-grid--2col">
-    <section
-      class="companion-card"
-      aria-labelledby="ingest-sandbox-heading"
-    >
-      <h2 id="ingest-sandbox-heading">Ingest endpoint sandbox</h2>
-      <p class="companion-muted">
-        Send test payloads directly to umamoe-ingest (respects sync opt-outs, R2 uploads, and
-        auth-leak guard).
-      </p>
-
-      <div class="companion-actions">
-        {#each Object.keys(ingestPresets) as presetName (presetName)}
-          <Button
-            variant="ghost"
-            size="sm"
-            onclick={() => applyPreset(presetName)}
-          >
-            {presetName}
-          </Button>
-        {/each}
-      </div>
-
-      <div class="companion-field">
-        <label for="ingest-target-path">Target ingest path</label>
-        <input
-          id="ingest-target-path"
-          class="companion-input"
-          type="text"
-          bind:value={targetPath}
+      {#if loading && !analytics}
+        <Spinner
+          centered
+          minHeight="100px"
+          label="Loading analytics"
         />
-      </div>
+      {:else if analytics}
+        <div class="runs-compare">
+          <div class="rollup-column">
+            <h3>Manual runs ({analytics.manual.length})</h3>
+            {#if !analytics.manual.length}
+              <p class="runs-muted">No manual runs recorded yet.</p>
+            {:else}
+              <div class="rollup-list">
+                {#each analytics.manual as item (item.scenario_id)}
+                  <div class="rollup-row">
+                    <div class="rollup-scenario">
+                      <strong>{formatScenario(item.scenario_id)}</strong>
+                      <span>
+                        {item.run_count} runs, {item.total_sparks_3star} 3-star sparks
+                      </span>
+                    </div>
+                    <div class="rollup-scores">
+                      <RankBadge
+                        score={Math.round(item.best_rank_score)}
+                        size="sm"
+                      />
+                      <div class="rollup-score-col">
+                        <strong>
+                          Best {Math.round(item.best_rank_score).toLocaleString('en-US')}
+                        </strong>
+                        <small>Avg {Math.round(item.avg_rank_score).toLocaleString('en-US')}</small>
+                      </div>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
 
-      <div class="companion-field">
-        <label for="ingest-payload">JSON body</label>
-        <textarea
-          id="ingest-payload"
-          class="companion-textarea"
-          bind:value={payloadText}></textarea>
-      </div>
-
-      <div class="companion-actions">
-        <Button
-          variant="primary"
-          loading={ingestBusy}
-          onclick={() => void sendIngest()}
-        >
-          Send Ingest Request
-        </Button>
-      </div>
-
-      {#if ingestError}
-        <Banner
-          title="Ingest response error"
-          tone="danger"
-          reportable={false}
-        >
-          {ingestError}
-        </Banner>
-      {/if}
-
-      {#if ingestResultText}
-        <pre class="companion-pre">{ingestResultText}</pre>
+          <div class="rollup-column">
+            <h3>Independent runs ({analytics.independent.length})</h3>
+            {#if !analytics.independent.length}
+              <p class="runs-muted">No independent runs recorded yet.</p>
+            {:else}
+              <div class="rollup-list">
+                {#each analytics.independent as item (item.scenario_id)}
+                  <div class="rollup-row">
+                    <div class="rollup-scenario">
+                      <strong>{formatScenario(item.scenario_id)}</strong>
+                      <span>
+                        {item.run_count} runs, {item.total_sparks_3star} 3-star sparks
+                      </span>
+                    </div>
+                    <div class="rollup-scores">
+                      <RankBadge
+                        score={Math.round(item.best_rank_score)}
+                        size="sm"
+                      />
+                      <div class="rollup-score-col">
+                        <strong>
+                          Best {Math.round(item.best_rank_score).toLocaleString('en-US')}
+                        </strong>
+                        <small>Avg {Math.round(item.avg_rank_score).toLocaleString('en-US')}</small>
+                      </div>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        </div>
       {/if}
     </section>
 
     <section
-      class="companion-card"
+      class="runs-card"
       aria-labelledby="runs-list-heading"
     >
-      <div class="companion-run-header">
+      <div class="runs-head">
         <h2 id="runs-list-heading">
-          Stored runs ({runs.length}) and replays ({replays.length})
+          Stored Runs ({runs.length}) &amp; Replays ({replays.length})
         </h2>
+        <div class="runs-actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="veterans"
+            href={`/veterans/${accountId}`}
+          >
+            My Veterans
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="activity"
+            href={`/activity/${accountId}`}
+          >
+            Activity
+          </Button>
+        </div>
       </div>
 
       {#if !runs.length}
-        <p class="companion-muted">
-          No training runs stored for account {accountId} yet. Send a test run from the sandbox on the
-          left.
+        <p class="runs-muted">
+          No training runs stored for account {accountId} yet. Runs upload automatically while the companion
+          is running.
         </p>
       {:else}
-        <div class="companion-run-list">
+        <div class="run-list">
           {#each runs as run (run.run_id)}
-            <div class="companion-run-item">
-              <div class="companion-run-header">
-                <strong>
-                  {run.run_mode} ({run.region}, {run.status}) - scenario {run.scenario_id} (rank{' '}
-                  {run.rank_score ?? '-'})
-                </strong>
-                <span class="companion-muted">
-                  turns: {run.turn_count} | visibility: {run.visibility} / scope: {run.share_scope}
-                </span>
+            <article class="run-item">
+              <div class="run-top">
+                <div class="run-identity">
+                  <Artwork
+                    src={run.card_id ? umaPortrait(run.card_id) : undefined}
+                    alt={traineeLabel(run.card_id)}
+                    kind="character"
+                    size="xs"
+                  />
+                  <div class="run-identity-text">
+                    <strong>{traineeLabel(run.card_id)} ({formatScenario(run.scenario_id)})</strong>
+                    <span>
+                      {run.run_mode}, {run.region.toUpperCase()}, {run.turn_count} turns,{' '}
+                      {run.visibility}
+                    </span>
+                  </div>
+                </div>
+                <div class="run-badges">
+                  {#if run.rank_score}
+                    <RankBadge
+                      score={run.rank_score}
+                      size="sm"
+                    />
+                    <Badge tone="neutral">{run.rank_score.toLocaleString('en-US')}</Badge>
+                  {/if}
+                  <Badge tone={run.status === 'completed' ? 'success' : 'neutral'}>
+                    {run.status}
+                  </Badge>
+                </div>
               </div>
-              <span class="companion-muted">
-                run_id: {run.run_id} / folder: {run.r2_prefix ?? run.r2_key ?? '-'}
-                {#if run.r2_turns_prefix}
-                  / turns: {run.r2_turns_prefix}
-                {/if}
-              </span>
 
-              <div class="companion-actions">
+              <div class="runs-actions">
                 <Button
                   variant="secondary"
                   size="sm"
+                  icon="share"
                   loading={busyRunId === run.run_id}
                   onclick={() =>
                     void toggleShare(
@@ -682,186 +558,211 @@
                       run.redact_trainer
                     )}
                 >
-                  {run.visibility === 'private' ? 'Share Unlisted' : 'Revoke to Private'}
+                  {run.visibility === 'private' ? 'Share Unlisted' : 'Make Private'}
                 </Button>
-                {#if run.has_turn_log}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    loading={busyRunId === run.run_id}
-                    onclick={() => void inspectRunLog(run)}
-                  >
-                    Inspect Turn Log
-                  </Button>
-                {/if}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="eye"
+                  loading={busyRunId === run.run_id}
+                  onclick={() => void inspectRunLog(run)}
+                >
+                  {run.has_turn_log ? 'Analyze Inline' : 'Analyze Run'}
+                </Button>
                 <Button
                   variant="danger"
                   size="sm"
+                  icon="trash"
                   loading={busyRunId === run.run_id}
                   onclick={() => void removeRun(run)}
                 >
                   Delete
                 </Button>
               </div>
-            </div>
+            </article>
           {/each}
         </div>
       {/if}
 
       {#if selectedRunDetail}
-        <div>
-          <h3>Run detail ({selectedRunDetail.run_id})</h3>
-          <pre class="companion-pre">{JSON.stringify(selectedRunDetail, null, 2)}</pre>
+        <div style="margin-top: var(--space-3);">
+          <RunAnalysisView
+            run={selectedRunDetail}
+            benchmark={scenarioBenchmarks.get(selectedRunDetail.scenario_id) ?? null}
+            {characters}
+            {supportCards}
+            {skills}
+            syncHash={false}
+            onClose={() => (selectedRunDetail = null)}
+          />
+          <Disclosure
+            id="raw-run-json-inspect"
+            title="Raw Run JSON"
+            description={selectedRunDetail.run_id}
+            icon="tools"
+          >
+            <pre class="runs-pre">{JSON.stringify(selectedRunDetail, null, 2)}</pre>
+          </Disclosure>
         </div>
       {/if}
     </section>
+
+    <section
+      class="runs-card"
+      aria-labelledby="tt-cutoffs-heading"
+    >
+      <div class="runs-head">
+        <h2 id="tt-cutoffs-heading">Team Trials Cutoffs</h2>
+        <div class="runs-actions">
+          <SegmentedControl
+            label="Team Trials region"
+            compact
+            options={regionOptions}
+            value={ttRegion}
+            onchange={(next) => void loadTeamTrials(next as 'global' | 'jp')}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="chart"
+            href="/tools/statistics"
+          >
+            TT Stats
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="refresh"
+            onclick={() => void loadTeamTrials(ttRegion)}
+          >
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {#if ttLoading && !ttCutoffs}
+        <Spinner
+          centered
+          minHeight="80px"
+          label="Loading Team Trials cutoffs"
+        />
+      {:else if ttCutoffs}
+        <p class="runs-muted">
+          Latest term: {ttCutoffs.term_id ?? 'None yet'}, Estimated active players:{' '}
+          {ttCutoffs.estimated_total_players !== null
+            ? ttCutoffs.estimated_total_players.toLocaleString('en-US')
+            : 'Waiting for observations'}
+        </p>
+
+        {#if !ttCutoffs.classes.length}
+          <p class="runs-muted">
+            No Team Trials class cutoffs recorded yet for {ttRegion.toUpperCase()}.
+          </p>
+        {:else}
+          <div class="tt-grid">
+            {#each ttCutoffs.classes as cls (cls.team_class)}
+              <div class="tt-class-box">
+                <div class="tt-class-head">
+                  <strong>Class {cls.team_class}</strong>
+                  <Badge tone="neutral">{cls.sample_count} samples</Badge>
+                </div>
+                <div class="tt-line">
+                  <span>Promotion</span>
+                  <b>{cls.promotion_point.toLocaleString('en-US')}</b>
+                </div>
+                <div class="tt-line">
+                  <span>Retention</span>
+                  <b>{cls.keep_point.toLocaleString('en-US')}</b>
+                </div>
+                <div class="tt-line">
+                  <span>Demotion</span>
+                  <b>{cls.demotion_point.toLocaleString('en-US')}</b>
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        {#if ttVolume?.terms?.length}
+          <p class="runs-muted">
+            Recent terms:{' '}
+            {ttVolume.terms
+              .map(
+                (t) =>
+                  `${t.term_id} (${t.estimated_total_players !== null ? t.estimated_total_players.toLocaleString('en-US') : 'N/A'})`
+              )
+              .join(', ')}
+          </p>
+        {/if}
+      {:else}
+        <p class="runs-muted">
+          Team Trials cutoff data is unavailable for {ttRegion.toUpperCase()}.
+        </p>
+      {/if}
+    </section>
+
+    <Disclosure
+      id="companion-ingest-sandbox"
+      title="Ingest Endpoint Sandbox"
+      description="Developer payload tester"
+      icon="tools"
+    >
+      <div class="runs-card">
+        <div class="sandbox-body">
+          <div class="runs-actions">
+            {#each Object.keys(ingestPresets) as presetName (presetName)}
+              <Button
+                variant="ghost"
+                size="sm"
+                onclick={() => applyPreset(presetName)}
+              >
+                {presetName}
+              </Button>
+            {/each}
+          </div>
+
+          <TextField
+            id="ingest-target-path"
+            label="Target ingest path"
+            bind:value={targetPath}
+          />
+
+          <textarea
+            id="ingest-payload"
+            class="sandbox-textarea"
+            aria-label="JSON payload body"
+            bind:value={payloadText}></textarea>
+
+          <div class="runs-actions">
+            <Button
+              variant="primary"
+              size="sm"
+              loading={ingestBusy}
+              onclick={() => void sendIngest()}
+            >
+              Send Ingest Request
+            </Button>
+          </div>
+
+          {#if ingestError}
+            <Banner
+              title="Ingest response error"
+              tone="danger"
+              reportable={false}
+            >
+              {ingestError}
+            </Banner>
+          {/if}
+
+          {#if ingestResultText}
+            <pre class="runs-pre">{ingestResultText}</pre>
+          {/if}
+        </div>
+      </div>
+    </Disclosure>
   </div>
 {/if}
 
 <style>
-  .companion-grid {
-    display: grid;
-    gap: var(--space-4);
-    align-items: start;
-  }
-
-  @media (min-width: 960px) {
-    .companion-grid--2col {
-      grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
-    }
-  }
-
-  .companion-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface-2);
-  }
-
-  .companion-card h2,
-  .companion-card h3 {
-    margin: 0;
-    font-size: var(--font-md);
-  }
-
-  .companion-muted {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--font-sm);
-  }
-
-  .companion-run-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .companion-metrics {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .companion-tt-grid {
-    display: grid;
-    gap: var(--space-3);
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  }
-
-  @media (min-width: 720px) {
-    .companion-metrics {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  .companion-metric-box {
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
-  }
-
-  .companion-metric-box h3 {
-    margin: 0 0 var(--space-2);
-    font-size: var(--font-sm);
-  }
-
-  .companion-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .companion-field label {
-    font-size: var(--font-xs);
-    font-weight: 600;
-    color: var(--color-text);
-  }
-
-  .companion-input,
-  .companion-textarea {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    border: 1px solid var(--factor-field-border);
-    border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
-    color: var(--factor-field-text);
-    font-family: inherit;
-    font-size: var(--font-sm);
-  }
-
-  .companion-textarea {
-    min-height: 220px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--font-xs);
-    line-height: 1.5;
-    resize: vertical;
-  }
-
-  .companion-input:focus-visible,
-  .companion-textarea:focus-visible {
-    border-color: var(--factor-field-focus-border);
-    outline: none;
-  }
-
-  .companion-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: center;
-  }
-
-  .companion-run-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  .companion-run-item {
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--factor-field-bg);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .companion-pre {
-    margin: var(--space-2) 0 0;
-    padding: var(--space-2);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface-2);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--font-xs);
-    overflow-x: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
+  @import './companion-runs.css';
 </style>

@@ -325,3 +325,12 @@ it('toggles the opt-in 1080p right rail via ?ad=1 / ?ad=0 and placeholder mode',
   setAdPlaceholdersEnabled(false);
   expect(document.documentElement.classList.contains('ads-rail-l')).toBe(false);
 });
+
+it('disables Fuse ads on /companion routes while allowing other routes', () => {
+  history.replaceState(null, '', '/companion');
+  expect(fuseAllowed(true)).toBe(false);
+  history.replaceState(null, '', '/companion/career');
+  expect(fuseAllowed(true)).toBe(false);
+  history.replaceState(null, '', '/database');
+  expect(fuseAllowed(true)).toBe(true);
+});

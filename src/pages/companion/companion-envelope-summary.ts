@@ -83,7 +83,7 @@ export function summarizeEnvelope(envelope: ClientEnvelope): CompanionEnvelopeSu
         : '';
     preview = truncatePreview(
       firstKeys
-        ? `Array(${payload.length}) — first item keys: ${firstKeys}`
+        ? `Array(${payload.length}) - first item keys: ${firstKeys}`
         : `Array(${payload.length})`
     );
   } else if (isRecord(payload)) {

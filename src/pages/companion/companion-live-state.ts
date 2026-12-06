@@ -1,0 +1,803 @@
+import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
+
+export type DesktopWindowLayout =
+  'right-half' | 'right-third' | 'full' | 'beside-game' | 'career-slot' | 'pop-out';
+
+export type GameDisplayMode = 'windowed' | 'bordered-full' | 'borderless';
+
+export type DesktopWindowAction =
+  | DesktopWindowLayout
+  | 'game-windowed'
+  | 'game-bordered-full'
+  | 'game-borderless'
+  | 'toggle-topmost'
+  | 'topmost-on'
+  | 'topmost-off'
+  | 'focus'
+  | 'open_browser'
+  | 'open-browser'
+  | 'close';
+
+export interface DesktopCompanionCapabilities {
+  localAutomation: boolean;
+  windowDocking: boolean;
+  silentMode: boolean;
+  discordRpc: boolean;
+}
+
+export interface DesktopCompanionStatus {
+  companionVersion: string;
+  pluginConnected: boolean;
+  uploadKey: boolean;
+  silentMode: boolean;
+  setupCompleted: boolean;
+  openOnGameStart: boolean;
+  windowLayout: DesktopWindowLayout;
+  gameDisplayMode: GameDisplayMode;
+  alwaysOnTop: boolean;
+  discordRpc: boolean;
+  discordRpcConnected: boolean;
+  discordRpcDetails: string | null;
+  discordRpcState: string | null;
+  discordRpcImage: string | null;
+  discordRpcSummary: string | null;
+  localArchive: boolean;
+  branch: string;
+  gameDetected: boolean;
+  gameRunning: boolean;
+  gameEdition: string | null;
+  hookLabel: string;
+  uploadLabel: string;
+  capabilities: DesktopCompanionCapabilities;
+}
+
+export interface LiveCareerEventPayload {
+  capture_id: string;
+  turn: number;
+  card_id: number;
+  scenario_id: number;
+  story_id: number;
+  event_id: number;
+  support_card_id: number;
+  chara_id: number;
+  choice_count: number;
+  choice_numbers: number[];
+}
+
+export interface ChoiceRewardGainPayload {
+  display_id: number;
+  effect_value_0: number;
+  effect_value_1: number;
+  effect_value_2: number;
+}
+
+export interface ChoiceRewardBranchPayload {
+  branch_index: number;
+  gains: ChoiceRewardGainPayload[];
+}
+
+export interface ChoiceRewardOptionPayload {
+  choice_number: number;
+  branches: ChoiceRewardBranchPayload[];
+}
+
+export interface LiveEventEffectsPayload {
+  story_id: number;
+  cached: boolean;
+  choices: ChoiceRewardOptionPayload[];
+}
+
+export interface LiveCareerFactorsPayload {
+  capture_id: string;
+  trained_chara_id: number;
+  card_id: number;
+  scenario_id: number;
+  rank_score: number;
+  rarity: number;
+  stats: [number, number, number, number, number];
+  aptitudes: LiveAptitudesPayload | null;
+  factors: number[];
+  candidate_factors: number[];
+  reroll_count: number;
+  max_reroll_count: number | null;
+  skill_ids: number[];
+  win_saddle_ids: number[];
+  stage: 'finish' | 'reroll' | 'resume';
+}
+
+export interface LiveRaceResultPayload {
+  capture_id: string;
+  turn: number;
+  program_id: number;
+  result_rank: number;
+  stat_gains: [number, number, number, number, number];
+  skill_points: number;
+  energy_delta: number;
+  fans: number;
+}
+
+export interface LivePartnerPayload {
+  chara_id: number;
+  bond: number;
+  bond_pressure?: number | null;
+}
+
+export interface LiveEvaluationPayload {
+  chara_id: number;
+  bond: number;
+  training_facility?: number | null;
+  bond_pressure?: number | null;
+  story_step: number;
+  is_appear: boolean;
+}
+
+export interface LiveFacilityPayload {
+  facility: number;
+  level?: number | null;
+  fail_rate?: number | null;
+  gains: [number, number, number, number, number];
+  total_gain: number;
+  partners: LivePartnerPayload[];
+}
+
+export interface LiveAptitudesPayload {
+  distance: [number, number, number, number];
+  style: [number, number, number, number];
+  ground: [number, number];
+}
+
+export interface LiveScenarioPayload {
+  id: number;
+  state: Record<string, unknown>;
+}
+
+export interface LiveDeckSlotPayload {
+  slot: number;
+  support_card_id: number;
+}
+
+export interface LiveSkillPayload {
+  skill_id: number;
+  level: number;
+}
+
+export interface LiveReservedRacePayload {
+  year: number;
+  program_id: number;
+}
+
+export interface LiveTrainingTurnPayload {
+  capture_id: string;
+  turn: number;
+  month: number;
+  card_id: number;
+  scenario_id: number;
+  energy: number;
+  max_energy: number;
+  mood: number;
+  skill_points: number;
+  fans: number;
+  evaluation_value: number | null;
+  total_races: number;
+  win_count: number;
+  star: number;
+  stats: [number, number, number, number, number];
+  stat_caps: number[];
+  conditions: number[];
+  aptitudes: LiveAptitudesPayload | null;
+  scenario: LiveScenarioPayload | null;
+  facilities: LiveFacilityPayload[];
+  bond_pressures: number[];
+  evaluations: LiveEvaluationPayload[];
+  deck: LiveDeckSlotPayload[];
+  skills: LiveSkillPayload[];
+  reserved_races: LiveReservedRacePayload[];
+  region?: string;
+}
+
+export interface LiveCareerPacketPayload {
+  capture_id: string;
+  turn: number;
+  card_id: number;
+  scenario_id: number;
+  fans: number;
+  deck_ids: number[];
+  kind: 'home' | 'event';
+  career_static: {
+    schema?: string;
+    chara_info?: Record<string, unknown>;
+  };
+  data: Record<string, unknown>;
+  region?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function asInt(value: unknown, fallback = 0): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  return fallback;
+}
+
+function asOptionalInt(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  return null;
+}
+
+function asOptionalNum(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return null;
+}
+
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function asBool(value: unknown, fallback = false): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function parseWindowLayout(value: unknown): DesktopWindowLayout {
+  switch (value) {
+    case 'right-third':
+    case 'right_third':
+      return 'right-third';
+    case 'full':
+      return 'full';
+    case 'beside-game':
+    case 'beside_game':
+      return 'beside-game';
+    case 'career-slot':
+    case 'career_slot':
+      return 'career-slot';
+    case 'pop-out':
+    case 'pop_out':
+      return 'pop-out';
+    default:
+      return 'right-half';
+  }
+}
+
+function parseGameDisplayMode(value: unknown): GameDisplayMode {
+  switch (value) {
+    case 'bordered-full':
+    case 'bordered_full':
+      return 'bordered-full';
+    case 'borderless':
+      return 'borderless';
+    default:
+      return 'windowed';
+  }
+}
+
+export function toDesktopWireWindowLayout(
+  layout: DesktopWindowLayout
+): 'right_half' | 'right_third' | 'full' | 'beside_game' | 'career_slot' | 'pop_out' {
+  switch (layout) {
+    case 'right-third':
+      return 'right_third';
+    case 'full':
+      return 'full';
+    case 'beside-game':
+      return 'beside_game';
+    case 'career-slot':
+      return 'career_slot';
+    case 'pop-out':
+      return 'pop_out';
+    default:
+      return 'right_half';
+  }
+}
+
+export function toDesktopWireWindowAction(action: DesktopWindowAction): string {
+  switch (action) {
+    case 'right-third':
+      return 'snap_third';
+    case 'right-half':
+      return 'snap_half';
+    case 'full':
+      return 'snap_full';
+    case 'beside-game':
+      return 'snap_beside_game';
+    case 'career-slot':
+      return 'snap_career_slot';
+    case 'pop-out':
+      return 'snap_pop_out';
+    case 'game-windowed':
+      return 'game_windowed';
+    case 'game-bordered-full':
+      return 'game_bordered_full';
+    case 'game-borderless':
+      return 'game_borderless';
+    case 'toggle-topmost':
+      return 'toggle_topmost';
+    case 'topmost-on':
+      return 'topmost_on';
+    case 'topmost-off':
+      return 'topmost_off';
+    case 'open-browser':
+      return 'open_browser';
+    default:
+      return action;
+  }
+}
+
+export function formatDesktopWindowLayout(layout: DesktopWindowLayout): string {
+  switch (layout) {
+    case 'right-third':
+      return 'Right 1/3';
+    case 'full':
+      return 'Full screen';
+    case 'beside-game':
+      return 'Beside game';
+    case 'career-slot':
+      return 'Career slot';
+    case 'pop-out':
+      return 'Pop-out';
+    default:
+      return 'Right 1/2';
+  }
+}
+
+export function shouldAcceptCareerPacket(
+  current: LiveCareerPacketPayload | null,
+  incoming: LiveCareerPacketPayload
+): boolean {
+  if (incoming.kind === 'home') return true;
+  if (!current) return true;
+  if (
+    current.kind === 'home' &&
+    current.turn === incoming.turn &&
+    current.card_id === incoming.card_id
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionStatus | null {
+  if (!isRecord(payload)) return null;
+  const hasDesktopFields =
+    'companion_version' in payload ||
+    'upload_key' in payload ||
+    'silent_mode' in payload ||
+    'plugin_connected' in payload;
+  if (!hasDesktopFields) return null;
+
+  const caps = isRecord(payload.capabilities) ? payload.capabilities : {};
+  const edition =
+    typeof payload.game_edition === 'string' && payload.game_edition.trim()
+      ? payload.game_edition.trim()
+      : null;
+
+  const optionalString = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
+
+  return {
+    companionVersion: asString(payload.companion_version, asString(payload.version, '0.1.0')),
+    pluginConnected: asBool(payload.plugin_connected),
+    uploadKey: asBool(payload.upload_key),
+    silentMode: asBool(payload.silent_mode),
+    setupCompleted: asBool(payload.setup_completed),
+    openOnGameStart: asBool(payload.open_on_game_start, true),
+    windowLayout: parseWindowLayout(payload.window_layout),
+    gameDisplayMode: parseGameDisplayMode(payload.game_display_mode),
+    alwaysOnTop: asBool(payload.always_on_top),
+    discordRpc: asBool(payload.discord_rpc, true),
+    discordRpcConnected: asBool(payload.discord_rpc_connected),
+    discordRpcDetails: optionalString(payload.discord_rpc_details),
+    discordRpcState: optionalString(payload.discord_rpc_state),
+    discordRpcImage: optionalString(payload.discord_rpc_image),
+    discordRpcSummary: optionalString(payload.discord_rpc_summary),
+    localArchive: asBool(payload.local_archive),
+    branch: asString(payload.branch, 'stable'),
+    gameDetected: asBool(payload.game_detected),
+    gameRunning: asBool(payload.game_running),
+    gameEdition: edition,
+    hookLabel: asString(payload.hook_label),
+    uploadLabel: asString(payload.upload_label),
+    capabilities: {
+      localAutomation: asBool(caps.local_automation),
+      windowDocking: asBool(caps.window_docking, true),
+      silentMode: asBool(caps.silent_mode, true),
+      discordRpc: asBool(caps.discord_rpc, true)
+    }
+  };
+}
+
+function parseFiveInts(value: unknown): [number, number, number, number, number] {
+  if (!Array.isArray(value)) return [0, 0, 0, 0, 0];
+  return [asInt(value[0]), asInt(value[1]), asInt(value[2]), asInt(value[3]), asInt(value[4])];
+}
+
+function parseFourInts(value: unknown): [number, number, number, number] {
+  if (!Array.isArray(value)) return [1, 1, 1, 1];
+  return [asInt(value[0], 1), asInt(value[1], 1), asInt(value[2], 1), asInt(value[3], 1)];
+}
+
+function parseTwoInts(value: unknown): [number, number] {
+  if (!Array.isArray(value)) return [1, 1];
+  return [asInt(value[0], 1), asInt(value[1], 1)];
+}
+
+export function parseLiveTrainingTurn(envelope: ClientEnvelope): LiveTrainingTurnPayload | null {
+  if (envelope.type !== 'training.turn' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const turn = asInt(p.turn, -1);
+  if (turn < 1) return null;
+
+  const facilities: LiveFacilityPayload[] = Array.isArray(p.facilities)
+    ? p.facilities.filter(isRecord).map((fac, idx) => ({
+        facility: asInt(fac.facility, idx),
+        level: asOptionalInt(fac.level),
+        fail_rate: asOptionalInt(fac.fail_rate),
+        gains: parseFiveInts(fac.gains),
+        total_gain: asInt(fac.total_gain),
+        partners: Array.isArray(fac.partners)
+          ? fac.partners.filter(isRecord).map((partner) => ({
+              chara_id: asInt(partner.chara_id),
+              bond: asInt(partner.bond),
+              bond_pressure: asOptionalNum(partner.bond_pressure)
+            }))
+          : []
+      }))
+    : [];
+
+  const evaluations: LiveEvaluationPayload[] = Array.isArray(p.evaluations)
+    ? p.evaluations.filter(isRecord).map((entry) => ({
+        chara_id: asInt(entry.chara_id),
+        bond: asInt(entry.bond),
+        training_facility: asOptionalInt(entry.training_facility),
+        bond_pressure: asOptionalNum(entry.bond_pressure),
+        story_step: asInt(entry.story_step),
+        is_appear: asBool(entry.is_appear)
+      }))
+    : [];
+
+  const deck: LiveDeckSlotPayload[] = Array.isArray(p.deck)
+    ? p.deck.filter(isRecord).map((slot, idx) => ({
+        slot: asInt(slot.slot, idx + 1),
+        support_card_id: asInt(slot.support_card_id)
+      }))
+    : [];
+
+  const skills: LiveSkillPayload[] = Array.isArray(p.skills)
+    ? p.skills.filter(isRecord).map((skill) => ({
+        skill_id: asInt(skill.skill_id),
+        level: asInt(skill.level, 1)
+      }))
+    : [];
+
+  const reservedRaces: LiveReservedRacePayload[] = Array.isArray(p.reserved_races)
+    ? p.reserved_races.filter(isRecord).map((race) => ({
+        year: asInt(race.year),
+        program_id: asInt(race.program_id)
+      }))
+    : [];
+
+  const aptitudes = isRecord(p.aptitudes)
+    ? {
+        distance: parseFourInts(p.aptitudes.distance),
+        style: parseFourInts(p.aptitudes.style),
+        ground: parseTwoInts(p.aptitudes.ground)
+      }
+    : null;
+
+  const scenario =
+    isRecord(p.scenario) && isRecord(p.scenario.state)
+      ? {
+          id: asInt(p.scenario.id, asInt(p.scenario_id)),
+          state: p.scenario.state
+        }
+      : null;
+
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    turn,
+    month: asInt(p.month),
+    card_id: asInt(p.card_id),
+    scenario_id: asInt(p.scenario_id, 1),
+    energy: asInt(p.energy),
+    max_energy: asInt(p.max_energy, 100),
+    mood: asInt(p.mood, 3),
+    skill_points: asInt(p.skill_points),
+    fans: asInt(p.fans),
+    evaluation_value: asOptionalInt(p.evaluation_value),
+    total_races: asInt(p.total_races),
+    win_count: asInt(p.win_count),
+    star: asInt(p.star, 3),
+    stats: parseFiveInts(p.stats),
+    stat_caps: Array.isArray(p.stat_caps) ? p.stat_caps.map((v) => asInt(v, 1200)) : [],
+    conditions: Array.isArray(p.conditions)
+      ? p.conditions.map((v) => asInt(v)).filter((v) => v > 0)
+      : [],
+    aptitudes,
+    scenario,
+    facilities,
+    bond_pressures: Array.isArray(p.bond_pressures)
+      ? p.bond_pressures.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0))
+      : [],
+    evaluations,
+    deck,
+    skills,
+    reserved_races: reservedRaces,
+    region: envelope.region
+  };
+}
+
+export function parseLiveCareerPacket(envelope: ClientEnvelope): LiveCareerPacketPayload | null {
+  if (envelope.type !== 'career.packet' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const turn = asInt(p.turn, -1);
+  if (turn < 1 || !isRecord(p.data)) return null;
+
+  const careerStatic = isRecord(p.career_static)
+    ? {
+        schema: typeof p.career_static.schema === 'string' ? p.career_static.schema : undefined,
+        chara_info: isRecord(p.career_static.chara_info) ? p.career_static.chara_info : undefined
+      }
+    : {};
+
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    turn,
+    card_id: asInt(p.card_id),
+    scenario_id: asInt(p.scenario_id, 1),
+    fans: asInt(p.fans),
+    deck_ids: Array.isArray(p.deck_ids) ? p.deck_ids.map((v) => asInt(v)).filter((v) => v > 0) : [],
+    kind: p.kind === 'event' ? 'event' : 'home',
+    career_static: careerStatic,
+    data: p.data,
+    region: envelope.region
+  };
+}
+
+export function parseLiveCareerEvent(envelope: ClientEnvelope): LiveCareerEventPayload | null {
+  if (envelope.type !== 'career.event' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const storyId = asInt(p.story_id);
+  const eventId = asInt(p.event_id);
+  if (storyId <= 0 && eventId <= 0) return null;
+  const choiceNumbers = Array.isArray(p.choice_numbers)
+    ? p.choice_numbers.map((v) => asInt(v)).filter((v) => v > 0)
+    : [];
+  const choiceCount = Math.max(asInt(p.choice_count), choiceNumbers.length);
+  if (choiceCount <= 1) return null;
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    turn: Math.max(1, asInt(p.turn, 1)),
+    card_id: asInt(p.card_id),
+    scenario_id: asInt(p.scenario_id, 1),
+    story_id: storyId,
+    event_id: eventId,
+    support_card_id: asInt(p.support_card_id),
+    chara_id: asInt(p.chara_id),
+    choice_count: choiceCount,
+    choice_numbers:
+      choiceNumbers.length > 0
+        ? choiceNumbers
+        : Array.from({ length: choiceCount }, (_, i) => i + 1)
+  };
+}
+
+export function parseChoiceRewardOptions(raw: unknown): ChoiceRewardOptionPayload[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .map((choice, idx) => {
+      const branches: ChoiceRewardBranchPayload[] = Array.isArray(choice.branches)
+        ? choice.branches.filter(isRecord).map((branch, bIdx) => ({
+            branch_index: asInt(branch.branch_index, bIdx),
+            gains: Array.isArray(branch.gains)
+              ? branch.gains.filter(isRecord).map((gain) => ({
+                  display_id: asInt(gain.display_id),
+                  effect_value_0: asInt(gain.effect_value_0),
+                  effect_value_1: asInt(gain.effect_value_1),
+                  effect_value_2: asInt(gain.effect_value_2)
+                }))
+              : []
+          }))
+        : [];
+      return {
+        choice_number: asInt(choice.choice_number, idx + 1),
+        branches
+      };
+    })
+    .filter((c) => c.branches.length > 0);
+}
+
+export function parseLiveEventEffects(envelope: ClientEnvelope): LiveEventEffectsPayload | null {
+  if (envelope.type !== 'career.event_effects' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const choices = parseChoiceRewardOptions(p.choices);
+  if (choices.length === 0) return null;
+  return {
+    story_id: asInt(p.story_id),
+    cached: asBool(p.cached),
+    choices
+  };
+}
+
+function parseIntList(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  for (const item of raw) {
+    if (typeof item === 'number' && Number.isFinite(item)) {
+      const id = Math.trunc(item);
+      if (id > 0) out.push(id);
+    } else if (isRecord(item)) {
+      const id = asInt(item.factor_id, asInt(item.id));
+      if (id > 0) out.push(id);
+    }
+  }
+  return out;
+}
+
+function parseAptitudesField(raw: unknown): LiveAptitudesPayload | null {
+  if (!isRecord(raw)) return null;
+  if (Array.isArray(raw.distance) || Array.isArray(raw.style) || Array.isArray(raw.ground)) {
+    return {
+      distance: parseFourInts(raw.distance),
+      style: parseFourInts(raw.style),
+      ground: parseTwoInts(raw.ground)
+    };
+  }
+  const turf = asOptionalInt(raw.proper_ground_turf);
+  const dirt = asOptionalInt(raw.proper_ground_dirt);
+  const short = asOptionalInt(raw.proper_distance_short);
+  const mile = asOptionalInt(raw.proper_distance_mile);
+  const middle = asOptionalInt(raw.proper_distance_middle);
+  const long = asOptionalInt(raw.proper_distance_long);
+  if (
+    turf === null &&
+    dirt === null &&
+    short === null &&
+    mile === null &&
+    middle === null &&
+    long === null
+  ) {
+    return null;
+  }
+  return {
+    ground: [turf ?? 1, dirt ?? 1],
+    distance: [short ?? 1, mile ?? 1, middle ?? 1, long ?? 1],
+    style: [
+      asInt(raw.proper_running_style_nige, 1),
+      asInt(raw.proper_running_style_senko, 1),
+      asInt(raw.proper_running_style_sashi, 1),
+      asInt(raw.proper_running_style_oikomi, 1)
+    ]
+  };
+}
+
+export function parseLiveCareerFactors(envelope: ClientEnvelope): LiveCareerFactorsPayload | null {
+  if (envelope.type !== 'career.factors' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const factors = parseIntList(p.factors);
+  const candidateFactors = parseIntList(p.candidate_factors);
+  if (factors.length === 0 && candidateFactors.length === 0) return null;
+  const stage = p.stage === 'reroll' ? 'reroll' : p.stage === 'resume' ? 'resume' : 'finish';
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    trained_chara_id: asInt(p.trained_chara_id),
+    card_id: asInt(p.card_id),
+    scenario_id: asInt(p.scenario_id, 1),
+    rank_score: asInt(p.rank_score),
+    rarity: Math.max(1, asInt(p.rarity, 3)),
+    stats: parseFiveInts(p.stats),
+    aptitudes: parseAptitudesField(p.aptitudes),
+    factors,
+    candidate_factors: candidateFactors,
+    reroll_count: Math.max(0, asInt(p.reroll_count)),
+    max_reroll_count: asOptionalInt(p.max_reroll_count),
+    skill_ids: Array.isArray(p.skill_ids)
+      ? p.skill_ids.map((v) => asInt(v)).filter((v) => v > 0)
+      : [],
+    win_saddle_ids: Array.isArray(p.win_saddle_ids)
+      ? p.win_saddle_ids.map((v) => asInt(v)).filter((v) => v > 0)
+      : [],
+    stage
+  };
+}
+
+export function parseCareerFactorsFromVeteransDelta(
+  envelope: ClientEnvelope,
+  activeCardId?: number | null
+): LiveCareerFactorsPayload | null {
+  if (envelope.type !== 'veterans.delta') return null;
+  const payload = envelope.payload;
+  let list: Record<string, unknown>[] = [];
+  if (Array.isArray(payload)) {
+    list = payload.filter(isRecord);
+  } else if (isRecord(payload)) {
+    if (Array.isArray(payload.upserts)) {
+      list = payload.upserts.filter(isRecord);
+    } else if (Array.isArray(payload.added)) {
+      list = payload.added.filter(isRecord);
+    } else if (Array.isArray(payload.trained_chara_array)) {
+      list = payload.trained_chara_array.filter(isRecord);
+    } else if (Array.isArray(payload.veterans)) {
+      list = payload.veterans.filter(isRecord);
+    } else if ('card_id' in payload || 'factor_info_array' in payload) {
+      list = [payload];
+    }
+  }
+  if (list.length === 0 || list.length > 3) return null;
+
+  const matched =
+    (activeCardId && activeCardId > 0
+      ? list.find((v) => asInt(v.card_id, asInt(v.cardId)) === activeCardId)
+      : undefined) ?? (list.length === 1 ? list[0] : undefined);
+  if (!matched) return null;
+
+  const factors = parseIntList(matched.factor_info_array ?? matched.factors);
+  if (factors.length === 0) return null;
+
+  const stats: [number, number, number, number, number] = isRecord(matched.stats)
+    ? [
+        asInt(matched.stats.speed),
+        asInt(matched.stats.stamina),
+        asInt(matched.stats.power),
+        asInt(matched.stats.guts),
+        asInt(matched.stats.wisdom, asInt(matched.stats.wiz))
+      ]
+    : [
+        asInt(matched.speed),
+        asInt(matched.stamina),
+        asInt(matched.power),
+        asInt(matched.guts),
+        asInt(matched.wiz, asInt(matched.wisdom))
+      ];
+  if (stats.every((v) => v <= 0)) return null;
+
+  const rawSkills = Array.isArray(matched.skill_array)
+    ? matched.skill_array
+    : Array.isArray(matched.skills)
+      ? matched.skills
+      : [];
+  const skillIds = rawSkills
+    .map((s) => (isRecord(s) ? asInt(s.skill_id, asInt(s.id)) : asInt(s)))
+    .filter((id) => id > 0);
+  const winSaddleIds = Array.isArray(matched.win_saddle_id_array)
+    ? matched.win_saddle_id_array.map((v) => asInt(v)).filter((v) => v > 0)
+    : [];
+
+  return {
+    capture_id: envelope.messageId,
+    trained_chara_id: asInt(matched.trained_chara_id, asInt(matched.trainedCharaId)),
+    card_id: asInt(matched.card_id, asInt(matched.cardId)),
+    scenario_id: asInt(matched.scenario_id, asInt(matched.scenarioId, 1)),
+    rank_score: asInt(matched.rank_score, asInt(matched.rankScore)),
+    rarity: Math.max(1, asInt(matched.rarity, 3)),
+    stats,
+    aptitudes: parseAptitudesField(matched.aptitudes ?? matched),
+    factors,
+    candidate_factors: [],
+    reroll_count: 0,
+    max_reroll_count: null,
+    skill_ids: skillIds,
+    win_saddle_ids: winSaddleIds,
+    stage: 'finish'
+  };
+}
+
+export function parseLiveRaceResult(envelope: ClientEnvelope): LiveRaceResultPayload | null {
+  if (envelope.type !== 'career.race_result' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const statGains = parseFiveInts(p.stat_gains);
+  const sp = asInt(p.skill_points);
+  const fans = asInt(p.fans);
+  const energyDelta = asInt(p.energy_delta);
+  if (statGains.every((v) => v === 0) && sp === 0 && fans === 0 && energyDelta === 0) return null;
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    turn: Math.max(0, asInt(p.turn)),
+    program_id: Math.max(0, asInt(p.program_id)),
+    result_rank: Math.max(0, asInt(p.result_rank)),
+    stat_gains: statGains,
+    skill_points: sp,
+    energy_delta: energyDelta,
+    fans
+  };
+}

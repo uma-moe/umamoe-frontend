@@ -21,6 +21,7 @@ export interface ClientTransport {
   connect(descriptor: ClientConnectionDescriptor): Promise<void>;
   disconnect(): void;
   requestSnapshot(): void;
+  send?(message: Record<string, unknown>): void;
   subscribe(listener: (envelope: ClientEnvelope) => void): () => void;
   subscribeStatus?(listener: (status: ClientTransportStatus) => void): () => void;
 }

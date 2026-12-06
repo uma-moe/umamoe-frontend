@@ -31,6 +31,11 @@ export function umaStand(cardId: number): string {
   return artLink(`umas/${cardId}/stand.webp`);
 }
 
+/** The character's base portrait icon (`chr_icon_<charaId>`), covering both playable trainees and NPCs. */
+export function characterIcon(charaId: number): string {
+  return artLink(`characters/${charaId}/icon.webp`);
+}
+
 export function supportCardHalf(cardId: number | string): string {
   return artLink(`support-cards/${cardId}/half.webp`);
 }

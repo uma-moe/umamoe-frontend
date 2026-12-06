@@ -17,8 +17,10 @@ declare module 'sv-router' {
 // Angular accepts backend OAuth redirects on any page, including /?token=….
 // Route those through the same callback before the router reads the initial URL.
 if (typeof location !== 'undefined' && location.pathname !== '/signin') {
-  const token = new URLSearchParams(location.search).get('token');
-  if (token) history.replaceState(history.state, '', `/signin?${new URLSearchParams({ token })}`);
+  const params = new URLSearchParams(location.search);
+  const token = params.get('token');
+  if (token && !(location.pathname.startsWith('/companion') && params.has('endpoint')))
+    history.replaceState(history.state, '', `/signin?${new URLSearchParams({ token })}`);
 }
 
 export const pendingRoute = writable<string | null>(null);
@@ -140,16 +142,13 @@ function warmPageModules(): void {
   requestAnimationFrame(() => requestAnimationFrame(next));
 }
 
+const deferredRoute = (loadPage: PageLoader) =>
+  ({ meta: { loadPage }, '/': DeferredPage }) as const;
+
 // The router commits the URL and frame without fetching page code. It resolves inside
 // DeferredPage, so an uncached chunk cannot hold the old route on screen.
 const pageRoutes = Object.fromEntries(
-  Object.entries(pageModules).map(([path, loadPage]) => [
-    path,
-    {
-      meta: { loadPage },
-      '/': DeferredPage
-    }
-  ])
+  Object.entries(pageModules).map(([path, loadPage]) => [path, deferredRoute(loadPage)])
 ) as {
   [Path in keyof typeof pageModules]: { meta: { loadPage: PageLoader }; '/': typeof DeferredPage };
 };
@@ -192,15 +191,8 @@ const productRoutes = {
 // The gallery is available by direct URL only and stays out of the initial
 // bundle; the simulator debug view sits beside the product page the same way.
 // None of these are in the feature manifest, so none appear in navigation.
-const uiLabRoute = {
-  meta: { loadPage: () => import('@/pages/ui/UiLabPage.svelte') },
-  '/': DeferredPage
-} as const;
-
-const companionRoute = {
-  meta: { loadPage: () => import('@/pages/companion/CompanionPage.svelte') },
-  '/': DeferredPage
-} as const;
+const uiLabRoute = deferredRoute(() => import('@/pages/ui/UiLabPage.svelte'));
+const companionRoute = deferredRoute(() => import('@/pages/companion/CompanionPage.svelte'));
 
 export const router = createRouter({
   ...productRoutes,
@@ -215,10 +207,7 @@ export const router = createRouter({
     '/skills': () => import('@/pages/simulator/BuildPage.svelte'),
     '/teams': () => import('@/pages/simulator/TeamComparePage.svelte')
   },
-  '/simulator/debug': {
-    meta: { loadPage: () => import('@/pages/simulator/SimulatorDebugPage.svelte') },
-    '/': DeferredPage
-  },
+  '/simulator/debug': deferredRoute(() => import('@/pages/simulator/SimulatorDebugPage.svelte')),
   '/companion': companionRoute,
   '/companion/:tab': companionRoute
 });

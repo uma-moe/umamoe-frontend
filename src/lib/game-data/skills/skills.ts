@@ -6,6 +6,8 @@ export interface SkillData {
   rarity: number;
   icon: string;
   baseCost?: number;
+  /** Exact game evaluation score from `skill_data.grade_value` when loaded from master data. */
+  gradeValue?: number;
   /** The base skill an evolved skill upgrades from, when master upgrade tables map it. */
   evolvesFrom?: number;
   /** Trainee cards that can learn this skill natively (or evolve into it). */
@@ -64,6 +66,12 @@ export function normalizeSkill(entry: Record<string, unknown>): SkillData {
       Number.isFinite(Number(entry.base_cost)) &&
       Number(entry.base_cost) >= 0
         ? Number(entry.base_cost)
+        : undefined,
+    gradeValue:
+      entry.grade_value != null &&
+      Number.isFinite(Number(entry.grade_value)) &&
+      Number(entry.grade_value) !== 0
+        ? Number(entry.grade_value)
         : undefined,
     evolvesFrom:
       entry.evolves_from != null &&

@@ -17,6 +17,9 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'error',
   'training.turn',
   'training.run',
+  'career.packet',
+  'career.event',
+  'career.event_effects',
   'gacha.pull',
   'profile.sync',
   'support_roster.snapshot',
@@ -50,6 +53,9 @@ export class LoopbackWebSocketTransport implements ClientTransport {
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
       throw new Error('Pairing descriptor has expired.');
     endpoint.searchParams.set('token', descriptor.token);
+    this.#closeExistingSocket();
+    this.#lastSequence = -1;
+    this.#lastSessionKey = null;
     await new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(endpoint);
       const timeout = globalThis.setTimeout(() => {
@@ -86,9 +92,13 @@ export class LoopbackWebSocketTransport implements ClientTransport {
   }
 
   requestSnapshot(): void {
-    this.#socket?.send(
-      JSON.stringify({ type: 'snapshot.request', afterSequence: this.#lastSequence })
-    );
+    this.#lastSequence = -1;
+    this.send({ type: 'snapshot.request', afterSequence: -1 });
+  }
+
+  send(message: Record<string, unknown>): void {
+    if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) return;
+    this.#socket.send(JSON.stringify(message));
   }
 
   subscribe(listener: (envelope: ClientEnvelope) => void): () => void {
@@ -99,6 +109,17 @@ export class LoopbackWebSocketTransport implements ClientTransport {
   subscribeStatus(listener: (status: ClientTransportStatus) => void): () => void {
     this.#statusListeners.add(listener);
     return () => this.#statusListeners.delete(listener);
+  }
+
+  #closeExistingSocket(): void {
+    const previous = this.#socket;
+    if (!previous) return;
+    this.#socket = null;
+    previous.onopen = null;
+    previous.onerror = null;
+    previous.onmessage = null;
+    previous.onclose = null;
+    previous.close(1000, 'Reconnecting');
   }
 
   #receive(raw: unknown): void {
@@ -120,7 +141,7 @@ export class LoopbackWebSocketTransport implements ClientTransport {
 
     if (envelope.sequence <= this.#lastSequence) return;
     if (this.#lastSequence >= 0 && envelope.sequence !== this.#lastSequence + 1)
-      this.requestSnapshot();
+      this.send({ type: 'snapshot.request', afterSequence: this.#lastSequence });
     this.#lastSequence = envelope.sequence;
     for (const listener of this.#listeners) listener(envelope);
   }
