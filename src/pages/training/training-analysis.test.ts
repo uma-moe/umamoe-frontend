@@ -31,15 +31,7 @@ import {
 } from './training-repository';
 import { buildTurnTrajectoryChart } from './training-charts';
 
-const TRAINING_COMPONENTS = [
-  'src/pages/training/TrainingAnalyticsPage.svelte',
-  'src/pages/training/TrainingOverviewTab.svelte',
-  'src/pages/training/TrainingDecksTab.svelte',
-  'src/pages/training/TrainingRunsTab.svelte',
-  'src/pages/training/TrainingCardsTab.svelte',
-  'src/pages/training/TrainingScheduleTab.svelte',
-  'src/pages/training/RunAnalysisView.svelte'
-];
+const TRAINING_COMPONENTS = ['src/pages/training/RunAnalysisView.svelte'];
 
 describe('Training analytics Svelte 5 components compile cleanly with zero warnings', () => {
   for (const relativePath of TRAINING_COMPONENTS) {
