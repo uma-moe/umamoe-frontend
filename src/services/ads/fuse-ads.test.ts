@@ -86,7 +86,7 @@ it('settles stalled loads without retrying and registers mounted zones if the pr
   const pageInit = vi.fn();
   Object.assign(window.fusetag!, { pageInit, registerZone });
   window.fusetag!.que!.forEach((ready) => ready());
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
   expect(registerZone).toHaveBeenCalledExactlyOnceWith('late-zone');
   expect(pageInit).toHaveBeenCalledOnce();
   expect(await loadFuse()).toBe(true);
@@ -137,12 +137,12 @@ it('initializes once per document, destroys removed route slots, and preserves p
   zone('inline-2');
   const removeFirst = registerFuseZone('inline-1', 'slot-1');
   const removeSecond = registerFuseZone('inline-2', 'slot-2');
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
   expect(calls).toEqual(['page', 'register:inline-1', 'register:inline-2']);
   removeFirst();
   removeSecond();
   const removeResized = registerFuseZone('inline-1', 'slot-1');
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
   expect(calls.filter((call) => call === 'page')).toHaveLength(1);
   expect(calls).toContain('destroy:inline-1');
   expect(calls).toContain('destroy:inline-2');
@@ -152,7 +152,7 @@ it('initializes once per document, destroys removed route slots, and preserves p
   syncFusePage();
   zone('club-1');
   registerFuseZone('club-1', 'slot-1');
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
   expect(calls.at(-1)).toBe('register:club-1');
   expect(calls.filter((call) => call === 'page')).toHaveLength(1);
 });
@@ -170,13 +170,13 @@ it.each(['pageInit', 'registerZone'] as const)(
     await Promise.resolve();
 
     Object.assign(window.fusetag, { [method]: 'initializing' });
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(160);
     expect(pageInit).not.toHaveBeenCalled();
     expect(registerZone).not.toHaveBeenCalled();
 
     Object.assign(window.fusetag, { pageInit, registerZone });
     syncFusePage();
-    await vi.advanceTimersByTimeAsync(40);
+    await vi.advanceTimersByTimeAsync(160);
     expect(pageInit).toHaveBeenCalledOnce();
     expect(registerZone).toHaveBeenCalledExactlyOnceWith('changing-provider');
   }
@@ -193,11 +193,11 @@ it('prevents two active zones sharing a publisher slot and skips unmounted pendi
   const removeFirst = registerFuseZone('first', 'one-slot');
   registerFuseZone('duplicate', 'one-slot');
   registerFuseZone('unmounted', 'other-slot')();
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
   expect(registerZone.mock.calls).toEqual([['first']]);
   expect(document.getElementById('duplicate')!.dataset.fuse).toBeUndefined();
   removeFirst();
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
   expect(document.getElementById('first')!.dataset.fuse).toBeUndefined();
   expect(registerZone.mock.calls).toEqual([['first'], ['duplicate']]);
 });
@@ -224,14 +224,16 @@ it('starts Fuse after the startup wait cap when a page request stalls on verific
   await stalled;
 });
 
-it('sets data-fuse before pageInit and batches new slots with queueZone and runAuction', async () => {
+it('calls pageInit with blockingFuseIds before setting data-fuse so pageInit does not double-register fresh slots', async () => {
   const calls: string[] = [];
   let fuseIdsAtPageInit: string[] = [];
+  let blockingIds: string[] = [];
   window.fusetag = {
-    pageInit: () => {
+    pageInit: (options) => {
       fuseIdsAtPageInit = [...document.querySelectorAll<HTMLElement>('[data-fuse]')].map(
         (el) => el.dataset.fuse ?? ''
       );
+      blockingIds = options?.blockingFuseIds ?? [];
       calls.push('page');
     },
     registerZone: (id) => calls.push(`register:${id}`),
@@ -245,10 +247,29 @@ it('sets data-fuse before pageInit and batches new slots with queueZone and runA
   zone('slot-b');
   registerFuseZone('slot-a', 'database_header');
   registerFuseZone('slot-b', 'database_incontent_1');
-  await vi.advanceTimersByTimeAsync(40);
+  await vi.advanceTimersByTimeAsync(160);
 
-  expect(fuseIdsAtPageInit).toEqual(['database_header', 'database_incontent_1']);
+  expect(fuseIdsAtPageInit).toEqual([]);
+  expect(blockingIds).toEqual(['database_header', 'database_incontent_1']);
+  expect(document.getElementById('slot-a')!.dataset.fuse).toBe('database_header');
+  expect(document.getElementById('slot-b')!.dataset.fuse).toBe('database_incontent_1');
   expect(calls).toEqual(['page', 'queue:slot-a', 'queue:slot-b', 'auction']);
+});
+
+it('skips dead ad requests for transient slots unmounted during the stability debounce window', async () => {
+  const registerZone = vi.fn();
+  const destroyZone = vi.fn();
+  window.fusetag = { pageInit: vi.fn(), registerZone, destroyZone };
+
+  const { registerFuseZone } = await import('./fuse-ads');
+  zone('transient-slot');
+  const remove = registerFuseZone('transient-slot', 'home_header');
+  await vi.advanceTimersByTimeAsync(80);
+  remove();
+  await vi.advanceTimersByTimeAsync(200);
+
+  expect(registerZone).not.toHaveBeenCalled();
+  expect(destroyZone).not.toHaveBeenCalled();
 });
 
 it('collapses ad slots when Fuse is blocked, stubbed by a noop surrogate, or opted out, and recovers cleanly', async () => {

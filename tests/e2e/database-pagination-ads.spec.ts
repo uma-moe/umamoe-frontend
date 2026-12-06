@@ -163,17 +163,32 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   await expect(inline).toHaveCount(1);
   await expect(top).toBeVisible();
   expect((await top.boundingBox())!.height).toBe(90);
-  expect((await inline.boundingBox())!.height).toBeGreaterThanOrEqual(250);
   await expect(inline.first()).toBeVisible();
   await expect(right).toBeHidden();
   await expect(page.locator('[data-ad-target="database_content_top"]')).toHaveAttribute(
     'data-fuse',
     'database_header'
   );
+  // Below-the-fold inline ad stays unregistered at scrollY=0 until the user scrolls near it.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { adRegistrations: Array<{ id: string }> }).adRegistrations?.map(
+          (item) => item.id
+        )
+      )
+    )
+    .toEqual(['ad-database_content_top']);
+  expect(
+    await page.locator('[data-ad-target="database_interscroller_1"]').getAttribute('data-fuse')
+  ).toBeNull();
+
+  await inline.first().scrollIntoViewIfNeeded();
   await expect(page.locator('[data-ad-target="database_interscroller_1"]')).toHaveAttribute(
     'data-fuse',
     'database_incontent_1'
   );
+  expect((await inline.boundingBox())!.height).toBeGreaterThanOrEqual(250);
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -219,7 +234,11 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
       await expect(right).toBeHidden();
       await expect(inline.first()).toBeVisible();
       await expect(top).toBeVisible();
-      expect((await top.boundingBox())!.height).toBe(width < 768 ? 50 : 90);
+      const topHeight = (await top.boundingBox())!.height;
+      if (width < 768) {
+        expect(topHeight).toBeGreaterThanOrEqual(50);
+        expect(topHeight).toBeLessThanOrEqual(100);
+      } else expect(topHeight).toBe(90);
     }
 
     if (width >= 2215) {

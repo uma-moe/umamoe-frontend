@@ -28,6 +28,8 @@ declare global {
 
 // Keep Fuse behind initial paint and fast API calls, without letting Turnstile or slow requests deadlock ads.
 const FUSE_STARTUP_WAIT_MS = 1500;
+// Wait briefly for route transitions and layout measurement to settle before dispatching ad requests.
+const ZONE_REGISTER_DELAY_MS = 150;
 
 const pending = new Map<string, { element: HTMLElement; fuseId: string }>();
 const registered = new Map<string, HTMLElement>();
@@ -167,12 +169,8 @@ function scheduleZones(): void {
       ([elementId, { element }]) => registered.get(elementId) !== element
     );
 
-    for (const [, { element, fuseId }] of freshZones) {
-      element.dataset.fuse = fuseId;
-    }
-
-    // pageInit destroys provider-owned widgets, including the persistent footer.
-    // Route slots have their own register/destroy lifecycle; initialize Fuse once per document.
+    // Initialize Fuse once per document before setting data-fuse so pageInit's DOM scan
+    // cannot double-register the same fresh slots right before our registration loop.
     if (!initialized) {
       tag.pageInit(used.size ? { blockingFuseIds: [...used], blockingTimeout: 2000 } : undefined);
       initialized = true;
@@ -182,14 +180,15 @@ function scheduleZones(): void {
     const runAuction = typeof tag.runAuction === 'function' ? tag.runAuction.bind(tag) : undefined;
     const registerZone = tag.registerZone.bind(tag);
 
-    for (const [elementId, { element }] of freshZones) {
+    for (const [elementId, { element, fuseId }] of freshZones) {
+      element.dataset.fuse = fuseId;
       if (queueZone && runAuction) queueZone(elementId);
       else registerZone(elementId);
       registered.set(elementId, element);
     }
 
     if (queueZone && runAuction && freshZones.length) runAuction();
-  }, 30);
+  }, ZONE_REGISTER_DELAY_MS);
 }
 
 export function syncFusePage(): void {
