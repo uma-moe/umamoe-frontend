@@ -369,6 +369,9 @@
     session.livePacket && session.livePacket.kind === 'static' ? session.livePacket : null
   );
 
+  const liveCm = $derived(session.liveCm);
+  const draftChampionsId = $derived(liveCm?.cm_id ?? null);
+
   let draft = $state<CareerDraftRecommendation | null>(null);
   let draftError = $state('');
   let draftBusy = $state(false);
@@ -378,9 +381,10 @@
     const packet = startPacket;
     const target = accountId;
     const ordinal = draftOrdinal;
-    if (!packet || !target || !ordinal) {
+    const championsId = draftChampionsId;
+    if (!packet || !target || (!ordinal && !championsId)) {
       draft = null;
-      if (!ordinal) draftError = '';
+      if (!ordinal && !championsId) draftError = '';
       return;
     }
 
@@ -389,7 +393,8 @@
     void careerDraftRepository
       .getDraft({
         accountId: target,
-        ordinal,
+        championsId: championsId ?? undefined,
+        ordinal: ordinal ?? undefined,
         cardId: packet.card_id,
         scenarioId: packet.scenario_id,
         region: packet.region
@@ -1183,7 +1188,7 @@
     <CareerPlanSurface
       {accountId}
       {draft}
-      championsId={draft?.champions_id ?? 0}
+      championsId={draft?.champions_id ?? draftChampionsId ?? 0}
       ordinal={draftOrdinal}
       traineeName={draftTraineeName ?? `Trainee ${startPacket.card_id}`}
       supportCards={supportCardOptions}
@@ -1194,6 +1199,7 @@
     <CareerDraftDeclaration
       {accountId}
       ordinal={draftOrdinal}
+      championsId={draftChampionsId}
       scenarios={scenarioCatalog}
       characterOptions={traineeOptions}
       characterName={(cardId) => activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}

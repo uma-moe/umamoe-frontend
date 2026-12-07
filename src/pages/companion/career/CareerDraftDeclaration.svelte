@@ -8,6 +8,7 @@
   interface Props {
     accountId: string;
     ordinal: number | null;
+    championsId?: number | null;
     scenarios: ReadonlyArray<{ id: number; label: string }>;
     characterOptions: CharacterPickerOption[];
     characterOptionsLoading?: boolean;
@@ -19,6 +20,7 @@
   let {
     accountId,
     ordinal,
+    championsId = null,
     scenarios,
     characterOptions,
     characterOptionsLoading = false,
@@ -83,7 +85,7 @@
 
   async function loadDraft(): Promise<void> {
     const current = declaration;
-    if (!current || !accountId || !ordinal) {
+    if (!current || !accountId || (!ordinal && !championsId)) {
       draft = null;
       return;
     }
@@ -91,7 +93,8 @@
     try {
       draft = await careerDraftRepository.getDraft({
         accountId,
-        ordinal,
+        championsId: championsId ?? undefined,
+        ordinal: ordinal ?? undefined,
         cardId: current.card_id,
         scenarioId: current.scenario_id,
         style: current.style
@@ -110,6 +113,7 @@
     void declaration?.scenario_id;
     void declaration?.style;
     void ordinal;
+    void championsId;
     void accountId;
     void loadDraft();
   });

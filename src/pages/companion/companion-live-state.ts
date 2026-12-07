@@ -254,6 +254,14 @@ export interface LiveCharacterEntry {
   talent_level: number;
 }
 
+export interface LiveCmResultPayload {
+  cm_id: number;
+  round_no: number;
+  league: string;
+  wins: number;
+  races: number;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -956,4 +964,20 @@ export function parseLiveCharacters(envelope: ClientEnvelope): LiveCharacterEntr
     characters.push({ card_id: cardId, talent_level: talentLevel });
   }
   return characters.length > 0 ? characters : null;
+}
+
+export function parseLiveCmResult(envelope: ClientEnvelope): LiveCmResultPayload | null {
+  if (envelope.type !== 'cm.result' || !isRecord(envelope.payload)) return null;
+  const payload = envelope.payload;
+  const cmId = asInt(payload.cm_id);
+  if (cmId <= 0) return null;
+  const wins = asInt(payload.wins);
+  const raced = Array.isArray(payload.results) ? payload.results.length : 0;
+  return {
+    cm_id: cmId,
+    round_no: asInt(payload.round_no),
+    league: typeof payload.league === 'string' && payload.league ? payload.league : 'graded',
+    wins,
+    races: Math.max(asInt(payload.races), wins, raced)
+  };
 }

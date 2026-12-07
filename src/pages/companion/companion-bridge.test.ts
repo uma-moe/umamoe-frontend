@@ -266,6 +266,34 @@ describe('CompanionBridgeSession', () => {
       { card_id: 100602, talent_level: 5 }
     ]);
 
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'cm-1',
+      sequence: 4,
+      timestamp: '2026-12-06T14:00:06.000Z',
+      source: 'training-tracker',
+      region: 'global',
+      type: 'cm.result',
+      mode: 'snapshot',
+      payload: {
+        cm_id: 1040,
+        round_no: 2,
+        league: 'graded',
+        wins: 2,
+        races: 3,
+        team_trained_chara_ids: [100602],
+        results: [
+          { race_num: 1, result: 1, ranking: 1 },
+          { race_num: 2, result: 2, ranking: 4 },
+          { race_num: 3, result: 1, ranking: 2 }
+        ]
+      }
+    });
+    expect(session.liveCm?.cm_id).toBe(1040);
+    expect(session.liveCm?.league).toBe('graded');
+    expect(session.liveCm?.wins).toBe(2);
+    expect(session.liveCm?.races).toBe(3);
+
     session.stop();
   });
 
