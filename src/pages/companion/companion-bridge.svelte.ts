@@ -32,6 +32,7 @@ import {
   parseLiveCareerFactors,
   parseLiveCareerPacket,
   parseLiveCharacters,
+  parseLiveCmResult,
   parseLiveEventEffects,
   parseLiveRaceResult,
   parseLiveTrainingSelect,
@@ -47,6 +48,7 @@ import {
   type LiveCareerFactorsPayload,
   type LiveCareerPacketPayload,
   type LiveCharacterEntry,
+  type LiveCmResultPayload,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
   type LiveTrainingSelectPayload,
@@ -134,6 +136,7 @@ interface MirroredBridgeState {
   liveFactors: LiveCareerFactorsPayload | null;
   lastRaceResult: LiveRaceResultPayload | null;
   liveCharacters: LiveCharacterEntry[] | null;
+  liveCm: LiveCmResultPayload | null;
   liveTurnHistory: TurnHistoryEntry[];
   activeRun: ActiveManualRunState | null;
   detectedTrainerId: string | null;
@@ -176,6 +179,7 @@ export class CompanionBridgeSession {
   liveFactors = $state.raw<LiveCareerFactorsPayload | null>(null);
   lastRaceResult = $state.raw<LiveRaceResultPayload | null>(null);
   liveCharacters = $state.raw<LiveCharacterEntry[] | null>(null);
+  liveCm = $state.raw<LiveCmResultPayload | null>(null);
   eventEffectsCache = $state.raw<ReadonlyMap<number, ChoiceRewardOptionPayload[]>>(new Map());
   liveTurnHistory = $state.raw<TurnHistoryEntry[]>([]);
   activeRun = $state<ActiveManualRunState | null>(null);
@@ -515,6 +519,11 @@ export class CompanionBridgeSession {
             const parsedCharacters = parseLiveCharacters(envelope);
             if (parsedCharacters) {
               this.liveCharacters = parsedCharacters;
+            }
+          } else if (envelope.type === 'cm.result') {
+            const parsedCm = parseLiveCmResult(envelope);
+            if (parsedCm) {
+              this.liveCm = parsedCm;
             }
           } else if (envelope.type === 'veterans.delta') {
             const activeCard = this.livePacket?.card_id ?? this.liveTurn?.card_id ?? null;
@@ -1234,6 +1243,7 @@ export class CompanionBridgeSession {
       liveFactors: this.liveFactors,
       lastRaceResult: this.lastRaceResult,
       liveCharacters: this.liveCharacters,
+      liveCm: this.liveCm,
       liveTurnHistory: this.liveTurnHistory,
       activeRun: this.activeRun ? $state.snapshot(this.activeRun) : null,
       detectedTrainerId: this.detectedTrainerId,
@@ -1279,6 +1289,7 @@ export class CompanionBridgeSession {
     this.liveFactors = state.liveFactors;
     this.lastRaceResult = state.lastRaceResult;
     this.liveCharacters = state.liveCharacters;
+    this.liveCm = state.liveCm;
     this.liveTurnHistory = state.liveTurnHistory;
     this.activeRun = state.activeRun;
     this.detectedTrainerId = state.detectedTrainerId;
@@ -1483,6 +1494,10 @@ export class CompanionBridgeSession {
           break;
         case 'characters-snapshot':
           this.liveCharacters = msg.characters;
+          this.#scheduleStateBroadcast();
+          break;
+        case 'cm-result':
+          this.liveCm = msg.result;
           this.#scheduleStateBroadcast();
           break;
         case 'sync-snapshot':
