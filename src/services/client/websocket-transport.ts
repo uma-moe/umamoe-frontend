@@ -26,6 +26,7 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'gacha.pull',
   'profile.sync',
   'support_roster.snapshot',
+  'characters.snapshot',
   'cm.result',
   'cm.race_history',
   'achievements.snapshot',
@@ -34,6 +35,7 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
 
 const ARRAY_PAYLOAD_TYPES = new Set<string>([
   'support_roster.snapshot',
+  'characters.snapshot',
   'titles.snapshot',
   'achievements.snapshot'
 ]);

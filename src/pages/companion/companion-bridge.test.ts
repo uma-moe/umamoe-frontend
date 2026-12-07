@@ -200,6 +200,75 @@ describe('CompanionBridgeSession', () => {
     session.stop();
   });
 
+  it('accepts a static career start packet and the characters snapshot', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            endpoint: 'ws://127.0.0.1:42420/ws',
+            token: 'auto-paired-token',
+            expiresAt: '2999-01-01T00:00:00.000Z'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+
+    await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+
+    const startPacket = {
+      protocolVersion: 1,
+      messageId: 'start-1',
+      sequence: 1,
+      timestamp: '2026-12-06T14:00:00.000Z',
+      source: 'training-tracker',
+      region: 'global',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'start-1',
+        turn: 0,
+        card_id: 100602,
+        scenario_id: 4,
+        fans: 0,
+        deck_ids: [30134, 30074],
+        kind: 'static',
+        career_static: { schema: 'cygames.single_mode.static.v1', chara_info: {} },
+        data: {}
+      }
+    } as const;
+    transport.emit(startPacket);
+    expect(session.livePacket?.kind).toBe('static');
+    expect(session.livePacket?.card_id).toBe(100602);
+    expect(session.livePacket?.deck_ids).toEqual([30134, 30074]);
+
+    transport.emit({ ...startPacket, messageId: 'start-2', sequence: 2 });
+    expect(session.livePacket?.capture_id).toBe('start-1');
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'chars-1',
+      sequence: 3,
+      timestamp: '2026-12-06T14:00:05.000Z',
+      source: 'training-tracker',
+      region: 'global',
+      type: 'characters.snapshot',
+      mode: 'snapshot',
+      payload: [
+        { card_id: 100101, talent_level: 2 },
+        { card_id: 100602, talent_level: 5 }
+      ]
+    });
+    expect(session.liveCharacters).toEqual([
+      { card_id: 100101, talent_level: 2 },
+      { card_id: 100602, talent_level: 5 }
+    ]);
+
+    session.stop();
+  });
+
   it('bounds envelope log to 25 summarized previews, tracks detectedTrainerId, and clears log on stop', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(

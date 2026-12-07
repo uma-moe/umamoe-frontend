@@ -40,9 +40,21 @@
   import { openSimulatorHandoff } from '@/pages/simulator/simulator-handoff';
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import type { LiveCareerEventPayload } from '../companion-live-state';
-  import { companionRepository, type AnalyticsRollupEntry } from '../companion-repository';
+  import {
+    companionRepository,
+    type AnalyticsRollupEntry,
+    type SupportRosterEntry
+  } from '../companion-repository';
   import type { CompanionStageLayout } from '../companion-scale';
   import CompanionIntegrationsBar from '../CompanionIntegrationsBar.svelte';
+  import CareerDraftCard from './CareerDraftCard.svelte';
+  import CareerDraftDeclaration from './CareerDraftDeclaration.svelte';
+  import CareerPlanSurface from './CareerPlanSurface.svelte';
+  import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
+  import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
+  import { loadCourses } from '@/lib/game-data/racing/courses';
+  import { nextMeeting, numberMeetings } from '@/pages/simulator/courses/cm-presets';
+  import { timelineRepository } from '@/pages/timeline/timeline-repository';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
   import {
@@ -352,6 +364,123 @@
   });
 
   const hasLiveCareer = $derived(Boolean(session.liveTurn || session.livePacket));
+
+  const startPacket = $derived(
+    session.livePacket && session.livePacket.kind === 'static' ? session.livePacket : null
+  );
+
+  let draft = $state<CareerDraftRecommendation | null>(null);
+  let draftError = $state('');
+  let draftBusy = $state(false);
+  let draftOrdinal = $state<number | null>(null);
+
+  $effect(() => {
+    const packet = startPacket;
+    const target = accountId;
+    const ordinal = draftOrdinal;
+    if (!packet || !target || !ordinal) {
+      draft = null;
+      if (!ordinal) draftError = '';
+      return;
+    }
+
+    let cancelled = false;
+    draftBusy = true;
+    void careerDraftRepository
+      .getDraft({
+        accountId: target,
+        ordinal,
+        cardId: packet.card_id,
+        scenarioId: packet.scenario_id,
+        region: packet.region
+      })
+      .then((result) => {
+        if (!cancelled) {
+          draft = result;
+          draftError = '';
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          draft = null;
+          draftError =
+            reason instanceof Error ? reason.message : 'Could not load the career draft.';
+        }
+      })
+      .finally(() => {
+        if (!cancelled) draftBusy = false;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  const draftCardName = $derived((supportCardId: number) => {
+    const card = activeCatalog.supportCards.get(supportCardId);
+    return card?.name ?? `Support ${supportCardId}`;
+  });
+
+  const draftTraineeName = $derived(
+    startPacket ? (activeCatalog.characters.get(startPacket.card_id)?.name ?? null) : null
+  );
+
+  let roster = $state<SupportRosterEntry[]>([]);
+
+  $effect(() => {
+    const target = accountId;
+    if (!target) {
+      roster = [];
+      return;
+    }
+    let cancelled = false;
+    void companionRepository
+      .getSupportRoster(target)
+      .then((entries) => {
+        if (!cancelled) roster = entries;
+      })
+      .catch(() => {
+        if (!cancelled) roster = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  const supportCardOptions = $derived(
+    [...activeCatalog.supportCards.values()].map((card) => ({
+      id: String(card.id),
+      title: card.cardFullName ?? card.cardName ?? card.name,
+      type: card.type as never,
+      rarity: (card.rarity >= 3 ? 'SSR' : card.rarity === 2 ? 'SR' : 'R') as 'SSR' | 'SR' | 'R'
+    }))
+  );
+
+  const traineeOptions = $derived(
+    [...activeCatalog.characters.entries()]
+      .map(([cardId, character]) => ({
+        id: String(cardId),
+        name: character.name,
+        subtitle: character.subtitle || undefined
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name))
+  );
+
+  onMount(() => {
+    let cancelled = false;
+    void Promise.all([timelineRepository.load(), loadCourses()])
+      .then(([events, courses]) => {
+        if (cancelled) return;
+        const live = nextMeeting(numberMeetings(events.events), [...courses.values()], Date.now());
+        draftOrdinal = live?.number ?? null;
+      })
+      .catch(() => {
+        if (!cancelled) draftOrdinal = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   $effect(() => {
     if (hasLiveCareer && previewSample) {
@@ -1050,6 +1179,28 @@
 </script>
 
 <div class="career-workspace">
+  {#if startPacket}
+    <CareerPlanSurface
+      {accountId}
+      {draft}
+      championsId={draft?.champions_id ?? 0}
+      ordinal={draftOrdinal}
+      traineeName={draftTraineeName ?? `Trainee ${startPacket.card_id}`}
+      supportCards={supportCardOptions}
+      supportCardName={draftCardName}
+      {roster}
+    />
+  {:else if !hasLiveCareer && accountId}
+    <CareerDraftDeclaration
+      {accountId}
+      ordinal={draftOrdinal}
+      scenarios={scenarioCatalog}
+      characterOptions={traineeOptions}
+      characterName={(cardId) => activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}
+      supportCardName={draftCardName}
+    />
+  {/if}
+
   {#if !career || !spPlan}
     {#if activeFactorsView}
       <CareerSparkRerollCard
