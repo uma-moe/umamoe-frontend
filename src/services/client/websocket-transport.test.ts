@@ -172,3 +172,30 @@ it('resets sequence tracking on requestSnapshot and reconnect so full snapshots 
 
   transport.disconnect();
 });
+
+it('forwards career.training_select, career.factors, and career.race_result envelopes', async () => {
+  const transport = new LoopbackWebSocketTransport();
+  const received: string[] = [];
+  transport.subscribe((env) => received.push(env.type));
+  const connection = transport.connect(descriptor());
+  const socket = SocketStub.instances[0];
+  if (!socket) throw new Error('Expected a WebSocket connection.');
+  socket.onopen?.();
+  await connection;
+
+  const liveTypes = ['career.training_select', 'career.factors', 'career.race_result'] as const;
+  liveTypes.forEach((type, idx) => {
+    socket.receive({
+      protocolVersion: 1,
+      messageId: `live-${idx}`,
+      sequence: idx,
+      timestamp: new Date().toISOString(),
+      type,
+      mode: type === 'career.race_result' ? 'event' : 'snapshot',
+      payload: {}
+    });
+  });
+
+  expect(received).toEqual([...liveTypes]);
+  transport.disconnect();
+});

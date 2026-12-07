@@ -3,15 +3,23 @@ import type { AptitudeItem } from '@/components/game/AptitudeGrid.svelte';
 import {
   CAREER_STAT_KEYS,
   CAREER_STAT_LABELS,
+  type CareerAkikawaFanFest,
   type CareerConditionBadge,
   type CareerDeckPartner,
   type CareerFacilityColumn,
+  type CareerHintPoolSkill,
   type CareerLivePaceJudge,
+  type CareerPartnerHintPool,
   type CareerPartnerPresence,
+  type CareerRunCounters,
   type CareerScheduledRace,
   type CareerTimelineMilestone,
   type CareerTurnLogEntry,
   type GrandLiveTokenEntry,
+  type GrandMastersActionShard,
+  type GrandMastersColor,
+  type GrandMastersDuelOption,
+  type GrandMastersDuelState,
   type GrandMastersFragmentSlot,
   type ScenarioTrackerData,
   type TrackblazerOwnedEntry,
@@ -67,17 +75,23 @@ import {
 import { createTrainee, RUNNING_STYLES } from '@/pages/simulator/setup/trainee';
 import type { SimulatorHandoff } from '@/pages/simulator/simulator-handoff';
 import { createSimulatorUma, type SimulatorUma } from '@/pages/simulator/simulator-uma';
-import type { LiveCareerPacketPayload, LiveTrainingTurnPayload } from '../companion-live-state';
+import type {
+  ChoiceRewardOptionPayload,
+  LiveCareerPacketPayload,
+  LiveTrainingTurnPayload
+} from '../companion-live-state';
 import type { TurnHistoryEntry } from '../companion-bridge.svelte';
 import type { AnalyticsRollupEntry } from '../companion-repository';
 import {
   buildStatBars,
   computeBaseStatRating,
+  computeCareerEndingBonusEstimate,
   computeScenarioAdvisories,
   estimateBaseSkillRating,
   judgeLiveRunPace,
   skillAptitudeAssessment,
   type CareerAdvisory,
+  type CareerEndingBonusEstimate,
   type CareerStatBarData
 } from './career-planner';
 import type { ScenarioBenchmarks } from '@/pages/training/training-types';
@@ -87,7 +101,9 @@ export interface CareerGameCatalog {
   supportCards: ReadonlyMap<number, SupportCardData>;
   supportCardCharaIds?: ReadonlyMap<number, number>;
   supportCardEffects?: ReadonlyMap<number, MasterSupportCardEffects>;
+  supportCardHintSkills?: ReadonlyMap<number, number[]>;
   supportCardLevels?: ReadonlyMap<number, number[]>;
+  eventEffectsCache?: ReadonlyMap<number, ChoiceRewardOptionPayload[]>;
   skills: ReadonlyMap<number, SkillData>;
   skillsByGroup?: ReadonlyMap<string, number[]>;
   racePrograms: ReadonlyMap<number, RaceProgramEntry>;
@@ -169,6 +185,7 @@ export interface LiveCareerViewModel {
   stats: [number, number, number, number, number];
   statCaps: [number, number, number, number, number];
   statBars: CareerStatBarData[];
+  endingBonus: CareerEndingBonusEstimate;
   turnDelta: CareerTurnDelta | null;
   conditions: CareerConditionBadge[];
   hasCharming: boolean;
@@ -185,8 +202,13 @@ export interface LiveCareerViewModel {
   deckPartners: CareerDeckPartner[];
   deckSupportIds: number[];
   deckBonuses: CareerDeckBonuses;
+  akikawaFanFest: CareerAkikawaFanFest;
+  runCounters: CareerRunCounters;
+  nextInspirationTurnsUntil: number | null;
   learnedSkills: CareerSkillBadgeData[];
   skillHints: CareerSkillHintData[];
+  partnerHintPools: CareerPartnerHintPool[];
+  eventSkillPool: CareerHintPoolSkill[];
   scheduledRaces: CareerScheduledRace[];
   todayRaces: CareerOptionalRaceToday[];
   bestRaceToday: CareerOptionalRaceToday | null;
@@ -642,6 +664,8 @@ interface PacketOverlay {
   winSaddleIds: number[];
   skillTips: RawSkillTipEntry[];
   evaluationMap: Map<number, number>;
+  storyStepMap: Map<number, number>;
+  groupOutingStepsMap: Map<number, number[]>;
   reservedRaces: Array<{ year: number; program_id: number }>;
   aptitudes: LiveTrainingTurnPayload['aptitudes'];
   activeGoddessIds: Set<number>;
@@ -934,6 +958,8 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
   }
 
   const evaluationMap = new Map<number, number>();
+  const storyStepMap = new Map<number, number>();
+  const groupOutingStepsMap = new Map<number, number[]>();
   const rawEvals = Array.isArray(charaInfo?.evaluation_info_array)
     ? charaInfo.evaluation_info_array
     : [];
@@ -942,6 +968,28 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     const targetId = asInt(entry.training_partner_id, asInt(entry.target_id));
     if (targetId > 0) {
       evaluationMap.set(targetId, asInt(entry.evaluation));
+      const step = asOptionalInt(entry.story_step);
+      if (step !== null && step > 0) {
+        storyStepMap.set(targetId, step);
+      }
+      if (Array.isArray(entry.group_outing_info_array)) {
+        const memberSteps: number[] = [];
+        let groupSteps = 0;
+        for (const item of entry.group_outing_info_array) {
+          if (!isRecord(item)) continue;
+          const mStep = Math.max(0, asInt(item.story_step));
+          memberSteps.push(mStep);
+          if (mStep > 0) {
+            groupSteps += mStep;
+          }
+        }
+        if (memberSteps.length > 0) {
+          groupOutingStepsMap.set(targetId, memberSteps);
+        }
+        if (groupSteps > (storyStepMap.get(targetId) ?? 0)) {
+          storyStepMap.set(targetId, groupSteps);
+        }
+      }
     }
   }
 
@@ -990,6 +1038,8 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     winSaddleIds,
     skillTips,
     evaluationMap,
+    storyStepMap,
+    groupOutingStepsMap,
     reservedRaces,
     aptitudes: extractPacketAptitudes(charaInfo),
     activeGoddessIds,
@@ -1279,6 +1329,36 @@ function buildScenarioMilestones(params: {
     }
   }
 
+  if (maxTurns >= 78 && !out.some((item) => item.turn >= 73)) {
+    const finaleLabel =
+      scenarioId === 5
+        ? 'Grand Masters Finale'
+        : scenarioId === 3
+          ? 'Grand Live Finale'
+          : scenarioId === 2
+            ? 'Unity Cup Finale'
+            : 'URA Finale';
+    const finaleShort =
+      scenarioId === 5
+        ? 'GM Finale'
+        : scenarioId === 3
+          ? 'Live Finale'
+          : scenarioId === 2
+            ? 'Unity Finale'
+            : 'URA';
+    out.push({
+      id: 'scenario-finale',
+      turn: 74,
+      endTurn: 78,
+      kind: 'finale',
+      label: finaleLabel,
+      shortLabel: finaleShort,
+      completed: turnNumber > 78,
+      isCurrent: turnNumber >= 73 && turnNumber <= 78,
+      turnsUntil: 74 - turnNumber
+    });
+  }
+
   out.push(
     {
       id: 'summer-classic',
@@ -1450,7 +1530,7 @@ function buildTurnLog(
       const rank = cur.raceResult.resultRank;
       const ord =
         rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : rank > 0 ? `${rank}th` : '';
-      actionLabel = ord ? `${ord} · ${rName}` : rName;
+      actionLabel = ord ? `${ord} ${rName}` : rName;
     } else if (prev) {
       if (fanDelta > 0) {
         actionLabel = 'Race';
@@ -1494,10 +1574,50 @@ function buildTurnLog(
   return logs.reverse();
 }
 
+function deriveGrandMastersSpiritId(
+  color: GrandMastersColor,
+  slotHint?: number | string | null
+): number {
+  const base = color === 'red' ? 0 : color === 'blue' ? 8 : 16;
+  if (typeof slotHint === 'number' && slotHint >= 0 && slotHint <= 4) {
+    return base + slotHint + 1;
+  }
+  if (typeof slotHint === 'string') {
+    const key = slotHint.trim().toLowerCase();
+    if (key === 'speed' || key === 'spd') return base + 1;
+    if (key === 'stamina' || key === 'sta') return base + 2;
+    if (key === 'power' || key === 'pwr') return base + 3;
+    if (key === 'guts' || key === 'gut') return base + 4;
+    if (key === 'wit' || key === 'wiz' || key === 'wisdom') return base + 5;
+    if (key === 'hint' || key === 'sp' || key === 'skillpoints' || key === 'skill_points') {
+      return base + 6;
+    }
+  }
+  return base + 6;
+}
+
+function getVenusCommandArray(venusSet: Record<string, unknown> | null): unknown[] {
+  if (!venusSet) return [];
+  if (Array.isArray(venusSet.venus_chara_command_info_array)) {
+    return venusSet.venus_chara_command_info_array;
+  }
+  if (Array.isArray(venusSet.venus_spirit_info_array)) {
+    return venusSet.venus_spirit_info_array;
+  }
+  if (Array.isArray(venusSet.command_info_array)) {
+    return venusSet.command_info_array;
+  }
+  return [];
+}
+
 function buildFacilityScenarioNotes(
   scenarioId: number,
   overlay: PacketOverlay | null,
-  facilities: CareerFacilityColumn[]
+  facilities: CareerFacilityColumn[],
+  assetCtx?: {
+    companionHttpOrigin?: string;
+    cachedVenusAssets?: ReadonlySet<string>;
+  }
 ): void {
   const data = overlay?.data ?? null;
   const common = overlay?.common ?? null;
@@ -1523,10 +1643,14 @@ function buildFacilityScenarioNotes(
       if (!col) continue;
       const bursts = Array.isArray(cmd.soul_event_partner_array)
         ? cmd.soul_event_partner_array.length
-        : 0;
+        : Math.max(0, asInt(cmd.soul_event_state));
       const trainings = Array.isArray(cmd.guide_event_partner_array)
         ? cmd.guide_event_partner_array.length
-        : 0;
+        : Array.isArray(cmd.guide_chara_id_array)
+          ? cmd.guide_chara_id_array.length
+          : 0;
+      col.aoharuBurstCount = bursts;
+      col.aoharuSpiritCount = trainings;
       if (bursts > 0) {
         col.scenarioNote = `Burst x${bursts}`;
         col.scenarioTone = 'warning';
@@ -1542,6 +1666,13 @@ function buildFacilityScenarioNotes(
     const liveSet = getScenarioDataset(data, common, 'live_data_set');
     const cmds = Array.isArray(liveSet?.command_info_array) ? liveSet.command_info_array : [];
     const tokenShort: Record<number, string> = { 1: 'Da', 2: 'Pa', 3: 'Vo', 4: 'Vi', 5: 'Me' };
+    const tokenKeyByType: Record<number, GrandLiveTokenEntry['key']> = {
+      1: 'dance',
+      2: 'passion',
+      3: 'vocal',
+      4: 'visual',
+      5: 'mental'
+    };
     for (const cmd of cmds) {
       if (!isRecord(cmd)) continue;
       const facIdx = COMMAND_ID_TO_FACILITY_INDEX[asInt(cmd.command_id)];
@@ -1552,15 +1683,22 @@ function buildFacilityScenarioNotes(
         ? cmd.performance_inc_dec_info_array
         : [];
       const parts: string[] = [];
+      const tokens: Array<{ key: GrandLiveTokenEntry['key']; delta: number }> = [];
       for (const p of perf) {
         if (!isRecord(p)) continue;
-        const k = tokenShort[asInt(p.performance_type)];
+        const pType = asInt(p.performance_type);
+        const k = tokenShort[pType];
+        const key = tokenKeyByType[pType];
         const v = asInt(p.value);
-        if (k && v > 0) parts.push(`${k}+${v}`);
+        if (k && key && v > 0) {
+          parts.push(`${k}+${v}`);
+          tokens.push({ key, delta: v });
+        }
       }
       if (parts.length > 0) {
         col.scenarioNote = parts.slice(0, 2).join(' ');
         col.scenarioTone = 'accent';
+        col.glTokens = tokens.slice(0, 2);
       }
     }
     return;
@@ -1568,11 +1706,9 @@ function buildFacilityScenarioNotes(
 
   if (scenarioId === 5) {
     const venusSet = getScenarioDataset(data, common, 'venus_data_set');
-    const spiritCmds = Array.isArray(venusSet?.venus_spirit_info_array)
-      ? venusSet.venus_spirit_info_array
-      : Array.isArray(venusSet?.command_info_array)
-        ? venusSet.command_info_array
-        : [];
+    const spiritCmds = getVenusCommandArray(venusSet);
+    const origin = assetCtx?.companionHttpOrigin;
+    const cachedVenus = assetCtx?.cachedVenusAssets;
     for (const entry of spiritCmds) {
       if (!isRecord(entry)) continue;
       const facIdx = COMMAND_ID_TO_FACILITY_INDEX[asInt(entry.command_id)];
@@ -1581,10 +1717,17 @@ function buildFacilityScenarioNotes(
       if (!col) continue;
       const color = decodeGrandMastersColor(entry);
       if (color === 'empty') continue;
-      const doubled = asInt(entry.is_double) > 0 || asInt(entry.spirit_num) >= 2;
+      const doubled =
+        asInt(entry.is_boost) > 0 || asInt(entry.is_double) > 0 || asInt(entry.spirit_num) >= 2;
+      const rawSpiritId = asInt(entry.spirit_id);
+      const spiritId = rawSpiritId > 0 ? rawSpiritId : deriveGrandMastersSpiritId(color, facIdx);
       const label = color === 'red' ? 'Red' : color === 'blue' ? 'Blue' : 'Yel';
       col.scenarioNote = doubled ? `${label} x2` : label;
       col.scenarioTone = doubled ? 'warning' : 'accent';
+      col.gmShardColor = color;
+      col.gmShardDoubled = doubled;
+      col.gmShardSpiritId = spiritId;
+      col.gmShardImage = venusAssetUrl(`fragment_${spiritId}`, origin, cachedVenus);
     }
     return;
   }
@@ -1610,10 +1753,13 @@ function buildFacilityScenarioNotes(
         commandId >= 2100 && commandId < 2400 ? Math.floor((commandId - 2000) / 100) : 0;
       const colorLabel =
         colorCode === 1 ? 'Blu' : colorCode === 2 ? 'Red' : colorCode === 3 ? 'Yel' : '';
+      const colorKey: 'blue' | 'red' | 'yellow' | null =
+        colorCode === 1 ? 'blue' : colorCode === 2 ? 'red' : colorCode === 3 ? 'yellow' : null;
       const rank = rankByCmd.get(commandId);
-      if (colorLabel) {
+      if (colorLabel && colorKey) {
         col.scenarioNote = rank !== undefined ? `${colorLabel} ${rank}` : colorLabel;
         col.scenarioTone = 'accent';
+        col.uafSport = { color: colorKey, commandId, rank };
       }
     }
   }
@@ -1626,6 +1772,463 @@ function venusAssetUrl(
 ): string | undefined {
   if (!key || !origin || !cachedVenusAssets?.has(key)) return undefined;
   return `${origin.replace(/\/+$/, '')}/api/assets/venus/${key}`;
+}
+
+const GM_GODDESS_NAME: Record<GrandMastersColor, string> = {
+  red: 'Darley',
+  blue: 'Godolphin',
+  yellow: 'Byerley'
+};
+
+function evaluateGrandMastersSlots(
+  slotColors: readonly (GrandMastersColor | 'empty')[]
+): Pick<
+  GrandMastersDuelState,
+  | 'slot1'
+  | 'slot5'
+  | 'filledCount'
+  | 'remainingSlots'
+  | 'layer2'
+  | 'layer3'
+  | 'apex'
+  | 'status'
+  | 'winner'
+  | 'slot1Count'
+  | 'slot5Count'
+  | 'summary'
+  | 'goddessNotes'
+> {
+  const slots: (GrandMastersColor | 'empty')[] = Array.from(
+    { length: 8 },
+    (_, i) => slotColors[i] ?? 'empty'
+  );
+  const filledCount = slots.filter((c) => c !== 'empty').length;
+  const remainingSlots = 8 - filledCount;
+  const slot1: GrandMastersColor | null = slots[0] !== 'empty' ? slots[0]! : null;
+  const slot5: GrandMastersColor | null = slots[4] !== 'empty' ? slots[4]! : null;
+
+  const layer2: GrandMastersDuelState['layer2'] = [
+    slots[0] !== 'empty' && slots[1] !== 'empty' ? slots[0]! : 'empty',
+    slots[2] !== 'empty' && slots[3] !== 'empty' ? slots[2]! : 'empty',
+    slots[4] !== 'empty' && slots[5] !== 'empty' ? slots[4]! : 'empty',
+    slots[6] !== 'empty' && slots[7] !== 'empty' ? slots[6]! : 'empty'
+  ];
+  const layer3: GrandMastersDuelState['layer3'] = [
+    layer2[0] !== 'empty' && layer2[1] !== 'empty' ? layer2[0]! : 'empty',
+    layer2[2] !== 'empty' && layer2[3] !== 'empty' ? layer2[2]! : 'empty'
+  ];
+
+  const countOf = (color: GrandMastersColor) => slots.filter((c) => c === color).length;
+  const slot1Count = slot1 ? countOf(slot1) : 0;
+  const slot5Count = slot5 ? countOf(slot5) : 0;
+
+  let apex: GrandMastersDuelState['apex'] = 'empty';
+  let status: GrandMastersDuelState['status'] = 'open';
+  let winner: GrandMastersColor | null = null;
+  let summary = 'Slot 1 sets left side';
+
+  if (slot1 && !slot5) {
+    status = 'needs_slot5';
+    summary = `${GM_GODDESS_NAME[slot1]} vs Slot 5`;
+  } else if (slot1 && slot5) {
+    if (slot1 === slot5) {
+      status = 'guaranteed';
+      winner = slot1;
+      apex = slot1;
+      summary = `${GM_GODDESS_NAME[slot1]} guaranteed`;
+    } else if (slot1Count > slot5Count) {
+      winner = slot1;
+      apex = slot1;
+      const locked = slot1Count > slot5Count + remainingSlots;
+      status = locked ? 'guaranteed' : 'leading';
+      summary = locked
+        ? `${GM_GODDESS_NAME[slot1]} guaranteed (${slot1Count}-${slot5Count})`
+        : `${GM_GODDESS_NAME[slot1]} leads ${slot1Count}-${slot5Count} vs ${GM_GODDESS_NAME[slot5]}`;
+    } else if (slot5Count > slot1Count) {
+      winner = slot5;
+      apex = slot5;
+      const locked = slot5Count > slot1Count + remainingSlots;
+      status = locked ? 'guaranteed' : 'leading';
+      summary = locked
+        ? `${GM_GODDESS_NAME[slot5]} guaranteed (${slot5Count}-${slot1Count})`
+        : `${GM_GODDESS_NAME[slot5]} leads ${slot5Count}-${slot1Count} vs ${GM_GODDESS_NAME[slot1]}`;
+    } else {
+      status = 'coin_flip';
+      apex = 'tie';
+      summary = `50/50 coin flip (${GM_GODDESS_NAME[slot1]} ${slot1Count} vs ${GM_GODDESS_NAME[slot5]} ${slot5Count})`;
+    }
+  }
+
+  const goddessNotes = {} as Record<GrandMastersColor, { status: string; eliminated: boolean }>;
+  for (const color of ['yellow', 'red', 'blue'] as const) {
+    if (!slot1) {
+      goddessNotes[color] = { status: 'open for slot 1 or slot 5', eliminated: false };
+    } else if (!slot5) {
+      if (color === slot1) {
+        goddessNotes[color] = {
+          status: 'holds slot 1, hers in slot 5 guarantees her',
+          eliminated: false
+        };
+      } else {
+        goddessNotes[color] = {
+          status: `needs slot 5, then more shards than ${GM_GODDESS_NAME[slot1]}`,
+          eliminated: false
+        };
+      }
+    } else if (slot1 === slot5) {
+      if (color === slot1) {
+        goddessNotes[color] = { status: 'guaranteed (holds slots 1 and 5)', eliminated: false };
+      } else {
+        goddessNotes[color] = { status: 'eliminated', eliminated: true };
+      }
+    } else if (color !== slot1 && color !== slot5) {
+      goddessNotes[color] = { status: 'eliminated (not in slot 1 or 5)', eliminated: true };
+    } else {
+      const own = countOf(color);
+      const other = color === slot1 ? slot5 : slot1;
+      const opp = countOf(other);
+      const diff = own - opp;
+      if (own > opp + remainingSlots) {
+        goddessNotes[color] = { status: `guaranteed (${own} vs ${opp})`, eliminated: false };
+      } else if (opp > own + remainingSlots) {
+        goddessNotes[color] = { status: `eliminated (${own} vs ${opp})`, eliminated: true };
+      } else if (diff > 0) {
+        goddessNotes[color] = {
+          status: `leads ${own} vs ${opp} against ${GM_GODDESS_NAME[other]}`,
+          eliminated: false
+        };
+      } else if (diff < 0) {
+        const needed = opp - own + 1;
+        goddessNotes[color] = {
+          status: `trails ${own} vs ${opp} (needs +${needed} to lead)`,
+          eliminated: false
+        };
+      } else {
+        goddessNotes[color] = {
+          status: `tied ${own} vs ${opp} (50/50 coin flip)`,
+          eliminated: false
+        };
+      }
+    }
+  }
+
+  return {
+    slot1,
+    slot5,
+    filledCount,
+    remainingSlots,
+    layer2,
+    layer3,
+    apex,
+    status,
+    winner,
+    slot1Count,
+    slot5Count,
+    summary,
+    goddessNotes
+  };
+}
+
+const GM_ACTION_COMMAND_LABELS: Record<number, GrandMastersActionShard['label']> = {
+  301: 'Rest',
+  401: 'Rec',
+  701: 'Rec',
+  801: 'Race',
+  901: 'Race'
+};
+
+function extractGrandMastersActionShards(
+  venusSet: Record<string, unknown> | null,
+  origin?: string,
+  cachedVenus?: ReadonlySet<string>
+): GrandMastersActionShard[] {
+  if (!venusSet) return [];
+  const spiritCmds = getVenusCommandArray(venusSet);
+  const byLabel = new Map<GrandMastersActionShard['label'], GrandMastersActionShard>();
+  for (const entry of spiritCmds) {
+    if (!isRecord(entry)) continue;
+    const cmdId = asInt(entry.command_id);
+    const cmdType = asInt(entry.command_type);
+    const label: GrandMastersActionShard['label'] | undefined =
+      GM_ACTION_COMMAND_LABELS[cmdId] ??
+      (cmdType === 7
+        ? 'Rest'
+        : cmdType === 3
+          ? 'Rec'
+          : cmdType === 4 || cmdType === 8
+            ? 'Race'
+            : undefined);
+    if (!label) continue;
+    const color = decodeGrandMastersColor(entry);
+    if (color === 'empty') continue;
+    const doubled =
+      asInt(entry.is_boost) > 0 || asInt(entry.is_double) > 0 || asInt(entry.spirit_num) >= 2;
+    const rawSpiritId = asInt(entry.spirit_id);
+    const spiritId = rawSpiritId > 0 ? rawSpiritId : deriveGrandMastersSpiritId(color, 'hint');
+    if (!byLabel.has(label)) {
+      byLabel.set(label, {
+        label,
+        color,
+        spiritId,
+        image: venusAssetUrl(`fragment_${spiritId}`, origin, cachedVenus),
+        doubled
+      });
+    }
+  }
+  const order: readonly GrandMastersActionShard['label'][] = ['Rest', 'Rec', 'Race'];
+  return order
+    .map((label) => byLabel.get(label))
+    .filter((item): item is GrandMastersActionShard => Boolean(item));
+}
+
+export function computeGrandMastersDuel(params: {
+  fragments: readonly GrandMastersFragmentSlot[];
+  facilities?: readonly CareerFacilityColumn[];
+  actionShards?: readonly GrandMastersActionShard[];
+  turn: number;
+  companionHttpOrigin?: string;
+  cachedVenusAssets?: ReadonlySet<string>;
+}): GrandMastersDuelState {
+  const baseColors = params.fragments.map((f) => f.color);
+  const current = evaluateGrandMastersSlots(baseColors);
+
+  const gmRaces: Array<{ turn: number; label: string }> = [
+    { turn: 24, label: 'GUR' },
+    { turn: 48, label: 'WBC' },
+    { turn: 60, label: 'SWBC' },
+    { turn: 72, label: 'GM' }
+  ];
+  const nextRace = gmRaces.find((r) => r.turn >= params.turn) ?? null;
+
+  const actionShards = [...(params.actionShards ?? [])];
+  const turnOptions: GrandMastersDuelOption[] = [];
+  const pushOption = (
+    label: string,
+    facilityIndex: number | null,
+    addedColor: GrandMastersColor,
+    doubled: boolean,
+    spiritId?: number,
+    image?: string
+  ) => {
+    const addCount: 1 | 2 = doubled && current.remainingSlots >= 2 ? 2 : 1;
+    const simulated = [...baseColors];
+    let added = 0;
+    for (let i = 0; i < 8 && added < addCount; i += 1) {
+      if (simulated[i] === 'empty') {
+        simulated[i] = addedColor;
+        added += 1;
+      }
+    }
+    const next = evaluateGrandMastersSlots(simulated);
+    const outcomeTone: GrandMastersDuelOption['outcomeTone'] =
+      next.apex === 'tie' ? 'tie' : next.apex !== 'empty' ? next.apex : (next.slot1 ?? 'neutral');
+    turnOptions.push({
+      label,
+      facilityIndex,
+      addedColor,
+      spiritId,
+      image,
+      count: addCount,
+      outcomeLabel: next.summary,
+      outcomeTone
+    });
+  };
+
+  if (current.remainingSlots > 0) {
+    for (const fac of params.facilities ?? []) {
+      if (!fac.gmShardColor) continue;
+      pushOption(
+        fac.shortLabel,
+        fac.facilityIndex,
+        fac.gmShardColor,
+        Boolean(fac.gmShardDoubled),
+        fac.gmShardSpiritId,
+        fac.gmShardImage
+      );
+    }
+    for (const act of actionShards) {
+      pushOption(act.label, null, act.color, act.doubled, act.spiritId, act.image);
+    }
+  }
+
+  const spiritUrlForSlot = (
+    slotIdx: number,
+    color: GrandMastersColor | 'empty'
+  ): string | undefined => {
+    if (color === 'empty') return undefined;
+    const spiritId = params.fragments[slotIdx]?.spiritId;
+    if (!spiritId || spiritId <= 0) return undefined;
+    return venusAssetUrl(
+      `spirit_${spiritId}`,
+      params.companionHttpOrigin,
+      params.cachedVenusAssets
+    );
+  };
+
+  const layer2Images: [
+    string | undefined,
+    string | undefined,
+    string | undefined,
+    string | undefined
+  ] = [
+    spiritUrlForSlot(0, current.layer2[0]),
+    spiritUrlForSlot(2, current.layer2[1]),
+    spiritUrlForSlot(4, current.layer2[2]),
+    spiritUrlForSlot(6, current.layer2[3])
+  ];
+  const layer3Images: [string | undefined, string | undefined] = [
+    spiritUrlForSlot(0, current.layer3[0]),
+    spiritUrlForSlot(4, current.layer3[1])
+  ];
+  const apexCharaId =
+    current.apex === 'red'
+      ? 9040
+      : current.apex === 'blue'
+        ? 9041
+        : current.apex === 'yellow'
+          ? 9042
+          : 0;
+  const apexImage =
+    apexCharaId > 0
+      ? (venusAssetUrl(
+          `venus_${apexCharaId}`,
+          params.companionHttpOrigin,
+          params.cachedVenusAssets
+        ) ??
+        venusAssetUrl(
+          `venus_icon_${apexCharaId}`,
+          params.companionHttpOrigin,
+          params.cachedVenusAssets
+        ))
+      : undefined;
+
+  return {
+    ...current,
+    layer2Images: layer2Images.some(Boolean) ? layer2Images : undefined,
+    layer3Images: layer3Images.some(Boolean) ? layer3Images : undefined,
+    apexImage,
+    nextRaceLabel: nextRace?.label ?? null,
+    nextRaceTurnsUntil: nextRace ? nextRace.turn - params.turn : null,
+    actionShards,
+    turnOptions
+  };
+}
+
+export function computeAkikawaFanFest(params: {
+  scenarioId: number;
+  turn: number;
+  bond: number;
+  fans: number;
+  rawAptitudes: LiveCareerViewModel['rawAptitudes'];
+}): CareerAkikawaFanFest {
+  const applicable = params.scenarioId !== 6;
+  const turfGrade = params.rawAptitudes?.ground[0] ?? 'A';
+  const dirtGrade = params.rawAptitudes?.ground[1] ?? 'G';
+  const isStrong = (g: AptitudeGradeValue) => g === 'A' || g === 'S';
+  const isDirt = isStrong(dirtGrade) && !isStrong(turfGrade);
+  const fanTarget = isDirt ? 60000 : 70000;
+  const bondTarget = 60;
+  const done = params.turn > 54;
+  const ready = applicable && !done && params.bond >= bondTarget && params.fans >= fanTarget;
+  return {
+    applicable,
+    bond: params.bond,
+    bondTarget,
+    fans: params.fans,
+    fanTarget,
+    isDirt,
+    ready,
+    done
+  };
+}
+
+export function computeRunCounters(params: {
+  turnHistory: readonly TurnHistoryEntry[];
+  cardId: number;
+  scenarioId: number;
+  currentTurn: number;
+  totalRaces: number;
+  currentFacilities: readonly CareerFacilityColumn[];
+}): CareerRunCounters {
+  const entries = params.turnHistory
+    .filter(
+      (entry) =>
+        entry.cardId === params.cardId &&
+        entry.scenarioId === params.scenarioId &&
+        entry.turn <= params.currentTurn
+    )
+    .sort((a, b) => a.turn - b.turn);
+
+  let rests = 0;
+  let recreations = 0;
+  let historyRaces = 0;
+  let failed = 0;
+  let atRisk = 0;
+  let rainbows = 0;
+  let lastRainbowTurn: number | null = null;
+
+  for (let i = 1; i < entries.length; i += 1) {
+    const prev = entries[i - 1]!;
+    const cur = entries[i]!;
+    const deltas: [number, number, number, number, number] = [
+      cur.stats[0] - prev.stats[0],
+      cur.stats[1] - prev.stats[1],
+      cur.stats[2] - prev.stats[2],
+      cur.stats[3] - prev.stats[3],
+      cur.stats[4] - prev.stats[4]
+    ];
+    const statGain = deltas[0] + deltas[1] + deltas[2] + deltas[3] + deltas[4];
+    const fanGain = cur.fans - prev.fans;
+    const energyGain = cur.energy - prev.energy;
+    const moodGain = cur.mood - prev.mood;
+    const anyStatDrop = deltas.some((d) => d <= -5);
+
+    if (cur.raceResult || fanGain > 50) {
+      historyRaces += 1;
+    } else if (anyStatDrop && moodGain <= 0) {
+      failed += 1;
+    } else if (statGain <= 0 && energyGain >= 20 && moodGain <= 0) {
+      rests += 1;
+    } else if (statGain <= 0 && moodGain > 0) {
+      recreations += 1;
+    } else if (statGain > 0) {
+      const trainedFac = inferTrainedFacilityFromHistoryPair(prev, cur);
+      if (
+        trainedFac !== null &&
+        prev.offeredFailRates &&
+        (prev.offeredFailRates[trainedFac] ?? 0) >= 25
+      ) {
+        atRisk += 1;
+      }
+      const exactRainbow =
+        trainedFac !== null && prev.offeredRainbowFlags
+          ? Boolean(prev.offeredRainbowFlags[trainedFac])
+          : statGain >= 38;
+      if (exactRainbow) {
+        rainbows += 1;
+        lastRainbowTurn = prev.turn;
+      }
+    }
+  }
+
+  const hasCurrentRainbow = params.currentFacilities.some((f) => f.rainbowCount > 0);
+  const turnsSinceRainbow = hasCurrentRainbow
+    ? 0
+    : lastRainbowTurn !== null
+      ? Math.max(0, params.currentTurn - lastRainbowTurn)
+      : entries.length > 0
+        ? Math.max(0, params.currentTurn - entries[0]!.turn)
+        : 0;
+
+  return {
+    rests,
+    recreations,
+    races: Math.max(params.totalRaces, historyRaces),
+    failed,
+    atRisk,
+    rainbows,
+    turnsSinceRainbow
+  };
 }
 
 function buildScenarioTracker(
@@ -1642,6 +2245,7 @@ function buildScenarioTracker(
     scenarioSchedules?: MasterScenarioSchedules;
     companionHttpOrigin?: string;
     cachedVenusAssets?: ReadonlySet<string>;
+    facilities?: readonly CareerFacilityColumn[];
   }
 ): ScenarioTrackerData | null {
   const memState = turn?.scenario?.state ?? null;
@@ -1778,13 +2382,16 @@ function buildScenarioTracker(
       runObj.pending_slots.slice(0, 8).forEach((slot, idx) => {
         if (!isRecord(slot)) return;
         const color = decodeGrandMastersColor(slot);
-        const spiritId = asInt(slot.spirit_id);
+        const rawSpiritId = asInt(slot.spirit_id);
+        const trainingHint = typeof slot.training === 'string' ? slot.training : null;
         if (color !== 'empty') {
+          const spiritId =
+            rawSpiritId > 0 ? rawSpiritId : deriveGrandMastersSpiritId(color, trainingHint);
           const spriteKey = spiritId > 0 ? `fragment_${spiritId}` : undefined;
           fragments[idx] = {
             index: idx,
             color,
-            label: `Slot ${idx + 1}: ${color.toUpperCase()}`,
+            label: `Slot ${idx + 1}: ${color.toUpperCase()}${trainingHint ? ` (${trainingHint})` : ''}`,
             spiritId: spiritId > 0 ? spiritId : undefined,
             spriteKey,
             image: venusAssetUrl(spriteKey, origin, cachedVenus)
@@ -1848,6 +2455,16 @@ function buildScenarioTracker(
     else if (overlay?.activeGoddessIds.has(9041)) activeEffectLabel = 'Godolphin Wisdom Active';
     else if (overlay?.activeGoddessIds.has(9042)) activeEffectLabel = 'Byerley Wisdom Active';
 
+    const actionShards = extractGrandMastersActionShards(venusSet, origin, cachedVenus);
+    const duel = computeGrandMastersDuel({
+      fragments,
+      facilities: extras?.facilities,
+      actionShards,
+      turn: turnNumber,
+      companionHttpOrigin: origin,
+      cachedVenusAssets: cachedVenus
+    });
+
     return {
       kind: 'grand_masters',
       readyToAbsorb,
@@ -1855,7 +2472,8 @@ function buildScenarioTracker(
       fragments,
       goddessLevels: { red, blue, yellow },
       goddessImages,
-      activeEffectLabel
+      activeEffectLabel,
+      duel
     };
   }
 
@@ -2182,13 +2800,15 @@ export function buildLiveCareerViewModel(params: {
   const {
     turn: rawTurn,
     packet,
-    catalog,
+    catalog: rawCatalog,
     benchmarks = [],
     scenarioBenchmark = null,
     turnHistory = [],
     isSample = false
   } = params;
   if (!rawTurn && !packet) return null;
+
+  const catalog = isSample ? withSampleCatalogFallbacks(rawCatalog) : rawCatalog;
 
   const packetIsNewer = Boolean(packet && rawTurn && packet.turn > rawTurn.turn);
   const turn = packetIsNewer ? null : rawTurn;
@@ -2316,6 +2936,14 @@ export function buildLiveCareerViewModel(params: {
     supportCardLevels: catalog.supportCardLevels
   });
 
+  const seenEventStoryIds = new Set<number>();
+  for (const entry of turnHistory) {
+    if (entry.cardId !== cardId || entry.scenarioId !== scenarioId) continue;
+    for (const sid of entry.eventStoryIds ?? []) {
+      seenEventStoryIds.add(sid);
+    }
+  }
+
   const deckPartners: CareerDeckPartner[] = [];
   const partnerBySlot = new Map<number, CareerDeckPartner>();
   const partnerByCharaId = new Map<number, CareerDeckPartner>();
@@ -2328,6 +2956,7 @@ export function buildLiveCareerViewModel(params: {
     const display = cardData ? supportCardDisplay(cardData) : null;
     const typeIcon = cardData ? supportTypeToStatIcon(cardData.type) : null;
     const isFriendOrGroup = typeIcon === 'friend' || typeIcon === 'group';
+    const rarityLabel = supportRarityLabel(cardData?.rarity);
 
     const directEval =
       evalByCharaId.get(position) ??
@@ -2336,9 +2965,34 @@ export function buildLiveCareerViewModel(params: {
         ? {
             bond: overlay.evaluationMap.get(position)!,
             trainingFacility: null,
-            storyStep: 0
+            storyStep: overlay.storyStepMap.get(position) ?? 0
           }
         : undefined);
+
+    const chainIds =
+      slot.support_card_id > 0 ? (catalog.supportChains?.get(slot.support_card_id) ?? []) : [];
+    const defaultChainTotal = isFriendOrGroup
+      ? 5
+      : rarityLabel === 'SSR'
+        ? 3
+        : rarityLabel === 'SR'
+          ? 2
+          : rarityLabel === 'R'
+            ? 0
+            : 3;
+    const chainTotal = chainIds.length > 0 ? chainIds.length : defaultChainTotal;
+    let historyChainSteps = 0;
+    for (let cIdx = 0; cIdx < chainIds.length; cIdx += 1) {
+      if (seenEventStoryIds.has(chainIds[cIdx]!)) {
+        historyChainSteps = Math.max(historyChainSteps, cIdx + 1);
+      }
+    }
+    const rawStoryStep = Math.max(
+      directEval?.storyStep ?? 0,
+      overlay?.storyStepMap.get(position) ?? 0,
+      historyChainSteps
+    );
+    const chainStep = Math.max(0, Math.min(chainTotal, rawStoryStep));
 
     const bond = directEval?.bond ?? 0;
     const cutoff = usefulBondCutoff(
@@ -2358,11 +3012,12 @@ export function buildLiveCareerViewModel(params: {
       title: display?.title,
       image: slot.support_card_id > 0 ? supportCardHalf(slot.support_card_id) : undefined,
       type: typeIcon,
-      rarity: supportRarityLabel(cardData?.rarity),
+      rarity: rarityLabel,
       limitBreak: overlay?.limitBreaksBySlot.get(position) ?? null,
       level: cardPassives?.level ?? null,
       raceBonusPct: cardPassives?.raceBonusPct,
       fanBonusPct: cardPassives?.fanBonusPct,
+      hintGainPerHit: 1 + (cardPassives?.hintLevelBonus ?? 0),
       bond,
       cutoff,
       trainingBondGain: 0,
@@ -2373,7 +3028,10 @@ export function buildLiveCareerViewModel(params: {
       isSpecialNpc: false,
       hasHint: hintByPosition.has(position),
       facilityIndex: directEval?.trainingFacility ?? null,
-      isRainbowReady: !isFriendOrGroup && bond >= 80
+      isRainbowReady: !isFriendOrGroup && bond >= 80,
+      chainStep,
+      chainTotal,
+      groupOutingSteps: overlay?.groupOutingStepsMap.get(position)
     };
     deckPartners.push(partner);
     partnerBySlot.set(position, partner);
@@ -2438,7 +3096,9 @@ export function buildLiveCareerViewModel(params: {
       isSpecialNpc: true,
       hasHint: hintByPosition.has(idNum),
       facilityIndex: ev?.trainingFacility ?? null,
-      isRainbowReady: false
+      isRainbowReady: false,
+      chainStep: 0,
+      chainTotal: 0
     };
     const isPresentOnFacility =
       npcPartner.facilityIndex !== null ||
@@ -2788,6 +3448,186 @@ export function buildLiveCareerViewModel(params: {
     });
   }
 
+  const hintLevelBySkillId = new Map<number, number>();
+  for (const h of skillHints) {
+    hintLevelBySkillId.set(
+      h.skillId,
+      Math.max(hintLevelBySkillId.get(h.skillId) ?? 0, h.hintLevel)
+    );
+  }
+
+  const resolvedHintSkillsMap =
+    catalog.supportCardHintSkills && catalog.supportCardHintSkills.size > 0
+      ? catalog.supportCardHintSkills
+      : isSample
+        ? SAMPLE_SUPPORT_HINT_SKILLS
+        : undefined;
+
+  const eventSkillsBySupportCard = collectDeckEventSkills({
+    deckPartners,
+    storyMeta: catalog.storyMeta,
+    supportChains: catalog.supportChains,
+    eventTitles: catalog.eventTitles,
+    eventEffectsCache: catalog.eventEffectsCache,
+    isSample
+  });
+
+  const learnedMaxRarityByGroup = new Map<number, number>();
+  const learnedMaxRateByGroupRarity = new Map<string, number>();
+  const skillGroupOf = (id: number, info: SkillData | undefined): number => {
+    if (info?.groupId && info.groupId > 0) return info.groupId;
+    if (info && id >= 200000 && id < 300000) return Math.floor(id / 10);
+    return 0;
+  };
+  for (const sk of learnedSkills) {
+    const info = resolveEncodedSkill(skillsMap, sk.skillId).skill ?? catalog.skills.get(sk.skillId);
+    if (!info) continue;
+    const g = skillGroupOf(sk.skillId, info);
+    if (g <= 0 || info.rarity <= 0) continue;
+    learnedMaxRarityByGroup.set(g, Math.max(learnedMaxRarityByGroup.get(g) ?? 0, info.rarity));
+    if (info.groupRate && info.groupRate > 0) {
+      const key = `${g}:${info.rarity}`;
+      learnedMaxRateByGroupRarity.set(
+        key,
+        Math.max(learnedMaxRateByGroupRarity.get(key) ?? 0, info.groupRate)
+      );
+    }
+  }
+
+  const makeHintPoolSkill = (
+    skillId: number,
+    sourceKind: 'training' | 'event',
+    extra?: {
+      eventHintDelta?: number;
+      eventTitle?: string;
+      sourceCardName?: string;
+      sourceCardImage?: string;
+      sourceSlot?: number;
+    }
+  ): CareerHintPoolSkill => {
+    const baseResolved = resolveEncodedSkill(skillsMap, skillId);
+    const baseInfo = baseResolved.skill ?? catalog.skills.get(skillId);
+    const groupId = skillGroupOf(skillId, baseInfo);
+    const baseRarityNum = baseInfo?.rarity ?? 0;
+    const learnedHigherRarity =
+      groupId > 0 &&
+      baseRarityNum > 0 &&
+      (learnedMaxRarityByGroup.get(groupId) ?? 0) > baseRarityNum;
+    const chain =
+      groupId > 0 && baseRarityNum > 0
+        ? catalog.skillsByGroup?.get(`${groupId}:${baseRarityNum}`)
+        : undefined;
+    const chainIdx = chain ? chain.indexOf(skillId) : -1;
+    const higherInChain = chain && chainIdx >= 0 ? chain.slice(chainIdx + 1) : [];
+    const learnedHigherSameRarity =
+      (groupId > 0 &&
+        baseRarityNum > 0 &&
+        Boolean(baseInfo?.groupRate && baseInfo.groupRate > 0) &&
+        (learnedMaxRateByGroupRarity.get(`${groupId}:${baseRarityNum}`) ?? 0) >
+          (baseInfo?.groupRate ?? 0)) ||
+      higherInChain.some((id) => learnedSet.has(id));
+
+    let effectiveSkillId = skillId;
+    let isOwned = learnedSet.has(skillId) || learnedHigherRarity || learnedHigherSameRarity;
+
+    if (
+      sourceKind === 'training' &&
+      learnedSet.has(skillId) &&
+      !learnedHigherRarity &&
+      !learnedHigherSameRarity &&
+      higherInChain.length > 0
+    ) {
+      const nextUpgradeId = higherInChain.find((id) => !learnedSet.has(id));
+      if (nextUpgradeId !== undefined) {
+        effectiveSkillId = nextUpgradeId;
+        isOwned = false;
+      }
+    }
+
+    const resolved =
+      effectiveSkillId === skillId
+        ? baseResolved
+        : resolveEncodedSkill(skillsMap, effectiveSkillId);
+    const info = resolved.skill ?? catalog.skills.get(effectiveSkillId);
+    const inherited =
+      resolved.inherited || (effectiveSkillId >= 900000 && effectiveSkillId < 1000000);
+    const currentHintLevel = hintLevelBySkillId.get(effectiveSkillId) ?? 0;
+    return {
+      skillId: effectiveSkillId,
+      name: info?.name || `Skill ${effectiveSkillId}`,
+      icon: skillIcon(info?.icon),
+      rarity: skillRarity(info, inherited),
+      currentHintLevel,
+      isOwned,
+      isMaxed: isOwned || currentHintLevel >= 5,
+      sourceKind,
+      eventHintDelta: extra?.eventHintDelta,
+      eventTitle: extra?.eventTitle,
+      sourceCardName: extra?.sourceCardName,
+      sourceCardImage: extra?.sourceCardImage,
+      sourceSlot: extra?.sourceSlot
+    };
+  };
+
+  const partnerHintPools: CareerPartnerHintPool[] = [];
+  const eventSkillPool: CareerHintPoolSkill[] = [];
+  const seenEventPoolKeys = new Set<string>();
+  const maxedBySlot = new Map<number, boolean>();
+  const maxedByCardId = new Map<number, boolean>();
+
+  for (const partner of deckPartners) {
+    if (partner.isSpecialNpc || !partner.supportCardId) continue;
+    const rawTrainingIds = resolvedHintSkillsMap?.get(partner.supportCardId) ?? [];
+    const trainingSkills = rawTrainingIds.map((sid) => makeHintPoolSkill(sid, 'training'));
+    const shortName = partner.name.split(/\s+/)[0] ?? partner.name;
+    const rawEvents = eventSkillsBySupportCard.get(partner.supportCardId) ?? [];
+    const eventSkills = rawEvents.map((ev) =>
+      makeHintPoolSkill(ev.skillId, 'event', {
+        eventHintDelta: ev.hintDelta,
+        eventTitle: ev.eventTitle,
+        sourceCardName: partner.name,
+        sourceCardImage: partner.image,
+        sourceSlot: partner.slot
+      })
+    );
+    for (const evSkill of eventSkills) {
+      const key = `${partner.slot}:${evSkill.skillId}`;
+      if (!seenEventPoolKeys.has(key)) {
+        seenEventPoolKeys.add(key);
+        eventSkillPool.push(evSkill);
+      }
+    }
+    const openTrainingCount = trainingSkills.filter((sk) => !sk.isMaxed).length;
+    const allTrainingMaxed = trainingSkills.length > 0 && openTrainingCount === 0;
+    partner.allHintsMaxed = allTrainingMaxed;
+    maxedBySlot.set(partner.slot, allTrainingMaxed);
+    maxedByCardId.set(partner.supportCardId, allTrainingMaxed);
+
+    partnerHintPools.push({
+      slot: partner.slot,
+      supportCardId: partner.supportCardId,
+      name: partner.name,
+      shortName,
+      image: partner.image,
+      facilityIndex: partner.facilityIndex,
+      hasHintNow: partner.hasHint,
+      hintGainPerHit: partner.hintGainPerHit ?? 1,
+      trainingSkills,
+      eventSkills,
+      openTrainingCount,
+      allTrainingMaxed
+    });
+  }
+
+  for (const fac of facilities) {
+    for (const p of fac.partners) {
+      const maxed = maxedBySlot.get(p.id) ?? maxedByCardId.get(p.id);
+      if (maxed !== undefined) {
+        p.allHintsMaxed = maxed;
+      }
+    }
+  }
+
   const rawReservedRaces =
     turn && turn.reserved_races.length > 0 ? turn.reserved_races : (overlay?.reservedRaces ?? []);
 
@@ -2995,7 +3835,10 @@ export function buildLiveCareerViewModel(params: {
       Number(Boolean(b.isGoal)) - Number(Boolean(a.isGoal))
   );
 
-  buildFacilityScenarioNotes(scenarioId, overlay, facilities);
+  buildFacilityScenarioNotes(scenarioId, overlay, facilities, {
+    companionHttpOrigin: catalog.companionHttpOrigin,
+    cachedVenusAssets: catalog.cachedVenusAssets
+  });
 
   const milestones = buildScenarioMilestones({
     cardId,
@@ -3011,6 +3854,11 @@ export function buildLiveCareerViewModel(params: {
 
   const akikawaPartner = deckPartners.find(
     (p) => p.isSpecialNpc && (p.charaId === 102 || p.charaId === 9002 || /akikawa/i.test(p.name))
+  );
+  const otonashiPartner = deckPartners.find(
+    (p) =>
+      p.isSpecialNpc &&
+      (p.charaId === 103 || p.charaId === 9003 || /etsuko|otonashi|reporter/i.test(p.name))
   );
   const meekFac = facilities.find((col) =>
     col.partners.some((p) => p.resolvedCharaId === 2001 || p.id === 2001)
@@ -3074,6 +3922,26 @@ export function buildLiveCareerViewModel(params: {
   });
 
   const hasNegativeCondition = conditions.some((c) => c.tone === 'danger' || c.tone === 'warning');
+  const akikawaBondValue = akikawaPartner?.bond ?? overlay?.evaluationMap.get(102) ?? 0;
+  const akikawaFanFest = computeAkikawaFanFest({
+    scenarioId,
+    turn: turnNumber,
+    bond: akikawaBondValue,
+    fans,
+    rawAptitudes
+  });
+  const runCounters = computeRunCounters({
+    turnHistory,
+    cardId,
+    scenarioId,
+    currentTurn: turnNumber,
+    totalRaces: races,
+    currentFacilities: facilities
+  });
+  const nextInspirationTurn = [31, 55].find((t) => t >= turnNumber) ?? null;
+  const nextInspirationTurnsUntil =
+    nextInspirationTurn !== null ? nextInspirationTurn - turnNumber : null;
+
   const scenarioTracker = buildScenarioTracker(
     scenarioId,
     scenarioName,
@@ -3081,13 +3949,14 @@ export function buildLiveCareerViewModel(params: {
     turn,
     overlay,
     {
-      akikawaBond: akikawaPartner?.bond ?? overlay?.evaluationMap.get(102) ?? 0,
+      akikawaBond: akikawaBondValue,
       happyMeekFacility: meekFac?.shortLabel ?? null,
       facilityLevels,
       milestones,
       scenarioSchedules: catalog.scenarioSchedules,
       companionHttpOrigin: catalog.companionHttpOrigin,
-      cachedVenusAssets: catalog.cachedVenusAssets
+      cachedVenusAssets: catalog.cachedVenusAssets,
+      facilities
     }
   );
 
@@ -3116,10 +3985,22 @@ export function buildLiveCareerViewModel(params: {
       }
     : null;
 
+  const endingBonus = computeCareerEndingBonusEstimate({
+    scenarioId,
+    turn: turnNumber,
+    maxTurns,
+    raceBonusPct: deckBonuses.raceBonusPct,
+    akikawaBond: akikawaBondValue,
+    otonashiBond: otonashiPartner?.bond ?? overlay?.evaluationMap.get(103) ?? null
+  });
+
   const statBars = buildStatBars({
     stats,
     statCaps,
-    deltas: turnDelta?.stats ?? null
+    deltas: turnDelta?.stats ?? null,
+    endingBonusRaw: endingBonus.rawPerStat,
+    turn: turnNumber,
+    maxTurns
   });
 
   const computedLearnedSkillScore = learnedSkills.reduce((sum, sk) => {
@@ -3198,6 +4079,7 @@ export function buildLiveCareerViewModel(params: {
     stats,
     statCaps,
     statBars,
+    endingBonus,
     turnDelta,
     conditions,
     hasCharming,
@@ -3210,8 +4092,13 @@ export function buildLiveCareerViewModel(params: {
     deckPartners,
     deckSupportIds,
     deckBonuses,
+    akikawaFanFest,
+    runCounters,
+    nextInspirationTurnsUntil,
     learnedSkills,
     skillHints,
+    partnerHintPools,
+    eventSkillPool,
     scheduledRaces,
     todayRaces,
     bestRaceToday,
@@ -3326,6 +4213,246 @@ export function buildCareerCmMetaUrl(traineeName: string): string {
   return `/competitive/cm-data?tab=archetypes&q=${encodeURIComponent(clean)}`;
 }
 
+const SAMPLE_SUPPORT_CARD_FALLBACKS: readonly SupportCardData[] = [
+  {
+    id: '30028',
+    name: 'Kitasan Black',
+    rarity: 3,
+    type: 'speed',
+    release_date: '',
+    cardName: 'Kitasan Black',
+    cardTitle: 'Fire at My Heels'
+  },
+  {
+    id: '30025',
+    name: 'Special Week',
+    rarity: 3,
+    type: 'speed',
+    release_date: '',
+    cardName: 'Special Week',
+    cardTitle: 'The Setting Sun and Rising Stars'
+  },
+  {
+    id: '30016',
+    name: 'Super Creek',
+    rarity: 3,
+    type: 'stamina',
+    release_date: '',
+    cardName: 'Super Creek',
+    cardTitle: 'Piece of Mind'
+  },
+  {
+    id: '30005',
+    name: 'Vodka',
+    rarity: 3,
+    type: 'power',
+    release_date: '',
+    cardName: 'Vodka',
+    cardTitle: 'Wild Rider'
+  },
+  {
+    id: '30010',
+    name: 'Fine Motion',
+    rarity: 3,
+    type: 'wisdom',
+    release_date: '',
+    cardName: 'Fine Motion',
+    cardTitle: 'Wave of Gratitude'
+  },
+  {
+    id: '30054',
+    name: 'Nice Nature',
+    rarity: 3,
+    type: 'wisdom',
+    release_date: '',
+    cardName: 'Nice Nature',
+    cardTitle: 'Daring to Dream'
+  }
+];
+
+const SAMPLE_SKILL_FALLBACKS: ReadonlyArray<readonly [number, string, number, number]> = [
+  [100061, 'Triumphant Pulse', 5, 20013],
+  [200012, 'Right-Handed ○', 1, 10011],
+  [200032, 'Tokyo Racecourse ○', 1, 10021],
+  [200122, 'Kokura Racecourse ○', 1, 10021],
+  [200132, 'Standard Distance ○', 1, 10021],
+  [200152, 'Firm Conditions ○', 1, 10031],
+  [200162, 'Wet Conditions ○', 1, 10031],
+  [200192, 'Fall Runner ○', 1, 10011],
+  [200232, 'Rainy Days ○', 1, 10041],
+  [200262, 'Outer Post Proficiency ○', 1, 10011],
+  [200331, 'Professor of Curvature', 2, 20012],
+  [200332, 'Corner Adept ○', 1, 20011],
+  [200342, 'Corner Acceleration ○', 1, 20041],
+  [200351, 'Swinging Maestro', 2, 20022],
+  [200352, 'Corner Recovery ○', 1, 20021],
+  [200362, 'Straightaway Adept', 1, 20011],
+  [200372, 'Straightaway Acceleration', 1, 20041],
+  [200381, 'Breath of Fresh Air', 2, 20022],
+  [200382, 'Straightaway Recovery', 1, 20021],
+  [200432, 'Focus', 1, 20061],
+  [200442, 'Lay Low', 1, 20021],
+  [200462, 'Ramp Up', 1, 20011],
+  [200492, 'Nimble Navigator', 1, 20041],
+  [200502, 'Go with the Flow', 1, 20051],
+  [200512, 'Homestretch Haste', 1, 20011],
+  [200532, 'Early Lead', 1, 20041],
+  [200581, 'Speed Star', 2, 20012],
+  [200601, 'On Your Left!', 2, 20042],
+  [200602, 'Slick Surge', 1, 20041],
+  [200612, 'Outer Swell', 1, 20011],
+  [200702, 'Updrafters', 1, 20041],
+  [200732, 'Steadfast', 1, 20011],
+  [200762, 'Extra Tank', 1, 20021],
+  [200881, 'Hesitant Pace Chasers', 1, 30011],
+  [200911, 'Hesitant Late Surgers', 1, 30011],
+  [201032, 'Mile Straightaways ○', 1, 20011],
+  [201102, 'Medium Straightaways ○', 1, 20011],
+  [201162, 'Murmur', 1, 30051],
+  [201182, 'Long Corners ○', 1, 20011],
+  [201242, 'Front Runner Straightaways ○', 1, 20011],
+  [201262, 'Dodging Danger', 1, 20051],
+  [201351, 'Gourmand', 2, 20022],
+  [201352, 'Hydrate', 1, 20021],
+  [201422, 'A Small Breather', 1, 20021],
+  [201442, 'Sharp Gaze', 1, 30051],
+  [201542, 'Late Surger Savvy ○', 1, 10051]
+];
+
+export function withSampleCatalogFallbacks(catalog: CareerGameCatalog): CareerGameCatalog {
+  const supportCards = new Map(catalog.supportCards);
+  for (const card of SAMPLE_SUPPORT_CARD_FALLBACKS) {
+    const id = Number(card.id);
+    if (!supportCards.has(id)) {
+      supportCards.set(id, card);
+    }
+  }
+  const skills = new Map(catalog.skills);
+  for (const [id, name, rarity, iconId] of SAMPLE_SKILL_FALLBACKS) {
+    if (!skills.has(id)) {
+      skills.set(id, {
+        skill_id: id,
+        name,
+        rarity,
+        icon: `utx_ico_skill_${iconId}`
+      });
+    }
+  }
+  return {
+    ...catalog,
+    supportCards,
+    skills
+  };
+}
+
+const SAMPLE_SUPPORT_HINT_SKILLS: ReadonlyMap<number, number[]> = new Map([
+  [30028, [200332, 200352, 200382, 200432, 200762, 201182, 201242, 201262]],
+  [30025, [200162, 200232, 200512, 200612, 200732, 201352, 201542]],
+  [30016, [200152, 200352, 200462, 200512, 200881]],
+  [30005, [200032, 200362, 200372, 200382, 200512, 200602, 200702, 201032, 201102]],
+  [30010, [200012, 200192, 200262, 200372, 200492]],
+  [30054, [200122, 200342, 200442, 200502, 200911, 201162, 201422, 201442]]
+]);
+
+const SAMPLE_SUPPORT_EVENT_SKILLS: ReadonlyMap<
+  number,
+  Array<{ skillId: number; hintDelta: number; eventTitle: string }>
+> = new Map([
+  [30028, [{ skillId: 200331, hintDelta: 1, eventTitle: 'Chain 3' }]],
+  [30025, [{ skillId: 201351, hintDelta: 1, eventTitle: 'Chain 3' }]],
+  [30016, [{ skillId: 200351, hintDelta: 1, eventTitle: 'Chain 3' }]],
+  [30005, [{ skillId: 200381, hintDelta: 1, eventTitle: 'Chain 3' }]],
+  [30010, [{ skillId: 200581, hintDelta: 1, eventTitle: 'Chain 3' }]],
+  [30054, [{ skillId: 200601, hintDelta: 1, eventTitle: 'Chain 3' }]]
+]);
+
+function collectDeckEventSkills(params: {
+  deckPartners: readonly CareerDeckPartner[];
+  storyMeta?: ReadonlyMap<number, MasterStoryMetaEntry>;
+  supportChains?: ReadonlyMap<number, number[]>;
+  eventTitles?: ReadonlyMap<number, string>;
+  eventEffectsCache?: ReadonlyMap<number, ChoiceRewardOptionPayload[]>;
+  isSample: boolean;
+}): Map<number, Array<{ skillId: number; hintDelta: number; eventTitle?: string }>> {
+  const result = new Map<
+    number,
+    Array<{ skillId: number; hintDelta: number; eventTitle?: string }>
+  >();
+  const deckCardIds = new Set<number>();
+  for (const partner of params.deckPartners) {
+    if (!partner.isSpecialNpc && partner.supportCardId) {
+      deckCardIds.add(partner.supportCardId);
+    }
+  }
+  if (deckCardIds.size === 0) return result;
+
+  const pushEntry = (
+    cardId: number,
+    skillId: number,
+    hintDelta: number,
+    eventTitle?: string
+  ): void => {
+    if (skillId <= 0) return;
+    const bucket = result.get(cardId) ?? [];
+    const existing = bucket.find((item) => item.skillId === skillId);
+    if (existing) {
+      if (hintDelta > existing.hintDelta) existing.hintDelta = hintDelta;
+      return;
+    }
+    bucket.push({ skillId, hintDelta, eventTitle });
+    result.set(cardId, bucket);
+  };
+
+  if (params.eventEffectsCache && params.eventEffectsCache.size > 0) {
+    const storyToCard = new Map<number, number>();
+    for (const [cardId, steps] of params.supportChains ?? []) {
+      if (!deckCardIds.has(cardId)) continue;
+      for (const sid of steps) storyToCard.set(sid, cardId);
+    }
+    for (const [storyId, meta] of params.storyMeta ?? []) {
+      if (meta.supportCardId > 0 && deckCardIds.has(meta.supportCardId)) {
+        storyToCard.set(storyId, meta.supportCardId);
+      }
+    }
+
+    for (const [storyId, choices] of params.eventEffectsCache) {
+      const cardId = storyToCard.get(storyId);
+      if (!cardId) continue;
+      const title = params.eventTitles?.get(storyId);
+      for (const choice of choices) {
+        for (const branch of choice.branches) {
+          for (const gain of branch.gains) {
+            if (gain.display_id === 6) {
+              pushEntry(cardId, gain.effect_value_0, Math.max(1, gain.effect_value_1 || 1), title);
+            } else if (gain.display_id === 7) {
+              pushEntry(cardId, gain.effect_value_0, 0, title);
+            } else if (gain.display_id === 31 || gain.display_id === 32) {
+              if (gain.effect_value_1 > 0) {
+                pushEntry(cardId, gain.effect_value_1, 1, title);
+              }
+              if (gain.display_id === 32 && gain.effect_value_2 > 0) {
+                pushEntry(cardId, gain.effect_value_2, 1, title);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (params.isSample && result.size === 0) {
+    for (const cardId of deckCardIds) {
+      const fallback = SAMPLE_SUPPORT_EVENT_SKILLS.get(cardId);
+      if (!fallback) continue;
+      for (const item of fallback) {
+        pushEntry(cardId, item.skillId, item.hintDelta, item.eventTitle);
+      }
+    }
+  }
+
+  return result;
+}
+
 const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new Map([
   [
     30028,
@@ -3334,7 +4461,8 @@ const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new M
       rarity: 3,
       effects: [
         { effectType: 15, values: [-1, -1, -1, -1, -1, -1, -1, -1, 5, 5, 5] },
-        { effectType: 16, values: [-1, -1, -1, -1, -1, -1, -1, -1, 15, 15, 15] }
+        { effectType: 16, values: [-1, -1, -1, -1, -1, -1, -1, -1, 15, 15, 15] },
+        { effectType: 17, values: [-1, -1, -1, 1, -1, 1, 1, -1, -1, 2, -1] }
       ],
       uniqueEffect: null
     }
@@ -3346,7 +4474,8 @@ const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new M
       rarity: 3,
       effects: [
         { effectType: 15, values: [5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 10] },
-        { effectType: 16, values: [10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20] }
+        { effectType: 16, values: [10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20] },
+        { effectType: 17, values: [-1, -1, 1, 1, 1, 1, 1, 1, 2, 2, 2] }
       ],
       uniqueEffect: null
     }
@@ -3358,7 +4487,8 @@ const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new M
       rarity: 3,
       effects: [
         { effectType: 15, values: [5, 5, 5, 5, 5, 5, 5, 10, 10, 10, 10] },
-        { effectType: 16, values: [10, 10, 10, 10, 10, 15, 15, 15, 20, 20, 20] }
+        { effectType: 16, values: [10, 10, 10, 10, 10, 15, 15, 15, 20, 20, 20] },
+        { effectType: 17, values: [-1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 2] }
       ],
       uniqueEffect: null
     }
@@ -3370,7 +4500,8 @@ const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new M
       rarity: 3,
       effects: [
         { effectType: 15, values: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5] },
-        { effectType: 16, values: [10, 10, 10, 10, 10, 10, 10, 10, 15, 15, 15] }
+        { effectType: 16, values: [10, 10, 10, 10, 10, 10, 10, 10, 15, 15, 15] },
+        { effectType: 17, values: [-1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3] }
       ],
       uniqueEffect: null
     }
@@ -3382,7 +4513,8 @@ const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new M
       rarity: 3,
       effects: [
         { effectType: 15, values: [5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 10] },
-        { effectType: 16, values: [10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20] }
+        { effectType: 16, values: [10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20] },
+        { effectType: 17, values: [-1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1] }
       ],
       uniqueEffect: null
     }
@@ -3394,7 +4526,8 @@ const SAMPLE_DECK_EFFECTS: ReadonlyMap<number, MasterSupportCardEffects> = new M
       rarity: 3,
       effects: [
         { effectType: 15, values: [5, 5, 5, 5, 5, 5, 5, 5, 10, 10, 10] },
-        { effectType: 16, values: [5, 5, 5, 5, 10, 10, 10, 10, 15, 15, 15] }
+        { effectType: 16, values: [5, 5, 5, 5, 10, 10, 10, 10, 15, 15, 15] },
+        { effectType: 17, values: [-1, -1, -1, 1, 1, 1, 1, 1, 1, 2, 2] }
       ],
       uniqueEffect: null
     }
@@ -3559,7 +4692,7 @@ export const SAMPLE_CAREER_TURN: LiveTrainingTurnPayload = {
   bond_pressures: [0.4, 0.25, 0.5, 0, 0.35],
   evaluations: [
     { chara_id: 1, bond: 95, training_facility: 0, story_step: 2, is_appear: true },
-    { chara_id: 2, bond: 85, training_facility: 0, story_step: 1, is_appear: true },
+    { chara_id: 2, bond: 85, training_facility: 0, story_step: 3, is_appear: true },
     { chara_id: 3, bond: 72, training_facility: 1, story_step: 1, is_appear: true },
     { chara_id: 4, bond: 68, training_facility: 2, story_step: 0, is_appear: true },
     { chara_id: 5, bond: 84, training_facility: 4, story_step: 2, is_appear: true },
@@ -3685,6 +4818,18 @@ export const SAMPLE_CAREER_PACKET: LiveCareerPacketPayload = {
             { target_type: 30, value: 11 }
           ]
         }
+      ]
+    },
+    venus_data_set: {
+      venus_chara_command_info_array: [
+        { command_id: 101, spirit_id: 1, color: 'red', is_boost: 1 },
+        { command_id: 105, spirit_id: 10, color: 'blue', is_boost: 0 },
+        { command_id: 102, spirit_id: 11, color: 'blue', is_boost: 1 },
+        { command_id: 103, spirit_id: 20, color: 'yellow', is_boost: 0 },
+        { command_id: 106, spirit_id: 5, color: 'red', is_boost: 0 },
+        { command_id: 301, spirit_id: 22, color: 'yellow', is_boost: 0 },
+        { command_id: 401, spirit_id: 14, color: 'blue', is_boost: 0 },
+        { command_id: 801, spirit_id: 6, color: 'red', is_boost: 0 }
       ]
     }
   }

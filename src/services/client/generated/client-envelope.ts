@@ -28,6 +28,7 @@ export interface ClientEnvelope {
     | "career.packet"
     | "career.event"
     | "career.event_effects"
+    | "career.training_select"
     | "career.factors"
     | "career.race_result"
     | "gacha.pull"

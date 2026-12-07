@@ -25,7 +25,7 @@
 
   const format = (amount: number) => amount.toLocaleString('en-US');
 
-  const amount = $derived(value === null || value === undefined ? '—' : format(value));
+  const amount = $derived(value === null || value === undefined ? '-' : format(value));
   const title = $derived(note === undefined ? 'Skill points' : 'Skill points: ' + note);
 </script>
 

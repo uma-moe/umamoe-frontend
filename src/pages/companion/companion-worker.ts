@@ -23,6 +23,7 @@ import {
   parseLiveCareerPacket,
   parseLiveEventEffects,
   parseLiveRaceResult,
+  parseLiveTrainingSelect,
   parseLiveTrainingTurn,
   shouldAcceptCareerPacket,
   type DesktopCompanionStatus,
@@ -31,6 +32,7 @@ import {
   type LiveCareerPacketPayload,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
+  type LiveTrainingSelectPayload,
   type LiveTrainingTurnPayload
 } from './companion-live-state';
 
@@ -57,6 +59,7 @@ export type WorkerOutboundMessage =
   | { type: 'career-packet'; packet: LiveCareerPacketPayload; timestamp: string }
   | { type: 'career-event'; event: LiveCareerEventPayload; timestamp: string }
   | { type: 'career-event-effects'; effects: LiveEventEffectsPayload; timestamp: string }
+  | { type: 'career-training-select'; selection: LiveTrainingSelectPayload; timestamp: string }
   | {
       type: 'career-factors';
       factors: LiveCareerFactorsPayload;
@@ -144,6 +147,15 @@ transport.subscribe((envelope) => {
     const parsedEffects = parseLiveEventEffects(envelope);
     if (parsedEffects) {
       post({ type: 'career-event-effects', effects: parsedEffects, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.training_select') {
+    const parsedSelection = parseLiveTrainingSelect(envelope);
+    if (parsedSelection) {
+      post({
+        type: 'career-training-select',
+        selection: parsedSelection,
+        timestamp: envelope.timestamp
+      });
     }
   } else if (envelope.type === 'career.factors') {
     const parsedFactors = parseLiveCareerFactors(envelope);

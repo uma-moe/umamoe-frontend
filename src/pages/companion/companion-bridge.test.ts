@@ -15,6 +15,7 @@ import {
   pairUrlFromWsEndpoint,
   parsePairingFromSearch
 } from './companion-bridge.svelte';
+import { parseLiveCareerEvent, parseLiveTrainingSelect } from './companion-live-state';
 
 class FakeTransport implements ClientTransport {
   connectCalls = 0;
@@ -286,16 +287,48 @@ describe('CompanionBridgeSession', () => {
         setup_completed: false,
         open_on_game_start: true,
         window_layout: 'right_third',
+        companion_browser: 'auto',
+        default_browser_label: 'Mozilla Firefox',
+        available_browsers: [
+          {
+            id: 'firefox',
+            label: 'Mozilla Firefox',
+            kind: 'firefox',
+            app_mode: false,
+            is_default: true
+          },
+          {
+            id: 'chrome',
+            label: 'Google Chrome',
+            kind: 'chromium',
+            app_mode: true,
+            is_default: false
+          }
+        ],
         capabilities: { local_automation: false, window_docking: true, silent_mode: true }
       }
     });
 
     expect(session.desktopStatus?.companionVersion).toBe('0.2.0');
     expect(session.desktopStatus?.windowLayout).toBe('right-third');
+    expect(session.desktopStatus?.companionBrowser).toBe('auto');
+    expect(session.desktopStatus?.defaultBrowserLabel).toBe('Mozilla Firefox');
+    expect(session.desktopStatus?.availableBrowsers.map((b) => b.id)).toEqual([
+      'firefox',
+      'chrome'
+    ]);
     expect(session.tokenHandedOff).toBe(true);
     expect(transport.sentCommands).toEqual([
       { type: 'companion.token', token: 'uma_cmp_auto_handoff' }
     ]);
+
+    session.updateDesktopSettings({ companionBrowser: 'chrome', relaunchWindow: true });
+    expect(session.desktopStatus?.companionBrowser).toBe('chrome');
+    expect(transport.sentCommands.at(-1)).toEqual({
+      type: 'companion.settings',
+      companionBrowser: 'chrome',
+      relaunchWindow: true
+    });
 
     transport.emit({
       protocolVersion: 1,
@@ -406,6 +439,11 @@ describe('CompanionBridgeSession', () => {
     expect(session.sendWindowAction('open-browser')).toBe(true);
 
     expect(transport.sentCommands.slice(1)).toEqual([
+      {
+        type: 'companion.settings',
+        companionBrowser: 'chrome',
+        relaunchWindow: true
+      },
       {
         type: 'companion.settings',
         silentMode: true,
@@ -637,5 +675,404 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveFactors).toBeNull();
 
     session.stop();
+  });
+
+  it('tracks career.training_select, merges enriched career.event metadata, clears dismissed events, and parses Discord preview metadata', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await session.connect({
+      endpoint: 'ws://127.0.0.1:42420/ws',
+      token: 'tok-ui-state',
+      ttlMinutes: 15
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'status-discord',
+      sequence: 1,
+      timestamp: '2026-12-06T12:00:00Z',
+      type: 'client.status',
+      mode: 'snapshot',
+      payload: {
+        companion_version: '0.2.0',
+        plugin_connected: true,
+        discord_rpc: true,
+        discord_rpc_connected: true,
+        discord_rpc_details: 'Oguri Cap | Classic Sep Late (T42/78)',
+        discord_rpc_state: 'UG 19,840 | 1100/820/950/560/880 | 1,240 SP',
+        discord_rpc_image: 'https://uma.moe/assets/uma/100601.webp',
+        discord_rpc_large_text: 'Grandmasters | Oguri Cap | Turn 42/78',
+        discord_rpc_small_image: 'https://uma.moe/logo.webp',
+        discord_rpc_small_text: 'uma.moe Companion',
+        discord_rpc_started_at: 1796574000,
+        discord_rpc_buttons: [
+          { label: 'View Trainer Profile', url: 'https://uma.moe/profile/123456789' },
+          { label: 'uma.moe Companion', url: 'https://uma.moe/companion' }
+        ]
+      }
+    });
+
+    expect(session.desktopStatus?.discordRpcLargeText).toBe(
+      'Grandmasters | Oguri Cap | Turn 42/78'
+    );
+    expect(session.desktopStatus?.discordRpcSmallImage).toBe('https://uma.moe/logo.webp');
+    expect(session.desktopStatus?.discordRpcSmallText).toBe('uma.moe Companion');
+    expect(session.desktopStatus?.discordRpcStartedAt).toBe(1796574000);
+    expect(session.desktopStatus?.discordRpcButtons).toEqual([
+      { label: 'View Trainer Profile', url: 'https://uma.moe/profile/123456789' },
+      { label: 'uma.moe Companion', url: 'https://uma.moe/companion' }
+    ]);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'sel-1',
+      sequence: 2,
+      timestamp: '2026-12-06T12:00:01Z',
+      type: 'career.training_select',
+      mode: 'event',
+      payload: {
+        in_training: true,
+        command_id: 102,
+        facility: 2
+      }
+    });
+    expect(session.liveTrainingSelect).toEqual({
+      in_training: true,
+      command_id: 102,
+      facility: 2,
+      hovered_command_id: null,
+      hovered_facility: null
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'sel-hover',
+      sequence: 2.2,
+      timestamp: '2026-12-06T12:00:01.2Z',
+      type: 'career.training_select',
+      mode: 'event',
+      payload: {
+        in_training: true,
+        command_id: 102,
+        facility: 2,
+        hovered_command_id: 106,
+        hovered_facility: 4
+      }
+    });
+    expect(session.liveTrainingSelect).toEqual({
+      in_training: true,
+      command_id: 102,
+      facility: 2,
+      hovered_command_id: 106,
+      hovered_facility: 4
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'sel-hover-oob',
+      sequence: 2.3,
+      timestamp: '2026-12-06T12:00:01.3Z',
+      type: 'career.training_select',
+      mode: 'event',
+      payload: {
+        in_training: true,
+        command_id: 102,
+        facility: 2,
+        hovered_command_id: -5,
+        hovered_facility: 5
+      }
+    });
+    expect(session.liveTrainingSelect).toEqual({
+      in_training: true,
+      command_id: 102,
+      facility: 2,
+      hovered_command_id: null,
+      hovered_facility: null
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'sel-out',
+      sequence: 2.5,
+      timestamp: '2026-12-06T12:00:01.5Z',
+      type: 'career.training_select',
+      mode: 'event',
+      payload: {
+        in_training: false,
+        command_id: 102,
+        facility: 2,
+        hovered_command_id: 106,
+        hovered_facility: 4
+      }
+    });
+    expect(session.liveTrainingSelect).toEqual({
+      in_training: false,
+      command_id: 0,
+      facility: null,
+      hovered_command_id: null,
+      hovered_facility: null
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'sel-back',
+      sequence: 2.7,
+      timestamp: '2026-12-06T12:00:01.7Z',
+      type: 'career.training_select',
+      mode: 'event',
+      payload: {
+        in_training: true,
+        command_id: 101,
+        facility: 0
+      }
+    });
+    expect(session.liveTrainingSelect?.facility).toBe(0);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'ev-http',
+      sequence: 3,
+      timestamp: '2026-12-06T12:00:02Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: {
+        capture_id: 'cap-ev-1',
+        story_id: 830028001,
+        event_id: 7001,
+        chara_id: 1006,
+        support_card_id: 30028,
+        choice_count: 2,
+        choice_numbers: [1, 2],
+        turn: 42,
+        scenario_id: 5
+      }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'ev-fx',
+      sequence: 4,
+      timestamp: '2026-12-06T12:00:02Z',
+      type: 'career.event_effects',
+      mode: 'event',
+      payload: {
+        story_id: 830028001,
+        cached: false,
+        choices: [
+          {
+            choice_number: 1,
+            branches: [
+              {
+                branch_index: 0,
+                gains: [
+                  { display_id: 10, effect_value_0: 15, effect_value_1: 0, effect_value_2: 0 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'ev-ui',
+      sequence: 5,
+      timestamp: '2026-12-06T12:00:03Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: {
+        capture_id: 'ui-story-830028001',
+        story_id: 830028001,
+        event_id: 7001,
+        choice_count: 2,
+        choice_numbers: [1, 2],
+        choices: [
+          { choice_number: 1, label: 'Push harder', prediction_mark: 1 },
+          { choice_number: 2, label: 'Take a breather', prediction_mark: 2 }
+        ]
+      }
+    });
+
+    expect(session.liveEvent?.support_card_id).toBe(30028);
+    expect(session.liveEvent?.chara_id).toBe(1006);
+    expect(session.liveEvent?.hovered_choice_number).toBeNull();
+    expect(session.liveEvent?.choices).toEqual([
+      { choice_number: 1, label: 'Push harder', prediction_mark: 1 },
+      { choice_number: 2, label: 'Take a breather', prediction_mark: 2 }
+    ]);
+    expect(session.liveEventEffects?.story_id).toBe(830028001);
+    expect(session.liveEventEffects?.choices[0]?.branches[0]?.gains[0]?.effect_value_0).toBe(15);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'ev-ui-hover-1',
+      sequence: 5.1,
+      timestamp: '2026-12-06T12:00:03.2Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: {
+        capture_id: 'ui-story-830028001-h1',
+        story_id: 830028001,
+        event_id: 7001,
+        choice_count: 2,
+        choice_numbers: [1, 2],
+        hovered_choice_number: 1
+      }
+    });
+    expect(session.liveEvent?.hovered_choice_number).toBe(1);
+    expect(session.liveEvent?.choices).toHaveLength(2);
+    expect(session.liveEventEffects?.story_id).toBe(830028001);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'ev-ui-hover-clear',
+      sequence: 5.2,
+      timestamp: '2026-12-06T12:00:03.4Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: {
+        capture_id: 'ui-story-830028001-h0',
+        story_id: 830028001,
+        event_id: 7001,
+        choice_count: 2,
+        choice_numbers: [1, 2],
+        hovered_choice_number: 0
+      }
+    });
+    expect(session.liveEvent?.hovered_choice_number).toBeNull();
+    expect(session.liveEventEffects?.story_id).toBe(830028001);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'ev-clear',
+      sequence: 6,
+      timestamp: '2026-12-06T12:00:04Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: {
+        story_id: 0,
+        choice_count: 0,
+        cleared: true
+      }
+    });
+    expect(session.liveEvent).toBeNull();
+    expect(session.liveEventEffects).toBeNull();
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-home-clear-sel',
+      sequence: 7,
+      timestamp: '2026-12-06T12:00:05Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-home-43',
+        turn: 43,
+        card_id: 100601,
+        scenario_id: 5,
+        fans: 50000,
+        deck_ids: [30028],
+        kind: 'home',
+        career_static: {},
+        data: {}
+      }
+    });
+    expect(session.liveTrainingSelect).toBeNull();
+
+    session.stop();
+  });
+
+  it('normalizes hovered training and event choice fields across live-state parsers', () => {
+    const mkEnv = (
+      type: ClientEnvelope['type'],
+      payload: Record<string, unknown>
+    ): ClientEnvelope => ({
+      protocolVersion: 1,
+      messageId: 'hover-test-1',
+      sequence: 1,
+      timestamp: '2026-12-07T03:00:00Z',
+      type,
+      mode: 'event',
+      payload
+    });
+
+    expect(
+      parseLiveTrainingSelect(
+        mkEnv('career.training_select', {
+          in_training: true,
+          command_id: 101,
+          facility: 0,
+          hovered_command_id: 105.9,
+          hovered_facility: 1.8
+        })
+      )
+    ).toEqual({
+      in_training: true,
+      command_id: 101,
+      facility: 0,
+      hovered_command_id: 105,
+      hovered_facility: 1
+    });
+
+    expect(
+      parseLiveTrainingSelect(
+        mkEnv('career.training_select', {
+          in_training: false,
+          command_id: 101,
+          facility: 0,
+          hovered_command_id: 105,
+          hovered_facility: 1
+        })
+      )
+    ).toEqual({
+      in_training: false,
+      command_id: 0,
+      facility: null,
+      hovered_command_id: null,
+      hovered_facility: null
+    });
+
+    expect(
+      parseLiveTrainingSelect(
+        mkEnv('career.training_select', {
+          in_training: true,
+          command_id: 0,
+          facility: -1,
+          hovered_command_id: Number.NaN,
+          hovered_facility: 5
+        })
+      )
+    ).toEqual({
+      in_training: true,
+      command_id: 0,
+      facility: null,
+      hovered_command_id: null,
+      hovered_facility: null
+    });
+
+    expect(
+      parseLiveCareerEvent(
+        mkEnv('career.event', {
+          story_id: 830028001,
+          event_id: 7001,
+          choice_count: 2,
+          choice_numbers: [1, 2],
+          hovered_choice_number: 2.4
+        })
+      )?.hovered_choice_number
+    ).toBe(2);
+
+    expect(
+      parseLiveCareerEvent(
+        mkEnv('career.event', {
+          story_id: 830028001,
+          event_id: 7001,
+          choice_count: 2,
+          choice_numbers: [1, 2],
+          hovered_choice_number: -1
+        })
+      )?.hovered_choice_number
+    ).toBeNull();
   });
 });

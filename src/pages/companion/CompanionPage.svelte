@@ -2,10 +2,12 @@
   import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import LogoMark from '@/components/LogoMark.svelte';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authReady, authUser } from '@/services/auth/auth-state';
@@ -113,7 +115,12 @@
 
   function measureStage(): void {
     if (stageEl && stageEl.offsetHeight > 0) {
-      const next = stageEl.offsetHeight;
+      let overlayHeight = 0;
+      const overlays = stageEl.querySelectorAll<HTMLElement>('[data-companion-overlay]');
+      for (const overlay of overlays) {
+        overlayHeight += overlay.offsetHeight + 6;
+      }
+      const next = Math.max(480, stageEl.offsetHeight - overlayHeight);
       if (Math.abs(next - stageNaturalHeight) >= 4) {
         stageNaturalHeight = next;
       }
@@ -124,7 +131,7 @@
     {
       id: 'career',
       label: 'Career Helper',
-      title: 'Live turn cockpit, training matrix, SP planner, and event effects'
+      title: 'Live turn cockpit, training offers, SP planner, and event effects'
     },
     {
       id: 'setup',
@@ -140,6 +147,32 @@
       id: 'sync',
       label: 'Sync',
       title: 'Cloud sync toggles, privacy preferences, and export controls'
+    }
+  ];
+
+  const companionTabItems = $derived<TabItem[]>(
+    navTabs.map((tab) => ({
+      id: tab.id,
+      label: tab.label,
+      badge:
+        tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
+          ? `T${liveTurnNumber}`
+          : undefined
+    }))
+  );
+
+  const showStatusPill = $derived(session.connectionState !== 'connected');
+
+  const dockPresetOptions = [
+    {
+      value: 'career-slot',
+      label: 'Career Slot',
+      title: "Overlay inside Uma Musume's right Career Profile pane"
+    },
+    {
+      value: 'beside-game',
+      label: 'Side-by-Side',
+      title: 'Tile game left and companion flush right'
     }
   ];
 
@@ -438,42 +471,30 @@
             <h1 id="companion-page-title">Companion</h1>
           </a>
 
-          <nav
-            class="companion-inline-tabs"
-            aria-label="Companion sections"
-          >
-            {#each navTabs as tab (tab.id)}
-              <button
-                type="button"
-                class="companion-tab-btn"
-                class:is-active={activeTab === tab.id}
-                aria-current={activeTab === tab.id ? 'page' : undefined}
-                title={tab.title}
-                onclick={() => selectTab(tab.id)}
-              >
-                <span>{tab.label}</span>
-                {#if tab.id === 'career' && hasLiveCareer}
-                  <span
-                    class="tab-live-dot"
-                    title="Live career active"
-                  ></span>
-                {/if}
-              </button>
-            {/each}
-          </nav>
+          <div class="companion-tabs-wrap">
+            <Tabs
+              items={companionTabItems}
+              value={activeTab}
+              variant="pills"
+              compact
+              label="Companion sections"
+              onchange={(next) => selectTab(next as CompanionTab)}
+            />
+          </div>
 
-          <span
-            class="companion-pill"
-            title={`Desktop companion bridge: ${session.connectionState}`}
-          >
+          {#if showStatusPill}
             <span
-              class="status-dot"
-              class:status-dot--connected={session.connectionState === 'connected'}
-              class:status-dot--pairing={session.connectionState === 'pairing' ||
-                session.connectionState === 'reconnecting'}
-            ></span>
-            <span>{connectionLabel}</span>
-          </span>
+              class="companion-pill"
+              title={`Desktop companion bridge: ${session.connectionState}`}
+            >
+              <span
+                class="status-dot"
+                class:status-dot--pairing={session.connectionState === 'pairing' ||
+                  session.connectionState === 'reconnecting'}
+              ></span>
+              <span>{connectionLabel}</span>
+            </span>
+          {/if}
           {#if session.desktopStatus?.silentMode}
             <span
               class="companion-pill"
@@ -491,25 +512,15 @@
               class="companion-dock-controls"
               aria-label="Window docking presets"
             >
-              <span class="dock-kicker">Window</span>
-              <button
-                type="button"
-                class="quick-layout-btn"
-                class:is-active={session.desktopStatus.windowLayout === 'career-slot'}
-                title="Overlay inside Uma Musume's right Career Profile pane"
-                onclick={() => session.sendWindowAction('career-slot')}
-              >
-                Career Slot
-              </button>
-              <button
-                type="button"
-                class="quick-layout-btn"
-                class:is-active={session.desktopStatus.windowLayout === 'beside-game'}
-                title="Tile game left and companion flush right"
-                onclick={() => session.sendWindowAction('beside-game')}
-              >
-                Side-by-Side
-              </button>
+              <div class="dock-preset-swap">
+                <SegmentedControl
+                  label="Window docking mode"
+                  compact
+                  options={dockPresetOptions}
+                  value={session.desktopStatus.windowLayout}
+                  onchange={(next) => session.sendWindowAction(next as DesktopWindowAction)}
+                />
+              </div>
               <div class="companion-layout-menu">
                 <Menu
                   label={session.desktopStatus.windowLayout === 'career-slot' ||

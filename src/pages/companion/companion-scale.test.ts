@@ -143,6 +143,14 @@ describe('computeCompanionScale', () => {
     });
     expect(setupTab).toBeCloseTo((985 - COMPANION_STAGE_PAD_X) / COMPANION_DESIGN_WIDTH, 3);
 
+    const mobileSetup = computeCompanionStageGeometry({
+      availWidth: 338,
+      availHeight: 844,
+      naturalHeight: 1600,
+      fitHeight: false
+    });
+    expect(mobileSetup.stageWidth * mobileSetup.scale).toBeLessThanOrEqual(338);
+
     expect(
       computeCompanionScale({
         availWidth: 0,

@@ -1,9 +1,11 @@
 <script lang="ts">
   import Badge from '@/components/Badge.svelte';
+  import { SKILL_POINTS_ICON } from '@/lib/game-assets/art-links';
   import type {
     CareerDeckBonuses,
     CareerOptionalRaceToday
   } from '@/pages/companion/career/career-race';
+  import AptitudeGrade from './AptitudeGrade.svelte';
   import type { CareerScheduledRace } from './career-types';
 
   interface Props {
@@ -21,6 +23,15 @@
     todayRaces = [],
     consecutiveRaces = 0
   }: Props = $props();
+
+  let failedBanners = $state.raw<Set<string>>(new Set());
+
+  function markBannerFailed(src: string): void {
+    if (failedBanners.has(src)) return;
+    const next = new Set(failedBanners);
+    next.add(src);
+    failedBanners = next;
+  }
 
   const nextRace = $derived(races[0] ?? null);
   const laterRaces = $derived(races.slice(1));
@@ -47,105 +58,110 @@
     }
     return `+${fans}`;
   }
-
-  function deckBonusTooltip(bonuses: CareerDeckBonuses): string {
-    const bp = bonuses.nextRaceBreakpoint;
-    if (bp) {
-      return `Deck Race Bonus +${bonuses.raceBonusPct}% (need +${bp.deficitPct}% to hit ${bp.targetPct}%: ${bp.benefit}). Fan Bonus +${bonuses.fanBonusPct}%.`;
-    }
-    return `Deck Race Bonus +${bonuses.raceBonusPct}% · Fan Bonus +${bonuses.fanBonusPct}%.`;
-  }
 </script>
 
-<section
-  class="schedule-card"
+<div
+  class="schedule-block"
   aria-label="Career goals and scheduled races"
 >
-  <header class="schedule-head">
-    <div class="schedule-title-group">
-      <h3>Goals &amp; Schedule</h3>
-      {#if !nextRace && topTodayRaces.length === 0}
-        <span class="schedule-subtitle">Reserve races in-game for countdowns &amp; fan checks</span>
-      {/if}
-    </div>
-    <div class="schedule-head-right">
-      {#if deckBonuses?.hasMasterData}
-        <span
-          class="deck-bonus-pill"
-          title={deckBonusTooltip(deckBonuses)}
-        >
-          Race +{deckBonuses.raceBonusPct}% · Fan +{deckBonuses.fanBonusPct}%
-        </span>
-      {/if}
-      {#if nextRace}
-        <Badge
-          tone={nextRace.turnsUntil !== null && nextRace.turnsUntil <= 1 ? 'warning' : 'neutral'}
-        >
-          {countdownLabel(nextRace.turnsUntil)}
-        </Badge>
-      {/if}
-    </div>
-  </header>
-
   {#if topTodayRaces.length > 0}
     <div
-      class="today-races-box"
+      class="schedule-section"
       aria-label="Optional races available this turn"
     >
-      <div class="today-races-head">
-        <span class="today-kicker">Available This Turn</span>
-        <span class="today-meta">
+      <div class="section-row-head">
+        <span class="section-label">Available this turn</span>
+        <span class="section-meta">
           {#if consecutiveRaces >= 2}
             <strong
               class="fan-warn"
               title="Running 3+ races consecutively risks fatigue (-10 stats, mood drop, or Skin Outbreak)"
             >
-              {consecutiveRaces === 2 ? '3rd' : `${consecutiveRaces + 1}th`} race fatigue risk!
+              {consecutiveRaces === 2 ? '3rd' : `${consecutiveRaces + 1}th`} race fatigue risk
             </strong>
-            ·
+          {:else}
+            {deckBonuses?.hasMasterData ? '1st-place (-15 EN)' : 'Base 1st-place (-15 EN)'}
           {/if}
-          {deckBonuses?.hasMasterData ? '1st-place rewards · -15E' : 'Base 1st-place · -15E'}
         </span>
       </div>
-      <ul class="today-races-list">
+      <ul class="race-rows">
         {#each topTodayRaces as race (race.programId)}
           <li
             class:is-locked={!race.eligible}
             class:is-mismatch={race.eligible && race.aptitudeFit === 'mismatch'}
           >
-            <span class="today-left">
-              <span class={`schedule-grade-pill ${gradeClass(race.grade)}`}>{race.grade}</span>
+            <span class="race-left">
+              {#if race.image && !failedBanners.has(race.image)}
+                <img
+                  class="race-banner-thumb"
+                  src={race.image}
+                  alt=""
+                  width="28"
+                  height="14"
+                  decoding="async"
+                  onerror={() => markBannerFailed(race.image!)}
+                />
+              {/if}
+              <span class={`grade-pill ${gradeClass(race.grade)}`}>{race.grade}</span>
               <strong
-                class="today-name"
+                class="race-name"
                 title={race.name}
               >
                 {race.shortName}
               </strong>
               {#if race.distanceMeters || race.groundLabel}
-                <span class="today-course">
+                <span class="race-course">
                   {[race.distanceMeters ? `${race.distanceMeters}m` : '', race.groundLabel ?? '']
                     .filter(Boolean)
                     .join(' ')}
-                  {#if race.distanceGrade || race.groundGrade}
-                    ({race.distanceGrade ?? '?'}/{race.groundGrade ?? '?'})
+                </span>
+              {/if}
+              {#if race.distanceGrade || race.groundGrade}
+                <span
+                  class="race-apts"
+                  title={`Aptitudes: Distance ${race.distanceGrade ?? '?'}, Track ${race.groundGrade ?? '?'}`}
+                >
+                  {#if race.distanceGrade}
+                    <AptitudeGrade
+                      grade={race.distanceGrade}
+                      size="xs"
+                    />
+                  {/if}
+                  {#if race.groundGrade}
+                    <AptitudeGrade
+                      grade={race.groundGrade}
+                      size="xs"
+                    />
                   {/if}
                 </span>
               {/if}
             </span>
-            <span class="today-right">
+            <span class="race-right">
               <span
-                class="reward-pill"
-                title={`1st place: ${race.reward.statLabel}, +${race.reward.spGain} SP${race.reward.fanGain ? `, +${race.reward.fanGain.toLocaleString('en-US')} fans` : ''}${race.reward.hintChancePct ? `, ${race.reward.hintChancePct}% race skill hint` : ''}`}
+                class="reward-txt"
+                title={`1st place: ${race.reward.statLabel}, +${race.reward.spGain} SP${race.reward.fanGain ? `, +${race.reward.fanGain.toLocaleString('en-US')} fans` : ''}`}
               >
-                {race.reward.statLabel} · +{race.reward.spGain} SP{#if race.reward.fanGain}
-                  · {formatCompactFans(race.reward.fanGain)} fans{/if}
+                <span>{race.reward.statLabel}</span>
+                <span class="reward-sp">
+                  <img
+                    src={SKILL_POINTS_ICON}
+                    alt=""
+                    width="11"
+                    height="11"
+                    decoding="async"
+                  />
+                  +{race.reward.spGain}
+                </span>
+                {#if race.reward.fanGain}
+                  <span>{formatCompactFans(race.reward.fanGain)}</span>
+                {/if}
               </span>
               {#if !race.eligible}
                 <span class="fan-warn">-{race.fanDeficit.toLocaleString('en-US')}</span>
               {:else if race.reward.clearsFanGate}
                 <span class="gate-pill">Gate</span>
               {:else if race.hasG1Spark}
-                <span class="spark-pill">G1★</span>
+                <span class="spark-pill">G1</span>
               {/if}
             </span>
           </li>
@@ -155,88 +171,129 @@
   {/if}
 
   {#if nextRace}
-    <div class="schedule-next">
-      <div class="schedule-next-top">
-        <span
-          class="schedule-kind-pill"
-          class:is-goal={nextRace.isGoal}
+    <div class="schedule-section">
+      <div class="section-row-head">
+        <span class="section-label">Upcoming goals</span>
+        <Badge
+          tone={nextRace.turnsUntil !== null && nextRace.turnsUntil <= 1 ? 'warning' : 'neutral'}
         >
-          {nextRace.isGoal ? 'Goal' : 'Reserved'}
-        </span>
-        <span class={`schedule-grade-pill ${gradeClass(nextRace.badge.grade)}`}>
-          {nextRace.badge.grade}
-        </span>
-        <strong
-          class="schedule-next-title"
-          title={`${nextRace.badge.name} (${nextRace.badge.grade})`}
-        >
-          {nextRace.badge.name}
-        </strong>
-        {#if nextRace.rewardEstimate}
-          <span
-            class="reward-pill"
-            title={deckBonuses?.hasMasterData
-              ? `Expected 1st-place reward with +${deckBonuses.raceBonusPct}% Race Bonus: ${nextRace.rewardEstimate.statLabel} (${nextRace.rewardEstimate.totalStats} total), +${nextRace.rewardEstimate.spGain} SP, -15E`
-              : `Base 1st-place reward (local master.mdb needed for deck Race Bonus): ${nextRace.rewardEstimate.statLabel} (${nextRace.rewardEstimate.totalStats} total), +${nextRace.rewardEstimate.spGain} SP, -15E`}
-          >
-            {nextRace.rewardEstimate.statLabel} · +{nextRace.rewardEstimate.spGain} SP
-          </span>
-        {/if}
-        <span class="schedule-next-when">
-          {nextRace.turn !== null
-            ? `T${nextRace.turn}, ${nextRace.scheduleLabel}`
-            : nextRace.scheduleLabel}
-        </span>
-        {#if nextRace.needFanCount !== null}
-          {#if nextRace.fanDeficit > 0}
-            <strong
-              class="fan-warn"
-              title={`${currentFans.toLocaleString('en-US')} / ${nextRace.needFanCount.toLocaleString('en-US')} fans`}
-            >
-              +{nextRace.fanDeficit.toLocaleString('en-US')} fans
-            </strong>
-          {:else}
-            <span
-              class="fan-ok"
-              title={`${nextRace.needFanCount.toLocaleString('en-US')} fans met`}
-            >
-              Fans OK
-            </span>
-          {/if}
-        {/if}
-        {#if nextRace.goalRequirement && nextRace.goalRequirement !== 'Goal'}
-          <span class="schedule-req">{nextRace.goalRequirement}</span>
-        {/if}
+          {countdownLabel(nextRace.turnsUntil)}
+        </Badge>
       </div>
-    </div>
 
-    {#if laterRaces.length > 0}
-      <ul class="schedule-list">
+      <ul class="race-rows">
+        <li class="is-next-race">
+          <span class="race-left">
+            <span
+              class="kind-pill"
+              class:is-goal={nextRace.isGoal}
+            >
+              {nextRace.isGoal ? 'Goal' : 'Res'}
+            </span>
+            {#if nextRace.badge.image && !failedBanners.has(nextRace.badge.image)}
+              <img
+                class="race-banner-thumb"
+                src={nextRace.badge.image}
+                alt=""
+                width="28"
+                height="14"
+                decoding="async"
+                onerror={() => markBannerFailed(nextRace.badge.image!)}
+              />
+            {/if}
+            <span class={`grade-pill ${gradeClass(nextRace.badge.grade)}`}>
+              {nextRace.badge.grade}
+            </span>
+            <strong
+              class="race-name"
+              title={`${nextRace.badge.name} (${nextRace.badge.grade})`}
+            >
+              {nextRace.badge.name}
+            </strong>
+            {#if nextRace.goalRequirement && nextRace.goalRequirement !== 'Goal'}
+              <span class="race-req">{nextRace.goalRequirement}</span>
+            {/if}
+          </span>
+          <span class="race-right">
+            {#if nextRace.rewardEstimate}
+              <span class="reward-txt">
+                <span>{nextRace.rewardEstimate.statLabel}</span>
+                <span class="reward-sp">
+                  <img
+                    src={SKILL_POINTS_ICON}
+                    alt=""
+                    width="11"
+                    height="11"
+                    decoding="async"
+                  />
+                  +{nextRace.rewardEstimate.spGain}
+                </span>
+              </span>
+            {/if}
+            {#if nextRace.needFanCount !== null}
+              {#if nextRace.fanDeficit > 0}
+                <strong
+                  class="fan-warn"
+                  title={`${currentFans.toLocaleString('en-US')} / ${nextRace.needFanCount.toLocaleString('en-US')} fans`}
+                >
+                  -{nextRace.fanDeficit.toLocaleString('en-US')} fans
+                </strong>
+              {:else}
+                <span class="fan-ok">Fans OK</span>
+              {/if}
+            {/if}
+            <span class="race-when">
+              {nextRace.turn !== null
+                ? `T${nextRace.turn} ${nextRace.scheduleLabel}`
+                : nextRace.scheduleLabel}
+            </span>
+          </span>
+        </li>
+
         {#each laterRaces as race (`${race.isGoal ? 'g' : 'r'}-${race.programId}-${race.turn ?? race.scheduleLabel}`)}
           <li>
-            <span class="race-mini-left">
+            <span class="race-left">
               <span
-                class="schedule-kind-pill"
+                class="kind-pill"
                 class:is-goal={race.isGoal}
               >
                 {race.isGoal ? 'Goal' : 'Res'}
               </span>
-              <span class="race-mini-title">{race.badge.shortName ?? race.badge.name}</span>
+              {#if race.badge.image && !failedBanners.has(race.badge.image)}
+                <img
+                  class="race-banner-thumb"
+                  src={race.badge.image}
+                  alt=""
+                  width="24"
+                  height="12"
+                  decoding="async"
+                  onerror={() => markBannerFailed(race.badge.image!)}
+                />
+              {/if}
+              <span class="race-name race-name--sub">
+                {race.badge.shortName ?? race.badge.name}
+              </span>
               {#if race.goalRequirement && race.goalRequirement !== 'Goal'}
-                <span class="race-mini-req">{race.goalRequirement}</span>
+                <span class="race-req">{race.goalRequirement}</span>
               {/if}
             </span>
-            <span class="race-mini-right">
+            <span class="race-right">
               {#if race.rewardEstimate}
-                <span
-                  class="reward-pill reward-pill--mini"
-                  title={`Expected 1st-place: ${race.rewardEstimate.statLabel}, +${race.rewardEstimate.spGain} SP`}
-                >
-                  {race.rewardEstimate.statLabel} · +{race.rewardEstimate.spGain}SP
+                <span class="reward-txt reward-txt--muted">
+                  <span class="reward-sp">
+                    <img
+                      src={SKILL_POINTS_ICON}
+                      alt=""
+                      width="11"
+                      height="11"
+                      decoding="async"
+                    />
+                    +{race.rewardEstimate.spGain}
+                  </span>
                 </span>
               {/if}
-              <span class="race-mini-when">
-                {race.turn !== null ? `T${race.turn}, ${race.scheduleLabel}` : race.scheduleLabel}
+              <span class="race-when">
+                {race.turn !== null ? `T${race.turn} ${race.scheduleLabel}` : race.scheduleLabel}
                 {#if race.turnsUntil !== null && race.turnsUntil >= 0}
                   ({race.turnsUntil}t)
                 {/if}
@@ -245,371 +302,260 @@
           </li>
         {/each}
       </ul>
-    {/if}
+    </div>
+  {:else if topTodayRaces.length === 0}
+    <p class="schedule-empty">No upcoming goals or reserved races recorded.</p>
   {/if}
-</section>
+</div>
 
 <style>
-  .schedule-card {
+  .schedule-block {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 7px 9px;
-    border: 1px solid var(--card-surface-border);
-    border-radius: var(--radius-lg);
-    background: var(--card-surface-bg);
-    box-shadow: var(--card-surface-shadow);
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
-  .schedule-head {
+  .schedule-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .section-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 18px;
+  }
+
+  .section-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--color-text-muted);
+  }
+
+  .section-meta {
+    font-size: 10px;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+  }
+
+  .race-rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .race-rows li {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    min-height: 24px;
+    padding: 3px 4px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
 
-  .schedule-title-group {
+  .race-rows li:last-child {
+    border-bottom: 0;
+  }
+
+  .race-rows li.is-next-race {
+    background: color-mix(in srgb, var(--surface-3) 55%, transparent);
+    padding-inline: 5px;
+  }
+
+  .race-rows li.is-locked,
+  .race-rows li.is-mismatch {
+    opacity: 0.56;
+  }
+
+  .race-left,
+  .race-right {
     display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .schedule-head h3 {
-    margin: 0;
-    font-size: 12px;
-    font-weight: 750;
-    white-space: nowrap;
-  }
-
-  .schedule-subtitle {
-    font-size: 10px;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .schedule-next {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 6px 8px;
-    border: 1px solid color-mix(in srgb, var(--color-success) 32%, var(--border-subtle));
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-
-  .schedule-next-top {
-    display: flex;
     align-items: center;
     gap: 5px;
     min-width: 0;
   }
 
-  .schedule-grade-pill {
+  .race-left {
+    flex: 1 1 auto;
+  }
+
+  .race-right {
+    flex: none;
+  }
+
+  .race-banner-thumb {
+    width: 28px;
+    height: 14px;
+    border-radius: 2px;
+    object-fit: cover;
+    flex: none;
+  }
+
+  .grade-pill {
     padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
     font-size: 9px;
-    font-weight: 850;
-    line-height: 1.25;
-    white-space: nowrap;
+    font-weight: 800;
+    line-height: 1.1;
     flex: none;
   }
 
-  .schedule-grade-pill.grade--g1 {
+  .grade-pill.grade--g1 {
     background: color-mix(in srgb, var(--race-g1) 20%, transparent);
     color: var(--race-g1);
   }
 
-  .schedule-grade-pill.grade--g2 {
+  .grade-pill.grade--g2 {
     background: color-mix(in srgb, var(--race-g2) 20%, transparent);
     color: var(--race-g2);
   }
 
-  .schedule-grade-pill.grade--g3 {
+  .grade-pill.grade--g3 {
     background: color-mix(in srgb, var(--race-g3) 20%, transparent);
     color: var(--race-g3);
   }
 
-  .schedule-next-title {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 11.5px;
-    font-weight: 750;
-    color: var(--color-text);
-  }
-
-  .schedule-kind-pill {
-    padding: 1px 5px;
-    border: 1px solid var(--border-subtle);
+  .kind-pill {
+    padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 8.5px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .schedule-kind-pill.is-goal {
-    border-color: color-mix(in srgb, var(--color-success) 42%, var(--border-subtle));
-    background: color-mix(in srgb, var(--color-success) 16%, transparent);
-    color: var(--color-success);
-  }
-
-  .schedule-req {
-    padding: 1px 5px;
-    border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--stat-speed) 16%, transparent);
-    color: var(--stat-speed);
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 750;
+    line-height: 1.1;
+    flex: none;
+  }
+
+  .kind-pill.is-goal {
+    background: var(--color-secondary-soft);
+    color: var(--accent-success);
+  }
+
+  .race-name {
+    font-weight: 700;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .race-name--sub {
+    font-weight: 600;
+  }
+
+  .race-course,
+  .race-req {
+    font-size: 10px;
+    color: var(--color-text-subtle);
     white-space: nowrap;
     flex: none;
   }
 
-  .schedule-next-when {
-    font-size: 10.5px;
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+  .race-apts {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
     flex: none;
+  }
+
+  .race-apts :global(.aptitude--xs) {
+    width: 14px;
+    height: 14px;
+  }
+
+  .reward-txt {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 650;
+    color: var(--accent-success);
+    white-space: nowrap;
+  }
+
+  .reward-txt--muted {
+    color: var(--color-text-muted);
+  }
+
+  .reward-sp {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .reward-sp img {
+    width: 11px;
+    height: 11px;
+    object-fit: contain;
+    flex: none;
+  }
+
+  .race-when {
+    font-size: 10px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
   }
 
   .fan-warn {
     font-size: 10px;
-    color: var(--color-danger);
-    font-weight: 700;
+    color: var(--accent-error);
+    font-weight: 750;
     white-space: nowrap;
-    flex: none;
   }
 
   .fan-ok {
     font-size: 10px;
-    color: var(--color-success);
-    font-weight: 600;
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .schedule-list {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: 1 1 auto;
-    max-height: 210px;
-    overflow-y: auto;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  :global([data-stage-layout='tall']) .schedule-list {
-    max-height: none;
-    overflow-y: visible;
-  }
-
-  .schedule-list li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 2px 6px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    font-size: 10.5px;
-    flex: none;
-  }
-
-  .race-mini-left {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  .race-mini-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--accent-success);
     font-weight: 650;
-    color: var(--color-text);
-  }
-
-  .race-mini-req {
-    font-size: 9px;
-    font-weight: 700;
-    color: var(--color-text-muted);
     white-space: nowrap;
-    flex: none;
-  }
-
-  .race-mini-when {
-    flex: none;
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .schedule-head-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: none;
-  }
-
-  .deck-bonus-pill {
-    padding: 1px 6px;
-    border: 1px solid color-mix(in srgb, var(--stat-speed) 38%, var(--border-subtle));
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--stat-speed) 12%, var(--surface-2));
-    color: var(--stat-speed);
-    font-size: 9.5px;
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .today-races-box {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 5px 7px;
-    border: 1px solid color-mix(in srgb, var(--stat-speed) 32%, var(--border-subtle));
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-
-  .today-races-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    line-height: 1.1;
-  }
-
-  .today-kicker {
-    font-size: 9px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--stat-speed);
-  }
-
-  .today-meta {
-    font-size: 9.5px;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-  }
-
-  .today-races-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .today-races-list li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 2px 5px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background: var(--surface-1);
-    font-size: 10.5px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .today-races-list li.is-locked,
-  .today-races-list li.is-mismatch {
-    opacity: 0.65;
-  }
-
-  .today-left,
-  .today-right,
-  .race-mini-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .today-left {
-    flex: 1 1 auto;
-  }
-
-  .today-right,
-  .race-mini-right {
-    flex: none;
-  }
-
-  .today-name {
-    font-weight: 700;
-    color: var(--color-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-
-  .today-course {
-    font-size: 9.5px;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .reward-pill {
-    padding: 1px 5px;
-    border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--color-success) 14%, transparent);
-    color: var(--color-success);
-    font-size: 9.5px;
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .reward-pill--mini {
-    font-size: 9px;
-    padding: 0 4px;
   }
 
   .gate-pill {
     padding: 0 4px;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--color-warning) 20%, transparent);
-    color: var(--color-warning);
-    font-size: 8.5px;
+    background: var(--color-warning-soft);
+    color: var(--accent-warning);
+    font-size: 9px;
     font-weight: 800;
-    white-space: nowrap;
-    flex: none;
   }
 
   .spark-pill {
     padding: 0 4px;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--stat-speed) 18%, transparent);
+    background: var(--color-accent-soft);
     color: var(--stat-speed);
-    font-size: 8.5px;
+    font-size: 9px;
     font-weight: 800;
-    white-space: nowrap;
-    flex: none;
+  }
+
+  .schedule-empty {
+    margin: 2px 0;
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  :global([data-stage-layout='tall']) .race-banner-thumb,
+  :global([data-stage-layout='tall']) .race-course {
+    display: none;
+  }
+
+  :global([data-stage-layout='tall']) .race-rows li {
+    padding: 3px 2px;
+    gap: 4px;
+    font-size: 10.5px;
   }
 </style>

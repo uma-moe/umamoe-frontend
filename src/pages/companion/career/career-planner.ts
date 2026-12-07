@@ -64,6 +64,18 @@ export interface SpPlannerResult {
   rows: PlannedSkillRow[];
 }
 
+export interface CareerEndingBonusBreakdownItem {
+  label: string;
+  rawGain: number;
+}
+
+export interface CareerEndingBonusEstimate {
+  rawPerStat: number;
+  remainingFinaleRaces: number;
+  raceBonusPct: number;
+  breakdown: CareerEndingBonusBreakdownItem[];
+}
+
 export interface CareerStatBarData {
   key: 'speed' | 'stamina' | 'power' | 'guts' | 'wit';
   shortLabel: string;
@@ -75,6 +87,13 @@ export interface CareerStatBarData {
   baseFillPct: number;
   overcapFillPct: number;
   overcapRatioPct: number;
+  fillPct: number;
+  endingBonusRaw: number;
+  endingBonusEffective: number;
+  safeCap: number;
+  safeCapPct: number;
+  wastedEndingStats: number;
+  nearOvercap: boolean;
 }
 
 export interface RawAptitudeValues {
@@ -226,10 +245,154 @@ export function nextRankProgress(score: number): NextRankProgress {
   };
 }
 
+function scaleEndingGain(base: number, raceBonusPct: number): number {
+  const safeBonus = Math.max(0, Math.trunc(raceBonusPct));
+  return Math.floor((base * (100 + safeBonus)) / 100);
+}
+
+export function applyOvercapStatGain(currentStat: number, rawGain: number): number {
+  const cur = Math.max(0, Math.trunc(currentStat));
+  const gain = Math.trunc(rawGain);
+  if (gain <= 0) return Math.max(0, cur + gain);
+  if (cur >= 1200) return cur + Math.floor(gain / 2);
+  if (cur + gain <= 1200) return cur + gain;
+  const until1200 = 1200 - cur;
+  return 1200 + Math.floor((gain - until1200) / 2);
+}
+
+export function safeStatCeiling(cap: number, rawEndingBonus: number): number {
+  const safeCapLimit = Math.max(1200, Math.trunc(cap));
+  const bonus = Math.max(0, Math.trunc(rawEndingBonus));
+  if (bonus <= 0) return safeCapLimit;
+  const above1200 = safeCapLimit - 1200;
+  if (above1200 <= 0) {
+    return Math.max(0, safeCapLimit - bonus);
+  }
+  const halved = Math.floor(bonus / 2);
+  if (halved <= above1200) {
+    return safeCapLimit - halved;
+  }
+  const consumedAbove = above1200 * 2;
+  return Math.max(0, 1200 - (bonus - consumedAbove));
+}
+
+export function computeEndingOvercapWaste(
+  currentStat: number,
+  cap: number,
+  rawEndingBonus: number
+): number {
+  const cur = Math.max(0, Math.trunc(currentStat));
+  const safeCapLimit = Math.max(1200, Math.trunc(cap));
+  const bonus = Math.max(0, Math.trunc(rawEndingBonus));
+  if (bonus <= 0) return 0;
+  if (safeCapLimit <= 1200) {
+    return Math.max(0, cur + bonus - safeCapLimit);
+  }
+  return Math.max(0, applyOvercapStatGain(cur, bonus) - safeCapLimit);
+}
+
+export function computeCareerEndingBonusEstimate(params: {
+  scenarioId: number;
+  turn: number;
+  maxTurns: number;
+  raceBonusPct: number;
+  akikawaBond: number;
+  otonashiBond?: number | null;
+}): CareerEndingBonusEstimate {
+  const raceBonusPct = Math.max(0, Math.trunc(params.raceBonusPct));
+  const turn = Math.max(1, Math.trunc(params.turn));
+  const breakdown: CareerEndingBonusBreakdownItem[] = [];
+  let remainingFinaleRaces = 0;
+
+  if (params.scenarioId === 6) {
+    if (turn <= 66) {
+      remainingFinaleRaces = 1;
+      breakdown.push({
+        label: "Senior L'Arc",
+        rawGain: scaleEndingGain(15, raceBonusPct)
+      });
+    }
+  } else {
+    const stages: ReadonlyArray<{ turn: number; base: number }> =
+      params.scenarioId === 4
+        ? [
+            { turn: 74, base: 10 },
+            { turn: 76, base: 15 },
+            { turn: 78, base: 20 }
+          ]
+        : [
+            { turn: 74, base: 10 },
+            { turn: 76, base: 10 },
+            { turn: 78, base: 10 }
+          ];
+    let finaleRaw = 0;
+    for (const stage of stages) {
+      if (turn <= stage.turn && stage.turn <= params.maxTurns) {
+        remainingFinaleRaces += 1;
+        finaleRaw += scaleEndingGain(stage.base, raceBonusPct);
+      }
+    }
+    if (finaleRaw > 0) {
+      breakdown.push({
+        label:
+          remainingFinaleRaces === 1 ? '1 Finale race' : `${remainingFinaleRaces} Finale races`,
+        rawGain: finaleRaw
+      });
+    }
+  }
+
+  const scenarioEndingBase =
+    params.scenarioId === 5 || params.scenarioId === 6 || params.scenarioId === 7 ? 20 : 15;
+  breakdown.push({
+    label: 'Scenario ending',
+    rawGain: scaleEndingGain(scenarioEndingBase, raceBonusPct)
+  });
+
+  if (params.scenarioId !== 6) {
+    const akikawaBase =
+      params.akikawaBond >= 100
+        ? 15
+        : params.akikawaBond >= 80
+          ? 10
+          : params.akikawaBond >= 60
+            ? 5
+            : turn < 60
+              ? 10
+              : 0;
+    if (akikawaBase > 0) {
+      breakdown.push({
+        label: 'Director Akikawa',
+        rawGain: scaleEndingGain(akikawaBase, raceBonusPct)
+      });
+    }
+    const otonashiBond = params.otonashiBond ?? null;
+    if (otonashiBond !== null && otonashiBond > 0) {
+      const otonashiBase = otonashiBond >= 90 ? 5 : otonashiBond >= 70 ? 3 : 0;
+      if (otonashiBase > 0) {
+        breakdown.push({
+          label: 'Reporter Otonashi',
+          rawGain: scaleEndingGain(otonashiBase, raceBonusPct)
+        });
+      }
+    }
+  }
+
+  const rawPerStat = breakdown.reduce((sum, item) => sum + item.rawGain, 0);
+  return {
+    rawPerStat,
+    remainingFinaleRaces,
+    raceBonusPct,
+    breakdown
+  };
+}
+
 export function buildStatBars(params: {
   stats: readonly [number, number, number, number, number];
   statCaps: readonly [number, number, number, number, number];
   deltas?: readonly [number, number, number, number, number] | null;
+  endingBonusRaw?: number;
+  turn?: number;
+  maxTurns?: number;
 }): CareerStatBarData[] {
   const meta: ReadonlyArray<{ key: CareerStatBarData['key']; shortLabel: string }> = [
     { key: 'speed', shortLabel: 'SPD' },
@@ -238,6 +401,12 @@ export function buildStatBars(params: {
     { key: 'guts', shortLabel: 'GUT' },
     { key: 'wit', shortLabel: 'WIT' }
   ];
+
+  const endingRaw = Math.max(0, Math.trunc(params.endingBonusRaw ?? 0));
+  const isLateCareer =
+    params.turn !== undefined &&
+    params.maxTurns !== undefined &&
+    params.maxTurns - params.turn <= 24;
 
   return meta.map((item, idx) => {
     const value = Math.max(0, Math.trunc(params.stats[idx] ?? 0));
@@ -250,6 +419,14 @@ export function buildStatBars(params: {
       overcapSpan > 0 && value > baseCap
         ? Math.min(100, Math.round(((value - baseCap) / overcapSpan) * 100))
         : 0;
+    const fillPct = Math.min(100, Math.round((value / cap) * 100));
+    const safeCap = safeStatCeiling(cap, endingRaw);
+    const safeCapPct = Math.min(100, Math.max(0, Math.round((safeCap / cap) * 100)));
+    const endingBonusEffective = Math.max(0, cap - safeCap);
+    const wastedEndingStats = computeEndingOvercapWaste(value, cap, endingRaw);
+    const nearOvercap =
+      endingRaw > 0 &&
+      (wastedEndingStats > 0 || (isLateCareer && value >= Math.max(0, safeCap - 35)));
     return {
       key: item.key,
       shortLabel: item.shortLabel,
@@ -260,7 +437,14 @@ export function buildStatBars(params: {
       ratingPoints: statRatingScore(value),
       baseFillPct,
       overcapFillPct,
-      overcapRatioPct
+      overcapRatioPct,
+      fillPct,
+      endingBonusRaw: endingRaw,
+      endingBonusEffective,
+      safeCap,
+      safeCapPct,
+      wastedEndingStats,
+      nearOvercap
     };
   });
 }
@@ -622,7 +806,7 @@ export function computeScenarioAdvisories(params: {
     if (filled[0]?.color === 'red' && params.energy > params.maxEnergy - 45) {
       out.push({
         tone: 'warning',
-        text: 'Slot 1 is Red (+50 energy on burst): spend energy before absorbing to avoid overcap.'
+        text: 'Slot 1 is Red (+50 energy on burst). Spend energy before absorbing.'
       });
     }
     const totalLevels =
@@ -691,16 +875,6 @@ export function computeScenarioAdvisories(params: {
     out.push({
       tone: 'warning',
       text: 'Mood is below Normal. Recreation or mood event restores training efficiency.'
-    });
-  } else if (params.hasFastLearner && out.length < 2) {
-    out.push({
-      tone: 'success',
-      text: 'Fast Learner active (-10% SP on all skills). SP Planner costs include the discount.'
-    });
-  } else if (params.hasCharming && params.turn <= 28 && out.length < 2) {
-    out.push({
-      tone: 'success',
-      text: 'Charming active (+2 bond/partner). Useful Bond row reflects boosted early rainbow pace.'
     });
   }
 

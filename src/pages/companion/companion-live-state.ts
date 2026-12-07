@@ -25,6 +25,19 @@ export interface DesktopCompanionCapabilities {
   discordRpc: boolean;
 }
 
+export interface DiscordRpcButtonPayload {
+  label: string;
+  url: string;
+}
+
+export interface DesktopBrowserOption {
+  id: string;
+  label: string;
+  kind: 'chromium' | 'firefox' | 'other';
+  appMode: boolean;
+  isDefault: boolean;
+}
+
 export interface DesktopCompanionStatus {
   companionVersion: string;
   pluginConnected: boolean;
@@ -34,12 +47,20 @@ export interface DesktopCompanionStatus {
   openOnGameStart: boolean;
   windowLayout: DesktopWindowLayout;
   gameDisplayMode: GameDisplayMode;
+  companionBrowser: string;
+  defaultBrowserLabel: string | null;
+  availableBrowsers: DesktopBrowserOption[];
   alwaysOnTop: boolean;
   discordRpc: boolean;
   discordRpcConnected: boolean;
   discordRpcDetails: string | null;
   discordRpcState: string | null;
   discordRpcImage: string | null;
+  discordRpcLargeText: string | null;
+  discordRpcSmallImage: string | null;
+  discordRpcSmallText: string | null;
+  discordRpcStartedAt: number | null;
+  discordRpcButtons: DiscordRpcButtonPayload[];
   discordRpcSummary: string | null;
   localArchive: boolean;
   branch: string;
@@ -49,6 +70,12 @@ export interface DesktopCompanionStatus {
   hookLabel: string;
   uploadLabel: string;
   capabilities: DesktopCompanionCapabilities;
+}
+
+export interface LiveCareerEventChoicePayload {
+  choice_number: number;
+  label: string;
+  prediction_mark: number;
 }
 
 export interface LiveCareerEventPayload {
@@ -62,6 +89,17 @@ export interface LiveCareerEventPayload {
   chara_id: number;
   choice_count: number;
   choice_numbers: number[];
+  choices?: LiveCareerEventChoicePayload[];
+  hovered_choice_number?: number | null;
+  cleared?: boolean;
+}
+
+export interface LiveTrainingSelectPayload {
+  in_training: boolean;
+  command_id: number;
+  facility: number | null;
+  hovered_command_id?: number | null;
+  hovered_facility?: number | null;
 }
 
 export interface ChoiceRewardGainPayload {
@@ -374,6 +412,34 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
   const optionalString = (v: unknown): string | null =>
     typeof v === 'string' && v.trim() ? v.trim() : null;
 
+  const discordButtons: DiscordRpcButtonPayload[] = Array.isArray(payload.discord_rpc_buttons)
+    ? payload.discord_rpc_buttons
+        .filter(isRecord)
+        .map((btn) => ({
+          label: asString(btn.label).trim(),
+          url: asString(btn.url).trim()
+        }))
+        .filter((btn) => btn.label.length > 0 && btn.url.length > 0)
+    : [];
+
+  const availableBrowsers: DesktopBrowserOption[] = Array.isArray(payload.available_browsers)
+    ? payload.available_browsers
+        .filter(isRecord)
+        .map((entry) => {
+          const rawKind = asString(entry.kind, 'other').trim().toLowerCase();
+          const kind: DesktopBrowserOption['kind'] =
+            rawKind === 'chromium' || rawKind === 'firefox' ? rawKind : 'other';
+          return {
+            id: asString(entry.id).trim().toLowerCase(),
+            label: asString(entry.label).trim(),
+            kind,
+            appMode: asBool(entry.app_mode, kind === 'chromium'),
+            isDefault: asBool(entry.is_default)
+          };
+        })
+        .filter((entry) => entry.id.length > 0 && entry.label.length > 0)
+    : [];
+
   return {
     companionVersion: asString(payload.companion_version, asString(payload.version, '0.1.0')),
     pluginConnected: asBool(payload.plugin_connected),
@@ -383,12 +449,20 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
     openOnGameStart: asBool(payload.open_on_game_start, true),
     windowLayout: parseWindowLayout(payload.window_layout),
     gameDisplayMode: parseGameDisplayMode(payload.game_display_mode),
+    companionBrowser: asString(payload.companion_browser, 'auto').trim().toLowerCase() || 'auto',
+    defaultBrowserLabel: optionalString(payload.default_browser_label),
+    availableBrowsers,
     alwaysOnTop: asBool(payload.always_on_top),
     discordRpc: asBool(payload.discord_rpc, true),
     discordRpcConnected: asBool(payload.discord_rpc_connected),
     discordRpcDetails: optionalString(payload.discord_rpc_details),
     discordRpcState: optionalString(payload.discord_rpc_state),
     discordRpcImage: optionalString(payload.discord_rpc_image),
+    discordRpcLargeText: optionalString(payload.discord_rpc_large_text),
+    discordRpcSmallImage: optionalString(payload.discord_rpc_small_image),
+    discordRpcSmallText: optionalString(payload.discord_rpc_small_text),
+    discordRpcStartedAt: asOptionalInt(payload.discord_rpc_started_at),
+    discordRpcButtons: discordButtons,
     discordRpcSummary: optionalString(payload.discord_rpc_summary),
     localArchive: asBool(payload.local_archive),
     branch: asString(payload.branch, 'stable'),
@@ -558,12 +632,41 @@ export function parseLiveCareerEvent(envelope: ClientEnvelope): LiveCareerEventP
   const p = envelope.payload;
   const storyId = asInt(p.story_id);
   const eventId = asInt(p.event_id);
-  if (storyId <= 0 && eventId <= 0) return null;
   const choiceNumbers = Array.isArray(p.choice_numbers)
     ? p.choice_numbers.map((v) => asInt(v)).filter((v) => v > 0)
     : [];
   const choiceCount = Math.max(asInt(p.choice_count), choiceNumbers.length);
+  if (storyId <= 0 && eventId <= 0 && choiceCount === 0) {
+    return {
+      capture_id: asString(p.capture_id, envelope.messageId),
+      turn: Math.max(0, asInt(p.turn, 0)),
+      card_id: asInt(p.card_id),
+      scenario_id: asInt(p.scenario_id, 1),
+      story_id: 0,
+      event_id: 0,
+      support_card_id: 0,
+      chara_id: 0,
+      choice_count: 0,
+      choice_numbers: [],
+      hovered_choice_number: null,
+      cleared: true
+    };
+  }
+  if (storyId <= 0 && eventId <= 0) return null;
   if (choiceCount <= 1) return null;
+  const rawHoveredChoice = asOptionalInt(p.hovered_choice_number);
+  const hoveredChoiceNumber =
+    rawHoveredChoice !== null && rawHoveredChoice > 0 ? rawHoveredChoice : null;
+  const choices: LiveCareerEventChoicePayload[] = Array.isArray(p.choices)
+    ? p.choices
+        .filter(isRecord)
+        .map((c) => ({
+          choice_number: asInt(c.choice_number),
+          label: asString(c.label).trim(),
+          prediction_mark: asInt(c.prediction_mark)
+        }))
+        .filter((c) => c.choice_number > 0)
+    : [];
   return {
     capture_id: asString(p.capture_id, envelope.messageId),
     turn: Math.max(1, asInt(p.turn, 1)),
@@ -577,7 +680,37 @@ export function parseLiveCareerEvent(envelope: ClientEnvelope): LiveCareerEventP
     choice_numbers:
       choiceNumbers.length > 0
         ? choiceNumbers
-        : Array.from({ length: choiceCount }, (_, i) => i + 1)
+        : Array.from({ length: choiceCount }, (_, i) => i + 1),
+    ...(choices.length > 0 ? { choices } : {}),
+    hovered_choice_number: hoveredChoiceNumber
+  };
+}
+
+export function parseLiveTrainingSelect(
+  envelope: ClientEnvelope
+): LiveTrainingSelectPayload | null {
+  if (envelope.type !== 'career.training_select' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const inTraining = asBool(p.in_training);
+  const rawFacility = asOptionalInt(p.facility);
+  const facility =
+    inTraining && rawFacility !== null && rawFacility >= 0 && rawFacility < 5 ? rawFacility : null;
+  const rawHoveredCommandId = asOptionalInt(p.hovered_command_id);
+  const hoveredCommandId =
+    inTraining && rawHoveredCommandId !== null && rawHoveredCommandId > 0
+      ? rawHoveredCommandId
+      : null;
+  const rawHoveredFacility = asOptionalInt(p.hovered_facility);
+  const hoveredFacility =
+    inTraining && rawHoveredFacility !== null && rawHoveredFacility >= 0 && rawHoveredFacility < 5
+      ? rawHoveredFacility
+      : null;
+  return {
+    in_training: inTraining,
+    command_id: inTraining ? Math.max(0, asInt(p.command_id)) : 0,
+    facility,
+    hovered_command_id: hoveredCommandId,
+    hovered_facility: hoveredFacility
   };
 }
 

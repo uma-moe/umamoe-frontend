@@ -33,6 +33,7 @@ import {
   parseLiveCareerPacket,
   parseLiveEventEffects,
   parseLiveRaceResult,
+  parseLiveTrainingSelect,
   parseLiveTrainingTurn,
   shouldAcceptCareerPacket,
   toDesktopWireWindowAction,
@@ -46,6 +47,7 @@ import {
   type LiveCareerPacketPayload,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
+  type LiveTrainingSelectPayload,
   type LiveTrainingTurnPayload
 } from './companion-live-state';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './companion-worker';
@@ -74,8 +76,10 @@ export interface DesktopSettingsPatch {
   setupCompleted?: boolean;
   openOnGameStart?: boolean;
   windowLayout?: DesktopWindowLayout;
+  companionBrowser?: string;
   discordRpc?: boolean;
   closeWindow?: boolean;
+  relaunchWindow?: boolean;
 }
 
 export type { DesktopWindowAction };
@@ -94,6 +98,8 @@ export interface TurnHistoryEntry {
   evaluationValue: number | null;
   facilityLevels?: [number, number, number, number, number];
   offeredGains?: Array<[number, number, number, number, number]>;
+  offeredFailRates?: [number, number, number, number, number];
+  offeredRainbowFlags?: [boolean, boolean, boolean, boolean, boolean];
   skillIds?: number[];
   eventStoryIds?: number[];
   raceResult?: {
@@ -122,6 +128,7 @@ interface MirroredBridgeState {
   livePacketAt: string | null;
   liveEvent: LiveCareerEventPayload | null;
   liveEventEffects: LiveEventEffectsPayload | null;
+  liveTrainingSelect: LiveTrainingSelectPayload | null;
   liveFactors: LiveCareerFactorsPayload | null;
   lastRaceResult: LiveRaceResultPayload | null;
   liveTurnHistory: TurnHistoryEntry[];
@@ -162,6 +169,7 @@ export class CompanionBridgeSession {
   livePacketAt = $state<string | null>(null);
   liveEvent = $state.raw<LiveCareerEventPayload | null>(null);
   liveEventEffects = $state.raw<LiveEventEffectsPayload | null>(null);
+  liveTrainingSelect = $state.raw<LiveTrainingSelectPayload | null>(null);
   liveFactors = $state.raw<LiveCareerFactorsPayload | null>(null);
   lastRaceResult = $state.raw<LiveRaceResultPayload | null>(null);
   eventEffectsCache = $state.raw<ReadonlyMap<number, ChoiceRewardOptionPayload[]>>(new Map());
@@ -296,8 +304,10 @@ export class CompanionBridgeSession {
     if (patch.windowLayout !== undefined) {
       command.windowLayout = toDesktopWireWindowLayout(patch.windowLayout);
     }
+    if (patch.companionBrowser !== undefined) command.companionBrowser = patch.companionBrowser;
     if (patch.discordRpc !== undefined) command.discordRpc = patch.discordRpc;
     if (patch.closeWindow !== undefined) command.closeWindow = patch.closeWindow;
+    if (patch.relaunchWindow !== undefined) command.relaunchWindow = patch.relaunchWindow;
 
     if (this.desktopStatus) {
       this.desktopStatus = {
@@ -306,6 +316,7 @@ export class CompanionBridgeSession {
         setupCompleted: patch.setupCompleted ?? this.desktopStatus.setupCompleted,
         openOnGameStart: patch.openOnGameStart ?? this.desktopStatus.openOnGameStart,
         windowLayout: patch.windowLayout ?? this.desktopStatus.windowLayout,
+        companionBrowser: patch.companionBrowser ?? this.desktopStatus.companionBrowser,
         discordRpc: patch.discordRpc ?? this.desktopStatus.discordRpc
       };
     }
@@ -386,6 +397,7 @@ export class CompanionBridgeSession {
     this.livePacketAt = null;
     this.liveEvent = null;
     this.liveEventEffects = null;
+    this.liveTrainingSelect = null;
     this.liveFactors = null;
     this.lastRaceResult = null;
     this.#liveFactorsFromDirect = false;
@@ -479,6 +491,11 @@ export class CompanionBridgeSession {
             const parsedEffects = parseLiveEventEffects(envelope);
             if (parsedEffects) {
               this.#applyLiveEventEffects(parsedEffects);
+            }
+          } else if (envelope.type === 'career.training_select') {
+            const parsedSelection = parseLiveTrainingSelect(envelope);
+            if (parsedSelection) {
+              this.#applyLiveTrainingSelect(parsedSelection);
             }
           } else if (envelope.type === 'career.factors') {
             const parsedFactors = parseLiveCareerFactors(envelope);
@@ -694,6 +711,7 @@ export class CompanionBridgeSession {
     this.livePacketAt = null;
     this.liveEvent = null;
     this.liveEventEffects = null;
+    this.liveTrainingSelect = null;
     this.liveFactors = null;
     this.lastRaceResult = null;
     this.#liveFactorsFromDirect = false;
@@ -744,6 +762,8 @@ export class CompanionBridgeSession {
     ];
     let hasLevels = false;
     let hasOffers = false;
+    const failRates: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    let hasFailRates = false;
     for (const fac of turn.facilities) {
       if (fac.facility >= 0 && fac.facility < 5) {
         if (typeof fac.level === 'number' && fac.level > 0) {
@@ -753,6 +773,10 @@ export class CompanionBridgeSession {
         if (fac.gains.some((g) => g > 0)) {
           offered[fac.facility] = [...fac.gains];
           hasOffers = true;
+        }
+        if (typeof fac.fail_rate === 'number' && Number.isFinite(fac.fail_rate)) {
+          failRates[fac.facility] = Math.max(0, Math.trunc(fac.fail_rate));
+          hasFailRates = true;
         }
       }
     }
@@ -768,6 +792,7 @@ export class CompanionBridgeSession {
       evaluationValue: turn.evaluation_value,
       facilityLevels: hasLevels ? levels : undefined,
       offeredGains: hasOffers ? offered : undefined,
+      offeredFailRates: hasFailRates ? failRates : undefined,
       skillIds: turn.skills.map((s) => s.skill_id),
       timestamp
     });
@@ -779,6 +804,7 @@ export class CompanionBridgeSession {
     if (packet.kind === 'home') {
       this.liveEvent = null;
       this.liveEventEffects = null;
+      this.liveTrainingSelect = null;
       if (this.liveFactors && (packet.turn <= 72 || packet.card_id !== this.liveFactors.card_id)) {
         this.liveFactors = null;
         this.#liveFactorsFromDirect = false;
@@ -845,12 +871,19 @@ export class CompanionBridgeSession {
         [0, 0, 0, 0, 0]
       ];
       let hasOffers = false;
+      const failRates: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+      let hasFailRates = false;
       if (Array.isArray(rawHome?.command_info_array)) {
         for (const cmd of rawHome.command_info_array) {
           if (!cmd || typeof cmd !== 'object') continue;
           const rec = cmd as Record<string, unknown>;
           const f = cmdToFac(n(rec.command_id));
-          if (f < 0 || !Array.isArray(rec.params_inc_dec_info_array)) continue;
+          if (f < 0) continue;
+          if (typeof rec.failure_rate === 'number' && Number.isFinite(rec.failure_rate)) {
+            failRates[f] = Math.max(0, Math.trunc(rec.failure_rate));
+            hasFailRates = true;
+          }
+          if (!Array.isArray(rec.params_inc_dec_info_array)) continue;
           for (const p of rec.params_inc_dec_info_array) {
             if (!p || typeof p !== 'object') continue;
             const pr = p as Record<string, unknown>;
@@ -882,6 +915,7 @@ export class CompanionBridgeSession {
           this.liveTurn?.turn === packet.turn ? this.liveTurn.evaluation_value : null,
         facilityLevels: hasLevels ? levels : undefined,
         offeredGains: hasOffers ? offered : undefined,
+        offeredFailRates: hasFailRates ? failRates : undefined,
         skillIds: rawSkills,
         timestamp
       });
@@ -889,22 +923,54 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveEvent(event: LiveCareerEventPayload): void {
-    this.liveEvent = event;
-    const cached = this.eventEffectsCache.get(event.story_id);
-    this.liveEventEffects = cached
-      ? { story_id: event.story_id, cached: true, choices: cached }
-      : null;
+    if (event.cleared || (event.story_id <= 0 && event.choice_count === 0)) {
+      this.liveEvent = null;
+      this.liveEventEffects = null;
+      return;
+    }
+    const prevEvent = this.liveEvent;
+    const sameStory = prevEvent !== null && prevEvent.story_id === event.story_id;
+    const mergedEvent: LiveCareerEventPayload = sameStory
+      ? {
+          ...prevEvent,
+          ...event,
+          turn: event.turn > 1 || prevEvent.turn <= 1 ? event.turn : prevEvent.turn,
+          card_id: event.card_id || prevEvent.card_id,
+          scenario_id: event.scenario_id || prevEvent.scenario_id,
+          support_card_id: event.support_card_id || prevEvent.support_card_id,
+          chara_id: event.chara_id || prevEvent.chara_id,
+          choices: event.choices?.length ? event.choices : prevEvent.choices
+        }
+      : event;
+    this.liveEvent = mergedEvent;
+
+    const keepExistingEffects =
+      sameStory &&
+      Boolean(this.liveEventEffects) &&
+      (this.liveEventEffects!.story_id === 0 ||
+        this.liveEventEffects!.story_id === mergedEvent.story_id);
+    if (!keepExistingEffects) {
+      const cached = this.eventEffectsCache.get(mergedEvent.story_id);
+      this.liveEventEffects = cached
+        ? { story_id: mergedEvent.story_id, cached: true, choices: cached }
+        : null;
+    }
+
     const prev = this.liveTurnHistory;
     const last = prev[prev.length - 1];
-    if (last && last.turn === event.turn && last.cardId === event.card_id) {
+    if (last && last.turn === mergedEvent.turn && last.cardId === mergedEvent.card_id) {
       const existing = last.eventStoryIds ?? [];
-      if (!existing.includes(event.story_id)) {
+      if (!existing.includes(mergedEvent.story_id)) {
         this.liveTurnHistory = [
           ...prev.slice(0, -1),
-          { ...last, eventStoryIds: [...existing, event.story_id] }
+          { ...last, eventStoryIds: [...existing, mergedEvent.story_id] }
         ];
       }
     }
+  }
+
+  #applyLiveTrainingSelect(selection: LiveTrainingSelectPayload): void {
+    this.liveTrainingSelect = selection;
   }
 
   #applyLiveEventEffects(effects: LiveEventEffectsPayload): void {
@@ -1067,6 +1133,8 @@ export class CompanionBridgeSession {
           evaluationValue: nextEntry.evaluationValue ?? last.evaluationValue,
           facilityLevels: nextEntry.facilityLevels ?? last.facilityLevels,
           offeredGains: nextEntry.offeredGains ?? last.offeredGains,
+          offeredFailRates: nextEntry.offeredFailRates ?? last.offeredFailRates,
+          offeredRainbowFlags: nextEntry.offeredRainbowFlags ?? last.offeredRainbowFlags,
           skillIds: nextEntry.skillIds ?? last.skillIds,
           eventStoryIds: last.eventStoryIds,
           raceResult: nextEntry.raceResult ?? last.raceResult
@@ -1153,6 +1221,7 @@ export class CompanionBridgeSession {
       livePacketAt: this.livePacketAt,
       liveEvent: this.liveEvent,
       liveEventEffects: this.liveEventEffects,
+      liveTrainingSelect: this.liveTrainingSelect,
       liveFactors: this.liveFactors,
       lastRaceResult: this.lastRaceResult,
       liveTurnHistory: this.liveTurnHistory,
@@ -1196,6 +1265,7 @@ export class CompanionBridgeSession {
     this.livePacketAt = state.livePacketAt;
     this.liveEvent = state.liveEvent;
     this.liveEventEffects = state.liveEventEffects;
+    this.liveTrainingSelect = state.liveTrainingSelect;
     this.liveFactors = state.liveFactors;
     this.lastRaceResult = state.lastRaceResult;
     this.liveTurnHistory = state.liveTurnHistory;
@@ -1386,6 +1456,10 @@ export class CompanionBridgeSession {
           break;
         case 'career-event-effects':
           this.#applyLiveEventEffects(msg.effects);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-training-select':
+          this.#applyLiveTrainingSelect(msg.selection);
           this.#scheduleStateBroadcast();
           break;
         case 'career-factors':

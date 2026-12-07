@@ -44,6 +44,7 @@
   <div
     class="bond-track"
     class:is-rainbow-ready={rainbowReady}
+    style:--cutoff-pct={`${effectiveCutoff}%`}
   >
     {#each segments as start (start)}
       {@const basePct = segmentFill(start, clamped)}
@@ -112,8 +113,8 @@
     flex: 1 1 auto;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 2px;
-    height: 7px;
+    gap: 1px;
+    height: 6px;
   }
 
   .bond-track::after {
@@ -121,27 +122,23 @@
     position: absolute;
     top: -1px;
     bottom: -1px;
-    left: 80%;
+    left: var(--cutoff-pct, 80%);
     width: 1px;
-    background: color-mix(in srgb, var(--bond-rainbow, #ffad1e) 55%, transparent);
+    background: color-mix(in srgb, var(--color-text) 34%, transparent);
     pointer-events: none;
     z-index: 3;
   }
 
   .compact .bond-track {
-    height: 5px;
-    margin-block: 1px;
+    height: 4px;
+    margin-block: 0;
   }
 
   .bond-seg {
     position: relative;
     overflow: hidden;
-    border-radius: 1px;
+    border-radius: 0;
     background: var(--surface-3);
-  }
-
-  .bond-track.is-rainbow-ready .bond-seg {
-    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--bond-rainbow, #ffad1e) 45%, transparent);
   }
 
   .bond-fill {
@@ -223,15 +220,12 @@
   }
 
   .bond-gain-pill.is-cutoff {
-    border: 1px solid color-mix(in srgb, var(--bond-gain, #22c55e) 50%, var(--bond-cutoff, #38d9e8));
-    background: var(--bond-gain-soft, rgb(34 197 94 / 0.18));
+    background: var(--bond-gain-soft, rgb(34 197 94 / 0.22));
     color: var(--bond-gain, #22c55e);
   }
 
   .bond-gain-pill.is-rainbow {
-    border: 1px solid
-      color-mix(in srgb, var(--bond-rainbow, #ffad1e) 65%, var(--bond-gain, #22c55e));
-    background: color-mix(in srgb, var(--bond-rainbow, #ffad1e) 22%, transparent);
+    background: color-mix(in srgb, var(--bond-rainbow, #ffad1e) 24%, transparent);
     color: var(--bond-rainbow, #ffad1e);
   }
 

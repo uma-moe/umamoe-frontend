@@ -4,9 +4,18 @@
     max: number;
     projectedDelta?: number | null;
     compact?: boolean;
+    inline?: boolean;
+    thick?: boolean;
   }
 
-  let { current, max, projectedDelta = null, compact = false }: Props = $props();
+  let {
+    current,
+    max,
+    projectedDelta = null,
+    compact = false,
+    inline = false,
+    thick = false
+  }: Props = $props();
 
   const safeMax = $derived(Math.max(1, max || 100));
   const clampedCurrent = $derived(Math.max(0, Math.min(safeMax, current)));
@@ -20,16 +29,18 @@
   const isDraining = $derived(projectedPct !== null && projectedPct < currentPct);
   const isGaining = $derived(projectedPct !== null && projectedPct > currentPct);
   const baseFillPct = $derived(isDraining && projectedPct !== null ? projectedPct : currentPct);
-  const fillTone = $derived(currentPct >= 65 ? 'high' : currentPct >= 35 ? 'mid' : 'low');
+  const fillTone = $derived(currentPct >= 60 ? 'high' : currentPct >= 30 ? 'mid' : 'low');
 </script>
 
 <div
   class="energy-bar"
   class:compact
+  class:inline
+  class:thick
   aria-label={`Energy ${clampedCurrent} of ${safeMax}`}
 >
   <div class="energy-head">
-    <span class="energy-label">Energy</span>
+    <span class="energy-label">{inline ? 'EN' : 'Energy'}</span>
     <span class="energy-numbers">
       <strong>{clampedCurrent}</strong>
       <span class="energy-max">/{safeMax}</span>
@@ -70,6 +81,23 @@
         style:width={`${currentPct - projectedPct}%`}
       ></div>
     {/if}
+    {#if thick}
+      <span
+        class="energy-tick"
+        style:left="25%"
+        aria-hidden="true"
+      ></span>
+      <span
+        class="energy-tick"
+        style:left="50%"
+        aria-hidden="true"
+      ></span>
+      <span
+        class="energy-tick"
+        style:left="75%"
+        aria-hidden="true"
+      ></span>
+    {/if}
   </div>
 </div>
 
@@ -77,7 +105,7 @@
   .energy-bar {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     min-width: 120px;
   }
 
@@ -87,19 +115,24 @@
     justify-content: space-between;
     gap: var(--space-2);
     font-size: var(--font-xs);
+    line-height: 1.1;
     white-space: nowrap;
   }
 
   .energy-label {
     color: var(--color-text-muted);
-    font-weight: 600;
+    font-weight: 700;
   }
 
   .compact .energy-label {
-    font-size: 9px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 10px;
+    font-weight: 650;
+  }
+
+  .thick .energy-label {
+    font-size: 11px;
+    font-weight: 750;
+    color: var(--color-text-muted);
   }
 
   .energy-numbers {
@@ -111,43 +144,113 @@
 
   .energy-numbers strong {
     color: var(--color-text);
-    font-weight: 750;
+    font-weight: 800;
+  }
+
+  .thick .energy-numbers strong {
+    font-size: 13.5px;
   }
 
   .energy-max {
     color: var(--color-text-subtle);
+    font-size: 10.5px;
   }
 
   .energy-delta {
-    margin-left: 3px;
-    font-weight: 700;
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: var(--radius-xs);
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.3;
   }
 
   .energy-delta.positive {
-    color: #22c55e;
+    background: rgb(34 197 94 / 0.18);
+    color: #4ade80;
   }
 
   .energy-delta.negative {
-    color: #ef4444;
+    background: rgb(239 68 68 / 0.18);
+    color: #f87171;
+  }
+
+  :global(:root[data-theme='light']) .energy-delta.positive {
+    color: #15803d;
+  }
+
+  :global(:root[data-theme='light']) .energy-delta.negative {
+    color: #dc2626;
   }
 
   .energy-track {
     position: relative;
-    height: 8px;
+    height: 10px;
     overflow: hidden;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border-primary);
     border-radius: 0;
-    background: var(--surface-2);
+    background: var(--surface-3);
   }
 
-  .compact .energy-track {
-    height: 7px;
+  .energy-bar.compact .energy-track {
+    height: 8px;
+  }
+
+  .energy-bar.inline {
+    gap: 3px;
+    min-width: 100px;
+  }
+
+  .energy-bar.inline .energy-head {
+    font-size: 10.5px;
+    gap: 4px;
+  }
+
+  .energy-bar.inline .energy-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--color-text-subtle);
+  }
+
+  .energy-bar.inline .energy-numbers strong {
+    font-size: 11.5px;
+    font-weight: 750;
+  }
+
+  .energy-bar.inline .energy-track {
+    height: 8px;
+    border: 1px solid var(--border-subtle);
+  }
+
+  .energy-bar.thick {
+    gap: 3px;
+    min-width: 150px;
+  }
+
+  .energy-bar.thick .energy-track {
+    height: 14px;
+    border-radius: 0;
+    border: 1px solid var(--border-primary);
+    background: var(--surface-3);
+  }
+
+  .energy-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgb(0 0 0 / 0.3);
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  :global([data-theme='light']) .energy-tick {
+    background: rgb(255 255 255 / 0.55);
   }
 
   .energy-fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 0;
     transition: width var(--duration-fast);
   }
 
@@ -160,28 +263,28 @@
   }
 
   .energy-fill--low {
-    background: #d97706;
+    background: #ef4444;
   }
 
   .energy-preview {
     position: absolute;
     top: 0;
     bottom: 0;
-    border-radius: 0;
+    z-index: 2;
   }
 
   .energy-preview--gain {
     background: #4ade80;
-    border-left: 1px solid rgba(15, 23, 42, 0.7);
+    border-left: 1px solid rgb(0 0 0 / 0.45);
   }
 
   .energy-preview--drain {
     background: #ef4444;
-    border-left: 1px solid rgba(255, 255, 255, 0.85);
+    border-left: 1px solid #ffffff;
   }
 
   .energy-preview--drain-on-low {
     background: #ff2e55;
-    border-left: 1px solid rgba(255, 255, 255, 0.9);
+    border-left: 1px solid #ffffff;
   }
 </style>

@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from '@/components/Icon.svelte';
-  import { statIcon } from '@/lib/game-assets/art-links';
-  import SkillPoints from './SkillPoints.svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
+  import { SKILL_POINTS_ICON, statIcon } from '@/lib/game-assets/art-links';
   import {
     CAREER_STAT_KEYS,
     type CareerTimelineMilestone,
@@ -20,14 +21,17 @@
   let logOpen = $state(false);
   let cardEl = $state<HTMLElement>();
 
-  interface SectionNote {
+  type TimelineCategory = 'goal' | 'summer' | 'scenario' | 'reserved' | 'fans';
+
+  interface TimelineBlock {
     id: string;
-    label: string;
-    countdown: string;
-    kind: CareerTimelineMilestone['kind'];
-    isNext: boolean;
-    isUrgent: boolean;
-    completed: boolean;
+    leftPct: number;
+    widthPct: number;
+    category: TimelineCategory;
+    isPast: boolean;
+    isCurrent: boolean;
+    isSpan: boolean;
+    lane: 'full' | 'top' | 'bottom';
     tooltip: string;
   }
 
@@ -38,20 +42,11 @@
     endTurn: number;
     spanTurns: number;
     kind: 'year' | 'finals';
-    summerStart?: number;
-    summerEnd?: number;
-    fillPct: number;
+    elapsedPct: number;
+    cursorPct: number | null;
     isActive: boolean;
     isComplete: boolean;
-    ticks: Array<{
-      id: string;
-      leftPct: number;
-      kind: CareerTimelineMilestone['kind'];
-      isNext: boolean;
-      completed: boolean;
-      tooltip: string;
-    }>;
-    notes: SectionNote[];
+    blocks: TimelineBlock[];
   }
 
   const safeMaxTurns = $derived(Math.max(1, maxTurns));
@@ -63,39 +58,42 @@
       null
   );
 
-  function formatCountdown(delta: number): string {
-    if (delta < 0) return 'Done';
-    if (delta === 0) return 'NOW';
-    return `${delta}t`;
+  function categoryForKind(kind: CareerTimelineMilestone['kind']): TimelineCategory {
+    if (kind === 'summer') return 'summer';
+    if (kind === 'scenario') return 'scenario';
+    if (kind === 'reserved') return 'reserved';
+    if (kind === 'fans') return 'fans';
+    return 'goal';
   }
 
-  function compactNoteLabel(raw: string, isFinals = false): string {
-    if (isFinals) {
-      if (/ura/i.test(raw)) return 'URA';
-      return 'Finals';
+  const legendItems = $derived.by<Array<{ category: TimelineCategory; label: string }>>(() => {
+    const present = new Set<TimelineCategory>(milestones.map((m) => categoryForKind(m.kind)));
+    const items: Array<{ category: TimelineCategory; label: string }> = [
+      { category: 'goal', label: 'Goal' },
+      { category: 'summer', label: 'Summer' }
+    ];
+    if (present.has('scenario')) {
+      items.push({ category: 'scenario', label: 'Scenario' });
     }
-    const clean = raw
-      .replace(/^Junior\s+/i, '')
-      .replace(/^URA\s+/i, '')
-      .replace(/\s*\(Autumn\)/i, '')
-      .replace(/\s*\(Spring\)/i, '')
-      .replace(/Championship/i, 'Ch.')
-      .replace(/Summer\s*1/i, 'Summer')
-      .replace(/Summer\s*2/i, 'Summer')
-      .trim();
-    return clean.length > 14 ? `${clean.slice(0, 13).trimEnd()}…` : clean;
-  }
+    if (present.has('reserved')) {
+      items.push({ category: 'reserved', label: 'Reserved' });
+    }
+    if (present.has('fans')) {
+      items.push({ category: 'fans', label: 'Fans' });
+    }
+    return items;
+  });
 
   function formatTooltip(item: CareerTimelineMilestone): string {
     const range =
-      item.endTurn && item.endTurn > item.turn ? `T${item.turn}–T${item.endTurn}` : `T${item.turn}`;
+      item.endTurn && item.endTurn > item.turn ? `T${item.turn}-T${item.endTurn}` : `T${item.turn}`;
     const when =
       item.turnsUntil < 0
         ? 'Completed'
         : item.turnsUntil === 0
           ? 'This turn'
           : `in ${item.turnsUntil} ${item.turnsUntil === 1 ? 'turn' : 'turns'}`;
-    const detail = item.detail ? ` · ${item.detail}` : '';
+    const detail = item.detail ? ` (${item.detail})` : '';
     return `${range}: ${item.label} (${when})${detail}`;
   }
 
@@ -106,8 +104,6 @@
       startTurn: number;
       endTurn: number;
       kind: 'year' | 'finals';
-      summerStart?: number;
-      summerEnd?: number;
     }> = [
       {
         id: 'junior',
@@ -123,9 +119,7 @@
         label: 'CLASSIC',
         startTurn: 25,
         endTurn: Math.min(48, safeMaxTurns),
-        kind: 'year',
-        summerStart: 37,
-        summerEnd: 40
+        kind: 'year'
       });
     }
     if (safeMaxTurns > 48) {
@@ -134,9 +128,7 @@
         label: 'SENIOR',
         startTurn: 49,
         endTurn: Math.min(72, safeMaxTurns),
-        kind: 'year',
-        summerStart: 61,
-        summerEnd: 64
+        kind: 'year'
       });
     }
     if (safeMaxTurns > 72) {
@@ -153,65 +145,101 @@
       const spanTurns = Math.max(1, sec.endTurn - sec.startTurn + 1);
       const isActive = turn >= sec.startTurn && turn <= sec.endTurn;
       const isComplete = turn > sec.endTurn;
-      const fillPct = isComplete
+      const elapsedPct = isComplete
         ? 100
         : turn < sec.startTurn
           ? 0
-          : Math.max(0, Math.min(100, ((turn - sec.startTurn + 1) / spanTurns) * 100));
+          : Math.max(0, Math.min(100, ((turn - sec.startTurn) / spanTurns) * 100));
+      const cursorPct = isActive
+        ? Math.max(1, Math.min(99, ((turn - sec.startTurn) / spanTurns) * 100))
+        : null;
 
-      const inSection = milestones.filter((m) => m.turn >= sec.startTurn && m.turn <= sec.endTurn);
-
-      const ticks = inSection
-        .filter((m) => m.kind !== 'summer' && m.kind !== 'finale')
-        .map((m) => ({
-          id: `tick-${m.id}`,
-          leftPct: Math.max(2, Math.min(98, ((m.turn - sec.startTurn + 0.5) / spanTurns) * 100)),
-          kind: m.kind,
-          isNext: nextMilestone?.id === m.id,
-          completed: m.completed,
-          tooltip: formatTooltip(m)
-        }));
-
-      // Pick up to 2 crisp notes per year section (1 for Finals): prioritize next milestone, then upcoming goals/summer.
-      const maxNotes = sec.kind === 'finals' ? 1 : 2;
-      const upcomingInSec = inSection.filter((m) => m.turnsUntil >= 0);
-      const source = upcomingInSec.length > 0 ? upcomingInSec : inSection.slice(-1);
-      const sorted = [...source].sort((a, b) => {
-        const aNext = nextMilestone?.id === a.id ? 0 : 1;
-        const bNext = nextMilestone?.id === b.id ? 0 : 1;
-        if (aNext !== bNext) return aNext - bNext;
-        return a.turn - b.turn;
+      const overlapping = milestones.filter((m) => {
+        const end = m.endTurn && m.endTurn > m.turn ? m.endTurn : m.turn;
+        return end >= sec.startTurn && m.turn <= sec.endTurn;
       });
-      const picked = sorted.slice(0, maxNotes).sort((a, b) => a.turn - b.turn);
-      const notes: SectionNote[] = picked.map((m) => ({
-        id: `note-${m.id}`,
-        label: compactNoteLabel(m.shortLabel || m.label, sec.kind === 'finals'),
-        countdown: formatCountdown(m.turnsUntil),
-        kind: m.kind,
-        isNext: nextMilestone?.id === m.id,
-        isUrgent: m.turnsUntil >= 0 && m.turnsUntil <= 2,
-        completed: m.completed,
-        tooltip: formatTooltip(m)
-      }));
+
+      const singleTurnCounts = new Map<number, number>();
+      for (const m of overlapping) {
+        const end = m.endTurn && m.endTurn > m.turn ? m.endTurn : m.turn;
+        if (end === m.turn) {
+          singleTurnCounts.set(m.turn, (singleTurnCounts.get(m.turn) ?? 0) + 1);
+        }
+      }
+      const singleTurnSeen = new Map<number, number>();
+
+      const blocks: TimelineBlock[] = [];
+      for (const m of overlapping) {
+        const category = categoryForKind(m.kind);
+        const rawStart = Math.max(sec.startTurn, m.turn);
+        const rawEnd = Math.min(sec.endTurn, m.endTurn && m.endTurn > m.turn ? m.endTurn : m.turn);
+        const isSpan = rawEnd > rawStart;
+        const tooltip = formatTooltip(m);
+
+        if (isSpan && turn > rawStart && turn <= rawEnd) {
+          const pastEnd = turn - 1;
+          blocks.push({
+            id: `${sec.id}-${m.id}-past`,
+            leftPct: ((rawStart - sec.startTurn) / spanTurns) * 100,
+            widthPct: ((pastEnd - rawStart + 1) / spanTurns) * 100,
+            category,
+            isPast: true,
+            isCurrent: false,
+            isSpan: true,
+            lane: 'full',
+            tooltip
+          });
+          blocks.push({
+            id: `${sec.id}-${m.id}-active`,
+            leftPct: ((turn - sec.startTurn) / spanTurns) * 100,
+            widthPct: ((rawEnd - turn + 1) / spanTurns) * 100,
+            category,
+            isPast: false,
+            isCurrent: true,
+            isSpan: true,
+            lane: 'full',
+            tooltip
+          });
+          continue;
+        }
+
+        let lane: TimelineBlock['lane'] = 'full';
+        if (!isSpan && (singleTurnCounts.get(m.turn) ?? 0) > 1) {
+          const seenIdx = singleTurnSeen.get(m.turn) ?? 0;
+          singleTurnSeen.set(m.turn, seenIdx + 1);
+          lane = seenIdx % 2 === 0 ? 'top' : 'bottom';
+        }
+
+        const leftPct = ((rawStart - sec.startTurn) / spanTurns) * 100;
+        const naturalWidth = ((rawEnd - rawStart + 1) / spanTurns) * 100;
+        const widthPct = isSpan ? naturalWidth : Math.max(naturalWidth, 3.8);
+
+        blocks.push({
+          id: `${sec.id}-${m.id}`,
+          leftPct: Math.min(leftPct, 100 - widthPct),
+          widthPct,
+          category,
+          isPast: rawEnd < turn,
+          isCurrent: turn >= rawStart && turn <= rawEnd,
+          isSpan,
+          lane,
+          tooltip
+        });
+      }
+
+      blocks.sort((a, b) => Number(b.isSpan) - Number(a.isSpan));
 
       return {
         ...sec,
         spanTurns,
-        fillPct,
+        elapsedPct,
+        cursorPct,
         isActive,
         isComplete,
-        ticks,
-        notes
+        blocks
       };
     });
   });
-
-  function summerStyle(sec: CareerSection): { left: string; width: string } | null {
-    if (!sec.summerStart || !sec.summerEnd) return null;
-    const left = ((sec.summerStart - sec.startTurn) / sec.spanTurns) * 100;
-    const width = ((sec.summerEnd - sec.summerStart + 1) / sec.spanTurns) * 100;
-    return { left: `${left}%`, width: `${width}%` };
-  }
 
   function compactCalendar(label: string): string {
     return label
@@ -244,7 +272,7 @@
 
 <section
   bind:this={cardEl}
-  class="timeline-card"
+  class="timeline-band"
   aria-label="Scenario timeline and turn log"
 >
   <div class="timeline-header">
@@ -253,14 +281,13 @@
         name="timeline"
         size={13}
       />
+      <span class="timeline-title">Timeline</span>
       <span
-        class="timeline-turn-readout"
+        class="timeline-left-pill"
         title={`Turn ${turn} of ${safeMaxTurns} (${turnsRemaining} turns remaining in run)`}
       >
-        <strong>Turn {turn}</strong>
-        <span class="timeline-turn-max">/{safeMaxTurns}</span>
+        {turnsRemaining}t left
       </span>
-      <span class="timeline-left-pill">{turnsRemaining}t left</span>
       {#if nextMilestone}
         <span
           class="timeline-next-callout"
@@ -269,30 +296,43 @@
         >
           {#if nextMilestone.turnsUntil <= 0}
             <strong>NOW</strong>
-            <span>{nextMilestone.label}</span>
-          {:else}
-            <span class="timeline-next-prefix">Next:</span>
             <span class="timeline-next-label">{nextMilestone.label}</span>
-            <strong>in {nextMilestone.turnsUntil}t</strong>
+          {:else}
+            <span class="timeline-next-label">{nextMilestone.label}</span>
+            <strong>{nextMilestone.turnsUntil}t</strong>
           {/if}
         </span>
       {/if}
     </div>
 
-    <button
-      type="button"
-      class="timeline-log-btn timeline-log-toggle"
-      class:is-open={logOpen}
-      aria-expanded={logOpen}
-      title="View turn-by-turn stat, SP, energy, and event history"
-      onclick={() => (logOpen = !logOpen)}
-    >
-      <span>Log ({turnLog.length})</span>
-      <Icon
-        name="chevron"
-        size={11}
-      />
-    </button>
+    <div class="timeline-header-right">
+      <div
+        class="timeline-legend"
+        aria-label="Timeline color legend"
+      >
+        {#each legendItems as item (item.category)}
+          <span class="tl-legend-item">
+            <span
+              class={`tl-legend-swatch tl-swatch--${item.category}`}
+              aria-hidden="true"
+            ></span>
+            <span>{item.label}</span>
+          </span>
+        {/each}
+      </div>
+
+      <div class="timeline-log-control">
+        <Button
+          variant={logOpen ? 'primary' : 'secondary'}
+          size="sm"
+          ariaExpanded={logOpen}
+          title="View turn-by-turn stat, SP, energy, and event history"
+          onclick={() => (logOpen = !logOpen)}
+        >
+          Log ({turnLog.length})
+        </Button>
+      </div>
+    </div>
   </div>
 
   <div
@@ -300,82 +340,49 @@
     aria-label={`Career progress: turn ${turn} of ${safeMaxTurns}`}
   >
     {#each sections as sec (sec.id)}
-      {@const summer = summerStyle(sec)}
       <div
         class={`tl-col tl-col--${sec.id}`}
         style:flex-grow={sec.kind === 'finals' ? Math.max(sec.spanTurns, 9) : sec.spanTurns}
       >
         <div
-          class={`tl-bar tl-bar--${sec.id}`}
-          class:is-finals={sec.kind === 'finals'}
+          class="tl-phase-head"
           class:is-active={sec.isActive}
           class:is-complete={sec.isComplete}
-          title={`${sec.label} (T${sec.startTurn}–T${sec.endTurn})`}
         >
-          {#if sec.kind === 'year'}
-            <span
-              class="tl-qmark"
-              style:left="25%"
-              aria-hidden="true"
-            ></span>
-            <span
-              class="tl-qmark"
-              style:left="50%"
-              aria-hidden="true"
-            ></span>
-            <span
-              class="tl-qmark"
-              style:left="75%"
-              aria-hidden="true"
-            ></span>
-          {/if}
-          {#if summer}
-            <span
-              class="tl-summer"
-              style:left={summer.left}
-              style:width={summer.width}
-              title={`Summer Camp (T${sec.summerStart}–T${sec.summerEnd})`}
-            >
-              <span class="tl-summer-tag">SUM</span>
-            </span>
-          {/if}
-          <span
-            class="tl-fill"
-            style:width={`${sec.fillPct}%`}
-          ></span>
-          {#if sec.isActive}
-            <span
-              class="tl-cursor"
-              style:left={`${sec.fillPct}%`}
-              title={`Current turn: T${turn}/${safeMaxTurns}`}
-            ></span>
-          {/if}
-          {#each sec.ticks as tk (tk.id)}
-            <span
-              class={`tl-tick tl-tick--${tk.kind}`}
-              class:is-next={tk.isNext}
-              class:is-done={tk.completed}
-              style:left={`${tk.leftPct}%`}
-              title={tk.tooltip}
-            ></span>
-          {/each}
           <span class="tl-phase-label">{sec.label}</span>
         </div>
 
-        <div class="tl-col-notes">
-          {#each sec.notes as note (note.id)}
+        <div
+          class="tl-bar"
+          class:is-active={sec.isActive}
+          class:is-complete={sec.isComplete}
+          title={`${sec.label} (T${sec.startTurn}-T${sec.endTurn})`}
+        >
+          <span
+            class="tl-elapsed"
+            style:width={`${sec.elapsedPct}%`}
+            aria-hidden="true"
+          ></span>
+
+          {#each sec.blocks as blk (blk.id)}
             <span
-              class={`tl-note tl-note--${note.kind}`}
-              class:is-next={note.isNext}
-              class:is-urgent={note.isUrgent}
-              class:is-done={note.completed}
-              title={note.tooltip}
-            >
-              <span class="tl-note-bar"></span>
-              <span class="tl-note-name">{note.label}</span>
-              <span class="tl-note-cd">{note.countdown}</span>
-            </span>
+              class={`tl-event tl-event--${blk.category} tl-lane--${blk.lane}`}
+              class:is-past={blk.isPast}
+              class:is-current={blk.isCurrent}
+              class:is-span={blk.isSpan}
+              style:left={`${blk.leftPct}%`}
+              style:width={`${blk.widthPct}%`}
+              title={blk.tooltip}
+            ></span>
           {/each}
+
+          {#if sec.cursorPct !== null}
+            <span
+              class="tl-cursor"
+              style:left={`${sec.cursorPct}%`}
+              title={`Current turn: T${turn}/${safeMaxTurns}`}
+            ></span>
+          {/if}
         </div>
       </div>
     {/each}
@@ -389,18 +396,12 @@
     >
       <div class="turn-log-head">
         <strong>Turn History ({turnLog.length})</strong>
-        <span class="turn-log-hint">Per-turn stat, SP, energy &amp; event deltas</span>
-        <button
-          type="button"
-          class="turn-log-close"
-          aria-label="Close turn log"
+        <IconButton
+          icon="close"
+          size="sm"
+          label="Close turn log"
           onclick={() => (logOpen = false)}
-        >
-          <Icon
-            name="close"
-            size={12}
-          />
-        </button>
+        />
       </div>
       {#if turnLog.length === 0}
         <p class="turn-log-empty">
@@ -439,7 +440,7 @@
                 <tr>
                   <td
                     class="log-turn"
-                    title={`Turn ${entry.turn} · ${entry.calendarLabel}`}
+                    title={`Turn ${entry.turn} (${entry.calendarLabel})`}
                   >
                     <span class="log-turn-inline">
                       <strong>T{entry.turn}</strong>
@@ -470,6 +471,8 @@
                               <img
                                 src={statIcon(key)}
                                 alt=""
+                                width="11"
+                                height="11"
                                 decoding="async"
                               />
                               <span>{d > 0 ? `+${d}` : d}</span>
@@ -488,7 +491,18 @@
                         class:is-pos={entry.spDelta > 0}
                         class:is-neg={entry.spDelta < 0}
                       >
-                        {#if entry.spDelta > 0}+{/if}<SkillPoints value={entry.spDelta} />
+                        <img
+                          src={SKILL_POINTS_ICON}
+                          alt=""
+                          width="11"
+                          height="11"
+                          decoding="async"
+                        />
+                        <span>
+                          {entry.spDelta > 0
+                            ? `+${entry.spDelta.toLocaleString('en-US')}`
+                            : entry.spDelta.toLocaleString('en-US')}
+                        </span>
                       </span>
                     {:else}
                       <span class="log-muted">-</span>
@@ -523,30 +537,47 @@
 </section>
 
 <style>
-  .timeline-card {
+  .timeline-band {
+    --tl-goal: #22c55e;
+    --tl-summer: #f59e0b;
+    --tl-scenario: #a855f7;
+    --tl-reserved: #38bdf8;
+    --tl-fans: #f43f5e;
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 7px 10px 7px;
-    border: 1px solid var(--card-surface-border);
-    border-radius: var(--radius-lg);
-    background: var(--card-surface-bg);
+    gap: 0;
+    padding: 0;
+    border-top: 1px solid var(--border-subtle);
     min-width: 0;
   }
 
+  :global(:root[data-theme='light']) .timeline-band {
+    --tl-goal: #16a34a;
+    --tl-summer: #d97706;
+    --tl-scenario: #9333ea;
+    --tl-reserved: #0284c7;
+    --tl-fans: #e11d48;
+  }
+
   .timeline-header {
+    --control-height: 24px;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 20px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    min-width: 0;
   }
 
   .timeline-header-left {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
     color: var(--color-text-muted);
     font-size: 11px;
@@ -554,33 +585,21 @@
     overflow: hidden;
   }
 
-  .timeline-turn-readout {
-    display: inline-flex;
-    align-items: baseline;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text-muted);
-    flex: none;
-  }
-
-  .timeline-turn-readout strong {
+  .timeline-title {
+    font-size: 12px;
+    font-weight: 750;
     color: var(--color-text);
-    font-weight: 800;
-  }
-
-  .timeline-turn-max {
-    color: var(--color-text-subtle);
-    font-weight: 600;
+    flex: none;
   }
 
   .timeline-left-pill {
     display: inline-flex;
     align-items: center;
-    height: 16px;
+    height: 18px;
     padding: 0 5px;
-    border-radius: 0;
-    background: color-mix(in srgb, var(--stat-speed) 14%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--stat-speed) 32%, transparent);
-    color: var(--color-text);
+    border-radius: var(--radius-xs);
+    background: var(--surface-3);
+    color: var(--color-text-muted);
     font-size: 10px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -591,18 +610,13 @@
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
-    padding-left: 8px;
+    padding-left: 7px;
     border-left: 1px solid var(--border-subtle);
     color: var(--color-text-muted);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+    min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .timeline-next-prefix {
-    color: var(--color-text-subtle);
-    font-weight: 600;
   }
 
   .timeline-next-label {
@@ -613,54 +627,87 @@
   }
 
   .timeline-next-callout strong {
-    color: #22c55e;
+    color: var(--tl-goal);
     font-weight: 800;
     flex: none;
   }
 
   .timeline-next-callout.is-urgent strong {
-    color: #f59e0b;
+    color: var(--tl-summer);
   }
 
-  .timeline-log-btn {
+  .timeline-header-right {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    height: 20px;
-    padding: 0 6px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-xs);
-    background: var(--surface-2);
-    color: var(--color-text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-    font-variant-numeric: tabular-nums;
+    gap: 9px;
     flex: none;
   }
 
-  .timeline-log-btn:hover,
-  .timeline-log-btn.is-open {
-    color: var(--color-text);
-    background: var(--surface-3);
-    border-color: var(--stat-speed);
+  .timeline-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
   }
 
-  .timeline-log-btn :global(svg) {
-    transition: transform var(--duration-fast);
+  .tl-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 650;
+    color: var(--color-text-muted);
+    white-space: nowrap;
   }
 
-  .timeline-log-btn.is-open :global(svg) {
-    transform: rotate(180deg);
+  .tl-legend-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+    flex: none;
   }
 
-  /* ── Vibrant 4-section flat-edged UmaLauncher-inspired career timeline ───── */
+  .tl-swatch--goal {
+    background: var(--tl-goal);
+  }
+
+  .tl-swatch--summer {
+    background: var(--tl-summer);
+  }
+
+  .tl-swatch--scenario {
+    background: var(--tl-scenario);
+  }
+
+  .tl-swatch--reserved {
+    background: var(--tl-reserved);
+  }
+
+  .tl-swatch--fans {
+    background: var(--tl-fans);
+  }
+
+  .timeline-log-control {
+    --control-height: 24px;
+    flex: none;
+  }
+
+  .timeline-log-control :global(.ui-button) {
+    box-sizing: border-box;
+    height: 24px;
+    min-height: 24px;
+    padding: 0 9px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    font-weight: 650;
+  }
 
   .timeline-grid {
     display: flex;
     width: 100%;
-    gap: 3px;
+    box-sizing: border-box;
+    padding: 5px 10px 7px;
+    gap: 4px;
     min-width: 0;
   }
 
@@ -669,99 +716,131 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .tl-col--finals {
-    min-width: 82px;
+    min-width: 80px;
   }
 
-  .tl-bar {
-    --phase-accent: #10b981;
-    --phase-fill: #22c55e;
-    position: relative;
-    height: 30px;
+  .tl-phase-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    padding-inline: 7px;
+    line-height: 1;
+    padding-inline: 1px;
+  }
+
+  .tl-phase-label {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .tl-phase-head.is-active .tl-phase-label {
+    color: var(--color-text);
+  }
+
+  .tl-phase-head.is-complete .tl-phase-label {
+    opacity: 0.65;
+  }
+
+  .tl-bar {
+    position: relative;
+    height: 18px;
     border-radius: 0;
-    background: color-mix(in srgb, var(--phase-accent) 16%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--phase-accent) 26%, transparent);
+    background: color-mix(in srgb, var(--surface-3) 72%, var(--surface-2));
+    border: 1px solid var(--border-subtle);
     overflow: hidden;
   }
 
-  .tl-bar--junior {
-    --phase-accent: #22c55e;
-    --phase-fill: #22c55e;
-  }
-
-  .tl-bar--classic {
-    --phase-accent: #38bdf8;
-    --phase-fill: #0ea5e9;
-  }
-
-  .tl-bar--senior {
-    --phase-accent: #f43f5e;
-    --phase-fill: #f43f5e;
-  }
-
-  .tl-bar--finals {
-    --phase-accent: #eab308;
-    --phase-fill: #eab308;
-    background: color-mix(in srgb, #eab308 20%, var(--surface-2));
-  }
-
   .tl-bar.is-active {
-    border-color: color-mix(in srgb, var(--phase-accent) 55%, transparent);
+    border-color: var(--border-secondary);
   }
 
-  .tl-qmark {
+  .tl-elapsed {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: color-mix(in srgb, var(--color-text) 9%, transparent);
+    inset: 0 auto 0 0;
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
     z-index: 1;
     pointer-events: none;
   }
 
-  .tl-summer {
+  .tl-bar.is-complete .tl-elapsed {
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  }
+
+  .tl-event {
     position: absolute;
-    inset: 0 auto 0 0;
+    top: 1px;
+    bottom: 1px;
+    min-width: 4px;
     border-radius: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(245, 158, 11, 0.34);
-    border-left: 1px solid rgba(251, 191, 36, 0.55);
-    border-right: 1px solid rgba(251, 191, 36, 0.55);
-    z-index: 1;
+    z-index: 2;
+    opacity: 0.92;
     pointer-events: auto;
   }
 
-  .tl-summer-tag {
-    font-size: 8.5px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #fde68a;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-    user-select: none;
-    pointer-events: none;
-  }
-
-  .tl-fill {
-    position: absolute;
-    inset: 0 auto 0 0;
-    border-radius: 0;
-    background: color-mix(in srgb, var(--phase-fill) 78%, transparent);
+  .tl-event.is-span {
+    top: 0;
+    bottom: 0;
     z-index: 2;
-    pointer-events: none;
+    opacity: 0.82;
   }
 
-  .tl-bar.is-complete .tl-fill {
-    background: color-mix(in srgb, var(--phase-fill) 52%, transparent);
+  .tl-event:not(.is-span) {
+    z-index: 3;
+  }
+
+  .tl-event.tl-lane--top {
+    top: 1px;
+    bottom: auto;
+    height: calc(50% - 1.5px);
+  }
+
+  .tl-event.tl-lane--bottom {
+    top: auto;
+    bottom: 1px;
+    height: calc(50% - 1.5px);
+  }
+
+  .tl-event--goal {
+    background: var(--tl-goal);
+  }
+
+  .tl-event--summer {
+    background: var(--tl-summer);
+  }
+
+  .tl-event--scenario {
+    background: var(--tl-scenario);
+  }
+
+  .tl-event--reserved {
+    background: var(--tl-reserved);
+  }
+
+  .tl-event--fans {
+    background: var(--tl-fans);
+  }
+
+  .tl-event.is-past {
+    opacity: 0.48;
+    filter: saturate(0.62);
+  }
+
+  :global(:root[data-theme='light']) .tl-event.is-past {
+    opacity: 0.44;
+    filter: saturate(0.6);
+  }
+
+  .tl-event.is-current {
+    opacity: 1;
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.85);
+    z-index: 4;
   }
 
   .tl-cursor {
@@ -771,309 +850,76 @@
     width: 2px;
     transform: translateX(-1px);
     background: #ffffff;
-    box-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
-    z-index: 5;
+    box-shadow: 0 0 4px rgb(0 0 0 / 0.65);
+    z-index: 6;
     pointer-events: none;
   }
 
-  .tl-tick {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    transform: translateX(-50%);
-    background: color-mix(in srgb, var(--color-text) 35%, transparent);
-    z-index: 4;
-    pointer-events: auto;
-  }
-
-  .tl-tick::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    width: 6px;
-    height: 6px;
-    transform: translateX(-50%);
-    background: inherit;
-  }
-
-  .tl-tick--goal,
-  .tl-tick--debut {
-    background: #22c55e;
-  }
-
-  .tl-tick--fans {
-    background: #f59e0b;
-  }
-
-  .tl-tick--scenario {
-    background: #38bdf8;
-  }
-
-  .tl-tick.is-next {
-    width: 3px;
-    background: #4ade80;
-    box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
-  }
-
-  .tl-tick.is-next::after {
-    width: 8px;
-    height: 6px;
-    background: #86efac;
-  }
-
-  .tl-tick.is-done {
-    opacity: 0.35;
-  }
-
-  .tl-phase-label {
-    position: relative;
-    z-index: 3;
-    font-size: 10.5px;
-    font-weight: 850;
-    letter-spacing: 0.06em;
-    color: color-mix(in srgb, var(--phase-accent) 42%, var(--color-text));
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    user-select: none;
-    pointer-events: none;
-  }
-
-  .tl-bar.is-active .tl-phase-label,
-  .tl-bar.is-complete .tl-phase-label {
-    color: #ffffff;
-  }
-
-  .tl-col-notes {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 15px;
-    padding-inline: 1px;
-    overflow: hidden;
-  }
-
-  .tl-note {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    font-size: 10px;
-    line-height: 1.2;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text-muted);
-  }
-
-  .tl-note-bar {
-    width: 3px;
-    height: 10px;
-    border-radius: 0;
-    background: var(--color-text-muted);
-    flex: none;
-  }
-
-  .tl-note--goal .tl-note-bar,
-  .tl-note--debut .tl-note-bar {
-    background: #22c55e;
-  }
-
-  .tl-note.is-next .tl-note-bar {
-    background: #22c55e;
-  }
-
-  .tl-note.is-next.is-urgent .tl-note-bar {
-    background: #f59e0b;
-  }
-
-  .tl-note--summer .tl-note-bar,
-  .tl-note--fans .tl-note-bar {
-    background: #f59e0b;
-  }
-
-  .tl-note--finale .tl-note-bar {
-    background: #eab308;
-  }
-
-  .tl-note--scenario .tl-note-bar {
-    background: #38bdf8;
-  }
-
-  .tl-note-name {
-    font-weight: 650;
-    color: var(--color-text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .tl-note-cd {
-    font-weight: 800;
-    color: #22c55e;
-    flex: none;
-  }
-
-  .tl-note--summer .tl-note-cd,
-  .tl-note--fans .tl-note-cd {
-    color: #f59e0b;
-  }
-
-  .tl-note--finale .tl-note-cd {
-    color: #eab308;
-  }
-
-  .tl-note--scenario .tl-note-cd {
-    color: #38bdf8;
-  }
-
-  .tl-note.is-next .tl-note-name {
-    color: var(--color-text);
-    font-weight: 750;
-  }
-
-  .tl-note.is-next.is-urgent .tl-note-cd {
-    color: #f59e0b;
-  }
-
-  .tl-note.is-done {
-    opacity: 0.42;
-  }
-
-  :global([data-theme='light']) .tl-bar {
-    background: color-mix(in srgb, var(--phase-accent) 16%, #ffffff);
-  }
-
-  :global([data-theme='light']) .tl-phase-label {
-    color: color-mix(in srgb, var(--phase-fill) 78%, #0f172a);
-    text-shadow: none;
-  }
-
-  :global([data-theme='light']) .tl-bar.is-active .tl-phase-label,
-  :global([data-theme='light']) .tl-bar.is-complete .tl-phase-label {
-    color: #0f172a;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
-  }
-
-  :global([data-theme='light']) .tl-summer-tag {
-    color: #92400e;
-    text-shadow: none;
-  }
-
-  :global([data-theme='light']) .tl-cursor {
+  :global(:root[data-theme='light']) .tl-cursor {
     background: #0f172a;
-    box-shadow: 0 0 4px rgba(15, 23, 42, 0.45);
+    box-shadow: 0 0 3px rgb(255 255 255 / 0.85);
   }
-
-  :global([data-theme='light']) .tl-note--finale .tl-note-cd {
-    color: #b45309;
-  }
-
-  /* ── Compact, evenly-aligned Turn History Log popover ────────────────────── */
 
   .turn-log-popover {
     position: absolute;
-    z-index: 30;
     top: calc(100% + 4px);
-    left: 0;
     right: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 6px 8px;
+    left: 0;
+    z-index: var(--z-overlay);
     border: 1px solid var(--border-secondary);
     border-radius: var(--radius-md);
     background: var(--surface-overlay);
     box-shadow: var(--shadow-dropdown);
+    overflow: hidden;
   }
 
   .turn-log-head {
     display: flex;
     align-items: center;
-    gap: 7px;
-  }
-
-  .turn-log-head strong {
-    font-size: 11.5px;
-    font-weight: 750;
-    color: var(--color-text);
-    white-space: nowrap;
-  }
-
-  .turn-log-hint {
-    font-size: 10px;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .turn-log-close {
-    margin-left: auto;
-    width: 20px;
-    height: 20px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xs);
-    background: var(--surface-2);
-    color: var(--color-text-muted);
-    cursor: pointer;
-    flex: none;
-  }
-
-  .turn-log-close:hover {
-    color: var(--color-text);
-    background: var(--surface-3);
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 11px;
   }
 
   .turn-log-empty {
     margin: 0;
+    padding: 10px;
     font-size: 11px;
     color: var(--color-text-muted);
   }
 
   .turn-log-scroll {
-    max-height: 175px;
-    overflow-y: auto;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background: var(--surface-1);
+    max-height: 260px;
+    overflow: auto;
   }
 
   .turn-log-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 10.5px;
-    line-height: 1.25;
     font-variant-numeric: tabular-nums;
   }
 
   .turn-log-table th,
   .turn-log-table td {
-    padding: 3px 6px;
-    border-bottom: 1px solid var(--border-subtle);
+    height: 20px;
+    padding: 1px 7px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
     text-align: left;
-    vertical-align: middle;
     white-space: nowrap;
+    vertical-align: middle;
   }
 
   .turn-log-table thead th {
     position: sticky;
     top: 0;
     z-index: 1;
-    padding: 4px 6px;
-    background: var(--surface-2);
-    color: var(--color-text-muted);
+    background: var(--surface-overlay);
     font-size: 9.5px;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  .turn-log-table tbody tr:hover td {
-    background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+    font-weight: 700;
+    color: var(--color-text-subtle);
   }
 
   .turn-log-table tbody tr:last-child td {
@@ -1086,43 +932,35 @@
     gap: 5px;
   }
 
-  .log-turn-inline strong {
-    color: var(--color-text);
-    font-weight: 750;
-  }
-
   .log-cal {
+    color: var(--color-text-subtle);
     font-size: 9.5px;
-    color: var(--color-text-muted);
   }
 
-  /* Inner flex container keeps <td> a true table-cell so row borders stay 100% level. */
   .log-action-inner {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-weight: 600;
-    color: var(--color-text);
+    gap: 5px;
   }
 
   .log-tag {
     padding: 0 4px;
-    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xs);
-    background: var(--surface-2);
+    background: var(--surface-3);
+    color: var(--color-text-muted);
     font-size: 9.5px;
     font-weight: 650;
-    color: var(--color-text-muted);
   }
 
   .log-tag--skill {
-    color: var(--stat-speed);
+    background: var(--color-secondary-soft);
+    color: var(--accent-success);
   }
 
   .log-stat-list {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
   }
 
   .log-stat-item {
@@ -1130,40 +968,77 @@
     align-items: center;
     gap: 2px;
     font-weight: 700;
-    color: var(--color-success);
-    white-space: nowrap;
+    color: var(--color-text);
   }
 
   .log-stat-item.is-neg {
-    color: var(--color-danger);
+    color: var(--accent-error);
   }
 
-  .log-stat-item img {
-    width: 11px;
-    height: 11px;
-    object-fit: contain;
+  .log-num {
+    text-align: right;
   }
 
   .log-sp-val {
     display: inline-flex;
     align-items: center;
-    gap: 1px;
+    justify-content: flex-end;
+    gap: 2px;
+    font-weight: 700;
   }
 
-  .log-num {
-    text-align: right !important;
-    font-weight: 700;
+  .is-pos {
+    color: #4ade80;
+  }
+
+  .is-neg {
+    color: #f87171;
+  }
+
+  :global(:root[data-theme='light']) .is-pos {
+    color: #15803d;
+  }
+
+  :global(:root[data-theme='light']) .is-neg {
+    color: #dc2626;
   }
 
   .log-muted {
     color: var(--color-text-subtle);
   }
 
-  .is-pos {
-    color: var(--color-success);
+  :global([data-stage-layout='tall']) .timeline-header {
+    padding: 0 8px;
+    gap: 5px;
   }
 
-  .is-neg {
-    color: var(--color-danger);
+  :global([data-stage-layout='tall']) .timeline-header-left {
+    gap: 5px;
+  }
+
+  :global([data-stage-layout='tall']) .timeline-header-right {
+    gap: 6px;
+  }
+
+  :global([data-stage-layout='tall']) .timeline-legend {
+    gap: 5px;
+  }
+
+  :global([data-stage-layout='tall']) .tl-legend-item {
+    gap: 3px;
+    font-size: 9.5px;
+  }
+
+  :global([data-stage-layout='tall']) .tl-legend-swatch {
+    width: 7px;
+    height: 7px;
+  }
+
+  :global([data-stage-layout='tall']) .timeline-grid {
+    padding: 4px 8px 6px;
+  }
+
+  :global([data-stage-layout='tall']) .tl-bar {
+    height: 16px;
   }
 </style>

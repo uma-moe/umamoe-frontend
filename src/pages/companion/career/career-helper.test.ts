@@ -4,17 +4,35 @@ import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
 import { decodeBuildCode, encodeBuildCode } from '@/pages/simulator/setup/build/code/build-code';
+import {
+  bundledGrandLiveTokenUrl,
+  bundledGrandMastersFragmentUrl,
+  bundledUafAtlasUrl
+} from '@/components/game/scenario-atlas-assets';
 import type { LiveCareerPacketPayload, LiveTrainingTurnPayload } from '../companion-live-state';
 import {
+  applyOvercapStatGain,
   buildStatBars,
   computeBaseStatRating,
+  computeCareerEndingBonusEstimate,
   computeScenarioAdvisories,
   discountedSkillCost,
   judgeLiveRunPace,
   nextRankProgress,
+  safeStatCeiling,
   solveSpKnapsack,
   statRatingScore
 } from './career-planner';
+import {
+  computeSparkRerollOdds,
+  SAMPLE_CAREER_FACTORS,
+  SAMPLE_FACTORS_CATALOG
+} from './career-sparks';
+import {
+  analyzeEventChoicesForCareer,
+  buildPreviewSpPlan,
+  SAMPLE_LIVE_EVENT_EFFECTS
+} from './career-events';
 import {
   buildCareerBuildCodePayload,
   buildCareerCmMetaUrl,
@@ -23,6 +41,9 @@ import {
   buildLiveCareerViewModel,
   calculatePartnerBondGain,
   compensateOvercap,
+  computeAkikawaFanFest,
+  computeGrandMastersDuel,
+  computeRunCounters,
   decodeConditions,
   estimateFacilityUpgradeProgress,
   formatCareerCalendar,
@@ -1681,5 +1702,1047 @@ describe('career-planner UmaLadder calculations', () => {
     });
     expect(vm?.facilities[0]?.level).toBe(1);
     expect(vm?.facilities[4]?.level).toBe(1);
+  });
+
+  it('tracks support card chain progression from evaluations, packets, and turn history', () => {
+    const baseCatalog = makeTestCatalog();
+    const catalog = {
+      ...baseCatalog,
+      supportChains: new Map<number, number[]>([
+        [30028, [830028001, 830028002, 830028003]],
+        [30025, [830025001, 830025002, 830025003]]
+      ])
+    };
+    const vm = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog,
+      turnHistory: [
+        {
+          turn: 20,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [400, 300, 350, 220, 300],
+          skillPoints: 200,
+          energy: 70,
+          mood: 4,
+          fans: 12000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:00:00Z',
+          eventStoryIds: [830028001, 830028002, 830028003]
+        }
+      ],
+      isSample: true
+    });
+    expect(vm).not.toBeNull();
+    const deck = vm!.deckPartners.filter((p) => !p.isSpecialNpc);
+    expect(deck[0]?.chainTotal).toBe(3);
+    expect(deck[0]?.chainStep).toBe(3);
+    expect(deck[1]?.chainStep).toBe(3);
+    expect(deck[3]?.chainStep).toBe(0);
+    expect(deck[3]?.chainTotal).toBeGreaterThanOrEqual(2);
+  });
+
+  it('computes Akikawa Fan Fest deficits for Turf (70k) vs Dirt (60k) and skips Project L Arc', () => {
+    const turfDeficit = computeAkikawaFanFest({
+      scenarioId: 5,
+      turn: 36,
+      bond: 54,
+      fans: 48200,
+      rawAptitudes: {
+        ground: ['A', 'G'],
+        distance: ['E', 'A', 'A', 'B'],
+        style: ['D', 'A', 'A', 'D']
+      }
+    });
+    expect(turfDeficit.applicable).toBe(true);
+    expect(turfDeficit.isDirt).toBe(false);
+    expect(turfDeficit.fanTarget).toBe(70000);
+    expect(turfDeficit.ready).toBe(false);
+    expect(turfDeficit.done).toBe(false);
+
+    const dirtReady = computeAkikawaFanFest({
+      scenarioId: 1,
+      turn: 50,
+      bond: 65,
+      fans: 61000,
+      rawAptitudes: {
+        ground: ['E', 'A'],
+        distance: ['E', 'A', 'A', 'B'],
+        style: ['D', 'A', 'A', 'D']
+      }
+    });
+    expect(dirtReady.isDirt).toBe(true);
+    expect(dirtReady.fanTarget).toBe(60000);
+    expect(dirtReady.ready).toBe(true);
+
+    const pastFanFest = computeAkikawaFanFest({
+      scenarioId: 5,
+      turn: 55,
+      bond: 70,
+      fans: 80000,
+      rawAptitudes: null
+    });
+    expect(pastFanFest.done).toBe(true);
+    expect(pastFanFest.ready).toBe(false);
+
+    const larc = computeAkikawaFanFest({
+      scenarioId: 6,
+      turn: 30,
+      bond: 40,
+      fans: 20000,
+      rawAptitudes: null
+    });
+    expect(larc.applicable).toBe(false);
+  });
+
+  it('computes Grandmasters knowledge pyramid, 50/50 coin-flip ties, and turn shard simulations', () => {
+    const mkSlots = (colors: Array<'red' | 'blue' | 'yellow' | 'empty'>) =>
+      Array.from({ length: 8 }, (_, index) => ({
+        index,
+        color: colors[index] ?? ('empty' as const),
+        label: `Slot ${index + 1}`
+      }));
+
+    const tie = computeGrandMastersDuel({
+      fragments: mkSlots(['red', 'red', 'blue', 'blue', 'blue', 'red', 'yellow', 'yellow']),
+      turn: 36
+    });
+    expect(tie.layer2).toEqual(['red', 'blue', 'blue', 'yellow']);
+    expect(tie.layer3).toEqual(['red', 'blue']);
+    expect(tie.status).toBe('coin_flip');
+    expect(tie.apex).toBe('tie');
+    expect(tie.goddessNotes.yellow.eliminated).toBe(true);
+    expect(tie.nextRaceLabel).toBe('WBC');
+    expect(tie.nextRaceTurnsUntil).toBe(12);
+
+    const guaranteed = computeGrandMastersDuel({
+      fragments: mkSlots(['blue', 'red', 'yellow', 'red', 'blue', 'empty', 'empty', 'empty']),
+      turn: 24
+    });
+    expect(guaranteed.status).toBe('guaranteed');
+    expect(guaranteed.winner).toBe('blue');
+    expect(guaranteed.goddessNotes.red.eliminated).toBe(true);
+    expect(guaranteed.goddessNotes.yellow.eliminated).toBe(true);
+    expect(guaranteed.nextRaceLabel).toBe('GUR');
+    expect(guaranteed.nextRaceTurnsUntil).toBe(0);
+
+    const vm = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+    expect(vm?.scenarioTracker?.kind).toBe('grand_masters');
+    if (vm?.scenarioTracker?.kind === 'grand_masters') {
+      expect(vm.scenarioTracker.duel?.turnOptions.length).toBeGreaterThanOrEqual(4);
+      const spdOpt = vm.scenarioTracker.duel?.turnOptions.find((o) => o.label === 'SPD');
+      expect(spdOpt?.count).toBe(2);
+      expect(spdOpt?.addedColor).toBe('red');
+      expect(vm.scenarioTracker.duel?.actionShards.map((s) => s.label)).toEqual([
+        'Rest',
+        'Rec',
+        'Race'
+      ]);
+      const restOpt = vm.scenarioTracker.duel?.turnOptions.find((o) => o.label === 'Rest');
+      expect(restOpt?.addedColor).toBe('yellow');
+      expect(restOpt?.count).toBe(1);
+    }
+  });
+
+  it('tracks group card outing steps, failed trainings, and at-risk (>=25%) trainings', () => {
+    const counters = computeRunCounters({
+      cardId: 100601,
+      scenarioId: 5,
+      currentTurn: 12,
+      totalRaces: 0,
+      currentFacilities: [],
+      turnHistory: [
+        {
+          turn: 5,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [200, 150, 180, 120, 140],
+          skillPoints: 50,
+          energy: 30,
+          mood: 3,
+          fans: 1000,
+          evaluationValue: null,
+          offeredGains: [
+            [24, 0, 10, 0, 0],
+            [0, 12, 0, 6, 0],
+            [0, 6, 12, 0, 0],
+            [4, 0, 4, 10, 0],
+            [6, 0, 0, 0, 12]
+          ],
+          offeredFailRates: [32, 28, 25, 30, 0],
+          offeredRainbowFlags: [true, false, false, false, false],
+          timestamp: '2026-12-06T00:00:00Z'
+        },
+        {
+          turn: 6,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [224, 150, 190, 120, 140],
+          skillPoints: 55,
+          energy: 10,
+          mood: 3,
+          fans: 1000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:01:00Z'
+        },
+        {
+          turn: 7,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [214, 150, 190, 120, 140],
+          skillPoints: 55,
+          energy: 10,
+          mood: 2,
+          fans: 1000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:02:00Z'
+        }
+      ]
+    });
+    expect(counters.atRisk).toBe(1);
+    expect(counters.rainbows).toBe(1);
+    expect(counters.failed).toBe(1);
+
+    const sparkOdds = computeSparkRerollOdds({
+      factors: SAMPLE_CAREER_FACTORS,
+      targets: { priority: 'balanced', wantedBlueStats: new Set(), wantedPinkKeys: new Set() },
+      factorsCatalog: SAMPLE_FACTORS_CATALOG
+    });
+    expect(sparkOdds.whiteCandidateCount).toBeGreaterThan(0);
+    expect(sparkOdds.whiteCountBuckets.length).toBeGreaterThanOrEqual(5);
+    const pctSum = sparkOdds.whiteCountBuckets.reduce((acc, b) => acc + b.pct, 0);
+    expect(pctSum).toBeGreaterThan(98);
+    expect(pctSum).toBeLessThan(102);
+    expect(sparkOdds.whiteCountBuckets.filter((b) => b.isOriginal).length).toBe(1);
+  });
+
+  it('computes run counters and emits zero em-dashes or middle dots in career strings', () => {
+    const counters = computeRunCounters({
+      cardId: 100601,
+      scenarioId: 5,
+      currentTurn: 10,
+      totalRaces: 1,
+      currentFacilities: [],
+      turnHistory: [
+        {
+          turn: 5,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [200, 150, 180, 120, 140],
+          skillPoints: 50,
+          energy: 30,
+          mood: 3,
+          fans: 1000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:00:00Z'
+        },
+        {
+          turn: 6,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [200, 150, 180, 120, 140],
+          skillPoints: 50,
+          energy: 80,
+          mood: 3,
+          fans: 1000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:01:00Z'
+        },
+        {
+          turn: 7,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [200, 150, 180, 120, 140],
+          skillPoints: 50,
+          energy: 95,
+          mood: 4,
+          fans: 1000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:02:00Z'
+        },
+        {
+          turn: 8,
+          cardId: 100601,
+          scenarioId: 5,
+          stats: [240, 150, 192, 120, 140],
+          skillPoints: 60,
+          energy: 75,
+          mood: 4,
+          fans: 1000,
+          evaluationValue: null,
+          timestamp: '2026-12-06T00:03:00Z'
+        }
+      ]
+    });
+    expect(counters.rests).toBe(1);
+    expect(counters.recreations).toBe(1);
+    expect(counters.rainbows).toBe(1);
+    expect(counters.turnsSinceRainbow).toBe(3);
+
+    const vm = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+    const serialized = JSON.stringify(vm);
+    expect(serialized).not.toContain('—');
+    expect(serialized).not.toContain('·');
+
+    const keepOdds = computeSparkRerollOdds({
+      factors: {
+        ...SAMPLE_CAREER_FACTORS,
+        factors: [103, 3203, 10060103, 2003303, 2001303, 1001203, 1002303, 3000103]
+      },
+      targets: { priority: 'balanced', wantedBlueStats: new Set(), wantedPinkKeys: new Set() },
+      factorsCatalog: SAMPLE_FACTORS_CATALOG
+    });
+    const borderlineOdds = computeSparkRerollOdds({
+      factors: {
+        ...SAMPLE_CAREER_FACTORS,
+        factors: [102, 3202, 10060102, 2003302]
+      },
+      targets: { priority: 'balanced', wantedBlueStats: new Set(), wantedPinkKeys: new Set() },
+      factorsCatalog: SAMPLE_FACTORS_CATALOG
+    });
+    const rerollOdds = computeSparkRerollOdds({
+      factors: SAMPLE_CAREER_FACTORS,
+      targets: { priority: 'balanced', wantedBlueStats: new Set(), wantedPinkKeys: new Set() },
+      factorsCatalog: SAMPLE_FACTORS_CATALOG
+    });
+    expect(keepOdds.verdict).toBe('keep');
+    expect(borderlineOdds.verdict).toBe('borderline');
+    expect(rerollOdds.verdict).toBe('reroll');
+    for (const summary of [keepOdds.summary, borderlineOdds.summary, rerollOdds.summary]) {
+      expect(summary).not.toContain('—');
+      expect(summary).not.toContain('·');
+      expect(summary).not.toContain(';');
+    }
+  });
+
+  it('wires Grandmasters venus_chara_command_info_array spirit IDs and gates atlas URLs on cachedVenusAssets', () => {
+    const uncachedVm = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: {
+        ...makeTestCatalog(),
+        companionHttpOrigin: 'http://127.0.0.1:42420',
+        cachedVenusAssets: new Set()
+      },
+      isSample: true
+    });
+    expect(uncachedVm).not.toBeNull();
+    expect(uncachedVm!.facilities[0]?.gmShardSpiritId).toBe(1);
+    expect(uncachedVm!.facilities[0]?.gmShardColor).toBe('red');
+    expect(uncachedVm!.facilities[0]?.gmShardDoubled).toBe(true);
+    expect(uncachedVm!.facilities[0]?.gmShardImage).toBeUndefined();
+    expect(uncachedVm!.facilities[2]?.gmShardSpiritId).toBe(11);
+    expect(uncachedVm!.facilities[3]?.gmShardSpiritId).toBe(20);
+    if (uncachedVm!.scenarioTracker?.kind === 'grand_masters') {
+      const restShard = uncachedVm!.scenarioTracker.duel?.actionShards.find(
+        (s) => s.label === 'Rest'
+      );
+      expect(restShard?.spiritId).toBe(22);
+      expect(restShard?.image).toBeUndefined();
+    }
+
+    const cachedVm = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: {
+        ...makeTestCatalog(),
+        companionHttpOrigin: 'http://127.0.0.1:42420',
+        cachedVenusAssets: new Set(['fragment_1', 'fragment_11', 'fragment_22'])
+      },
+      isSample: true
+    });
+    expect(cachedVm!.facilities[0]?.gmShardImage).toBe(
+      'http://127.0.0.1:42420/api/assets/venus/fragment_1'
+    );
+    expect(cachedVm!.facilities[2]?.gmShardImage).toBe(
+      'http://127.0.0.1:42420/api/assets/venus/fragment_11'
+    );
+    expect(cachedVm!.facilities[1]?.gmShardImage).toBeUndefined();
+    if (cachedVm!.scenarioTracker?.kind === 'grand_masters') {
+      const spdOpt = cachedVm!.scenarioTracker.duel?.turnOptions.find((o) => o.label === 'SPD');
+      expect(spdOpt?.spiritId).toBe(1);
+      expect(spdOpt?.image).toBe('http://127.0.0.1:42420/api/assets/venus/fragment_1');
+      const restShard = cachedVm!.scenarioTracker.duel?.actionShards.find(
+        (s) => s.label === 'Rest'
+      );
+      expect(restShard?.image).toBe('http://127.0.0.1:42420/api/assets/venus/fragment_22');
+    }
+  });
+
+  it('populates structured scenario atlas metadata for Grand Live, U.A.F., and Unity Cup facilities', () => {
+    const baseTurn = {
+      ...SAMPLE_CAREER_TURN,
+      facilities: SAMPLE_CAREER_TURN.facilities.slice(0, 5)
+    };
+
+    const glVm = buildLiveCareerViewModel({
+      turn: { ...baseTurn, scenario_id: 3 },
+      packet: {
+        ...SAMPLE_CAREER_PACKET,
+        scenario_id: 3,
+        data: {
+          ...SAMPLE_CAREER_PACKET.data,
+          venus_data_set: undefined,
+          live_data_set: {
+            command_info_array: [
+              {
+                command_id: 101,
+                performance_inc_dec_info_array: [
+                  { performance_type: 1, value: 18 },
+                  { performance_type: 2, value: 9 }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      catalog: makeTestCatalog()
+    });
+    expect(glVm?.facilities[0]?.glTokens).toEqual([
+      { key: 'dance', delta: 18 },
+      { key: 'passion', delta: 9 }
+    ]);
+
+    const uafVm = buildLiveCareerViewModel({
+      turn: { ...baseTurn, scenario_id: 7 },
+      packet: {
+        ...SAMPLE_CAREER_PACKET,
+        scenario_id: 7,
+        data: {
+          ...SAMPLE_CAREER_PACKET.data,
+          venus_data_set: undefined,
+          sport_data_set: {
+            command_info_array: [{ command_id: 2101 }],
+            training_array: [{ command_id: 2101, sport_rank: 24 }]
+          }
+        }
+      },
+      catalog: makeTestCatalog()
+    });
+    expect(uafVm?.facilities[0]?.uafSport).toEqual({
+      color: 'blue',
+      commandId: 2101,
+      rank: 24
+    });
+
+    const aoharuVm = buildLiveCareerViewModel({
+      turn: { ...baseTurn, scenario_id: 2 },
+      packet: {
+        ...SAMPLE_CAREER_PACKET,
+        scenario_id: 2,
+        data: {
+          ...SAMPLE_CAREER_PACKET.data,
+          venus_data_set: undefined,
+          team_data_set: {
+            command_info_array: [
+              {
+                command_id: 101,
+                soul_event_state: 1,
+                guide_chara_id_array: [1001, 1002]
+              }
+            ]
+          }
+        }
+      },
+      catalog: makeTestCatalog()
+    });
+    expect(aoharuVm?.facilities[0]?.aoharuBurstCount).toBe(1);
+    expect(aoharuVm?.facilities[0]?.aoharuSpiritCount).toBe(2);
+  });
+
+  it('always emits a Finals milestone even when routeGoals are populated', () => {
+    const scenarios = [
+      { id: 5, expectedLabel: 'Grand Masters Finale', expectedShort: 'GM Finale' },
+      { id: 3, expectedLabel: 'Grand Live Finale', expectedShort: 'Live Finale' },
+      { id: 2, expectedLabel: 'Unity Cup Finale', expectedShort: 'Unity Finale' },
+      { id: 1, expectedLabel: 'URA Finale', expectedShort: 'URA Finale' }
+    ];
+    for (const { id, expectedLabel, expectedShort } of scenarios) {
+      const vm = buildLiveCareerViewModel({
+        turn: { ...SAMPLE_CAREER_TURN, scenario_id: id },
+        packet: { ...SAMPLE_CAREER_PACKET, scenario_id: id },
+        catalog: makeTestCatalog(),
+        isSample: true
+      });
+      const finale = vm?.milestones.find((m) => m.turn >= 73);
+      expect(finale?.label).toBe(expectedLabel);
+      expect(finale?.shortLabel).toBe(expectedShort);
+    }
+  });
+
+  it('resolves bundled scenario atlas assets for Grandmasters, Grand Live, and U.A.F.', () => {
+    const gmIds = [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 17, 18, 19, 20, 21, 22];
+    for (const id of gmIds) {
+      expect(bundledGrandMastersFragmentUrl(id)).toContain(
+        `gm-frag_${String(id).padStart(2, '0')}`
+      );
+    }
+    expect(bundledGrandMastersFragmentUrl(undefined, 'empty')).toContain('gm-frag_00');
+    expect(bundledGrandMastersFragmentUrl(undefined, 'red')).toContain('gm-frag_01');
+    expect(bundledGrandMastersFragmentUrl(undefined, 'blue')).toContain('gm-frag_09');
+    expect(bundledGrandMastersFragmentUrl(undefined, 'yellow')).toContain('gm-frag_17');
+
+    for (const key of ['dance', 'passion', 'vocal', 'visual', 'mental'] as const) {
+      expect(bundledGrandLiveTokenUrl(key)).toContain(`gl-${key}`);
+    }
+
+    expect(bundledUafAtlasUrl('blue', 2101)).toContain('uaf-sport-2101');
+    expect(bundledUafAtlasUrl('red', 2203)).toContain('uaf-sport-2203');
+    expect(bundledUafAtlasUrl('yellow', 2305)).toContain('uaf-sport-2305');
+    expect(bundledUafAtlasUrl('blue')).toContain('uaf-genre-2100');
+    expect(bundledUafAtlasUrl('red')).toContain('uaf-genre-2200');
+    expect(bundledUafAtlasUrl('yellow')).toContain('uaf-genre-2300');
+  });
+
+  it('computes end-of-career bonus stats, overcap half-gains, and safe stat ceilings', () => {
+    expect(applyOvercapStatGain(1100, 60)).toBe(1160);
+    expect(applyOvercapStatGain(1180, 60)).toBe(1220);
+    expect(applyOvercapStatGain(1300, 60)).toBe(1330);
+    expect(applyOvercapStatGain(1200, 0)).toBe(1200);
+    expect(applyOvercapStatGain(1200, -10)).toBe(1190);
+
+    expect(safeStatCeiling(1200, 60)).toBe(1140);
+    expect(safeStatCeiling(1600, 60)).toBe(1570);
+    expect(safeStatCeiling(1220, 60)).toBe(1180);
+    expect(safeStatCeiling(1600, 0)).toBe(1600);
+
+    const gmEstimate = computeCareerEndingBonusEstimate({
+      scenarioId: 5,
+      turn: 70,
+      maxTurns: 78,
+      raceBonusPct: 50,
+      akikawaBond: 100,
+      otonashiBond: 95
+    });
+    expect(gmEstimate.remainingFinaleRaces).toBe(3);
+    expect(gmEstimate.rawPerStat).toBe(45 + 30 + 22 + 7);
+    expect(gmEstimate.breakdown.map((b) => b.label)).toEqual([
+      '3 Finale races',
+      'Scenario ending',
+      'Director Akikawa',
+      'Reporter Otonashi'
+    ]);
+
+    const lateFinale = computeCareerEndingBonusEstimate({
+      scenarioId: 5,
+      turn: 77,
+      maxTurns: 78,
+      raceBonusPct: 0,
+      akikawaBond: 40
+    });
+    expect(lateFinale.remainingFinaleRaces).toBe(1);
+    expect(lateFinale.rawPerStat).toBe(10 + 20);
+
+    const larcEstimate = computeCareerEndingBonusEstimate({
+      scenarioId: 6,
+      turn: 60,
+      maxTurns: 66,
+      raceBonusPct: 20,
+      akikawaBond: 100
+    });
+    expect(larcEstimate.remainingFinaleRaces).toBe(1);
+    expect(larcEstimate.rawPerStat).toBe(18 + 24);
+
+    const bars = buildStatBars({
+      stats: [1585, 1130, 900, 1200, 1340],
+      statCaps: [1600, 1200, 1400, 1200, 1400],
+      endingBonusRaw: 80,
+      turn: 70,
+      maxTurns: 78
+    });
+    expect(bars[0]?.safeCap).toBe(1560);
+    expect(bars[0]?.wastedEndingStats).toBe(25);
+    expect(bars[0]?.nearOvercap).toBe(true);
+    expect(bars[1]?.safeCap).toBe(1120);
+    expect(bars[1]?.wastedEndingStats).toBe(10);
+    expect(bars[2]?.safeCap).toBe(1360);
+    expect(bars[2]?.wastedEndingStats).toBe(0);
+    expect(bars[2]?.nearOvercap).toBe(false);
+    expect(bars[4]?.safeCap).toBe(1360);
+    expect(bars[4]?.wastedEndingStats).toBe(0);
+    expect(bars[4]?.nearOvercap).toBe(true);
+  });
+
+  it('tracks training hint pools, hint level gain, all-maxed detection, and event skill hints', () => {
+    const baseCatalog = makeTestCatalog();
+    const catalog: CareerGameCatalog = {
+      ...baseCatalog,
+      supportCardEffects: new Map([
+        [
+          30028,
+          {
+            supportCardId: 30028,
+            rarity: 3,
+            effects: [{ effectType: 17, values: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] }],
+            uniqueEffect: null
+          }
+        ]
+      ]),
+      supportCardHintSkills: new Map([
+        [30028, [200332, 200352]],
+        [30025, [200332, 200382]],
+        [30016, []]
+      ]),
+      supportChains: new Map([[30028, [830028003]]]),
+      eventTitles: new Map([[830028003, 'Paying It Forward']]),
+      eventEffectsCache: new Map([
+        [
+          830028003,
+          [
+            {
+              choice_number: 1,
+              branches: [
+                {
+                  branch_index: 0,
+                  gains: [
+                    { display_id: 6, effect_value_0: 200331, effect_value_1: 2, effect_value_2: 0 }
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      ])
+    };
+
+    const turn: LiveTrainingTurnPayload = {
+      ...SAMPLE_CAREER_TURN,
+      deck: [
+        { slot: 1, support_card_id: 30028 },
+        { slot: 2, support_card_id: 30025 },
+        { slot: 3, support_card_id: 30016 }
+      ],
+      facilities: [
+        {
+          facility: 0,
+          level: 3,
+          fail_rate: 0,
+          gains: [20, 0, 8, 0, 0],
+          total_gain: 28,
+          partners: [
+            { chara_id: 1, bond: 85 },
+            { chara_id: 2, bond: 80 },
+            { chara_id: 3, bond: 70 }
+          ]
+        }
+      ],
+      skills: [{ skill_id: 200352, level: 1 }]
+    };
+
+    const packet: LiveCareerPacketPayload = {
+      ...SAMPLE_CAREER_PACKET,
+      deck_ids: [30028, 30025, 30016],
+      career_static: {
+        schema: 'cygames.single_mode.static.v1',
+        chara_info: {
+          support_card_array: [
+            { position: 1, support_card_id: 30028, limit_break_count: 4 },
+            { position: 2, support_card_id: 30025, limit_break_count: 4 },
+            { position: 3, support_card_id: 30016, limit_break_count: 4 }
+          ]
+        }
+      },
+      data: {
+        chara_info: {
+          skill_tips_array: [
+            { skill_id: 200332, level: 5 },
+            { skill_id: 200382, level: 2 }
+          ]
+        },
+        home_info: {
+          command_info_array: [
+            {
+              command_type: 1,
+              command_id: 101,
+              tips_event_partner_array: [1, 2, 3],
+              training_partner_array: [1, 2, 3]
+            }
+          ]
+        }
+      }
+    };
+
+    const vm = buildLiveCareerViewModel({
+      turn,
+      packet,
+      catalog
+    });
+    expect(vm).not.toBeNull();
+
+    const kitasanPool = vm!.partnerHintPools.find((p) => p.supportCardId === 30028);
+    expect(kitasanPool?.hintGainPerHit).toBe(3);
+    expect(kitasanPool?.hasHintNow).toBe(true);
+    expect(
+      kitasanPool?.trainingSkills.map((s) => [s.skillId, s.currentHintLevel, s.isOwned, s.isMaxed])
+    ).toEqual([
+      [200332, 5, false, true],
+      [200352, 0, true, true]
+    ]);
+    expect(kitasanPool?.allTrainingMaxed).toBe(true);
+    expect(kitasanPool?.openTrainingCount).toBe(0);
+    expect(kitasanPool?.eventSkills.map((s) => [s.skillId, s.eventHintDelta])).toEqual([
+      [200331, 2]
+    ]);
+    expect(vm!.eventSkillPool.some((s) => s.skillId === 200331)).toBe(true);
+
+    const spePool = vm!.partnerHintPools.find((p) => p.supportCardId === 30025);
+    expect(spePool?.allTrainingMaxed).toBe(false);
+    expect(spePool?.openTrainingCount).toBe(1);
+    expect(spePool?.trainingSkills.find((s) => s.skillId === 200382)?.currentHintLevel).toBe(2);
+
+    const kitasanDeck = vm!.deckPartners.find((p) => p.supportCardId === 30028);
+    expect(kitasanDeck?.allHintsMaxed).toBe(true);
+    expect(kitasanDeck?.hintGainPerHit).toBe(3);
+
+    const kitasanFacPartner = vm!.facilities[0]?.partners.find((p) => p.id === 1);
+    expect(kitasanFacPartner?.allHintsMaxed).toBe(true);
+
+    const emptyPoolCard = vm!.partnerHintPools.find((p) => p.supportCardId === 30016);
+    expect(emptyPoolCard?.trainingSkills).toEqual([]);
+    expect(emptyPoolCard?.allTrainingMaxed).toBe(false);
+
+    const sampleOfflineVm = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: {
+        characters: new Map(),
+        supportCards: new Map(),
+        skills: new Map(),
+        racePrograms: new Map()
+      },
+      isSample: true
+    });
+    expect(sampleOfflineVm?.deckPartners[0]?.name).toBe('Kitasan Black');
+    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.name).toBe('Corner Adept ○');
+    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.isOwned).toBe(true);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.openTrainingCount).toBe(7);
+    expect(sampleOfflineVm?.skillHints.find((h) => h.skillId === 200132)?.name).toBe(
+      'Standard Distance ○'
+    );
+  });
+
+  it('resolves gold-superseded base hints as owned and tracks single-to-double circle upgrades in hint pools', () => {
+    const baseCatalog = makeTestCatalog();
+    const skills = new Map(baseCatalog.skills);
+    skills.set(200331, {
+      skill_id: 200331,
+      name: 'Professor of Curvature',
+      rarity: 2,
+      icon: 'utx_ico_skill_20012',
+      groupId: 20033,
+      groupRate: 2
+    });
+    skills.set(200332, {
+      skill_id: 200332,
+      name: 'Corner Adept ○',
+      rarity: 1,
+      icon: 'utx_ico_skill_20011',
+      groupId: 20033,
+      groupRate: 1
+    });
+    skills.set(200012, {
+      skill_id: 200012,
+      name: 'Right-Handed ○',
+      rarity: 1,
+      icon: 'utx_ico_skill_10011',
+      groupId: 20001,
+      groupRate: 1
+    });
+    skills.set(200011, {
+      skill_id: 200011,
+      name: 'Right-Handed ◎',
+      rarity: 1,
+      icon: 'utx_ico_skill_10011',
+      groupId: 20001,
+      groupRate: 2
+    });
+    skills.set(200192, {
+      skill_id: 200192,
+      name: 'Fall Runner ○',
+      rarity: 1,
+      icon: 'utx_ico_skill_10011',
+      groupId: 20019,
+      groupRate: 1
+    });
+
+    const catalog: CareerGameCatalog = {
+      ...baseCatalog,
+      skills,
+      skillsByGroup: new Map([
+        ['20033:1', [200332]],
+        ['20033:2', [200331]],
+        ['20001:1', [200012, 200011]],
+        ['20019:1', [200192]]
+      ]),
+      supportCardHintSkills: new Map([
+        [30028, [200332]],
+        [30010, [200012, 200192]]
+      ])
+    };
+
+    const baseTurn: LiveTrainingTurnPayload = {
+      ...SAMPLE_CAREER_TURN,
+      deck: [
+        { slot: 1, support_card_id: 30028 },
+        { slot: 2, support_card_id: 30010 }
+      ],
+      facilities: [
+        {
+          facility: 0,
+          level: 4,
+          fail_rate: 0,
+          gains: [30, 0, 10, 0, 0],
+          total_gain: 40,
+          partners: [
+            { chara_id: 1, bond: 100 },
+            { chara_id: 2, bond: 100 }
+          ]
+        }
+      ],
+      skills: [
+        { skill_id: 200331, level: 1 },
+        { skill_id: 200012, level: 1 }
+      ]
+    };
+
+    const packet: LiveCareerPacketPayload = {
+      ...SAMPLE_CAREER_PACKET,
+      deck_ids: [30028, 30010],
+      data: {
+        chara_info: {
+          skill_tips_array: [
+            { group_id: 20001, rarity: 1, level: 3 },
+            { skill_id: 200192, level: 5 }
+          ]
+        },
+        home_info: {
+          command_info_array: [
+            {
+              command_type: 1,
+              command_id: 101,
+              training_partner_array: [1, 2],
+              tips_event_partner_array: [1, 2]
+            }
+          ]
+        }
+      }
+    };
+
+    const vm = buildLiveCareerViewModel({ turn: baseTurn, packet, catalog });
+    expect(vm).not.toBeNull();
+
+    const kitasan = vm!.partnerHintPools.find((p) => p.supportCardId === 30028)!;
+    expect(kitasan.trainingSkills[0]?.isOwned).toBe(true);
+    expect(kitasan.trainingSkills[0]?.isMaxed).toBe(true);
+    expect(kitasan.allTrainingMaxed).toBe(true);
+
+    const fine = vm!.partnerHintPools.find((p) => p.supportCardId === 30010)!;
+    expect(fine.trainingSkills[0]).toMatchObject({
+      skillId: 200011,
+      name: 'Right-Handed ◎',
+      currentHintLevel: 3,
+      isOwned: false,
+      isMaxed: false
+    });
+    expect(fine.trainingSkills[1]).toMatchObject({
+      skillId: 200192,
+      currentHintLevel: 5,
+      isMaxed: true
+    });
+    expect(fine.allTrainingMaxed).toBe(false);
+    expect(fine.openTrainingCount).toBe(1);
+
+    const upgradedVm = buildLiveCareerViewModel({
+      turn: {
+        ...baseTurn,
+        skills: [
+          { skill_id: 200331, level: 1 },
+          { skill_id: 200011, level: 1 }
+        ]
+      },
+      packet,
+      catalog
+    });
+    const fineUpgraded = upgradedVm!.partnerHintPools.find((p) => p.supportCardId === 30010)!;
+    expect(fineUpgraded.trainingSkills[0]?.isOwned).toBe(true);
+    expect(fineUpgraded.allTrainingMaxed).toBe(true);
+  });
+
+  it('previews event branch outcomes, SP delta, and updated knapsack picks on hover', () => {
+    const baseCatalog = makeTestCatalog();
+    const cornerAdept: SkillData = {
+      skill_id: 200332,
+      name: 'Corner Adept',
+      rarity: 1,
+      icon: 'utx_ico_skill_20011',
+      baseCost: 180,
+      gradeValue: 217
+    };
+    const straightAdept: SkillData = {
+      skill_id: 200352,
+      name: 'Straightaway Adept',
+      rarity: 1,
+      icon: 'utx_ico_skill_20011',
+      baseCost: 160,
+      gradeValue: 217
+    };
+    const skills = new Map<number, SkillData>([
+      ...baseCatalog.skills,
+      [200332, cornerAdept],
+      [200352, straightAdept]
+    ]);
+    const hints = [
+      {
+        skillId: 200332,
+        name: 'Corner Adept',
+        hintLevel: 1,
+        rarity: 'normal' as const,
+        skillData: cornerAdept
+      },
+      {
+        skillId: 200352,
+        name: 'Straightaway Adept',
+        hintLevel: 0,
+        rarity: 'normal' as const,
+        skillData: straightAdept
+      }
+    ];
+    const basePlan = solveSpKnapsack({
+      budget: 160,
+      floorScore: 14000,
+      hasFastLearner: false,
+      aptitudes: null,
+      hints,
+      strategy: 'rating',
+      sortBy: 'efficiency'
+    });
+    expect(basePlan.pickedCount).toBe(1);
+
+    const analyzed = analyzeEventChoicesForCareer({
+      choices: [
+        {
+          choice_number: 1,
+          branches: [
+            {
+              branch_index: 0,
+              gains: [
+                { display_id: 1, effect_value_0: 30, effect_value_1: 120, effect_value_2: 0 },
+                { display_id: 6, effect_value_0: 200352, effect_value_1: 3, effect_value_2: 0 }
+              ]
+            },
+            {
+              branch_index: 1,
+              gains: [
+                { display_id: 7, effect_value_0: 200332, effect_value_1: 0, effect_value_2: 0 }
+              ]
+            }
+          ]
+        }
+      ],
+      career: {
+        turn: 36,
+        maxTurns: 78,
+        energy: 64,
+        maxEnergy: 100,
+        mood: 4,
+        skillPoints: 160,
+        fans: 48200,
+        stats: [700, 500, 600, 400, 550],
+        statCaps: [1200, 1200, 1200, 1200, 1200],
+        ratingFloor: 14000,
+        conditions: [],
+        hasCharming: false,
+        hasHotTopic: false,
+        hasFastLearner: false,
+        rawAptitudes: null,
+        deckPartners: [],
+        learnedSkills: [],
+        skillHints: hints,
+        nextRaceFanDeficit: 0
+      },
+      spPlan: basePlan,
+      spStrategy: 'rating',
+      spSort: 'efficiency',
+      catalog: { ...baseCatalog, skills }
+    });
+
+    const branch0 = analyzed[0]!.branches[0]!;
+    const branch1 = analyzed[0]!.branches[1]!;
+    expect(branch0.preview.spDelta).toBe(120);
+    expect(branch0.preview.highlightedSkillIds.has(200352)).toBe(true);
+    expect(branch0.preview.skillHintUpgrades).toEqual([
+      { skillId: 200352, hintLevel: 3, directGain: false }
+    ]);
+
+    const previewEventPlan = buildPreviewSpPlan({
+      career: {
+        skillPoints: 160,
+        ratingFloor: 14000,
+        hasFastLearner: false,
+        rawAptitudes: null,
+        learnedSkills: [],
+        skillHints: hints
+      },
+      skillsCatalog: skills,
+      spDelta: branch0.preview.spDelta,
+      skillHintUpgrades: branch0.preview.skillHintUpgrades,
+      strategy: 'rating',
+      sortBy: 'efficiency'
+    });
+    expect(previewEventPlan.budget).toBe(280);
+    expect(previewEventPlan.pickedCount).toBe(2);
+    expect(previewEventPlan.ceilingScore).toBeGreaterThan(basePlan.ceilingScore);
+
+    expect(branch1.preview.skillHintUpgrades).toEqual([
+      { skillId: 200332, hintLevel: 1, directGain: true }
+    ]);
+    const directGainPlan = buildPreviewSpPlan({
+      career: {
+        skillPoints: 160,
+        ratingFloor: 14000,
+        hasFastLearner: false,
+        rawAptitudes: null,
+        learnedSkills: [],
+        skillHints: hints
+      },
+      skillsCatalog: skills,
+      spDelta: branch1.preview.spDelta,
+      skillHintUpgrades: branch1.preview.skillHintUpgrades,
+      strategy: 'rating',
+      sortBy: 'efficiency'
+    });
+    expect(directGainPlan.floorScore).toBe(14000 + 217);
+    expect(directGainPlan.rows.some((r) => r.skillId === 200332)).toBe(false);
+
+    const trainingSpPreview = buildPreviewSpPlan({
+      career: {
+        skillPoints: 160,
+        ratingFloor: 14000,
+        hasFastLearner: false,
+        rawAptitudes: null,
+        learnedSkills: [],
+        skillHints: [hints[0]!]
+      },
+      skillsCatalog: skills,
+      spDelta: 8,
+      strategy: 'rating',
+      sortBy: 'efficiency'
+    });
+    expect(trainingSpPreview.budget).toBe(168);
+    expect(trainingSpPreview.pickedCount).toBe(1);
+    expect(trainingSpPreview.remainingSp).toBe(6);
+
+    expect(SAMPLE_LIVE_EVENT_EFFECTS.choices.length).toBeGreaterThan(0);
   });
 });

@@ -1,5 +1,6 @@
 import type { AptitudeGradeValue } from '@/components/game/AptitudeGrade.svelte';
 import { CAREER_STAT_LABELS } from '@/components/game/career-types';
+import { scenarioLogo, skillIcon } from '@/lib/game-assets/art-links';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { LiveCareerFactorsPayload } from '../companion-live-state';
 import type { RawAptitudeValues } from './career-planner';
@@ -46,6 +47,7 @@ export interface DecodedSparkFactor {
   statIndex?: 0 | 1 | 2 | 3 | 4;
   aptitudeKey?: PinkAptitudeKey;
   whiteKind?: 'skill' | 'race' | 'scenario';
+  icon?: string;
 }
 
 export interface DecodedSparkRoll {
@@ -89,6 +91,13 @@ export interface SparkRerollTargets {
   wantedPinkKeys: ReadonlySet<PinkAptitudeKey>;
 }
 
+export interface SparkWhiteCountBucket {
+  count: number;
+  label: string;
+  pct: number;
+  isOriginal: boolean;
+}
+
 export interface SparkRerollOddsResult {
   current: DecodedSparkRoll;
   eligiblePinkKeys: PinkAptitudeKey[];
@@ -101,6 +110,8 @@ export interface SparkRerollOddsResult {
   moreWhitesPct: number;
   moreWhiteStarsPct: number;
   expectedWhites: number;
+  whiteCandidateCount: number;
+  whiteCountBuckets: SparkWhiteCountBucket[];
   verdict: 'reroll' | 'borderline' | 'keep';
   verdictLabel: string;
   summary: string;
@@ -124,6 +135,42 @@ function clampStars(raw: number): 1 | 2 | 3 {
   if (raw >= 3) return 3;
   if (raw === 2) return 2;
   return 1;
+}
+
+function findCatalogSkill(
+  factorId: number,
+  name: string | undefined,
+  skillsCatalog?: ReadonlyMap<number, SkillData>
+): SkillData | undefined {
+  if (!skillsCatalog || skillsCatalog.size === 0) return undefined;
+  const base = Math.floor(factorId / 100);
+  const direct =
+    skillsCatalog.get(base) ?? skillsCatalog.get(base * 10 + 2) ?? skillsCatalog.get(base * 10 + 1);
+  if (direct) return direct;
+  if (!name) return undefined;
+  const target = name.trim().toLowerCase();
+  for (const skill of skillsCatalog.values()) {
+    if (skill.name.trim().toLowerCase() === target) return skill;
+  }
+  return undefined;
+}
+
+function scenarioIconForSpark(factorId: number, name: string | undefined): string | undefined {
+  const lower = (name ?? '').toLowerCase();
+  if (lower.includes('ura')) return scenarioLogo(1);
+  if (lower.includes('unity') || lower.includes('aoharu')) return scenarioLogo(2);
+  if (lower.includes('grand live')) return scenarioLogo(3);
+  if (lower.includes('trackblazer') || lower.includes('new track') || lower.includes('climax')) {
+    return scenarioLogo(4);
+  }
+  if (lower.includes('grandmasters') || lower.includes('grand masters')) return scenarioLogo(5);
+  if (lower.includes("l'arc") || lower.includes('larc')) return scenarioLogo(6);
+  if (lower.includes('u.a.f') || lower.includes('uaf')) return scenarioLogo(7);
+  if (factorId >= 3_000_000 && factorId < 3_001_000) {
+    const inferredId = Math.floor((factorId - 3_000_000) / 100);
+    if (inferredId >= 1 && inferredId <= 9) return scenarioLogo(inferredId);
+  }
+  return undefined;
 }
 
 export function decodeFactorId(
@@ -163,11 +210,13 @@ export function decodeFactorId(
 
   const isGreen = meta ? meta.factorType === 3 : factorId >= 10_000_000 && factorId < 20_000_000;
   if (isGreen) {
+    const matched = findCatalogSkill(factorId, meta?.name, skillsCatalog);
     return {
       id: factorId,
-      name: meta?.name || 'Unique Skill',
+      name: meta?.name || matched?.name || 'Unique Skill',
       color: 'green',
-      stars
+      stars,
+      icon: skillIcon(matched?.icon)
     };
   }
 
@@ -182,20 +231,22 @@ export function decodeFactorId(
     whiteKind = 'scenario';
   }
 
-  let fallbackSkill: string | undefined;
-  if (whiteKind === 'skill' && skillsCatalog) {
-    const base = Math.floor(factorId / 100);
-    fallbackSkill =
-      skillsCatalog.get(base)?.name ??
-      skillsCatalog.get(base * 10 + 2)?.name ??
-      skillsCatalog.get(base * 10 + 1)?.name;
-  }
+  const matchedSkill =
+    whiteKind === 'skill' ? findCatalogSkill(factorId, meta?.name, skillsCatalog) : undefined;
+  const resolvedIcon =
+    whiteKind === 'skill'
+      ? skillIcon(matchedSkill?.icon)
+      : whiteKind === 'scenario'
+        ? scenarioIconForSpark(factorId, meta?.name)
+        : undefined;
+
   return {
     id: factorId,
-    name: meta?.name || fallbackSkill || `Spark #${factorId}`,
+    name: meta?.name || matchedSkill?.name || `Spark #${factorId}`,
     color: 'white',
     stars,
-    whiteKind
+    whiteKind,
+    icon: resolvedIcon
   };
 }
 
@@ -696,8 +747,39 @@ export function computeSparkRerollOdds(params: {
     verdict === 'reroll'
       ? `${betterOverallPct.toFixed(1)}% odds to upgrade over ${blueText} + ${current.whiteCount} whites (avg ${expectedWhites} whites).`
       : verdict === 'keep'
-        ? `Only ${betterOverallPct.toFixed(1)}% chance to beat ${blueText} + ${current.whiteCount} whites — strong roll to keep.`
-        : `${betterOverallPct.toFixed(1)}% chance to beat ${blueText} + ${current.whiteCount} whites — close call based on TP.`;
+        ? `Only ${betterOverallPct.toFixed(1)}% chance to beat ${blueText} + ${current.whiteCount} whites, strong roll to keep.`
+        : `${betterOverallPct.toFixed(1)}% chance to beat ${blueText} + ${current.whiteCount} whites, close call based on TP.`;
+
+  const whiteCountBuckets: SparkWhiteCountBucket[] = (() => {
+    if (countDist.length === 0) return [];
+    const maxNonTrivial = (() => {
+      let hi = Math.min(countDist.length - 1, Math.max(current.whiteCount, 5));
+      for (let k = countDist.length - 1; k >= 0; k -= 1) {
+        if ((countDist[k] ?? 0) >= 0.0015) {
+          hi = Math.max(hi, k);
+          break;
+        }
+      }
+      return Math.min(countDist.length - 1, Math.min(hi, 9));
+    })();
+    const buckets: SparkWhiteCountBucket[] = [];
+    for (let k = 0; k <= maxNonTrivial; k += 1) {
+      let prob = countDist[k] ?? 0;
+      const isTailBucket = k === maxNonTrivial && maxNonTrivial < countDist.length - 1;
+      if (isTailBucket) {
+        for (let j = k + 1; j < countDist.length; j += 1) {
+          prob += countDist[j] ?? 0;
+        }
+      }
+      buckets.push({
+        count: k,
+        label: isTailBucket ? `${k}+` : String(k),
+        pct: Math.round(prob * 1000) / 10,
+        isOriginal: isTailBucket ? current.whiteCount >= k : current.whiteCount === k
+      });
+    }
+    return buckets;
+  })();
 
   return {
     current,
@@ -711,6 +793,8 @@ export function computeSparkRerollOdds(params: {
     moreWhitesPct,
     moreWhiteStarsPct,
     expectedWhites,
+    whiteCandidateCount: whiteProbs.length,
+    whiteCountBuckets,
     verdict,
     verdictLabel,
     summary,
@@ -748,7 +832,7 @@ export function compareFactorRolls(params: {
       ? `Pick Reroll (+${Math.round(diff)} pts, ${whiteDeltaCount >= 0 ? `+${whiteDeltaCount}` : whiteDeltaCount} whites)`
       : winner === 'original'
         ? `Keep Original (+${Math.round(-diff)} pts over reroll)`
-        : 'Original and Reroll are roughly tied — pick preferred Pink/Whites';
+        : 'Original and Reroll are roughly tied, pick preferred Pink/Whites';
 
   return {
     original,

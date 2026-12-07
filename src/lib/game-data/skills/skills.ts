@@ -14,6 +14,8 @@ export interface SkillData {
   characterIds?: number[];
   /** `disp_order` in the game's skill list: 10 for a character unique, 30 for an inherited one, 990 and up for the rest. */
   order?: number;
+  groupId?: number;
+  groupRate?: number;
   effect?: string;
   description?: string;
   conditions?: string;

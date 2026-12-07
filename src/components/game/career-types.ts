@@ -41,6 +41,7 @@ export interface CareerPartnerPresence {
   isRainbowReady?: boolean;
   isRainbow: boolean;
   hasHint: boolean;
+  allHintsMaxed?: boolean;
   isSpecialNpc: boolean;
 }
 
@@ -73,6 +74,14 @@ export interface CareerFacilityColumn {
   partners: CareerPartnerPresence[];
   scenarioNote?: string;
   scenarioTone?: 'accent' | 'warning' | 'success' | 'neutral';
+  gmShardColor?: GrandMastersColor;
+  gmShardDoubled?: boolean;
+  gmShardSpiritId?: number;
+  gmShardImage?: string;
+  glTokens?: Array<{ key: GrandLiveTokenEntry['key']; delta: number }>;
+  uafSport?: { color: 'blue' | 'red' | 'yellow'; commandId: number; rank?: number };
+  aoharuBurstCount?: number;
+  aoharuSpiritCount?: number;
 }
 
 export interface CareerDeckPartner {
@@ -98,8 +107,66 @@ export interface CareerDeckPartner {
   isFriendOrGroup: boolean;
   isSpecialNpc: boolean;
   hasHint: boolean;
+  allHintsMaxed?: boolean;
+  hintGainPerHit?: number;
   facilityIndex: number | null;
   isRainbowReady: boolean;
+  chainStep?: number;
+  chainTotal?: number;
+  chainEnded?: boolean;
+  groupOutingSteps?: number[];
+}
+
+export interface CareerHintPoolSkill {
+  skillId: number;
+  name: string;
+  icon?: string;
+  rarity: 'normal' | 'gold' | 'evolved' | 'special' | 'unique-inherited' | 'unique-main';
+  currentHintLevel: number;
+  isOwned: boolean;
+  isMaxed: boolean;
+  sourceKind: 'training' | 'event';
+  eventHintDelta?: number;
+  eventTitle?: string;
+  sourceCardName?: string;
+  sourceCardImage?: string;
+  sourceSlot?: number;
+}
+
+export interface CareerPartnerHintPool {
+  slot: number;
+  supportCardId: number;
+  name: string;
+  shortName: string;
+  image?: string;
+  facilityIndex: number | null;
+  hasHintNow: boolean;
+  hintGainPerHit: number;
+  trainingSkills: CareerHintPoolSkill[];
+  eventSkills: CareerHintPoolSkill[];
+  openTrainingCount: number;
+  allTrainingMaxed: boolean;
+}
+
+export interface CareerAkikawaFanFest {
+  applicable: boolean;
+  bond: number;
+  bondTarget: number;
+  fans: number;
+  fanTarget: number;
+  isDirt: boolean;
+  ready: boolean;
+  done: boolean;
+}
+
+export interface CareerRunCounters {
+  rests: number;
+  recreations: number;
+  races: number;
+  failed: number;
+  atRisk: number;
+  rainbows: number;
+  turnsSinceRainbow: number;
 }
 
 export interface CareerLivePaceJudge {
@@ -176,13 +243,62 @@ export interface TrackblazerOwnedEntry {
   count: number;
 }
 
+export type GrandMastersColor = 'red' | 'blue' | 'yellow';
+
 export interface GrandMastersFragmentSlot {
   index: number;
-  color: 'red' | 'blue' | 'yellow' | 'empty';
+  color: GrandMastersColor | 'empty';
   label: string;
   spiritId?: number;
   spriteKey?: string;
   image?: string;
+}
+
+export interface GrandMastersDuelOption {
+  label: string;
+  facilityIndex: number | null;
+  addedColor: GrandMastersColor;
+  spiritId?: number;
+  image?: string;
+  count: 1 | 2;
+  outcomeLabel: string;
+  outcomeTone: GrandMastersColor | 'tie' | 'neutral';
+}
+
+export interface GrandMastersActionShard {
+  label: 'Rest' | 'Rec' | 'Race';
+  color: GrandMastersColor;
+  spiritId?: number;
+  image?: string;
+  doubled: boolean;
+}
+
+export interface GrandMastersDuelState {
+  slot1: GrandMastersColor | null;
+  slot5: GrandMastersColor | null;
+  filledCount: number;
+  remainingSlots: number;
+  layer2: [
+    GrandMastersColor | 'empty',
+    GrandMastersColor | 'empty',
+    GrandMastersColor | 'empty',
+    GrandMastersColor | 'empty'
+  ];
+  layer2Images?: [string | undefined, string | undefined, string | undefined, string | undefined];
+  layer3: [GrandMastersColor | 'empty', GrandMastersColor | 'empty'];
+  layer3Images?: [string | undefined, string | undefined];
+  apex: GrandMastersColor | 'tie' | 'empty';
+  apexImage?: string;
+  status: 'open' | 'needs_slot5' | 'guaranteed' | 'leading' | 'coin_flip';
+  winner: GrandMastersColor | null;
+  slot1Count: number;
+  slot5Count: number;
+  summary: string;
+  goddessNotes: Record<GrandMastersColor, { status: string; eliminated: boolean }>;
+  nextRaceLabel: string | null;
+  nextRaceTurnsUntil: number | null;
+  actionShards: GrandMastersActionShard[];
+  turnOptions: GrandMastersDuelOption[];
 }
 
 export interface GrandLiveTokenEntry {
@@ -234,6 +350,7 @@ export type ScenarioTrackerData =
       goddessLevels: { red: number; blue: number; yellow: number };
       goddessImages?: { red?: string; blue?: string; yellow?: string };
       activeEffectLabel: string | null;
+      duel?: GrandMastersDuelState;
     }
   | {
       kind: 'grand_live';

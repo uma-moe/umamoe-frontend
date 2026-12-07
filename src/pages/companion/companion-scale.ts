@@ -67,7 +67,8 @@ export function computeCompanionScale(input: CompanionScaleInput): number {
     !Number.isFinite(input.naturalHeight) ||
     input.naturalHeight <= 0
   ) {
-    const clampedWidthScale = Math.max(0.45, Math.min(2.6, scaleW));
+    const floorWidthScale = Math.min(scaleW, 0.45);
+    const clampedWidthScale = Math.max(floorWidthScale, Math.min(2.6, scaleW));
     return Math.floor(clampedWidthScale * 1000) / 1000;
   }
 

@@ -28,7 +28,8 @@ describe('local-master catalog parsing and choice reward decoding', () => {
           chara_name: 'Kitasan Black',
           rarity: 3,
           command_id: 101,
-          support_card_type: 1
+          support_card_type: 1,
+          hint_skills: [200332, 200352, 0, -5, 200332]
         }
       ],
       skills: [
@@ -115,8 +116,11 @@ describe('local-master catalog parsing and choice reward decoding', () => {
     expect(catalog.source).toBe('local_master_mdb');
     expect(catalog.characters.get(100601)?.name).toBe('Oguri Cap');
     expect(catalog.supportCards.get(30028)?.cardTitle).toBe('Fire at My Heels');
+    expect(catalog.supportCardHintSkills.get(30028)).toEqual([200332, 200352]);
     expect(catalog.skills.get(200332)?.icon).toBe('utx_ico_skill_20011');
     expect(catalog.skills.get(200332)?.gradeValue).toBe(217);
+    expect(catalog.skills.get(200332)?.groupId).toBe(20033);
+    expect(catalog.skills.get(200332)?.groupRate).toBe(1);
     expect(catalog.skills.get(200332)?.conditions).toBe('mile pace');
     expect(catalog.skills.get(200053)?.gradeValue).toBe(-129);
     expect(catalog.skills.get(200053)?.conditions).toBe('');

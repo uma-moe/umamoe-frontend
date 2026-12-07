@@ -53,12 +53,20 @@ export interface EventImpactPill {
   title?: string;
 }
 
+export interface EventSkillHintUpgrade {
+  skillId: number;
+  hintLevel: number;
+  directGain: boolean;
+}
+
 export interface EventChoiceHoverPreview {
   energyDelta: number | null;
   spDelta: number | null;
+  moodDelta?: number | null;
   statDeltas: [number, number, number, number, number] | null;
   bondDeltasBySlot: ReadonlyMap<number, number>;
   highlightedSkillIds: ReadonlySet<number>;
+  skillHintUpgrades?: ReadonlyArray<EventSkillHintUpgrade>;
 }
 
 export interface AnalyzedEventBranch {
@@ -450,9 +458,11 @@ function analyzeBranch(params: {
   }
 
   // 2. Mood slot-in
+  let effectiveMoodDelta = 0;
   if (d.moodDelta !== 0) {
     const clampedMood = Math.max(1, Math.min(5, career.mood + d.moodDelta));
     const effectiveMood = clampedMood - career.mood;
+    effectiveMoodDelta = effectiveMood;
     if (d.moodDelta > 0 && effectiveMood === 0) {
       impacts.push({
         label: 'Mood maxed',
@@ -608,6 +618,7 @@ function analyzeBranch(params: {
   let directSkillRatingGain = 0;
   let spSavedTotal = 0;
   let hintsChanged = false;
+  const skillHintUpgrades: EventSkillHintUpgrade[] = [];
 
   for (const sg of d.skillGains) {
     const info = catalog.skills.get(sg.skillId);
@@ -651,6 +662,7 @@ function analyzeBranch(params: {
       utilityScore += Math.max(10, ratingPoints * 0.16);
       slotTag = ratingPoints > 0 ? `Free +${ratingPoints} rtg` : 'Learned';
       slotTone = 'success';
+      skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: true });
     } else if (currentHintLevel >= 5) {
       slotTag = 'Hint Lv5 Max';
       slotTone = 'muted';
@@ -664,6 +676,7 @@ function analyzeBranch(params: {
       slotTag = `H${currentHintLevel}→H${nextHintLevel} (-${spSaved} SP)`;
       slotTone = match === 'mismatch' ? 'warning' : 'success';
       utilityScore += spSaved * 0.45 + (match === 'match' ? 8 : 3);
+      skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: false });
     } else {
       hintsChanged = true;
       hintMap.set(sg.skillId, {
@@ -674,7 +687,7 @@ function analyzeBranch(params: {
         rarity,
         skillData: info
       });
-      const fitLabel = match === 'match' ? ' · Fit' : match === 'mismatch' ? ' · Off-apt' : '';
+      const fitLabel = match === 'match' ? ', Fit' : match === 'mismatch' ? ', Off-apt' : '';
       slotTag = `New H${nextHintLevel} (${newCost} SP${fitLabel})`;
       slotTone =
         match === 'mismatch'
@@ -685,6 +698,7 @@ function analyzeBranch(params: {
       const goldMult = rarity === 'gold' || rarity === 'evolved' ? 1.55 : 1.0;
       const fitMult = match === 'match' ? 1.25 : match === 'mismatch' ? 0.35 : 0.85;
       utilityScore += Math.max(4, ptsPerSp * 8.5 * goldMult * fitMult);
+      skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: false });
     }
 
     highlightedSkillIds.add(sg.skillId);
@@ -733,7 +747,7 @@ function analyzeBranch(params: {
       slotTag = 'Owned';
       slotTone = 'muted';
     } else {
-      const fitLabel = match === 'match' ? ' · Fit' : match === 'mismatch' ? ' · Off-apt' : '';
+      const fitLabel = match === 'match' ? ', Fit' : match === 'mismatch' ? ', Off-apt' : '';
       slotTag = `Chain #${fg.chainStep} (${newCost} SP${fitLabel})`;
       slotTone =
         match === 'mismatch'
@@ -920,9 +934,11 @@ function analyzeBranch(params: {
   const preview: EventChoiceHoverPreview = {
     energyDelta: d.energyDelta !== 0 ? d.energyDelta : null,
     spDelta: d.spDelta !== 0 ? d.spDelta : null,
+    moodDelta: effectiveMoodDelta !== 0 ? effectiveMoodDelta : null,
     statDeltas: hasStatPreview ? effectiveStatDeltas : null,
     bondDeltasBySlot,
-    highlightedSkillIds
+    highlightedSkillIds,
+    ...(skillHintUpgrades.length > 0 ? { skillHintUpgrades } : {})
   };
 
   return {
@@ -1007,6 +1023,76 @@ export function analyzeEventChoicesForCareer(params: {
   }
 
   return analyzed;
+}
+
+export function buildPreviewSpPlan(params: {
+  career: {
+    skillPoints: number;
+    ratingFloor: number;
+    hasFastLearner: boolean;
+    rawAptitudes: RawAptitudeValues | null;
+    learnedSkills: ReadonlyArray<{ skillId: number }>;
+    skillHints: readonly PlannedSkillHintInput[];
+  };
+  skillsCatalog: ReadonlyMap<number, SkillData>;
+  spDelta?: number | null;
+  skillHintUpgrades?: readonly EventSkillHintUpgrade[] | null;
+  strategy: SpPlannerStrategy;
+  sortBy: SpPlannerSort;
+  lockedIds?: ReadonlySet<number>;
+  avoidedIds?: ReadonlySet<number>;
+}): SpPlannerResult {
+  const learnedSet = new Set(params.career.learnedSkills.map((s) => s.skillId));
+  const hintMap = new Map<number, PlannedSkillHintInput>();
+  for (const h of params.career.skillHints) {
+    hintMap.set(h.skillId, { ...h });
+  }
+
+  let directSkillRatingGain = 0;
+  for (const upg of params.skillHintUpgrades ?? []) {
+    if (learnedSet.has(upg.skillId)) continue;
+    const info = params.skillsCatalog.get(upg.skillId);
+    const inherited = upg.skillId >= 900000 && upg.skillId < 1000000;
+    const rarity = skillRarity(info, inherited);
+    const name = info?.name ?? `Skill ${upg.skillId}`;
+    if (upg.directGain) {
+      hintMap.delete(upg.skillId);
+      learnedSet.add(upg.skillId);
+      const { multiplier } = skillAptitudeAssessment(info, params.career.rawAptitudes);
+      const baseRating =
+        info?.gradeValue !== undefined && info.gradeValue !== 0
+          ? info.gradeValue
+          : estimateBaseSkillRating(rarity, name);
+      directSkillRatingGain += Math.max(0, Math.round(baseRating * multiplier));
+    } else {
+      const existing = hintMap.get(upg.skillId);
+      const nextLevel = Math.min(5, Math.max(existing?.hintLevel ?? 0, upg.hintLevel));
+      if (existing) {
+        hintMap.set(upg.skillId, { ...existing, hintLevel: nextLevel });
+      } else {
+        hintMap.set(upg.skillId, {
+          skillId: upg.skillId,
+          name,
+          icon: skillIcon(info?.icon),
+          hintLevel: nextLevel,
+          rarity,
+          skillData: info
+        });
+      }
+    }
+  }
+
+  return solveSpKnapsack({
+    budget: Math.max(0, params.career.skillPoints + (params.spDelta ?? 0)),
+    floorScore: params.career.ratingFloor + directSkillRatingGain,
+    hasFastLearner: params.career.hasFastLearner,
+    aptitudes: params.career.rawAptitudes,
+    hints: [...hintMap.values()],
+    strategy: params.strategy,
+    sortBy: params.sortBy,
+    lockedIds: params.lockedIds,
+    avoidedIds: params.avoidedIds
+  });
 }
 
 export const SAMPLE_LIVE_EVENT: LiveCareerEventPayload = {

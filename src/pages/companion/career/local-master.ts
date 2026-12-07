@@ -80,6 +80,7 @@ export interface LocalMasterCatalogData {
   supportCards: Map<number, SupportCardData>;
   supportCardCharaIds: Map<number, number>;
   supportCardEffects: Map<number, MasterSupportCardEffects>;
+  supportCardHintSkills: Map<number, number[]>;
   supportCardLevels: Map<number, number[]>;
   skills: Map<number, SkillData>;
   skillsByGroup: Map<string, number[]>;
@@ -150,6 +151,7 @@ interface WireMasterCatalog {
       type_1: number;
       value_1: number;
     } | null;
+    hint_skills?: number[];
   }>;
   support_card_levels?: Record<string, number[]>;
   factors?: Record<
@@ -401,10 +403,23 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
   const supportCards = new Map<number, SupportCardData>();
   const supportCardCharaIds = new Map<number, number>();
   const supportCardEffects = new Map<number, MasterSupportCardEffects>();
+  const supportCardHintSkills = new Map<number, number[]>();
   for (const sc of raw.support_cards ?? []) {
     const cleanTitle = sc.title.replace(/^\[|\]$/g, '').trim();
     if (sc.chara_id > 0) {
       supportCardCharaIds.set(sc.id, sc.chara_id);
+    }
+    if (Array.isArray(sc.hint_skills) && sc.hint_skills.length > 0) {
+      const cleanHints = Array.from(
+        new Set(
+          sc.hint_skills
+            .map((v) => Math.trunc(Number(v)))
+            .filter((v) => Number.isInteger(v) && v > 0)
+        )
+      );
+      if (cleanHints.length > 0) {
+        supportCardHintSkills.set(sc.id, cleanHints);
+      }
     }
     supportCards.set(sc.id, {
       id: String(sc.id),
@@ -461,6 +476,8 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
       baseCost: sk.base_cost ?? undefined,
       gradeValue: sk.grade_value !== 0 ? sk.grade_value : undefined,
       order: sk.disp_order > 0 ? sk.disp_order : undefined,
+      groupId: sk.group_id > 0 ? sk.group_id : undefined,
+      groupRate: sk.group_rate !== 0 ? sk.group_rate : undefined,
       description: sk.description || '',
       conditions,
       unique: isUnique,
@@ -614,6 +631,7 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
     supportCards,
     supportCardCharaIds,
     supportCardEffects,
+    supportCardHintSkills,
     supportCardLevels,
     skills,
     skillsByGroup,

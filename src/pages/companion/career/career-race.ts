@@ -7,7 +7,9 @@ import type { MasterSupportCardEffects, MasterSupportEffectRow } from './local-m
 export const SUPPORT_EFFECT_TRAINING_EFF = 8;
 export const SUPPORT_EFFECT_RACE_BONUS = 15;
 export const SUPPORT_EFFECT_FAN_BONUS = 16;
-export const SUPPORT_EFFECT_HINT_FREQ = 19;
+export const SUPPORT_EFFECT_HINT_LEVELS = 17;
+export const SUPPORT_EFFECT_HINT_FREQ = 18;
+export const SUPPORT_EFFECT_SPECIALTY_PRIORITY = 19;
 export const SUPPORT_EFFECT_EVENT_RECOVERY = 25;
 export const SUPPORT_EFFECT_EVENT_EFF = 26;
 
@@ -20,6 +22,7 @@ export interface SupportCardPassiveBonuses {
   raceBonusPct: number;
   fanBonusPct: number;
   trainingEffectPct: number;
+  hintLevelBonus: number;
   eventRecoveryPct: number;
   eventEffectivenessPct: number;
 }
@@ -59,6 +62,7 @@ export interface CareerOptionalRaceToday {
   name: string;
   shortName: string;
   grade: RaceGrade;
+  image?: string;
   distanceMeters: number | null;
   distanceLabel: 'Sprint' | 'Mile' | 'Medium' | 'Long' | null;
   groundLabel: 'Turf' | 'Dirt' | null;
@@ -164,6 +168,7 @@ export function computeCardPassiveBonuses(params: {
   let raceBonusPct = 0;
   let fanBonusPct = 0;
   let trainingEffectPct = 0;
+  let hintLevelBonus = 0;
   let eventRecoveryPct = 0;
   let eventEffectivenessPct = 0;
 
@@ -172,6 +177,7 @@ export function computeCardPassiveBonuses(params: {
     if (type === SUPPORT_EFFECT_RACE_BONUS) raceBonusPct += value;
     else if (type === SUPPORT_EFFECT_FAN_BONUS) fanBonusPct += value;
     else if (type === SUPPORT_EFFECT_TRAINING_EFF) trainingEffectPct += value;
+    else if (type === SUPPORT_EFFECT_HINT_LEVELS) hintLevelBonus += value;
     else if (type === SUPPORT_EFFECT_EVENT_RECOVERY) eventRecoveryPct += value;
     else if (type === SUPPORT_EFFECT_EVENT_EFF) eventEffectivenessPct += value;
   };
@@ -193,6 +199,7 @@ export function computeCardPassiveBonuses(params: {
     raceBonusPct,
     fanBonusPct,
     trainingEffectPct,
+    hintLevelBonus,
     eventRecoveryPct,
     eventEffectivenessPct
   };
@@ -484,6 +491,7 @@ export function findCurrentTurnOptionalRaces(params: {
       name: program.name,
       shortName: program.shortName || program.name,
       grade: program.grade,
+      image: program.image,
       distanceMeters: program.distance ?? null,
       distanceLabel: dist?.label ?? null,
       groundLabel,

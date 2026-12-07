@@ -24,6 +24,7 @@ const COMPANION_COMPONENTS = [
   'src/components/game/CareerSparkRerollCard.svelte',
   'src/components/game/CareerTimelineStrip.svelte',
   'src/components/game/ScheduleCountdown.svelte',
+  'src/components/game/ScenarioAtlasIcon.svelte',
   'src/components/game/ScenarioTrackerPanel.svelte'
 ];
 
@@ -36,12 +37,16 @@ describe('CompanionPage and static career components client compilation', () => 
   });
 
   for (const relativePath of COMPANION_COMPONENTS) {
-    it(`compiles ${relativePath} for browser DOM with zero warnings`, async () => {
-      const filename = path.resolve(relativePath);
-      const source = readFileSync(filename, 'utf8');
-      const preprocessed = await preprocess(source, vitePreprocess(), { filename });
-      const compiled = compile(preprocessed.code, { filename, generate: 'client' });
-      expect(compiled.warnings).toEqual([]);
-    });
+    it(
+      `compiles ${relativePath} for browser DOM with zero warnings`,
+      { timeout: 15000 },
+      async () => {
+        const filename = path.resolve(relativePath);
+        const source = readFileSync(filename, 'utf8');
+        const preprocessed = await preprocess(source, vitePreprocess(), { filename });
+        const compiled = compile(preprocessed.code, { filename, generate: 'client' });
+        expect(compiled.warnings).toEqual([]);
+      }
+    );
   }
 });

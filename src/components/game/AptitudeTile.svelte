@@ -40,7 +40,7 @@
       aria-label={label + ': not recorded'}
       title="Aptitude not recorded"
     >
-      —
+      -
     </span>
   {/if}
 </span>
@@ -54,7 +54,7 @@
     justify-content: space-between;
     gap: 4px;
     padding: 4px 8px;
-    border: 1px solid color-mix(in srgb, var(--aptitude-color) 18%, var(--border-subtle));
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--aptitude-color) 6%, var(--surface-2));
     color: var(--text-secondary);

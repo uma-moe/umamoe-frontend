@@ -4,13 +4,14 @@
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import StatTile from '@/components/game/StatTile.svelte';
   import Icon from '@/components/Icon.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import { copyText } from '@/lib/clipboard';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { rankTextIcon, umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { authRepository } from '@/services/auth/auth-repository';
@@ -70,6 +71,7 @@
   let silentConfirmLocalOnly = $state(false);
   let pendingSilentClose = $state(true);
   let selectedLayout = $state<DesktopWindowLayout>('right-half');
+  let selectedBrowser = $state('auto');
   let heartbeatBusy = $state(false);
   let heartbeatError = $state('');
   let heartbeatResult = $state<HeartbeatResponse | null>(null);
@@ -83,6 +85,7 @@
   ];
 
   let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
+  let nowUnixSec = $state(Math.floor(Date.now() / 1000));
 
   onMount(() => {
     let active = true;
@@ -91,10 +94,41 @@
         if (active) characters = map;
       })
       .catch(() => undefined);
+    const clockTimer = setInterval(() => {
+      nowUnixSec = Math.floor(Date.now() / 1000);
+    }, 1000);
     return () => {
       active = false;
+      clearInterval(clockTimer);
     };
   });
+
+  function formatElapsed(startedAt: number | null, nowSec: number): string {
+    const secs = startedAt && startedAt > 0 ? Math.max(0, nowSec - startedAt) : 14 * 60 + 32;
+    const hours = Math.floor(secs / 3600);
+    const mins = Math.floor((secs % 3600) / 60);
+    const rem = secs % 60;
+    const mm = String(mins).padStart(2, '0');
+    const ss = String(rem).padStart(2, '0');
+    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function discordButtonHref(url: string): string {
+    if (url.startsWith('https://uma.moe/')) {
+      return url.slice('https://uma.moe'.length) || '/';
+    }
+    return url;
+  }
+
+  function isExternalHref(url: string): boolean {
+    return /^https?:\/\//.test(url) && !url.startsWith('https://uma.moe/');
+  }
+
+  function scenarioMaxTurns(scenarioId: number | null): number {
+    if (scenarioId === 4) return 75;
+    if (scenarioId === 6) return 67;
+    return 78;
+  }
 
   const isConnected = $derived(session.connectionState === 'connected');
   const desktop = $derived(session.desktopStatus);
@@ -116,25 +150,100 @@
   );
   const discordPreviewDetails = $derived(
     !discordRpcEnabled
-      ? 'Discord Rich Presence paused'
+      ? 'Rich Presence paused'
       : (desktop?.discordRpcDetails ??
           (liveTraineeLabel
-            ? `Training ${liveTraineeLabel}${liveScenarioText ? ` · ${liveScenarioText}` : ''}`
-            : 'Training Oguri Cap · Grandmasters'))
+            ? `${liveTraineeLabel}${liveScenarioText ? ` | ${liveScenarioText}` : ''}`
+            : 'Oguri Cap | Grandmasters'))
   );
   const discordPreviewState = $derived(
     !discordRpcEnabled
       ? 'Cleared on Discord until re-enabled'
       : (desktop?.discordRpcState ??
           (session.livePacket || session.liveTurn
-            ? `Turn ${session.livePacket?.turn ?? session.liveTurn?.turn}/78 · Live Career`
-            : 'Turn 42/78 · 19,840 (UG) · 5-Stat 4,310'))
+            ? `Turn ${session.livePacket?.turn ?? session.liveTurn?.turn}/${scenarioMaxTurns(liveScenarioId)}`
+            : 'Classic Sep Late (42/78) | UG 19,840'))
   );
   const discordPreviewImage = $derived(
     !discordRpcEnabled
       ? '/logo.webp'
       : (desktop?.discordRpcImage ?? umaPortrait(liveCardId ?? 100601))
   );
+  const discordPreviewLargeText = $derived(
+    !discordRpcEnabled
+      ? 'uma.moe Companion'
+      : (desktop?.discordRpcLargeText ??
+          (liveTraineeLabel && liveScenarioText
+            ? `${liveScenarioText} | ${liveTraineeLabel}`
+            : 'Oguri Cap [Starlight Beat] | SPD 1100 / STA 820 / POW 950 / GUT 560 / WIT 880 | Great | 1,240 SP'))
+  );
+  const discordPreviewSmallImage = $derived(
+    !discordRpcEnabled
+      ? null
+      : desktop?.discordRpcDetails
+        ? desktop.discordRpcSmallImage
+        : discordPreviewIsLive
+          ? null
+          : rankTextIcon(18)
+  );
+  const discordPreviewSmallText = $derived(
+    !discordRpcEnabled
+      ? null
+      : desktop?.discordRpcDetails
+        ? desktop.discordRpcSmallText
+        : discordPreviewIsLive
+          ? liveScenarioText
+            ? `${liveScenarioText} | uma.moe`
+            : 'uma.moe Companion'
+          : 'Rank UG (19,840) | 185,400 fans | uma.moe'
+  );
+  const accountStepReady = $derived(Boolean((isSignedIn && accountId) || desktop?.uploadKey));
+  const accountStepPending = $derived(Boolean(isSignedIn && !accountId && !desktop?.uploadKey));
+  const accountStepStatus = $derived(
+    isSignedIn && accountId
+      ? 'Verified'
+      : !isSignedIn && desktop?.uploadKey
+        ? 'Key active'
+        : isSignedIn
+          ? 'Link ID'
+          : 'Sign in'
+  );
+  const uploadKeyStepReady = $derived(Boolean(desktop?.uploadKey || session.tokenHandedOff));
+  const uploadKeyStepPending = $derived(Boolean(isSignedIn && !desktop?.uploadKey));
+  const uploadKeyStepStatus = $derived(
+    desktop?.uploadKey
+      ? 'Saved'
+      : session.tokenHandedOff
+        ? 'Sent'
+        : isSignedIn
+          ? 'Not sent'
+          : 'Optional'
+  );
+  const bridgeStepPending = $derived(
+    session.connectionState === 'pairing' || session.connectionState === 'reconnecting'
+  );
+  const bridgeStepStatus = $derived(
+    isConnected ? 'Connected' : bridgeStepPending ? 'Pairing' : 'Offline'
+  );
+  const discordPreviewElapsed = $derived(
+    formatElapsed(desktop?.discordRpcStartedAt ?? null, nowUnixSec)
+  );
+  const discordPreviewButtons = $derived.by(() => {
+    if (!discordRpcEnabled) return [];
+    if (desktop?.discordRpcButtons && desktop.discordRpcButtons.length > 0) {
+      return desktop.discordRpcButtons;
+    }
+    if (accountId) {
+      return [
+        { label: 'View Trainer Profile', url: `/profile/${accountId}` },
+        { label: 'uma.moe Companion', url: '/companion' }
+      ];
+    }
+    return [
+      { label: 'uma.moe Companion', url: '/companion' },
+      { label: 'Open uma.moe', url: '/' }
+    ];
+  });
 
   function toggleDiscordRpc(): void {
     if (!isConnected) return;
@@ -169,6 +278,30 @@
     if (desktop?.windowLayout) {
       selectedLayout = desktop.windowLayout;
     }
+  });
+
+  $effect(() => {
+    if (desktop?.companionBrowser) {
+      selectedBrowser = desktop.companionBrowser;
+    }
+  });
+
+  const browserSelectOptions = $derived.by(() => {
+    const defaultLabel = desktop?.defaultBrowserLabel;
+    const options: { value: string; label: string; description?: string }[] = [
+      {
+        value: 'auto',
+        label: defaultLabel ? `System default (${defaultLabel})` : 'System default'
+      }
+    ];
+    for (const browser of desktop?.availableBrowsers ?? []) {
+      options.push({
+        value: browser.id,
+        label: browser.label,
+        description: browser.appMode ? 'App window (no tabs or URL bar)' : undefined
+      });
+    }
+    return options;
   });
 
   $effect(() => {
@@ -451,13 +584,26 @@
     aria-labelledby="setup-steps-heading"
   >
     <div class="setup-head">
-      <div class="setup-heading-copy">
-        <h2 id="setup-steps-heading">Quick Setup</h2>
-        <span class="setup-head-sub">
-          Pair desktop bridge, link trainer, and choose window mode
-        </span>
-      </div>
+      <h2 id="setup-steps-heading">Quick Setup</h2>
       <div class="setup-actions">
+        {#if !isSignedIn}
+          <Button
+            variant={desktop?.uploadKey ? 'secondary' : 'primary'}
+            size="sm"
+            href="/login?returnTo=/companion"
+          >
+            Sign In
+          </Button>
+        {:else if !desktop?.uploadKey}
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={keySetupBusy}
+            onclick={() => void ensureAndPushUploadKey()}
+          >
+            {companionToken ? 'Send Key' : 'Create Key'}
+          </Button>
+        {/if}
         <Button
           variant="ghost"
           size="sm"
@@ -473,87 +619,83 @@
     <ol class="setup-steps">
       <li class="setup-step">
         <div class="setup-step-head">
-          <strong>1. Account</strong>
           <span
             class="step-dot"
-            class:step-dot--ready={Boolean((isSignedIn && accountId) || desktop?.uploadKey)}
-            class:step-dot--pending={Boolean(isSignedIn && !accountId && !desktop?.uploadKey)}
+            class:step-dot--ready={accountStepReady}
+            class:step-dot--pending={accountStepPending}
           ></span>
+          <strong>Account</strong>
+          <span
+            class="step-status"
+            class:step-status--ready={accountStepReady}
+            class:step-status--pending={accountStepPending}
+          >
+            {accountStepStatus}
+          </span>
         </div>
         <p>
           {#if !isSignedIn && desktop?.uploadKey}
-            Desktop upload key is active. Sign in here only to view runs or manage linked accounts.
+            Upload key active on desktop. Sign in to view runs or linked accounts.
           {:else if !isSignedIn}
-            Sign in on uma.moe to enable automatic run and veteran uploads.
+            Sign in on uma.moe for automatic run and veteran uploads.
           {:else if !accountId}
             Link and verify your Trainer ID below.
           {:else}
-            Verified Trainer ID {accountId}.
+            Trainer ID {accountId} verified.
           {/if}
         </p>
-        {#if !isSignedIn}
-          <div class="setup-step-actions">
-            <Button
-              variant={desktop?.uploadKey ? 'secondary' : 'primary'}
-              size="sm"
-              href="/login?returnTo=/companion"
-            >
-              Sign In
-            </Button>
-          </div>
-        {/if}
       </li>
 
       <li class="setup-step">
         <div class="setup-step-head">
-          <strong>2. Upload Key</strong>
           <span
             class="step-dot"
-            class:step-dot--ready={Boolean(desktop?.uploadKey || session.tokenHandedOff)}
-            class:step-dot--pending={isSignedIn && !desktop?.uploadKey}
+            class:step-dot--ready={uploadKeyStepReady}
+            class:step-dot--pending={uploadKeyStepPending}
           ></span>
+          <strong>Upload Key</strong>
+          <span
+            class="step-status"
+            class:step-status--ready={uploadKeyStepReady}
+            class:step-status--pending={uploadKeyStepPending}
+          >
+            {uploadKeyStepStatus}
+          </span>
         </div>
         <p>
           {#if desktop?.uploadKey}
-            Desktop app holds your upload key and syncs directly in the background.
+            Saved in desktop app for direct background uploads.
           {:else if session.tokenHandedOff}
-            Upload key sent to desktop companion.
+            Sent to desktop companion.
           {:else if !isSignedIn}
-            Sign in first so this page can send an upload key to the companion app.
+            Sign in to provision a scoped upload key automatically.
           {:else}
-            Send a scoped upload key automatically so background and silent uploads work with no
-            manual paste.
+            Send a scoped key so uploads work without manual pasting.
           {/if}
         </p>
-        {#if isSignedIn && !desktop?.uploadKey}
-          <div class="setup-step-actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={keySetupBusy}
-              onclick={() => void ensureAndPushUploadKey()}
-            >
-              {companionToken ? 'Send Key to App' : 'Create & Send Key'}
-            </Button>
-          </div>
-        {/if}
       </li>
 
       <li class="setup-step">
         <div class="setup-step-head">
-          <strong>3. Desktop Bridge</strong>
           <span
             class="step-dot"
             class:step-dot--ready={isConnected}
-            class:step-dot--pending={session.connectionState === 'pairing' ||
-              session.connectionState === 'reconnecting'}
+            class:step-dot--pending={bridgeStepPending}
           ></span>
+          <strong>Desktop Bridge</strong>
+          <span
+            class="step-status"
+            class:step-status--ready={isConnected}
+            class:step-status--pending={bridgeStepPending}
+          >
+            {bridgeStepStatus}
+          </span>
         </div>
         <p>
           {#if isConnected}
-            Connected to uma.moe Companion {desktop ? `v${desktop.companionVersion}` : ''}.
+            Connected{desktop ? ` (v${desktop.companionVersion})` : ''}.
           {:else}
-            Waiting for local companion app on 127.0.0.1:42420.
+            Waiting for desktop app on 127.0.0.1:42420.
           {/if}
         </p>
       </li>
@@ -659,42 +801,16 @@
         <div class="mode-card-title">
           <Icon
             name="gamepad"
-            size={20}
+            size={18}
           />
           <h3>Career Helper</h3>
         </div>
-        {#if desktop?.setupCompleted && !desktop.silentMode}
-          <Badge tone="accent">Active</Badge>
-        {:else}
-          <Badge tone="neutral">Recommended</Badge>
-        {/if}
       </div>
 
       <p class="setup-muted">
-        Docked live companion beside the game with UmaLauncher training metrics and UmaLadder pace
-        scoring.
+        Docked alongside the game with live training outcomes, support bond meters, choice events,
+        SP planner, and scenario trackers.
       </p>
-
-      <ul class="mode-points">
-        <li>5-facility matrix with overcap gains, fail %, useful bond, and EV score</li>
-        <li>Support deck bond meters, race countdowns, and scenario trackers</li>
-        <li>One-click handoff to Build Optimizer, Race Simulator, and GameTora</li>
-      </ul>
-
-      <div class="mode-layout-row">
-        <span>Window size</span>
-        <SegmentedControl
-          label="Docked companion window size"
-          compact
-          options={layoutOptions}
-          value={selectedLayout}
-          onchange={(next) => {
-            const layout = next as DesktopWindowLayout;
-            selectedLayout = layout;
-            if (isConnected) session.sendWindowAction(layout);
-          }}
-        />
-      </div>
 
       <div class="mode-footer">
         <Button
@@ -717,26 +833,19 @@
         <div class="mode-card-title">
           <Icon
             name="eye-off"
-            size={20}
+            size={18}
           />
           <h3>Silent Mode</h3>
         </div>
         {#if silentModeActive}
           <Badge tone="success">Active</Badge>
-        {:else}
-          <Badge tone="neutral">Upload Only</Badge>
         {/if}
       </div>
 
       <p class="setup-muted">
-        Zero companion UI and no window popup when playing. Data uploads quietly in the background.
+        Syncs career runs, veterans, CM results, and profile data in the background without opening
+        a companion window. Reopen anytime from the tray icon.
       </p>
-
-      <ul class="mode-points">
-        <li>Automatic veterans, career runs, CM results, and profile sync</li>
-        <li>No companion window opens on startup or when launching Uma Musume</li>
-        <li>Reopen anytime from the system tray icon or uma.moe/companion</li>
-      </ul>
 
       {#if silentConfirmLocalOnly}
         <div class="verify-box">
@@ -818,6 +927,75 @@
   </div>
 
   <section
+    class="setup-card layout-bar"
+    aria-label="Companion window settings"
+  >
+    <div class="layout-bar-row">
+      <div class="layout-bar-title">
+        <Icon
+          name="crop"
+          size={16}
+        />
+        <strong>Window size</strong>
+      </div>
+      <SegmentedControl
+        label="Docked companion window size"
+        compact
+        options={layoutOptions}
+        value={selectedLayout}
+        onchange={(next) => {
+          const layout = next as DesktopWindowLayout;
+          selectedLayout = layout;
+          if (isConnected) session.sendWindowAction(layout);
+        }}
+      />
+    </div>
+
+    <div class="layout-bar-row layout-bar-row--divider">
+      <div class="layout-bar-title">
+        <Icon
+          name="compass"
+          size={16}
+        />
+        <strong>Browser</strong>
+      </div>
+      <div class="browser-control-group">
+        <div class="browser-select-wrap">
+          <SelectField
+            id="companion-browser-select"
+            label="Companion browser"
+            hideLabel
+            options={browserSelectOptions}
+            value={selectedBrowser}
+            disabled={!isConnected}
+            onchange={(next) => {
+              selectedBrowser = next;
+              if (isConnected) {
+                session.updateDesktopSettings({ companionBrowser: next });
+              }
+            }}
+          />
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!isConnected || silentModeActive}
+          onclick={() => {
+            if (isConnected) {
+              session.updateDesktopSettings({
+                companionBrowser: selectedBrowser,
+                relaunchWindow: true
+              });
+            }
+          }}
+        >
+          Reopen
+        </Button>
+      </div>
+    </div>
+  </section>
+
+  <section
     class="setup-card discord-rpc-card"
     aria-labelledby="discord-rpc-heading"
   >
@@ -827,16 +1005,14 @@
           name="discord"
           size={18}
         />
-        <h2 id="discord-rpc-heading">Discord "Now Playing" Rich Presence</h2>
-        <Badge tone={!discordRpcEnabled ? 'neutral' : discordRpcConnected ? 'success' : 'warning'}>
-          {!discordRpcEnabled
-            ? 'Paused'
-            : discordRpcConnected
-              ? 'Live in Discord'
-              : isConnected
-                ? 'Waiting for Discord / Game'
-                : 'Desktop App Required'}
-        </Badge>
+        <h2 id="discord-rpc-heading">Discord Rich Presence</h2>
+        {#if !discordRpcEnabled}
+          <Badge tone="neutral">Paused</Badge>
+        {:else if discordRpcConnected}
+          <Badge tone="success">Connected</Badge>
+        {:else if isConnected}
+          <Badge tone="warning">Waiting for Discord</Badge>
+        {/if}
       </div>
       <Button
         variant={discordRpcEnabled ? 'secondary' : 'primary'}
@@ -854,61 +1030,101 @@
     <div class="discord-rpc-grid">
       <div
         class="discord-embed-preview"
-        aria-label="Discord Now Playing live preview"
+        class:is-paused={!discordRpcEnabled}
+        aria-label="Discord Rich Presence preview"
       >
-        <div class="discord-embed-kicker">
-          {!discordRpcEnabled
-            ? 'PRESENCE PAUSED'
-            : discordPreviewIsLive
-              ? 'PLAYING A GAME'
-              : 'PLAYING A GAME · SAMPLE PREVIEW'}
+        <div class="discord-embed-head">
+          <span class="discord-embed-header">Playing</span>
+          {#if !discordRpcEnabled}
+            <span class="discord-embed-tag">Paused</span>
+          {:else if !discordPreviewIsLive}
+            <span class="discord-embed-tag">Sample</span>
+          {/if}
         </div>
         <div class="discord-embed-body">
           <div class="discord-embed-art">
             <img
               src={discordPreviewImage}
-              alt="Active trainee portrait"
+              alt={discordPreviewLargeText}
+              title={discordPreviewLargeText}
               width="64"
               height="64"
             />
-            <img
-              class="discord-embed-small-badge"
-              src="/logo.webp"
-              alt="uma.moe"
-              width="22"
-              height="22"
-            />
+            {#if discordRpcEnabled && discordPreviewSmallImage}
+              <img
+                class="discord-embed-small-badge"
+                src={discordPreviewSmallImage}
+                alt={discordPreviewSmallText ?? 'Rank badge'}
+                title={discordPreviewSmallText ?? undefined}
+                width="24"
+                height="24"
+              />
+            {/if}
           </div>
           <div class="discord-embed-copy">
             <strong>uma.moe</strong>
-            <span>{discordPreviewDetails}</span>
-            <span>{discordPreviewState}</span>
-            <small>Elapsed timer updates live per turn</small>
+            <span
+              class="discord-embed-details"
+              title={discordPreviewDetails}
+            >
+              {discordPreviewDetails}
+            </span>
+            <span
+              class="discord-embed-state"
+              title={discordPreviewState}
+            >
+              {discordPreviewState}
+            </span>
+            {#if discordRpcEnabled}
+              <span class="discord-embed-elapsed">
+                <Icon
+                  name="gamepad"
+                  size={12}
+                />
+                <span>{discordPreviewElapsed}</span>
+              </span>
+            {/if}
           </div>
         </div>
-        <div class="discord-embed-buttons">
-          <a
-            href={accountId ? `/profile/${accountId}` : '/companion'}
-            class="discord-embed-btn"
-          >
-            {accountId ? 'View Trainer Profile' : 'uma.moe Companion'}
-          </a>
-        </div>
+        {#if discordPreviewButtons.length > 0}
+          <div class="discord-embed-buttons">
+            {#each discordPreviewButtons as btn (btn.label)}
+              <a
+                href={discordButtonHref(btn.url)}
+                target={isExternalHref(btn.url) ? '_blank' : undefined}
+                rel={isExternalHref(btn.url) ? 'noopener noreferrer' : undefined}
+                class="discord-embed-btn"
+              >
+                {btn.label}
+              </a>
+            {/each}
+          </div>
+        {/if}
       </div>
 
       <div class="discord-rpc-meta">
         <p class="setup-muted">
-          Automatically displays your current trainee portrait, scenario, turn progress, estimated
-          rating grade, 5-stat sum, and elapsed timer directly on your Discord profile while
-          Umamusume is running.
+          Displays your active trainee portrait, scenario, turn progress, and live rank emblem on
+          your Discord profile while the game is running.
         </p>
-        <ul class="discord-rpc-bullets">
-          <li>Connects locally via Discord desktop IPC with zero tokens or OAuth permissions.</li>
-          <li>
-            Automatically switches to menus when idle and clears immediately when the game closes.
-          </li>
-          <li>Also toggleable anytime from the system tray menu.</li>
-        </ul>
+        <dl class="discord-rpc-spec">
+          <div class="discord-spec-row">
+            <dt>Portrait hover</dt>
+            <dd>{discordPreviewLargeText}</dd>
+          </div>
+          {#if discordPreviewSmallText}
+            <div class="discord-spec-row">
+              <dt>Badge hover</dt>
+              <dd>{discordPreviewSmallText}</dd>
+            </div>
+          {/if}
+          {#if desktop?.discordRpcSummary}
+            <div class="discord-spec-row">
+              <dt>Status</dt>
+              <dd>{desktop.discordRpcSummary}</dd>
+            </div>
+          {/if}
+        </dl>
       </div>
     </div>
   </section>

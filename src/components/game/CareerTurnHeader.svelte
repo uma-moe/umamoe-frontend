@@ -1,13 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Badge from '@/components/Badge.svelte';
-  import { statIcon } from '@/lib/game-assets/art-links';
-  import type {
-    CareerAdvisory,
-    CareerStatBarData,
-    SpPlannerResult
+  import Icon from '@/components/Icon.svelte';
+  import type { IconName } from '@/components/icon-types';
+  import { SKILL_POINTS_ICON, statIcon, statusRankIcon } from '@/lib/game-assets/art-links';
+  import {
+    computeEndingOvercapWaste,
+    type CareerAdvisory,
+    type CareerEndingBonusEstimate,
+    type CareerStatBarData,
+    type SpPlannerResult
   } from '@/pages/companion/career/career-planner';
-  import Artwork from './Artwork.svelte';
   import EnergyBar from './EnergyBar.svelte';
   import MoodBadge from './MoodBadge.svelte';
   import RankBadge from './RankBadge.svelte';
@@ -27,7 +29,9 @@
     energy: number;
     maxEnergy: number;
     projectedEnergyDelta?: number | null;
+    projectedSpDelta?: number | null;
     projectedStatDeltas?: readonly [number, number, number, number, number] | null;
+    projectedRawStatDeltas?: readonly [number, number, number, number, number] | null;
     skillPoints: number;
     fans: number;
     wins: number;
@@ -35,6 +39,7 @@
     evaluationValue?: number | null;
     conditions?: CareerConditionBadge[];
     statBars?: CareerStatBarData[];
+    endingBonus?: CareerEndingBonusEstimate | null;
     spPlan?: SpPlannerResult | null;
     livePaceJudge?: CareerLivePaceJudge | null;
     advisories?: CareerAdvisory[];
@@ -44,10 +49,7 @@
 
   let {
     traineeName,
-    traineeSubtitle,
-    traineeImage,
     scenarioName,
-    scenarioImage,
     turn,
     maxTurns,
     calendarLabel,
@@ -55,7 +57,9 @@
     energy,
     maxEnergy,
     projectedEnergyDelta = null,
+    projectedSpDelta = null,
     projectedStatDeltas = null,
+    projectedRawStatDeltas = null,
     skillPoints,
     fans,
     wins,
@@ -63,264 +67,492 @@
     evaluationValue = null,
     conditions = [],
     statBars = [],
+    endingBonus = null,
     spPlan = null,
-    livePaceJudge = null,
-    advisories = [],
-    isSample = false,
     actions
   }: Props = $props();
 
-  let scenarioLogoFailed = $state(false);
+  let failedRankIcons = $state.raw<Set<string>>(new Set());
 
-  $effect(() => {
-    scenarioImage;
-    scenarioLogoFailed = false;
-  });
+  function markRankIconFailed(src: string): void {
+    if (failedRankIcons.has(src)) return;
+    const next = new Set(failedRankIcons);
+    next.add(src);
+    failedRankIcons = next;
+  }
 
-  const formattedFans = $derived(fans.toLocaleString('en-US'));
-  const hasRankJump = $derived(Boolean(spPlan));
+  interface ConditionPresentation {
+    kind:
+      | 'fast-learner'
+      | 'charming'
+      | 'hot-topic'
+      | 'practice-good'
+      | 'bright'
+      | 'warning'
+      | 'danger'
+      | 'neutral';
+    icon?: IconName;
+    useSpIcon?: boolean;
+    hint?: string;
+    tooltip: string;
+  }
 
-  function advisoryTag(tone: CareerAdvisory['tone']): string {
-    if (tone === 'warning') return 'Alert';
-    if (tone === 'success') return 'Bonus';
-    return 'Tip';
+  function conditionPriority(cond: CareerConditionBadge): number {
+    if (cond.tone === 'danger') return 0;
+    if (cond.tone === 'warning') return 1;
+    if (cond.tone === 'success') return 2;
+    return 3;
+  }
+
+  const orderedConditions = $derived(
+    [...conditions].sort((a, b) => conditionPriority(a) - conditionPriority(b) || a.id - b.id)
+  );
+
+  function conditionPresentation(cond: CareerConditionBadge): ConditionPresentation {
+    switch (cond.id) {
+      case 1:
+        return {
+          kind: 'danger',
+          icon: 'moon',
+          hint: '-EN/turn',
+          tooltip: 'Night Owl: loses energy at turn start (visit Infirmary to cure)'
+        };
+      case 2:
+        return {
+          kind: 'danger',
+          icon: 'warning',
+          hint: 'Skip risk',
+          tooltip: 'Slacker: may skip training randomly (visit Infirmary to cure)'
+        };
+      case 3:
+        return {
+          kind: 'danger',
+          icon: 'warning',
+          hint: '-Mood',
+          tooltip: 'Skin Outbreak: risks random mood drop (visit Infirmary to cure)'
+        };
+      case 4:
+        return {
+          kind: 'danger',
+          icon: 'warning',
+          hint: 'No SPD',
+          tooltip: 'Slow Metabolism: blocks Speed gains from training (visit Infirmary to cure)'
+        };
+      case 5:
+        return {
+          kind: 'danger',
+          icon: 'warning',
+          hint: 'Mood lock',
+          tooltip: 'Migraine: prevents Mood from increasing (visit Infirmary to cure)'
+        };
+      case 6:
+        return {
+          kind: 'warning',
+          icon: 'warning',
+          hint: '+2% fail',
+          tooltip: 'Practice Poor: increases training failure rate by +2%'
+        };
+      case 7:
+        return {
+          kind: 'fast-learner',
+          useSpIcon: true,
+          hint: '-10% SP',
+          tooltip: 'Fast Learner: -10% skill point cost on all skills'
+        };
+      case 8:
+        return {
+          kind: 'charming',
+          icon: 'heart',
+          hint: '+2 bond',
+          tooltip: 'Charming: +2 extra bond gain when training with partners'
+        };
+      case 9:
+        return {
+          kind: 'hot-topic',
+          icon: 'users',
+          hint: '+2 staff',
+          tooltip: 'Hot Topic: +2 bond gain with Director Akikawa and reporters'
+        };
+      case 10:
+        return {
+          kind: 'practice-good',
+          icon: 'trending-up',
+          hint: '-2% fail',
+          tooltip: 'Practice Perfect: lowers training failure rate by 2%'
+        };
+      case 11:
+        return {
+          kind: 'practice-good',
+          icon: 'trending-up',
+          hint: '-5% fail',
+          tooltip: 'Practice Perfect+: lowers training failure rate by 5%'
+        };
+      case 12:
+        return {
+          kind: 'warning',
+          icon: 'warning',
+          hint: '-Energy',
+          tooltip: 'Under the Weather: negative condition active (visit Infirmary to cure)'
+        };
+      case 13:
+        return {
+          kind: 'bright',
+          icon: 'star',
+          hint: 'Buff',
+          tooltip: 'Shining Brightly: positive career condition active'
+        };
+      case 19:
+      case 20:
+        return {
+          kind: 'danger',
+          icon: 'warning',
+          hint: 'Infirmary',
+          tooltip: `${cond.label}: negative condition active (visit Infirmary to cure)`
+        };
+      default:
+        if (cond.tone === 'danger') {
+          return {
+            kind: 'danger',
+            icon: 'warning',
+            hint: 'Infirmary',
+            tooltip: `${cond.label}: negative condition active (visit Infirmary to cure)`
+          };
+        }
+        if (cond.tone === 'warning') {
+          return {
+            kind: 'warning',
+            icon: 'warning',
+            tooltip: `${cond.label}: negative condition active`
+          };
+        }
+        return {
+          kind: 'neutral',
+          icon: 'star',
+          tooltip: cond.label
+        };
+    }
+  }
+
+  const compactFans = $derived(
+    fans >= 100000
+      ? `${Math.round(fans / 1000)}k`
+      : fans >= 1000
+        ? `${(fans / 1000).toFixed(1)}k`
+        : fans.toLocaleString('en-US')
+  );
+  const displayScore = $derived(spPlan?.floorScore ?? evaluationValue ?? 0);
+  const hasCeilingGain = $derived(Boolean(spPlan && spPlan.ceilingScore > spPlan.floorScore));
+  const cleanCalendar = $derived(calendarLabel.replace(' (Pre-Debut)', ''));
+
+  const endingBreakdownSummary = $derived(
+    endingBonus && endingBonus.breakdown.length > 0
+      ? endingBonus.breakdown.map((b) => `${b.label} +${b.rawGain}`).join(', ')
+      : ''
+  );
+
+  function statCellMetrics(
+    bar: CareerStatBarData,
+    idx: number
+  ): {
+    projDelta: number;
+    previewVal: number;
+    previewFillPct: number;
+    projectedWaste: number;
+    overSafeCap: boolean;
+    nearSafeCap: boolean;
+    tooltip: string;
+  } {
+    const rawDelta = projectedRawStatDeltas?.[idx] ?? projectedStatDeltas?.[idx] ?? 0;
+    const projDelta = rawDelta;
+    const previewVal =
+      rawDelta !== 0 ? Math.min(bar.cap, Math.max(0, bar.value + rawDelta)) : bar.value;
+    const previewFillPct = Math.min(100, Math.round((previewVal / bar.cap) * 100));
+    const projectedWaste = computeEndingOvercapWaste(previewVal, bar.cap, bar.endingBonusRaw);
+    const overSafeCap = projectedWaste > 0;
+    const nearSafeCap =
+      !overSafeCap &&
+      bar.endingBonusRaw > 0 &&
+      (rawDelta !== 0 ? previewVal >= bar.safeCap - 25 : bar.nearOvercap);
+
+    const parts = [
+      `${bar.shortLabel}: ${bar.value.toLocaleString('en-US')} / ${bar.cap.toLocaleString('en-US')} (${bar.rank.label}, ${bar.ratingPoints} pts)`
+    ];
+    if (projDelta !== 0) {
+      parts.push(`Preview ${projDelta > 0 ? `+${projDelta}` : projDelta}`);
+    }
+    if (bar.endingBonusRaw > 0) {
+      const endLine = endingBreakdownSummary
+        ? `Safe ceiling ${bar.safeCap.toLocaleString('en-US')} before ~+${bar.endingBonusEffective} end bonus (${endingBreakdownSummary})`
+        : `Safe ceiling ${bar.safeCap.toLocaleString('en-US')} before ~+${bar.endingBonusEffective} end-of-career bonus`;
+      parts.push(endLine);
+      if (projectedWaste > 0) {
+        parts.push(`Overcaps by ${projectedWaste} after career ending`);
+      }
+    }
+    return {
+      projDelta,
+      previewVal,
+      previewFillPct,
+      projectedWaste,
+      overSafeCap,
+      nearSafeCap,
+      tooltip: parts.join('\n')
+    };
   }
 </script>
 
 <section
   class="cockpit-hero"
-  aria-label="Live career overview"
+  aria-label="Live career status and stats"
 >
-  <div class="cockpit-hero-top">
-    <div class="cockpit-identity">
-      <Artwork
-        src={traineeImage}
-        alt={traineeName}
-        kind="character"
-        size="xs"
+  <div class="hero-status-bar">
+    <div class="hero-status-left">
+      <MoodBadge
+        {mood}
+        compact
       />
-      <div class="cockpit-name-line">
-        <strong title={traineeSubtitle ? `${traineeName} (${traineeSubtitle})` : traineeName}>
-          {traineeName}
-        </strong>
-        {#if traineeSubtitle}
-          <span class="cockpit-sub">{traineeSubtitle}</span>
-        {/if}
-        <span
-          class="cockpit-chip"
-          title="Active training scenario"
-        >
-          {#if scenarioImage && !scenarioLogoFailed}
-            <img
-              src={scenarioImage}
-              alt=""
-              decoding="async"
-              onerror={() => (scenarioLogoFailed = true)}
-            />
-          {/if}
-          <span>{scenarioName}</span>
-        </span>
-        <span class="cockpit-chip cockpit-chip--num">Turn {turn}/{maxTurns}</span>
-        <span class="cockpit-chip">{calendarLabel.replace(' (Pre-Debut)', '')}</span>
-        <MoodBadge
-          {mood}
-          compact
-        />
-        {#if livePaceJudge}
-          <span
-            class={`pace-judge-pill pace-judge--${livePaceJudge.tier}`}
-            title={livePaceJudge.detail}
-          >
-            <strong>P{livePaceJudge.parsePct}</strong>
-            <span>{livePaceJudge.verdict}</span>
-          </span>
-        {/if}
-        {#each conditions as cond (cond.id)}
-          <Badge tone={cond.tone}>{cond.label}</Badge>
-        {/each}
-        {#if isSample}
-          <Badge tone="neutral">Sample</Badge>
-        {/if}
-      </div>
-    </div>
-
-    {#if actions}
-      <div class="cockpit-handoffs">
-        {@render actions()}
-      </div>
-    {/if}
-  </div>
-
-  {#if statBars.length > 0}
-    <div
-      class="split-stats-grid"
-      aria-label="Current trainee stats with 1200 overcap progress"
-    >
-      {#each statBars as bar, idx (bar.key)}
-        {@const projDelta = projectedStatDeltas?.[idx] ?? 0}
+      {#if orderedConditions.length > 0}
         <div
-          class="split-stat"
-          class:is-previewing={projDelta !== 0}
-          style:--bar-color={`var(--stat-${bar.key})`}
-          title={`${bar.shortLabel}: ${bar.value} / ${bar.cap} (${bar.rank.label}, ${bar.ratingPoints} rating pts)${projDelta !== 0 ? ` · Preview ${projDelta > 0 ? `+${projDelta}` : projDelta}` : ''}`}
+          class="hero-conditions"
+          aria-label="Active career conditions"
         >
-          <div class="split-stat-head">
-            <span class="split-stat-name">
-              <img
-                src={statIcon(bar.key)}
-                alt=""
-                decoding="async"
-              />
-              <span>{bar.shortLabel}</span>
-            </span>
-            <span class="split-stat-nums">
-              <span
-                class="split-stat-rank"
-                style:color={bar.rank.colorToken}
-              >
-                {bar.rank.label}
-              </span>
-              <strong>{bar.value}</strong>
-              <span class="split-stat-cap">/{bar.cap}</span>
-              {#if projDelta !== 0}
-                <span
-                  class="stat-preview-delta"
-                  class:delta-down={projDelta < 0}
-                  title="Projected gain from hovered training or event choice"
-                >
-                  {projDelta > 0 ? `+${projDelta}` : projDelta}
-                </span>
-              {:else if bar.delta && bar.delta !== 0}
-                <span
-                  class="stat-delta"
-                  class:delta-up={bar.delta > 0}
-                  class:delta-down={bar.delta < 0}
-                  title="Gain since previous turn"
-                >
-                  {bar.delta > 0 ? `+${bar.delta}` : bar.delta}
-                </span>
+          {#each orderedConditions as cond (cond.id)}
+            {@const pres = conditionPresentation(cond)}
+            <span
+              class={`cond-chip cond-chip--${pres.kind}`}
+              title={pres.tooltip}
+            >
+              {#if pres.useSpIcon}
+                <img
+                  class="cond-chip-img"
+                  src={SKILL_POINTS_ICON}
+                  alt=""
+                  width="12"
+                  height="12"
+                  decoding="async"
+                />
+              {:else if pres.icon}
+                <Icon
+                  name={pres.icon}
+                  size={11}
+                />
+              {/if}
+              <span>{cond.label}</span>
+              {#if pres.hint}
+                <small class="cond-chip-hint">{pres.hint}</small>
               {/if}
             </span>
-          </div>
-          <div class="split-bar-track">
-            <span
-              class="split-bar-base"
-              style:flex-grow={100 - bar.overcapRatioPct}
-            >
-              <span
-                class="split-bar-fill"
-                style:width={`${bar.baseFillPct}%`}
-              ></span>
-            </span>
-            {#if bar.overcapRatioPct > 0}
-              <span
-                class="split-bar-overcap"
-                style:flex-grow={bar.overcapRatioPct}
-              >
-                <span
-                  class="split-bar-fill split-bar-fill--overcap"
-                  style:width={`${bar.overcapFillPct}%`}
-                ></span>
-              </span>
-            {/if}
-          </div>
+          {/each}
         </div>
-      {/each}
+      {:else}
+        <span class="hero-quiet-cal">{cleanCalendar}</span>
+      {/if}
     </div>
-  {/if}
 
-  <div
-    class="cockpit-vitals-strip"
-    class:cockpit-vitals-strip--no-rank={!hasRankJump && !(evaluationValue && evaluationValue > 0)}
-  >
-    <div class="cockpit-energy-box">
+    <div class="hero-status-right">
+      {#if endingBonus && endingBonus.rawPerStat > 0}
+        <span
+          class="hero-ending-tag"
+          title={`Estimated career ending bonus per stat: +${endingBonus.rawPerStat} raw${endingBreakdownSummary ? ` (${endingBreakdownSummary})` : ''}. Avoid training past the amber ceiling zone on each stat bar.`}
+        >
+          End +{endingBonus.rawPerStat}
+        </span>
+      {/if}
+      <span
+        class="hero-turn-tag"
+        title={`${traineeName} (${cleanCalendar}, ${scenarioName})`}
+      >
+        T{turn}/{maxTurns}
+      </span>
+      {#if actions}
+        <div class="hero-actions">
+          {@render actions()}
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  <div class="hero-vitals-band">
+    <div
+      class="vital-cell vital-energy"
+      title={`Energy ${energy} / ${maxEnergy}`}
+    >
       <EnergyBar
         current={energy}
         max={maxEnergy}
         projectedDelta={projectedEnergyDelta}
-        compact
+        thick
       />
     </div>
 
     <div
-      class="cockpit-mini-vital"
-      title="Available Skill Points"
+      class="vital-cell metric-item"
+      title={projectedSpDelta !== null && projectedSpDelta !== 0
+        ? `Unspent skill points (preview ${projectedSpDelta > 0 ? `+${projectedSpDelta}` : projectedSpDelta})`
+        : 'Unspent skill points'}
     >
-      <span>Skill Pts</span>
-      <strong><SkillPoints value={skillPoints} /></strong>
-    </div>
-    <div
-      class="cockpit-mini-vital"
-      title={`Current fans, Career record ${wins}W / ${races}R`}
-    >
-      <span>Fans</span>
-      <strong>{formattedFans}</strong>
+      <span class="metric-label">SP</span>
+      <strong class="metric-val">
+        <SkillPoints value={skillPoints} />
+        {#if projectedSpDelta !== null && projectedSpDelta !== 0}
+          <span
+            class="stat-preview"
+            class:is-down={projectedSpDelta < 0}
+          >
+            {projectedSpDelta > 0 ? `+${projectedSpDelta}` : projectedSpDelta}
+          </span>
+        {/if}
+      </strong>
     </div>
 
-    {#if spPlan}
-      <div
-        class="cockpit-rank-box"
-        title={`Current rating ${spPlan.floorScore.toLocaleString('en-US')} -> Projected rating after spending SP ${spPlan.ceilingScore.toLocaleString('en-US')}`}
-      >
-        <div class="cockpit-rank-head">
-          <span class="cockpit-rank-label">Est. Rating (Now → With SP)</span>
-          {#if spPlan.nextRank.nextRankLabel}
-            <span class="cockpit-rank-to-next">
-              +{spPlan.nextRank.pointsToNext} to {spPlan.nextRank.nextRankLabel}
-            </span>
-          {/if}
-        </div>
-        <div class="cockpit-rank-main">
-          <div class="cockpit-rank-row">
-            <RankBadge
-              score={spPlan.floorScore}
-              size="xs"
-            />
-            <span>{spPlan.floorScore.toLocaleString('en-US')}</span>
-            <span class="cockpit-rank-arrow">→</span>
-            <RankBadge
-              score={spPlan.ceilingScore}
-              size="xs"
-            />
-            <strong class="cockpit-rank-ceil">
-              {spPlan.ceilingScore.toLocaleString('en-US')}
-            </strong>
-          </div>
-          {#if spPlan.nextRank.nextRankLabel}
-            <span class="cockpit-rank-bar">
-              <span style:width={`${spPlan.nextRank.progressPct}%`}></span>
-            </span>
-          {/if}
-        </div>
-      </div>
-    {:else if evaluationValue && evaluationValue > 0}
-      <div class="cockpit-rank-box">
-        <div class="cockpit-rank-head">
-          <span class="cockpit-rank-label">Est. Rating</span>
-        </div>
-        <div class="cockpit-rank-row">
+    <div
+      class="vital-cell metric-item"
+      title={`Fans: ${fans.toLocaleString('en-US')} (${wins}W / ${races}R)`}
+    >
+      <span class="metric-label">Fans</span>
+      <strong class="metric-val">
+        <Icon
+          name="users"
+          size={12}
+        />
+        <span>{compactFans}</span>
+      </strong>
+    </div>
+
+    <div
+      class="vital-cell rating-block"
+      title={spPlan
+        ? `Current rating ${spPlan.floorScore.toLocaleString('en-US')}, projected after SP ${spPlan.ceilingScore.toLocaleString('en-US')}`
+        : `Estimated rating ${displayScore.toLocaleString('en-US')}`}
+    >
+      <div class="rating-top-line">
+        {#if displayScore > 0}
           <RankBadge
-            score={evaluationValue}
-            size="xs"
+            score={displayScore}
+            size="sm"
           />
-          <strong class="cockpit-rank-ceil">
-            {evaluationValue.toLocaleString('en-US')}
-          </strong>
+        {/if}
+        <div class="rating-scores">
+          <div class="rating-main-line">
+            <strong class="rating-floor">{displayScore.toLocaleString('en-US')}</strong>
+            {#if hasCeilingGain && spPlan}
+              <span class="rating-arrow">→</span>
+              <RankBadge
+                score={spPlan.ceilingScore}
+                size="xs"
+              />
+              <strong class="rating-ceil">{spPlan.ceilingScore.toLocaleString('en-US')}</strong>
+            {/if}
+          </div>
+          {#if spPlan?.nextRank.nextRankLabel}
+            <div class="rating-progress-row">
+              <span class="rating-bar">
+                <span style:width={`${spPlan.nextRank.progressPct}%`}></span>
+              </span>
+              <span class="rating-to-next">
+                <span>+{spPlan.nextRank.pointsToNext} to</span>
+                <RankBadge
+                  label={spPlan.nextRank.nextRankLabel}
+                  size="xs"
+                />
+              </span>
+            </div>
+          {/if}
         </div>
       </div>
-    {/if}
+    </div>
   </div>
 
-  {#if advisories.length > 0}
+  {#if statBars.length > 0}
     <div
-      class="cockpit-advisories"
-      aria-label="Live run advisories"
+      class="stats-strip"
+      aria-label="Current trainee stats and career ending cap buffer"
     >
-      {#each advisories as adv, idx (`${adv.tone}-${idx}`)}
-        <span class={`advisory-pill advisory-pill--${adv.tone}`}>
-          <span class="advisory-tag">{advisoryTag(adv.tone)}</span>
-          <span>{adv.text}</span>
-        </span>
+      {#each statBars as bar, idx (bar.key)}
+        {@const m = statCellMetrics(bar, idx)}
+        {@const rankSrc = statusRankIcon(bar.rank.iconIndex)}
+        {@const showRankImg = !failedRankIcons.has(rankSrc)}
+        {@const reserveWidthPct = Math.max(0, 100 - bar.safeCapPct)}
+        <div
+          class="stat-cell"
+          class:is-previewing={m.projDelta !== 0}
+          class:is-overcap-warn={m.nearSafeCap}
+          class:is-overcap-danger={m.overSafeCap}
+          style:--bar-color={`var(--stat-${bar.key})`}
+          title={m.tooltip}
+        >
+          <div class="stat-cell-row">
+            <span class="stat-cell-left">
+              <img
+                class="stat-icon-img"
+                src={statIcon(bar.key)}
+                alt=""
+                width="14"
+                height="14"
+                decoding="async"
+              />
+              <strong class="stat-val">{bar.value}</strong>
+              {#if m.projDelta !== 0}
+                <span
+                  class="stat-preview"
+                  class:is-down={m.projDelta < 0}
+                  class:is-waste={m.overSafeCap && m.projDelta > 0}
+                >
+                  {m.projDelta > 0 ? `+${m.projDelta}` : m.projDelta}
+                </span>
+              {:else if m.overSafeCap}
+                <span class="stat-overcap-tag">-{m.projectedWaste}</span>
+              {:else if m.nearSafeCap}
+                <span class="stat-safe-tag">≤{bar.safeCap}</span>
+              {/if}
+            </span>
+
+            <span class="stat-cell-right">
+              <span class="stat-cap-inline">/{bar.cap}</span>
+              {#if showRankImg}
+                <img
+                  class="stat-rank-img"
+                  src={rankSrc}
+                  alt={bar.rank.label}
+                  width="17"
+                  height="17"
+                  decoding="async"
+                  onerror={() => markRankIconFailed(rankSrc)}
+                />
+              {:else}
+                <span
+                  class="stat-rank"
+                  style:color={bar.rank.colorToken}
+                >
+                  {bar.rank.label}
+                </span>
+              {/if}
+            </span>
+          </div>
+
+          <div class="stat-track">
+            {#if m.previewFillPct > bar.fillPct}
+              <span
+                class="stat-track-preview"
+                class:is-waste={m.overSafeCap}
+                style:left={`${bar.fillPct}%`}
+                style:width={`${m.previewFillPct - bar.fillPct}%`}
+              ></span>
+            {/if}
+            <span
+              class="stat-track-fill"
+              style:width={`${bar.fillPct}%`}
+            ></span>
+            {#if reserveWidthPct > 0}
+              <span
+                class="stat-ending-reserve"
+                class:is-warn={m.nearSafeCap}
+                class:is-danger={m.overSafeCap}
+                style:width={`max(5px, ${reserveWidthPct}%)`}
+              ></span>
+            {/if}
+          </div>
+        </div>
       {/each}
     </div>
   {/if}
@@ -330,471 +562,577 @@
   .cockpit-hero {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 6px 9px;
-    border: 1px solid var(--card-surface-border);
-    border-radius: var(--radius-lg);
-    background: var(--card-surface-bg);
-    box-shadow: var(--card-surface-shadow);
+    gap: 0;
     min-width: 0;
   }
 
-  .cockpit-hero-top {
+  .hero-status-bar {
+    --control-height: 24px;
+    box-sizing: border-box;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
+    min-height: 32px;
+    padding: 4px 10px;
+    min-width: 0;
   }
 
-  .cockpit-identity {
+  .hero-status-left {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 5px;
+    flex-wrap: wrap;
     min-width: 0;
     flex: 1 1 auto;
+    min-height: 24px;
   }
 
-  .cockpit-name-line {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    flex-wrap: nowrap;
-    overflow: hidden;
+  .hero-status-left :global(.mood-pill.compact) {
+    box-sizing: border-box;
+    height: 22px;
+    min-height: 22px;
+    padding: 0 7px 0 4px;
+    font-size: 10.5px;
+  }
+
+  .hero-quiet-cal {
     font-size: 11px;
-  }
-
-  .cockpit-name-line strong {
-    font-size: 13px;
-    font-weight: 750;
-    white-space: nowrap;
-  }
-
-  .cockpit-sub {
-    max-width: 120px;
+    font-weight: 600;
     color: var(--color-text-muted);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
-  .cockpit-chip {
+  .hero-conditions {
+    display: contents;
+  }
+
+  .cond-chip {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 1px 6px;
-    border: 1px solid var(--border-subtle);
+    height: 22px;
+    padding: 0 7px;
     border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    color: var(--color-text);
-    font-size: 10.5px;
-    font-weight: 600;
+    font-size: 10px;
+    font-weight: 750;
+    line-height: 1;
     white-space: nowrap;
     flex: none;
   }
 
-  .cockpit-chip--num {
-    font-variant-numeric: tabular-nums;
-    font-weight: 750;
-  }
-
-  .cockpit-chip img {
-    height: 14px;
-    width: auto;
-    max-width: 36px;
+  .cond-chip-img {
+    width: 12px;
+    height: 12px;
     object-fit: contain;
+    flex: none;
   }
 
-  .cockpit-handoffs {
-    --control-height: 25px;
+  .cond-chip-hint {
+    padding-left: 5px;
+    border-left: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    font-size: 9.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cond-chip--fast-learner,
+  .cond-chip--practice-good {
+    background: rgb(34 197 94 / 0.16);
+    color: #4ade80;
+  }
+
+  .cond-chip--charming {
+    background: rgb(244 114 182 / 0.16);
+    color: #f472b6;
+  }
+
+  .cond-chip--hot-topic {
+    background: rgb(56 189 248 / 0.16);
+    color: #38bdf8;
+  }
+
+  .cond-chip--bright,
+  .cond-chip--warning {
+    background: rgb(245 158 11 / 0.16);
+    color: #fbbf24;
+  }
+
+  .cond-chip--danger {
+    background: rgb(239 68 68 / 0.18);
+    color: #f87171;
+  }
+
+  .cond-chip--neutral {
+    background: var(--surface-3);
+    color: var(--color-text);
+  }
+
+  :global(:root[data-theme='light']) .cond-chip--fast-learner,
+  :global(:root[data-theme='light']) .cond-chip--practice-good {
+    background: rgb(21 128 61 / 0.12);
+    color: #15803d;
+  }
+
+  :global(:root[data-theme='light']) .cond-chip--charming {
+    background: rgb(190 24 93 / 0.12);
+    color: #be185d;
+  }
+
+  :global(:root[data-theme='light']) .cond-chip--hot-topic {
+    background: rgb(2 132 199 / 0.12);
+    color: #0369a1;
+  }
+
+  :global(:root[data-theme='light']) .cond-chip--bright,
+  :global(:root[data-theme='light']) .cond-chip--warning {
+    background: rgb(180 83 9 / 0.12);
+    color: #b45309;
+  }
+
+  :global(:root[data-theme='light']) .cond-chip--danger {
+    background: rgb(185 28 28 / 0.12);
+    color: #b91c1c;
+  }
+
+  .hero-status-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    flex: none;
+  }
+
+  .hero-turn-tag {
+    font-size: 10.5px;
+    font-weight: 750;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .hero-actions {
+    --control-height: 24px;
     display: inline-flex;
     align-items: center;
     gap: 4px;
     flex: none;
   }
 
-  .cockpit-handoffs :global(.trigger) {
-    height: 25px;
-    min-height: 25px;
+  .hero-actions :global(.trigger) {
+    box-sizing: border-box;
+    height: 24px;
+    min-height: 24px;
     padding: 0 8px;
     font-size: 11px;
     gap: 4px;
   }
 
-  .split-stats-grid {
+  .hero-vitals-band {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 5px;
+    grid-template-columns: minmax(220px, 1.45fr) auto auto auto;
+    align-items: stretch;
+    border-top: 1px solid var(--border-subtle);
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
   }
 
-  .split-stat {
+  .vital-cell {
+    display: flex;
+    align-items: center;
+    padding: 4px 10px;
+    min-width: 0;
+    min-height: 36px;
+    box-sizing: border-box;
+  }
+
+  .vital-cell + .vital-cell {
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .vital-energy {
+    display: block;
+    align-self: center;
+  }
+
+  .metric-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    min-width: 76px;
+    white-space: nowrap;
+  }
+
+  .metric-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--color-text-subtle);
+    line-height: 1;
+  }
+
+  .metric-val {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 1.1;
+    color: var(--color-text);
+  }
+
+  .metric-val :global(svg) {
+    color: var(--color-text-muted);
+    flex: none;
+  }
+
+  .rating-block {
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .rating-top-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .rating-scores {
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
     min-width: 0;
-    padding: 4px 7px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    font-variant-numeric: tabular-nums;
   }
 
-  .split-stat-head {
+  .rating-main-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .rating-floor {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--color-text);
+    letter-spacing: -0.02em;
+  }
+
+  .rating-arrow {
+    font-size: 11px;
+    color: var(--color-text-subtle);
+  }
+
+  .rating-ceil {
+    font-size: 12.5px;
+    font-weight: 750;
+    color: var(--accent-success);
+  }
+
+  .rating-progress-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 164px;
+  }
+
+  .rating-bar {
+    flex: 1 1 68px;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 0;
+    background: var(--surface-3);
+  }
+
+  .rating-bar span {
+    display: block;
+    height: 100%;
+    background: #22c55e;
+  }
+
+  .rating-to-next {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 1.2;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .stats-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 4px 7px 5px;
+    font-variant-numeric: tabular-nums;
+    transition: background var(--duration-fast);
+  }
+
+  .stat-cell + .stat-cell {
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .stat-cell.is-previewing {
+    background: color-mix(in srgb, var(--bar-color, var(--stat-speed)) 11%, transparent);
+  }
+
+  .stat-cell.is-overcap-warn {
+    background: rgb(245 158 11 / 0.09);
+  }
+
+  .stat-cell.is-overcap-danger {
+    background: rgb(239 68 68 / 0.11);
+  }
+
+  .stat-cell-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 4px;
+    min-width: 0;
     white-space: nowrap;
   }
 
-  .split-stat-name {
+  .stat-cell-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .stat-cell-right {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    color: var(--color-text-muted);
-    font-weight: 700;
-    font-size: 10px;
+    flex: none;
   }
 
-  .split-stat-name img {
+  .stat-icon-img {
     width: 14px;
     height: 14px;
     object-fit: contain;
+    flex: none;
   }
 
-  .split-stat-nums {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    line-height: 1;
-  }
-
-  .split-stat-rank {
-    font-size: 10px;
-    font-weight: 850;
-    line-height: 1;
-    margin-right: 1px;
-  }
-
-  .split-stat-nums strong {
-    font-size: 13px;
-    font-weight: 750;
+  .stat-val {
+    font-size: 12.5px;
+    font-weight: 800;
     line-height: 1;
     color: var(--color-text);
   }
 
-  .split-stat-cap {
-    font-size: 9px;
-    line-height: 1;
+  .stat-cap-inline {
+    font-size: 9.5px;
+    font-weight: 600;
     color: var(--color-text-subtle);
+    line-height: 1;
   }
 
-  .split-stat.is-previewing {
-    border-color: color-mix(
-      in srgb,
-      var(--bar-color, var(--stat-speed)) 65%,
-      var(--border-primary)
-    );
-    background: color-mix(in srgb, var(--bar-color, var(--stat-speed)) 10%, var(--surface-2));
+  .stat-rank-img {
+    width: 17px;
+    height: 17px;
+    object-fit: contain;
+    flex: none;
   }
 
-  .split-stat.is-previewing .split-stat-cap {
-    display: none;
+  .stat-rank {
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    flex: none;
   }
 
-  .stat-preview-delta {
-    margin-left: 3px;
+  .stat-preview {
     padding: 0 3px;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--color-success) 20%, transparent);
-    color: var(--color-success);
+    background: var(--color-secondary-soft);
+    color: var(--accent-success);
     font-size: 9.5px;
     font-weight: 800;
     line-height: 1.3;
   }
 
-  .stat-preview-delta.delta-down {
-    background: color-mix(in srgb, var(--color-danger) 20%, transparent);
-    color: var(--color-danger);
+  .stat-preview.is-down,
+  .stat-preview.is-waste {
+    background: var(--color-danger-soft);
+    color: var(--accent-error);
   }
 
-  .stat-delta {
-    margin-left: 3px;
-    font-size: 10px;
-    font-weight: 750;
-    line-height: 1;
-  }
-
-  .delta-up {
-    color: var(--color-success);
-  }
-
-  .delta-down {
-    color: var(--color-danger);
-  }
-
-  .split-bar-track {
-    display: flex;
-    gap: 2px;
-    height: 5px;
-    width: 100%;
-  }
-
-  .split-bar-base,
-  .split-bar-overcap {
-    position: relative;
-    height: 100%;
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: var(--surface-3);
-  }
-
-  .split-bar-fill {
-    display: block;
-    height: 100%;
-    border-radius: var(--radius-pill);
-    background: var(--bar-color, var(--stat-speed));
-  }
-
-  .split-bar-fill--overcap {
-    background: var(--color-warning);
-  }
-
-  .cockpit-vitals-strip {
-    display: grid;
-    grid-template-columns: 230px 104px 104px minmax(0, 1fr);
-    gap: 5px;
-    align-items: stretch;
-  }
-
-  .cockpit-vitals-strip--no-rank {
-    grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(0, 1fr));
-  }
-
-  .cockpit-energy-box,
-  .cockpit-mini-vital,
-  .cockpit-rank-box {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    padding: 4px 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    min-width: 0;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cockpit-mini-vital span {
-    font-size: 9px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    line-height: 1;
-    color: var(--color-text-muted);
-  }
-
-  .cockpit-mini-vital strong {
-    display: inline-flex;
-    align-items: center;
-    font-size: 12px;
-    font-weight: 750;
-    line-height: 1.1;
-    color: var(--color-text);
-    white-space: nowrap;
-  }
-
-  .cockpit-rank-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    white-space: nowrap;
-    line-height: 1;
-  }
-
-  .cockpit-rank-label {
-    font-size: 9px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-muted);
-  }
-
-  .cockpit-rank-to-next {
-    font-size: 10px;
-    font-weight: 650;
-    color: var(--color-text-muted);
-  }
-
-  .cockpit-rank-main {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .cockpit-rank-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    line-height: 1;
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .cockpit-rank-arrow {
-    color: var(--color-text-muted);
-  }
-
-  .cockpit-rank-ceil {
-    color: var(--color-success);
-    font-weight: 750;
-  }
-
-  .cockpit-rank-bar {
-    flex: 1 1 56px;
-    height: 5px;
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: var(--surface-3);
-  }
-
-  .cockpit-rank-bar span {
-    display: block;
-    height: 100%;
-    background: var(--color-success);
-  }
-
-  .pace-judge-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 1px 7px;
-    border-radius: var(--radius-pill);
-    border: 1px solid color-mix(in srgb, var(--judge-color) 45%, transparent);
-    background: color-mix(in srgb, var(--judge-color) 15%, var(--surface-2));
-    color: var(--judge-color);
-    font-size: 10.5px;
-    font-weight: 700;
-    line-height: 1.3;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .pace-judge-pill strong {
-    font-size: 10.5px;
-    font-weight: 850;
-  }
-
-  .pace-judge--gold {
-    --judge-color: #e5cc80;
-  }
-
-  .pace-judge--pink {
-    --judge-color: #f472b6;
-  }
-
-  .pace-judge--orange {
-    --judge-color: #ff8c1a;
-  }
-
-  .pace-judge--purple {
-    --judge-color: #be78ff;
-  }
-
-  .pace-judge--blue {
-    --judge-color: var(--stat-speed);
-  }
-
-  .pace-judge--green {
-    --judge-color: var(--color-success);
-  }
-
-  .pace-judge--gray {
-    --judge-color: var(--color-text-muted);
-  }
-
-  :global(:root[data-theme='light']) .pace-judge--gold {
-    --judge-color: #8a6500;
-  }
-
-  :global(:root[data-theme='light']) .pace-judge--pink {
-    --judge-color: #be185d;
-  }
-
-  :global(:root[data-theme='light']) .pace-judge--orange {
-    --judge-color: #c2410c;
-  }
-
-  :global(:root[data-theme='light']) .pace-judge--purple {
-    --judge-color: #7e22ce;
-  }
-
-  .cockpit-advisories {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-
-  .advisory-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 8px 2px 4px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    font-size: 11px;
-    color: var(--color-text);
-  }
-
-  .advisory-tag {
-    padding: 1px 5px;
+  .stat-overcap-tag {
+    padding: 0 3px;
     border-radius: var(--radius-xs);
+    background: var(--color-danger-soft);
+    color: var(--accent-error);
     font-size: 9px;
     font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    background: color-mix(in srgb, var(--stat-speed) 18%, transparent);
-    color: var(--stat-speed);
+    line-height: 1.3;
+  }
+
+  .stat-safe-tag {
+    padding: 0 3px;
+    border-radius: var(--radius-xs);
+    background: var(--color-warning-soft);
+    color: var(--accent-warning);
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+
+  .hero-ending-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-xs);
+    background: rgb(245 158 11 / 0.14);
+    color: #fbbf24;
+    font-size: 9.5px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     flex: none;
   }
 
-  .advisory-pill--warning .advisory-tag {
-    background: color-mix(in srgb, var(--color-warning) 20%, transparent);
-    color: var(--color-warning);
+  :global(:root[data-theme='light']) .hero-ending-tag {
+    background: rgb(217 119 6 / 0.12);
+    color: #b45309;
   }
 
-  .advisory-pill--success .advisory-tag {
-    background: color-mix(in srgb, var(--color-success) 20%, transparent);
-    color: var(--color-success);
+  .stat-track {
+    position: relative;
+    height: 5px;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 0;
+    background: var(--surface-3);
   }
 
-  :global([data-stage-layout='tall']) .cockpit-sub {
+  .stat-track-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--bar-color, var(--stat-speed));
+    z-index: 2;
+  }
+
+  .stat-track-preview {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, #22c55e 85%, white);
+    z-index: 3;
+  }
+
+  .stat-track-preview.is-waste {
+    background: var(--accent-error);
+  }
+
+  .stat-ending-reserve {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    max-width: 100%;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgb(245 158 11 / 0.36) 0 3px,
+      rgb(245 158 11 / 0.14) 3px 6px
+    );
+    border-left: 1.5px solid #f59e0b;
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .stat-ending-reserve.is-warn {
+    background: repeating-linear-gradient(
+      -45deg,
+      rgb(245 158 11 / 0.5) 0 3px,
+      rgb(245 158 11 / 0.22) 3px 6px
+    );
+    border-left-color: #fbbf24;
+  }
+
+  .stat-ending-reserve.is-danger {
+    background: repeating-linear-gradient(
+      -45deg,
+      rgb(239 68 68 / 0.52) 0 3px,
+      rgb(239 68 68 / 0.24) 3px 6px
+    );
+    border-left-color: #ef4444;
+  }
+
+  :global([data-stage-layout='tall']) .hero-status-bar {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  :global([data-stage-layout='tall']) .cond-chip {
+    height: 20px;
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 9.5px;
+  }
+
+  :global([data-stage-layout='tall']) .hero-vitals-band {
+    grid-template-columns: minmax(140px, 1.2fr) auto auto auto;
+  }
+
+  :global([data-stage-layout='tall']) .vital-cell {
+    padding: 4px 8px;
+  }
+
+  :global([data-stage-layout='tall']) .metric-item {
+    min-width: 56px;
+  }
+
+  :global([data-stage-layout='tall']) .rating-floor {
+    font-size: 13.5px;
+  }
+
+  :global([data-stage-layout='tall']) .rating-progress-row {
     display: none;
   }
 
-  :global([data-stage-layout='tall']) .split-stat {
-    padding: 4px 5px;
+  :global([data-stage-layout='tall']) .stat-cell {
+    padding: 3px 4px 4px;
   }
 
-  :global([data-stage-layout='tall']) .split-stat-cap {
+  :global([data-stage-layout='tall']) .stat-cell-left {
+    gap: 3px;
+  }
+
+  :global([data-stage-layout='tall']) .stat-val {
+    font-size: 11.5px;
+  }
+
+  :global([data-stage-layout='tall']) .stat-safe-tag,
+  :global([data-stage-layout='tall']) .stat-overcap-tag {
+    font-size: 8.5px;
+    padding: 0 2.5px;
+  }
+
+  :global([data-stage-layout='tall']) .stat-cell.is-previewing .stat-cap-inline,
+  :global([data-stage-layout='tall']) .stat-cell.is-overcap-danger .stat-cap-inline,
+  :global([data-stage-layout='tall']) .stat-cell.is-overcap-warn .stat-cap-inline {
     display: none;
   }
 
-  :global([data-stage-layout='tall']) .cockpit-vitals-strip {
-    grid-template-columns: minmax(156px, 1.05fr) 82px 72px minmax(0, 1.5fr);
-  }
-
-  :global([data-stage-layout='tall']) .cockpit-vitals-strip--no-rank {
-    grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(0, 1fr));
-  }
-
-  :global([data-stage-layout='tall']) .cockpit-rank-bar {
-    display: none;
+  :global([data-stage-layout='tall']) .stat-rank-img {
+    width: 15px;
+    height: 15px;
   }
 </style>
