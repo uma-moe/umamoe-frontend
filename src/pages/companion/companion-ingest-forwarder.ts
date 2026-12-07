@@ -63,6 +63,7 @@ const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
   '/ingest/veteran/append': 'veterans_append',
   '/ingest/profile': 'profile',
   '/ingest/support-roster': 'support_roster',
+  '/ingest/characters': 'characters',
   '/ingest/gacha-pulls': 'gacha_pulls',
   '/ingest/cm-result': 'cm_result',
   '/ingest/achievements': 'achievements'
@@ -330,6 +331,9 @@ export class CompanionIngestForwarder {
         break;
       case 'support_roster.snapshot':
         this.#handleSupportRoster(envelope);
+        break;
+      case 'characters.snapshot':
+        this.#handleCharacters(envelope);
         break;
       case 'gacha.pull':
         this.#handleGachaPull(envelope);
@@ -652,6 +656,26 @@ export class CompanionIngestForwarder {
       body: {
         replace_all: true,
         cards: cardsRaw
+      }
+    });
+  }
+
+  #handleCharacters(envelope: ClientEnvelope): void {
+    const charactersRaw = Array.isArray(envelope.payload)
+      ? envelope.payload
+      : isRecord(envelope.payload) && Array.isArray(envelope.payload.characters)
+        ? envelope.payload.characters
+        : [];
+    if (charactersRaw.length === 0) return;
+
+    this.#enqueue({
+      dedupeKey: `characters:${envelope.messageId}`,
+      endpointPath: '/ingest/characters',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        replace_all: true,
+        characters: charactersRaw
       }
     });
   }

@@ -137,6 +137,54 @@ it('forwards training, gacha, profile, and array snapshot envelopes and resets s
   transport.disconnect();
 });
 
+it('forwards the career detail frames and the characters snapshot', async () => {
+  const transport = new LoopbackWebSocketTransport();
+  const received: Array<{ type: string; payload: unknown }> = [];
+  transport.subscribe((env) => received.push({ type: env.type, payload: env.payload }));
+  const connection = transport.connect(descriptor());
+  const socket = SocketStub.instances[0];
+  if (!socket) throw new Error('Expected a WebSocket connection.');
+  socket.onopen?.();
+  await connection;
+
+  const frames = [
+    {
+      type: 'career.factors',
+      mode: 'snapshot',
+      payload: { capture_id: 'f1', card_id: 100101, factors: [] }
+    },
+    {
+      type: 'career.race_result',
+      mode: 'event',
+      payload: { capture_id: 'r1', turn: 3, program_id: 101, result_rank: 1 }
+    },
+    {
+      type: 'characters.snapshot',
+      mode: 'snapshot',
+      payload: [{ card_id: 100101, talent_level: 3 }]
+    }
+  ];
+  frames.forEach((frame, index) =>
+    socket.receive({
+      protocolVersion: 1,
+      messageId: `detail-${frame.type}`,
+      sequence: index,
+      timestamp: new Date().toISOString(),
+      source: 'training-tracker',
+      region: 'global',
+      ...frame
+    })
+  );
+
+  expect(received.map((entry) => entry.type)).toEqual([
+    'career.factors',
+    'career.race_result',
+    'characters.snapshot'
+  ]);
+
+  transport.disconnect();
+});
+
 it('resets sequence tracking on requestSnapshot and reconnect so full snapshots are re-accepted', async () => {
   const transport = new LoopbackWebSocketTransport();
   const received: number[] = [];

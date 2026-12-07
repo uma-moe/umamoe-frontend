@@ -1,0 +1,135 @@
+.career-plan-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+
+.career-plan-editor__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.career-plan-editor__head h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-lg);
+}
+
+.career-plan-editor__head p {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.career-plan-editor__row,
+.career-plan-editor__targets,
+.career-plan-editor__deck,
+.career-plan-editor__parents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.career-plan-editor fieldset {
+  margin: 0;
+  padding: var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.career-plan-editor legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.career-plan-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-plan-editor input,
+.career-plan-editor select {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+.career-plan-editor__deck {
+  flex-direction: column;
+}
+
+.career-plan-editor__slot {
+  display: grid;
+  grid-template-columns: 1.25rem 7rem 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.career-plan-editor__slot-index {
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.career-plan-editor__slot-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-sm);
+}
+
+.career-plan-editor__badge {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-plan-editor__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.career-plan-editor__chip {
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  cursor: pointer;
+}
+
+.career-plan-editor__chip--on {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.career-plan-editor__error {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--color-danger);
+}
+
+.career-plan-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

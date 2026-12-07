@@ -1,0 +1,70 @@
+.career-draft-declaration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+
+.career-draft-declaration__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.career-draft-declaration__head h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-lg);
+}
+
+.career-draft-declaration__head p {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+  max-width: 40ch;
+}
+
+.career-draft-declaration__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.career-draft-declaration__controls label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-draft-declaration__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-draft-declaration__value {
+  font-size: var(--font-sm);
+  color: var(--text-primary);
+}
+
+.career-draft-declaration__controls select {
+  min-width: 10rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+.career-draft-declaration__note {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}

@@ -34,6 +34,7 @@ export interface ClientEnvelope {
     | "gacha.pull"
     | "profile.sync"
     | "support_roster.snapshot"
+    | "characters.snapshot"
     | "cm.result"
     | "cm.race_history"
     | "achievements.snapshot"

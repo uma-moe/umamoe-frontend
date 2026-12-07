@@ -1,0 +1,391 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import SupportCardPicker from '@/components/pickers/SupportCardPicker.svelte';
+  import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+  import type { SupportRosterEntry } from '../companion-repository';
+  import {
+    careerPlanRepository,
+    type CareerPlanParentsPayload,
+    type CareerPlanRecord,
+    type CareerPlanStyle,
+    type CareerPlanVisibility
+  } from './career-plan-repository';
+
+  interface Props {
+    accountId: string;
+    championsId: number;
+    ordinal: number | null;
+    cardId: number;
+    scenarioId: number;
+    traineeName: string;
+    supportCards: SupportCardPickerOption[];
+    roster: SupportRosterEntry[];
+    existing?: CareerPlanRecord | null;
+    onclose?: () => void;
+    onsaved: (plan: CareerPlanRecord) => void;
+  }
+
+  let {
+    accountId,
+    championsId,
+    ordinal,
+    cardId,
+    scenarioId,
+    traineeName,
+    supportCards,
+    roster,
+    existing = null,
+    onclose,
+    onsaved
+  }: Props = $props();
+
+  const STAT_KEYS = ['speed', 'stamina', 'power', 'guts', 'wiz'] as const;
+  const STAT_LABELS: Record<(typeof STAT_KEYS)[number], string> = {
+    speed: 'Speed',
+    stamina: 'Stamina',
+    power: 'Power',
+    guts: 'Guts',
+    wiz: 'Wit'
+  };
+  const SLOT_KINDS = ['speed', 'stamina', 'power', 'guts', 'wiz', 'friend', 'group'];
+  const BLUE_FACTORS = ['speed', 'stamina', 'power', 'guts', 'wiz'];
+  const PINK_FACTORS = [
+    'turf',
+    'dirt',
+    'short',
+    'mile',
+    'middle',
+    'long',
+    'nige',
+    'senko',
+    'sashi',
+    'oikomi'
+  ];
+  const STYLES: Array<{ id: CareerPlanStyle; label: string }> = [
+    { id: 'nige', label: 'Front runner' },
+    { id: 'senko', label: 'Pace chaser' },
+    { id: 'sashi', label: 'Late surger' },
+    { id: 'oikomi', label: 'End closer' }
+  ];
+
+  const ownedIds = $derived(new Set(roster.map((entry) => entry.support_card_id)));
+
+  interface DraftSlot {
+    role: string;
+    kind: string;
+    supportCardId: number | null;
+  }
+
+  const initialPlan = untrack(() => existing);
+  const seed = untrack(() => ({
+    style: initialPlan?.style ?? 'senko',
+    note: initialPlan?.note ?? '',
+    targets: {
+      speed: initialPlan?.targets?.speed ?? 1000,
+      stamina: initialPlan?.targets?.stamina ?? 600,
+      power: initialPlan?.targets?.power ?? 800,
+      guts: initialPlan?.targets?.guts ?? 400,
+      wiz: initialPlan?.targets?.wiz ?? 900
+    },
+    slots: initialSlots(),
+    blue: initialPlan?.parents?.[0]?.blue ?? [],
+    pink: initialPlan?.parents?.[0]?.pink ?? [],
+    parentNote: initialPlan?.parents?.[0]?.note ?? '',
+    visibility: initialPlan?.visibility ?? 'private'
+  }));
+
+  function initialSlots(): DraftSlot[] {
+    const existingDeck = initialPlan?.deck ?? [];
+    const slots: DraftSlot[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const stored = existingDeck[index];
+      slots.push({
+        role: stored?.role ?? (index === 5 ? 'friend' : 'train'),
+        kind: stored?.kind ?? (index === 5 ? 'friend' : (SLOT_KINDS[index] ?? 'speed')),
+        supportCardId: stored?.picks?.[0] ?? null
+      });
+    }
+    return slots;
+  }
+
+  let style = $state<CareerPlanStyle>(seed.style);
+  let note = $state(seed.note);
+  let targets = $state(seed.targets);
+  let slots = $state<DraftSlot[]>(seed.slots);
+  let blue = $state<string[]>(seed.blue);
+  let pink = $state<string[]>(seed.pink);
+  let parentNote = $state(seed.parentNote);
+  let visibility = $state<CareerPlanVisibility>(seed.visibility);
+  let saving = $state(false);
+  let error = $state('');
+  let saved = $state<CareerPlanRecord | null>(null);
+  let pickingFor = $state<number | null>(null);
+  let pickingId = $state('');
+
+  function toggle(list: string[], value: string): string[] {
+    return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  function openPicker(index: number): void {
+    pickingId = slots[index]?.supportCardId ? String(slots[index]?.supportCardId) : '';
+    pickingFor = index;
+  }
+
+  function setSlotPick(values: string[]): void {
+    if (pickingFor === null) return;
+    const picked = Number(values[0] ?? pickingId);
+    slots = slots.map((slot, slotIndex) =>
+      slotIndex === pickingFor
+        ? { ...slot, supportCardId: Number.isFinite(picked) && picked > 0 ? picked : null }
+        : slot
+    );
+    pickingFor = null;
+  }
+
+  const parentsPayload = $derived<CareerPlanParentsPayload[]>([
+    { blue, pink, white: [], note: parentNote.trim() || null }
+  ]);
+
+  const deckPayload = $derived(
+    slots
+      .filter((slot) => slot.supportCardId !== null)
+      .map((slot) => ({
+        role: slot.role,
+        kind: slot.kind,
+        picks: [slot.supportCardId as number],
+        why: null
+      }))
+  );
+
+  const missingCount = $derived(
+    slots.filter((slot) => slot.supportCardId !== null && !ownedIds.has(slot.supportCardId)).length
+  );
+
+  async function save(nextVisibility: CareerPlanVisibility): Promise<void> {
+    saving = true;
+    error = '';
+    try {
+      const record = await careerPlanRepository.save(accountId, {
+        champions_id: championsId,
+        ordinal,
+        card_id: cardId,
+        scenario_id: scenarioId,
+        style,
+        targets: { ...targets, skills: existing?.targets?.skills ?? [] },
+        deck: deckPayload,
+        parents: parentsPayload,
+        note: note.trim() || null
+      });
+      const shared =
+        nextVisibility === 'private'
+          ? record
+          : await careerPlanRepository.setVisibility(accountId, record.plan_id, nextVisibility);
+      visibility = shared.visibility;
+      saved = shared;
+      onsaved(shared);
+    } catch (reason: unknown) {
+      error = reason instanceof Error ? reason.message : 'Could not save the plan.';
+    } finally {
+      saving = false;
+    }
+  }
+
+  function copyShareLink(shareId: string): void {
+    const url = new URL(`/career-plans/${shareId}`, window.location.origin).href;
+    void navigator.clipboard?.writeText(url).catch(() => undefined);
+  }
+</script>
+
+<section class="career-plan-editor">
+  <header class="career-plan-editor__head">
+    <div>
+      <h3>{existing ? 'Edit your plan' : 'Write a plan'}</h3>
+      <p>
+        {traineeName} · CM{ordinal ?? '?'} · scenario {scenarioId}. Save it privately, or share it
+        so the next trainer with this trainee sees it.
+      </p>
+    </div>
+    {#if onclose}
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={onclose}
+      >
+        Close
+      </Button>
+    {/if}
+  </header>
+
+  <div class="career-plan-editor__row">
+    <label>
+      Style
+      <select
+        value={style}
+        onchange={(event) =>
+          (style = (event.currentTarget as HTMLSelectElement).value as CareerPlanStyle)}
+      >
+        {#each STYLES as option (option.id)}
+          <option value={option.id}>{option.label}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      Note
+      <input
+        type="text"
+        maxlength="500"
+        placeholder="Two speed cards, dirt start"
+        value={note}
+        oninput={(event) => (note = (event.currentTarget as HTMLInputElement).value)}
+      />
+    </label>
+  </div>
+
+  <fieldset class="career-plan-editor__targets">
+    <legend>Targets</legend>
+    {#each STAT_KEYS as key (key)}
+      <label>
+        {STAT_LABELS[key]}
+        <input
+          type="number"
+          min="0"
+          max="2000"
+          step="50"
+          value={targets[key]}
+          oninput={(event) =>
+            (targets = {
+              ...targets,
+              [key]: Number((event.currentTarget as HTMLInputElement).value) || 0
+            })}
+        />
+      </label>
+    {/each}
+  </fieldset>
+
+  <fieldset class="career-plan-editor__deck">
+    <legend>Support deck ({missingCount} not owned)</legend>
+    {#each slots as slot, index (index)}
+      <div class="career-plan-editor__slot">
+        <span class="career-plan-editor__slot-index">{index + 1}</span>
+        <select
+          value={slot.kind}
+          onchange={(event) =>
+            (slots = slots.map((entry, slotIndex) =>
+              slotIndex === index
+                ? { ...entry, kind: (event.currentTarget as HTMLSelectElement).value }
+                : entry
+            ))}
+        >
+          {#each SLOT_KINDS as kind (kind)}
+            <option value={kind}>{kind}</option>
+          {/each}
+        </select>
+        <span class="career-plan-editor__slot-card">
+          {#if slot.supportCardId}
+            {supportCards.find((card) => Number(card.id) === slot.supportCardId)?.title ??
+              `Support ${slot.supportCardId}`}
+            {#if !ownedIds.has(slot.supportCardId)}
+              <span class="career-plan-editor__badge">not owned</span>
+            {/if}
+          {:else}
+            empty
+          {/if}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={() => openPicker(index)}
+        >
+          Pick
+        </Button>
+      </div>
+    {/each}
+  </fieldset>
+
+  <fieldset class="career-plan-editor__parents">
+    <legend>Parent sparks</legend>
+    <div class="career-plan-editor__chips">
+      {#each BLUE_FACTORS as factor (factor)}
+        <button
+          type="button"
+          class="career-plan-editor__chip"
+          class:career-plan-editor__chip--on={blue.includes(factor)}
+          onclick={() => (blue = toggle(blue, factor))}
+        >
+          {factor}
+        </button>
+      {/each}
+    </div>
+    <div class="career-plan-editor__chips">
+      {#each PINK_FACTORS as factor (factor)}
+        <button
+          type="button"
+          class="career-plan-editor__chip"
+          class:career-plan-editor__chip--on={pink.includes(factor)}
+          onclick={() => (pink = toggle(pink, factor))}
+        >
+          {factor}
+        </button>
+      {/each}
+    </div>
+    <label>
+      Parent note
+      <input
+        type="text"
+        value={parentNote}
+        oninput={(event) => (parentNote = (event.currentTarget as HTMLInputElement).value)}
+      />
+    </label>
+  </fieldset>
+
+  {#if error}
+    <p class="career-plan-editor__error">{error}</p>
+  {/if}
+
+  <div class="career-plan-editor__actions">
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={saving}
+      onclick={() => void save('private')}
+    >
+      Save private
+    </Button>
+    <Button
+      variant="primary"
+      size="sm"
+      disabled={saving}
+      onclick={() => void save('public')}
+    >
+      Save and share
+    </Button>
+    {#if saved?.share_id && visibility !== 'private'}
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={() => saved?.share_id && copyShareLink(saved.share_id)}
+      >
+        Copy share link
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={saving}
+        onclick={() => void save('private')}
+      >
+        Stop sharing
+      </Button>
+    {/if}
+  </div>
+</section>
+
+<SupportCardPicker
+  options={supportCards}
+  bind:value={pickingId}
+  onselect={() => setSlotPick([pickingId])}
+/>
+
+<style>
+  @import './career-plan-editor.css';
+</style>

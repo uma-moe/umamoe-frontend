@@ -21,6 +21,7 @@ import {
   parseLiveCareerEvent,
   parseLiveCareerFactors,
   parseLiveCareerPacket,
+  parseLiveCharacters,
   parseLiveEventEffects,
   parseLiveRaceResult,
   parseLiveTrainingSelect,
@@ -30,6 +31,7 @@ import {
   type LiveCareerEventPayload,
   type LiveCareerFactorsPayload,
   type LiveCareerPacketPayload,
+  type LiveCharacterEntry,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
   type LiveTrainingSelectPayload,
@@ -67,6 +69,7 @@ export type WorkerOutboundMessage =
       fromVeteransDelta?: boolean;
     }
   | { type: 'career-race-result'; result: LiveRaceResultPayload; timestamp: string }
+  | { type: 'characters-snapshot'; characters: LiveCharacterEntry[]; timestamp: string }
   | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
   | { type: 'session-unauthorized' }
   | { type: 'pairing-rejected'; endpoint: string }
@@ -166,6 +169,15 @@ transport.subscribe((envelope) => {
     const parsedResult = parseLiveRaceResult(envelope);
     if (parsedResult) {
       post({ type: 'career-race-result', result: parsedResult, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'characters.snapshot') {
+    const parsedCharacters = parseLiveCharacters(envelope);
+    if (parsedCharacters) {
+      post({
+        type: 'characters-snapshot',
+        characters: parsedCharacters,
+        timestamp: envelope.timestamp
+      });
     }
   } else if (envelope.type === 'veterans.delta') {
     const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(
