@@ -174,7 +174,10 @@
                   {#if item.unique}
                     Own unique
                   {:else}
-                    <SkillPoints value={item.cost >= 0 ? item.cost : null} />
+                    <SkillPoints
+                      value={item.cost >= 0 ? item.cost : null}
+                      note={LEARNED_SKILL_POINTS_NOTE}
+                    />
                   {/if}
                 </span>
               </li>

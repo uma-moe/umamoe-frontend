@@ -41,11 +41,22 @@ export const number = (n: number) => n.toLocaleString('en-US');
 export const snapshotPath = (id: string, path: string) =>
   '/snapshots/' + encodeURIComponent(id) + '/' + path;
 
-/** Older snapshots carry learned skills without the published base SP total. */
+/**
+ * Computes effective SP from learned skills when the catalog can price them all, falling back to the snapshot's
+ * published SP total when learned skills are omitted or contain unpriced entries.
+ */
 export function capturedSkillPoints(
   runner: Pick<Runner, 'skillPoints' | 'skills'>,
-  catalog?: Map<number, SkillData>
+  catalog?: ReadonlyMap<number, SkillData>
 ): number | null {
+  if (catalog && runner.skills !== undefined) {
+    const computed = skillPointTotal(
+      catalog,
+      runner.skills.map(([id]) => id)
+    );
+    if (computed !== null) return computed;
+  }
+
   if (
     typeof runner.skillPoints === 'number' &&
     Number.isFinite(runner.skillPoints) &&
@@ -54,12 +65,7 @@ export function capturedSkillPoints(
     return runner.skillPoints;
   }
 
-  if (!catalog || runner.skills === undefined) return null;
-
-  return skillPointTotal(
-    catalog,
-    runner.skills.map(([id]) => id)
-  );
+  return null;
 }
 
 const sharedReads = new RequestCache();

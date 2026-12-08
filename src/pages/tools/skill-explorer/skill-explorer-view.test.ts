@@ -461,7 +461,16 @@ describe('Skill Explorer plot view', () => {
       [201102, skill(201102, 'Medium Straightaways ○', { rarity: 1, baseCost: 100 })],
       [201101, skill(201101, 'Medium Straightaways ◎', { rarity: 1, baseCost: 110 })],
       [201103, skill(201103, 'Flash Forward', { rarity: 2, baseCost: 150 })],
+      [200431, skill(200431, 'Concentration', { rarity: 2, baseCost: 140 })],
+      [200432, skill(200432, 'Focus', { rarity: 1, baseCost: 140 })],
+      // Gatekept without a ...4 icon must still be excluded by group rank.
+      [200433, skill(200433, 'Gatekept', { rarity: 1, baseCost: 70, icon: '' })],
+      [202341, skill(202341, 'Maestro of the Mud', { rarity: 2, baseCost: 130 })],
+      [202342, skill(202342, 'Muddy ◎', { rarity: 1, baseCost: 110 })],
+      [202343, skill(202343, 'Muddy ○', { rarity: 1, baseCost: 90 })],
+      [202344, skill(202344, 'Muddy ×', { rarity: 1, baseCost: 50, icon: '' })],
       [100101111, skill(100101111, 'Moonlight Sommelier', { rarity: 6 })],
+      [100101112, skill(100101112, 'Firm Evo', { rarity: 6, evolvesFrom: 200014 })],
       [100011, skill(100011, 'Own Unique', { rarity: 4, unique: true, baseCost: 200 })]
     ]);
     const evolvesFrom = new Map([[100101111, 200341]]);
@@ -488,6 +497,21 @@ describe('Skill Explorer plot view', () => {
       direct: 150,
       prerequisite: 210
     });
+    expect(skillPurchaseCost(pricedSkills.get(200431)!, pricedSkills)).toEqual({
+      total: 280,
+      direct: 140,
+      prerequisite: 140
+    });
+    expect(skillPurchaseCost(pricedSkills.get(202341)!, pricedSkills)).toEqual({
+      total: 330,
+      direct: 130,
+      prerequisite: 200
+    });
+    expect(skillPurchaseCost(pricedSkills.get(202342)!, pricedSkills)).toEqual({
+      total: 200,
+      direct: 110,
+      prerequisite: 90
+    });
     expect(skillPurchaseCost(pricedSkills.get(200341)!, pricedSkills)).toEqual({
       total: 360,
       direct: 180,
@@ -497,6 +521,12 @@ describe('Skill Explorer plot view', () => {
       total: 360,
       direct: 180,
       prerequisite: 180,
+      fromBase: true
+    });
+    expect(skillPurchaseCost(pricedSkills.get(100101112)!, pricedSkills)).toEqual({
+      total: 330,
+      direct: 130,
+      prerequisite: 200,
       fromBase: true
     });
     expect(skillPurchaseCost(pricedSkills.get(100011)!, pricedSkills)).toBeUndefined();

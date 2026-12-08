@@ -1,4 +1,5 @@
 import { umaPortrait, skillIcon } from '@/lib/game-assets/art-links';
+import { isNegativeSkill, upgradedSkill } from '@/lib/game-data/skills/skill-groups';
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
 import { finalSpurtSection } from '@/lib/race/final-spurt';
 import type { LinearAxis } from './scatter/scatter-scale';
@@ -95,16 +96,8 @@ const INHERITED_UNIQUE_TO = 1_000_000;
 /** Ground, weather, season and time-of-day conditions: the explorer values these skills as if their day holds. */
 const DAY_CONDITION = /\b(?:ground_condition|weather|season|time)==/;
 
-/** Negative skills (×, Paddock Fright, Defeatist…) all use the purple icon variants, numbered …4. */
-const NEGATIVE_ICON = /_\d{4}4\.(?:png|webp)$/i;
-
 export function isDayBound(skill: SkillData): boolean {
   return DAY_CONDITION.test(skill.conditions ?? '');
-}
-
-/** A negative skill a trainee only ever gets forced on her; nobody buys one. */
-export function isNegativeSkill(skill: SkillData): boolean {
-  return NEGATIVE_ICON.test(skill.icon);
 }
 
 /** Full base purchase SP cost of a skill, including its prerequisite tier when required, before hint discounts. */
@@ -120,7 +113,7 @@ export interface SkillCostBreakdown {
 }
 
 /**
- * Full base purchase SP cost for a skill before hint discounts: sums non-negative lower-tier prerequisites in the
+ * Full base purchase SP cost for a skill before hint discounts: walks non-negative lower-tier prerequisites in the
  * same skill family (`gold + white`, 3-tier `gold + ◎ + ○`, or `◎ + ○`), and prices evolved skills from their base
  * gold skill.
  */
@@ -130,7 +123,7 @@ export function skillPurchaseCost(
   evolvesFrom?: ReadonlyMap<number, number>
 ): SkillCostBreakdown | undefined {
   if (isEvoSkill(skill)) {
-    const baseId = evolvesFrom?.get(skill.skill_id);
+    const baseId = evolvesFrom?.get(skill.skill_id) ?? skill.evolvesFrom;
     const baseSkill = baseId !== undefined ? skills.get(baseId) : undefined;
     if (baseSkill && !isEvoSkill(baseSkill)) {
       const baseCost = skillPurchaseCost(baseSkill, skills);
@@ -145,27 +138,15 @@ export function skillPurchaseCost(
   if (direct === undefined || direct <= 0) return undefined;
 
   let prerequisite = 0;
-  const isGold = skill.rarity === 2;
-  const isDoubleCircle = skill.rarity === 1 && skill.name.endsWith('◎');
-  if (isGold || isDoubleCircle) {
-    const familyBase = skillFamily(skill.skill_id) * 10;
-    for (let digit = 1; digit <= 4; digit += 1) {
-      const siblingId = familyBase + digit;
-      if (siblingId === skill.skill_id) continue;
-      const sibling = skills.get(siblingId);
-      if (
-        sibling === undefined ||
-        sibling.rarity !== 1 ||
-        isNegativeSkill(sibling) ||
-        sibling.baseCost === undefined ||
-        sibling.baseCost <= 0
-      ) {
-        continue;
-      }
-      if (isGold || sibling.name.endsWith('○')) {
-        prerequisite += sibling.baseCost;
-      }
+  const seen = new Set<number>([skill.skill_id]);
+  let lower = upgradedSkill(skill, skills, evolvesFrom);
+  while (lower && !seen.has(lower.skill_id)) {
+    seen.add(lower.skill_id);
+    if (lower.baseCost !== undefined && lower.baseCost > 0) {
+      prerequisite += lower.baseCost;
     }
+
+    lower = upgradedSkill(lower, skills, evolvesFrom);
   }
 
   return { total: direct + prerequisite, direct, prerequisite };

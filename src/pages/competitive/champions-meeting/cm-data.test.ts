@@ -54,6 +54,18 @@ describe('Hakuraku data contracts', () => {
     expect(capturedSkillPoints({ skillPoints: -1, skills: learnedSkills }, catalog)).toBe(300);
   });
 
+  it('recomputes effective SP from learned skills over stale published totals and falls back when unpriced', () => {
+    const catalog = new Map<number, SkillData>([
+      [200151, { skill_id: 200151, name: 'Firm Conditions ◎', rarity: 1, icon: '', baseCost: 110 }],
+      [200152, { skill_id: 200152, name: 'Firm Conditions ○', rarity: 1, icon: '', baseCost: 90 }],
+      [200153, { skill_id: 200153, name: 'Firm Conditions ×', rarity: 1, icon: '', baseCost: 50 }],
+      [200154, { skill_id: 200154, name: 'Firm Course Menace', rarity: 2, icon: '', baseCost: 130 }]
+    ]);
+
+    expect(capturedSkillPoints({ skillPoints: 180, skills: [[200154, 1]] }, catalog)).toBe(330);
+    expect(capturedSkillPoints({ skillPoints: 4430, skills: [[999999, 1]] }, catalog)).toBe(4430);
+  });
+
   it('keeps missing skill data and invalid published totals distinct from an empty build', () => {
     const catalog = new Map<number, SkillData>();
 
