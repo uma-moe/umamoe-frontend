@@ -8,10 +8,34 @@ import { HttpError } from '@/services/http/http-client';
 export const authUser = writable<AuthUser | null>(null);
 export const authReady = writable(false);
 
+/**
+ * Local development stand-in for the OAuth login. The backend mints a session for a seeded user
+ * when DEBUG_MODE is on, and answers 404 otherwise, so a dev server pointed at production simply
+ * falls through to the normal sign-in.
+ */
+async function devSessionToken(): Promise<string | undefined> {
+  if (!import.meta.env.DEV) return undefined;
+  try {
+    const response = await fetch('/api/auth/dev-session', {
+      headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) return undefined;
+    const body: unknown = await response.json();
+    const token = body !== null && typeof body === 'object' && 'token' in body ? body.token : null;
+    return typeof token === 'string' && token ? token : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function initializeAuth(): Promise<void> {
   if (!getAuthToken()) {
-    authReady.set(true);
-    return;
+    const devToken = await devSessionToken();
+    if (!devToken) {
+      authReady.set(true);
+      return;
+    }
+    setAuthToken(devToken);
   }
 
   try {
