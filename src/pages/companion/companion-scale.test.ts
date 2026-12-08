@@ -6,7 +6,9 @@ import {
   COMPANION_STAGE_PAD_Y,
   COMPANION_TALL_DESIGN_WIDTH,
   computeCompanionScale,
-  computeCompanionStageGeometry
+  computeCompanionStageGeometry,
+  createStageHeightStabilizer,
+  createViewportWidthStabilizer
 } from './companion-scale';
 
 describe('chooseCompanionStageLayout', () => {
@@ -195,5 +197,55 @@ describe('computeCompanionScale', () => {
     expect(full4k.stageWidth * full4k.scale).toBeGreaterThanOrEqual(
       3840 - 64 - COMPANION_STAGE_PAD_X - 4
     );
+  });
+});
+
+describe('createStageHeightStabilizer', () => {
+  it('breaks exact 2-cycle and fuzzy 4-cycle height oscillations and unlocks on context change', () => {
+    const stab = createStageHeightStabilizer(1271);
+    const ctxA = '640x980|tall|career|1';
+    expect(stab.reconcile(1289, 100, ctxA)).toBe(1289);
+    expect(stab.reconcile(1271, 116, ctxA)).toBe(1289);
+    expect(stab.reconcile(1289, 132, ctxA)).toBe(1289);
+    expect(stab.reconcile(1271, 148, ctxA)).toBe(1289);
+
+    const ctxB = '640x1040|tall|career|1';
+    expect(stab.reconcile(1271, 200, ctxB)).toBe(1271);
+
+    const fuzzy = createStageHeightStabilizer(2250);
+    expect(fuzzy.reconcile(2268, 100, ctxA)).toBe(2268);
+    expect(fuzzy.reconcile(2249, 116, ctxA)).toBe(2268);
+    expect(fuzzy.reconcile(2267, 132, ctxA)).toBe(2268);
+  });
+
+  it('allows genuine non-cycling shrinks and growth', () => {
+    const stab = createStageHeightStabilizer(1350);
+    const ctx = '1280x900|wide|career|1';
+    expect(stab.reconcile(1150, 100, ctx)).toBe(1150);
+    expect(stab.reconcile(1210, 900, ctx)).toBe(1210);
+  });
+
+  it('drops stale pre-CSS spikes and old-context heights on large drops and context switches', () => {
+    const stab = createStageHeightStabilizer(900);
+    const ctxCockpit = '1280x900|wide|career|1|0';
+    const ctxSpark = '1280x900|wide|career|1|1';
+    expect(stab.reconcile(5212, 100, ctxCockpit)).toBe(5212);
+    expect(stab.reconcile(1029, 116, ctxCockpit)).toBe(1029);
+    expect(stab.reconcile(1005, 132, ctxCockpit)).toBe(1005);
+    expect(stab.reconcile(1006, 148, ctxCockpit)).toBe(1029);
+
+    expect(stab.reconcile(768, 200, ctxSpark)).toBe(768);
+    expect(stab.reconcile(764, 216, ctxSpark)).toBe(768);
+    expect(stab.reconcile(768, 232, ctxSpark)).toBe(768);
+  });
+});
+
+describe('createViewportWidthStabilizer', () => {
+  it('locks classic scrollbar-width 2-cycles within the same window size and unlocks on resize', () => {
+    const stab = createViewportWidthStabilizer(588);
+    expect(stab.reconcile(573, 100, '640x980')).toBe(573);
+    expect(stab.reconcile(588, 116, '640x980')).toBe(573);
+    expect(stab.reconcile(588, 132, '640x980')).toBe(573);
+    expect(stab.reconcile(748, 200, '800x980')).toBe(748);
   });
 });

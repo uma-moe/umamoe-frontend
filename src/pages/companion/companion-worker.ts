@@ -20,7 +20,9 @@ import {
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
   parseLiveCareerFactors,
+  parseLiveCareerInspiration,
   parseLiveCareerPacket,
+  parseLiveCareerPhase,
   parseLiveEventEffects,
   parseLiveRaceResult,
   parseLiveTrainingSelect,
@@ -29,7 +31,9 @@ import {
   type DesktopCompanionStatus,
   type LiveCareerEventPayload,
   type LiveCareerFactorsPayload,
+  type LiveCareerInspirationPayload,
   type LiveCareerPacketPayload,
+  type LiveCareerPhasePayload,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
   type LiveTrainingSelectPayload,
@@ -67,6 +71,8 @@ export type WorkerOutboundMessage =
       fromVeteransDelta?: boolean;
     }
   | { type: 'career-race-result'; result: LiveRaceResultPayload; timestamp: string }
+  | { type: 'career-inspiration'; inspiration: LiveCareerInspirationPayload; timestamp: string }
+  | { type: 'career-phase'; phase: LiveCareerPhasePayload; timestamp: string }
   | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
   | { type: 'session-unauthorized' }
   | { type: 'pairing-rejected'; endpoint: string }
@@ -166,6 +172,20 @@ transport.subscribe((envelope) => {
     const parsedResult = parseLiveRaceResult(envelope);
     if (parsedResult) {
       post({ type: 'career-race-result', result: parsedResult, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.inspiration') {
+    const parsedInspiration = parseLiveCareerInspiration(envelope);
+    if (parsedInspiration) {
+      post({
+        type: 'career-inspiration',
+        inspiration: parsedInspiration,
+        timestamp: envelope.timestamp
+      });
+    }
+  } else if (envelope.type === 'career.phase') {
+    const parsedPhase = parseLiveCareerPhase(envelope);
+    if (parsedPhase) {
+      post({ type: 'career-phase', phase: parsedPhase, timestamp: envelope.timestamp });
     }
   } else if (envelope.type === 'veterans.delta') {
     const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(

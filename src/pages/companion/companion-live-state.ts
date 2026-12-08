@@ -199,6 +199,56 @@ export interface LiveSkillPayload {
   level: number;
 }
 
+export interface LiveSkillTipPayload {
+  group_id: number;
+  rarity: number;
+  level: number;
+}
+
+export interface LiveInspirationFactorPayload {
+  factor_id: number;
+  position_id: number | null;
+  chara_id: number | null;
+  level: number | null;
+}
+
+export interface LiveCareerInspirationPayload {
+  capture_id: string;
+  turn: number;
+  card_id: number;
+  scenario_id: number;
+  factors: LiveInspirationFactorPayload[];
+  stats: [number, number, number, number, number] | null;
+  aptitudes: LiveAptitudesPayload | null;
+  skill_tips: LiveSkillTipPayload[];
+}
+
+export type LiveCareerPhaseName =
+  'training' | 'pre_complete' | 'skills_shop' | 'inspiration' | 'complete';
+
+export interface LiveCareerPhasePayload {
+  capture_id: string;
+  phase: LiveCareerPhaseName;
+  view_id: number;
+  turn: number;
+  card_id: number;
+  scenario_id: number;
+  skill_points: number | null;
+  stats: [number, number, number, number, number] | null;
+  skills: LiveSkillPayload[];
+  skill_tips: LiveSkillTipPayload[];
+}
+
+export interface LiveSkillShopOverlay {
+  turn: number;
+  card_id: number;
+  scenario_id: number;
+  skill_points: number | null;
+  stats: [number, number, number, number, number] | null;
+  skills: LiveSkillPayload[];
+  skill_tips: LiveSkillTipPayload[];
+}
+
 export interface LiveReservedRacePayload {
   year: number;
   program_id: number;
@@ -932,5 +982,98 @@ export function parseLiveRaceResult(envelope: ClientEnvelope): LiveRaceResultPay
     skill_points: sp,
     energy_delta: energyDelta,
     fans
+  };
+}
+
+function parseLiveSkillTips(raw: unknown): LiveSkillTipPayload[] {
+  if (!Array.isArray(raw)) return [];
+  const tips: LiveSkillTipPayload[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const groupId = asInt(item.group_id);
+    if (groupId <= 0) continue;
+    tips.push({
+      group_id: groupId,
+      rarity: asInt(item.rarity),
+      level: Math.max(1, asInt(item.level, 1))
+    });
+  }
+  return tips;
+}
+
+function parseOptionalFiveStats(raw: unknown): [number, number, number, number, number] | null {
+  if (!Array.isArray(raw) || raw.length < 5) return null;
+  const parsed = parseFiveInts(raw);
+  return parsed.some((v) => v > 0) ? parsed : null;
+}
+
+export function parseLiveCareerInspiration(
+  envelope: ClientEnvelope
+): LiveCareerInspirationPayload | null {
+  if (envelope.type !== 'career.inspiration' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const turn = asInt(p.turn, -1);
+  if (turn < 1) return null;
+
+  const factors: LiveInspirationFactorPayload[] = Array.isArray(p.factors)
+    ? p.factors
+        .filter(isRecord)
+        .map((item) => ({
+          factor_id: asInt(item.factor_id, asInt(item.id)),
+          position_id: asOptionalInt(item.position_id),
+          chara_id: asOptionalInt(item.chara_id),
+          level: asOptionalInt(item.level)
+        }))
+        .filter((item) => item.factor_id > 0)
+    : [];
+  if (factors.length === 0) return null;
+
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    turn,
+    card_id: asInt(p.card_id),
+    scenario_id: asInt(p.scenario_id, 1),
+    factors,
+    stats: parseOptionalFiveStats(p.stats),
+    aptitudes: parseAptitudesField(p.aptitudes),
+    skill_tips: parseLiveSkillTips(p.skill_tips)
+  };
+}
+
+const VALID_CAREER_PHASES = new Set<LiveCareerPhaseName>([
+  'training',
+  'pre_complete',
+  'skills_shop',
+  'inspiration',
+  'complete'
+]);
+
+export function parseLiveCareerPhase(envelope: ClientEnvelope): LiveCareerPhasePayload | null {
+  if (envelope.type !== 'career.phase' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const rawPhase = typeof p.phase === 'string' ? p.phase : '';
+  if (!VALID_CAREER_PHASES.has(rawPhase as LiveCareerPhaseName)) return null;
+
+  const skills: LiveSkillPayload[] = Array.isArray(p.skills)
+    ? p.skills
+        .filter(isRecord)
+        .map((skill) => ({
+          skill_id: asInt(skill.skill_id),
+          level: Math.max(1, asInt(skill.level, 1))
+        }))
+        .filter((skill) => skill.skill_id > 0)
+    : [];
+
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    phase: rawPhase as LiveCareerPhaseName,
+    view_id: asInt(p.view_id),
+    turn: Math.max(0, asInt(p.turn)),
+    card_id: asInt(p.card_id),
+    scenario_id: asInt(p.scenario_id, 1),
+    skill_points: asOptionalInt(p.skill_points),
+    stats: parseOptionalFiveStats(p.stats),
+    skills,
+    skill_tips: parseLiveSkillTips(p.skill_tips)
   };
 }

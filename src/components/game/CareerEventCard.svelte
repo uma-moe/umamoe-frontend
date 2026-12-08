@@ -6,12 +6,14 @@
   import type {
     AnalyzedEventChoice,
     EventChoiceHoverPreview,
+    EventImpactPill,
     EventSkillSlotInsight
   } from '@/pages/companion/career/career-events';
   import type { LiveCareerEventChoicePayload } from '@/pages/companion/companion-live-state';
   import type { DecodedChoiceOption } from '@/pages/companion/career/local-master';
   import { moodIcon, SKILL_POINTS_ICON, statIcon } from '@/lib/game-assets/art-links';
   import Artwork from './Artwork.svelte';
+  import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
   import SkillChip from './SkillChip.svelte';
 
   interface Props {
@@ -93,6 +95,23 @@
     return Math.max(1, Math.min(3, count));
   });
 
+  const chainProgress = $derived.by(() => {
+    if (!chainStepLabel) return null;
+    const match = chainStepLabel.match(/(\d+)\s*\/\s*(\d+)/);
+    if (!match) return null;
+    const step = Number(match[1]);
+    const total = Number(match[2]);
+    if (!Number.isFinite(step) || !Number.isFinite(total) || total <= 0 || step <= 0) {
+      return null;
+    }
+    const clampedStep = Math.min(step, total);
+    return {
+      step: clampedStep,
+      total,
+      steps: Array.from({ length: total }, (_, idx) => idx + 1)
+    };
+  });
+
   function predictionMarkSymbol(mark: number | undefined): string {
     if (mark === 1) return '◎';
     if (mark === 2) return '○';
@@ -119,6 +138,16 @@
     onselectchoice?.(next);
   }
 
+  function impactBadgeTone(
+    tone: EventImpactPill['tone']
+  ): 'neutral' | 'accent' | 'success' | 'warning' | 'danger' {
+    if (tone === 'positive') return 'success';
+    if (tone === 'info') return 'accent';
+    if (tone === 'warning') return 'warning';
+    if (tone === 'negative') return 'danger';
+    return 'neutral';
+  }
+
   function isChainEndItem(item: { label: string }): boolean {
     return /end.*chain/i.test(item.label);
   }
@@ -136,7 +165,34 @@
     if (/^(wit|wiz|wisdom)\b/.test(lower)) return statIcon('wit');
     if (/^(skill\s*pts?|sp)\b/.test(lower)) return SKILL_POINTS_ICON;
     if (/^mood\b/.test(lower)) return moodIcon(item.tone === 'negative' ? 'Bad' : 'Great');
+    if (item.kind === 'bond') return statIcon('friend');
     return undefined;
+  }
+
+  function itemStatTone(item: { kind: string; label: string; tone: string }): string {
+    const lower = item.label.toLowerCase();
+    if (isChainEndItem(item) || item.tone === 'negative') return 'neg';
+    if (/^speed\b/.test(lower)) return 'spd';
+    if (/^stamina\b/.test(lower)) return 'sta';
+    if (/^power\b/.test(lower)) return 'pwr';
+    if (/^guts\b/.test(lower)) return 'gut';
+    if (/^(wit|wiz|wisdom)\b/.test(lower)) return 'wit';
+    if (/^(skill\s*pts?|sp)\b/.test(lower)) return 'sp';
+    if (isEnergyItem(item)) return 'en';
+    if (/^mood\b/.test(lower)) return 'mood';
+    if (item.kind === 'bond') return 'bond';
+    if (item.kind === 'condition') return 'cond';
+    return 'neutral';
+  }
+
+  function splitLabelValue(label: string): { text: string; value: string | null } {
+    const m = label.match(/^(.*?)(\s+[+-]\d+(?:\/\d+)?%?)$/);
+    if (!m) return { text: label, value: null };
+    const cleanText = m[1]!
+      .replace(/^Friendship with\s+/i, '')
+      .replace(/^Bond with\s+/i, '')
+      .trim();
+    return { text: cleanText || m[1]!.trim(), value: m[2]!.trim() };
   }
 
   function itemKey(item: { kind: string; label: string; skill?: { skillId: number } }): string {
@@ -181,59 +237,143 @@
   }
 </script>
 
+{#snippet effectToken(item: { kind: string; label: string; tone: string })}
+  {@const effectImg = itemAssetIcon(item)}
+  {@const chainEnd = isChainEndItem(item)}
+  {@const tone = itemStatTone(item)}
+  {@const parts = chainEnd ? { text: item.label, value: null } : splitLabelValue(item.label)}
+  <span
+    class={`eff-tok eff-tok--${tone}`}
+    title={item.label}
+  >
+    {#if effectImg}
+      <img
+        class="eff-icon"
+        src={effectImg}
+        alt=""
+        width="14"
+        height="14"
+        decoding="async"
+      />
+    {:else if chainEnd || (item.kind === 'condition' && item.tone === 'negative')}
+      <Icon
+        name="warning"
+        size={12}
+      />
+    {:else if isEnergyItem(item)}
+      <Icon
+        name="battery"
+        size={12}
+      />
+    {:else if item.kind === 'condition'}
+      <Icon
+        name="star"
+        size={12}
+      />
+    {/if}
+    <span class="eff-text">{parts.text}</span>
+    {#if parts.value}
+      <strong class="eff-val">{parts.value}</strong>
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet skillEffectRow(
+  skill: {
+    skillId: number;
+    name: string;
+    icon?: string;
+    levelLabel?: string;
+    rarity?: 'normal' | 'gold' | 'evolved' | 'special' | 'unique-inherited' | 'unique-main';
+  },
+  insight?: EventSkillSlotInsight
+)}
+  <div class="eff-skill-row">
+    <SkillChip
+      name={skill.name}
+      icon={skill.icon}
+      level={skill.levelLabel}
+      rarity={skill.rarity}
+      variant="row"
+    />
+    {#if insight}
+      <span
+        class={`slot-note slot-note--${insight.slotTone}`}
+        title={insight.alreadyOwned
+          ? 'Already learned on this trainee'
+          : `${insight.name}: ${insight.spCost} SP, +${insight.ratingPoints} rating (${insight.ptsPerSp.toFixed(2)} pts/SP)`}
+      >
+        {insight.slotTag.replace(/->/g, 'to')}
+      </span>
+    {/if}
+  </div>
+{/snippet}
+
 <section
   class="event-card"
   data-companion-overlay
   aria-label="Live event choices and career slot-in analysis"
 >
   <header class="event-head">
-    <div class="event-title-group">
+    <div class="event-identity">
       {#if sourceImage}
-        <div class="event-portrait">
-          <Artwork
-            src={sourceImage}
-            alt={sourceLabel ?? title}
-            kind="card"
-            size="sm"
-          />
-        </div>
+        <Artwork
+          src={sourceImage}
+          alt={sourceLabel ?? title}
+          kind="card"
+          size="xs"
+        />
       {/if}
-      <div class="event-title-copy">
-        <div class="event-title-row">
-          <h2>{title}</h2>
-          {#if chainStepLabel}
-            <Badge tone="neutral">{chainStepLabel}</Badge>
+      <h3 title={storyId > 0 ? `${title} (Story ${storyId})` : title}>{title}</h3>
+      {#if sourceLabel}
+        <span
+          class="event-source"
+          title={sourceLabel}
+        >
+          {sourceLabel}
+        </span>
+      {/if}
+      {#if chainProgress}
+        <span
+          class="event-chain"
+          aria-label={`Event chain step ${chainProgress.step} of ${chainProgress.total}`}
+          title={`Chain event step ${chainProgress.step} of ${chainProgress.total}`}
+        >
+          <span
+            class="chain-arrows"
+            aria-hidden="true"
+          >
+            {#each chainProgress.steps as stepNum (stepNum)}
+              <ScenarioAtlasIcon
+                kind="story-progress"
+                storyState={stepNum <= chainProgress.step ? 'done' : 'pending'}
+                size={12}
+              />
+            {/each}
+          </span>
+          <span class="chain-label">{chainProgress.step}/{chainProgress.total}</span>
+        </span>
+      {:else if chainStepLabel}
+        <Badge tone="neutral">{chainStepLabel}</Badge>
+      {/if}
+      {#if cardEventPassives && (cardEventPassives.eventRecoveryPct > 0 || cardEventPassives.eventEffectivenessPct > 0)}
+        <span
+          class="event-passive"
+          title="Card passive event bonuses (already included in live Effects numbers)"
+        >
+          {#if cardEventPassives.eventRecoveryPct > 0}Rec +{cardEventPassives.eventRecoveryPct}%{/if}
+          {#if cardEventPassives.eventRecoveryPct > 0 && cardEventPassives.eventEffectivenessPct > 0}
+            {' / '}
           {/if}
-          {#if !hasEffects}
-            <Badge tone="warning">Press Effects</Badge>
-          {/if}
-          {#if cached}
-            <span class="event-cached-tag">Cached</span>
-          {/if}
-        </div>
-        <div class="event-meta-row">
-          {#if sourceLabel}
-            <span
-              class="event-source"
-              title={storyId > 0 ? `${sourceLabel} (Story ${storyId})` : sourceLabel}
-            >
-              {sourceLabel}
-            </span>
-          {/if}
-          {#if cardEventPassives && (cardEventPassives.eventRecoveryPct > 0 || cardEventPassives.eventEffectivenessPct > 0)}
-            <span
-              class="event-passive-pill"
-              title="Card passive event bonuses (already included in Cygames live [Effects] numbers)"
-            >
-              {#if cardEventPassives.eventRecoveryPct > 0}Rec +{cardEventPassives.eventRecoveryPct}%{/if}
-              {#if cardEventPassives.eventRecoveryPct > 0 && cardEventPassives.eventEffectivenessPct > 0}
-                {' / '}
-              {/if}
-              {#if cardEventPassives.eventEffectivenessPct > 0}Eff +{cardEventPassives.eventEffectivenessPct}%{/if}
-            </span>
-          {/if}
-        </div>
-      </div>
+          {#if cardEventPassives.eventEffectivenessPct > 0}Eff +{cardEventPassives.eventEffectivenessPct}%{/if}
+        </span>
+      {/if}
+      {#if !hasEffects}
+        <Badge tone="warning">Press Effects</Badge>
+      {/if}
+      {#if cached}
+        <Badge tone="neutral">Cached</Badge>
+      {/if}
     </div>
 
     <div class="event-actions">
@@ -251,608 +391,501 @@
         </Button>
       {/if}
       {#if ondismiss}
-        <span class="event-dismiss">
-          <IconButton
-            icon="close"
-            size="sm"
-            label="Dismiss event panel"
-            onclick={ondismiss}
-          />
-        </span>
+        <IconButton
+          icon="close"
+          size="sm"
+          label="Dismiss event panel"
+          onclick={ondismiss}
+        />
       {/if}
     </div>
   </header>
 
-  {#if orderedAnalyzedChoices && orderedAnalyzedChoices.length > 0}
-    <div
-      class="event-choices-grid"
-      style:--choice-cols={choiceColCount}
-    >
-      {#each orderedAnalyzedChoices as choice, idx (`choice-${choice.choiceNumber}-${idx}`)}
-        {@const isSelected = selectedChoice === choice.choiceNumber}
-        {@const isHovered = hoveredChoiceNumber === choice.choiceNumber}
-        {@const meta = choiceMetaByNumber.get(choice.choiceNumber)}
-        {@const mark = predictionMarkSymbol(meta?.prediction_mark)}
-        {@const split = splitSharedBranchItems(choice.branches)}
-        {@const primaryBranch = choice.branches[0]}
-        {@const singleBranchImpacts =
-          choice.branches.length === 1 && primaryBranch
-            ? primaryBranch.items.some((it) => /end.*chain/i.test(it.label))
-              ? primaryBranch.impacts.filter((imp) => !/ends chain/i.test(imp.label))
-              : primaryBranch.impacts
-            : []}
-        <div
-          class="event-choice-card is-interactive"
-          class:is-recommended={choice.isRecommended}
-          class:is-selected={isSelected}
-          class:is-hovered={isHovered}
-          class:is-chain-end={choice.endsChain}
-          role="button"
-          tabindex="0"
-          aria-pressed={isSelected}
-          onmouseenter={() => {
-            onhoverchoice?.(choice);
-            onhoverpreview?.(choice.preview);
-          }}
-          onmouseleave={() => {
-            onhoverchoice?.(null);
-            onhoverpreview?.(null);
-          }}
-          onclick={() => handleSelectChoice(choice)}
-          onkeydown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleSelectChoice(choice);
-            }
-          }}
-        >
-          <div class="choice-card-head">
-            <div class="choice-head-left">
-              <span class="event-choice-tag">
-                {choiceHeading(choice.choiceNumber, idx, orderedAnalyzedChoices.length)}
-                {#if mark}
-                  <span class="choice-mark">{mark}</span>
+  {#key storyId}
+    {#if orderedAnalyzedChoices && orderedAnalyzedChoices.length > 0}
+      <div
+        class="event-choices"
+        style:--choice-cols={choiceColCount}
+        role="group"
+        aria-label="Event choices"
+        onmouseleave={() => {
+          onhoverchoice?.(null);
+          onhoverpreview?.(null);
+        }}
+      >
+        {#each orderedAnalyzedChoices as choice, idx (`choice-${choice.choiceNumber}-${idx}`)}
+          {@const isSelected = selectedChoice === choice.choiceNumber}
+          {@const isHovered = hoveredChoiceNumber === choice.choiceNumber}
+          {@const meta = choiceMetaByNumber.get(choice.choiceNumber)}
+          {@const mark = predictionMarkSymbol(meta?.prediction_mark)}
+          {@const split = splitSharedBranchItems(choice.branches)}
+          {@const primaryBranch = choice.branches[0]}
+          {@const singleBranchImpacts =
+            choice.branches.length === 1 && primaryBranch
+              ? primaryBranch.items.some((it) => /end.*chain/i.test(it.label))
+                ? primaryBranch.impacts.filter((imp) => !/ends chain/i.test(imp.label))
+                : primaryBranch.impacts
+              : []}
+          <div
+            class="choice-cell is-interactive"
+            class:is-recommended={choice.isRecommended}
+            class:is-selected={isSelected}
+            class:is-hovered={isHovered}
+            class:is-chain-end={choice.endsChain}
+            role="button"
+            tabindex="0"
+            aria-pressed={isSelected}
+            onmouseenter={() => {
+              onhoverchoice?.(choice);
+              onhoverpreview?.(choice.preview);
+            }}
+            onfocus={() => {
+              onhoverchoice?.(choice);
+              onhoverpreview?.(choice.preview);
+            }}
+            onblur={() => {
+              onhoverchoice?.(null);
+              onhoverpreview?.(null);
+            }}
+            onclick={() => handleSelectChoice(choice)}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleSelectChoice(choice);
+              }
+            }}
+          >
+            <div class="choice-head">
+              <div class="choice-head-left">
+                <span
+                  class="choice-pos"
+                  class:is-active={isHovered || isSelected}
+                >
+                  {choiceHeading(choice.choiceNumber, idx, orderedAnalyzedChoices.length)}
+                  {#if mark}
+                    <span class="choice-mark">{mark}</span>
+                  {/if}
+                </span>
+                {#if meta?.label}
+                  <strong
+                    class="choice-label"
+                    title={meta.label}
+                  >
+                    {meta.label}
+                  </strong>
                 {/if}
-              </span>
-              {#if meta?.label}
-                <strong class="choice-ingame-label">{meta.label}</strong>
-              {/if}
-            </div>
-            <div class="choice-head-badges">
-              {#if choice.verdictBadge}
-                <span
-                  class="rec-pill"
-                  title="Highest live career utility for your current energy, mood, bonds, and SP plan"
-                >
-                  {choice.verdictBadge === 'REC' ? 'RECOMMENDED' : choice.verdictBadge}
-                </span>
-              {/if}
-              {#if choice.isRng}
-                <span
-                  class="rng-pill"
-                  title="Random multi-outcome choice"
-                >
-                  RNG
-                </span>
-              {/if}
-            </div>
-          </div>
-
-          <div class="choice-card-body">
-            {#if split.shared.length > 0}
-              <div class="event-branch event-branch--shared">
-                <span class="branch-badge">Always</span>
-                <div class="event-effect-list">
-                  {#each split.shared as item, sIdx (`shared-${sIdx}-${item.label}`)}
-                    {#if item.kind === 'skill' && item.skill}
-                      {@const insight = findSkillInsight(
-                        choice.branches[0]?.skillInsights ?? [],
-                        item.skill.skillId
-                      )}
-                      <span class="skill-slot-wrap">
-                        <SkillChip
-                          name={item.skill.name}
-                          icon={item.skill.icon}
-                          level={item.skill.levelLabel}
-                          rarity={item.skill.rarity}
-                        />
-                        {#if insight}
-                          <span
-                            class={`slot-pill slot-pill--${insight.slotTone}`}
-                            title={insight.alreadyOwned
-                              ? 'Already learned on this trainee'
-                              : `${insight.name}: ${insight.spCost} SP, +${insight.ratingPoints} rating (${insight.ptsPerSp.toFixed(2)} pts/SP)`}
-                          >
-                            {insight.slotTag}
-                          </span>
-                        {/if}
-                      </span>
-                    {:else}
-                      {@const effectImg = itemAssetIcon(item)}
-                      {@const chainEnd = isChainEndItem(item)}
-                      <span
-                        class="effect-pill"
-                        class:effect-pill--pos={item.tone === 'positive' && !chainEnd}
-                        class:effect-pill--neg={item.tone === 'negative' || chainEnd}
-                        class:effect-pill--cond={item.kind === 'condition' || chainEnd}
-                      >
-                        {#if effectImg}
-                          <img
-                            class="effect-pill-icon"
-                            src={effectImg}
-                            alt=""
-                            width="18"
-                            height="18"
-                            decoding="async"
-                          />
-                        {:else if chainEnd}
-                          <Icon
-                            name="warning"
-                            size={16}
-                          />
-                        {:else if isEnergyItem(item)}
-                          <Icon
-                            name="battery"
-                            size={17}
-                          />
-                        {:else if item.kind === 'bond'}
-                          <Icon
-                            name="heart"
-                            size={16}
-                          />
-                        {:else if item.kind === 'condition'}
-                          <Icon
-                            name={item.tone === 'negative' ? 'warning' : 'star'}
-                            size={16}
-                          />
-                        {/if}
-                        <span>{item.label}</span>
-                      </span>
-                    {/if}
-                  {/each}
-                </div>
+                {#if choice.verdictBadge}
+                  <Badge tone="success">
+                    {choice.verdictBadge === 'REC' ? 'Best' : choice.verdictBadge}
+                  </Badge>
+                {/if}
+                {#if choice.isRng}
+                  <Badge tone="warning">RNG</Badge>
+                {/if}
+                {#if isSelected}
+                  <Badge tone="accent">
+                    <Icon
+                      name="check"
+                      size={10}
+                    />
+                    Selected
+                  </Badge>
+                {/if}
               </div>
-            {/if}
 
-            {#each choice.branches as branch, bIdx (`b-${branch.branchIndex}`)}
-              {@const branchItems = split.perBranch[bIdx] ?? branch.items}
-              <div
-                class="event-branch"
-                class:is-rng-branch={choice.branches.length > 1}
-                role="presentation"
-                onmouseenter={() => onhoverpreview?.(branch.preview)}
-                onmouseleave={() => onhoverpreview?.(choice.preview)}
-              >
-                {#if choice.branches.length > 1}
-                  <span class="branch-badge">
-                    {branch.branchIndex === 0
-                      ? 'Outcome A'
-                      : `Outcome ${String.fromCharCode(65 + branch.branchIndex)}`}
-                  </span>
-                {/if}
-                <div class="event-effect-list">
-                  {#each branchItems as item, iIdx (`item-${iIdx}-${item.label}`)}
-                    {#if item.kind === 'skill' && item.skill}
-                      {@const insight = findSkillInsight(branch.skillInsights, item.skill.skillId)}
-                      <span class="skill-slot-wrap">
-                        <SkillChip
-                          name={item.skill.name}
-                          icon={item.skill.icon}
-                          level={item.skill.levelLabel}
-                          rarity={item.skill.rarity}
-                        />
-                        {#if insight}
-                          <span
-                            class={`slot-pill slot-pill--${insight.slotTone}`}
-                            title={insight.alreadyOwned
-                              ? 'Already learned on this trainee'
-                              : `${insight.name}: ${insight.spCost} SP, +${insight.ratingPoints} rating (${insight.ptsPerSp.toFixed(2)} pts/SP)`}
-                          >
-                            {insight.slotTag}
-                          </span>
-                        {/if}
-                      </span>
-                    {:else}
-                      {@const effectImg = itemAssetIcon(item)}
-                      {@const chainEnd = isChainEndItem(item)}
-                      <span
-                        class="effect-pill"
-                        class:effect-pill--pos={item.tone === 'positive' && !chainEnd}
-                        class:effect-pill--neg={item.tone === 'negative' || chainEnd}
-                        class:effect-pill--cond={item.kind === 'condition' || chainEnd}
-                      >
-                        {#if effectImg}
-                          <img
-                            class="effect-pill-icon"
-                            src={effectImg}
-                            alt=""
-                            width="18"
-                            height="18"
-                            decoding="async"
-                          />
-                        {:else if chainEnd}
-                          <Icon
-                            name="warning"
-                            size={16}
-                          />
-                        {:else if isEnergyItem(item)}
-                          <Icon
-                            name="battery"
-                            size={17}
-                          />
-                        {:else if item.kind === 'bond'}
-                          <Icon
-                            name="heart"
-                            size={16}
-                          />
-                        {:else if item.kind === 'condition'}
-                          <Icon
-                            name={item.tone === 'negative' ? 'warning' : 'star'}
-                            size={16}
-                          />
-                        {/if}
-                        <span>{item.label}</span>
-                      </span>
+              {#if singleBranchImpacts.length > 0}
+                <div
+                  class="choice-impacts"
+                  aria-label="Live career impact"
+                >
+                  {#each singleBranchImpacts as impact, impIdx (`imp-${impIdx}-${impact.label}`)}
+                    <span title={impact.title}>
+                      <Badge tone={impactBadgeTone(impact.tone)}>{impact.label}</Badge>
+                    </span>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+
+            <div class="choice-body">
+              {#if split.shared.length > 0}
+                {@const sharedNonSkills = split.shared.filter(
+                  (it) => !(it.kind === 'skill' && it.skill)
+                )}
+                {@const sharedSkills = split.shared.filter((it) => it.kind === 'skill' && it.skill)}
+                <div class="branch-row">
+                  <div class="branch-top">
+                    <span class="branch-tag">Always</span>
+                    {#if sharedNonSkills.length > 0}
+                      <div class="eff-flow">
+                        {#each sharedNonSkills as item, sIdx (`shared-${sIdx}-${item.label}`)}
+                          {@render effectToken(item)}
+                        {/each}
+                      </div>
+                    {/if}
+                  </div>
+                  {#each sharedSkills as item, sIdx (`shared-sk-${sIdx}-${item.label}`)}
+                    {#if item.skill}
+                      {@render skillEffectRow(
+                        item.skill,
+                        findSkillInsight(
+                          choice.branches[0]?.skillInsights ?? [],
+                          item.skill.skillId
+                        )
+                      )}
                     {/if}
                   {/each}
                 </div>
+              {/if}
 
-                {#if choice.branches.length > 1 && branch.impacts.length > 0}
-                  {@const hasEndEffect = branchItems.some((it) => /end.*chain/i.test(it.label))}
-                  {@const visibleImpacts = hasEndEffect
-                    ? branch.impacts.filter((imp) => !/ends chain/i.test(imp.label))
-                    : branch.impacts}
-                  {#if visibleImpacts.length > 0}
-                    <div
-                      class="event-impact-inline"
-                      aria-label="Outcome career impact"
-                    >
-                      {#each visibleImpacts as impact, impIdx (`imp-${impIdx}-${impact.label}`)}
-                        <span
-                          class={`impact-pill impact-pill--${impact.tone}`}
-                          title={impact.title}
-                        >
-                          {impact.label}
-                        </span>
+              {#each choice.branches as branch, bIdx (`b-${branch.branchIndex}`)}
+                {@const branchItems = split.perBranch[bIdx] ?? branch.items}
+                {@const nonSkills = branchItems.filter((it) => !(it.kind === 'skill' && it.skill))}
+                {@const skillItems = branchItems.filter((it) => it.kind === 'skill' && it.skill)}
+                {@const hasEndEffect = branchItems.some((it) => /end.*chain/i.test(it.label))}
+                {@const visibleImpacts =
+                  choice.branches.length > 1
+                    ? hasEndEffect
+                      ? branch.impacts.filter((imp) => !/ends chain/i.test(imp.label))
+                      : branch.impacts
+                    : []}
+                <div
+                  class="branch-row"
+                  class:is-rng-branch={choice.branches.length > 1}
+                  role="presentation"
+                  onmouseenter={() => onhoverpreview?.(branch.preview)}
+                  onmouseleave={() => onhoverpreview?.(choice.preview)}
+                >
+                  {#if choice.branches.length > 1}
+                    <div class="branch-head">
+                      <span class="branch-tag">
+                        {branch.branchIndex === 0
+                          ? 'Outcome A'
+                          : `Outcome ${String.fromCharCode(65 + branch.branchIndex)}`}
+                      </span>
+                      {#if visibleImpacts.length > 0}
+                        <div class="choice-impacts">
+                          {#each visibleImpacts as impact, impIdx (`bimp-${impIdx}-${impact.label}`)}
+                            <span title={impact.title}>
+                              <Badge tone={impactBadgeTone(impact.tone)}>{impact.label}</Badge>
+                            </span>
+                          {/each}
+                        </div>
+                      {/if}
+                    </div>
+                  {/if}
+
+                  {#if nonSkills.length > 0}
+                    <div class="eff-flow">
+                      {#each nonSkills as item, iIdx (`item-${iIdx}-${item.label}`)}
+                        {@render effectToken(item)}
                       {/each}
                     </div>
                   {/if}
-                {/if}
-              </div>
-            {/each}
-          </div>
 
-          {#if singleBranchImpacts.length > 0}
-            <div
-              class="choice-card-foot"
-              aria-label="Live career impact"
-            >
-              <span class="choice-foot-label">Career impact</span>
-              <div class="event-impact-strip">
-                {#each singleBranchImpacts as impact, impIdx (`imp-${impIdx}-${impact.label}`)}
-                  <span
-                    class={`impact-pill impact-pill--${impact.tone}`}
-                    title={impact.title}
-                  >
-                    {impact.label}
-                  </span>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-      {/each}
-    </div>
-  {:else if orderedDecodedChoices && orderedDecodedChoices.length > 0}
-    <div
-      class="event-choices-grid"
-      style:--choice-cols={choiceColCount}
-    >
-      {#each orderedDecodedChoices as choice, idx (`choice-${choice.choiceNumber}-${idx}`)}
-        {@const meta = choiceMetaByNumber.get(choice.choiceNumber)}
-        {@const mark = predictionMarkSymbol(meta?.prediction_mark)}
-        <div
-          class="event-choice-card"
-          class:is-hovered={hoveredChoiceNumber === choice.choiceNumber}
-        >
-          <div class="choice-card-head">
-            <div class="choice-head-left">
-              <span class="event-choice-tag">
-                {choiceHeading(choice.choiceNumber, idx, orderedDecodedChoices.length)}
-                {#if mark}
-                  <span class="choice-mark">{mark}</span>
-                {/if}
-              </span>
-              {#if meta?.label}
-                <strong class="choice-ingame-label">{meta.label}</strong>
-              {/if}
-            </div>
-          </div>
-          <div class="choice-card-body">
-            {#each choice.branches as branch (`b-${branch.branchIndex}`)}
-              <div class="event-branch">
-                {#if choice.branches.length > 1}
-                  <span class="branch-badge">
-                    {branch.branchIndex === 0
-                      ? 'Outcome A'
-                      : `Outcome ${String.fromCharCode(65 + branch.branchIndex)}`}
-                  </span>
-                {/if}
-                <div class="event-effect-list">
-                  {#each branch.items as item, iIdx (`item-${iIdx}-${item.label}`)}
-                    {#if item.kind === 'skill' && item.skill}
-                      <SkillChip
-                        name={item.skill.name}
-                        icon={item.skill.icon}
-                        level={item.skill.levelLabel}
-                        rarity={item.skill.rarity}
-                      />
-                    {:else}
-                      {@const effectImg = itemAssetIcon(item)}
-                      {@const chainEnd = isChainEndItem(item)}
-                      <span
-                        class="effect-pill"
-                        class:effect-pill--pos={item.tone === 'positive' && !chainEnd}
-                        class:effect-pill--neg={item.tone === 'negative' || chainEnd}
-                        class:effect-pill--cond={item.kind === 'condition' || chainEnd}
-                      >
-                        {#if effectImg}
-                          <img
-                            class="effect-pill-icon"
-                            src={effectImg}
-                            alt=""
-                            width="18"
-                            height="18"
-                            decoding="async"
-                          />
-                        {:else if chainEnd}
-                          <Icon
-                            name="warning"
-                            size={16}
-                          />
-                        {:else if isEnergyItem(item)}
-                          <Icon
-                            name="battery"
-                            size={17}
-                          />
-                        {:else if item.kind === 'bond'}
-                          <Icon
-                            name="heart"
-                            size={16}
-                          />
-                        {:else if item.kind === 'condition'}
-                          <Icon
-                            name={item.tone === 'negative' ? 'warning' : 'star'}
-                            size={16}
-                          />
-                        {/if}
-                        <span>{item.label}</span>
-                      </span>
+                  {#each skillItems as item, iIdx (`sk-${iIdx}-${item.label}`)}
+                    {#if item.skill}
+                      {@render skillEffectRow(
+                        item.skill,
+                        findSkillInsight(branch.skillInsights, item.skill.skillId)
+                      )}
                     {/if}
                   {/each}
                 </div>
-              </div>
-            {/each}
+              {/each}
+            </div>
           </div>
-        </div>
-      {/each}
-    </div>
-  {:else}
-    <div class="event-awaiting">
-      <div class="event-awaiting-copy">
-        <Icon
-          name="info"
-          size={16}
-        />
-        <span>
-          Press the in-game <strong>Effects</strong>
-          button to reveal, cache, and slot outcomes into your live career for all
-          {choiceNumbers.length} choices.
-        </span>
-      </div>
-      <div class="event-placeholder-choices">
-        {#each choiceNumbers as choiceNum, idx (`pending-${choiceNum}-${idx}`)}
-          {@const meta = choiceMetaByNumber.get(choiceNum)}
-          <span
-            class="event-choice-tag"
-            class:is-hovered={hoveredChoiceNumber === choiceNum}
-          >
-            {choiceHeading(choiceNum, idx, choiceNumbers.length)}{meta?.label
-              ? `: ${meta.label}`
-              : ''}
-          </span>
         {/each}
       </div>
-    </div>
-  {/if}
+    {:else if orderedDecodedChoices && orderedDecodedChoices.length > 0}
+      <div
+        class="event-choices"
+        style:--choice-cols={choiceColCount}
+      >
+        {#each orderedDecodedChoices as choice, idx (`choice-${choice.choiceNumber}-${idx}`)}
+          {@const meta = choiceMetaByNumber.get(choice.choiceNumber)}
+          {@const mark = predictionMarkSymbol(meta?.prediction_mark)}
+          {@const isHovered = hoveredChoiceNumber === choice.choiceNumber}
+          <div
+            class="choice-cell"
+            class:is-hovered={isHovered}
+          >
+            <div class="choice-head">
+              <div class="choice-head-left">
+                <span
+                  class="choice-pos"
+                  class:is-active={isHovered}
+                >
+                  {choiceHeading(choice.choiceNumber, idx, orderedDecodedChoices.length)}
+                  {#if mark}
+                    <span class="choice-mark">{mark}</span>
+                  {/if}
+                </span>
+                {#if meta?.label}
+                  <strong class="choice-label">{meta.label}</strong>
+                {/if}
+              </div>
+            </div>
+            <div class="choice-body">
+              {#each choice.branches as branch (`b-${branch.branchIndex}`)}
+                {@const nonSkills = branch.items.filter((it) => !(it.kind === 'skill' && it.skill))}
+                {@const skillItems = branch.items.filter((it) => it.kind === 'skill' && it.skill)}
+                <div class="branch-row">
+                  {#if choice.branches.length > 1}
+                    <span class="branch-tag">
+                      {branch.branchIndex === 0
+                        ? 'Outcome A'
+                        : `Outcome ${String.fromCharCode(65 + branch.branchIndex)}`}
+                    </span>
+                  {/if}
+                  {#if nonSkills.length > 0}
+                    <div class="eff-flow">
+                      {#each nonSkills as item, iIdx (`item-${iIdx}-${item.label}`)}
+                        {@render effectToken(item)}
+                      {/each}
+                    </div>
+                  {/if}
+                  {#each skillItems as item, iIdx (`dsk-${iIdx}-${item.label}`)}
+                    {#if item.skill}
+                      {@render skillEffectRow(item.skill)}
+                    {/if}
+                  {/each}
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <div class="event-awaiting">
+        <div class="event-awaiting-copy">
+          <Icon
+            name="info"
+            size={14}
+          />
+          <span>
+            Press the in-game <strong>Effects</strong>
+            button to reveal and slot outcomes for all
+            {choiceNumbers.length} choices.
+          </span>
+        </div>
+        <div class="event-placeholder-choices">
+          {#each choiceNumbers as choiceNum, idx (`pending-${choiceNum}-${idx}`)}
+            {@const meta = choiceMetaByNumber.get(choiceNum)}
+            <span
+              class="choice-pos"
+              class:is-active={hoveredChoiceNumber === choiceNum}
+            >
+              {choiceHeading(choiceNum, idx, choiceNumbers.length)}{meta?.label
+                ? `: ${meta.label}`
+                : ''}
+            </span>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  {/key}
 </section>
 
 <style>
   .event-card {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border-secondary);
+    border: 1px solid var(--card-surface-border);
     border-radius: var(--radius-lg);
     background: var(--card-surface-bg);
     box-shadow: var(--card-surface-shadow);
     overflow: hidden;
     min-width: 0;
+    font-variant-numeric: tabular-nums;
   }
 
   .event-head {
-    --control-height: 30px;
+    --control-height: 26px;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 15px 20px;
+    gap: 10px;
+    padding: 5px 12px;
+    min-height: 36px;
     border-bottom: 1px solid var(--border-subtle);
-    background: color-mix(in srgb, var(--surface-2) 72%, transparent);
-  }
-
-  .event-title-group {
-    display: flex;
-    align-items: center;
-    gap: 14px;
     min-width: 0;
   }
 
-  .event-portrait :global(.art--sm) {
-    width: 54px;
-    height: 54px;
-    border-radius: var(--radius-sm);
+  :global([data-stage-layout='tall']) .event-head {
+    padding: 5px 10px;
   }
 
-  .event-title-copy {
+  .event-identity {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .event-title-row {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 9px;
+    gap: 7px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
   }
 
-  .event-title-row h2 {
+  .event-identity h3 {
     margin: 0;
-    font-size: 19px;
-    font-weight: 800;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-    color: var(--color-text);
-  }
-
-  .event-cached-tag {
-    padding: 2px 7px;
-    border-radius: var(--radius-xs);
-    background: var(--surface-3);
-    color: var(--color-text-muted);
-    font-size: 10.5px;
+    font-size: var(--font-sm);
     font-weight: 700;
-  }
-
-  .event-meta-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 9px;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .event-source {
-    font-size: 13px;
-    font-weight: 650;
+    font-size: var(--font-xs);
+    font-weight: 600;
     color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
 
-  .event-passive-pill {
-    padding: 2px 8px;
-    border-radius: var(--radius-xs);
-    background: var(--surface-3);
-    color: var(--color-text-muted);
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
+  .event-chain {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
     white-space: nowrap;
+  }
+
+  .chain-arrows {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .chain-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--color-text-muted);
+  }
+
+  .event-passive {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .event-identity :global(.badge),
+  .choice-head-left :global(.badge),
+  .choice-impacts :global(.badge) {
+    min-height: 19px;
+    padding: 1px 7px;
+    font-size: 10px;
+    font-weight: 700;
+    flex: none;
   }
 
   .event-actions {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex: none;
   }
 
   .event-actions :global(.ui-button--sm) {
-    min-height: 30px;
-    height: 30px;
-    padding: 0 12px;
-    font-size: 12px;
+    min-height: 26px;
+    height: 26px;
+    padding: 0 9px;
+    font-size: var(--font-xs);
+    border-radius: var(--radius-sm);
   }
 
-  .event-dismiss :global(.icon-button--sm) {
-    width: 30px;
-    height: 30px;
+  .event-actions :global(.ui-button--sm svg) {
+    width: 13px;
+    height: 13px;
   }
 
-  .event-choices-grid {
+  .event-actions :global(.icon-button--sm) {
+    width: 26px;
+    height: 26px;
+  }
+
+  .event-choices {
     display: grid;
     grid-template-columns: repeat(var(--choice-cols, 2), minmax(0, 1fr));
     align-items: stretch;
     min-width: 0;
   }
 
-  :global([data-stage-layout='tall']) .event-choices-grid {
+  :global([data-stage-layout='tall']) .event-choices {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .event-choice-card {
+  .choice-cell {
     display: flex;
     flex-direction: column;
-    gap: 15px;
-    min-height: 196px;
-    padding: 16px 20px;
+    gap: 7px;
+    padding: 9px 12px;
     border-right: 1px solid var(--border-subtle);
     background: transparent;
-    transition: background var(--duration-fast);
+    transition: background-color var(--duration-fast) var(--easing-standard);
     min-width: 0;
   }
 
-  .event-choice-card:last-child {
+  .choice-cell:last-child {
     border-right: 0;
   }
 
-  :global([data-stage-layout='tall']) .event-choice-card {
-    min-height: 0;
+  :global([data-stage-layout='tall']) .choice-cell {
+    padding: 8px 10px;
     border-right: 0;
     border-bottom: 1px solid var(--border-subtle);
   }
 
-  :global([data-stage-layout='tall']) .event-choice-card:last-child {
+  :global([data-stage-layout='tall']) .choice-cell:last-child {
     border-bottom: 0;
   }
 
-  .event-choice-card.is-interactive {
+  .choice-cell.is-interactive {
     cursor: pointer;
   }
 
-  .event-choice-card.is-interactive:hover,
-  .event-choice-card.is-hovered {
-    background: color-mix(in srgb, var(--surface-3) 75%, transparent);
+  .choice-cell.is-interactive:hover,
+  .choice-cell.is-hovered {
+    background: rgb(var(--accent-primary-rgb) / 0.08);
   }
 
-  .event-choice-card.is-interactive:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: -2px;
+  .choice-cell.is-interactive:focus-visible {
+    outline: 0;
+    box-shadow: inset var(--focus-ring);
   }
 
-  .event-choice-card.is-recommended {
-    background: color-mix(in srgb, #22c55e 9%, transparent);
+  .choice-cell.is-recommended {
+    background: rgb(var(--accent-success-rgb) / 0.065);
   }
 
-  .event-choice-card.is-recommended:hover,
-  .event-choice-card.is-recommended.is-hovered {
-    background: color-mix(in srgb, #22c55e 14%, transparent);
+  .choice-cell.is-recommended:hover,
+  .choice-cell.is-recommended.is-hovered {
+    background: rgb(var(--accent-success-rgb) / 0.12);
   }
 
-  .event-choice-card.is-selected {
-    background: color-mix(in srgb, #22c55e 17%, transparent);
+  .choice-cell.is-selected {
+    background: rgb(var(--accent-primary-rgb) / 0.12);
   }
 
-  .event-choice-card.is-chain-end:not(.is-recommended) {
-    background: color-mix(in srgb, #ef4444 8%, transparent);
+  .choice-cell.is-recommended.is-selected {
+    background: rgb(var(--accent-success-rgb) / 0.16);
   }
 
-  .event-choice-card.is-chain-end:not(.is-recommended):hover,
-  .event-choice-card.is-chain-end:not(.is-recommended).is-hovered {
-    background: color-mix(in srgb, #ef4444 13%, transparent);
+  .choice-cell.is-chain-end:not(.is-recommended) {
+    background: rgb(var(--accent-error-rgb) / 0.06);
   }
 
-  .choice-card-head {
+  .choice-cell.is-chain-end:not(.is-recommended):hover,
+  .choice-cell.is-chain-end:not(.is-recommended).is-hovered {
+    background: rgb(var(--accent-error-rgb) / 0.11);
+  }
+
+  .choice-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -863,349 +896,246 @@
   .choice-head-left {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
     flex: 1 1 auto;
+    overflow: hidden;
   }
 
-  .event-choice-tag {
+  .choice-pos {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    height: 28px;
-    padding: 0 11px;
-    border: 1px solid var(--border-secondary);
-    border-radius: var(--radius-xs);
-    background: var(--surface-2);
+    gap: 3px;
+    height: 21px;
+    padding: 0 8px;
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-sm);
+    background: var(--factor-field-bg);
     color: var(--color-text);
-    font-size: 13px;
-    font-weight: 800;
+    font-size: var(--font-xs);
+    font-weight: 700;
     white-space: nowrap;
     flex: none;
   }
 
-  .event-choice-tag.is-hovered {
-    background: var(--surface-3);
-  }
-
-  .choice-ingame-label {
-    font-size: 15px;
-    font-weight: 750;
-    color: var(--color-text);
-    line-height: 1.25;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .choice-pos.is-active {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
   }
 
   .choice-mark {
-    margin-left: 4px;
-    color: #f59e0b;
+    color: var(--accent-warning);
   }
 
-  .choice-head-badges {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-  }
-
-  .rec-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 26px;
-    padding: 0 10px;
-    border-radius: var(--radius-xs);
-    background: rgb(34 197 94 / 0.22);
-    color: #4ade80;
-    font-size: 11px;
-    font-weight: 850;
-    letter-spacing: 0.05em;
-    white-space: nowrap;
-  }
-
-  :global(:root[data-theme='light']) .rec-pill {
-    background: rgb(21 128 61 / 0.14);
-    color: #15803d;
-  }
-
-  .rng-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 26px;
-    padding: 0 9px;
-    border-radius: var(--radius-xs);
-    background: rgb(245 158 11 / 0.2);
-    color: #fbbf24;
-    font-size: 11px;
-    font-weight: 850;
-    letter-spacing: 0.05em;
-    white-space: nowrap;
-  }
-
-  :global(:root[data-theme='light']) .rng-pill {
-    background: rgb(180 83 9 / 0.14);
-    color: #b45309;
-  }
-
-  .choice-card-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .event-branch {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .event-branch.is-rng-branch {
-    padding: 6px 8px;
-    border-radius: var(--radius-sm);
-    transition: background var(--duration-fast);
-  }
-
-  .event-branch.is-rng-branch:hover {
-    background: color-mix(in srgb, var(--surface-3) 70%, transparent);
-  }
-
-  .event-branch + .event-branch {
-    padding-top: 8px;
-    border-top: 1px dashed color-mix(in srgb, var(--border-subtle) 80%, transparent);
-  }
-
-  .branch-badge {
-    align-self: flex-start;
-    font-size: 10.5px;
-    font-weight: 750;
-    color: var(--color-text-muted);
-  }
-
-  .event-effect-list {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 9px;
-    min-width: 0;
-  }
-
-  .skill-slot-wrap {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 7px;
-  }
-
-  .skill-slot-wrap :global(.skill-chip) {
-    min-height: 36px;
-    padding: 4px 11px 4px 7px;
-    font-size: 14.5px;
-    gap: 7px;
-  }
-
-  .skill-slot-wrap :global(.skill-chip img) {
-    width: 24px;
-    height: 24px;
-  }
-
-  .slot-pill {
-    display: inline-flex;
-    align-items: center;
-    height: 30px;
-    padding: 0 11px;
-    border-radius: var(--radius-xs);
-    font-size: 12.5px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .slot-pill--success {
-    background: rgb(34 197 94 / 0.18);
-    color: #4ade80;
-  }
-
-  .slot-pill--info {
-    background: rgb(56 189 248 / 0.18);
-    color: #38bdf8;
-  }
-
-  .slot-pill--warning {
-    background: rgb(245 158 11 / 0.18);
-    color: #fbbf24;
-  }
-
-  .slot-pill--muted {
-    background: var(--surface-3);
-    color: var(--color-text-muted);
-  }
-
-  :global(:root[data-theme='light']) .slot-pill--success {
-    background: rgb(21 128 61 / 0.13);
-    color: #15803d;
-  }
-
-  :global(:root[data-theme='light']) .slot-pill--info {
-    background: rgb(2 132 199 / 0.13);
-    color: #0369a1;
-  }
-
-  :global(:root[data-theme='light']) .slot-pill--warning {
-    background: rgb(180 83 9 / 0.13);
-    color: #b45309;
-  }
-
-  .effect-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    padding: 6px 13px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-3);
+  .choice-label {
+    font-size: var(--font-xs);
+    font-weight: 700;
     color: var(--color-text);
-    font-size: 14.5px;
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
 
-  .effect-pill-icon {
-    width: 18px;
-    height: 18px;
-    object-fit: contain;
+  .choice-impacts {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     flex: none;
   }
 
-  .effect-pill--pos {
-    color: #4ade80;
+  .choice-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
   }
 
-  .effect-pill--neg {
-    color: #f87171;
+  .branch-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
   }
 
-  :global(:root[data-theme='light']) .effect-pill--pos {
-    color: #15803d;
+  .branch-row + .branch-row {
+    padding-top: 6px;
+    border-top: 1px dashed var(--border-primary);
   }
 
-  :global(:root[data-theme='light']) .effect-pill--neg {
-    color: #dc2626;
+  .branch-row.is-rng-branch {
+    padding: 5px 7px;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--duration-fast) var(--easing-standard);
   }
 
-  .effect-pill--cond.effect-pill--pos {
-    background: rgb(34 197 94 / 0.16);
+  .branch-row.is-rng-branch:hover {
+    background: var(--dialog-card-hover-bg);
   }
 
-  .effect-pill--cond.effect-pill--neg {
-    background: rgb(239 68 68 / 0.18);
-  }
-
-  .choice-card-foot {
+  .branch-top,
+  .branch-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-top: auto;
-    padding-top: 12px;
-    border-top: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent);
+    gap: 6px;
     flex-wrap: wrap;
+    min-width: 0;
   }
 
-  .choice-foot-label {
-    font-size: 11.5px;
+  .branch-tag {
+    font-size: 10px;
     font-weight: 700;
     color: var(--color-text-subtle);
     white-space: nowrap;
   }
 
-  .event-impact-strip,
-  .event-impact-inline {
-    display: inline-flex;
+  .eff-flow {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px 12px;
+    min-width: 0;
   }
 
-  .impact-pill {
+  .eff-tok {
     display: inline-flex;
     align-items: center;
-    height: 28px;
-    padding: 0 11px;
-    border-radius: var(--radius-xs);
-    font-size: 12.5px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
+    gap: 5px;
+    min-height: 20px;
+    font-size: var(--font-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
     white-space: nowrap;
   }
 
-  .impact-pill--positive {
-    background: rgb(34 197 94 / 0.18);
-    color: #4ade80;
+  .eff-icon {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+    flex: none;
   }
 
-  .impact-pill--info {
-    background: rgb(56 189 248 / 0.18);
-    color: #38bdf8;
-  }
-
-  .impact-pill--warning {
-    background: rgb(245 158 11 / 0.18);
-    color: #fbbf24;
-  }
-
-  .impact-pill--negative {
-    background: rgb(239 68 68 / 0.18);
-    color: #f87171;
-  }
-
-  .impact-pill--muted {
-    background: var(--surface-3);
+  .eff-text {
     color: var(--color-text-muted);
   }
 
-  :global(:root[data-theme='light']) .impact-pill--positive {
-    background: rgb(21 128 61 / 0.13);
-    color: #15803d;
+  .eff-val {
+    font-weight: 750;
+    color: var(--color-text);
   }
 
-  :global(:root[data-theme='light']) .impact-pill--info {
-    background: rgb(2 132 199 / 0.13);
-    color: #0369a1;
+  .eff-tok--spd .eff-val {
+    color: var(--stat-speed);
   }
 
-  :global(:root[data-theme='light']) .impact-pill--warning {
-    background: rgb(180 83 9 / 0.13);
-    color: #b45309;
+  .eff-tok--sta .eff-val {
+    color: var(--stat-stamina);
   }
 
-  :global(:root[data-theme='light']) .impact-pill--negative {
-    background: rgb(185 28 28 / 0.13);
-    color: #b91c1c;
+  .eff-tok--pwr .eff-val {
+    color: var(--stat-power);
+  }
+
+  .eff-tok--gut .eff-val {
+    color: var(--stat-guts);
+  }
+
+  .eff-tok--wit .eff-val {
+    color: var(--stat-wit);
+  }
+
+  .eff-tok--en,
+  .eff-tok--en .eff-val {
+    color: var(--accent-success);
+  }
+
+  .eff-tok--sp .eff-val,
+  .eff-tok--mood .eff-val {
+    color: var(--accent-pink);
+  }
+
+  .eff-tok--bond .eff-val {
+    color: var(--accent-warning);
+  }
+
+  .eff-tok--cond {
+    color: var(--accent-primary);
+  }
+
+  .eff-tok--neg,
+  .eff-tok--neg .eff-text,
+  .eff-tok--neg .eff-val {
+    color: var(--accent-error);
+    font-weight: 650;
+  }
+
+  .eff-skill-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 8px 2px 2px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--factor-field-bg);
+    min-width: 0;
+  }
+
+  .eff-skill-row :global(.skill-chip.row) {
+    min-height: 20px;
+    font-size: var(--font-xs);
+  }
+
+  .eff-skill-row :global(.skill-chip.row img) {
+    width: 20px;
+    height: 20px;
+  }
+
+  .eff-skill-row :global(.skill-chip.row .skill-body) {
+    min-height: 20px;
+    padding: 2px 6px;
+  }
+
+  .slot-note {
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+    flex: none;
+    color: var(--color-text-muted);
+  }
+
+  .slot-note--success {
+    color: var(--accent-success);
+  }
+
+  .slot-note--info {
+    color: var(--accent-primary);
+  }
+
+  .slot-note--warning {
+    color: var(--accent-warning);
+  }
+
+  .slot-note--muted {
+    color: var(--color-text-subtle);
   }
 
   .event-awaiting {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 16px;
-    font-size: 12.5px;
-    color: var(--color-text-muted);
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
   }
 
   .event-awaiting-copy {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    font-size: var(--font-xs);
+    color: var(--color-text-muted);
   }
 
   .event-awaiting-copy strong {
@@ -1214,8 +1144,7 @@
 
   .event-placeholder-choices {
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
     flex-wrap: wrap;
+    gap: 6px;
   }
 </style>

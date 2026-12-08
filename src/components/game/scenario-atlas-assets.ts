@@ -45,6 +45,8 @@ export function bundledGrandLiveTokenUrl(tokenKey: GrandLiveTokenEntry['key']): 
   return atlasUrl(`gl-${tokenKey}.webp`);
 }
 
+export type StoryProgressState = 'pending' | 'done' | 'group' | 'ended';
+
 export function bundledUafAtlasUrl(
   color: GrandMastersColor | 'empty' | 'tie',
   commandId?: number
@@ -59,4 +61,14 @@ export function bundledUafAtlasUrl(
     return atlasUrl(`uaf-genre-${UAF_GENRE_ID_BY_COLOR[color]}.webp`);
   }
   return undefined;
+}
+
+export function bundledStoryProgressUrl(state: StoryProgressState): string | undefined {
+  if (state === 'done') {
+    return atlasUrl('single-storyprogress-02.webp');
+  }
+  if (state === 'group') {
+    return atlasUrl('single-storyprogress-01.webp');
+  }
+  return atlasUrl('single-storyprogress-00.webp');
 }

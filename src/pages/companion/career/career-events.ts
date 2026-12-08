@@ -1,6 +1,7 @@
 import type { CareerDeckPartner } from '@/components/game/career-types';
 import { skillIcon } from '@/lib/game-assets/art-links';
 import { skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+import type { SkillPoint } from '@/pages/tools/skill-explorer/skill-explorer-data';
 import type {
   ChoiceRewardGainPayload,
   ChoiceRewardOptionPayload,
@@ -386,6 +387,7 @@ function analyzeBranch(params: {
   spSort: SpPlannerSort;
   lockedSkillIds?: ReadonlySet<number>;
   avoidedSkillIds?: ReadonlySet<number>;
+  explorerPointsBySkillId?: ReadonlyMap<number, SkillPoint> | null;
   catalog: EventSlotInCatalogContext;
   chainStepLabel?: string | null;
 }): AnalyzedEventBranch {
@@ -660,11 +662,11 @@ function analyzeBranch(params: {
       learnedSet.add(sg.skillId);
       directSkillRatingGain += Math.max(0, ratingPoints);
       utilityScore += Math.max(10, ratingPoints * 0.16);
-      slotTag = ratingPoints > 0 ? `Free +${ratingPoints} rtg` : 'Learned';
+      slotTag = ratingPoints > 0 ? `Free +${ratingPoints} Eval` : 'Learned';
       slotTone = 'success';
       skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: true });
     } else if (currentHintLevel >= 5) {
-      slotTag = 'Hint Lv5 Max';
+      slotTag = 'Hint Lv.5 Max';
       slotTone = 'muted';
     } else if (currentHintLevel > 0) {
       hintsChanged = true;
@@ -673,7 +675,7 @@ function analyzeBranch(params: {
         ...existingHint!,
         hintLevel: nextHintLevel
       });
-      slotTag = `H${currentHintLevel}→H${nextHintLevel} (-${spSaved} SP)`;
+      slotTag = `Hint Lv.${currentHintLevel} -> Lv.${nextHintLevel} (-${spSaved} SP)`;
       slotTone = match === 'mismatch' ? 'warning' : 'success';
       utilityScore += spSaved * 0.45 + (match === 'match' ? 8 : 3);
       skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: false });
@@ -688,7 +690,7 @@ function analyzeBranch(params: {
         skillData: info
       });
       const fitLabel = match === 'match' ? ', Fit' : match === 'mismatch' ? ', Off-apt' : '';
-      slotTag = `New H${nextHintLevel} (${newCost} SP${fitLabel})`;
+      slotTag = `New Hint Lv.${nextHintLevel} (${newCost} SP${fitLabel})`;
       slotTone =
         match === 'mismatch'
           ? 'warning'
@@ -798,7 +800,8 @@ function analyzeBranch(params: {
       strategy: params.spStrategy,
       sortBy: params.spSort,
       lockedIds: params.lockedSkillIds,
-      avoidedIds: params.avoidedSkillIds
+      avoidedIds: params.avoidedSkillIds,
+      explorerPointsBySkillId: params.explorerPointsBySkillId
     });
     if (!params.spPlan.estimatedFromBank && nextPlan.estimatedFromBank) {
       spCeilingDelta = career.ratingFloor + directSkillRatingGain - params.spPlan.ceilingScore;
@@ -817,7 +820,7 @@ function analyzeBranch(params: {
   const totalRatingImpact = statRatingDelta + spCeilingDelta;
   if (totalRatingImpact >= 35) {
     impacts.push({
-      label: `+${totalRatingImpact} rtg`,
+      label: `+${totalRatingImpact} Eval pts`,
       tone: 'info',
       title: `Estimated rating ceiling impact (stats ${statRatingDelta >= 0 ? `+${statRatingDelta}` : statRatingDelta}, SP/skills ${spCeilingDelta >= 0 ? `+${spCeilingDelta}` : spCeilingDelta})`
     });
@@ -963,6 +966,7 @@ export function analyzeEventChoicesForCareer(params: {
   spSort: SpPlannerSort;
   lockedSkillIds?: ReadonlySet<number>;
   avoidedSkillIds?: ReadonlySet<number>;
+  explorerPointsBySkillId?: ReadonlyMap<number, SkillPoint> | null;
   catalog: EventSlotInCatalogContext;
   chainStepLabel?: string | null;
 }): AnalyzedEventChoice[] {
@@ -977,6 +981,7 @@ export function analyzeEventChoicesForCareer(params: {
         spSort: params.spSort,
         lockedSkillIds: params.lockedSkillIds,
         avoidedSkillIds: params.avoidedSkillIds,
+        explorerPointsBySkillId: params.explorerPointsBySkillId,
         catalog: params.catalog,
         chainStepLabel: params.chainStepLabel
       })
@@ -1041,6 +1046,7 @@ export function buildPreviewSpPlan(params: {
   sortBy: SpPlannerSort;
   lockedIds?: ReadonlySet<number>;
   avoidedIds?: ReadonlySet<number>;
+  explorerPointsBySkillId?: ReadonlyMap<number, SkillPoint> | null;
 }): SpPlannerResult {
   const learnedSet = new Set(params.career.learnedSkills.map((s) => s.skillId));
   const hintMap = new Map<number, PlannedSkillHintInput>();
@@ -1091,7 +1097,8 @@ export function buildPreviewSpPlan(params: {
     strategy: params.strategy,
     sortBy: params.sortBy,
     lockedIds: params.lockedIds,
-    avoidedIds: params.avoidedIds
+    avoidedIds: params.avoidedIds,
+    explorerPointsBySkillId: params.explorerPointsBySkillId
   });
 }
 

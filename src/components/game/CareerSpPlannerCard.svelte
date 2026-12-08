@@ -1,12 +1,14 @@
 <script lang="ts">
+  import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { statIcon } from '@/lib/game-assets/art-links';
   import type { CareerSkillBadgeData } from '@/pages/companion/career/career-helper';
-  import type {
-    SpPlannerResult,
-    SpPlannerSort,
-    SpPlannerStrategy
+  import {
+    estimateSparkChance,
+    type SpPlannerResult,
+    type SpPlannerSort,
+    type SpPlannerStrategy
   } from '@/pages/companion/career/career-planner';
   import SkillChip from './SkillChip.svelte';
   import SkillPoints from './SkillPoints.svelte';
@@ -61,7 +63,23 @@
   const HINT_PIPS = [1, 2, 3, 4, 5] as const;
 
   let panelMode = $state<'hints' | 'buy'>('hints');
+  let learnedOpen = $state(true);
   let expandedCardSlots = $state.raw<Set<number>>(new Set());
+  let expandedSectionKeys = $state.raw<Set<string>>(new Set());
+
+  function toggleCardPool(slot: number): void {
+    const next = new Set(expandedCardSlots);
+    if (next.has(slot)) next.delete(slot);
+    else next.add(slot);
+    expandedCardSlots = next;
+  }
+
+  function toggleSection(key: string): void {
+    const next = new Set(expandedSectionKeys);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    expandedSectionKeys = next;
+  }
 
   const modeOptions = [
     {
@@ -74,15 +92,45 @@
 
   const strategyOptions = [
     { value: 'rating', label: 'Rating', title: 'Maximize aptitude-weighted rating points' },
-    { value: 'race', label: 'Race', title: 'Prioritize skills matching A/S aptitudes' },
+    {
+      value: 'race',
+      label: 'Race',
+      title: 'Prioritize race value from Skill Explorer and aptitudes'
+    },
     { value: 'gold', label: 'Gold', title: 'Prioritize gold and evolved upgrades' }
   ];
 
-  const sortOptions = [
-    { value: 'efficiency', label: 'pts/SP' },
-    { value: 'cost', label: 'Cost' },
-    { value: 'spark', label: 'Spark' }
-  ];
+  const hasExplorerData = $derived(
+    plan.rows.some((row) => row.explorerWinPts !== null && row.explorerWinPts !== undefined)
+  );
+
+  const sortOptions = $derived(
+    hasExplorerData || sortBy === 'explorer'
+      ? [
+          {
+            value: 'explorer',
+            label: 'Win/100',
+            title: 'Skill Explorer expected win points per 100 SP'
+          },
+          { value: 'efficiency', label: 'pts/SP', title: 'Rating points per SP' },
+          { value: 'cost', label: 'Cost', title: 'SP cost ascending' },
+          { value: 'spark', label: 'Spark', title: 'Parent spark roll chance' }
+        ]
+      : [
+          { value: 'efficiency', label: 'pts/SP', title: 'Rating points per SP' },
+          { value: 'cost', label: 'Cost', title: 'SP cost ascending' },
+          { value: 'spark', label: 'Spark', title: 'Parent spark roll chance' }
+        ]
+  );
+
+  function formatHintLevel(hintLevel: number): string {
+    const clamped = Math.max(0, Math.trunc(hintLevel));
+    return clamped >= 5 ? 'MAX' : `Lv.${clamped}`;
+  }
+
+  function formatSparkPct(sparkPct: number | null): string {
+    return sparkPct !== null ? `${sparkPct}%` : '-';
+  }
 
   function totalDiscountPct(hintLevel: number): number {
     const clamped = Math.max(0, Math.min(5, Math.trunc(hintLevel)));
@@ -102,10 +150,12 @@
   }
 
   function skillHintTooltip(skill: CareerHintPoolSkill, gainPerHit?: number): string {
-    if (skill.isOwned) return `${skill.name}: Already learned`;
+    const sparkPct = estimateSparkChance(skill.rarity, skill.name);
+    const sparkSuffix = sparkPct !== null ? `, Spark ${sparkPct}%` : '';
+    if (skill.isOwned) return `${skill.name}: Already learned${sparkSuffix}`;
     const curDiscount = totalDiscountPct(skill.currentHintLevel);
     if (skill.currentHintLevel >= 5) {
-      return `${skill.name}: Hint Lv.5 Max (-${curDiscount}% SP)`;
+      return `${skill.name}: Hint Lv.5 Max (-${curDiscount}% SP)${sparkSuffix}`;
     }
     const base =
       skill.currentHintLevel > 0
@@ -114,9 +164,9 @@
     if (gainPerHit && gainPerHit > 0) {
       const nextLv = Math.min(5, skill.currentHintLevel + gainPerHit);
       const nextDisc = totalDiscountPct(nextLv);
-      return `${base}, trigger gives +${gainPerHit} Lv to Lv.${nextLv} (-${nextDisc}% SP)`;
+      return `${base}, trigger gives +${gainPerHit} Lv to Lv.${nextLv} (-${nextDisc}% SP)${sparkSuffix}`;
     }
-    return base;
+    return `${base}${sparkSuffix}`;
   }
 
   const focusedPartnerPool = $derived(
@@ -167,6 +217,203 @@
 
   const activeUsefulHintCards = $derived(activeHintPools.filter((p) => !p.allTrainingMaxed).length);
 </script>
+
+{#snippet hintLevelAndSpark(hintLevel: number, isOwned: boolean, sparkPct: number | null)}
+  <span
+    class="hint-spark-pct"
+    title={sparkPct !== null ? `White spark chance ${sparkPct}%` : 'No white spark roll'}
+  >
+    {formatSparkPct(sparkPct)}
+  </span>
+  {#if isOwned}
+    <span class="hint-owned-slot">
+      <span class="hint-status-tag is-owned">Owned</span>
+    </span>
+  {:else}
+    <span
+      class="hint-lv-num"
+      class:is-max={hintLevel >= 5}
+      class:is-zero={hintLevel === 0}
+    >
+      {formatHintLevel(hintLevel)}
+    </span>
+    <span
+      class="hint-pips"
+      aria-hidden="true"
+    >
+      {#each HINT_PIPS as pip (pip)}
+        <span
+          class="hint-pip"
+          class:is-filled={pip <= hintLevel}
+          class:is-max={hintLevel >= 5}
+        ></span>
+      {/each}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet buyTable(rows: SpPlannerResult['rows'])}
+  <table
+    class="sp-table"
+    class:is-sort-explorer={sortBy === 'explorer'}
+  >
+    <thead>
+      <tr>
+        <th
+          scope="col"
+          class="sp-col-pick"
+        >
+          Pick
+        </th>
+        <th
+          scope="col"
+          class="sp-col-name"
+        >
+          Hinted Skill
+        </th>
+        <th
+          scope="col"
+          class="sp-col-hint"
+        >
+          Hint
+        </th>
+        <th
+          scope="col"
+          class="sp-col-cost"
+        >
+          Cost
+        </th>
+        <th
+          scope="col"
+          class="sp-col-pts"
+        >
+          +Pts
+        </th>
+        <th
+          scope="col"
+          class="sp-col-eff"
+        >
+          pts/SP
+        </th>
+        {#if hasExplorerData}
+          <th
+            scope="col"
+            class="sp-col-exp"
+            title="Skill Explorer expected win points per 100 SP"
+          >
+            Win/100
+          </th>
+        {/if}
+        <th
+          scope="col"
+          class="sp-col-spark"
+        >
+          Spark
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {#each rows as row (row.skillId)}
+        {@const discount = totalDiscountPct(row.hintLevel)}
+        <tr
+          class:is-picked={row.recommended}
+          class:is-avoided={row.avoided || row.ratingPoints <= 0}
+          class:is-event-highlighted={Boolean(highlightedSkillIds?.has(row.skillId))}
+          tabindex="0"
+          onclick={() => ontoggleskill(row.skillId)}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              ontoggleskill(row.skillId);
+            }
+          }}
+          title={`Click to cycle Auto / Lock / Skip${row.sparkChancePct !== null ? ` (Spark roll ${row.sparkChancePct}%)` : ''}`}
+        >
+          <td class="sp-col-pick">
+            <span
+              class="pick-pill"
+              class:pick-pill--lock={row.locked}
+              class:pick-pill--auto={row.recommended && !row.locked}
+              class:pick-pill--skip={row.avoided}
+            >
+              {row.locked ? 'LOCK' : row.avoided ? 'SKIP' : row.recommended ? 'BUY' : '-'}
+            </span>
+          </td>
+          <td class="sp-col-name">
+            <span class="sp-skill-wrap">
+              <SkillChip
+                name={row.name}
+                icon={row.icon}
+                rarity={row.rarity}
+                variant="row"
+              />
+            </span>
+          </td>
+          <td class="sp-col-hint">
+            <span
+              class="hint-gauge"
+              title={row.hintLevel > 0
+                ? `Hint Lv.${row.hintLevel} (-${discount}%)`
+                : 'No hint discount (Lv.0)'}
+            >
+              <span
+                class="hint-lv-txt"
+                class:is-max={row.hintLevel >= 5}
+                class:is-zero={row.hintLevel === 0}
+              >
+                {formatHintLevel(row.hintLevel)}
+              </span>
+              <span
+                class="hint-pips"
+                aria-hidden="true"
+              >
+                {#each HINT_PIPS as pip (pip)}
+                  <span
+                    class="hint-pip"
+                    class:is-filled={pip <= row.hintLevel}
+                    class:is-max={row.hintLevel >= 5}
+                  ></span>
+                {/each}
+              </span>
+            </span>
+          </td>
+          <td class="sp-col-cost">
+            <span class="sp-cost-cell">
+              {#if discount > 0 && row.spCost < row.baseCost}
+                <s class="sp-base-strike">{row.baseCost}</s>
+              {/if}
+              <SkillPoints value={row.spCost} />
+            </span>
+          </td>
+          <td
+            class="sp-num sp-col-pts"
+            class:sp-pts={row.ratingPoints > 0}
+            class:sp-pts--neg={row.ratingPoints < 0}
+          >
+            {row.ratingPoints > 0 ? `+${row.ratingPoints}` : row.ratingPoints}
+          </td>
+          <td class="sp-num sp-col-eff">{row.ptsPerSp.toFixed(2)}</td>
+          {#if hasExplorerData}
+            <td
+              class="sp-num sp-col-exp"
+              class:sp-exp--good={(row.explorerWinPer100Sp ?? 0) >= 1}
+              title={row.explorerWinPts !== null && row.explorerWinPts !== undefined
+                ? `Skill Explorer: ${row.explorerWinPts >= 0 ? '+' : ''}${row.explorerWinPts.toFixed(2)} win pts overall`
+                : 'No Skill Explorer data for this skill'}
+            >
+              {row.explorerWinPer100Sp !== null && row.explorerWinPer100Sp !== undefined
+                ? row.explorerWinPer100Sp.toFixed(2)
+                : '-'}
+            </td>
+          {/if}
+          <td class="sp-num sp-col-spark">
+            {formatSparkPct(row.sparkChancePct)}
+          </td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{/snippet}
 
 <section
   class="sp-section"
@@ -300,29 +547,11 @@
                     />
                   </span>
                   <span class="hint-skill-right">
-                    {#if sk.isOwned}
-                      <span class="hint-status-tag is-owned">Owned</span>
-                    {:else}
-                      <span
-                        class="hint-lv-num"
-                        class:is-max={sk.currentHintLevel >= 5}
-                        class:is-zero={sk.currentHintLevel === 0}
-                      >
-                        {sk.currentHintLevel >= 5 ? 'MAX' : `L${sk.currentHintLevel}`}
-                      </span>
-                      <span
-                        class="hint-pips"
-                        aria-hidden="true"
-                      >
-                        {#each HINT_PIPS as pip (pip)}
-                          <span
-                            class="hint-pip"
-                            class:is-filled={pip <= sk.currentHintLevel}
-                            class:is-max={sk.currentHintLevel >= 5}
-                          ></span>
-                        {/each}
-                      </span>
-                    {/if}
+                    {@render hintLevelAndSpark(
+                      sk.currentHintLevel,
+                      sk.isOwned,
+                      estimateSparkChance(sk.rarity, sk.name)
+                    )}
                   </span>
                 </li>
               {/each}
@@ -351,34 +580,16 @@
                       rarity={sk.rarity}
                       variant="row"
                     />
-                  </span>
-                  <span class="hint-skill-right">
                     {#if sk.eventHintDelta && sk.eventHintDelta > 0}
                       <span class="hint-ev-delta">+{sk.eventHintDelta}</span>
                     {/if}
-                    {#if sk.isOwned}
-                      <span class="hint-status-tag is-owned">Owned</span>
-                    {:else}
-                      <span
-                        class="hint-lv-num"
-                        class:is-max={sk.currentHintLevel >= 5}
-                        class:is-zero={sk.currentHintLevel === 0}
-                      >
-                        {sk.currentHintLevel >= 5 ? 'MAX' : `L${sk.currentHintLevel}`}
-                      </span>
-                      <span
-                        class="hint-pips"
-                        aria-hidden="true"
-                      >
-                        {#each HINT_PIPS as pip (pip)}
-                          <span
-                            class="hint-pip"
-                            class:is-filled={pip <= sk.currentHintLevel}
-                            class:is-max={sk.currentHintLevel >= 5}
-                          ></span>
-                        {/each}
-                      </span>
-                    {/if}
+                  </span>
+                  <span class="hint-skill-right">
+                    {@render hintLevelAndSpark(
+                      sk.currentHintLevel,
+                      sk.isOwned,
+                      estimateSparkChance(sk.rarity, sk.name)
+                    )}
                   </span>
                 </li>
               {/each}
@@ -403,51 +614,98 @@
               No deck support cards on {CAREER_STAT_LABELS[focusedFacilityKey].short} this turn.
             </p>
           {:else}
+            {#if !focusedFacilityPools.some((p) => p.hasHintNow)}
+              <div class="hint-quiet-banner">
+                No active ! hint on {CAREER_STAT_LABELS[focusedFacilityKey].short} this turn.
+              </div>
+            {/if}
             {#each focusedFacilityPools as pool (pool.slot)}
+              {@const isExpanded = pool.hasHintNow || expandedCardSlots.has(pool.slot)}
               <div
                 class="hint-group"
                 class:is-focused={pool.hasHintNow}
                 class:is-muted-group={!pool.hasHintNow}
               >
-                <div class="hint-group-head">
-                  <span class="hint-card-id">
-                    {#if pool.image}
-                      <img
-                        class="hint-card-thumb"
-                        src={pool.image}
-                        alt=""
-                        width="16"
-                        height="16"
-                        decoding="async"
-                      />
-                    {/if}
-                    <strong>{pool.name}</strong>
-                  </span>
-                  <span class="hint-group-meta">
-                    {#if pool.hasHintNow}
+                {#if pool.hasHintNow}
+                  <div class="hint-group-head">
+                    <span class="hint-card-id">
+                      {#if pool.image}
+                        <img
+                          class="hint-card-thumb"
+                          src={pool.image}
+                          alt=""
+                          width="16"
+                          height="16"
+                          decoding="async"
+                        />
+                      {/if}
+                      <strong>{pool.name}</strong>
+                    </span>
+                    <span class="hint-group-meta">
                       <span
                         class="hint-live-pill"
                         class:is-maxed={pool.allTrainingMaxed}
                       >
                         ! +{pool.hintGainPerHit} Lv
                       </span>
-                    {:else}
+                      {#if pool.trainingSkills.length > 0}
+                        <span
+                          class="hint-pool-state"
+                          class:is-done={pool.allTrainingMaxed}
+                        >
+                          {pool.allTrainingMaxed
+                            ? 'All maxed'
+                            : `${pool.openTrainingCount}/${pool.trainingSkills.length}`}
+                        </span>
+                      {/if}
+                    </span>
+                  </div>
+                {:else}
+                  <button
+                    type="button"
+                    class="hint-collapse-btn"
+                    aria-expanded={isExpanded}
+                    onclick={() => toggleCardPool(pool.slot)}
+                  >
+                    <span class="hint-card-id">
+                      {#if pool.image}
+                        <img
+                          class="hint-card-thumb"
+                          src={pool.image}
+                          alt=""
+                          width="16"
+                          height="16"
+                          decoding="async"
+                        />
+                      {/if}
+                      <strong>{pool.name}</strong>
+                    </span>
+                    <span class="hint-group-meta">
                       <span class="hint-no-trigger">No ! now</span>
-                    {/if}
-                    {#if pool.trainingSkills.length > 0}
+                      {#if pool.trainingSkills.length > 0}
+                        <span
+                          class="hint-pool-state"
+                          class:is-done={pool.allTrainingMaxed}
+                        >
+                          {pool.allTrainingMaxed
+                            ? 'All maxed'
+                            : `${pool.openTrainingCount}/${pool.trainingSkills.length}`}
+                        </span>
+                      {/if}
                       <span
-                        class="hint-pool-state"
-                        class:is-done={pool.allTrainingMaxed}
+                        class="hint-chevron"
+                        class:is-open={isExpanded}
                       >
-                        {pool.allTrainingMaxed
-                          ? 'All maxed'
-                          : `${pool.openTrainingCount}/${pool.trainingSkills.length}`}
+                        <Icon
+                          name="chevron"
+                          size={11}
+                        />
                       </span>
-                    {/if}
-                  </span>
-                </div>
+                    </span>
+                  </button>
+                {/if}
 
-                {#if pool.trainingSkills.length > 0}
+                {#if isExpanded && pool.trainingSkills.length > 0}
                   <ul class="hint-skill-list">
                     {#each pool.trainingSkills as sk (`fac-${pool.slot}-${sk.skillId}`)}
                       <li
@@ -465,29 +723,11 @@
                           />
                         </span>
                         <span class="hint-skill-right">
-                          {#if sk.isOwned}
-                            <span class="hint-status-tag is-owned">Owned</span>
-                          {:else}
-                            <span
-                              class="hint-lv-num"
-                              class:is-max={sk.currentHintLevel >= 5}
-                              class:is-zero={sk.currentHintLevel === 0}
-                            >
-                              {sk.currentHintLevel >= 5 ? 'MAX' : `L${sk.currentHintLevel}`}
-                            </span>
-                            <span
-                              class="hint-pips"
-                              aria-hidden="true"
-                            >
-                              {#each HINT_PIPS as pip (pip)}
-                                <span
-                                  class="hint-pip"
-                                  class:is-filled={pip <= sk.currentHintLevel}
-                                  class:is-max={sk.currentHintLevel >= 5}
-                                ></span>
-                              {/each}
-                            </span>
-                          {/if}
+                          {@render hintLevelAndSpark(
+                            sk.currentHintLevel,
+                            sk.isOwned,
+                            estimateSparkChance(sk.rarity, sk.name)
+                          )}
                         </span>
                       </li>
                     {/each}
@@ -499,231 +739,339 @@
         {/if}
 
         {#if otherActiveHintPools.length > 0}
-          {#each otherActiveHintPools as pool (pool.slot)}
-            {@const facKey = facilityKey(pool.facilityIndex)}
-            <div class="hint-group is-focused">
-              <div class="hint-group-head">
-                <span class="hint-card-id">
-                  {#if pool.image}
-                    <img
-                      class="hint-card-thumb"
-                      src={pool.image}
-                      alt=""
-                      width="16"
-                      height="16"
-                      decoding="async"
-                    />
-                  {/if}
-                  <strong>{pool.name}</strong>
-                  {#if facKey}
-                    <span class="hint-fac-mini">
-                      <img
-                        src={statIcon(facKey)}
-                        alt=""
-                        width="10"
-                        height="10"
-                        decoding="async"
-                      />
-                      <span>{CAREER_STAT_LABELS[facKey].short}</span>
-                    </span>
-                  {/if}
-                </span>
+          {#if focusedFacilityKey}
+            {@const otherOpen = expandedSectionKeys.has('other')}
+            <div class="hint-group is-muted-group">
+              <button
+                type="button"
+                class="hint-collapse-btn"
+                aria-expanded={otherOpen}
+                onclick={() => toggleSection('other')}
+              >
+                <span class="hint-section-title">Other facilities</span>
                 <span class="hint-group-meta">
+                  <span class="hint-pool-state">{otherActiveHintPools.length} ! active</span>
                   <span
-                    class="hint-live-pill"
-                    class:is-maxed={pool.allTrainingMaxed}
+                    class="hint-chevron"
+                    class:is-open={otherOpen}
                   >
-                    ! +{pool.hintGainPerHit} Lv
+                    <Icon
+                      name="chevron"
+                      size={11}
+                    />
                   </span>
-                  {#if pool.trainingSkills.length > 0}
-                    <span
-                      class="hint-pool-state"
-                      class:is-done={pool.allTrainingMaxed}
-                    >
-                      {pool.allTrainingMaxed
-                        ? 'All maxed'
-                        : `${pool.openTrainingCount}/${pool.trainingSkills.length}`}
-                    </span>
-                  {/if}
                 </span>
-              </div>
-
-              {#if pool.trainingSkills.length > 0}
-                <ul class="hint-skill-list">
-                  {#each pool.trainingSkills as sk (`act-${pool.slot}-${sk.skillId}`)}
-                    <li
-                      class="hint-skill-row"
-                      class:is-maxed={sk.isMaxed}
-                      class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
-                      title={skillHintTooltip(sk, pool.hintGainPerHit)}
-                    >
-                      <span class="hint-skill-name">
-                        <SkillChip
-                          name={sk.name}
-                          icon={sk.icon}
-                          rarity={sk.rarity}
-                          variant="row"
-                        />
-                      </span>
-                      <span class="hint-skill-right">
-                        {#if sk.isOwned}
-                          <span class="hint-status-tag is-owned">Owned</span>
-                        {:else}
-                          <span
-                            class="hint-lv-num"
-                            class:is-max={sk.currentHintLevel >= 5}
-                            class:is-zero={sk.currentHintLevel === 0}
-                          >
-                            {sk.currentHintLevel >= 5 ? 'MAX' : `L${sk.currentHintLevel}`}
-                          </span>
-                          <span
-                            class="hint-pips"
-                            aria-hidden="true"
-                          >
-                            {#each HINT_PIPS as pip (pip)}
-                              <span
-                                class="hint-pip"
-                                class:is-filled={pip <= sk.currentHintLevel}
-                                class:is-max={sk.currentHintLevel >= 5}
-                              ></span>
-                            {/each}
+              </button>
+              {#if otherOpen}
+                {#each otherActiveHintPools as pool (pool.slot)}
+                  {@const facKey = facilityKey(pool.facilityIndex)}
+                  <div class="hint-group-sub">
+                    <div class="hint-group-head">
+                      <span class="hint-card-id">
+                        {#if pool.image}
+                          <img
+                            class="hint-card-thumb"
+                            src={pool.image}
+                            alt=""
+                            width="16"
+                            height="16"
+                            decoding="async"
+                          />
+                        {/if}
+                        <strong>{pool.name}</strong>
+                        {#if facKey}
+                          <span class="hint-fac-mini">
+                            <img
+                              src={statIcon(facKey)}
+                              alt=""
+                              width="10"
+                              height="10"
+                              decoding="async"
+                            />
+                            <span>{CAREER_STAT_LABELS[facKey].short}</span>
                           </span>
                         {/if}
                       </span>
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <p class="hint-empty-sub">Hint skill pool unavailable.</p>
+                      <span class="hint-group-meta">
+                        <span
+                          class="hint-live-pill"
+                          class:is-maxed={pool.allTrainingMaxed}
+                        >
+                          ! +{pool.hintGainPerHit} Lv
+                        </span>
+                      </span>
+                    </div>
+                    {#if pool.trainingSkills.length > 0}
+                      <ul class="hint-skill-list">
+                        {#each pool.trainingSkills as sk (`act-${pool.slot}-${sk.skillId}`)}
+                          <li
+                            class="hint-skill-row"
+                            class:is-maxed={sk.isMaxed}
+                            class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                            title={skillHintTooltip(sk, pool.hintGainPerHit)}
+                          >
+                            <span class="hint-skill-name">
+                              <SkillChip
+                                name={sk.name}
+                                icon={sk.icon}
+                                rarity={sk.rarity}
+                                variant="row"
+                              />
+                            </span>
+                            <span class="hint-skill-right">
+                              {@render hintLevelAndSpark(
+                                sk.currentHintLevel,
+                                sk.isOwned,
+                                estimateSparkChance(sk.rarity, sk.name)
+                              )}
+                            </span>
+                          </li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  </div>
+                {/each}
               {/if}
             </div>
-          {/each}
+          {:else}
+            {#each otherActiveHintPools as pool (pool.slot)}
+              {@const facKey = facilityKey(pool.facilityIndex)}
+              <div class="hint-group is-focused">
+                <div class="hint-group-head">
+                  <span class="hint-card-id">
+                    {#if pool.image}
+                      <img
+                        class="hint-card-thumb"
+                        src={pool.image}
+                        alt=""
+                        width="16"
+                        height="16"
+                        decoding="async"
+                      />
+                    {/if}
+                    <strong>{pool.name}</strong>
+                    {#if facKey}
+                      <span class="hint-fac-mini">
+                        <img
+                          src={statIcon(facKey)}
+                          alt=""
+                          width="10"
+                          height="10"
+                          decoding="async"
+                        />
+                        <span>{CAREER_STAT_LABELS[facKey].short}</span>
+                      </span>
+                    {/if}
+                  </span>
+                  <span class="hint-group-meta">
+                    <span
+                      class="hint-live-pill"
+                      class:is-maxed={pool.allTrainingMaxed}
+                    >
+                      ! +{pool.hintGainPerHit} Lv
+                    </span>
+                    {#if pool.trainingSkills.length > 0}
+                      <span
+                        class="hint-pool-state"
+                        class:is-done={pool.allTrainingMaxed}
+                      >
+                        {pool.allTrainingMaxed
+                          ? 'All maxed'
+                          : `${pool.openTrainingCount}/${pool.trainingSkills.length}`}
+                      </span>
+                    {/if}
+                  </span>
+                </div>
+
+                {#if pool.trainingSkills.length > 0}
+                  <ul class="hint-skill-list">
+                    {#each pool.trainingSkills as sk (`act-${pool.slot}-${sk.skillId}`)}
+                      <li
+                        class="hint-skill-row"
+                        class:is-maxed={sk.isMaxed}
+                        class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                        title={skillHintTooltip(sk, pool.hintGainPerHit)}
+                      >
+                        <span class="hint-skill-name">
+                          <SkillChip
+                            name={sk.name}
+                            icon={sk.icon}
+                            rarity={sk.rarity}
+                            variant="row"
+                          />
+                        </span>
+                        <span class="hint-skill-right">
+                          {@render hintLevelAndSpark(
+                            sk.currentHintLevel,
+                            sk.isOwned,
+                            estimateSparkChance(sk.rarity, sk.name)
+                          )}
+                        </span>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <p class="hint-empty-sub">Hint skill pool unavailable.</p>
+                {/if}
+              </div>
+            {/each}
+          {/if}
         {:else if !focusedFacilityKey && extraOfferedHints.length === 0 && eventSkillPool.length === 0}
           <div class="hint-quiet-banner">No active ! training hints this turn.</div>
         {/if}
 
         {#if eventSkillPool.length > 0}
-          <div class="hint-group">
-            <div class="hint-group-head">
-              <span class="hint-section-title">Event Skills</span>
-              <span
-                class="hint-pool-state"
-                class:is-done={openEventCount === 0}
+          {@const eventsOpen = !focusedFacilityKey || expandedSectionKeys.has('events')}
+          <div
+            class="hint-group"
+            class:is-muted-group={Boolean(focusedFacilityKey)}
+          >
+            {#if focusedFacilityKey}
+              <button
+                type="button"
+                class="hint-collapse-btn"
+                aria-expanded={eventsOpen}
+                onclick={() => toggleSection('events')}
               >
-                {openEventCount === 0
-                  ? 'All maxed'
-                  : `${openEventCount}/${eventSkillPool.length} open`}
-              </span>
-            </div>
-            <ul class="hint-skill-list">
-              {#each eventSkillPool as sk (`ev-${sk.sourceSlot ?? 0}-${sk.skillId}`)}
-                <li
-                  class="hint-skill-row"
-                  class:is-maxed={sk.isMaxed}
-                  class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
-                  title={`${sk.sourceCardName ?? 'Event'}${sk.eventTitle ? ` (${sk.eventTitle})` : ''}: ${skillHintTooltip(sk, sk.eventHintDelta)}`}
-                >
-                  <span class="hint-skill-name">
-                    <SkillChip
-                      name={sk.name}
-                      icon={sk.icon}
-                      rarity={sk.rarity}
-                      variant="row"
+                <span class="hint-section-title">Event Skills</span>
+                <span class="hint-group-meta">
+                  <span
+                    class="hint-pool-state"
+                    class:is-done={openEventCount === 0}
+                  >
+                    {openEventCount === 0
+                      ? 'All maxed'
+                      : `${openEventCount}/${eventSkillPool.length} open`}
+                  </span>
+                  <span
+                    class="hint-chevron"
+                    class:is-open={eventsOpen}
+                  >
+                    <Icon
+                      name="chevron"
+                      size={11}
                     />
                   </span>
-                  <span class="hint-skill-right">
-                    {#if sk.sourceCardImage}
-                      <img
-                        class="hint-src-thumb"
-                        src={sk.sourceCardImage}
-                        alt={sk.sourceCardName ?? ''}
-                        title={sk.sourceCardName ?? ''}
-                        width="14"
-                        height="14"
-                        decoding="async"
+                </span>
+              </button>
+            {:else}
+              <div class="hint-group-head">
+                <span class="hint-section-title">Event Skills</span>
+                <span
+                  class="hint-pool-state"
+                  class:is-done={openEventCount === 0}
+                >
+                  {openEventCount === 0
+                    ? 'All maxed'
+                    : `${openEventCount}/${eventSkillPool.length} open`}
+                </span>
+              </div>
+            {/if}
+            {#if eventsOpen}
+              <ul class="hint-skill-list">
+                {#each eventSkillPool as sk (`ev-${sk.sourceSlot ?? 0}-${sk.skillId}`)}
+                  <li
+                    class="hint-skill-row"
+                    class:is-maxed={sk.isMaxed}
+                    class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                    title={`${sk.sourceCardName ?? 'Event'}${sk.eventTitle ? ` (${sk.eventTitle})` : ''}: ${skillHintTooltip(sk, sk.eventHintDelta)}`}
+                  >
+                    <span class="hint-skill-name">
+                      <SkillChip
+                        name={sk.name}
+                        icon={sk.icon}
+                        rarity={sk.rarity}
+                        variant="row"
                       />
-                    {:else if sk.sourceCardName}
-                      <span class="hint-src-tag">{sk.sourceCardName}</span>
-                    {/if}
-                    {#if sk.isOwned}
-                      <span class="hint-status-tag is-owned">Owned</span>
-                    {:else}
-                      <span
-                        class="hint-lv-num"
-                        class:is-max={sk.currentHintLevel >= 5}
-                        class:is-zero={sk.currentHintLevel === 0}
-                      >
-                        {sk.currentHintLevel >= 5 ? 'MAX' : `L${sk.currentHintLevel}`}
-                      </span>
-                      <span
-                        class="hint-pips"
-                        aria-hidden="true"
-                      >
-                        {#each HINT_PIPS as pip (pip)}
-                          <span
-                            class="hint-pip"
-                            class:is-filled={pip <= sk.currentHintLevel}
-                            class:is-max={sk.currentHintLevel >= 5}
-                          ></span>
-                        {/each}
-                      </span>
-                    {/if}
-                  </span>
-                </li>
-              {/each}
-            </ul>
+                      {#if sk.sourceCardImage}
+                        <img
+                          class="hint-src-thumb"
+                          src={sk.sourceCardImage}
+                          alt={sk.sourceCardName ?? ''}
+                          title={sk.sourceCardName ?? ''}
+                          width="14"
+                          height="14"
+                          decoding="async"
+                        />
+                      {:else if sk.sourceCardName}
+                        <span class="hint-src-tag">{sk.sourceCardName}</span>
+                      {/if}
+                    </span>
+                    <span class="hint-skill-right">
+                      {@render hintLevelAndSpark(
+                        sk.currentHintLevel,
+                        sk.isOwned,
+                        estimateSparkChance(sk.rarity, sk.name)
+                      )}
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           </div>
         {/if}
 
         {#if extraOfferedHints.length > 0}
-          <div class="hint-group">
-            <div class="hint-group-head">
-              <span class="hint-section-title">
-                {activeHintPools.length === 0 && eventSkillPool.length === 0
-                  ? 'Offered Hints'
-                  : 'Other Offered Hints'}
-              </span>
-              <span class="hint-pool-state">{extraOfferedHints.length}</span>
-            </div>
-            <ul class="hint-skill-list">
-              {#each extraOfferedHints as row (`extra-${row.skillId}`)}
-                <li
-                  class="hint-skill-row"
-                  class:is-maxed={row.hintLevel >= 5}
-                  class:is-highlighted={Boolean(highlightedSkillIds?.has(row.skillId))}
-                  title={`${row.name}: Hint Lv.${row.hintLevel} (-${totalDiscountPct(row.hintLevel)}% SP)`}
-                >
-                  <span class="hint-skill-name">
-                    <SkillChip
-                      name={row.name}
-                      icon={row.icon}
-                      rarity={row.rarity}
-                      variant="row"
+          {@const offeredOpen = !focusedFacilityKey || expandedSectionKeys.has('offered')}
+          <div
+            class="hint-group"
+            class:is-muted-group={Boolean(focusedFacilityKey)}
+          >
+            {#if focusedFacilityKey}
+              <button
+                type="button"
+                class="hint-collapse-btn"
+                aria-expanded={offeredOpen}
+                onclick={() => toggleSection('offered')}
+              >
+                <span class="hint-section-title">Offered Hints</span>
+                <span class="hint-group-meta">
+                  <span class="hint-pool-state">{extraOfferedHints.length}</span>
+                  <span
+                    class="hint-chevron"
+                    class:is-open={offeredOpen}
+                  >
+                    <Icon
+                      name="chevron"
+                      size={11}
                     />
                   </span>
-                  <span class="hint-skill-right">
-                    <span
-                      class="hint-lv-num"
-                      class:is-max={row.hintLevel >= 5}
-                    >
-                      {row.hintLevel >= 5 ? 'MAX' : `L${row.hintLevel}`}
+                </span>
+              </button>
+            {:else}
+              <div class="hint-group-head">
+                <span class="hint-section-title">
+                  {activeHintPools.length === 0 && eventSkillPool.length === 0
+                    ? 'Offered Hints'
+                    : 'Other Offered Hints'}
+                </span>
+                <span class="hint-pool-state">{extraOfferedHints.length}</span>
+              </div>
+            {/if}
+            {#if offeredOpen}
+              <ul class="hint-skill-list">
+                {#each extraOfferedHints as row (`extra-${row.skillId}`)}
+                  <li
+                    class="hint-skill-row"
+                    class:is-maxed={row.hintLevel >= 5}
+                    class:is-highlighted={Boolean(highlightedSkillIds?.has(row.skillId))}
+                    title={`${row.name}: Hint Lv.${row.hintLevel} (-${totalDiscountPct(row.hintLevel)}% SP)`}
+                  >
+                    <span class="hint-skill-name">
+                      <SkillChip
+                        name={row.name}
+                        icon={row.icon}
+                        rarity={row.rarity}
+                        variant="row"
+                      />
                     </span>
-                    <span
-                      class="hint-pips"
-                      aria-hidden="true"
-                    >
-                      {#each HINT_PIPS as pip (pip)}
-                        <span
-                          class="hint-pip"
-                          class:is-filled={pip <= row.hintLevel}
-                          class:is-max={row.hintLevel >= 5}
-                        ></span>
-                      {/each}
+                    <span class="hint-skill-right">
+                      {@render hintLevelAndSpark(row.hintLevel, false, row.sparkChancePct)}
                     </span>
-                  </span>
-                </li>
-              {/each}
-            </ul>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           </div>
         {/if}
 
@@ -799,29 +1147,11 @@
                             />
                           </span>
                           <span class="hint-skill-right">
-                            {#if sk.isOwned}
-                              <span class="hint-status-tag is-owned">Owned</span>
-                            {:else}
-                              <span
-                                class="hint-lv-num"
-                                class:is-max={sk.currentHintLevel >= 5}
-                                class:is-zero={sk.currentHintLevel === 0}
-                              >
-                                {sk.currentHintLevel >= 5 ? 'MAX' : `L${sk.currentHintLevel}`}
-                              </span>
-                              <span
-                                class="hint-pips"
-                                aria-hidden="true"
-                              >
-                                {#each HINT_PIPS as pip (pip)}
-                                  <span
-                                    class="hint-pip"
-                                    class:is-filled={pip <= sk.currentHintLevel}
-                                    class:is-max={sk.currentHintLevel >= 5}
-                                  ></span>
-                                {/each}
-                              </span>
-                            {/if}
+                            {@render hintLevelAndSpark(
+                              sk.currentHintLevel,
+                              sk.isOwned,
+                              estimateSparkChance(sk.rarity, sk.name)
+                            )}
                           </span>
                         </li>
                       {/each}
@@ -855,139 +1185,34 @@
     </div>
 
     {#if plan.rows.length > 0}
+      {@const canSplitBuy = plan.rows.length > 6}
+      {@const buyMid = Math.ceil(plan.rows.length / 2)}
       <div class="sp-table-scroll">
-        <table class="sp-table">
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                class="sp-col-pick"
-              >
-                Pick
-              </th>
-              <th
-                scope="col"
-                class="sp-col-name"
-              >
-                Hinted Skill
-              </th>
-              <th
-                scope="col"
-                class="sp-col-hint"
-              >
-                Hint
-              </th>
-              <th
-                scope="col"
-                class="sp-col-cost"
-              >
-                Cost
-              </th>
-              <th
-                scope="col"
-                class="sp-col-pts"
-              >
-                +Pts
-              </th>
-              <th
-                scope="col"
-                class="sp-col-eff"
-              >
-                pts/SP
-              </th>
-              <th
-                scope="col"
-                class="sp-col-spark"
-              >
-                Spark
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each plan.rows as row (row.skillId)}
-              {@const discount = totalDiscountPct(row.hintLevel)}
-              <tr
-                class:is-picked={row.recommended}
-                class:is-avoided={row.avoided || row.ratingPoints <= 0}
-                class:is-event-highlighted={Boolean(highlightedSkillIds?.has(row.skillId))}
-                tabindex="0"
-                onclick={() => ontoggleskill(row.skillId)}
-                onkeydown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    ontoggleskill(row.skillId);
-                  }
-                }}
-                title={`Click to cycle Auto / Lock / Skip${row.sparkChancePct !== null ? ` (Spark roll ${row.sparkChancePct}%)` : ''}`}
-              >
-                <td class="sp-col-pick">
-                  <span
-                    class="pick-pill"
-                    class:pick-pill--lock={row.locked}
-                    class:pick-pill--auto={row.recommended && !row.locked}
-                    class:pick-pill--skip={row.avoided}
-                  >
-                    {row.locked ? 'LOCK' : row.avoided ? 'SKIP' : row.recommended ? 'BUY' : '-'}
-                  </span>
-                </td>
-                <td class="sp-col-name">
-                  <SkillChip
-                    name={row.name}
-                    icon={row.icon}
-                    rarity={row.rarity}
-                    variant="row"
-                  />
-                </td>
-                <td class="sp-col-hint">
-                  <span
-                    class="hint-gauge"
-                    title={row.hintLevel > 0
-                      ? `Hint Lv.${row.hintLevel} (-${discount}%)`
-                      : 'No hint discount'}
-                  >
-                    <span class="hint-lv-txt">
-                      {row.hintLevel > 0 ? `L${row.hintLevel}` : '-'}
-                    </span>
-                    <span
-                      class="hint-pips"
-                      aria-hidden="true"
-                    >
-                      {#each HINT_PIPS as pip (pip)}
-                        <span
-                          class="hint-pip"
-                          class:is-filled={pip <= row.hintLevel}
-                        ></span>
-                      {/each}
-                    </span>
-                  </span>
-                </td>
-                <td class="sp-col-cost">
-                  <span class="sp-cost-cell">
-                    {#if discount > 0 && row.spCost < row.baseCost}
-                      <s class="sp-base-strike">{row.baseCost}</s>
-                    {/if}
-                    <SkillPoints value={row.spCost} />
-                  </span>
-                </td>
-                <td
-                  class="sp-num sp-col-pts"
-                  class:sp-pts={row.ratingPoints > 0}
-                  class:sp-pts--neg={row.ratingPoints < 0}
-                >
-                  {row.ratingPoints > 0 ? `+${row.ratingPoints}` : row.ratingPoints}
-                </td>
-                <td class="sp-num sp-col-eff">{row.ptsPerSp.toFixed(2)}</td>
-                <td class="sp-num sp-col-spark">
-                  {row.sparkChancePct !== null ? `${row.sparkChancePct}%` : '-'}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+        <div
+          class="sp-buy-single"
+          class:is-splittable={canSplitBuy}
+        >
+          {@render buyTable(plan.rows)}
+        </div>
+        {#if canSplitBuy}
+          <div class="sp-buy-split">
+            <div class="sp-buy-half">
+              {@render buyTable(plan.rows.slice(0, buyMid))}
+            </div>
+            <div class="sp-buy-half">
+              {@render buyTable(plan.rows.slice(buyMid))}
+            </div>
+          </div>
+        {/if}
       </div>
       <div class="sp-summary-bar">
         <div class="sp-summary-metrics">
-          <span class="sp-summary-rating">+{plan.gainedRating.toLocaleString('en-US')} rtg</span>
+          <span
+            class="sp-summary-rating"
+            title="Estimated evaluation rating points gained from recommended skill picks"
+          >
+            +{plan.gainedRating.toLocaleString('en-US')} Eval pts
+          </span>
           <span class="sp-summary-sep"></span>
           <span>{plan.remainingSp.toLocaleString('en-US')} SP left</span>
           {#if hasFastLearner}
@@ -1015,14 +1240,30 @@
   {/if}
 
   {#if learnedSkills.length > 0}
-    <footer class="sp-learned-strip">
-      <span class="sp-learned-label">Learned ({learnedSkills.length})</span>
-      <div
-        class="sp-learned-chips"
-        title="Scroll horizontally to inspect all learned skills"
+    <section
+      class="sp-learned-panel"
+      aria-label="Learned skills"
+    >
+      <button
+        type="button"
+        class="sp-learned-head"
+        aria-expanded={learnedOpen}
+        onclick={() => (learnedOpen = !learnedOpen)}
       >
-        {#each learnedSkills as skill, idx (`learned-${skill.skillId}-${idx}`)}
-          <span class="sp-learned-item">
+        <span class="sp-learned-label">Learned ({learnedSkills.length})</span>
+        <span
+          class="hint-chevron"
+          class:is-open={learnedOpen}
+        >
+          <Icon
+            name="chevron"
+            size={11}
+          />
+        </span>
+      </button>
+      {#if learnedOpen}
+        <div class="sp-learned-grid">
+          {#each learnedSkills as skill, idx (`learned-${skill.skillId}-${idx}`)}
             <SkillChip
               name={skill.name}
               icon={skill.icon}
@@ -1030,10 +1271,10 @@
               rarity={skill.rarity}
               variant="row"
             />
-          </span>
-        {/each}
-      </div>
-    </footer>
+          {/each}
+        </div>
+      {/if}
+    </section>
   {/if}
 </section>
 
@@ -1044,19 +1285,20 @@
     height: 100%;
     min-height: 0;
     min-width: 0;
+    container-type: inline-size;
   }
 
   .sp-head {
-    --control-height: 24px;
+    --control-height: 22px;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
     flex-wrap: nowrap;
-    height: 30px;
-    min-height: 30px;
-    padding: 0 8px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 7px;
     border-bottom: 1px solid var(--border-subtle);
     min-width: 0;
   }
@@ -1124,6 +1366,7 @@
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
+    container-type: inline-size;
     scrollbar-width: thin;
   }
 
@@ -1132,7 +1375,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 8px;
+    padding: 3px 6px;
     border-bottom: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-2) 60%, transparent);
     font-size: 10.5px;
@@ -1165,8 +1408,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 24px;
-    padding: 2px 8px;
+    min-height: 18px;
+    padding: 1px 6px;
+    line-height: 1;
     background: color-mix(in srgb, var(--surface-2) 65%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
     min-width: 0;
@@ -1305,7 +1549,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 2px 8px;
+    padding: 1px 6px;
     font-size: 9.5px;
     font-weight: 700;
     color: var(--color-text-subtle);
@@ -1314,7 +1558,7 @@
 
   .hint-empty-sub {
     margin: 0;
-    padding: 6px 8px;
+    padding: 5px 6px;
     font-size: 10.5px;
     color: var(--color-text-muted);
   }
@@ -1332,9 +1576,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    min-height: 21px;
-    padding: 1px 8px;
+    gap: 4px;
+    min-height: 16px;
+    padding: 0.5px 5px;
+    line-height: 1;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
     font-variant-numeric: tabular-nums;
     min-width: 0;
@@ -1342,6 +1587,25 @@
 
   .hint-skill-row:last-child {
     border-bottom: 0;
+  }
+
+  @container (min-width: 560px) {
+    .hint-skill-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .hint-skill-row:nth-child(odd) {
+      border-right: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
+    }
+
+    .hint-skill-row:only-child {
+      border-bottom: 0;
+    }
+
+    .hint-skill-row:nth-last-child(2):nth-child(odd) {
+      border-bottom: 0;
+    }
   }
 
   .hint-skill-row.is-maxed {
@@ -1354,32 +1618,91 @@
   }
 
   .hint-skill-name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1;
     min-width: 0;
     flex: 1 1 auto;
     overflow: hidden;
+    --skill-row-height: 15px;
+    --skill-row-icon: 14px;
+    --skill-row-gap: 3px;
+    --skill-row-pad-left: 4px;
+    --skill-row-pad-right: 2px;
+    --skill-row-font-size: 10.5px;
   }
 
   .hint-skill-name :global(.skill-chip.row) {
-    min-height: 18px;
-    font-size: 10.5px;
+    min-width: 0;
     max-width: 100%;
-  }
-
-  .hint-skill-name :global(.skill-chip.row img) {
-    width: 15px;
-    height: 15px;
+    overflow: hidden;
   }
 
   .hint-skill-name :global(.skill-chip.row .skill-body) {
-    padding-left: 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .hint-skill-name .hint-src-thumb,
+  .hint-skill-name .hint-src-tag,
+  .hint-skill-name .hint-ev-delta {
+    margin-left: auto;
+  }
+
+  .hint-collapse-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 1px 6px;
+    min-height: 19px;
+    line-height: 1;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--duration-fast);
+  }
+
+  .hint-collapse-btn:hover {
+    background: color-mix(in srgb, var(--surface-3) 75%, transparent);
+  }
+
+  .hint-group-sub {
+    border-top: 1px solid color-mix(in srgb, var(--border-subtle) 50%, transparent);
+  }
+
+  .hint-chevron {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-subtle);
+    transform: rotate(-90deg);
+    transition: transform var(--duration-fast);
+  }
+
+  .hint-chevron.is-open {
+    transform: rotate(0deg);
   }
 
   .hint-skill-right {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 4px;
     flex: none;
     white-space: nowrap;
+  }
+
+  .hint-owned-slot {
+    width: 50px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: none;
   }
 
   .hint-src-thumb {
@@ -1398,12 +1721,14 @@
     max-width: 56px;
     overflow: hidden;
     text-overflow: ellipsis;
+    flex: none;
   }
 
   .hint-ev-delta {
     font-size: 9px;
     font-weight: 750;
     color: #4ade80;
+    flex: none;
   }
 
   :global(:root[data-theme='light']) .hint-ev-delta {
@@ -1428,12 +1753,23 @@
     color: #15803d;
   }
 
+  .hint-spark-pct {
+    font-size: 9.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-subtle);
+    width: 26px;
+    text-align: right;
+    flex: none;
+  }
+
   .hint-lv-num {
     font-size: 9.5px;
     font-weight: 800;
     color: #fbbf24;
-    min-width: 18px;
+    width: 25px;
     text-align: right;
+    flex: none;
   }
 
   .hint-lv-num.is-zero {
@@ -1456,7 +1792,10 @@
   .hint-pips {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 1.5px;
+    width: 21px;
+    flex: none;
   }
 
   .hint-pip {
@@ -1489,8 +1828,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 6px;
     border: 0;
     background: transparent;
     color: var(--color-text);
@@ -1515,7 +1854,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 4px;
-    padding: 4px 8px;
+    padding: 3px 6px;
     border-bottom: 1px solid var(--border-subtle);
     flex-wrap: wrap;
   }
@@ -1528,6 +1867,92 @@
     scrollbar-width: thin;
   }
 
+  .sp-buy-split {
+    display: none;
+  }
+
+  @container (min-width: 580px) {
+    .sp-buy-single.is-splittable {
+      display: none;
+    }
+
+    .sp-buy-split {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      min-width: 0;
+    }
+
+    .sp-buy-half {
+      min-width: 0;
+    }
+
+    .sp-buy-half + .sp-buy-half {
+      border-left: 1px solid var(--border-subtle);
+    }
+
+    .sp-buy-split .sp-table {
+      table-layout: fixed;
+    }
+
+    .sp-buy-split .sp-col-eff,
+    .sp-buy-split .sp-table:not(.is-sort-explorer) .sp-col-exp,
+    .sp-buy-split .sp-table.is-sort-explorer .sp-col-pts,
+    .sp-buy-split .sp-col-hint .hint-pips,
+    .sp-buy-split .sp-base-strike {
+      display: none;
+    }
+
+    .sp-buy-split .sp-col-pick {
+      width: 28px;
+    }
+
+    .sp-buy-split .sp-col-hint {
+      width: 28px;
+    }
+
+    .sp-buy-split .sp-col-cost {
+      width: 42px;
+    }
+
+    .sp-buy-split .sp-col-pts,
+    .sp-buy-split .sp-col-exp {
+      width: 38px;
+    }
+
+    .sp-buy-split .sp-col-spark {
+      width: 32px;
+    }
+
+    .sp-buy-split .sp-table th,
+    .sp-buy-split .sp-table td {
+      padding: 1.5px 2px;
+    }
+
+    .sp-buy-split .sp-table th:first-child,
+    .sp-buy-split .sp-table td:first-child {
+      padding-left: 5px;
+    }
+
+    .sp-buy-split .sp-table th:last-child,
+    .sp-buy-split .sp-table td:last-child {
+      padding-right: 5px;
+    }
+
+    .sp-buy-split .pick-pill {
+      min-width: 24px;
+      padding: 0 3px;
+    }
+  }
+
+  :global([data-stage-layout='tall']) .sp-buy-single.is-splittable {
+    display: block;
+  }
+
+  :global([data-stage-layout='tall']) .sp-buy-split {
+    display: none;
+  }
+
   .sp-table {
     width: 100%;
     border-collapse: collapse;
@@ -1537,7 +1962,8 @@
 
   .sp-table th,
   .sp-table td {
-    padding: 4px 5px;
+    padding: 1.5px 3px;
+    line-height: 1;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
     text-align: left;
     white-space: nowrap;
@@ -1546,19 +1972,19 @@
 
   .sp-table th:first-child,
   .sp-table td:first-child {
-    padding-left: 8px;
+    padding-left: 6px;
   }
 
   .sp-table th:last-child,
   .sp-table td:last-child {
-    padding-right: 8px;
+    padding-right: 6px;
   }
 
   .sp-table thead th {
     position: sticky;
     top: 0;
     z-index: 1;
-    padding-block: 4px;
+    padding-block: 3px;
     background: var(--surface-2);
     font-size: 9.5px;
     font-weight: 700;
@@ -1591,32 +2017,39 @@
   }
 
   .sp-col-pick {
-    width: 38px;
+    width: 34px;
   }
 
   .sp-col-name {
     width: auto;
     max-width: 0;
     overflow: hidden;
+    --skill-row-height: 16px;
+    --skill-row-icon: 14px;
+    --skill-row-gap: 3px;
+    --skill-row-pad-left: 4px;
+    --skill-row-pad-right: 2px;
+    --skill-row-font-size: 10.5px;
+  }
+
+  .sp-skill-wrap {
+    display: flex;
+    align-items: center;
+    line-height: 1;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .sp-col-name :global(.skill-chip.row) {
-    min-height: 18px;
-    font-size: 10.5px;
     max-width: 100%;
   }
 
-  .sp-col-name :global(.skill-chip.row img) {
-    width: 16px;
-    height: 16px;
-  }
-
   .sp-col-hint {
-    width: 52px;
+    width: 60px;
   }
 
   .sp-col-cost {
-    width: 64px;
+    width: 58px;
     text-align: right !important;
   }
 
@@ -1624,17 +2057,23 @@
   .sp-col-eff,
   .sp-col-spark {
     text-align: right !important;
-    width: 42px;
+    width: 38px;
+  }
+
+  .sp-col-exp {
+    text-align: right !important;
+    width: 44px;
   }
 
   :global([data-stage-layout='tall']) .sp-col-eff,
-  :global([data-stage-layout='tall']) .sp-col-spark,
+  :global([data-stage-layout='tall']) .sp-table:not(.is-sort-explorer) .sp-col-exp,
+  :global([data-stage-layout='tall']) .sp-table.is-sort-explorer .sp-col-pts,
   :global([data-stage-layout='tall']) .sp-col-hint .hint-pips {
     display: none;
   }
 
   :global([data-stage-layout='tall']) .sp-col-pick {
-    width: 34px;
+    width: 28px;
   }
 
   :global([data-stage-layout='tall']) .sp-col-hint {
@@ -1642,16 +2081,21 @@
   }
 
   :global([data-stage-layout='tall']) .sp-col-cost {
-    width: 58px;
+    width: 44px;
   }
 
-  :global([data-stage-layout='tall']) .sp-col-pts {
+  :global([data-stage-layout='tall']) .sp-col-pts,
+  :global([data-stage-layout='tall']) .sp-col-exp {
     width: 36px;
+  }
+
+  :global([data-stage-layout='tall']) .sp-col-spark {
+    width: 32px;
   }
 
   :global([data-stage-layout='tall']) .sp-table th,
   :global([data-stage-layout='tall']) .sp-table td {
-    padding: 4px 3px;
+    padding: 2px 2.5px;
   }
 
   :global([data-stage-layout='tall']) .sp-table th:first-child,
@@ -1707,9 +2151,26 @@
 
   .hint-lv-txt {
     font-size: 9.5px;
-    font-weight: 700;
-    color: var(--color-text-muted);
-    min-width: 13px;
+    font-weight: 750;
+    color: #fbbf24;
+    min-width: 24px;
+  }
+
+  .hint-lv-txt.is-zero {
+    color: var(--color-text-subtle);
+    font-weight: 600;
+  }
+
+  .hint-lv-txt.is-max {
+    color: #4ade80;
+  }
+
+  :global(:root[data-theme='light']) .hint-lv-txt:not(.is-zero):not(.is-max) {
+    color: #b45309;
+  }
+
+  :global(:root[data-theme='light']) .hint-lv-txt.is-max {
+    color: #15803d;
   }
 
   .sp-cost-cell {
@@ -1729,12 +2190,14 @@
     color: var(--color-text-muted);
   }
 
-  .sp-pts {
+  .sp-pts,
+  .sp-exp--good {
     color: #4ade80;
     font-weight: 800;
   }
 
-  :global(:root[data-theme='light']) .sp-pts {
+  :global(:root[data-theme='light']) .sp-pts,
+  :global(:root[data-theme='light']) .sp-exp--good {
     color: #15803d;
   }
 
@@ -1747,8 +2210,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 24px;
-    padding: 2px 8px;
+    min-height: 22px;
+    padding: 2px 6px;
     border-top: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-2) 55%, transparent);
     font-size: 10px;
@@ -1802,47 +2265,81 @@
     flex: 1 1 auto;
   }
 
-  .sp-learned-strip {
+  .sp-learned-panel {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 8px;
+    flex-direction: column;
     border-top: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--surface-2) 45%, transparent);
     min-width: 0;
     flex: none;
   }
 
+  .sp-learned-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 6px;
+    min-height: 20px;
+    border: 0;
+    background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--duration-fast);
+  }
+
+  .sp-learned-head:hover {
+    background: color-mix(in srgb, var(--surface-3) 75%, transparent);
+  }
+
   .sp-learned-label {
-    font-size: 9.5px;
-    font-weight: 700;
-    color: var(--color-text-subtle);
+    font-size: 10px;
+    font-weight: 750;
+    color: var(--color-text-muted);
     white-space: nowrap;
     flex: none;
   }
 
-  .sp-learned-chips {
+  .sp-learned-grid {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    overflow-x: auto;
-    min-width: 0;
-    flex: 1 1 auto;
+    gap: 3px 4px;
+    padding: 4px 6px 5px;
+    max-height: 92px;
+    overflow-y: auto;
     scrollbar-width: thin;
+    min-width: 0;
+    --skill-row-height: 17px;
+    --skill-row-icon: 14px;
+    --skill-row-gap: 3px;
+    --skill-row-pad-left: 4px;
+    --skill-row-pad-right: 4px;
+    --skill-row-font-size: 10.5px;
   }
 
-  .sp-learned-item {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
+  .sp-learned-grid :global(.skill-chip.row) {
+    max-width: 100%;
+    padding: 1px 4px 1px 1px;
+    border-radius: var(--radius-xs);
+    background: var(--skill-bg, var(--surface-2));
+    border: 1px solid var(--skill-border, color-mix(in srgb, var(--border-subtle) 75%, transparent));
   }
 
-  .sp-learned-item :global(.skill-chip.row) {
-    min-height: 16px;
-    font-size: 10px;
-  }
-
-  .sp-learned-item :global(.skill-chip.row img) {
-    width: 14px;
-    height: 14px;
+  .sp-learned-grid
+    :global(
+      .skill-chip.row:is(
+          .rarity-gold,
+          .rarity-evolved,
+          .rarity-special,
+          .rarity-unique-inherited,
+          .rarity-unique-main
+        )
+        .skill-name
+    ) {
+    color: var(--skill-text);
   }
 </style>

@@ -1075,4 +1075,258 @@ describe('CompanionBridgeSession', () => {
       )?.hovered_choice_number
     ).toBeNull();
   });
+
+  it('tracks career.inspiration, history aptitudes/skillTips, and career.phase skill shop overlay', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await session.connect({
+      endpoint: 'ws://127.0.0.1:42420/ws',
+      token: 'tok-r6',
+      ttlMinutes: 15
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-t30',
+      sequence: 1,
+      timestamp: '2026-12-07T10:00:00Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-30',
+        turn: 30,
+        card_id: 100601,
+        scenario_id: 5,
+        fans: 24000,
+        deck_ids: [30028],
+        kind: 'home',
+        career_static: {},
+        data: {
+          chara_info: {
+            speed: 520,
+            stamina: 380,
+            power: 460,
+            guts: 290,
+            wiz: 410,
+            vital: 70,
+            skill_point: 310,
+            fans: 24000,
+            motivation: 4,
+            proper_ground_turf: 7,
+            proper_ground_dirt: 6,
+            proper_distance_short: 3,
+            proper_distance_mile: 7,
+            proper_distance_middle: 7,
+            proper_distance_long: 6,
+            proper_running_style_nige: 3,
+            proper_running_style_senko: 7,
+            proper_running_style_sashi: 7,
+            proper_running_style_oikomi: 4,
+            skill_tips_array: [{ group_id: 20033, rarity: 1, level: 1 }]
+          }
+        }
+      }
+    });
+
+    expect(session.liveTurnHistory[0]?.aptitudes?.distance[1]).toBe(7);
+    expect(session.liveTurnHistory[0]?.skillTips).toEqual([
+      { group_id: 20033, rarity: 1, level: 1 }
+    ]);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'insp-31',
+      sequence: 2,
+      timestamp: '2026-12-07T10:01:00Z',
+      type: 'career.inspiration',
+      mode: 'event',
+      payload: {
+        capture_id: 'cap-insp-31',
+        turn: 31,
+        card_id: 100601,
+        scenario_id: 5,
+        factors: [
+          { factor_id: 103, position_id: 1, chara_id: 100101, level: 3 },
+          { factor_id: 3202, position_id: 2, chara_id: 100201, level: 2 }
+        ],
+        stats: [555, 392, 480, 298, 422],
+        aptitudes: {
+          ground: [7, 6],
+          distance: [3, 8, 7, 6],
+          style: [3, 7, 7, 4]
+        },
+        skill_tips: [
+          { group_id: 20033, rarity: 1, level: 3 },
+          { group_id: 20013, rarity: 1, level: 2 }
+        ]
+      }
+    });
+
+    expect(session.inspirationEventsByTurn.get(31)?.factors).toHaveLength(2);
+    expect(session.inspirationEventsByTurn.get(31)?.aptitudes?.distance[1]).toBe(8);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'turn-78',
+      sequence: 3,
+      timestamp: '2026-12-07T10:10:00Z',
+      type: 'training.turn',
+      mode: 'event',
+      payload: {
+        capture_id: 'cap-78',
+        turn: 78,
+        month: 12,
+        card_id: 100601,
+        scenario_id: 5,
+        energy: 50,
+        max_energy: 100,
+        mood: 5,
+        skill_points: 1120,
+        fans: 280000,
+        stats: [1200, 720, 1140, 520, 840],
+        stat_caps: [1600, 1200, 1400, 1200, 1300],
+        conditions: [7],
+        facilities: [],
+        deck: [],
+        skills: [{ skill_id: 100061, level: 3 }],
+        reserved_races: []
+      }
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-pre',
+      sequence: 4,
+      timestamp: '2026-12-07T10:11:00Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-pre',
+        phase: 'pre_complete',
+        view_id: 1300,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: 1120,
+        stats: [1250, 770, 1190, 570, 890],
+        skills: [
+          { skill_id: 100061, level: 3 },
+          { skill_id: 200331, level: 1 }
+        ],
+        skill_tips: [{ group_id: 20035, rarity: 1, level: 3 }]
+      }
+    });
+
+    expect(session.livePhase?.phase).toBe('pre_complete');
+    expect(session.liveSkillShopOverlay?.skill_points).toBe(1120);
+    expect(session.liveSkillShopOverlay?.skills).toHaveLength(2);
+    expect(session.liveTurn?.skill_points).toBe(1120);
+    expect(session.liveTurn?.skills).toHaveLength(2);
+
+    // View-only phase change into skills_shop must keep existing skill shop overlay data.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-shop-view',
+      sequence: 5,
+      timestamp: '2026-12-07T10:11:05Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-view',
+        phase: 'skills_shop',
+        view_id: 1400,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: null,
+        stats: null,
+        skills: [],
+        skill_tips: []
+      }
+    });
+
+    expect(session.livePhase?.phase).toBe('skills_shop');
+    expect(session.liveSkillShopOverlay?.skill_points).toBe(1120);
+
+    // Buying a skill updates SP and clears consumed tip.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-shop-buy',
+      sequence: 6,
+      timestamp: '2026-12-07T10:11:10Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-buy',
+        phase: 'skills_shop',
+        view_id: 1400,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: 940,
+        stats: [1250, 770, 1190, 570, 890],
+        skills: [
+          { skill_id: 100061, level: 3 },
+          { skill_id: 200331, level: 1 },
+          { skill_id: 200352, level: 1 }
+        ],
+        skill_tips: []
+      }
+    });
+
+    expect(session.liveSkillShopOverlay?.skill_points).toBe(940);
+    expect(session.liveSkillShopOverlay?.skills).toHaveLength(3);
+    expect(session.liveSkillShopOverlay?.skill_tips).toEqual([]);
+
+    // Training phase clears the skill shop overlay.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-training',
+      sequence: 7,
+      timestamp: '2026-12-07T10:11:15Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-train',
+        phase: 'training',
+        view_id: 1101,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: null,
+        stats: null,
+        skills: [],
+        skill_tips: []
+      }
+    });
+    expect(session.liveSkillShopOverlay).toBeNull();
+
+    // New run clears inspiration events.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-new-run',
+      sequence: 8,
+      timestamp: '2026-12-07T10:20:00Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-new-run',
+        turn: 1,
+        card_id: 100101,
+        scenario_id: 1,
+        fans: 0,
+        deck_ids: [30028],
+        kind: 'home',
+        career_static: {},
+        data: {}
+      }
+    });
+    expect(session.inspirationEventsByTurn.size).toBe(0);
+
+    session.stop();
+    expect(session.livePhase).toBeNull();
+    expect(session.liveSkillShopOverlay).toBeNull();
+  });
 });

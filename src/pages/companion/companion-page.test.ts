@@ -36,6 +36,19 @@ describe('CompanionPage and static career components client compilation', () => 
     expect(source).toContain('session.stop()');
   });
 
+  it('wires gmActionShards, turnKey, and lazy Skill Explorer integration in CareerHelperPanel', () => {
+    const source = readFileSync(
+      path.resolve('src/pages/companion/career/CareerHelperPanel.svelte'),
+      'utf8'
+    );
+    expect(source).toContain('turnKey={career.turn}');
+    expect(source).toContain('gmActionShards={');
+    expect(source).toContain('loadCareerExplorerPoints(');
+    expect(source).toContain('explorerPointsBySkillId');
+    expect(source).toContain('sortBy={effectiveSpSort}');
+    expect(source).toMatch(/buildPreviewSpPlan\(\{[^}]*?explorerPointsBySkillId/);
+  });
+
   for (const relativePath of COMPANION_COMPONENTS) {
     it(
       `compiles ${relativePath} for browser DOM with zero warnings`,

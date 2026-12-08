@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeSparkRerollOdds,
+  SAMPLE_CAREER_FACTORS,
+  SAMPLE_FACTORS_CATALOG
+} from './career-sparks';
+import {
+  createDummySparkPresetProvider,
+  decodeSparkPresetCode,
+  deriveWantedWhiteKeysFromPreset,
+  DUMMY_SPARK_PRESETS,
+  encodeSparkPresetCode,
+  matchPresetSkillToCandidate
+} from './spark-presets';
+
+describe('spark-presets UMAMOE1 codec and dummy provider', () => {
+  it('decodes UMAMOE1 preset codes with Needed, Nice, Avoid, Scenario spark bases, and flags', () => {
+    const code =
+      'UMAMOE1.eyJuIjoidGVzdCIsInMiOlsyMDE0MTEsMjAxNDgyLDIwMTcwMiwyMDI2NzIsMjAwNDgyLDIwMjI3Ml0sImkiOlsyMDI3MDIsMjAyMTkyLDIwMTY5MiwyMDIwNjEsMjAyMzgyLDIwMDA3MiwyMDIyNTIsMjAxNDIxXSwiYSI6WzIwMjQxMiwyMDI1MjIsMjAwMjIyLDIwMDI4MiwyMDEwNjFdLCJiIjpbMzAwMDEwLDMwMDAyMCwzMDAwMzAsMzAwMDQwLDMwMDA1MF0sInUiOlsxLDFdfQ';
+    const preset = decodeSparkPresetCode(code);
+
+    expect(preset.name).toBe('test');
+    expect(preset.use_loop).toBe(true);
+    expect(preset.use_sp).toBe(true);
+    expect(preset.skill_ids).toEqual([201411, 201482, 201702, 202672, 200482, 202272]);
+    expect(preset.nice_skill_ids).toEqual([
+      202702, 202192, 201692, 202061, 202382, 200072, 202252, 201421
+    ]);
+    expect(preset.avoid_skill_ids).toEqual([202412, 202522, 200222, 200282, 201061]);
+    expect(preset.spark_bases).toEqual([300010, 300020, 300030, 300040, 300050]);
+
+    const reencoded = encodeSparkPresetCode(preset);
+    expect(reencoded).toBe(code);
+  });
+
+  it('decodes official ladder UMAMOE1 codes preserving key and niche arrays', () => {
+    const paceLadderCode =
+      'UMAMOE1.eyJuIjoiW1BBQ0VdIDkvOSBHZW5lcmljcyIsInMiOlsyMDE1OTEsMjEwMTAxLDIwMDQ5MiwyMDA0NjIsMjAxNjExLDIwMTY1MSwyMDE2NjEsMjAyMDMyLDIxMDExMV0sImkiOlsyMDEzMjIsMjAxNjAxXSwiYSI6W10sInUiOlsxLDFdLCJrIjpbMjAxNTkxLDIxMDEwMSwyMDA0OTJdLCJoIjpbMjAxMzEyLDIwMjM3MiwyMDE5MDIsMjAyNDcyLDIwMjE5MiwyMDEwNzIsMjAwOTcyLDIwMTA0MiwyMDExMTIsMjAxMTgyLDIwMTE3MiwyMDExMDIsMjAxMDMyLDIwMDk2MiwyMDIxNzIsMjAwNjUyLDIwMDAyMiwyMDAwMTIsMjAxMDgyLDIwMjYwMl19';
+    const preset = decodeSparkPresetCode(paceLadderCode);
+
+    expect(preset.name).toBe('[PACE] 9/9 Generics');
+    expect(preset.skill_ids).toHaveLength(9);
+    expect(preset.key_skill_ids).toEqual([201591, 210101, 200492]);
+    expect(preset.nice_skill_ids).toEqual([201322, 201601]);
+    expect(preset.niche_skill_ids).toHaveLength(20);
+  });
+
+  it('matches dummy preset skills against sample white candidates and derives wanted keys', () => {
+    const provider = createDummySparkPresetProvider();
+    expect(provider.kind).toBe('dummy');
+    expect(provider.getBuiltInPresets().length).toBe(DUMMY_SPARK_PRESETS.length);
+
+    const odds = computeSparkRerollOdds({
+      factors: SAMPLE_CAREER_FACTORS,
+      targets: {
+        priority: 'balanced',
+        wantedBlueStats: new Set(),
+        wantedPinkKeys: new Set()
+      },
+      factorsCatalog: SAMPLE_FACTORS_CATALOG
+    });
+    const lateLadder = DUMMY_SPARK_PRESETS.find((p) => p.id === 'ladder-late-11')!;
+
+    const nimble = matchPresetSkillToCandidate(200492, odds.whiteCandidates);
+    expect(nimble?.name).toBe('Nimble Navigator');
+
+    const wanted = deriveWantedWhiteKeysFromPreset({
+      preset: lateLadder,
+      scenarioId: SAMPLE_CAREER_FACTORS.scenario_id,
+      candidates: odds.whiteCandidates
+    });
+    expect(wanted.has('skill:20104')).toBe(true);
+    expect(wanted.has('skill:20065')).toBe(true);
+    expect(wanted.has('skill:20111')).toBe(true);
+  });
+});

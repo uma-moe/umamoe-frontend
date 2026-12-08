@@ -34,6 +34,10 @@ import {
   SAMPLE_LIVE_EVENT_EFFECTS
 } from './career-events';
 import {
+  extractExplorerSkillPoints,
+  resolveCareerExplorerSelection
+} from './career-skill-explorer';
+import {
   buildCareerBuildCodePayload,
   buildCareerCmMetaUrl,
   buildCareerSimulatorHandoff,
@@ -2161,23 +2165,33 @@ describe('career-planner UmaLadder calculations', () => {
     expect(aoharuVm?.facilities[0]?.aoharuSpiritCount).toBe(2);
   });
 
-  it('always emits a Finals milestone even when routeGoals are populated', () => {
+  it('always emits discrete Finals race milestones at T74, T76, and T78 even when routeGoals are populated', () => {
     const scenarios = [
-      { id: 5, expectedLabel: 'Grand Masters Finale', expectedShort: 'GM Finale' },
-      { id: 3, expectedLabel: 'Grand Live Finale', expectedShort: 'Live Finale' },
-      { id: 2, expectedLabel: 'Unity Cup Finale', expectedShort: 'Unity Finale' },
-      { id: 1, expectedLabel: 'URA Finale', expectedShort: 'URA Finale' }
+      { id: 5, prefix: 'Grand Masters', shortPrefix: 'GM' },
+      { id: 3, prefix: 'Grand Live', shortPrefix: 'Live' },
+      { id: 2, prefix: 'Unity Cup', shortPrefix: 'Unity' },
+      { id: 1, prefix: 'URA', shortPrefix: 'URA' }
     ];
-    for (const { id, expectedLabel, expectedShort } of scenarios) {
+    for (const { id, prefix, shortPrefix } of scenarios) {
       const vm = buildLiveCareerViewModel({
         turn: { ...SAMPLE_CAREER_TURN, scenario_id: id },
         packet: { ...SAMPLE_CAREER_PACKET, scenario_id: id },
         catalog: makeTestCatalog(),
         isSample: true
       });
-      const finale = vm?.milestones.find((m) => m.turn >= 73);
-      expect(finale?.label).toBe(expectedLabel);
-      expect(finale?.shortLabel).toBe(expectedShort);
+      const finales = (vm?.milestones ?? []).filter((m) => m.turn >= 73 && m.kind === 'finale');
+      expect(finales.map((m) => m.turn)).toEqual([74, 76, 78]);
+      expect(finales.map((m) => m.label)).toEqual([
+        `${prefix} Qualifiers`,
+        `${prefix} Semifinals`,
+        `${prefix} Finals`
+      ]);
+      expect(finales.map((m) => m.shortLabel)).toEqual([
+        `${shortPrefix} Quals`,
+        `${shortPrefix} Semis`,
+        `${shortPrefix} Finals`
+      ]);
+      expect(finales.every((m) => m.endTurn === undefined)).toBe(true);
     }
   });
 
@@ -2744,5 +2758,83 @@ describe('career-planner UmaLadder calculations', () => {
     expect(trainingSpPreview.remainingSp).toBe(6);
 
     expect(SAMPLE_LIVE_EVENT_EFFECTS.choices.length).toBeGreaterThan(0);
+  });
+
+  it('extracts Grand Masters action shards, turnKey, and Skill Explorer SP ranking from live career data', () => {
+    const model = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog()
+    });
+    expect(model).not.toBeNull();
+    expect(model!.turn).toBe(36);
+    expect(model!.scenarioTracker?.kind).toBe('grand_masters');
+
+    const actionShards =
+      model!.scenarioTracker?.kind === 'grand_masters'
+        ? (model!.scenarioTracker.duel?.actionShards ?? [])
+        : [];
+    expect(actionShards.map((s) => s.label)).toEqual(['Rest', 'Rec', 'Race']);
+    expect(actionShards.map((s) => s.color)).toEqual(['yellow', 'blue', 'red']);
+
+    const selection = resolveCareerExplorerSelection(model!.rawAptitudes);
+    expect(selection).toEqual({
+      scope: { kind: 'group', surface: '1', distance: '2' },
+      styleKey: '2'
+    });
+
+    const explorerMap = extractExplorerSkillPoints(
+      {
+        courses: 10,
+        styles: {
+          '1': [],
+          '2': [
+            {
+              skillId: 200332,
+              win: 1.5,
+              winAlone: 1.5,
+              expected: 1.5,
+              rate: 1,
+              mean: 0.4,
+              courses: 10,
+              sections: new Array<number>(24).fill(0),
+              forced: 0
+            },
+            {
+              skillId: 200352,
+              win: 3.6,
+              winAlone: 3.6,
+              expected: 3.6,
+              rate: 1,
+              mean: 0.8,
+              courses: 10,
+              sections: new Array<number>(24).fill(0),
+              forced: 0
+            }
+          ],
+          '3': [],
+          '4': [],
+          all: []
+        },
+        margins: {}
+      },
+      selection.styleKey
+    );
+
+    const plan = solveSpKnapsack({
+      budget: model!.skillPoints,
+      floorScore: model!.ratingFloor,
+      hasFastLearner: model!.hasFastLearner,
+      aptitudes: model!.rawAptitudes,
+      hints: model!.skillHints,
+      strategy: 'rating',
+      sortBy: 'explorer',
+      explorerPointsBySkillId: explorerMap
+    });
+    expect(plan.rows[0]?.skillId).toBe(200352);
+    expect(plan.rows[0]?.explorerWinPts).toBeCloseTo(3.6, 4);
+    expect(plan.rows[0]?.explorerWinPer100Sp).toBeCloseTo((3.6 * 100) / plan.rows[0]!.spCost, 4);
+    expect(plan.floorScore).toBe(model!.ratingFloor);
+    expect(plan.ceilingScore).toBeGreaterThan(plan.floorScore);
   });
 });

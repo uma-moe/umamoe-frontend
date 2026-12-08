@@ -21,7 +21,9 @@
     chooseCompanionStageLayout,
     COMPANION_DESIGN_WIDTH,
     COMPANION_TALL_DESIGN_WIDTH,
-    computeCompanionStageGeometry
+    computeCompanionStageGeometry,
+    createStageHeightStabilizer,
+    createViewportWidthStabilizer
   } from './companion-scale';
   import {
     applyCompanionRailSide,
@@ -75,10 +77,13 @@
   let availHeight = $state(1000);
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
+  let sparkFullscreenActive = $state(false);
 
   const session = new CompanionBridgeSession();
 
-  const hasLiveCareer = $derived(Boolean(session.liveTurn || session.livePacket));
+  const hasLiveCareer = $derived(
+    Boolean(session.liveTurn || session.livePacket || session.liveFactors)
+  );
   const liveTurnNumber = $derived(session.livePacket?.turn ?? session.liveTurn?.turn ?? null);
   const fitViewportHeight = $derived(
     activeTab === 'career' && (hasLiveCareer || careerCockpitActive)
@@ -94,7 +99,7 @@
     computeCompanionStageGeometry({
       availWidth,
       availHeight,
-      naturalHeight: stageNaturalHeight,
+      naturalHeight: stageNaturalHeight + 2,
       fitHeight: fitViewportHeight,
       designWidth: stageMinDesignWidth
     })
@@ -102,14 +107,37 @@
   const stageScale = $derived(stageGeometry.scale);
   const stageWidth = $derived(stageGeometry.stageWidth);
 
+  const heightStabilizer = createStageHeightStabilizer(900);
+  const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
+
+  function currentWindowKey(): string {
+    if (typeof window === 'undefined') return '0x0';
+    return `${window.innerWidth}x${window.innerHeight}`;
+  }
+
   function measureViewport(): void {
-    if (viewportEl && viewportEl.clientWidth > 0) {
-      availWidth = viewportEl.clientWidth;
-    } else if (typeof window !== 'undefined') {
-      availWidth = Math.max(320, window.innerWidth - 52);
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
+    const winKey = `${winW}x${winH}`;
+    const rawW =
+      viewportEl && viewportEl.clientWidth > 0
+        ? viewportEl.clientWidth
+        : winW > 0
+          ? Math.max(320, winW - 52)
+          : availWidth;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const nextW = widthStabilizer.reconcile(rawW, now, winKey);
+    if (nextW !== availWidth) {
+      availWidth = nextW;
     }
-    if (typeof window !== 'undefined' && window.innerHeight > 0) {
-      availHeight = window.innerHeight;
+    const nextH =
+      viewportEl && viewportEl.clientHeight > 0 && fitViewportHeight
+        ? viewportEl.clientHeight
+        : winH > 0
+          ? winH
+          : availHeight;
+    if (nextH !== availHeight) {
+      availHeight = nextH;
     }
   }
 
@@ -121,8 +149,11 @@
         overlayHeight += overlay.offsetHeight + 6;
       }
       const next = Math.max(480, stageEl.offsetHeight - overlayHeight);
-      if (Math.abs(next - stageNaturalHeight) >= 4) {
-        stageNaturalHeight = next;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const contextKey = `${currentWindowKey()}|${stageLayout}|${activeTab}|${fitViewportHeight ? 1 : 0}|${sparkFullscreenActive ? 1 : 0}`;
+      const stabilized = heightStabilizer.reconcile(next, now, contextKey);
+      if (stabilized !== stageNaturalHeight) {
+        stageNaturalHeight = stabilized;
       }
     }
   }
@@ -286,7 +317,18 @@
     if (viewportEl) ro.observe(viewportEl);
     if (stageEl) ro.observe(stageEl);
 
+    const handleWindowResize = (): void => {
+      measureViewport();
+      measureStage();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', handleWindowResize);
+    }
+
     return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', handleWindowResize);
+      }
       ro.disconnect();
       session.stop();
       if (!readStoredCompanionRailSide()) {
@@ -297,6 +339,7 @@
 
   $effect(() => {
     stageLayout;
+    sparkFullscreenActive;
     if (typeof requestAnimationFrame === 'undefined') return;
     const raf = requestAnimationFrame(() => measureStage());
     return () => cancelAnimationFrame(raf);
@@ -627,6 +670,7 @@
           {stageLayout}
           onOpenSetup={() => selectTab('setup')}
           onCockpitActiveChange={(active) => (careerCockpitActive = active)}
+          onSparkFullscreenChange={(active) => (sparkFullscreenActive = active)}
         />
       {:else if activeTab === 'runs'}
         <CompanionRunsPanel accountId={selectedAccountId} />

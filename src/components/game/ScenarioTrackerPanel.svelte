@@ -1,6 +1,6 @@
 <script lang="ts">
   import Badge from '@/components/Badge.svelte';
-  import Button from '@/components/controls/Button.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { characterIcon, itemIcon, statIcon } from '@/lib/game-assets/art-links';
   import BondMeter from './BondMeter.svelte';
   import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
@@ -35,12 +35,43 @@
   ];
 
   const GM_LINE_STROKE: Record<GrandMastersColor | 'empty' | 'tie', string> = {
-    red: '#f43f5e',
-    blue: '#3b82f6',
-    yellow: '#f59e0b',
-    tie: '#94a3b8',
+    red: 'var(--gm-red)',
+    blue: 'var(--gm-blue)',
+    yellow: 'var(--gm-yellow)',
+    tie: 'var(--gm-tie)',
     empty: 'currentColor'
   };
+
+  const GM_VIEW_OPTIONS = [
+    { value: 'tree', label: 'Tree' },
+    { value: 'duel', label: 'Duel' }
+  ];
+
+  const GM_BASE_PAIRS: readonly {
+    l2Idx: number;
+    leftIdx: number;
+    rightIdx: number;
+    xL: number;
+    xR: number;
+    xM: number;
+  }[] = [
+    { l2Idx: 0, leftIdx: 0, rightIdx: 1, xL: 20, xR: 60, xM: 40 },
+    { l2Idx: 1, leftIdx: 2, rightIdx: 3, xL: 100, xR: 140, xM: 120 },
+    { l2Idx: 2, leftIdx: 4, rightIdx: 5, xL: 180, xR: 220, xM: 200 },
+    { l2Idx: 3, leftIdx: 6, rightIdx: 7, xL: 260, xR: 300, xM: 280 }
+  ];
+
+  const GM_L2_PAIRS: readonly {
+    l3Idx: number;
+    leftL2: number;
+    rightL2: number;
+    xL: number;
+    xR: number;
+    xM: number;
+  }[] = [
+    { l3Idx: 0, leftL2: 0, rightL2: 1, xL: 40, xR: 120, xM: 80 },
+    { l3Idx: 1, leftL2: 2, rightL2: 3, xL: 200, xR: 280, xM: 240 }
+  ];
 
   function bracketColor(color: GrandMastersColor | 'empty' | 'tie' | undefined): string {
     return GM_LINE_STROKE[color ?? 'empty'];
@@ -164,15 +195,14 @@
           </span>
         {/if}
         {#if duel}
-          <div class="gm-duel-btn">
-            <Button
-              variant={duelOpen ? 'primary' : 'secondary'}
-              size="sm"
-              ariaExpanded={duelOpen}
-              onclick={() => (duelOpen = !duelOpen)}
-            >
-              {duelOpen ? 'Tree' : 'Duel'}
-            </Button>
+          <div class="gm-view-switch">
+            <SegmentedControl
+              label="Knowledge view"
+              compact
+              options={GM_VIEW_OPTIONS}
+              value={duelOpen ? 'duel' : 'tree'}
+              onchange={(next) => (duelOpen = next === 'duel')}
+            />
           </div>
         {/if}
       </div>
@@ -198,8 +228,8 @@
                 class="gm-goddess-portrait"
                 src={img}
                 alt={g.name}
-                width="18"
-                height="18"
+                width="22"
+                height="22"
                 decoding="async"
                 onerror={() => markUrlFailed(img)}
               />
@@ -225,54 +255,96 @@
         >
           <svg
             class="gm-tree-lines"
-            viewBox="0 0 256 120"
+            viewBox="0 0 320 172"
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <path
-              d="M 16 94 V 82 H 48 V 94 M 32 82 V 68"
-              class:is-lit={bracketActive(l2[0])}
-              stroke={bracketColor(l2[0])}
-            />
-            <path
-              d="M 80 94 V 82 H 112 V 94 M 96 82 V 68"
-              class:is-lit={bracketActive(l2[1])}
-              stroke={bracketColor(l2[1])}
-            />
-            <path
-              d="M 144 94 V 82 H 176 V 94 M 160 82 V 68"
-              class:is-lit={bracketActive(l2[2])}
-              stroke={bracketColor(l2[2])}
-            />
-            <path
-              d="M 208 94 V 82 H 240 V 94 M 224 82 V 68"
-              class:is-lit={bracketActive(l2[3])}
-              stroke={bracketColor(l2[3])}
-            />
+            {#each GM_BASE_PAIRS as pair (pair.l2Idx)}
+              {@const pairColor = l2[pair.l2Idx]}
+              {@const pairLit = bracketActive(pairColor)}
+              {@const leftSlot = tracker.fragments[pair.leftIdx]?.color ?? 'empty'}
+              {@const rightSlot = tracker.fragments[pair.rightIdx]?.color ?? 'empty'}
+              <path
+                d={`M ${pair.xL} 142.76 V 130 Q ${pair.xL} 125 ${pair.xL + 5} 125 H ${pair.xM}`}
+                class:is-lit={pairLit}
+                class:is-projected={!pairLit && leftSlot !== 'empty'}
+                stroke={pairLit
+                  ? bracketColor(pairColor)
+                  : leftSlot !== 'empty'
+                    ? bracketColor(leftSlot)
+                    : bracketColor('empty')}
+              />
+              <path
+                d={`M ${pair.xR} 142.76 V 130 Q ${pair.xR} 125 ${pair.xR - 5} 125 H ${pair.xM}`}
+                class:is-lit={pairLit}
+                class:is-projected={!pairLit && rightSlot !== 'empty'}
+                stroke={pairLit
+                  ? bracketColor(pairColor)
+                  : rightSlot !== 'empty'
+                    ? bracketColor(rightSlot)
+                    : bracketColor('empty')}
+              />
+              <path
+                d={`M ${pair.xM} 125 V 105.78`}
+                class:is-lit={pairLit}
+                stroke={bracketColor(pairColor)}
+              />
+            {/each}
+
+            {#each GM_L2_PAIRS as pair (pair.l3Idx)}
+              {@const pairColor = l3[pair.l3Idx]}
+              {@const pairLit = bracketActive(pairColor)}
+              {@const leftColor = l2[pair.leftL2]}
+              {@const rightColor = l2[pair.rightL2]}
+              <path
+                d={`M ${pair.xL} 105.78 V 93 Q ${pair.xL} 87 ${pair.xL + 6} 87 H ${pair.xM}`}
+                class:is-lit={pairLit}
+                class:is-projected={!pairLit && bracketActive(leftColor)}
+                stroke={pairLit
+                  ? bracketColor(pairColor)
+                  : bracketActive(leftColor)
+                    ? bracketColor(leftColor)
+                    : bracketColor('empty')}
+              />
+              <path
+                d={`M ${pair.xR} 105.78 V 93 Q ${pair.xR} 87 ${pair.xR - 6} 87 H ${pair.xM}`}
+                class:is-lit={pairLit}
+                class:is-projected={!pairLit && bracketActive(rightColor)}
+                stroke={pairLit
+                  ? bracketColor(pairColor)
+                  : bracketActive(rightColor)
+                    ? bracketColor(rightColor)
+                    : bracketColor('empty')}
+              />
+              <path
+                d={`M ${pair.xM} 87 V 67.08`}
+                class:is-lit={pairLit}
+                stroke={bracketColor(pairColor)}
+              />
+            {/each}
 
             <path
-              d="M 32 68 V 56 H 96 V 68 M 64 56 V 42"
+              d="M 80 67.08 V 53 Q 80 47 86 47 H 160"
               class:is-lit={bracketActive(l3[0])}
-              stroke={bracketColor(l3[0])}
+              class:is-projected={!bracketActive(l3[0]) && Boolean(duel?.slot1)}
+              stroke={bracketActive(l3[0])
+                ? bracketColor(l3[0])
+                : duel?.slot1
+                  ? bracketColor(duel.slot1)
+                  : bracketColor('empty')}
             />
             <path
-              d="M 160 68 V 56 H 224 V 68 M 192 56 V 42"
+              d="M 240 67.08 V 53 Q 240 47 234 47 H 160"
               class:is-lit={bracketActive(l3[1])}
-              stroke={bracketColor(l3[1])}
-            />
-
-            <path
-              d="M 64 42 V 30 H 128"
-              class:is-lit={bracketActive(l3[0])}
-              stroke={bracketColor(l3[0])}
-            />
-            <path
-              d="M 192 42 V 30 H 128"
-              class:is-lit={bracketActive(l3[1])}
-              stroke={bracketColor(l3[1])}
+              class:is-projected={!bracketActive(l3[1]) && Boolean(duel?.slot5)}
+              stroke={bracketActive(l3[1])
+                ? bracketColor(l3[1])
+                : duel?.slot5
+                  ? bracketColor(duel.slot5)
+                  : bracketColor('empty')}
             />
             <path
-              d="M 128 30 V 16"
+              d="M 160 47 V 26"
               class:is-lit={bothL3Filled && bracketActive(apexState)}
               class:is-projected={apexProjected}
               stroke={bothL3Filled || apexProjected
@@ -283,18 +355,21 @@
 
           <span
             class="gm-node gm-node--apex"
+            class:gm-node--crystal={!apexPortrait}
             class:is-ready={tracker.readyToAbsorb}
             class:is-projected={apexProjected}
             title={duel ? `Goddess Wisdom: ${duel.summary}` : 'Goddess Wisdom'}
           >
             {#if apexPortrait}
-              <span class="gm-apex-medallion">
+              <span
+                class={`gm-apex-medallion${apexColor ? ` gm-apex-medallion--${apexColor}` : ''}`}
+              >
                 <img
                   class="gm-goddess-portrait"
                   src={apexPortrait}
                   alt={apexColor ? goddessName(apexColor) : ''}
-                  width="24"
-                  height="24"
+                  width="38"
+                  height="38"
                   decoding="async"
                   onerror={() => markUrlFailed(apexPortrait)}
                 />
@@ -304,7 +379,7 @@
                 kind="gm-crystal"
                 src={duel?.apexImage}
                 color={apexState}
-                size={22}
+                size={30}
                 alt={apexColor ? goddessName(apexColor) : ''}
               />
             {/if}
@@ -312,7 +387,8 @@
 
           {#each l3 as c, idx (`l3-${idx}`)}
             <span
-              class={`gm-node gm-node--l3-${idx}`}
+              class={`gm-node gm-node--crystal gm-node--l3-${idx}`}
+              class:is-lit={c !== 'empty'}
               title={c === 'empty'
                 ? idx === 0
                   ? 'Left crystal (slots 1 to 4)'
@@ -323,7 +399,7 @@
                 kind="gm-crystal"
                 src={duel?.layer3Images?.[idx]}
                 color={c}
-                size={16}
+                size={26}
                 alt={c !== 'empty' ? goddessName(c) : ''}
               />
             </span>
@@ -331,7 +407,8 @@
 
           {#each l2 as c, idx (`l2-${idx}`)}
             <span
-              class={`gm-node gm-node--l2-${idx}`}
+              class={`gm-node gm-node--crystal gm-node--l2-${idx}`}
+              class:is-lit={c !== 'empty'}
               title={c === 'empty'
                 ? `Tier 2 crystal ${idx + 1}`
                 : `Tier 2 crystal ${idx + 1}: ${goddessName(c)}`}
@@ -340,7 +417,7 @@
                 kind="gm-crystal"
                 src={duel?.layer2Images?.[idx]}
                 color={c}
-                size={13}
+                size={22}
               />
             </span>
           {/each}
@@ -351,13 +428,16 @@
               class:is-anchor={slot.index === 0 || slot.index === 4}
               title={slot.label}
             >
-              <span class="gm-frag-socket">
+              <span
+                class="gm-frag-socket"
+                class:is-empty={slot.color === 'empty'}
+              >
                 <ScenarioAtlasIcon
                   kind="gm-fragment"
                   src={slot.image}
                   color={slot.color}
                   spiritId={slot.spiritId}
-                  size={20}
+                  size={26}
                 />
               </span>
               {#if slot.index === 0 || slot.index === 4}
@@ -367,47 +447,30 @@
           {/each}
         </div>
 
-        <div class="gm-tablet-foot">
-          <div class="gm-verdict-row">
-            {#if tracker.readyToAbsorb}
-              <span class="gm-status-pill is-ready">Wisdom Ready</span>
-            {:else if tracker.activeEffectLabel}
-              <span class="gm-status-pill is-active">{tracker.activeEffectLabel}</span>
-            {/if}
+        {#if duel || tracker.readyToAbsorb || tracker.activeEffectLabel}
+          <div class="gm-tablet-foot">
             {#if duel}
-              <strong
-                class="gm-duel-text"
-                class:is-coin={duel.status === 'coin_flip'}
-              >
-                {duel.summary}
-              </strong>
-              <span class="gm-slot-count">{duel.filledCount}/8</span>
+              <div class="gm-verdict-row">
+                <strong
+                  class="gm-duel-text"
+                  class:is-coin={duel.status === 'coin_flip'}
+                >
+                  {duel.summary}
+                </strong>
+                <span class="gm-slot-count">{duel.filledCount}/8</span>
+              </div>
+            {/if}
+            {#if tracker.readyToAbsorb || tracker.activeEffectLabel}
+              <div class="gm-effect-row">
+                {#if tracker.readyToAbsorb}
+                  <Badge tone="success">Wisdom Ready</Badge>
+                {:else if tracker.activeEffectLabel}
+                  <Badge tone="accent">{tracker.activeEffectLabel}</Badge>
+                {/if}
+              </div>
             {/if}
           </div>
-
-          {#if duel && duel.actionShards.length > 0}
-            <div class="gm-action-shards">
-              {#each duel.actionShards as act (`act-${act.label}`)}
-                <span
-                  class="gm-mini-opt"
-                  title={`${act.label} grants ${goddessName(act.color)}${act.doubled ? ' x2' : ''} shard`}
-                >
-                  <span>{act.label}</span>
-                  <ScenarioAtlasIcon
-                    kind="gm-fragment"
-                    src={act.image}
-                    color={act.color}
-                    spiritId={act.spiritId}
-                    size={13}
-                  />
-                  {#if act.doubled}
-                    <span class="gm-mini-x2">x2</span>
-                  {/if}
-                </span>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {/if}
       </div>
     {:else if duel}
       <div class="gm-duel-panel">
@@ -479,10 +542,7 @@
                     {/if}
                   </span>
                   <span class="gm-sim-arrow">→</span>
-                  <span
-                    class="gm-sim-outcome"
-                    class:is-tie={opt.outcomeTone === 'tie'}
-                  >
+                  <span class={`gm-sim-outcome tone-${opt.outcomeTone}`}>
                     {opt.outcomeLabel}
                   </span>
                 </div>
@@ -842,12 +902,23 @@
 
 <style>
   .scenario-section {
+    --gm-red: #f43f5e;
+    --gm-blue: #3b82f6;
+    --gm-yellow: #f59e0b;
+    --gm-tie: #94a3b8;
     display: flex;
     flex-direction: column;
     gap: 0;
     padding: 0;
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  :global(:root[data-theme='light']) .scenario-section {
+    --gm-red: #e11d48;
+    --gm-blue: #2563eb;
+    --gm-yellow: #d97706;
+    --gm-tie: #64748b;
   }
 
   .scenario-head {
@@ -984,20 +1055,20 @@
   .gm-portrait-clip {
     display: inline-grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: 4px;
     overflow: hidden;
-    background: #eef2f7;
+    background: var(--surface-3);
     flex: none;
   }
 
   .gm-portrait-clip--18 {
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
   }
 
   .gm-portrait-clip--14 {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 
   .gm-goddess-portrait,
@@ -1005,8 +1076,8 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 54%;
-    transform: scale(1.22);
+    object-position: center 42%;
+    transform: scale(1.12);
     display: block;
   }
 
@@ -1022,35 +1093,36 @@
     font-weight: 750;
   }
 
-  .gm-duel-btn {
-    --control-height: 22px;
+  .gm-view-switch {
+    --segmented-compact-height: 22px;
+    display: inline-flex;
+    align-items: center;
   }
 
-  .gm-duel-btn :global(.ui-button) {
-    height: 22px;
-    min-height: 22px;
-    padding: 0 8px;
-    border-radius: var(--radius-sm);
+  :global([data-stage-layout='tall']) .gm-view-switch {
+    --segmented-compact-height: 20px;
+  }
+
+  .gm-view-switch :global(.segments.compact button) {
+    padding-inline: 7px;
     font-size: 10.5px;
+    font-weight: 650;
   }
 
   .gm-tablet {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 7px 8px 8px;
+    padding: 6px 10px 8px;
     min-width: 0;
   }
 
   .gm-tree-stage {
     position: relative;
     width: 100%;
-    max-width: 288px;
-    height: 128px;
+    max-width: 356px;
+    height: 172px;
     margin-inline: auto;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--surface-2) 70%, var(--surface-1, transparent));
   }
 
   .gm-tree-lines {
@@ -1065,19 +1137,19 @@
   .gm-tree-lines path {
     fill: none;
     stroke-width: 1.5;
-    stroke-linecap: square;
-    stroke-linejoin: miter;
-    opacity: 0.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.24;
     vector-effect: non-scaling-stroke;
   }
 
   .gm-tree-lines path.is-lit {
-    opacity: 0.88;
+    opacity: 0.9;
     stroke-width: 2;
   }
 
   .gm-tree-lines path.is-projected {
-    opacity: 0.58;
+    opacity: 0.62;
     stroke-width: 1.5;
     stroke-dasharray: 3 3;
   }
@@ -1092,114 +1164,147 @@
     z-index: 2;
   }
 
-  .gm-node--apex {
-    left: 50%;
-    top: 13.5%;
+  .gm-node--crystal::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    background: var(--card-surface-bg);
+    clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+    z-index: -1;
   }
 
-  .gm-node--apex.is-projected {
-    opacity: 0.72;
+  .gm-node--crystal.is-lit {
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.26));
+  }
+
+  .gm-node--apex {
+    left: 50%;
+    top: 15%;
   }
 
   .gm-apex-medallion {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
     overflow: hidden;
-    border: 1px solid var(--border-secondary);
-    background: #eef2f7;
+    background: var(--surface-3);
     display: grid;
     place-items: center;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.34);
+  }
+
+  .gm-apex-medallion--red {
+    background: color-mix(in srgb, #f43f5e 22%, var(--surface-2));
+  }
+
+  .gm-apex-medallion--blue {
+    background: color-mix(in srgb, #3b82f6 22%, var(--surface-2));
+  }
+
+  .gm-apex-medallion--yellow {
+    background: color-mix(in srgb, #f59e0b 22%, var(--surface-2));
   }
 
   .gm-node--apex.is-ready .gm-apex-medallion {
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.38);
+    box-shadow: 0 3px 12px rgb(0 0 0 / 0.48);
   }
 
   .gm-node--l3-0 {
     left: 25%;
-    top: 35%;
+    top: 39%;
   }
 
   .gm-node--l3-1 {
     left: 75%;
-    top: 35%;
+    top: 39%;
   }
 
   .gm-node--l2-0 {
     left: 12.5%;
-    top: 56.5%;
+    top: 61.5%;
   }
 
   .gm-node--l2-1 {
     left: 37.5%;
-    top: 56.5%;
+    top: 61.5%;
   }
 
   .gm-node--l2-2 {
     left: 62.5%;
-    top: 56.5%;
+    top: 61.5%;
   }
 
   .gm-node--l2-3 {
     left: 87.5%;
-    top: 56.5%;
+    top: 61.5%;
   }
 
   .gm-node--b-0 {
     left: 6.25%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-1 {
     left: 18.75%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-2 {
     left: 31.25%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-3 {
     left: 43.75%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-4 {
     left: 56.25%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-5 {
     left: 68.75%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-6 {
     left: 81.25%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-node--b-7 {
     left: 93.75%;
-    top: 78.5%;
+    top: 83%;
   }
 
   .gm-frag-socket {
-    width: 22px;
-    height: 22px;
+    position: relative;
+    width: 28px;
+    height: 28px;
     display: grid;
     place-items: center;
-    border-radius: 3px;
-    background: var(--surface-2);
+  }
+
+  .gm-frag-socket:not(.is-empty) {
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.28));
+  }
+
+  .gm-frag-socket.is-empty::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    background: var(--card-surface-bg);
+    clip-path: polygon(28% 4%, 96% 4%, 96% 72%, 72% 96%, 4% 96%, 4% 28%);
+    z-index: -1;
   }
 
   .gm-anchor-num {
     position: absolute;
     top: calc(100% + 1px);
-    font-size: 8px;
-    font-weight: 800;
+    font-size: 9px;
+    font-weight: 750;
     line-height: 1;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -1217,7 +1322,9 @@
   .gm-tablet-foot {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
+    padding-top: 5px;
+    border-top: 1px solid var(--border-subtle);
     min-width: 0;
   }
 
@@ -1225,27 +1332,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     font-variant-numeric: tabular-nums;
   }
 
-  .gm-status-pill {
-    padding: 1px 6px;
-    border-radius: var(--radius-pill);
-    font-size: 9.5px;
-    font-weight: 750;
-    flex: none;
+  .gm-effect-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
 
-  .gm-status-pill.is-ready {
-    background: var(--bond-gain-soft, rgb(34 197 94 / 0.18));
-    color: var(--bond-gain, #22c55e);
-  }
-
-  .gm-status-pill.is-active {
-    background: var(--surface-3);
-    color: var(--color-text);
+  .gm-effect-row :global(.badge) {
+    min-height: 18px;
+    padding: 1px 7px;
+    font-size: 10px;
   }
 
   .gm-duel-text {
@@ -1263,32 +1365,10 @@
   }
 
   .gm-slot-count {
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 10.5px;
+    font-weight: 750;
     color: var(--color-text-muted);
     flex: none;
-  }
-
-  .gm-action-shards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .gm-mini-opt {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    height: 20px;
-    padding: 0 5px;
-    border-radius: var(--radius-xs);
-    background: var(--surface-3);
-    color: var(--color-text-muted);
-    font-size: 10px;
-    font-weight: 650;
-    line-height: 1;
-    white-space: nowrap;
   }
 
   .gm-mini-x2 {
@@ -1306,14 +1386,14 @@
   .gm-goddess-rules {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 6px 8px;
+    gap: 4px;
+    padding: 7px 10px;
   }
 
   .gm-rule-row {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1fr);
-    align-items: center;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: baseline;
     gap: 6px;
     font-size: 10.5px;
   }
@@ -1342,23 +1422,21 @@
   .gm-rule-status {
     color: var(--color-text-muted);
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.28;
   }
 
   .gm-turn-sim {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 5px 8px 7px;
+    gap: 4px;
+    padding: 6px 10px 8px;
     border-top: 1px solid var(--border-subtle);
   }
 
   .gm-sim-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 3px 10px;
+    gap: 4px 10px;
     min-width: 0;
   }
 
@@ -1367,7 +1445,7 @@
   }
 
   .gm-sim-heading {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 750;
     color: var(--color-text-subtle);
   }
@@ -1420,8 +1498,32 @@
     white-space: nowrap;
   }
 
-  .gm-sim-outcome.is-tie {
+  .gm-sim-outcome.tone-red {
+    color: #fda4af;
+  }
+
+  .gm-sim-outcome.tone-blue {
+    color: #93c5fd;
+  }
+
+  .gm-sim-outcome.tone-yellow {
+    color: #fcd34d;
+  }
+
+  .gm-sim-outcome.tone-tie {
     color: var(--accent-warning);
+  }
+
+  :global(:root[data-theme='light']) .gm-sim-outcome.tone-red {
+    color: #be123c;
+  }
+
+  :global(:root[data-theme='light']) .gm-sim-outcome.tone-blue {
+    color: #1d4ed8;
+  }
+
+  :global(:root[data-theme='light']) .gm-sim-outcome.tone-yellow {
+    color: #b45309;
   }
 
   :global([data-stage-layout='tall']) .gm-goddess-name {

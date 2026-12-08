@@ -44,9 +44,18 @@
     kind: 'year' | 'finals';
     elapsedPct: number;
     cursorPct: number | null;
+    cursorWidthPct: number;
     isActive: boolean;
     isComplete: boolean;
     blocks: TimelineBlock[];
+    finalsSlots: Array<{
+      turn: number;
+      isRace: boolean;
+      isPast: boolean;
+      isCurrent: boolean;
+      shortTag: string;
+      tooltip: string;
+    }> | null;
   }
 
   const safeMaxTurns = $derived(Math.max(1, maxTurns));
@@ -151,8 +160,9 @@
           ? 0
           : Math.max(0, Math.min(100, ((turn - sec.startTurn) / spanTurns) * 100));
       const cursorPct = isActive
-        ? Math.max(1, Math.min(99, ((turn - sec.startTurn) / spanTurns) * 100))
+        ? Math.max(0, Math.min(100 - 100 / spanTurns, ((turn - sec.startTurn) / spanTurns) * 100))
         : null;
+      const cursorWidthPct = 100 / spanTurns;
 
       const overlapping = milestones.filter((m) => {
         const end = m.endTurn && m.endTurn > m.turn ? m.endTurn : m.turn;
@@ -211,8 +221,7 @@
         }
 
         const leftPct = ((rawStart - sec.startTurn) / spanTurns) * 100;
-        const naturalWidth = ((rawEnd - rawStart + 1) / spanTurns) * 100;
-        const widthPct = isSpan ? naturalWidth : Math.max(naturalWidth, 3.8);
+        const widthPct = ((rawEnd - rawStart + 1) / spanTurns) * 100;
 
         blocks.push({
           id: `${sec.id}-${m.id}`,
@@ -229,14 +238,44 @@
 
       blocks.sort((a, b) => Number(b.isSpan) - Number(a.isSpan));
 
+      const finalsSlots =
+        sec.kind === 'finals' && spanTurns === 6
+          ? Array.from({ length: 6 }, (_, idx) => {
+              const slotTurn = sec.startTurn + idx;
+              const isRace = idx % 2 === 1;
+              const matched = overlapping.find((m) => m.turn === slotTurn && m.kind === 'finale');
+              const stageName = idx < 2 ? 'Qualifiers' : idx < 4 ? 'Semifinals' : 'Finals';
+              const label = isRace
+                ? (matched?.label ?? `Finale ${stageName}`)
+                : `Training before ${stageName}`;
+              const turnsUntil = slotTurn - turn;
+              const timing =
+                turnsUntil === 0
+                  ? 'now'
+                  : turnsUntil > 0
+                    ? `in ${turnsUntil}t`
+                    : `${Math.abs(turnsUntil)}t ago`;
+              return {
+                turn: slotTurn,
+                isRace,
+                isPast: slotTurn < turn,
+                isCurrent: slotTurn === turn,
+                shortTag: isRace ? 'R' : 'T',
+                tooltip: `T${slotTurn}: ${label} (${timing})`
+              };
+            })
+          : null;
+
       return {
         ...sec,
         spanTurns,
         elapsedPct,
         cursorPct,
+        cursorWidthPct,
         isActive,
         isComplete,
-        blocks
+        blocks,
+        finalsSlots
       };
     });
   });
@@ -282,6 +321,12 @@
         size={13}
       />
       <span class="timeline-title">Timeline</span>
+      <span
+        class="timeline-turn-current"
+        title={`Current turn ${turn} of ${safeMaxTurns}`}
+      >
+        T{turn}/{safeMaxTurns}
+      </span>
       <span
         class="timeline-left-pill"
         title={`Turn ${turn} of ${safeMaxTurns} (${turnsRemaining} turns remaining in run)`}
@@ -342,44 +387,76 @@
     {#each sections as sec (sec.id)}
       <div
         class={`tl-col tl-col--${sec.id}`}
-        style:flex-grow={sec.kind === 'finals' ? Math.max(sec.spanTurns, 9) : sec.spanTurns}
+        style:flex-grow={sec.spanTurns}
       >
-        <div
-          class="tl-phase-head"
-          class:is-active={sec.isActive}
-          class:is-complete={sec.isComplete}
-        >
-          <span class="tl-phase-label">{sec.label}</span>
-        </div>
+        <div class={`tl-bar-wrap tl-bar-wrap--${sec.id}`}>
+          <div
+            class={`tl-bar tl-bar--${sec.id}`}
+            class:is-active={sec.isActive}
+            class:is-complete={sec.isComplete}
+            class:is-finals={Boolean(sec.finalsSlots)}
+            style:--turn-count={sec.spanTurns}
+            title={`${sec.label} (T${sec.startTurn}-T${sec.endTurn})`}
+          >
+            {#if sec.finalsSlots}
+              <div class="tl-finals-grid">
+                {#each sec.finalsSlots as slot (slot.turn)}
+                  <span
+                    class="tl-finals-slot"
+                    class:is-race={slot.isRace}
+                    class:is-train={!slot.isRace}
+                    class:is-past={slot.isPast}
+                    class:is-current={slot.isCurrent}
+                    title={slot.tooltip}
+                  ></span>
+                {/each}
+              </div>
+            {:else}
+              <span
+                class="tl-elapsed"
+                style:width={`${sec.elapsedPct}%`}
+                aria-hidden="true"
+              ></span>
 
-        <div
-          class="tl-bar"
-          class:is-active={sec.isActive}
-          class:is-complete={sec.isComplete}
-          title={`${sec.label} (T${sec.startTurn}-T${sec.endTurn})`}
-        >
-          <span
-            class="tl-elapsed"
-            style:width={`${sec.elapsedPct}%`}
-            aria-hidden="true"
-          ></span>
+              {#each sec.blocks as blk (blk.id)}
+                <span
+                  class={`tl-event tl-event--${blk.category} tl-lane--${blk.lane}`}
+                  class:is-past={blk.isPast}
+                  class:is-current={blk.isCurrent}
+                  class:is-span={blk.isSpan}
+                  style:left={`${blk.leftPct}%`}
+                  style:width={`${blk.widthPct}%`}
+                  title={blk.tooltip}
+                ></span>
+              {/each}
 
-          {#each sec.blocks as blk (blk.id)}
+              <span
+                class="tl-ticks"
+                aria-hidden="true"
+              >
+                {#each Array.from({ length: sec.spanTurns }, (_, idx) => idx) as idx (idx)}
+                  <span
+                    class="tl-tick"
+                    class:is-quarter={idx > 0 && idx % 6 === 0}
+                  ></span>
+                {/each}
+              </span>
+            {/if}
+
             <span
-              class={`tl-event tl-event--${blk.category} tl-lane--${blk.lane}`}
-              class:is-past={blk.isPast}
-              class:is-current={blk.isCurrent}
-              class:is-span={blk.isSpan}
-              style:left={`${blk.leftPct}%`}
-              style:width={`${blk.widthPct}%`}
-              title={blk.tooltip}
-            ></span>
-          {/each}
+              class="tl-phase-label"
+              class:is-active={sec.isActive}
+              class:is-complete={sec.isComplete}
+            >
+              {sec.label}
+            </span>
+          </div>
 
           {#if sec.cursorPct !== null}
             <span
               class="tl-cursor"
               style:left={`${sec.cursorPct}%`}
+              style:width={`${sec.cursorWidthPct}%`}
               title={`Current turn: T${turn}/${safeMaxTurns}`}
             ></span>
           {/if}
@@ -538,11 +615,11 @@
 
 <style>
   .timeline-band {
-    --tl-goal: #22c55e;
-    --tl-summer: #f59e0b;
-    --tl-scenario: #a855f7;
-    --tl-reserved: #38bdf8;
-    --tl-fans: #f43f5e;
+    --tl-goal: var(--accent-success);
+    --tl-summer: var(--accent-warning);
+    --tl-scenario: var(--accent-purple);
+    --tl-reserved: var(--accent-primary);
+    --tl-fans: var(--accent-pink);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -552,14 +629,6 @@
     min-width: 0;
   }
 
-  :global(:root[data-theme='light']) .timeline-band {
-    --tl-goal: #16a34a;
-    --tl-summer: #d97706;
-    --tl-scenario: #9333ea;
-    --tl-reserved: #0284c7;
-    --tl-fans: #e11d48;
-  }
-
   .timeline-header {
     --control-height: 24px;
     box-sizing: border-box;
@@ -567,8 +636,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: 30px;
-    min-height: 30px;
+    height: 34px;
+    min-height: 34px;
     padding: 0 10px;
     border-bottom: 1px solid var(--border-subtle);
     min-width: 0;
@@ -589,6 +658,21 @@
     font-size: 12px;
     font-weight: 750;
     color: var(--color-text);
+    flex: none;
+  }
+
+  .timeline-turn-current {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--radius-xs);
+    background: var(--surface-3);
+    color: var(--color-text);
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
     flex: none;
   }
 
@@ -706,7 +790,7 @@
     display: flex;
     width: 100%;
     box-sizing: border-box;
-    padding: 5px 10px 7px;
+    padding: 8px 10px 9px;
     gap: 4px;
     min-width: 0;
   }
@@ -716,45 +800,123 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
   }
 
-  .tl-col--finals {
-    min-width: 80px;
+  .tl-bar-wrap {
+    --phase-accent: var(--border-secondary);
+    position: relative;
+    width: 100%;
+    min-width: 0;
   }
 
-  .tl-phase-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    line-height: 1;
-    padding-inline: 1px;
+  .tl-bar-wrap--junior {
+    --phase-accent: var(--accent-success);
   }
 
-  .tl-phase-label {
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    color: var(--color-text-subtle);
-    white-space: nowrap;
-    user-select: none;
+  .tl-bar-wrap--classic {
+    --phase-accent: var(--accent-primary);
   }
 
-  .tl-phase-head.is-active .tl-phase-label {
-    color: var(--color-text);
+  .tl-bar-wrap--senior {
+    --phase-accent: var(--accent-pink);
   }
 
-  .tl-phase-head.is-complete .tl-phase-label {
-    opacity: 0.65;
+  .tl-bar-wrap--finals {
+    --phase-accent: var(--color-gold);
   }
 
   .tl-bar {
+    box-sizing: border-box;
     position: relative;
-    height: 18px;
+    display: flex;
+    align-items: center;
+    height: 30px;
+    padding-inline: 5px;
     border-radius: 0;
-    background: color-mix(in srgb, var(--surface-3) 72%, var(--surface-2));
+    background-color: color-mix(in srgb, var(--surface-3) 72%, var(--surface-2));
     border: 1px solid var(--border-subtle);
     overflow: hidden;
+  }
+
+  .tl-ticks {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: repeat(var(--turn-count, 24), minmax(0, 1fr));
+    pointer-events: none;
+  }
+
+  .tl-tick {
+    display: block;
+    height: 100%;
+    box-sizing: border-box;
+  }
+
+  .tl-tick + .tl-tick {
+    border-left: 1px solid rgb(15 23 42 / 0.56);
+    box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.14);
+  }
+
+  .tl-tick.is-quarter {
+    border-left-color: rgb(255 255 255 / 0.42);
+    box-shadow: inset 1px 0 0 rgb(15 23 42 / 0.45);
+  }
+
+  :global(:root[data-theme='light']) .tl-tick + .tl-tick {
+    border-left-color: rgb(15 23 42 / 0.32);
+    box-shadow: none;
+  }
+
+  :global(:root[data-theme='light']) .tl-tick.is-quarter {
+    border-left-color: rgb(15 23 42 / 0.58);
+    box-shadow: none;
+  }
+
+  .tl-bar--junior {
+    --phase-accent: var(--accent-success);
+    background-color: color-mix(in srgb, var(--phase-accent) 11%, var(--surface-2));
+  }
+
+  .tl-bar--classic {
+    --phase-accent: var(--accent-primary);
+    background-color: color-mix(in srgb, var(--phase-accent) 11%, var(--surface-2));
+  }
+
+  .tl-bar--senior {
+    --phase-accent: var(--accent-pink);
+    background-color: color-mix(in srgb, var(--phase-accent) 11%, var(--surface-2));
+  }
+
+  .tl-bar--finals {
+    --phase-accent: var(--color-gold);
+    padding-inline: 3px;
+    background-color: color-mix(in srgb, var(--phase-accent) 14%, var(--surface-2));
+  }
+
+  .tl-phase-label {
+    position: relative;
+    z-index: 5;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: color-mix(in srgb, var(--text-primary) 88%, transparent);
+    text-shadow: 0 1px 2px color-mix(in srgb, var(--bg-primary) 78%, transparent);
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .tl-phase-label.is-active {
+    color: var(--text-primary);
+  }
+
+  .tl-phase-label.is-complete {
+    opacity: 0.72;
   }
 
   .tl-bar.is-active {
@@ -764,23 +926,23 @@
   .tl-elapsed {
     position: absolute;
     inset: 0 auto 0 0;
-    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+    background: color-mix(in srgb, var(--phase-accent) 26%, transparent);
     z-index: 1;
     pointer-events: none;
   }
 
   .tl-bar.is-complete .tl-elapsed {
-    background: color-mix(in srgb, var(--color-text) 8%, transparent);
+    background: color-mix(in srgb, var(--phase-accent) 20%, transparent);
   }
 
   .tl-event {
     position: absolute;
-    top: 1px;
-    bottom: 1px;
-    min-width: 4px;
+    top: 0;
+    bottom: 0;
+    min-width: 3px;
     border-radius: 0;
     z-index: 2;
-    opacity: 0.92;
+    opacity: 0.95;
     pointer-events: auto;
   }
 
@@ -788,11 +950,61 @@
     top: 0;
     bottom: 0;
     z-index: 2;
-    opacity: 0.82;
+    opacity: 0.88;
   }
 
   .tl-event:not(.is-span) {
     z-index: 3;
+  }
+
+  .tl-event:not(.is-span)::before {
+    content: '';
+    position: absolute;
+    inset: -2px -4px;
+  }
+
+  .tl-finals-grid {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    z-index: 2;
+  }
+
+  .tl-finals-slot {
+    position: relative;
+    display: block;
+    height: 100%;
+    background: transparent;
+  }
+
+  .tl-finals-slot + .tl-finals-slot {
+    border-left: 1px solid rgb(15 23 42 / 0.6);
+    box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.18);
+  }
+
+  :global(:root[data-theme='light']) .tl-finals-slot + .tl-finals-slot {
+    border-left: 1px solid rgb(15 23 42 / 0.34);
+    box-shadow: none;
+  }
+
+  .tl-finals-slot.is-race {
+    background: var(--tl-goal);
+    opacity: 0.94;
+  }
+
+  .tl-finals-slot.is-train.is-past {
+    background: color-mix(in srgb, var(--phase-accent) 26%, transparent);
+  }
+
+  .tl-finals-slot.is-race.is-past {
+    opacity: 0.62;
+  }
+
+  .tl-finals-slot.is-current {
+    height: 100%;
+    background: var(--text-primary);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bg-primary) 72%, transparent);
   }
 
   .tl-event.tl-lane--top {
@@ -828,36 +1040,31 @@
   }
 
   .tl-event.is-past {
-    opacity: 0.48;
-    filter: saturate(0.62);
+    opacity: 0.72;
+    filter: saturate(0.88);
   }
 
   :global(:root[data-theme='light']) .tl-event.is-past {
-    opacity: 0.44;
-    filter: saturate(0.6);
+    opacity: 0.68;
+    filter: saturate(0.85);
   }
 
   .tl-event.is-current {
     opacity: 1;
-    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.85);
     z-index: 4;
   }
 
   .tl-cursor {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    transform: translateX(-1px);
-    background: #ffffff;
-    box-shadow: 0 0 4px rgb(0 0 0 / 0.65);
+    top: 1px;
+    bottom: 1px;
+    min-width: 6px;
+    box-sizing: border-box;
+    border: 0;
+    background: var(--text-primary);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-primary) 72%, transparent);
     z-index: 6;
     pointer-events: none;
-  }
-
-  :global(:root[data-theme='light']) .tl-cursor {
-    background: #0f172a;
-    box-shadow: 0 0 3px rgb(255 255 255 / 0.85);
   }
 
   .turn-log-popover {
@@ -988,19 +1195,11 @@
   }
 
   .is-pos {
-    color: #4ade80;
+    color: var(--accent-success);
   }
 
   .is-neg {
-    color: #f87171;
-  }
-
-  :global(:root[data-theme='light']) .is-pos {
-    color: #15803d;
-  }
-
-  :global(:root[data-theme='light']) .is-neg {
-    color: #dc2626;
+    color: var(--accent-error);
   }
 
   .log-muted {
@@ -1008,6 +1207,8 @@
   }
 
   :global([data-stage-layout='tall']) .timeline-header {
+    height: 32px;
+    min-height: 32px;
     padding: 0 8px;
     gap: 5px;
   }
@@ -1035,10 +1236,14 @@
   }
 
   :global([data-stage-layout='tall']) .timeline-grid {
-    padding: 4px 8px 6px;
+    padding: 7px 8px 8px;
   }
 
   :global([data-stage-layout='tall']) .tl-bar {
-    height: 16px;
+    height: 26px;
+  }
+
+  :global([data-stage-layout='tall']) .tl-phase-label {
+    font-size: 10px;
   }
 </style>

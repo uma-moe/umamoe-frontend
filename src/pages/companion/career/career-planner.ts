@@ -5,9 +5,10 @@ import type { PercentileBand, ScenarioBenchmarks } from '@/pages/training/traini
 import { parseConditions } from '@/lib/game-data/skills/skill-conditions';
 import { getRankInfo, getRankInfoFromScore, getStatRankInfo, type RankInfo } from '@/lib/rank';
 import type { SkillData } from '@/lib/game-data/skills/skills';
+import type { SkillPoint } from '@/pages/tools/skill-explorer/skill-explorer-data';
 
 export type SpPlannerStrategy = 'rating' | 'race' | 'gold';
-export type SpPlannerSort = 'efficiency' | 'cost' | 'spark';
+export type SpPlannerSort = 'explorer' | 'efficiency' | 'cost' | 'spark';
 
 export interface NextRankProgress {
   currentRank: RankInfo;
@@ -41,6 +42,8 @@ export interface PlannedSkillRow {
   spCost: number;
   ratingPoints: number;
   ptsPerSp: number;
+  explorerWinPts?: number | null;
+  explorerWinPer100Sp?: number | null;
   sparkChancePct: number | null;
   aptitudeMatch: 'match' | 'neutral' | 'mismatch';
   recommended: boolean;
@@ -576,7 +579,11 @@ function estimateBaseCost(rarity: PlannedSkillHintInput['rarity'], skillData?: S
   return 120;
 }
 
-function estimateSparkChance(rarity: PlannedSkillHintInput['rarity'], name: string): number | null {
+export function estimateSparkChance(
+  rarity: PlannedSkillHintInput['rarity'],
+  name: string
+): number | null {
+  if (name.endsWith('×')) return null;
   if (rarity === 'unique-main' || rarity === 'unique-inherited') return null;
   if (rarity === 'gold' || rarity === 'evolved') return 40;
   if (name.endsWith('◎')) return 25;
@@ -593,6 +600,7 @@ export function solveSpKnapsack(params: {
   sortBy: SpPlannerSort;
   lockedIds?: ReadonlySet<number>;
   avoidedIds?: ReadonlySet<number>;
+  explorerPointsBySkillId?: ReadonlyMap<number, SkillPoint> | null;
 }): SpPlannerResult {
   const budget = Math.max(0, Math.trunc(params.budget));
   const floorScore = Math.max(0, Math.round(params.floorScore));
@@ -610,17 +618,37 @@ export function solveSpKnapsack(params: {
     const ratingPoints = Math.round(baseRating * multiplier);
     const ptsPerSp = spCost > 0 ? Math.round((ratingPoints / spCost) * 100) / 100 : 0;
     const sparkChancePct = ratingPoints <= 0 ? null : estimateSparkChance(hint.rarity, hint.name);
+    const explorerPoint =
+      ratingPoints > 0 && params.explorerPointsBySkillId
+        ? params.explorerPointsBySkillId.get(hint.skillId)
+        : undefined;
+    const explorerWinPts = explorerPoint ? explorerPoint.expected : null;
+    const explorerWinPer100Sp =
+      explorerPoint && spCost > 0 ? explorerPoint.expected * (100 / spCost) : null;
+    const scaledExplorer =
+      explorerPoint && explorerPoint.expected > 0
+        ? Math.max(1, Math.round(explorerPoint.expected * 10_000))
+        : 0;
 
-    let objective = ratingPoints;
+    let objective = ratingPoints * 100;
     if (ratingPoints > 0) {
       if (params.strategy === 'race') {
-        objective = Math.round(
-          ratingPoints * (match === 'match' ? 1.3 : match === 'mismatch' ? 0.35 : 0.9)
-        );
+        if (explorerPoint !== undefined) {
+          const aptFactor = match === 'match' ? 1.15 : match === 'mismatch' ? 0.45 : 1.0;
+          objective = Math.max(
+            1,
+            Math.round(scaledExplorer * 2 * aptFactor + ratingPoints * 100 * 0.15)
+          );
+        } else {
+          objective = Math.round(
+            ratingPoints * 100 * (match === 'match' ? 1.3 : match === 'mismatch' ? 0.35 : 0.9)
+          );
+        }
       } else if (params.strategy === 'gold') {
-        objective = Math.round(
-          ratingPoints * (hint.rarity === 'gold' || hint.rarity === 'evolved' ? 1.4 : 1.0)
-        );
+        const goldMult = hint.rarity === 'gold' || hint.rarity === 'evolved' ? 1.4 : 1.0;
+        objective = Math.round((ratingPoints * 100 + scaledExplorer * 0.2) * goldMult);
+      } else {
+        objective = ratingPoints * 100 + Math.round(scaledExplorer * 0.25);
       }
     }
 
@@ -631,6 +659,8 @@ export function solveSpKnapsack(params: {
       ratingPoints,
       objective: ratingPoints > 0 ? Math.max(1, objective) : 0,
       ptsPerSp,
+      explorerWinPts,
+      explorerWinPer100Sp,
       sparkChancePct,
       match,
       locked: lockedIds.has(hint.skillId),
@@ -735,6 +765,8 @@ export function solveSpKnapsack(params: {
       spCost: item.spCost,
       ratingPoints: item.ratingPoints,
       ptsPerSp: item.ptsPerSp,
+      explorerWinPts: item.explorerWinPts,
+      explorerWinPer100Sp: item.explorerWinPer100Sp,
       sparkChancePct: item.sparkChancePct,
       aptitudeMatch: item.match,
       recommended: pickedIds.has(item.hint.skillId),
@@ -748,8 +780,27 @@ export function solveSpKnapsack(params: {
       if (params.sortBy === 'spark') {
         return (b.sparkChancePct ?? -1) - (a.sparkChancePct ?? -1) || b.ptsPerSp - a.ptsPerSp;
       }
+      if (params.sortBy === 'explorer') {
+        return (
+          (b.explorerWinPer100Sp ?? -1) - (a.explorerWinPer100Sp ?? -1) ||
+          (b.explorerWinPts ?? -1) - (a.explorerWinPts ?? -1) ||
+          b.ptsPerSp - a.ptsPerSp ||
+          b.ratingPoints - a.ratingPoints
+        );
+      }
       if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
-      return b.ptsPerSp - a.ptsPerSp || b.ratingPoints - a.ratingPoints;
+      if (params.strategy === 'race' && params.explorerPointsBySkillId) {
+        return (
+          (b.explorerWinPer100Sp ?? -1) - (a.explorerWinPer100Sp ?? -1) ||
+          b.ptsPerSp - a.ptsPerSp ||
+          b.ratingPoints - a.ratingPoints
+        );
+      }
+      return (
+        b.ptsPerSp - a.ptsPerSp ||
+        (b.explorerWinPer100Sp ?? -1) - (a.explorerWinPer100Sp ?? -1) ||
+        b.ratingPoints - a.ratingPoints
+      );
     });
 
   return {

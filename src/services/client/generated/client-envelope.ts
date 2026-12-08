@@ -31,6 +31,8 @@ export interface ClientEnvelope {
     | "career.training_select"
     | "career.factors"
     | "career.race_result"
+    | "career.inspiration"
+    | "career.phase"
     | "gacha.pull"
     | "profile.sync"
     | "support_roster.snapshot"

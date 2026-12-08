@@ -5,6 +5,7 @@
   import { SKILL_POINTS_ICON, statIcon, statusRankIcon } from '@/lib/game-assets/art-links';
   import {
     computeEndingOvercapWaste,
+    nextRankProgress,
     type CareerAdvisory,
     type CareerEndingBonusEstimate,
     type CareerStatBarData,
@@ -13,7 +14,6 @@
   import EnergyBar from './EnergyBar.svelte';
   import MoodBadge from './MoodBadge.svelte';
   import RankBadge from './RankBadge.svelte';
-  import SkillPoints from './SkillPoints.svelte';
   import type { CareerConditionBadge, CareerLivePaceJudge } from './career-types';
 
   interface Props {
@@ -41,6 +41,8 @@
     statBars?: CareerStatBarData[];
     endingBonus?: CareerEndingBonusEstimate | null;
     spPlan?: SpPlannerResult | null;
+    baseRatingFloor?: number | null;
+    hoverRatingDelta?: number | null;
     livePaceJudge?: CareerLivePaceJudge | null;
     advisories?: CareerAdvisory[];
     isSample?: boolean;
@@ -69,6 +71,8 @@
     statBars = [],
     endingBonus = null,
     spPlan = null,
+    baseRatingFloor = null,
+    hoverRatingDelta = null,
     actions
   }: Props = $props();
 
@@ -240,8 +244,37 @@
         ? `${(fans / 1000).toFixed(1)}k`
         : fans.toLocaleString('en-US')
   );
-  const displayScore = $derived(spPlan?.floorScore ?? evaluationValue ?? 0);
-  const hasCeilingGain = $derived(Boolean(spPlan && spPlan.ceilingScore > spPlan.floorScore));
+  const baseScore = $derived(baseRatingFloor ?? spPlan?.floorScore ?? evaluationValue ?? 0);
+  const effectiveHoverDelta = $derived(hoverRatingDelta ?? 0);
+  const displayScore = $derived(Math.max(0, Math.round(baseScore + effectiveHoverDelta)));
+  const baseProgress = $derived(baseScore > 0 ? nextRankProgress(baseScore) : null);
+  const displayProgress = $derived(displayScore > 0 ? nextRankProgress(displayScore) : null);
+  const ratingPreviewFillPct = $derived.by(() => {
+    if (!baseProgress || !displayProgress || effectiveHoverDelta <= 0) return 0;
+    if (displayProgress.nextRankLabel !== baseProgress.nextRankLabel) {
+      return displayProgress.progressPct;
+    }
+    return Math.max(baseProgress.progressPct, displayProgress.progressPct);
+  });
+  const ratingBaseFillPct = $derived.by(() => {
+    if (!baseProgress || !displayProgress) return 0;
+    if (effectiveHoverDelta > 0 && displayProgress.nextRankLabel !== baseProgress.nextRankLabel) {
+      return 0;
+    }
+    return effectiveHoverDelta < 0 ? displayProgress.progressPct : baseProgress.progressPct;
+  });
+  const ratingTooltip = $derived.by(() => {
+    const parts = [`Current rating ${baseScore.toLocaleString('en-US')}`];
+    if (effectiveHoverDelta !== 0) {
+      const signed =
+        effectiveHoverDelta > 0 ? `+${effectiveHoverDelta}` : String(effectiveHoverDelta);
+      parts.push(`Hover preview ${displayScore.toLocaleString('en-US')} (${signed})`);
+    }
+    if (spPlan && spPlan.ceilingScore > baseScore) {
+      parts.push(`After spending banked SP ${spPlan.ceilingScore.toLocaleString('en-US')}`);
+    }
+    return parts.join(', ');
+  });
   const cleanCalendar = $derived(calendarLabel.replace(' (Pre-Debut)', ''));
 
   const endingBreakdownSummary = $derived(
@@ -386,14 +419,24 @@
     </div>
 
     <div
-      class="vital-cell metric-item"
+      class="vital-cell metric-item metric-sp"
       title={projectedSpDelta !== null && projectedSpDelta !== 0
         ? `Unspent skill points (preview ${projectedSpDelta > 0 ? `+${projectedSpDelta}` : projectedSpDelta})`
         : 'Unspent skill points'}
     >
-      <span class="metric-label">SP</span>
+      <span class="metric-label">
+        <span>SP</span>
+        <img
+          class="metric-label-icon"
+          src={SKILL_POINTS_ICON}
+          alt=""
+          width="12"
+          height="12"
+          decoding="async"
+        />
+      </span>
       <strong class="metric-val">
-        <SkillPoints value={skillPoints} />
+        <span>{skillPoints.toLocaleString('en-US')}</span>
         {#if projectedSpDelta !== null && projectedSpDelta !== 0}
           <span
             class="stat-preview"
@@ -406,24 +449,24 @@
     </div>
 
     <div
-      class="vital-cell metric-item"
+      class="vital-cell metric-item metric-fans"
       title={`Fans: ${fans.toLocaleString('en-US')} (${wins}W / ${races}R)`}
     >
-      <span class="metric-label">Fans</span>
-      <strong class="metric-val">
+      <span class="metric-label">
+        <span>Fans</span>
         <Icon
           name="users"
-          size={12}
+          size={11}
         />
+      </span>
+      <strong class="metric-val">
         <span>{compactFans}</span>
       </strong>
     </div>
 
     <div
       class="vital-cell rating-block"
-      title={spPlan
-        ? `Current rating ${spPlan.floorScore.toLocaleString('en-US')}, projected after SP ${spPlan.ceilingScore.toLocaleString('en-US')}`
-        : `Estimated rating ${displayScore.toLocaleString('en-US')}`}
+      title={ratingTooltip}
     >
       <div class="rating-top-line">
         {#if displayScore > 0}
@@ -433,28 +476,41 @@
           />
         {/if}
         <div class="rating-scores">
-          <div class="rating-main-line">
-            <strong class="rating-floor">{displayScore.toLocaleString('en-US')}</strong>
-            {#if hasCeilingGain && spPlan}
-              <span class="rating-arrow">→</span>
-              <RankBadge
-                score={spPlan.ceilingScore}
-                size="xs"
-              />
-              <strong class="rating-ceil">{spPlan.ceilingScore.toLocaleString('en-US')}</strong>
-            {/if}
-          </div>
-          {#if spPlan?.nextRank.nextRankLabel}
-            <div class="rating-progress-row">
-              <span class="rating-bar">
-                <span style:width={`${spPlan.nextRank.progressPct}%`}></span>
-              </span>
-              <span class="rating-to-next">
-                <span>+{spPlan.nextRank.pointsToNext} to</span>
+          <div class="rating-head-row">
+            <strong
+              class="rating-floor"
+              class:is-gain={effectiveHoverDelta > 0}
+              class:is-loss={effectiveHoverDelta < 0}
+            >
+              {displayScore.toLocaleString('en-US')}
+            </strong>
+            {#if displayProgress?.nextRankLabel}
+              <span
+                class="rating-to-next"
+                class:is-gain={effectiveHoverDelta > 0}
+              >
+                <span>+{displayProgress.pointsToNext.toLocaleString('en-US')} to</span>
                 <RankBadge
-                  label={spPlan.nextRank.nextRankLabel}
+                  label={displayProgress.nextRankLabel}
                   size="xs"
                 />
+              </span>
+            {/if}
+          </div>
+          {#if displayProgress?.nextRankLabel}
+            <div class="rating-progress-row">
+              <span class="rating-bar">
+                {#if ratingPreviewFillPct > ratingBaseFillPct}
+                  <span
+                    class="rating-bar-preview"
+                    style:left={`${ratingBaseFillPct}%`}
+                    style:width={`${ratingPreviewFillPct - ratingBaseFillPct}%`}
+                  ></span>
+                {/if}
+                <span
+                  class="rating-bar-fill"
+                  style:width={`${ratingBaseFillPct}%`}
+                ></span>
               </span>
             </div>
           {/if}
@@ -487,8 +543,8 @@
                 class="stat-icon-img"
                 src={statIcon(bar.key)}
                 alt=""
-                width="14"
-                height="14"
+                width="16"
+                height="16"
                 decoding="async"
               />
               <strong class="stat-val">{bar.value}</strong>
@@ -500,22 +556,17 @@
                 >
                   {m.projDelta > 0 ? `+${m.projDelta}` : m.projDelta}
                 </span>
-              {:else if m.overSafeCap}
-                <span class="stat-overcap-tag">-{m.projectedWaste}</span>
-              {:else if m.nearSafeCap}
-                <span class="stat-safe-tag">≤{bar.safeCap}</span>
               {/if}
             </span>
 
             <span class="stat-cell-right">
-              <span class="stat-cap-inline">/{bar.cap}</span>
               {#if showRankImg}
                 <img
                   class="stat-rank-img"
                   src={rankSrc}
                   alt={bar.rank.label}
-                  width="17"
-                  height="17"
+                  width="18"
+                  height="18"
                   decoding="async"
                   onerror={() => markRankIconFailed(rankSrc)}
                 />
@@ -551,6 +602,17 @@
                 style:width={`max(5px, ${reserveWidthPct}%)`}
               ></span>
             {/if}
+          </div>
+
+          <div class="stat-cell-foot">
+            {#if m.overSafeCap}
+              <span class="stat-overcap-tag">-{m.projectedWaste} overcap</span>
+            {:else if m.nearSafeCap}
+              <span class="stat-safe-tag">≤{bar.safeCap}</span>
+            {:else}
+              <span class="stat-short-label">{bar.shortLabel}</span>
+            {/if}
+            <span class="stat-cap-inline">/{bar.cap}</span>
           </div>
         </div>
       {/each}
@@ -731,7 +793,7 @@
 
   .hero-vitals-band {
     display: grid;
-    grid-template-columns: minmax(220px, 1.45fr) auto auto auto;
+    grid-template-columns: minmax(200px, 1fr) 92px 74px 214px;
     align-items: stretch;
     border-top: 1px solid var(--border-subtle);
     font-variant-numeric: tabular-nums;
@@ -761,42 +823,57 @@
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    gap: 2px;
-    min-width: 76px;
+    gap: 3px;
+    min-width: 0;
+    width: 100%;
     white-space: nowrap;
   }
 
   .metric-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-size: 9.5px;
     font-weight: 700;
     color: var(--color-text-subtle);
     line-height: 1;
   }
 
+  .metric-label-icon {
+    width: 12px;
+    height: 12px;
+    object-fit: contain;
+    flex: none;
+  }
+
+  .metric-label :global(svg) {
+    color: var(--color-text-muted);
+    flex: none;
+  }
+
   .metric-val {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 13px;
-    font-weight: 750;
+    width: 100%;
+    font-size: 13.5px;
+    font-weight: 800;
     line-height: 1.1;
     color: var(--color-text);
-  }
-
-  .metric-val :global(svg) {
-    color: var(--color-text-muted);
-    flex: none;
   }
 
   .rating-block {
     justify-content: flex-end;
     min-width: 0;
+    width: 100%;
+    padding: 4px 10px 4px 8px;
   }
 
   .rating-top-line {
     display: flex;
     align-items: center;
     gap: 7px;
+    width: 100%;
     min-width: 0;
   }
 
@@ -804,54 +881,80 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
+    flex: 1 1 auto;
     min-width: 0;
   }
 
-  .rating-main-line {
-    display: inline-flex;
+  .rating-head-row {
+    display: flex;
     align-items: center;
-    gap: 5px;
-    line-height: 1;
-    white-space: nowrap;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+    width: 100%;
   }
 
   .rating-floor {
     font-size: 15px;
     font-weight: 800;
+    line-height: 1;
     color: var(--color-text);
     letter-spacing: -0.02em;
+    transition: color var(--duration-fast);
   }
 
-  .rating-arrow {
-    font-size: 11px;
-    color: var(--color-text-subtle);
+  .rating-floor.is-gain {
+    color: #4ade80;
   }
 
-  .rating-ceil {
-    font-size: 12.5px;
-    font-weight: 750;
-    color: var(--accent-success);
+  :global(:root[data-theme='light']) .rating-floor.is-gain {
+    color: #15803d;
+  }
+
+  .rating-floor.is-loss {
+    color: var(--accent-error);
   }
 
   .rating-progress-row {
     display: flex;
     align-items: center;
-    gap: 7px;
-    min-width: 164px;
+    width: 100%;
+    min-width: 0;
   }
 
   .rating-bar {
-    flex: 1 1 68px;
+    position: relative;
+    width: 100%;
     height: 4px;
     overflow: hidden;
     border-radius: 0;
-    background: var(--surface-3);
+    background: color-mix(in srgb, var(--color-text) 12%, var(--surface-3));
   }
 
-  .rating-bar span {
+  .rating-bar-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
     display: block;
     height: 100%;
+    background: #22c55e;
+    transition: width var(--duration-fast) cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .rating-bar-preview {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: block;
+    background: #86efac;
+    z-index: 2;
+  }
+
+  :global(:root[data-theme='light']) .rating-bar-fill {
+    background: #16a34a;
+  }
+
+  :global(:root[data-theme='light']) .rating-bar-preview {
     background: #22c55e;
   }
 
@@ -861,10 +964,19 @@
     gap: 3px;
     font-size: 10px;
     font-weight: 650;
-    line-height: 1.2;
+    line-height: 1;
     color: var(--color-text-muted);
     white-space: nowrap;
     flex: none;
+    margin-left: auto;
+  }
+
+  .rating-to-next.is-gain {
+    color: #4ade80;
+  }
+
+  :global(:root[data-theme='light']) .rating-to-next.is-gain {
+    color: #15803d;
   }
 
   .stats-strip {
@@ -876,9 +988,9 @@
   .stat-cell {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     min-width: 0;
-    padding: 4px 7px 5px;
+    padding: 6px 9px 6px;
     font-variant-numeric: tabular-nums;
     transition: background var(--duration-fast);
   }
@@ -903,37 +1015,54 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
+    min-height: 19px;
     white-space: nowrap;
   }
 
   .stat-cell-left {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
 
   .stat-cell-right {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
     flex: none;
   }
 
   .stat-icon-img {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     object-fit: contain;
     flex: none;
   }
 
   .stat-val {
-    font-size: 12.5px;
+    font-size: 14.5px;
     font-weight: 800;
     line-height: 1;
     color: var(--color-text);
+  }
+
+  .stat-cell-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+    line-height: 1.1;
+  }
+
+  .stat-short-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
   }
 
   .stat-cap-inline {
@@ -941,11 +1070,13 @@
     font-weight: 600;
     color: var(--color-text-subtle);
     line-height: 1;
+    white-space: nowrap;
+    margin-left: auto;
   }
 
   .stat-rank-img {
-    width: 17px;
-    height: 17px;
+    width: 18px;
+    height: 18px;
     object-fit: contain;
     flex: none;
   }
@@ -1088,15 +1219,27 @@
   }
 
   :global([data-stage-layout='tall']) .hero-vitals-band {
-    grid-template-columns: minmax(140px, 1.2fr) auto auto auto;
+    grid-template-columns: minmax(110px, 1fr) 82px 64px 178px;
   }
 
   :global([data-stage-layout='tall']) .vital-cell {
-    padding: 4px 8px;
+    padding: 4px 7px;
+  }
+
+  :global([data-stage-layout='tall']) .rating-block {
+    padding: 4px 8px 4px 7px;
   }
 
   :global([data-stage-layout='tall']) .metric-item {
-    min-width: 56px;
+    min-width: 0;
+  }
+
+  :global([data-stage-layout='tall']) .rating-top-line {
+    gap: 6px;
+  }
+
+  :global([data-stage-layout='tall']) .rating-head-row {
+    gap: 8px;
   }
 
   :global([data-stage-layout='tall']) .rating-floor {
@@ -1104,19 +1247,35 @@
   }
 
   :global([data-stage-layout='tall']) .rating-progress-row {
-    display: none;
+    min-width: 0;
   }
 
   :global([data-stage-layout='tall']) .stat-cell {
-    padding: 3px 4px 4px;
-  }
-
-  :global([data-stage-layout='tall']) .stat-cell-left {
+    padding: 5px 6px 5px;
     gap: 3px;
   }
 
+  :global([data-stage-layout='tall']) .stat-cell-row {
+    gap: 4px;
+    min-height: 17px;
+  }
+
+  :global([data-stage-layout='tall']) .stat-cell-left {
+    gap: 4px;
+  }
+
+  :global([data-stage-layout='tall']) .stat-icon-img {
+    width: 14px;
+    height: 14px;
+  }
+
   :global([data-stage-layout='tall']) .stat-val {
-    font-size: 11.5px;
+    font-size: 13px;
+  }
+
+  :global([data-stage-layout='tall']) .stat-short-label,
+  :global([data-stage-layout='tall']) .stat-cap-inline {
+    font-size: 9px;
   }
 
   :global([data-stage-layout='tall']) .stat-safe-tag,
@@ -1125,14 +1284,8 @@
     padding: 0 2.5px;
   }
 
-  :global([data-stage-layout='tall']) .stat-cell.is-previewing .stat-cap-inline,
-  :global([data-stage-layout='tall']) .stat-cell.is-overcap-danger .stat-cap-inline,
-  :global([data-stage-layout='tall']) .stat-cell.is-overcap-warn .stat-cap-inline {
-    display: none;
-  }
-
   :global([data-stage-layout='tall']) .stat-rank-img {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
   }
 </style>
