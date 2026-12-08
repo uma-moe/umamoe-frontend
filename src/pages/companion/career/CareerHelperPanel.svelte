@@ -373,6 +373,7 @@
   let draftBusy = $state(false);
   let draftScheduleId = $state<string | null>(null);
   let draftScheduleRevision = $state(0);
+  let declaringDraft = $state(false);
 
   // The draft embeds the picked schedule's races, so editing that schedule reloads the draft.
   function handleScheduleSaved(schedule: RaceScheduleRecord): void {
@@ -1168,7 +1169,24 @@
 </script>
 
 <div class="career-workspace">
-  {#if startPacket || (!hasLiveCareer && accountId)}
+  {#if hasLiveCareer && !startPacket && accountId}
+    <div class="career-workspace__declare">
+      <span>
+        {declaringDraft
+          ? 'Declaring a draft for the next career.'
+          : 'Not in a career? Declare the draft for the formation screen.'}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={() => (declaringDraft = !declaringDraft)}
+      >
+        {declaringDraft ? 'Hide declaration' : 'Declare a draft'}
+      </Button>
+    </div>
+  {/if}
+
+  {#if startPacket || (!hasLiveCareer && accountId) || (declaringDraft && accountId)}
     <CareerSchedulePicker
       {accountId}
       cardId={startPacket?.card_id ?? null}
@@ -1188,16 +1206,19 @@
       supportCardName={draftCardName}
       {roster}
     />
-  {:else if !hasLiveCareer && accountId}
-    <CareerDraftDeclaration
-      {accountId}
-      scheduleId={draftScheduleId}
-      scheduleRevision={draftScheduleRevision}
-      scenarios={scenarioCatalog}
-      characterOptions={traineeOptions}
-      characterName={(cardId) => activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}
-      supportCardName={draftCardName}
-    />
+  {:else if !hasLiveCareer || declaringDraft}
+    {#if accountId}
+      <CareerDraftDeclaration
+        {accountId}
+        scheduleId={draftScheduleId}
+        scheduleRevision={draftScheduleRevision}
+        scenarios={scenarioCatalog}
+        characterOptions={traineeOptions}
+        characterName={(cardId) =>
+          activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}
+        supportCardName={draftCardName}
+      />
+    {/if}
   {/if}
 
   {#if !career || !spPlan}
