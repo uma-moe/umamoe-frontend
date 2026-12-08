@@ -242,6 +242,8 @@
         skillUnit={theorized.skillUnit}
         phaseBounds={theorized.phaseBounds}
         {field}
+        realFields={Boolean(result.fields)}
+        objective={result.objective}
         {checkRaces}
         {tools}
         {onrace}

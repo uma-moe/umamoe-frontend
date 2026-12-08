@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
+  import type { OptimizeResult } from '../../../simulator-repository';
   import BuildColumnHead from './BuildColumnHead.svelte';
   import BuildSkillRow from './BuildSkillRow.svelte';
   import {
@@ -24,6 +25,8 @@
     skillUnit?: SkillUnit;
     phaseBounds: number[];
     field: boolean;
+    realFields?: boolean;
+    objective?: OptimizeResult['objective'];
     checkRaces: number;
     tools?: Snippet;
     onrace?: (build: TheorizedBuild) => void;
@@ -40,6 +43,8 @@
     skillUnit = 'lengths',
     phaseBounds,
     field,
+    realFields = false,
+    objective,
     checkRaces,
     tools,
     onrace,
@@ -53,12 +58,16 @@
   const UNIT_TITLE: Record<SkillUnit, string> = {
     lengths: 'Lengths gained',
     score: 'Score lost if dropped',
-    seconds: 'Seconds saved'
+    seconds: 'Seconds saved',
+    points: 'TT points gained',
+    rating: 'Skill rating gained'
   };
   const UNIT_HEADING: Record<SkillUnit, string> = {
     lengths: 'Gain',
     score: 'If dropped',
-    seconds: 'Saved'
+    seconds: 'Saved',
+    points: 'Points',
+    rating: 'Rating'
   };
   const ordinal = (rank: number) => rank + (['st', 'nd', 'rd'][rank - 1] ?? 'th');
 
@@ -119,6 +128,8 @@
       count={build.count}
       value={build.value}
       unit={build.unit}
+      {objective}
+      {realFields}
       behind={index > 0 && builds[0]?.value !== undefined && build.value !== undefined
         ? builds[0]!.value! - build.value
         : undefined}
@@ -126,7 +137,7 @@
       pickGap={build.pickGap}
       teamTrialsScore={build.teamTrialsScore}
       racedBehind={index > 0 ? racedBehind(build) : undefined}
-      check={checkText(build.finalist, field, checkRaces)}
+      check={checkText(build.finalist, objective ?? field, checkRaces)}
     />
     {#if build.cells.length > 1}
       <div

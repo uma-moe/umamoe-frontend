@@ -126,6 +126,7 @@ describe('build codes', () => {
       sp: undefined,
       fastLearner: undefined,
       mode: undefined,
+      ttGoal: undefined,
       tracks: undefined,
       seed: undefined
     });
@@ -135,6 +136,7 @@ describe('build codes', () => {
         ...code,
         seed: 42,
         mode: 'tt_mile',
+        ttGoal: 'rating',
         opponents: 'mirror',
         tracks: [10101, 10101, 10602, -3],
         scoring: {
@@ -149,6 +151,7 @@ describe('build codes', () => {
       sp: 1450,
       fastLearner: true,
       mode: 'tt_mile',
+      ttGoal: 'rating',
       tracks: [10101, 10602],
       seed: 42
     });

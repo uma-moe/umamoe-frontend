@@ -2555,6 +2555,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
       | {
           sp_budget: number;
           mode: string;
+          tt_goal?: string;
           scenarios: {
             input: {
               course_id: number;
@@ -2635,7 +2636,12 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   );
 
   await expect(page.getByRole('combobox', { name: 'Course', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('radiogroup', { name: 'Ground', exact: true })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Ground', exact: true })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('radiogroup', { name: 'Optimize for', exact: true })
+      .getByRole('radio', { name: 'TT Points', exact: true })
+  ).toHaveAttribute('aria-checked', 'true');
   // Her fans go to the search; a skill that needs them says so in the page's words.
   await page.getByRole('button', { name: 'Plan skills', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText(
@@ -2644,6 +2650,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   expect(sent?.sp_budget).toBe(1450);
   expect(sent?.scenarios[0]!.input.runners[0]!.fan_count).toBe(254000);
   expect(sent?.mode).toBe('tt_long');
+  expect(sent?.tt_goal).toBe('points');
   expect(sent!.scenarios.map((scenario) => scenario.input.course_id)).toEqual([10506]);
   expect(sent!.scenarios[0]!.input.setup).toMatchObject({ race_instance_id: 0, race_type: 14 });
   expect(sent!.scenarios.every((scenario) => scenario.input.runners.length === 1)).toBe(true);

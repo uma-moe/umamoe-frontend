@@ -28,7 +28,7 @@ export function explainBuildError(message: string, skillLookup: Map<number, Skil
     return name + ' grows with her fans. Enter her fans under Skills to buy and search again.';
   // What an older simulator service says to a search that races her alone over a pool of tracks.
   if (
-    /runner count must be 2|1\.\.=4 scenarios|needs score_context|unknown field `hp_changes`/.test(
+    /runner count must be 2|1\.\.=4 scenarios|needs score_context|unknown field `(?:hp_changes|tt_goal)`/.test(
       message
     )
   )

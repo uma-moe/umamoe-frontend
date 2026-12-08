@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import { createSimulatorUma } from '../../simulator-uma';
-import { buildRaces, fieldWhere } from './build-races';
+import { buildRaces, fieldWhere, teamTrialsFieldWhere } from './build-races';
 
 const course = (fields: Partial<RaceCourse> & Pick<RaceCourse, 'course_id' | 'race_track_id'>) =>
   ({
@@ -81,6 +81,27 @@ describe('Build search races', () => {
     expect(races.scenarios.every((scenario) => scenario.setup.raceType === 14)).toBe(true);
     expect(races.course.course_id).toBe(10101);
     expect(races.where[0]).toContain('3 Team Trials courses, one drawn per race');
+    expect(races.where[0]).toContain('Team Trials seasons, weather and track conditions');
+    expect(races.where[1]).toContain('placement, good positioning');
+
+    const procsRaces = buildRaces({
+      her,
+      seed: 7,
+      pool,
+      ttGoal: 'procs',
+      setup: { ...SETUP, raceType: 14 }
+    })!;
+    expect(procsRaces.where[1]).toContain('own raw Team Trials points');
+
+    const ratingRaces = buildRaces({
+      her,
+      seed: 7,
+      pool,
+      ttGoal: 'rating',
+      setup: { ...SETUP, raceType: 14 }
+    })!;
+    expect(ratingRaces.where[0]).toContain('exact career skill rating');
+    expect(ratingRaces.where[1]).toContain('3 Team Trials courses');
   });
 
   it('weighs each pool course as it is given, or the same when no weights come', () => {
@@ -130,5 +151,19 @@ describe('Build search CM fields', () => {
     const where = fieldWhere(fieldsFrom(12345), NAKAYAMA_LONG, COURSES);
 
     expect(where).toEqual(['Her opponents came from 64 races of the CM on course 12345.']);
+  });
+
+  it('describes adapted CM fields for Team Trials pools and goals', () => {
+    const pointsWhere = teamTrialsFieldWhere(fieldsFrom(10903), 15, 'points');
+    expect(pointsWhere[0]).toContain('15 Team Trials courses');
+    expect(pointsWhere[0]).toContain('64 rooms of adapted CM fields');
+    expect(pointsWhere[1]).toContain('placement, good positioning');
+
+    const procsWhere = teamTrialsFieldWhere(fieldsFrom(10903), 15, 'procs');
+    expect(procsWhere[1]).toContain('ignoring placement');
+
+    const ratingWhere = teamTrialsFieldWhere(fieldsFrom(10903), 15, 'rating');
+    expect(ratingWhere[0]).toContain('exact career skill rating');
+    expect(ratingWhere[1]).toContain('64 rooms of adapted CM fields');
   });
 });

@@ -1,4 +1,9 @@
-import { OPTIMIZE_MODES, type OptimizeMode } from '../../requests/optimize-request';
+import {
+  OPTIMIZE_MODES,
+  OPTIMIZE_TT_GOALS,
+  type OptimizeMode,
+  type OptimizeTtGoal
+} from '../../requests/optimize-request';
 import { MAX_HINT, type SkillOffer } from './skill-offers';
 import type { TeamTrialsMode } from './track-pool';
 
@@ -12,6 +17,8 @@ export interface BuildSearchState {
   budget: string;
   fastLearner: boolean;
   mode: OptimizeMode;
+  /** What a Team Trials search optimizes for (`points` default, `procs`, or `rating`). */
+  ttGoal: OptimizeTtGoal;
   /** The Team Trials tracks picked per distance, as course ids; a distance not here races its default pool. */
   tracks: Partial<Record<TeamTrialsMode, number[]>>;
   /** Drawn once and kept, so a search can be repeated; the form doesn't show it, a build code can carry it. */
@@ -28,6 +35,7 @@ function defaults(): BuildSearchState {
     budget: '1200',
     fastLearner: false,
     mode: 'cm',
+    ttGoal: 'points',
     tracks: {},
     seed: String(Math.floor(Math.random() * 2 ** 31)),
     debuffs: { count: '0', percent: '1' }
@@ -68,6 +76,7 @@ export function restoreBuildSearch(saved: unknown): BuildSearchState {
   state.budget = text(data.budget, state.budget);
   state.fastLearner = data.fastLearner === true;
   state.mode = OPTIMIZE_MODES.find((mode) => mode === data.mode) ?? state.mode;
+  state.ttGoal = OPTIMIZE_TT_GOALS.find((goal) => goal === data.ttGoal) ?? state.ttGoal;
   const tracks = record(data.tracks);
   for (const mode of OPTIMIZE_MODES) {
     if (mode === 'cm') continue;

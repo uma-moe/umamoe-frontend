@@ -26,6 +26,11 @@ export const OPTIMIZE_MODES: ReadonlyArray<OptimizeMode> = [
   'tt_dirt'
 ];
 
+/** What a Team Trials search optimizes for: total TT points (with winning), own skill procs only, or career skill rating. */
+export type OptimizeTtGoal = 'points' | 'procs' | 'rating';
+
+export const OPTIMIZE_TT_GOALS: ReadonlyArray<OptimizeTtGoal> = ['points', 'procs', 'rating'];
+
 /** A CM search races up to eight scenarios on its one course, each on every seed. */
 export const MAX_SCENARIOS = 8;
 /**
@@ -110,6 +115,8 @@ export interface OptimizeBody {
   scenarios: Array<OptimizeScenario>;
   seed: number;
   hp_changes?: Array<OptimizeHpChange>;
+  /** Team Trials only: `'points'` (default), `'procs'`, or `'rating'`. */
+  tt_goal?: OptimizeTtGoal;
 }
 
 /** HP she gains or loses from outside her build, `count` times at random points of a stretch of the race. */
@@ -133,6 +140,8 @@ export interface OptimizeForm {
   seed: number;
   /** HP debuffs taken in mid race in every race: how many, and percent of max HP each. */
   debuffs?: { count: number; percent: number };
+  /** Team Trials only: what the optimizer ranks builds by. */
+  ttGoal?: OptimizeTtGoal;
 }
 
 /**
@@ -171,6 +180,10 @@ export function buildOptimizeRequest(form: OptimizeForm): OptimizeBody {
         to: 2 / 3
       }
     ];
+  }
+
+  if (form.mode !== 'cm' && form.ttGoal && OPTIMIZE_TT_GOALS.includes(form.ttGoal)) {
+    body.tt_goal = form.ttGoal;
   }
 
   return body;
