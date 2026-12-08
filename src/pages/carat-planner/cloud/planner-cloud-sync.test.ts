@@ -15,6 +15,35 @@ function collection(jewels = 0, updatedAt = '2026-01-01T00:00:00.000Z'): CaratPl
   return { version: 1, activePlanId: plan.id, plans: [plan] };
 }
 
+// The planner fills in resource defaults on every fresh plan before sync connects.
+function starterCollection(): CaratPlanCollection {
+  const plan = createPlan();
+  plan.id = 'plan-starter';
+  plan.enabledIncomeRuleIds = ['daily-missions', 'regular-login-cycle'];
+  plan.resourceDefaultsApplied = true;
+  return { version: 1, activePlanId: plan.id, plans: [plan] };
+}
+
+function accountPort(remote: CaratPlanCollection, saved: CaratPlanCollection[]): PlannerCloudPort {
+  return {
+    loadState: async () => ({
+      revision: 5,
+      collection: structuredClone(remote),
+      updated_at: '2026-02-01T00:00:00.000Z',
+      needs_compaction: false
+    }),
+    saveState: async (revision, value) => {
+      saved.push(value);
+      return {
+        revision: revision + 1,
+        collection: value,
+        updated_at: '2026-02-02T00:00:00.000Z',
+        needs_compaction: false
+      };
+    }
+  };
+}
+
 function memoryStorage(seed?: Record<string, string>): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map(Object.entries(seed ?? {}));
   return {
@@ -62,6 +91,53 @@ describe('planner account synchronization', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]!.plans[0]!.balances.freeJewels).toBe(1200);
     expect(statuses.at(-1)?.kind).toBe('synced');
+    sync.dispose();
+  });
+
+  it('adopts the account plans on a new device without adding its untouched starter plan', async () => {
+    vi.useFakeTimers();
+    let local = starterCollection();
+    const remote = collection(3000, '2026-02-01T00:00:00.000Z');
+    const saved: CaratPlanCollection[] = [];
+    const sync = new PlannerCloudSync(
+      () => local,
+      (value) => (local = value),
+      accountPort(remote, saved),
+      memoryStorage()
+    );
+
+    sync.connect('user-1');
+    await vi.runAllTimersAsync();
+
+    expect(local.plans.map((plan) => plan.id)).toEqual(['plan-1']);
+    expect(local.activePlanId).toBe('plan-1');
+    expect(saved).toHaveLength(0);
+    expect(sync.currentStatus().kind).toBe('synced');
+    sync.dispose();
+  });
+
+  it('keeps a plan built before logging in alongside the account plans', async () => {
+    vi.useFakeTimers();
+    let local = starterCollection();
+    local.plans[0]!.balances.freeJewels = 450;
+    const remote = collection(3000, '2026-02-01T00:00:00.000Z');
+    const saved: CaratPlanCollection[] = [];
+    const sync = new PlannerCloudSync(
+      () => local,
+      (value) => (local = value),
+      accountPort(remote, saved),
+      memoryStorage()
+    );
+
+    sync.connect('user-1');
+    await vi.runAllTimersAsync();
+
+    const savedPlanIds = saved
+      .at(-1)
+      ?.plans.map((plan) => plan.id)
+      .sort();
+    expect(local.plans.map((plan) => plan.id).sort()).toEqual(['plan-1', 'plan-starter']);
+    expect(savedPlanIds).toEqual(['plan-1', 'plan-starter']);
     sync.dispose();
   });
 
