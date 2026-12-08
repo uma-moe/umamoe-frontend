@@ -9,33 +9,24 @@ export const authUser = writable<AuthUser | null>(null);
 export const authReady = writable(false);
 
 /**
- * Local development stand-in for the OAuth login. The backend mints a session for a seeded user
- * when DEBUG_MODE is on, and answers 404 otherwise, so a dev server pointed at production simply
- * falls through to the normal sign-in.
+ * A local dev token, minted out of band by `dev-login.ps1` into `.env.local`. Nothing here talks to
+ * the server and the variable is absent from production builds, so the real sign-in flow is the only
+ * one that exists outside a dev server.
  */
-async function devSessionToken(): Promise<string | undefined> {
+function devToken(): string | undefined {
   if (!import.meta.env.DEV) return undefined;
-  try {
-    const response = await fetch('/api/auth/dev-session', {
-      headers: { Accept: 'application/json' }
-    });
-    if (!response.ok) return undefined;
-    const body: unknown = await response.json();
-    const token = body !== null && typeof body === 'object' && 'token' in body ? body.token : null;
-    return typeof token === 'string' && token ? token : undefined;
-  } catch {
-    return undefined;
-  }
+  const token = import.meta.env.VITE_DEV_TOKEN;
+  return typeof token === 'string' && token.trim() ? token.trim() : undefined;
 }
 
 export async function initializeAuth(): Promise<void> {
   if (!getAuthToken()) {
-    const devToken = await devSessionToken();
-    if (!devToken) {
+    const token = devToken();
+    if (!token) {
       authReady.set(true);
       return;
     }
-    setAuthToken(devToken);
+    setAuthToken(token);
   }
 
   try {
