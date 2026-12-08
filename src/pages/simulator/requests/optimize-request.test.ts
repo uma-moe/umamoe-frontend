@@ -197,4 +197,30 @@ describe('optimize request', () => {
 
     expect(Object.hasOwn(buildOptimizeRequest(base), 'hp_changes')).toBe(false);
   });
+
+  it('sends tt_goal only for Team Trials modes', () => {
+    for (const goal of ['points', 'procs', 'rating'] as const) {
+      const ttBody = buildOptimizeRequest({
+        mode: 'tt_mile',
+        targetSourceInputIndex: 0,
+        spBudget: 1200,
+        purchases: [],
+        scenarios: [scenario()],
+        seed: 5,
+        ttGoal: goal
+      });
+      expect(ttBody.tt_goal).toBe(goal);
+    }
+
+    const cmBody = buildOptimizeRequest({
+      mode: 'cm',
+      targetSourceInputIndex: 0,
+      spBudget: 1200,
+      purchases: [],
+      scenarios: [scenario()],
+      seed: 5,
+      ttGoal: 'rating'
+    });
+    expect(Object.hasOwn(cmBody, 'tt_goal')).toBe(false);
+  });
 });

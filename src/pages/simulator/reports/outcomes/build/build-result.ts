@@ -136,7 +136,8 @@ export function lengthsText(lengths: number, digits = 2, unit = true): string {
 export type WorthState = 'helps' | 'nothing' | 'costs';
 
 export function worthState(value: number, unit: SkillUnit = 'lengths'): WorthState {
-  const threshold = unit === 'lengths' ? NOTHING : 1e-8;
+  const threshold =
+    unit === 'lengths' ? NOTHING : unit === 'points' || unit === 'rating' ? 0.5 : 1e-8;
   if (value > threshold) return 'helps';
   if (value < -threshold) return 'costs';
   return 'nothing';
@@ -285,7 +286,7 @@ function heldSkill(offers: PricedOffer[], key: number, held: number[]): HeldSkil
 
 /** How the theory values a skill: its source and whether it waits for her other skills. */
 interface Valuation {
-  source: TheoryOffer['source'] | V5PurchaseValue['source'] | 'races' | 'unknown';
+  source: TheoryOffer['source'] | V5PurchaseValue['source'] | 'races' | 'rating' | 'unknown';
   countGated: boolean;
 }
 
@@ -306,8 +307,8 @@ export interface BuildCell {
 
 /** A finalist with what the theory says it is worth, what races in her real fields won her with it, and its card. */
 export interface TheorizedBuild {
-  /** Whole-build gain is lengths for theory, measured seconds saved for V5. */
-  unit?: 'seconds';
+  /** Whole-build gain unit: lengths (default for theory), seconds saved, TT own points, or career skill rating. */
+  unit?: 'seconds' | 'points' | 'rating';
   winRate?: number;
   /** Her win rate with it against the pick's in the check races; absent for the pick. */
   pickGap?: PickGap;
@@ -344,8 +345,8 @@ export interface ListedSkill {
   bought: boolean;
 }
 
-/** What a skill's worth is in: theorized lengths, V5's score, or seconds a race search measured. */
-export type SkillUnit = 'lengths' | 'score' | 'seconds';
+/** What a skill's worth is in: theorized lengths, V5's score, seconds, TT own points, or career skill rating. */
+export type SkillUnit = 'lengths' | 'score' | 'seconds' | 'points' | 'rating';
 
 /** The result as the page shows it: the theorized builds, the pick first, and every skill on offer. */
 export interface TheorizedResult {
@@ -562,7 +563,13 @@ export function leftoverSp({
   const worth = new Map(skills.map((skill) => [skill.key, skill.value]));
   const useless = affordable.filter((index) => {
     const value = worth.get(index);
-    return value !== undefined && value <= (skillUnit === 'lengths' ? NOTHING : 1e-8);
+    const threshold =
+      skillUnit === 'lengths'
+        ? NOTHING
+        : skillUnit === 'points' || skillUnit === 'rating'
+          ? 0.5
+          : 1e-8;
+    return value !== undefined && value <= threshold;
   });
 
   return {
@@ -608,8 +615,12 @@ export function searchTally(result: OptimizeResult, theory: OptimizeTheory) {
   return valued + ', then ' + steps.join(', and ') + '.';
 }
 
-/** What the races that checked a finalist say it gains her, in their unit: seconds, or runners beaten. */
-export function checkText(finalist: OptimizeFinalist, field: boolean, races: number): string {
+/** What the races that checked a finalist say it gains her, in their unit: seconds, runners beaten, TT pts or rating. */
+export function checkText(
+  finalist: OptimizeFinalist,
+  objective: boolean | OptimizeResult['objective'],
+  races: number
+): string {
   const gain = finalist.validation_gain ?? finalist.gain;
   if (!gain) return '';
 
@@ -620,11 +631,24 @@ export function checkText(finalist: OptimizeFinalist, field: boolean, races: num
     hp === undefined ? '' : winRateText(hp) + ' HP left',
     spurt === undefined ? '' : winRateText(spurt) + ' full spurt'
   ].filter(Boolean);
-  const unit = field ? ' runners beaten' : ' s';
+  const mode =
+    typeof objective === 'boolean' ? (objective ? 'field_place' : 'finish_time') : objective;
   const sign = gain.mean >= 0 ? '+' : '−';
+  const amount =
+    mode === 'tt_points' || mode === 'tt_own_points' || mode === 'rating'
+      ? Math.round(Math.abs(gain.mean)).toLocaleString('en-US')
+      : Math.abs(gain.mean).toFixed(2);
+  const unit =
+    mode === 'field_place'
+      ? ' runners beaten'
+      : mode === 'tt_points' || mode === 'tt_own_points'
+        ? ' pts'
+        : mode === 'rating'
+          ? ' rating'
+          : ' s';
   return (
     sign +
-    Math.abs(gain.mean).toFixed(2) +
+    amount +
     unit +
     ' when checked in ' +
     races.toLocaleString('en-US') +
@@ -763,17 +787,29 @@ function v5Result(result: OptimizeResult, offers: PricedOffer[]): TheorizedResul
 }
 
 /**
- * Read a race search's report (Team Trials) into the comparison cards: each finalist by the seconds the check says it
- * saves her, the pick's skills by what each adds to it, and every skill on offer by what it saves bought alone.
+ * Read a race search or rating search report (Team Trials) into the comparison cards: each finalist by its checked
+ * gain (TT own points, seconds saved, or career skill rating), the pick's skills by what each adds to it, and every
+ * skill on offer by what it adds bought alone.
  */
 function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedResult | undefined {
-  if (result.objective !== 'finish_time') return undefined;
+  const unit: 'seconds' | 'points' | 'rating' | undefined =
+    result.objective === 'tt_points' || result.objective === 'tt_own_points'
+      ? 'points'
+      : result.objective === 'rating'
+        ? 'rating'
+        : result.objective === 'finish_time'
+          ? 'seconds'
+          : undefined;
+  if (unit === undefined) return undefined;
   const finalists = result.report.finalists.slice(0, COMPARED_BUILDS);
   if (!finalists.length) return undefined;
 
   const rows = compareRows(finalists, offers);
   const ordered = [...rows.shared, ...rows.differ];
-  const raced: Valuation = { source: 'races', countGated: false };
+  const valuation: Valuation = {
+    source: unit === 'rating' ? 'rating' : 'races',
+    countGated: false
+  };
   const untimed = { races: 0, rate: 0, mean_m: null };
   const builds = finalists.map((finalist, index): TheorizedBuild => {
     // Only the pick carries what each of its purchases adds.
@@ -791,7 +827,7 @@ function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedRe
             skill: heldSkill(offers, row.chain[0]!, held),
             value: chainValue(held, worth, (gain) => gain),
             fire: untimed,
-            valuation: raced,
+            valuation,
             locked: held.some((p) => offers[p]?.locked === true),
             differs: index > 0 && held.join() !== row.held[0]!.join()
           }
@@ -800,7 +836,7 @@ function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedRe
       .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
     return {
       finalist,
-      unit: 'seconds',
+      unit,
       value: (finalist.validation_gain ?? finalist.gain)?.mean,
       winRate: measuredMean(finalist.validation ?? finalist.search, 'win_rate'),
       pickGap: index > 0 ? pickGap(finalist) : undefined,
@@ -824,7 +860,7 @@ function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedRe
           cost: offer.cost,
           value: impact.alone.mean,
           fire: untimed,
-          valuation: raced,
+          valuation,
           locked: offer.locked === true,
           bought: picked.has(impact.purchase)
         }
@@ -834,7 +870,7 @@ function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedRe
   return {
     builds,
     skills,
-    skillUnit: 'seconds',
+    skillUnit: unit,
     phaseBounds: [],
     scale:
       Math.max(
@@ -845,27 +881,49 @@ function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedRe
   };
 }
 
-/** How a race search got there, in a sentence or two: the builds it raced and the races that checked the best. */
+/** How a race search or rating search got there, in a sentence or two. */
 export function raceTally(result: OptimizeResult): string {
   const report = result.report;
+  if (result.objective === 'rating') {
+    return (
+      'The rating optimizer solved for the exact highest career skill rating within SP, then checked its best builds and her build as it is across ' +
+      report.simulations.toLocaleString('en-US') +
+      ' validation races. Skill values are exact rating points scaled by her aptitudes (net of any replaced lower-tier skill).'
+    );
+  }
+
+  const measure =
+    result.objective === 'tt_points'
+      ? 'raw Team Trials points per race (placement, good positioning, skill activations, strong start, target time and rushing, without the winning-margin spike)'
+      : result.objective === 'tt_own_points'
+        ? 'own raw Team Trials points per race (skill activations, strong start, target time and rushing, ignoring placement)'
+        : 'seconds saved in those races';
   return (
     'The race search raced ' +
     report.candidates_evaluated.toLocaleString('en-US') +
     ' builds on her courses, then raced its best and her build as it is again on fresh seeds to check them: ' +
     report.simulations.toLocaleString('en-US') +
-    ' races in all. Skill values are seconds saved in those races. In the pick, a value is what the skill adds there. In the ' +
-    'list, it is what the skill saves when bought alone.'
+    ' races in all. Skill values are ' +
+    measure +
+    '. In the pick, a value is what the skill adds there. In the list, it is what the skill adds when bought alone.'
   );
 }
 
 /** Display the value in its actual unit, keeping unknown values distinct from zero. */
 export function valueText(
   value: number | undefined,
-  unit: 'lengths' | 'seconds' | 'score' = 'lengths',
+  unit: SkillUnit = 'lengths',
   digits = 2,
   showUnit = true
 ): string {
   if (value === undefined) return '—';
+  if (unit === 'points' || unit === 'rating') {
+    const rounded = Math.round(value);
+    const suffix = showUnit ? (unit === 'points' ? ' pts' : ' rating') : '';
+    if (rounded === 0) return '0' + suffix;
+    return (rounded > 0 ? '+' : '−') + Math.abs(rounded).toLocaleString('en-US') + suffix;
+  }
+
   const text = lengthsText(value, digits, false);
   return text + (showUnit ? { lengths: ' L', seconds: ' s', score: ' score' }[unit] : '');
 }

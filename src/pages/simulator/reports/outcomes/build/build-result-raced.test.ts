@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from '@/lib/game-data/skills/skills';
 import type { OptimizeEvaluation, OptimizeResult } from '../../../simulator-repository';
 import { offerPurchases } from '../../../setup/build/skill-offers';
-import { theorizedResult } from './build-result';
+import { checkText, raceTally, theorizedResult, valueText, worthState } from './build-result';
 
 const catalog = new Map(
   [
@@ -124,9 +124,58 @@ describe('a race search in the optimizer', () => {
     expect(view.builds.every((b) => b.teamTrialsScore === undefined)).toBe(true);
   });
 
-  it('reads no other objective, whose gains are not seconds', () => {
+  it('reads no other objective, whose gains are not seconds, points or rating', () => {
     const response = result();
     response.objective = 'field_place';
     expect(theorizedResult({ result: response, offers })).toBeUndefined();
+  });
+
+  it('reads TT points and TT own points results with point units and rounded formatting', () => {
+    const response = result();
+    response.objective = 'tt_points';
+    response.report.finalists[0]!.validation_gain = estimate(2450.4);
+    response.report.finalists[0]!.contributions = [
+      { purchases: [1], gain: estimate(425.2) },
+      { purchases: [0], gain: estimate(1020.6) }
+    ];
+    response.report.impacts = [
+      { purchase: 2, alone: estimate(480.1) },
+      { purchase: 1, alone: estimate(425.2) }
+    ];
+
+    const view = theorizedResult({ result: response, offers })!;
+    expect(view.skillUnit).toBe('points');
+    expect(view.builds[0]!.unit).toBe('points');
+    expect(valueText(view.builds[0]!.value, 'points')).toBe('+2,450 pts');
+    expect(valueText(0.2, 'points')).toBe('0 pts');
+    expect(worthState(0.4, 'points')).toBe('nothing');
+    expect(worthState(1, 'points')).toBe('helps');
+    expect(checkText(response.report.finalists[0]!, 'tt_points', 136)).toContain('+2,450 pts');
+    expect(raceTally(response)).toContain('placement, good positioning');
+
+    const procs = { ...response, objective: 'tt_own_points' as const };
+    const procsView = theorizedResult({ result: procs, offers })!;
+    expect(procsView.skillUnit).toBe('points');
+    expect(checkText(procs.report.finalists[0]!, 'tt_own_points', 136)).toContain('+2,450 pts');
+    expect(raceTally(procs)).toContain('own raw Team Trials points');
+  });
+
+  it('reads Uma rating results with exact rating valuation source and formatting', () => {
+    const response = result();
+    response.objective = 'rating';
+    response.report.backend = 'rating';
+    response.report.finalists[0]!.validation_gain = estimate(1842);
+    response.report.finalists[0]!.contributions = [
+      { purchases: [0], gain: estimate(559) },
+      { purchases: [1], gain: estimate(239) }
+    ];
+
+    const view = theorizedResult({ result: response, offers })!;
+    expect(view.skillUnit).toBe('rating');
+    expect(view.builds[0]!.unit).toBe('rating');
+    expect(view.builds[0]!.cells[0]!.valuation.source).toBe('rating');
+    expect(valueText(view.builds[0]!.value, 'rating')).toBe('+1,842 rating');
+    expect(checkText(response.report.finalists[0]!, 'rating', 136)).toContain('+1,842 rating');
+    expect(raceTally(response)).toContain('highest career skill rating');
   });
 });
