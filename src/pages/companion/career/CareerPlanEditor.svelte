@@ -453,11 +453,25 @@
   </div>
 </section>
 
-<SupportCardPicker
-  options={supportCards}
-  bind:value={pickingId}
-  onselect={() => setSlotPick([pickingId])}
-/>
+{#if pickingFor !== null}
+  <section class="career-plan-editor__picker">
+    <header class="career-plan-editor__picker-head">
+      <span>Slot {pickingFor + 1}: pick a support card</span>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={() => (pickingFor = null)}
+      >
+        Close
+      </Button>
+    </header>
+    <SupportCardPicker
+      options={supportCards}
+      bind:value={pickingId}
+      onselect={() => setSlotPick([pickingId])}
+    />
+  </section>
+{/if}
 
 <style>
   @import './career-plan-editor.css';

@@ -1,4 +1,5 @@
 .career-plan-editor {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -120,6 +121,50 @@
 .career-plan-editor__chip--on {
   background: var(--color-accent-soft);
   color: var(--color-accent);
+}
+
+.career-plan-editor__picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 60vh;
+  padding: var(--space-3);
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.career-plan-editor__picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+@container (max-width: 560px) {
+  .career-plan-editor__targets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+    gap: var(--space-2);
+  }
+
+  .career-plan-editor__targets label {
+    font-size: var(--font-sm);
+  }
+
+  .career-plan-editor__slot {
+    grid-template-columns: 1rem 4.5rem minmax(0, 1fr) auto;
+    gap: var(--space-1);
+  }
+
+  .career-plan-editor__slot-card {
+    overflow: hidden;
+    font-size: var(--font-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .career-plan-editor__whites {

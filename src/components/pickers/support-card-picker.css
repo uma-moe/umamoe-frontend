@@ -76,12 +76,12 @@
   white-space: nowrap;
 }
 .compact-copy strong {
-  font-size: 10px;
+  font-size: var(--font-xs);
   font-weight: 700;
 }
 .compact-copy small {
   color: var(--text-muted);
-  font-size: 8px;
+  font-size: 10px;
 }
 .support-picker.compact.has-selection {
   width: 96px;
