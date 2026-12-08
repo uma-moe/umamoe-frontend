@@ -1217,6 +1217,8 @@
         characterName={(cardId) =>
           activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}
         supportCardName={draftCardName}
+        supportCards={supportCardOptions}
+        {roster}
       />
     {/if}
   {/if}

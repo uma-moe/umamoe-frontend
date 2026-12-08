@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { ParentPickerSources } from '@/components/parent-picker/parent-picker-sources.svelte';
   import { factorMetadata } from '@/lib/game-data/factors/factors';
+  import { umaPortrait } from '@/lib/game-assets/art-links';
   import { parentCharacter } from '@/lib/veterans/parents/parent-picker';
   import type { ProfileVeteran } from '@/pages/profile/profile-repository';
   import { rankParents, type ParentRanking, type RankedParentPair } from './career-parent-ranking';
@@ -52,6 +53,13 @@
       .join(', ');
   }
 
+  function pairTitle(pair: RankedParentPair): string {
+    const names = `${veteranName(pair.parentOne)} and ${veteranName(pair.parentTwo)}`;
+    return pair.sparkFit.length > 0
+      ? `${names}: ${sparkFitText(pair)}`
+      : `${names}: affinity ${pair.affinity}`;
+  }
+
   $effect(() => {
     const account = accountId;
     untrack(() => void sources.loadAccount(account));
@@ -66,15 +74,31 @@
 {#snippet pairList(pairs: RankedParentPair[])}
   <ol class="career-parent-ranking__pairs">
     {#each pairs as pair, index (`${pair.parentOne.id}:${pair.parentTwo.id}`)}
-      <li class="career-parent-ranking__pair">
+      <li
+        class="career-parent-ranking__pair"
+        title={pairTitle(pair)}
+      >
         <span class="career-parent-ranking__rank">{index + 1}</span>
-        <span class="career-parent-ranking__names">
-          {veteranName(pair.parentOne)} and {veteranName(pair.parentTwo)}
+        <span class="career-parent-ranking__pair-faces">
+          {#each [pair.parentOne, pair.parentTwo] as parent, side (`${parent.id}:${side}`)}
+            {@const character = parentCharacter(parent, sources.characters)}
+            {@const cardId = character.cardId ?? 0}
+            <span class="career-parent-ranking__parent">
+              {#if cardId > 0}
+                <img
+                  class="career-parent-ranking__portrait"
+                  src={umaPortrait(cardId)}
+                  alt=""
+                  loading="lazy"
+                  width="24"
+                  height="24"
+                />
+              {/if}
+              <span class="career-parent-ranking__name">{character.name}</span>
+            </span>
+          {/each}
         </span>
         <span class="career-parent-ranking__score">Affinity {pair.affinity}</span>
-        {#if pair.sparkFit.length > 0}
-          <span class="career-parent-ranking__fit">Spark fit: {sparkFitText(pair)}</span>
-        {/if}
       </li>
     {/each}
   </ol>

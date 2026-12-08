@@ -2,7 +2,9 @@
   import Button from '@/components/controls/Button.svelte';
   import CharacterSelectDialog from '@/components/pickers/CharacterSelectDialog.svelte';
   import type { CharacterPickerOption } from '@/components/pickers/picker-types';
-  import CareerDraftCard from './CareerDraftCard.svelte';
+  import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+  import type { SupportRosterEntry } from '../companion-repository';
+  import CareerPlanSurface from './CareerPlanSurface.svelte';
   import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
   import { CAREER_PLAN_STYLE_OPTIONS } from './career-plan-repository';
 
@@ -16,6 +18,8 @@
     characterOptionsLoading?: boolean;
     characterName: (cardId: number) => string;
     supportCardName: (supportCardId: number) => string;
+    supportCards: SupportCardPickerOption[];
+    roster: SupportRosterEntry[];
     ondeclared?: (cardId: number, scenarioId: number) => void;
   }
 
@@ -28,6 +32,8 @@
     characterOptionsLoading = false,
     characterName,
     supportCardName,
+    supportCards,
+    roster,
     ondeclared
   }: Props = $props();
 
@@ -209,11 +215,13 @@
     {#if busy}
       <p class="career-draft-declaration__note">Loading the plan...</p>
     {:else if draft}
-      <CareerDraftCard
+      <CareerPlanSurface
         {accountId}
         {draft}
         traineeName={characterName(declaration.card_id)}
-        cardName={supportCardName}
+        {supportCards}
+        {supportCardName}
+        {roster}
       />
     {:else if draftError}
       <p class="career-draft-declaration__note">{draftError}</p>
