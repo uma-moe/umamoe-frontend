@@ -101,15 +101,41 @@
   font-weight: 600;
 }
 
-.career-draft__parents h4 {
+.career-draft__parents h4,
+.career-draft__schedule h4 {
   margin: 0 0 var(--space-1);
   font-size: var(--font-sm);
 }
 
-.career-draft__parents p {
+.career-draft__parents ul,
+.career-draft__schedule ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: var(--font-sm);
+}
+
+.career-draft__parents ul {
   color: var(--text-muted);
+}
+
+.career-draft__schedule li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.career-draft__schedule-when {
+  min-width: 8rem;
+  color: var(--text-muted);
+}
+
+.career-draft__note strong {
+  color: var(--text-primary);
 }
 
 .career-draft__warning {

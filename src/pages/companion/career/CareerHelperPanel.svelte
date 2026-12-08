@@ -50,11 +50,9 @@
   import CareerDraftCard from './CareerDraftCard.svelte';
   import CareerDraftDeclaration from './CareerDraftDeclaration.svelte';
   import CareerPlanSurface from './CareerPlanSurface.svelte';
+  import CareerSchedulePicker from './CareerSchedulePicker.svelte';
   import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
   import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
-  import { loadCourses } from '@/lib/game-data/racing/courses';
-  import { nextMeeting, numberMeetings } from '@/pages/simulator/courses/cm-presets';
-  import { timelineRepository } from '@/pages/timeline/timeline-repository';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
   import {
@@ -369,22 +367,17 @@
     session.livePacket && session.livePacket.kind === 'static' ? session.livePacket : null
   );
 
-  const liveCm = $derived(session.liveCm);
-  const draftChampionsId = $derived(liveCm?.cm_id ?? null);
-
   let draft = $state<CareerDraftRecommendation | null>(null);
   let draftError = $state('');
   let draftBusy = $state(false);
-  let draftOrdinal = $state<number | null>(null);
+  let draftScheduleId = $state<string | null>(null);
 
   $effect(() => {
     const packet = startPacket;
     const target = accountId;
-    const ordinal = draftOrdinal;
-    const championsId = draftChampionsId;
-    if (!packet || !target || (!ordinal && !championsId)) {
+    const scheduleId = draftScheduleId;
+    if (!packet || !target) {
       draft = null;
-      if (!ordinal && !championsId) draftError = '';
       return;
     }
 
@@ -393,10 +386,9 @@
     void careerDraftRepository
       .getDraft({
         accountId: target,
-        championsId: championsId ?? undefined,
-        ordinal: ordinal ?? undefined,
         cardId: packet.card_id,
         scenarioId: packet.scenario_id,
+        scheduleId: scheduleId ?? undefined,
         region: packet.region
       })
       .then((result) => {
@@ -470,22 +462,6 @@
       }))
       .sort((left, right) => left.name.localeCompare(right.name))
   );
-
-  onMount(() => {
-    let cancelled = false;
-    void Promise.all([timelineRepository.load(), loadCourses()])
-      .then(([events, courses]) => {
-        if (cancelled) return;
-        const live = nextMeeting(numberMeetings(events.events), [...courses.values()], Date.now());
-        draftOrdinal = live?.number ?? null;
-      })
-      .catch(() => {
-        if (!cancelled) draftOrdinal = null;
-      });
-    return () => {
-      cancelled = true;
-    };
-  });
 
   $effect(() => {
     if (hasLiveCareer && previewSample) {
@@ -1184,12 +1160,18 @@
 </script>
 
 <div class="career-workspace">
+  {#if startPacket || (!hasLiveCareer && accountId)}
+    <CareerSchedulePicker
+      {accountId}
+      cardId={startPacket?.card_id ?? null}
+      bind:scheduleId={draftScheduleId}
+    />
+  {/if}
+
   {#if startPacket}
     <CareerPlanSurface
       {accountId}
       {draft}
-      championsId={draft?.champions_id ?? draftChampionsId ?? 0}
-      ordinal={draftOrdinal}
       traineeName={draftTraineeName ?? `Trainee ${startPacket.card_id}`}
       supportCards={supportCardOptions}
       supportCardName={draftCardName}
@@ -1198,8 +1180,7 @@
   {:else if !hasLiveCareer && accountId}
     <CareerDraftDeclaration
       {accountId}
-      ordinal={draftOrdinal}
-      championsId={draftChampionsId}
+      scheduleId={draftScheduleId}
       scenarios={scenarioCatalog}
       characterOptions={traineeOptions}
       characterName={(cardId) => activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}

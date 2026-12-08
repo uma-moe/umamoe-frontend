@@ -7,8 +7,7 @@
 
   interface Props {
     accountId: string;
-    ordinal: number | null;
-    championsId?: number | null;
+    scheduleId?: string | null;
     scenarios: ReadonlyArray<{ id: number; label: string }>;
     characterOptions: CharacterPickerOption[];
     characterOptionsLoading?: boolean;
@@ -19,8 +18,7 @@
 
   let {
     accountId,
-    ordinal,
-    championsId = null,
+    scheduleId = null,
     scenarios,
     characterOptions,
     characterOptionsLoading = false,
@@ -85,7 +83,7 @@
 
   async function loadDraft(): Promise<void> {
     const current = declaration;
-    if (!current || !accountId || (!ordinal && !championsId)) {
+    if (!current || !accountId) {
       draft = null;
       return;
     }
@@ -93,11 +91,10 @@
     try {
       draft = await careerDraftRepository.getDraft({
         accountId,
-        championsId: championsId ?? undefined,
-        ordinal: ordinal ?? undefined,
         cardId: current.card_id,
         scenarioId: current.scenario_id,
-        style: current.style
+        style: current.style,
+        scheduleId: scheduleId ?? undefined
       });
       draftError = '';
     } catch (reason: unknown) {
@@ -112,8 +109,7 @@
     void declaration?.card_id;
     void declaration?.scenario_id;
     void declaration?.style;
-    void ordinal;
-    void championsId;
+    void scheduleId;
     void accountId;
     void loadDraft();
   });
@@ -155,8 +151,8 @@
     <div>
       <h3>Plan the career before it starts</h3>
       <p>
-        Pick the trainee and the goal, and the recommended deck, targets and parent sparks appear
-        while you build the support formation.
+        Pick the trainee, and the recommended deck, targets and parent sparks appear while you build
+        the support formation.
       </p>
     </div>
     <Button
@@ -211,12 +207,6 @@
         Clear
       </Button>
     </div>
-
-    {#if !ordinal}
-      <p class="career-draft-declaration__note">
-        No upcoming Champions Meeting was found, so the plan shows its targets without a round.
-      </p>
-    {/if}
 
     {#if busy}
       <p class="career-draft-declaration__note">Loading the plan...</p>

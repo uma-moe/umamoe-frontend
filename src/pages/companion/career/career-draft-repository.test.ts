@@ -7,47 +7,44 @@ vi.mock('@/services/http/app-http', () => ({
 }));
 
 describe('careerDraftRepository', () => {
-  it('builds the recommendation path with the goal and the trainee', async () => {
+  it('builds the recommendation path from the trainee, the plan name and the picked schedule', async () => {
     request.mockResolvedValue({});
-
     const { careerDraftPath, careerDraftRepository } = await import('./career-draft-repository');
 
-    expect(
-      careerDraftPath({
-        accountId: '123456789012',
-        ordinal: 23,
-        cardId: 100602,
-        scenarioId: 4,
-        style: 'senko'
-      })
-    ).toBe(
-      '/api/v4/recommendations/career/123456789012?card_id=100602&scenario_id=4&ordinal=23&style=senko'
-    );
-
+    const path = careerDraftPath({
+      accountId: '123456789012',
+      cardId: 100602,
+      scenarioId: 4,
+      style: 'senko',
+      name: 'cm23 mile',
+      scheduleId: 'schedule-1'
+    });
     await careerDraftRepository.getDraft({
       accountId: '123456789012',
-      championsId: 23,
       cardId: 100602,
       scenarioId: 4
     });
+
+    expect(path).toBe(
+      '/api/v4/recommendations/career/123456789012?card_id=100602&scenario_id=4&style=senko&name=cm23+mile&schedule_id=schedule-1'
+    );
     expect(request).toHaveBeenLastCalledWith(
-      '/api/v4/recommendations/career/123456789012?card_id=100602&scenario_id=4&champions_id=23'
+      '/api/v4/recommendations/career/123456789012?card_id=100602&scenario_id=4'
     );
   });
 
-  it('encodes the account id and keeps the region when one is given', () => {
-    return import('./career-draft-repository').then(({ careerDraftPath }) => {
-      expect(
-        careerDraftPath({
-          accountId: 'id with/slash',
-          ordinal: 23,
-          cardId: 100602,
-          scenarioId: 1,
-          region: 'jp'
-        })
-      ).toBe(
-        '/api/v4/recommendations/career/id%20with%2Fslash?card_id=100602&scenario_id=1&ordinal=23&region=jp'
-      );
+  it('encodes the account id and keeps the region when one is given', async () => {
+    const { careerDraftPath } = await import('./career-draft-repository');
+
+    const path = careerDraftPath({
+      accountId: 'id with/slash',
+      cardId: 100602,
+      scenarioId: 1,
+      region: 'jp'
     });
+
+    expect(path).toBe(
+      '/api/v4/recommendations/career/id%20with%2Fslash?card_id=100602&scenario_id=1&region=jp'
+    );
   });
 });

@@ -127,6 +127,20 @@ function countThreeStarSparks(factors: unknown): number {
   return total;
 }
 
+interface InventoryUploadPlan {
+  replaceAll: boolean;
+  highWater: number;
+}
+
+/**
+ * The desktop uploader's guard: a read that lost more than half the largest list seen so far
+ * is uploaded without replacing the stored one, so a partial read cannot delete records.
+ */
+function planInventoryUpload(incoming: number, highWater: number | null): InventoryUploadPlan {
+  const shrunk = highWater !== null && incoming * 2 < highWater;
+  return { replaceAll: !shrunk, highWater: Math.max(highWater ?? 0, incoming) };
+}
+
 function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
   if (!accountId || typeof sessionStorage === 'undefined') return null;
   try {
@@ -230,6 +244,8 @@ export class CompanionIngestForwarder {
   #accountNotLinked: AccountNotLinkedNotice | null = null;
   #onSessionUnauthorized?: () => void;
   #activeRun: ActiveManualRunState | null = null;
+  #rosterHighWater: number | null = null;
+  #charactersHighWater: number | null = null;
   #sentKeys = new Set<string>();
   #queue: QueuedJob[] = [];
   #coalesceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -290,6 +306,8 @@ export class CompanionIngestForwarder {
     if (this.#accountId === clean) return;
     this.#accountId = clean;
     this.#accountNotLinked = null;
+    this.#rosterHighWater = null;
+    this.#charactersHighWater = null;
     this.#activeRun = clean ? readStoredActiveRun(clean) : null;
     this.#emit();
   }
@@ -648,13 +666,19 @@ export class CompanionIngestForwarder {
         : [];
     if (cardsRaw.length === 0) return;
 
+    const captureId = isRecord(envelope.payload) ? envelope.payload.capture_id : undefined;
+    const readFromMemory = typeof captureId === 'string' && captureId.startsWith('inventory-');
+    const upload = planInventoryUpload(cardsRaw.length, this.#rosterHighWater);
+    this.#rosterHighWater = upload.highWater;
+
     this.#enqueue({
       dedupeKey: `roster:${envelope.messageId}`,
       endpointPath: '/ingest/support-roster',
       accountId: this.#accountId,
       attempt: 1,
       body: {
-        replace_all: true,
+        replace_all: upload.replaceAll,
+        source: readFromMemory ? 'memory' : 'login',
         cards: cardsRaw
       }
     });
@@ -668,13 +692,17 @@ export class CompanionIngestForwarder {
         : [];
     if (charactersRaw.length === 0) return;
 
+    const upload = planInventoryUpload(charactersRaw.length, this.#charactersHighWater);
+    this.#charactersHighWater = upload.highWater;
+
     this.#enqueue({
       dedupeKey: `characters:${envelope.messageId}`,
       endpointPath: '/ingest/characters',
       accountId: this.#accountId,
       attempt: 1,
       body: {
-        replace_all: true,
+        replace_all: upload.replaceAll,
+        source: 'memory',
         characters: charactersRaw
       }
     });
