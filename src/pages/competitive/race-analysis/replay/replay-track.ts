@@ -226,3 +226,67 @@ export function trackBasis(points: TrackPoint[], distance: number, turn = 1) {
     ny: (sign * dx) / length
   };
 }
+
+export interface TrackSampler {
+  /** Evaluates `(x, y)` at `distance` metres and `lateral` course units outward from the inner rail. */
+  offsetPoint(distance: number, lateral: number, out: { x: number; y: number }): void;
+}
+
+/**
+ * Uniform-distance lookup table over a sampled course so projecting thousands of ensemble dots onto
+ * the curved map runs in O(1) per dot without binary searches or per-dot allocations.
+ */
+export function createTrackSampler(points: TrackPoint[], turn = 1, step = 2): TrackSampler {
+  if (points.length < 2) {
+    return {
+      offsetPoint: (_distance, _lateral, out) => {
+        out.x = TRACK_WIDTH / 2;
+        out.y = TRACK_HEIGHT / 2;
+      }
+    };
+  }
+
+  const start = points[0]!.distance;
+  const end = points.at(-1)!.distance;
+  const span = Math.max(Number.EPSILON, end - start);
+  const count = Math.max(2, Math.ceil(span / step) + 1);
+  const actualStep = span / (count - 1);
+  const invStep = 1 / actualStep;
+  const table = new Float32Array(count * 4);
+
+  for (let i = 0; i < count; i++) {
+    const basis = trackBasis(points, start + i * actualStep, turn);
+    const offset = i * 4;
+    table[offset] = basis.x;
+    table[offset + 1] = basis.y;
+    table[offset + 2] = basis.nx;
+    table[offset + 3] = basis.ny;
+  }
+
+  const lastSegment = count - 2;
+
+  return {
+    offsetPoint(distance, lateral, out) {
+      if (!Number.isFinite(distance) || distance < start || distance > end) {
+        const basis = trackBasis(points, distance, turn);
+        out.x = basis.x + basis.nx * lateral;
+        out.y = basis.y + basis.ny * lateral;
+        return;
+      }
+
+      const scaled = (distance - start) * invStep;
+      const index = Math.min(lastSegment, Math.floor(scaled));
+      const fraction = scaled - index;
+      const a = index * 4;
+      const b = a + 4;
+
+      const x = table[a]! + (table[b]! - table[a]!) * fraction;
+      const y = table[a + 1]! + (table[b + 1]! - table[a + 1]!) * fraction;
+      const nx = table[a + 2]! + (table[b + 2]! - table[a + 2]!) * fraction;
+      const ny = table[a + 3]! + (table[b + 3]! - table[a + 3]!) * fraction;
+
+      out.x = x + nx * lateral;
+      out.y = y + ny * lateral;
+    }
+  };
+}

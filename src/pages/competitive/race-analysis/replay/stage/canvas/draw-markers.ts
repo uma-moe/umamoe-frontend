@@ -31,7 +31,7 @@ const CALLOUTS_BOTTOM = -24;
 const NAME_BOTTOM = -28;
 const CALLOUT_GAP = 2;
 const MODE_HEIGHT = 20;
-const SKILL_HEIGHT = 18;
+export const SKILL_HEIGHT = 18;
 const DIM_OPACITY = 0.25;
 const GATE_TEXT = '#141923';
 
@@ -48,7 +48,7 @@ export interface MarkerPaint {
   compact: boolean;
 }
 
-function calloutWidth(context: Paint2D, callout: MarkerCallout, font: string) {
+export function calloutWidth(context: Paint2D, callout: MarkerCallout, font: string) {
   setFont(context, 600, 10, font);
   if (callout.kind === 'mode') return textWidth(context, callout.text) + 12;
 
@@ -93,13 +93,12 @@ function drawModeCallout(
   context.fillText(text, x + 6, top + MODE_HEIGHT / 2);
 }
 
-function drawSkillCallout(
+export function drawSkillCallout(
   context: Paint2D,
   callout: Extract<MarkerCallout, { kind: 'skill' }>,
   { x, top, width }: { x: number; top: number; width: number },
-  paint: MarkerPaint
+  palette: Pick<StagePalette, 'dark' | 'surface1' | 'fontFamily'>
 ) {
-  const { palette } = paint;
   const colors = callout.debuff
     ? debuffChipColors(palette.dark)
     : skillChipColors(callout.rarity, palette.dark);
@@ -152,7 +151,7 @@ function drawCallouts(context: Paint2D, callouts: MarkerCallout[], paint: Marker
   callouts.forEach((callout, index) => {
     const width = calloutWidth(context, callout, font);
     if (callout.kind === 'mode') drawModeCallout(context, callout.text, -width / 2, top, paint);
-    else drawSkillCallout(context, callout, { x: -width / 2, top, width }, paint);
+    else drawSkillCallout(context, callout, { x: -width / 2, top, width }, paint.palette);
 
     top += (heights[index] ?? 0) + CALLOUT_GAP;
   });

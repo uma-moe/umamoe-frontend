@@ -1,3 +1,4 @@
+import { jpArtLink } from '@/lib/game-assets/art-trees';
 import { drawIcon, type Paint2D } from './canvas-paint';
 import type { StagePalette } from './stage-palette';
 
@@ -5,17 +6,28 @@ export type PortraitShape = 'circle' | 'rounded';
 
 type LoadedImage = HTMLImageElement | 'failed';
 
+function isCrossOrigin(url: string): boolean {
+  if (typeof location === 'undefined') return false;
+  try {
+    return new URL(url, location.href).origin !== location.origin;
+  } catch {
+    return false;
+  }
+}
+
 /** A tile holds the device pixels it covers on screen, so copying it never rescales the portrait. */
 function tileDensity(context: Paint2D) {
   return Math.max(0.25, Math.round(context.getTransform().a * 100) / 100);
 }
 
 /**
- * Portraits for canvas drawing. Each is drawn once into a small tile at the size and pixel density it
- * appears at, so a frame copies a few dozen pixels per runner instead of scaling the full image.
+ * Portraits and skill icons for canvas drawing. Each portrait is drawn once into a small tile at
+ * the size and pixel density it appears at, so a frame copies a few dozen pixels per runner instead
+ * of scaling the full image.
  */
 export class StageImages {
   #images = new Map<string, LoadedImage>();
+  #pending = new Map<string, Promise<void>>();
   #tiles = new Map<string, OffscreenCanvas>();
   #onload: () => void;
 
@@ -29,20 +41,43 @@ export class StageImages {
     const known = this.#images.get(url);
     if (known !== undefined) return known === 'failed' ? undefined : known;
 
-    const image = new Image();
-    image.decoding = 'async';
-    // Portraits come from the asset bucket; without CORS they taint the canvas and clips can't export.
-    image.crossOrigin = 'anonymous';
-    image.src = url;
-    this.#images.set(url, image);
-    image
-      .decode()
-      .then(() => this.#onload())
-      .catch(() => {
-        this.#images.set(url, 'failed');
-        this.#onload();
-      });
+    const jp = jpArtLink(url);
+    const candidates: Array<{ src: string; cors: boolean }> = [{ src: url, cors: true }];
+    if (jp) candidates.push({ src: jp, cors: true });
+    if (isCrossOrigin(url)) {
+      candidates.push({ src: url, cors: false });
+      if (jp) candidates.push({ src: jp, cors: false });
+    }
 
+    const done = new Promise<void>((resolve) => {
+      const attempt = (index: number) => {
+        const candidate = candidates[index];
+        if (!candidate) {
+          this.#images.set(url, 'failed');
+          this.#onload();
+          resolve();
+          return;
+        }
+
+        const image = new Image();
+        image.decoding = 'async';
+        // Try with CORS first so clips stay untainted; fall back when local dev hits an unproxied bucket.
+        if (candidate.cors) image.crossOrigin = 'anonymous';
+        image.src = candidate.src;
+        this.#images.set(url, image);
+        image
+          .decode()
+          .then(() => {
+            this.#onload();
+            resolve();
+          })
+          .catch(() => attempt(index + 1));
+      };
+
+      attempt(0);
+    });
+
+    this.#pending.set(url, done);
     return undefined;
   }
 
@@ -60,8 +95,7 @@ export class StageImages {
     await Promise.all(
       [...urls].map(async (url) => {
         this.image(url);
-        const image = this.#images.get(url);
-        if (image instanceof HTMLImageElement) await image.decode().catch(() => {});
+        await this.#pending.get(url);
       })
     );
   }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { trajectoryAtTime } from '@/lib/race/replay/race-ensemble';
-import { telemetryEnsemble, telemetryReplay } from './report-replay';
+import { compactRaceTrajectory, trajectoryAtTime } from '@/lib/race/replay/race-ensemble';
+import { telemetryEnsemble, telemetryReplay, telemetryTrajectory } from './report-replay';
 import { runnerColor, type ReportTelemetry, type SimulationReport } from '../simulation-report';
 import { createSimulatorUma } from '../../simulator-uma';
+import { simulatorReplayCapture } from '../../simulator-results';
 import type { MonteCarloResult } from '../../simulator-repository';
 
 const course = {
@@ -103,5 +104,68 @@ describe('mean replay from report telemetry', () => {
         10
       )
     ).toBeUndefined();
+  });
+
+  it('builds typed-array trajectories matching compactRaceTrajectory and keeps over 200 races by default', () => {
+    const umas = ['A', 'B'].map(createSimulatorUma);
+    const direct = telemetryTrajectory(result, 0, course.distance, 10, 2);
+    const viaReplay = compactRaceTrajectory(
+      simulatorReplayCapture(telemetryReplay(result, 0, course, 10, 2), umas, course),
+      [0, 1],
+      0,
+      0
+    );
+
+    expect(Array.from(direct.times)).toEqual(Array.from(viaReplay.times));
+    expect(direct.finishTimes).toEqual(viaReplay.finishTimes);
+    for (let i = 0; i < viaReplay.values.length; i++) {
+      expect(direct.values[i]).toBeCloseTo(viaReplay.values[i]!, 3);
+    }
+
+    const runs = 250;
+    const cols = [0, 1, 2, 3].map(() => new Float32Array(runs * 2 * 2));
+    const offsets = [0];
+    const finishSeconds: number[] = [];
+    const finishValues: number[][] = [];
+
+    for (let source = 0; source < 2; source++) {
+      for (let run = 0; run < runs; run++) {
+        const idx = (source * runs + run) * 2;
+        cols[0]![idx] = 0;
+        cols[0]![idx + 1] = 55;
+        cols[1]![idx] = 1 + source;
+        cols[1]![idx + 1] = 2 + source;
+        cols[2]![idx] = 20;
+        cols[2]![idx + 1] = 22;
+        cols[3]![idx] = 100;
+        cols[3]![idx + 1] = 60;
+        offsets.push(idx + 2);
+        finishSeconds.push(1.8 + source * 0.2);
+        finishValues.push([100, 2 + source, 22, 40]);
+      }
+    }
+
+    const large = {
+      ...result,
+      runs,
+      seeds: Array.from({ length: runs }, (_, i) => i + 1),
+      finish_order: Array.from({ length: runs }, () => [0, 1]),
+      finish_times: Array.from({ length: runs }, () => [1.8, 2.0]),
+      report: {
+        ...result.report!,
+        samples: runs,
+        telemetry: {
+          interval_seconds: 1,
+          offsets,
+          finish_seconds: finishSeconds,
+          finish_values: finishValues,
+          columns: cols
+        }
+      }
+    } as unknown as MonteCarloResult;
+
+    const ensemble = telemetryEnsemble(large, umas, course, 10)!;
+    expect(ensemble.trajectories).toHaveLength(250);
+    expect(ensemble.runs).toBe(250);
   });
 });

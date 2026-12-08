@@ -663,6 +663,12 @@
             <strong>Populating the field…</strong>
           {:else if busy}
             <strong>Simulating the field…</strong>
+          {:else if simulatorRoster.umas.length < 2}
+            <strong>
+              {simulatorRoster.umas.length}
+              {simulatorRoster.umas.length === 1 ? 'runner' : 'runners'}
+            </strong>
+            <span>Add at least 2 runners to run a race</span>
           {:else}
             <strong>
               {simulatorRoster.umas.length}

@@ -1,11 +1,11 @@
-import type { ParsedRaceCapture, RaceFrame } from '@/lib/race/capture/race-capture-parser';
+import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import {
-  compactRaceTrajectory,
   meanRaceCapture,
   trajectoryPreviewSamples,
   type RaceTrajectory
 } from '@/lib/race/replay/race-ensemble';
+import { DEFAULT_MONTE_CARLO_RUNS } from '../../requests/run-limits';
 import { telemetrySample } from '../telemetry/report-telemetry';
 import { runnerColor } from '../simulation-report';
 import { simulatorReplayCapture, type SimulatorReplay } from '../../simulator-results';
@@ -14,8 +14,10 @@ import type { SimulatorUma } from '../../simulator-uma';
 
 /** Replay lanes are stored in units of the track width, 0 at the inner rail. */
 const LANE_UNITS = 9999;
-/** Every race drawn faintly costs a chart series; beyond this the races are spread evenly across the batch. */
+/** Cap on individual background race lines drawn inside the SVG telemetry chart. */
 export const MEAN_REPLAY_RACES = 200;
+/** Stacked canvas replays draw every detailed race up to the per-race detail cap (1,000). */
+export const ENSEMBLE_REPLAY_RACES = DEFAULT_MONTE_CARLO_RUNS;
 
 /** Whole seconds plus each runner's exact finish, so every finish lands on a frame. */
 function frameTimes(finishes: number[]): number[] {
@@ -25,6 +27,79 @@ function frameTimes(finishes: number[]): number[] {
   ].sort((a, b) => a - b);
 
   return times.filter((time, index) => !index || time - times[index - 1]! > 1e-6);
+}
+
+/**
+ * Compact per-race trajectory built directly from report telemetry typed arrays without allocating
+ * intermediate JS replay frames. Matches `compactRaceTrajectory(telemetryReplay(...))` numerically.
+ */
+export function telemetryTrajectory(
+  result: MonteCarloResult,
+  run: number,
+  distance: number,
+  laneWidth: number,
+  count = result.finish_times[run]?.length ?? 0
+): RaceTrajectory {
+  const report = result.report;
+  const telemetry = report?.telemetry;
+
+  if (!report || !telemetry || run < 0 || run >= report.samples) {
+    throw new Error('This batch has no telemetry for race ' + (run + 1) + '.');
+  }
+
+  const curves = Array.from({ length: count }, (_, source) => source * report.samples + run);
+  const finishTimes = curves.map((curve) => telemetry.finish_seconds[curve]!);
+  const scale = LANE_UNITS / Math.max(0.1, laneWidth);
+  const lane = (metres: number) => Math.max(0, Math.min(LANE_UNITS, metres * scale));
+
+  const times = Float64Array.from(frameTimes(finishTimes));
+  const stride = count * 4;
+  const values = new Float32Array(times.length * stride);
+  const finishValues = new Float32Array(stride);
+
+  for (let source = 0; source < count; source++) {
+    const [, sideways = 0, speed = 0, hp = 0] = telemetry.finish_values[curves[source]!]!;
+    const offset = source * 4;
+    finishValues[offset] = distance;
+    finishValues[offset + 1] = lane(sideways);
+    finishValues[offset + 2] = speed * 100;
+    finishValues[offset + 3] = Math.max(0, hp);
+  }
+
+  for (let frameIndex = 0; frameIndex < times.length; frameIndex++) {
+    const time = times[frameIndex]!;
+    const frameOffset = frameIndex * stride;
+
+    for (let source = 0; source < count; source++) {
+      const offset = source * 4;
+      const target = frameOffset + offset;
+      const finish = finishTimes[source]!;
+
+      if (time >= finish - 1e-6) {
+        values[target] = finishValues[offset]!;
+        values[target + 1] = finishValues[offset + 1]!;
+        values[target + 2] = 0;
+        values[target + 3] = finishValues[offset + 3]!;
+        continue;
+      }
+
+      const curve = curves[source]!;
+      values[target] = Math.max(0, Math.min(distance, telemetrySample(telemetry, curve, time, 0)));
+      values[target + 1] = lane(telemetrySample(telemetry, curve, time, 1));
+      values[target + 2] = telemetrySample(telemetry, curve, time, 2) * 100;
+      values[target + 3] = Math.max(0, telemetrySample(telemetry, curve, time, 3));
+    }
+  }
+
+  return {
+    sample: run,
+    seed: result.seeds[run] ?? run,
+    count,
+    times,
+    values,
+    finishTimes,
+    finishValues
+  };
 }
 
 /**
@@ -100,12 +175,11 @@ export function telemetryEnsemble(
   course: RaceCourse,
   laneWidth: number,
   track: ParsedRaceCapture['track'] = {},
-  limit = MEAN_REPLAY_RACES
+  limit = ENSEMBLE_REPLAY_RACES
 ): TelemetryEnsemble | undefined {
   const report = result.report;
   if (!report?.telemetry || !report.samples || umas.length < 1) return undefined;
-  const runs = trajectoryPreviewSamples(report.samples, limit),
-    sources = umas.map((_, source) => source);
+  const runs = trajectoryPreviewSamples(report.samples, limit);
 
   // Validate one race fully; the others share its runners and only differ in frames.
   const base = simulatorReplayCapture(
@@ -119,29 +193,9 @@ export function telemetryEnsemble(
     runner.raw = { ...runner.raw, team_color: runnerColor(runner.index) };
   });
 
-  const trajectories = runs.map((run, index) => {
-    const replay = index ? telemetryReplay(result, run, course, laneWidth, umas.length) : undefined;
-    const frames: RaceFrame[] = replay
-      ? replay.frames.map((frame) => ({
-          time: frame.time,
-          horses: frame.runners.map((runner) => ({
-            distance: runner.distance,
-            lanePosition: runner.lane_units,
-            speed: runner.speed_units,
-            hp: runner.hp_units,
-            temptationMode: 0,
-            blockFrontHorseIndex: -1
-          }))
-        }))
-      : base.frames;
-
-    return compactRaceTrajectory(
-      { ...base, randomSeed: result.seeds[run] ?? run, frames },
-      sources,
-      run,
-      0
-    );
-  });
+  const trajectories = runs.map((run) =>
+    telemetryTrajectory(result, run, course.distance, laneWidth, umas.length)
+  );
 
   const mean = meanRaceCapture(trajectories, base);
   return {

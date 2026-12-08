@@ -72,7 +72,8 @@ export function stageGeometry({
   viewport,
   finishFocus,
   fieldInset,
-  snap
+  snap,
+  railClearance = RAIL_CLEARANCE
 }: {
   size: StageSize;
   viewport: DistanceWindow;
@@ -81,6 +82,8 @@ export function stageGeometry({
   /** Width covered by the race field overlay at the right edge, kept clear of runners. */
   fieldInset: number;
   snap: PixelSnap;
+  /** Clearance above the inner rail for lane 0 (defaults to half a portrait for marker view). */
+  railClearance?: number;
 }): StageGeometry {
   const clearFraction = Math.min(0.5, Math.max(0, fieldInset / Math.max(1, size.width)));
   const racingWindow = viewport.max - viewport.min;
@@ -91,7 +94,8 @@ export function stageGeometry({
   // Rounded so float noise in the moving window does not rescale the course every frame.
   const viewMetres = Math.round((display.max - display.min) * 1000) / 1000;
   const pixelsPerMetre = size.width / Math.max(1, viewMetres);
-  const railY = Math.max(LANE_TOP + RAIL_CLEARANCE + 40, size.height - DISTANCE_STRIP);
+  const clearance = Math.max(0, railClearance);
+  const railY = Math.max(LANE_TOP + clearance + 40, size.height - DISTANCE_STRIP);
 
   return {
     size,
@@ -99,7 +103,7 @@ export function stageGeometry({
     pixelsPerMetre,
     scroll: snapPixel(display.min * pixelsPerMetre, snap),
     railY,
-    laneBottom: railY - RAIL_CLEARANCE
+    laneBottom: railY - clearance
   };
 }
 
@@ -266,10 +270,11 @@ export function courseScene({
   const clearOfBrand = (x: number) => besideBrand || x - DISTANCE_LABEL_HALF_WIDTH > brand.right;
 
   const startLaneYs = startLanes.map((lane) => laneY(geometry, lane / laneMax));
+  const stallHalf = Math.min(PORTRAIT / 2, Math.max(6, geometry.railY - geometry.laneBottom));
   const gate =
     inView(0) && startLaneYs.length
       ? {
-          stalls: gateStalls(startLaneYs, PORTRAIT / 2),
+          stalls: gateStalls(startLaneYs, stallHalf),
           front: viewX(0) + GATE_FRONT,
           depth: GATE_DEPTH,
           open: gateOpen

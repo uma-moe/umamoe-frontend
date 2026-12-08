@@ -44,10 +44,12 @@ test('a resting view snaps its scroll to whole device pixels and a moving one ke
 
 test('lanes run from the rail clearance up to the outermost lane row', () => {
   const geometry = geometryFor({ min: 0, max: 100 });
+  const dotGeometry = geometryFor({ min: 0, max: 100 }, { railClearance: 6 });
 
   expect(laneY(geometry, 1)).toBe(LANE_TOP);
   expect(laneY(geometry, 0)).toBe(geometry.laneBottom);
   expect(geometry.laneBottom).toBeLessThan(geometry.railY);
+  expect(dotGeometry.railY - dotGeometry.laneBottom).toBe(6);
 });
 
 test('only the phase changes inside the race draw start lines, each distance once', () => {

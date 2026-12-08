@@ -36,6 +36,7 @@
     type MarginUnit
   } from '../../simulation-comparison';
   import { finishTimeBinTitle, finishTimeDigits, racesLabel } from '../run-comparison';
+  import OnDemandEnsembleReplay from '../../replay/OnDemandEnsembleReplay.svelte';
   import { buildChanges, isSameBuild } from './build-changes';
   import type { SimulatorUma } from '../../../simulator-uma';
 
@@ -107,6 +108,25 @@
   const baseline = $derived(runnerOutcome(result, active));
   const rows = $derived(alternatives.filter((row) => row.source === active));
   const uncompared = $derived(rows.filter((row) => !row.outcome).length);
+
+  /** Builds head-to-head field placing current build + alternatives alongside field opponents. */
+  const buildWatchUmas = $derived.by(() => {
+    if (!rows.length) return [];
+    const currentLabeled: SimulatorUma = {
+      ...current,
+      name: `${current.name} (Current)`,
+      teamId: 1
+    };
+    const altLabeled = rows.map((row, idx): SimulatorUma => ({
+      ...row.uma,
+      name: row.uma.name,
+      teamId: idx + 2
+    }));
+    const others = umas.filter((_, index) => index !== active);
+    return [currentLabeled, ...altLabeled, ...others].slice(0, 18);
+  });
+
+  const buildWatchPicked = $derived(Array.from({ length: rows.length + 1 }, (_, index) => index));
 
   /** An alternative reruns the batch's first races, as many as one comparison may race. */
   const comparedRaces = $derived(Math.min(result.runs, MAX_COMPARISON_RACES));
@@ -664,6 +684,23 @@
     </p>
   {/if}
 </ChartFrame>
+{#if course && rows.length > 0 && buildWatchUmas.length >= 2}
+  <div class="build-watch-display">
+    <OnDemandEnsembleReplay
+      id="build-alternatives-race-display"
+      title="Compare builds on the track"
+      description="Races the current build and each alternative together in this field with randomized gates. Use Picked to isolate the compared builds as colored dots, bell curves, and active skills."
+      actionLabel="Watch builds race"
+      emptyTitle="Watch these builds race head to head"
+      emptyDetail="Simulate the current build alongside your alternatives on this course to see where skill and stat differences separate them."
+      umas={buildWatchUmas}
+      picked={buildWatchPicked}
+      {course}
+      setup={input.setup}
+      seed={result.seeds[0] ?? input.seed}
+    />
+  </div>
+{/if}
 {#if editing}
   <SimulatorUmaEditor
     uma={editing}
@@ -676,4 +713,7 @@
 <style>
   @import '../../verdict-chip.css';
   @import './build-comparisons.css';
+  .build-watch-display {
+    margin-top: 8px;
+  }
 </style>

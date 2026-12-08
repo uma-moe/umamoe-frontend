@@ -5,6 +5,7 @@
   import SelectField, { type SelectOption } from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import { trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
+  import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import { HttpError } from '@/services/http/http-client';
   import SimulatorShell from './shell/SimulatorShell.svelte';
   import RaceBar from './shell/RaceBar.svelte';
@@ -51,7 +52,10 @@
     result: TeamComparison;
     teams: TeamLineup[];
     course: RaceCourse;
+    setup: RaceSetupInput;
+    seed: number;
     track: string;
+    trackMeta: ParsedRaceCapture['track'];
     key: string;
   } | null>(null);
 
@@ -86,6 +90,7 @@
     if (!course) return 'Pick a track and course first.';
     if (seedInvalid) return 'Fix the seed first.';
     if (roomsInvalid) return 'Shared rooms must be 1 to ' + roomLimit.toLocaleString('en-US') + '.';
+    if (!teamCompare.teams.length) return 'Add at least one team first.';
 
     for (const team of teamCompare.teams) {
       const problem = teamProblem(team);
@@ -210,12 +215,15 @@
 
     const target = structuredClone($state.snapshot(course));
     const teams = structuredClone($state.snapshot(teamCompare.teams));
+    const raceSetup = $state.snapshot(setup);
+    const raceSeed = Number(simulatorSession.seed);
     const key = inputKey;
-    const track = [
-      optionLabel(GROUND_OPTIONS, simulatorSession.ground),
-      optionLabel(WEATHER_OPTIONS, simulatorSession.weather),
-      optionLabel(SEASON_OPTIONS, simulatorSession.season)
-    ]
+    const trackMeta: ParsedRaceCapture['track'] = {
+      condition: optionLabel(GROUND_OPTIONS, simulatorSession.ground),
+      weather: optionLabel(WEATHER_OPTIONS, simulatorSession.weather),
+      season: optionLabel(SEASON_OPTIONS, simulatorSession.season)
+    };
+    const track = [trackMeta.condition, trackMeta.weather, trackMeta.season]
       .filter(Boolean)
       .join(', ');
 
@@ -225,9 +233,9 @@
       const body = buildTeamsRequest({
         courseId: target.course_id,
         sourceCourseId: teamCompare.source ? Number(teamCompare.source) : undefined,
-        seed: Number(simulatorSession.seed),
+        seed: raceSeed,
         rooms: Number(teamCompare.rooms),
-        setup: $state.snapshot(setup),
+        setup: raceSetup,
         teams: teams.map((team) => ({
           name: team.name,
           runners: team.umas.map((uma) => ({
@@ -239,7 +247,16 @@
       });
 
       const response = await simulatorRepository.teams({ body: { ...body } });
-      run = { result: response.result, teams, course: target, track, key };
+      run = {
+        result: response.result,
+        teams,
+        course: target,
+        setup: raceSetup,
+        seed: raceSeed,
+        track,
+        trackMeta,
+        key
+      };
       await tick();
       showResult();
     } catch (reason) {
@@ -382,7 +399,10 @@
             comparison={run.result}
             teams={run.teams}
             course={run.course}
+            setup={run.setup}
+            seed={run.seed}
             track={run.track}
+            trackMeta={run.trackMeta}
             {sourceLabel}
             stale={run.key !== inputKey}
           />
