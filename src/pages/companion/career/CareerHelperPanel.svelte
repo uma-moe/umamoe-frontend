@@ -47,13 +47,8 @@
   } from '../companion-repository';
   import type { CompanionStageLayout } from '../companion-scale';
   import CompanionIntegrationsBar from '../CompanionIntegrationsBar.svelte';
-  import CareerDraftCard from './CareerDraftCard.svelte';
-  import CareerDraftDeclaration from './CareerDraftDeclaration.svelte';
-  import CareerPlanSurface from './CareerPlanSurface.svelte';
-  import CareerSchedulePicker from './CareerSchedulePicker.svelte';
   import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
   import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
-  import type { RaceScheduleRecord } from './race-schedule-repository';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
   import {
@@ -371,20 +366,10 @@
   let draft = $state<CareerDraftRecommendation | null>(null);
   let draftError = $state('');
   let draftBusy = $state(false);
-  let draftScheduleId = $state<string | null>(null);
-  let draftScheduleRevision = $state(0);
-  let declaringDraft = $state(false);
-
-  // The draft embeds the picked schedule's races, so editing that schedule reloads the draft.
-  function handleScheduleSaved(schedule: RaceScheduleRecord): void {
-    if (schedule.schedule_id === draftScheduleId) draftScheduleRevision += 1;
-  }
 
   $effect(() => {
     const packet = startPacket;
     const target = accountId;
-    const scheduleId = draftScheduleId;
-    void draftScheduleRevision;
     if (!packet || !target) {
       draft = null;
       return;
@@ -397,7 +382,6 @@
         accountId: target,
         cardId: packet.card_id,
         scenarioId: packet.scenario_id,
-        scheduleId: scheduleId ?? undefined,
         region: packet.region
       })
       .then((result) => {
@@ -421,56 +405,6 @@
       cancelled = true;
     };
   });
-
-  const draftCardName = $derived((supportCardId: number) => {
-    const card = activeCatalog.supportCards.get(supportCardId);
-    return card?.name ?? `Support ${supportCardId}`;
-  });
-
-  const draftTraineeName = $derived(
-    startPacket ? (activeCatalog.characters.get(startPacket.card_id)?.name ?? null) : null
-  );
-
-  let roster = $state<SupportRosterEntry[]>([]);
-
-  $effect(() => {
-    const target = accountId;
-    if (!target) {
-      roster = [];
-      return;
-    }
-    let cancelled = false;
-    void companionRepository
-      .getSupportRoster(target)
-      .then((entries) => {
-        if (!cancelled) roster = entries;
-      })
-      .catch(() => {
-        if (!cancelled) roster = [];
-      });
-    return () => {
-      cancelled = true;
-    };
-  });
-
-  const supportCardOptions = $derived(
-    [...activeCatalog.supportCards.values()].map((card) => ({
-      id: String(card.id),
-      title: card.cardFullName ?? card.cardName ?? card.name,
-      type: card.type as never,
-      rarity: (card.rarity >= 3 ? 'SSR' : card.rarity === 2 ? 'SR' : 'R') as 'SSR' | 'SR' | 'R'
-    }))
-  );
-
-  const traineeOptions = $derived(
-    [...activeCatalog.characters.entries()]
-      .map(([cardId, character]) => ({
-        id: String(cardId),
-        name: character.name,
-        subtitle: character.subtitle || undefined
-      }))
-      .sort((left, right) => left.name.localeCompare(right.name))
-  );
 
   $effect(() => {
     if (hasLiveCareer && previewSample) {
@@ -1169,429 +1103,297 @@
 </script>
 
 <div class="career-workspace">
-  {#if hasLiveCareer && !startPacket && accountId}
-    <div class="career-workspace__declare">
-      <span>
-        {declaringDraft
-          ? 'Declaring a draft for the next career.'
-          : 'Not in a career? Declare the draft for the formation screen.'}
-      </span>
-      <Button
-        variant="secondary"
-        size="sm"
-        onclick={() => (declaringDraft = !declaringDraft)}
-      >
-        {declaringDraft ? 'Hide declaration' : 'Declare a draft'}
-      </Button>
-    </div>
-  {/if}
-
-  {#if startPacket || (!hasLiveCareer && accountId) || (declaringDraft && accountId)}
-    <CareerSchedulePicker
-      {accountId}
-      cardId={startPacket?.card_id ?? null}
-      bind:scheduleId={draftScheduleId}
-      characterOptions={traineeOptions}
-      scenarios={scenarioCatalog}
-      onsaved={handleScheduleSaved}
-    />
-  {/if}
-
-  {#if startPacket}
-    <CareerPlanSurface
-      {accountId}
-      {draft}
-      traineeName={draftTraineeName ?? `Trainee ${startPacket.card_id}`}
-      supportCards={supportCardOptions}
-      supportCardName={draftCardName}
-      {roster}
-    />
-  {:else if !hasLiveCareer || declaringDraft}
-    {#if accountId}
-      <CareerDraftDeclaration
-        {accountId}
-        scheduleId={draftScheduleId}
-        scheduleRevision={draftScheduleRevision}
-        scenarios={scenarioCatalog}
-        characterOptions={traineeOptions}
-        characterName={(cardId) =>
-          activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}
-        supportCardName={draftCardName}
-        supportCards={supportCardOptions}
-        {roster}
+  {#if !career || !spPlan}
+    {#if activeFactorsView}
+      <CareerSparkRerollCard
+        factors={activeFactorsView.factors}
+        traineeName={activeFactorsView.traineeName}
+        traineeImage={activeFactorsView.traineeImage}
+        factorsCatalog={activeFactorsView.factorsCatalog}
+        skillsCatalog={activeCatalog.skills}
+        g1SaddleGroups={activeCatalog.g1SaddleGroups}
+        isSample={activeFactorsView.isSample}
+        ondismiss={() => session.dismissLiveFactors()}
       />
     {/if}
-  {/if}
 
-  {#if !declaringDraft}
-    {#if !career || !spPlan}
-      {#if activeFactorsView}
-        <CareerSparkRerollCard
-          factors={activeFactorsView.factors}
-          traineeName={activeFactorsView.traineeName}
-          traineeImage={activeFactorsView.traineeImage}
-          factorsCatalog={activeFactorsView.factorsCatalog}
-          skillsCatalog={activeCatalog.skills}
-          g1SaddleGroups={activeCatalog.g1SaddleGroups}
-          isSample={activeFactorsView.isSample}
-          ondismiss={() => session.dismissLiveFactors()}
-        />
-      {/if}
-
-      <EmptyState
-        icon="gamepad"
-        title={session.connectionState === 'connected'
-          ? 'Waiting for an active career turn'
-          : 'Connect the desktop companion to start live tracking'}
-        description={waitingDescription}
-      >
-        {#snippet actions()}
+    <EmptyState
+      icon="gamepad"
+      title={session.connectionState === 'connected'
+        ? 'Waiting for an active career turn'
+        : 'Connect the desktop companion to start live tracking'}
+      description={waitingDescription}
+    >
+      {#snippet actions()}
+        <Button
+          variant="primary"
+          size="sm"
+          onclick={() => (previewSample = true)}
+        >
+          Preview Sample Turn
+        </Button>
+        {#if session.connectionState !== 'connected' && onOpenSetup}
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
-            onclick={() => (previewSample = true)}
+            onclick={onOpenSetup}
           >
-            Preview Sample Turn
+            Open Setup
           </Button>
-          {#if session.connectionState !== 'connected' && onOpenSetup}
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={onOpenSetup}
-            >
-              Open Setup
-            </Button>
-          {:else if session.connectionState === 'connected'}
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={() => session.requestSnapshot()}
-            >
-              Request Snapshot
-            </Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
+        {:else if session.connectionState === 'connected'}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => session.requestSnapshot()}
+          >
+            Request Snapshot
+          </Button>
+        {/if}
+      {/snippet}
+    </EmptyState>
 
-      <CompanionIntegrationsBar {accountId} />
-    {:else}
-      {#if career.isSample}
-        <div class="career-sample-bar">
-          <span>Sample Classic Year turn. Launch Uma Musume for live data.</span>
-          <div class="career-sample-actions">
-            <Button
-              variant={previewSampleEvent ? 'primary' : 'secondary'}
-              size="sm"
-              onclick={() => (previewSampleEvent = !previewSampleEvent)}
-            >
-              {previewSampleEvent ? 'Hide Event' : 'Preview Event'}
-            </Button>
-            <Button
-              variant={previewSampleSparks ? 'primary' : 'secondary'}
-              size="sm"
-              onclick={() => {
-                previewSampleSparks = !previewSampleSparks;
-                if (!previewSampleSparks) previewSampleReroll = false;
-              }}
-            >
-              {previewSampleSparks ? 'Hide Spark Odds' : 'Spark Reroll'}
-            </Button>
-            {#if previewSampleSparks}
-              <div class="sample-mode-swap">
-                <SegmentedControl
-                  label="Spark preview mode"
-                  compact
-                  options={sparkPreviewModeOptions}
-                  value={previewSampleReroll ? 'compare' : 'single'}
-                  onchange={(next) => (previewSampleReroll = next === 'compare')}
-                />
-              </div>
-            {/if}
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={() => {
-                previewSample = false;
-                previewSampleEvent = false;
-                previewSampleSparks = false;
-                previewSampleReroll = false;
-              }}
-            >
-              Exit Sample
-            </Button>
-          </div>
-        </div>
-      {/if}
-
-      {#if actionError}
-        <Banner
-          title="Handoff failed"
-          tone="warning"
-          reportable={false}
-        >
-          {actionError}
-        </Banner>
-      {/if}
-      {#if actionFeedback}
-        <Banner
-          title={actionFeedback}
-          tone="success"
-          reportable={false}
-        />
-      {/if}
-
-      {#if activeFactorsView}
-        <CareerSparkRerollCard
-          factors={activeFactorsView.factors}
-          traineeName={activeFactorsView.traineeName}
-          traineeImage={activeFactorsView.traineeImage}
-          factorsCatalog={activeFactorsView.factorsCatalog}
-          skillsCatalog={activeCatalog.skills}
-          g1SaddleGroups={activeCatalog.g1SaddleGroups}
-          isSample={activeFactorsView.isSample}
-          ondismiss={() => {
-            if (activeFactorsView.isSample) {
-              previewSampleSparks = false;
-              previewSampleReroll = false;
-            } else {
-              session.dismissLiveFactors();
-            }
-          }}
-        />
-      {/if}
-
-      {#if activeEventView}
-        <CareerEventCard
-          title={activeEventView.title}
-          sourceLabel={activeEventView.sourceLabel}
-          sourceImage={activeEventView.sourceImage}
-          chainStepLabel={activeEventView.chainStepLabel}
-          storyId={activeEventView.storyId}
-          choiceNumbers={activeEventView.choiceNumbers}
-          choiceMeta={activeEventView.choiceMeta}
-          decodedChoices={activeEventView.decodedChoices}
-          analyzedChoices={activeEventView.analyzedChoices}
-          cardEventPassives={activeEventView.cardEventPassives}
-          selectedChoice={selectedEventChoice?.choiceNumber ?? null}
-          hoveredChoiceNumber={hoveredEventChoice?.choiceNumber ?? liveHoveredChoiceNumber}
-          cached={activeEventView.cached}
-          gameToraUrl={career.gameToraUrl}
-          onhoverchoice={(choice) => (hoveredEventChoice = choice)}
-          onhoverpreview={(preview) => (hoveredEventPreview = preview)}
-          onselectchoice={(choice) => (selectedEventChoice = choice)}
-          ondismiss={() => {
-            if (activeEventView.isSampleEvent) previewSampleEvent = false;
-            else session.dismissActiveEvent();
-          }}
-        />
-      {/if}
-
-      <div class="career-cockpit-frame">
-        <CareerTurnHeader
-          traineeName={career.traineeName}
-          traineeSubtitle={career.traineeSubtitle}
-          traineeImage={career.traineeImage}
-          scenarioName={career.scenarioName}
-          scenarioImage={career.scenarioImage}
-          turn={career.turn}
-          maxTurns={career.maxTurns}
-          calendarLabel={career.calendarLabel}
-          mood={career.mood}
-          energy={career.energy}
-          maxEnergy={career.maxEnergy}
-          {projectedEnergyDelta}
-          {projectedSpDelta}
-          {projectedStatDeltas}
-          {projectedRawStatDeltas}
-          skillPoints={career.skillPoints}
-          fans={career.fans}
-          wins={career.wins}
-          races={career.races}
-          evaluationValue={career.evaluationValue}
-          conditions={career.conditions}
-          statBars={career.statBars}
-          endingBonus={career.endingBonus}
-          spPlan={effectiveSpPlan ?? spPlan}
-          livePaceJudge={career.livePaceJudge}
-          advisories={career.advisories}
-          isSample={career.isSample}
-        >
-          {#snippet actions()}
-            <Menu
-              label="Tools"
-              ariaLabel="Export and simulator tools"
-              menuLabel="Career tools"
-              icon="tools"
-              items={toolsMenuItems}
-              onselect={handleToolSelect}
-            />
-          {/snippet}
-        </CareerTurnHeader>
-
-        <CareerTimelineStrip
-          turn={career.turn}
-          maxTurns={career.maxTurns}
-          milestones={career.milestones}
-          turnLog={career.turnLog}
-        />
-
-        <div class="cockpit-top-row">
-          <div class="cockpit-cell-left">
-            <FacilityTrainingTable
-              columns={career.facilities}
-              bind:gainMode
-              bind:rows={rowPrefs}
-              {selectedFacility}
-              {liveSelectedFacility}
-              hoveredFacility={hoveredFacility ?? liveHoveredFacility}
-              currentStats={career.stats}
-              statCaps={career.statCaps}
-              energy={career.energy}
-              maxEnergy={career.maxEnergy}
-              mood={career.mood}
-              consecutiveRaces={career.consecutiveRaces}
-              hasNegativeCondition={career.hasNegativeCondition}
-              deckBonuses={career.deckBonuses}
-              bestRaceToday={career.bestRaceToday}
-              goalRaceToday={career.goalRaceToday}
-              onselectfacility={handleSelectFacility}
-              onhoverfacility={(idx) => (hoveredFacility = idx)}
-              ongainmodechange={saveGainMode}
-              onrowschange={saveRowPrefs}
-              onopenraces={() => selectUtilityTab('goals')}
-            />
-          </div>
-
-          {#if stageLayout === 'wide'}
-            <div class="cockpit-cell-right cockpit-cell-skills">
-              <div class="cockpit-skills-fill">
-                <CareerSpPlannerCard
-                  plan={effectiveSpPlan ?? spPlan}
-                  learnedSkills={career.learnedSkills}
-                  partnerHintPools={career.partnerHintPools}
-                  eventSkillPool={career.eventSkillPool}
-                  activeFacility={previewFacility}
-                  {activePartnerSlot}
-                  pinnedPartnerSlot={selectedPartnerSlot}
-                  hasFastLearner={career.hasFastLearner}
-                  strategy={spStrategy}
-                  sortBy={spSort}
-                  onstrategychange={(next) => (spStrategy = next)}
-                  onsortchange={(next) => (spSort = next)}
-                  ontoggleskill={toggleSkillPreference}
-                  onresetoverrides={resetSkillOverrides}
-                  onclearpartner={() => (selectedPartnerSlot = null)}
-                  hasOverrides={lockedSkillIds.size > 0 || avoidedSkillIds.size > 0}
-                  highlightedSkillIds={eventHighlightedSkillIds}
-                />
-              </div>
-            </div>
-          {/if}
-        </div>
-
-        <div
-          class="cockpit-bottom-row"
-          class:has-scenario-col={stageLayout === 'wide' && Boolean(career.scenarioTracker)}
-        >
-          <div class="cockpit-cell-left">
-            <CareerDeckBar
-              partners={career.deckPartners}
-              highlightedFacility={previewFacility}
-              {selectedPartnerSlot}
-              {hoveredPartnerSlot}
-              {eventBondPreview}
-              deckBonuses={career.deckBonuses}
-              akikawaFanFest={career.akikawaFanFest}
-              bind:hideMaxed
-              onhidemaxedchange={saveHideMaxed}
-              onhoverpartner={(slot) => (hoveredPartnerSlot = slot)}
-              onselectpartner={handleSelectPartner}
-            />
-
-            {#if stageLayout === 'tall'}
-              <div class="cockpit-pane-divider">
-                <section
-                  class="utility-panel"
-                  aria-label="Scenario knowledge, goals, and run pace"
-                >
-                  <header class="utility-head">
-                    <div class="utility-tabs-bar">
-                      <Tabs
-                        items={utilityTabItems}
-                        value={activeUtilityTabId}
-                        variant="pills"
-                        compact
-                        label="Career detail panels"
-                        onchange={(next) => selectUtilityTab(next as SecondaryUtilityTab)}
-                      />
-                    </div>
-                  </header>
-
-                  <div class="utility-body">
-                    {#if activeUtilityTabId === 'scenario' && career.scenarioTracker}
-                      <ScenarioTrackerPanel
-                        tracker={career.scenarioTracker}
-                        scenarioImage={career.scenarioImage}
-                      />
-                    {:else if activeUtilityTabId === 'goals'}
-                      <ScheduleCountdown
-                        races={career.scheduledRaces}
-                        currentFans={career.fans}
-                        deckBonuses={career.deckBonuses}
-                        todayRaces={career.todayRaces}
-                        consecutiveRaces={career.consecutiveRaces}
-                      />
-                    {:else}
-                      {@render paceIntelContent()}
-                    {/if}
-                  </div>
-                </section>
-              </div>
-            {/if}
-          </div>
-
-          {#if stageLayout === 'wide' && career.scenarioTracker}
-            <div class="cockpit-cell-mid">
-              <ScenarioTrackerPanel
-                tracker={career.scenarioTracker}
-                scenarioImage={career.scenarioImage}
+    <CompanionIntegrationsBar {accountId} />
+  {:else}
+    {#if career.isSample}
+      <div class="career-sample-bar">
+        <span>Sample Classic Year turn. Launch Uma Musume for live data.</span>
+        <div class="career-sample-actions">
+          <Button
+            variant={previewSampleEvent ? 'primary' : 'secondary'}
+            size="sm"
+            onclick={() => (previewSampleEvent = !previewSampleEvent)}
+          >
+            {previewSampleEvent ? 'Hide Event' : 'Preview Event'}
+          </Button>
+          <Button
+            variant={previewSampleSparks ? 'primary' : 'secondary'}
+            size="sm"
+            onclick={() => {
+              previewSampleSparks = !previewSampleSparks;
+              if (!previewSampleSparks) previewSampleReroll = false;
+            }}
+          >
+            {previewSampleSparks ? 'Hide Spark Odds' : 'Spark Reroll'}
+          </Button>
+          {#if previewSampleSparks}
+            <div class="sample-mode-swap">
+              <SegmentedControl
+                label="Spark preview mode"
+                compact
+                options={sparkPreviewModeOptions}
+                value={previewSampleReroll ? 'compare' : 'single'}
+                onchange={(next) => (previewSampleReroll = next === 'compare')}
               />
             </div>
           {/if}
-
-          <div
-            class="cockpit-cell-right"
-            class:cockpit-cell-skills={stageLayout === 'tall'}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => {
+              previewSample = false;
+              previewSampleEvent = false;
+              previewSampleSparks = false;
+              previewSampleReroll = false;
+            }}
           >
-            {#if stageLayout === 'tall'}
-              <div class="cockpit-skills-fill">
-                <CareerSpPlannerCard
-                  plan={effectiveSpPlan ?? spPlan}
-                  learnedSkills={career.learnedSkills}
-                  partnerHintPools={career.partnerHintPools}
-                  eventSkillPool={career.eventSkillPool}
-                  activeFacility={previewFacility}
-                  {activePartnerSlot}
-                  pinnedPartnerSlot={selectedPartnerSlot}
-                  hasFastLearner={career.hasFastLearner}
-                  strategy={spStrategy}
-                  sortBy={spSort}
-                  onstrategychange={(next) => (spStrategy = next)}
-                  onsortchange={(next) => (spSort = next)}
-                  ontoggleskill={toggleSkillPreference}
-                  onresetoverrides={resetSkillOverrides}
-                  onclearpartner={() => (selectedPartnerSlot = null)}
-                  hasOverrides={lockedSkillIds.size > 0 || avoidedSkillIds.size > 0}
-                  highlightedSkillIds={eventHighlightedSkillIds}
-                />
-              </div>
-            {:else}
+            Exit Sample
+          </Button>
+        </div>
+      </div>
+    {/if}
+
+    {#if actionError}
+      <Banner
+        title="Handoff failed"
+        tone="warning"
+        reportable={false}
+      >
+        {actionError}
+      </Banner>
+    {/if}
+    {#if actionFeedback}
+      <Banner
+        title={actionFeedback}
+        tone="success"
+        reportable={false}
+      />
+    {/if}
+
+    {#if activeFactorsView}
+      <CareerSparkRerollCard
+        factors={activeFactorsView.factors}
+        traineeName={activeFactorsView.traineeName}
+        traineeImage={activeFactorsView.traineeImage}
+        factorsCatalog={activeFactorsView.factorsCatalog}
+        skillsCatalog={activeCatalog.skills}
+        g1SaddleGroups={activeCatalog.g1SaddleGroups}
+        isSample={activeFactorsView.isSample}
+        ondismiss={() => {
+          if (activeFactorsView.isSample) {
+            previewSampleSparks = false;
+            previewSampleReroll = false;
+          } else {
+            session.dismissLiveFactors();
+          }
+        }}
+      />
+    {/if}
+
+    {#if activeEventView}
+      <CareerEventCard
+        title={activeEventView.title}
+        sourceLabel={activeEventView.sourceLabel}
+        sourceImage={activeEventView.sourceImage}
+        chainStepLabel={activeEventView.chainStepLabel}
+        storyId={activeEventView.storyId}
+        choiceNumbers={activeEventView.choiceNumbers}
+        choiceMeta={activeEventView.choiceMeta}
+        decodedChoices={activeEventView.decodedChoices}
+        analyzedChoices={activeEventView.analyzedChoices}
+        cardEventPassives={activeEventView.cardEventPassives}
+        selectedChoice={selectedEventChoice?.choiceNumber ?? null}
+        hoveredChoiceNumber={hoveredEventChoice?.choiceNumber ?? liveHoveredChoiceNumber}
+        cached={activeEventView.cached}
+        gameToraUrl={career.gameToraUrl}
+        onhoverchoice={(choice) => (hoveredEventChoice = choice)}
+        onhoverpreview={(preview) => (hoveredEventPreview = preview)}
+        onselectchoice={(choice) => (selectedEventChoice = choice)}
+        ondismiss={() => {
+          if (activeEventView.isSampleEvent) previewSampleEvent = false;
+          else session.dismissActiveEvent();
+        }}
+      />
+    {/if}
+
+    <div class="career-cockpit-frame">
+      <CareerTurnHeader
+        traineeName={career.traineeName}
+        traineeSubtitle={career.traineeSubtitle}
+        traineeImage={career.traineeImage}
+        scenarioName={career.scenarioName}
+        scenarioImage={career.scenarioImage}
+        turn={career.turn}
+        maxTurns={career.maxTurns}
+        calendarLabel={career.calendarLabel}
+        mood={career.mood}
+        energy={career.energy}
+        maxEnergy={career.maxEnergy}
+        {projectedEnergyDelta}
+        {projectedSpDelta}
+        {projectedStatDeltas}
+        {projectedRawStatDeltas}
+        skillPoints={career.skillPoints}
+        fans={career.fans}
+        wins={career.wins}
+        races={career.races}
+        evaluationValue={career.evaluationValue}
+        conditions={career.conditions}
+        statBars={career.statBars}
+        endingBonus={career.endingBonus}
+        spPlan={effectiveSpPlan ?? spPlan}
+        livePaceJudge={career.livePaceJudge}
+        advisories={career.advisories}
+        isSample={career.isSample}
+      >
+        {#snippet actions()}
+          <Menu
+            label="Tools"
+            ariaLabel="Export and simulator tools"
+            menuLabel="Career tools"
+            icon="tools"
+            items={toolsMenuItems}
+            onselect={handleToolSelect}
+          />
+        {/snippet}
+      </CareerTurnHeader>
+
+      <CareerTimelineStrip
+        turn={career.turn}
+        maxTurns={career.maxTurns}
+        milestones={career.milestones}
+        turnLog={career.turnLog}
+      />
+
+      <div class="cockpit-top-row">
+        <div class="cockpit-cell-left">
+          <FacilityTrainingTable
+            columns={career.facilities}
+            bind:gainMode
+            bind:rows={rowPrefs}
+            {selectedFacility}
+            {liveSelectedFacility}
+            hoveredFacility={hoveredFacility ?? liveHoveredFacility}
+            currentStats={career.stats}
+            statCaps={career.statCaps}
+            energy={career.energy}
+            maxEnergy={career.maxEnergy}
+            mood={career.mood}
+            consecutiveRaces={career.consecutiveRaces}
+            hasNegativeCondition={career.hasNegativeCondition}
+            deckBonuses={career.deckBonuses}
+            bestRaceToday={career.bestRaceToday}
+            goalRaceToday={career.goalRaceToday}
+            onselectfacility={handleSelectFacility}
+            onhoverfacility={(idx) => (hoveredFacility = idx)}
+            ongainmodechange={saveGainMode}
+            onrowschange={saveRowPrefs}
+            onopenraces={() => selectUtilityTab('goals')}
+          />
+        </div>
+
+        {#if stageLayout === 'wide'}
+          <div class="cockpit-cell-right cockpit-cell-skills">
+            <div class="cockpit-skills-fill">
+              <CareerSpPlannerCard
+                plan={effectiveSpPlan ?? spPlan}
+                learnedSkills={career.learnedSkills}
+                partnerHintPools={career.partnerHintPools}
+                eventSkillPool={career.eventSkillPool}
+                activeFacility={previewFacility}
+                {activePartnerSlot}
+                pinnedPartnerSlot={selectedPartnerSlot}
+                hasFastLearner={career.hasFastLearner}
+                strategy={spStrategy}
+                sortBy={spSort}
+                onstrategychange={(next) => (spStrategy = next)}
+                onsortchange={(next) => (spSort = next)}
+                ontoggleskill={toggleSkillPreference}
+                onresetoverrides={resetSkillOverrides}
+                onclearpartner={() => (selectedPartnerSlot = null)}
+                hasOverrides={lockedSkillIds.size > 0 || avoidedSkillIds.size > 0}
+                highlightedSkillIds={eventHighlightedSkillIds}
+              />
+            </div>
+          </div>
+        {/if}
+      </div>
+
+      <div
+        class="cockpit-bottom-row"
+        class:has-scenario-col={stageLayout === 'wide' && Boolean(career.scenarioTracker)}
+      >
+        <div class="cockpit-cell-left">
+          <CareerDeckBar
+            partners={career.deckPartners}
+            highlightedFacility={previewFacility}
+            {selectedPartnerSlot}
+            {hoveredPartnerSlot}
+            {eventBondPreview}
+            deckBonuses={career.deckBonuses}
+            akikawaFanFest={career.akikawaFanFest}
+            bind:hideMaxed
+            onhidemaxedchange={saveHideMaxed}
+            onhoverpartner={(slot) => (hoveredPartnerSlot = slot)}
+            onselectpartner={handleSelectPartner}
+          />
+
+          {#if stageLayout === 'tall'}
+            <div class="cockpit-pane-divider">
               <section
                 class="utility-panel"
-                aria-label="Goals, schedule, and run pace"
+                aria-label="Scenario knowledge, goals, and run pace"
               >
                 <header class="utility-head">
-                  <h3>{activeUtilityTitle}</h3>
                   <div class="utility-tabs-bar">
                     <Tabs
                       items={utilityTabItems}
@@ -1605,7 +1407,12 @@
                 </header>
 
                 <div class="utility-body">
-                  {#if activeUtilityTabId === 'goals'}
+                  {#if activeUtilityTabId === 'scenario' && career.scenarioTracker}
+                    <ScenarioTrackerPanel
+                      tracker={career.scenarioTracker}
+                      scenarioImage={career.scenarioImage}
+                    />
+                  {:else if activeUtilityTabId === 'goals'}
                     <ScheduleCountdown
                       races={career.scheduledRaces}
                       currentFans={career.fans}
@@ -1618,244 +1425,315 @@
                   {/if}
                 </div>
               </section>
-            {/if}
-          </div>
+            </div>
+          {/if}
         </div>
 
-        {#snippet paceIntelContent()}
-          <div
-            class="career-intel-body"
-            aria-label="Run pace, live percentile judge, and aptitudes"
-          >
-            {#if career.livePaceJudge}
-              <div class="intel-pace-banner">
-                <strong>
-                  P{career.livePaceJudge.parsePct}
-                  {career.livePaceJudge.verdict}
-                </strong>
-                <span>
-                  Better than {career.livePaceJudge.parsePct}% at T{career.turn} ({career
-                    .livePaceJudge.deltaVsMedian >= 0
-                    ? `+${career.livePaceJudge.deltaVsMedian}`
-                    : career.livePaceJudge.deltaVsMedian} vs median)
-                </span>
-              </div>
-            {/if}
+        {#if stageLayout === 'wide' && career.scenarioTracker}
+          <div class="cockpit-cell-mid">
+            <ScenarioTrackerPanel
+              tracker={career.scenarioTracker}
+              scenarioImage={career.scenarioImage}
+            />
+          </div>
+        {/if}
 
-            <div class="pace-strip">
-              <div class="pace-kpi">
-                <span>Total Stats</span>
-                <strong>{career.pace.totalStats.toLocaleString('en-US')}</strong>
-                <small>
-                  {career.pace.statsPerTurn}/t
-                  {#if career.turnDelta && career.turnDelta.totalStats !== 0}
-                    ({career.turnDelta.totalStats > 0 ? '+' : ''}{career.turnDelta.totalStats})
-                  {/if}
-                </small>
-              </div>
-              <div class="pace-kpi">
-                <span>Projected</span>
-                <strong>{career.pace.projectedFinalStats.toLocaleString('en-US')}</strong>
-                <small>at T{career.maxTurns}</small>
-              </div>
-              <div class="pace-kpi">
-                <span>SP Pace</span>
-                <strong>{career.pace.spPerTurn}/t</strong>
-                <small>{career.skillPoints} banked</small>
-              </div>
-              <div class="pace-kpi">
-                <span>
-                  {career.pace.benchmarkBestScore !== null ? 'Best Score' : 'Top EV'}
-                </span>
-                <strong>
-                  {#if career.pace.benchmarkBestScore !== null}
-                    {career.pace.benchmarkBestScore.toLocaleString('en-US')}
-                  {:else if career.pace.recommendedFacility}
-                    {career.pace.recommendedFacility.shortLabel} ({Math.round(
-                      career.pace.recommendedFacility.evScore
-                    )})
-                  {:else}
-                    -
-                  {/if}
-                </strong>
-                <small>
-                  {#if career.pace.benchmarkAvgScore !== null}
-                    Avg {career.pace.benchmarkAvgScore.toLocaleString('en-US')}
-                  {:else}
-                    This turn
-                  {/if}
-                </small>
-              </div>
+        <div
+          class="cockpit-cell-right"
+          class:cockpit-cell-skills={stageLayout === 'tall'}
+        >
+          {#if stageLayout === 'tall'}
+            <div class="cockpit-skills-fill">
+              <CareerSpPlannerCard
+                plan={effectiveSpPlan ?? spPlan}
+                learnedSkills={career.learnedSkills}
+                partnerHintPools={career.partnerHintPools}
+                eventSkillPool={career.eventSkillPool}
+                activeFacility={previewFacility}
+                {activePartnerSlot}
+                pinnedPartnerSlot={selectedPartnerSlot}
+                hasFastLearner={career.hasFastLearner}
+                strategy={spStrategy}
+                sortBy={spSort}
+                onstrategychange={(next) => (spStrategy = next)}
+                onsortchange={(next) => (spSort = next)}
+                ontoggleskill={toggleSkillPreference}
+                onresetoverrides={resetSkillOverrides}
+                onclearpartner={() => (selectedPartnerSlot = null)}
+                hasOverrides={lockedSkillIds.size > 0 || avoidedSkillIds.size > 0}
+                highlightedSkillIds={eventHighlightedSkillIds}
+              />
             </div>
-
-            <div
-              class="spark-readiness-row"
-              aria-label="Live parent spark readiness"
+          {:else}
+            <section
+              class="utility-panel"
+              aria-label="Goals, schedule, and run pace"
             >
-              <div class="spark-readiness-head">
-                <span class="spark-readiness-title">Spark Odds</span>
-                <span class="spark-readiness-metrics">
-                  <strong title="Exact probability of rolling any 3★ Blue spark at current stats">
-                    3★ Blue {career.sparkReadiness.any3StarBluePct.toFixed(1)}%
-                  </strong>
-                  <span
-                    title={`Eligible A/S Pink aptitudes: ${career.sparkReadiness.eligiblePinkKeys.join(', ')}`}
-                  >
-                    Pink 1/{career.sparkReadiness.eligiblePinkKeys.length} ({career.sparkReadiness
-                      .pinkPerAptPct}%)
-                  </span>
-                  <span
-                    title={`Expected white sparks from ${career.sparkReadiness.whiteCandidateCount} learned skills, G1 wins & scenario`}
-                  >
-                    Avg {career.sparkReadiness.expectedWhites}W
-                  </span>
-                </span>
-              </div>
-              <div class="spark-stat-tiers">
-                {#each career.sparkReadiness.perStatTiers as st (st.statIndex)}
-                  {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
-                  <span
-                    class={`spark-tier-pill spark-tier--${st.tier}`}
-                    title={st.nextThreshold
-                      ? `${st.shortLabel} ${st.value}: ${st.threeStarChancePct}% 3★ tier (need +${st.deficit} for ${st.nextThreshold})`
-                      : `${st.shortLabel} ${st.value}: Max 10% 3★ Blue tier (1100+)`}
-                  >
-                    {#if statKey}
-                      <img
-                        src={statIcon(statKey)}
-                        alt=""
-                        width="11"
-                        height="11"
-                        decoding="async"
-                      />
-                    {/if}
-                    <strong>
-                      {st.tier === 'high' ? '1100+' : st.tier === 'mid' ? '600+' : '<600'}
-                    </strong>
-                  </span>
-                {/each}
-                {#if career.sparkReadiness.closestNudge}
-                  {@const n = career.sparkReadiness.closestNudge}
-                  <span
-                    class="spark-nudge-pill"
-                    title={`Reaching ${n.target} ${n.shortLabel} raises overall 3★ Blue spark odds by +${n.gainPct}%`}
-                  >
-                    +{n.deficit}
-                    {n.shortLabel} → {n.target}
-                  </span>
+              <header class="utility-head">
+                <h3>{activeUtilityTitle}</h3>
+                <div class="utility-tabs-bar">
+                  <Tabs
+                    items={utilityTabItems}
+                    value={activeUtilityTabId}
+                    variant="pills"
+                    compact
+                    label="Career detail panels"
+                    onchange={(next) => selectUtilityTab(next as SecondaryUtilityTab)}
+                  />
+                </div>
+              </header>
+
+              <div class="utility-body">
+                {#if activeUtilityTabId === 'goals'}
+                  <ScheduleCountdown
+                    races={career.scheduledRaces}
+                    currentFans={career.fans}
+                    deckBonuses={career.deckBonuses}
+                    todayRaces={career.todayRaces}
+                    consecutiveRaces={career.consecutiveRaces}
+                  />
+                {:else}
+                  {@render paceIntelContent()}
                 {/if}
               </div>
-            </div>
+            </section>
+          {/if}
+        </div>
+      </div>
 
-            {#if career.aptitudes.length > 0}
-              <AptitudeGrid
-                items={career.aptitudes}
-                layout="rows"
-                compact
-              />
-            {/if}
-          </div>
-        {/snippet}
-
-        <footer
-          class="career-footer-strip"
-          aria-label="Run counters, facility levels, and inspiration countdown"
+      {#snippet paceIntelContent()}
+        <div
+          class="career-intel-body"
+          aria-label="Run pace, live percentile judge, and aptitudes"
         >
-          <div class="footer-counters">
-            <span>
-              <strong>{career.runCounters.rests}</strong>
-              Rest
-            </span>
-            <span>
-              <strong>{career.runCounters.recreations}</strong>
-              Rec
-            </span>
-            <span>
-              <strong>{career.runCounters.races}</strong>
-              Races
-            </span>
-            {#if career.runCounters.failed > 0}
-              <span class="is-danger">
-                <strong>{career.runCounters.failed}</strong>
-                Failed
+          {#if career.livePaceJudge}
+            <div class="intel-pace-banner">
+              <strong>
+                P{career.livePaceJudge.parsePct}
+                {career.livePaceJudge.verdict}
+              </strong>
+              <span>
+                Better than {career.livePaceJudge.parsePct}% at T{career.turn} ({career
+                  .livePaceJudge.deltaVsMedian >= 0
+                  ? `+${career.livePaceJudge.deltaVsMedian}`
+                  : career.livePaceJudge.deltaVsMedian} vs median)
               </span>
-            {/if}
-            {#if career.runCounters.atRisk > 0}
-              <span class="is-warn">
-                <strong>{career.runCounters.atRisk}</strong>
-                At risk
+            </div>
+          {/if}
+
+          <div class="pace-strip">
+            <div class="pace-kpi">
+              <span>Total Stats</span>
+              <strong>{career.pace.totalStats.toLocaleString('en-US')}</strong>
+              <small>
+                {career.pace.statsPerTurn}/t
+                {#if career.turnDelta && career.turnDelta.totalStats !== 0}
+                  ({career.turnDelta.totalStats > 0 ? '+' : ''}{career.turnDelta.totalStats})
+                {/if}
+              </small>
+            </div>
+            <div class="pace-kpi">
+              <span>Projected</span>
+              <strong>{career.pace.projectedFinalStats.toLocaleString('en-US')}</strong>
+              <small>at T{career.maxTurns}</small>
+            </div>
+            <div class="pace-kpi">
+              <span>SP Pace</span>
+              <strong>{career.pace.spPerTurn}/t</strong>
+              <small>{career.skillPoints} banked</small>
+            </div>
+            <div class="pace-kpi">
+              <span>
+                {career.pace.benchmarkBestScore !== null ? 'Best Score' : 'Top EV'}
               </span>
-            {/if}
-            <span>
-              <strong>{career.runCounters.rainbows}</strong>
-              Rainbows
-            </span>
-            <span class:is-warn={career.runCounters.turnsSinceRainbow >= 4}>
-              <strong>{`${career.runCounters.turnsSinceRainbow}t`}</strong>
-              dry
-            </span>
+              <strong>
+                {#if career.pace.benchmarkBestScore !== null}
+                  {career.pace.benchmarkBestScore.toLocaleString('en-US')}
+                {:else if career.pace.recommendedFacility}
+                  {career.pace.recommendedFacility.shortLabel} ({Math.round(
+                    career.pace.recommendedFacility.evScore
+                  )})
+                {:else}
+                  -
+                {/if}
+              </strong>
+              <small>
+                {#if career.pace.benchmarkAvgScore !== null}
+                  Avg {career.pace.benchmarkAvgScore.toLocaleString('en-US')}
+                {:else}
+                  This turn
+                {/if}
+              </small>
+            </div>
           </div>
 
-          <div class="footer-levels">
-            <span class="footer-tag">Next Lv</span>
-            <div class="footer-lv-items">
-              {#each career.facilities.slice(0, 5) as fac (fac.id)}
+          <div
+            class="spark-readiness-row"
+            aria-label="Live parent spark readiness"
+          >
+            <div class="spark-readiness-head">
+              <span class="spark-readiness-title">Spark Odds</span>
+              <span class="spark-readiness-metrics">
+                <strong title="Exact probability of rolling any 3★ Blue spark at current stats">
+                  3★ Blue {career.sparkReadiness.any3StarBluePct.toFixed(1)}%
+                </strong>
                 <span
-                  class="footer-lv-chip"
-                  title={fac.trainingsToNextLevel === 0
-                    ? `${fac.label} Lv.${fac.level ?? '-'} (Max)`
-                    : fac.trainingsToNextLevel !== null && fac.trainingsToNextLevel !== undefined
-                      ? `${fac.label} Lv.${fac.level ?? '-'}: ${fac.trainingsToNextLevel} ${fac.trainingsToNextLevel === 1 ? 'click' : 'clicks'} to next level`
-                      : `${fac.label} Lv.${fac.level ?? '-'}`}
+                  title={`Eligible A/S Pink aptitudes: ${career.sparkReadiness.eligiblePinkKeys.join(', ')}`}
                 >
-                  {#if fac.icon}
+                  Pink 1/{career.sparkReadiness.eligiblePinkKeys.length} ({career.sparkReadiness
+                    .pinkPerAptPct}%)
+                </span>
+                <span
+                  title={`Expected white sparks from ${career.sparkReadiness.whiteCandidateCount} learned skills, G1 wins & scenario`}
+                >
+                  Avg {career.sparkReadiness.expectedWhites}W
+                </span>
+              </span>
+            </div>
+            <div class="spark-stat-tiers">
+              {#each career.sparkReadiness.perStatTiers as st (st.statIndex)}
+                {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
+                <span
+                  class={`spark-tier-pill spark-tier--${st.tier}`}
+                  title={st.nextThreshold
+                    ? `${st.shortLabel} ${st.value}: ${st.threeStarChancePct}% 3★ tier (need +${st.deficit} for ${st.nextThreshold})`
+                    : `${st.shortLabel} ${st.value}: Max 10% 3★ Blue tier (1100+)`}
+                >
+                  {#if statKey}
                     <img
-                      src={statIcon(fac.icon)}
+                      src={statIcon(statKey)}
                       alt=""
-                      width="12"
-                      height="12"
+                      width="11"
+                      height="11"
                       decoding="async"
                     />
                   {/if}
-                  <strong>Lv.{fac.level ?? '-'}</strong>
-                  {#if fac.trainingsToNextLevel === 0}
-                    <span class="footer-lv-rem">max</span>
-                  {:else if fac.trainingsToNextLevel !== null && fac.trainingsToNextLevel !== undefined}
-                    <span class="footer-lv-rem">
-                      {fac.trainingsToNextLevelExact
-                        ? fac.trainingsToNextLevel
-                        : `~${fac.trainingsToNextLevel}`}
-                    </span>
-                  {/if}
+                  <strong>
+                    {st.tier === 'high' ? '1100+' : st.tier === 'mid' ? '600+' : '<600'}
+                  </strong>
                 </span>
               {/each}
+              {#if career.sparkReadiness.closestNudge}
+                {@const n = career.sparkReadiness.closestNudge}
+                <span
+                  class="spark-nudge-pill"
+                  title={`Reaching ${n.target} ${n.shortLabel} raises overall 3★ Blue spark odds by +${n.gainPct}%`}
+                >
+                  +{n.deficit}
+                  {n.shortLabel} → {n.target}
+                </span>
+              {/if}
             </div>
           </div>
 
-          <div class="footer-right">
-            {#if nextFanCheckWarning}
+          {#if career.aptitudes.length > 0}
+            <AptitudeGrid
+              items={career.aptitudes}
+              layout="rows"
+              compact
+            />
+          {/if}
+        </div>
+      {/snippet}
+
+      <footer
+        class="career-footer-strip"
+        aria-label="Run counters, facility levels, and inspiration countdown"
+      >
+        <div class="footer-counters">
+          <span>
+            <strong>{career.runCounters.rests}</strong>
+            Rest
+          </span>
+          <span>
+            <strong>{career.runCounters.recreations}</strong>
+            Rec
+          </span>
+          <span>
+            <strong>{career.runCounters.races}</strong>
+            Races
+          </span>
+          {#if career.runCounters.failed > 0}
+            <span class="is-danger">
+              <strong>{career.runCounters.failed}</strong>
+              Failed
+            </span>
+          {/if}
+          {#if career.runCounters.atRisk > 0}
+            <span class="is-warn">
+              <strong>{career.runCounters.atRisk}</strong>
+              At risk
+            </span>
+          {/if}
+          <span>
+            <strong>{career.runCounters.rainbows}</strong>
+            Rainbows
+          </span>
+          <span class:is-warn={career.runCounters.turnsSinceRainbow >= 4}>
+            <strong>{`${career.runCounters.turnsSinceRainbow}t`}</strong>
+            dry
+          </span>
+        </div>
+
+        <div class="footer-levels">
+          <span class="footer-tag">Next Lv</span>
+          <div class="footer-lv-items">
+            {#each career.facilities.slice(0, 5) as fac (fac.id)}
               <span
-                class="footer-fan-warn"
-                class:is-urgent={nextFanCheckWarning.urgent}
+                class="footer-lv-chip"
+                title={fac.trainingsToNextLevel === 0
+                  ? `${fac.label} Lv.${fac.level ?? '-'} (Max)`
+                  : fac.trainingsToNextLevel !== null && fac.trainingsToNextLevel !== undefined
+                    ? `${fac.label} Lv.${fac.level ?? '-'}: ${fac.trainingsToNextLevel} ${fac.trainingsToNextLevel === 1 ? 'click' : 'clicks'} to next level`
+                    : `${fac.label} Lv.${fac.level ?? '-'}`}
               >
-                <span>{nextFanCheckWarning.label}</span>
-                <strong>{nextFanCheckWarning.when}</strong>
+                {#if fac.icon}
+                  <img
+                    src={statIcon(fac.icon)}
+                    alt=""
+                    width="12"
+                    height="12"
+                    decoding="async"
+                  />
+                {/if}
+                <strong>Lv.{fac.level ?? '-'}</strong>
+                {#if fac.trainingsToNextLevel === 0}
+                  <span class="footer-lv-rem">max</span>
+                {:else if fac.trainingsToNextLevel !== null && fac.trainingsToNextLevel !== undefined}
+                  <span class="footer-lv-rem">
+                    {fac.trainingsToNextLevelExact
+                      ? fac.trainingsToNextLevel
+                      : `~${fac.trainingsToNextLevel}`}
+                  </span>
+                {/if}
               </span>
-            {/if}
-            {#if career.nextInspirationTurnsUntil !== null}
-              <span class="footer-insp">
-                Inspiration
-                <strong>
-                  {career.nextInspirationTurnsUntil <= 0
-                    ? 'now'
-                    : `in ${career.nextInspirationTurnsUntil}t`}
-                </strong>
-              </span>
-            {/if}
+            {/each}
           </div>
-        </footer>
-      </div>
-    {/if}
+        </div>
+
+        <div class="footer-right">
+          {#if nextFanCheckWarning}
+            <span
+              class="footer-fan-warn"
+              class:is-urgent={nextFanCheckWarning.urgent}
+            >
+              <span>{nextFanCheckWarning.label}</span>
+              <strong>{nextFanCheckWarning.when}</strong>
+            </span>
+          {/if}
+          {#if career.nextInspirationTurnsUntil !== null}
+            <span class="footer-insp">
+              Inspiration
+              <strong>
+                {career.nextInspirationTurnsUntil <= 0
+                  ? 'now'
+                  : `in ${career.nextInspirationTurnsUntil}t`}
+              </strong>
+            </span>
+          {/if}
+        </div>
+      </footer>
+    </div>
   {/if}
 </div>
 

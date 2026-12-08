@@ -1,0 +1,135 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
+  import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
+  import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
+  import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
+  import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+  import { companionRepository, type SupportRosterEntry } from '../companion-repository';
+  import type { CompanionBridgeSession } from '../companion-bridge.svelte';
+  import CareerDraftDeclaration from './CareerDraftDeclaration.svelte';
+  import CareerSchedulePicker from './CareerSchedulePicker.svelte';
+  import { loadLocalMasterCatalog } from './local-master';
+
+  interface Props {
+    accountId: string;
+    session: CompanionBridgeSession;
+  }
+
+  let { accountId, session }: Props = $props();
+
+  let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
+  let supportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
+  let roster = $state.raw<SupportRosterEntry[]>([]);
+  let scheduleId = $state<string | null>(null);
+  let scheduleRevision = $state(0);
+
+  const characterOptions = $derived(
+    [...characters.entries()]
+      .map(([cardId, character]) => ({
+        id: String(cardId),
+        name: character.name,
+        subtitle: character.subtitle || undefined
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name))
+  );
+
+  const supportCardOptions = $derived<SupportCardPickerOption[]>(
+    [...supportCards.values()].map((card) => ({
+      id: String(card.id),
+      title: card.cardFullName ?? card.cardName ?? card.name,
+      type: card.type as never,
+      rarity: (card.rarity >= 3 ? 'SSR' : card.rarity === 2 ? 'SR' : 'R') as 'SSR' | 'SR' | 'R'
+    }))
+  );
+
+  function characterName(cardId: number): string {
+    return characters.get(cardId)?.name ?? `Trainee ${cardId}`;
+  }
+
+  function supportCardName(supportCardId: number): string {
+    const card = supportCards.get(supportCardId);
+    return card?.cardFullName ?? card?.cardName ?? card?.name ?? `Support ${supportCardId}`;
+  }
+
+  $effect(() => {
+    const origin = session.companionHttpOrigin;
+    const region = session.livePacket?.region ?? session.liveTurn?.region ?? 'global';
+    if (!origin) return;
+
+    let cancelled = false;
+    void loadLocalMasterCatalog(origin, region).then((local) => {
+      if (cancelled || !local) return;
+      if (local.characters.size > 0) characters = local.characters;
+      if (local.supportCards.size > 0) supportCards = local.supportCards;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  onMount(() => {
+    let active = true;
+    void loadCharacters()
+      .then((loaded) => {
+        if (active && characters.size === 0 && loaded.size > 0) characters = loaded;
+      })
+      .catch(() => undefined);
+    void loadSupportCards()
+      .then((loaded) => {
+        if (active && supportCards.size === 0 && loaded.length > 0)
+          supportCards = new Map(loaded.map((card) => [Number(card.id), card]));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  });
+
+  $effect(() => {
+    const target = accountId;
+    if (!target) {
+      roster = [];
+      return;
+    }
+    let cancelled = false;
+    void companionRepository
+      .getSupportRoster(target)
+      .then((entries) => {
+        if (!cancelled) roster = entries;
+      })
+      .catch(() => {
+        if (!cancelled) roster = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+</script>
+
+<div class="career-planner">
+  <CareerSchedulePicker
+    {accountId}
+    cardId={null}
+    bind:scheduleId
+    {characterOptions}
+    scenarios={scenarioCatalog}
+    onsaved={() => (scheduleRevision += 1)}
+  />
+
+  <CareerDraftDeclaration
+    {accountId}
+    {scheduleId}
+    {scheduleRevision}
+    scenarios={scenarioCatalog}
+    {characterOptions}
+    {characterName}
+    {supportCardName}
+    supportCards={supportCardOptions}
+    {roster}
+  />
+</div>
+
+<style>
+  @import './career-planner.css';
+</style>

@@ -45,7 +45,14 @@ const draft: CareerDraftRecommendation = {
   card_id: 105901,
   scenario_id: 4,
   style: 'senko',
-  targets: { speed: 0, stamina: 0, power: 0, guts: 0, wiz: 0, skills: { needed: [], nice: [], avoid: [] } },
+  targets: {
+    speed: 0,
+    stamina: 0,
+    power: 0,
+    guts: 0,
+    wiz: 0,
+    skills: { needed: [], nice: [], avoid: [] }
+  },
   parent_targets: [],
   note: null,
   slots: [],
@@ -82,7 +89,8 @@ describe('CareerPlanSurface', () => {
 
     expect(screen.queryByText(/pick a support card/)).toBeNull();
 
-    await fireEvent.click(screen.getAllByRole('button', { name: 'Pick' })[0]);
+    const picks = screen.getAllByRole('button', { name: 'Pick' });
+    await fireEvent.click(picks[0]!);
 
     expect(screen.getByText('Slot 1: pick a support card')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Close' }));

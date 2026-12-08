@@ -15,6 +15,7 @@
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import { theme, toggleTheme } from '@/stores/theme';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
+  import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
   import { formatDesktopWindowLayout, type DesktopWindowAction } from './companion-live-state';
   import {
@@ -34,7 +35,7 @@
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
 
-  type CompanionTab = 'setup' | 'career' | 'runs' | 'sync';
+  type CompanionTab = 'setup' | 'career' | 'planner' | 'runs' | 'sync';
 
   function initialTabFromUrl(
     pathname: string,
@@ -132,6 +133,11 @@
       id: 'career',
       label: 'Career Helper',
       title: 'Live turn cockpit, training offers, SP planner, and event effects'
+    },
+    {
+      id: 'planner',
+      label: 'Career Planner',
+      title: 'Plan the deck, targets, parents and race schedule before Start Career'
     },
     {
       id: 'setup',
@@ -619,6 +625,11 @@
           {initialEndpoint}
           {initialToken}
           {initialTtlMinutes}
+        />
+      {:else if activeTab === 'planner'}
+        <CareerPlannerPanel
+          accountId={selectedAccountId}
+          {session}
         />
       {:else if activeTab === 'career'}
         <CareerHelperPanel
