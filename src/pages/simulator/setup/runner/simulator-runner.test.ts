@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { migrateTabRunners, runnerFromSetup } from './simulator-runner.svelte';
+import {
+  clearSimulatorRunner,
+  createDefaultSimulatorRunner,
+  isDefaultSimulatorRunner,
+  migrateTabRunners,
+  runnerFromSetup,
+  simulatorRunner
+} from './simulator-runner.svelte';
 
 const bourbon = {
   name: 'Mihono Bourbon',
@@ -39,5 +46,43 @@ describe('the runner the HP calculator and Build optimizer share', () => {
     const runner = migrateTabRunners([optimizer, calculator]);
 
     expect(runner?.trainee.speed).toBe('900');
+  });
+
+  it('detects whether the shared runner differs from defaults and clears it back', () => {
+    const fresh = createDefaultSimulatorRunner();
+    const numericSpeed = createDefaultSimulatorRunner();
+    numericSpeed.trainee.speed = 1200 as unknown as string;
+
+    const withCard = { ...createDefaultSimulatorRunner(), cardId: 102601 };
+    const withStat = createDefaultSimulatorRunner();
+    withStat.trainee.speed = '1600';
+    const withSkill = {
+      ...createDefaultSimulatorRunner(),
+      skills: [{ skillId: 100261, level: 1 }]
+    };
+    const withAptitude = createDefaultSimulatorRunner();
+    withAptitude.trainee.distanceAptitudes[0] = 'S';
+    const withFans = { ...createDefaultSimulatorRunner(), fanCount: 100_000 };
+
+    expect(isDefaultSimulatorRunner(fresh)).toBe(true);
+    expect(isDefaultSimulatorRunner(numericSpeed)).toBe(true);
+    expect(isDefaultSimulatorRunner(withCard)).toBe(false);
+    expect(isDefaultSimulatorRunner(withStat)).toBe(false);
+    expect(isDefaultSimulatorRunner(withSkill)).toBe(false);
+    expect(isDefaultSimulatorRunner(withAptitude)).toBe(false);
+    expect(isDefaultSimulatorRunner(withFans)).toBe(false);
+
+    const previous = simulatorRunner.uma;
+    try {
+      simulatorRunner.uma = withSkill;
+      const cleared = clearSimulatorRunner();
+
+      expect(isDefaultSimulatorRunner(cleared)).toBe(true);
+      expect(isDefaultSimulatorRunner(simulatorRunner.uma)).toBe(true);
+      expect(simulatorRunner.uma.skills).toEqual([]);
+      expect(simulatorRunner.uma.cardId).toBeUndefined();
+    } finally {
+      simulatorRunner.uma = previous;
+    }
   });
 });

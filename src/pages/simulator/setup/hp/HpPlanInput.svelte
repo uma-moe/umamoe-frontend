@@ -1,9 +1,16 @@
 <script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import HpSkillCounts from './HpSkillCounts.svelte';
   import SimSection from '../../shell/SimSection.svelte';
   import { hpCalculator } from './hp-calculator.svelte';
-  import { rushChance, situationSeconds, supportsPositionFight, type PlanCourse } from './hp-plan';
+  import {
+    rushChance,
+    situationSeconds,
+    supportsPositionFight,
+    type HpPlan,
+    type PlanCourse
+  } from './hp-plan';
 
   /**
    * The quick input: how many skills of each kind to add beyond her own, and what happens between her and the other
@@ -65,6 +72,49 @@
       disabled: false
     }
   ] as const);
+  type ModeSnapshot = Pick<HpPlan, 'positionFight' | 'rushed' | 'paceDown' | 'duel' | 'downhill'>;
+
+  let clearedModes = $state<ModeSnapshot | null>(null);
+
+  const hasModes = $derived(
+    plan.downhill ||
+      (['positionFight', 'rushed', 'paceDown', 'duel'] as const).some(
+        (key) => plan[key].on || plan[key].seconds !== null
+      )
+  );
+
+  $effect(() => {
+    if (hasModes) clearedModes = null;
+  });
+
+  function clearModes() {
+    clearedModes = structuredClone(
+      $state.snapshot({
+        positionFight: plan.positionFight,
+        rushed: plan.rushed,
+        paceDown: plan.paceDown,
+        duel: plan.duel,
+        downhill: plan.downhill
+      })
+    );
+
+    for (const key of ['positionFight', 'rushed', 'paceDown', 'duel'] as const) {
+      plan[key].on = false;
+      plan[key].seconds = null;
+    }
+
+    plan.downhill = false;
+  }
+
+  function undoClearModes() {
+    if (!clearedModes) return;
+    for (const key of ['positionFight', 'rushed', 'paceDown', 'duel'] as const) {
+      plan[key] = { ...clearedModes[key] };
+    }
+
+    plan.downhill = clearedModes.downhill;
+    clearedModes = null;
+  }
 </script>
 
 <div class="pair">
@@ -74,6 +124,29 @@
     number={4}
     title="Race modes"
   >
+    {#snippet actions()}
+      {#if clearedModes && !hasModes}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="back"
+          ariaLabel="Undo clear race modes"
+          onclick={undoClearModes}
+        >
+          Undo clear
+        </Button>
+      {:else}
+        <Button
+          variant="ghost"
+          size="sm"
+          ariaLabel="Clear race modes"
+          disabled={!hasModes}
+          onclick={clearModes}
+        >
+          Clear modes
+        </Button>
+      {/if}
+    {/snippet}
     <ul
       class="situations"
       aria-label="Race modes"

@@ -15,7 +15,6 @@
     makeBaseline,
     removeTeam,
     removeTeamRunner,
-    teamCompare,
     variantSlotsFor,
     type TeamLineup
   } from './team-lineups.svelte';
@@ -134,14 +133,13 @@
       </span>
       <span
         class="delete-control"
-        title={teamCompare.teams.length <= 1 ? 'Keep at least one team' : 'Remove team'}
+        title="Remove team"
       >
         <Button
           variant="secondary"
           size="sm"
           icon="trash"
           ariaLabel={'Remove ' + team.name}
-          disabled={teamCompare.teams.length <= 1}
           onclick={() => removeTeam(team)}
         />
       </span>

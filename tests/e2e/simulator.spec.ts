@@ -369,7 +369,7 @@ test('Setup rows preserve cancelled edits and enforce the field capacity', async
   await page.getByLabel('Sampled races', { exact: true }).fill('0');
   await expect(page.getByRole('button', { name: 'Run samples', exact: true })).toBeDisabled();
   await page.getByLabel('Sampled races', { exact: true }).fill('250');
-  await expect(field.getByRole('button', { name: /^Delete / }).first()).toBeDisabled();
+  await expect(field.getByRole('button', { name: /^Delete / }).first()).toBeEnabled();
   const firstName = await field.locator('.runner h3').first().getAttribute('title');
   await field
     .getByRole('button', { name: /^Edit / })
@@ -3091,4 +3091,138 @@ test('Team compare branches skill variants, shows baseline diffs, and compares t
   await expect(leads.locator('.runner-group')).toHaveCount(0);
   await expect(leads.locator('.line.head')).toContainText('+ Right-Handed ◎');
   await expect(leads.locator('.axis')).toHaveCount(1);
+});
+
+test('All simulator pages support one-click clear with undo and removing down to zero', async ({
+  page
+}, info) => {
+  // 1. Race sim: delete individual runners down to 0, and one-click Clear field with Undo.
+  await page.goto('/simulator/race');
+  await useTwoRunners(page);
+  const field = page.getByRole('region', { name: 'Race field', exact: true });
+  const runMulti = page.getByRole('button', { name: /^Run \d+ races$/ });
+
+  await field.getByRole('button', { name: 'Clear field', exact: true }).click();
+  await expect(field.locator('.runner')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Run one race', exact: true })).toBeDisabled();
+  await expect(runMulti).toBeDisabled();
+
+  await field.getByRole('button', { name: 'Undo clear field', exact: true }).click();
+  await expect(field.locator('.runner')).toHaveCount(2);
+
+  await field
+    .getByRole('button', { name: /^Delete / })
+    .first()
+    .click();
+  await expect(field.locator('.runner')).toHaveCount(1);
+  await expect(runMulti).toBeDisabled();
+
+  await field
+    .getByRole('button', { name: /^Delete / })
+    .first()
+    .click();
+  await expect(field.locator('.runner')).toHaveCount(0);
+
+  // 2. Build optimizer: one-click Clear runner (and Edit Uma Clear skills) plus Skills to buy Clear with Undo.
+  await page.goto('/simulator/skills');
+  const runnerSection = page.getByRole('region', { name: 'Runner', exact: true });
+  await expect(
+    runnerSection.getByRole('button', { name: 'Clear runner', exact: true })
+  ).toBeDisabled();
+
+  await runnerSection.getByRole('button', { name: 'Pick an Uma', exact: true }).click();
+  const characterDialog = page.getByRole('dialog', { name: 'Select Character', exact: true });
+  await characterDialog.getByRole('radio').first().click();
+  await expect(characterDialog).toBeHidden();
+  await expect(
+    runnerSection.getByRole('button', { name: 'Change Uma', exact: true })
+  ).toBeVisible();
+
+  await runnerSection.getByLabel('Speed', { exact: true }).fill('1550');
+  await runnerSection.getByRole('button', { name: 'Add skills', exact: true }).click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit Uma', exact: true });
+  const skillSearch = editDialog.getByRole('combobox', { name: 'Add a skill', exact: true });
+  await skillSearch.click();
+  await page.getByRole('option').first().click();
+  await expect(editDialog.locator('.picked li')).not.toHaveCount(0);
+
+  await editDialog.getByRole('button', { name: 'Clear skills', exact: true }).click();
+  await expect(editDialog.locator('.picked li')).toHaveCount(0);
+  await editDialog.getByRole('button', { name: 'Undo clear skills', exact: true }).click();
+  await expect(editDialog.locator('.picked li')).not.toHaveCount(0);
+  await editDialog.getByRole('button', { name: 'Save Uma', exact: true }).click();
+  await expect(editDialog).toBeHidden();
+
+  await runnerSection.screenshot({ path: info.outputPath('sim-build-runner.png') });
+  await runnerSection.getByRole('button', { name: 'Clear runner', exact: true }).click();
+  await expect(
+    runnerSection.getByRole('button', { name: 'Pick an Uma', exact: true })
+  ).toBeVisible();
+  await expect(runnerSection.getByLabel('Speed', { exact: true })).toHaveValue('1200');
+  await expect(runnerSection).toContainText('No skills yet.');
+
+  await runnerSection.getByRole('button', { name: 'Undo clear runner', exact: true }).click();
+  await expect(
+    runnerSection.getByRole('button', { name: 'Change Uma', exact: true })
+  ).toBeVisible();
+  await expect(runnerSection.getByLabel('Speed', { exact: true })).toHaveValue('1550');
+
+  const offersSection = page.getByRole('region', { name: 'Skills to buy', exact: true });
+  const offerSearch = offersSection.getByRole('combobox', {
+    name: 'Add a skill on offer',
+    exact: true
+  });
+  await offerSearch.click();
+  await page.getByRole('option').first().click();
+  await expect(offersSection.locator('.offers li')).toHaveCount(1);
+  await offersSection.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(offersSection.locator('.offers li')).toHaveCount(0);
+  await offersSection
+    .getByRole('button', { name: 'Undo clear skills to buy', exact: true })
+    .click();
+  await expect(offersSection.locator('.offers li')).toHaveCount(1);
+
+  // 3. HP calculator: one-click Clear runner and Race modes Clear with Undo.
+  await page.goto('/simulator/hp');
+  const hpRunner = page.getByRole('region', { name: 'Runner', exact: true });
+  await expect(hpRunner.getByRole('button', { name: 'Clear runner', exact: true })).toBeEnabled();
+  await hpRunner.getByRole('button', { name: 'Clear runner', exact: true }).click();
+  await expect(hpRunner.getByRole('button', { name: 'Pick an Uma', exact: true })).toBeVisible();
+  await expect(hpRunner.getByLabel('Speed', { exact: true })).toHaveValue('1200');
+
+  const modesSection = page.getByRole('region', { name: 'Race modes', exact: true });
+  await modesSection.getByRole('checkbox', { name: /Rushed/ }).check();
+  await expect(modesSection.getByRole('checkbox', { name: /Rushed/ })).toBeChecked();
+  await modesSection.getByRole('button', { name: 'Clear race modes', exact: true }).click();
+  await expect(modesSection.getByRole('checkbox', { name: /Rushed/ })).not.toBeChecked();
+  await modesSection.getByRole('button', { name: 'Undo clear race modes', exact: true }).click();
+  await expect(modesSection.getByRole('checkbox', { name: /Rushed/ })).toBeChecked();
+
+  // 4. Team compare: one-click Clear teams with Undo, remove all teams down to 0, and persist empty state.
+  await page.goto('/simulator/teams');
+  const teamsSection = page.getByRole('region', { name: 'Teams', exact: true });
+  await expect(teamsSection.locator('section.team')).toHaveCount(2);
+  await teamsSection.screenshot({ path: info.outputPath('sim-teams-actions.png') });
+
+  await teamsSection.getByRole('button', { name: 'Clear teams', exact: true }).click();
+  await expect(teamsSection.locator('section.team')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Compare teams', exact: true })).toBeDisabled();
+  await expect(page.getByText('Add at least one team first.')).toBeVisible();
+
+  await teamsSection.getByRole('button', { name: 'Undo clear teams', exact: true }).click();
+  await expect(teamsSection.locator('section.team')).toHaveCount(2);
+
+  await teamsSection.getByRole('button', { name: 'Remove Team 1', exact: true }).click();
+  await expect(teamsSection.locator('section.team')).toHaveCount(1);
+  await expect(
+    teamsSection.getByRole('button', { name: 'Remove Team 2', exact: true })
+  ).toBeEnabled();
+  await teamsSection.getByRole('button', { name: 'Remove Team 2', exact: true }).click();
+  await expect(teamsSection.locator('section.team')).toHaveCount(0);
+
+  await page.reload();
+  await expect(
+    page.getByRole('region', { name: 'Teams', exact: true }).locator('section.team')
+  ).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
