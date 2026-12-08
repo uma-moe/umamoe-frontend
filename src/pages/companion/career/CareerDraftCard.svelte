@@ -6,6 +6,7 @@
   import { scheduleEntryWhen } from '@/lib/game-data/racing/race-schedule-import';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { buildDraftOptimizerPath, wantedSkillIds } from './career-draft-pricing';
+  import { CAREER_PLAN_STYLE_OPTIONS } from './career-plan-repository';
   import type { CareerDraftRecommendation } from './career-draft-repository';
   import CareerParentRanking from './CareerParentRanking.svelte';
 
@@ -27,6 +28,11 @@
   let pricingError = $state('');
   let pricingBusy = $state(false);
   let skillCatalog = $state.raw<Map<number, SkillData> | null>(null);
+
+  const hasPlan = $derived(draft.source !== 'none');
+  const styleLabel = $derived(
+    CAREER_PLAN_STYLE_OPTIONS.find((option) => option.id === draft.style)?.label ?? draft.style
+  );
 
   async function priceInSimulator(): Promise<void> {
     if (pricingBusy) return;
@@ -103,7 +109,7 @@
   <header class="career-draft__head">
     <div>
       <p class="career-draft__eyebrow">
-        {draft.name ?? 'Unnamed plan'}, {draft.style}, scenario {draft.scenario_id}
+        {draft.name ?? 'Unnamed plan'}, {styleLabel}, scenario {draft.scenario_id}
       </p>
       <h3 class="career-draft__title">{traineeName ?? `Trainee ${draft.card_id}`}</h3>
     </div>
@@ -134,35 +140,41 @@
     {/each}
   </ul>
 
-  <dl class="career-draft__targets">
-    <div>
-      <dt>Speed</dt>
-      <dd>{draft.targets.speed}</dd>
-    </div>
-    <div>
-      <dt>Stamina</dt>
-      <dd>{draft.targets.stamina}</dd>
-    </div>
-    <div>
-      <dt>Power</dt>
-      <dd>{draft.targets.power}</dd>
-    </div>
-    <div>
-      <dt>Guts</dt>
-      <dd>{draft.targets.guts}</dd>
-    </div>
-    <div>
-      <dt>Wit</dt>
-      <dd>{draft.targets.wiz}</dd>
-    </div>
-  </dl>
+  {#if hasPlan}
+    <dl class="career-draft__targets">
+      <div>
+        <dt>Speed</dt>
+        <dd>{draft.targets.speed}</dd>
+      </div>
+      <div>
+        <dt>Stamina</dt>
+        <dd>{draft.targets.stamina}</dd>
+      </div>
+      <div>
+        <dt>Power</dt>
+        <dd>{draft.targets.power}</dd>
+      </div>
+      <div>
+        <dt>Guts</dt>
+        <dd>{draft.targets.guts}</dd>
+      </div>
+      <div>
+        <dt>Wit</dt>
+        <dd>{draft.targets.wiz}</dd>
+      </div>
+    </dl>
 
-  <p class="career-draft__note">
-    Wanted skills cost
-    <strong>{wantedSkillPoints === null ? '-' : wantedSkillPoints} SP</strong>
-    against a Wit target of
-    <strong>{draft.targets.wiz}</strong>
-  </p>
+    <p class="career-draft__note">
+      Wanted skills cost
+      <strong>{wantedSkillPoints === null ? '-' : wantedSkillPoints} SP</strong>
+      against a Wit target of
+      <strong>{draft.targets.wiz}</strong>
+    </p>
+  {:else}
+    <p class="career-draft__note">
+      No stat targets yet. The deck below is a starting point for this trainee and style.
+    </p>
+  {/if}
 
   <div class="career-draft__schedule">
     <h4>Race schedule</h4>
