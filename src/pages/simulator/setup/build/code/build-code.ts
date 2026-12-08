@@ -1,5 +1,11 @@
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
-import { MAX_TRACKS, OPTIMIZE_MODES, type OptimizeMode } from '../../../requests/optimize-request';
+import {
+  MAX_TRACKS,
+  OPTIMIZE_MODES,
+  OPTIMIZE_TT_GOALS,
+  type OptimizeMode,
+  type OptimizeTtGoal
+} from '../../../requests/optimize-request';
 import { APTITUDE_GRADES } from '../../../requests/stamina-request';
 import { createSimulatorUma, type SimulatorUma } from '../../../simulator-uma';
 import { MAX_HINT, type SkillOffer } from '../skill-offers';
@@ -84,6 +90,8 @@ export interface BuildCode {
   racedef?: BuildCodeRace;
   seed?: number;
   mode?: string;
+  /** Team Trials optimization goal (`points`, `speed`, or `rating`). */
+  ttGoal?: string;
   /** Read by nothing now that Build search races her alone; kept so older codes still parse. */
   opponents?: string;
   cmSnapshot?: string;
@@ -372,6 +380,7 @@ export function buildCodeGoal(code: BuildCode): {
   sp?: number;
   fastLearner?: boolean;
   mode?: OptimizeMode;
+  ttGoal?: OptimizeTtGoal;
   tracks?: number[];
   seed?: number;
 } {
@@ -388,6 +397,7 @@ export function buildCodeGoal(code: BuildCode): {
     sp: count(code.uma1?.sp),
     fastLearner: typeof code.uma1?.fastLearner === 'boolean' ? code.uma1.fastLearner : undefined,
     mode: OPTIMIZE_MODES.find((mode) => mode === code.mode),
+    ttGoal: OPTIMIZE_TT_GOALS.find((goal) => goal === code.ttGoal),
     tracks: tracks?.length ? tracks : undefined,
     seed: Number.isInteger(seed) && Math.abs(seed) <= 2147483647 ? seed : undefined
   };

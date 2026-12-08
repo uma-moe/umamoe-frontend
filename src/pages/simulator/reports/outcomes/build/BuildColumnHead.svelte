@@ -25,9 +25,13 @@
     spCost: number;
     /** Skills it buys, an upgrade and what it builds on counting as one. */
     count: number;
-    /** Lengths it gains her over her build as it is. */
+    /** Gain over her build as it is (lengths, seconds, TT own points, or skill rating). */
     value: number | undefined;
-    unit?: 'seconds';
+    unit?: 'seconds' | 'points' | 'rating';
+    /** Objective reported by the optimizer, used to distinguish total vs own TT point headlines. */
+    objective?: string;
+    /** Whether the build raced in real adapted CM fields rather than the skill-less fixed pack. */
+    realFields?: boolean;
     /** Lengths it is worth less than the pick; absent for the pick. */
     behind?: number;
     /** Her win rate with it in races of her real CM fields, when races ranked the builds: they are in its order. */
@@ -47,6 +51,8 @@
     count,
     value,
     unit,
+    objective,
+    realFields = false,
     behind,
     winRate,
     pickGap,
@@ -54,6 +60,12 @@
     racedBehind,
     check
   }: Props = $props();
+
+  const ttScoreTitle = $derived(
+    realFields
+      ? 'Raw points per race before account bonuses in adapted CM fields. Total: placement, winning margin, positioning, skill activations, start, time and rushing. Own: skill activations, start, time and rushing only.'
+      : "Raw points per race before account bonuses. Own: skill activations, start, time and rushing. Total: adds place, margin and leading her style against the optimizer's skill-less pack."
+  );
 </script>
 
 <header class="head">
@@ -69,14 +81,36 @@
     class="score"
     title={check || undefined}
   >
-    {#if teamTrialsScore !== undefined}
-      <span>TT score</span>
-      <strong>{pointsText(teamTrialsScore.own)}</strong>
-      <span
-        title="Raw points per race before account bonuses. Own: skill activations, start, time and rushing. With other runners: adds place, margin and leading her style against the optimizer's skill-less pack, so it reads high."
-      >
-        own · {pointsText(teamTrialsScore.all)} with other runners
-      </span>
+    {#if unit === 'rating'}
+      <span>Skill rating</span>
+      <strong>{valueText(value, 'rating', 0, false)}</strong>
+      <span>vs owned build</span>
+      {#if behind !== undefined && Math.abs(behind) >= 0.5}
+        <span class="behind">{valueText(-behind, 'rating')} vs the pick</span>
+      {/if}
+      {#if teamTrialsScore !== undefined}
+        <span title={ttScoreTitle}>
+          TT score: {pointsText(teamTrialsScore.all)} total · {pointsText(teamTrialsScore.own)} own
+        </span>
+      {/if}
+    {:else if teamTrialsScore !== undefined}
+      {#if objective === 'tt_points'}
+        <span>TT score</span>
+        <strong>{pointsText(teamTrialsScore.all)}</strong>
+        <span title={ttScoreTitle}>
+          total · {pointsText(teamTrialsScore.own)} own
+        </span>
+      {:else}
+        <span>TT score</span>
+        <strong>{pointsText(teamTrialsScore.own)}</strong>
+        <span title={ttScoreTitle}>
+          own · {pointsText(teamTrialsScore.all)}
+          {realFields ? 'total' : 'with other runners'}
+        </span>
+      {/if}
+      {#if unit === 'points' && behind !== undefined && Math.abs(behind) >= 0.5}
+        <span class="behind">{valueText(-behind, 'points')} vs the pick</span>
+      {/if}
       <span>{valueText(value, unit)} vs owned build in validation</span>
     {:else if winRate !== undefined}
       {#if pickGap && tiedWithPick(pickGap)}
@@ -100,7 +134,9 @@
       </span>
     {:else}
       <strong>{valueText(value, unit, 2, false)}</strong>
-      <span>{unit === 'seconds' ? 'seconds saved' : 'lengths'}</span>
+      <span>
+        {unit === 'seconds' ? 'seconds saved' : unit === 'points' ? 'TT points' : 'lengths'}
+      </span>
       {#if behind !== undefined}
         <span class="behind">{valueText(-behind, unit)} vs the pick</span>
       {/if}

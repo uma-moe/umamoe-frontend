@@ -1,7 +1,11 @@
 <script lang="ts">
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
-  import { OPTIMIZE_MODES, type OptimizeMode } from '../../requests/optimize-request';
+  import {
+    OPTIMIZE_MODES,
+    type OptimizeMode,
+    type OptimizeTtGoal
+  } from '../../requests/optimize-request';
   import CourseButtons from '../../shell/CourseButtons.svelte';
   import RaceBar from '../../shell/RaceBar.svelte';
   import SimSection from '../../shell/SimSection.svelte';
@@ -51,6 +55,27 @@
   };
 
   const MODE_OPTIONS = OPTIMIZE_MODES.map((mode) => ({ value: mode, label: MODE_LABELS[mode] }));
+
+  const TT_GOAL_OPTIONS: Array<{ value: OptimizeTtGoal; label: string; title: string }> = [
+    {
+      value: 'points',
+      label: 'TT Points',
+      title:
+        'Optimize raw Team Trials points per race including placement and good positioning alongside skill activations, strong start, target time and rushing'
+    },
+    {
+      value: 'procs',
+      label: 'Skill Procs',
+      title:
+        'Optimize own raw Team Trials points only: skill activations, strong start, target time and rushing, ignoring placement'
+    },
+    {
+      value: 'rating',
+      label: 'Uma Rating',
+      title:
+        'Maximize career Uma skill rating (evaluation score scaled by her aptitudes across all offered skills)'
+    }
+  ];
 </script>
 
 <SimSection
@@ -71,36 +96,43 @@
       options={MODE_OPTIONS}
       bind:value={buildSearch.mode}
     />
-    {#if !teamTrials}
+    {#if teamTrials}
+      <ToggleField
+        id="build-tt-goal"
+        label="Optimize for"
+        options={TT_GOAL_OPTIONS}
+        bind:value={buildSearch.ttGoal}
+      />
+    {:else}
       <RaceBar
         bare
         courseOnly
       />
+      <ToggleField
+        id="build-ground"
+        label="Ground"
+        options={GROUND_OPTIONS}
+        bind:value={simulatorSession.ground}
+      />
+      <ToggleField
+        id="build-weather"
+        label="Weather"
+        options={WEATHER_OPTIONS}
+        bind:value={simulatorSession.weather}
+      />
+      <ToggleField
+        id="build-season"
+        label="Season"
+        options={SEASON_OPTIONS}
+        bind:value={simulatorSession.season}
+      />
+      <ToggleField
+        id="build-time"
+        label="Time of day"
+        options={TIME_OPTIONS}
+        bind:value={simulatorSession.startTime}
+      />
     {/if}
-    <ToggleField
-      id="build-ground"
-      label="Ground"
-      options={GROUND_OPTIONS}
-      bind:value={simulatorSession.ground}
-    />
-    <ToggleField
-      id="build-weather"
-      label="Weather"
-      options={WEATHER_OPTIONS}
-      bind:value={simulatorSession.weather}
-    />
-    <ToggleField
-      id="build-season"
-      label="Season"
-      options={SEASON_OPTIONS}
-      bind:value={simulatorSession.season}
-    />
-    <ToggleField
-      id="build-time"
-      label="Time of day"
-      options={TIME_OPTIONS}
-      bind:value={simulatorSession.startTime}
-    />
     {#if budgetHere}<BuildBudget />{/if}
     <div class="pair">
       <TextField
@@ -122,6 +154,15 @@
       />
     </div>
     {#if teamTrials}
+      <p class="tt-conditions">
+        {#if buildSearch.ttGoal === 'rating'}
+          Career skill rating counts every offered skill scaled by her aptitudes; validation races
+          still draw Team Trials courses, seasons, weather and track conditions.
+        {:else}
+          Season, weather and going are drawn per race: Spring 40%, Summer/Autumn/Winter 20% · Sunny
+          59%, Cloudy 30%, Rainy 10%, Snowy 1% · Firm 77%, Good 12%, Soft 6%, Heavy 5%.
+        {/if}
+      </p>
       <div class="pool">
         <TrackPool
           mode={buildSearch.mode as TeamTrialsMode}
