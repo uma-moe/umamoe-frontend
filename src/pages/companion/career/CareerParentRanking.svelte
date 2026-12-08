@@ -32,6 +32,7 @@
       traineeCardId,
       wantedBlue: parentTargets.flatMap((targets) => targets.blue),
       wantedPink: parentTargets.flatMap((targets) => targets.pink),
+      wantedWhite: parentTargets.flatMap((targets) => targets.white),
       veterans,
       affinity: { engine, g1SaddleGroups: sources.groups }
     });

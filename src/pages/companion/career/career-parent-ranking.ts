@@ -53,6 +53,7 @@ export interface RankParentsInput {
   traineeCardId: number | null;
   wantedBlue: readonly number[];
   wantedPink: readonly number[];
+  wantedWhite?: readonly number[];
   veterans: readonly ProfileVeteran[];
   affinity: ParentAffinitySource;
   limit?: number;
@@ -193,13 +194,14 @@ export function rankParents({
   traineeCardId,
   wantedBlue,
   wantedPink,
+  wantedWhite = [],
   veterans,
   affinity,
   limit = 5
 }: RankParentsInput): ParentRanking {
   if (traineeCardId === null || traineeCardId <= 0) return { kind: 'no-trainee' };
 
-  const wantedIds = [...new Set([...wantedBlue, ...wantedPink])];
+  const wantedIds = [...new Set([...wantedBlue, ...wantedPink, ...wantedWhite])];
   const wanted = new Set(wantedIds);
   const profiles = new Map<VeteranRecord, ProfileVeteran>();
   for (const veteran of veterans) {
