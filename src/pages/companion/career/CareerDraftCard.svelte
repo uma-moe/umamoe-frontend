@@ -138,6 +138,11 @@
         {/if}
       </li>
     {/each}
+    {#if draft.slots.length === 0}
+      <li class="career-draft__note">
+        No deck picks yet. They come from a plan for this trainee and style.
+      </li>
+    {/if}
   </ul>
 
   {#if hasPlan}
@@ -172,7 +177,7 @@
     </p>
   {:else}
     <p class="career-draft__note">
-      No stat targets yet. The deck below is a starting point for this trainee and style.
+      No stat targets yet: targets come from a plan, and this trainee and style has none.
     </p>
   {/if}
 
