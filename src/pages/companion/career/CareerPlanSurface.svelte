@@ -145,6 +145,7 @@
     {/if}
 
     <CareerDraftCard
+      {accountId}
       {draft}
       {traineeName}
       cardName={supportCardName}

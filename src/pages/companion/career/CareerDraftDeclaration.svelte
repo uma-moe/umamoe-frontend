@@ -210,6 +210,7 @@
       <p class="career-draft-declaration__note">Loading the plan...</p>
     {:else if draft}
       <CareerDraftCard
+        {accountId}
         {draft}
         traineeName={characterName(declaration.card_id)}
         cardName={supportCardName}

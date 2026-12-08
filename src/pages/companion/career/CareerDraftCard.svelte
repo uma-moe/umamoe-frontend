@@ -7,14 +7,22 @@
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { buildDraftOptimizerPath, wantedSkillIds } from './career-draft-pricing';
   import type { CareerDraftRecommendation } from './career-draft-repository';
+  import CareerParentRanking from './CareerParentRanking.svelte';
 
   interface Props {
+    /** The signed-in player's account, whose veterans are ranked as parents. */
+    accountId: string;
     draft: CareerDraftRecommendation;
     traineeName?: string | null;
     cardName?: (supportCardId: number) => string;
   }
 
-  let { draft, traineeName = null, cardName = (id: number) => `Support ${id}` }: Props = $props();
+  let {
+    accountId,
+    draft,
+    traineeName = null,
+    cardName = (id: number) => `Support ${id}`
+  }: Props = $props();
 
   let pricingError = $state('');
   let pricingBusy = $state(false);
@@ -178,27 +186,31 @@
     {/if}
   </div>
 
-  {#if draft.parent_targets.length > 0}
-    <div class="career-draft__parents">
-      <h4>Parents</h4>
-      {#each draft.parent_targets as parents, index (index)}
-        <ul>
-          {#if parents.blue.length > 0}
-            <li>Blue: {factorNames(parents.blue)}</li>
-          {/if}
-          {#if parents.pink.length > 0}
-            <li>Pink: {factorNames(parents.pink)}</li>
-          {/if}
-          {#if parents.white.length > 0}
-            <li>White: {factorNames(parents.white)}</li>
-          {/if}
-          {#if parents.note}
-            <li>{parents.note}</li>
-          {/if}
-        </ul>
-      {/each}
-    </div>
-  {/if}
+  <div class="career-draft__parents">
+    <h4>Parents</h4>
+    {#each draft.parent_targets as parents, index (index)}
+      <ul>
+        {#if parents.blue.length > 0}
+          <li>Blue: {factorNames(parents.blue)}</li>
+        {/if}
+        {#if parents.pink.length > 0}
+          <li>Pink: {factorNames(parents.pink)}</li>
+        {/if}
+        {#if parents.white.length > 0}
+          <li>White: {factorNames(parents.white)}</li>
+        {/if}
+        {#if parents.note}
+          <li>{parents.note}</li>
+        {/if}
+      </ul>
+    {/each}
+    <CareerParentRanking
+      {accountId}
+      traineeCardId={draft.card_id}
+      traineeName={traineeName ?? `Trainee ${draft.card_id}`}
+      parentTargets={draft.parent_targets}
+    />
+  </div>
 
   {#if draft.missing.length > 0}
     <p class="career-draft__note">
