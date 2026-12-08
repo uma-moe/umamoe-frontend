@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { CareerPlanUpsertPayload } from './career-plan-repository';
 
 const request = vi.fn();
 
@@ -6,31 +7,37 @@ vi.mock('@/services/http/app-http', () => ({
   appHttp: { request }
 }));
 
-const payload = {
-  champions_id: 23,
-  ordinal: 23,
+const payload: CareerPlanUpsertPayload = {
+  name: 'default',
   card_id: 100602,
   scenario_id: 4,
-  style: 'senko' as const,
-  targets: { speed: 1200, stamina: 700, power: 900, guts: 500, wiz: 1100, skills: [200331] },
+  style: 'senko',
+  targets: {
+    speed: 1200,
+    stamina: 700,
+    power: 900,
+    guts: 500,
+    wiz: 1100,
+    skills: { needed: [200331], nice: [200341], avoid: [] }
+  },
   deck: [{ role: 'train', kind: 'speed', picks: [30135], why: 'speed' }],
-  parents: [{ blue: ['speed'], pink: ['mile'], white: [], note: null }]
+  parents: [{ blue: [10], pink: [320], white: [], note: null }]
 };
 
 describe('careerPlanRepository', () => {
-  it('lists a trainer plans with the goal filters', async () => {
+  it('lists a trainer plans filtered by trainee, scenario and style', async () => {
     request.mockResolvedValue([]);
     const { careerPlanListPath, careerPlanRepository } = await import('./career-plan-repository');
 
-    await careerPlanRepository.list('123456', { championsId: 23, cardId: 100602 });
+    await careerPlanRepository.list('123456', { cardId: 100602, scenarioId: 4, style: 'senko' });
 
     expect(request).toHaveBeenLastCalledWith(
-      '/api/v4/career-plans/123456?champions_id=23&card_id=100602'
+      '/api/v4/career-plans/123456?card_id=100602&scenario_id=4&style=senko'
     );
     expect(careerPlanListPath('123456')).toBe('/api/v4/career-plans/123456');
   });
 
-  it('saves with PUT on the account collection so one plan per shape is enforced server side', async () => {
+  it('saves a named plan with PUT on the account collection', async () => {
     request.mockResolvedValue({});
     const { careerPlanRepository } = await import('./career-plan-repository');
 

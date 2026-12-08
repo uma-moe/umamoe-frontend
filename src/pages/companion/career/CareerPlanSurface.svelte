@@ -15,8 +15,6 @@
   interface Props {
     accountId: string;
     draft: CareerDraftRecommendation | null;
-    championsId: number;
-    ordinal: number | null;
     traineeName: string;
     supportCards: SupportCardPickerOption[];
     supportCardName: (supportCardId: number) => string;
@@ -27,8 +25,6 @@
   let {
     accountId,
     draft,
-    championsId,
-    ordinal,
     traineeName,
     supportCards,
     supportCardName,
@@ -76,8 +72,6 @@
   {#if editing || !draft || draft.source === 'none'}
     <CareerPlanEditor
       {accountId}
-      {championsId}
-      {ordinal}
       cardId={draft?.card_id ?? plan?.card_id ?? 0}
       scenarioId={draft?.scenario_id ?? plan?.scenario_id ?? 1}
       {traineeName}

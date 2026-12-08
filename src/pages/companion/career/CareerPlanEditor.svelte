@@ -1,21 +1,29 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import SupportCardPicker from '@/components/pickers/SupportCardPicker.svelte';
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+  import { factorOptions, watchFactors } from '@/lib/game-data/factors/factors';
   import type { SupportRosterEntry } from '../companion-repository';
+  import CareerPlanSkillPicker from './CareerPlanSkillPicker.svelte';
   import {
+    BLUE_FACTOR_TEXT,
+    PINK_FACTOR_TEXT,
+    resolveFactorChoices,
+    type FactorChoice
+  } from './career-plan-factors';
+  import {
+    CAREER_PLAN_NAME_MAX_LENGTH,
     careerPlanRepository,
     type CareerPlanParentsPayload,
     type CareerPlanRecord,
+    type CareerPlanSkillTargets,
     type CareerPlanStyle,
     type CareerPlanVisibility
   } from './career-plan-repository';
 
   interface Props {
     accountId: string;
-    championsId: number;
-    ordinal: number | null;
     cardId: number;
     scenarioId: number;
     traineeName: string;
@@ -28,8 +36,6 @@
 
   let {
     accountId,
-    championsId,
-    ordinal,
     cardId,
     scenarioId,
     traineeName,
@@ -49,19 +55,6 @@
     wiz: 'Wit'
   };
   const SLOT_KINDS = ['speed', 'stamina', 'power', 'guts', 'wiz', 'friend', 'group'];
-  const BLUE_FACTORS = ['speed', 'stamina', 'power', 'guts', 'wiz'];
-  const PINK_FACTORS = [
-    'turf',
-    'dirt',
-    'short',
-    'mile',
-    'middle',
-    'long',
-    'nige',
-    'senko',
-    'sashi',
-    'oikomi'
-  ];
   const STYLES: Array<{ id: CareerPlanStyle; label: string }> = [
     { id: 'nige', label: 'Front runner' },
     { id: 'senko', label: 'Pace chaser' },
@@ -71,6 +64,9 @@
 
   const ownedIds = $derived(new Set(roster.map((entry) => entry.support_card_id)));
 
+  const blueChips = $derived(resolveFactorChoices(BLUE_FACTOR_TEXT, factorOptions('stats')));
+  const pinkChips = $derived(resolveFactorChoices(PINK_FACTOR_TEXT, factorOptions('aptitude')));
+
   interface DraftSlot {
     role: string;
     kind: string;
@@ -79,6 +75,7 @@
 
   const initialPlan = untrack(() => existing);
   const seed = untrack(() => ({
+    name: initialPlan?.name ?? 'default',
     style: initialPlan?.style ?? 'senko',
     note: initialPlan?.note ?? '',
     targets: {
@@ -88,6 +85,7 @@
       guts: initialPlan?.targets?.guts ?? 400,
       wiz: initialPlan?.targets?.wiz ?? 900
     },
+    skills: initialPlan?.targets?.skills ?? { needed: [], nice: [], avoid: [] },
     slots: initialSlots(),
     blue: initialPlan?.parents?.[0]?.blue ?? [],
     pink: initialPlan?.parents?.[0]?.pink ?? [],
@@ -109,12 +107,14 @@
     return slots;
   }
 
+  let name = $state(seed.name);
   let style = $state<CareerPlanStyle>(seed.style);
   let note = $state(seed.note);
   let targets = $state(seed.targets);
+  let skills = $state<CareerPlanSkillTargets>(seed.skills);
   let slots = $state<DraftSlot[]>(seed.slots);
-  let blue = $state<string[]>(seed.blue);
-  let pink = $state<string[]>(seed.pink);
+  let blue = $state<number[]>(seed.blue);
+  let pink = $state<number[]>(seed.pink);
   let parentNote = $state(seed.parentNote);
   let visibility = $state<CareerPlanVisibility>(seed.visibility);
   let saving = $state(false);
@@ -123,7 +123,7 @@
   let pickingFor = $state<number | null>(null);
   let pickingId = $state('');
 
-  function toggle(list: string[], value: string): string[] {
+  function toggle(list: number[], value: number): number[] {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
 
@@ -163,16 +163,21 @@
   );
 
   async function save(nextVisibility: CareerPlanVisibility): Promise<void> {
+    const planName = name.trim();
+    if (!planName) {
+      error = 'Give the plan a name.';
+      return;
+    }
+
     saving = true;
     error = '';
     try {
       const record = await careerPlanRepository.save(accountId, {
-        champions_id: championsId,
-        ordinal,
+        name: planName,
         card_id: cardId,
         scenario_id: scenarioId,
         style,
-        targets: { ...targets, skills: existing?.targets?.skills ?? [] },
+        targets: { ...targets, skills },
         deck: deckPayload,
         parents: parentsPayload,
         note: note.trim() || null
@@ -195,15 +200,41 @@
     const url = new URL(`/career-plans/${shareId}`, window.location.origin).href;
     void navigator.clipboard?.writeText(url).catch(() => undefined);
   }
+
+  onMount(() => watchFactors());
 </script>
+
+{#snippet factorChips(
+  chips: FactorChoice<string>[],
+  selected: number[],
+  onToggle: (id: number) => void
+)}
+  <div class="career-plan-editor__chips">
+    {#each chips as chip (chip.key)}
+      {@const factorId = chip.id}
+      <button
+        type="button"
+        class="career-plan-editor__chip"
+        class:career-plan-editor__chip--on={factorId !== undefined && selected.includes(factorId)}
+        disabled={factorId === undefined}
+        title={factorId === undefined ? 'Waiting for the factor catalog' : undefined}
+        onclick={() => {
+          if (factorId !== undefined) onToggle(factorId);
+        }}
+      >
+        {chip.key}
+      </button>
+    {/each}
+  </div>
+{/snippet}
 
 <section class="career-plan-editor">
   <header class="career-plan-editor__head">
     <div>
       <h3>{existing ? 'Edit your plan' : 'Write a plan'}</h3>
       <p>
-        {traineeName} · CM{ordinal ?? '?'} · scenario {scenarioId}. Save it privately, or share it
-        so the next trainer with this trainee sees it.
+        {traineeName}, scenario {scenarioId}. Save it privately, or share it so the next trainer
+        with this trainee sees it.
       </p>
     </div>
     {#if onclose}
@@ -218,6 +249,15 @@
   </header>
 
   <div class="career-plan-editor__row">
+    <label>
+      Name
+      <input
+        type="text"
+        required
+        maxlength={CAREER_PLAN_NAME_MAX_LENGTH}
+        bind:value={name}
+      />
+    </label>
     <label>
       Style
       <select
@@ -263,6 +303,11 @@
     {/each}
   </fieldset>
 
+  <CareerPlanSkillPicker
+    bind:skills
+    wizTarget={targets.wiz}
+  />
+
   <fieldset class="career-plan-editor__deck">
     <legend>Support deck ({missingCount} not owned)</legend>
     {#each slots as slot, index (index)}
@@ -305,30 +350,8 @@
 
   <fieldset class="career-plan-editor__parents">
     <legend>Parent sparks</legend>
-    <div class="career-plan-editor__chips">
-      {#each BLUE_FACTORS as factor (factor)}
-        <button
-          type="button"
-          class="career-plan-editor__chip"
-          class:career-plan-editor__chip--on={blue.includes(factor)}
-          onclick={() => (blue = toggle(blue, factor))}
-        >
-          {factor}
-        </button>
-      {/each}
-    </div>
-    <div class="career-plan-editor__chips">
-      {#each PINK_FACTORS as factor (factor)}
-        <button
-          type="button"
-          class="career-plan-editor__chip"
-          class:career-plan-editor__chip--on={pink.includes(factor)}
-          onclick={() => (pink = toggle(pink, factor))}
-        >
-          {factor}
-        </button>
-      {/each}
-    </div>
+    {@render factorChips(blueChips, blue, (id) => (blue = toggle(blue, id)))}
+    {@render factorChips(pinkChips, pink, (id) => (pink = toggle(pink, id)))}
     <label>
       Parent note
       <input

@@ -22,8 +22,12 @@ const STYLE_APTITUDE: Record<string, string> = {
 export interface DraftPricingInput {
   cardId: number;
   style: string;
-  courseId: number | null;
   targets: CareerDraftTargets;
+}
+
+/** The skills a plan wants bought, in priority order and without duplicates. */
+export function wantedSkillIds(skills: CareerDraftTargets['skills']): number[] {
+  return [...new Set([...skills.needed, ...skills.nice])];
 }
 
 export function draftToBuildCode(input: DraftPricingInput): BuildCode | null {
@@ -41,14 +45,10 @@ export function draftToBuildCode(input: DraftPricingInput): BuildCode | null {
     wisdom: targets.wiz,
     strategy: CODE_STRATEGY[input.style] ?? 'Senkou',
     aptitudes: styleAptitude ? [styleAptitude] : undefined,
-    skills: targets.skills.map(String)
+    skills: wantedSkillIds(targets.skills).map(String)
   };
 
-  return {
-    courseId: input.courseId ?? undefined,
-    uma1: runner,
-    uma2: undefined
-  };
+  return { uma1: runner, uma2: undefined };
 }
 
 export async function buildDraftOptimizerPath(input: DraftPricingInput): Promise<string | null> {

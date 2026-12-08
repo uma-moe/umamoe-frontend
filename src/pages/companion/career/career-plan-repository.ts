@@ -3,13 +3,22 @@ import { appHttp } from '@/services/http/app-http';
 export type CareerPlanVisibility = 'private' | 'unlisted' | 'public';
 export type CareerPlanStyle = 'nige' | 'senko' | 'sashi' | 'oikomi';
 
+export const CAREER_PLAN_NAME_MAX_LENGTH = 64;
+
+/** Skill ids by intent. `needed` and `nice` are the wanted skills, `avoid` feeds hint advice. */
+export interface CareerPlanSkillTargets {
+  needed: number[];
+  nice: number[];
+  avoid: number[];
+}
+
 export interface CareerPlanTargetsPayload {
   speed: number;
   stamina: number;
   power: number;
   guts: number;
   wiz: number;
-  skills: number[];
+  skills: CareerPlanSkillTargets;
 }
 
 export interface CareerPlanDeckSlotPayload {
@@ -19,18 +28,18 @@ export interface CareerPlanDeckSlotPayload {
   why: string | null;
 }
 
+/** Parent spark targets as the game's factor ids. */
 export interface CareerPlanParentsPayload {
-  blue: string[];
-  pink: string[];
-  white: string[];
+  blue: number[];
+  pink: number[];
+  white: number[];
   note: string | null;
 }
 
 export interface CareerPlanRecord {
   plan_id: string;
   account_id: string;
-  champions_id: number;
-  ordinal: number | null;
+  name: string;
   card_id: number;
   scenario_id: number;
   style: CareerPlanStyle;
@@ -46,8 +55,7 @@ export interface CareerPlanRecord {
 }
 
 export interface CareerPlanUpsertPayload {
-  champions_id: number;
-  ordinal?: number | null;
+  name: string;
   card_id: number;
   scenario_id: number;
   style: CareerPlanStyle;
@@ -64,8 +72,9 @@ export interface SharedCareerPlan {
 }
 
 export interface CareerPlanListQuery {
-  championsId?: number;
   cardId?: number;
+  scenarioId?: number;
+  style?: CareerPlanStyle;
 }
 
 function enc(value: string): string {
@@ -74,8 +83,9 @@ function enc(value: string): string {
 
 export function careerPlanListPath(accountId: string, query: CareerPlanListQuery = {}): string {
   const params = new URLSearchParams();
-  if (query.championsId) params.set('champions_id', String(query.championsId));
   if (query.cardId) params.set('card_id', String(query.cardId));
+  if (query.scenarioId) params.set('scenario_id', String(query.scenarioId));
+  if (query.style) params.set('style', query.style);
   const suffix = params.toString();
   return `/api/v4/career-plans/${enc(accountId)}${suffix ? `?${suffix}` : ''}`;
 }
@@ -98,7 +108,7 @@ export const careerPlanRepository = {
   save: (accountId: string, payload: CareerPlanUpsertPayload) =>
     appHttp.request<CareerPlanRecord>(careerPlanListPath(accountId), {
       method: 'PUT',
-      body: payload as unknown as Record<string, unknown>
+      body: { ...payload }
     }),
   remove: (accountId: string, planId: string) =>
     appHttp.request<{ deleted: number }>(careerPlanPath(accountId, planId), {

@@ -334,4 +334,101 @@ describe('CompanionIngestForwarder', () => {
     forwarder.clearAccountNotLinked();
     expect(forwarder.snapshot().accountNotLinked).toBeNull();
   });
+
+  describe('inventory snapshots', () => {
+    function rosterEnvelope(sequence: number, cardCount: number, captureId?: string) {
+      const cards = Array.from({ length: cardCount }, (_, index) => ({
+        support_card_id: 30000 + index,
+        limit_break: 4
+      }));
+      return makeEnvelope({
+        sequence,
+        messageId: `roster-${sequence}`,
+        type: 'support_roster.snapshot',
+        payload: captureId === undefined ? { cards } : { capture_id: captureId, cards }
+      });
+    }
+
+    function charactersEnvelope(sequence: number, characterCount: number) {
+      const characters = Array.from({ length: characterCount }, (_, index) => ({
+        card_id: 100100 + index,
+        talent_level: 3
+      }));
+      return makeEnvelope({
+        sequence,
+        messageId: `characters-${sequence}`,
+        type: 'characters.snapshot',
+        payload: { capture_id: `inventory-characters-${sequence}`, characters }
+      });
+    }
+
+    function uploadedBodies(poster: ReturnType<typeof vi.fn<IngestPoster>>, endpoint: string) {
+      return poster.mock.calls
+        .filter(([path]) => path === endpoint)
+        .map(([, , body]) => body as Record<string, unknown>);
+    }
+
+    function createForwarder() {
+      const poster = vi.fn<IngestPoster>(async () => ({
+        status: 'ok',
+        skipped: false,
+        inserted: 1,
+        updated: 0,
+        deleted: 0,
+        total: 1
+      }));
+      const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+      forwarder.setAccountId('123456789012');
+      return { poster, forwarder };
+    }
+
+    it('uploads nothing for an empty roster or character list', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(rosterEnvelope(1, 0, 'inventory-roster-1'));
+      forwarder.ingestEnvelope(charactersEnvelope(2, 0));
+      await forwarder.flush();
+
+      expect(poster).not.toHaveBeenCalled();
+    });
+
+    it('replaces the stored lists on a normal read and tags where it came from', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'inventory-roster-1'));
+      forwarder.ingestEnvelope(rosterEnvelope(2, 40, 'login-roster-2'));
+      forwarder.ingestEnvelope(charactersEnvelope(3, 20));
+      await forwarder.flush();
+
+      const rosterUploads = uploadedBodies(poster, '/ingest/support-roster');
+      const characterUploads = uploadedBodies(poster, '/ingest/characters');
+      expect(rosterUploads.map(({ replace_all, source }) => ({ replace_all, source }))).toEqual([
+        { replace_all: true, source: 'memory' },
+        { replace_all: true, source: 'login' }
+      ]);
+      expect(characterUploads).toEqual([
+        expect.objectContaining({ replace_all: true, source: 'memory' })
+      ]);
+    });
+
+    it('keeps the stored lists when a read loses more than half the known items', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'inventory-roster-1'));
+      forwarder.ingestEnvelope(rosterEnvelope(2, 19, 'inventory-roster-2'));
+      forwarder.ingestEnvelope(rosterEnvelope(3, 20, 'inventory-roster-3'));
+      forwarder.ingestEnvelope(charactersEnvelope(4, 30));
+      forwarder.ingestEnvelope(charactersEnvelope(5, 14));
+      await forwarder.flush();
+
+      const rosterReplaceAll = uploadedBodies(poster, '/ingest/support-roster').map(
+        (body) => body.replace_all
+      );
+      const characterReplaceAll = uploadedBodies(poster, '/ingest/characters').map(
+        (body) => body.replace_all
+      );
+      expect(rosterReplaceAll).toEqual([true, false, true]);
+      expect(characterReplaceAll).toEqual([true, false]);
+    });
+  });
 });
