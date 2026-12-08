@@ -12,6 +12,8 @@
     placeholder?: string;
     help?: string;
     error?: string;
+    ariaInvalid?: boolean;
+    ariaDescribedby?: string;
     disabled?: boolean;
     readonly?: boolean;
     min?: number;
@@ -37,6 +39,8 @@
     placeholder = type === 'number' ? '0' : '',
     help,
     error,
+    ariaInvalid = false,
+    ariaDescribedby,
     disabled = false,
     readonly = false,
     min,
@@ -56,6 +60,7 @@
 
   const describedBy = $derived.by(() => {
     if (error) return `${id}-error`;
+    if (ariaDescribedby) return ariaDescribedby;
     if (help) return `${id}-help`;
     return undefined;
   });
@@ -136,7 +141,7 @@
       {autocomplete}
       {inputmode}
       bind:value
-      aria-invalid={error ? 'true' : undefined}
+      aria-invalid={error || ariaInvalid ? 'true' : undefined}
       aria-describedby={describedBy}
       {oninput}
       {onblur}

@@ -2,7 +2,45 @@ export type Interval = [number, number];
 export type Style = 1 | 2 | 3 | 4 | 5 | 6;
 export type TeamMatcher = { card?: number; chara?: number; style?: number };
 
-export type Requirement = TeamMatcher & { exclude?: boolean; anyOf?: TeamMatcher[] };
+export type DetailStatField = 'speed' | 'stamina' | 'power' | 'guts' | 'wit';
+export type DetailAptitudeField = 'surface' | 'distance' | 'style';
+export type DetailAptitudeMode = 'exact' | 'not' | 'atLeast' | 'atMost';
+
+export type NumberDetailFilter = {
+  kind: 'number';
+  field: DetailStatField;
+  min?: number;
+  max?: number;
+};
+
+export type AptitudeDetailFilter = {
+  kind: 'aptitude';
+  field: DetailAptitudeField;
+  mode: DetailAptitudeMode;
+  grade: number;
+};
+
+export type SkillDetailFilter = {
+  kind: 'skill';
+  id: number;
+  exclude?: boolean;
+};
+
+export type SupportDetailFilter = {
+  kind: 'support';
+  id: number;
+  exclude?: boolean;
+  lb?: number;
+};
+
+export type DetailFilter =
+  NumberDetailFilter | AptitudeDetailFilter | SkillDetailFilter | SupportDetailFilter;
+
+export type Requirement = TeamMatcher & {
+  exclude?: boolean;
+  anyOf?: TeamMatcher[];
+  details?: DetailFilter[];
+};
 
 export type Card = {
   chara: number;
@@ -121,6 +159,7 @@ export type Runner = {
   score: number;
   skillPoints?: number;
   stats?: [number, number, number, number, number];
+  aptitudes?: [string, string, string];
   skills?: [number, number][];
   deck?: { position: number; id: number; lb: number; exp: number }[];
   parents?: {
@@ -161,6 +200,7 @@ export type TeamSearchResponse = {
 export type TeamDistributionResponse = {
   snapshotId: string;
   totalTeams: number;
+  averageWinRate?: number | null;
   median: number | null;
   topDecile: number | null;
   bins: { index: number; count: number; observedMin: number; observedMax: number }[];
