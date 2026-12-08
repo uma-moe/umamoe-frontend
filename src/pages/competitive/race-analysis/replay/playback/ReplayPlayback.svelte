@@ -59,6 +59,9 @@
     hiddenRunners?: number[];
   } = $props();
 
+  const uid = $props.id();
+  const telemetryId = uid + '-telemetry';
+
   let metric = $state('combined'),
     chartEvents = $state(true),
     compare = $state(false);
@@ -114,11 +117,12 @@
     timelineEnd={telemetryEnd}
     {course}
     bind:time={replay.time}
+    readoutTime={replay.readoutTime}
     bind:speed={replay.speed}
     playing={replay.playing}
     minimal={!!replay.ensemble}
     phase={replay.phase}
-    leader={replay.leader}
+    leader={replay.ensemble ? replay.ensembleLeader : replay.leader}
     frameIndex={replay.frameIndex}
     onplay={clip?.editing ? clip.play : replay.play}
     onseek={replay.seek}
@@ -143,7 +147,7 @@
           />
         </div>
         {#if !replay.ensemble}
-          <span id="runner-telemetry-expand">
+          <span id={telemetryId + '-expand'}>
             <Button
               variant="secondary"
               size="sm"
@@ -159,7 +163,7 @@
     {#snippet menu()}
       {#if !expanded}
         <!-- Focus returns to this menu when the expanded chart closes; ChartFrame finds it by this id. -->
-        <span id="runner-telemetry-expand">
+        <span id={replay.ensemble ? undefined : telemetryId + '-expand'}>
           <ReplayTelemetryActions
             menu
             bind:metric
@@ -175,12 +179,14 @@
         </span>
       {/if}
     {/snippet}
-    {#snippet telemetry()}
+    {#snippet telemetry(progress)}
       <ReplayTelemetry
+        id={telemetryId}
         {replay}
         {skillNames}
         {chartRunners}
         {telemetryEnd}
+        {progress}
         bind:metric
         bind:compare
         bind:chartEvents
@@ -192,7 +198,7 @@
       {#if replay.runner && replay.ensemble && ensembleTimeline}
         {@render ensembleTimeline({
           ticks,
-          time: replay.time,
+          time: replay.readoutTime,
           startTime: replay.bounds.startTime,
           endTime: telemetryEnd,
           runner: replay.runner.index,
@@ -260,6 +266,13 @@
     display: contents;
   }
   :global(.ensemble-view) .replay-timeline {
-    margin-top: 8px;
+    grid-row: 4;
+    margin-top: 0;
+  }
+  @media (max-width: 950px) {
+    :global(.ensemble-view) .replay-timeline {
+      grid-row: auto;
+      order: 3;
+    }
   }
 </style>

@@ -3,7 +3,9 @@ import { createSimulatorUma } from '../../simulator-uma';
 import {
   addTeamVariants,
   buildVariantTeam,
+  clearTeams,
   importCmTeamsIntoCompare,
+  removeTeam,
   restoreTeamCompare,
   teamCompare,
   teamProblem,
@@ -51,6 +53,31 @@ describe('team lineups', () => {
 
     expect(restored.teams.map((team) => team.name)).toEqual(['Team 1', 'Team 2']);
     expect(restored.teams.every((team) => team.umas.length === 0)).toBe(true);
+  });
+
+  it('keeps an explicitly cleared empty team list across reloads and allows removing down to zero', () => {
+    const restored = restoreTeamCompare({ teams: [], rooms: '1500', source: '10506' });
+
+    expect(restored.teams).toEqual([]);
+    expect(restored.rooms).toBe('1500');
+    expect(restored.source).toBe('10506');
+
+    const previous = teamCompare.teams;
+    try {
+      const onlyTeam: TeamLineup = { id: 'solo', name: 'Solo', umas: [uma(100101)] };
+      teamCompare.teams = [onlyTeam];
+      removeTeam(onlyTeam);
+      expect(teamCompare.teams).toEqual([]);
+
+      teamCompare.teams = [
+        { id: 't1', name: 'Team 1', umas: [uma(100101)] },
+        { id: 't2', name: 'Team 2', umas: [uma(100201)] }
+      ];
+      clearTeams();
+      expect(teamCompare.teams).toEqual([]);
+    } finally {
+      teamCompare.teams = previous;
+    }
   });
 
   it('asks for three different characters', () => {

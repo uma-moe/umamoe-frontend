@@ -6,15 +6,18 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { teamColors } from '../../replay/team-colors';
+  import type { Course } from '../../replay/replay-course';
   import { WIN_RATE_RACES, type EstimateSeating } from '../race-simulation';
   import type { EstimateState } from '../race-simulation.svelte';
   import EstimateRaceHistory from './EstimateRaceHistory.svelte';
+  import EstimateRaceReplay from './EstimateRaceReplay.svelte';
   import EstimateTeams from './EstimateTeams.svelte';
   import { oddsGroups } from './estimate-groups';
   import type { RaceContext } from '@/pages/competitive/runners/race-aptitudes';
 
   let {
     capture,
+    course,
     raceContext,
     estimate,
     watchingSeed,
@@ -24,6 +27,8 @@
   }: {
     /** The recorded race the estimate raced. */
     capture: ParsedRaceCapture;
+    /** Course geometry metadata when loaded, used by the stacked race display. */
+    course?: Course;
     /** The course's track and distance, which pick the aptitudes that count in this race. */
     raceContext: RaceContext;
     estimate: EstimateState;
@@ -120,6 +125,14 @@
       {teamColor}
       {watchingRun}
       {onwatch}
+    />
+    <EstimateRaceReplay
+      {capture}
+      result={ready.result}
+      {groups}
+      {course}
+      distance={raceContext.distance}
+      {teamColor}
     />
     <EstimateRaceHistory
       {groups}

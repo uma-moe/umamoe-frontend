@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
   import Combobox from '@/components/controls/Combobox.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
@@ -21,12 +22,14 @@
     skills?: Array<MonteCarloSkillInput>;
     /** Keeps control ids unique when a page renders one editor per runner. */
     idPrefix: string;
+    /** Identifies the runner being edited so Undo clear does not leak across runners. */
+    runnerId?: string;
     /** Her card, so her own inherited unique stays out of the picker. */
     cardId?: number;
     autofocus?: boolean;
   }
 
-  let { skills = $bindable([]), idPrefix, cardId, autofocus = false }: Props = $props();
+  let { skills = $bindable([]), idPrefix, runnerId, cardId, autofocus = false }: Props = $props();
 
   /** The simulator reads levels 1…6; `buildSkills` clamps anything else. */
   const MAX_LEVEL = 6;
@@ -41,9 +44,18 @@
   let releasedIds = $state<ReadonlySet<number>>(new Set());
   let query = $state('');
   let error = $state('');
+  let clearedSkills = $state<Array<MonteCarloSkillInput> | null>(null);
+  let clearedRunnerId = $state<string | undefined>(undefined);
   // Anchors the suggestion panel: it has to escape the scrolling sidebar, which
   // would otherwise clip a list that opens past the pane's bottom edge.
   let searchAnchor = $state<HTMLDivElement>();
+
+  $effect(() => {
+    if (skills.length > 0 || (clearedSkills && runnerId !== clearedRunnerId)) {
+      clearedSkills = null;
+      clearedRunnerId = undefined;
+    }
+  });
 
   $effect(() => {
     let active = true;
@@ -111,6 +123,20 @@
     const level = Math.min(MAX_LEVEL, Math.max(1, Math.round(Number(value)) || 1));
     skills = skills.map((picked) => (picked.skillId === skillId ? { ...picked, level } : picked));
   }
+
+  function clearSkills(): void {
+    clearedSkills = structuredClone($state.snapshot(skills));
+    clearedRunnerId = runnerId;
+    skills = [];
+  }
+
+  function undoClearSkills(): void {
+    if (!clearedSkills) return;
+    const restored = structuredClone($state.snapshot(clearedSkills));
+    clearedSkills = null;
+    clearedRunnerId = undefined;
+    skills = restored;
+  }
 </script>
 
 <section
@@ -127,6 +153,26 @@
       )}
       note={LEARNED_SKILL_POINTS_NOTE}
     />
+    {#if clearedSkills && skills.length === 0}
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="back"
+        ariaLabel="Undo clear skills"
+        onclick={undoClearSkills}
+      >
+        Undo clear
+      </Button>
+    {:else if skills.length > 0}
+      <Button
+        variant="ghost"
+        size="sm"
+        ariaLabel="Clear skills"
+        onclick={clearSkills}
+      >
+        Clear skills
+      </Button>
+    {/if}
   </div>
 
   <div
@@ -231,6 +277,12 @@
   .head > :global(.skill-points) {
     margin-left: auto;
     font-size: 12px;
+  }
+  .head > :global(.ui-button) {
+    height: 26px;
+    min-height: 26px;
+    padding-inline: 8px;
+    font-size: 11px;
   }
   .search {
     --control-height: var(--setup-control-height, 36px);

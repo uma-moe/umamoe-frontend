@@ -5,7 +5,7 @@
 }
 .browse-tools {
   display: grid;
-  grid-template-columns: minmax(420px, 0.9fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(476px, 0.96fr) minmax(0, 1.34fr);
   gap: 12px;
   min-width: 0;
 }
@@ -65,6 +65,31 @@
   font-size: 11px;
   margin: 8px 0 10px;
   line-height: 1.5;
+}
+.range-sort-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.range-sort-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.range-sort-actions > :global(.ui-button) {
+  min-height: 28px;
+  height: 28px;
+  font-size: 11px;
 }
 .team-grid {
   display: grid;

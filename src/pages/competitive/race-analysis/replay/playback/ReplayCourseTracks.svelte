@@ -13,6 +13,7 @@
     segments,
     time,
     leader,
+    progress = 0,
     percent,
     onseek,
     labelWidth = $bindable(0),
@@ -25,6 +26,7 @@
     segments: TimedSection<ReturnType<typeof courseSegments>[number]>[];
     time: number;
     leader: number;
+    progress?: number;
     percent: (value: number) => number;
     onseek: (time: number) => void;
     labelWidth?: number;
@@ -264,6 +266,7 @@
     </div>
     <div
       class="timeline-cursor"
+      style:left={progress + '%'}
       aria-hidden="true"
     ></div>
   </div>

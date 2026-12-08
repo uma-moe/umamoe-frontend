@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import type { AptitudeGradeValue } from '@/components/game/AptitudeGrade.svelte';
@@ -16,6 +17,10 @@
   import SimulatorVeteranPicker from '../veterans/SimulatorVeteranPicker.svelte';
   import { GREEN_BONUS, withBonus, type HpPlan } from '../hp/hp-plan';
   import { RUNNING_STYLES } from '../trainee';
+  import {
+    createDefaultSimulatorRunner,
+    isDefaultSimulatorRunner
+  } from './simulator-runner.svelte';
 
   /**
    * The runner, typed in directly: stats (with what green skills make them, when the page counts those), running
@@ -47,7 +52,21 @@
   } = $props();
 
   let veteransOpen = $state(false),
-    editorOpen = $state(false);
+    editorOpen = $state(false),
+    cleared = $state<SimulatorUma | null>(null),
+    clearedSignature = $state('');
+
+  const isDefault = $derived(isDefaultSimulatorRunner(uma));
+  const currentSignature = $derived(
+    JSON.stringify([uma.name, uma.cardId, uma.fanCount, uma.source, uma.trainee, uma.skills])
+  );
+
+  $effect(() => {
+    if (cleared && currentSignature !== clearedSignature) {
+      cleared = null;
+      clearedSignature = '';
+    }
+  });
 
   const STATS = [
     ['speed', 'Speed', 'speed'],
@@ -144,8 +163,34 @@
   }
 
   function load(value: SimulatorUma) {
+    cleared = null;
+    clearedSignature = '';
     uma = value;
     onbuild?.(value);
+  }
+
+  function clearRunner() {
+    cleared = structuredClone($state.snapshot(uma));
+    const fresh = createDefaultSimulatorRunner();
+    clearedSignature = JSON.stringify([
+      fresh.name,
+      fresh.cardId,
+      fresh.fanCount,
+      fresh.source,
+      fresh.trainee,
+      fresh.skills
+    ]);
+    uma = fresh;
+    onbuild?.(fresh);
+  }
+
+  function undoClear() {
+    if (!cleared) return;
+    const restored = structuredClone($state.snapshot(cleared));
+    cleared = null;
+    clearedSignature = '';
+    uma = restored;
+    onbuild?.(restored);
   }
 </script>
 
@@ -162,6 +207,28 @@
       items={importItems}
       onselect={importRunner}
     />
+    {#if cleared && isDefault}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="back"
+        ariaLabel="Undo clear runner"
+        onclick={undoClear}
+      >
+        Undo clear
+      </Button>
+    {:else}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="close"
+        ariaLabel="Clear runner"
+        disabled={isDefault}
+        onclick={clearRunner}
+      >
+        Clear runner
+      </Button>
+    {/if}
   {/snippet}
   <div class="runner-fields">
     <div class="fields stats">

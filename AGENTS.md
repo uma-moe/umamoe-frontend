@@ -31,6 +31,11 @@ Write for the next maintainer. Passing tests and compiling are necessary, but th
 
 - The replay has two views of the same race: race positions (`replay/stage/`) and the course map (`replay/map/`). Every overlay, marker or toggle effect must be implemented in both, from the same shared state in `replay-state.svelte.ts`, and checked in both before finishing. A feature in only one view is unfinished.
 
+# UI design
+
+- Follow [DESIGN.md](DESIGN.md) for layout, density, library components, and visual styling on every UI change.
+- Avoid typical AI UI patterns: unmotivated animations, gradients, glowing blurs, decorative monospace eyebrows, pulsing static status badges, card-in-card nesting, emoji prefixes, performative marketing copy, and prompt or architecture leakage in user-facing text. Every visual element and string must orient the user, communicate state, or support their task.
+
 # Svelte readability
 
 - Run `npm run format` after editing components or styles; `npm run format:check` must pass.

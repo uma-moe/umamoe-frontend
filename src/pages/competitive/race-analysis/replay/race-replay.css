@@ -186,16 +186,123 @@ h2 {
     height: 340px;
   }
 }
+.ensemble-view {
+  --ensemble-control-h: 26px;
+  --segmented-compact-height: var(--ensemble-control-h);
+}
 .ensemble-view .analysis-section.replay-panel {
   height: auto;
   min-height: 0;
   padding: 0;
 }
 .ensemble-view .replay-layout:not(:fullscreen) {
-  display: block;
+  display: grid;
+  grid-template-rows: auto clamp(340px, 46dvh, 520px) auto auto;
   height: auto;
   min-height: 0;
+  gap: 6px;
+}
+.ensemble-view .replay-layout:fullscreen {
+  grid-template-rows: auto minmax(240px, 1fr) auto auto;
+  gap: 6px;
+}
+.ensemble-view .stage-heading {
+  grid-row: 1;
+  padding: 0;
+  border-bottom: 0;
+  gap: 6px;
+}
+.ensemble-view .replay-view {
+  gap: 6px;
+}
+.ensemble-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-right: 4px;
+}
+.ensemble-heading :global(h3) {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ensemble-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.ensemble-view .stage-heading :global(.ui-toggle.compact) {
+  height: var(--ensemble-control-h);
+  min-height: var(--ensemble-control-h);
+  border-radius: 6px;
+  padding-inline: 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ensemble-view .stage-heading :global(.replay-toolbar .ui-button),
+.ensemble-view .stage-heading :global(.ensemble-tools .ui-button) {
+  min-width: var(--ensemble-control-h);
+  height: var(--ensemble-control-h);
+  min-height: var(--ensemble-control-h);
+  padding-inline: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+.ensemble-view
+  .stage-heading
+  :global(.replay-toolbar .ui-button.ui-button--sm:not(.ui-button--ghost):not(:has(> span))) {
+  width: var(--ensemble-control-h);
+  padding: 0;
+}
+.ensemble-view .stage-heading :global(.replay-toolbar .ui-button svg),
+.ensemble-view .stage-heading :global(.ensemble-tools .ui-button svg) {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 767px) {
+  .ensemble-view {
+    --ensemble-control-h: 32px;
+  }
+}
+.ensemble-view :global(.replay-timeline) {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin-top: 0;
+}
+.ensemble-view :global(.playback) {
+  padding-top: 6px;
+}
+.ensemble-runners-slot {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-width: 0;
 }
 .ensemble-view .race-panels {
   gap: 0;
+}
+@media (max-width: 950px) {
+  .ensemble-view .replay-layout:not(:fullscreen) {
+    grid-template-rows: auto auto auto auto;
+  }
+  .ensemble-view .stage-heading {
+    grid-row: auto;
+    order: 0;
+  }
+  .ensemble-view .replay-layout:not(:fullscreen) :global(.map-scene) {
+    height: 340px;
+  }
+  .ensemble-runners-slot {
+    grid-row: auto;
+    order: 2;
+  }
+  .ensemble-view :global(.replay-timeline) {
+    grid-row: auto;
+    order: 3;
+  }
 }

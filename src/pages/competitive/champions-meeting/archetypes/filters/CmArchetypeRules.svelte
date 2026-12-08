@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { Card, Requirement, TeamMatcher } from '../../../hakuraku-types';
+  import type { SkillData } from '@/lib/game-data/skills/skills';
+  import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
+  import type { Card, DetailFilter, Requirement, TeamMatcher } from '../../../hakuraku-types';
   import { styleNames } from '../../cm-data';
   import { hasRequirement } from '../../../hakuraku-query';
   import { portrait } from '../../../analysis-view';
@@ -11,38 +13,74 @@
     selectionMatcher,
     styleChoices
   } from './archetype-matchers';
+  import { MAX_TOTAL_SLOTS, formatDetailFilter, sameDetailList } from './slot-details';
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Combobox from '@/components/controls/Combobox.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import CmSlotDetailsDialog from './CmSlotDetailsDialog.svelte';
 
   interface Props {
     cards: Record<number, Card>;
     colors: Record<number, string>;
     parsed: { slots: Requirement[]; error: string };
     runnerChoices: { value: string; label: string; image?: string; keywords?: string }[];
+    detailExclusions: Requirement[];
+    skillCatalog?: Map<number, SkillData>;
+    releasedSkillIds?: ReadonlySet<number>;
+    supportCards?: readonly SupportCardData[];
+    skillCatalogError?: string;
+    supportCatalogError?: string;
+    onensurecatalogs?: () => void;
     onapply: (slots: Requirement[]) => void;
   }
 
-  let { cards, colors, parsed, runnerChoices, onapply }: Props = $props();
+  let {
+    cards,
+    colors,
+    parsed,
+    runnerChoices,
+    detailExclusions = $bindable(),
+    skillCatalog,
+    releasedSkillIds,
+    supportCards,
+    skillCatalogError = '',
+    supportCatalogError = '',
+    onensurecatalogs,
+    onapply
+  }: Props = $props();
 
   let advancedOpen = $state(false),
     ruleTarget = $state('exclude'),
     ruleUma = $state(''),
-    ruleStyle = $state('');
+    ruleStyle = $state(''),
+    ruleDetails = $state<DetailFilter[]>([]),
+    ruleDetailsOpen = $state(false);
 
   const label = (matcher: TeamMatcher) => matcherLabel(cards, matcher);
+  const supportMap = $derived(new Map((supportCards ?? []).map((card) => [card.id, card])));
+  const detailLookups = $derived({ skills: skillCatalog, supports: supportMap });
 
   const advancedCount = $derived(
     parsed.slots.reduce(
       (count, slot) => count + (slot.exclude ? 1 : Math.max(0, (slot.anyOf?.length ?? 1) - 1)),
       0
-    )
+    ) + detailExclusions.length
+  );
+
+  const totalClauseCount = $derived(
+    3 + parsed.slots.filter((slot) => slot.exclude).length + detailExclusions.length
+  );
+  const exclusionLimitReached = $derived(
+    ruleTarget === 'exclude' && totalClauseCount >= MAX_TOTAL_SLOTS
   );
 
   const ruleMatcher = $derived(selectionMatcher(cards, ruleUma, ruleStyle));
+  const ruleHasCriteria = $derived(
+    hasRequirement(ruleMatcher) || (ruleTarget === 'exclude' && ruleDetails.length > 0)
+  );
   const ruleOptions = $derived(
     parsed.slots[Number(ruleTarget)]?.anyOf ?? [parsed.slots[Number(ruleTarget)] ?? {}]
   );
@@ -66,14 +104,32 @@
   );
 
   const ruleDuplicate = $derived(
-    hasRequirement(ruleMatcher) &&
-      (ruleTarget === 'exclude'
-        ? parsed.slots.some((slot) => slot.exclude && sameMatcher(slot, ruleMatcher))
-        : ruleOptions.some((option) => sameMatcher(option, ruleMatcher)))
+    ruleTarget === 'exclude'
+      ? ruleDetails.length > 0
+        ? detailExclusions.some(
+            (slot) =>
+              sameMatcher(slot, ruleMatcher) && sameDetailList(slot.details ?? [], ruleDetails)
+          )
+        : hasRequirement(ruleMatcher) &&
+          parsed.slots.some((slot) => slot.exclude && sameMatcher(slot, ruleMatcher))
+      : hasRequirement(ruleMatcher) &&
+          ruleOptions.some((option) => sameMatcher(option, ruleMatcher))
   );
 
   function addRule() {
-    if (!hasRequirement(ruleMatcher) || ruleDuplicate || parsed.error) return;
+    if (!ruleHasCriteria || ruleDuplicate || exclusionLimitReached || parsed.error) return;
+
+    if (ruleTarget === 'exclude' && ruleDetails.length > 0) {
+      detailExclusions = [
+        ...detailExclusions,
+        { ...ruleMatcher, exclude: true, details: [...ruleDetails] }
+      ];
+      ruleUma = '';
+      ruleStyle = '';
+      ruleDetails = [];
+      return;
+    }
+
     const slots = parsed.slots.map((slot) => ({ ...slot }));
     if (ruleTarget === 'exclude') slots.push({ ...ruleMatcher, exclude: true });
     else {
@@ -98,6 +154,19 @@
     }
 
     onapply(slots);
+  }
+
+  function removeDetailExclusion(index: number) {
+    detailExclusions = detailExclusions.filter((_, current) => current !== index);
+  }
+
+  function openRuleDetails() {
+    onensurecatalogs?.();
+    ruleDetailsOpen = true;
+  }
+
+  function formatRuleDetails(details: readonly DetailFilter[]): string {
+    return details.map((filter) => formatDetailFilter(filter, detailLookups)).join(', ');
   }
 </script>
 
@@ -171,6 +240,29 @@
       {/each}
     {/if}
   {/each}
+  {#each detailExclusions as exclusion, exclusionIndex}
+    {@const detailText = formatRuleDetails(exclusion.details ?? [])}
+    <li>
+      <span class="rule-kind">Exclude</span>
+      <span class="rule-matches">
+        {@render matcherSummary(exclusion)}
+        {#if detailText}
+          <span
+            class="rule-detail-note"
+            title={detailText}
+          >
+            {detailText}
+          </span>
+        {/if}
+      </span>
+      <IconButton
+        icon="close"
+        size="sm"
+        label={'Remove exclusion ' + [label(exclusion), detailText].filter(Boolean).join(', ')}
+        onclick={() => removeDetailExclusion(exclusionIndex)}
+      />
+    </li>
+  {/each}
 {/snippet}
 <section
   class="advanced-filters"
@@ -189,11 +281,13 @@
           compact
           label="Filter type"
           value={ruleTarget === 'exclude' ? 'exclude' : 'alternative'}
-          onchange={(value) =>
-            (ruleTarget =
+          onchange={(value) => {
+            ruleTarget =
               value === 'exclude'
                 ? 'exclude'
-                : String(Math.max(0, parsed.slots.slice(0, 3).findIndex(hasRequirement))))}
+                : String(Math.max(0, parsed.slots.slice(0, 3).findIndex(hasRequirement)));
+            if (ruleTarget !== 'exclude') ruleDetails = [];
+          }}
           options={[
             { value: 'exclude', label: 'Exclude runners' },
             { value: 'alternative', label: 'Add another choice' }
@@ -212,7 +306,7 @@
       {/if}
       <p class="rule-help">
         {ruleTarget === 'exclude'
-          ? 'Hide teams containing a runner that matches both fields.'
+          ? 'Hide teams containing a runner that matches the selected fields and build details.'
           : !ruleHasBase
             ? 'Add this row’s first choice below, then add another to allow either.'
             : 'Match any choice in this row. The other rows still need separate runners.'}
@@ -237,11 +331,13 @@
       <div class="rule-footer">
         <p
           class="rule-preview"
-          class:ready={hasRequirement(ruleMatcher) && !ruleDuplicate}
+          class:ready={ruleHasCriteria && !ruleDuplicate && !exclusionLimitReached}
         >
-          {#if ruleDuplicate}
+          {#if exclusionLimitReached}
+            Maximum exclusions reached for this search.
+          {:else if ruleDuplicate}
             This choice is already applied.
-          {:else if !hasRequirement(ruleMatcher)}
+          {:else if !ruleHasCriteria}
             {ruleTarget === 'exclude'
               ? 'For example, Any Uma + Debuffer hides teams with a debuffer.'
               : 'Choose an Uma, a style, or both.'}
@@ -254,16 +350,41 @@
             {/if}{label(ruleMatcher)}
           {:else}
             <strong>Hide:</strong>
-            {label(ruleMatcher)}
+            {[
+              hasRequirement(ruleMatcher) ? label(ruleMatcher) : 'Any Uma',
+              formatRuleDetails(ruleDetails)
+            ]
+              .filter(Boolean)
+              .join(', ')}
           {/if}
         </p>
-        <Button
-          size="sm"
-          disabled={!hasRequirement(ruleMatcher) || ruleDuplicate || Boolean(parsed.error)}
-          onclick={addRule}
-        >
-          {ruleTarget === 'exclude' ? 'Add exclusion' : 'Add option'}
-        </Button>
+        <div class="rule-footer-actions">
+          {#if ruleTarget === 'exclude'}
+            <Button
+              size="sm"
+              icon="tune"
+              variant={ruleDetails.length ? 'primary' : 'secondary'}
+              ariaLabel={ruleDetails.length
+                ? `Exclusion details (${ruleDetails.length} active)`
+                : 'Exclusion details'}
+              onclick={openRuleDetails}
+            >
+              Details{#if ruleDetails.length}
+                {' (' + ruleDetails.length + ')'}
+              {/if}
+            </Button>
+          {/if}
+          <Button
+            size="sm"
+            disabled={!ruleHasCriteria ||
+              ruleDuplicate ||
+              exclusionLimitReached ||
+              Boolean(parsed.error)}
+            onclick={addRule}
+          >
+            {ruleTarget === 'exclude' ? 'Add exclusion' : 'Add option'}
+          </Button>
+        </div>
       </div>
     </div>
   </Disclosure>
@@ -276,6 +397,19 @@
     </ul>
   {/if}
 </section>
+
+<CmSlotDetailsDialog
+  bind:open={ruleDetailsOpen}
+  title="Exclusion details"
+  subtitle={hasRequirement(ruleMatcher) ? label(ruleMatcher) : 'Any Uma'}
+  details={ruleDetails}
+  {skillCatalog}
+  {releasedSkillIds}
+  {supportCards}
+  {skillCatalogError}
+  {supportCatalogError}
+  onapply={(next) => (ruleDetails = next)}
+/>
 
 <style>
   @import '../archetype-text.css';

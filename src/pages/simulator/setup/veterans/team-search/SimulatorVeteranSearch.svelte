@@ -5,6 +5,7 @@
   import { activeWorkspace } from '@/lib/workspaces/workspace-state';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import { simulatorRoster } from '../../../simulator-roster.svelte';
+  import { buildTeamRaceField } from '../../../reports/teams/team-race-display';
   import type { CmBenchmark } from '../../../courses/cm-benchmark';
   import type { RaceSetupInput } from '../../../requests/stamina-request';
   import { loadVeteranEntries, type VeteranEntry } from '../veteran-entries';
@@ -182,6 +183,26 @@
     Boolean(teamSearch.top.length) && !teamSearch.busy && teamSearch.key !== inputKey
   );
 
+  const watchField = $derived.by(() => {
+    if (!teamSearch.top.length || !raceCourse) return undefined;
+    const cm = opponentSource === 'cm' ? benchmark : undefined;
+    const topTeams = teamSearch.top.slice(0, 3).map((team, idx) => ({
+      name: idx === 0 ? 'Best team' : `Rank #${idx + 1}`,
+      umas: team.umas
+    }));
+
+    if (topTeams.length === 1) {
+      const oppUmas = cm ? (cm.teams[0]?.umas ?? []) : opponents.slice(0, 3);
+      if (oppUmas.length) {
+        topTeams.push({ name: 'Opponents', umas: oppUmas });
+      }
+    }
+
+    return buildTeamRaceField(topTeams, 0);
+  });
+
+  const watchSetup = $derived(opponentSource === 'cm' && benchmark ? benchmark.setup : setup);
+
   async function search() {
     if (blocked || teamSearch.busy) return;
     const cm = opponentSource === 'cm' ? benchmark : undefined;
@@ -266,6 +287,11 @@
       busy={teamSearch.busy}
       {stale}
       {blocked}
+      watchUmas={watchField?.umas}
+      watchGroups={watchField?.groups}
+      watchCourse={raceCourse}
+      {watchSetup}
+      watchSeed={seed}
       onuse={(team) => {
         teamSearch.useTeam(team);
         open = false;

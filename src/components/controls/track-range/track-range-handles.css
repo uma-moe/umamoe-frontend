@@ -43,7 +43,7 @@
 
 .track-handle:hover::before,
 .track-handle.active::before,
-.track-handle:focus-visible::before {
+.track-handle:focus-visible:not(.pointer-focus)::before {
   width: 2px;
 }
 
@@ -100,16 +100,17 @@
 
 .track-handle:hover .handle-grip,
 .track-handle.active .handle-grip,
-.track-handle:focus-visible .handle-grip {
+.track-handle:focus-visible:not(.pointer-focus) .handle-grip {
   transform: translateY(-50%) scaleY(1.08);
   filter: brightness(1.1);
 }
 
 .track-handle:focus-visible {
   outline: 0;
+  box-shadow: none;
 }
 
-.track-handle:focus-visible .handle-grip {
+.track-handle:focus-visible:not(.pointer-focus) .handle-grip {
   box-shadow:
     0 0 0 2px var(--bg-primary),
     0 0 0 4px var(--accent-primary);
@@ -137,7 +138,7 @@
 }
 
 .track-handle.active .handle-readout,
-.track-handle:focus-visible .handle-readout {
+.track-handle:focus-visible:not(.pointer-focus) .handle-readout {
   opacity: 1;
 }
 

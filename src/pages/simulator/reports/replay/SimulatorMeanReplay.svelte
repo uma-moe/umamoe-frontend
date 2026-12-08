@@ -1,27 +1,38 @@
 <script lang="ts">
   import { onMount, untrack, type Component, type Snippet } from 'svelte';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import {
     loadReplayCourses,
     type Course
   } from '@/pages/competitive/race-analysis/replay/replay-course';
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import type { RaceTrajectory } from '@/lib/race/replay/race-ensemble';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
+  import { raceTimeAtDistance } from '@/lib/race/replay/race-replay';
+  import type { EnsembleRunnerGroup } from '@/pages/competitive/race-analysis/replay/ensemble/ReplayEnsembleRunners.svelte';
+  import {
+    buildEnsembleSkillTrack,
+    type EnsembleSkillTrack
+  } from '@/pages/competitive/race-analysis/replay/ensemble/ensemble-skills';
   import { telemetryEnsemble } from './report-replay';
   import SimulatorSkillWindows from '../skills/SimulatorSkillWindows.svelte';
+  import { simulatorTeamLabel } from '../../simulator-roster.svelte';
   import type { MonteCarloResult } from '../../simulator-repository';
   import type { SimulatorUma } from '../../simulator-uma';
 
   /**
-   * The race replay itself in mean mode: every runner at her average position over the sampled races,
-   * and every race drawn faintly in the replay's own telemetry. Built from the report, so it needs no extra requests.
+   * The race replay itself in stacked ensemble mode: every sampled race overlaid on the track as
+   * distinct colored dots per Uma, with Density and Spread alternatives and per-Uma toggles.
    */
   let {
     result,
     umas,
     course,
     track = {},
+    picked,
     suspended = false,
     source = $bindable()
   }: {
@@ -29,6 +40,7 @@
     umas: SimulatorUma[];
     course?: RaceCourse;
     track?: ParsedRaceCapture['track'];
+    picked?: number[];
     suspended?: boolean;
     /** The runner the replay follows, as a report source index. */
     source?: number;
@@ -37,6 +49,11 @@
   type ReplayProps = {
     capture: ParsedRaceCapture;
     ensemble?: RaceTrajectory[];
+    ensembleGroups?: EnsembleRunnerGroup[];
+    ensemblePicked?: number[];
+    ensembleWinRates?: number[];
+    ensembleSkills?: EnsembleSkillTrack;
+    ensembleHeading?: Snippet;
     selected?: string;
     suspended?: boolean;
     overviewOnly?: boolean;
@@ -59,13 +76,20 @@
   };
 
   let Replay = $state.raw<Component<ReplayProps, object, 'selected'>>(),
-    laneWidth = $state<number>();
+    laneWidth = $state<number>(),
+    skillCatalog = $state.raw<Map<number, SkillData>>();
 
   onMount(() => {
     let alive = true;
     void import('@/pages/competitive/race-analysis/replay/RaceReplay.svelte').then((module) => {
       if (alive) Replay = module.default as unknown as Component<ReplayProps, object, 'selected'>;
     });
+
+    void loadSkills()
+      .then((catalog) => {
+        if (alive) skillCatalog = catalog;
+      })
+      .catch(() => {});
 
     // Lane positions are stored relative to the track width; the replay reads them back with the same course metadata.
     void loadReplayCourses()
@@ -94,6 +118,19 @@
   });
 
   const ensemble = $derived(built?.ensemble);
+  const skillTrack = $derived.by(() => {
+    if (!ensemble) return undefined;
+    const frames = ensemble.mean.frames;
+    const startTime = frames[0]?.time ?? 0;
+    const endTime = frames[frames.length - 1]?.time ?? 120;
+    return buildEnsembleSkillTrack({
+      result,
+      skillCatalog,
+      startTime,
+      endTime,
+      timeAtDistance: (distance) => raceTimeAtDistance(frames, distance)
+    });
+  });
   const waiting = $derived(
     Boolean(course) && Boolean(result.report?.telemetry) && (laneWidth === undefined || !Replay)
   );
@@ -129,6 +166,40 @@
           : ensemble.runs.toLocaleString('en-US')) + ' races'
       : ''
   );
+
+  const winRates = $derived.by(() => {
+    const counts = Array<number>(umas.length).fill(0);
+    for (const order of result.finish_order) {
+      const winner = order[0];
+      if (winner !== undefined && winner >= 0 && winner < counts.length) counts[winner]!++;
+    }
+
+    const total = Math.max(1, result.runs);
+    return counts.map((wins) => (wins / total) * 100);
+  });
+
+  const teamGroups = $derived.by((): EnsembleRunnerGroup[] | undefined => {
+    const byTeam = new Map<number, { color?: string; indices: number[] }>();
+    umas.forEach((uma, index) => {
+      if (!uma.teamId) return;
+
+      const entry = byTeam.get(uma.teamId) ?? { color: uma.teamColor, indices: [] };
+      entry.indices.push(index);
+      byTeam.set(uma.teamId, entry);
+    });
+
+    if (byTeam.size < 2) return undefined;
+
+    return [...byTeam.entries()].map(([teamId, entry]) => ({
+      id: 'sim-team-' + teamId,
+      label: simulatorTeamLabel(teamId, entry.color),
+      color: entry.color,
+      indices: entry.indices
+    }));
+  });
+  const titleText = $derived('Mean race' + (races ? ' over ' + races : ''));
+  const descriptionText =
+    'Every sampled race stacked on the track with a distinct colored shape per Uma. Sparse outliers stay subtle while overlapping runs brighten into dense cores, or switch to Density or Spread for contours and bell curves. Toggle Umas or teams below to compare matchups.';
 </script>
 
 <section
@@ -138,9 +209,11 @@
 >
   <ChartFrame
     id="simulation-mean-replay"
-    title={'Mean race' + (races ? ' over ' + races : '')}
+    compact
+    showHeader={!(ensemble && Replay)}
+    title={titleText}
     state={ensemble && Replay ? 'ready' : waiting ? 'loading' : 'empty'}
-    description="The followed runner’s speed, HP and gap to the leader over the race, averaged over the sampled races, with every race drawn faintly behind the average. The skill rows under it share its clock and show where each skill fires. Press Play to run the race from the start."
+    description={descriptionText}
     emptyTitle={built?.error ? 'Mean race unavailable' : 'Race telemetry unavailable'}
     emptyDetail={built?.error ??
       (course
@@ -151,11 +224,27 @@
       <Replay
         capture={ensemble.mean}
         ensemble={ensemble.trajectories}
+        ensembleGroups={teamGroups}
+        ensemblePicked={picked}
+        ensembleWinRates={winRates}
+        ensembleSkills={skillTrack}
         bind:selected
         overviewOnly
         {focus}
         {suspended}
       >
+        {#snippet ensembleHeading()}
+          <h3 id="simulation-mean-replay-title">{titleText}</h3>
+          <InspectPopover
+            label={'About ' + titleText}
+            openOnHover
+          >
+            {#snippet trigger()}
+              <InfoIcon />
+            {/snippet}
+            <p class="about-text">{descriptionText}</p>
+          </InspectPopover>
+        {/snippet}
         {#snippet ensembleTimeline({
           ticks,
           time,
@@ -189,6 +278,16 @@
 <style>
   .mean-replay {
     min-width: 0;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
+  }
+  .mean-replay :global(.chart-frame) {
+    padding: 8px 10px;
+  }
+  .about-text {
+    max-width: 44ch;
+    margin: 0;
+    color: var(--color-text);
+    font-size: 12px;
+    line-height: 1.5;
   }
 </style>

@@ -195,6 +195,7 @@
             simulatorSession.season,
             simulatorSession.startTime
           ]),
+      simulatorRunner.uma,
       buildSearch
     ])
   );
@@ -366,6 +367,36 @@
 
   const openRaceSim = () => void router.navigate('/simulator/race');
 
+  /** Head-to-head lineup of the base build and top optimizer finalists for inline stacked race display. */
+  const watchBuildsUmas = $derived.by(() => {
+    if (!run || !theorized || teamTrials || !course) return [];
+    const finalists = theorized.builds.slice(0, 5);
+    if (finalists.length === 0) return [];
+
+    const base = $state.snapshot(simulatorRunner.uma);
+    const { offers, purchases } = run;
+    const builtFinalists = finalists.map((build, idx) =>
+      buildRunner({
+        uma: base,
+        offers,
+        purchases,
+        held: build.finalist.build.purchases,
+        label: idx === 0 ? 'Pick' : `Build #${idx + 1}`
+      })
+    );
+
+    return [{ ...base, name: `${base.name} (Base)` }, ...builtFinalists];
+  });
+
+  const watchBuildsSetup = $derived({
+    raceInstanceId: selectedRaceInstanceId(),
+    raceType: 0 as const,
+    season: Number(simulatorSession.season) || 1,
+    weather: Number(simulatorSession.weather) || 1,
+    ground: Number(simulatorSession.ground) || 1,
+    startTimeType: Number(simulatorSession.startTime) || 1
+  });
+
   const raceBlocked = $derived(
     !current ? 'Search again first: the setup changed since this result.' : ''
   );
@@ -432,6 +463,9 @@
         onopenrace={openRaceSim}
         {raceError}
         {raceBlocked}
+        watchUmas={watchBuildsUmas}
+        watchCourse={!teamTrials ? course : undefined}
+        watchSetup={watchBuildsSetup}
       />
     </aside>
   </div>

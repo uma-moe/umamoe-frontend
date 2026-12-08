@@ -6,6 +6,7 @@
   import { runningStyleName } from '@/lib/race/replay/race-display';
   import Button from '@/components/controls/Button.svelte';
   import { styleColors } from '@/pages/competitive/analysis-view';
+  import { theme } from '@/stores/theme';
   import {
     positionKeepZones,
     trackStatusAt,
@@ -13,6 +14,7 @@
     type CourseShape
   } from '../replay-course';
   import {
+    createTrackSampler,
     replayTrack,
     withRunIn,
     withRunOut,
@@ -28,6 +30,13 @@
   import ReplayRunnerMarker from '../ReplayRunnerMarker.svelte';
   import { crowdedRunners } from '../runner-crowding';
   import ReplayBrandMark, { BRAND_INSET } from '../ReplayBrandMark.svelte';
+  import { readStagePalette, type StagePalette } from '../stage/canvas/stage-palette';
+  import { drawEnsembleOverlay } from '../ensemble/draw-ensemble';
+  import { DotSpriteCache, ensembleDotStyle } from '../ensemble/ensemble-dots';
+  import {
+    createEnsembleProjectionPool,
+    projectEnsembleClouds
+  } from '../ensemble/project-ensemble';
   import { CourseMapCamera } from './course-map-camera.svelte';
   import { screenPoints } from './screen-projection';
   import ReplayMapCamera from './ReplayMapCamera.svelte';
@@ -86,6 +95,7 @@
   // Lanes are metres from the inner rail, where the frame begins.
   const FRAMED_OUTER_MARGIN = 1.5;
   const RAIL_CLEARANCE_PIXELS = 22;
+  const ENSEMBLE_RAIL_CLEARANCE_PIXELS = 6;
   // Narrower maps frame a shorter stretch of the race window, so portraits keep room on the track.
   const FULL_WINDOW_PIXELS = 720;
   const KEEP_LABEL_ROW = 13;
@@ -99,7 +109,16 @@
   const CAMERA_CONTROLS = { right: 40, bottom: 112 };
 
   let brandWidth = $state(0),
-    brandHeight = $state(0);
+    brandHeight = $state(0),
+    pixelRatio = $state(globalThis.devicePixelRatio || 1),
+    sceneElement = $state<HTMLDivElement>(),
+    ensembleCanvas = $state<HTMLCanvasElement>(),
+    palette = $state.raw<StagePalette>();
+
+  const sprites = new DotSpriteCache();
+  const projectionPool = createEnsembleProjectionPool();
+  const isEnsemble = $derived(Boolean(replay.ensemble?.length));
+  const tokenScope = $derived({ dark: $theme === 'dark', dirt: course?.surface === 2 });
 
   const view: CourseMapCamera = new CourseMapCamera({
     framing: () => framingPoints,
@@ -136,10 +155,18 @@
 
   const pixelsPerMetre = $derived(Math.max(0.01, units * view.current.scale));
 
-  // Lane zero sits half a portrait off the inner rail, as in race positions. Lanes beyond it are
+  const ensembleDotScale = $derived(
+    Math.max(0.42, Math.min(1, (laneWidth * lateralScale * pixelsPerMetre) / 44))
+  );
+
+  // Lane zero sits half a marker off the inner rail, as in race positions. Lanes beyond it are
   // compressed so the outermost lane still meets the outer rail.
   const railClearance = $derived(
-    Math.min(laneWidth / 2, RAIL_CLEARANCE_PIXELS / (pixelsPerMetre * lateralScale))
+    Math.min(
+      laneWidth / 2,
+      (isEnsemble ? ENSEMBLE_RAIL_CLEARANCE_PIXELS * ensembleDotScale : RAIL_CLEARANCE_PIXELS) /
+        (pixelsPerMetre * lateralScale)
+    )
   );
 
   const runnerLane = (lanePosition: number) =>
@@ -150,24 +177,34 @@
 
   const roadPoints = $derived(points.map((p) => offsetAt(p.distance, laneWidth / 2)));
   const outerPoints = $derived(points.map((p) => offsetAt(p.distance, laneWidth)));
-  const startLanes = $derived(
-    frames[0]?.horses.map((horse) => runnerLane(horse.lanePosition)) ?? []
-  );
+  // Under randomized gates the mean frame averages starting lanes to one spot; read one real race's stalls.
+  const startLanes = $derived.by(() => {
+    const firstTrajectory = replay.ensemble?.[0];
+    if (firstTrajectory && firstTrajectory.count > 0) {
+      return Array.from({ length: firstTrajectory.count }, (_, source) =>
+        runnerLane(firstTrajectory.values[source * 4 + 1] ?? 0)
+      );
+    }
+
+    return frames[0]?.horses.map((horse) => runnerLane(horse.lanePosition)) ?? [];
+  });
 
   const seekLimit = $derived(Math.max(0, ...(frames.at(-1)?.horses.map((h) => h.distance) ?? [])));
   const selectedRunner = $derived(runners.find((r) => r.index === Number(selected)));
   const markers = $derived(
-    runners.flatMap((runner) => {
-      const horse = frame?.horses[runner.index];
-      if (!horse || visibility[runner.index] === 2) return [];
+    isEnsemble
+      ? []
+      : runners.flatMap((runner) => {
+          const horse = frame?.horses[runner.index];
+          if (!horse || visibility[runner.index] === 2) return [];
 
-      return [{ runner, horse, point: lanePoint(horse) }];
-    })
+          return [{ runner, horse, point: lanePoint(horse) }];
+        })
   );
 
   const cone = $derived.by(() => {
     const horse = frame?.horses[Number(selected)];
-    if (!toggles.cone || !horse || !viewDistance || !points.length) return '';
+    if (isEnsemble || !toggles.cone || !horse || !viewDistance || !points.length) return '';
 
     const lane = runnerLane(horse.lanePosition);
     // ponytail: illustrative base cone; exact skill-adjusted visibility needs engine telemetry.
@@ -183,7 +220,7 @@
   });
 
   const blockLinks = $derived(
-    !toggles.blocked
+    isEnsemble || !toggles.blocked
       ? []
       : replay.blockingNow.flatMap((pair) => {
           const horse = frame?.horses[pair.horseIndex],
@@ -219,19 +256,21 @@
   );
 
   const trail = $derived(
-    screenPoints(
-      view.matrix,
-      [
-        ...frames.slice(
-          raceFrameAtTime(frames, (frame?.time ?? 0) - 3)?.sourceIndex ?? 0,
-          (frame?.sourceIndex ?? 0) + 1
-        ),
-        ...(frame ? [frame] : [])
-      ].flatMap((f) => {
-        const horse = f.horses[Number(selected)];
-        return horse ? [lanePoint(horse)] : [];
-      })
-    )
+    isEnsemble
+      ? ''
+      : screenPoints(
+          view.matrix,
+          [
+            ...frames.slice(
+              raceFrameAtTime(frames, (frame?.time ?? 0) - 3)?.sourceIndex ?? 0,
+              (frame?.sourceIndex ?? 0) + 1
+            ),
+            ...(frame ? [frame] : [])
+          ].flatMap((f) => {
+            const horse = f.horses[Number(selected)];
+            return horse ? [lanePoint(horse)] : [];
+          })
+        )
   );
 
   // The follow camera frames the race positions window across the shared lane range, so both views
@@ -246,7 +285,11 @@
 
   // The finish comes to rest at the centre of the whole map, including under the race field.
   const finishProgress = $derived(
-    finishFocus(replay.leader, replay.bounds.distanceMax, framedLength)
+    finishFocus(
+      isEnsemble ? replay.ensembleLeader : replay.leader,
+      replay.bounds.distanceMax,
+      framedLength
+    )
   );
 
   const followPoints = $derived(points.map((p) => offsetAt(p.distance, framedOuterLane / 2)));
@@ -351,7 +394,12 @@
   );
 
   const keepZones = $derived(
-    toggles.positionKeep ? positionKeepZones(replay.paceReference, replay.bounds.distanceMax) : []
+    toggles.positionKeep
+      ? positionKeepZones(
+          isEnsemble ? replay.ensembleLeader : replay.paceReference,
+          replay.bounds.distanceMax
+        )
+      : []
   );
 
   // Speed Up check ranges, as on the race positions stage.
@@ -491,7 +539,81 @@
       ? ''
       : screenPoints(view.matrix, trackSectionPoints(followPoints, viewport.min, viewport.max))
   );
+
+  const trackSampler = $derived(
+    isEnsemble && points.length ? createTrackSampler(points, course?.turn) : undefined
+  );
+
+  const ensembleClouds = $derived.by(() => {
+    if (!isEnsemble || !trackSampler) return [];
+
+    const m = view.matrix;
+    const lateralFactor = units * lateralScale;
+    const laneScale = (1 - railClearance / laneWidth) * (laneWidth / 9999);
+    const coursePoint = { x: 0, y: 0 };
+
+    return projectEnsembleClouds({
+      replay,
+      dark: $theme === 'dark',
+      mode: replay.ensembleDisplay,
+      showSkills: toggles.skills,
+      pool: projectionPool,
+      projectInto: (distance, lane, out) => {
+        const laneMetres = railClearance + (Number.isFinite(lane) ? lane : 0) * laneScale;
+        trackSampler.offsetPoint(distance, laneMetres * lateralFactor, coursePoint);
+        out.x = m.a * coursePoint.x + m.c * coursePoint.y + m.e;
+        out.y = m.b * coursePoint.x + m.d * coursePoint.y + m.f;
+      }
+    });
+  });
+
+  $effect(() => {
+    tokenScope.dirt;
+    if (!sceneElement || !isEnsemble) return;
+
+    palette = readStagePalette(sceneElement, tokenScope.dark);
+  });
+
+  $effect(() => {
+    if (!isEnsemble || !ensembleCanvas || !palette || !points.length) return;
+
+    const width = Math.max(1, view.width);
+    const height = Math.max(1, view.height);
+    const backingW = Math.floor(width * pixelRatio + 0.001);
+    const backingH = Math.floor(height * pixelRatio + 0.001);
+    if (ensembleCanvas.width !== backingW || ensembleCanvas.height !== backingH) {
+      ensembleCanvas.width = backingW;
+      ensembleCanvas.height = backingH;
+    }
+
+    const context = ensembleCanvas.getContext('2d');
+    if (!context) return;
+
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, backingW, backingH);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    drawEnsembleOverlay(context, ensembleClouds, {
+      width,
+      height,
+      mode: replay.ensembleDisplay,
+      opacityMode: replay.ensembleOpacity,
+      trails: replay.ensembleTrails,
+      dark: $theme === 'dark',
+      pixelRatio,
+      totalRunners: runners.length,
+      sprites,
+      fontFamily: palette.fontFamily,
+      textColor: palette.textPrimary,
+      pillBackground: palette.surface1,
+      pillBorder: palette.borderPrimary,
+      medianOutline: palette.surface1,
+      dotScale: ensembleDotScale
+    });
+  });
 </script>
+
+<svelte:window onresize={() => (pixelRatio = globalThis.devicePixelRatio || 1)} />
 
 <section
   class="course-overview"
@@ -507,6 +629,8 @@
   <div
     class="map-scene fullscreen-target"
     data-clip-layer="stage"
+    data-ensemble-mode={isEnsemble ? replay.ensembleDisplay : undefined}
+    bind:this={sceneElement}
     bind:clientWidth={view.width}
     bind:clientHeight={view.height}
     onwheel={view.wheel}
@@ -552,7 +676,7 @@
             packWidth={framedOuterLane * lateralScale * pixelsPerMetre}
             {cone}
             {trail}
-            trailColor={selectedRunner && visibility[selectedRunner.index] !== 2
+            trailColor={!isEnsemble && selectedRunner && visibility[selectedRunner.index] !== 2
               ? replay.teamColor(selectedRunner)
               : undefined}
           />
@@ -607,6 +731,15 @@
           </g>
         {/each}
       </svg>
+      {#if isEnsemble}
+        <canvas
+          class="ensemble-canvas"
+          style:width={view.width + 'px'}
+          style:height={view.height + 'px'}
+          bind:this={ensembleCanvas}
+          aria-hidden="true"
+        ></canvas>
+      {/if}
       {#each keepLabels as label}
         <span
           class="keep-label"
@@ -648,7 +781,11 @@
     {/if}
     {#if points.length && !view.following && (toggles.course || toggles.slopes)}
       <ReplayTrackStatus
-        status={trackStatusAt(course, replay.bounds.distanceMax, replay.leader)}
+        status={trackStatusAt(
+          course,
+          replay.bounds.distanceMax,
+          isEnsemble ? replay.ensembleLeader : replay.leader
+        )}
         showCourse={toggles.course}
         showSlopes={toggles.slopes}
       />
@@ -665,7 +802,9 @@
         {viewport}
         selected={Number(selected)}
         {visibility}
-        teamColor={replay.teamColor}
+        teamColor={isEnsemble
+          ? (runner) => ensembleDotStyle(runner.index, $theme === 'dark').color
+          : replay.teamColor}
         top={minimapTop}
       />
     {/if}

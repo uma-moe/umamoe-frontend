@@ -48,7 +48,8 @@
     manifestError = $state(''),
     attempt = $state(0),
     colorblind = $state(false),
-    query = $state(params.get('q') ?? '');
+    query = $state(params.get('q') ?? ''),
+    detailsParam = $state(params.get('details') ?? '');
 
   let scope = $state(params.get('style') ?? 'all'),
     selectedUma = $state(''),
@@ -125,6 +126,8 @@
     else url.searchParams.delete('style');
     if (query) url.searchParams.set('q', query);
     else url.searchParams.delete('q');
+    if (detailsParam) url.searchParams.set('details', detailsParam);
+    else url.searchParams.delete('details');
     if (tab !== 'archetypes') url.searchParams.delete('team');
     history.replaceState(history.state, '', url);
   });
@@ -132,6 +135,7 @@
   function findTeams(slots: Requirement[]) {
     if (data) {
       query = queryText(slots, data.cards);
+      detailsParam = '';
       tab = 'archetypes';
     }
   }
@@ -288,6 +292,7 @@
               {colors}
               {snapshot}
               bind:query
+              bind:detailsParam
             />
           </div>
         {/if}

@@ -1,20 +1,58 @@
 import type { TeamDistributionResponse, TeamRate } from '../../hakuraku-types';
-import { insideZoom } from '@/components/charts/echarts-zoom';
+import { FIELD_BIN_COUNT, formatBinEdge, type FieldRange } from './field-range';
+
+export const EXPANDED_FIELD_GRID = { top: 38, right: 16, bottom: 48, left: 46 } as const;
+export const INLINE_FIELD_GRID = { top: 28, right: 14, bottom: 38, left: 38 } as const;
+
+type TooltipParam = {
+  dataIndex?: number;
+};
 
 export function fieldChart(
   distribution: TeamDistributionResponse | undefined,
   population: TeamRate | undefined,
   dark: boolean,
-  mobile: boolean
+  mobile: boolean,
+  range?: FieldRange,
+  animate = true
 ) {
-  const ink = dark ? '#aebdd0' : '#526178';
+  const ink = dark ? '#aebdd0' : '#475569';
+  const strongBar = dark ? '#65c18c' : '#2e9e63';
+  const baseBar = dark ? '#4d6685' : '#64748b';
+  const refLine = dark ? '#9aa8ba' : '#64748b';
+  const binsByIndex = new Map((distribution?.bins ?? []).map((bin) => [bin.index, bin]));
+
   return {
-    animationDuration: 350,
+    animation: animate && !range,
+    animationDuration: animate && !range ? 240 : 0,
     backgroundColor: 'transparent',
     textStyle: { color: ink },
-    grid: { top: 38, right: 12, bottom: 42, left: 46 },
-    tooltip: { trigger: 'axis' },
-    dataZoom: insideZoom(),
+    grid: { ...EXPANDED_FIELD_GRID },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter(params: TooltipParam | TooltipParam[]) {
+        const entry = Array.isArray(params) ? params[0] : params;
+        const index = entry?.dataIndex;
+        if (index === undefined || index < 0 || index >= FIELD_BIN_COUNT) return '';
+
+        const bin = binsByIndex.get(index);
+        const count = bin?.count ?? 0;
+        const heading = `${formatBinEdge(index)} - ${formatBinEdge(index + 1)} lower bound`;
+        const lines = [
+          heading,
+          `${count.toLocaleString('en-US')} ${count === 1 ? 'team' : 'teams'}`
+        ];
+
+        if (bin && count > 0) {
+          const low = (bin.observedMin * 100).toFixed(1);
+          const high = (bin.observedMax * 100).toFixed(1);
+          lines.push(`Observed win rate: ${low}% - ${high}%`);
+        }
+
+        return lines.join('<br>');
+      }
+    },
     xAxis: {
       type: 'value',
       min: 0,
@@ -38,33 +76,38 @@ export function fieldChart(
         name: 'Teams',
         type: 'bar',
         barCategoryGap: '12%',
-        data: Array.from({ length: 33 }, (_, i) => {
-          const bin = distribution?.bins.find((b) => b.index === i);
+        data: Array.from({ length: FIELD_BIN_COUNT }, (_, i) => {
+          const bin = binsByIndex.get(i);
+          const inRange = !range || (i >= range.start && i < range.end);
           return {
-            value: [((i + 0.5) * 100) / 33, bin?.count ?? 0],
+            value: [((i + 0.5) * 100) / FIELD_BIN_COUNT, bin?.count ?? 0],
             itemStyle: {
               color:
-                (i + 0.5) / 33 >= Math.max(population?.team ?? 1 / 3, 1 / 3)
-                  ? '#65c18c'
-                  : '#4d6685',
+                (i + 0.5) / FIELD_BIN_COUNT >= Math.max(population?.team ?? 1 / 3, 1 / 3)
+                  ? strongBar
+                  : baseBar,
+              opacity: inRange ? 1 : dark ? 0.32 : 0.28,
               borderRadius: [2, 2, 0, 0]
             }
           };
         }),
         markLine: {
+          animation: false,
           symbol: 'none',
           label: { show: false },
           data: [
             {
               name: 'Equal teams: one win in three',
               xAxis: 100 / 3,
-              lineStyle: { type: 'dashed', color: '#9aa8ba' },
+              lineStyle: { type: 'dashed', color: refLine },
               label: {
                 show: true,
                 formatter: 'Equal teams at 33.3%',
-                position: 'insideEndTop',
+                position: 'end',
+                distance: 5,
+                verticalAlign: 'bottom',
                 rotate: 0,
-                // Reads rightward from the line, clear of the axis name above the scale on the left.
+                // Sits in the top margin clear of bars, handle grips, and the y-axis title on the left.
                 align: 'left',
                 padding: [0, 0, 0, 4],
                 color: ink,
@@ -90,8 +133,7 @@ export function fieldChart(
 export function inlineFieldChart(chart: ReturnType<typeof fieldChart>) {
   return {
     ...chart,
-    grid: { top: 22, right: 8, bottom: 32, left: 38 },
-    dataZoom: insideZoom(),
+    grid: { ...INLINE_FIELD_GRID },
     xAxis: {
       ...chart.xAxis,
       interval: 20,
