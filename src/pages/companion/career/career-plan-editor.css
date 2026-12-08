@@ -122,6 +122,43 @@
   color: var(--color-accent);
 }
 
+.career-plan-editor__whites {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.career-plan-editor__whites-label {
+  font-size: var(--font-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.career-plan-editor__whites-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.career-plan-editor__whites-add {
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  cursor: pointer;
+}
+
+.career-plan-editor__whites-add:hover {
+  color: var(--text-primary);
+}
+
 .career-plan-editor__error {
   margin: 0;
   font-size: var(--font-sm);

@@ -3,13 +3,14 @@
   import Button from '@/components/controls/Button.svelte';
   import SupportCardPicker from '@/components/pickers/SupportCardPicker.svelte';
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
-  import { factorOptions, watchFactors } from '@/lib/game-data/factors/factors';
+  import { factorMetadata, factorOptions, watchFactors } from '@/lib/game-data/factors/factors';
   import type { SupportRosterEntry } from '../companion-repository';
   import CareerPlanSkillPicker from './CareerPlanSkillPicker.svelte';
   import {
     BLUE_FACTOR_TEXT,
     PINK_FACTOR_TEXT,
     resolveFactorChoices,
+    searchWhiteFactors,
     type FactorChoice
   } from './career-plan-factors';
   import {
@@ -84,6 +85,7 @@
     slots: initialSlots(),
     blue: initialPlan?.parents?.[0]?.blue ?? [],
     pink: initialPlan?.parents?.[0]?.pink ?? [],
+    white: initialPlan?.parents?.[0]?.white ?? [],
     parentNote: initialPlan?.parents?.[0]?.note ?? '',
     visibility: initialPlan?.visibility ?? 'private'
   }));
@@ -110,6 +112,9 @@
   let slots = $state<DraftSlot[]>(seed.slots);
   let blue = $state<number[]>(seed.blue);
   let pink = $state<number[]>(seed.pink);
+  let white = $state<number[]>(seed.white);
+  let whiteQuery = $state('');
+  const whiteResults = $derived(searchWhiteFactors(factorOptions(), whiteQuery, white));
   let parentNote = $state(seed.parentNote);
   let visibility = $state<CareerPlanVisibility>(seed.visibility);
   let saving = $state(false);
@@ -120,6 +125,16 @@
 
   function toggle(list: number[], value: number): number[] {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  function whiteName(factorId: number): string {
+    return factorMetadata(factorId)?.text ?? `Factor ${factorId}`;
+  }
+
+  function addWhite(factorId: number): void {
+    if (white.includes(factorId)) return;
+    white = [...white, factorId];
+    whiteQuery = '';
   }
 
   function openPicker(index: number): void {
@@ -139,7 +154,7 @@
   }
 
   const parentsPayload = $derived<CareerPlanParentsPayload[]>([
-    { blue, pink, white: [], note: parentNote.trim() || null }
+    { blue, pink, white, note: parentNote.trim() || null }
   ]);
 
   const deckPayload = $derived(
@@ -347,6 +362,46 @@
     <legend>Parent sparks</legend>
     {@render factorChips(blueChips, blue, (id) => (blue = toggle(blue, id)))}
     {@render factorChips(pinkChips, pink, (id) => (pink = toggle(pink, id)))}
+    <div class="career-plan-editor__whites">
+      <span class="career-plan-editor__whites-label">White sparks</span>
+      <div class="career-plan-editor__chips">
+        {#each white as factorId (factorId)}
+          <button
+            type="button"
+            class="career-plan-editor__chip career-plan-editor__chip--on"
+            aria-label={`Remove ${whiteName(factorId)}`}
+            onclick={() => (white = white.filter((id) => id !== factorId))}
+          >
+            {whiteName(factorId)}
+          </button>
+        {:else}
+          <span class="career-plan-editor__chip">none</span>
+        {/each}
+      </div>
+      <label>
+        Add a white spark
+        <input
+          type="search"
+          placeholder="Search races, skills and scenarios"
+          bind:value={whiteQuery}
+        />
+      </label>
+      {#if whiteResults.length > 0}
+        <ul class="career-plan-editor__whites-results">
+          {#each whiteResults as factor (factor.id)}
+            <li>
+              <button
+                type="button"
+                class="career-plan-editor__whites-add"
+                onclick={() => addWhite(Number(factor.id))}
+              >
+                {factor.text}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
     <label>
       Parent note
       <input
