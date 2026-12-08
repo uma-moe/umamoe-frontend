@@ -1,0 +1,152 @@
+.career-schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+
+.career-schedule-editor__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.career-schedule-editor__head h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-lg);
+}
+
+.career-schedule-editor__head p {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.career-schedule-editor__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.career-schedule-editor fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.career-schedule-editor legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.career-schedule-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-schedule-editor input,
+.career-schedule-editor select,
+.career-schedule-editor textarea {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+.career-schedule-editor textarea {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+.career-schedule-editor input[readonly] {
+  color: var(--text-muted);
+}
+
+.career-schedule-editor ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.career-schedule-editor__race {
+  display: grid;
+  grid-template-columns: 8rem 1fr 3rem auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+}
+
+.career-schedule-editor__when,
+.career-schedule-editor__grade {
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-schedule-editor__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-schedule-editor__catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.career-schedule-editor__catalog-list h4 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-sm);
+}
+
+.career-schedule-editor__file input {
+  padding: 0;
+  background: none;
+  font-size: var(--font-xs);
+}
+
+.career-schedule-editor__unmatched {
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.career-schedule-editor__note {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.career-schedule-editor__error {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--color-danger);
+}
+
+.career-schedule-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}

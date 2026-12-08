@@ -53,6 +53,7 @@
   import CareerSchedulePicker from './CareerSchedulePicker.svelte';
   import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
   import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
+  import type { RaceScheduleRecord } from './race-schedule-repository';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
   import {
@@ -371,11 +372,18 @@
   let draftError = $state('');
   let draftBusy = $state(false);
   let draftScheduleId = $state<string | null>(null);
+  let draftScheduleRevision = $state(0);
+
+  // The draft embeds the picked schedule's races, so editing that schedule reloads the draft.
+  function handleScheduleSaved(schedule: RaceScheduleRecord): void {
+    if (schedule.schedule_id === draftScheduleId) draftScheduleRevision += 1;
+  }
 
   $effect(() => {
     const packet = startPacket;
     const target = accountId;
     const scheduleId = draftScheduleId;
+    void draftScheduleRevision;
     if (!packet || !target) {
       draft = null;
       return;
@@ -1165,6 +1173,9 @@
       {accountId}
       cardId={startPacket?.card_id ?? null}
       bind:scheduleId={draftScheduleId}
+      characterOptions={traineeOptions}
+      scenarios={scenarioCatalog}
+      onsaved={handleScheduleSaved}
     />
   {/if}
 
@@ -1181,6 +1192,7 @@
     <CareerDraftDeclaration
       {accountId}
       scheduleId={draftScheduleId}
+      scheduleRevision={draftScheduleRevision}
       scenarios={scenarioCatalog}
       characterOptions={traineeOptions}
       characterName={(cardId) => activeCatalog.characters.get(cardId)?.name ?? `Trainee ${cardId}`}

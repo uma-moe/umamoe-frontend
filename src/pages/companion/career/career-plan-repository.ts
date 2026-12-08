@@ -3,6 +3,13 @@ import { appHttp } from '@/services/http/app-http';
 export type CareerPlanVisibility = 'private' | 'unlisted' | 'public';
 export type CareerPlanStyle = 'nige' | 'senko' | 'sashi' | 'oikomi';
 
+export const CAREER_PLAN_STYLE_OPTIONS: ReadonlyArray<{ id: CareerPlanStyle; label: string }> = [
+  { id: 'nige', label: 'Front runner' },
+  { id: 'senko', label: 'Pace chaser' },
+  { id: 'sashi', label: 'Late surger' },
+  { id: 'oikomi', label: 'End closer' }
+];
+
 export const CAREER_PLAN_NAME_MAX_LENGTH = 64;
 
 /** Skill ids by intent. `needed` and `nice` are the wanted skills, `avoid` feeds hint advice. */

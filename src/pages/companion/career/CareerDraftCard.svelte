@@ -3,10 +3,10 @@
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { factorMetadata, watchFactors } from '@/lib/game-data/factors/factors';
+  import { scheduleEntryWhen } from '@/lib/game-data/racing/race-schedule-import';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { buildDraftOptimizerPath, wantedSkillIds } from './career-draft-pricing';
   import type { CareerDraftRecommendation } from './career-draft-repository';
-  import type { RaceScheduleEntry } from './race-schedule-repository';
 
   interface Props {
     draft: CareerDraftRecommendation;
@@ -15,22 +15,6 @@
   }
 
   let { draft, traineeName = null, cardName = (id: number) => `Support ${id}` }: Props = $props();
-
-  const YEAR_LABELS = ['Junior', 'Classic', 'Senior'];
-  const MONTH_LABELS = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec'
-  ];
 
   let pricingError = $state('');
   let pricingBusy = $state(false);
@@ -76,16 +60,6 @@
         return unknown;
       }
     }
-  }
-
-  /** `turn` is the catalog's month-half pair, such as `05_02` for late May. */
-  function scheduleWhen(entry: RaceScheduleEntry): string {
-    const year = YEAR_LABELS[entry.year - 1] ?? `Year ${entry.year}`;
-    const [month, half] = entry.turn.split('_').map(Number);
-    const monthLabel = month === undefined ? undefined : MONTH_LABELS[month - 1];
-    if (monthLabel === undefined || (half !== 1 && half !== 2)) return `${year} ${entry.turn}`;
-
-    return `${year} ${monthLabel} ${half === 1 ? 'Early' : 'Late'}`;
   }
 
   function factorNames(ids: number[]): string {
@@ -190,7 +164,7 @@
         <ol>
           {#each draft.schedule.entries as entry (`${entry.year}:${entry.program_id}`)}
             <li>
-              <span class="career-draft__schedule-when">{scheduleWhen(entry)}</span>
+              <span class="career-draft__schedule-when">{scheduleEntryWhen(entry)}</span>
               <span>{entry.name}</span>
               <Badge tone="neutral">{entry.grade}</Badge>
             </li>
