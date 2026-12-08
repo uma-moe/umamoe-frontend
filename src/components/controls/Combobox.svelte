@@ -209,7 +209,15 @@
       const below = bottom - rect.bottom - 8,
         above = rect.top - top - 8;
 
-      const up = below < Math.min(limit, popup.scrollHeight) && above > below;
+      const footerTop = anchor
+        .closest('.dialog-panel')
+        ?.querySelector(':scope > footer')
+        ?.getBoundingClientRect().top;
+      const needed = Math.min(limit, popup.scrollHeight);
+      const belowBeforeFooter = footerTop === undefined ? below : footerTop - rect.bottom - 8;
+
+      const up =
+        (belowBeforeFooter < needed && above >= needed) || (below < needed && above > below);
       const height = Math.max(0, Math.min(limit, up ? above : below)),
         width = Math.min(rect.width, innerWidth - 16);
 

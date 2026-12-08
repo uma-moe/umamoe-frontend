@@ -4,9 +4,13 @@ import {
   FIELD_BIN_COUNT,
   formatBinEdge,
   formatFieldRange,
+  formatPercentileDelta,
+  formatPercentileLabel,
   lowerBoundBin,
   normalizeFieldRange,
   panFieldRange,
+  percentileAt,
+  resolvePercentileCurve,
   summarizeFieldRange,
   sweepFieldRange,
   teamInFieldRange
@@ -80,5 +84,40 @@ describe('Matching field win-rate range helpers', () => {
     expect(formatBinEdge(33)).toBe('100%');
     expect(formatBinEdge(11)).toBe('33.3%');
     expect(formatFieldRange({ start: 11, end: 22 })).toBe('33.3% - 66.7%');
+  });
+
+  it('uses exact server percentiles when available and falls back to monotonic bin interpolation', () => {
+    const exactValues = Array.from({ length: 101 }, (_, p) => p / 100);
+    const exactCurve = resolvePercentileCurve({ ...distribution, percentiles: exactValues });
+    expect(exactCurve).toHaveLength(101);
+    expect(percentileAt(exactCurve, 0)).toBe(0);
+    expect(percentileAt(exactCurve, 90)).toBe(0.9);
+    expect(percentileAt(exactCurve, 95)).toBe(0.95);
+    expect(percentileAt(exactCurve, 99)).toBe(0.99);
+
+    const fallbackCurve = resolvePercentileCurve(distribution);
+    expect(fallbackCurve).toHaveLength(101);
+    expect(percentileAt(fallbackCurve, 50)).toBeCloseTo(0.4, 6);
+    expect(percentileAt(fallbackCurve, 90)).toBeCloseTo(0.72, 6);
+    for (let i = 1; i < fallbackCurve!.length; i++) {
+      expect(fallbackCurve![i]!).toBeGreaterThanOrEqual(fallbackCurve![i - 1]!);
+    }
+
+    expect(resolvePercentileCurve({ ...distribution, totalTeams: 0, bins: [] })).toBeNull();
+  });
+
+  it('formats percentile labels and baseline deltas clearly', () => {
+    expect(formatPercentileLabel(0)).toBe('Lowest (P0)');
+    expect(formatPercentileLabel(25)).toBe('P25 (bottom 25%)');
+    expect(formatPercentileLabel(50)).toBe('Median (P50)');
+    expect(formatPercentileLabel(90)).toBe('Top 10% (P90)');
+    expect(formatPercentileLabel(95)).toBe('Top 5% (P95)');
+    expect(formatPercentileLabel(99)).toBe('Top 1% (P99)');
+    expect(formatPercentileLabel(100)).toBe('Best (P100)');
+
+    expect(formatPercentileDelta(0.642, 0.581)).toEqual({ text: '+6.1pp', tone: 'positive' });
+    expect(formatPercentileDelta(0.512, 0.54)).toEqual({ text: '-2.8pp', tone: 'negative' });
+    expect(formatPercentileDelta(0.5, 0.5002)).toEqual({ text: '0.0pp', tone: 'neutral' });
+    expect(formatPercentileDelta(null, 0.5)).toBeNull();
   });
 });

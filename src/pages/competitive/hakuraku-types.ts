@@ -2,7 +2,7 @@ export type Interval = [number, number];
 export type Style = 1 | 2 | 3 | 4 | 5 | 6;
 export type TeamMatcher = { card?: number; chara?: number; style?: number };
 
-export type DetailStatField = 'speed' | 'stamina' | 'power' | 'guts' | 'wit';
+export type DetailStatField = 'speed' | 'stamina' | 'power' | 'guts' | 'wit' | 'skillPoints';
 export type DetailAptitudeField = 'surface' | 'distance' | 'style';
 export type DetailAptitudeMode = 'exact' | 'not' | 'atLeast' | 'atMost';
 
@@ -203,6 +203,7 @@ export type TeamDistributionResponse = {
   averageWinRate?: number | null;
   median: number | null;
   topDecile: number | null;
+  percentiles?: number[] | null;
   bins: { index: number; count: number; observedMin: number; observedMax: number }[];
 };
 

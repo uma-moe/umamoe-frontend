@@ -49,7 +49,7 @@ const assignments = [
   [2, 1, 0]
 ];
 
-const STAT_INDEX: Record<DetailStatField, number> = {
+const STAT_INDEX: Record<Exclude<DetailStatField, 'skillPoints'>, number> = {
   speed: 0,
   stamina: 1,
   power: 2,
@@ -73,7 +73,7 @@ export const hasRequirement = (slot: Requirement) =>
 
 type MatchableMember = Pick<
   Runner,
-  'card' | 'chara' | 'style' | 'stats' | 'aptitudes' | 'skills' | 'deck'
+  'card' | 'chara' | 'style' | 'skillPoints' | 'stats' | 'aptitudes' | 'skills' | 'deck'
 >;
 
 function aptitudeGradeNumber(raw: string | undefined): number {
@@ -83,7 +83,10 @@ function aptitudeGradeNumber(raw: string | undefined): number {
 
 function detailMatches(member: MatchableMember, filter: DetailFilter): boolean {
   if (filter.kind === 'number') {
-    const value = member.stats?.[STAT_INDEX[filter.field]];
+    const value =
+      filter.field === 'skillPoints'
+        ? member.skillPoints
+        : member.stats?.[STAT_INDEX[filter.field]];
     if (typeof value !== 'number' || !Number.isFinite(value)) return false;
     if (filter.min !== undefined && value < filter.min) return false;
     if (filter.max !== undefined && value > filter.max) return false;

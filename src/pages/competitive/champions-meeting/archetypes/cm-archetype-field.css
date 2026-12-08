@@ -17,12 +17,18 @@
 }
 .field-panel :global(.chart-tools) {
   --control-height: 28px;
+  --segmented-compact-height: 28px;
   flex: 1 1 auto;
   flex-wrap: nowrap;
   justify-content: flex-end;
 }
 .field-panel :global(.chart-actions) {
   flex-wrap: nowrap;
+}
+.field-panel :global(.chart-frame figcaption .segments button) {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11px;
 }
 .field-panel :global(.chart-tools > .ui-button) {
   margin-left: 0;
@@ -96,6 +102,35 @@
 }
 .field-stats dd.stat-range {
   font-size: 14px;
+}
+.field-stats dd.stat-with-delta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  white-space: normal;
+}
+.stat-delta {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stat-delta.positive {
+  color: var(--accent-success);
+}
+.stat-delta.negative {
+  color: var(--accent-error);
+}
+.stat-delta.neutral {
+  color: var(--text-secondary);
+}
+.field-expanded-tabs {
+  --segmented-compact-height: 28px;
+  grid-row: 1;
+  display: flex;
+  justify-content: flex-start;
 }
 .field-footer {
   display: flex;
@@ -213,14 +248,35 @@
 .field-range-band.dragging .band-grip {
   transform: scaleX(1.1);
 }
+@container chart-frame (max-width: 540px) {
+  .field-panel :global(figcaption) {
+    flex-wrap: wrap;
+  }
+  .field-panel :global(.chart-tools) {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  .field-panel :global(.chart-tools > .ui-button) {
+    margin-left: auto;
+  }
+}
 @container chart-frame (max-width: 420px) {
   .field-panel :global(.chart-tools > .ui-button) {
     padding: 0;
+  }
+  .field-panel :global(.chart-frame figcaption .segments button) {
+    width: auto;
+    padding: 0 6px;
+    font-size: 11px;
   }
 }
 @media (max-width: 767px) {
   .field-panel :global(.chart-tools) {
     --control-height: 32px;
+    --segmented-compact-height: 32px;
+  }
+  .field-expanded-tabs {
+    --segmented-compact-height: 32px;
   }
   .field-panel :global(.chart-tools .ui-button),
   .field-panel :global(.chart-tools > .ui-button),
@@ -309,17 +365,17 @@
   flex: 1;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
 }
 .field-content.expanded .field-graph {
-  grid-row: 2;
+  grid-row: 3;
   height: auto;
   overflow: hidden;
 }
 .field-content.expanded .field-stats {
-  grid-row: 1;
+  grid-row: 2;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   padding: 0;
