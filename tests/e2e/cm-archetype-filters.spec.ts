@@ -39,16 +39,24 @@ function buildDistribution(snapshotId: string, teams: Performer[]): TeamDistribu
   }
 
   lowers.sort((a, b) => a - b);
-  const quantile = (q: number) =>
-    lowers.length
-      ? lowers[Math.min(lowers.length - 1, Math.floor((lowers.length - 1) * q))]!
-      : null;
+  const quantile = (q: number) => {
+    if (!lowers.length) return null;
+    const position = (lowers.length - 1) * q;
+    const lo = Math.floor(position);
+    const hi = Math.ceil(position);
+    const frac = position - lo;
+    return lowers[lo]! * (1 - frac) + lowers[hi]! * frac;
+  };
+  const percentiles = lowers.length
+    ? Array.from({ length: 101 }, (_, p) => quantile(p / 100)!)
+    : null;
 
   return {
     snapshotId,
     totalTeams: teams.length,
     median: quantile(0.5),
     topDecile: quantile(0.9),
+    percentiles,
     bins: [...buckets.values()].sort((a, b) => a.index - b.index)
   };
 }
@@ -61,8 +69,13 @@ const sampleTeams: Performer[] = (fixture.teams.teams as Performer[]).map((team,
   const wins = Math.round(rate * n);
   const oldWins = team.wins || 1;
   const memberWins = team.memberWins.map((count) => Math.round((count / oldWins) * wins));
+  const baseSp = 4600 - index * 140;
   return {
     ...team,
+    members: team.members.map((member, memberIndex) => ({
+      ...member,
+      skillPoints: member.skillPoints ?? Math.max(2000, baseSp - memberIndex * 120)
+    })),
     n,
     wins,
     memberWins,
@@ -1115,5 +1128,98 @@ test.describe('CM Data archetype filters and Matching field drag', () => {
         return loaded > 0 && loaded <= reportedTotal && headingTotal >= loaded;
       })
       .toBe(true);
+  });
+
+  test('filters by Effective SP and compares top percentiles on the Percentile ranking tab', async ({
+    page
+  }, info) => {
+    await page.goto('/competitive/cm-data?tab=archetypes');
+    await expect(page.locator('.loaded-count')).toContainText(
+      `${sampleTeams.length} of ${sampleTeams.length} teams loaded`
+    );
+
+    const fieldPanel = page.locator('.field-panel');
+    await expect(fieldPanel.locator('.chart-host svg')).toBeVisible();
+
+    // Switch to the Percentile ranking tab unfiltered first.
+    const percentileTab = fieldPanel.getByRole('radio', {
+      name: 'Percentile ranking',
+      exact: true
+    });
+    const fieldTab = fieldPanel.getByRole('radio', { name: 'Matching field', exact: true });
+    await expect(fieldTab).toHaveAttribute('aria-checked', 'true');
+    await percentileTab.click();
+    await expect(percentileTab).toHaveAttribute('aria-checked', 'true');
+    await expect(fieldPanel.locator('#cm-team-distribution-title')).toHaveText(
+      'Percentile ranking'
+    );
+    await expect(fieldPanel.locator('.field-stats')).toContainText('Top 10% (P90)');
+    await expect(fieldPanel.locator('.field-stats')).toContainText('Top 5% (P95)');
+    await expect(fieldPanel.locator('.field-stats')).toContainText('Top 1% (P99)');
+    await expect(fieldPanel.getByRole('slider')).toHaveCount(0);
+
+    // Apply an Effective SP filter in Runner 1 details to compare high-SP teams against the full field.
+    const lineupToggle = page.getByRole('button', { name: 'Lineup filters', exact: true });
+    if ((await lineupToggle.getAttribute('aria-expanded')) === 'false') {
+      await lineupToggle.click();
+    }
+    await page.getByRole('button', { name: 'Runner 1 details', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Runner 1 details', exact: true });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+    const spMin = dialog.getByLabel('Effective SP minimum', { exact: true });
+    const spMax = dialog.getByLabel('Effective SP maximum', { exact: true });
+    await spMin.fill('3800');
+    await spMax.fill('5000');
+    await dialog.screenshot({ path: info.outputPath('cm-slot-details-effective-sp.png') });
+    await dialog.getByRole('button', { name: 'Apply filters', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+
+    await expect
+      .poll(() => teamRequests.at(-1)?.slots[0]?.details)
+      .toEqual([{ kind: 'number', field: 'skillPoints', min: 3800, max: 5000 }]);
+    await expect(
+      page.getByRole('list', { name: 'Runner 1 build filters', exact: true })
+    ).toContainText('Effective SP 3,800-5,000');
+
+    // Filtered percentile view compares against the full field with percentage-point deltas.
+    await expect(fieldPanel.locator('.stat-delta')).toHaveCount(3);
+    await expect(fieldPanel.locator('.field-help')).toContainText('Dashed: full field.');
+    await fieldPanel.screenshot({ path: info.outputPath('cm-percentile-ranking.png') });
+
+    // One-click Filter top 10% narrows the captured teams list below, and Reset restores it.
+    await fieldPanel.getByRole('button', { name: 'Filter top 10%', exact: true }).click();
+    await expect(
+      fieldPanel.getByRole('button', { name: 'Reset Matching field range', exact: true })
+    ).toBeVisible();
+    const filteredCount = await page.locator('.team-row').count();
+    expect(filteredCount).toBeGreaterThan(0);
+
+    // Expanded dialog supports switching between Percentile ranking and Matching field.
+    await page.getByRole('button', { name: 'Expand Percentile ranking', exact: true }).click();
+    const expandedPercentileDialog = page.getByRole('dialog', {
+      name: 'Percentile ranking',
+      exact: true
+    });
+    await expect(expandedPercentileDialog).toBeVisible();
+    await expandedPercentileDialog.screenshot({
+      path: info.outputPath('cm-percentile-ranking-expanded.png')
+    });
+    await expandedPercentileDialog
+      .getByRole('radio', { name: 'Matching field', exact: true })
+      .click();
+    const expandedFieldDialog = page.getByRole('dialog', {
+      name: 'Matching field',
+      exact: true
+    });
+    await expect(expandedFieldDialog).toBeVisible();
+    await expect(expandedFieldDialog.getByRole('slider')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(expandedFieldDialog).not.toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      page.viewportSize()!.width
+    );
   });
 });

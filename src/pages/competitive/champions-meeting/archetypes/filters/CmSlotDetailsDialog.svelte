@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { statIcon, supportCardHalf } from '@/lib/game-assets/art-links';
+  import { SKILL_POINTS_ICON, statIcon, supportCardHalf } from '@/lib/game-assets/art-links';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import {
     supportCardDisplay,
@@ -267,7 +267,7 @@
             <div class="stat-column">
               <div class="stat-label">
                 <img
-                  src={statIcon(field)}
+                  src={field === 'skillPoints' ? SKILL_POINTS_ICON : statIcon(field)}
                   alt=""
                   width="16"
                   height="16"

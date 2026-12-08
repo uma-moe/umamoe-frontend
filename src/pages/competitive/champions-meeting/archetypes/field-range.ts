@@ -131,3 +131,123 @@ export function summarizeFieldRange(
 
   return { count, aboveCount, total, share, observedRange };
 }
+
+export const PERCENTILE_POINTS = 101;
+
+export interface PercentileDelta {
+  text: string;
+  tone: 'positive' | 'negative' | 'neutral';
+}
+
+function clampUnit(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/**
+ * Resolves a 0..100 lower-bound win-rate percentile curve (length 101, in [0, 1]).
+ * Uses exact server-computed percentiles when present, falling back to a monotonic
+ * piecewise-linear CDF inversion of the 33 histogram bins anchored at median and topDecile.
+ */
+export function resolvePercentileCurve(
+  distribution: TeamDistributionResponse | undefined
+): number[] | null {
+  if (!distribution || distribution.totalTeams <= 0) return null;
+
+  if (
+    Array.isArray(distribution.percentiles) &&
+    distribution.percentiles.length === PERCENTILE_POINTS &&
+    distribution.percentiles.every((value) => typeof value === 'number' && Number.isFinite(value))
+  ) {
+    return distribution.percentiles.map(clampUnit);
+  }
+
+  const bins = distribution.bins
+    .filter((bin) => bin.count > 0 && bin.index >= 0 && bin.index < FIELD_BIN_COUNT)
+    .sort((a, b) => a.index - b.index);
+  const binTotal = bins.reduce((sum, bin) => sum + bin.count, 0);
+  if (binTotal <= 0) return null;
+
+  const curve: number[] = [];
+  for (let p = 0; p < PERCENTILE_POINTS; p++) {
+    if (p === 0) {
+      curve.push(clampUnit(bins[0]!.index / FIELD_BIN_COUNT));
+      continue;
+    }
+    if (p === 100) {
+      curve.push(clampUnit((bins[bins.length - 1]!.index + 1) / FIELD_BIN_COUNT));
+      continue;
+    }
+
+    const target = (p / 100) * binTotal;
+    let cumulative = 0;
+    let value = (bins[bins.length - 1]!.index + 1) / FIELD_BIN_COUNT;
+
+    for (const bin of bins) {
+      const next = cumulative + bin.count;
+      if (target <= next) {
+        const fraction = bin.count > 0 ? (target - cumulative) / bin.count : 0;
+        value = (bin.index + Math.max(0, Math.min(1, fraction))) / FIELD_BIN_COUNT;
+        break;
+      }
+      cumulative = next;
+    }
+
+    curve.push(clampUnit(value));
+  }
+
+  const anchors: [number, number | null][] = [
+    [50, distribution.median],
+    [90, distribution.topDecile]
+  ];
+  for (const [index, anchor] of anchors) {
+    if (anchor === null || !Number.isFinite(anchor)) continue;
+    const clamped = clampUnit(anchor);
+    curve[index] = clamped;
+    for (let i = index - 1; i >= 0; i--) {
+      if (curve[i]! > clamped) curve[i] = clamped;
+      else break;
+    }
+    for (let i = index + 1; i < PERCENTILE_POINTS; i++) {
+      if (curve[i]! < clamped) curve[i] = clamped;
+      else break;
+    }
+  }
+
+  return curve;
+}
+
+export function percentileAt(
+  curve: readonly number[] | null | undefined,
+  percentile: number
+): number | null {
+  if (!curve || curve.length !== PERCENTILE_POINTS) return null;
+  const index = Math.max(0, Math.min(100, Math.round(percentile)));
+  const value = curve[index];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export function formatPercentileLabel(percentile: number): string {
+  const p = Math.max(0, Math.min(100, Math.round(percentile)));
+  if (p === 100) return 'Best (P100)';
+  if (p === 50) return 'Median (P50)';
+  if (p > 50) return `Top ${100 - p}% (P${p})`;
+  if (p === 0) return 'Lowest (P0)';
+  return `P${p} (bottom ${p}%)`;
+}
+
+export function formatPercentileDelta(
+  matching: number | null,
+  baseline: number | null
+): PercentileDelta | null {
+  if (matching === null || baseline === null) return null;
+  const diffPp = (matching - baseline) * 100;
+  if (!Number.isFinite(diffPp)) return null;
+  if (Math.abs(diffPp) < 0.05) {
+    return { text: '0.0pp', tone: 'neutral' };
+  }
+  const sign = diffPp > 0 ? '+' : '';
+  return {
+    text: `${sign}${diffPp.toFixed(1)}pp`,
+    tone: diffPp > 0 ? 'positive' : 'negative'
+  };
+}

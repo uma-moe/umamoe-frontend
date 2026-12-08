@@ -37,7 +37,8 @@ export const STAT_FILTER_FIELDS: readonly {
   { field: 'stamina', label: 'Stamina' },
   { field: 'power', label: 'Power' },
   { field: 'guts', label: 'Guts' },
-  { field: 'wit', label: 'Wit' }
+  { field: 'wit', label: 'Wit' },
+  { field: 'skillPoints', label: 'Effective SP' }
 ];
 
 export const APTITUDE_FILTER_FIELDS: readonly {
@@ -128,7 +129,14 @@ export interface DetailLookups {
   supports?: ReadonlyMap<string, SupportCardData>;
 }
 
-const VALID_STAT_FIELDS = new Set<string>(['speed', 'stamina', 'power', 'guts', 'wit']);
+const VALID_STAT_FIELDS = new Set<string>([
+  'speed',
+  'stamina',
+  'power',
+  'guts',
+  'wit',
+  'skillPoints'
+]);
 const VALID_APTITUDE_FIELDS = new Set<string>(['surface', 'distance', 'style']);
 const VALID_APTITUDE_MODES = new Set<string>(['exact', 'not', 'atLeast', 'atMost']);
 
@@ -143,7 +151,8 @@ export function emptySlotDraft(): SlotDetailsDraft {
       stamina: { min: '', max: '' },
       power: { min: '', max: '' },
       guts: { min: '', max: '' },
-      wit: { min: '', max: '' }
+      wit: { min: '', max: '' },
+      skillPoints: { min: '', max: '' }
     },
     aptitudes: {
       surface: { mode: 'atLeast', grade: '' },

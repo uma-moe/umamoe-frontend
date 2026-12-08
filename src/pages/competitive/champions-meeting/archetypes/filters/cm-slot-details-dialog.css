@@ -41,7 +41,7 @@
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   min-width: 0;
 }
@@ -300,6 +300,12 @@
   gap: 8px;
 }
 
+@media (max-width: 780px) {
+  .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 767px) {
   .picker-grid {
     grid-template-columns: 1fr;
@@ -319,7 +325,7 @@
   }
 
   .stat-column {
-    grid-template-columns: 80px minmax(0, 1fr);
+    grid-template-columns: 104px minmax(0, 1fr);
     align-items: center;
     gap: 6px 8px;
   }

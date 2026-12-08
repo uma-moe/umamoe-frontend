@@ -24,6 +24,7 @@ describe('slot detail filters', () => {
     const original: DetailFilter[] = [
       { kind: 'number', field: 'speed', min: 1500, max: 1800 },
       { kind: 'number', field: 'wit', max: 1200 },
+      { kind: 'number', field: 'skillPoints', min: 3400, max: 4800 },
       { kind: 'aptitude', field: 'surface', mode: 'not', grade: 1 },
       { kind: 'aptitude', field: 'distance', mode: 'atLeast', grade: 8 },
       { kind: 'skill', id: 200331 },
@@ -37,7 +38,7 @@ describe('slot detail filters', () => {
 
     expect(converted.errors).toEqual({});
     expect(converted.details).toEqual(original);
-    expect(draftFilterCount(draft)).toBe(8);
+    expect(draftFilterCount(draft)).toBe(9);
     expect(draftHasAnyInput(draft)).toBe(true);
   });
 
@@ -186,6 +187,15 @@ describe('slot detail filters', () => {
       'Stamina 1,000+'
     );
     expect(formatDetailFilter({ kind: 'number', field: 'wit', max: 900 })).toBe('Wit <= 900');
+    expect(formatDetailFilter({ kind: 'number', field: 'skillPoints', min: 3500, max: 5000 })).toBe(
+      'Effective SP 3,500-5,000'
+    );
+    expect(formatDetailFilter({ kind: 'number', field: 'skillPoints', min: 4000 })).toBe(
+      'Effective SP 4,000+'
+    );
+    expect(formatDetailFilter({ kind: 'number', field: 'skillPoints', max: 3000 })).toBe(
+      'Effective SP <= 3,000'
+    );
     expect(
       formatDetailFilter({ kind: 'aptitude', field: 'distance', mode: 'atLeast', grade: 8 })
     ).toBe('Distance >= S');
@@ -249,6 +259,7 @@ describe('slot detail filters', () => {
         card: 100101,
         chara: 1001,
         style: 1 as const,
+        skillPoints: 4200,
         stats: [1650, 950, 1200, 800, 1100] as [number, number, number, number, number],
         aptitudes: ['S', 'A', 'B'] as [string, string, string],
         skills: [
@@ -264,6 +275,7 @@ describe('slot detail filters', () => {
         card: 100201,
         chara: 1002,
         style: 2 as const,
+        skillPoints: 3600,
         stats: [1400, 1100, 1000, 700, 900] as [number, number, number, number, number],
         aptitudes: ['A', 'A', 'A'] as [string, string, string],
         skills: [[200132, 1]] as [number, number][],
@@ -273,6 +285,7 @@ describe('slot detail filters', () => {
         card: 100301,
         chara: 1003,
         style: 6 as const,
+        skillPoints: 2500,
         stats: [700, 600, 500, 400, 1250] as [number, number, number, number, number],
         aptitudes: ['E', 'A', 'A'] as [string, string, string],
         skills: [[202051, 1]] as [number, number][],
@@ -284,6 +297,7 @@ describe('slot detail filters', () => {
       style: 1,
       details: [
         { kind: 'number', field: 'speed', min: 1600, max: 1700 },
+        { kind: 'number', field: 'skillPoints', min: 4000, max: 4500 },
         { kind: 'aptitude', field: 'distance', mode: 'exact', grade: 8 },
         { kind: 'aptitude', field: 'surface', mode: 'atLeast', grade: 7 },
         { kind: 'aptitude', field: 'style', mode: 'atMost', grade: 6 },
@@ -294,6 +308,13 @@ describe('slot detail filters', () => {
     };
 
     expect(matchesTeam(members, [passingSlot, {}, {}])).toBe(true);
+    expect(
+      matchesTeam(members, [
+        { style: 1, details: [{ kind: 'number', field: 'skillPoints', min: 4500 }] },
+        {},
+        {}
+      ])
+    ).toBe(false);
     expect(
       matchesTeam(members, [{ style: 1, details: [{ kind: 'support', id: 30028, lb: 3 }] }, {}, {}])
     ).toBe(false);
