@@ -14,6 +14,7 @@
   } from './career-plan-factors';
   import {
     CAREER_PLAN_NAME_MAX_LENGTH,
+    CAREER_PLAN_STYLE_OPTIONS,
     careerPlanRepository,
     type CareerPlanParentsPayload,
     type CareerPlanRecord,
@@ -55,12 +56,6 @@
     wiz: 'Wit'
   };
   const SLOT_KINDS = ['speed', 'stamina', 'power', 'guts', 'wiz', 'friend', 'group'];
-  const STYLES: Array<{ id: CareerPlanStyle; label: string }> = [
-    { id: 'nige', label: 'Front runner' },
-    { id: 'senko', label: 'Pace chaser' },
-    { id: 'sashi', label: 'Late surger' },
-    { id: 'oikomi', label: 'End closer' }
-  ];
 
   const ownedIds = $derived(new Set(roster.map((entry) => entry.support_card_id)));
 
@@ -265,7 +260,7 @@
         onchange={(event) =>
           (style = (event.currentTarget as HTMLSelectElement).value as CareerPlanStyle)}
       >
-        {#each STYLES as option (option.id)}
+        {#each CAREER_PLAN_STYLE_OPTIONS as option (option.id)}
           <option value={option.id}>{option.label}</option>
         {/each}
       </select>

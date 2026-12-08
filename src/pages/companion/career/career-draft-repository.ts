@@ -1,6 +1,6 @@
+import type { RaceScheduleEntry } from '@/lib/game-data/racing/race-schedule-import';
 import { appHttp } from '@/services/http/app-http';
 import type { CareerPlanParentsPayload, CareerPlanSkillTargets } from './career-plan-repository';
-import type { RaceScheduleEntry } from './race-schedule-repository';
 
 export interface CareerDraftTargets {
   speed: number;

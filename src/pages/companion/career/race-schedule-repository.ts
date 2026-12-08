@@ -1,14 +1,6 @@
+import type { RaceScheduleEntry } from '@/lib/game-data/racing/race-schedule-import';
 import { appHttp } from '@/services/http/app-http';
 import type { CareerPlanStyle, CareerPlanVisibility } from './career-plan-repository';
-
-/** One planned race, identified by the game's `(year, program_id)` pair. The rest is denormalized for display. */
-export interface RaceScheduleEntry {
-  year: number;
-  program_id: number;
-  turn: string;
-  name: string;
-  grade: string;
-}
 
 export interface RaceScheduleRecord {
   schedule_id: string;

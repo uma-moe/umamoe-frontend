@@ -4,10 +4,13 @@
   import type { CharacterPickerOption } from '@/components/pickers/picker-types';
   import CareerDraftCard from './CareerDraftCard.svelte';
   import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
+  import { CAREER_PLAN_STYLE_OPTIONS } from './career-plan-repository';
 
   interface Props {
     accountId: string;
     scheduleId?: string | null;
+    /** Bumped when the picked schedule is saved, so the draft reloads its races. */
+    scheduleRevision?: number;
     scenarios: ReadonlyArray<{ id: number; label: string }>;
     characterOptions: CharacterPickerOption[];
     characterOptionsLoading?: boolean;
@@ -19,6 +22,7 @@
   let {
     accountId,
     scheduleId = null,
+    scheduleRevision = 0,
     scenarios,
     characterOptions,
     characterOptionsLoading = false,
@@ -34,13 +38,6 @@
     scenario_id: number;
     style: string;
   }
-
-  const styles = [
-    { id: 'nige', label: 'Front runner' },
-    { id: 'senko', label: 'Pace chaser' },
-    { id: 'sashi', label: 'Late surger' },
-    { id: 'oikomi', label: 'End closer' }
-  ];
 
   let declaration = $state<Declaration | null>(readDeclaration());
   let pickerOpen = $state(false);
@@ -110,6 +107,7 @@
     void declaration?.scenario_id;
     void declaration?.style;
     void scheduleId;
+    void scheduleRevision;
     void accountId;
     void loadDraft();
   });
@@ -187,7 +185,7 @@
           value={declaration.style}
           onchange={handleStyleChange}
         >
-          {#each styles as style (style.id)}
+          {#each CAREER_PLAN_STYLE_OPTIONS as style (style.id)}
             <option value={style.id}>{style.label}</option>
           {/each}
         </select>
