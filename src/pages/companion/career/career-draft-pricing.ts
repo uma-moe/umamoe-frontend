@@ -32,17 +32,23 @@ export function wantedSkillIds(skills: CareerDraftTargets['skills']): number[] {
 
 export function draftToBuildCode(input: DraftPricingInput): BuildCode | null {
   const { targets } = input;
-  const stats = [targets.speed, targets.stamina, targets.power, targets.guts, targets.wiz];
+  const stats = [
+    targets.min_speed,
+    targets.min_stamina,
+    targets.min_power,
+    targets.min_guts,
+    targets.min_wiz
+  ];
   if (stats.every((value) => value <= 0)) return null;
 
   const styleAptitude = STYLE_APTITUDE[input.style];
   const runner: BuildCodeRunner = {
     outfitId: String(input.cardId),
-    speed: targets.speed,
-    stamina: targets.stamina,
-    power: targets.power,
-    guts: targets.guts,
-    wisdom: targets.wiz,
+    speed: targets.min_speed,
+    stamina: targets.min_stamina,
+    power: targets.min_power,
+    guts: targets.min_guts,
+    wisdom: targets.min_wiz,
     strategy: CODE_STRATEGY[input.style] ?? 'Senkou',
     aptitudes: styleAptitude ? [styleAptitude] : undefined,
     skills: wantedSkillIds(targets.skills).map(String)

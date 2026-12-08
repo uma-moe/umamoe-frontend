@@ -48,13 +48,13 @@
     onsaved
   }: Props = $props();
 
-  const STAT_KEYS = ['speed', 'stamina', 'power', 'guts', 'wiz'] as const;
+  const STAT_KEYS = ['min_speed', 'min_stamina', 'min_power', 'min_guts', 'min_wiz'] as const;
   const STAT_LABELS: Record<(typeof STAT_KEYS)[number], string> = {
-    speed: 'Speed',
-    stamina: 'Stamina',
-    power: 'Power',
-    guts: 'Guts',
-    wiz: 'Wit'
+    min_speed: 'Min Speed',
+    min_stamina: 'Min Stamina',
+    min_power: 'Min Power',
+    min_guts: 'Min Guts',
+    min_wiz: 'Min Wit'
   };
   const SLOT_KINDS = ['speed', 'stamina', 'power', 'guts', 'wiz', 'friend', 'group'];
 
@@ -75,11 +75,11 @@
     style: initialPlan?.style ?? 'senko',
     note: initialPlan?.note ?? '',
     targets: {
-      speed: initialPlan?.targets?.speed ?? 1000,
-      stamina: initialPlan?.targets?.stamina ?? 600,
-      power: initialPlan?.targets?.power ?? 800,
-      guts: initialPlan?.targets?.guts ?? 400,
-      wiz: initialPlan?.targets?.wiz ?? 900
+      min_speed: initialPlan?.targets?.min_speed ?? 1000,
+      min_stamina: initialPlan?.targets?.min_stamina ?? 600,
+      min_power: initialPlan?.targets?.min_power ?? 800,
+      min_guts: initialPlan?.targets?.min_guts ?? 400,
+      min_wiz: initialPlan?.targets?.min_wiz ?? 900
     },
     skills: initialPlan?.targets?.skills ?? { needed: [], nice: [], avoid: [] },
     slots: initialSlots(),
@@ -315,7 +315,7 @@
 
   <CareerPlanSkillPicker
     bind:skills
-    wizTarget={targets.wiz}
+    wizTarget={targets.min_wiz}
   />
 
   <fieldset class="career-plan-editor__deck">

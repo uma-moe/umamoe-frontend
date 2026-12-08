@@ -13,11 +13,11 @@ const payload: CareerPlanUpsertPayload = {
   scenario_id: 4,
   style: 'senko',
   targets: {
-    speed: 1200,
-    stamina: 700,
-    power: 900,
-    guts: 500,
-    wiz: 1100,
+    min_speed: 1200,
+    min_stamina: 700,
+    min_power: 900,
+    min_guts: 500,
+    min_wiz: 1100,
     skills: { needed: [200331], nice: [200341], avoid: [] }
   },
   deck: [{ role: 'train', kind: 'speed', picks: [30135], why: 'speed' }],

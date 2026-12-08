@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { draftToBuildCode } from './career-draft-pricing';
 
 const targets = {
-  speed: 1200,
-  stamina: 700,
-  power: 900,
-  guts: 500,
-  wiz: 1100,
+  min_speed: 1200,
+  min_stamina: 700,
+  min_power: 900,
+  min_guts: 500,
+  min_wiz: 1100,
   skills: { needed: [200331, 200332], nice: [200341, 200331], avoid: [200351] }
 };
 
@@ -46,11 +46,11 @@ describe('draftToBuildCode', () => {
       cardId: 100602,
       style: 'senko',
       targets: {
-        speed: 0,
-        stamina: 0,
-        power: 0,
-        guts: 0,
-        wiz: 0,
+        min_speed: 0,
+        min_stamina: 0,
+        min_power: 0,
+        min_guts: 0,
+        min_wiz: 0,
         skills: { needed: [], nice: [], avoid: [] }
       }
     });

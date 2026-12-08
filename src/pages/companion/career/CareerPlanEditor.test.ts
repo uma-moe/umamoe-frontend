@@ -63,11 +63,11 @@ const existing: CareerPlanRecord = {
   scenario_id: 4,
   style: 'senko',
   targets: {
-    speed: 1000,
-    stamina: 600,
-    power: 800,
-    guts: 400,
-    wiz: 900,
+    min_speed: 1000,
+    min_stamina: 600,
+    min_power: 800,
+    min_guts: 400,
+    min_wiz: 900,
     skills: { needed: [], nice: [], avoid: [] }
   },
   deck: [],

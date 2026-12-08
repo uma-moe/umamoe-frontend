@@ -148,24 +148,24 @@
   {#if hasPlan}
     <dl class="career-draft__targets">
       <div>
-        <dt>Speed</dt>
-        <dd>{draft.targets.speed}</dd>
+        <dt>Min Speed</dt>
+        <dd>{draft.targets.min_speed}</dd>
       </div>
       <div>
-        <dt>Stamina</dt>
-        <dd>{draft.targets.stamina}</dd>
+        <dt>Min Stamina</dt>
+        <dd>{draft.targets.min_stamina}</dd>
       </div>
       <div>
-        <dt>Power</dt>
-        <dd>{draft.targets.power}</dd>
+        <dt>Min Power</dt>
+        <dd>{draft.targets.min_power}</dd>
       </div>
       <div>
-        <dt>Guts</dt>
-        <dd>{draft.targets.guts}</dd>
+        <dt>Min Guts</dt>
+        <dd>{draft.targets.min_guts}</dd>
       </div>
       <div>
-        <dt>Wit</dt>
-        <dd>{draft.targets.wiz}</dd>
+        <dt>Min Wit</dt>
+        <dd>{draft.targets.min_wiz}</dd>
       </div>
     </dl>
 
@@ -173,7 +173,7 @@
       Wanted skills cost
       <strong>{wantedSkillPoints === null ? '-' : wantedSkillPoints} SP</strong>
       against a Wit target of
-      <strong>{draft.targets.wiz}</strong>
+      <strong>{draft.targets.min_wiz}</strong>
     </p>
   {:else}
     <p class="career-draft__note">

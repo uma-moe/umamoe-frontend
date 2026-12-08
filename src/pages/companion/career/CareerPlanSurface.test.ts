@@ -46,11 +46,11 @@ const draft: CareerDraftRecommendation = {
   scenario_id: 4,
   style: 'senko',
   targets: {
-    speed: 0,
-    stamina: 0,
-    power: 0,
-    guts: 0,
-    wiz: 0,
+    min_speed: 0,
+    min_stamina: 0,
+    min_power: 0,
+    min_guts: 0,
+    min_wiz: 0,
     skills: { needed: [], nice: [], avoid: [] }
   },
   parent_targets: [],

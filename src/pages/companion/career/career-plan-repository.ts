@@ -20,11 +20,11 @@ export interface CareerPlanSkillTargets {
 }
 
 export interface CareerPlanTargetsPayload {
-  speed: number;
-  stamina: number;
-  power: number;
-  guts: number;
-  wiz: number;
+  min_speed: number;
+  min_stamina: number;
+  min_power: number;
+  min_guts: number;
+  min_wiz: number;
   skills: CareerPlanSkillTargets;
 }
 
