@@ -1,5 +1,5 @@
 import { skillIcon } from '@/lib/game-assets/art-links';
-import { loadSkills } from '../skills/skills';
+import { loadSkills, type SkillData } from '../skills/skills';
 import { SvelteMap } from 'svelte/reactivity';
 import { loadRaceFactorImages, normalizeRaceName } from '../racing/races';
 import { scenarios } from '../scenarios';
@@ -15,6 +15,8 @@ export interface FactorMetadata {
 
 const metadata = new SvelteMap<number, FactorMetadata>();
 const skillIcons = new SvelteMap<string, string>();
+const skillsByName = new SvelteMap<string, SkillData>();
+const skillsByGroup = new SvelteMap<number, SkillData[]>();
 const raceImages = new SvelteMap<string, string>();
 let artworkLoading: Promise<void> | undefined;
 export const factorLoadingState = writable({ loading: false, cached: false, error: '' });
@@ -145,10 +147,17 @@ export function loadFactorArtwork(): Promise<void> {
   return (artworkLoading ??= Promise.all([loadRaceFactorImages(), loadSkills()])
     .then(([images, skills]) => {
       skillIcons.clear();
+      skillsByName.clear();
+      skillsByGroup.clear();
       raceImages.clear();
-      for (const skill of skills.values())
-        if (skill.icon)
-          skillIcons.set(skill.name.normalize('NFKC').toLowerCase().trim(), skill.icon);
+      for (const skill of skills.values()) {
+        const nameKey = skillNameKey(skill.name);
+        skillsByName.set(nameKey, skill);
+        if (skill.icon) skillIcons.set(nameKey, skill.icon);
+
+        const group = Math.floor(skill.skill_id / 10);
+        skillsByGroup.set(group, [...(skillsByGroup.get(group) ?? []), skill]);
+      }
       for (const [name, image] of images) raceImages.set(name, image);
     })
     .catch((error) => {
@@ -223,10 +232,28 @@ export function factorImage(id: number): string | undefined {
   return skillIcon(factorSkillIcon(id));
 }
 
+function skillNameKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase().trim();
+}
+
+/**
+ * The skills a white factor stands for: its own skill group, whose ranks share one set of conditions,
+ * or the skill its text names, for factors the group tables do not cover. Empty for races and
+ * scenarios, which are not skills.
+ */
+export function factorSkills(id: number): SkillData[] {
+  const factor = metadata.get(id);
+  const group = factor?.type === 3 ? skillsByGroup.get(Math.floor(id / 10)) : undefined;
+  if (group?.length) return group;
+
+  const named = factor === undefined ? undefined : skillsByName.get(skillNameKey(factor.text));
+  return named ? [named] : [];
+}
+
 /** The game's name of the skill icon a factor shows: its skill's own, else a generic one for its kind. */
 export function factorSkillIcon(id: number): string | undefined {
   const factor = metadata.get(id);
-  const icon = skillIcons.get(factor?.text.normalize('NFKC').toLowerCase().trim() ?? '');
+  const icon = skillIcons.get(skillNameKey(factor?.text ?? ''));
 
   if (icon !== undefined) return icon;
   if (factor?.type === 3) return `utx_ico_skill_${id === 202160 ? '10051' : '10011'}`;
