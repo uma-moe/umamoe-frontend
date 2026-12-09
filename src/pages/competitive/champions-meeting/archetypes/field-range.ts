@@ -251,3 +251,166 @@ export function formatPercentileDelta(
     tone: diffPp > 0 ? 'positive' : 'negative'
   };
 }
+
+/**
+ * Computes a smooth normalized bell-curve density across 0..100% reliable win rate
+ * using a Gaussian kernel over the 33 distribution bins. Area is normalized to 100%
+ * of the cohort (expressed as % share per bin width), so filtered cohorts and the
+ * full field sit on the exact same bell-curve scale.
+ */
+export function resolveBellCurve(
+  distribution: TeamDistributionResponse | undefined
+): [number, number][] | null {
+  if (!distribution || distribution.totalTeams <= 0) return null;
+
+  const bins = distribution.bins.filter(
+    (bin) => bin.count > 0 && bin.index >= 0 && bin.index < FIELD_BIN_COUNT
+  );
+  const binTotal = bins.reduce((sum, bin) => sum + bin.count, 0);
+  if (binTotal <= 0) return null;
+
+  const weighted = bins.map((bin) => ({
+    center: ((bin.index + 0.5) * 100) / FIELD_BIN_COUNT,
+    weight: bin.count / binTotal
+  }));
+
+  const mean = weighted.reduce((sum, item) => sum + item.center * item.weight, 0);
+  const variance = weighted.reduce(
+    (sum, item) => sum + item.weight * (item.center - mean) * (item.center - mean),
+    0
+  );
+  const std = Math.sqrt(Math.max(0, variance));
+  const sigma = Math.max(4.0, Math.min(8.0, std > 0 ? std * 0.36 : 4.5));
+  const invTwoSigmaSq = 1 / (2 * sigma * sigma);
+
+  const raw: number[] = new Array<number>(PERCENTILE_POINTS);
+  for (let x = 0; x < PERCENTILE_POINTS; x++) {
+    let sum = 0;
+    for (const item of weighted) {
+      const dx = x - item.center;
+      sum += item.weight * Math.exp(-dx * dx * invTwoSigmaSq);
+    }
+    raw[x] = sum;
+  }
+
+  let area = 0.5 * (raw[0]! + raw[PERCENTILE_POINTS - 1]!);
+  for (let x = 1; x < PERCENTILE_POINTS - 1; x++) {
+    area += raw[x]!;
+  }
+  if (area <= 0) return null;
+
+  const binWidth = 100 / FIELD_BIN_COUNT;
+  const scale = (100 * binWidth) / area;
+  return raw.map((density, x) => [x, Number((density * scale).toFixed(3))]);
+}
+
+function interpolateBellY(bell: readonly [number, number][], x: number): number {
+  const clamped = Math.max(0, Math.min(100, x));
+  const low = Math.floor(clamped);
+  const high = Math.min(bell.length - 1, Math.ceil(clamped));
+  const lowY = bell[low]?.[1] ?? 0;
+  const highY = bell[high]?.[1] ?? lowY;
+  if (low === high) return lowY;
+  return Number((lowY + (highY - lowY) * (clamped - low)).toFixed(3));
+}
+
+/**
+ * Extracts the exact [startPct, endPct] slice of a 0..100 bell curve with linearly
+ * interpolated boundary endpoints so highlighted bell fills align pixel-for-pixel
+ * with the draggable bin handles.
+ */
+export function sliceBellCurve(
+  bell: readonly [number, number][] | null,
+  range: FieldRange | undefined
+): [number, number][] | null {
+  if (!bell || bell.length !== PERCENTILE_POINTS || !range) return null;
+
+  const startPct = Number(binEdgePercent(range.start).toFixed(3));
+  const endPct = Number(binEdgePercent(range.end).toFixed(3));
+  if (endPct <= startPct) return null;
+
+  const points: [number, number][] = [[startPct, interpolateBellY(bell, startPct)]];
+  const firstInterior = Math.floor(startPct) + 1;
+  const lastInterior = Math.ceil(endPct) - 1;
+  for (let x = firstInterior; x <= lastInterior; x++) {
+    if (x >= 0 && x < bell.length) {
+      points.push(bell[x]!);
+    }
+  }
+  points.push([endPct, interpolateBellY(bell, endPct)]);
+  return points;
+}
+
+/** Returns the integer percentile (0..100) of teams strictly below a histogram bin edge. */
+export function percentileOfBinEdge(
+  distribution: TeamDistributionResponse | undefined,
+  edge: number
+): number {
+  const clamped = Math.max(0, Math.min(FIELD_BIN_COUNT, Math.round(edge)));
+  if (clamped <= 0) return 0;
+  if (clamped >= FIELD_BIN_COUNT) return 100;
+  if (!distribution || distribution.totalTeams <= 0) {
+    return Math.round((clamped * 100) / FIELD_BIN_COUNT);
+  }
+
+  let below = 0;
+  let total = 0;
+  for (const bin of distribution.bins) {
+    if (bin.count <= 0) continue;
+    total += bin.count;
+    if (bin.index < clamped) below += bin.count;
+  }
+  if (total <= 0) return Math.round((clamped * 100) / FIELD_BIN_COUNT);
+  return Math.max(0, Math.min(100, Math.round((below / total) * 100)));
+}
+
+/** Inverts a 0..100 monotonic percentile curve to find the percentile rank of a win rate in [0, 1]. */
+export function percentileOfWinRate(
+  curve: readonly number[] | null | undefined,
+  winRate: number
+): number | null {
+  if (!curve || curve.length !== PERCENTILE_POINTS || !Number.isFinite(winRate)) return null;
+  const target = clampUnit(winRate);
+  if (target <= curve[0]!) return 0;
+  if (target >= curve[PERCENTILE_POINTS - 1]!) return 100;
+
+  let firstAbove = -1;
+  for (let i = 1; i < PERCENTILE_POINTS; i++) {
+    if (curve[i]! >= target) {
+      firstAbove = i;
+      break;
+    }
+  }
+  if (firstAbove < 0) return 100;
+
+  const low = curve[firstAbove - 1]!;
+  const high = curve[firstAbove]!;
+  if (high <= low) {
+    let lastEqual = firstAbove;
+    while (lastEqual + 1 < PERCENTILE_POINTS && curve[lastEqual + 1]! <= target) {
+      lastEqual++;
+    }
+    return Math.round((firstAbove + lastEqual) / 2);
+  }
+
+  const fraction = (target - low) / (high - low);
+  return Math.max(0, Math.min(100, Math.round(firstAbove - 1 + fraction)));
+}
+
+export function formatPercentileEdge(
+  distribution: TeamDistributionResponse | undefined,
+  edge: number
+): string {
+  const percentile = percentileOfBinEdge(distribution, edge);
+  return `P${percentile} · ${formatBinEdge(edge)}`;
+}
+
+export function formatPercentileBand(startP: number, endP: number): string {
+  const start = Math.max(0, Math.min(100, Math.round(startP)));
+  const end = Math.max(start, Math.min(100, Math.round(endP)));
+  if (start <= 0 && end >= 100) return 'All teams';
+  if (start === end) return `P${start}`;
+  if (end >= 100 && start > 0) return `Top ${Math.max(1, 100 - start)}%`;
+  if (start <= 0 && end < 100) return `Bottom ${Math.max(1, end)}%`;
+  return `P${start}–P${end}`;
+}

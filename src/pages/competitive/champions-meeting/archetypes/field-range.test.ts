@@ -4,13 +4,19 @@ import {
   FIELD_BIN_COUNT,
   formatBinEdge,
   formatFieldRange,
+  formatPercentileBand,
   formatPercentileDelta,
+  formatPercentileEdge,
   formatPercentileLabel,
   lowerBoundBin,
   normalizeFieldRange,
   panFieldRange,
   percentileAt,
+  percentileOfBinEdge,
+  percentileOfWinRate,
+  resolveBellCurve,
   resolvePercentileCurve,
+  sliceBellCurve,
   summarizeFieldRange,
   sweepFieldRange,
   teamInFieldRange
@@ -119,5 +125,46 @@ describe('Matching field win-rate range helpers', () => {
     expect(formatPercentileDelta(0.512, 0.54)).toEqual({ text: '-2.8pp', tone: 'negative' });
     expect(formatPercentileDelta(0.5, 0.5002)).toEqual({ text: '0.0pp', tone: 'neutral' });
     expect(formatPercentileDelta(null, 0.5)).toBeNull();
+  });
+
+  it('builds a normalized bell curve density and slices it cleanly at bin-edge boundaries', () => {
+    const bell = resolveBellCurve(distribution);
+    expect(bell).toHaveLength(101);
+    expect(bell![0]![0]).toBe(0);
+    expect(bell![100]![0]).toBe(100);
+
+    // Peak sits around bins 11..15 (33%..48% win rate) where 70% of teams cluster.
+    const peakPoint = bell!.reduce((best, point) => (point[1] > best[1] ? point : best), bell![0]!);
+    expect(peakPoint[0]).toBeGreaterThanOrEqual(34);
+    expect(peakPoint[0]).toBeLessThanOrEqual(52);
+
+    const sliced = sliceBellCurve(bell, { start: 11, end: 22 });
+    expect(sliced).not.toBeNull();
+    expect(sliced![0]![0]).toBeCloseTo((11 * 100) / FIELD_BIN_COUNT, 2);
+    expect(sliced!.at(-1)![0]).toBeCloseTo((22 * 100) / FIELD_BIN_COUNT, 2);
+    expect(resolveBellCurve({ ...distribution, totalTeams: 0, bins: [] })).toBeNull();
+  });
+
+  it('maps bin edges and win rates to percentiles and formats percentile bands', () => {
+    expect(percentileOfBinEdge(distribution, 0)).toBe(0);
+    expect(percentileOfBinEdge(distribution, 11)).toBe(10);
+    expect(percentileOfBinEdge(distribution, 15)).toBe(40);
+    expect(percentileOfBinEdge(distribution, 25)).toBe(80);
+    expect(percentileOfBinEdge(distribution, FIELD_BIN_COUNT)).toBe(100);
+
+    expect(formatPercentileEdge(distribution, 11)).toBe('P10 · 33.3%');
+    expect(formatPercentileEdge(distribution, FIELD_BIN_COUNT)).toBe('P100 · 100%');
+
+    const linearCurve = Array.from({ length: 101 }, (_, p) => p / 100);
+    expect(percentileOfWinRate(linearCurve, 0)).toBe(0);
+    expect(percentileOfWinRate(linearCurve, 0.5)).toBe(50);
+    expect(percentileOfWinRate(linearCurve, 0.9)).toBe(90);
+    expect(percentileOfWinRate(linearCurve, 1)).toBe(100);
+
+    expect(formatPercentileBand(0, 100)).toBe('All teams');
+    expect(formatPercentileBand(90, 100)).toBe('Top 10%');
+    expect(formatPercentileBand(0, 25)).toBe('Bottom 25%');
+    expect(formatPercentileBand(40, 80)).toBe('P40–P80');
+    expect(formatPercentileBand(0, 0)).toBe('P0');
   });
 });
