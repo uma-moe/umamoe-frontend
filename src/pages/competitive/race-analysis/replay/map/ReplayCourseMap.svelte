@@ -108,9 +108,11 @@
   // The camera controls' column in the top-left corner (ReplayMapCamera).
   const CAMERA_CONTROLS = { right: 40, bottom: 112 };
 
+  const mapPixelRatio = () => Math.min(2, globalThis.devicePixelRatio || 1);
+
   let brandWidth = $state(0),
     brandHeight = $state(0),
-    pixelRatio = $state(globalThis.devicePixelRatio || 1),
+    pixelRatio = $state(mapPixelRatio()),
     sceneElement = $state<HTMLDivElement>(),
     ensembleCanvas = $state<HTMLCanvasElement>(),
     palette = $state.raw<StagePalette>();
@@ -143,13 +145,19 @@
     shape ? withRunIn(withRunOut(replayTrack(shape), RUN_OUT_METRES), RUN_IN_METRES) : []
   );
   const units = $derived(trackUnitsPerMetre(points));
+  const trackSampler = $derived(
+    points.length ? createTrackSampler(points, course?.turn) : undefined
+  );
 
   const offsetAt = (distance: number, lane: number) => {
-    const p = trackBasis(points, distance, course?.turn);
+    const p = trackSampler
+      ? trackSampler.basis(distance)
+      : trackBasis(points, distance, course?.turn);
+    const shift = lane * units * lateralScale;
     return {
       ...p,
-      x: p.x + p.nx * lane * units * lateralScale,
-      y: p.y + p.ny * lane * units * lateralScale
+      x: p.x + p.nx * shift,
+      y: p.y + p.ny * shift
     };
   };
 
@@ -294,26 +302,31 @@
 
   const followPoints = $derived(points.map((p) => offsetAt(p.distance, framedOuterLane / 2)));
   const heading = $derived.by(() => {
-    const tangent = trackBasis(points, framedCentre, course?.turn);
+    const tangent = trackSampler
+      ? trackSampler.basis(framedCentre)
+      : trackBasis(points, framedCentre, course?.turn);
     const angle = -Math.atan2(tangent.ty, tangent.tx),
       previous = untrack(() => view.motion.target.angle);
 
     return previous + Math.atan2(Math.sin(angle - previous), Math.cos(angle - previous));
   });
 
-  const framingPoints = $derived(
-    [
-      framed.min,
-      ...points
-        .filter((p) => p.distance > framed.min && p.distance < framed.max)
-        .map((p) => p.distance),
-      framed.max
-    ].flatMap((distance) => [offsetAt(distance, 0), offsetAt(distance, framedOuterLane)])
-  );
+  const framingPoints = $derived.by(() => {
+    const section = trackSectionPoints(points, framed.min, framed.max);
+    const result = new Array<ReturnType<typeof offsetAt>>(section.length * 2);
+    for (let i = 0; i < section.length; i++) {
+      const d = section[i]!.distance;
+      result[i * 2] = offsetAt(d, 0);
+      result[i * 2 + 1] = offsetAt(d, framedOuterLane);
+    }
+    return result;
+  });
 
   // The heading turns the course to run left to right, so the outward normal points up or down.
   const infieldEdge = $derived.by(() => {
-    const basis = trackBasis(points, framedCentre, course?.turn);
+    const basis = trackSampler
+      ? trackSampler.basis(framedCentre)
+      : trackBasis(points, framedCentre, course?.turn);
     return view.rotate(basis.nx, basis.ny, heading).y < 0 ? 'bottom' : 'top';
   });
 
@@ -522,16 +535,16 @@
     return { x: at.x + outward.x * reach, y: at.y + outward.y * reach };
   };
 
-  const ribbonLine = (offset: number, start: number, end: number) => {
+  const ribbonRailLine = (start: number, end: number) => {
     const from = Math.max(start, displayRange.min),
       to = Math.min(end, displayRange.max);
 
     if (from >= to) return [];
 
-    return trackSectionPoints(points, from, to).map((point) => ({
-      ...ribbonAt(offset, point.distance),
-      distance: point.distance
-    }));
+    return trackSectionPoints(points, from, to).map((point) => {
+      const { at, outward } = railOnMap(point.distance);
+      return { at, outward, distance: point.distance };
+    });
   };
 
   const packPath = $derived(
@@ -540,9 +553,10 @@
       : screenPoints(view.matrix, trackSectionPoints(followPoints, viewport.min, viewport.max))
   );
 
-  const trackSampler = $derived(
-    isEnsemble && points.length ? createTrackSampler(points, course?.turn) : undefined
-  );
+  const minimapViewport = $derived.by(() => {
+    replay.readoutTime;
+    return untrack(() => viewport);
+  });
 
   const ensembleClouds = $derived.by(() => {
     if (!isEnsemble || !trackSampler) return [];
@@ -563,6 +577,19 @@
         trackSampler.offsetPoint(distance, laneMetres * lateralFactor, coursePoint);
         out.x = m.a * coursePoint.x + m.c * coursePoint.y + m.e;
         out.y = m.b * coursePoint.x + m.d * coursePoint.y + m.f;
+      },
+      projectBatch: (distances, lanes, offset, count, out) => {
+        trackSampler.projectBatch(
+          distances,
+          lanes,
+          offset,
+          count,
+          railClearance,
+          laneScale,
+          lateralFactor,
+          m,
+          out
+        );
       }
     });
   });
@@ -613,7 +640,7 @@
   });
 </script>
 
-<svelte:window onresize={() => (pixelRatio = globalThis.devicePixelRatio || 1)} />
+<svelte:window onresize={() => (pixelRatio = mapPixelRatio())} />
 
 <section
   class="course-overview"
@@ -665,6 +692,7 @@
             {pixelsPerMetre}
             {displayRange}
             trackWidth={laneWidth * lateralScale * pixelsPerMetre}
+            courseTrackWidth={laneWidth * lateralScale * units}
             {startLanes}
             gateOpen={(frame?.time ?? 0) > (frames[0]?.time ?? 0)}
             showSpurt={toggles.course && !ribbonsShown}
@@ -705,7 +733,8 @@
               showCourse={toggles.course}
               showSlopes={toggles.slopes}
               showPositionKeep={toggles.positionKeep}
-              {ribbonLine}
+              {ribbonRailLine}
+              {ribbonShift}
               {ribbonAt}
               brand={brandBox}
             />
@@ -740,11 +769,10 @@
           aria-hidden="true"
         ></canvas>
       {/if}
-      {#each keepLabels as label}
+      {#each keepLabels as label (label.style)}
         <span
           class="keep-label"
-          style:left={label.x + 'px'}
-          style:top={label.y + 'px'}
+          style:transform={'translate3d(' + label.x + 'px, ' + label.y + 'px, 0) translateY(-50%)'}
           style:background={styleColors[label.style]}
         >
           {runningStyleName(label.style)}
@@ -797,9 +825,9 @@
     {#if toggles.minimap && shape && view.following}
       <ReplayCourseMinimap
         {shape}
-        {frame}
+        frame={replay.readoutFrame}
         {runners}
-        {viewport}
+        viewport={minimapViewport}
         selected={Number(selected)}
         {visibility}
         teamColor={isEnsemble

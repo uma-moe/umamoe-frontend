@@ -29,6 +29,8 @@
   type Point = { x: number; y: number };
   type Stretch = { start: number; end: number; color: string };
 
+  type RailSample = { at: Point; outward: Point; distance: number };
+
   let {
     course,
     raceDistance,
@@ -37,7 +39,8 @@
     showCourse,
     showSlopes,
     showPositionKeep,
-    ribbonLine,
+    ribbonRailLine,
+    ribbonShift,
     ribbonAt,
     brand
   }: {
@@ -48,8 +51,9 @@
     showCourse: boolean;
     showSlopes: boolean;
     showPositionKeep: boolean;
-    /** A line the given pixels outside the outer rail, or inside it when negative. */
-    ribbonLine: (offset: number, start: number, end: number) => PathPoint[];
+    /** Base outer-rail screen points and outward normals along a stretch, sampled once per band. */
+    ribbonRailLine: (start: number, end: number) => RailSample[];
+    ribbonShift: number;
     ribbonAt: (offset: number, distance: number) => Point;
     /** The brand mark in the bottom-left corner. */
     brand: { right: number; top: number; bottom: number };
@@ -93,6 +97,20 @@
     return offset === undefined ? undefined : offset + screen.enter;
   };
 
+  const offsetRail = (samples: RailSample[], offset: number): PathPoint[] => {
+    const reach = ribbonShift + offset;
+    const out = new Array<PathPoint>(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i]!;
+      out[i] = {
+        x: s.at.x + s.outward.x * reach,
+        y: s.at.y + s.outward.y * reach,
+        distance: s.distance
+      };
+    }
+    return out;
+  };
+
   const bands = <T extends Stretch>({
     stretches,
     offset,
@@ -107,11 +125,12 @@
     text: (stretch: T) => string;
   }) =>
     stretches.flatMap((stretch, index) => {
-      const inner = ribbonLine(offset, stretch.start, stretch.end);
-      if (inner.length < 2) return [];
+      const base = ribbonRailLine(stretch.start, stretch.end);
+      if (base.length < 2) return [];
 
-      const outer = ribbonLine(offset + thickness, stretch.start, stretch.end);
-      const centre = ribbonPath(ribbonLine(offset + thickness / 2, stretch.start, stretch.end));
+      const inner = offsetRail(base, offset);
+      const outer = offsetRail(base, offset + thickness);
+      const centre = ribbonPath(offsetRail(base, offset + thickness / 2));
 
       return [
         {
@@ -145,7 +164,9 @@
     })
   );
 
-  const labelPath = $derived(ribbonPath(ribbonLine(LABEL_CENTRE, -Infinity, Infinity)));
+  const labelPath = $derived(
+    ribbonPath(offsetRail(ribbonRailLine(-Infinity, Infinity), LABEL_CENTRE))
+  );
   const labelScreen = $derived(textArcs(labelPath));
 
   // Labels claim the row in arc length along the track, measured from where it comes into view.
@@ -207,7 +228,7 @@
     </text>
   {/if}
 {/each}
-{#each labels as label}
+{#each labels as label (label.distance + ':' + label.kind + ':' + label.text)}
   {#if label.kind === 'section'}
     <path
       class="label-mark"

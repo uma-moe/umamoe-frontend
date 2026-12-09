@@ -95,13 +95,35 @@ export function trackPointAtDistance(points: TrackPoint[], distance: number): Tr
 
 /** The course line over a distance range, cut exactly at both ends. */
 export function trackSectionPoints(points: TrackPoint[], start: number, end: number): TrackPoint[] {
-  if (!points.length) return [];
+  const len = points.length;
+  if (!len) return [];
 
-  return [
-    trackPointAtDistance(points, start),
-    ...points.filter((p) => p.distance > start && p.distance < end),
-    trackPointAtDistance(points, end)
-  ];
+  // Binary search first index with distance > start.
+  let lo = 0;
+  let hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid]!.distance <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  const first = lo;
+
+  // Binary search first index with distance >= end.
+  lo = first;
+  hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid]!.distance < end) lo = mid + 1;
+    else hi = mid;
+  }
+  const last = lo;
+
+  const interior = last - first;
+  const result = new Array<TrackPoint>(interior + 2);
+  result[0] = trackPointAtDistance(points, start);
+  for (let i = 0; i < interior; i++) result[i + 1] = points[first + i]!;
+  result[interior + 1] = trackPointAtDistance(points, end);
+  return result;
 }
 
 /** The closed outline between two lateral edges of the course over a distance range. */
@@ -227,9 +249,33 @@ export function trackBasis(points: TrackPoint[], distance: number, turn = 1) {
   };
 }
 
+export interface TrackBasis {
+  x: number;
+  y: number;
+  distance: number;
+  tx: number;
+  ty: number;
+  nx: number;
+  ny: number;
+}
+
 export interface TrackSampler {
   /** Evaluates `(x, y)` at `distance` metres and `lateral` course units outward from the inner rail. */
   offsetPoint(distance: number, lateral: number, out: { x: number; y: number }): void;
+  /** Evaluates position, unit tangent, and outward normal in O(1) without binary searches. */
+  basis(distance: number): TrackBasis;
+  /** Projects an entire runner's flat `(distances, lanes)` directly into screen coordinates. */
+  projectBatch(
+    distances: Float32Array,
+    lanes: Float32Array,
+    offset: number,
+    count: number,
+    railClearance: number,
+    laneScale: number,
+    lateralFactor: number,
+    matrix: { a: number; b: number; c: number; d: number; e: number; f: number },
+    out: Float32Array
+  ): void;
 }
 
 /**
@@ -242,6 +288,23 @@ export function createTrackSampler(points: TrackPoint[], turn = 1, step = 2): Tr
       offsetPoint: (_distance, _lateral, out) => {
         out.x = TRACK_WIDTH / 2;
         out.y = TRACK_HEIGHT / 2;
+      },
+      basis: (distance) => ({
+        x: TRACK_WIDTH / 2,
+        y: TRACK_HEIGHT / 2,
+        distance: Number.isFinite(distance) ? distance : 0,
+        tx: 1,
+        ty: 0,
+        nx: 0,
+        ny: -1
+      }),
+      projectBatch: (_distances, _lanes, _offset, count, _rc, _ls, _lf, matrix, out) => {
+        const sx = matrix.a * (TRACK_WIDTH / 2) + matrix.c * (TRACK_HEIGHT / 2) + matrix.e;
+        const sy = matrix.b * (TRACK_WIDTH / 2) + matrix.d * (TRACK_HEIGHT / 2) + matrix.f;
+        for (let i = 0; i < count; i++) {
+          out[i * 2] = sx;
+          out[i * 2 + 1] = sy;
+        }
       }
     };
   }
@@ -252,15 +315,18 @@ export function createTrackSampler(points: TrackPoint[], turn = 1, step = 2): Tr
   const count = Math.max(2, Math.ceil(span / step) + 1);
   const actualStep = span / (count - 1);
   const invStep = 1 / actualStep;
-  const table = new Float32Array(count * 4);
+  // Layout per sample: [x, y, nx, ny, tx, ty]
+  const table = new Float32Array(count * 6);
 
   for (let i = 0; i < count; i++) {
-    const basis = trackBasis(points, start + i * actualStep, turn);
-    const offset = i * 4;
-    table[offset] = basis.x;
-    table[offset + 1] = basis.y;
-    table[offset + 2] = basis.nx;
-    table[offset + 3] = basis.ny;
+    const b = trackBasis(points, start + i * actualStep, turn);
+    const offset = i * 6;
+    table[offset] = b.x;
+    table[offset + 1] = b.y;
+    table[offset + 2] = b.nx;
+    table[offset + 3] = b.ny;
+    table[offset + 4] = b.tx;
+    table[offset + 5] = b.ty;
   }
 
   const lastSegment = count - 2;
@@ -268,17 +334,17 @@ export function createTrackSampler(points: TrackPoint[], turn = 1, step = 2): Tr
   return {
     offsetPoint(distance, lateral, out) {
       if (!Number.isFinite(distance) || distance < start || distance > end) {
-        const basis = trackBasis(points, distance, turn);
-        out.x = basis.x + basis.nx * lateral;
-        out.y = basis.y + basis.ny * lateral;
+        const b = trackBasis(points, distance, turn);
+        out.x = b.x + b.nx * lateral;
+        out.y = b.y + b.ny * lateral;
         return;
       }
 
       const scaled = (distance - start) * invStep;
       const index = Math.min(lastSegment, Math.floor(scaled));
       const fraction = scaled - index;
-      const a = index * 4;
-      const b = a + 4;
+      const a = index * 6;
+      const b = a + 6;
 
       const x = table[a]! + (table[b]! - table[a]!) * fraction;
       const y = table[a + 1]! + (table[b + 1]! - table[a + 1]!) * fraction;
@@ -287,6 +353,79 @@ export function createTrackSampler(points: TrackPoint[], turn = 1, step = 2): Tr
 
       out.x = x + nx * lateral;
       out.y = y + ny * lateral;
+    },
+
+    basis(distance) {
+      if (!Number.isFinite(distance) || distance < start || distance > end) {
+        return trackBasis(points, distance, turn);
+      }
+
+      const scaled = (distance - start) * invStep;
+      const index = Math.min(lastSegment, Math.floor(scaled));
+      const fraction = scaled - index;
+      const a = index * 6;
+      const b = a + 6;
+
+      return {
+        x: table[a]! + (table[b]! - table[a]!) * fraction,
+        y: table[a + 1]! + (table[b + 1]! - table[a + 1]!) * fraction,
+        distance,
+        nx: table[a + 2]! + (table[b + 2]! - table[a + 2]!) * fraction,
+        ny: table[a + 3]! + (table[b + 3]! - table[a + 3]!) * fraction,
+        tx: table[a + 4]! + (table[b + 4]! - table[a + 4]!) * fraction,
+        ty: table[a + 5]! + (table[b + 5]! - table[a + 5]!) * fraction
+      };
+    },
+
+    projectBatch(
+      distances,
+      lanes,
+      offset,
+      raceCount,
+      railClearance,
+      laneScale,
+      lateralFactor,
+      matrix,
+      out
+    ) {
+      const ma = matrix.a;
+      const mb = matrix.b;
+      const mc = matrix.c;
+      const md = matrix.d;
+      const me = matrix.e;
+      const mf = matrix.f;
+      const rcLat = railClearance * lateralFactor;
+      const lsLat = laneScale * lateralFactor;
+
+      for (let i = 0; i < raceCount; i++) {
+        const slot = offset + i;
+        const d = distances[slot]!;
+        const rawLane = lanes[slot]!;
+        const lateral = rcLat + (rawLane === rawLane ? rawLane : 0) * lsLat;
+
+        let cx: number;
+        let cy: number;
+        if (d >= start && d <= end) {
+          const scaled = (d - start) * invStep;
+          const idx = scaled >= lastSegment ? lastSegment : scaled | 0;
+          const frac = scaled - idx;
+          const a = idx * 6;
+          const b = a + 6;
+          const x = table[a]! + (table[b]! - table[a]!) * frac;
+          const y = table[a + 1]! + (table[b + 1]! - table[a + 1]!) * frac;
+          const nx = table[a + 2]! + (table[b + 2]! - table[a + 2]!) * frac;
+          const ny = table[a + 3]! + (table[b + 3]! - table[a + 3]!) * frac;
+          cx = x + nx * lateral;
+          cy = y + ny * lateral;
+        } else {
+          const basis = trackBasis(points, d, turn);
+          cx = basis.x + basis.nx * lateral;
+          cy = basis.y + basis.ny * lateral;
+        }
+
+        out[i * 2] = ma * cx + mc * cy + me;
+        out[i * 2 + 1] = mb * cx + md * cy + mf;
+      }
     }
   };
 }

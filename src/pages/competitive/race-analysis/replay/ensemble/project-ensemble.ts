@@ -155,6 +155,7 @@ export function projectEnsembleClouds({
   showSkills = true,
   project,
   projectInto,
+  projectBatch,
   pool
 }: {
   replay: ReplayState;
@@ -166,6 +167,14 @@ export function projectEnsembleClouds({
   project?: (distance: number, lane: number) => Point2D;
   /** Optional zero-allocation projector for high-race-count playback loops. */
   projectInto?: (distance: number, lane: number, out: Point2D) => void;
+  /** Optional bulk typed-array projector avoiding per-dot closure calls. */
+  projectBatch?: (
+    distances: Float32Array,
+    lanes: Float32Array,
+    offset: number,
+    count: number,
+    out: Float32Array
+  ) => void;
   /** Optional buffer pool to reuse Float32Arrays across 60 fps animation frames. */
   pool?: EnsembleProjectionPool;
 }): ProjectedRunnerCloud[] {
@@ -215,16 +224,23 @@ export function projectEnsembleClouds({
         : undefined;
 
     if (needPoints) {
-      for (let race = 0; race < races; race++) {
-        const slot = base + race;
-        writePoint(sample.distances[slot]!, sample.lanes[slot]!, scratch);
-        points[race * 2] = scratch.x;
-        points[race * 2 + 1] = scratch.y;
-
+      if (projectBatch) {
+        projectBatch(sample.distances, sample.lanes, base, races, points);
         if (trails && sample.trailDistances && sample.trailLanes) {
-          writePoint(sample.trailDistances[slot]!, sample.trailLanes[slot]!, scratch);
-          trails[race * 2] = scratch.x;
-          trails[race * 2 + 1] = scratch.y;
+          projectBatch(sample.trailDistances, sample.trailLanes, base, races, trails);
+        }
+      } else {
+        for (let race = 0; race < races; race++) {
+          const slot = base + race;
+          writePoint(sample.distances[slot]!, sample.lanes[slot]!, scratch);
+          points[race * 2] = scratch.x;
+          points[race * 2 + 1] = scratch.y;
+
+          if (trails && sample.trailDistances && sample.trailLanes) {
+            writePoint(sample.trailDistances[slot]!, sample.trailLanes[slot]!, scratch);
+            trails[race * 2] = scratch.x;
+            trails[race * 2 + 1] = scratch.y;
+          }
         }
       }
     }

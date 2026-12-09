@@ -109,16 +109,28 @@
   outline-offset: -2px;
   z-index: 4;
 }
+.timeline-cursor-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout style;
+  z-index: 3;
+}
 .timeline-cursor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  will-change: transform;
+}
+.timeline-cursor::before {
+  content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  left: -1px;
   width: 2px;
   background: var(--accent-primary);
-  transform: translateX(-1px);
-  pointer-events: none;
-  z-index: 3;
 }
 .timeline-values {
   color: var(--text-secondary);

@@ -96,6 +96,9 @@
 
   const progress = $derived(percent(time));
   const clockTime = $derived(readoutTime ?? time);
+  // While playing, the visual thumb glides at full refresh via GPU transform; throttle the native range
+  // input's DOM value to 2 Hz so shadow-DOM thumb re-layout does not drop frames on mobile.
+  const sliderTime = $derived(playing ? Math.floor(clockTime * 2) / 2 : time);
 
   // Layout is measured only when sizes change: reading it on every playback frame forced a full
   // page layout per frame.
@@ -215,7 +218,6 @@
         <div
           bind:clientWidth={plotWidth}
           class="time-axis"
-          style:--progress={progress + '%'}
         >
           <div
             class="time-ticks"
@@ -232,6 +234,24 @@
               ></i>
             {/each}
           </div>
+          <div
+            class="time-track"
+            aria-hidden="true"
+          >
+            <div
+              class="time-track-fill"
+              style:transform={'scaleX(' + progress / 100 + ')'}
+            ></div>
+          </div>
+          <div
+            class="time-thumb-layer"
+            aria-hidden="true"
+          >
+            <div
+              class="time-thumb-mover"
+              style:transform={'translate3d(' + progress + '%, 0, 0)'}
+            ></div>
+          </div>
           <input
             class="time-slider"
             aria-label="Replay time"
@@ -244,7 +264,7 @@
             min={bounds.startTime}
             max={displayBounds.endTime}
             step=".001"
-            value={Math.min(time, displayBounds.endTime)}
+            value={Math.min(sliderTime, displayBounds.endTime)}
             disabled={!frames.length}
             oninput={(event) => scrub(Number(event.currentTarget.value))}
           />

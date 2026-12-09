@@ -265,10 +265,14 @@
       {/if}
     </div>
     <div
-      class="timeline-cursor"
-      style:left={progress + '%'}
+      class="timeline-cursor-track"
       aria-hidden="true"
-    ></div>
+    >
+      <div
+        class="timeline-cursor"
+        style:transform={'translate3d(' + progress + '%, 0, 0)'}
+      ></div>
+    </div>
   </div>
   <div class="timeline-values">
     <span class="elevation-range">

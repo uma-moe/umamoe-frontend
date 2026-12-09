@@ -130,6 +130,7 @@
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+  contain: layout style;
 }
 .signal-reading strong small {
   font-size: 10px;
@@ -155,22 +156,36 @@
 .telemetry-track :global(.chart-host svg) {
   overflow: visible !important;
 }
-.telemetry-cursor {
+.telemetry-cursor-track {
   position: absolute;
   top: 8px;
   bottom: 8px;
   left: 0;
-  width: 2px;
-  transform: translateX(-1px);
-  background: var(--accent-primary);
+  right: 0;
   pointer-events: none;
+  contain: layout style;
   z-index: 2;
+}
+.telemetry-cursor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  will-change: transform;
+}
+.telemetry-cursor::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--accent-primary);
 }
 .telemetry-cursor::before {
   content: '';
   position: absolute;
   top: -3px;
-  left: -2px;
+  left: -3px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -243,7 +258,7 @@
     grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
     gap: 6px 4px;
     width: auto;
-    contain: none;
+    contain: layout style;
   }
   .telemetry-columns:not(.expanded) .telemetry-track {
     grid-row: 2;

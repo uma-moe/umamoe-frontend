@@ -28,21 +28,53 @@
   grid-column: 2;
   min-width: 0;
   position: relative;
+  contain: layout style;
 }
-.time-axis::before {
-  content: '';
+.time-track {
   position: absolute;
   top: calc(var(--time-scale-height) + 7px);
   left: 0;
   right: 0;
   height: 4px;
   border-radius: 4px;
-  background: linear-gradient(
-    to right,
-    var(--accent-primary) var(--progress),
-    var(--border-primary) var(--progress)
-  );
+  background: var(--border-primary);
+  overflow: hidden;
   pointer-events: none;
+}
+.time-track-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--accent-primary);
+  transform-origin: 0 50%;
+  will-change: transform;
+}
+.time-thumb-layer {
+  position: absolute;
+  top: calc(var(--time-scale-height) + 9px);
+  left: 0;
+  right: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.time-thumb-mover {
+  position: relative;
+  width: 100%;
+  height: 0;
+  will-change: transform;
+}
+.time-thumb-mover::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--text-primary);
+  border-radius: 50%;
+  background: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--surface-1);
 }
 .time-ticks {
   position: relative;
@@ -107,19 +139,19 @@
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  border: 2px solid var(--text-primary);
+  border: 0;
   border-radius: 50%;
-  background: var(--accent-primary);
+  background: transparent;
   margin-top: -5px;
-  box-shadow: 0 0 0 2px var(--surface-1);
+  opacity: 0;
 }
 .time-slider::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--text-primary);
+  width: 14px;
+  height: 14px;
+  border: 0;
   border-radius: 50%;
-  background: var(--accent-primary);
-  box-shadow: 0 0 0 2px var(--surface-1);
+  background: transparent;
+  opacity: 0;
 }
 .time-slider:focus-visible {
   outline: 2px solid var(--accent-primary);
@@ -175,8 +207,11 @@
   .playback {
     --time-scale-height: 20px;
   }
-  .time-axis::before {
+  .time-track {
     top: calc(var(--time-scale-height) + 3px);
+  }
+  .time-thumb-layer {
+    top: calc(var(--time-scale-height) + 5px);
   }
   .time-ticks > span::after {
     top: 16px;

@@ -96,10 +96,15 @@ export function readStagePalette(element: HTMLElement, dark: boolean): StagePale
       Object.entries(COLOR_SOURCES).map(([name, source]) => [name, toRgba(source)])
     ) as Record<PaletteColor, string>;
 
+    const computedFont = getComputedStyle(element).fontFamily;
+    const primaryFont = computedFont.split(',')[0]?.trim();
+    const compactFont =
+      primaryFont && primaryFont !== 'sans-serif' ? `${primaryFont}, sans-serif` : computedFont;
+
     return {
       ...colors,
       dark,
-      fontFamily: getComputedStyle(element).fontFamily
+      fontFamily: compactFont
     };
   } finally {
     probe.remove();
