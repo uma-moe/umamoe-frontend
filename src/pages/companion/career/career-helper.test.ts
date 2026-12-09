@@ -3,7 +3,12 @@ import type { CharacterData } from '@/lib/game-data/characters';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
-import { decodeBuildCode, encodeBuildCode } from '@/pages/simulator/setup/build/code/build-code';
+import {
+  buildCodeGoal,
+  decodeBuildCode,
+  encodeBuildCode
+} from '@/pages/simulator/setup/build/code/build-code';
+import { restoreBuildSearch } from '@/pages/simulator/setup/build/build-search.svelte';
 import {
   bundledGrandLiveTokenUrl,
   bundledGrandMastersFragmentUrl,
@@ -2450,8 +2455,9 @@ describe('career-planner UmaLadder calculations', () => {
     });
     expect(sampleOfflineVm?.deckPartners[0]?.name).toBe('Kitasan Black');
     expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.name).toBe('Corner Adept ○');
-    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.isOwned).toBe(true);
-    expect(sampleOfflineVm?.partnerHintPools[0]?.openTrainingCount).toBe(7);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.isOwned).toBe(false);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.currentHintLevel).toBe(3);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.openTrainingCount).toBe(8);
     expect(sampleOfflineVm?.skillHints.find((h) => h.skillId === 200132)?.name).toBe(
       'Standard Distance ○'
     );
@@ -2547,6 +2553,7 @@ describe('career-planner UmaLadder calculations', () => {
       data: {
         chara_info: {
           skill_tips_array: [
+            { skill_id: 200332, level: 3 },
             { group_id: 20001, rarity: 1, level: 3 },
             { skill_id: 200192, level: 5 }
           ]
@@ -2571,6 +2578,7 @@ describe('career-planner UmaLadder calculations', () => {
     expect(kitasan.trainingSkills[0]?.isOwned).toBe(true);
     expect(kitasan.trainingSkills[0]?.isMaxed).toBe(true);
     expect(kitasan.allTrainingMaxed).toBe(true);
+    expect(vm!.skillHints.some((h) => h.skillId === 200332)).toBe(false);
 
     const fine = vm!.partnerHintPools.find((p) => p.supportCardId === 30010)!;
     expect(fine.trainingSkills[0]).toMatchObject({
@@ -2847,5 +2855,46 @@ describe('career-planner UmaLadder calculations', () => {
     expect(plan.rows[0]?.explorerWinPer100Sp).toBeCloseTo((3.6 * 100) / plan.rows[0]!.spCost, 4);
     expect(plan.floorScore).toBe(model!.ratingFloor);
     expect(plan.ceilingScore).toBeGreaterThan(plan.floorScore);
+  });
+
+  it('preserves Team Trials mode, goal, tracks, debuffs, locked and skipped offers in build code handoff', async () => {
+    const model = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+    expect(model).not.toBeNull();
+    const hints = model!.skillHints;
+    expect(hints.length).toBeGreaterThanOrEqual(2);
+    const lockedId = hints[0]!.skillId;
+    const skippedId = hints[1]!.skillId;
+
+    const payload = buildCareerBuildCodePayload(model!, {
+      runningStyle: 'Sashi',
+      mode: 'tt_mile',
+      ttGoal: 'procs',
+      tracks: [10602, 10802],
+      debuffs: { count: 2, percent: 3 },
+      lockedSkillIds: new Set([lockedId]),
+      skippedSkillIds: new Set([skippedId])
+    });
+    const decoded = await decodeBuildCode(await encodeBuildCode(payload));
+    const goal = buildCodeGoal(decoded);
+    expect(goal.mode).toBe('tt_mile');
+    expect(goal.ttGoal).toBe('procs');
+    expect(goal.tracks).toEqual([10602, 10802]);
+    expect(decoded.chartSkills).toContain(String(lockedId));
+    expect(decoded.chartSkills).not.toContain(String(skippedId));
+    expect(decoded.page?.tab).toBe('build');
+    if (decoded.page?.tab === 'build') {
+      const restored = restoreBuildSearch(decoded.page.setup);
+      expect(restored.mode).toBe('tt_mile');
+      expect(restored.ttGoal).toBe('procs');
+      expect(restored.tracks.tt_mile).toEqual([10602, 10802]);
+      expect(restored.debuffs).toEqual({ count: '2', percent: '3' });
+      expect(restored.offers.find((o) => o.skillId === lockedId)?.locked).toBe(true);
+      expect(restored.offers.some((o) => o.skillId === skippedId)).toBe(false);
+    }
   });
 });

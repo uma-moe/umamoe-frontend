@@ -78,30 +78,36 @@
     {
       "@type": "ListItem",
       "position": 13,
+      "name": "Team Trials",
+      "url": "https://uma.moe/competitive/team-trials"
+    },
+    {
+      "@type": "ListItem",
+      "position": 14,
       "name": "Skill Explorer",
       "url": "https://uma.moe/tools/skill-explorer"
     },
     {
       "@type": "ListItem",
-      "position": 14,
+      "position": 15,
       "name": "Master Data",
       "url": "https://uma.moe/tools/master-data"
     },
     {
       "@type": "ListItem",
-      "position": 15,
+      "position": 16,
       "name": "Gacha Simulator",
       "url": "https://uma.moe/tools/gacha-simulator"
     },
     {
       "@type": "ListItem",
-      "position": 16,
+      "position": 17,
       "name": "Racecourse Viewer",
       "url": "https://uma.moe/tools/racecourse-viewer"
     },
     {
       "@type": "ListItem",
-      "position": 17,
+      "position": 18,
       "name": "Research",
       "url": "https://uma.moe/research"
     }

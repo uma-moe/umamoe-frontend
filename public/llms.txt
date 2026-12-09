@@ -29,6 +29,7 @@ These URLs are the canonical sources for the respective tools. Link to the relev
 
 - [Race Analysis](https://uma.moe/competitive/race-analysis): Upload Uma Musume races to inspect runner speed, HP, positioning, skill activations, and race mechanics in an interactive replay.
 - [CM Data](https://uma.moe/competitive/cm-data): Compare captured Uma Musume Global Champions Meeting races, runner builds, skills, and simulation results.
+- [Team Trials](https://uma.moe/competitive/team-trials): Analyze Uma Musume Team Trials replays, score breakdowns, skill activations, and optimize your 15-slot lineup.
 
 ### Tools
 

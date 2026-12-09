@@ -49,6 +49,8 @@
     dismissTouchTooltip?: boolean;
     zoomable?: boolean;
     onaxisclick?: (value: number) => void;
+    /** The y-axis category index clicked on a horizontal chart. */
+    oncategoryclick?: (index: number) => void;
     /** The x-axis value under the pointer, or undefined once it leaves the plot. */
     onaxishover?: (value: number | undefined) => void;
     onplotclick?: (x: number, y: number) => void;
@@ -63,6 +65,7 @@
     dismissTouchTooltip = false,
     zoomable = false,
     onaxisclick,
+    oncategoryclick,
     onaxishover,
     onplotclick,
     onzoom
@@ -169,7 +172,23 @@
       return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
     };
 
+    const categoryIndexAt = (x: number, y: number) => {
+      const grids = Array.isArray(option.grid) ? option.grid : [option.grid];
+      const gridIndex = grids.findIndex((_, index) =>
+        mountedChart.containPixel({ gridIndex: index }, [x, y])
+      );
+
+      if (gridIndex < 0) return undefined;
+      const value = (mountedChart.convertFromPixel({ gridIndex }, [x, y]) as number[])[1];
+
+      return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : undefined;
+    };
+
     mountedChart.getZr().on('click', (event) => {
+      if (oncategoryclick) {
+        const index = categoryIndexAt(event.offsetX, event.offsetY);
+        if (index !== undefined && index >= 0) oncategoryclick(index);
+      }
       if (!onaxisclick && !onplotclick) return;
       const value = axisValueAt(event.offsetX, event.offsetY);
       if (value === undefined) return;

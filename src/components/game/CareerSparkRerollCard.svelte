@@ -1,19 +1,18 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import Badge from '@/components/Badge.svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import FilterChip from '@/components/filters/FilterChip.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import SparkItem from '@/components/sparks/SparkItem.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
+  import LoopPresetPicker from './LoopPresetPicker.svelte';
   import { CAREER_STAT_KEYS } from '@/components/game/career-types';
-  import { copyText } from '@/lib/clipboard';
   import { scenarioLogo, statIcon } from '@/lib/game-assets/art-links';
   import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
   import type { SkillData } from '@/lib/game-data/skills/skills';
@@ -29,6 +28,8 @@
     loadStoredSparkTargets,
     PINK_APTITUDE_LABELS,
     saveStoredSparkTargets,
+    SPARK_TARGETS_STORAGE_KEY,
+    SPARK_TARGETS_UPDATED_EVENT,
     stripPlusSuffix,
     whiteCandidateKeyForFactor,
     whiteCandidateMatchesTargetKey,
@@ -43,16 +44,18 @@
     type SparkWhiteCountBucket
   } from '@/pages/companion/career/career-sparks';
   import {
+    ACTIVE_SPARK_PRESET_STORAGE_KEY,
+    ACTIVE_SPARK_PRESET_UPDATED_EVENT,
     createDummySparkPresetProvider,
-    decodeSparkPresetCode,
     deriveWantedWhiteKeysFromPreset,
-    encodeSparkPresetCode,
     evaluateRollAcrossPresets,
     GENERAL_SPARK_PRESET,
     iconForSparkCandidate,
     matchPresetSkillToCandidate,
     resolvePresetSkillMeta,
     SCENARIO_SPARK_BASE_BY_ID,
+    SPARK_PRESETS_STORAGE_KEY,
+    USER_SPARK_PRESETS_UPDATED_EVENT,
     type PresetRollFitSummary,
     type SparkPresetProvider,
     type SparkSkillPreset
@@ -153,19 +156,59 @@
   let customNiceKeys = $state.raw<Set<string>>(new Set());
   let customAvoidKeys = $state.raw<Set<string>>(new Set());
   let customRemovedKeys = $state.raw<Set<string>>(new Set());
-  let presetPopoverOpen = $state(false);
-  let presetFilterQuery = $state('');
-  let presetGroupFilter = $state<'all' | 'loop' | 'ladder' | 'user'>('all');
   let filtersPopoverOpen = $state(false);
-  let importCodeInput = $state('');
-  let importError = $state('');
-  let copyFeedback = $state('');
   let chartMetric = $state<ChartMetric>('needed');
   let hoveredBarIdx = $state<number | null>(null);
   let rollHistory = $state.raw<ObservedRollEntry[]>([]);
   let selectedRollStep = $state<number | null>(null);
   let rollViewMode = $state<'top2' | 'all'>('top2');
   let historyRunKey = '';
+  let selfUpdatingTargets = false;
+
+  onMount(() => {
+    const syncStoredTargets = (): void => {
+      if (selfUpdatingTargets) return;
+      const stored = loadStoredSparkTargets();
+      priority = stored.priority;
+      wantedBlueStats = new Set(stored.wantedBlueStats);
+      wantedPinkKeys = new Set(stored.wantedPinkKeys);
+    };
+    const handleActiveSync = (): void => {
+      const next = presetProvider.loadActivePresetId();
+      if (next !== activePresetId) {
+        activePresetId = next;
+        customNeededKeys = new Set();
+        customNiceKeys = new Set();
+        customAvoidKeys = new Set();
+        customRemovedKeys = new Set();
+        hoveredBarIdx = null;
+      }
+    };
+    const handleUsersSync = (): void => {
+      userPresets = presetProvider.loadUserPresets();
+    };
+    const handleStorage = (event: StorageEvent): void => {
+      if (event.key === SPARK_TARGETS_STORAGE_KEY || event.key === null) {
+        syncStoredTargets();
+      }
+      if (event.key === ACTIVE_SPARK_PRESET_STORAGE_KEY || event.key === null) {
+        handleActiveSync();
+      }
+      if (event.key === SPARK_PRESETS_STORAGE_KEY || event.key === null) {
+        handleUsersSync();
+      }
+    };
+    window.addEventListener(SPARK_TARGETS_UPDATED_EVENT, syncStoredTargets);
+    window.addEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveSync);
+    window.addEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUsersSync);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(SPARK_TARGETS_UPDATED_EVENT, syncStoredTargets);
+      window.removeEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveSync);
+      window.removeEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUsersSync);
+      window.removeEventListener('storage', handleStorage);
+    };
+  });
 
   const allPresets = $derived<SparkSkillPreset[]>([...builtInPresets, ...userPresets]);
 
@@ -176,48 +219,6 @@
   );
 
   const isPresetMode = $derived(activePreset.group !== 'general');
-
-  const loopBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'loop'));
-  const ladderBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'ladder'));
-
-  const presetGroupOptions = $derived([
-    { value: 'all', label: 'All' },
-    { value: 'loop', label: 'Loop' },
-    { value: 'ladder', label: 'Generics' },
-    ...(userPresets.length > 0 ? [{ value: 'user', label: 'Custom' }] : [])
-  ]);
-
-  const normalizedPresetQuery = $derived(presetFilterQuery.trim().toLowerCase());
-
-  function matchesPresetSearch(preset: SparkSkillPreset): boolean {
-    if (!normalizedPresetQuery) return true;
-    return `${preset.name} ${preset.group}`.toLowerCase().includes(normalizedPresetQuery);
-  }
-
-  const showGeneralPreset = $derived(
-    presetGroupFilter === 'all' && matchesPresetSearch(GENERAL_SPARK_PRESET)
-  );
-  const filteredLoopPresets = $derived(
-    presetGroupFilter === 'all' || presetGroupFilter === 'loop'
-      ? loopBuiltIns.filter(matchesPresetSearch)
-      : []
-  );
-  const filteredLadderPresets = $derived(
-    presetGroupFilter === 'all' || presetGroupFilter === 'ladder'
-      ? ladderBuiltIns.filter(matchesPresetSearch)
-      : []
-  );
-  const filteredUserPresets = $derived(
-    presetGroupFilter === 'all' || presetGroupFilter === 'user'
-      ? userPresets.filter(matchesPresetSearch)
-      : []
-  );
-  const totalFilteredPresets = $derived(
-    (showGeneralPreset ? 1 : 0) +
-      filteredLoopPresets.length +
-      filteredLadderPresets.length +
-      filteredUserPresets.length
-  );
 
   const baseTargets = $derived<SparkRerollTargets>({
     priority: isPresetMode ? 'whites' : priority,
@@ -931,7 +932,7 @@
   const chartMetricOptions = $derived.by(() => {
     const opts: Array<{ value: ChartMetric; label: string }> = [];
     if (hasActiveNeededTargets) {
-      opts.push({ value: 'needed', label: 'Needed' });
+      opts.push({ value: 'needed', label: 'Core' });
     }
     if (isPresetMode) {
       opts.push({ value: 'whiteCount', label: 'Whites #' });
@@ -987,7 +988,7 @@
         : beatOnePct;
     const unit =
       effectiveChartMetric === 'needed'
-        ? 'needed'
+        ? 'core'
         : effectiveChartMetric === 'whiteCount'
           ? 'whites'
           : '★';
@@ -1003,7 +1004,7 @@
       const b = activeBuckets[hoveredBarIdx]!;
       const noun =
         effectiveChartMetric === 'needed'
-          ? 'needed'
+          ? 'core'
           : effectiveChartMetric === 'whiteCount'
             ? 'whites'
             : 'white ★';
@@ -1028,18 +1029,28 @@
   });
 
   function persistBasicTargets(): void {
-    saveStoredSparkTargets({
-      loopRole: 'none',
-      priority,
-      wantedBlueStats: [...wantedBlueStats],
-      wantedPinkKeys: [...wantedPinkKeys],
-      wantedWhiteKeys: [...customNeededKeys],
-      hasExplicitWhiteSelection: customNeededKeys.size > 0
-    });
+    const existing = loadStoredSparkTargets();
+    selfUpdatingTargets = true;
+    try {
+      saveStoredSparkTargets({
+        ...existing,
+        priority,
+        wantedBlueStats: [...wantedBlueStats],
+        wantedPinkKeys: [...wantedPinkKeys],
+        ...(customNeededKeys.size > 0
+          ? {
+              wantedWhiteKeys: [...customNeededKeys],
+              hasExplicitWhiteSelection: true
+            }
+          : {})
+      });
+    } finally {
+      selfUpdatingTargets = false;
+    }
     ontargetschange?.(effectiveTargets);
   }
 
-  function selectPreset(presetId: string, sourceEl?: EventTarget | null): void {
+  function selectPreset(presetId: string): void {
     activePresetId = presetId;
     presetProvider.saveActivePresetId(presetId);
     customNeededKeys = new Set();
@@ -1047,40 +1058,21 @@
     customAvoidKeys = new Set();
     customRemovedKeys = new Set();
     hoveredBarIdx = null;
-    importError = '';
-    copyFeedback = '';
     const next = allPresets.find((p) => p.id === presetId);
     chartMetric = next && next.group !== 'general' ? 'needed' : 'whiteStars';
-    const popover =
-      sourceEl instanceof HTMLElement
-        ? (sourceEl.closest('[popover]') as HTMLElement | null)
-        : null;
-    popover?.hidePopover?.();
     ontargetschange?.(effectiveTargets);
   }
 
-  function handleImportPreset(sourceEl?: EventTarget | null): void {
-    importError = '';
-    copyFeedback = '';
-    if (!importCodeInput.trim()) {
-      importError = 'Paste a UMAMOE1. preset code first.';
-      return;
+  function handleImportPreset(decoded: SparkSkillPreset): void {
+    const nextUsers = [...userPresets.filter((p) => p.name !== decoded.name), decoded];
+    userPresets = nextUsers;
+    presetProvider.saveUserPresets(nextUsers);
+    if (comparedPresetIds !== null && !comparedPresetIds.includes(decoded.id)) {
+      const nextCompared = [...comparedPresetIds, decoded.id];
+      comparedPresetIds = nextCompared;
+      presetProvider.saveComparedPresetIds?.(nextCompared);
     }
-    try {
-      const decoded = decodeSparkPresetCode(importCodeInput);
-      const nextUsers = [...userPresets.filter((p) => p.name !== decoded.name), decoded];
-      userPresets = nextUsers;
-      presetProvider.saveUserPresets(nextUsers);
-      if (comparedPresetIds !== null && !comparedPresetIds.includes(decoded.id)) {
-        const nextCompared = [...comparedPresetIds, decoded.id];
-        comparedPresetIds = nextCompared;
-        presetProvider.saveComparedPresetIds?.(nextCompared);
-      }
-      importCodeInput = '';
-      selectPreset(decoded.id, sourceEl);
-    } catch (reason: unknown) {
-      importError = reason instanceof Error ? reason.message : 'Invalid preset code.';
-    }
+    selectPreset(decoded.id);
   }
 
   function deleteUserPreset(presetId: string): void {
@@ -1092,8 +1084,7 @@
     }
   }
 
-  async function handleCopyActivePresetCode(): Promise<void> {
-    copyFeedback = '';
+  function buildExportPreset(): SparkSkillPreset {
     const neededIds = presetSkillBuckets.needed
       .map((r) => r.skillId)
       .filter((id): id is number => id !== null && id > 0);
@@ -1104,15 +1095,12 @@
       .map((r) => r.skillId)
       .filter((id): id is number => id !== null && id > 0);
 
-    const exportPreset: SparkSkillPreset = {
+    return {
       ...activePreset,
       skill_ids: neededIds,
       nice_skill_ids: niceIds,
       avoid_skill_ids: avoidIds
     };
-    const code = encodeSparkPresetCode(exportPreset);
-    const ok = await copyText(code);
-    copyFeedback = ok ? 'Copied UMAMOE1.' : 'Clipboard unavailable';
   }
 
   function cycleRowBucket(row: PresetSkillRow): void {
@@ -1437,9 +1425,9 @@
       <span class="skill-name">{row.name}</span>
     {/if}
     {#if row.bucket === 'needed'}
-      <span class="rw-tier is-needed">Need</span>
+      <span class="rw-tier is-needed">Core</span>
     {:else if row.bucket === 'nice'}
-      <span class="rw-tier is-nice">Nice</span>
+      <span class="rw-tier is-nice">Flex</span>
     {/if}
     {#if row.isKey}
       <span class="skill-tag is-key">Key</span>
@@ -1496,223 +1484,17 @@
     </div>
 
     <div class="spark-topbar-controls">
-      <div class="popover-anchor popover-anchor--preset">
-        <InspectPopover
-          label="Switch spark skill list"
-          align="end"
-          onopenchange={(open) => {
-            presetPopoverOpen = open;
-          }}
-        >
-          {#snippet trigger()}
-            <span
-              class="topbar-trigger"
-              class:is-open={presetPopoverOpen}
-            >
-              <Icon
-                name="cards"
-                size={12}
-              />
-              <strong class="trigger-val">{activePreset.name}</strong>
-              <Icon
-                name="chevron"
-                size={11}
-              />
-            </span>
-          {/snippet}
-
-          <div class="preset-popover">
-            <div class="pop-head">
-              <strong>Skill Lists</strong>
-            </div>
-
-            <div class="preset-filter-bar">
-              <div class="preset-search-wrap">
-                <Icon
-                  name="search"
-                  size={11}
-                />
-                <input
-                  type="text"
-                  class="preset-search-input"
-                  placeholder="Filter lists..."
-                  aria-label="Filter skill lists"
-                  bind:value={presetFilterQuery}
-                />
-                {#if presetFilterQuery}
-                  <button
-                    type="button"
-                    class="preset-search-clear"
-                    aria-label="Clear filter"
-                    onclick={() => (presetFilterQuery = '')}
-                  >
-                    <Icon
-                      name="close"
-                      size={10}
-                    />
-                  </button>
-                {/if}
-              </div>
-              <SegmentedControl
-                label="Filter preset group"
-                compact
-                options={presetGroupOptions}
-                value={presetGroupFilter}
-                onchange={(next) =>
-                  (presetGroupFilter = next as 'all' | 'loop' | 'ladder' | 'user')}
-              />
-            </div>
-
-            <div class="preset-pop-list">
-              {#if totalFilteredPresets === 0}
-                <div class="preset-empty">No matching lists</div>
-              {/if}
-
-              {#if showGeneralPreset}
-                <div class="preset-group-label">General</div>
-                <button
-                  type="button"
-                  class="preset-option"
-                  class:is-active={activePreset.id === GENERAL_SPARK_PRESET.id}
-                  onclick={(e) => selectPreset(GENERAL_SPARK_PRESET.id, e.currentTarget)}
-                >
-                  <span class="preset-opt-name">{GENERAL_SPARK_PRESET.name}</span>
-                  <span class="preset-opt-end">
-                    <span class="preset-opt-count">Stars</span>
-                    {#if activePreset.id === GENERAL_SPARK_PRESET.id}
-                      <Icon
-                        name="check"
-                        size={12}
-                      />
-                    {/if}
-                  </span>
-                </button>
-              {/if}
-
-              {#if filteredLoopPresets.length > 0}
-                <div class="preset-group-label">Loop</div>
-                {#each filteredLoopPresets as preset (preset.id)}
-                  <button
-                    type="button"
-                    class="preset-option"
-                    class:is-active={activePreset.id === preset.id}
-                    onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                    title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
-                  >
-                    <span class="preset-opt-name">{preset.name}</span>
-                    <span class="preset-opt-end">
-                      <span class="preset-opt-count">
-                        {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
-                      </span>
-                      {#if activePreset.id === preset.id}
-                        <Icon
-                          name="check"
-                          size={12}
-                        />
-                      {/if}
-                    </span>
-                  </button>
-                {/each}
-              {/if}
-
-              {#if filteredLadderPresets.length > 0}
-                <div class="preset-group-label">Generics</div>
-                {#each filteredLadderPresets as preset (preset.id)}
-                  <button
-                    type="button"
-                    class="preset-option"
-                    class:is-active={activePreset.id === preset.id}
-                    onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                    title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
-                  >
-                    <span class="preset-opt-name">{preset.name}</span>
-                    <span class="preset-opt-end">
-                      <span class="preset-opt-count">
-                        {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
-                      </span>
-                      {#if activePreset.id === preset.id}
-                        <Icon
-                          name="check"
-                          size={12}
-                        />
-                      {/if}
-                    </span>
-                  </button>
-                {/each}
-              {/if}
-
-              {#if filteredUserPresets.length > 0}
-                <div class="preset-group-label">Imported</div>
-                {#each filteredUserPresets as preset (preset.id)}
-                  <div class="preset-user-row">
-                    <button
-                      type="button"
-                      class="preset-option"
-                      class:is-active={activePreset.id === preset.id}
-                      onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                      title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
-                    >
-                      <span class="preset-opt-name">{preset.name}</span>
-                      <span class="preset-opt-end">
-                        <span class="preset-opt-count">
-                          {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
-                        </span>
-                        {#if activePreset.id === preset.id}
-                          <Icon
-                            name="check"
-                            size={12}
-                          />
-                        {/if}
-                      </span>
-                    </button>
-                    <IconButton
-                      icon="trash"
-                      size="sm"
-                      label={`Delete ${preset.name}`}
-                      onclick={() => deleteUserPreset(preset.id)}
-                    />
-                  </div>
-                {/each}
-              {/if}
-            </div>
-
-            <div class="preset-import-box">
-              <div class="preset-import-row">
-                <input
-                  type="text"
-                  class="preset-import-input"
-                  placeholder="Paste UMAMOE1. code..."
-                  aria-label="Paste UMAMOE1 preset code"
-                  bind:value={importCodeInput}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter') handleImportPreset(e.currentTarget);
-                  }}
-                />
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onclick={(e) => handleImportPreset(e.currentTarget)}
-                >
-                  Import
-                </Button>
-                {#if isPresetMode}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="copy"
-                    onclick={handleCopyActivePresetCode}
-                  >
-                    {copyFeedback ? 'Copied' : 'Copy'}
-                  </Button>
-                {/if}
-              </div>
-              {#if importError}
-                <div class="preset-import-error">{importError}</div>
-              {/if}
-            </div>
-          </div>
-        </InspectPopover>
-      </div>
+      <LoopPresetPicker
+        {builtInPresets}
+        {userPresets}
+        {activePreset}
+        label="Switch spark skill list"
+        showGeneral
+        onselect={selectPreset}
+        onimport={handleImportPreset}
+        ondelete={deleteUserPreset}
+        onexportpreset={buildExportPreset}
+      />
 
       <div class="popover-anchor popover-anchor--filters">
         <InspectPopover
@@ -1841,10 +1623,10 @@
         </strong>
         <span class="verdict-text">
           {#if odds.rerollsRemaining > 1}
-            {hasActiveNeededTargets ? 'more needed next roll' : 'better parent next roll'}
+            {hasActiveNeededTargets ? 'more core next roll' : 'better parent next roll'}
             ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} left)
           {:else if odds.rerollsRemaining === 1}
-            {hasActiveNeededTargets ? 'more needed in 1 left' : 'better parent in 1 left'}
+            {hasActiveNeededTargets ? 'more core in 1 left' : 'better parent in 1 left'}
           {:else}
             final ({signedStars(comparison.blueDeltaStars)} Blue, {signedStars(
               comparison.pinkDeltaStars
@@ -1858,10 +1640,10 @@
         </strong>
         <span class="verdict-text">
           {#if odds.rerollsRemaining > 1}
-            {hasActiveNeededTargets ? 'more needed next roll' : 'better parent next roll'}
+            {hasActiveNeededTargets ? 'more core next roll' : 'better parent next roll'}
             ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} left)
           {:else}
-            {hasActiveNeededTargets ? 'more needed on reroll' : 'better parent on reroll'}
+            {hasActiveNeededTargets ? 'more core on reroll' : 'better parent on reroll'}
           {/if}
         </span>
       {/if}
@@ -1880,9 +1662,9 @@
             {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
           </strong>
           <strong class:is-good={bestRollNeededHits > 0}>
-            {bestRollNeededHits}/{totalPresetNeededCount} need
+            {bestRollNeededHits}/{totalPresetNeededCount} core
           </strong>
-          <span class="verdict-sub">{bestRollNiceHits} nice</span>
+          <span class="verdict-sub">{bestRollNiceHits} flex</span>
         </span>
       {:else}
         <span
@@ -2120,7 +1902,7 @@
                     class:is-needed={wBucket === 'needed'}
                     class:is-nice={wBucket === 'nice'}
                     class:is-avoid={wBucket === 'avoid'}
-                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${wBucket === 'needed' ? 'Needed' : wBucket === 'nice' ? 'Nice' : 'Avoid'}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
+                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${wBucket === 'needed' ? 'Core' : wBucket === 'nice' ? 'Flex' : 'Ban'}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
                   >
                     {#if w.whiteKind === 'skill' && wIcon}
                       <span class="rw-chip-wrap">
@@ -2156,11 +1938,11 @@
                       <span class="rw-name">{w.name}</span>
                     {/if}
                     {#if wBucket === 'needed'}
-                      <span class="rw-tier is-needed">Need</span>
+                      <span class="rw-tier is-needed">Core</span>
                     {:else if wBucket === 'nice'}
-                      <span class="rw-tier is-nice">Nice</span>
+                      <span class="rw-tier is-nice">Flex</span>
                     {:else if wBucket === 'avoid'}
-                      <span class="rw-tier is-avoid">Avoid</span>
+                      <span class="rw-tier is-avoid">Ban</span>
                     {/if}
                     <span
                       class="rw-stars"
@@ -2534,8 +2316,8 @@
                   class:is-hit={row.bucket === 'needed'}
                   class:is-hit-nice={row.bucket === 'nice'}
                   title={row.bucket === 'needed'
-                    ? `Move ${row.name} to Nice`
-                    : `Promote ${row.name} to Needed`}
+                    ? `Move ${row.name} to Flex`
+                    : `Promote ${row.name} to Core`}
                   onclick={() => cycleRowBucket(row)}
                 >
                   {#if row.icon}
@@ -2561,7 +2343,7 @@
                     class:is-needed={row.bucket === 'needed'}
                     class:is-nice={row.bucket === 'nice'}
                   >
-                    {row.bucket === 'needed' ? 'Need' : 'Nice'}
+                    {row.bucket === 'needed' ? 'Core' : 'Flex'}
                   </span>
                   {#if row.isGoldSource}
                     <span class="skill-tag is-gold">Gold</span>
@@ -2634,7 +2416,7 @@
                     {/if}
                   </span>
                   <span class="skill-name">{row.name}</span>
-                  <span class="rw-tier is-avoid">Avoid</span>
+                  <span class="rw-tier is-avoid">Ban</span>
                   <span class="skill-end">
                     <span class="skill-avoid-hit">{row.rolledStars}★ rolled</span>
                   </span>
@@ -2653,8 +2435,8 @@
                 {@render skillRowItem(
                   row,
                   row.bucket === 'needed'
-                    ? `Move ${row.name} to Nice`
-                    : `Promote ${row.name} to Needed`
+                    ? `Move ${row.name} to Flex`
+                    : `Promote ${row.name} to Core`
                 )}
               {/each}
             {/if}
@@ -2673,10 +2455,10 @@
           {:else if presetSkillBuckets.other.length > 0}
             <div class="sub-bar">
               <span>Outside {activePreset.name} ({presetSkillBuckets.other.length})</span>
-              <span>Click to mark Needed</span>
+              <span>Click to mark Core</span>
             </div>
             {#each presetSkillBuckets.other as row (row.id)}
-              {@render skillRowItem(row, `Promote ${row.name} to Needed`)}
+              {@render skillRowItem(row, `Promote ${row.name} to Core`)}
             {/each}
           {:else}
             <div class="sub-empty">No other learned skills or G1 races</div>
@@ -2731,11 +2513,11 @@
                   <span class="skill-name">{cand.name}</span>
                 {/if}
                 {#if gBucket === 'needed'}
-                  <span class="rw-tier is-needed">Need</span>
+                  <span class="rw-tier is-needed">Core</span>
                 {:else if gBucket === 'nice'}
-                  <span class="rw-tier is-nice">Nice</span>
+                  <span class="rw-tier is-nice">Flex</span>
                 {:else if gBucket === 'avoid'}
-                  <span class="rw-tier is-avoid">Avoid</span>
+                  <span class="rw-tier is-avoid">Ban</span>
                 {/if}
                 {#if cand.isGoldSource}
                   <span class="skill-tag is-gold">Gold</span>
@@ -2861,7 +2643,7 @@
                 class="fit-nice-count"
                 class:is-hit={fit.niceHits > 0}
               >
-                {fit.niceHits} nice
+                {fit.niceHits} flex
               </span>
               <span
                 class="fit-bar-track"
@@ -2998,10 +2780,10 @@
                     class="fit-nice-count"
                     class:is-hit={fit.niceHits > 0}
                   >
-                    {fit.niceHits} nice
+                    {fit.niceHits} flex
                   </span>
                   {#if fit.avoidHits > 0}
-                    <span class="fit-avoid-count">{fit.avoidHits} avoid</span>
+                    <span class="fit-avoid-count">{fit.avoidHits} banned</span>
                   {/if}
                 </span>
                 <span

@@ -51,6 +51,7 @@ export interface IngestForwarderSnapshot {
 
 const ACTIVE_RUN_STORAGE_PREFIX = 'uma:companion-active-run:';
 const MAX_SENT_KEYS = 4096;
+const MAX_ACHIEVEMENTS_BATCH = 2000;
 const MAX_RETRY_ATTEMPTS = 3;
 const BASE_RETRY_DELAY_MS = 250;
 const DEFAULT_BATCH_WINDOW_MS = 120;
@@ -115,15 +116,205 @@ function extractDeckIds(deck: unknown): unknown[] {
   });
 }
 
+const BLUE_STAT_LABELS: Record<number, string> = {
+  1: 'Speed',
+  2: 'Stamina',
+  3: 'Power',
+  4: 'Guts',
+  5: 'Wit'
+};
+
+const PINK_APTITUDE_NAMES: Record<number, string> = {
+  11: 'Turf',
+  12: 'Dirt',
+  21: 'Front',
+  22: 'Pace',
+  23: 'Late',
+  24: 'End',
+  31: 'Sprint',
+  32: 'Mile',
+  33: 'Medium',
+  34: 'Long'
+};
+
+function resolveFactorStars(factorId: number | null, explicitLevel: number | null): number {
+  if (explicitLevel !== null && explicitLevel >= 1 && explicitLevel <= 3) return explicitLevel;
+  if (factorId !== null && factorId > 0) {
+    const tail = factorId % 10;
+    if (tail >= 1 && tail <= 3) return tail;
+  }
+  return 0;
+}
+
+function classifySparkFactor(
+  factorId: number,
+  explicitLevel: number | null
+):
+  | { kind: 'blue'; label: string; stars: number }
+  | { kind: 'pink'; label: string; stars: number }
+  | { kind: 'green'; stars: number }
+  | { kind: 'white'; stars: number }
+  | null {
+  if (factorId <= 0) return null;
+  const encoded =
+    factorId % 10 === 0 && explicitLevel !== null && explicitLevel >= 1 && explicitLevel <= 3
+      ? factorId * 10 + explicitLevel
+      : factorId;
+  const stars = Math.max(1, Math.min(3, resolveFactorStars(encoded, explicitLevel) || 1));
+  if (encoded >= 100 && encoded < 600) {
+    const label = BLUE_STAT_LABELS[Math.floor(encoded / 100)];
+    if (label) return { kind: 'blue', label, stars };
+  }
+  const pinkLabel = PINK_APTITUDE_NAMES[Math.floor(encoded / 100)];
+  if (pinkLabel) return { kind: 'pink', label: pinkLabel, stars };
+  if (encoded >= 10_000_000 && encoded < 20_000_000) return { kind: 'green', stars };
+  return { kind: 'white', stars };
+}
+
 function countThreeStarSparks(factors: unknown): number {
   if (!Array.isArray(factors)) return 0;
   let total = 0;
   for (const item of factors) {
+    if (typeof item === 'number') {
+      if (resolveFactorStars(asInt(item), null) === 3) total += 1;
+      continue;
+    }
     if (!isRecord(item)) continue;
-    const rarity = asInt(item.rarity);
-    if (rarity === 3) total += 1;
+    const factorId = asInt(item.factor_id);
+    const level = asInt(item.level) ?? asInt(item.rarity);
+    if (resolveFactorStars(factorId, level) === 3) total += 1;
   }
   return total;
+}
+
+function summarizeRunSparks(factors: unknown, threeStarCount: number): Record<string, unknown> {
+  if (!Array.isArray(factors) || factors.length === 0) return {};
+  let blueStat: string | null = null;
+  let blueStars = 0;
+  let pinkType: string | null = null;
+  let pinkStars = 0;
+  let greenStars = 0;
+  let whiteCount = 0;
+  const compactFactors: Array<{ factor_id: number; level: number }> = [];
+
+  for (const item of factors.slice(0, 64)) {
+    let factorId: number | null = null;
+    let level: number | null = null;
+    if (typeof item === 'number') {
+      factorId = asInt(item);
+    } else if (isRecord(item)) {
+      factorId = asInt(item.factor_id);
+      level = asInt(item.level) ?? asInt(item.rarity);
+    }
+    if (factorId === null || factorId <= 0) continue;
+    const stars = resolveFactorStars(factorId, level);
+    compactFactors.push({ factor_id: factorId, level: stars });
+    const decoded = classifySparkFactor(factorId, level);
+    if (!decoded) continue;
+    if (decoded.kind === 'blue' && decoded.stars >= blueStars) {
+      blueStat = decoded.label;
+      blueStars = decoded.stars;
+    } else if (decoded.kind === 'pink' && decoded.stars >= pinkStars) {
+      pinkType = decoded.label;
+      pinkStars = decoded.stars;
+    } else if (decoded.kind === 'green') {
+      greenStars = Math.max(greenStars, decoded.stars);
+    } else if (decoded.kind === 'white') {
+      whiteCount += 1;
+    }
+  }
+
+  return {
+    ...(blueStat ? { blue_stat: blueStat } : {}),
+    ...(blueStars > 0 ? { blue_stars: blueStars } : {}),
+    ...(pinkType ? { pink_type: pinkType } : {}),
+    ...(pinkStars > 0 ? { pink_stars: pinkStars } : {}),
+    ...(greenStars > 0 ? { green_stars: greenStars } : {}),
+    white_count: whiteCount,
+    total_3star_count: threeStarCount,
+    ...(compactFactors.length > 0 ? { factors: compactFactors } : {})
+  };
+}
+
+function compactAchievementMeta(
+  kind: 'trophy' | 'title',
+  entry: Record<string, unknown>
+): Record<string, unknown> {
+  if (kind === 'title') {
+    const step = asInt(entry.step);
+    return step !== null && step > 0 ? { step } : {};
+  }
+  const ids = new Set<number>();
+  if (Array.isArray(entry.chara_ids)) {
+    for (const rawId of entry.chara_ids) {
+      const parsed = asInt(rawId);
+      if (parsed !== null && parsed > 0) ids.add(parsed);
+    }
+  }
+  if (ids.size === 0) return {};
+  return { chara_ids: [...ids].sort((a, b) => a - b) };
+}
+
+function compactRunParents(raw: unknown): unknown[] {
+  if (!Array.isArray(raw)) return [];
+  const compact: Record<string, unknown>[] = [];
+  for (const entry of raw.slice(0, 6)) {
+    if (!isRecord(entry)) continue;
+    const next: Record<string, unknown> = {};
+    for (const key of ['position_id', 'card_id', 'rarity', 'rank', 'talent_level']) {
+      const value = asInt(entry[key]);
+      if (value !== null) next[key] = value;
+    }
+    const rankScore = asInt(entry.rank_score) ?? asInt(entry.rank);
+    if (rankScore !== null) next.rank_score = rankScore;
+    if (entry.is_borrowed === true) next.is_borrowed = true;
+
+    let blueStars = 0;
+    let pinkStars = 0;
+    let greenStars = 0;
+    let whiteCount = 0;
+    let hasDecodedFactors = false;
+
+    const tally = (factorId: number, explicitLevel: number | null) => {
+      const decoded = classifySparkFactor(factorId, explicitLevel);
+      if (!decoded) return;
+      hasDecodedFactors = true;
+      if (decoded.kind === 'blue') blueStars += decoded.stars;
+      else if (decoded.kind === 'pink') pinkStars += decoded.stars;
+      else if (decoded.kind === 'green') greenStars += decoded.stars;
+      else whiteCount += 1;
+    };
+
+    if (Array.isArray(entry.factor_id_array)) {
+      const factorIds = entry.factor_id_array
+        .map((value) => asInt(value))
+        .filter((value): value is number => value !== null && value > 0)
+        .slice(0, 64);
+      for (const factorId of factorIds) tally(factorId, null);
+      if (factorIds.length > 0) next.factor_id_array = factorIds;
+    } else if (Array.isArray(entry.factor_info_array)) {
+      const factorInfo = entry.factor_info_array
+        .slice(0, 64)
+        .map((item) => {
+          if (!isRecord(item)) return null;
+          const factorId = asInt(item.factor_id);
+          if (factorId === null || factorId <= 0) return null;
+          const level = asInt(item.level) ?? asInt(item.rarity);
+          tally(factorId, level);
+          return level !== null ? { factor_id: factorId, level } : { factor_id: factorId };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      if (factorInfo.length > 0) next.factor_info_array = factorInfo;
+    }
+    if (hasDecodedFactors) {
+      next.blue_stars = blueStars;
+      next.pink_stars = pinkStars;
+      next.green_stars = greenStars;
+      next.white_count = whiteCount;
+    }
+    if (Object.keys(next).length > 0) compact.push(next);
+  }
+  return compact;
 }
 
 function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
@@ -569,7 +760,8 @@ export class CompanionIngestForwarder {
     if (!isRecord(match)) return;
 
     const factors = Array.isArray(match.factor_info_array) ? match.factor_info_array : [];
-    const parents = Array.isArray(match.succession_chara_array) ? match.succession_chara_array : [];
+    const threeStarCount = countThreeStarSparks(factors);
+    const parents = compactRunParents(match.succession_chara_array);
     const deck = Array.isArray(match.support_card_list)
       ? extractDeckIds(match.support_card_list)
       : active.deck;
@@ -577,7 +769,7 @@ export class CompanionIngestForwarder {
     this.finalizeActiveRun({
       trained_chara_id: asInt(match.trained_chara_id),
       rank_score: asInt(match.rank_score),
-      sparks_3star_count: countThreeStarSparks(factors),
+      sparks_3star_count: threeStarCount,
       final_stats: {
         speed: asInt(match.speed) ?? active.lastStats.speed ?? 0,
         stamina: asInt(match.stamina) ?? active.lastStats.stamina ?? 0,
@@ -587,7 +779,7 @@ export class CompanionIngestForwarder {
       },
       deck,
       parents,
-      sparks: { factors },
+      sparks: summarizeRunSparks(factors, threeStarCount),
       completed_at: envelope.timestamp
     });
   }
@@ -733,20 +925,27 @@ export class CompanionIngestForwarder {
         return {
           kind,
           item_id: itemId,
-          meta_json: entry,
+          meta_json: compactAchievementMeta(kind, entry),
           unlocked_at: typeof entry.unlocked_at === 'string' ? entry.unlocked_at : undefined
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
     if (items.length === 0) return;
-    this.#enqueue({
-      dedupeKey: `ach:${kind}:${envelope.messageId}`,
-      endpointPath: '/ingest/achievements',
-      accountId: this.#accountId,
-      attempt: 1,
-      body: { items }
-    });
+    for (
+      let offset = 0, chunkIdx = 0;
+      offset < items.length;
+      offset += MAX_ACHIEVEMENTS_BATCH, chunkIdx += 1
+    ) {
+      const chunk = items.slice(offset, offset + MAX_ACHIEVEMENTS_BATCH);
+      this.#enqueue({
+        dedupeKey: `ach:${kind}:${envelope.messageId}:${chunkIdx}`,
+        endpointPath: '/ingest/achievements',
+        accountId: this.#accountId,
+        attempt: 1,
+        body: { items: chunk }
+      });
+    }
   }
 
   #enqueue(job: QueuedJob): void {

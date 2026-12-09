@@ -81,11 +81,14 @@ import {
   type SupportCardData
 } from '@/lib/game-data/support-cards/support-card-details';
 import { aptitudeGrade } from '@/lib/profile/profile-display';
+import type { OptimizeMode, OptimizeTtGoal } from '@/pages/simulator/requests/optimize-request';
+import type { TeamTrialsMode } from '@/pages/simulator/setup/build/track-pool';
 import {
   BUILD_CODE_VERSION,
   buildCodeRunner,
   encodeBuildCode,
-  type BuildCode
+  type BuildCode,
+  type BuildCodeRace
 } from '@/pages/simulator/setup/build/code/build-code';
 import { createTrainee, RUNNING_STYLES, type RunningStyle } from '@/pages/simulator/setup/trainee';
 import type { SimulatorHandoff } from '@/pages/simulator/simulator-handoff';
@@ -214,6 +217,7 @@ export interface LiveCareerViewModel {
     style: [AptitudeGradeValue, AptitudeGradeValue, AptitudeGradeValue, AptitudeGradeValue];
     ground: [AptitudeGradeValue, AptitudeGradeValue];
   } | null;
+  selectedRunningStyle: number | null;
   facilities: CareerFacilityColumn[];
   deckPartners: CareerDeckPartner[];
   deckSupportIds: number[];
@@ -688,6 +692,7 @@ interface PacketOverlay {
   groupOutingStepsMap: Map<number, number[]>;
   reservedRaces: Array<{ year: number; program_id: number }>;
   aptitudes: LiveTrainingTurnPayload['aptitudes'];
+  selectedRunningStyle: number | null;
   activeGoddessIds: Set<number>;
   charaInfo: Record<string, unknown> | null;
   data: Record<string, unknown>;
@@ -1062,6 +1067,16 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     }
   }
 
+  const rawSelectedStyle =
+    asOptionalInt(data.race_running_style) ??
+    asOptionalInt(common?.race_running_style) ??
+    asOptionalInt(charaInfo?.race_running_style) ??
+    asOptionalInt(staticChara?.race_running_style);
+  const selectedRunningStyle =
+    rawSelectedStyle !== null && rawSelectedStyle >= 1 && rawSelectedStyle <= 5
+      ? rawSelectedStyle
+      : null;
+
   return {
     commands,
     ssMatchCommand,
@@ -1075,6 +1090,7 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     groupOutingStepsMap,
     reservedRaces,
     aptitudes: extractPacketAptitudes(charaInfo),
+    selectedRunningStyle,
     activeGoddessIds,
     charaInfo,
     data,
@@ -3411,6 +3427,46 @@ export function buildLiveCareerViewModel(params: {
   });
 
   const learnedSet = new Set(learnedSkills.map((s) => s.skillId));
+  const learnedMaxRarityByGroup = new Map<number, number>();
+  const learnedMaxRateByGroupRarity = new Map<string, number>();
+  const skillGroupOf = (id: number, info: SkillData | undefined): number => {
+    if (info?.groupId && info.groupId > 0) return info.groupId;
+    if (info && id >= 200000 && id < 300000) return Math.floor(id / 10);
+    return 0;
+  };
+  for (const sk of learnedSkills) {
+    const info = resolveEncodedSkill(skillsMap, sk.skillId).skill ?? catalog.skills.get(sk.skillId);
+    if (!info) continue;
+    const g = skillGroupOf(sk.skillId, info);
+    if (g <= 0 || info.rarity <= 0) continue;
+    learnedMaxRarityByGroup.set(g, Math.max(learnedMaxRarityByGroup.get(g) ?? 0, info.rarity));
+    if (info.groupRate && info.groupRate > 0) {
+      const key = `${g}:${info.rarity}`;
+      learnedMaxRateByGroupRarity.set(
+        key,
+        Math.max(learnedMaxRateByGroupRarity.get(key) ?? 0, info.groupRate)
+      );
+    }
+  }
+
+  const isSupersededByLearned = (skillId: number, info: SkillData | undefined): boolean => {
+    const groupId = skillGroupOf(skillId, info);
+    const baseRarityNum = info?.rarity ?? 0;
+    if (groupId <= 0 || baseRarityNum <= 0) return false;
+    if ((learnedMaxRarityByGroup.get(groupId) ?? 0) > baseRarityNum) return true;
+    const chain = catalog.skillsByGroup?.get(`${groupId}:${baseRarityNum}`);
+    const chainIdx = chain ? chain.indexOf(skillId) : -1;
+    const higherInChain = chain && chainIdx >= 0 ? chain.slice(chainIdx + 1) : [];
+    if (
+      Boolean(info?.groupRate && info.groupRate > 0) &&
+      (learnedMaxRateByGroupRarity.get(`${groupId}:${baseRarityNum}`) ?? 0) >
+        (info?.groupRate ?? 0)
+    ) {
+      return true;
+    }
+    return higherInChain.some((id) => learnedSet.has(id));
+  };
+
   const seenHints = new Set<number>();
   const skillHints: CareerSkillHintData[] = [];
   const effectiveSkillTips: RawSkillTipEntry[] =
@@ -3426,9 +3482,10 @@ export function buildLiveCareerViewModel(params: {
   for (const tip of effectiveSkillTips) {
     const resolvedId = resolveSkillTipId(tip, catalog.skills, learnedSet, catalog.skillsByGroup);
     if (!resolvedId || learnedSet.has(resolvedId) || seenHints.has(resolvedId)) continue;
-    seenHints.add(resolvedId);
     const resolved = resolveEncodedSkill(skillsMap, resolvedId);
     const info = resolved.skill ?? catalog.skills.get(resolvedId);
+    if (isSupersededByLearned(resolvedId, info)) continue;
+    seenHints.add(resolvedId);
     const inherited = resolved.inherited || (resolvedId >= 900000 && resolvedId < 1000000);
     skillHints.push({
       skillId: resolvedId,
@@ -3463,28 +3520,6 @@ export function buildLiveCareerViewModel(params: {
     eventEffectsCache: catalog.eventEffectsCache,
     isSample
   });
-
-  const learnedMaxRarityByGroup = new Map<number, number>();
-  const learnedMaxRateByGroupRarity = new Map<string, number>();
-  const skillGroupOf = (id: number, info: SkillData | undefined): number => {
-    if (info?.groupId && info.groupId > 0) return info.groupId;
-    if (info && id >= 200000 && id < 300000) return Math.floor(id / 10);
-    return 0;
-  };
-  for (const sk of learnedSkills) {
-    const info = resolveEncodedSkill(skillsMap, sk.skillId).skill ?? catalog.skills.get(sk.skillId);
-    if (!info) continue;
-    const g = skillGroupOf(sk.skillId, info);
-    if (g <= 0 || info.rarity <= 0) continue;
-    learnedMaxRarityByGroup.set(g, Math.max(learnedMaxRarityByGroup.get(g) ?? 0, info.rarity));
-    if (info.groupRate && info.groupRate > 0) {
-      const key = `${g}:${info.rarity}`;
-      learnedMaxRateByGroupRarity.set(
-        key,
-        Math.max(learnedMaxRateByGroupRarity.get(key) ?? 0, info.groupRate)
-      );
-    }
-  }
 
   const makeHintPoolSkill = (
     skillId: number,
@@ -4172,6 +4207,7 @@ export function buildLiveCareerViewModel(params: {
     hasNegativeCondition,
     aptitudes,
     rawAptitudes,
+    selectedRunningStyle: overlay?.selectedRunningStyle ?? null,
     facilities,
     deckPartners,
     deckSupportIds,
@@ -4212,6 +4248,10 @@ export function buildLiveCareerViewModel(params: {
 }
 
 export function bestRunningStyle(model: LiveCareerViewModel): RunningStyle {
+  if (model.selectedRunningStyle === 1 || model.selectedRunningStyle === 5) return 'Nige';
+  if (model.selectedRunningStyle === 2) return 'Senko';
+  if (model.selectedRunningStyle === 3) return 'Sashi';
+  if (model.selectedRunningStyle === 4) return 'Oikomi';
   if (!model.rawAptitudes) return 'Senko';
   const order = 'SABCDEFG';
   let bestIdx = 1;
@@ -4268,33 +4308,85 @@ export function buildCareerSimulatorHandoff(model: LiveCareerViewModel): Simulat
   };
 }
 
+export interface CareerOptimizerBuildOptions {
+  runningStyle?: RunningStyle;
+  courseId?: number;
+  mode?: OptimizeMode;
+  ttGoal?: OptimizeTtGoal;
+  tracks?: readonly number[];
+  racedef?: BuildCodeRace;
+  debuffs?: { count: string | number; percent: string | number };
+  lockedSkillIds?: ReadonlySet<number>;
+  skippedSkillIds?: ReadonlySet<number>;
+}
+
 export function buildCareerBuildCodePayload(
   model: LiveCareerViewModel,
-  options?: { runningStyle?: RunningStyle; courseId?: number }
+  options?: CareerOptimizerBuildOptions
 ): BuildCode {
   const uma = buildCareerSimulatorUma(model, options?.runningStyle);
+  const ownedIds = new Set(model.learnedSkills.map((skill) => skill.skillId));
+  const skippedIds = options?.skippedSkillIds;
+  const lockedIds = options?.lockedSkillIds;
   const hintLevels: Record<string, number> = {};
   const chartSkills: string[] = [];
+  const offers: Array<{ skillId: number; hint: number; locked?: boolean }> = [];
   for (const hint of model.skillHints) {
+    if (ownedIds.has(hint.skillId) || skippedIds?.has(hint.skillId)) continue;
     const key = String(hint.skillId);
+    if (chartSkills.includes(key)) continue;
     chartSkills.push(key);
     hintLevels[key] = hint.hintLevel;
+    offers.push({
+      skillId: hint.skillId,
+      hint: hint.hintLevel,
+      ...(lockedIds?.has(hint.skillId) ? { locked: true } : {})
+    });
   }
+
+  const mode: OptimizeMode = options?.mode ?? 'cm';
+  const isTeamTrials = mode !== 'cm';
+  const ttGoal: OptimizeTtGoal = options?.ttGoal ?? 'points';
+  const cleanTracks =
+    isTeamTrials && options?.tracks?.length
+      ? [...new Set(options.tracks.filter((id) => Number.isInteger(id) && id > 0))]
+      : undefined;
+  const debuffs = {
+    count: String(Math.max(0, Number(options?.debuffs?.count ?? 0) || 0)),
+    percent: String(Math.max(0, Number(options?.debuffs?.percent ?? 2) || 0))
+  };
 
   return {
     version: BUILD_CODE_VERSION,
     courseId: options?.courseId ?? 10606,
+    ...(options?.racedef ? { racedef: options.racedef } : {}),
+    mode,
+    ...(isTeamTrials ? { ttGoal } : {}),
+    ...(cleanTracks?.length ? { tracks: cleanTracks } : {}),
     uma1: buildCodeRunner(uma, undefined, {
       sp: model.skillPoints,
       fastLearner: model.hasFastLearner
     }),
-    ...(chartSkills.length > 0 ? { chartSkills, hintLevels } : {})
+    ...(chartSkills.length > 0 ? { chartSkills, hintLevels } : {}),
+    page: {
+      tab: 'build',
+      setup: {
+        offers,
+        budget: String(model.skillPoints),
+        fastLearner: model.hasFastLearner,
+        mode,
+        ttGoal,
+        tracks: cleanTracks?.length ? { [mode as TeamTrialsMode]: cleanTracks } : {},
+        debuffs,
+        uma
+      }
+    }
   };
 }
 
 export async function buildCareerOptimizerUrl(
   model: LiveCareerViewModel,
-  options?: { runningStyle?: RunningStyle; courseId?: number }
+  options?: CareerOptimizerBuildOptions
 ): Promise<string> {
   const encoded = await encodeBuildCode(buildCareerBuildCodePayload(model, options));
   return `/simulator/skills?build=${encodeURIComponent(encoded)}`;
@@ -4409,7 +4501,8 @@ const SAMPLE_SKILL_FALLBACKS: ReadonlyArray<readonly [number, string, number, nu
   [201352, 'Hydrate', 1, 20021],
   [201422, 'A Small Breather', 1, 20021],
   [201442, 'Sharp Gaze', 1, 30051],
-  [201542, 'Late Surger Savvy ○', 1, 10051]
+  [201542, 'Late Surger Savvy ○', 1, 10051],
+  [201651, 'Slipstream', 1, 20011]
 ];
 
 export function withSampleCatalogFallbacks(catalog: CareerGameCatalog): CareerGameCatalog {
@@ -4802,8 +4895,8 @@ export const SAMPLE_CAREER_TURN: LiveTrainingTurnPayload = {
   ],
   skills: [
     { skill_id: 100061, level: 3 },
-    { skill_id: 200331, level: 1 },
-    { skill_id: 200532, level: 1 }
+    { skill_id: 200532, level: 1 },
+    { skill_id: 201651, level: 1 }
   ],
   reserved_races: [{ year: 2, program_id: 74 }]
 };

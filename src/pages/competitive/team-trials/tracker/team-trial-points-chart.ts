@@ -10,11 +10,9 @@ import {
 } from './team-trial-points';
 
 const ROW_HEIGHT = 48;
-/** A narrow chart prints each name over its bar, which needs a taller row. */
 const COMPACT_ROW_HEIGHT = 56;
 const AXIS_ROOM = 56;
 const BAR_SHARE = 0.42;
-/** The spread sits under its bar, in the lower part of the row. */
 const SPREAD_OFFSET = 0.32;
 const SPREAD_HEIGHT = 7;
 
@@ -26,7 +24,7 @@ export function runnerLabel(entry: RunnerPoints) {
   const distances = entry.distanceTypes.map(distanceName).filter(Boolean).join(', ');
   const races = entry.races + (entry.races === 1 ? ' race' : ' races');
 
-  return { name: entry.runner.name, detail: distances ? distances + ' · ' + races : races };
+  return { name: entry.runner.name, detail: distances ? distances + ', ' + races : races };
 }
 
 function positiveTotal(entry: RunnerPoints, shown: PointSourceId[]) {
@@ -43,12 +41,12 @@ function tooltip(entry: RunnerPoints, shown: PointSourceId[]) {
   );
   const spread = entry.spread
     ? [
-        `Median ${points(entry.spread.median)} · ${points(entry.spread.min)}–${points(entry.spread.max)}`
+        `Median ${points(entry.spread.median)}, range ${points(entry.spread.min)} to ${points(entry.spread.max)}`
       ]
     : [];
 
   return [
-    `<b>${name}</b> · ${detail}`,
+    `<b>${name}</b> (${detail})`,
     `Mean ${points(entry.meanTotal)} points a race`,
     ...spread,
     ...lines
@@ -59,7 +57,6 @@ export function teamTrialPointsChart(options: {
   data: TeamTrialPoints;
   hidden: PointSourceId[];
   dark: boolean;
-  /** A phone-width chart: names over the bars and fewer ticks. */
   compact: boolean;
 }): { option: EChartsCoreOption; height: number } {
   const { data, hidden, dark, compact } = options;
@@ -68,7 +65,6 @@ export function teamTrialPointsChart(options: {
   const shown = POINT_SOURCES.filter(
     (source) => !source.penalty && !hidden.includes(source.id)
   ).map((source) => source.id);
-  // ECharts lists categories bottom up; reversing keeps the best runner on top.
   const rows = data.runners.toReversed();
 
   const bars = POINT_SOURCES.filter((source) => shown.includes(source.id)).map((source, index) => ({
@@ -214,7 +210,6 @@ function richStyles(theme: ChartTheme) {
   };
 }
 
-/** Name over details beside the bar, as a wide chart has room for. */
 function sideLabel(rows: RunnerPoints[], theme: ChartTheme) {
   return {
     align: 'left',
@@ -233,7 +228,6 @@ function sideLabel(rows: RunnerPoints[], theme: ChartTheme) {
   };
 }
 
-/** One line over the bar, so the bars keep the chart's full width. */
 function compactLabel(rows: RunnerPoints[], rowHeight: number, theme: ChartTheme) {
   const barHalf = (rowHeight * BAR_SHARE) / 2;
 

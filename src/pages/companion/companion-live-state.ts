@@ -154,6 +154,48 @@ export interface LiveRaceResultPayload {
   fans: number;
 }
 
+export interface LiveCareerRaceRunnerPayload {
+  is_player: boolean;
+  frame_order: number;
+  card_id: number;
+  chara_id: number;
+  mob_id: number;
+  npc_type: number;
+  name: string;
+  stats: [number, number, number, number, number];
+  running_style: number;
+  motivation: number;
+  aptitudes: LiveAptitudesPayload;
+  skills: LiveSkillPayload[];
+  popularity: number;
+  team_id: number;
+  team_member_id: number;
+  team_rank: number;
+  single_mode_win_count: number;
+  fan_count?: number | null;
+}
+
+export interface LiveCareerRacePreviewPayload {
+  capture_id: string;
+  stage: 'entry' | 'started';
+  turn: number;
+  program_id: number;
+  race_instance_id: number;
+  course_id: number;
+  race_name: string;
+  grade: number;
+  distance: number;
+  ground: number;
+  season: number;
+  weather: number;
+  ground_condition: number;
+  start_time: number;
+  continue_num: number;
+  is_force_running_style: boolean;
+  player_index: number;
+  runners: LiveCareerRaceRunnerPayload[];
+}
+
 export interface LivePartnerPayload {
   chara_id: number;
   bond: number;
@@ -985,6 +1027,93 @@ export function parseLiveRaceResult(envelope: ClientEnvelope): LiveRaceResultPay
   };
 }
 
+export function parseLiveCareerRacePreview(
+  envelope: ClientEnvelope
+): LiveCareerRacePreviewPayload | null {
+  if (envelope.type !== 'career.race_preview' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const programId = Math.max(0, asInt(p.program_id));
+  if (programId <= 0 || !Array.isArray(p.runners) || p.runners.length < 2 || p.runners.length > 18) {
+    return null;
+  }
+
+  const runners: LiveCareerRaceRunnerPayload[] = [];
+  for (let i = 0; i < p.runners.length; i += 1) {
+    const raw = p.runners[i];
+    if (!isRecord(raw)) return null;
+    const stats = parseFiveInts(raw.stats);
+    if (stats.every((v) => v <= 0)) return null;
+    const aptitudes = parseAptitudesField(raw.aptitudes) ?? {
+      distance: [1, 1, 1, 1],
+      style: [1, 1, 1, 1],
+      ground: [1, 1]
+    };
+    const skills: LiveSkillPayload[] = Array.isArray(raw.skills)
+      ? raw.skills
+          .filter(isRecord)
+          .map((skill) => ({
+            skill_id: asInt(skill.skill_id),
+            level: Math.max(1, Math.min(6, asInt(skill.level, 1)))
+          }))
+          .filter((skill) => skill.skill_id > 0)
+      : [];
+    const fanCount = asOptionalInt(raw.fan_count);
+    runners.push({
+      is_player: Boolean(raw.is_player),
+      frame_order: Math.max(1, asInt(raw.frame_order, i + 1)),
+      card_id: Math.max(0, asInt(raw.card_id)),
+      chara_id: Math.max(0, asInt(raw.chara_id)),
+      mob_id: Math.max(0, asInt(raw.mob_id)),
+      npc_type: Math.max(0, asInt(raw.npc_type)),
+      name: asString(raw.name, `Gate ${i + 1}`),
+      stats: [
+        Math.max(1, stats[0]),
+        Math.max(1, stats[1]),
+        Math.max(1, stats[2]),
+        Math.max(1, stats[3]),
+        Math.max(1, stats[4])
+      ],
+      running_style: Math.max(1, Math.min(5, asInt(raw.running_style, 2))),
+      motivation: Math.max(1, Math.min(5, asInt(raw.motivation, 3))),
+      aptitudes,
+      skills,
+      popularity: Math.max(0, asInt(raw.popularity)),
+      team_id: Math.max(0, asInt(raw.team_id)),
+      team_member_id: Math.max(0, asInt(raw.team_member_id)),
+      team_rank: Math.max(0, asInt(raw.team_rank)),
+      single_mode_win_count: Math.max(0, asInt(raw.single_mode_win_count)),
+      ...(fanCount !== null ? { fan_count: Math.max(0, fanCount) } : {})
+    });
+  }
+
+  let playerIndex = asInt(p.player_index, -1);
+  if (playerIndex < 0 || playerIndex >= runners.length || !runners[playerIndex]?.is_player) {
+    playerIndex = runners.findIndex((runner) => runner.is_player);
+  }
+  if (playerIndex < 0) return null;
+
+  return {
+    capture_id: asString(p.capture_id, envelope.messageId),
+    stage: p.stage === 'started' ? 'started' : 'entry',
+    turn: Math.max(0, asInt(p.turn)),
+    program_id: programId,
+    race_instance_id: Math.max(0, asInt(p.race_instance_id)),
+    course_id: Math.max(0, asInt(p.course_id)),
+    race_name: asString(p.race_name, `Race #${programId}`),
+    grade: Math.max(0, asInt(p.grade)),
+    distance: Math.max(0, asInt(p.distance)),
+    ground: Math.max(0, asInt(p.ground)),
+    season: Math.max(1, Math.min(5, asInt(p.season, 1))),
+    weather: Math.max(1, Math.min(4, asInt(p.weather, 1))),
+    ground_condition: Math.max(1, Math.min(4, asInt(p.ground_condition, 1))),
+    start_time: Math.max(1, Math.min(4, asInt(p.start_time, 2))),
+    continue_num: Math.max(0, asInt(p.continue_num)),
+    is_force_running_style: Boolean(p.is_force_running_style),
+    player_index: playerIndex,
+    runners
+  };
+}
+
 function parseLiveSkillTips(raw: unknown): LiveSkillTipPayload[] {
   if (!Array.isArray(raw)) return [];
   const tips: LiveSkillTipPayload[] = [];
@@ -1075,5 +1204,32 @@ export function parseLiveCareerPhase(envelope: ClientEnvelope): LiveCareerPhaseP
     stats: parseOptionalFiveStats(p.stats),
     skills,
     skill_tips: parseLiveSkillTips(p.skill_tips)
+  };
+}
+
+export interface LiveTeamTrialMatchPayload {
+  fileName: string;
+  sizeBytes: number;
+  modifiedAtMs: number;
+  rounds: number;
+  totalScore: number;
+  opponent?: string;
+}
+
+export function parseLiveTeamTrialMatch(
+  envelope: ClientEnvelope
+): LiveTeamTrialMatchPayload | null {
+  if (envelope.type !== 'team_trials.match' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const fileName = asString(p.fileName);
+  if (!fileName) return null;
+  const opponent = asString(p.opponent);
+  return {
+    fileName,
+    sizeBytes: Math.max(0, asInt(p.sizeBytes)),
+    modifiedAtMs: Math.max(0, asInt(p.modifiedAtMs)),
+    rounds: Math.max(0, asInt(p.rounds)),
+    totalScore: Math.max(0, asInt(p.totalScore)),
+    ...(opponent ? { opponent } : {})
   };
 }

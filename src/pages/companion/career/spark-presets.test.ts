@@ -5,7 +5,9 @@ import {
   SAMPLE_FACTORS_CATALOG
 } from './career-sparks';
 import {
+  buildPresetMidCareerChecklist,
   createDummySparkPresetProvider,
+  createPresetSkillLookup,
   decodeSparkPresetCode,
   deriveWantedWhiteKeysFromPreset,
   DUMMY_SPARK_PRESETS,
@@ -14,7 +16,7 @@ import {
 } from './spark-presets';
 
 describe('spark-presets UMAMOE1 codec and dummy provider', () => {
-  it('decodes UMAMOE1 preset codes with Needed, Nice, Avoid, Scenario spark bases, and flags', () => {
+  it('decodes UMAMOE1 preset codes with Core, Flex, Ban, Scenario spark bases, and flags', () => {
     const code =
       'UMAMOE1.eyJuIjoidGVzdCIsInMiOlsyMDE0MTEsMjAxNDgyLDIwMTcwMiwyMDI2NzIsMjAwNDgyLDIwMjI3Ml0sImkiOlsyMDI3MDIsMjAyMTkyLDIwMTY5MiwyMDIwNjEsMjAyMzgyLDIwMDA3MiwyMDIyNTIsMjAxNDIxXSwiYSI6WzIwMjQxMiwyMDI1MjIsMjAwMjIyLDIwMDI4MiwyMDEwNjFdLCJiIjpbMzAwMDEwLDMwMDAyMCwzMDAwMzAsMzAwMDQwLDMwMDA1MF0sInUiOlsxLDFdfQ';
     const preset = decodeSparkPresetCode(code);
@@ -72,5 +74,32 @@ describe('spark-presets UMAMOE1 codec and dummy provider', () => {
     expect(wanted.has('skill:20104')).toBe(true);
     expect(wanted.has('skill:20065')).toBe(true);
     expect(wanted.has('skill:20111')).toBe(true);
+  });
+
+  it('classifies mid-career skills and builds checklist status for active looping preset', () => {
+    const paceLadder = DUMMY_SPARK_PRESETS.find((p) => p.id === 'ladder-pace-9')!;
+    const lookup = createPresetSkillLookup(paceLadder);
+
+    expect(lookup.match(201591, 'Uma Stan')).toBe('core');
+    expect(lookup.match(200491, 'No Stopping Me!')).toBe('core');
+    expect(lookup.match(201322, 'Pace Chaser Corners ○')).toBe('flex');
+    expect(lookup.match(201323, 'Pace Chaser Corners ×')).toBeNull();
+    expect(lookup.match(200332, 'Corner Adept ○')).toBeNull();
+
+    const checklist = buildPresetMidCareerChecklist({
+      preset: paceLadder,
+      learnedSkills: [{ skillId: 200491, name: 'No Stopping Me!', rarity: 'gold' }],
+      skillHints: [{ skillId: 201591, name: 'Uma Stan', hintLevel: 3 }]
+    });
+    const nimble = checklist.find((item) => item.skillId === 200492);
+    const umaStan = checklist.find((item) => item.skillId === 201591);
+    const paceCorners = checklist.find((item) => item.skillId === 201322);
+
+    expect(nimble?.status).toBe('learned');
+    expect(nimble?.procPct).toBe(40);
+    expect(umaStan?.status).toBe('hinted');
+    expect(umaStan?.hintLevel).toBe(3);
+    expect(paceCorners?.bucket).toBe('flex');
+    expect(paceCorners?.status).toBe('missing');
   });
 });

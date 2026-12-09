@@ -4,17 +4,16 @@
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import TextField from '@/components/controls/TextField.svelte';
+  import LoopPresetPicker from './LoopPresetPicker.svelte';
   import RankBadge from './RankBadge.svelte';
   import SkillChip from './SkillChip.svelte';
   import SkillPoints from './SkillPoints.svelte';
   import { CAREER_STAT_KEYS } from './career-types';
-  import { copyText } from '@/lib/clipboard';
   import { skillIcon, statIcon, statusRankIcon } from '@/lib/game-assets/art-links';
   import { describeCourse, trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
   import { getStatRankInfo } from '@/lib/rank';
@@ -48,21 +47,25 @@
     PINK_APTITUDE_LABELS
   } from '@/pages/companion/career/career-sparks';
   import {
+    ACTIVE_SPARK_PRESET_STORAGE_KEY,
+    ACTIVE_SPARK_PRESET_UPDATED_EVENT,
     createDummySparkPresetProvider,
-    decodeSparkPresetCode,
-    encodeSparkPresetCode,
     GENERAL_SPARK_PRESET,
+    SPARK_PRESETS_STORAGE_KEY,
+    USER_SPARK_PRESETS_UPDATED_EVENT,
     type SparkPresetProvider,
     type SparkSkillPreset
   } from '@/pages/companion/career/spark-presets';
   import {
     buildOptimizeRequest,
-    type OptimizeMode
+    type OptimizeMode,
+    type OptimizeTtGoal
   } from '@/pages/simulator/requests/optimize-request';
   import {
     contributionScale,
     ruledOutSkills,
     theorizedResult,
+    valueText,
     type TheorizedResult
   } from '@/pages/simulator/reports/outcomes/build/build-result';
   import BuildColumns from '@/pages/simulator/reports/outcomes/build/BuildColumns.svelte';
@@ -103,7 +106,7 @@
   } from '@/pages/simulator/simulator-session.svelte';
 
   type FinishBuildPurpose = 'parent' | 'ace';
-  type TeamTrialsGoal = 'points' | 'procs' | 'rating';
+  type TeamTrialsGoal = OptimizeTtGoal;
 
   interface Props {
     career: LiveCareerViewModel;
@@ -266,12 +269,6 @@
   let purpose = $state<FinishBuildPurpose>('parent');
   let userPresets = $state.raw<SparkSkillPreset[]>(untrack(() => presetProvider.loadUserPresets()));
   let activePresetId = $state<string>(untrack(() => presetProvider.loadActivePresetId()));
-  let presetPopoverOpen = $state(false);
-  let presetFilterQuery = $state('');
-  let presetGroupFilter = $state<'all' | 'loop' | 'ladder' | 'user'>('all');
-  let importCodeInput = $state('');
-  let importError = $state('');
-  let copyFeedback = $state('');
 
   let parentLockedIds = $state.raw<Set<number>>(new Set());
   let parentSkippedIds = $state.raw<Set<number>>(new Set());
@@ -311,6 +308,33 @@
 
   onMount(() => {
     void ensureSimulatorCourses();
+    const handleActiveSync = (): void => {
+      const next = presetProvider.loadActivePresetId();
+      if (next !== activePresetId) {
+        activePresetId = next;
+        parentLockedIds = new Set();
+        parentSkippedIds = new Set();
+      }
+    };
+    const handleUsersSync = (): void => {
+      userPresets = presetProvider.loadUserPresets();
+    };
+    const handleStorage = (event: StorageEvent): void => {
+      if (event.key === ACTIVE_SPARK_PRESET_STORAGE_KEY || event.key === null) {
+        handleActiveSync();
+      }
+      if (event.key === SPARK_PRESETS_STORAGE_KEY || event.key === null) {
+        handleUsersSync();
+      }
+    };
+    window.addEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveSync);
+    window.addEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUsersSync);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveSync);
+      window.removeEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUsersSync);
+      window.removeEventListener('storage', handleStorage);
+    };
   });
 
   $effect(() => {
@@ -322,41 +346,6 @@
     allPresets.find((p) => p.id === activePresetId) ??
       builtInPresets.find((p) => p.id === 'loop-pace') ??
       GENERAL_SPARK_PRESET
-  );
-  const loopBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'loop'));
-  const ladderBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'ladder'));
-
-  const presetGroupOptions = $derived([
-    { value: 'all', label: 'All' },
-    { value: 'loop', label: 'Loop' },
-    { value: 'ladder', label: 'Generics' },
-    ...(userPresets.length > 0 ? [{ value: 'user', label: 'Custom' }] : [])
-  ]);
-
-  const normalizedPresetQuery = $derived(presetFilterQuery.trim().toLowerCase());
-
-  function matchesPresetSearch(preset: SparkSkillPreset): boolean {
-    if (!normalizedPresetQuery) return true;
-    return `${preset.name} ${preset.group}`.toLowerCase().includes(normalizedPresetQuery);
-  }
-
-  const filteredLoopPresets = $derived(
-    presetGroupFilter === 'all' || presetGroupFilter === 'loop'
-      ? loopBuiltIns.filter(matchesPresetSearch)
-      : []
-  );
-  const filteredLadderPresets = $derived(
-    presetGroupFilter === 'all' || presetGroupFilter === 'ladder'
-      ? ladderBuiltIns.filter(matchesPresetSearch)
-      : []
-  );
-  const filteredUserPresets = $derived(
-    presetGroupFilter === 'all' || presetGroupFilter === 'user'
-      ? userPresets.filter(matchesPresetSearch)
-      : []
-  );
-  const totalFilteredPresets = $derived(
-    filteredLoopPresets.length + filteredLadderPresets.length + filteredUserPresets.length
   );
 
   const effectiveLineageCounts = $derived.by(() => {
@@ -430,13 +419,13 @@
     const opts: Array<{ value: string; label: string }> = [
       {
         value: 'needed',
-        label: `Needed (${parentPlan.plannedPresetNeededCount}/${parentPlan.totalPresetNeededCount})`
+        label: `Core (${parentPlan.plannedPresetNeededCount}/${parentPlan.totalPresetNeededCount})`
       }
     ];
     if (parentPlan.niceTargets.length > 0) {
       opts.push({
         value: 'nice',
-        label: `Nice (${niceCoveredCount}/${parentPlan.niceTargets.length})`
+        label: `Flex (${niceCoveredCount}/${parentPlan.niceTargets.length})`
       });
     }
     return opts;
@@ -738,37 +727,18 @@
       : 1
   );
 
-  function selectPreset(presetId: string, sourceEl?: EventTarget | null): void {
+  function selectPreset(presetId: string): void {
     activePresetId = presetId;
     presetProvider.saveActivePresetId(presetId);
     parentLockedIds = new Set();
     parentSkippedIds = new Set();
-    importError = '';
-    copyFeedback = '';
-    const popover =
-      sourceEl instanceof HTMLElement
-        ? (sourceEl.closest('[popover]') as HTMLElement | null)
-        : null;
-    popover?.hidePopover?.();
   }
 
-  function handleImportPreset(sourceEl?: EventTarget | null): void {
-    importError = '';
-    copyFeedback = '';
-    if (!importCodeInput.trim()) {
-      importError = 'Paste a UMAMOE1. preset code first.';
-      return;
-    }
-    try {
-      const decoded = decodeSparkPresetCode(importCodeInput);
-      const nextUsers = [...userPresets.filter((p) => p.name !== decoded.name), decoded];
-      userPresets = nextUsers;
-      presetProvider.saveUserPresets(nextUsers);
-      importCodeInput = '';
-      selectPreset(decoded.id, sourceEl);
-    } catch (reason: unknown) {
-      importError = reason instanceof Error ? reason.message : 'Invalid preset code.';
-    }
+  function handleImportPreset(decoded: SparkSkillPreset): void {
+    const nextUsers = [...userPresets.filter((p) => p.name !== decoded.name), decoded];
+    userPresets = nextUsers;
+    presetProvider.saveUserPresets(nextUsers);
+    selectPreset(decoded.id);
   }
 
   function deleteUserPreset(presetId: string): void {
@@ -778,13 +748,6 @@
     if (activePresetId === presetId) {
       selectPreset('loop-pace');
     }
-  }
-
-  async function handleCopyActivePresetCode(): Promise<void> {
-    copyFeedback = '';
-    const code = encodeSparkPresetCode(activePreset);
-    const ok = await copyText(code);
-    copyFeedback = ok ? 'Copied UMAMOE1.' : 'Clipboard unavailable';
   }
 
   function toggleParentCandidate(skillId: number): void {
@@ -817,11 +780,19 @@
 
   const acePlannedSummary = $derived.by(() => {
     if (aceBackendRun && acePickBuild) {
+      const gainText =
+        acePickBuild.value !== undefined
+          ? valueText(
+              acePickBuild.value,
+              acePickBuild.unit,
+              acePickBuild.unit === 'points' || acePickBuild.unit === 'rating' ? 0 : 2
+            )
+          : '';
       return {
         spentSp: acePickBuild.finalist.sp_cost,
         budget: aceBackendRun.budget,
         count: acePickBuild.count,
-        gainText: ''
+        gainText
       };
     }
     if (aceSampleResult) {
@@ -902,6 +873,7 @@
         course: isTeamTrials ? undefined : activeCmCourse,
         pool: isTeamTrials ? ttPool : undefined,
         weights: isTeamTrials ? poolWeights(ttPool, aceMode as TeamTrialsMode) : undefined,
+        ttGoal: isTeamTrials ? aceTtGoal : undefined,
         setup: {
           raceInstanceId: isTeamTrials ? 0 : selectedRaceInstanceId(),
           raceType: isTeamTrials ? TEAM_TRIALS_RACE_TYPE : 0,
@@ -923,6 +895,7 @@
 
       const body = buildOptimizeRequest({
         mode: aceMode,
+        ttGoal: isTeamTrials ? aceTtGoal : undefined,
         targetSourceInputIndex: 0,
         spBudget: career.skillPoints,
         purchases: acePricedBundle.purchases,
@@ -935,9 +908,7 @@
         }
       });
 
-      const response = await simulatorRepository.optimize({
-        body: isTeamTrials ? { ...body, tt_goal: aceTtGoal } : { ...body }
-      });
+      const response = await simulatorRepository.optimize({ body: { ...body } });
       aceBackendRun = {
         result: response.result,
         offers: acePricedBundle.priced,
@@ -967,7 +938,24 @@
     try {
       const path = await buildCareerOptimizerUrl(career, {
         runningStyle: aceRunningStyle,
-        courseId: isTeamTrials ? undefined : activeCmCourse.course_id
+        courseId: isTeamTrials ? undefined : activeCmCourse.course_id,
+        mode: aceMode,
+        ttGoal: isTeamTrials ? aceTtGoal : undefined,
+        tracks: isTeamTrials ? activeTtPool.map((course) => course.course_id) : undefined,
+        racedef: isTeamTrials
+          ? undefined
+          : {
+              ground: Number(simulatorSession.ground),
+              weather: Number(simulatorSession.weather),
+              season: Number(simulatorSession.season),
+              time: Number(simulatorSession.startTime)
+            },
+        debuffs: {
+          count: aceDebuffCount,
+          percent: aceDebuffPercent
+        },
+        lockedSkillIds: aceLockedIds,
+        skippedSkillIds: aceSkippedIds
       });
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
@@ -1031,7 +1019,7 @@
         type="button"
         class="target-main-btn"
         onclick={() => toggleParentCandidate(linkedCandidate.skillId)}
-        title={`Click to cycle Auto, Lock, or Skip for ${linkedCandidate.name}`}
+        title={`Click to cycle Auto, Lock, or Drop for ${linkedCandidate.name}`}
       >
         <span class="chip-wrap target-chip-wrap">
           <SkillChip
@@ -1162,7 +1150,7 @@
               toggleParentCandidate(row.skillId);
             }
           }}
-          title={`Click to cycle Auto, Lock, or Skip. ${row.tierLabel} base ${row.baseChancePct}% x 1.1^${row.lineageCount} = ${row.finalChancePct.toFixed(1)}%`}
+          title={`Click to cycle Auto, Lock, or Drop. ${row.tierLabel} base ${row.baseChancePct}% x 1.1^${row.lineageCount} = ${row.finalChancePct.toFixed(1)}%`}
         >
           <td class="col-pick">
             <span
@@ -1171,7 +1159,7 @@
               class:is-buy={row.recommended && !row.locked}
               class:is-skip={row.skipped}
             >
-              {row.locked ? 'LOCK' : row.skipped ? 'SKIP' : row.recommended ? 'BUY' : '-'}
+              {row.locked ? 'LOCK' : row.skipped ? 'DROP' : row.recommended ? 'BUY' : '-'}
             </span>
           </td>
           <td class="col-skill">
@@ -1185,11 +1173,11 @@
                 />
               </span>
               {#if row.bucket === 'needed'}
-                <span class="sk-tag is-need">Need</span>
+                <span class="sk-tag is-need">Core</span>
               {:else if row.bucket === 'nice'}
-                <span class="sk-tag is-nice">Nice</span>
+                <span class="sk-tag is-nice">Flex</span>
               {:else if row.bucket === 'avoid'}
-                <span class="sk-tag is-avoid">Avoid</span>
+                <span class="sk-tag is-avoid">Ban</span>
               {/if}
               {#if row.upgradesOwnedTier}
                 <span class="sk-tag is-upgrade">Upgr</span>
@@ -1327,202 +1315,15 @@
       />
 
       {#if purpose === 'parent'}
-        <div class="popover-anchor popover-anchor--preset">
-          <InspectPopover
-            label="Switch looping skill list"
-            align="end"
-            onopenchange={(open) => {
-              presetPopoverOpen = open;
-            }}
-          >
-            {#snippet trigger()}
-              <span
-                class="topbar-trigger"
-                class:is-open={presetPopoverOpen}
-              >
-                <Icon
-                  name="cards"
-                  size={12}
-                />
-                <strong class="trigger-val">{activePreset.name}</strong>
-                <Icon
-                  name="chevron"
-                  size={11}
-                />
-              </span>
-            {/snippet}
-
-            <div class="preset-popover">
-              <div class="pop-head">
-                <strong>Skill Lists</strong>
-              </div>
-
-              <div class="preset-filter-bar">
-                <div class="preset-search-wrap">
-                  <Icon
-                    name="search"
-                    size={11}
-                  />
-                  <input
-                    type="text"
-                    class="preset-search-input"
-                    placeholder="Filter lists..."
-                    aria-label="Filter skill lists"
-                    bind:value={presetFilterQuery}
-                  />
-                  {#if presetFilterQuery}
-                    <button
-                      type="button"
-                      class="preset-search-clear"
-                      aria-label="Clear filter"
-                      onclick={() => (presetFilterQuery = '')}
-                    >
-                      <Icon
-                        name="close"
-                        size={10}
-                      />
-                    </button>
-                  {/if}
-                </div>
-                <SegmentedControl
-                  label="Filter preset group"
-                  compact
-                  options={presetGroupOptions}
-                  value={presetGroupFilter}
-                  onchange={(next) =>
-                    (presetGroupFilter = next as 'all' | 'loop' | 'ladder' | 'user')}
-                />
-              </div>
-
-              <div class="preset-pop-list">
-                {#if totalFilteredPresets === 0}
-                  <div class="preset-empty">No matching lists</div>
-                {/if}
-
-                {#if filteredLoopPresets.length > 0}
-                  <div class="preset-group-label">Loop</div>
-                  {#each filteredLoopPresets as preset (preset.id)}
-                    <button
-                      type="button"
-                      class="preset-option"
-                      class:is-active={activePreset.id === preset.id}
-                      onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                      title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
-                    >
-                      <span class="preset-opt-name">{preset.name}</span>
-                      <span class="preset-opt-end">
-                        <span class="preset-opt-count">
-                          {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
-                        </span>
-                        {#if activePreset.id === preset.id}
-                          <Icon
-                            name="check"
-                            size={12}
-                          />
-                        {/if}
-                      </span>
-                    </button>
-                  {/each}
-                {/if}
-
-                {#if filteredLadderPresets.length > 0}
-                  <div class="preset-group-label">Generics</div>
-                  {#each filteredLadderPresets as preset (preset.id)}
-                    <button
-                      type="button"
-                      class="preset-option"
-                      class:is-active={activePreset.id === preset.id}
-                      onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                      title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
-                    >
-                      <span class="preset-opt-name">{preset.name}</span>
-                      <span class="preset-opt-end">
-                        <span class="preset-opt-count">
-                          {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
-                        </span>
-                        {#if activePreset.id === preset.id}
-                          <Icon
-                            name="check"
-                            size={12}
-                          />
-                        {/if}
-                      </span>
-                    </button>
-                  {/each}
-                {/if}
-
-                {#if filteredUserPresets.length > 0}
-                  <div class="preset-group-label">Imported</div>
-                  {#each filteredUserPresets as preset (preset.id)}
-                    <div class="preset-user-row">
-                      <button
-                        type="button"
-                        class="preset-option"
-                        class:is-active={activePreset.id === preset.id}
-                        onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                        title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
-                      >
-                        <span class="preset-opt-name">{preset.name}</span>
-                        <span class="preset-opt-end">
-                          <span class="preset-opt-count">
-                            {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
-                          </span>
-                          {#if activePreset.id === preset.id}
-                            <Icon
-                              name="check"
-                              size={12}
-                            />
-                          {/if}
-                        </span>
-                      </button>
-                      <IconButton
-                        icon="trash"
-                        size="sm"
-                        label={`Delete ${preset.name}`}
-                        onclick={() => deleteUserPreset(preset.id)}
-                      />
-                    </div>
-                  {/each}
-                {/if}
-              </div>
-
-              <div class="preset-import-box">
-                <div class="preset-import-row">
-                  <input
-                    type="text"
-                    class="preset-import-input"
-                    placeholder="Paste UMAMOE1. code..."
-                    aria-label="Paste UMAMOE1 preset code"
-                    bind:value={importCodeInput}
-                    onkeydown={(e) => {
-                      if (e.key === 'Enter') handleImportPreset(e.currentTarget);
-                    }}
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onclick={(e) => handleImportPreset(e.currentTarget)}
-                  >
-                    Import
-                  </Button>
-                  {#if activePreset.group !== 'general'}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon="copy"
-                      onclick={handleCopyActivePresetCode}
-                    >
-                      {copyFeedback ? 'Copied' : 'Copy'}
-                    </Button>
-                  {/if}
-                </div>
-                {#if importError}
-                  <div class="preset-import-error">{importError}</div>
-                {/if}
-              </div>
-            </div>
-          </InspectPopover>
-        </div>
+        <LoopPresetPicker
+          {builtInPresets}
+          {userPresets}
+          {activePreset}
+          showGeneral={false}
+          onselect={selectPreset}
+          onimport={handleImportPreset}
+          ondelete={deleteUserPreset}
+        />
       {:else}
         <Button
           variant="secondary"
@@ -1616,7 +1417,7 @@
                 1
               )}
             </strong>
-            needed
+            core
             <strong class:is-good={parentPlan.afterAnyNeededPct >= 50}>
               ({parentPlan.afterAnyNeededPct.toFixed(0)}% 1+)
             </strong>
@@ -1669,8 +1470,8 @@
           <p class="formula-help">
             Each purchased skill rolls its white spark at base% x 1.1^n, where base% is 20% for
             White (○), 25% for Double Circle (◎), and 40% for Gold, and n (0 to 6) is how many
-            parents and grandparents carry that spark. Avg needed adds the roll chance of every
-            bought and planned Needed skill on your active list.
+            parents and grandparents carry that spark. Avg core adds the roll chance of every bought
+            and planned Core skill on your active list.
           </p>
         </InspectPopover>
         {#if parentLockedIds.size > 0 || parentSkippedIds.size > 0 || lineageOverrides.size > 0}
@@ -1726,7 +1527,7 @@
         <div class="pane-head">
           <div class="pane-head-left">
             <h3>Buyable Hints ({visibleParentCandidates.length})</h3>
-            <span class="pane-meta">Click row to Lock / Skip</span>
+            <span class="pane-meta">Click row to Lock / Drop</span>
           </div>
           {#if otherParentCandidates.length > 0}
             <Button
@@ -1788,7 +1589,7 @@
               {/each}
             {:else}
               <div class="empty-pane-msg">
-                No {effectiveSkillListTab === 'needed' ? 'Needed' : 'Nice'} skills hinted or bought yet.
+                No {effectiveSkillListTab === 'needed' ? 'Core' : 'Flex'} skills hinted or bought yet.
               </div>
             {/if}
 
@@ -2050,6 +1851,8 @@
                 skillUnit={aceTheorized.skillUnit}
                 phaseBounds={aceTheorized.phaseBounds}
                 field={aceBackendRun.result.objective === 'field_place'}
+                realFields={Boolean(aceBackendRun.result.fields)}
+                objective={aceBackendRun.result.objective}
                 checkRaces={aceBackendRun.result.validation_runs_per_finalist_per_scenario ?? 0}
               />
             </div>
@@ -2124,7 +1927,7 @@
               <SkillPoints value={aceTotalOfferCost} /> total
             </span>
           </div>
-          <span class="pane-meta">Click row to Lock / Skip</span>
+          <span class="pane-meta">Click row to Lock / Drop</span>
         </div>
 
         <div class="ace-offers-scroll">
@@ -2168,7 +1971,7 @@
                       toggleAceCandidate(offer.skillId);
                     }
                   }}
-                  title={`Click to cycle Auto, Lock, or Skip${needsText ? ` (${needsText})` : ''}`}
+                  title={`Click to cycle Auto, Lock, or Drop${needsText ? ` (${needsText})` : ''}`}
                 >
                   <td class="col-pick">
                     <span
@@ -2177,7 +1980,7 @@
                       class:is-buy={isPicked && !isLocked && !isSkipped}
                       class:is-skip={isSkipped}
                     >
-                      {isLocked ? 'LOCK' : isSkipped ? 'SKIP' : isPicked ? 'BUY' : '-'}
+                      {isLocked ? 'LOCK' : isSkipped ? 'DROP' : isPicked ? 'BUY' : '-'}
                     </span>
                   </td>
                   <td class="col-skill">

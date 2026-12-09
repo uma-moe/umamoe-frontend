@@ -72,6 +72,13 @@
           "description": "Compare captured Uma Musume Global Champions Meeting races, runner builds, skills, and simulation results.",
           "path": "/competitive/cm-data",
           "adSurface": null
+        },
+        {
+          "id": "team-trials",
+          "title": "Team Trials",
+          "description": "Analyze Uma Musume Team Trials replays, score breakdowns, skill activations, and optimize your 15-slot lineup.",
+          "path": "/competitive/team-trials",
+          "adSurface": null
         }
       ]
     },

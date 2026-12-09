@@ -258,6 +258,21 @@
       "source": "hakuraku"
     },
     {
+      "id": "team-trials",
+      "title": "Team Trials",
+      "description": "Track Team Trials matches, score breakdowns, and optimize your 15-Uma lineup.",
+      "path": "/competitive/team-trials",
+      "group": "competitive",
+      "icon": "trophy",
+      "navigation": "primary",
+      "width": "wide",
+      "status": "available",
+      "dataOwnership": "local",
+      "indexable": true,
+      "adSurface": null,
+      "source": "moe"
+    },
+    {
       "id": "skill-explorer",
       "title": "Skill Explorer",
       "description": "What each skill is worth and where it procs, on every course.",

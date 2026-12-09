@@ -18,8 +18,6 @@
   import SessionUmaDetails from './umas/SessionUmaDetails.svelte';
   import SessionField from './field/SessionField.svelte';
   import SessionSkills from './skills/SessionSkills.svelte';
-  import SessionTeamTrialPoints from './points/SessionTeamTrialPoints.svelte';
-  import { teamTrialPoints } from './points/team-trial-points';
   import { styleColors } from '../analysis-view';
   import {
     ALL_UPLOADED_TEAMS,
@@ -28,7 +26,7 @@
   } from './team/session-team-focus';
   import { buildUmaRecords } from './umas/session-uma-records';
 
-  type SessionView = 'umas' | 'uma-details' | 'points' | 'field' | 'skills';
+  type SessionView = 'umas' | 'uma-details' | 'field' | 'skills';
 
   let {
     captures,
@@ -53,7 +51,6 @@
   const allViews: (TabItem & { id: SessionView })[] = [
     { id: 'umas', label: 'Your Umas', icon: 'users' },
     { id: 'uma-details', label: 'Uma details', icon: 'user' },
-    { id: 'points', label: 'Points', icon: 'trophy' },
     { id: 'field', label: 'Field', icon: 'chart' },
     { id: 'skills', label: 'Skills', icon: 'star' }
   ];
@@ -91,16 +88,11 @@
   );
   const scope = $derived(scopeToTeamFocus(teamContext, activeTeamId));
   const analysis = $derived(analyzeMultiRace(scope.captures));
-  const points = $derived(teamTrialPoints(scope.captures));
   const records = $derived(
     buildUmaRecords(scope.playerRaces, { skillNames, skillCatalog, skillEffects })
   );
   const views = $derived(
-    allViews.filter(
-      (item) =>
-        (item.id !== 'points' || points !== undefined) &&
-        (item.id !== 'uma-details' || records.length > 0)
-    )
+    allViews.filter((item) => item.id !== 'uma-details' || records.length > 0)
   );
   const activeUmaKey = $derived(
     selectedUmaKey && records.some((record) => record.key === selectedUmaKey)
@@ -113,13 +105,17 @@
     captures.some((capture) => capture.detailed || capture.original !== undefined)
   );
 
+  let lastCaptures = $state.raw<ParsedRaceCapture[]>();
+
   $effect(() => {
-    captures;
-    detail = undefined;
+    const current = captures;
+    if (current !== lastCaptures) {
+      lastCaptures = current;
+      detail = undefined;
+    }
   });
 
   $effect(() => {
-    if (view === 'points' && points === undefined) view = 'umas';
     if (view === 'uma-details' && records.length === 0) view = 'umas';
   });
 
@@ -318,11 +314,6 @@
           onbuild={inspectBuild}
           onskills={filterSkillsForOwnUma}
         />
-      </div>
-    {/if}
-    {#if points && visited.includes('points')}
-      <div hidden={view !== 'points'}>
-        <SessionTeamTrialPoints data={points} />
       </div>
     {/if}
     {#if visited.includes('field')}

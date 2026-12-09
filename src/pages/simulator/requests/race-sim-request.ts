@@ -80,6 +80,7 @@ export interface FieldRunner {
 }
 
 export interface MonteCarloInput {
+  isCareer?: boolean;
   course_id: number;
   seed: number;
   setup: RaceSetup;
@@ -89,6 +90,7 @@ export interface MonteCarloInput {
 }
 
 export interface MonteCarloBody {
+  isCareer?: boolean;
   input: MonteCarloInput;
   runs?: number;
   seeds?: Array<number>;
@@ -98,6 +100,7 @@ export interface MonteCarloBody {
 }
 
 export interface MonteCarloForm {
+  isCareer?: boolean;
   courseId: number;
   seed: number;
   setup: RaceSetupInput;
@@ -163,6 +166,10 @@ export function buildMonteCarloRequest(form: MonteCarloForm): MonteCarloBody {
 
   if (form.gateOrder === 'randomized') body.gateOrder = 'randomized';
   if (form.positionChecksPass) body.input.positionChecksPass = true;
+  if (form.isCareer !== undefined) {
+    body.isCareer = form.isCareer;
+    body.input.isCareer = form.isCareer;
+  }
 
   return body;
 }

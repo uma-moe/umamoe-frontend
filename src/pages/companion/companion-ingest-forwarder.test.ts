@@ -334,4 +334,163 @@ describe('CompanionIngestForwarder', () => {
     forwarder.clearAccountNotLinked();
     expect(forwarder.snapshot().accountNotLinked).toBeNull();
   });
+
+  it('compacts achievement meta_json and chunks batches larger than 2000 items', async () => {
+    const poster = vi.fn<IngestPoster>(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        messageId: 'titles-1',
+        type: 'titles.snapshot',
+        payload: [
+          { title_id: 10, step: 0, unlocked_at: '2026-01-01T00:00:00Z', extra: 'drop' },
+          { title_id: 11, step: 3, unlocked_at: null, extra: 'drop' }
+        ]
+      })
+    );
+
+    const trophies = Array.from({ length: 2005 }, (_, i) => ({
+      trophy_id: i + 1,
+      chara_ids: i === 0 ? [1005, 0, -2, 1001, 1005] : [],
+      extra_blob: 'ignored'
+    }));
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        messageId: 'trophies-1',
+        type: 'achievements.snapshot',
+        payload: trophies
+      })
+    );
+
+    await forwarder.flush();
+
+    const achCalls = poster.mock.calls.filter(([path]) => path === '/ingest/achievements');
+    expect(achCalls).toHaveLength(3);
+
+    const titleBody = achCalls[0]?.[2] as { items: Array<Record<string, unknown>> };
+    expect(titleBody.items).toEqual([
+      { kind: 'title', item_id: 10, meta_json: {}, unlocked_at: '2026-01-01T00:00:00Z' },
+      { kind: 'title', item_id: 11, meta_json: { step: 3 }, unlocked_at: undefined }
+    ]);
+
+    const trophyBatch1 = achCalls[1]?.[2] as { items: Array<Record<string, unknown>> };
+    const trophyBatch2 = achCalls[2]?.[2] as { items: Array<Record<string, unknown>> };
+    expect(trophyBatch1.items).toHaveLength(2000);
+    expect(trophyBatch2.items).toHaveLength(5);
+    expect(trophyBatch1.items[0]?.meta_json).toEqual({ chara_ids: [1001, 1005] });
+    expect(trophyBatch1.items[1]?.meta_json).toEqual({});
+  });
+
+  it('finalizes runs from veterans.delta with structured sparks, 3-star level counts, and parent star summaries', async () => {
+    const poster = vi.fn<IngestPoster>(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        messageId: 'turn-1',
+        type: 'training.turn',
+        payload: {
+          capture_id: 'turn-1',
+          turn: 72,
+          scenario_id: 5,
+          card_id: 103801,
+          stats: [1200, 800, 1000, 500, 900],
+          deck: [{ slot: 1, support_card_id: 30028 }]
+        }
+      })
+    );
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        messageId: 'vet-1',
+        type: 'veterans.delta',
+        payload: {
+          capture_id: 'vet-1',
+          veterans: [
+            {
+              trained_chara_id: 9001,
+              card_id: 103801,
+              rank_score: 24800,
+              speed: 1200,
+              stamina: 800,
+              power: 1000,
+              guts: 500,
+              wiz: 900,
+              factor_info_array: [
+                { factor_id: 103, level: 3 },
+                { factor_id: 3202, level: 2 },
+                { factor_id: 10060103, level: 3 },
+                { factor_id: 2003302, level: 2 }
+              ],
+              succession_chara_array: [
+                {
+                  position_id: 10,
+                  card_id: 106701,
+                  rarity: 4,
+                  rank: 19200,
+                  talent_level: 5,
+                  factor_id_array: [103, 3202, 2003302]
+                }
+              ]
+            }
+          ]
+        }
+      })
+    );
+
+    await forwarder.flush();
+
+    const runCall = poster.mock.calls.find(([path]) => path === '/ingest/training-run');
+    expect(runCall).toBeDefined();
+    const body = runCall![2] as Record<string, unknown>;
+    expect(body.sparks_3star_count).toBe(2);
+    expect(body.final_stats).toEqual({
+      speed: 1200,
+      stamina: 800,
+      power: 1000,
+      guts: 500,
+      wit: 900
+    });
+    expect(body.sparks).toMatchObject({
+      blue_stat: 'Speed',
+      blue_stars: 3,
+      pink_type: 'Mile',
+      pink_stars: 2,
+      green_stars: 3,
+      white_count: 1,
+      total_3star_count: 2
+    });
+    expect(body.parents).toMatchObject([
+      {
+        card_id: 106701,
+        rank_score: 19200,
+        blue_stars: 3,
+        pink_stars: 2,
+        green_stars: 0,
+        white_count: 1
+      }
+    ]);
+  });
 });

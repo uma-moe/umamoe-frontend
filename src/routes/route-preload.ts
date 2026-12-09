@@ -8,9 +8,7 @@ export interface RoutePreloadContext {
 }
 
 interface PreloadRoute {
-  /** The id the path pattern captures, or an empty string. */
   param: string;
-  /** The query string without `?`, parsed the way the page parses its own on mount. */
   query: string;
 }
 
@@ -19,7 +17,6 @@ type PreloadLoader = (route: PreloadRoute) => Promise<unknown>;
 interface PageDataPreload {
   path: RegExp;
   load?: PreloadLoader;
-  /** Reads uma.moe's backend API. On hover it waits for verification instead of spending the warmup reads. */
   backendLoad?: PreloadLoader;
 }
 
@@ -52,7 +49,6 @@ async function preloadInheritanceData(): Promise<unknown> {
   ]);
 }
 
-/** The first data each page reads on mount, warmed through the same repository calls so the page finds it cached. */
 const pageDataPreloads: PageDataPreload[] = [
   {
     path: /^\/(?:tools)?$/,
@@ -171,6 +167,17 @@ const pageDataPreloads: PageDataPreload[] = [
     }
   },
   {
+    path: /^\/competitive\/team-trials$/,
+    load: async () => {
+      const [{ loadReplayCourses }, { loadSkills }, { loadCharacters }] = await Promise.all([
+        import('@/pages/competitive/race-analysis/replay/replay-course'),
+        import('@/lib/game-data/skills/skills'),
+        import('@/lib/game-data/characters')
+      ]);
+      return Promise.all([loadReplayCourses(), loadSkills(), loadCharacters()]);
+    }
+  },
+  {
     path: /^\/database$/,
     load: async () => {
       const [{ loadFactorArtwork }, { loadGameDataEntries }] = await Promise.all([
@@ -207,7 +214,6 @@ const pageDataPreloads: PageDataPreload[] = [
       ]);
       return Promise.all([timelineRepository.load(), loadCharacters(), loadSupportCards()]);
     },
-    // The banners' rates are the planner's protected gacha files.
     backendLoad: async () => {
       const { loadGachaSimulatorData } =
         await import('@/pages/tools/gacha-simulator/gacha-simulator-repository');
@@ -306,7 +312,6 @@ function serializeRouteSearch(search: RouteSearchInput): string | undefined {
   if (!search) return '';
   if (typeof search === 'string') return search;
 
-  // sv-router coerces digit strings to numbers, which can strip leading zeros in text queries.
   if (typeof search.query === 'number' || typeof search.name === 'number') return undefined;
 
   const params = new URLSearchParams();
@@ -330,8 +335,6 @@ async function apiPreloadAllowedOnHover(): Promise<boolean> {
     return true;
   }
 
-  // Wait for verification rather than spend the unverified warmup reads, which a sweep across
-  // links would exhaust before Turnstile resolves.
   try {
     await browserProofPort.refresh();
     return true;
@@ -344,7 +347,6 @@ async function preloadBackendOnHover(backendLoad: PreloadLoader, route: PreloadR
   const hoveredAt = Date.now();
   if (!(await apiPreloadAllowedOnHover())) return;
 
-  // A visible challenge can take minutes. The visitor has moved on by then, so skip the burst of stale hovers.
   const hoverIsStale = Date.now() - hoveredAt > hoverPreloadPatienceMs;
   if (!hoverIsStale) await backendLoad(route);
 }
@@ -369,12 +371,10 @@ function preloadPageData({ pathname, search }: RoutePreloadContext, onHover: boo
   }
 }
 
-/** Starts the page's first reads on committed navigation, so they overlap loading its code. */
 export function preloadRouteData(context: RoutePreloadContext): void {
   preloadPageData(context, false);
 }
 
-/** Starts the page's first reads when a link to it is about to be opened. */
 export function preloadRouteOnHover(context: RoutePreloadContext): void {
   preloadPageData(context, true);
 }

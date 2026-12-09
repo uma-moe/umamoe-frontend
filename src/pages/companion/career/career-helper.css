@@ -72,6 +72,45 @@
   min-width: 0;
 }
 
+.cockpit-spotlight-band {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-secondary);
+  border-bottom: 1px solid var(--border-secondary);
+  background: color-mix(in srgb, #000 38%, var(--bg-primary));
+  min-width: 0;
+}
+
+:global(:root[data-theme='light']) .cockpit-spotlight-band {
+  background: var(--bg-quaternary);
+}
+
+:global([data-stage-layout='tall']) .cockpit-spotlight-band {
+  padding: 8px 9px;
+  gap: 8px;
+}
+
+.cockpit-spotlight-band + .cockpit-bottom-row {
+  border-top: 0;
+}
+
+.cockpit-spotlight-band :global(.event-card),
+.cockpit-spotlight-band :global(.prerace-card) {
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md);
+  background: var(--component-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.55);
+}
+
+:global(:root[data-theme='light']) .cockpit-spotlight-band :global(.event-card),
+:global(:root[data-theme='light']) .cockpit-spotlight-band :global(.prerace-card) {
+  background: var(--component-bg);
+  border-color: var(--border-strong);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 0.12);
+}
+
 .cockpit-bottom-row {
   display: grid;
   grid-template-columns: minmax(310px, 0.85fr) minmax(0, 1.15fr);
@@ -417,54 +456,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.spark-role-bar {
-  --control-height: 24px;
+.spark-subbar-right {
+  --control-height: 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex: none;
-  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
   min-width: 0;
-}
-
-.spark-role-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-
-.spark-role-select {
-  width: 112px;
-  min-width: 96px;
-  flex: none;
-}
-
-.spark-role-select :global(.select-control) {
-  height: 24px;
-  min-height: 24px;
-  padding: 0 7px;
-  gap: 4px;
-  border-radius: var(--radius-sm);
-  border-color: var(--border-primary);
-  font-size: 11px;
-}
-
-.spark-role-select :global(.select-control:focus),
-.spark-role-select :global(.select-control.open) {
-  border-color: var(--border-secondary);
-  box-shadow: none;
-}
-
-.spark-role-select :global(.selected-copy span) {
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.spark-role-select :global(.select-panel) {
-  width: max-content;
-  min-width: 124px;
 }
 
 .targets-popover-wrap {
@@ -491,14 +490,14 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
-  padding: 0 8px;
+  height: 22px;
+  padding: 0 7px;
   border: 1px solid var(--factor-field-border);
   border-radius: var(--radius-sm);
   background: var(--factor-field-bg);
   color: var(--factor-field-text);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 650;
   line-height: 1;
   white-space: nowrap;
@@ -735,7 +734,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 5px 6px;
+  padding: 4px 5px;
   min-width: 0;
 }
 
@@ -748,7 +747,7 @@
 }
 
 .spark-kpi-cell span {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 650;
   color: var(--color-text-subtle);
   white-space: nowrap;
@@ -757,7 +756,7 @@
 }
 
 .spark-kpi-cell strong {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 750;
   color: var(--color-text);
   white-space: nowrap;
@@ -766,7 +765,7 @@
 }
 
 .spark-kpi-cell small {
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -783,19 +782,6 @@
   font-weight: 650;
 }
 
-:global([data-stage-layout='tall']) .spark-kpi-strip {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-:global([data-stage-layout='tall']) .spark-kpi-cell:nth-child(3) {
-  padding-left: 0;
-  border-left: 0;
-}
-
-:global([data-stage-layout='tall']) .spark-kpi-cell:nth-child(n + 3) {
-  border-top: 1px solid var(--border-subtle);
-}
-
 .spark-stat-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -806,8 +792,8 @@
 .spark-stat-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 4px 5px;
+  gap: 1px;
+  padding: 3px 4px;
   min-width: 0;
 }
 
@@ -819,72 +805,55 @@
   border-left: 1px solid var(--border-subtle);
 }
 
-.spark-stat-top,
-.spark-stat-bottom {
+.spark-stat-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .spark-stat-name {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 9.5px;
+  gap: 2px;
+  font-size: 9px;
   font-weight: 700;
   color: var(--color-text-muted);
   white-space: nowrap;
 }
 
 .spark-stat-name img {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   object-fit: contain;
   flex: none;
 }
 
-.spark-stat-tier {
-  padding: 1px 4px;
-  border-radius: var(--radius-xs);
+.spark-stat-val {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.spark-stat-odds {
   font-size: 9px;
   font-weight: 700;
   line-height: 1.1;
   white-space: nowrap;
 }
 
-.spark-tier--high {
-  background: var(--color-secondary-soft);
+.spark-odds--high {
   color: var(--accent-success);
 }
 
-.spark-tier--mid {
-  background: var(--color-accent-soft);
+.spark-odds--mid {
   color: var(--stat-speed);
 }
 
-.spark-tier--low {
-  background: var(--surface-3);
+.spark-odds--low {
   color: var(--color-text-subtle);
-}
-
-.spark-stat-bottom strong {
-  font-size: 11px;
-  font-weight: 750;
-  color: var(--color-text);
-  white-space: nowrap;
-}
-
-.spark-stat-bottom span {
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--color-text-subtle);
-  white-space: nowrap;
-}
-
-:global([data-stage-layout='tall']) .spark-stat-cell {
-  padding: 3px 3px;
 }
 
 :global([data-stage-layout='tall']) .spark-stat-name img {
@@ -894,35 +863,36 @@
 .spark-nudge-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 6px;
   flex: none;
-  flex-wrap: wrap;
   min-width: 0;
 }
 
 .spark-nudge-label {
-  font-size: 10px;
-  font-weight: 650;
+  font-size: 9.5px;
+  font-weight: 700;
   color: var(--color-text-subtle);
   white-space: nowrap;
+  flex: none;
 }
 
 .spark-nudge-items {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .spark-nudge-chip {
-  padding: 1px 6px;
+  padding: 1px 5px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   background: var(--color-warning-soft);
   color: var(--accent-warning);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -930,52 +900,70 @@
 .spark-checklist-block {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  flex: none;
+  gap: 2px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .spark-section-head {
+  --segmented-compact-height: 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--color-text-muted);
 }
 
+.spark-section-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.spark-section-title-row :global(.segments button.selected) {
+  border-color: transparent;
+}
+
 .spark-section-meta {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 650;
   color: var(--color-text-subtle);
   white-space: nowrap;
 }
 
-.spark-checklist-scroll {
-  display: flex;
-  flex-direction: column;
+.spark-checklist-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 144px;
-  overflow-y: auto;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
 }
 
-:global([data-stage-layout='tall']) .spark-checklist-scroll {
-  max-height: 118px;
+@container (min-width: 440px) {
+  .spark-checklist-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
+  }
+
+  .spark-skill-row:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
 }
 
 .spark-skill-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 1px 8px;
+  display: flex;
   align-items: center;
-  padding: 4px 2px;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 2px;
   border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.2;
   min-width: 0;
 }
 
@@ -988,13 +976,14 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .spark-loop-tier {
   flex: none;
   padding: 1px 4px;
   border-radius: var(--radius-xs);
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 750;
   line-height: 1.1;
 }
@@ -1002,6 +991,11 @@
 .spark-loop-tier.is-core {
   background: var(--color-warning-soft);
   color: var(--accent-warning);
+}
+
+.spark-loop-tier.is-preset-core {
+  background: rgb(var(--accent-success-rgb) / 0.18);
+  color: var(--accent-success);
 }
 
 .spark-loop-tier.is-high {
@@ -1025,20 +1019,17 @@
 
 .spark-combo-tag {
   flex: none;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: var(--radius-xs);
   background: var(--surface-3);
   color: var(--color-text-subtle);
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.spark-skill-right {
-  flex: none;
-}
-
 .spark-skill-status {
+  flex: none;
   font-size: 10px;
   font-weight: 700;
   color: var(--color-text-subtle);
@@ -1053,22 +1044,13 @@
   color: var(--accent-warning);
 }
 
-.spark-skill-source {
-  grid-column: 1 / -1;
-  font-size: 9.5px;
-  color: var(--color-text-subtle);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .spark-context-strip {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   flex: none;
   padding-top: 2px;
-  font-size: 10px;
+  font-size: 9.5px;
   min-width: 0;
 }
 
@@ -1077,7 +1059,6 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
   min-width: 0;
 }
 
@@ -1085,11 +1066,16 @@
   font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
+  flex: none;
 }
 
 .spark-context-val {
   color: var(--color-text-muted);
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
 }
 
 .spark-context-warn {

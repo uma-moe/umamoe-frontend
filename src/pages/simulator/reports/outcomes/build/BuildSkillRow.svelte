@@ -20,7 +20,7 @@
     win?: number;
     fire: TheoryFire & { races?: number };
     /** `prior`: valued from recorded CM races, as it acts on the field. */
-    source: 'physics' | 'prior' | V5PurchaseValue['source'] | 'races' | 'unknown';
+    source: 'physics' | 'prior' | V5PurchaseValue['source'] | 'races' | 'rating' | 'unknown';
     countGated: boolean;
     locked?: boolean;
     /** The largest contribution in this build or skill list, represented by a full background bar. */
@@ -63,6 +63,7 @@
       posterior: 'Valued by V5 with paired race feedback',
       recovery_races: 'Valued by a paired recovery race estimate',
       races: 'Measured in races, paired over her build as it is',
+      rating: 'Exact career skill rating, scaled by her aptitudes',
       unknown: 'No individual score reported'
     }[source]
   );

@@ -526,10 +526,11 @@ export interface OptimizeResult {
   theory?: OptimizeTheory;
   model?: OptimizeModel;
   /**
-   * What gains measure: seconds she saves (`finish_time`, and older services that do not say), or how many more
-   * runners she beats in real CM fields (`field_place`).
+   * What gains measure: seconds she saves (`finish_time`, and older services that do not say), runners beaten in real
+   * CM fields (`field_place`), team win rate (`team_win`), raw Team Trials points including placement (`tt_points`),
+   * own raw Team Trials points only (`tt_own_points`), or career Uma skill rating (`rating`).
    */
-  objective?: 'finish_time' | 'field_place';
+  objective?: 'finish_time' | 'field_place' | 'team_win' | 'tt_points' | 'tt_own_points' | 'rating';
   fields?: OptimizeFields;
   /** Skills on offer that can never fire for her in these races, left out of the search. */
   inert?: Array<OptimizeInert>;

@@ -16,11 +16,9 @@ export interface PointSource {
   id: PointSourceId;
   label: string;
   color: string;
-  /** A deduction, which the stacked bars leave out and the tooltip lists. */
   penalty?: true;
 }
 
-/** Score sources in the order the bars stack them: the race's own items, then the bonuses on top. */
 export const POINT_SOURCES: PointSource[] = [
   { id: 'placing', label: 'Placing', color: '#3d8bfd' },
   { id: 'margin', label: 'Margin', color: '#f2a46b' },
@@ -32,13 +30,8 @@ export const POINT_SOURCES: PointSource[] = [
   { id: 'otherBonus', label: 'Ace, streak, support', color: '#c3c8d1' }
 ];
 
-/** `team_stadium_score_bonus.id`; 1 Ace, 2 Opponent Rating, 4–7 streaks, 8 Support. */
 const OPPONENT_RATING_BONUS = 2;
 
-/**
- * The source of a `team_stadium_raw_score` item, by id: 1–21 margins, 22 long shot, 23–24 rushed, 25 strong start,
- * 26–57 and 97 skills, 58–59 positioning, 60–71 placings, 72–91 target time.
- */
 function rawScoreSource(rawScoreId: number): PointSourceId | undefined {
   if (rawScoreId >= 1 && rawScoreId <= 22) return 'margin';
   if (rawScoreId === 23 || rawScoreId === 24) return 'rushed';
@@ -64,7 +57,6 @@ function noPoints(): PointsBySource {
   };
 }
 
-/** A runner's points in one race by source: each item's own points, and its bonuses apart. */
 export function pointsBySource(scores: TeamTrialScore[]): PointsBySource {
   const points = noPoints();
 
@@ -93,15 +85,11 @@ export interface BoxSummary {
 
 export interface RunnerPoints {
   key: string;
-  /** The runner as she ran her latest race. */
   runner: RaceRunner;
-  /** The distance categories she ran, in game order. */
   distanceTypes: number[];
   races: number;
-  /** Mean points per race by source. */
   meanBySource: PointsBySource;
   meanTotal: number;
-  /** The spread of her race totals; undefined below three races, which cannot show one. */
   spread?: BoxSummary;
   totals: number[];
 }
@@ -109,9 +97,7 @@ export interface RunnerPoints {
 export interface TeamTrialPoints {
   runners: RunnerPoints[];
   races: number;
-  /** Mean race total of the player's runners. */
   runnerAverage: number;
-  /** Mean team score per race, team items included. */
   teamAverage?: number;
 }
 
@@ -142,7 +128,6 @@ function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-/** The points of every scoring runner over the Team Trials races, best mean first. */
 export function teamTrialPoints(captures: ParsedRaceCapture[]): TeamTrialPoints | undefined {
   const races = captures.filter((capture) => capture.teamTrial !== undefined);
   const byRunner = new Map<

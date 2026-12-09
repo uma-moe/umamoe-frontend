@@ -11,6 +11,7 @@
   } from '@/pages/companion/career/career-events';
   import type { LiveCareerEventChoicePayload } from '@/pages/companion/companion-live-state';
   import type { DecodedChoiceOption } from '@/pages/companion/career/local-master';
+  import type { LoopPresetSkillBucket } from '@/pages/companion/career/spark-presets';
   import { moodIcon, SKILL_POINTS_ICON, statIcon } from '@/lib/game-assets/art-links';
   import Artwork from './Artwork.svelte';
   import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
@@ -32,6 +33,8 @@
     hoveredChoiceNumber?: number | null;
     cached?: boolean;
     gameToraUrl?: string | null;
+    loopSkillStatus?: (skillId: number, name?: string) => LoopPresetSkillBucket | null;
+    loopListName?: string | null;
     onhoverchoice?: (choice: AnalyzedEventChoice | null) => void;
     onhoverpreview?: (preview: EventChoiceHoverPreview | null) => void;
     onselectchoice?: (choice: AnalyzedEventChoice | null) => void;
@@ -54,6 +57,8 @@
     hoveredChoiceNumber = null,
     cached = false,
     gameToraUrl = null,
+    loopSkillStatus,
+    loopListName = null,
     onhoverchoice,
     onhoverpreview,
     onselectchoice,
@@ -301,14 +306,28 @@
   },
   insight?: EventSkillSlotInsight
 )}
-  <div class="eff-skill-row">
-    <SkillChip
-      name={skill.name}
-      icon={skill.icon}
-      level={skill.levelLabel}
-      rarity={skill.rarity}
-      variant="row"
-    />
+  {@const loopBucket = loopSkillStatus?.(skill.skillId, skill.name) ?? null}
+  <div
+    class="eff-skill-row"
+    class:is-loop-core={loopBucket === 'core'}
+  >
+    <span class="eff-skill-main">
+      <SkillChip
+        name={skill.name}
+        icon={skill.icon}
+        level={skill.levelLabel}
+        rarity={skill.rarity}
+        variant="row"
+      />
+      {#if loopBucket}
+        <span
+          class={`event-loop-tag is-${loopBucket}`}
+          title={`${loopBucket === 'core' ? 'Core' : loopBucket === 'flex' ? 'Flex' : 'Banned'} skill in ${loopListName || 'active looping list'}`}
+        >
+          {loopBucket === 'core' ? 'Core' : loopBucket === 'flex' ? 'Flex' : 'Ban'}
+        </span>
+      {/if}
+    </span>
     {#if insight}
       <span
         class={`slot-note slot-note--${insight.slotTone}`}
@@ -329,6 +348,7 @@
 >
   <header class="event-head">
     <div class="event-identity">
+      <span class="event-kind-pill">Event</span>
       {#if sourceImage}
         <Artwork
           src={sourceImage}
@@ -722,20 +742,41 @@
   }
 
   .event-head {
-    --control-height: 26px;
+    --control-height: 24px;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 5px 12px;
+    padding: 6px 12px;
     min-height: 36px;
-    border-bottom: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-tertiary) 60%, var(--component-bg));
+    border-bottom: 1px solid var(--border-primary);
     min-width: 0;
   }
 
+  :global(:root[data-theme='light']) .event-head {
+    background: var(--bg-tertiary);
+  }
+
   :global([data-stage-layout='tall']) .event-head {
-    padding: 5px 10px;
+    padding: 5px 8px;
+  }
+
+  .event-kind-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: var(--radius-xs);
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+    flex: none;
   }
 
   .event-identity {
@@ -881,12 +922,12 @@
   }
 
   .choice-cell.is-recommended {
-    background: rgb(var(--accent-success-rgb) / 0.065);
+    background: rgb(var(--accent-success-rgb) / 0.11);
   }
 
   .choice-cell.is-recommended:hover,
   .choice-cell.is-recommended.is-hovered {
-    background: rgb(var(--accent-success-rgb) / 0.12);
+    background: rgb(var(--accent-success-rgb) / 0.16);
   }
 
   .choice-cell.is-selected {
@@ -1109,8 +1150,47 @@
     --skill-row-font-size: 11px;
   }
 
+  .eff-skill-row.is-loop-core {
+    background: rgb(var(--accent-success-rgb) / 0.08);
+  }
+
+  .eff-skill-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
   .eff-skill-row :global(.skill-chip.row) {
     max-width: 100%;
+    min-width: 0;
+  }
+
+  .event-loop-tag {
+    padding: 0 4px;
+    border-radius: var(--radius-xs);
+    font-size: 9px;
+    font-weight: 750;
+    line-height: 14px;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .event-loop-tag.is-core {
+    background: rgb(var(--accent-success-rgb) / 0.18);
+    color: var(--accent-success);
+  }
+
+  .event-loop-tag.is-flex {
+    background: rgb(var(--accent-primary-rgb) / 0.16);
+    color: var(--accent-primary);
+  }
+
+  .event-loop-tag.is-ban {
+    background: rgb(var(--accent-error-rgb) / 0.16);
+    color: var(--accent-error);
   }
 
   .slot-note {

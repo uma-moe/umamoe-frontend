@@ -56,6 +56,7 @@ export interface StoredSparkTargets {
 }
 
 export const SPARK_TARGETS_STORAGE_KEY = 'uma:companion-spark-targets-v1';
+export const SPARK_TARGETS_UPDATED_EVENT = 'uma:spark-targets-updated';
 
 export const SPARK_LOOP_PRESETS: readonly SparkLoopPresetDefinition[] = [
   {
@@ -1293,6 +1294,9 @@ export function saveStoredSparkTargets(targets: StoredSparkTargets): void {
       SPARK_TARGETS_STORAGE_KEY,
       JSON.stringify(sanitizeStoredSparkTargets(targets))
     );
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(SPARK_TARGETS_UPDATED_EVENT));
+    }
   } catch {
     return;
   }

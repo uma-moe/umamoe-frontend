@@ -653,6 +653,14 @@
           <Button
             variant="ghost"
             size="sm"
+            icon="trophy"
+            href="/competitive/team-trials"
+          >
+            Open Team Trials Tracker &amp; Optimizer
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             icon="chart"
             href="/tools/statistics"
           >

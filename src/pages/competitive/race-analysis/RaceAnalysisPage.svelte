@@ -9,7 +9,8 @@
   import { loadCharacters } from '@/lib/game-data/characters';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { runnerName } from './race-character-display';
-  import { demoSkills, makeDemoRaces } from '@/pages/competitive/demo-races';
+  import { demoSkillCatalog, demoSkills, makeDemoRaces } from '@/pages/competitive/demo-races';
+  import { setPendingTeamTrialsFiles } from '@/pages/competitive/team-trials/team-trials-handoff';
   import RaceReplay from './replay/RaceReplay.svelte';
   import RaceStart from './start/RaceStart.svelte';
   import RaceUploadDialog from './RaceUploadDialog.svelte';
@@ -35,6 +36,7 @@
 
   let captures = $state.raw<ParsedRaceCapture[]>([]),
     errors = $state<string[]>([]),
+    teamTrialsNotice = $state<string[]>([]),
     loading = $state(false),
     demo = $state(false);
 
@@ -47,7 +49,6 @@
     sessionBusy = $state(false),
     simulationErrors = $state<string[]>([]);
 
-  // Keyed by each capture's recorded input, which a resimulated copy keeps.
   let simulating = $state.raw<ParsedRaceCapture['original']>(),
     simulationFailures = $state.raw(new Map<ParsedRaceCapture['original'], string>());
 
@@ -138,7 +139,6 @@
     return { status: simulating === active.original ? 'running' : 'queued' };
   });
 
-  /** The race on screen once its simulation is ready, as the simulator raced it. */
   const impactRace = $derived.by((): SkillImpactRace | undefined => {
     if (!simulable || !active || activeSimulation.status !== 'ready') return undefined;
 
@@ -155,7 +155,6 @@
     if (race) untrack(() => skillImpacts.prepare(race));
   });
 
-  /** A race simulated from the active capture; one simulated from another race stays hidden until it is back. */
   function ofActive<T extends { source: ParsedRaceCapture['original'] }>(value: T | undefined) {
     if (value === undefined || active?.original === undefined) return undefined;
 
@@ -166,6 +165,7 @@
     simulation.reset();
     skillImpacts.reset();
     uploadsOpen = false;
+    teamTrialsNotice = [];
     captures = makeDemoRaces(count);
     demo = true;
     selected = '0';
@@ -175,15 +175,58 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  async function hydrateCaptures(loaded: ParsedRaceCapture[]) {
+    await resolveReplayCourses(loaded);
+    try {
+      const characters = await loadCharacters();
+      for (const capture of loaded)
+        for (const runner of capture.runners) runner.name = runnerName(runner, characters);
+    } catch {
+      return;
+    }
+  }
+
+  async function commitCaptures(
+    loaded: ParsedRaceCapture[],
+    options: { replace: boolean; resimulate: boolean; scrollTop?: boolean }
+  ) {
+    if (!loaded.length) return;
+    await hydrateCaptures(loaded);
+
+    uploadsOpen = false;
+    captures = options.replace ? loaded : [...captures, ...loaded];
+    demo = false;
+    group = 'all';
+    if (options.replace) {
+      simulation.reset();
+      skillImpacts.reset();
+      simulationErrors = [];
+      simulationFailures = new Map();
+      selected = '0';
+      await tick();
+      if (options.scrollTop !== false) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    }
+    if (options.resimulate) void resimulateSession();
+  }
+
   async function receive(files: FileList) {
     loading = true;
     errors = [];
+    teamTrialsNotice = [];
     const loaded: ParsedRaceCapture[] = [];
-    // Sequential decoding keeps memory bounded when importing a whole session.
+    const teamTrialFiles: File[] = [];
+
     for (const file of Array.from(files)) {
       try {
         if (file.size > 50 * 1024 * 1024) throw new Error('File exceeds the 50 MB limit.');
-        loaded.push(...(await readRaceCaptures(file)));
+        const parsed = await readRaceCaptures(file);
+        if (parsed.some((capture) => capture.teamTrial !== undefined)) {
+          teamTrialFiles.push(file);
+        } else {
+          loaded.push(...parsed);
+        }
       } catch (error) {
         errors.push(
           `${file.name}: ${error instanceof Error ? error.message : 'Unable to read capture.'}`
@@ -191,34 +234,18 @@
       }
     }
 
-    if (loaded.length) {
-      await resolveReplayCourses(loaded);
-      try {
-        const characters = await loadCharacters();
-        for (const capture of loaded)
-          for (const runner of capture.runners) runner.name = runnerName(runner, characters);
-      } catch {
-        /* IDs remain usable offline. */
-      }
-
-      const replace = demo || !captures.length;
+    if (teamTrialFiles.length) {
+      setPendingTeamTrialsFiles(teamTrialFiles);
+      teamTrialsNotice = teamTrialFiles.map((file) => file.name);
       uploadsOpen = false;
-      captures = replace ? loaded : [...captures, ...loaded];
-      demo = false;
-      group = 'all';
-      if (replace) {
-        simulation.reset();
-        skillImpacts.reset();
-        simulationErrors = [];
-        simulationFailures = new Map();
-        selected = '0';
-        await tick();
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      }
+    }
+
+    if (loaded.length) {
+      const replace = demo || !captures.length;
+      await commitCaptures(loaded, { replace, resimulate: true });
     }
 
     loading = false;
-    if (loaded.length) void resimulateSession();
   }
 
   function clear() {
@@ -227,6 +254,7 @@
     skillImpacts.reset();
     captures = [];
     errors = [];
+    teamTrialsNotice = [];
     simulationErrors = [];
     simulationFailures = new Map();
     demo = false;
@@ -286,7 +314,6 @@
     simulation.openInSimulator(active, active.fileName + ' from race analysis');
   }
 
-  /** Shows one of the estimate's races with the winner, given by capture position, selected. */
   async function watchEstimatedRace(run: number, source: number) {
     if (!active) return;
 
@@ -308,14 +335,12 @@
     );
   }
 
-  /** Prioritizes the race on screen when viewing one race, or the active condition group in a session. */
   function nextSimulation() {
     if (captures.length === 1 && active && awaitsSimulation(active)) return active;
 
     return filtered.find(awaitsSimulation) ?? captures.find(awaitsSimulation);
   }
 
-  /** Resimulates every capture still waiting, one at a time; races added meanwhile join the queue. */
   async function resimulateSession() {
     if (sessionBusy) return;
 
@@ -413,6 +438,33 @@
       {/if}
     {/snippet}
     <div class="race-workspace">
+      {#if teamTrialsNotice.length}
+        <Banner
+          title={teamTrialsNotice.length === 1
+            ? 'Team Trials replay detected'
+            : `${teamTrialsNotice.length} Team Trials replays detected`}
+          tone="info"
+          reportable={false}
+          dismissible
+          ondismiss={() => (teamTrialsNotice = [])}
+        >
+          <p>
+            Team Trials replays are analyzed on the Team Trials page ({teamTrialsNotice.join(
+              ', '
+            )}).
+          </p>
+          <div class="tt-funnel-action">
+            <Button
+              variant="primary"
+              size="sm"
+              icon="trophy"
+              href="/competitive/team-trials"
+            >
+              Open Team Trials
+            </Button>
+          </div>
+        </Banner>
+      {/if}
       {#if errors.length}
         <Banner
           title="Some files could not be imported"
@@ -545,7 +597,7 @@
                   bind:group
                   {courses}
                   skillNames={demo ? demoSkills : skillNames}
-                  skillCatalog={demo ? undefined : skillCatalog}
+                  skillCatalog={demo ? demoSkillCatalog : skillCatalog}
                   pending={sessionBusy}
                   onselectrace={selectRace}
                   onreplay={watchRace}
@@ -561,4 +613,7 @@
 
 <style>
   @import './race-analysis-page.css';
+  .tt-funnel-action {
+    margin-top: 8px;
+  }
 </style>

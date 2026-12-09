@@ -28,6 +28,10 @@
       "description": "uma.moe addition. What the Build optimizer plans for: a Champions Meeting race or a Team Trials distance.",
       "enum": ["cm", "tt_sprint", "tt_mile", "tt_medium", "tt_long", "tt_dirt"]
     },
+    "ttGoal": {
+      "description": "uma.moe addition. For the tt_* modes: what the Build optimizer optimizes for (TT points including placement, own skill procs only, or career skill rating).",
+      "enum": ["points", "procs", "rating"]
+    },
     "opponents": {
       "description": "uma.moe addition, no longer read. Who the Build optimizer raced her against before it raced her alone: the leading teams of a CM (cm), eight copies of her (mirror), or the race sim field (field). Kept so older codes still validate.",
       "enum": ["cm", "mirror", "field"]

@@ -4,6 +4,7 @@ import {
   isTeamTrialCapture,
   teamTrialRaceInputs,
   teamTrialRunnerKey,
+  teamTrialTeamRunnerKey,
   type TeamTrialRace,
   type TeamTrialScore
 } from './team-trial-capture';
@@ -42,13 +43,12 @@ export interface RaceEvent {
 }
 
 export interface RaceRunner {
-  /** Position in gate order: the recorded replay lists runners by gate. */
   index: number;
-  /** Position in the capture's own runner list, which the simulator indexes its results by; index when missing. */
   sourceIndex?: number;
   cardId?: number;
   charaId?: number;
   trainedCharaId?: number;
+  teamMemberId?: number;
   name: string;
   trainerName?: string;
   isPlayer: boolean;
@@ -56,12 +56,10 @@ export interface RaceRunner {
   aptitudes: { surface?: number; distance?: number; style?: number };
   skillIds: number[];
   result?: RaceHorseResult;
-  /** Her Team Trials score items; only the player's team scores. */
   teamTrialScores?: TeamTrialScore[];
   raw: Record<string, unknown>;
 }
 
-/** Runners in the capture's own order, as the simulator's results and gate lists index them. */
 export function runnersInCaptureOrder(runners: RaceRunner[]): RaceRunner[] {
   return [...runners].sort((a, b) => (a.sourceIndex ?? a.index) - (b.sourceIndex ?? b.index));
 }
@@ -73,9 +71,7 @@ export interface ParsedRaceCapture {
   fileName: string;
   courseId?: number;
   raceInstanceId?: number;
-  /** Lateral lane width from the capture; never the race length. */
   laneDistanceMax?: number;
-  /** Race length resolved from course metadata, in metres. */
   raceDistance?: number;
   raceType?: string;
   randomSeed?: number;
@@ -84,7 +80,6 @@ export interface ParsedRaceCapture {
   runners: RaceRunner[];
   frames: RaceFrame[];
   events: RaceEvent[];
-  /** The round and team score of a race from a Team Trials file. */
   teamTrial?: TeamTrialRace;
 }
 
@@ -92,6 +87,24 @@ interface DecodedRace {
   frames: RaceFrame[];
   results: RaceHorseResult[];
   events: RaceEvent[];
+  distance?: number;
+}
+
+function pyRoundHalfEven(value: number): number {
+  const floor = Math.floor(value);
+  const diff = value - floor;
+  if (diff < 0.5) return floor;
+  if (diff > 0.5) return floor + 1;
+  return floor % 2 === 0 ? floor : floor + 1;
+}
+
+function decodedRaceDistance(frames: RaceFrame[], distanceDiffMax: number): number | undefined {
+  const lastFrame = frames.at(-1);
+  if (!lastFrame?.horses.length || !Number.isFinite(distanceDiffMax)) return undefined;
+  const maxPos = Math.max(...lastFrame.horses.map((horse) => horse.distance));
+  if (!Number.isFinite(maxPos) || maxPos <= 0) return undefined;
+  const meters = pyRoundHalfEven((maxPos - distanceDiffMax) / 100) * 100;
+  return meters >= 800 && meters <= 4000 ? meters : undefined;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -197,17 +210,12 @@ function skillIds(source: Record<string, unknown>): number[] {
     .filter((value): value is number => value !== undefined);
 }
 
-/** Identifies a trained character by its trainer and record ids; zero ids mean "not a rental". */
 function trainedCharaKey(viewerId?: number, trainedCharaId?: number) {
   if (!viewerId || !trainedCharaId) return undefined;
 
   return viewerId + ':' + trainedCharaId;
 }
 
-/**
- * API captures keep each runner's support deck, parents and sparks in a separate trained_chara_array.
- * The race entry's own fields win, since they describe the runner on race day.
- */
 function withTrainedChara(rawRunner: unknown, trainedCharas: unknown[]): unknown {
   const horse = record(rawRunner);
   const keys = [
@@ -273,10 +281,6 @@ function horseActRunner(member: unknown): unknown {
   };
 }
 
-/**
- * A runner entered by someone other than her owner, such as a practice room's borrowed runner, carries
- * the entrant as trainer_name. The owner name is empty everywhere else.
- */
 function ownerName(raw: Record<string, unknown>): string | undefined {
   return (
     text(raw, 'owner_trainer_name', 'ownerTrainerName') ??
@@ -293,6 +297,7 @@ function normalizeRunner(
   const raw = record(rawValue);
   const charaId = numeric(raw, 'chara_id', 'charaId', 'character_id', 'characterId');
   const cardId = numeric(raw, 'card_id', 'cardId');
+  const teamMemberId = numeric(raw, 'team_member_id', 'teamMemberId');
   const name =
     text(raw, 'chara_name', 'charaName', 'character_name', 'characterName', 'name') ??
     `Runner ${index + 1}`;
@@ -308,6 +313,7 @@ function normalizeRunner(
       'owner_trained_chara_id',
       'ownerTrainedCharaId'
     ),
+    ...(teamMemberId !== undefined ? { teamMemberId } : {}),
     name,
     trainerName: ownerName(raw),
     isPlayer: players.has(index),
@@ -391,6 +397,7 @@ function decodeGlobal(bytes: Uint8Array): DecodedRace {
     throw new Error('Invalid race timeline header.');
   let offset = 4 + headerLength;
   ensure(view, offset, 20);
+  const distanceDiffMax = view.getFloat32(offset, true);
   const horseCount = view.getInt32(offset + 4, true);
   const horseFrameSize = view.getInt32(offset + 8, true);
   const horseResultSize = view.getInt32(offset + 12, true);
@@ -450,7 +457,7 @@ function decodeGlobal(bytes: Uint8Array): DecodedRace {
     offset += 2 + eventSize;
   }
 
-  return { frames, results, events };
+  return { frames, results, events, distance: decodedRaceDistance(frames, distanceDiffMax) };
 }
 
 const jpHorseFrameSize = 12;
@@ -607,7 +614,7 @@ function findJpResults(view: DataView): RaceHorseResult[] {
       const result = readJpResult(view, offset).result;
       if (!byOrder.has(result.finishOrder)) byOrder.set(result.finishOrder, result);
     } catch {
-      /* Continue scanning the binary payload. */
+      continue;
     }
   }
 
@@ -650,6 +657,7 @@ function decodeJp(bytes: Uint8Array): DecodedRace {
   const headerLength = view.getInt32(0, true);
   const structOffset = 4 + headerLength;
   ensure(view, structOffset, 20);
+  const distanceDiffMax = view.getFloat32(structOffset, true);
   const horseCount = view.getInt32(structOffset + 4, true);
   if (horseCount < 1 || horseCount > 30) throw new Error('Invalid JP horse count.');
   const frames = jpFrames(view, horseCount);
@@ -663,7 +671,12 @@ function decodeJp(bytes: Uint8Array): DecodedRace {
   if (!parsed.results.length) parsed = { results: findJpResults(view), endOffset: null };
 
   if (!parsed.results.length) throw new Error('No JP horse results found.');
-  return { frames, results: parsed.results, events: jpEvents(view, parsed.endOffset) };
+  return {
+    frames,
+    results: parsed.results,
+    events: jpEvents(view, parsed.endOffset),
+    distance: decodedRaceDistance(frames, distanceDiffMax)
+  };
 }
 
 function decodeScenario(base64: string): DecodedRace {
@@ -682,7 +695,11 @@ function decodeScenario(base64: string): DecodedRace {
   }
 }
 
-export function parseRaceCapture(value: unknown, fileName = 'capture.json'): ParsedRaceCapture {
+export function parseRaceCapture(
+  value: unknown,
+  fileName = 'capture.json',
+  options?: { allowUndecodableScenario?: boolean }
+): ParsedRaceCapture {
   const envelope = record(value);
   if (envelope.capture && envelope.resimulation) {
     const original = parseRaceCapture(envelope.capture, fileName),
@@ -735,8 +752,20 @@ export function parseRaceCapture(value: unknown, fileName = 'capture.json'): Par
       ? text(input, 'race_scenario', 'raceScenario')
       : text(input, '<SimDataBase64>k__BackingField', 'simDataBase64');
 
-  if (!scenario) throw new Error('The capture does not include a compressed race scenario.');
-  const decoded = decodeScenario(scenario);
+  let decoded: DecodedRace;
+  if (!scenario) {
+    if (!options?.allowUndecodableScenario) {
+      throw new Error('The capture does not include a compressed race scenario.');
+    }
+    decoded = { frames: [], results: [], events: [] };
+  } else {
+    try {
+      decoded = decodeScenario(scenario);
+    } catch (error) {
+      if (!options?.allowUndecodableScenario) throw error;
+      decoded = { frames: [], results: [], events: [] };
+    }
+  }
   const players = playerIndices(input);
   const course = record(
     first(
@@ -790,6 +819,7 @@ export function parseRaceCapture(value: unknown, fileName = 'capture.json'): Par
         'LaneDistanceMax',
         '<LaneDistanceMax>k__BackingField'
       ),
+    raceDistance: decoded.distance,
     raceType: text(input, 'race_type', 'raceType', 'RaceType', '<RaceType>k__BackingField'),
     randomSeed: numeric(
       input,
@@ -871,27 +901,82 @@ export function applyResimulation(capture: ParsedRaceCapture, value: unknown): P
   };
 }
 
-/**
- * Every race a capture holds: one, or each race of a Team Trials file. A Team Trials race marks the player's team,
- * which the game seats as team 1 and alone scores.
- */
-export function parseRaceCaptures(value: unknown, fileName = 'capture.json'): ParsedRaceCapture[] {
+export function parseRaceCaptures(
+  value: unknown,
+  fileName = 'capture.json',
+  lastModified?: number
+): ParsedRaceCapture[] {
   if (!isTeamTrialCapture(value)) return [parseRaceCapture(value, fileName)];
 
-  const races = teamTrialRaceInputs(value);
+  const races = teamTrialRaceInputs(value, { fileName, lastModified });
   if (!races.length) throw new Error('The Team Trials file holds no races.');
 
-  return races.map(({ input, race, runnerScores }) => {
-    const capture = parseRaceCapture(input, `${fileName} · Race ${race.round}`);
+  return races.map(({ input, race, runnerScores, runnerScoresByTeam, runnerFinishOrders }) => {
+    const capture = parseRaceCapture(input, `${fileName} · Race ${race.round}`, {
+      allowUndecodableScenario: true
+    });
+    const scenarioDecoded = capture.frames.length > 0;
     const runners = capture.runners.map((runner) => {
-      const teamTrialScores = runnerScores.get(teamTrialRunnerKey(runner.raw));
+      const hasViewerId = runner.raw.viewer_id !== undefined && runner.raw.viewer_id !== null;
+      const key = teamTrialRunnerKey(runner.raw);
+      const teamKey = teamTrialTeamRunnerKey(runner.raw);
       const isPlayer = Number(runner.raw.team_id) === 1;
+      const teamTrialScores = isPlayer
+        ? ((hasViewerId ? runnerScores.get(key) : undefined) ?? runnerScoresByTeam.get(teamKey))
+        : undefined;
+      const fallbackOrder =
+        (hasViewerId ? runnerFinishOrders.get(key) : undefined) ?? runnerFinishOrders.get(teamKey);
+      const result =
+        runner.result ??
+        (fallbackOrder !== undefined
+          ? {
+              finishOrder: fallbackOrder,
+              finishTime: 0,
+              finishDiffTime: 0,
+              runningStyle: numeric(runner.raw, 'running_style', 'runningStyle') ?? 0
+            }
+          : undefined);
 
-      return { ...runner, isPlayer, ...(teamTrialScores ? { teamTrialScores } : {}) };
+      return { ...runner, isPlayer, result, ...(teamTrialScores ? { teamTrialScores } : {}) };
     });
 
-    return { ...capture, runners, teamTrial: race };
+    return {
+      ...capture,
+      runners,
+      teamTrial: { ...race, scenarioDecoded }
+    };
   });
+}
+
+function distanceTypeFromCourse(surface: number, distance: number): number {
+  if (surface === 2) return 5;
+  if (distance <= 1400) return 1;
+  if (distance <= 1800) return 2;
+  if (distance <= 2400) return 3;
+  return 4;
+}
+
+export function applyCourseMetadata(
+  captures: ParsedRaceCapture[],
+  courses: Readonly<Record<string, { distance: number; surface: number }>>,
+  courseIdsByInstance?: ReadonlyMap<number, number>
+): void {
+  for (const capture of captures) {
+    if (!capture.courseId && capture.raceInstanceId && courseIdsByInstance) {
+      capture.courseId = courseIdsByInstance.get(capture.raceInstanceId);
+    }
+    const course = capture.courseId ? courses[capture.courseId] : undefined;
+    if (!course) continue;
+    if (!capture.raceDistance) capture.raceDistance = course.distance;
+    if (capture.teamTrial) {
+      if (capture.teamTrial.distanceType === undefined) {
+        capture.teamTrial.distanceType = distanceTypeFromCourse(course.surface, course.distance);
+      }
+      if (capture.teamTrial.surface === undefined) {
+        capture.teamTrial.surface = course.surface === 2 ? 'Dirt' : 'Turf';
+      }
+    }
+  }
 }
 
 export async function readRaceCaptures(file: File): Promise<ParsedRaceCapture[]> {
@@ -907,5 +992,5 @@ export async function readRaceCaptures(file: File): Promise<ParsedRaceCapture[]>
     throw new Error('The selected file is not valid JSON or gzip-compressed JSON.');
   }
 
-  return parseRaceCaptures(value, file.name);
+  return parseRaceCaptures(value, file.name, file.lastModified);
 }

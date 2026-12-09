@@ -673,8 +673,42 @@ function analyzeBranch(params: {
     }
   }
 
-  // 5. Skill Hints & Direct Skill Gains slotted into live SP Planner
   const learnedSet = new Set(career.learnedSkills.map((s) => s.skillId));
+  const learnedMaxRarityByGroup = new Map<number, number>();
+  const learnedMaxRateByGroupRarity = new Map<string, number>();
+  const eventSkillGroupOf = (id: number, info: SkillData | undefined): number => {
+    if (info?.groupId && info.groupId > 0) return info.groupId;
+    if (info && id >= 200000 && id < 300000) return Math.floor(id / 10);
+    return 0;
+  };
+  for (const sk of career.learnedSkills) {
+    const skInfo = catalog.skills.get(sk.skillId);
+    if (!skInfo) continue;
+    const g = eventSkillGroupOf(sk.skillId, skInfo);
+    if (g <= 0 || skInfo.rarity <= 0) continue;
+    learnedMaxRarityByGroup.set(g, Math.max(learnedMaxRarityByGroup.get(g) ?? 0, skInfo.rarity));
+    if (skInfo.groupRate && skInfo.groupRate > 0) {
+      const key = `${g}:${skInfo.rarity}`;
+      learnedMaxRateByGroupRarity.set(
+        key,
+        Math.max(learnedMaxRateByGroupRarity.get(key) ?? 0, skInfo.groupRate)
+      );
+    }
+  }
+  const isEventSkillOwned = (skillId: number, info: SkillData | undefined): boolean => {
+    if (learnedSet.has(skillId)) return true;
+    const g = eventSkillGroupOf(skillId, info);
+    const rarityNum = info?.rarity ?? 0;
+    if (g <= 0 || rarityNum <= 0) return false;
+    if ((learnedMaxRarityByGroup.get(g) ?? 0) > rarityNum) return true;
+    if (
+      Boolean(info?.groupRate && info.groupRate > 0) &&
+      (learnedMaxRateByGroupRarity.get(`${g}:${rarityNum}`) ?? 0) > (info?.groupRate ?? 0)
+    ) {
+      return true;
+    }
+    return false;
+  };
   const hintMap = new Map<number, PlannedSkillHintInput>();
   for (const h of career.skillHints) {
     hintMap.set(h.skillId, { ...h });
@@ -690,7 +724,7 @@ function analyzeBranch(params: {
     const inherited = sg.skillId >= 900000 && sg.skillId < 1000000;
     const rarity = skillRarity(info, inherited);
     const name = info?.name ?? `Skill ${sg.skillId}`;
-    const alreadyOwned = learnedSet.has(sg.skillId);
+    const alreadyOwned = isEventSkillOwned(sg.skillId, info);
     const existingHint = hintMap.get(sg.skillId);
     const currentHintLevel = existingHint?.hintLevel ?? 0;
     const nextHintLevel = sg.directGain
@@ -792,7 +826,7 @@ function analyzeBranch(params: {
     const inherited = fg.skillId >= 900000 && fg.skillId < 1000000;
     const rarity = skillRarity(info, inherited);
     const name = info?.name ?? `Skill ${fg.skillId}`;
-    const alreadyOwned = learnedSet.has(fg.skillId);
+    const alreadyOwned = isEventSkillOwned(fg.skillId, info);
     const existingHint = hintMap.get(fg.skillId);
     const currentHintLevel = existingHint?.hintLevel ?? 0;
     const nextHintLevel = Math.min(5, currentHintLevel + 1);

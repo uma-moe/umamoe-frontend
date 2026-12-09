@@ -190,6 +190,8 @@ interface WireMasterCatalog {
     half: number;
     race_permission: number;
     need_fan_count: number;
+    course_id?: number;
+    start_time?: number;
     distance?: number;
     ground?: number;
     fan_count?: number;
@@ -518,6 +520,8 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
       turnLabel: label,
       years: yearsFromPermission(race.race_permission),
       needFanCount: race.need_fan_count > 0 ? race.need_fan_count : undefined,
+      courseId: race.course_id && race.course_id > 0 ? race.course_id : undefined,
+      startTime: race.start_time && race.start_time > 0 ? race.start_time : undefined,
       distance: race.distance && race.distance > 0 ? race.distance : undefined,
       ground: race.ground && race.ground > 0 ? race.ground : undefined,
       fanCount: race.fan_count && race.fan_count > 0 ? race.fan_count : undefined,

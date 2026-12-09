@@ -109,6 +109,12 @@
     "priority": 0.8,
     "changeFrequency": "daily"
   },
+  "/competitive/team-trials": {
+    "title": "Team Trials | uma.moe",
+    "description": "Analyze Uma Musume Team Trials replays, score breakdowns, skill activations, and optimize your 15-slot lineup.",
+    "priority": 0.8,
+    "changeFrequency": "weekly"
+  },
   "/tools/master-data": {
     "title": "Uma Musume Master Data Browser | uma.moe",
     "description": "Browse Uma Musume game tables and run SQLite queries locally to investigate characters, skills, races, and other game data.",

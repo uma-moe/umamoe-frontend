@@ -14,8 +14,6 @@ declare module 'sv-router' {
   }
 }
 
-// Angular accepts backend OAuth redirects on any page, including /?token=….
-// Route those through the same callback before the router reads the initial URL.
 if (typeof location !== 'undefined' && location.pathname !== '/signin') {
   const params = new URLSearchParams(location.search);
   const token = params.get('token');
@@ -33,11 +31,11 @@ const loadProfilePlaceholderPage: PageLoader = () =>
 const loadSettingsPage: PageLoader = () => import('@/pages/settings/SettingsPage.svelte');
 const loadLegacyRedirectPage: PageLoader = () => import('./LegacyRedirectPage.svelte');
 
-// Public URLs stay stable; each page owns its lazy-loaded implementation.
 const pageModules = {
   '/': () => import('@/pages/home/HomePage.svelte'),
   '/competitive/race-analysis': () =>
     import('@/pages/competitive/race-analysis/RaceAnalysisPage.svelte'),
+  '/competitive/team-trials': () => import('@/pages/competitive/team-trials/TeamTrialsPage.svelte'),
   '/competitive/cm-data': () => import('@/pages/competitive/CmDataPage.svelte'),
   '/tools/master-data': () => import('@/pages/tools/MasterDataPage.svelte'),
   '/tools/gacha-simulator': () => import('@/pages/tools/GachaSimulatorPage.svelte'),
@@ -66,9 +64,9 @@ const pageModules = {
   '/profile/:accountId/titles': loadProfilePlaceholderPage,
   '/profile/:accountId': () => import('@/pages/profile/ProfilePage.svelte'),
   '/settings': loadSettingsPage,
-  // The backend returns finished login connects here with ?success= or ?error=.
   '/auth/connect': loadSettingsPage,
   '/wip': () => import('@/pages/errors/WipPage.svelte'),
+  '/team-trials': loadLegacyRedirectPage,
   '/competitive': loadLegacyRedirectPage,
   '/inheritance': loadLegacyRedirectPage,
   '/support-cards': loadLegacyRedirectPage,
@@ -76,31 +74,24 @@ const pageModules = {
   '/shame': loadLegacyRedirectPage
 } as const;
 
-/** This chunk names every page chunk by its hash, so its own address changes whenever any page's code does. */
 const PAGE_CODE_BUILD = import.meta.url;
 
 let warmingPages = false;
 function warmPageModules(): void {
   if (warmingPages) return;
   warmingPages = true;
-  // The dev server sends every module on its own and uncached, so warming all pages there is thousands of requests.
   if (import.meta.env.DEV) return;
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
     return;
-  // Once per build is enough: afterwards the HTTP cache has every page, and opening one reads it from there.
   if (pagesAlreadyWarmed(PAGE_CODE_BUILD)) return;
 
   let everyPageLoaded = true;
-  // Import code only, not page data. Native modules and hashed HTTP assets are
-  // reused on navigation; one import per idle turn keeps startup/input first.
   const pages: Array<() => Promise<unknown>> = [
     ...new Set(Object.values(pageModules)),
     () => import('@/pages/timeline/TimelineContent.svelte'),
-    // Most data pages draw charts, whose renderer otherwise loads only once one scrolls near.
     () => import('@/components/charts/EChartsSurface.svelte')
   ];
 
-  // The planner shares its pickers with Database and Veterans; route-preload warms beforeLoad helpers.
   pages.unshift(pageModules['/tools/lineage-planner'], () => import('./route-preload'));
   function next(): void {
     const run = () => {
@@ -110,14 +101,12 @@ function warmPageModules(): void {
         return;
       }
 
-      // An idle CPU can still have critical data or page code in flight.
       if (pendingPageRequests) {
         void whenPageRequestsIdle().then(next);
         return;
       }
 
       const load = pages.shift();
-      // Vite's CSS preloader can throw before returning the import promise.
       if (load)
         void Promise.resolve()
           .then(async () => {
@@ -130,7 +119,6 @@ function warmPageModules(): void {
     };
 
     if (!pages.length) {
-      // A page that failed to load is still missing, so the next page load tries the whole set again.
       if (everyPageLoaded) rememberPagesWarmed(PAGE_CODE_BUILD);
       return;
     }
@@ -145,16 +133,12 @@ function warmPageModules(): void {
 const deferredRoute = (loadPage: PageLoader) =>
   ({ meta: { loadPage }, '/': DeferredPage }) as const;
 
-// The router commits the URL and frame without fetching page code. It resolves inside
-// DeferredPage, so an uncached chunk cannot hold the old route on screen.
 const pageRoutes = Object.fromEntries(
   Object.entries(pageModules).map(([path, loadPage]) => [path, deferredRoute(loadPage)])
 ) as {
   [Path in keyof typeof pageModules]: { meta: { loadPage: PageLoader }; '/': typeof DeferredPage };
 };
 
-// sv-router detects lazy routes by searching the function body for import().
-// Timeline is eager; its nested content imports must not be mistaken for a loader.
 const TimelineRoute: typeof TimelinePage = (anchor, props) => TimelinePage(anchor, props);
 
 const productRoutes = {
@@ -178,7 +162,6 @@ const productRoutes = {
     onError: () => {
       pendingRoute.set(null);
     },
-    // Page data is preloaded by link-preload, which sees the link's query string (sv-router drops it here).
     onPreload: (context: { meta: { loadPage?: PageLoader } }) => {
       void context.meta.loadPage?.().catch(() => {});
     }
@@ -188,9 +171,6 @@ const productRoutes = {
   '*': loadLegacyRedirectPage
 } as const;
 
-// The gallery is available by direct URL only and stays out of the initial
-// bundle; the simulator debug view sits beside the product page the same way.
-// None of these are in the feature manifest, so none appear in navigation.
 const uiLabRoute = deferredRoute(() => import('@/pages/ui/UiLabPage.svelte'));
 const companionRoute = deferredRoute(() => import('@/pages/companion/CompanionPage.svelte'));
 
@@ -198,8 +178,6 @@ export const router = createRouter({
   ...productRoutes,
   '/ui': uiLabRoute,
   '/ui-lab': uiLabRoute,
-  // The simulator tabs share one layout, so the heading and tabs stay while the tab below changes. Each tab's code
-  // loads before the switch; the layout warms all three, so switching shows the next tab at once.
   '/simulator': {
     layout: () => import('@/pages/simulator/shell/SimulatorLayout.svelte'),
     '/race': () => import('@/pages/simulator/RaceSimPage.svelte'),

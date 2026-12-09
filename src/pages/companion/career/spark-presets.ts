@@ -12,8 +12,27 @@ export const SPARK_PRESET_CODE_PREFIX = 'UMAMOE1.';
 export const SPARK_PRESETS_STORAGE_KEY = 'uma:companion-spark-presets-v1';
 export const ACTIVE_SPARK_PRESET_STORAGE_KEY = 'uma:companion-active-spark-preset-v1';
 export const COMPARED_SPARK_PRESETS_STORAGE_KEY = 'uma:companion-compared-spark-presets-v1';
+export const ACTIVE_SPARK_PRESET_UPDATED_EVENT = 'uma:active-spark-preset-updated';
+export const USER_SPARK_PRESETS_UPDATED_EVENT = 'uma:user-spark-presets-updated';
 
 export type SparkPresetGroup = 'general' | 'loop' | 'ladder' | 'imported';
+export type LoopPresetSkillBucket = 'core' | 'flex' | 'ban';
+
+export interface PresetSkillLookup {
+  match(skillId: number, skillName?: string): LoopPresetSkillBucket | null;
+}
+
+export interface PresetMidCareerChecklistItem {
+  skillId: number;
+  name: string;
+  icon?: string;
+  bucket: 'core' | 'flex';
+  tierTag?: string;
+  isKey: boolean;
+  status: 'learned' | 'hinted' | 'missing';
+  hintLevel?: number;
+  procPct: number;
+}
 
 export interface SparkSkillPreset {
   id: string;
@@ -474,6 +493,201 @@ export function encodeSparkPresetCode(preset: SparkSkillPreset): string {
   return `${SPARK_PRESET_CODE_PREFIX}${encodeUtf8ToBase64Url(JSON.stringify(wire))}`;
 }
 
+function normalizeSkillFamily(name: string): string {
+  return normalizeLoopSkillName(
+    stripPlusSuffix(name)
+      .replace(/[○◎×]+$/u, '')
+      .trim()
+  );
+}
+
+export function createPresetSkillLookup(
+  preset: SparkSkillPreset | null | undefined,
+  skillsCatalog?: ReadonlyMap<number, SkillData>
+): PresetSkillLookup {
+  if (!preset || preset.group === 'general') {
+    return {
+      match: () => null
+    };
+  }
+
+  const byExactId = new Map<number, LoopPresetSkillBucket>();
+  const byGroupBase = new Map<number, LoopPresetSkillBucket>();
+  const byName = new Map<string, LoopPresetSkillBucket>();
+
+  const registerList = (ids: readonly number[], bucket: LoopPresetSkillBucket): void => {
+    for (const sid of ids) {
+      if (!byExactId.has(sid)) byExactId.set(sid, bucket);
+      if (sid >= 200000 && sid < 300000) {
+        const base = Math.floor(sid / 10);
+        if (!byGroupBase.has(base)) byGroupBase.set(base, bucket);
+      }
+      const meta = resolvePresetSkillMeta(sid, skillsCatalog);
+      if (meta.sparkBase && meta.sparkBase >= 200000 && meta.sparkBase < 300000) {
+        const sparkGroup = Math.floor(meta.sparkBase / 10);
+        if (!byGroupBase.has(sparkGroup)) byGroupBase.set(sparkGroup, bucket);
+      }
+      if (!meta.name.startsWith('Skill ')) {
+        const norm = normalizeSkillFamily(meta.name);
+        if (norm && !byName.has(norm)) byName.set(norm, bucket);
+      }
+    }
+  };
+
+  registerList(preset.skill_ids, 'core');
+  registerList(preset.nice_skill_ids, 'flex');
+  registerList(preset.avoid_skill_ids, 'ban');
+
+  return {
+    match(skillId: number, skillName?: string): LoopPresetSkillBucket | null {
+      const trimmedName = skillName?.trim() ?? '';
+      if (trimmedName.endsWith('×')) return null;
+
+      if (Number.isFinite(skillId) && skillId > 0) {
+        const direct = byExactId.get(skillId);
+        if (direct) return direct;
+        if (skillId >= 200000 && skillId < 300000) {
+          const byGroup = byGroupBase.get(Math.floor(skillId / 10));
+          if (byGroup) return byGroup;
+        }
+      }
+
+      const resolvedName = trimmedName || skillsCatalog?.get(skillId)?.name || '';
+      if (resolvedName) {
+        const norm = normalizeSkillFamily(resolvedName);
+        if (norm) {
+          const matched = byName.get(norm);
+          if (matched) return matched;
+        }
+      }
+      return null;
+    }
+  };
+}
+
+export function buildPresetMidCareerChecklist(params: {
+  preset: SparkSkillPreset;
+  learnedSkills: ReadonlyArray<{ skillId: number; name: string; rarity?: string }>;
+  skillHints: ReadonlyArray<{ skillId: number; name: string; hintLevel: number; rarity?: string }>;
+  skillsCatalog?: ReadonlyMap<number, SkillData>;
+}): PresetMidCareerChecklistItem[] {
+  const { preset, learnedSkills, skillHints, skillsCatalog } = params;
+  if (preset.group === 'general') return [];
+
+  const learnedByGroup = new Map<number, { rarity?: string; name: string }>();
+  const learnedByName = new Map<string, { rarity?: string; name: string }>();
+  for (const sk of learnedSkills) {
+    if (sk.name.trim().endsWith('×')) continue;
+    const isHigher = (prev?: { rarity?: string; name: string }): boolean => {
+      if (!prev) return true;
+      const rank = (r?: string, n?: string): number =>
+        r === 'gold' || r === 'evolved' ? 3 : n?.trim().endsWith('◎') ? 2 : 1;
+      return rank(sk.rarity, sk.name) > rank(prev.rarity, prev.name);
+    };
+    if (sk.skillId >= 200000 && sk.skillId < 300000) {
+      const base = Math.floor(sk.skillId / 10);
+      if (isHigher(learnedByGroup.get(base))) {
+        learnedByGroup.set(base, { rarity: sk.rarity, name: sk.name });
+      }
+    }
+    const norm = normalizeSkillFamily(sk.name);
+    if (norm && isHigher(learnedByName.get(norm))) {
+      learnedByName.set(norm, { rarity: sk.rarity, name: sk.name });
+    }
+  }
+
+  const hintByGroup = new Map<number, number>();
+  const hintByName = new Map<string, number>();
+  for (const hint of skillHints) {
+    if (hint.name.trim().endsWith('×')) continue;
+    if (hint.skillId >= 200000 && hint.skillId < 300000) {
+      const base = Math.floor(hint.skillId / 10);
+      hintByGroup.set(base, Math.max(hintByGroup.get(base) ?? 0, hint.hintLevel));
+    }
+    const norm = normalizeSkillFamily(hint.name);
+    if (norm) {
+      hintByName.set(norm, Math.max(hintByName.get(norm) ?? 0, hint.hintLevel));
+    }
+  }
+
+  const keySet = new Set(preset.key_skill_ids ?? []);
+  const items: PresetMidCareerChecklistItem[] = [];
+  const seenIds = new Set<number>();
+
+  const pushEntry = (sid: number, bucket: 'core' | 'flex'): void => {
+    if (seenIds.has(sid)) return;
+    seenIds.add(sid);
+    const meta = resolvePresetSkillMeta(sid, skillsCatalog);
+    const base = sid >= 200000 && sid < 300000 ? Math.floor(sid / 10) : -1;
+    const sparkGroup =
+      meta.sparkBase && meta.sparkBase >= 200000 && meta.sparkBase < 300000
+        ? Math.floor(meta.sparkBase / 10)
+        : -1;
+    const norm = meta.name.startsWith('Skill ') ? '' : normalizeSkillFamily(meta.name);
+
+    const learned =
+      (base > 0 ? learnedByGroup.get(base) : undefined) ??
+      (sparkGroup > 0 ? learnedByGroup.get(sparkGroup) : undefined) ??
+      (norm ? learnedByName.get(norm) : undefined);
+
+    if (learned) {
+      const procPct =
+        learned.rarity === 'gold' || learned.rarity === 'evolved'
+          ? 40
+          : learned.name.trim().endsWith('◎')
+            ? 25
+            : 20;
+      items.push({
+        skillId: sid,
+        name: meta.name,
+        icon: meta.icon,
+        bucket,
+        tierTag: preset.tiers?.[sid],
+        isKey: keySet.has(sid),
+        status: 'learned',
+        procPct
+      });
+      return;
+    }
+
+    const hintLevel =
+      (base > 0 ? hintByGroup.get(base) : undefined) ??
+      (sparkGroup > 0 ? hintByGroup.get(sparkGroup) : undefined) ??
+      (norm ? hintByName.get(norm) : undefined);
+
+    if (hintLevel !== undefined) {
+      items.push({
+        skillId: sid,
+        name: meta.name,
+        icon: meta.icon,
+        bucket,
+        tierTag: preset.tiers?.[sid],
+        isKey: keySet.has(sid),
+        status: 'hinted',
+        hintLevel,
+        procPct: 20
+      });
+      return;
+    }
+
+    items.push({
+      skillId: sid,
+      name: meta.name,
+      icon: meta.icon,
+      bucket,
+      tierTag: preset.tiers?.[sid],
+      isKey: keySet.has(sid),
+      status: 'missing',
+      procPct: 20
+    });
+  };
+
+  for (const sid of preset.skill_ids) pushEntry(sid, 'core');
+  for (const sid of preset.nice_skill_ids) pushEntry(sid, 'flex');
+
+  return items;
+}
+
 export function resolvePresetSkillMeta(
   skillId: number,
   skillsCatalog?: ReadonlyMap<number, SkillData>
@@ -738,6 +952,7 @@ export function createDummySparkPresetProvider(): SparkPresetProvider {
       if (typeof window === 'undefined') return;
       try {
         window.localStorage.setItem(SPARK_PRESETS_STORAGE_KEY, JSON.stringify(presets));
+        window.dispatchEvent(new CustomEvent(USER_SPARK_PRESETS_UPDATED_EVENT));
       } catch {
         return;
       }
@@ -754,6 +969,9 @@ export function createDummySparkPresetProvider(): SparkPresetProvider {
       if (typeof window === 'undefined') return;
       try {
         window.localStorage.setItem(ACTIVE_SPARK_PRESET_STORAGE_KEY, presetId);
+        window.dispatchEvent(
+          new CustomEvent(ACTIVE_SPARK_PRESET_UPDATED_EVENT, { detail: presetId })
+        );
       } catch {
         return;
       }

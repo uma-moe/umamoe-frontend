@@ -1,5 +1,6 @@
 import { idbRequest, transactionComplete } from '@/lib/indexed-db';
 import type { MonteCarloGateOrder } from './requests/race-sim-request';
+import type { RaceType } from './requests/stamina-request';
 import type { MonteCarloResult } from './simulator-repository';
 import type { SimulatorUma } from './simulator-uma';
 
@@ -9,6 +10,8 @@ export interface SimulatorHandoff {
   umas: SimulatorUma[];
   courseId: number;
   raceInstanceId?: number;
+  raceType?: RaceType;
+  isCareer?: boolean;
   /** Simulator condition values: ground, weather and season as the session's selects hold them. */
   conditions: { ground?: string; weather?: string; season?: string };
   seed: number;
@@ -83,17 +86,20 @@ export const SIMULATOR_HANDOFF_PARAMETER = 'handoff';
  */
 export async function openSimulatorHandoff(handoff: SimulatorHandoff): Promise<void> {
   const tab = window.open('', '_blank');
-  if (!tab)
-    throw new Error('The browser blocked the new tab. Allow pop-ups for this site and retry.');
-
-  tab.document.title = 'Opening the race simulator…';
+  if (tab) {
+    tab.document.title = 'Opening the race simulator…';
+  }
   try {
     const token = await stageSimulatorHandoff(handoff);
     const address = new URL('/simulator/race', location.origin);
     address.searchParams.set(SIMULATOR_HANDOFF_PARAMETER, token);
-    tab.location.replace(address.href);
+    if (tab) {
+      tab.location.replace(address.href);
+    } else {
+      window.location.assign(address.href);
+    }
   } catch (error) {
-    tab.close();
+    tab?.close();
     throw error;
   }
 }

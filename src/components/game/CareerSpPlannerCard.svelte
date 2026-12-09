@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -10,6 +11,7 @@
     type SpPlannerSort,
     type SpPlannerStrategy
   } from '@/pages/companion/career/career-planner';
+  import type { LoopPresetSkillBucket } from '@/pages/companion/career/spark-presets';
   import SkillChip from './SkillChip.svelte';
   import SkillPoints from './SkillPoints.svelte';
   import {
@@ -37,6 +39,13 @@
     onclearpartner?: () => void;
     hasOverrides?: boolean;
     highlightedSkillIds?: ReadonlySet<number> | null;
+    loopSkillStatus?: (skillId: number, name?: string) => LoopPresetSkillBucket | null;
+    loopListName?: string | null;
+    loopSummary?: string | null;
+    loopPresetPicker?: Snippet;
+    panelMode?: 'hints' | 'buy' | 'sparks';
+    sparksContent?: Snippet;
+    sparksSubbarRight?: Snippet;
   }
 
   let {
@@ -56,16 +65,28 @@
     onresetoverrides,
     onclearpartner,
     hasOverrides = false,
-    highlightedSkillIds = null
+    highlightedSkillIds = null,
+    loopSkillStatus,
+    loopListName = null,
+    loopSummary = null,
+    loopPresetPicker,
+    panelMode = $bindable<'hints' | 'buy' | 'sparks'>('hints'),
+    sparksContent,
+    sparksSubbarRight
   }: Props = $props();
 
   const HINT_DISCOUNT_PCT = [0, 10, 20, 30, 35, 40] as const;
   const HINT_PIPS = [1, 2, 3, 4, 5] as const;
 
-  let panelMode = $state<'hints' | 'buy'>('hints');
   let learnedOpen = $state(true);
   let expandedCardSlots = $state.raw<Set<number>>(new Set());
   let expandedSectionKeys = $state.raw<Set<string>>(new Set());
+
+  $effect(() => {
+    if (panelMode === 'sparks' && !sparksContent) {
+      panelMode = 'hints';
+    }
+  });
 
   function toggleCardPool(slot: number): void {
     const next = new Set(expandedCardSlots);
@@ -81,14 +102,30 @@
     expandedSectionKeys = next;
   }
 
-  const modeOptions = [
-    {
-      value: 'hints',
-      label: 'Hints',
-      title: 'Training and event hint pools with current hint levels'
-    },
-    { value: 'buy', label: 'Buy', title: 'SP planner picks and rating efficiency' }
-  ];
+  const modeOptions = $derived(
+    sparksContent
+      ? [
+          {
+            value: 'hints',
+            label: 'Hints',
+            title: 'Training and event hint pools with current hint levels'
+          },
+          { value: 'buy', label: 'Buy', title: 'SP planner picks and rating efficiency' },
+          {
+            value: 'sparks',
+            label: 'Sparks',
+            title: 'Live parent spark odds, stat thresholds, and loop skill checklist'
+          }
+        ]
+      : [
+          {
+            value: 'hints',
+            label: 'Hints',
+            title: 'Training and event hint pools with current hint levels'
+          },
+          { value: 'buy', label: 'Buy', title: 'SP planner picks and rating efficiency' }
+        ]
+  );
 
   const strategyOptions = [
     { value: 'rating', label: 'Rating', title: 'Maximize aptitude-weighted rating points' },
@@ -218,6 +255,18 @@
   const activeUsefulHintCards = $derived(activeHintPools.filter((p) => !p.allTrainingMaxed).length);
 </script>
 
+{#snippet loopTag(skillId: number, name?: string)}
+  {@const bucket = loopSkillStatus?.(skillId, name) ?? null}
+  {#if bucket}
+    <span
+      class={`loop-list-tag is-${bucket}`}
+      title={`${bucket === 'core' ? 'Core' : bucket === 'flex' ? 'Flex' : 'Banned'} skill in ${loopListName || 'active looping list'}`}
+    >
+      {bucket === 'core' ? 'Core' : bucket === 'flex' ? 'Flex' : 'Ban'}
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet hintLevelAndSpark(hintLevel: number, isOwned: boolean, sparkPct: number | null)}
   <span
     class="hint-spark-pct"
@@ -315,10 +364,12 @@
     <tbody>
       {#each rows as row (row.skillId)}
         {@const discount = totalDiscountPct(row.hintLevel)}
+        {@const loopBucket = loopSkillStatus?.(row.skillId, row.name) ?? null}
         <tr
           class:is-picked={row.recommended}
           class:is-avoided={row.avoided || row.ratingPoints <= 0}
           class:is-event-highlighted={Boolean(highlightedSkillIds?.has(row.skillId))}
+          class:is-loop-core={!row.recommended && loopBucket === 'core'}
           tabindex="0"
           onclick={() => ontoggleskill(row.skillId)}
           onkeydown={(e) => {
@@ -327,7 +378,7 @@
               ontoggleskill(row.skillId);
             }
           }}
-          title={`Click to cycle Auto / Lock / Skip${row.sparkChancePct !== null ? ` (Spark roll ${row.sparkChancePct}%)` : ''}`}
+          title={`Click to cycle Auto / Lock / Drop${row.sparkChancePct !== null ? ` (Spark roll ${row.sparkChancePct}%)` : ''}`}
         >
           <td class="sp-col-pick">
             <span
@@ -336,7 +387,7 @@
               class:pick-pill--auto={row.recommended && !row.locked}
               class:pick-pill--skip={row.avoided}
             >
-              {row.locked ? 'LOCK' : row.avoided ? 'SKIP' : row.recommended ? 'BUY' : '-'}
+              {row.locked ? 'LOCK' : row.avoided ? 'DROP' : row.recommended ? 'BUY' : '-'}
             </span>
           </td>
           <td class="sp-col-name">
@@ -347,6 +398,7 @@
                 rarity={row.rarity}
                 variant="row"
               />
+              {@render loopTag(row.skillId, row.name)}
             </span>
           </td>
           <td class="sp-col-hint">
@@ -421,7 +473,7 @@
 >
   <header class="sp-head">
     <div class="sp-title-group">
-      <h3>Skills</h3>
+      <h3>{panelMode === 'sparks' ? 'Sparks' : 'Skills'}</h3>
       {#if panelMode === 'hints'}
         {#if activeHintPools.length > 0}
           <span
@@ -434,7 +486,7 @@
         {:else if plan.rows.length > 0}
           <span class="sp-count-tag">{plan.rows.length} hints</span>
         {/if}
-      {:else if plan.rows.length > 0}
+      {:else if panelMode === 'buy' && plan.rows.length > 0}
         <span
           class="sp-budget-inline"
           title={`Spent ${plan.spentSp} of ${plan.budget} SP across ${plan.pickedCount} recommended picks${hasFastLearner ? ' (includes Fast Learner -10% cost)' : ''}`}
@@ -444,25 +496,51 @@
             budget={plan.budget}
           />
         </span>
-      {:else}
+      {:else if panelMode === 'buy'}
         <span class="sp-budget-inline">
           <SkillPoints value={plan.budget} />
         </span>
       {/if}
     </div>
 
-    <div class="sp-controls">
+    {#if loopPresetPicker}
+      <div
+        class="sp-head-picker"
+        title={loopSummary
+          ? `${loopListName || 'Looping list'}: ${loopSummary}`
+          : loopListName || undefined}
+      >
+        {@render loopPresetPicker()}
+      </div>
+    {/if}
+
+    <div
+      class="sp-controls"
+      class:is-push-right={!loopPresetPicker}
+    >
       <SegmentedControl
         label="Skills panel view"
         compact
         options={modeOptions}
         value={panelMode}
-        onchange={(next) => (panelMode = next as 'hints' | 'buy')}
+        onchange={(next) => (panelMode = next as 'hints' | 'buy' | 'sparks')}
       />
     </div>
   </header>
 
-  {#if panelMode === 'hints'}
+  {#if panelMode === 'sparks' && sparksSubbarRight}
+    <div class="sp-subbar">
+      <div class="sp-subbar-sparks">
+        {@render sparksSubbarRight()}
+      </div>
+    </div>
+  {/if}
+
+  {#if panelMode === 'sparks' && sparksContent}
+    <div class="sp-sparks-body">
+      {@render sparksContent()}
+    </div>
+  {:else if panelMode === 'hints'}
     <div class="hints-scroll">
       {#if focusedPartnerPool}
         {@const facKey = facilityKey(focusedPartnerPool.facilityIndex)}
@@ -532,10 +610,12 @@
             </div>
             <ul class="hint-skill-list">
               {#each focusedPartnerPool.trainingSkills as sk (`foc-t-${focusedPartnerPool.slot}-${sk.skillId}`)}
+                {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                 <li
                   class="hint-skill-row"
                   class:is-maxed={sk.isMaxed}
                   class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                  class:is-loop-core={loopBucket === 'core'}
                   title={skillHintTooltip(sk, focusedPartnerPool.hintGainPerHit)}
                 >
                   <span class="hint-skill-name">
@@ -545,6 +625,7 @@
                       rarity={sk.rarity}
                       variant="row"
                     />
+                    {@render loopTag(sk.skillId, sk.name)}
                   </span>
                   <span class="hint-skill-right">
                     {@render hintLevelAndSpark(
@@ -567,10 +648,12 @@
             </div>
             <ul class="hint-skill-list">
               {#each focusedPartnerPool.eventSkills as sk (`foc-e-${focusedPartnerPool.slot}-${sk.skillId}`)}
+                {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                 <li
                   class="hint-skill-row"
                   class:is-maxed={sk.isMaxed}
                   class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                  class:is-loop-core={loopBucket === 'core'}
                   title={skillHintTooltip(sk, sk.eventHintDelta)}
                 >
                   <span class="hint-skill-name">
@@ -580,6 +663,7 @@
                       rarity={sk.rarity}
                       variant="row"
                     />
+                    {@render loopTag(sk.skillId, sk.name)}
                     {#if sk.eventHintDelta && sk.eventHintDelta > 0}
                       <span class="hint-ev-delta">+{sk.eventHintDelta}</span>
                     {/if}
@@ -708,10 +792,12 @@
                 {#if isExpanded && pool.trainingSkills.length > 0}
                   <ul class="hint-skill-list">
                     {#each pool.trainingSkills as sk (`fac-${pool.slot}-${sk.skillId}`)}
+                      {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                       <li
                         class="hint-skill-row"
                         class:is-maxed={sk.isMaxed}
                         class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                        class:is-loop-core={loopBucket === 'core'}
                         title={skillHintTooltip(sk, pool.hintGainPerHit)}
                       >
                         <span class="hint-skill-name">
@@ -721,6 +807,7 @@
                             rarity={sk.rarity}
                             variant="row"
                           />
+                          {@render loopTag(sk.skillId, sk.name)}
                         </span>
                         <span class="hint-skill-right">
                           {@render hintLevelAndSpark(
@@ -804,10 +891,12 @@
                     {#if pool.trainingSkills.length > 0}
                       <ul class="hint-skill-list">
                         {#each pool.trainingSkills as sk (`act-${pool.slot}-${sk.skillId}`)}
+                          {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                           <li
                             class="hint-skill-row"
                             class:is-maxed={sk.isMaxed}
                             class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                            class:is-loop-core={loopBucket === 'core'}
                             title={skillHintTooltip(sk, pool.hintGainPerHit)}
                           >
                             <span class="hint-skill-name">
@@ -817,6 +906,7 @@
                                 rarity={sk.rarity}
                                 variant="row"
                               />
+                              {@render loopTag(sk.skillId, sk.name)}
                             </span>
                             <span class="hint-skill-right">
                               {@render hintLevelAndSpark(
@@ -886,10 +976,12 @@
                 {#if pool.trainingSkills.length > 0}
                   <ul class="hint-skill-list">
                     {#each pool.trainingSkills as sk (`act-${pool.slot}-${sk.skillId}`)}
+                      {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                       <li
                         class="hint-skill-row"
                         class:is-maxed={sk.isMaxed}
                         class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                        class:is-loop-core={loopBucket === 'core'}
                         title={skillHintTooltip(sk, pool.hintGainPerHit)}
                       >
                         <span class="hint-skill-name">
@@ -899,6 +991,7 @@
                             rarity={sk.rarity}
                             variant="row"
                           />
+                          {@render loopTag(sk.skillId, sk.name)}
                         </span>
                         <span class="hint-skill-right">
                           {@render hintLevelAndSpark(
@@ -970,10 +1063,12 @@
             {#if eventsOpen}
               <ul class="hint-skill-list">
                 {#each eventSkillPool as sk (`ev-${sk.sourceSlot ?? 0}-${sk.skillId}`)}
+                  {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                   <li
                     class="hint-skill-row"
                     class:is-maxed={sk.isMaxed}
                     class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                    class:is-loop-core={loopBucket === 'core'}
                     title={`${sk.sourceCardName ?? 'Event'}${sk.eventTitle ? ` (${sk.eventTitle})` : ''}: ${skillHintTooltip(sk, sk.eventHintDelta)}`}
                   >
                     <span class="hint-skill-name">
@@ -983,6 +1078,7 @@
                         rarity={sk.rarity}
                         variant="row"
                       />
+                      {@render loopTag(sk.skillId, sk.name)}
                       {#if sk.sourceCardImage}
                         <img
                           class="hint-src-thumb"
@@ -1051,10 +1147,12 @@
             {#if offeredOpen}
               <ul class="hint-skill-list">
                 {#each extraOfferedHints as row (`extra-${row.skillId}`)}
+                  {@const loopBucket = loopSkillStatus?.(row.skillId, row.name) ?? null}
                   <li
                     class="hint-skill-row"
                     class:is-maxed={row.hintLevel >= 5}
                     class:is-highlighted={Boolean(highlightedSkillIds?.has(row.skillId))}
+                    class:is-loop-core={loopBucket === 'core'}
                     title={`${row.name}: Hint Lv.${row.hintLevel} (-${totalDiscountPct(row.hintLevel)}% SP)`}
                   >
                     <span class="hint-skill-name">
@@ -1064,6 +1162,7 @@
                         rarity={row.rarity}
                         variant="row"
                       />
+                      {@render loopTag(row.skillId, row.name)}
                     </span>
                     <span class="hint-skill-right">
                       {@render hintLevelAndSpark(row.hintLevel, false, row.sparkChancePct)}
@@ -1132,10 +1231,12 @@
                   {#if isOpen}
                     <ul class="hint-skill-list">
                       {#each pool.trainingSkills as sk (`deck-${pool.slot}-${sk.skillId}`)}
+                        {@const loopBucket = loopSkillStatus?.(sk.skillId, sk.name) ?? null}
                         <li
                           class="hint-skill-row"
                           class:is-maxed={sk.isMaxed}
                           class:is-highlighted={Boolean(highlightedSkillIds?.has(sk.skillId))}
+                          class:is-loop-core={loopBucket === 'core'}
                           title={skillHintTooltip(sk, pool.hintGainPerHit)}
                         >
                           <span class="hint-skill-name">
@@ -1145,6 +1246,7 @@
                               rarity={sk.rarity}
                               variant="row"
                             />
+                            {@render loopTag(sk.skillId, sk.name)}
                           </span>
                           <span class="hint-skill-right">
                             {@render hintLevelAndSpark(
@@ -1239,7 +1341,7 @@
     {/if}
   {/if}
 
-  {#if learnedSkills.length > 0}
+  {#if panelMode !== 'sparks' && learnedSkills.length > 0}
     <section
       class="sp-learned-panel"
       aria-label="Learned skills"
@@ -1264,13 +1366,20 @@
       {#if learnedOpen}
         <div class="sp-learned-grid">
           {#each learnedSkills as skill, idx (`learned-${skill.skillId}-${idx}`)}
-            <SkillChip
-              name={skill.name}
-              icon={skill.icon}
-              level={skill.level > 1 ? `Lv.${skill.level}` : undefined}
-              rarity={skill.rarity}
-              variant="row"
-            />
+            {@const loopBucket = loopSkillStatus?.(skill.skillId, skill.name) ?? null}
+            <span
+              class="sp-learned-item"
+              class:is-loop-core={loopBucket === 'core'}
+            >
+              <SkillChip
+                name={skill.name}
+                icon={skill.icon}
+                level={skill.level > 1 ? `Lv.${skill.level}` : undefined}
+                rarity={skill.rarity}
+                variant="row"
+              />
+              {@render loopTag(skill.skillId, skill.name)}
+            </span>
           {/each}
         </div>
       {/if}
@@ -1288,17 +1397,25 @@
     container-type: inline-size;
   }
 
+  .sp-sparks-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 6px 8px;
+  }
+
   .sp-head {
-    --control-height: 22px;
+    --control-height: 24px;
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 6px;
     flex-wrap: nowrap;
-    height: 28px;
-    min-height: 28px;
-    padding: 0 7px;
+    min-height: 32px;
+    padding: 4px 8px;
     border-bottom: 1px solid var(--border-subtle);
     min-width: 0;
   }
@@ -1307,8 +1424,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-width: 0;
-    overflow: hidden;
+    flex: none;
   }
 
   .sp-title-group h3 {
@@ -1321,12 +1437,13 @@
   }
 
   .sp-count-tag {
-    padding: 1px 5px;
+    padding: 2px 6px;
     border-radius: var(--radius-xs);
-    background: rgb(239 68 68 / 0.16);
-    color: #f87171;
-    font-size: 9.5px;
+    background: rgb(var(--accent-error-rgb) / 0.16);
+    color: var(--accent-error);
+    font-size: 10px;
     font-weight: 750;
+    line-height: 1.2;
     white-space: nowrap;
     flex: none;
   }
@@ -1334,11 +1451,6 @@
   .sp-count-tag.is-all-maxed {
     background: var(--surface-3);
     color: var(--color-text-muted);
-  }
-
-  :global(:root[data-theme='light']) .sp-count-tag:not(.is-all-maxed) {
-    background: rgb(220 38 38 / 0.12);
-    color: #b91c1c;
   }
 
   .sp-budget-inline {
@@ -1349,14 +1461,124 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
     white-space: nowrap;
+    flex: none;
+  }
+
+  .sp-head-picker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .sp-head-picker :global(.loop-picker-anchor),
+  .sp-head-picker :global(.inspect),
+  .sp-head-picker :global(.trigger),
+  .sp-head-picker :global(.loop-picker-trigger) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sp-head-picker :global(.trigger) {
+    display: inline-flex;
+  }
+
+  .sp-head-picker :global(.loop-picker-trigger.is-compact) {
+    height: 24px;
+    padding: 0 7px;
+  }
+
+  .sp-head-picker :global(.loop-picker-val) {
+    max-width: 168px;
   }
 
   .sp-controls {
-    --segmented-compact-height: 22px;
+    --segmented-compact-height: 24px;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     flex: none;
+    min-width: 0;
+  }
+
+  .sp-controls.is-push-right {
+    margin-left: auto;
+  }
+
+  .sp-subbar {
+    --control-height: 22px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    padding: 3px 8px;
+    background: color-mix(in srgb, var(--surface-3) 38%, transparent);
+    border-bottom: 1px solid var(--border-subtle);
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sp-subbar-sparks {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+  }
+
+  @container (max-width: 390px) {
+    .sp-head {
+      flex-wrap: wrap;
+      padding: 4px 7px;
+      gap: 4px 6px;
+    }
+
+    .sp-head-picker {
+      order: 3;
+      flex: 1 0 100%;
+      justify-content: flex-start;
+      margin-left: 0;
+    }
+
+    .sp-head-picker :global(.loop-picker-val) {
+      max-width: 240px;
+    }
+
+    .sp-controls {
+      margin-left: auto;
+    }
+
+    .sp-subbar {
+      padding: 3px 7px;
+      gap: 6px;
+    }
+  }
+
+  .loop-list-tag {
+    padding: 0 4px;
+    border-radius: var(--radius-xs);
+    font-size: 8.5px;
+    font-weight: 750;
+    line-height: 13px;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .loop-list-tag.is-core {
+    background: rgb(var(--accent-success-rgb) / 0.18);
+    color: var(--accent-success);
+  }
+
+  .loop-list-tag.is-flex {
+    background: rgb(var(--accent-primary-rgb) / 0.16);
+    color: var(--accent-primary);
+  }
+
+  .loop-list-tag.is-ban {
+    background: rgb(var(--accent-error-rgb) / 0.16);
+    color: var(--accent-error);
   }
 
   .hints-scroll {
@@ -1408,8 +1630,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 18px;
-    padding: 1px 6px;
+    min-height: 22px;
+    padding: 2px 8px;
     line-height: 1;
     background: color-mix(in srgb, var(--surface-2) 65%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
@@ -1576,9 +1798,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    min-height: 16px;
-    padding: 0.5px 5px;
+    gap: 6px;
+    min-height: 20px;
+    padding: 1.5px 7px;
     line-height: 1;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
     font-variant-numeric: tabular-nums;
@@ -1610,6 +1832,10 @@
 
   .hint-skill-row.is-maxed {
     opacity: 0.48;
+  }
+
+  .hint-skill-row.is-loop-core {
+    background: rgb(var(--accent-success-rgb) / 0.06);
   }
 
   .hint-skill-row.is-highlighted {
@@ -1853,8 +2079,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
-    padding: 3px 6px;
+    gap: 6px;
+    padding: 4px 8px;
     border-bottom: 1px solid var(--border-subtle);
     flex-wrap: wrap;
   }
@@ -2012,6 +2238,10 @@
     background: rgb(var(--accent-success-rgb) / 0.1);
   }
 
+  .sp-table tbody tr.is-loop-core {
+    background: rgb(var(--accent-success-rgb) / 0.055);
+  }
+
   .sp-table tbody tr.is-avoided {
     opacity: 0.48;
   }
@@ -2039,6 +2269,7 @@
   .sp-skill-wrap {
     display: flex;
     align-items: center;
+    gap: 4px;
     line-height: 1;
     min-width: 0;
     overflow: hidden;
@@ -2325,12 +2556,28 @@
     --skill-row-font-size: 10.5px;
   }
 
-  .sp-learned-grid :global(.skill-chip.row) {
+  .sp-learned-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     max-width: 100%;
     padding: 1px 5px 1px 2px;
     border-radius: var(--radius-xs);
     background: var(--skill-bg, var(--surface-2));
     border: 1px solid var(--border-subtle);
+    min-width: 0;
+  }
+
+  .sp-learned-item.is-loop-core {
+    background: rgb(var(--accent-success-rgb) / 0.1);
+  }
+
+  .sp-learned-grid :global(.skill-chip.row) {
+    max-width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   .sp-learned-grid

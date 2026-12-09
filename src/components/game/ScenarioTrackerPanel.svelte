@@ -153,6 +153,29 @@
     if (color === 'yellow') return 'Byerley';
     return 'Empty';
   }
+
+  function compactDuelOutcome(label: string): string {
+    const trimmed = label.trim();
+    if (/^Slot 1 sets/i.test(trimmed)) return 'Slot 1';
+    const coinMatch = /^50\/50 coin flip\s*\([^)]*?(\d+)\s+vs\s+\S+\s+(\d+)\)/i.exec(trimmed);
+    if (coinMatch) return `50/50 ${coinMatch[1]}-${coinMatch[2]}`;
+    if (/^50\/50/i.test(trimmed)) return '50/50';
+    const vsSlotMatch = /^(\w+)\s+vs\s+Slot\s+(\d+)/i.exec(trimmed);
+    if (vsSlotMatch) return `${vsSlotMatch[1]}/S${vsSlotMatch[2]}`;
+    const guarScoreMatch = /^(\w+)\s+guaranteed\s*\((\d+-\d+)\)/i.exec(trimmed);
+    if (guarScoreMatch) {
+      const shortName = guarScoreMatch[1] === 'Godolphin' ? 'Godol.' : guarScoreMatch[1];
+      return `${shortName} ${guarScoreMatch[2]}`;
+    }
+    const guarMatch = /^(\w+)\s+guaranteed$/i.exec(trimmed);
+    if (guarMatch) return guarMatch[1]!;
+    const leadsMatch = /^(\w+)\s+leads\s+(\d+-\d+)\s+vs\s+\w+/i.exec(trimmed);
+    if (leadsMatch) {
+      const shortName = leadsMatch[1] === 'Godolphin' ? 'Godol.' : leadsMatch[1];
+      return `${shortName} ${leadsMatch[2]}`;
+    }
+    return trimmed;
+  }
 </script>
 
 <section
@@ -236,8 +259,8 @@
                 class="gm-goddess-portrait"
                 src={img}
                 alt={g.name}
-                width="22"
-                height="22"
+                width="18"
+                height="18"
                 decoding="async"
                 onerror={() => markUrlFailed(img)}
               />
@@ -246,7 +269,7 @@
             <ScenarioAtlasIcon
               kind="gm-crystal"
               color={g.color}
-              size={16}
+              size={14}
             />
           {/if}
           <span class="gm-goddess-name">{g.name}</span>
@@ -263,7 +286,7 @@
         >
           <svg
             class="gm-tree-lines"
-            viewBox="0 0 320 172"
+            viewBox="0 0 320 114"
             preserveAspectRatio="none"
             aria-hidden="true"
           >
@@ -273,7 +296,7 @@
               {@const leftSlot = tracker.fragments[pair.leftIdx]?.color ?? 'empty'}
               {@const rightSlot = tracker.fragments[pair.rightIdx]?.color ?? 'empty'}
               <path
-                d={`M ${pair.xL} 142.76 V 130 Q ${pair.xL} 125 ${pair.xL + 5} 125 H ${pair.xM}`}
+                d={`M ${pair.xL} 95.8 V 88 Q ${pair.xL} 84 ${pair.xL + 4} 84 H ${pair.xM}`}
                 class:is-lit={pairLit}
                 class:is-projected={!pairLit && leftSlot !== 'empty'}
                 stroke={pairLit
@@ -283,7 +306,7 @@
                     : bracketColor('empty')}
               />
               <path
-                d={`M ${pair.xR} 142.76 V 130 Q ${pair.xR} 125 ${pair.xR - 5} 125 H ${pair.xM}`}
+                d={`M ${pair.xR} 95.8 V 88 Q ${pair.xR} 84 ${pair.xR - 4} 84 H ${pair.xM}`}
                 class:is-lit={pairLit}
                 class:is-projected={!pairLit && rightSlot !== 'empty'}
                 stroke={pairLit
@@ -293,7 +316,7 @@
                     : bracketColor('empty')}
               />
               <path
-                d={`M ${pair.xM} 125 V 105.78`}
+                d={`M ${pair.xM} 84 V 71.8`}
                 class:is-lit={pairLit}
                 stroke={bracketColor(pairColor)}
               />
@@ -305,7 +328,7 @@
               {@const leftColor = l2[pair.leftL2]}
               {@const rightColor = l2[pair.rightL2]}
               <path
-                d={`M ${pair.xL} 105.78 V 93 Q ${pair.xL} 87 ${pair.xL + 6} 87 H ${pair.xM}`}
+                d={`M ${pair.xL} 71.8 V 63 Q ${pair.xL} 59 ${pair.xL + 5} 59 H ${pair.xM}`}
                 class:is-lit={pairLit}
                 class:is-projected={!pairLit && bracketActive(leftColor)}
                 stroke={pairLit
@@ -315,7 +338,7 @@
                     : bracketColor('empty')}
               />
               <path
-                d={`M ${pair.xR} 105.78 V 93 Q ${pair.xR} 87 ${pair.xR - 6} 87 H ${pair.xM}`}
+                d={`M ${pair.xR} 71.8 V 63 Q ${pair.xR} 59 ${pair.xR - 5} 59 H ${pair.xM}`}
                 class:is-lit={pairLit}
                 class:is-projected={!pairLit && bracketActive(rightColor)}
                 stroke={pairLit
@@ -325,14 +348,14 @@
                     : bracketColor('empty')}
               />
               <path
-                d={`M ${pair.xM} 87 V 67.08`}
+                d={`M ${pair.xM} 59 V 46.7`}
                 class:is-lit={pairLit}
                 stroke={bracketColor(pairColor)}
               />
             {/each}
 
             <path
-              d="M 80 67.08 V 53 Q 80 47 86 47 H 160"
+              d="M 80 46.7 V 37 Q 80 33 85 33 H 160"
               class:is-lit={bracketActive(l3[0])}
               class:is-projected={!bracketActive(l3[0]) && Boolean(duel?.slot1)}
               stroke={bracketActive(l3[0])
@@ -342,7 +365,7 @@
                   : bracketColor('empty')}
             />
             <path
-              d="M 240 67.08 V 53 Q 240 47 234 47 H 160"
+              d="M 240 46.7 V 37 Q 240 33 235 33 H 160"
               class:is-lit={bracketActive(l3[1])}
               class:is-projected={!bracketActive(l3[1]) && Boolean(duel?.slot5)}
               stroke={bracketActive(l3[1])
@@ -352,7 +375,7 @@
                   : bracketColor('empty')}
             />
             <path
-              d="M 160 47 V 26"
+              d="M 160 33 V 17.1"
               class:is-lit={bothL3Filled && bracketActive(apexState)}
               class:is-projected={apexProjected}
               stroke={bothL3Filled || apexProjected
@@ -376,8 +399,8 @@
                   class="gm-goddess-portrait"
                   src={apexPortrait}
                   alt={apexColor ? goddessName(apexColor) : ''}
-                  width="38"
-                  height="38"
+                  width="30"
+                  height="30"
                   decoding="async"
                   onerror={() => markUrlFailed(apexPortrait)}
                 />
@@ -387,7 +410,7 @@
                 kind="gm-crystal"
                 src={duel?.apexImage}
                 color={apexState}
-                size={30}
+                size={24}
                 alt={apexColor ? goddessName(apexColor) : ''}
               />
             {/if}
@@ -407,7 +430,7 @@
                 kind="gm-crystal"
                 src={duel?.layer3Images?.[idx]}
                 color={c}
-                size={26}
+                size={20}
                 alt={c !== 'empty' ? goddessName(c) : ''}
               />
             </span>
@@ -425,7 +448,7 @@
                 kind="gm-crystal"
                 src={duel?.layer2Images?.[idx]}
                 color={c}
-                size={22}
+                size={18}
               />
             </span>
           {/each}
@@ -445,7 +468,7 @@
                   src={slot.image}
                   color={slot.color}
                   spiritId={slot.spiritId}
-                  size={26}
+                  size={21}
                 />
               </span>
               {#if slot.index === 0 || slot.index === 4}
@@ -457,15 +480,26 @@
 
         {#if duel || tracker.readyToAbsorb || tracker.activeEffectLabel || strategy}
           <div class="gm-tablet-foot">
-            {#if duel}
+            {#if duel || tracker.readyToAbsorb || tracker.activeEffectLabel}
               <div class="gm-verdict-row">
-                <strong
-                  class="gm-duel-text"
-                  class:is-coin={duel.status === 'coin_flip'}
-                >
-                  {duel.summary}
-                </strong>
-                <span class="gm-slot-count">{duel.filledCount}/8</span>
+                {#if duel}
+                  <strong
+                    class="gm-duel-text"
+                    class:is-coin={duel.status === 'coin_flip'}
+                  >
+                    {duel.summary}
+                  </strong>
+                {/if}
+                <span class="gm-verdict-right">
+                  {#if tracker.readyToAbsorb}
+                    <Badge tone="success">Wisdom Ready</Badge>
+                  {:else if tracker.activeEffectLabel}
+                    <Badge tone="accent">{tracker.activeEffectLabel}</Badge>
+                  {/if}
+                  {#if duel}
+                    <span class="gm-slot-count">{duel.filledCount}/8</span>
+                  {/if}
+                </span>
               </div>
             {/if}
             {#if strategy}
@@ -491,22 +525,20 @@
                 <span class="gm-plan-reason">{strategy.targetReason}</span>
               </div>
             {/if}
-            {#if tracker.readyToAbsorb || tracker.activeEffectLabel}
-              <div class="gm-effect-row">
-                {#if tracker.readyToAbsorb}
-                  <Badge tone="success">Wisdom Ready</Badge>
-                {:else if tracker.activeEffectLabel}
-                  <Badge tone="accent">{tracker.activeEffectLabel}</Badge>
-                {/if}
-              </div>
-            {/if}
           </div>
         {/if}
       </div>
     {:else if duel}
+      {@const facilityOpts = duel.turnOptions.filter((opt) => opt.facilityIndex !== null)}
+      {@const actionOpts = duel.turnOptions.filter((opt) => opt.facilityIndex === null)}
       <div class="gm-duel-panel">
         {#if strategy}
-          <div class="gm-duel-plan">
+          <div
+            class="gm-duel-plan"
+            title={[strategy.targetReason, strategy.nextRaceRedPreview, strategy.goldSkillNote]
+              .filter(Boolean)
+              .join(' | ')}
+          >
             <div class="gm-plan-top">
               <span
                 class={`gm-plan-target gm-plan-target--${strategy.targetColor}`}
@@ -521,11 +553,10 @@
               </span>
             </div>
             <span class="gm-plan-reason">{strategy.targetReason}</span>
-            {#if strategy.nextRaceRedPreview}
-              <span class="gm-plan-sub">{strategy.nextRaceRedPreview}</span>
-            {/if}
-            {#if strategy.goldSkillNote}
-              <span class="gm-plan-sub">{strategy.goldSkillNote}</span>
+            {#if strategy.nextRaceRedPreview || strategy.goldSkillNote}
+              <span class="gm-plan-sub">
+                {strategy.nextRaceRedPreview ?? strategy.goldSkillNote}
+              </span>
             {/if}
           </div>
         {/if}
@@ -536,6 +567,7 @@
             <div
               class="gm-rule-row"
               class:is-eliminated={note.eliminated}
+              title={`${g.name}: ${note.status}`}
             >
               <span class="gm-rule-name">
                 {#if img}
@@ -554,7 +586,7 @@
                   <ScenarioAtlasIcon
                     kind="gm-crystal"
                     color={g.color}
-                    size={13}
+                    size={12}
                   />
                 {/if}
                 <strong>{g.name}</strong>
@@ -566,47 +598,84 @@
 
         {#if duel.turnOptions.length > 0}
           <div class="gm-turn-sim">
-            <span class="gm-sim-heading">This turn</span>
-            <div class="gm-sim-grid">
-              {#each duel.turnOptions as opt (`opt-${opt.label}-${opt.addedColor}`)}
-                {@const facIcon = facilityIconForIndex(opt.facilityIndex)}
-                <div
-                  class="gm-sim-row"
-                  class:is-fit-target={opt.fit === 'target'}
-                  class:is-fit-risk={opt.fit === 'risk'}
-                >
-                  <span class="gm-sim-fac">
-                    {#if facIcon}
-                      <img
-                        class="gm-sim-stat-icon"
-                        src={facIcon}
-                        alt=""
-                        width="11"
-                        height="11"
-                        decoding="async"
-                      />
-                    {/if}
-                    <span>{opt.label}</span>
-                  </span>
-                  <span class="gm-sim-shards">
+            <div class="gm-sim-head">
+              <span class="gm-sim-heading">This turn</span>
+              <span class="gm-sim-count">{duel.filledCount}/8</span>
+            </div>
+            {#if facilityOpts.length > 0}
+              <div
+                class="gm-sim-strip"
+                style={`grid-template-columns: repeat(${facilityOpts.length}, minmax(0, 1fr))`}
+              >
+                {#each facilityOpts as opt (`opt-${opt.label}-${opt.addedColor}`)}
+                  {@const facIcon = facilityIconForIndex(opt.facilityIndex)}
+                  <div
+                    class="gm-sim-tile"
+                    class:is-fit-target={opt.fit === 'target'}
+                    class:is-fit-risk={opt.fit === 'risk'}
+                    title={`${opt.label}: ${opt.addedColor} shard${opt.count === 2 ? ' x2' : ''} -> ${opt.outcomeLabel}`}
+                  >
+                    <div class="gm-sim-tile-top">
+                      <span class="gm-sim-fac">
+                        {#if facIcon}
+                          <img
+                            class="gm-sim-stat-icon"
+                            src={facIcon}
+                            alt=""
+                            width="11"
+                            height="11"
+                            decoding="async"
+                          />
+                        {/if}
+                        <span>{opt.label}</span>
+                      </span>
+                      <span class="gm-sim-shards">
+                        <ScenarioAtlasIcon
+                          kind="gm-fragment"
+                          src={opt.image}
+                          color={opt.addedColor}
+                          spiritId={opt.spiritId}
+                          size={13}
+                        />
+                        {#if opt.count === 2}
+                          <span class="gm-mini-x2">x2</span>
+                        {/if}
+                      </span>
+                    </div>
+                    <span class={`gm-sim-outcome tone-${opt.outcomeTone}`}>
+                      {compactDuelOutcome(opt.outcomeLabel)}
+                    </span>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+            {#if actionOpts.length > 0}
+              <div
+                class="gm-sim-actions"
+                style={`grid-template-columns: repeat(${actionOpts.length}, minmax(0, 1fr))`}
+              >
+                {#each actionOpts as opt (`act-${opt.label}-${opt.addedColor}`)}
+                  <div
+                    class="gm-sim-action-cell"
+                    class:is-fit-target={opt.fit === 'target'}
+                    class:is-fit-risk={opt.fit === 'risk'}
+                    title={`${opt.label}: ${opt.addedColor} shard${opt.count === 2 ? ' x2' : ''} -> ${opt.outcomeLabel}`}
+                  >
+                    <span class="gm-sim-act-label">{opt.label}</span>
                     <ScenarioAtlasIcon
                       kind="gm-fragment"
                       src={opt.image}
                       color={opt.addedColor}
                       spiritId={opt.spiritId}
-                      size={14}
+                      size={12}
                     />
-                    {#if opt.count === 2}
-                      <span class="gm-mini-x2">x2</span>
-                    {/if}
-                  </span>
-                  <span class="gm-sim-arrow">→</span>
-                  <span class={`gm-sim-outcome tone-${opt.outcomeTone}`}>
-                    {opt.outcomeLabel}
-                  </span>
-                </div>
-              {/each}
-            </div>
+                    <span class={`gm-sim-outcome tone-${opt.outcomeTone}`}>
+                      {compactDuelOutcome(opt.outcomeLabel)}
+                    </span>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/if}
       </div>
@@ -1035,7 +1104,7 @@
     align-items: center;
     justify-content: center;
     gap: 5px;
-    padding: 4px 6px;
+    padding: 3px 6px;
     font-size: 10.5px;
     color: var(--color-text);
     white-space: nowrap;
@@ -1121,13 +1190,13 @@
   }
 
   .gm-portrait-clip--18 {
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
   }
 
   .gm-portrait-clip--14 {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
   }
 
   .gm-goddess-portrait,
@@ -1171,16 +1240,16 @@
   .gm-tablet {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 6px 10px 8px;
+    gap: 4px;
+    padding: 4px 10px 6px;
     min-width: 0;
   }
 
   .gm-tree-stage {
     position: relative;
     width: 100%;
-    max-width: 356px;
-    height: 172px;
+    max-width: 344px;
+    height: 114px;
     margin-inline: auto;
   }
 
@@ -1242,14 +1311,14 @@
   }
 
   .gm-apex-medallion {
-    width: 38px;
-    height: 38px;
-    border-radius: 8px;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
     overflow: hidden;
     background: var(--surface-3);
     display: grid;
     place-items: center;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.34);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.34);
   }
 
   .gm-apex-medallion--red {
@@ -1270,78 +1339,78 @@
 
   .gm-node--l3-0 {
     left: 25%;
-    top: 39%;
+    top: 41%;
   }
 
   .gm-node--l3-1 {
     left: 75%;
-    top: 39%;
+    top: 41%;
   }
 
   .gm-node--l2-0 {
     left: 12.5%;
-    top: 61.5%;
+    top: 63%;
   }
 
   .gm-node--l2-1 {
     left: 37.5%;
-    top: 61.5%;
+    top: 63%;
   }
 
   .gm-node--l2-2 {
     left: 62.5%;
-    top: 61.5%;
+    top: 63%;
   }
 
   .gm-node--l2-3 {
     left: 87.5%;
-    top: 61.5%;
+    top: 63%;
   }
 
   .gm-node--b-0 {
     left: 6.25%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-1 {
     left: 18.75%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-2 {
     left: 31.25%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-3 {
     left: 43.75%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-4 {
     left: 56.25%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-5 {
     left: 68.75%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-6 {
     left: 81.25%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-node--b-7 {
     left: 93.75%;
-    top: 83%;
+    top: 84%;
   }
 
   .gm-frag-socket {
     position: relative;
-    width: 28px;
-    height: 28px;
+    width: 22px;
+    height: 22px;
     display: grid;
     place-items: center;
   }
@@ -1381,8 +1450,8 @@
   .gm-tablet-foot {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding-top: 5px;
+    gap: 3px;
+    padding-top: 4px;
     border-top: 1px solid var(--border-subtle);
     min-width: 0;
   }
@@ -1396,17 +1465,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .gm-effect-row {
-    display: flex;
+  .gm-verdict-right {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-width: 0;
+    flex: none;
   }
 
-  .gm-effect-row :global(.badge) {
-    min-height: 18px;
-    padding: 1px 7px;
-    font-size: 10px;
+  .gm-verdict-right :global(.badge) {
+    min-height: 16px;
+    padding: 0 6px;
+    font-size: 9.5px;
   }
 
   .gm-duel-text {
@@ -1433,8 +1502,8 @@
   .gm-plan-strip {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding-top: 4px;
+    gap: 1px;
+    padding-top: 3px;
     border-top: 1px solid var(--border-subtle);
     min-width: 0;
   }
@@ -1442,8 +1511,8 @@
   .gm-duel-plan {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 7px 10px 6px;
+    gap: 2px;
+    padding: 5px 10px;
     border-bottom: 1px solid var(--border-subtle);
     background: var(--surface-2);
     min-width: 0;
@@ -1492,32 +1561,36 @@
   }
 
   .gm-plan-reason {
-    font-size: 10.5px;
-    line-height: 1.3;
+    font-size: 10px;
+    line-height: 1.25;
     color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .gm-plan-sub {
-    font-size: 10px;
-    line-height: 1.25;
+    font-size: 9.5px;
+    line-height: 1.2;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .gm-sim-row.is-fit-target {
-    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
-    border-radius: var(--radius-xs);
-    padding: 1px 3px;
+  .gm-sim-tile.is-fit-target,
+  .gm-sim-action-cell.is-fit-target {
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
   }
 
-  .gm-sim-row.is-fit-risk {
-    background: color-mix(in srgb, var(--accent-warning) 10%, transparent);
-    border-radius: var(--radius-xs);
-    padding: 1px 3px;
+  .gm-sim-tile.is-fit-risk,
+  .gm-sim-action-cell.is-fit-risk {
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
   }
 
   .gm-mini-x2 {
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 800;
     color: var(--accent-warning);
   }
@@ -1531,16 +1604,17 @@
   .gm-goddess-rules {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 7px 10px;
+    gap: 2px;
+    padding: 5px 10px;
   }
 
   .gm-rule-row {
     display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
-    align-items: baseline;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
     gap: 6px;
-    font-size: 10.5px;
+    font-size: 10px;
+    line-height: 1.25;
   }
 
   .gm-rule-row.is-eliminated {
@@ -1567,56 +1641,81 @@
   .gm-rule-status {
     color: var(--color-text-muted);
     min-width: 0;
-    line-height: 1.28;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .gm-turn-sim {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 6px 10px 8px;
+    padding: 5px 10px 6px;
     border-top: 1px solid var(--border-subtle);
   }
 
-  .gm-sim-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 10px;
-    min-width: 0;
-  }
-
-  :global([data-stage-layout='tall']) .gm-sim-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .gm-sim-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
   }
 
   .gm-sim-heading {
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 750;
     color: var(--color-text-subtle);
   }
 
-  .gm-sim-row {
+  .gm-sim-count {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--color-text-subtle);
+  }
+
+  .gm-sim-strip {
+    display: grid;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .gm-sim-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 5px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gm-sim-tile + .gm-sim-tile {
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .gm-sim-tile-top {
     display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: space-between;
+    gap: 3px;
     min-width: 0;
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
   }
 
   .gm-sim-fac {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    width: 40px;
+    gap: 2px;
     flex: none;
+    font-size: 9.5px;
     font-weight: 750;
     color: var(--color-text);
   }
 
   .gm-sim-stat-icon {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
     object-fit: contain;
     flex: none;
   }
@@ -1624,23 +1723,46 @@
   .gm-sim-shards {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    width: 28px;
+    gap: 1px;
     flex: none;
   }
 
-  .gm-sim-arrow {
-    color: var(--color-text-subtle);
-    font-size: 9.5px;
-  }
-
   .gm-sim-outcome {
+    font-size: 9.5px;
     color: var(--color-text-muted);
-    font-weight: 600;
+    font-weight: 650;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .gm-sim-actions {
+    display: grid;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .gm-sim-action-cell {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    min-width: 0;
+    font-size: 9.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gm-sim-action-cell + .gm-sim-action-cell {
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .gm-sim-act-label {
+    font-weight: 700;
+    color: var(--color-text);
+    flex: none;
   }
 
   .gm-sim-outcome.tone-red {

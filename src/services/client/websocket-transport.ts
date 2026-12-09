@@ -30,6 +30,7 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'support_roster.snapshot',
   'cm.result',
   'cm.race_history',
+  'team_trials.match',
   'achievements.snapshot',
   'titles.snapshot'
 ]);

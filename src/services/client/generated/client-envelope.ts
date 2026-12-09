@@ -30,6 +30,7 @@ export interface ClientEnvelope {
     | "career.event_effects"
     | "career.training_select"
     | "career.factors"
+    | "career.race_preview"
     | "career.race_result"
     | "career.inspiration"
     | "career.phase"
@@ -38,6 +39,7 @@ export interface ClientEnvelope {
     | "support_roster.snapshot"
     | "cm.result"
     | "cm.race_history"
+    | "team_trials.match"
     | "achievements.snapshot"
     | "titles.snapshot";
   mode: "snapshot" | "delta" | "event";
