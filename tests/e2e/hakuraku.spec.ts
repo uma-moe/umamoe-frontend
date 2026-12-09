@@ -271,7 +271,7 @@ test('session resimulation requires browser verification when signed in and repo
 test('CM builds a lobby from captured teams and single runners, then races it', async ({
   page
 }, info) => {
-  await page.route('https://hakuraku.moe/api/simdata/**', async (route) => {
+  await page.route('https://uma.moe/api/simdata/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     const team = cmFixture.teams.teams.find(
       (t: Performer) => t.id === decodeURIComponent(path.split('/').at(-1)!)
@@ -745,7 +745,7 @@ test('race field keeps nine runners visible when blocking and activation details
 test('CM performance ranges use compact portraits and keep the ranges interactive', async ({
   page
 }, info) => {
-  await page.route('https://hakuraku.moe/api/simdata/**', (route) => {
+  await page.route('https://uma.moe/api/simdata/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const json = path.endsWith('/manifest')
       ? cmFixture.manifest
@@ -2159,7 +2159,7 @@ test('race analysis is one continuous report with preserved selection and compac
 });
 
 test('the retired Competitive address opens CM Data', async ({ page }) => {
-  await page.route('https://hakuraku.moe/api/simdata/**', async (route) => {
+  await page.route('https://uma.moe/api/simdata/**', async (route) => {
     const manifest = new URL(route.request().url()).pathname.endsWith('/manifest');
 
     await route.fulfill({
@@ -2196,7 +2196,7 @@ test('CM uses Hakuraku charts and captured teams without inventing a replay cata
     route.fulfill({ json: { races: [{ race_instance_id: 800023, course_set_id: 10506 }] } })
   );
 
-  await page.route('https://hakuraku.moe/api/simdata/**', async (route) => {
+  await page.route('https://uma.moe/api/simdata/**', async (route) => {
     const request = route.request(),
       url = new URL(request.url());
 

@@ -1,0 +1,52 @@
+.career-plan-surface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.career-plan-surface__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.career-plan-surface__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.career-plan-surface__name {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.career-plan-surface__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.career-plan-surface__actions :global(.ui-button--sm) {
+  min-height: 32px;
+  height: 32px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+.career-plan-surface__note {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}

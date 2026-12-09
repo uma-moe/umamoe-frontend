@@ -23,6 +23,7 @@ const profileLoad = vi.fn(async () => ({}));
 const loadCharacters = vi.fn(async () => new Map());
 const loadNoteText = vi.fn(async () => '');
 const sparkNote = { id: 'spark odds', filename: 'spark-odds.md' };
+const routerPreload = vi.fn(async () => {});
 
 let cachedProof: string | undefined = 'verified-proof';
 const prime = vi.fn();
@@ -69,6 +70,9 @@ vi.mock('@/services/http/browser-proof', () => ({
   }
 }));
 
+vi.mock('./router', () => ({
+  router: { preload: routerPreload }
+}));
 describe('beforeLoad route API preloading', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -162,6 +166,7 @@ describe('hover route data preloading', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     Reflect.deleteProperty(navigator, 'connection');
   });
 
@@ -233,6 +238,30 @@ describe('hover route data preloading', () => {
     await Promise.resolve();
 
     expect(hall).not.toHaveBeenCalled();
+  });
+  it('waits for pointer dwell before preloading detail links and cancels on leave', async () => {
+    vi.useFakeTimers();
+    const { hoverIntentPreload } = await import('./hover-preload');
+    const link = document.createElement('a');
+    link.href = '/circles/77';
+    document.body.append(link);
+    const action = hoverIntentPreload(link);
+
+    try {
+      link.dispatchEvent(new Event('pointerenter'));
+      await vi.advanceTimersByTimeAsync(50);
+      link.dispatchEvent(new Event('pointerleave'));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(routerPreload).not.toHaveBeenCalled();
+
+      link.dispatchEvent(new Event('pointerenter'));
+      await vi.advanceTimersByTimeAsync(90);
+      expect(routerPreload).toHaveBeenCalledOnce();
+      expect(routerPreload).toHaveBeenCalledWith('/circles/77');
+    } finally {
+      action.destroy();
+      link.remove();
+    }
   });
 });
 

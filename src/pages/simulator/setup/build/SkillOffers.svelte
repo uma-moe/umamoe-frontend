@@ -75,6 +75,22 @@
 
   let query = $state('');
   let anchor = $state<HTMLDivElement>();
+  let clearedOffers = $state<typeof buildSearch.offers | null>(null);
+
+  $effect(() => {
+    if (buildSearch.offers.length) clearedOffers = null;
+  });
+
+  function clearOffers() {
+    clearedOffers = structuredClone($state.snapshot(buildSearch.offers));
+    buildSearch.offers = [];
+  }
+
+  function undoClearOffers() {
+    if (!clearedOffers) return;
+    buildSearch.offers = structuredClone($state.snapshot(clearedOffers));
+    clearedOffers = null;
+  }
 
   function add(value: string) {
     const skillId = Number(value);
@@ -146,11 +162,21 @@
 >
   {#snippet actions()}
     {#if !showBudget}{@render totals(true)}{/if}
-    {#if buildSearch.offers.length}
+    {#if clearedOffers && !buildSearch.offers.length}
       <Button
         variant="ghost"
         size="sm"
-        onclick={() => (buildSearch.offers = [])}
+        icon="back"
+        ariaLabel="Undo clear skills to buy"
+        onclick={undoClearOffers}
+      >
+        Undo clear
+      </Button>
+    {:else if buildSearch.offers.length}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={clearOffers}
       >
         Clear
       </Button>

@@ -13,6 +13,7 @@
     "accountRef": { "type": ["string", "null"] },
     "source": { "type": "string" },
     "region": { "type": "string" },
+    "inventorySource": { "enum": ["memory", "login"] },
     "type": {
       "enum": [
         "client.status",
@@ -38,6 +39,7 @@
         "gacha.pull",
         "profile.sync",
         "support_roster.snapshot",
+        "characters.snapshot",
         "cm.result",
         "cm.race_history",
         "team_trials.match",

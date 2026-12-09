@@ -6,13 +6,16 @@
   import Artwork from '@/components/game/Artwork.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
+  import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { portrait, styleColors } from '@/pages/competitive/analysis-view';
   import TeamDiffChips from '../../setup/teams/TeamDiffChips.svelte';
+  import TeamRaceDisplay from './TeamRaceDisplay.svelte';
   import TeamRoomsWon from './TeamRoomsWon.svelte';
   import TeamRunnerHp from './TeamRunnerHp.svelte';
   import TeamRunnerLeads from './TeamRunnerLeads.svelte';
   import { diffTeams } from '../../setup/teams/team-diff';
+  import type { RaceSetupInput } from '../../requests/stamina-request';
   import type { SimulatorUma } from '../../simulator-uma';
   import type { TeamComparison } from '../../simulator-repository';
   import { runnerStyle, runnerStyleId } from '../runner-profile';
@@ -48,7 +51,10 @@
     comparison,
     teams,
     course,
+    setup,
+    seed,
     track,
+    trackMeta = {},
     sourceLabel,
     stale = false
   }: {
@@ -56,7 +62,10 @@
     /** The teams as they were sent, for the runners' portraits, names and builds. */
     teams: Array<{ name: string; umas: SimulatorUma[] }>;
     course: RaceCourse;
+    setup?: RaceSetupInput;
+    seed?: number;
     track: string;
+    trackMeta?: ParsedRaceCapture['track'];
     /** The CM and course of the rooms raced, by the course's id. */
     sourceLabel: (courseId: number) => string;
     /** The setup changed after this run. */
@@ -343,6 +352,16 @@
       {/each}
     </div>
   </section>
+  {#if setup}
+    <TeamRaceDisplay
+      {teams}
+      {baselineIndex}
+      {course}
+      {setup}
+      seed={seed ?? comparison.seed}
+      track={trackMeta}
+    />
+  {/if}
   <TeamRoomsWon
     {comparison}
     {teams}

@@ -113,7 +113,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--replay-position);
+  left: 0;
   width: 2px;
   background: var(--accent-primary);
   transform: translateX(-1px);

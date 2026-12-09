@@ -173,6 +173,7 @@
 <style>
   .site-footer {
     flex: none;
+    padding-bottom: var(--footer-ad-height, 0px);
     border-top: 1px solid var(--border-primary);
     background: var(--navbar-bg);
   }

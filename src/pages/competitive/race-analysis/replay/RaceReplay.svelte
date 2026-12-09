@@ -12,6 +12,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
+  import ToggleButton from '@/components/controls/ToggleButton.svelte';
   import { portrait } from '@/pages/competitive/analysis-view';
   import ReplayResults from '../results/ReplayResults.svelte';
   import {
@@ -20,6 +21,7 @@
     type CourseData,
     type CourseShape
   } from './replay-course';
+  import type { ReplayToggle } from './replay-display';
   import { loadReplaySettings, saveReplaySettings } from './replay-settings';
   import { runnerCallouts, skillWindows } from './replay-callouts';
   import { finishCentre, finishFocus } from './replay-finish-camera';
@@ -32,6 +34,11 @@
   import ReplayRoster from './stage/ReplayRoster.svelte';
   import ReplayCourseMap from './map/ReplayCourseMap.svelte';
   import ReplayPlayback, { type EnsembleTimeline } from './playback/ReplayPlayback.svelte';
+  import ReplayEnsembleRunners, {
+    type EnsembleRunnerGroup
+  } from './ensemble/ReplayEnsembleRunners.svelte';
+  import type { EnsembleDisplayMode } from './ensemble/ensemble-dots';
+  import type { EnsembleSkillTrack } from './ensemble/ensemble-skills';
   import ReplayRunnerAnalysis from './runner/ReplayRunnerAnalysis.svelte';
   import ReplayBuildDialog from './runner/ReplayBuildDialog.svelte';
   import ReplayClipDialog from './clip/ReplayClipDialog.svelte';
@@ -55,6 +62,13 @@
     overviewOnly = false,
     suspended = false,
     ensembleTimeline,
+    ensembleGroups,
+    ensemblePicked,
+    ensembleWinRates,
+    ensembleSkills,
+    ensembleHeading,
+    ensembleActions,
+    persistSettings = true,
     simulation,
     onretrysimulation,
     onrecorded
@@ -63,6 +77,20 @@
     ensemble?: RaceTrajectory[];
     /** Extra timeline rows for a mean race, on the replay's own time axis (the recorded skill strip needs a real race). */
     ensembleTimeline?: EnsembleTimeline;
+    /** Optional team groups for quick team toggling in stacked multi-race display. */
+    ensembleGroups?: EnsembleRunnerGroup[];
+    /** Optional runner indices picked for comparison elsewhere in the report. */
+    ensemblePicked?: number[];
+    /** Optional per-runner win rate in percent (0 to 100), indexed by runner.index. */
+    ensembleWinRates?: number[];
+    /** Optional per-runner non-passive skill timeline for live track skill callouts. */
+    ensembleSkills?: EnsembleSkillTrack;
+    /** Compact title and info trigger placed inline at the start of the ensemble toolbar row. */
+    ensembleHeading?: Snippet;
+    /** Extra compact actions (such as sample size and rerun) placed beside Display and Fullscreen. */
+    ensembleActions?: Snippet;
+    /** False for secondary embedded replays so their toggles do not overwrite the main replay's saved settings. */
+    persistSettings?: boolean;
     selected?: string;
     skillNames?: Map<number, string>;
     skillCatalog?: Map<number, SkillData>;
@@ -142,18 +170,33 @@
 
   const mapPrimary = $derived(focusView === 'map');
 
+  const ENSEMBLE_HIDDEN_OPTIONS: ReplayToggle[] = [
+    'field',
+    'hpBars',
+    'skillTimers',
+    'raceModes',
+    'blocked',
+    'speed',
+    'accel',
+    'cone'
+  ];
+
   // Phones leave the field out, tablets list it below the stage, and wider screens float it over the stage corner.
   const phone = new MediaQuery('max-width: 767px');
   const wideStage = new MediaQuery('min-width: 951px');
-  const showField = $derived(toggles.field && !phone.current);
+  const showField = $derived(!ensemble && toggles.field && !phone.current);
   let fieldWidth = $state(0);
-  const fieldOverlay = $derived(wideStage.current && toggles.field);
+  const fieldOverlay = $derived(!ensemble && wideStage.current && toggles.field);
   const fieldInset = $derived(fieldOverlay ? fieldWidth + 20 : 0);
 
   const course = $derived(courses?.courses[trackId]);
   const replay = new ReplayState({
     capture: () => capture,
     ensemble: () => ensemble,
+    ensembleSkills: () => ensembleSkills,
+    showSkills: () => toggles.skills,
+    visibility: () => visibility,
+    onVisibilityChange: (next) => (visibility = next),
     selected: () => selected,
     course: () => course,
     distance: () => course?.distance ?? shapes?.[trackId]?.distance
@@ -174,6 +217,8 @@
   });
 
   $effect(() => {
+    if (!persistSettings) return;
+
     saveReplaySettings({
       layout: focusView,
       laneScaleMode,
@@ -184,25 +229,37 @@
     });
   });
 
-  const windows = $derived(skillWindows(capture));
+  const EMPTY_CALLOUTS = new Map<
+    number,
+    ReturnType<typeof runnerCallouts> extends Map<number, infer V> ? V : never
+  >();
+  const windows = $derived(ensemble ? [] : skillWindows(capture));
   const callouts = $derived(
-    runnerCallouts({
-      capture,
-      windows,
-      frame: replay.frame,
-      time: replay.time,
-      skillNames,
-      skills: toggles.skills,
-      modes: toggles.raceModes
-    })
+    ensemble
+      ? EMPTY_CALLOUTS
+      : runnerCallouts({
+          capture,
+          windows,
+          frame: replay.frame,
+          time: replay.time,
+          skillNames,
+          skills: toggles.skills,
+          modes: toggles.raceModes
+        })
   );
+
+  const activeLeader = $derived(ensemble ? replay.ensembleLeader : replay.leader);
 
   const viewport = $derived(
     replayViewport(
-      replay.leader,
+      activeLeader,
       replay.bounds.distanceMax,
       windowMeters,
-      Math.max(0, ...(replay.frame?.horses.map((h) => h.lanePosition) ?? []))
+      laneScaleMode === 'fixed'
+        ? 0
+        : ensemble
+          ? replay.ensembleLaneMax
+          : Math.max(0, ...(replay.frame?.horses.map((h) => h.lanePosition) ?? []))
     )
   );
 
@@ -210,7 +267,11 @@
   const laneScale = new Spring(500, { stiffness: 0.035, damping: 0.4, precision: 0.001 });
 
   const laneTarget = $derived(
-    laneScaleMode === 'fixed' ? Math.max(6000, replay.bounds.laneMax) : viewport.laneMax
+    laneScaleMode === 'fixed'
+      ? ensemble
+        ? Math.max(2400, replay.ensembleMaxLane, replay.ensembleLaneMax * 1.08)
+        : Math.max(6000, replay.bounds.laneMax)
+      : viewport.laneMax
   );
 
   let laneScaleCapture: ParsedRaceCapture | undefined;
@@ -233,8 +294,8 @@
   // The follow camera of both views, for a stretch of course of any length: it keeps the leader
   // forward while racing and turns to rest on the finish.
   function cameraWindow(length: number) {
-    const { bounds, leader } = replay;
-    const distance = Math.max(0, Math.min(bounds.distanceMax, leader));
+    const { bounds } = replay;
+    const distance = Math.max(0, Math.min(bounds.distanceMax, activeLeader));
 
     // Ease out of the centred start.
     const edge = Math.min(1, distance / length);
@@ -253,7 +314,7 @@
   // Both views centre the finish on the whole stage, including the part under the race field.
   const finishProgress = $derived(
     finishFocus(
-      replay.leader,
+      activeLeader,
       replay.bounds.distanceMax,
       positionViewport.max - positionViewport.min
     )
@@ -341,13 +402,25 @@
     return undefined;
   }
 
+  function visibleHeight(element: Element): number {
+    const box = element.getBoundingClientRect();
+    return Math.max(0, Math.min(innerHeight, box.bottom) - Math.max(0, box.top));
+  }
+
   function keydown(event: KeyboardEvent) {
-    if (settingsOpen || buildOpen || replay.recording) return;
+    if (event.defaultPrevented || settingsOpen || buildOpen || replay.recording) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target !== document.body || !analysisTarget) return;
 
     const box = analysisTarget.getBoundingClientRect();
     if (box.bottom < 120 || box.top > innerHeight) return;
+
+    // When a page mounts two replays (such as Race Analysis + Estimated win rate), only the most visible one responds.
+    const ownVisible = visibleHeight(analysisTarget);
+    for (const candidate of document.querySelectorAll('[data-replay-keyboard-scope]')) {
+      if (candidate === analysisTarget) continue;
+      if (visibleHeight(candidate) > ownVisible) return;
+    }
 
     const action = shortcut(event);
     if (!action) return;
@@ -407,8 +480,19 @@
       if (target && capture.runners.some((r) => r.index === target.runner)) {
         selected = String(target.runner);
         autoSelectedRunner = undefined;
-        if (target.time !== undefined) replay.seek(target.time);
+        if (target.time !== undefined) {
+          if (ensemble) replay.previewAt(target.time);
+          else replay.seek(target.time);
+        }
       }
+    });
+  });
+
+  $effect(() => {
+    ensemble;
+    untrack(() => {
+      trackOverride = '';
+      replay.showAllEnsembleRunners();
     });
   });
 
@@ -459,7 +543,7 @@
         .catch(() => {});
     }
 
-    if (!ensemble) void loadGeometry();
+    void loadGeometry();
     return () => {
       alive = false;
     };
@@ -532,7 +616,7 @@
     bind:laneScaleMode
     bind:mapLaneSpacing
     bind:toggles
-    hiddenOptions={phone.current ? ['field'] : []}
+    hiddenOptions={ensemble ? ENSEMBLE_HIDDEN_OPTIONS : phone.current ? ['field'] : []}
   />
   {#if courseError}
     <div class="notice">
@@ -567,6 +651,7 @@
     <section
       class="analysis-section replay-panel"
       data-report-section={overviewOnly ? undefined : 'replay'}
+      data-replay-keyboard-scope
       aria-label="Race replay section"
       bind:this={analysisTarget}
     >
@@ -574,107 +659,150 @@
         class="replay-layout"
         bind:this={fullscreenTarget}
       >
-        <!-- A mean race over many runs has no single field to stage: it keeps the telemetry and its timeline. -->
-        {#if !ensemble}
-          <div class="stage-heading">
-            <div class="replay-view">
+        <div class="stage-heading">
+          <div class="replay-view">
+            {#if !ensemble}
               <h2>Race replay</h2>
+            {:else if ensembleHeading}
+              <div class="ensemble-heading">
+                {@render ensembleHeading()}
+              </div>
+            {/if}
+            <SegmentedControl
+              compact
+              label="Primary replay view"
+              options={[
+                { value: 'positions', label: 'Race positions', short: 'Positions' },
+                { value: 'map', label: 'Course map', short: 'Map' }
+              ]}
+              bind:value={focusView}
+            />
+            {#if ensemble}
               <SegmentedControl
                 compact
-                label="Primary replay view"
+                label="Stacked race display"
                 options={[
-                  { value: 'positions', label: 'Race positions' },
-                  { value: 'map', label: 'Course map' }
+                  { value: 'dots', label: 'Stacked dots', short: 'Dots' },
+                  { value: 'density', label: 'Density', short: 'Density' },
+                  { value: 'spread', label: 'Spread', short: 'Spread' }
                 ]}
-                bind:value={focusView}
+                bind:value={
+                  () => replay.ensembleDisplay,
+                  (next) => (replay.ensembleDisplay = next as EnsembleDisplayMode)
+                }
               />
-            </div>
+              {#if replay.ensembleDisplay === 'dots'}
+                <ToggleButton
+                  size="sm"
+                  icon="activity"
+                  label="Trails"
+                  pressed={replay.ensembleTrails}
+                  onclick={() => (replay.ensembleTrails = !replay.ensembleTrails)}
+                />
+              {/if}
+            {/if}
+          </div>
+          <div class="ensemble-tools">
+            {#if ensemble && ensembleActions}
+              {@render ensembleActions()}
+            {/if}
             <ReplayStageTools
               {fullscreen}
-              clipping={clip.editing}
-              onclip={clip.editing ? clip.close : clip.edit}
+              clipping={!ensemble && clip.editing}
+              onclip={ensemble ? undefined : clip.editing ? clip.close : clip.edit}
               onsettings={() => (settingsOpen = true)}
               onfullscreen={toggleFullscreen}
             />
           </div>
-          <!-- Only the chosen view is mounted: a hidden one would still redraw every playback frame. -->
-          {#if !mapPrimary}
-            <ReplayPositionStage
-              bind:this={positionStage}
+        </div>
+        <!-- Only the chosen view is mounted: a hidden one would still redraw every playback frame. -->
+        {#if !mapPrimary}
+          <ReplayPositionStage
+            bind:this={positionStage}
+            {replay}
+            {course}
+            {toggles}
+            {callouts}
+            shape={shapes?.[trackId]}
+            laneMax={displayedLaneMax}
+            {laneTarget}
+            {positionViewport}
+            finishFocus={finishProgress}
+            {visibility}
+            {fieldInset}
+            bind:selected
+            overlay={!ensemble && clip.editing ? clipCrop : undefined}
+          />
+        {:else if shapes}
+          <ReplayCourseMap
+            {replay}
+            {toggles}
+            {callouts}
+            {course}
+            shape={shapes[trackId]}
+            viewDistance={courses?.baseViewDistance}
+            viewport={positionViewport}
+            {cameraWindow}
+            laneMax={displayedLaneMax}
+            {visibility}
+            {fieldInset}
+            doubledLanes={mapLaneSpacing === 'doubled'}
+            bind:selected
+            onseekdistance={seekDistance}
+            onselectcourse={() => (settingsOpen = true)}
+            overlay={!ensemble && clip.editing ? clipCrop : undefined}
+          />
+        {:else}
+          <div class="map-loading fullscreen-target">
+            {#if geometryError}
+              <div role="status">
+                <EmptyState
+                  compact
+                  icon="warning"
+                  title="Course map unavailable"
+                  description={geometryError}
+                >
+                  {#snippet actions()}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon="refresh"
+                      onclick={loadGeometry}
+                    >
+                      Retry course geometry
+                    </Button>
+                  {/snippet}
+                </EmptyState>
+              </div>
+            {:else}
+              <Spinner
+                centered
+                label="Loading course map…"
+              />
+            {/if}
+          </div>
+        {/if}
+        {#if ensemble}
+          <div class="ensemble-runners-slot">
+            <ReplayEnsembleRunners
               {replay}
-              {course}
-              {toggles}
-              {callouts}
-              shape={shapes?.[trackId]}
-              laneMax={displayedLaneMax}
-              {laneTarget}
-              {positionViewport}
-              finishFocus={finishProgress}
-              {visibility}
-              {fieldInset}
+              raceCount={ensemble.length}
               bind:selected
-              overlay={clip.editing ? clipCrop : undefined}
+              groups={ensembleGroups}
+              picked={ensemblePicked}
+              winRates={ensembleWinRates}
             />
-          {:else if shapes}
-            <ReplayCourseMap
-              {replay}
-              {toggles}
-              {callouts}
-              {course}
-              shape={shapes[trackId]}
-              viewDistance={courses?.baseViewDistance}
-              viewport={positionViewport}
-              {cameraWindow}
-              laneMax={displayedLaneMax}
-              {visibility}
-              {fieldInset}
-              doubledLanes={mapLaneSpacing === 'doubled'}
-              bind:selected
-              onseekdistance={seekDistance}
-              onselectcourse={() => (settingsOpen = true)}
-              overlay={clip.editing ? clipCrop : undefined}
-            />
-          {:else}
-            <div class="map-loading fullscreen-target">
-              {#if geometryError}
-                <div role="status">
-                  <EmptyState
-                    compact
-                    icon="warning"
-                    title="Course map unavailable"
-                    description={geometryError}
-                  >
-                    {#snippet actions()}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon="refresh"
-                        onclick={loadGeometry}
-                      >
-                        Retry course geometry
-                      </Button>
-                    {/snippet}
-                  </EmptyState>
-                </div>
-              {:else}
-                <Spinner
-                  centered
-                  label="Loading course map…"
-                />
-              {/if}
-            </div>
-          {/if}
-          {#if showField}
-            <ReplayRoster
-              bind:this={fieldPanel}
-              {replay}
-              overlay={fieldOverlay}
-              showBlocked={toggles.blocked}
-              bind:width={fieldWidth}
-              bind:visibility
-              bind:selected
-            />
-          {/if}
+          </div>
+        {:else if showField}
+          <ReplayRoster
+            bind:this={fieldPanel}
+            {replay}
+            overlay={fieldOverlay}
+            showBlocked={toggles.blocked}
+            bind:width={fieldWidth}
+            bind:visibility
+            bind:selected
+          />
         {/if}
         <ReplayPlayback
           {replay}

@@ -15,6 +15,7 @@
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import { theme, toggleTheme } from '@/stores/theme';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
+  import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
   import { formatDesktopWindowLayout, type DesktopWindowAction } from './companion-live-state';
   import {
@@ -36,7 +37,7 @@
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
 
-  type CompanionTab = 'setup' | 'career' | 'runs' | 'sync';
+  type CompanionTab = 'setup' | 'career' | 'planner' | 'runs' | 'sync';
 
   function initialTabFromUrl(
     pathname: string,
@@ -48,6 +49,7 @@
     const params = new URLSearchParams(search);
     if (params.get('setup') === '1') return { tab: 'setup', explicit: true };
     if (pathname === '/companion/career') return { tab: 'career', explicit: true };
+    if (pathname === '/companion/planner') return { tab: 'planner', explicit: true };
     if (pathname === '/companion/runs') return { tab: 'runs', explicit: true };
     if (pathname === '/companion/sync') return { tab: 'sync', explicit: true };
     if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };
@@ -82,9 +84,17 @@
   const session = new CompanionBridgeSession();
 
   const hasLiveCareer = $derived(
-    Boolean(session.liveTurn || session.livePacket || session.liveFactors)
+    Boolean(
+      session.liveTurn ||
+        (session.livePacket && session.livePacket.kind !== 'static' && session.livePacket.turn > 0) ||
+        session.liveFactors
+    )
   );
-  const liveTurnNumber = $derived(session.livePacket?.turn ?? session.liveTurn?.turn ?? null);
+  const liveTurnNumber = $derived(
+    session.livePacket && session.livePacket.kind !== 'static' && session.livePacket.turn > 0
+      ? session.livePacket.turn
+      : (session.liveTurn?.turn ?? null)
+  );
   const fitViewportHeight = $derived(
     activeTab === 'career' && (hasLiveCareer || careerCockpitActive)
   );
@@ -163,6 +173,11 @@
       id: 'career',
       label: 'Career Helper',
       title: 'Live turn cockpit, training offers, SP planner, and event effects'
+    },
+    {
+      id: 'planner',
+      label: 'Planner',
+      title: 'Plan the deck, targets, parents and race schedule before Start Career'
     },
     {
       id: 'setup',
@@ -461,11 +476,13 @@
     const nextPath =
       next === 'career'
         ? '/companion/career'
-        : next === 'runs'
-          ? '/companion/runs'
-          : next === 'sync'
-            ? '/companion/sync'
-            : '/companion';
+        : next === 'planner'
+          ? '/companion/planner'
+          : next === 'runs'
+            ? '/companion/runs'
+            : next === 'sync'
+              ? '/companion/sync'
+              : '/companion';
     const params = new URLSearchParams(window.location.search);
     if (next !== 'setup') params.delete('setup');
     const query = params.toString();
@@ -662,6 +679,13 @@
           {initialEndpoint}
           {initialToken}
           {initialTtlMinutes}
+        />
+      {:else if activeTab === 'planner'}
+        <CareerPlannerPanel
+          accountId={selectedAccountId}
+          isSignedIn={Boolean($authUser)}
+          onOpenSetup={() => selectTab('setup')}
+          {session}
         />
       {:else if activeTab === 'career'}
         <CareerHelperPanel

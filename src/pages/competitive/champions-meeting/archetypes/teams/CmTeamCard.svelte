@@ -12,6 +12,7 @@
   interface Props {
     team: Performer;
     position: number;
+    virtualIndex?: number;
     data: Summary;
     colors: Record<number, string>;
     showStats: boolean;
@@ -20,14 +21,24 @@
     onopen: () => void;
   }
 
-  let { team, position, data, colors, showStats, skillCatalog, lobby, onopen }: Props = $props();
+  let {
+    team,
+    position,
+    virtualIndex = position,
+    data,
+    colors,
+    showStats,
+    skillCatalog,
+    lobby,
+    onopen
+  }: Props = $props();
 
   const inLobby = $derived(lobby.hasTeam(team.id));
   const loadingTeam = $derived(lobby.pending.includes(team.id));
 </script>
 
 <article
-  data-virtual-index={position}
+  data-virtual-index={virtualIndex}
   class="team-row"
   class:in-lobby={inLobby}
   aria-label={'Team ' + (position + 1)}

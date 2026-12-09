@@ -4,6 +4,7 @@ import {
   averageStyles,
   explorerFileUrl,
   headlinePoint,
+  parseIndex,
   parseScope,
   scopePath,
   SECTIONS,
@@ -286,6 +287,34 @@ describe('Skill Explorer data', () => {
 
     expect(scopePath({ kind: 'course', course: kyoto2200 })).toBe('turf/medium/10808.json.gz');
     expect(scopePath({ kind: 'group', surface: '2', distance: 'all' })).toBe('dirt/all.json.gz');
+  });
+
+  it('parses optional live building status from index.json.gz', () => {
+    const base = {
+      buildSize: 20,
+      model: { variant: 'v5b-wide.v5', checkpoint: 'dcf6a5783e2e' },
+      skills: {},
+      courses: []
+    };
+    expect(parseIndex(base).building).toBeUndefined();
+
+    const parsed = parseIndex({
+      ...base,
+      building: {
+        stylesDone: 476,
+        stylesTotal: 476,
+        tier: 3,
+        maxTier: 3,
+        pendingSkills: [{ id: 108701111, stylesDone: 120, stylesTotal: 476, tier: 2 }]
+      }
+    });
+    expect(parsed.building).toEqual({
+      stylesDone: 476,
+      stylesTotal: 476,
+      tier: 3,
+      maxTier: 3,
+      pendingSkills: [{ id: 108701111, stylesDone: 120, stylesTotal: 476, tier: 2 }]
+    });
   });
 });
 

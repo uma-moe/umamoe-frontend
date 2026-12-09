@@ -52,6 +52,11 @@
       description: 'Store full support card inventory and limit breaks privately.'
     },
     {
+      key: 'sync_trainees',
+      label: 'Owned trainees',
+      description: 'Store owned character cards and awakening levels privately.'
+    },
+    {
       key: 'sync_cm_results',
       label: 'Champions Meeting results',
       description: 'Record league, round results, final placements, and runner race counts.'
@@ -138,6 +143,7 @@
         sync_training_runs: prefs.sync_training_runs,
         sync_replays: prefs.sync_replays,
         sync_events: prefs.sync_events,
+        sync_trainees: prefs.sync_trainees ?? true,
         sync_profile_live: prefs.sync_profile_live,
         allow_anon_aggregates: prefs.allow_anon_aggregates
       });
@@ -297,7 +303,10 @@
               label={flag.label}
               description={flag.description}
               variant="field"
-              bind:checked={prefs[flag.key]}
+              checked={Boolean(prefs[flag.key])}
+              onchange={(checked) => {
+                if (prefs) prefs = { ...prefs, [flag.key]: checked };
+              }}
             />
           {/each}
         </div>

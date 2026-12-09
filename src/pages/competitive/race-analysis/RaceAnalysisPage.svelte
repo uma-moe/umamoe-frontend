@@ -573,6 +573,7 @@
                   {#if shownEstimate}
                     <RaceWinRates
                       capture={active}
+                      course={activeCourse}
                       raceContext={{
                         surface: activeCourse?.surface,
                         distance: activeCourse?.distance ?? active.raceDistance

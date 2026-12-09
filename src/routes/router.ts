@@ -187,5 +187,11 @@ export const router = createRouter({
   },
   '/simulator/debug': deferredRoute(() => import('@/pages/simulator/SimulatorDebugPage.svelte')),
   '/companion': companionRoute,
-  '/companion/:tab': companionRoute
+  '/companion/:tab': companionRoute,
+  '/career-plans/:shareId': deferredRoute(
+    () => import('@/pages/companion/career/SharedCareerPlanPage.svelte')
+  ),
+  '/race-schedules/:shareId': deferredRoute(
+    () => import('@/pages/companion/career/SharedRaceSchedulePage.svelte')
+  )
 });

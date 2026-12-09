@@ -215,26 +215,26 @@
     }
   }
 
-  /* Opt-in 1080p right rail (tag 4302 l: 1715px) via ?ad=1 or ?ad_placeholders=1 while Publift sizeMapping.l is empty. */
-  @media (min-width: 1715px) and (max-width: 2214px) {
-    :global(html.ads-rail-l:not(.ads-collapsed)) .page-grid.has-ad-rails {
+  /* Publisher targeting uses viewport width, including the browser scrollbar (tag 4302 l: 1715px). */
+  @media (min-width: 1715px) {
+    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
       grid-template-areas: 'content right-ad';
     }
-    :global(html.ads-rail-l:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
+    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
     }
   }
 
-  /* At the 1080p scale, one 240px counter-rail balances the 240px navigation rail when l-rail is opted in. */
+  /* At the 1080p scale, one 240px counter-rail balances the 240px navigation rail. */
   @media (max-width: 2214px) {
     @container app-viewport (min-width: 1800px) and (max-width: 2214px) {
-      :global(html.ads-rail-l:not(.ads-collapsed)) .page-grid.has-ad-rails {
+      :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
         grid-template-columns: minmax(0, 1fr) var(--rail-expanded);
         grid-template-areas: 'content right-ad';
         gap: 0;
       }
-      :global(html.ads-rail-l:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
+      :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
         display: block;
       }
     }
@@ -261,14 +261,7 @@
     }
   }
 
-  @media (min-width: 1715px) and (max-width: 2214px) {
-    :global(html.ads-rail-l:not(.ads-collapsed)) .page-grid.has-ad-rails:not(:has(.ad-rail--left)) {
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
-      gap: var(--space-3);
-    }
-  }
-
-  @media (min-width: 2215px) {
+  @media (min-width: 1715px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails:not(:has(.ad-rail--left)) {
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
       gap: var(--space-3);

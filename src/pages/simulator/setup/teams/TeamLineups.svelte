@@ -22,6 +22,7 @@
     addTeamRunners,
     addTeamVariants,
     buildVariantTeam,
+    clearTeams,
     createTeamUma,
     saveTeamRunner,
     teamCompare,
@@ -47,10 +48,26 @@
     veteransOpen = $state(false),
     codeOpen = $state(false),
     jsonOpen = $state(false),
-    screenshotOpen = $state(false);
+    screenshotOpen = $state(false),
+    clearedTeams = $state<TeamLineup[] | null>(null);
 
   const baselineName = $derived(teamCompare.teams[0]?.name ?? 'the first team');
   const usedNames = $derived(teamCompare.teams.map((team) => team.name));
+
+  $effect(() => {
+    if (teamCompare.teams.length) clearedTeams = null;
+  });
+
+  function clearAllTeams() {
+    clearedTeams = structuredClone($state.snapshot(teamCompare.teams));
+    clearTeams();
+  }
+
+  function undoClearTeams() {
+    if (!clearedTeams) return;
+    teamCompare.teams = structuredClone($state.snapshot(clearedTeams));
+    clearedTeams = null;
+  }
 
   onMount(() => {
     let active = true;
@@ -157,7 +174,9 @@
 <SimSection
   {number}
   title="Teams"
-  note={teamCompare.teams.length + ' of ' + MAX_TEAMS + ', each compared with ' + baselineName}
+  note={teamCompare.teams.length
+    ? teamCompare.teams.length + ' of ' + MAX_TEAMS + ', each compared with ' + baselineName
+    : '0 of ' + MAX_TEAMS + ' teams'}
 >
   {#snippet actions()}
     <Button
@@ -169,23 +188,59 @@
     >
       Add team
     </Button>
+    {#if clearedTeams && !teamCompare.teams.length}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="back"
+        ariaLabel="Undo clear teams"
+        onclick={undoClearTeams}
+      >
+        Undo clear
+      </Button>
+    {:else}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="close"
+        ariaLabel="Clear teams"
+        disabled={!teamCompare.teams.length}
+        onclick={clearAllTeams}
+      >
+        Clear teams
+      </Button>
+    {/if}
   {/snippet}
   <div class="team-list">
-    <div class="teams">
-      {#each teamCompare.teams as team, index (team.id)}
-        <TeamLineupCard
-          {team}
-          {index}
-          baseline={index > 0 ? teamCompare.teams[0] : undefined}
-          {course}
-          {skills}
-          {characters}
-          onedit={(uma) => void edit(team, uma)}
-          onwhatif={(uma) => openWhatIf(team, uma)}
-          onimport={(id) => openImport(team, id)}
-        />
-      {/each}
-    </div>
+    {#if !teamCompare.teams.length}
+      <div class="empty-teams">
+        <p>No teams yet. Add a team to start comparing lineups.</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="add"
+          onclick={addTeam}
+        >
+          Add team
+        </Button>
+      </div>
+    {:else}
+      <div class="teams">
+        {#each teamCompare.teams as team, index (team.id)}
+          <TeamLineupCard
+            {team}
+            {index}
+            baseline={index > 0 ? teamCompare.teams[0] : undefined}
+            {course}
+            {skills}
+            {characters}
+            onedit={(uma) => void edit(team, uma)}
+            onwhatif={(uma) => openWhatIf(team, uma)}
+            onimport={(id) => openImport(team, id)}
+          />
+        {/each}
+      </div>
+    {/if}
   </div>
   {#if error}
     <p
@@ -259,6 +314,18 @@
   .team-list {
     min-width: 0;
     container: team-list / inline-size;
+  }
+  .empty-teams {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .empty-teams p {
+    margin: 0;
   }
   .teams {
     display: grid;

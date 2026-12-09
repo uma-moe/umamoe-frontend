@@ -18,11 +18,6 @@
 .empty-field p {
   margin: 0;
 }
-.clear-note {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
 /* One card per runner, on one grid; the field only adds a column when every card can stay wide. */
 .runners {
   display: grid;

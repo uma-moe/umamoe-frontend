@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { emptyInheritanceFilters } from '@/lib/inheritance/search/inheritance-search';
+import {
+  emptyInheritanceFilters,
+  inheritanceSearchQuery
+} from '@/lib/inheritance/search/inheritance-search';
 import {
   DATABASE_FILTER_MODE_KEY,
   DATABASE_FILTER_PRESETS_KEY,
@@ -262,5 +265,45 @@ describe('Angular-compatible database preferences', () => {
     filters.trainerNameMatch = 'exact';
 
     expect(compactStateFromFilters(filters).unm).toBeUndefined();
+  });
+
+  it('keeps form filters out of UQL URL and storage state when switching modes', () => {
+    const storage = memoryStorage();
+    const filters = filtersFromCompactState({ mcwc: 20 }, 'advanced');
+    const advancedSave = writeDatabasePreferences(storage, 'advanced', filters, null, { mcwc: 20 });
+
+    filters.uql = '';
+    const uqlSave = writeDatabasePreferences(
+      storage,
+      'uql',
+      filters,
+      advancedSave.saved,
+      advancedSave.compact
+    );
+
+    expect(uqlSave.compact).toEqual({});
+    expect(uqlSave.saved.uqlState).toBe('');
+    expect(uqlSave.saved.formState).toBe(encodeDatabaseFilterState({ mcwc: 20 }));
+
+    const cleared = writeDatabasePreferences(
+      storage,
+      'uql',
+      emptyInheritanceFilters(),
+      uqlSave.saved,
+      {}
+    );
+
+    expect(cleared.saved.uqlState).toBe('');
+    expect(cleared.saved.formState).toBe('');
+  });
+
+  it('does not leave shadow white-factor id arrays behind after removing restored entries', () => {
+    const filters = filtersFromCompactState({ ow: [200010], lw: [200010] }, 'advanced');
+    filters.optionalWhite = [];
+    filters.lineageWhite = [];
+
+    const query = inheritanceSearchQuery(filters, 0, 12);
+    expect(query.get('optional_white_sparks')).toBeNull();
+    expect(query.get('lineage_white')).toBeNull();
   });
 });

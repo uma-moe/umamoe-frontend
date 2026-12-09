@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  createTrackSampler,
   replayTrack,
   trackPointAtDistance,
   fitTrackCamera,
@@ -155,4 +156,24 @@ it('outlines a course band from the inner edge forward and the outer edge back',
 
   expect(trackBand(inner, outer, 20, 40)).toBe('20,0 40,0 40,10 20,10');
   expect(trackBand([], outer, 20, 40)).toBe('');
+});
+
+it('samples lateral offsets in O(1) closely matching trackBasis across curves and endpoints', () => {
+  const track = replayTrack({
+    distance: 200,
+    points: Array.from({ length: 41 }, (_, i) => {
+      const angle = (i / 40) * Math.PI;
+      return [Math.cos(angle) * 100, Math.sin(angle) * 100] as [number, number];
+    })
+  });
+
+  const sampler = createTrackSampler(track, 1, 2);
+  const out = { x: 0, y: 0 };
+
+  for (const distance of [0, 37.3, 100, 162.8, 200, 215, -10]) {
+    const basis = trackBasis(track, distance, 1);
+    sampler.offsetPoint(distance, 12, out);
+    expect(out.x).toBeCloseTo(basis.x + basis.nx * 12, 0);
+    expect(out.y).toBeCloseTo(basis.y + basis.ny * 12, 0);
+  }
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import {
     distanceToPercent,
     formatMetres,
@@ -23,6 +24,8 @@
     /** How a handle's place is said, when `start` and `end` are not metres. */
     format?: (value: number) => string;
     onchange?: (start: number | undefined, end: number | undefined) => void;
+    ondragstart?: () => void;
+    ondragend?: (start: number | undefined, end: number | undefined) => void;
   }
 
   /**
@@ -37,7 +40,9 @@
     step = 1,
     minSpan = 0,
     format = formatMetres,
-    onchange
+    onchange,
+    ondragstart,
+    ondragend
   }: Props = $props();
 
   /** Shift moves a handle this many steps a key press. */
@@ -46,6 +51,12 @@
   let overlay = $state<HTMLDivElement>();
   let activeEdge = $state<TrackRangeEdge>('start');
   let dragging = $state<TrackRangeEdge | null>(null);
+  let pointerFocused = $state<TrackRangeEdge | null>(null);
+  let stopDrag: (() => void) | undefined;
+
+  onDestroy(() => {
+    stopDrag?.();
+  });
 
   const maxDistance = $derived(Number.isFinite(distance) && distance > 0 ? distance : 0);
   const normalized = $derived(normalizeTrackRange({ start, end, distance: maxDistance }));
@@ -94,25 +105,45 @@
   function beginDrag(event: PointerEvent, edge: TrackRangeEdge) {
     if (event.button !== 0) return;
 
+    stopDrag?.();
     const handle = event.currentTarget as HTMLElement;
+    const pointerId = event.pointerId;
     event.preventDefault();
     event.stopPropagation();
-    handle.setPointerCapture(event.pointerId);
+    try {
+      handle.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic or cancelled pointers may not support capture; window listeners still track the drag.
+    }
+    pointerFocused = edge;
     handle.focus({ preventScroll: true });
     activeEdge = edge;
     dragging = edge;
+    ondragstart?.();
 
-    const onMove = (move: PointerEvent) => moveEdge(edge, distanceAtClientX(move.clientX));
-    const onEnd = () => {
-      dragging = null;
-      handle.removeEventListener('pointermove', onMove);
-      handle.removeEventListener('pointerup', onEnd);
-      handle.removeEventListener('pointercancel', onEnd);
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== pointerId) return;
+      moveEdge(edge, distanceAtClientX(move.clientX));
     };
 
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onEnd);
-    handle.addEventListener('pointercancel', onEnd);
+    const cleanup = () => {
+      dragging = null;
+      stopDrag = undefined;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+
+    const onEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      cleanup();
+      ondragend?.(start, end);
+    };
+
+    stopDrag = cleanup;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
   }
 
   function nudge(event: KeyboardEvent, edge: TrackRangeEdge) {
@@ -130,6 +161,7 @@
     const target = targets[event.key];
     if (target === undefined) return;
 
+    if (pointerFocused === edge) pointerFocused = null;
     event.preventDefault();
     event.stopPropagation();
     activeEdge = edge;
@@ -144,13 +176,14 @@
     class="track-handle {edge}"
     class:on-top={edge === 'start' ? startOnTop : !startOnTop}
     class:active={dragging === edge}
+    class:pointer-focus={pointerFocused === edge}
     class:align-left={percent < 12}
     class:align-right={percent > 88}
     role="slider"
     tabindex="0"
     aria-label={label + ' ' + edge}
-    aria-valuemin={edge === 'start' ? 0 : normalized.start}
-    aria-valuemax={edge === 'start' ? normalized.end : maxDistance}
+    aria-valuemin={edge === 'start' ? 0 : Math.min(maxDistance, normalized.start + minSpan)}
+    aria-valuemax={edge === 'start' ? Math.max(0, normalized.end - minSpan) : maxDistance}
     aria-valuenow={value}
     aria-valuetext={format(value)}
     title={'Drag to set the ' + edge + ' (' + format(value) + ')'}
@@ -158,6 +191,9 @@
     onpointerdown={(event) => beginDrag(event, edge)}
     onkeydown={(event) => nudge(event, edge)}
     onfocus={() => (activeEdge = edge)}
+    onblur={() => {
+      if (pointerFocused === edge) pointerFocused = null;
+    }}
   >
     <span
       class="handle-grip"

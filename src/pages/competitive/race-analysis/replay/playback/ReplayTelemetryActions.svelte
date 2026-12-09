@@ -36,6 +36,9 @@
     onexpand?: () => void;
   } = $props();
 
+  const uid = $props.id();
+  const metricId = uid + '-metric';
+
   const metrics = $derived([
     { value: 'combined', label: 'Combined' },
     { value: 'speed', label: 'Speed' },
@@ -131,7 +134,7 @@
 {:else}
   <span class="metric-select">
     <SelectField
-      id="telemetry-metric"
+      id={metricId}
       label="Telemetry metric"
       hideLabel
       options={metrics}

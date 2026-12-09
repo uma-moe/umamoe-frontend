@@ -4,8 +4,8 @@ import { loadCharacters } from '@/lib/game-data/characters';
 import { skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
 import { RequestCache } from '@/services/cache/request-cache';
 
-// Hakuraku's published SimData schema and chart semantics; see public/hakuraku/LICENSE.
-export const CM_API = 'https://hakuraku.moe/api/simdata';
+// Served by uma.moe using Hakuraku's published SimData schema and chart semantics (public/hakuraku/LICENSE).
+export const CM_API = 'https://uma.moe/api/simdata';
 export const styleOrder = [5, 1, 2, 3, 4, 6];
 export const styleNames: Record<number, string> = {
   1: 'Front Runner',
@@ -41,11 +41,22 @@ export const number = (n: number) => n.toLocaleString('en-US');
 export const snapshotPath = (id: string, path: string) =>
   '/snapshots/' + encodeURIComponent(id) + '/' + path;
 
-/** Older snapshots carry learned skills without the published base SP total. */
+/**
+ * Computes effective SP from learned skills when the catalog can price them all, falling back to the snapshot's
+ * published SP total when learned skills are omitted or contain unpriced entries.
+ */
 export function capturedSkillPoints(
   runner: Pick<Runner, 'skillPoints' | 'skills'>,
-  catalog?: Map<number, SkillData>
+  catalog?: ReadonlyMap<number, SkillData>
 ): number | null {
+  if (catalog && runner.skills !== undefined) {
+    const computed = skillPointTotal(
+      catalog,
+      runner.skills.map(([id]) => id)
+    );
+    if (computed !== null) return computed;
+  }
+
   if (
     typeof runner.skillPoints === 'number' &&
     Number.isFinite(runner.skillPoints) &&
@@ -54,16 +65,11 @@ export function capturedSkillPoints(
     return runner.skillPoints;
   }
 
-  if (!catalog || runner.skills === undefined) return null;
-
-  return skillPointTotal(
-    catalog,
-    runner.skills.map(([id]) => id)
-  );
+  return null;
 }
 
 const sharedReads = new RequestCache();
-// Hakuraku publishes a new snapshot at most daily, and a published snapshot never changes.
+// Published CM snapshots update at most daily, and a published snapshot never changes.
 const manifestTtlMs = 5 * 60_000;
 const summaryTtlMs = 60 * 60_000;
 
@@ -73,7 +79,7 @@ export async function cmGet<T>(
   snapshotId?: string
 ): Promise<T> {
   const response = await fetch(CM_API + path, { signal, credentials: 'omit' });
-  if (!response.ok) throw new Error('Hakuraku data is unavailable (HTTP ' + response.status + ').');
+  if (!response.ok) throw new Error('CM data is unavailable (HTTP ' + response.status + ').');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const json =
     bytes[0] === 31 && bytes[1] === 139

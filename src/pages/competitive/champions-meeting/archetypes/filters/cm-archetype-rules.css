@@ -54,11 +54,28 @@
 .rule-preview strong {
   font-weight: 600;
 }
-.rule-footer > :global(.ui-button) {
+.rule-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.rule-footer-actions > :global(.ui-button) {
   flex: none;
   min-height: 32px;
-  padding-inline: 12px;
+  padding-inline: 10px;
   font-size: 11px;
+}
+.rule-footer-actions > :global(.ui-button > svg) {
+  width: 14px;
+  height: 14px;
+}
+.rule-detail-note {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .applied-rules {
   display: grid;

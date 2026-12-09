@@ -332,13 +332,24 @@ export interface LiveCareerPacketPayload {
   scenario_id: number;
   fans: number;
   deck_ids: number[];
-  kind: 'home' | 'event';
+  kind: 'home' | 'event' | 'static';
   career_static: {
     schema?: string;
     chara_info?: Record<string, unknown>;
   };
   data: Record<string, unknown>;
   region?: string;
+}
+
+export interface LiveCharacterEntry {
+  card_id: number;
+  talent_level: number;
+}
+
+export type GameRegion = 'global' | 'jp';
+
+export function normalizeRegion(raw: unknown): GameRegion {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'jp' ? 'jp' : 'global';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -476,6 +487,10 @@ export function shouldAcceptCareerPacket(
 ): boolean {
   if (incoming.kind === 'home') return true;
   if (!current) return true;
+  if (incoming.kind === 'static') {
+    if (current.kind === 'home') return false;
+    return current.card_id !== incoming.card_id || current.turn !== incoming.turn;
+  }
   if (
     current.kind === 'home' &&
     current.turn === incoming.turn &&
@@ -696,7 +711,7 @@ export function parseLiveCareerPacket(envelope: ClientEnvelope): LiveCareerPacke
   if (envelope.type !== 'career.packet' || !isRecord(envelope.payload)) return null;
   const p = envelope.payload;
   const turn = asInt(p.turn, -1);
-  if (turn < 1 || !isRecord(p.data)) return null;
+  if (turn < 0 || !isRecord(p.data)) return null;
 
   const careerStatic = isRecord(p.career_static)
     ? {
@@ -712,7 +727,7 @@ export function parseLiveCareerPacket(envelope: ClientEnvelope): LiveCareerPacke
     scenario_id: asInt(p.scenario_id, 1),
     fans: asInt(p.fans),
     deck_ids: Array.isArray(p.deck_ids) ? p.deck_ids.map((v) => asInt(v)).filter((v) => v > 0) : [],
-    kind: p.kind === 'event' ? 'event' : 'home',
+    kind: p.kind === 'event' ? 'event' : p.kind === 'static' && turn === 0 ? 'static' : 'home',
     career_static: careerStatic,
     data: p.data,
     region: envelope.region
@@ -1232,4 +1247,19 @@ export function parseLiveTeamTrialMatch(
     totalScore: Math.max(0, asInt(p.totalScore)),
     ...(opponent ? { opponent } : {})
   };
+}
+
+export function parseLiveCharacters(envelope: ClientEnvelope): LiveCharacterEntry[] | null {
+  if (envelope.type !== 'characters.snapshot' || !Array.isArray(envelope.payload)) return null;
+  const byId = new Map<number, LiveCharacterEntry>();
+  for (const entry of envelope.payload) {
+    if (!isRecord(entry)) continue;
+    const cardId = asInt(entry.card_id);
+    if (cardId <= 0) continue;
+    const talentLevel = asInt(entry.talent_level);
+    if (talentLevel < 1 || talentLevel > 5) continue;
+    byId.set(cardId, { card_id: cardId, talent_level: talentLevel });
+  }
+  const characters = Array.from(byId.values());
+  return characters.length > 0 ? characters : null;
 }

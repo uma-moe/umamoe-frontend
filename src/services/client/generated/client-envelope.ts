@@ -13,6 +13,7 @@ export interface ClientEnvelope {
   accountRef?: string | null;
   source?: string;
   region?: string;
+  inventorySource?: "memory" | "login";
   type:
     | "client.status"
     | "account.context"
@@ -37,6 +38,7 @@ export interface ClientEnvelope {
     | "gacha.pull"
     | "profile.sync"
     | "support_roster.snapshot"
+    | "characters.snapshot"
     | "cm.result"
     | "cm.race_history"
     | "team_trials.match"

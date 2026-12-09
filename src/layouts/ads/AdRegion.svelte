@@ -30,6 +30,8 @@
   const fuseId = $derived(fuseIdForPlacement(placement));
   const showPlaceholder = $derived(preview || $adPlaceholdersEnabled);
 
+  const INLINE_LAZY_MARGIN = '650px 0px';
+
   let region: HTMLElement | undefined = $state();
   let measuredSize = $state('');
 
@@ -39,9 +41,22 @@
     const targetId = elementId;
     const slotId = fuseId;
     const placeholder = showPlaceholder;
+    const lazy = kind === 'inline' && !placeholder && typeof IntersectionObserver !== 'undefined';
+    let nearViewport = !lazy;
+    let currentWidth = 0;
     let unregister: (() => void) | undefined;
+    let intersectionObserver: IntersectionObserver | undefined;
 
-    const observer = new ResizeObserver(([entry]) => {
+    const sync = () => {
+      if (!slotId) return;
+      if (currentWidth > 0 && nearViewport) unregister ??= registerFuseZone(targetId, slotId);
+      else {
+        unregister?.();
+        unregister = undefined;
+      }
+    };
+
+    const resizeObserver = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const width = Math.round(entry.contentRect.width);
       const height = Math.round(entry.contentRect.height);
@@ -50,17 +65,28 @@
         return;
       }
 
-      if (!slotId) return;
-      if (width > 0) unregister ??= registerFuseZone(targetId, slotId);
-      else {
-        unregister?.();
-        unregister = undefined;
-      }
+      currentWidth = width;
+      sync();
     });
 
-    observer.observe(element);
+    if (lazy) {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          nearViewport = true;
+          intersectionObserver?.disconnect();
+          intersectionObserver = undefined;
+          sync();
+        },
+        { rootMargin: INLINE_LAZY_MARGIN }
+      );
+      intersectionObserver.observe(element);
+    }
+
+    resizeObserver.observe(element);
     return () => {
-      observer.disconnect();
+      intersectionObserver?.disconnect();
+      resizeObserver.disconnect();
       unregister?.();
     };
   });
@@ -104,8 +130,6 @@
     display: grid;
     place-items: center;
     margin-inline: auto;
-    overflow: hidden;
-    contain: layout;
   }
   .ad-target {
     width: 100%;
@@ -130,19 +154,22 @@
   .ad-region--leaderboard {
     width: 100%;
     max-width: 100%;
-    height: var(--ad-mobile-height);
-    max-height: var(--ad-mobile-height);
+    min-height: var(--ad-mobile-height);
+    max-height: var(--ad-inline-mobile-height);
     margin: 12px auto;
-    contain: strict;
+    overflow: hidden;
   }
+  /* Fuse filters creative sizes via computed maxHeight; allow 320x100 on mobile and 90px on desktop. */
   .ad-region--leaderboard .ad-target {
     min-height: 0;
-    max-height: 100%;
+    max-height: var(--ad-inline-mobile-height);
     overflow: hidden;
   }
   .ad-region--rail {
     width: var(--ad-rail-width);
     height: var(--ad-rail-height);
+    overflow: hidden;
+    contain: layout;
   }
   /* Fuse filters creative sizes using the registered target's computed max dimensions. */
   .ad-region--rail .ad-target {
@@ -188,15 +215,12 @@
       height: var(--ad-leaderboard-height);
       max-height: var(--ad-leaderboard-height);
     }
-  }
-
-  @media (min-width: 1715px) and (max-width: 2214px) {
-    :global(html.ads-rail-l) .rail-alternative {
-      display: none;
+    .ad-region--leaderboard .ad-target {
+      max-height: var(--ad-leaderboard-height);
     }
   }
 
-  @media (min-width: 2215px) {
+  @media (min-width: 1715px) {
     .rail-alternative {
       display: none;
     }

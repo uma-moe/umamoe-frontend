@@ -2,7 +2,6 @@
   import { onMount, type Snippet } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
-  import Dialog from '@/components/overlays/Dialog.svelte';
   import SimulatorTeamPicker from './SimulatorTeamPicker.svelte';
   import SimulatorRunnerCard from './SimulatorRunnerCard.svelte';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
@@ -47,8 +46,12 @@
     adding = $state(false),
     editorOpen = $state(false),
     veteransOpen = $state(false),
-    clearOpen = $state(false),
+    clearedField = $state<{ umas: SimulatorUma[]; umaId: string } | null>(null),
     error = $state('');
+
+  $effect(() => {
+    if (simulatorRoster.umas.length) clearedField = null;
+  });
 
   const course = $derived(selectedCourse());
 
@@ -96,15 +99,29 @@
   }
 
   function remove(uma: SimulatorUma) {
-    if (simulatorRoster.umas.length <= 2) return;
     simulatorRoster.umas = simulatorRoster.umas.filter((item) => item.id !== uma.id);
+    if (simulatorSession.umaId === uma.id) {
+      simulatorSession.umaId = simulatorRoster.umas[0]?.id ?? '';
+    }
+
     simulatorRoster.configured = true;
   }
 
   function clearField() {
+    clearedField = {
+      umas: structuredClone($state.snapshot(simulatorRoster.umas)),
+      umaId: simulatorSession.umaId
+    };
     clearSimulatorField();
     simulatorSession.umaId = '';
-    clearOpen = false;
+  }
+
+  function undoClearField() {
+    if (!clearedField) return;
+    simulatorRoster.umas = structuredClone($state.snapshot(clearedField.umas));
+    simulatorSession.umaId = clearedField.umaId;
+    simulatorRoster.configured = true;
+    clearedField = null;
   }
 
   function duplicate(uma: SimulatorUma) {
@@ -161,16 +178,28 @@
     />
 
     {@render extraActions?.()}
-    <Button
-      variant="secondary"
-      size="sm"
-      icon="close"
-      ariaLabel="Clear field"
-      disabled={!simulatorRoster.umas.length}
-      onclick={() => (clearOpen = true)}
-    >
-      Clear field
-    </Button>
+    {#if clearedField && !simulatorRoster.umas.length}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="back"
+        ariaLabel="Undo clear field"
+        onclick={undoClearField}
+      >
+        Undo clear
+      </Button>
+    {:else}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="close"
+        ariaLabel="Clear field"
+        disabled={!simulatorRoster.umas.length}
+        onclick={clearField}
+      >
+        Clear field
+      </Button>
+    {/if}
   {/snippet}
   {#if notice}
     <div class="field-notice">{@render notice()}</div>
@@ -236,16 +265,13 @@
             </span>
             <span
               class="delete-control"
-              title={simulatorRoster.umas.length <= 2
-                ? 'Keep at least two runners'
-                : 'Delete runner'}
+              title="Delete runner"
             >
               <Button
                 variant="secondary"
                 size="sm"
                 icon="trash"
                 ariaLabel={'Delete ' + uma.name}
-                disabled={simulatorRoster.umas.length <= 2}
                 onclick={() => remove(uma)}
               />
             </span>
@@ -258,33 +284,6 @@
     {/if}
   </div>
 </SimSection>
-<!-- In-app, because embedded browsers can answer window.confirm without showing it. -->
-<Dialog
-  bind:open={clearOpen}
-  title="Clear the race field?"
-  icon="trash"
-  maxWidth="420px"
-  compact
->
-  <p class="clear-note">
-    All {simulatorRoster.umas.length} runners will be removed from the field.
-  </p>
-  {#snippet actions()}
-    <Button
-      variant="secondary"
-      onclick={() => (clearOpen = false)}
-    >
-      Cancel
-    </Button>
-    <Button
-      variant="danger"
-      icon="trash"
-      onclick={clearField}
-    >
-      Clear field
-    </Button>
-  {/snippet}
-</Dialog>
 <SimulatorVeteranPicker
   bind:open={veteransOpen}
   onselectMany={addVeterans}

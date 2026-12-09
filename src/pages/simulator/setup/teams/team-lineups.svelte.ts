@@ -100,6 +100,10 @@ export function removeTeam(team: TeamLineup): void {
   teamCompare.teams = teamCompare.teams.filter((item) => item.id !== team.id);
 }
 
+export function clearTeams(): void {
+  teamCompare.teams = [];
+}
+
 /** Results compare every team with the first, so this team goes first. */
 export function makeBaseline(team: TeamLineup): void {
   teamCompare.teams = [team, ...teamCompare.teams.filter((item) => item.id !== team.id)];
@@ -220,6 +224,9 @@ export function restoreTeamCompare(saved: unknown): TeamCompareForm {
     'source' in saved && typeof saved.source === 'string' && /^\d+$/.test(saved.source)
       ? saved.source
       : fresh.source;
+
+  // An empty team list was cleared on purpose, so it stays empty across reloads.
+  if (saved.teams.length === 0) return { teams: [], rooms, source };
 
   return teams.length ? { teams, rooms, source } : fresh;
 }

@@ -245,7 +245,7 @@ async function searchPlayers(
   );
 
   if (!Array.isArray(page.teams) || !Number.isSafeInteger(page.totalOwners))
-    throw new Error('Hakuraku returned an unexpected team list. Try again later.');
+    throw new Error('CM data returned an unexpected team list. Try again later.');
 
   return page;
 }

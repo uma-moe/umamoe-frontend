@@ -37,6 +37,9 @@
     tools?: Snippet;
   } = $props();
 
+  const uid = $props.id();
+  const speedId = uid + '-speed';
+
   /** formatRaceTime reads 0 as a missing time; the clock starts at zero. */
   const clockLabel = (value: number) => (value > 0 ? formatRaceTime(value, 2) : '0:00.00');
 
@@ -114,7 +117,7 @@
   </div>
   <span class="speed-select">
     <SelectField
-      id="playback-speed"
+      id={speedId}
       label="Playback speed"
       hideLabel
       options={['0.5', '1', '2', '4', '8'].map((value) => ({ value, label: value + '×' }))}

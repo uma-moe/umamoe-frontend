@@ -61,7 +61,8 @@ function distribution(probabilities: number[]): number[] {
   return values;
 }
 
-export function calculateSparkProcs(
+/** Proc odds for every factor the pair carries, blue stat sparks included. */
+export function calculateFactorProcs(
   parentOne: VeteranRecord,
   parentTwo: VeteranRecord,
   parentOneAffinity: VeteranBranchAffinity,
@@ -85,6 +86,22 @@ export function calculateSparkProcs(
         copies: probabilities.length
       };
     })
-    .filter((result) => result.type !== 0)
     .sort((left, right) => left.type - right.type || right.atLeastOne - left.atLeastOne);
+}
+
+/** Proc odds without blue stat sparks. */
+export function calculateSparkProcs(
+  parentOne: VeteranRecord,
+  parentTwo: VeteranRecord,
+  parentOneAffinity: VeteranBranchAffinity,
+  parentTwoAffinity: VeteranBranchAffinity,
+  fullRun = true
+): SparkProcResult[] {
+  return calculateFactorProcs(
+    parentOne,
+    parentTwo,
+    parentOneAffinity,
+    parentTwoAffinity,
+    fullRun
+  ).filter((result) => result.type !== 0);
 }

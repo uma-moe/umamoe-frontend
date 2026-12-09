@@ -70,7 +70,7 @@ test('profile club ranks fit the shared row and ads follow the standard breakpoi
   const inline = page.locator('[data-ad-target="profile_interscroller_1"]');
   for (const width of [2560, 2215, 1920, 1715, 1714, 1536, 1301, 768, 320]) {
     await page.setViewportSize({ width, height: 1000 });
-    if (width >= 2215) {
+    if (width >= 1715) {
       await expect(rail).toBeVisible();
       await expect(inline).toBeHidden();
     } else {

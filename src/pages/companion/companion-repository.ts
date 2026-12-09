@@ -7,6 +7,7 @@ import {
   type BatchIngestResponse,
   type DirectBatchOptions
 } from './companion-batch-client';
+import type { GameRegion } from './companion-live-state';
 
 export type { BatchIngestItem, BatchIngestItemResult, BatchIngestResponse, DirectBatchOptions };
 
@@ -39,6 +40,7 @@ export interface CompanionSyncPrefs {
   sync_training_runs: boolean;
   sync_replays: boolean;
   sync_events: boolean;
+  sync_trainees?: boolean;
   sync_profile_live: boolean;
   allow_anon_aggregates: boolean;
   updated_at: string;
@@ -232,6 +234,7 @@ export interface HeartbeatResponse {
 
 export interface SupportRosterEntry {
   account_id: string;
+  region?: GameRegion;
   support_card_id: number;
   limit_break: number;
   level: number;
@@ -291,8 +294,10 @@ export const companionRepository = {
   getAnalytics: (accountId: string) =>
     appHttp.request<AnalyticsSummaryResponse>(`/api/v4/companion/analytics/${enc(accountId)}`),
 
-  getSupportRoster: (accountId: string) =>
-    appHttp.request<SupportRosterEntry[]>(`/api/v4/companion/roster/${enc(accountId)}`),
+  getSupportRoster: (accountId: string, region: GameRegion = 'global') =>
+    appHttp.request<SupportRosterEntry[]>(`/api/v4/companion/roster/${enc(accountId)}`, {
+      query: { region }
+    }),
 
   getPublicRunShare: (shareId: string, includeLog = true) =>
     appHttp.request<PublicRunShareResponse>(`/api/v4/companion/shares/runs/${enc(shareId)}`, {

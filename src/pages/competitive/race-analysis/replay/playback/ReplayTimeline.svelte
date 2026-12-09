@@ -17,6 +17,7 @@
     timelineEnd,
     course,
     time = $bindable(0),
+    readoutTime,
     speed = $bindable('1'),
     playing,
     phase,
@@ -40,6 +41,7 @@
     timelineEnd?: number;
     course?: Course;
     time?: number;
+    readoutTime?: number;
     speed?: string;
     playing: boolean;
     phase: string;
@@ -51,7 +53,7 @@
     onseek: (time: number) => void;
     onstepframe: (direction: 1 | -1) => void;
     children?: Snippet<[number[]]>;
-    telemetry?: Snippet;
+    telemetry?: Snippet<[number]>;
     /** The chart's controls, shown in a desktop toolbar row. */
     actions?: Snippet;
     /** The same controls behind one button, for a narrower toolbar. */
@@ -93,6 +95,7 @@
   const percent = (value: number) => replayProgress(value, displayBounds) * 100;
 
   const progress = $derived(percent(time));
+  const clockTime = $derived(readoutTime ?? time);
 
   // Layout is measured only when sizes change: reading it on every playback frame forced a full
   // page layout per frame.
@@ -172,11 +175,10 @@
   class="playback"
   style:--timeline-visible-width={width + 'px'}
   aria-label="Race playback"
-  style:--replay-position={progress + '%'}
 >
   <ReplayPlaybackControls
     {bounds}
-    {time}
+    time={clockTime}
     bind:speed
     {playing}
     disabled={!frames.length || clipLocked}
@@ -233,7 +235,7 @@
           <input
             class="time-slider"
             aria-label="Replay time"
-            aria-valuetext={time.toFixed(2) +
+            aria-valuetext={clockTime.toFixed(2) +
               ' seconds, ' +
               phase +
               (currentSegment ? ', ' + currentSegment : '')}
@@ -248,15 +250,16 @@
           />
         </div>
       </div>
-      {@render telemetry?.()}
+      {@render telemetry?.(progress)}
       <ReplayCourseTracks
         {frames}
         {bounds}
         endTime={displayBounds.endTime}
         {course}
         {segments}
-        {time}
+        time={clockTime}
         {leader}
+        {progress}
         {percent}
         {onseek}
         bind:labelWidth

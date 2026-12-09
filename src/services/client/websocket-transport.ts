@@ -28,6 +28,7 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'gacha.pull',
   'profile.sync',
   'support_roster.snapshot',
+  'characters.snapshot',
   'cm.result',
   'cm.race_history',
   'team_trials.match',
@@ -35,8 +36,11 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'titles.snapshot'
 ]);
 
+const INVENTORY_SOURCES = new Set<unknown>(['memory', 'login']);
+
 const ARRAY_PAYLOAD_TYPES = new Set<string>([
   'support_roster.snapshot',
+  'characters.snapshot',
   'titles.snapshot',
   'achievements.snapshot'
 ]);
@@ -185,6 +189,7 @@ function isClientEnvelope(value: unknown): value is ClientEnvelope {
   if (value.accountRef != null && typeof value.accountRef !== 'string') return false;
   if (value.source != null && typeof value.source !== 'string') return false;
   if (value.region != null && typeof value.region !== 'string') return false;
+  if (value.inventorySource != null && !INVENTORY_SOURCES.has(value.inventorySource)) return false;
   if (ARRAY_PAYLOAD_TYPES.has(value.type)) {
     return Array.isArray(value.payload) || isRecord(value.payload);
   }

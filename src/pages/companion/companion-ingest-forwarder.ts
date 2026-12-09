@@ -5,6 +5,7 @@ import {
   type BatchIngestResponse
 } from './companion-batch-client';
 import { extractDetectedTrainerId } from './companion-envelope-summary';
+import { normalizeRegion, parseLiveCharacters } from './companion-live-state';
 import { type CompanionIngestResponse } from './companion-repository';
 
 export type IngestPoster = (
@@ -64,6 +65,7 @@ const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
   '/ingest/veteran/append': 'veterans_append',
   '/ingest/profile': 'profile',
   '/ingest/support-roster': 'support_roster',
+  '/ingest/trainees': 'trainees',
   '/ingest/gacha-pulls': 'gacha_pulls',
   '/ingest/cm-result': 'cm_result',
   '/ingest/achievements': 'achievements'
@@ -76,10 +78,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function asInt(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
   return null;
-}
-
-function normalizeRegion(raw: unknown): 'global' | 'jp' {
-  return typeof raw === 'string' && raw.trim().toLowerCase() === 'jp' ? 'jp' : 'global';
 }
 
 function createRunUuid(): string {
@@ -317,6 +315,47 @@ function compactRunParents(raw: unknown): unknown[] {
   return compact;
 }
 
+interface InventoryUploadPlan {
+  replaceAll: boolean;
+  highWater: number;
+}
+
+function planInventoryUpload(incoming: number, highWater: number | null): InventoryUploadPlan {
+  const shrunk = highWater !== null && incoming * 2 < highWater;
+  return { replaceAll: !shrunk, highWater: Math.max(highWater ?? 0, incoming) };
+}
+
+function inventorySource(envelope: ClientEnvelope): 'memory' | 'login' {
+  return envelope.inventorySource ?? 'login';
+}
+
+interface SanitizedSupportCard {
+  support_card_id: number;
+  limit_break: number;
+  level?: number;
+  experience: number;
+}
+
+function sanitizeSupportRosterCards(raw: unknown[]): SanitizedSupportCard[] {
+  const byId = new Map<number, SanitizedSupportCard>();
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const supportCardId = asInt(item.support_card_id);
+    if (supportCardId === null || supportCardId <= 0) continue;
+    const limitBreak = Math.max(0, Math.min(4, asInt(item.limit_break) ?? 0));
+    const level = asInt(item.level);
+    const experience = Math.max(0, asInt(item.experience) ?? 0);
+    const sanitized: SanitizedSupportCard = {
+      support_card_id: supportCardId,
+      limit_break: limitBreak,
+      ...(level !== null && level > 0 ? { level } : {}),
+      experience
+    };
+    byId.set(supportCardId, sanitized);
+  }
+  return Array.from(byId.values());
+}
+
 function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
   if (!accountId || typeof sessionStorage === 'undefined') return null;
   try {
@@ -420,6 +459,8 @@ export class CompanionIngestForwarder {
   #accountNotLinked: AccountNotLinkedNotice | null = null;
   #onSessionUnauthorized?: () => void;
   #activeRun: ActiveManualRunState | null = null;
+  #rosterHighWater = new Map<string, number>();
+  #traineesHighWater = new Map<string, number>();
   #sentKeys = new Set<string>();
   #queue: QueuedJob[] = [];
   #coalesceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -480,6 +521,8 @@ export class CompanionIngestForwarder {
     if (this.#accountId === clean) return;
     this.#accountId = clean;
     this.#accountNotLinked = null;
+    this.#rosterHighWater.clear();
+    this.#traineesHighWater.clear();
     this.#activeRun = clean ? readStoredActiveRun(clean) : null;
     this.#emit();
   }
@@ -521,6 +564,9 @@ export class CompanionIngestForwarder {
         break;
       case 'support_roster.snapshot':
         this.#handleSupportRoster(envelope);
+        break;
+      case 'characters.snapshot':
+        this.#handleTrainees(envelope);
         break;
       case 'gacha.pull':
         this.#handleGachaPull(envelope);
@@ -834,7 +880,13 @@ export class CompanionIngestForwarder {
       : isRecord(envelope.payload) && Array.isArray(envelope.payload.cards)
         ? envelope.payload.cards
         : [];
-    if (cardsRaw.length === 0) return;
+    const cards = sanitizeSupportRosterCards(cardsRaw);
+    if (cards.length === 0) return;
+
+    const region = normalizeRegion(envelope.region);
+    const waterKey = `${this.#accountId}:${region}`;
+    const upload = planInventoryUpload(cards.length, this.#rosterHighWater.get(waterKey) ?? null);
+    this.#rosterHighWater.set(waterKey, upload.highWater);
 
     this.#enqueue({
       dedupeKey: `roster:${envelope.messageId}`,
@@ -842,8 +894,36 @@ export class CompanionIngestForwarder {
       accountId: this.#accountId,
       attempt: 1,
       body: {
-        replace_all: true,
-        cards: cardsRaw
+        replace_all: upload.replaceAll,
+        source: inventorySource(envelope),
+        region,
+        cards
+      }
+    });
+  }
+
+  #handleTrainees(envelope: ClientEnvelope): void {
+    const trainees = parseLiveCharacters(envelope);
+    if (!trainees) return;
+
+    const region = normalizeRegion(envelope.region);
+    const waterKey = `${this.#accountId}:${region}`;
+    const upload = planInventoryUpload(
+      trainees.length,
+      this.#traineesHighWater.get(waterKey) ?? null
+    );
+    this.#traineesHighWater.set(waterKey, upload.highWater);
+
+    this.#enqueue({
+      dedupeKey: `trainees:${envelope.messageId}`,
+      endpointPath: '/ingest/trainees',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        replace_all: upload.replaceAll,
+        source: inventorySource(envelope),
+        region,
+        trainees
       }
     });
   }

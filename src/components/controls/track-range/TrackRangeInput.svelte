@@ -57,6 +57,7 @@
   let plot = $state<HTMLDivElement>();
   let activeEdge = $state<TrackRangeEdge>('start');
   let dragging = $state<'start' | 'end' | 'pan' | 'sweep' | null>(null);
+  let pointerFocused = $state<TrackRangeEdge | null>(null);
   let hoverDistance = $state<number | undefined>(undefined);
   let editingEdge = $state<TrackRangeEdge | null>(null);
   let startDraft = $state('');
@@ -171,6 +172,7 @@
     event.preventDefault();
     event.stopPropagation();
     handle.setPointerCapture(event.pointerId);
+    pointerFocused = edge;
     handle.focus({ preventScroll: true });
 
     activeEdge = edge;
@@ -378,6 +380,7 @@
     const target = targets[event.key];
     if (target === undefined) return;
 
+    if (pointerFocused === edge) pointerFocused = null;
     event.preventDefault();
     event.stopPropagation();
     activeEdge = edge;
@@ -704,6 +707,7 @@
         class="track-handle start"
         class:on-top={startOnTop}
         class:active={dragging === 'start'}
+        class:pointer-focus={pointerFocused === 'start'}
         class:align-left={startPercent < 12}
         class:align-right={startPercent > 88}
         role="slider"
@@ -723,6 +727,9 @@
         onpointerdown={(event) => beginEdgeDrag(event, 'start')}
         onkeydown={(event) => nudgeEdge(event, 'start')}
         onfocus={() => (activeEdge = 'start')}
+        onblur={() => {
+          if (pointerFocused === 'start') pointerFocused = null;
+        }}
       >
         <span
           class="handle-grip"
@@ -740,6 +747,7 @@
         class="track-handle end"
         class:on-top={!startOnTop}
         class:active={dragging === 'end'}
+        class:pointer-focus={pointerFocused === 'end'}
         class:align-left={endPercent < 12}
         class:align-right={endPercent > 88}
         role="slider"
@@ -755,6 +763,9 @@
         onpointerdown={(event) => beginEdgeDrag(event, 'end')}
         onkeydown={(event) => nudgeEdge(event, 'end')}
         onfocus={() => (activeEdge = 'end')}
+        onblur={() => {
+          if (pointerFocused === 'end') pointerFocused = null;
+        }}
       >
         <span
           class="handle-grip"
