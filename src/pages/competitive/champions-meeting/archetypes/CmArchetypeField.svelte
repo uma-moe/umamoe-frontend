@@ -5,7 +5,9 @@
   import { cmGet, snapshotPath, pct, number } from '../cm-data';
   import {
     EXPANDED_FIELD_GRID,
+    EXPANDED_PERCENTILE_GRID,
     INLINE_FIELD_GRID,
+    INLINE_PERCENTILE_GRID,
     fieldChart,
     inlineFieldChart,
     inlinePercentileChart,
@@ -16,11 +18,15 @@
     binEdgePercent,
     formatBinEdge,
     formatFieldRange,
+    formatPercentileBand,
     formatPercentileDelta,
+    formatPercentileEdge,
     lowerBoundBin,
     normalizeFieldRange,
     panFieldRange,
     percentileAt,
+    percentileOfBinEdge,
+    resolveBellCurve,
     resolvePercentileCurve,
     summarizeFieldRange,
     sweepFieldRange,
@@ -86,7 +92,15 @@
     Boolean(distribution && distribution.totalTeams > 0 && distribution.bins.length > 0)
   );
   const interacting = $derived(draggingHandles || draggingBand || sweeping);
-  const plotGrid = $derived(distributionExpanded ? EXPANDED_FIELD_GRID : INLINE_FIELD_GRID);
+  const plotGrid = $derived(
+    chartView === 'field'
+      ? distributionExpanded
+        ? EXPANDED_FIELD_GRID
+        : INLINE_FIELD_GRID
+      : distributionExpanded
+        ? EXPANDED_PERCENTILE_GRID
+        : INLINE_PERCENTILE_GRID
+  );
 
   const population = $derived(
     parsed.slots.length === 3 &&
@@ -117,8 +131,20 @@
   const inlineChart = $derived(inlineFieldChart(chart));
   const matchingCurve = $derived(resolvePercentileCurve(distribution));
   const baselineCurve = $derived(isFiltered ? resolvePercentileCurve(baselineDistribution) : null);
+  const matchingBell = $derived(resolveBellCurve(distribution));
+  const baselineBell = $derived(isFiltered ? resolveBellCurve(baselineDistribution) : null);
   const percentileOption = $derived(
-    percentileChart(matchingCurve, baselineCurve, isFiltered, $theme === 'dark', mobileTraining)
+    percentileChart(
+      matchingBell,
+      baselineBell,
+      matchingCurve,
+      baselineCurve,
+      isFiltered,
+      $theme === 'dark',
+      mobileTraining,
+      activeRange,
+      !interacting
+    )
   );
   const inlinePercentileOption = $derived(inlinePercentileChart(percentileOption));
   const activeChartOption = $derived(
@@ -133,7 +159,7 @@
   const activeChartLabel = $derived(
     chartView === 'field'
       ? 'Number of teams at each reliable win rate'
-      : 'Reliable win rate by team percentile rank'
+      : 'Bell curve of team share and percentile ranking by reliable win rate'
   );
   const rangeSummary = $derived(summarizeFieldRange(distribution, activeRange));
 
@@ -148,6 +174,22 @@
   );
   const p99Delta = $derived(
     isFiltered ? formatPercentileDelta(p99, percentileAt(baselineCurve, 99)) : null
+  );
+  const selectedStartP = $derived(
+    activeRange ? percentileOfBinEdge(distribution, activeRange.start) : 0
+  );
+  const selectedEndP = $derived(
+    activeRange ? percentileOfBinEdge(distribution, activeRange.end) : 100
+  );
+  const selectedPercentileBand = $derived(
+    activeRange ? formatPercentileBand(selectedStartP, selectedEndP) : ''
+  );
+  const selectedMidP = $derived(Math.round((selectedStartP + selectedEndP) / 2));
+  const selectedMidRate = $derived(percentileAt(matchingCurve, selectedMidP));
+  const selectedMidDelta = $derived(
+    isFiltered
+      ? formatPercentileDelta(selectedMidRate, percentileAt(baselineCurve, selectedMidP))
+      : null
   );
   const topDecileRange = $derived(
     p90 === null ? undefined : normalizeFieldRange(lowerBoundBin(p90), FIELD_BIN_COUNT)
@@ -265,14 +307,7 @@
   }
 
   function beginPlotSweep(event: PointerEvent) {
-    if (
-      chartView !== 'field' ||
-      event.pointerType !== 'mouse' ||
-      event.button !== 0 ||
-      !overlayEl ||
-      !canDrag
-    )
-      return;
+    if (event.pointerType !== 'mouse' || event.button !== 0 || !overlayEl || !canDrag) return;
 
     const box = overlayEl.getBoundingClientRect();
     const insidePlot =
@@ -355,7 +390,7 @@
   });
 
   $effect(() => {
-    if (!canDrag || chartView !== 'field') stopPointerDrag?.();
+    if (!canDrag) stopPointerDrag?.();
   });
 
   onDestroy(() => {
@@ -471,7 +506,9 @@
         bind:value={chartView}
       />
       {#if activeRange && canDrag}
-        <span class="range-indicator">{formatFieldRange(activeRange)}</span>
+        <span class="range-indicator">
+          {chartView === 'percentiles' ? selectedPercentileBand : formatFieldRange(activeRange)}
+        </span>
         <Button
           size="sm"
           variant="secondary"
@@ -520,7 +557,7 @@
             label={activeChartLabel}
             height={144}
           />
-          {#if chartView === 'field' && canDrag}
+          {#if canDrag}
             <div
               class="field-range-overlay"
               bind:this={overlayEl}
@@ -535,7 +572,9 @@
                   class:dragging={draggingBand}
                   style:left={`${bandStartPercent}%`}
                   style:width={`${bandWidthPercent}%`}
-                  title="Drag to move the win-rate window"
+                  title={chartView === 'field'
+                    ? 'Drag to move the win-rate window'
+                    : 'Drag to move the percentile window'}
                   onpointerdown={beginBandPan}
                 >
                   {#if activeRange.end - activeRange.start >= 3}
@@ -547,12 +586,16 @@
                 </div>
               {/if}
               <TrackRangeHandles
-                label="Matching field win-rate range"
+                label={chartView === 'field'
+                  ? 'Matching field win-rate range'
+                  : 'Percentile ranking range'}
                 distance={FIELD_BIN_COUNT}
                 start={activeRange?.start}
                 end={activeRange?.end}
                 minSpan={1}
-                format={formatBinEdge}
+                format={chartView === 'field'
+                  ? formatBinEdge
+                  : (edge) => formatPercentileEdge(distribution, edge)}
                 onchange={handleRangeChange}
                 ondragstart={() => {
                   draggingHandles = true;
@@ -564,7 +607,30 @@
           {/if}
         </div>
         <dl class="field-stats">
-          {#if chartView === 'percentiles'}
+          {#if chartView === 'percentiles' && activeRange}
+            <div>
+              <dt>Selected slice</dt>
+              <dd>{selectedPercentileBand}</dd>
+            </div>
+            <div>
+              <dt>Teams in range</dt>
+              <dd class="stat-with-delta">
+                <span>{number(rangeSummary.count)}</span>
+                {#if rangeSummary.share !== null}
+                  <small class="stat-delta neutral">{pct(rangeSummary.share)}</small>
+                {/if}
+              </dd>
+            </div>
+            <div>
+              <dt>Slice median (P{selectedMidP})</dt>
+              <dd class="stat-with-delta">
+                <span>{selectedMidRate === null ? '-' : pct(selectedMidRate)}</span>
+                {#if selectedMidDelta}
+                  <small class="stat-delta {selectedMidDelta.tone}">{selectedMidDelta.text}</small>
+                {/if}
+              </dd>
+            </div>
+          {:else if chartView === 'percentiles'}
             <div>
               <dt>Top 10% (P90)</dt>
               <dd class="stat-with-delta">
@@ -637,11 +703,13 @@
         <p class="field-help">
           {#if chartView === 'percentiles'}
             {#if activeRange}
-              Filtering teams with a {formatFieldRange(activeRange)} lower win-rate estimate.
-            {:else if isFiltered && baselineCurve}
-              Solid: matching teams. Dashed: full field. Shaded: top 10% (P90–P100).
+              Filtering {selectedPercentileBand} ({formatFieldRange(activeRange)} lower win-rate estimate).
+            {:else if isFiltered && baselineBell}
+              Solid: matching bell curve. Dashed: full field. Drag handles to filter.
+            {:else if canDrag}
+              Bell curve of team share by reliable win rate. Drag handles to filter.
             {:else}
-              Reliable win rate by percentile rank. Shaded: top 10% (P90–P100).
+              Bell curve of team share by reliable win rate.
             {/if}
           {:else if activeRange}
             Filtering teams with a {formatFieldRange(activeRange)} lower win-rate estimate.
