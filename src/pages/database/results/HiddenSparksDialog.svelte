@@ -1,9 +1,16 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import Icon from '@/components/Icon.svelte';
-  import { factorImage, factorMetadata } from '@/lib/game-data/factors/factors';
+  import {
+    factorImage,
+    factorMetadata,
+    factorOptions,
+    factorSkills,
+    loadFactorArtwork
+  } from '@/lib/game-data/factors/factors';
+  import { sparkLockGroups, sparkLockOptions } from '@/lib/game-data/factors/spark-context';
   import WhiteFactorTypePicker from '../filters/factors/WhiteFactorTypePicker.svelte';
 
   interface Props {
@@ -16,9 +23,67 @@
 
   let draftIds = $state(untrack(() => [...selectedFactorIds]));
 
+  const draftSet = $derived(new Set(draftIds));
+
+  onMount(() => {
+    void loadFactorArtwork().catch(() => {});
+  });
+
   function addFactors(ids: number[]): void {
     draftIds = [...new Set([...draftIds, ...ids])].sort((left, right) => left - right);
   }
+
+  /** The locked sparks of each style and distance, from the skills the factors name. */
+  const lockRows = $derived.by(() => {
+    const groups = sparkLockGroups(
+      factorOptions('skills-races').map((factor) => ({
+        id: Number(factor.id),
+        conditions: factorSkills(Number(factor.id)).map((skill) => skill.conditions)
+      }))
+    );
+
+    return (['style', 'distance'] as const)
+      .map((kind) => ({
+        kind,
+        label: kind === 'style' ? 'Running style' : 'Distance',
+        options: sparkLockOptions
+          .filter((option) => option.kind === kind)
+          .map((option) => ({ ...option, ids: groups.get(option.key) ?? [] }))
+          .filter((option) => option.ids.length > 0)
+      }))
+      .filter((row) => row.options.length > 0);
+  });
+
+  function hidesGroup(ids: number[]): boolean {
+    return ids.length > 0 && ids.every((id) => draftSet.has(id));
+  }
+
+  /** Groups hidden whole, which the chip list shows as one chip instead of a wall of sparks. */
+  const hiddenGroups = $derived(
+    lockRows.flatMap((row) => row.options).filter((option) => hidesGroup(option.ids))
+  );
+
+  type LockGroup = (typeof hiddenGroups)[number];
+
+  /** Showing a group keeps the sparks another hidden group still covers, such as a Pace Chaser Medium skill. */
+  function toggleGroup(group: LockGroup): void {
+    if (!hidesGroup(group.ids)) {
+      addFactors(group.ids);
+      return;
+    }
+
+    const groupIds = new Set(group.ids);
+    const stillHidden = new Set(
+      hiddenGroups.filter((other) => other.key !== group.key).flatMap((other) => other.ids)
+    );
+    draftIds = draftIds.filter((id) => !groupIds.has(id) || stillHidden.has(id));
+  }
+
+  /** Sparks hidden on their own, outside every hidden group. */
+  const hiddenChips = $derived.by(() => {
+    const grouped = new Set(hiddenGroups.flatMap((option) => option.ids));
+    return draftIds.filter((id) => !grouped.has(id));
+  });
 
   function removeFactor(id: number): void {
     draftIds = draftIds.filter((entry) => entry !== id);
@@ -55,6 +120,40 @@
         onadd={addFactors}
         onremove={removeFactor}
       />
+      {#if lockRows.length}
+        <section
+          class="lock-section"
+          aria-label="Hide a group of sparks"
+        >
+          <div class="selection-heading">
+            <strong>Hide a group</strong>
+          </div>
+          {#each lockRows as row (row.kind)}
+            <div class="lock-row">
+              <span class="lock-row-label">{row.label}</span>
+              <div class="lock-options">
+                {#each row.options as option (option.key)}
+                  {@const hidden = hidesGroup(option.ids)}
+                  <button
+                    type="button"
+                    class="lock-option"
+                    aria-pressed={hidden}
+                    title="{hidden ? 'Show' : 'Hide'} {option.ids.length} {option.label} sparks"
+                    onclick={() => toggleGroup(option)}
+                  >
+                    <Icon
+                      name={hidden ? 'eye-off' : 'eye'}
+                      size={13}
+                    />
+                    <span>{option.label}</span>
+                    <small>{option.ids.length}</small>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </section>
+      {/if}
       <section
         class="selection-section"
         aria-label="Hidden sparks"
@@ -76,7 +175,27 @@
         </div>
         {#if draftIds.length}
           <div class="hidden-list">
-            {#each draftIds as factorId (factorId)}
+            {#each hiddenGroups as option (option.key)}
+              <button
+                type="button"
+                class="hidden-chip group-chip"
+                aria-label={`Show ${option.label} sparks`}
+                title={`Show ${option.ids.length} ${option.label} sparks again`}
+                onclick={() => toggleGroup(option)}
+              >
+                <Icon
+                  name={option.kind === 'style' ? 'flag' : 'course'}
+                  size={13}
+                />
+                <span>{option.label}</span>
+                <small>{option.ids.length}</small>
+                <Icon
+                  name="close"
+                  size={13}
+                />
+              </button>
+            {/each}
+            {#each hiddenChips as factorId (factorId)}
               {@const name = factorMetadata(factorId)?.text ?? `Factor ${factorId}`}
               {@const icon = factorImage(factorId)}
               <button
@@ -168,6 +287,71 @@
     gap: 13px;
     min-width: 0;
   }
+  .lock-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 11px;
+    border-top: 1px solid var(--dialog-soft-border);
+  }
+  .lock-row {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .lock-row-label {
+    color: var(--text-muted);
+    font-size: 0.62rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .lock-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+  }
+  .lock-option {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    border: 1px solid var(--dialog-border);
+    border-radius: 7px;
+    background: var(--dialog-muted-bg);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.65rem;
+    white-space: nowrap;
+  }
+  .lock-option span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lock-option small {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 0.58rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .lock-option:hover {
+    background: rgb(255 183 77/0.08);
+    color: var(--text-primary);
+  }
+  .lock-option[aria-pressed='true'] {
+    background: rgb(255 183 77/0.14);
+    color: #ffb74d;
+  }
+  .lock-option[aria-pressed='true'] small {
+    color: inherit;
+  }
+  .lock-option :global(svg) {
+    flex: none;
+  }
   .selection-section {
     display: flex;
     flex-direction: column;
@@ -246,8 +430,17 @@
     color: var(--text-muted);
   }
   .hidden-chip:hover {
-    border-color: rgb(255 183 77/0.36);
-    background: rgb(255 183 77/0.06);
+    background: rgb(255 183 77/0.08);
+  }
+  .group-chip {
+    padding-left: 6px;
+    background: rgb(255 183 77/0.12);
+    color: #ffb74d;
+  }
+  .group-chip small {
+    color: inherit;
+    font-size: 0.58rem;
+    font-variant-numeric: tabular-nums;
   }
   .empty-selection {
     min-height: 40px;
@@ -267,6 +460,14 @@
     .hidden-sparks-dialog :global(.dialog-panel > .content) {
       max-height: none;
     }
+    .lock-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+    .lock-options {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .lock-option,
     .hidden-chip,
     .clear-button {
       min-height: var(--touch-target);
