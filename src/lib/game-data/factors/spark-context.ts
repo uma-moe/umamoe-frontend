@@ -63,13 +63,26 @@ export interface SparkCandidate {
   conditions: ReadonlyArray<string | undefined>;
 }
 
-/** The locks of a factor: those of any skill it stands for, since a group's ranks share them. */
+/**
+ * The locks shared by every skill with conditions behind a factor. Skills without catalog
+ * conditions are ignored, and ranks that disagree leave the factor unlocked.
+ */
 export function sparkCandidateLocks(conditions: ReadonlyArray<string | undefined>): SparkLock[] {
-  const locks = new Map<string, SparkLock>();
-  for (const entry of conditions)
-    for (const lock of sparkLocks(entry)) locks.set(`${lock.kind}-${lock.value}`, lock);
+  const defined = conditions.filter((entry) =>
+    parseConditions(entry ?? '').some((terms) => terms.length > 0)
+  );
+  if (!defined.length) return [];
 
-  return [...locks.values()];
+  const first = sparkLocks(defined[0]);
+  if (!first.length) return [];
+
+  return first.filter((lock) =>
+    defined
+      .slice(1)
+      .every((entry) =>
+        sparkLocks(entry).some((other) => other.kind === lock.kind && other.value === lock.value)
+      )
+  );
 }
 
 /** The factor ids each option hides. A locked skill belongs to one style and one distance at most. */

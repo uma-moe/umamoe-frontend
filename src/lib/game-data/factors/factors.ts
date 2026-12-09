@@ -1,5 +1,5 @@
 import { skillIcon } from '@/lib/game-assets/art-links';
-import { loadSkills, type SkillData } from '../skills/skills';
+import { isEvoSkill, loadSkills, type SkillData } from '../skills/skills';
 import { SvelteMap } from 'svelte/reactivity';
 import { loadRaceFactorImages, normalizeRaceName } from '../racing/races';
 import { scenarios } from '../scenarios';
@@ -150,14 +150,30 @@ export function loadFactorArtwork(): Promise<void> {
       skillsByName.clear();
       skillsByGroup.clear();
       raceImages.clear();
+
+      const grouped = new Map<number, SkillData[]>();
+
       for (const skill of skills.values()) {
         const nameKey = skillNameKey(skill.name);
-        skillsByName.set(nameKey, skill);
-        if (skill.icon) skillIcons.set(nameKey, skill.icon);
+        const evo = isEvoSkill(skill);
+        const inherited =
+          Boolean(skill.inherited) || (skill.skill_id >= 900_000 && skill.skill_id < 1_000_000);
+
+        if (!evo && !skill.unique && !inherited) {
+          skillsByName.set(nameKey, skill);
+        }
+
+        if (skill.icon && (!evo || !skillIcons.has(nameKey))) {
+          skillIcons.set(nameKey, skill.icon);
+        }
 
         const group = Math.floor(skill.skill_id / 10);
-        skillsByGroup.set(group, [...(skillsByGroup.get(group) ?? []), skill]);
+        const entries = grouped.get(group);
+        if (entries) entries.push(skill);
+        else grouped.set(group, [skill]);
       }
+
+      for (const [group, entries] of grouped) skillsByGroup.set(group, entries);
       for (const [name, image] of images) raceImages.set(name, image);
     })
     .catch((error) => {
@@ -244,10 +260,10 @@ function skillNameKey(name: string): string {
  */
 export function factorSkills(id: number): SkillData[] {
   const factor = metadata.get(id);
-  if (factor === undefined) return [];
+  if (factor === undefined || factor.type !== 3) return [];
 
   const nameKey = skillNameKey(factor.text);
-  const group = factor.type === 3 ? skillsByGroup.get(Math.floor(id / 10)) : undefined;
+  const group = skillsByGroup.get(Math.floor(id / 10));
   if (group?.some((skill) => skillNameKey(skill.name) === nameKey)) return group;
 
   const named = skillsByName.get(nameKey);
