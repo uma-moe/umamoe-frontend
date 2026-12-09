@@ -58,6 +58,7 @@ it('rejects malformed messages without advancing sequence tracking', async () =>
     { ...envelope(0), type: 'unknown' },
     { ...envelope(0), payload: [] },
     { ...envelope(0), accountRef: 1 },
+    { ...envelope(0), inventorySource: 'guessed' },
     { ...envelope(0), sequence: -1 }
   ])
     socket.receive(invalid);

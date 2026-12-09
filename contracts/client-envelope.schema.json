@@ -13,6 +13,7 @@
     "accountRef": { "type": ["string", "null"] },
     "source": { "type": "string" },
     "region": { "type": "string" },
+    "inventorySource": { "enum": ["memory", "login"] },
     "type": {
       "enum": [
         "client.status",

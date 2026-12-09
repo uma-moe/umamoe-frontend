@@ -336,7 +336,13 @@ describe('CompanionIngestForwarder', () => {
   });
 
   describe('inventory snapshots', () => {
-    function rosterEnvelope(sequence: number, cardCount: number, captureId?: string) {
+    type InventorySource = ClientEnvelope['inventorySource'];
+
+    function rosterEnvelope(
+      sequence: number,
+      cardCount: number,
+      inventorySource?: InventorySource
+    ) {
       const cards = Array.from({ length: cardCount }, (_, index) => ({
         support_card_id: 30000 + index,
         limit_break: 4
@@ -345,20 +351,26 @@ describe('CompanionIngestForwarder', () => {
         sequence,
         messageId: `roster-${sequence}`,
         type: 'support_roster.snapshot',
-        payload: captureId === undefined ? { cards } : { capture_id: captureId, cards }
+        inventorySource,
+        payload: cards
       });
     }
 
-    function charactersEnvelope(sequence: number, characterCount: number) {
-      const characters = Array.from({ length: characterCount }, (_, index) => ({
+    function traineesEnvelope(
+      sequence: number,
+      traineeCount: number,
+      inventorySource?: InventorySource
+    ) {
+      const trainees = Array.from({ length: traineeCount }, (_, index) => ({
         card_id: 100100 + index,
         talent_level: 3
       }));
       return makeEnvelope({
         sequence,
-        messageId: `characters-${sequence}`,
+        messageId: `trainees-${sequence}`,
         type: 'characters.snapshot',
-        payload: characters
+        inventorySource,
+        payload: trainees
       });
     }
 
@@ -385,37 +397,35 @@ describe('CompanionIngestForwarder', () => {
     it('uploads nothing for an empty roster or character list', async () => {
       const { poster, forwarder } = createForwarder();
 
-      forwarder.ingestEnvelope(rosterEnvelope(1, 0, 'inventory-roster-1'));
-      forwarder.ingestEnvelope(charactersEnvelope(2, 0));
+      forwarder.ingestEnvelope(rosterEnvelope(1, 0, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(2, 0, 'memory'));
       await forwarder.flush();
 
       expect(poster).not.toHaveBeenCalled();
     });
 
-    it('replaces the stored lists on a normal read and tags where it came from', async () => {
+    it('passes on where the companion read the inventory, and treats an untagged read as login', async () => {
       const { poster, forwarder } = createForwarder();
 
-      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'inventory-roster-1'));
-      forwarder.ingestEnvelope(rosterEnvelope(2, 40, 'login-roster-2'));
-      forwarder.ingestEnvelope(charactersEnvelope(3, 20));
+      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'memory'));
+      forwarder.ingestEnvelope(rosterEnvelope(2, 40));
+      forwarder.ingestEnvelope(traineesEnvelope(3, 20, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(4, 20, 'login'));
       await forwarder.flush();
 
-      const rosterUploads = uploadedBodies(poster, '/ingest/support-roster');
-      const characterUploads = uploadedBodies(poster, '/ingest/characters');
-      expect(rosterUploads.map(({ replace_all, source }) => ({ replace_all, source }))).toEqual([
-        { replace_all: true, source: 'memory' },
-        { replace_all: true, source: 'login' }
-      ]);
-      expect(characterUploads).toEqual([
-        expect.objectContaining({ replace_all: true, source: 'memory' })
-      ]);
+      const rosterSources = uploadedBodies(poster, '/ingest/support-roster').map(
+        (body) => body.source
+      );
+      const traineeSources = uploadedBodies(poster, '/ingest/trainees').map((body) => body.source);
+      expect(rosterSources).toEqual(['memory', 'login']);
+      expect(traineeSources).toEqual(['memory', 'login']);
     });
 
-    it('leaves out characters with a talent level ingest would refuse', async () => {
+    it('leaves out trainees with a talent level ingest would refuse', async () => {
       const { poster, forwarder } = createForwarder();
       const envelope = makeEnvelope({
         sequence: 1,
-        messageId: 'characters-invalid',
+        messageId: 'trainees-invalid',
         type: 'characters.snapshot',
         payload: [
           { card_id: 100101, talent_level: 0 },
@@ -426,28 +436,28 @@ describe('CompanionIngestForwarder', () => {
       forwarder.ingestEnvelope(envelope);
       await forwarder.flush();
 
-      const [upload] = uploadedBodies(poster, '/ingest/characters');
-      expect(upload?.characters).toEqual([{ card_id: 100102, talent_level: 2 }]);
+      const [upload] = uploadedBodies(poster, '/ingest/trainees');
+      expect(upload?.trainees).toEqual([{ card_id: 100102, talent_level: 2 }]);
     });
 
-    it('keeps the stored lists when a read loses more than half the known items', async () => {
+    it('does not send a read that lost more than half the known items as complete', async () => {
       const { poster, forwarder } = createForwarder();
 
-      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'inventory-roster-1'));
-      forwarder.ingestEnvelope(rosterEnvelope(2, 19, 'inventory-roster-2'));
-      forwarder.ingestEnvelope(rosterEnvelope(3, 20, 'inventory-roster-3'));
-      forwarder.ingestEnvelope(charactersEnvelope(4, 30));
-      forwarder.ingestEnvelope(charactersEnvelope(5, 14));
+      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'memory'));
+      forwarder.ingestEnvelope(rosterEnvelope(2, 19, 'memory'));
+      forwarder.ingestEnvelope(rosterEnvelope(3, 20, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(4, 30, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(5, 14, 'memory'));
       await forwarder.flush();
 
       const rosterReplaceAll = uploadedBodies(poster, '/ingest/support-roster').map(
         (body) => body.replace_all
       );
-      const characterReplaceAll = uploadedBodies(poster, '/ingest/characters').map(
+      const traineeReplaceAll = uploadedBodies(poster, '/ingest/trainees').map(
         (body) => body.replace_all
       );
       expect(rosterReplaceAll).toEqual([true, false, true]);
-      expect(characterReplaceAll).toEqual([true, false]);
+      expect(traineeReplaceAll).toEqual([true, false]);
     });
   });
 });

@@ -64,7 +64,7 @@ const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
   '/ingest/veteran/append': 'veterans_append',
   '/ingest/profile': 'profile',
   '/ingest/support-roster': 'support_roster',
-  '/ingest/characters': 'characters',
+  '/ingest/trainees': 'trainees',
   '/ingest/gacha-pulls': 'gacha_pulls',
   '/ingest/cm-result': 'cm_result',
   '/ingest/achievements': 'achievements'
@@ -134,12 +134,17 @@ interface InventoryUploadPlan {
 }
 
 /**
- * The desktop uploader's guard: a read that lost more than half the largest list seen so far
- * is uploaded without replacing the stored one, so a partial read cannot delete records.
+ * The desktop uploader's guard: a read that lost more than half the largest list seen so far is
+ * sent without `replace_all`, so ingest does not record a partial read as a complete sync.
  */
 function planInventoryUpload(incoming: number, highWater: number | null): InventoryUploadPlan {
   const shrunk = highWater !== null && incoming * 2 < highWater;
   return { replaceAll: !shrunk, highWater: Math.max(highWater ?? 0, incoming) };
+}
+
+/** Untagged frames come from an older companion, so they are never trusted as a live read. */
+function inventorySource(envelope: ClientEnvelope): 'memory' | 'login' {
+  return envelope.inventorySource ?? 'login';
 }
 
 function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
@@ -246,7 +251,7 @@ export class CompanionIngestForwarder {
   #onSessionUnauthorized?: () => void;
   #activeRun: ActiveManualRunState | null = null;
   #rosterHighWater: number | null = null;
-  #charactersHighWater: number | null = null;
+  #traineesHighWater: number | null = null;
   #sentKeys = new Set<string>();
   #queue: QueuedJob[] = [];
   #coalesceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -308,7 +313,7 @@ export class CompanionIngestForwarder {
     this.#accountId = clean;
     this.#accountNotLinked = null;
     this.#rosterHighWater = null;
-    this.#charactersHighWater = null;
+    this.#traineesHighWater = null;
     this.#activeRun = clean ? readStoredActiveRun(clean) : null;
     this.#emit();
   }
@@ -352,7 +357,7 @@ export class CompanionIngestForwarder {
         this.#handleSupportRoster(envelope);
         break;
       case 'characters.snapshot':
-        this.#handleCharacters(envelope);
+        this.#handleTrainees(envelope);
         break;
       case 'gacha.pull':
         this.#handleGachaPull(envelope);
@@ -667,8 +672,6 @@ export class CompanionIngestForwarder {
         : [];
     if (cardsRaw.length === 0) return;
 
-    const captureId = isRecord(envelope.payload) ? envelope.payload.capture_id : undefined;
-    const readFromMemory = typeof captureId === 'string' && captureId.startsWith('inventory-');
     const upload = planInventoryUpload(cardsRaw.length, this.#rosterHighWater);
     this.#rosterHighWater = upload.highWater;
 
@@ -679,29 +682,29 @@ export class CompanionIngestForwarder {
       attempt: 1,
       body: {
         replace_all: upload.replaceAll,
-        source: readFromMemory ? 'memory' : 'login',
+        source: inventorySource(envelope),
         cards: cardsRaw
       }
     });
   }
 
-  #handleCharacters(envelope: ClientEnvelope): void {
+  #handleTrainees(envelope: ClientEnvelope): void {
     // Ingest refuses the whole upload over one invalid entry, so only parsed entries are sent.
-    const characters = parseLiveCharacters(envelope);
-    if (!characters) return;
+    const trainees = parseLiveCharacters(envelope);
+    if (!trainees) return;
 
-    const upload = planInventoryUpload(characters.length, this.#charactersHighWater);
-    this.#charactersHighWater = upload.highWater;
+    const upload = planInventoryUpload(trainees.length, this.#traineesHighWater);
+    this.#traineesHighWater = upload.highWater;
 
     this.#enqueue({
-      dedupeKey: `characters:${envelope.messageId}`,
-      endpointPath: '/ingest/characters',
+      dedupeKey: `trainees:${envelope.messageId}`,
+      endpointPath: '/ingest/trainees',
       accountId: this.#accountId,
       attempt: 1,
       body: {
         replace_all: upload.replaceAll,
-        source: 'memory',
-        characters
+        source: inventorySource(envelope),
+        trainees
       }
     });
   }

@@ -13,6 +13,7 @@ export interface ClientEnvelope {
   accountRef?: string | null;
   source?: string;
   region?: string;
+  inventorySource?: "memory" | "login";
   type:
     | "client.status"
     | "account.context"
