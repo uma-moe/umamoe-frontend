@@ -20,7 +20,8 @@
     supportCardName: (supportCardId: number) => string;
     supportCards: SupportCardPickerOption[];
     roster: SupportRosterEntry[];
-    ondeclared?: (cardId: number, scenarioId: number) => void;
+    /** The declared trainee, so the planner can scope other pickers to it. */
+    traineeCardId?: number | null;
   }
 
   let {
@@ -34,7 +35,7 @@
     supportCardName,
     supportCards,
     roster,
-    ondeclared
+    traineeCardId = $bindable(null)
   }: Props = $props();
 
   const STORAGE_KEY = 'uma:career-draft-declaration';
@@ -45,7 +46,9 @@
     style: string;
   }
 
-  let declaration = $state<Declaration | null>(readDeclaration());
+  const storedDeclaration = readDeclaration();
+  let declaration = $state<Declaration | null>(storedDeclaration);
+  traineeCardId = storedDeclaration?.card_id ?? null;
   let pickerOpen = $state(false);
   let draft = $state<CareerDraftRecommendation | null>(null);
   let draftError = $state('');
@@ -76,6 +79,7 @@
 
   function writeDeclaration(next: Declaration | null): void {
     declaration = next;
+    traineeCardId = next?.card_id ?? null;
     try {
       if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       else localStorage.removeItem(STORAGE_KEY);
@@ -134,7 +138,6 @@
       scenario_id: scenarioId,
       style: declaration?.style ?? 'senko'
     });
-    ondeclared?.(cardId, scenarioId);
   }
 
   function handleScenarioChange(event: Event): void {

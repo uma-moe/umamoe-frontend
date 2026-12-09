@@ -358,7 +358,7 @@ describe('CompanionIngestForwarder', () => {
         sequence,
         messageId: `characters-${sequence}`,
         type: 'characters.snapshot',
-        payload: { capture_id: `inventory-characters-${sequence}`, characters }
+        payload: characters
       });
     }
 
@@ -409,6 +409,25 @@ describe('CompanionIngestForwarder', () => {
       expect(characterUploads).toEqual([
         expect.objectContaining({ replace_all: true, source: 'memory' })
       ]);
+    });
+
+    it('leaves out characters with a talent level ingest would refuse', async () => {
+      const { poster, forwarder } = createForwarder();
+      const envelope = makeEnvelope({
+        sequence: 1,
+        messageId: 'characters-invalid',
+        type: 'characters.snapshot',
+        payload: [
+          { card_id: 100101, talent_level: 0 },
+          { card_id: 100102, talent_level: 2 }
+        ]
+      });
+
+      forwarder.ingestEnvelope(envelope);
+      await forwarder.flush();
+
+      const [upload] = uploadedBodies(poster, '/ingest/characters');
+      expect(upload?.characters).toEqual([{ card_id: 100102, talent_level: 2 }]);
     });
 
     it('keeps the stored lists when a read loses more than half the known items', async () => {

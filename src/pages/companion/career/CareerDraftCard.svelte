@@ -4,6 +4,7 @@
   import Button from '@/components/controls/Button.svelte';
   import { factorMetadata, watchFactors } from '@/lib/game-data/factors/factors';
   import { scheduleEntryWhen } from '@/lib/game-data/racing/race-schedule-import';
+  import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { buildDraftOptimizerPath, wantedSkillIds } from './career-draft-pricing';
   import { CAREER_PLAN_STYLE_OPTIONS } from './career-plan-repository';
@@ -109,7 +110,8 @@
   <header class="career-draft__head">
     <div>
       <p class="career-draft__eyebrow">
-        {draft.name ?? 'Unnamed plan'}, {styleLabel}, scenario {draft.scenario_id}
+        {draft.name ?? 'Unnamed plan'}, {styleLabel}, {scenarioLabel(draft.scenario_id) ??
+          `Scenario ${draft.scenario_id}`}
       </p>
       <h3 class="career-draft__title">{traineeName ?? `Trainee ${draft.card_id}`}</h3>
     </div>
@@ -172,8 +174,6 @@
     <p class="career-draft__note">
       Wanted skills cost
       <strong>{wantedSkillPoints === null ? '-' : wantedSkillPoints} SP</strong>
-      against a Wit target of
-      <strong>{draft.targets.min_wiz}</strong>
     </p>
   {:else}
     <p class="career-draft__note">
@@ -232,9 +232,9 @@
   {#if draft.missing.length > 0}
     <p class="career-draft__note">
       Missing {draft.missing.length}
-      {draft.missing.length === 1 ? 'recommended card' : 'recommended cards'}: {draft.missing.join(
-        ', '
-      )}
+      {draft.missing.length === 1 ? 'recommended card' : 'recommended cards'}: {draft.missing
+        .map((id) => cardName(id))
+        .join(', ')}
     </p>
   {/if}
 

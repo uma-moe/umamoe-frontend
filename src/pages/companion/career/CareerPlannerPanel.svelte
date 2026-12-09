@@ -26,6 +26,7 @@
   let roster = $state.raw<SupportRosterEntry[]>([]);
   let scheduleId = $state<string | null>(null);
   let scheduleRevision = $state(0);
+  let traineeCardId = $state<number | null>(null);
 
   const characterOptions = $derived(
     [...characters.entries()]
@@ -120,7 +121,7 @@
 <div class="career-planner">
   <CareerSchedulePicker
     {accountId}
-    cardId={null}
+    cardId={traineeCardId}
     bind:scheduleId
     {characterOptions}
     scenarios={scenarioCatalog}
@@ -128,6 +129,7 @@
   />
 
   <CareerDraftDeclaration
+    bind:traineeCardId
     {accountId}
     {scheduleId}
     {scheduleRevision}

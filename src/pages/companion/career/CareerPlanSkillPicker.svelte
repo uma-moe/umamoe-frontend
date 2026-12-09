@@ -8,10 +8,9 @@
 
   interface Props {
     skills: CareerPlanSkillTargets;
-    wizTarget: number;
   }
 
-  let { skills = $bindable(), wizTarget }: Props = $props();
+  let { skills = $bindable() }: Props = $props();
 
   const BUCKETS: Array<{ id: SkillBucket; label: string }> = [
     { id: 'needed', label: 'Needed' },
@@ -86,8 +85,6 @@
   <p class="skill-picker__total">
     Wanted skills cost
     <strong>{wantedSkillPoints === null ? '-' : wantedSkillPoints} SP</strong>
-    against a Wit target of
-    <strong>{wizTarget}</strong>
   </p>
 
   {#each BUCKETS as bucket (bucket.id)}

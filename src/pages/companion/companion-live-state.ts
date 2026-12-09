@@ -960,7 +960,7 @@ export function parseLiveCharacters(envelope: ClientEnvelope): LiveCharacterEntr
     const cardId = asInt(entry.card_id);
     if (cardId <= 0) continue;
     const talentLevel = asInt(entry.talent_level);
-    if (talentLevel < 0 || talentLevel > 5) continue;
+    if (talentLevel < 1 || talentLevel > 5) continue;
     characters.push({ card_id: cardId, talent_level: talentLevel });
   }
   return characters.length > 0 ? characters : null;

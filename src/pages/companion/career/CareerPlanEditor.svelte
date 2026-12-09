@@ -4,6 +4,7 @@
   import SupportCardPicker from '@/components/pickers/SupportCardPicker.svelte';
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
   import { factorMetadata, factorOptions, watchFactors } from '@/lib/game-data/factors/factors';
+  import { scenarioLabel } from '@/lib/game-data/scenarios';
   import type { SupportRosterEntry } from '../companion-repository';
   import CareerPlanSkillPicker from './CareerPlanSkillPicker.svelte';
   import {
@@ -67,6 +68,9 @@
     role: string;
     kind: string;
     supportCardId: number | null;
+    /** Not editable here yet, but kept so saving does not drop them. */
+    substitutes: number[];
+    why: string | null;
   }
 
   const initialPlan = untrack(() => existing);
@@ -98,7 +102,9 @@
       slots.push({
         role: stored?.role ?? (index === 5 ? 'friend' : 'train'),
         kind: stored?.kind ?? (index === 5 ? 'friend' : (SLOT_KINDS[index] ?? 'speed')),
-        supportCardId: stored?.picks?.[0] ?? null
+        supportCardId: stored?.picks?.[0] ?? null,
+        substitutes: stored?.picks?.slice(1) ?? [],
+        why: stored?.why ?? null
       });
     }
     return slots;
@@ -153,19 +159,24 @@
     pickingFor = null;
   }
 
+  // Only the first parent target is editable here, the rest are kept as stored.
+  const extraParents = initialPlan?.parents?.slice(1) ?? [];
+
   const parentsPayload = $derived<CareerPlanParentsPayload[]>([
-    { blue, pink, white, note: parentNote.trim() || null }
+    { blue, pink, white, note: parentNote.trim() || null },
+    ...extraParents
   ]);
 
   const deckPayload = $derived(
-    slots
-      .filter((slot) => slot.supportCardId !== null)
-      .map((slot) => ({
-        role: slot.role,
-        kind: slot.kind,
-        picks: [slot.supportCardId as number],
-        why: null
-      }))
+    slots.flatMap((slot) => {
+      const primary = slot.supportCardId;
+      if (primary === null) return [];
+
+      const substitutes = slot.substitutes.filter((id) => id !== primary);
+      return [
+        { role: slot.role, kind: slot.kind, picks: [primary, ...substitutes], why: slot.why }
+      ];
+    })
   );
 
   const missingCount = $derived(
@@ -243,8 +254,8 @@
     <div>
       <h3>{existing ? 'Edit your plan' : 'Write a plan'}</h3>
       <p>
-        {traineeName}, scenario {scenarioId}. Save it privately, or share it so the next trainer
-        with this trainee sees it.
+        {traineeName}, {scenarioLabel(scenarioId) ?? `Scenario ${scenarioId}`}. Save it privately,
+        or share it so the next trainer with this trainee sees it.
       </p>
     </div>
     {#if onclose}
@@ -313,10 +324,7 @@
     {/each}
   </fieldset>
 
-  <CareerPlanSkillPicker
-    bind:skills
-    wizTarget={targets.min_wiz}
-  />
+  <CareerPlanSkillPicker bind:skills />
 
   <fieldset class="career-plan-editor__deck">
     <legend>Support deck ({missingCount} not owned)</legend>

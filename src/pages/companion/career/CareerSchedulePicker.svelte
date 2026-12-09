@@ -79,10 +79,12 @@
         if (cancelled) return;
         schedules = records;
         loadError = '';
+        const listed = (id: string | null) => records.some((record) => record.schedule_id === id);
+        // A pick for another trainee would still shape the draft while hidden from the list.
+        if (scheduleId !== null && !listed(scheduleId)) scheduleId = null;
+
         const stored = readStoredScheduleId();
-        if (scheduleId === null && records.some((record) => record.schedule_id === stored)) {
-          scheduleId = stored;
-        }
+        if (scheduleId === null && listed(stored)) scheduleId = stored;
       })
       .catch((reason: unknown) => {
         if (cancelled) return;

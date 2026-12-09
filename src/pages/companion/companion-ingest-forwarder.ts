@@ -5,6 +5,7 @@ import {
   type BatchIngestResponse
 } from './companion-batch-client';
 import { extractDetectedTrainerId } from './companion-envelope-summary';
+import { parseLiveCharacters } from './companion-live-state';
 import { type CompanionIngestResponse } from './companion-repository';
 
 export type IngestPoster = (
@@ -685,14 +686,11 @@ export class CompanionIngestForwarder {
   }
 
   #handleCharacters(envelope: ClientEnvelope): void {
-    const charactersRaw = Array.isArray(envelope.payload)
-      ? envelope.payload
-      : isRecord(envelope.payload) && Array.isArray(envelope.payload.characters)
-        ? envelope.payload.characters
-        : [];
-    if (charactersRaw.length === 0) return;
+    // Ingest refuses the whole upload over one invalid entry, so only parsed entries are sent.
+    const characters = parseLiveCharacters(envelope);
+    if (!characters) return;
 
-    const upload = planInventoryUpload(charactersRaw.length, this.#charactersHighWater);
+    const upload = planInventoryUpload(characters.length, this.#charactersHighWater);
     this.#charactersHighWater = upload.highWater;
 
     this.#enqueue({
@@ -703,7 +701,7 @@ export class CompanionIngestForwarder {
       body: {
         replace_all: upload.replaceAll,
         source: 'memory',
-        characters: charactersRaw
+        characters
       }
     });
   }
