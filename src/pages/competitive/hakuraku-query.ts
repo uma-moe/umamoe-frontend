@@ -1,3 +1,4 @@
+import { skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
 import type {
   Card,
   DetailAptitudeField,
@@ -81,11 +82,34 @@ function aptitudeGradeNumber(raw: string | undefined): number {
   return 'gfedcbas'.indexOf(raw.toLowerCase()) + 1;
 }
 
-function detailMatches(member: MatchableMember, filter: DetailFilter): boolean {
+function memberSkillPoints(
+  member: MatchableMember,
+  skillCatalog?: ReadonlyMap<number, SkillData>
+): number | undefined {
+  if (skillCatalog && member.skills !== undefined) {
+    const computed = skillPointTotal(
+      skillCatalog,
+      member.skills.map(([id]) => id)
+    );
+    if (computed !== null) return computed;
+  }
+
+  return typeof member.skillPoints === 'number' &&
+    Number.isFinite(member.skillPoints) &&
+    member.skillPoints >= 0
+    ? member.skillPoints
+    : undefined;
+}
+
+function detailMatches(
+  member: MatchableMember,
+  filter: DetailFilter,
+  skillCatalog?: ReadonlyMap<number, SkillData>
+): boolean {
   if (filter.kind === 'number') {
     const value =
       filter.field === 'skillPoints'
-        ? member.skillPoints
+        ? memberSkillPoints(member, skillCatalog)
         : member.stats?.[STAT_INDEX[filter.field]];
     if (typeof value !== 'number' || !Number.isFinite(value)) return false;
     if (filter.min !== undefined && value < filter.min) return false;
@@ -121,7 +145,11 @@ const matcherMatches = (member: MatchableMember, slot: TeamMatcher): boolean =>
   (slot.chara === undefined || member.chara === slot.chara) &&
   (slot.style === undefined || member.style === slot.style);
 
-const memberMatches = (member: MatchableMember, slot: Requirement): boolean => {
+const memberMatches = (
+  member: MatchableMember,
+  slot: Requirement,
+  skillCatalog?: ReadonlyMap<number, SkillData>
+): boolean => {
   const baseMatches = slot.anyOf?.length
     ? slot.anyOf.some((option) => matcherMatches(member, option))
     : matcherMatches(member, slot);
@@ -129,13 +157,18 @@ const memberMatches = (member: MatchableMember, slot: Requirement): boolean => {
   if (!baseMatches) return false;
   if (!slot.details?.length) return true;
 
-  return slot.details.every((filter) => detailMatches(member, filter));
+  return slot.details.every((filter) => detailMatches(member, filter, skillCatalog));
 };
 
-export function matchesTeam(members: MatchableMember[], slots: Requirement[]): boolean {
+export function matchesTeam(
+  members: MatchableMember[],
+  slots: Requirement[],
+  skillCatalog?: ReadonlyMap<number, SkillData>
+): boolean {
   if (members.length !== 3) return false;
   const excluded = slots.filter((slot) => slot.exclude && hasRequirement(slot));
-  if (excluded.some((slot) => members.some((member) => memberMatches(member, slot)))) return false;
+  if (excluded.some((slot) => members.some((member) => memberMatches(member, slot, skillCatalog))))
+    return false;
   const included = slots.filter((slot) => !slot.exclude && hasRequirement(slot));
   if (included.length > 3) return false;
   const padded: Requirement[] = [
@@ -147,7 +180,7 @@ export function matchesTeam(members: MatchableMember[], slots: Requirement[]): b
     padded.every((slot, index) => {
       const memberIndex = order[index];
       const member = memberIndex === undefined ? undefined : members[memberIndex];
-      return member !== undefined && memberMatches(member, slot);
+      return member !== undefined && memberMatches(member, slot, skillCatalog);
     })
   );
 }

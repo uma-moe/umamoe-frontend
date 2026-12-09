@@ -342,4 +342,106 @@ describe('slot detail filters', () => {
       ])
     ).toBe(true);
   });
+
+  it('uses recomputed effective SP when a skill catalog is supplied to matchesTeam', () => {
+    const skillCatalog = new Map([
+      [
+        200151,
+        {
+          skill_id: 200151,
+          name: 'Firm Conditions ◎',
+          rarity: 1,
+          icon: 'utx_ico_skill_10031.webp',
+          baseCost: 110
+        }
+      ],
+      [
+        200152,
+        {
+          skill_id: 200152,
+          name: 'Firm Conditions ○',
+          rarity: 1,
+          icon: 'utx_ico_skill_10031.webp',
+          baseCost: 90
+        }
+      ],
+      [
+        200153,
+        {
+          skill_id: 200153,
+          name: 'Firm Conditions ×',
+          rarity: 1,
+          icon: 'utx_ico_skill_10034.webp',
+          baseCost: 50
+        }
+      ],
+      [
+        200154,
+        {
+          skill_id: 200154,
+          name: 'Firm Course Menace',
+          rarity: 2,
+          icon: 'utx_ico_skill_10032.webp',
+          baseCost: 130
+        }
+      ],
+      [
+        201331,
+        {
+          skill_id: 201331,
+          name: 'Technician',
+          rarity: 2,
+          icon: 'utx_ico_skill_20042.webp',
+          baseCost: 120
+        }
+      ],
+      [
+        201332,
+        {
+          skill_id: 201332,
+          name: 'Shrewd Step',
+          rarity: 1,
+          icon: 'utx_ico_skill_20041.webp',
+          baseCost: 120
+        }
+      ],
+      [
+        100301111,
+        {
+          skill_id: 100301111,
+          name: 'Talented Technique',
+          rarity: 6,
+          icon: 'utx_ico_skill_20046.webp',
+          evolvesFrom: 201331
+        }
+      ]
+    ]);
+
+    const members = [
+      {
+        card: 100301,
+        chara: 1003,
+        style: 2 as const,
+        skillPoints: 180,
+        skills: [
+          [200154, 1],
+          [100301111, 1]
+        ] as [number, number][]
+      },
+      { card: 100201, chara: 1002, style: 6 as const, skillPoints: 2500, skills: [] },
+      { card: 100401, chara: 1004, style: 6 as const, skillPoints: 2500, skills: [] }
+    ];
+
+    const slotUnder400: Requirement = {
+      style: 2,
+      details: [{ kind: 'number', field: 'skillPoints', min: 100, max: 400 }]
+    };
+    const slotExactEffective: Requirement = {
+      style: 2,
+      details: [{ kind: 'number', field: 'skillPoints', min: 570, max: 570 }]
+    };
+
+    expect(matchesTeam(members, [slotUnder400, {}, {}], skillCatalog)).toBe(false);
+    expect(matchesTeam(members, [slotExactEffective, {}, {}], skillCatalog)).toBe(true);
+  });
 });
