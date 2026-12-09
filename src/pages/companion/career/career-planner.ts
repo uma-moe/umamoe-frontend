@@ -1,5 +1,14 @@
 import type { AptitudeGradeValue } from '@/components/game/AptitudeGrade.svelte';
-import type { CareerLivePaceJudge, ScenarioTrackerData } from '@/components/game/career-types';
+import type {
+  CareerDeckPartner,
+  CareerLivePaceJudge,
+  ScenarioTrackerData
+} from '@/components/game/career-types';
+import {
+  activeGoddessColorFromLabelOrIds,
+  isAncestorsDeckPartner,
+  planGrandMastersStrategy
+} from './career-gm';
 import { getParseTier, interpolatePercentile } from '@/pages/training/training-analysis';
 import type { PercentileBand, ScenarioBenchmarks } from '@/pages/training/training-types';
 import { parseConditions } from '@/lib/game-data/skills/skill-conditions';
@@ -313,6 +322,14 @@ export function computeCareerEndingBonusEstimate(params: {
       breakdown.push({
         label: "Senior L'Arc",
         rawGain: scaleEndingGain(15, raceBonusPct)
+      });
+    }
+  } else if (params.scenarioId === 5) {
+    if (turn <= 78 && 78 <= params.maxTurns) {
+      remainingFinaleRaces = 1;
+      breakdown.push({
+        label: 'GM Finals',
+        rawGain: scaleEndingGain(20, raceBonusPct)
       });
     }
   } else {
@@ -830,6 +847,9 @@ export function computeScenarioAdvisories(params: {
   nextRaceTurnsUntil: number | null;
   hasFastLearner: boolean;
   hasCharming: boolean;
+  raceBonusPct?: number;
+  deckPartners?: readonly CareerDeckPartner[];
+  hasNegativeCondition?: boolean;
 }): CareerAdvisory[] {
   const out: CareerAdvisory[] = [];
 
@@ -846,39 +866,29 @@ export function computeScenarioAdvisories(params: {
 
   const tracker = params.scenarioTracker;
   if (tracker?.kind === 'grand_masters') {
-    const filled = tracker.fragments.filter((slot) => slot.color !== 'empty');
-    const nextSlotIdx = filled.length;
-    if (nextSlotIdx === 0 || nextSlotIdx === 4) {
-      out.push({
-        tone: 'info',
-        text: `Slot ${nextSlotIdx + 1} next (golden rule): lock your target goddess color and stay >= 50 energy.`
-      });
-    }
-    if (filled[0]?.color === 'red' && params.energy > params.maxEnergy - 45) {
-      out.push({
-        tone: 'warning',
-        text: 'Slot 1 is Red (+50 energy on burst). Spend energy before absorbing.'
-      });
-    }
-    const totalLevels =
-      tracker.goddessLevels.red + tracker.goddessLevels.blue + tracker.goddessLevels.yellow;
-    if (totalLevels === 0) {
-      out.push({
-        tone: 'info',
-        text: 'Aim for Blue (Godolphin) first burst for early bond velocity and multi-hint stacking.'
-      });
-    }
-    if (tracker.goddessLevels.yellow > 3) {
-      out.push({
-        tone: 'warning',
-        text: `Yellow Lv.${tracker.goddessLevels.yellow} is above typical cap (3). Prioritize Red/Blue bursts.`
-      });
-    }
-    if (params.turn >= 73 && tracker.activeEffectLabel !== 'Darley Wisdom Active') {
-      out.push({
-        tone: 'warning',
-        text: 'URA Finale: force Red (Darley) burst, Blue/Yellow add no race value on finals.'
-      });
+    const ancestorsPartner = (params.deckPartners ?? []).find((p) => isAncestorsDeckPartner(p));
+    const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
+      ? ancestorsPartner.groupOutingSteps.reduce((sum, step) => sum + step, 0)
+      : 0;
+    const plan = planGrandMastersStrategy({
+      turn: params.turn,
+      energy: params.energy,
+      maxEnergy: params.maxEnergy,
+      mood: params.mood,
+      goddessLevels: tracker.goddessLevels,
+      fragments: tracker.fragments,
+      readyToAbsorb: tracker.readyToAbsorb,
+      activeGoddessColor: activeGoddessColorFromLabelOrIds({
+        activeEffectLabel: tracker.activeEffectLabel
+      }),
+      raceBonusPct: params.raceBonusPct ?? 0,
+      hasAncestors: Boolean(ancestorsPartner),
+      ancestorsDatesDone,
+      hasNegativeCondition: Boolean(params.hasNegativeCondition),
+      actionShards: tracker.duel?.actionShards
+    });
+    for (const adv of plan.advisories) {
+      out.push({ tone: adv.tone, text: adv.text });
     }
   } else if (tracker?.kind === 'trackblazer') {
     const mustBuys = tracker.items.filter(

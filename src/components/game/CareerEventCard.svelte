@@ -27,6 +27,7 @@
     decodedChoices: DecodedChoiceOption[] | null;
     analyzedChoices?: AnalyzedEventChoice[] | null;
     cardEventPassives?: { eventRecoveryPct: number; eventEffectivenessPct: number } | null;
+    gmYellowEventBonusPct?: number;
     selectedChoice?: number | null;
     hoveredChoiceNumber?: number | null;
     cached?: boolean;
@@ -48,6 +49,7 @@
     decodedChoices = null,
     analyzedChoices = null,
     cardEventPassives = null,
+    gmYellowEventBonusPct = 0,
     selectedChoice = null,
     hoveredChoiceNumber = null,
     cached = false,
@@ -237,7 +239,12 @@
   }
 </script>
 
-{#snippet effectToken(item: { kind: string; label: string; tone: string })}
+{#snippet effectToken(item: {
+  kind: string;
+  label: string;
+  tone: string;
+  gmColor?: 'red' | 'blue' | 'yellow';
+})}
   {@const effectImg = itemAssetIcon(item)}
   {@const chainEnd = isChainEndItem(item)}
   {@const tone = itemStatTone(item)}
@@ -246,7 +253,13 @@
     class={`eff-tok eff-tok--${tone}`}
     title={item.label}
   >
-    {#if effectImg}
+    {#if item.gmColor}
+      <ScenarioAtlasIcon
+        kind="gm-fragment"
+        color={item.gmColor}
+        size={13}
+      />
+    {:else if effectImg}
       <img
         class="eff-icon"
         src={effectImg}
@@ -366,6 +379,14 @@
             {' / '}
           {/if}
           {#if cardEventPassives.eventEffectivenessPct > 0}Eff +{cardEventPassives.eventEffectivenessPct}%{/if}
+        </span>
+      {/if}
+      {#if gmYellowEventBonusPct > 0}
+        <span
+          class="event-passive"
+          title={`Byerley (Yellow) lingering Support Event Effect Up (+${gmYellowEventBonusPct}%)`}
+        >
+          Byerley +{gmYellowEventBonusPct}%
         </span>
       {/if}
       {#if !hasEffects}
@@ -792,9 +813,9 @@
   }
 
   .event-actions :global(.ui-button--sm) {
-    min-height: 26px;
-    height: 26px;
-    padding: 0 9px;
+    min-height: 24px;
+    height: 24px;
+    padding: 0 8px;
     font-size: var(--font-xs);
     border-radius: var(--radius-sm);
   }
@@ -805,8 +826,8 @@
   }
 
   .event-actions :global(.icon-button--sm) {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
   }
 
   .event-choices {
@@ -1075,26 +1096,21 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 2px 8px 2px 2px;
+    padding: 3px 8px 3px 5px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
     min-width: 0;
+    --skill-row-height: 18px;
+    --skill-row-icon: 16px;
+    --skill-row-gap: 4px;
+    --skill-row-pad-left: 6px;
+    --skill-row-pad-right: 2px;
+    --skill-row-font-size: 11px;
   }
 
   .eff-skill-row :global(.skill-chip.row) {
-    min-height: 20px;
-    font-size: var(--font-xs);
-  }
-
-  .eff-skill-row :global(.skill-chip.row img) {
-    width: 20px;
-    height: 20px;
-  }
-
-  .eff-skill-row :global(.skill-chip.row .skill-body) {
-    min-height: 20px;
-    padding: 2px 6px;
+    max-width: 100%;
   }
 
   .slot-note {

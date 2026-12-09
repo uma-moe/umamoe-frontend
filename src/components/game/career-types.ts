@@ -78,6 +78,14 @@ export interface CareerFacilityColumn {
   gmShardDoubled?: boolean;
   gmShardSpiritId?: number;
   gmShardImage?: string;
+  gmBonusSp?: number;
+  gmBonusStats?: [number, number, number, number, number];
+  gmBonusTotalStats?: number;
+  gmAncestorsGuaranteed?: boolean;
+  gmYellowOffTypeCount?: number;
+  gmVerdictTag?: string;
+  gmVerdictTone?: 'success' | 'accent' | 'warning' | 'danger' | 'neutral';
+  gmTooltipDetail?: string;
   glTokens?: Array<{ key: GrandLiveTokenEntry['key']; delta: number }>;
   uafSport?: { color: 'blue' | 'red' | 'yellow'; commandId: number; rank?: number };
   aoharuBurstCount?: number;
@@ -263,6 +271,35 @@ export interface GrandMastersDuelOption {
   count: 1 | 2;
   outcomeLabel: string;
   outcomeTone: GrandMastersColor | 'tie' | 'neutral';
+  fit?: 'target' | 'risk' | 'neutral';
+}
+
+export interface GrandMastersActionHint {
+  badge: string;
+  note: string;
+  tone: 'success' | 'warning' | 'accent';
+}
+
+export interface GrandMastersStrategySummary {
+  targetColor: GrandMastersColor;
+  targetUrgency: 'critical' | 'recommended' | 'flexible';
+  targetLabel: string;
+  targetReason: string;
+  burstDirective: 'burst_now' | 'hold_for_race' | 'spend_energy_first' | 'none';
+  burstReason: string | null;
+  trainingBonusPct: number;
+  redEnergyDiscountPct: number;
+  blueHintRatePct: number;
+  yellowEventEffectPct: number;
+  nextRaceGateStatus: string | null;
+  nextRaceRedPreview: string | null;
+  goldSkillNote: string | null;
+  advisories: Array<{ tone: 'info' | 'warning' | 'success'; text: string }>;
+  actionHints: {
+    rest?: GrandMastersActionHint;
+    rec?: GrandMastersActionHint;
+    race?: GrandMastersActionHint;
+  };
 }
 
 export interface GrandMastersActionShard {
@@ -299,6 +336,7 @@ export interface GrandMastersDuelState {
   nextRaceTurnsUntil: number | null;
   actionShards: GrandMastersActionShard[];
   turnOptions: GrandMastersDuelOption[];
+  strategy?: GrandMastersStrategySummary;
 }
 
 export interface GrandLiveTokenEntry {

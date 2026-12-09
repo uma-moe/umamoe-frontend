@@ -1,4 +1,16 @@
-import type { CareerDeckPartner } from '@/components/game/career-types';
+import type {
+  CareerDeckPartner,
+  GrandMastersColor,
+  ScenarioTrackerData
+} from '@/components/game/career-types';
+import {
+  activeGoddessColorFromLabelOrIds,
+  decodeGmGoddessColorFromId,
+  evaluateGmEventFragments,
+  isAncestorsDeckPartner,
+  planGrandMastersStrategy,
+  type GmStrategyPlan
+} from './career-gm';
 import { skillIcon } from '@/lib/game-assets/art-links';
 import { skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import type { SkillPoint } from '@/pages/tools/skill-explorer/skill-explorer-data';
@@ -114,6 +126,10 @@ export interface EventSlotInCareerContext {
   learnedSkills: ReadonlyArray<{ skillId: number; name: string }>;
   skillHints: readonly PlannedSkillHintInput[];
   nextRaceFanDeficit: number;
+  scenarioId?: number;
+  scenarioTracker?: ScenarioTrackerData | null;
+  raceBonusPct?: number;
+  hasNegativeCondition?: boolean;
 }
 
 export interface EventSlotInCatalogContext {
@@ -146,6 +162,7 @@ interface ParsedBranchDeltas {
   curesRandomBadCount: number;
   unlocksRecreationCharaId: number | null;
   endsChain: boolean;
+  gmFragments: GrandMastersColor[];
 }
 
 function emptyDeltas(): ParsedBranchDeltas {
@@ -170,7 +187,8 @@ function emptyDeltas(): ParsedBranchDeltas {
     curesAllBad: false,
     curesRandomBadCount: 0,
     unlocksRecreationCharaId: null,
-    endsChain: false
+    endsChain: false,
+    gmFragments: []
   };
 }
 
@@ -309,6 +327,11 @@ function parseBranchGains(
       d.lastTrainedStatDelta += Math.abs(v0);
     } else if (id === 20) {
       d.lastTrainedStatDelta -= Math.abs(v0);
+    } else if (id === 24) {
+      const gmColor = decodeGmGoddessColorFromId(v0);
+      if (gmColor) {
+        d.gmFragments.push(gmColor);
+      }
     } else if (id === 55) {
       d.spDelta -= Math.abs(v0);
     } else if (id === 56) {
@@ -390,6 +413,8 @@ function analyzeBranch(params: {
   explorerPointsBySkillId?: ReadonlyMap<number, SkillPoint> | null;
   catalog: EventSlotInCatalogContext;
   chainStepLabel?: string | null;
+  choiceCount?: number;
+  gmStrategy?: GmStrategyPlan | null;
 }): AnalyzedEventBranch {
   const { career, catalog } = params;
   const activeCondIds = new Set(career.conditions.map((c) => c.id));
@@ -416,8 +441,32 @@ function analyzeBranch(params: {
   }
 
   let utilityScore = 0;
+  const gmTracker =
+    career.scenarioTracker?.kind === 'grand_masters' ? career.scenarioTracker : null;
+  const gmStrategy = params.gmStrategy ?? null;
+  const redBurstSoon = Boolean(
+    gmStrategy &&
+    gmStrategy.readyColor === 'red' &&
+    (gmStrategy.burstDirective === 'burst_now' ||
+      gmStrategy.burstDirective === 'spend_energy_first')
+  );
+  const preSummerTurn =
+    career.scenarioId === 5 &&
+    (career.turn === 35 || career.turn === 36 || career.turn === 59 || career.turn === 60);
 
-  // 1. Energy & Max Energy slot-in
+  if (d.gmFragments.length > 0 && gmTracker && gmStrategy) {
+    const gmFragEval = evaluateGmEventFragments({
+      fragmentColors: d.gmFragments,
+      strategy: gmStrategy,
+      fragments: gmTracker.fragments,
+      readyToAbsorb: gmTracker.readyToAbsorb
+    });
+    utilityScore += gmFragEval.scoreDelta;
+    for (const imp of gmFragEval.impacts) {
+      impacts.push(imp);
+    }
+  }
+
   const nextMaxEnergy = Math.max(50, career.maxEnergy + d.maxEnergyDelta);
   if (d.maxEnergyDelta > 0) {
     utilityScore += d.maxEnergyDelta * 2.2;
@@ -438,6 +487,12 @@ function analyzeBranch(params: {
       utilityScore -= 10;
     }
 
+    if (redBurstSoon && effectiveEnergy > 0 && career.energy >= 45) {
+      utilityScore -= effectiveEnergy * 0.65;
+    } else if (preSummerTurn && effectiveEnergy > 0 && career.energy < 65) {
+      utilityScore += effectiveEnergy * 0.45;
+    }
+
     if (wasted > 0) {
       impacts.push({
         label: `E ${career.energy}→${clampedAfter} (${wasted} wasted)`,
@@ -450,6 +505,12 @@ function analyzeBranch(params: {
         tone: 'negative',
         title: 'Drops energy into high training fail-rate range'
       });
+    } else if (preSummerTurn && effectiveEnergy > 0 && career.energy < 65) {
+      impacts.push({
+        label: `E ${career.energy}→${clampedAfter} (Pre-Summer)`,
+        tone: 'positive',
+        title: 'No Ancestors dates during Summer Camp, enter Summer with energy'
+      });
     } else {
       impacts.push({
         label: `E ${career.energy}→${clampedAfter}`,
@@ -459,7 +520,6 @@ function analyzeBranch(params: {
     }
   }
 
-  // 2. Mood slot-in
   let effectiveMoodDelta = 0;
   if (d.moodDelta !== 0) {
     const clampedMood = Math.max(1, Math.min(5, career.mood + d.moodDelta));
@@ -472,11 +532,14 @@ function analyzeBranch(params: {
         title: 'Already at Great mood (5/5), so mood gain is wasted'
       });
     } else if (effectiveMood > 0) {
-      utilityScore += effectiveMood * 28;
+      const moodWeight = redBurstSoon ? 10 : 28;
+      utilityScore += effectiveMood * moodWeight;
       impacts.push({
-        label: `Mood +${effectiveMood}`,
-        tone: 'positive',
-        title: `Mood rises from ${career.mood}/5 to ${clampedMood}/5`
+        label: redBurstSoon ? `Mood +${effectiveMood} (Red ready)` : `Mood +${effectiveMood}`,
+        tone: redBurstSoon ? 'muted' : 'positive',
+        title: redBurstSoon
+          ? 'Darley (Red) Wisdom is ready and already grants +4 Mood on burst'
+          : `Mood rises from ${career.mood}/5 to ${clampedMood}/5`
       });
     } else if (effectiveMood < 0) {
       utilityScore += effectiveMood * 36;
@@ -897,11 +960,25 @@ function analyzeBranch(params: {
         ? activeBadConds
         : activeBadConds.filter((c) => d.curedConditions.includes(c.id));
     if (matchedBad.length > 0) {
-      utilityScore += matchedBad.length * 42;
+      const cureWeight = d.curesAllBad ? 52 : 42;
+      utilityScore += matchedBad.length * cureWeight;
       impacts.push({
         label: `Cures ${matchedBad[0]!.label}`,
         tone: 'positive',
         title: 'Removes an active negative condition without spending an Infirmary turn'
+      });
+    } else if (
+      d.curesAllBad &&
+      career.scenarioId === 5 &&
+      career.turn < 66 &&
+      (params.choiceCount ?? 0) >= 2
+    ) {
+      utilityScore -= 8;
+      impacts.push({
+        label: 'Save cure for debuffs',
+        tone: 'muted',
+        title:
+          'No active debuff: save cure-all outings (like Godolphin) for negative conditions when possible'
       });
     } else {
       impacts.push({
@@ -970,6 +1047,34 @@ export function analyzeEventChoicesForCareer(params: {
   catalog: EventSlotInCatalogContext;
   chainStepLabel?: string | null;
 }): AnalyzedEventChoice[] {
+  const gmTracker =
+    params.career.scenarioTracker?.kind === 'grand_masters' ? params.career.scenarioTracker : null;
+  const gmStrategy: GmStrategyPlan | null = gmTracker
+    ? (() => {
+        const ancestorsPartner = params.career.deckPartners.find((p) => isAncestorsDeckPartner(p));
+        const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
+          ? ancestorsPartner.groupOutingSteps.reduce((sum, step) => sum + step, 0)
+          : 0;
+        return planGrandMastersStrategy({
+          turn: params.career.turn,
+          energy: params.career.energy,
+          maxEnergy: params.career.maxEnergy,
+          mood: params.career.mood,
+          goddessLevels: gmTracker.goddessLevels,
+          fragments: gmTracker.fragments,
+          readyToAbsorb: gmTracker.readyToAbsorb,
+          activeGoddessColor: activeGoddessColorFromLabelOrIds({
+            activeEffectLabel: gmTracker.activeEffectLabel
+          }),
+          raceBonusPct: params.career.raceBonusPct ?? 0,
+          hasAncestors: Boolean(ancestorsPartner),
+          ancestorsDatesDone,
+          hasNegativeCondition: Boolean(params.career.hasNegativeCondition),
+          actionShards: gmTracker.duel?.actionShards
+        });
+      })()
+    : null;
+
   const analyzed: AnalyzedEventChoice[] = params.choices.map((choice) => {
     const branches = choice.branches.map((branch) =>
       analyzeBranch({
@@ -983,7 +1088,9 @@ export function analyzeEventChoicesForCareer(params: {
         avoidedSkillIds: params.avoidedSkillIds,
         explorerPointsBySkillId: params.explorerPointsBySkillId,
         catalog: params.catalog,
-        chainStepLabel: params.chainStepLabel
+        chainStepLabel: params.chainStepLabel,
+        choiceCount: params.choices.length,
+        gmStrategy
       })
     );
 

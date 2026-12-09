@@ -5,6 +5,7 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import RankBadge from '@/components/game/RankBadge.svelte';
@@ -30,9 +31,11 @@
 
   interface Props {
     accountId: string;
+    isSignedIn?: boolean;
+    onOpenSetup?: () => void;
   }
 
-  let { accountId }: Props = $props();
+  let { accountId, isSignedIn = false, onOpenSetup }: Props = $props();
 
   let loading = $state(false);
   let error = $state('');
@@ -361,14 +364,40 @@
 </script>
 
 {#if !accountId}
-  <Banner
+  <EmptyState
+    icon="activity"
     title="Verified trainer account required"
-    tone="info"
-    reportable={false}
+    description="Sign in and verify a linked trainer account to view your career benchmarks, stored runs, and Team Trials cutoffs."
   >
-    Sign in and verify a linked trainer account to view your career benchmarks, stored runs, and
-    Team Trials cutoffs.
-  </Banner>
+    {#snippet actions()}
+      {#if !isSignedIn}
+        <Button
+          variant="primary"
+          size="sm"
+          href="/login?returnTo=/companion/runs"
+        >
+          Sign In
+        </Button>
+      {:else}
+        <Button
+          variant="primary"
+          size="sm"
+          href="/settings"
+        >
+          Link Trainer ID
+        </Button>
+      {/if}
+      {#if onOpenSetup}
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={onOpenSetup}
+        >
+          Open Setup
+        </Button>
+      {/if}
+    {/snippet}
+  </EmptyState>
 {:else}
   <div class="runs-stack">
     {#if error}

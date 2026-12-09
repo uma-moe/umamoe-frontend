@@ -47,6 +47,7 @@
     CAREER_STAT_KEYS,
     type CareerFacilityColumn,
     type CareerScheduledRace,
+    type GrandMastersActionHint,
     type GrandMastersActionShard,
     type GrandMastersColor
   } from './career-types';
@@ -60,6 +61,11 @@
     hoveredFacility?: number | null;
     turnKey?: number;
     gmActionShards?: GrandMastersActionShard[];
+    gmActionHints?: {
+      rest?: GrandMastersActionHint;
+      rec?: GrandMastersActionHint;
+      race?: GrandMastersActionHint;
+    } | null;
     currentStats?: readonly [number, number, number, number, number] | null;
     statCaps?: readonly [number, number, number, number, number] | null;
     energy?: number | null;
@@ -86,6 +92,7 @@
     hoveredFacility = null,
     turnKey = undefined,
     gmActionShards = [],
+    gmActionHints = null,
     energy = null,
     maxEnergy = null,
     mood = null,
@@ -128,6 +135,10 @@
     const recShard = findActionShard('rec');
     const raceShard = findActionShard('race');
 
+    const restHint = gmActionHints?.rest ?? null;
+    const recHint = gmActionHints?.rec ?? null;
+    const raceHint = gmActionHints?.race ?? null;
+
     const headroomNote =
       energy !== null && maxEnergy !== null
         ? ` (${Math.max(0, maxEnergy - energy)} E headroom)`
@@ -136,7 +147,8 @@
       `Rest: Sleep-Deprived +30 E (Night Owl risk), Normal +50 E, Well-Rested +70 E${headroomNote}`,
       restShard
         ? `Grants ${goddessName(restShard.color)}${restShard.doubled ? ' x2' : ''} fragment`
-        : null
+        : null,
+      restHint?.note ?? null
     ]
       .filter(Boolean)
       .join('. ');
@@ -150,7 +162,8 @@
       hasNegativeCondition ? 'Infirmary cures negative condition (+20 E)' : null,
       recShard
         ? `Grants ${goddessName(recShard.color)}${recShard.doubled ? ' x2' : ''} fragment`
-        : null
+        : null,
+      recHint?.note ?? null
     ]
       .filter(Boolean)
       .join('. ');
@@ -168,7 +181,8 @@
         : null,
       raceShard
         ? `Grants ${goddessName(raceShard.color)}${raceShard.doubled ? ' x2' : ''} fragment`
-        : null
+        : null,
+      raceHint?.note ?? null
     ]
       .filter(Boolean)
       .join('. ');
@@ -181,7 +195,8 @@
         tooltip: restTooltip,
         shard: restShard,
         clickable: false,
-        badge: null as string | null
+        badge: restHint?.badge ?? null,
+        badgeTone: restHint?.tone ?? 'success'
       },
       {
         key: 'rec' as const,
@@ -190,7 +205,8 @@
         tooltip: recTooltip,
         shard: recShard,
         clickable: false,
-        badge: null as string | null
+        badge: recHint?.badge ?? null,
+        badgeTone: recHint?.tone ?? 'accent'
       },
       {
         key: 'race' as const,
@@ -199,7 +215,8 @@
         tooltip: raceTooltip,
         shard: raceShard,
         clickable: Boolean(onopenraces),
-        badge: goalRaceToday ? 'Goal' : null
+        badge: goalRaceToday ? 'Goal' : (raceHint?.badge ?? null),
+        badgeTone: goalRaceToday ? 'success' : (raceHint?.tone ?? 'success')
       }
     ];
   });
@@ -370,6 +387,7 @@
   function hasScenarioVisual(col: CareerFacilityColumn): boolean {
     return Boolean(
       col.gmShardColor ||
+      col.gmVerdictTag ||
       (col.glTokens && col.glTokens.length > 0) ||
       col.uafSport ||
       col.aoharuBurstCount ||
@@ -541,7 +559,7 @@
             class:is-live={isLive}
             style:--tile-stat={statVar}
             aria-pressed={isSelected}
-            title={`${col.label} Level ${col.level ?? '-'}: +${activeTotalGain(col)} total stats, EV ${Math.round(col.evScore)}${col.usefulBondGain > 0 ? `, +${col.usefulBondGain} useful bond` : ''}`}
+            title={`${col.label} Level ${col.level ?? '-'}: +${activeTotalGain(col)} total stats, EV ${Math.round(col.evScore)}${col.usefulBondGain > 0 ? `, +${col.usefulBondGain} useful bond` : ''}${col.gmTooltipDetail ? `. ${col.gmTooltipDetail}` : ''}`}
             onclick={() => handleSelectColumn(col.facilityIndex)}
             onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
             onfocus={() => onhoverfacility?.(col.facilityIndex)}
@@ -663,6 +681,14 @@
                   <span>x{col.rainbowCount}</span>
                 </span>
               {/if}
+              {#if col.gmVerdictTag}
+                <span
+                  class={`gm-verdict-tag gm-verdict-tag--${col.gmVerdictTone ?? 'neutral'}`}
+                  title={col.gmTooltipDetail ?? col.gmVerdictTag}
+                >
+                  {col.gmVerdictTag}
+                </span>
+              {/if}
             </div>
 
             <div class="tile-secondary">
@@ -678,10 +704,12 @@
                   <span>{sec.val > 0 ? `+${sec.val}` : sec.val}</span>
                 </span>
               {/each}
-              {#if col.skillPointGain !== null && col.skillPointGain > 0}
+              {#if (col.skillPointGain !== null && col.skillPointGain > 0) || col.gmBonusSp}
                 <span
                   class="tile-sp"
-                  title={`+${col.skillPointGain} Skill Points`}
+                  title={col.gmBonusSp
+                    ? `+${col.skillPointGain ?? 0} base SP, +${col.gmBonusSp} Blue Burst SP`
+                    : `+${col.skillPointGain} Skill Points`}
                 >
                   <img
                     src={SKILL_POINTS_ICON}
@@ -690,7 +718,7 @@
                     height="12"
                     decoding="async"
                   />
-                  <span>+{col.skillPointGain}</span>
+                  <span>+{(col.skillPointGain ?? 0) + (col.gmBonusSp ?? 0)}</span>
                 </span>
               {/if}
             </div>
@@ -816,7 +844,7 @@
                   type="button"
                   class="matrix-col-btn"
                   aria-pressed={isSelected}
-                  title={`${col.label} Level ${col.level ?? '-'}: +${activeTotalGain(col)} total stats, EV ${Math.round(col.evScore)}${isLive ? ' (Selected in game)' : ''}`}
+                  title={`${col.label} Level ${col.level ?? '-'}: +${activeTotalGain(col)} total stats, EV ${Math.round(col.evScore)}${col.gmTooltipDetail ? `. ${col.gmTooltipDetail}` : ''}${isLive ? ' (Selected in game)' : ''}`}
                   onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
                   onfocus={() => onhoverfacility?.(col.facilityIndex)}
                   onblur={() => onhoverfacility?.(null)}
@@ -887,7 +915,7 @@
                     selectedFacility === col.facilityIndex}
                   class:is-hovered={hoveredFacility === col.facilityIndex}
                   class:is-live={liveSelectedFacility === col.facilityIndex}
-                  title={`${col.label}: EV ${Math.round(col.evScore)} (${evBarPct(col)}% of best offer this turn)`}
+                  title={`${col.label}: EV ${Math.round(col.evScore)} (${evBarPct(col)}% of best offer this turn)${col.gmTooltipDetail ? `. ${col.gmTooltipDetail}` : ''}`}
                   onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
                   onclick={() => handleSelectColumn(col.facilityIndex)}
                 >
@@ -997,8 +1025,18 @@
                   onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
                   onclick={() => handleSelectColumn(col.facilityIndex)}
                 >
-                  {#if col.skillPointGain}
-                    <SkillPoints value={col.skillPointGain} />
+                  {#if col.skillPointGain || col.gmBonusSp}
+                    <span
+                      class="matrix-sp-wrap"
+                      title={col.gmBonusSp
+                        ? `+${col.skillPointGain ?? 0} base SP, +${col.gmBonusSp} Blue Burst SP`
+                        : undefined}
+                    >
+                      <SkillPoints value={(col.skillPointGain ?? 0) + (col.gmBonusSp ?? 0)} />
+                      {#if col.gmBonusSp}
+                        <span class="gm-bonus-sp">+{col.gmBonusSp}</span>
+                      {/if}
+                    </span>
                   {:else}
                     <span class="matrix-dash">-</span>
                   {/if}
@@ -1155,6 +1193,14 @@
                           <span>x{col.rainbowCount}</span>
                         </span>
                       {/if}
+                      {#if col.gmVerdictTag}
+                        <span
+                          class={`gm-verdict-tag gm-verdict-tag--${col.gmVerdictTone ?? 'neutral'}`}
+                          title={col.gmTooltipDetail ?? col.gmVerdictTag}
+                        >
+                          {col.gmVerdictTag}
+                        </span>
+                      {/if}
                     </span>
                   {:else}
                     <span class="matrix-dash">-</span>
@@ -1279,7 +1325,9 @@
             <span class="action-shard-top">
               <span class="action-shard-name">{act.label}</span>
               {#if act.badge}
-                <span class="action-goal-tag">{act.badge}</span>
+                <span class={`action-goal-tag action-goal-tag--${act.badgeTone}`}>
+                  {act.badge}
+                </span>
               {/if}
               {#if act.shard}
                 <ScenarioAtlasIcon
@@ -1303,6 +1351,11 @@
           >
             <span class="action-shard-top">
               <span class="action-shard-name">{act.label}</span>
+              {#if act.badge}
+                <span class={`action-goal-tag action-goal-tag--${act.badgeTone}`}>
+                  {act.badge}
+                </span>
+              {/if}
               {#if act.shard}
                 <ScenarioAtlasIcon
                   kind="gm-fragment"

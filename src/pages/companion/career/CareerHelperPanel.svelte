@@ -1076,7 +1076,11 @@
               learnedSkills: career.learnedSkills,
               skillHints: career.skillHints,
               nextRaceFanDeficit:
-                career.scheduledRaces.find((r) => r.fanDeficit > 0)?.fanDeficit ?? 0
+                career.scheduledRaces.find((r) => r.fanDeficit > 0)?.fanDeficit ?? 0,
+              scenarioId: career.scenarioId,
+              scenarioTracker: career.scenarioTracker,
+              raceBonusPct: career.deckBonuses.raceBonusPct,
+              hasNegativeCondition: career.hasNegativeCondition
             },
             spPlan,
             spStrategy,
@@ -1096,6 +1100,10 @@
         : null;
 
     const cardPassive = supportId > 0 ? (career?.deckBonuses.perCard.get(supportId) ?? null) : null;
+    const gmYellowEventBonusPct =
+      supportId > 0 && career?.scenarioTracker?.kind === 'grand_masters'
+        ? (career.scenarioTracker.duel?.strategy?.yellowEventEffectPct ?? 0)
+        : 0;
 
     return {
       title,
@@ -1113,6 +1121,7 @@
             eventEffectivenessPct: cardPassive.eventEffectivenessPct
           }
         : null,
+      gmYellowEventBonusPct,
       cached: Boolean(rawEffects?.cached),
       isSampleEvent
     };
@@ -1153,11 +1162,14 @@
       : (selectedColumn?.energyDelta ?? null)
   );
 
-  const projectedSpDelta = $derived(
-    activeEventChoicePreview
-      ? activeEventChoicePreview.spDelta
-      : (selectedColumn?.skillPointGain ?? null)
-  );
+  const projectedSpDelta = $derived.by(() => {
+    if (activeEventChoicePreview) return activeEventChoicePreview.spDelta;
+    if (!selectedColumn) return null;
+    const base = selectedColumn.skillPointGain ?? 0;
+    const bonus = selectedColumn.gmBonusSp ?? 0;
+    if (selectedColumn.skillPointGain === null && bonus === 0) return null;
+    return base + bonus;
+  });
 
   const effectiveSpPlan = $derived.by(() => {
     if (!career || !spPlan) return null;
@@ -1178,7 +1190,7 @@
       });
     }
     if (selectedColumn) {
-      const spDelta = selectedColumn.skillPointGain ?? 0;
+      const spDelta = (selectedColumn.skillPointGain ?? 0) + (selectedColumn.gmBonusSp ?? 0);
       const guaranteedTrainingUpgrades = career.partnerHintPools
         .filter(
           (pool) =>
@@ -1214,21 +1226,39 @@
     return null;
   });
 
-  const projectedStatDeltas = $derived(
-    activeEventChoicePreview
-      ? activeEventChoicePreview.statDeltas
-      : selectedColumn
-        ? gainMode === 'raw'
-          ? selectedColumn.rawGains
-          : selectedColumn.compensatedGains
-        : null
+  const projectedStatDeltas = $derived.by<readonly [number, number, number, number, number] | null>(
+    () => {
+      if (activeEventChoicePreview) return activeEventChoicePreview.statDeltas;
+      if (!selectedColumn) return null;
+      const base = gainMode === 'raw' ? selectedColumn.rawGains : selectedColumn.compensatedGains;
+      const bonus = selectedColumn.gmBonusStats;
+      if (!bonus) return base;
+      return [
+        base[0] + bonus[0],
+        base[1] + bonus[1],
+        base[2] + bonus[2],
+        base[3] + bonus[3],
+        base[4] + bonus[4]
+      ];
+    }
   );
 
-  const projectedRawStatDeltas = $derived(
-    activeEventChoicePreview
-      ? activeEventChoicePreview.statDeltas
-      : (selectedColumn?.rawGains ?? null)
-  );
+  const projectedRawStatDeltas = $derived.by<
+    readonly [number, number, number, number, number] | null
+  >(() => {
+    if (activeEventChoicePreview) return activeEventChoicePreview.statDeltas;
+    if (!selectedColumn) return null;
+    const base = selectedColumn.rawGains;
+    const bonus = selectedColumn.gmBonusStats;
+    if (!bonus) return base;
+    return [
+      base[0] + bonus[0],
+      base[1] + bonus[1],
+      base[2] + bonus[2],
+      base[3] + bonus[3],
+      base[4] + bonus[4]
+    ];
+  });
 
   const hoverRatingDelta = $derived.by<number | null>(() => {
     if (!career || !spPlan) return null;
@@ -1255,7 +1285,7 @@
       for (let i = 0; i < 5; i += 1) {
         const cur = career.stats[i] ?? 0;
         const cap = career.statCaps[i] ?? 1200;
-        const d = selectedColumn.rawGains[i] ?? 0;
+        const d = (selectedColumn.rawGains[i] ?? 0) + (selectedColumn.gmBonusStats?.[i] ?? 0);
         if (d !== 0) {
           const next = Math.max(0, Math.min(cap, cur + d));
           statDelta += statRatingScore(next) - statRatingScore(cur);
@@ -1772,11 +1802,6 @@
       hasFastLearner={career.hasFastLearner}
       initialLineageCounts={endBuyLineageCounts}
       isSample={career.isSample}
-      onopenSparksDemo={career.isSample
-        ? () => {
-            sampleDemoPage = 'sparks';
-          }
-        : undefined}
     />
   {:else if !career || !spPlan}
     <EmptyState
@@ -1795,7 +1820,7 @@
             sampleDemoPage = 'turn';
           }}
         >
-          Preview Sample Turn
+          Demo: Mid-Career
         </Button>
         <Button
           variant="secondary"
@@ -1904,6 +1929,7 @@
         decodedChoices={activeEventView.decodedChoices}
         analyzedChoices={activeEventView.analyzedChoices}
         cardEventPassives={activeEventView.cardEventPassives}
+        gmYellowEventBonusPct={activeEventView.gmYellowEventBonusPct}
         selectedChoice={selectedEventChoice?.choiceNumber ?? null}
         hoveredChoiceNumber={hoveredEventChoice?.choiceNumber ?? liveHoveredChoiceNumber}
         cached={activeEventView.cached}
@@ -2009,6 +2035,9 @@
             gmActionShards={career.scenarioTracker?.kind === 'grand_masters'
               ? (career.scenarioTracker.duel?.actionShards ?? [])
               : []}
+            gmActionHints={career.scenarioTracker?.kind === 'grand_masters'
+              ? (career.scenarioTracker.duel?.strategy?.actionHints ?? null)
+              : null}
             currentStats={career.stats}
             statCaps={career.statCaps}
             energy={career.energy}

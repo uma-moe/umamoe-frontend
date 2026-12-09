@@ -482,6 +482,53 @@
   white-space: nowrap;
 }
 
+.gm-verdict-tag {
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-3);
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 1.15;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gm-verdict-tag--success {
+  background: color-mix(in srgb, var(--accent-success) 16%, transparent);
+  color: var(--accent-success);
+}
+
+.gm-verdict-tag--accent {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: var(--color-accent);
+}
+
+.gm-verdict-tag--warning {
+  background: color-mix(in srgb, var(--accent-warning) 18%, transparent);
+  color: var(--accent-warning);
+}
+
+.gm-verdict-tag--danger {
+  background: color-mix(in srgb, var(--accent-error) 18%, transparent);
+  color: var(--accent-error);
+}
+
+.matrix-sp-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.gm-bonus-sp {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
 .tile-rainbow-pill {
   display: inline-flex;
   align-items: center;
@@ -988,7 +1035,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 3px 4px;
 }
 
 .matrix-stat-list {
@@ -1151,16 +1199,22 @@
 .action-goal-tag {
   padding: 1px 4px;
   border-radius: 2px;
-  background: rgb(34 197 94 / 0.18);
-  color: #4ade80;
+  background: color-mix(in srgb, var(--accent-success) 16%, transparent);
+  color: var(--accent-success);
   font-size: 8.5px;
   font-weight: 800;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
-:global(:root[data-theme='light']) .action-goal-tag {
-  background: rgb(21 128 61 / 0.14);
-  color: #15803d;
+.action-goal-tag--warning {
+  background: color-mix(in srgb, var(--accent-warning) 18%, transparent);
+  color: var(--accent-warning);
+}
+
+.action-goal-tag--accent {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: var(--color-accent);
 }
 
 .action-shard-outcome {

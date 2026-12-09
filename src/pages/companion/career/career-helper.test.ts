@@ -913,7 +913,8 @@ describe('career-planner UmaLadder calculations', () => {
     });
     expect(advisories.some((a) => a.text.includes('Fan gate'))).toBe(true);
     expect(advisories.some((a) => a.text.includes('Slot 5 next'))).toBe(true);
-    expect(advisories.some((a) => a.text.includes('Red (+50 energy'))).toBe(true);
+    expect(advisories.some((a) => a.text.includes('Darley (Red)'))).toBe(true);
+    expect(advisories.some((a) => a.text.includes('Godolphin Wisdom active'))).toBe(true);
   });
 
   it('builds scenario milestones and turn-by-turn log entries with stat, SP, and fan deltas', () => {
@@ -1828,7 +1829,7 @@ describe('career-planner UmaLadder calculations', () => {
     expect(guaranteed.winner).toBe('blue');
     expect(guaranteed.goddessNotes.red.eliminated).toBe(true);
     expect(guaranteed.goddessNotes.yellow.eliminated).toBe(true);
-    expect(guaranteed.nextRaceLabel).toBe('GUR');
+    expect(guaranteed.nextRaceLabel).toBe('Grow Up');
     expect(guaranteed.nextRaceTurnsUntil).toBe(0);
 
     const vm = buildLiveCareerViewModel({
@@ -2165,14 +2166,13 @@ describe('career-planner UmaLadder calculations', () => {
     expect(aoharuVm?.facilities[0]?.aoharuSpiritCount).toBe(2);
   });
 
-  it('always emits discrete Finals race milestones at T74, T76, and T78 even when routeGoals are populated', () => {
-    const scenarios = [
-      { id: 5, prefix: 'Grand Masters', shortPrefix: 'GM' },
+  it('always emits discrete Finals race milestones at T74, T76, and T78 for 3-stage scenarios and single T78 GM Finals', () => {
+    const threeStageScenarios = [
       { id: 3, prefix: 'Grand Live', shortPrefix: 'Live' },
       { id: 2, prefix: 'Unity Cup', shortPrefix: 'Unity' },
       { id: 1, prefix: 'URA', shortPrefix: 'URA' }
     ];
-    for (const { id, prefix, shortPrefix } of scenarios) {
+    for (const { id, prefix, shortPrefix } of threeStageScenarios) {
       const vm = buildLiveCareerViewModel({
         turn: { ...SAMPLE_CAREER_TURN, scenario_id: id },
         packet: { ...SAMPLE_CAREER_PACKET, scenario_id: id },
@@ -2193,6 +2193,17 @@ describe('career-planner UmaLadder calculations', () => {
       ]);
       expect(finales.every((m) => m.endTurn === undefined)).toBe(true);
     }
+
+    const gmVm = buildLiveCareerViewModel({
+      turn: { ...SAMPLE_CAREER_TURN, scenario_id: 5 },
+      packet: { ...SAMPLE_CAREER_PACKET, scenario_id: 5 },
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+    const gmFinales = (gmVm?.milestones ?? []).filter((m) => m.turn >= 73 && m.kind === 'finale');
+    expect(gmFinales.map((m) => m.turn)).toEqual([78]);
+    expect(gmFinales.map((m) => m.label)).toEqual(['Grand Masters Finals']);
+    expect(gmFinales.map((m) => m.shortLabel)).toEqual(['GM Finals']);
   });
 
   it('resolves bundled scenario atlas assets for Grandmasters, Grand Live, and U.A.F.', () => {
@@ -2239,10 +2250,10 @@ describe('career-planner UmaLadder calculations', () => {
       akikawaBond: 100,
       otonashiBond: 95
     });
-    expect(gmEstimate.remainingFinaleRaces).toBe(3);
-    expect(gmEstimate.rawPerStat).toBe(45 + 30 + 22 + 7);
+    expect(gmEstimate.remainingFinaleRaces).toBe(1);
+    expect(gmEstimate.rawPerStat).toBe(30 + 30 + 22 + 7);
     expect(gmEstimate.breakdown.map((b) => b.label)).toEqual([
-      '3 Finale races',
+      'GM Finals',
       'Scenario ending',
       'Director Akikawa',
       'Reporter Otonashi'
@@ -2256,7 +2267,7 @@ describe('career-planner UmaLadder calculations', () => {
       akikawaBond: 40
     });
     expect(lateFinale.remainingFinaleRaces).toBe(1);
-    expect(lateFinale.rawPerStat).toBe(10 + 20);
+    expect(lateFinale.rawPerStat).toBe(20 + 20);
 
     const larcEstimate = computeCareerEndingBonusEstimate({
       scenarioId: 6,

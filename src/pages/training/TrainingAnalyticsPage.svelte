@@ -5,6 +5,7 @@
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
+  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import AppPage from '@/layouts/AppPage.svelte';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
@@ -78,7 +79,7 @@
   let lastRouterPath = typeof window !== 'undefined' ? window.location.pathname : '/training';
   let resetCountdown = $state(formatCountdownHm(msUntilDailyReset()));
 
-  const tabs: ReadonlyArray<{ id: TrainingTab; label: string }> = [
+  const tabs: TabItem[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'decks', label: 'Decks' },
     { id: 'runs', label: 'Runs' },
@@ -490,21 +491,16 @@
 
   <div class="training-stack">
     <header class="training-topbar">
-      <nav
-        class="training-tabs"
-        aria-label="Training analytics sections"
-      >
-        {#each tabs as tab (tab.id)}
-          <button
-            type="button"
-            class="training-tab-btn"
-            class:is-active={activeTab === tab.id && !inspectingRun}
-            onclick={() => selectTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        {/each}
-      </nav>
+      <div class="training-tabs">
+        <Tabs
+          items={tabs}
+          value={inspectingRun ? '' : activeTab}
+          variant="pills"
+          compact
+          label="Training analytics sections"
+          onchange={(next) => selectTab(next as TrainingTab)}
+        />
+      </div>
 
       <div class="training-topbar-meta">
         <span

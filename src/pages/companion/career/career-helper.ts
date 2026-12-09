@@ -35,6 +35,15 @@ import type {
   MasterSupportCardEffects
 } from './local-master';
 import {
+  GM_RACES,
+  activeGoddessColorFromLabelOrIds,
+  evaluateGmFacilityDecision,
+  evaluateGmSlots,
+  isAncestorsDeckPartner,
+  planGrandMastersStrategy,
+  type GmStrategyPlan
+} from './career-gm';
+import {
   computeDeckBonuses,
   computeRaceRewardEstimate,
   countConsecutiveRecentRaces,
@@ -78,7 +87,7 @@ import {
   encodeBuildCode,
   type BuildCode
 } from '@/pages/simulator/setup/build/code/build-code';
-import { createTrainee, RUNNING_STYLES } from '@/pages/simulator/setup/trainee';
+import { createTrainee, RUNNING_STYLES, type RunningStyle } from '@/pages/simulator/setup/trainee';
 import type { SimulatorHandoff } from '@/pages/simulator/simulator-handoff';
 import { createSimulatorUma, type SimulatorUma } from '@/pages/simulator/simulator-uma';
 import type {
@@ -462,11 +471,15 @@ export function formatCareerCalendar(
     const stage =
       scenarioId === 4
         ? `Climax Race ${Math.ceil(finaleIndex / 2)}`
-        : finaleIndex <= 2
-          ? 'Finale Qualifiers'
-          : finaleIndex <= 4
-            ? 'Finale Semifinals'
-            : 'Finale Finals';
+        : scenarioId === 5
+          ? safeTurn <= 77
+            ? `GM Finals Training (${finaleIndex}/5)`
+            : 'GM Finals'
+          : finaleIndex <= 2
+            ? 'Finale Qualifiers'
+            : finaleIndex <= 4
+              ? 'Finale Semifinals'
+              : 'Finale Finals';
     return { label: stage, maxTurns };
   }
   const zeroBased = safeTurn - 1;
@@ -1356,11 +1369,14 @@ function buildScenarioMilestones(params: {
             : 'URA';
     const finaleShortPrefix =
       scenarioId === 5 ? 'GM' : scenarioId === 3 ? 'Live' : scenarioId === 2 ? 'Unity' : 'URA';
-    const finaleStages: readonly { turn: number; stage: string; shortStage: string }[] = [
-      { turn: 74, stage: 'Qualifiers', shortStage: 'Quals' },
-      { turn: 76, stage: 'Semifinals', shortStage: 'Semis' },
-      { turn: 78, stage: 'Finals', shortStage: 'Finals' }
-    ];
+    const finaleStages: readonly { turn: number; stage: string; shortStage: string }[] =
+      scenarioId === 5
+        ? [{ turn: 78, stage: 'Finals', shortStage: 'Finals' }]
+        : [
+            { turn: 74, stage: 'Qualifiers', shortStage: 'Quals' },
+            { turn: 76, stage: 'Semifinals', shortStage: 'Semis' },
+            { turn: 78, stage: 'Finals', shortStage: 'Finals' }
+          ];
     for (const stage of finaleStages) {
       if (out.some((item) => item.turn === stage.turn && item.kind === 'finale')) continue;
       out.push({
@@ -1434,16 +1450,17 @@ function buildScenarioMilestones(params: {
       });
     });
   } else if (scenarioId === 5) {
-    for (const [idx, t] of [24, 48, 72].entries()) {
+    for (const gmRace of GM_RACES) {
+      if (gmRace.id === 'gm_finals') continue;
       out.push({
-        id: `gm-${t}`,
-        turn: t,
+        id: `gm-${gmRace.turn}`,
+        turn: gmRace.turn,
         kind: 'scenario',
-        label: idx === 2 ? 'Grand Masters' : `Goddess Race ${idx + 1}`,
-        shortLabel: idx === 2 ? 'GM Final' : `GM ${idx + 1}`,
-        completed: turnNumber > t,
-        isCurrent: turnNumber === t,
-        turnsUntil: t - turnNumber
+        label: gmRace.label,
+        shortLabel: gmRace.shortLabel,
+        completed: turnNumber > gmRace.turn,
+        isCurrent: turnNumber === gmRace.turn,
+        turnsUntil: gmRace.turn - turnNumber
       });
     }
   } else if (scenarioId === 6) {
@@ -1815,135 +1832,7 @@ function evaluateGrandMastersSlots(
   | 'summary'
   | 'goddessNotes'
 > {
-  const slots: (GrandMastersColor | 'empty')[] = Array.from(
-    { length: 8 },
-    (_, i) => slotColors[i] ?? 'empty'
-  );
-  const filledCount = slots.filter((c) => c !== 'empty').length;
-  const remainingSlots = 8 - filledCount;
-  const slot1: GrandMastersColor | null = slots[0] !== 'empty' ? slots[0]! : null;
-  const slot5: GrandMastersColor | null = slots[4] !== 'empty' ? slots[4]! : null;
-
-  const layer2: GrandMastersDuelState['layer2'] = [
-    slots[0] !== 'empty' && slots[1] !== 'empty' ? slots[0]! : 'empty',
-    slots[2] !== 'empty' && slots[3] !== 'empty' ? slots[2]! : 'empty',
-    slots[4] !== 'empty' && slots[5] !== 'empty' ? slots[4]! : 'empty',
-    slots[6] !== 'empty' && slots[7] !== 'empty' ? slots[6]! : 'empty'
-  ];
-  const layer3: GrandMastersDuelState['layer3'] = [
-    layer2[0] !== 'empty' && layer2[1] !== 'empty' ? layer2[0]! : 'empty',
-    layer2[2] !== 'empty' && layer2[3] !== 'empty' ? layer2[2]! : 'empty'
-  ];
-
-  const countOf = (color: GrandMastersColor) => slots.filter((c) => c === color).length;
-  const slot1Count = slot1 ? countOf(slot1) : 0;
-  const slot5Count = slot5 ? countOf(slot5) : 0;
-
-  let apex: GrandMastersDuelState['apex'] = 'empty';
-  let status: GrandMastersDuelState['status'] = 'open';
-  let winner: GrandMastersColor | null = null;
-  let summary = 'Slot 1 sets left side';
-
-  if (slot1 && !slot5) {
-    status = 'needs_slot5';
-    summary = `${GM_GODDESS_NAME[slot1]} vs Slot 5`;
-  } else if (slot1 && slot5) {
-    if (slot1 === slot5) {
-      status = 'guaranteed';
-      winner = slot1;
-      apex = slot1;
-      summary = `${GM_GODDESS_NAME[slot1]} guaranteed`;
-    } else if (slot1Count > slot5Count) {
-      winner = slot1;
-      apex = slot1;
-      const locked = slot1Count > slot5Count + remainingSlots;
-      status = locked ? 'guaranteed' : 'leading';
-      summary = locked
-        ? `${GM_GODDESS_NAME[slot1]} guaranteed (${slot1Count}-${slot5Count})`
-        : `${GM_GODDESS_NAME[slot1]} leads ${slot1Count}-${slot5Count} vs ${GM_GODDESS_NAME[slot5]}`;
-    } else if (slot5Count > slot1Count) {
-      winner = slot5;
-      apex = slot5;
-      const locked = slot5Count > slot1Count + remainingSlots;
-      status = locked ? 'guaranteed' : 'leading';
-      summary = locked
-        ? `${GM_GODDESS_NAME[slot5]} guaranteed (${slot5Count}-${slot1Count})`
-        : `${GM_GODDESS_NAME[slot5]} leads ${slot5Count}-${slot1Count} vs ${GM_GODDESS_NAME[slot1]}`;
-    } else {
-      status = 'coin_flip';
-      apex = 'tie';
-      summary = `50/50 coin flip (${GM_GODDESS_NAME[slot1]} ${slot1Count} vs ${GM_GODDESS_NAME[slot5]} ${slot5Count})`;
-    }
-  }
-
-  const goddessNotes = {} as Record<GrandMastersColor, { status: string; eliminated: boolean }>;
-  for (const color of ['yellow', 'red', 'blue'] as const) {
-    if (!slot1) {
-      goddessNotes[color] = { status: 'open for slot 1 or slot 5', eliminated: false };
-    } else if (!slot5) {
-      if (color === slot1) {
-        goddessNotes[color] = {
-          status: 'holds slot 1, hers in slot 5 guarantees her',
-          eliminated: false
-        };
-      } else {
-        goddessNotes[color] = {
-          status: `needs slot 5, then more shards than ${GM_GODDESS_NAME[slot1]}`,
-          eliminated: false
-        };
-      }
-    } else if (slot1 === slot5) {
-      if (color === slot1) {
-        goddessNotes[color] = { status: 'guaranteed (holds slots 1 and 5)', eliminated: false };
-      } else {
-        goddessNotes[color] = { status: 'eliminated', eliminated: true };
-      }
-    } else if (color !== slot1 && color !== slot5) {
-      goddessNotes[color] = { status: 'eliminated (not in slot 1 or 5)', eliminated: true };
-    } else {
-      const own = countOf(color);
-      const other = color === slot1 ? slot5 : slot1;
-      const opp = countOf(other);
-      const diff = own - opp;
-      if (own > opp + remainingSlots) {
-        goddessNotes[color] = { status: `guaranteed (${own} vs ${opp})`, eliminated: false };
-      } else if (opp > own + remainingSlots) {
-        goddessNotes[color] = { status: `eliminated (${own} vs ${opp})`, eliminated: true };
-      } else if (diff > 0) {
-        goddessNotes[color] = {
-          status: `leads ${own} vs ${opp} against ${GM_GODDESS_NAME[other]}`,
-          eliminated: false
-        };
-      } else if (diff < 0) {
-        const needed = opp - own + 1;
-        goddessNotes[color] = {
-          status: `trails ${own} vs ${opp} (needs +${needed} to lead)`,
-          eliminated: false
-        };
-      } else {
-        goddessNotes[color] = {
-          status: `tied ${own} vs ${opp} (50/50 coin flip)`,
-          eliminated: false
-        };
-      }
-    }
-  }
-
-  return {
-    slot1,
-    slot5,
-    filledCount,
-    remainingSlots,
-    layer2,
-    layer3,
-    apex,
-    status,
-    winner,
-    slot1Count,
-    slot5Count,
-    summary,
-    goddessNotes
-  };
+  return evaluateGmSlots(slotColors);
 }
 
 const GM_ACTION_COMMAND_LABELS: Record<number, GrandMastersActionShard['label']> = {
@@ -2005,17 +1894,12 @@ export function computeGrandMastersDuel(params: {
   turn: number;
   companionHttpOrigin?: string;
   cachedVenusAssets?: ReadonlySet<string>;
+  strategy?: GmStrategyPlan;
 }): GrandMastersDuelState {
   const baseColors = params.fragments.map((f) => f.color);
   const current = evaluateGrandMastersSlots(baseColors);
 
-  const gmRaces: Array<{ turn: number; label: string }> = [
-    { turn: 24, label: 'GUR' },
-    { turn: 48, label: 'WBC' },
-    { turn: 60, label: 'SWBC' },
-    { turn: 72, label: 'GM' }
-  ];
-  const nextRace = gmRaces.find((r) => r.turn >= params.turn) ?? null;
+  const nextRace = GM_RACES.find((r) => r.turn >= params.turn) ?? null;
 
   const actionShards = [...(params.actionShards ?? [])];
   const turnOptions: GrandMastersDuelOption[] = [];
@@ -2030,15 +1914,46 @@ export function computeGrandMastersDuel(params: {
     const addCount: 1 | 2 = doubled && current.remainingSlots >= 2 ? 2 : 1;
     const simulated = [...baseColors];
     let added = 0;
+    const filledIndices: number[] = [];
     for (let i = 0; i < 8 && added < addCount; i += 1) {
       if (simulated[i] === 'empty') {
         simulated[i] = addedColor;
+        filledIndices.push(i);
         added += 1;
       }
     }
     const next = evaluateGrandMastersSlots(simulated);
     const outcomeTone: GrandMastersDuelOption['outcomeTone'] =
       next.apex === 'tie' ? 'tie' : next.apex !== 'empty' ? next.apex : (next.slot1 ?? 'neutral');
+    let fit: GrandMastersDuelOption['fit'] = 'neutral';
+    const strat = params.strategy;
+    if (strat && !strat.targetEliminatedOnTablet) {
+      const target = strat.targetColor;
+      const hitAnchor = filledIndices.includes(0) || filledIndices.includes(4);
+      const eliminatesTarget =
+        !current.goddessNotes[target].eliminated && next.goddessNotes[target].eliminated;
+      const guaranteesTarget =
+        next.status === 'guaranteed' &&
+        next.winner === target &&
+        !(current.status === 'guaranteed' && current.winner === target);
+      const fixesCoinFlip =
+        current.status === 'coin_flip' && next.winner === target && next.status !== 'coin_flip';
+      const hurtsLead =
+        current.winner === target &&
+        current.status === 'leading' &&
+        (next.status === 'coin_flip' || next.winner !== target);
+      if (guaranteesTarget || fixesCoinFlip || (hitAnchor && addedColor === target)) {
+        fit = 'target';
+      } else if (
+        eliminatesTarget ||
+        hurtsLead ||
+        (hitAnchor && addedColor !== target && strat.targetUrgency === 'critical')
+      ) {
+        fit = 'risk';
+      } else if (addedColor === target) {
+        fit = 'target';
+      }
+    }
     turnOptions.push({
       label,
       facilityIndex,
@@ -2047,7 +1962,8 @@ export function computeGrandMastersDuel(params: {
       image,
       count: addCount,
       outcomeLabel: next.summary,
-      outcomeTone
+      outcomeTone,
+      fit
     });
   };
 
@@ -2124,10 +2040,11 @@ export function computeGrandMastersDuel(params: {
     layer2Images: layer2Images.some(Boolean) ? layer2Images : undefined,
     layer3Images: layer3Images.some(Boolean) ? layer3Images : undefined,
     apexImage,
-    nextRaceLabel: nextRace?.label ?? null,
+    nextRaceLabel: nextRace?.shortLabel ?? null,
     nextRaceTurnsUntil: nextRace ? nextRace.turn - params.turn : null,
     actionShards,
-    turnOptions
+    turnOptions,
+    ...(params.strategy ? { strategy: params.strategy.summary } : {})
   };
 }
 
@@ -2263,6 +2180,12 @@ function buildScenarioTracker(
     companionHttpOrigin?: string;
     cachedVenusAssets?: ReadonlySet<string>;
     facilities?: readonly CareerFacilityColumn[];
+    energy?: number;
+    maxEnergy?: number;
+    mood?: number;
+    raceBonusPct?: number;
+    deckPartners?: readonly CareerDeckPartner[];
+    hasNegativeCondition?: boolean;
   }
 ): ScenarioTrackerData | null {
   const memState = turn?.scenario?.state ?? null;
@@ -2473,13 +2396,36 @@ function buildScenarioTracker(
     else if (overlay?.activeGoddessIds.has(9042)) activeEffectLabel = 'Byerley Wisdom Active';
 
     const actionShards = extractGrandMastersActionShards(venusSet, origin, cachedVenus);
+    const ancestorsPartner = (extras?.deckPartners ?? []).find((p) => isAncestorsDeckPartner(p));
+    const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
+      ? ancestorsPartner.groupOutingSteps.reduce((sum, step) => sum + step, 0)
+      : 0;
+    const gmStrategy = planGrandMastersStrategy({
+      turn: turnNumber,
+      energy: extras?.energy ?? 100,
+      maxEnergy: extras?.maxEnergy ?? 100,
+      mood: extras?.mood ?? 5,
+      goddessLevels: { red, blue, yellow },
+      fragments,
+      readyToAbsorb,
+      activeGoddessColor: activeGoddessColorFromLabelOrIds({
+        activeGoddessIds: overlay?.activeGoddessIds,
+        activeEffectLabel
+      }),
+      raceBonusPct: extras?.raceBonusPct ?? 0,
+      hasAncestors: Boolean(ancestorsPartner),
+      ancestorsDatesDone,
+      hasNegativeCondition: Boolean(extras?.hasNegativeCondition),
+      actionShards
+    });
     const duel = computeGrandMastersDuel({
       fragments,
       facilities: extras?.facilities,
       actionShards,
       turn: turnNumber,
       companionHttpOrigin: origin,
-      cachedVenusAssets: cachedVenus
+      cachedVenusAssets: cachedVenus,
+      strategy: gmStrategy
     });
 
     return {
@@ -2676,7 +2622,7 @@ function buildAptitudeItems(aptitudes: LiveTrainingTurnPayload['aptitudes']): {
   return { items, raw: { distance, style, ground } };
 }
 
-const CLICK_UPGRADE_SCENARIOS = new Set([1, 3, 4, 5]);
+const CLICK_UPGRADE_SCENARIOS = new Set([1, 3, 4]);
 const TRAININGS_PER_FACILITY_LEVEL = 4;
 const MAX_FACILITY_LEVEL = 5;
 
@@ -4030,9 +3976,89 @@ export function buildLiveCareerViewModel(params: {
       scenarioSchedules: catalog.scenarioSchedules,
       companionHttpOrigin: catalog.companionHttpOrigin,
       cachedVenusAssets: catalog.cachedVenusAssets,
-      facilities
+      facilities,
+      energy,
+      maxEnergy,
+      mood,
+      raceBonusPct: deckBonuses.raceBonusPct,
+      deckPartners,
+      hasNegativeCondition
     }
   );
+
+  if (scenarioTracker?.kind === 'grand_masters') {
+    const ancestorsPartner = deckPartners.find((p) => isAncestorsDeckPartner(p));
+    const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
+      ? ancestorsPartner.groupOutingSteps.reduce((sum, step) => sum + step, 0)
+      : 0;
+    const gmStrategy = planGrandMastersStrategy({
+      turn: turnNumber,
+      energy,
+      maxEnergy,
+      mood,
+      goddessLevels: scenarioTracker.goddessLevels,
+      fragments: scenarioTracker.fragments,
+      readyToAbsorb: scenarioTracker.readyToAbsorb,
+      activeGoddessColor: activeGoddessColorFromLabelOrIds({
+        activeGoddessIds: overlay?.activeGoddessIds,
+        activeEffectLabel: scenarioTracker.activeEffectLabel
+      }),
+      raceBonusPct: deckBonuses.raceBonusPct,
+      hasAncestors: Boolean(ancestorsPartner),
+      ancestorsDatesDone,
+      hasNegativeCondition,
+      actionShards: scenarioTracker.duel?.actionShards
+    });
+
+    for (const col of facilities) {
+      if (col.facilityIndex < 0 || col.facilityIndex > 4) continue;
+      const gmEval = evaluateGmFacilityDecision({
+        column: col,
+        strategy: gmStrategy,
+        fragments: scenarioTracker.fragments,
+        readyToAbsorb: scenarioTracker.readyToAbsorb,
+        deckPartners,
+        stats,
+        statCaps
+      });
+      if (gmEval.evDelta !== 0) {
+        col.evScore = Math.max(0, Math.round((col.evScore + gmEval.evDelta) * 10) / 10);
+      }
+      if (gmEval.blueBonus && gmStrategy.activeColor === 'blue') {
+        if (gmEval.blueBonus.extraSp > 0) col.gmBonusSp = gmEval.blueBonus.extraSp;
+        if (gmEval.blueBonus.totalExtraStats > 0) {
+          col.gmBonusStats = gmEval.blueBonus.extraStats;
+          col.gmBonusTotalStats = gmEval.blueBonus.totalExtraStats;
+        }
+        if (gmEval.blueBonus.guaranteesAncestors) {
+          col.gmAncestorsGuaranteed = true;
+        }
+      }
+      if (gmEval.yellowOffTypeCount > 0 && gmStrategy.activeColor === 'yellow') {
+        col.gmYellowOffTypeCount = gmEval.yellowOffTypeCount;
+      }
+      if (gmEval.verdictTag) {
+        col.gmVerdictTag = gmEval.verdictTag;
+        col.gmVerdictTone = gmEval.verdictTone;
+      }
+      if (gmEval.tooltipDetail) {
+        col.gmTooltipDetail = gmEval.tooltipDetail;
+      }
+    }
+
+    for (const col of facilities) {
+      col.isRecommended = false;
+    }
+    let gmBest: CareerFacilityColumn | null = null;
+    for (const col of facilities) {
+      if (!gmBest || col.evScore > gmBest.evScore) {
+        gmBest = col;
+      }
+    }
+    if (gmBest && gmBest.evScore > 0) {
+      gmBest.isRecommended = true;
+    }
+  }
 
   const prevHistoryEntry = [...turnHistory]
     .reverse()
@@ -4086,7 +4112,10 @@ export function buildLiveCareerViewModel(params: {
     nextRaceFanDeficit: scheduledRaces[0]?.fanDeficit ?? 0,
     nextRaceTurnsUntil: scheduledRaces[0]?.turnsUntil ?? null,
     hasFastLearner,
-    hasCharming
+    hasCharming,
+    raceBonusPct: deckBonuses.raceBonusPct,
+    deckPartners,
+    hasNegativeCondition
   });
 
   const totalStats = stats.reduce((sum, v) => sum + v, 0);
@@ -4182,7 +4211,7 @@ export function buildLiveCareerViewModel(params: {
   };
 }
 
-function bestRunningStyle(model: LiveCareerViewModel): (typeof RUNNING_STYLES)[number] {
+export function bestRunningStyle(model: LiveCareerViewModel): RunningStyle {
   if (!model.rawAptitudes) return 'Senko';
   const order = 'SABCDEFG';
   let bestIdx = 1;
@@ -4197,7 +4226,10 @@ function bestRunningStyle(model: LiveCareerViewModel): (typeof RUNNING_STYLES)[n
   return RUNNING_STYLES[bestIdx] ?? 'Senko';
 }
 
-export function buildCareerSimulatorUma(model: LiveCareerViewModel): SimulatorUma {
+export function buildCareerSimulatorUma(
+  model: LiveCareerViewModel,
+  runningStyleOverride?: RunningStyle
+): SimulatorUma {
   const trainee = createTrainee({
     speed: String(Math.max(1, model.stats[0])),
     stamina: String(Math.max(1, model.stats[1])),
@@ -4205,7 +4237,7 @@ export function buildCareerSimulatorUma(model: LiveCareerViewModel): SimulatorUm
     guts: String(Math.max(1, model.stats[3])),
     wisdom: String(Math.max(1, model.stats[4])),
     motivation: String(Math.max(1, Math.min(5, model.mood || 3))),
-    runningStyle: bestRunningStyle(model),
+    runningStyle: runningStyleOverride ?? bestRunningStyle(model),
     distanceAptitudes: model.rawAptitudes ? [...model.rawAptitudes.distance] : ['A', 'A', 'A', 'A'],
     styleAptitudes: model.rawAptitudes ? [...model.rawAptitudes.style] : ['A', 'A', 'A', 'A'],
     groundAptitudes: model.rawAptitudes ? [...model.rawAptitudes.ground] : ['A', 'G']
@@ -4236,8 +4268,11 @@ export function buildCareerSimulatorHandoff(model: LiveCareerViewModel): Simulat
   };
 }
 
-export function buildCareerBuildCodePayload(model: LiveCareerViewModel): BuildCode {
-  const uma = buildCareerSimulatorUma(model);
+export function buildCareerBuildCodePayload(
+  model: LiveCareerViewModel,
+  options?: { runningStyle?: RunningStyle; courseId?: number }
+): BuildCode {
+  const uma = buildCareerSimulatorUma(model, options?.runningStyle);
   const hintLevels: Record<string, number> = {};
   const chartSkills: string[] = [];
   for (const hint of model.skillHints) {
@@ -4248,7 +4283,7 @@ export function buildCareerBuildCodePayload(model: LiveCareerViewModel): BuildCo
 
   return {
     version: BUILD_CODE_VERSION,
-    courseId: 10606,
+    courseId: options?.courseId ?? 10606,
     uma1: buildCodeRunner(uma, undefined, {
       sp: model.skillPoints,
       fastLearner: model.hasFastLearner
@@ -4257,8 +4292,11 @@ export function buildCareerBuildCodePayload(model: LiveCareerViewModel): BuildCo
   };
 }
 
-export async function buildCareerOptimizerUrl(model: LiveCareerViewModel): Promise<string> {
-  const encoded = await encodeBuildCode(buildCareerBuildCodePayload(model));
+export async function buildCareerOptimizerUrl(
+  model: LiveCareerViewModel,
+  options?: { runningStyle?: RunningStyle; courseId?: number }
+): Promise<string> {
+  const encoded = await encodeBuildCode(buildCareerBuildCodePayload(model, options));
   return `/simulator/skills?build=${encodeURIComponent(encoded)}`;
 }
 

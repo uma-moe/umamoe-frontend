@@ -62,37 +62,13 @@
 
 .training-stack .training-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.training-stack .training-tab-btn {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-subtle);
-  font-size: var(--font-sm);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color 0.15s,
-    color 0.15s,
-    border-color 0.15s;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.training-stack .training-tab-btn:hover {
-  background: var(--surface-2);
-  color: var(--color-text);
-}
-
-.training-stack .training-tab-btn.is-active {
-  background: var(--surface-3);
-  border-color: var(--border-secondary);
-  color: var(--color-text);
+.training-stack .training-tabs .tabs.navigation .tab.active {
+  border-color: transparent;
 }
 
 .training-stack .training-topbar-meta {

@@ -179,7 +179,7 @@ h2 {
 }
 .base-row .group-start,
 .odds-table tbody td:nth-child(3n + 2) {
-  border-left: 2px solid var(--spark-color);
+  border-left: 1px solid var(--border-primary);
 }
 .odds-table tbody td {
   height: 40px;

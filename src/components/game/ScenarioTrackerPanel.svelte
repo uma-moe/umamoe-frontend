@@ -161,6 +161,7 @@
 >
   {#if tracker.kind === 'grand_masters'}
     {@const duel = tracker.duel}
+    {@const strategy = duel?.strategy ?? null}
     {@const apexColor = isGrandMastersColor(duel?.apex) ? duel.apex : null}
     {@const apexPortrait = resolveGoddessPortrait(
       apexColor,
@@ -187,7 +188,12 @@
 
       <div class="scenario-head-right">
         {#if duel?.nextRaceLabel && duel.nextRaceTurnsUntil !== null}
-          <span class="gm-race-cd">
+          <span
+            class="gm-race-cd"
+            title={[strategy?.nextRaceGateStatus, strategy?.nextRaceRedPreview]
+              .filter(Boolean)
+              .join('. ') || undefined}
+          >
             {duel.nextRaceLabel}
             <strong>
               {duel.nextRaceTurnsUntil <= 0 ? 'now' : `in ${duel.nextRaceTurnsUntil}`}
@@ -216,11 +222,13 @@
         {@const lv = goddessLevel(tracker.goddessLevels, g.color)}
         {@const img = resolveGoddessPortrait(g.color, tracker.goddessImages?.[g.color])}
         {@const isLeading = duel?.winner === g.color}
+        {@const isTarget = strategy?.targetColor === g.color}
         <div
           class={`gm-goddess-cell gm-goddess-cell--${g.color}`}
           class:is-gold={lv >= 4}
           class:is-leading={isLeading}
-          title={`${g.name} Knowledge Lv.${lv}${lv >= 4 ? ' (end-of-career gold skill unlocked)' : ''}`}
+          class:is-target={isTarget}
+          title={`${g.name} Knowledge Lv.${lv}${isTarget ? ' (current strategic target)' : ''}${lv >= 4 ? ' (end-of-career gold skill unlocked)' : ''}`}
         >
           {#if img}
             <span class="gm-portrait-clip gm-portrait-clip--18">
@@ -447,7 +455,7 @@
           {/each}
         </div>
 
-        {#if duel || tracker.readyToAbsorb || tracker.activeEffectLabel}
+        {#if duel || tracker.readyToAbsorb || tracker.activeEffectLabel || strategy}
           <div class="gm-tablet-foot">
             {#if duel}
               <div class="gm-verdict-row">
@@ -458,6 +466,29 @@
                   {duel.summary}
                 </strong>
                 <span class="gm-slot-count">{duel.filledCount}/8</span>
+              </div>
+            {/if}
+            {#if strategy}
+              <div
+                class="gm-plan-strip"
+                title={strategy.nextRaceRedPreview ?? strategy.targetReason}
+              >
+                <div class="gm-plan-top">
+                  <span
+                    class={`gm-plan-target gm-plan-target--${strategy.targetColor}`}
+                    class:is-critical={strategy.targetUrgency === 'critical'}
+                  >
+                    {strategy.targetLabel}
+                  </span>
+                  <span class="gm-plan-meta">
+                    {#if strategy.trainingBonusPct > 0}Train +{strategy.trainingBonusPct}%{/if}
+                    {#if strategy.trainingBonusPct > 0 && strategy.nextRaceGateStatus}
+                      {', '}
+                    {/if}
+                    {#if strategy.nextRaceGateStatus}{strategy.nextRaceGateStatus}{/if}
+                  </span>
+                </div>
+                <span class="gm-plan-reason">{strategy.targetReason}</span>
               </div>
             {/if}
             {#if tracker.readyToAbsorb || tracker.activeEffectLabel}
@@ -474,6 +505,30 @@
       </div>
     {:else if duel}
       <div class="gm-duel-panel">
+        {#if strategy}
+          <div class="gm-duel-plan">
+            <div class="gm-plan-top">
+              <span
+                class={`gm-plan-target gm-plan-target--${strategy.targetColor}`}
+                class:is-critical={strategy.targetUrgency === 'critical'}
+              >
+                {strategy.targetLabel}
+              </span>
+              <span class="gm-plan-meta">
+                Train +{strategy.trainingBonusPct}%
+                {#if strategy.redEnergyDiscountPct > 0}, -EN {strategy.redEnergyDiscountPct}%{/if}
+                {#if strategy.blueHintRatePct > 0}, Hint +{strategy.blueHintRatePct}%{/if}
+              </span>
+            </div>
+            <span class="gm-plan-reason">{strategy.targetReason}</span>
+            {#if strategy.nextRaceRedPreview}
+              <span class="gm-plan-sub">{strategy.nextRaceRedPreview}</span>
+            {/if}
+            {#if strategy.goldSkillNote}
+              <span class="gm-plan-sub">{strategy.goldSkillNote}</span>
+            {/if}
+          </div>
+        {/if}
         <div class="gm-goddess-rules">
           {#each GM_ORDER as g (g.color)}
             {@const note = duel.goddessNotes[g.color]}
@@ -515,7 +570,11 @@
             <div class="gm-sim-grid">
               {#each duel.turnOptions as opt (`opt-${opt.label}-${opt.addedColor}`)}
                 {@const facIcon = facilityIconForIndex(opt.facilityIndex)}
-                <div class="gm-sim-row">
+                <div
+                  class="gm-sim-row"
+                  class:is-fit-target={opt.fit === 'target'}
+                  class:is-fit-risk={opt.fit === 'risk'}
+                >
                   <span class="gm-sim-fac">
                     {#if facIcon}
                       <img
@@ -1369,6 +1428,92 @@
     font-weight: 750;
     color: var(--color-text-muted);
     flex: none;
+  }
+
+  .gm-plan-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-subtle);
+    min-width: 0;
+  }
+
+  .gm-duel-plan {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 10px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-2);
+    min-width: 0;
+  }
+
+  .gm-plan-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .gm-plan-target {
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .gm-plan-target--red {
+    color: var(--gm-red);
+  }
+
+  .gm-plan-target--blue {
+    color: var(--gm-blue);
+  }
+
+  .gm-plan-target--yellow {
+    color: var(--gm-yellow);
+  }
+
+  .gm-plan-target.is-critical {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .gm-plan-meta {
+    font-size: 10px;
+    font-weight: 650;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gm-plan-reason {
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: var(--color-text);
+  }
+
+  .gm-plan-sub {
+    font-size: 10px;
+    line-height: 1.25;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gm-sim-row.is-fit-target {
+    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
+    border-radius: var(--radius-xs);
+    padding: 1px 3px;
+  }
+
+  .gm-sim-row.is-fit-risk {
+    background: color-mix(in srgb, var(--accent-warning) 10%, transparent);
+    border-radius: var(--radius-xs);
+    padding: 1px 3px;
   }
 
   .gm-mini-x2 {

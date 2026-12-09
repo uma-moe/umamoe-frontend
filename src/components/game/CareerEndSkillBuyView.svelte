@@ -9,7 +9,6 @@
   import Dialog from '@/components/overlays/Dialog.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import SelectField, { type SelectOption } from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import RankBadge from './RankBadge.svelte';
   import SkillChip from './SkillChip.svelte';
@@ -21,12 +20,14 @@
   import { getStatRankInfo } from '@/lib/rank';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import {
+    bestRunningStyle,
     buildCareerOptimizerUrl,
     buildCareerSimulatorUma,
     type CareerSkillBadgeData,
     type CareerSkillHintData,
     type LiveCareerViewModel
   } from '@/pages/companion/career/career-helper';
+  import type { RunningStyle } from '@/pages/simulator/setup/trainee';
   import {
     buildSampleAceOptimizerPreview,
     type SampleAceOptimizerOutput
@@ -56,7 +57,6 @@
   } from '@/pages/companion/career/spark-presets';
   import {
     buildOptimizeRequest,
-    OPTIMIZE_MODES,
     type OptimizeMode
   } from '@/pages/simulator/requests/optimize-request';
   import {
@@ -67,8 +67,8 @@
   } from '@/pages/simulator/reports/outcomes/build/build-result';
   import BuildColumns from '@/pages/simulator/reports/outcomes/build/BuildColumns.svelte';
   import BuildSkillRow from '@/pages/simulator/reports/outcomes/build/BuildSkillRow.svelte';
-  import BuildSummary from '@/pages/simulator/reports/outcomes/build/BuildSummary.svelte';
   import CourseButtons from '@/pages/simulator/shell/CourseButtons.svelte';
+  import SimulatorCmPresets from '@/pages/simulator/courses/SimulatorCmPresets.svelte';
   import RaceBar from '@/pages/simulator/shell/RaceBar.svelte';
   import ToggleField from '@/pages/simulator/shell/ToggleField.svelte';
   import { buildRaces } from '@/pages/simulator/setup/build/build-races';
@@ -80,8 +80,10 @@
   } from '@/pages/simulator/setup/build/skill-offers';
   import TrackPool from '@/pages/simulator/setup/build/TrackPool.svelte';
   import {
+    defaultPool,
     poolProblem,
     poolWeights,
+    teamTrialsCourses,
     teamTrialsPool,
     type TeamTrialsMode
   } from '@/pages/simulator/setup/build/track-pool';
@@ -101,6 +103,7 @@
   } from '@/pages/simulator/simulator-session.svelte';
 
   type FinishBuildPurpose = 'parent' | 'ace';
+  type TeamTrialsGoal = 'points' | 'procs' | 'rating';
 
   interface Props {
     career: LiveCareerViewModel;
@@ -118,7 +121,6 @@
     initialLineageCounts?: ReadonlyMap<string, number>;
     presetProvider?: SparkPresetProvider;
     isSample?: boolean;
-    onopenSparksDemo?: () => void;
   }
 
   let {
@@ -136,13 +138,58 @@
     hasFastLearner = false,
     initialLineageCounts,
     presetProvider = createDummySparkPresetProvider(),
-    isSample = false,
-    onopenSparksDemo
+    isSample = false
   }: Props = $props();
 
   const PURPOSE_OPTIONS = [
-    { value: 'parent', label: 'Parent' },
+    { value: 'parent', label: 'Looping' },
     { value: 'ace', label: 'Ace / TT' }
+  ];
+
+  const RUNNING_STYLE_META: ReadonlyArray<{
+    value: RunningStyle;
+    label: string;
+    fullName: string;
+    aptitudeIndex: number;
+  }> = [
+    { value: 'Nige', label: 'Front', fullName: 'Front Runner', aptitudeIndex: 0 },
+    { value: 'Senko', label: 'Pace', fullName: 'Pace Chaser', aptitudeIndex: 1 },
+    { value: 'Sashi', label: 'Late', fullName: 'Late Surger', aptitudeIndex: 2 },
+    { value: 'Oikomi', label: 'End', fullName: 'End Closer', aptitudeIndex: 3 }
+  ];
+
+  const ACE_FORMAT_OPTIONS = [
+    { value: 'cm', label: 'Champions Meeting' },
+    { value: 'tt', label: 'Team Trials' }
+  ];
+
+  const TT_DISTANCE_OPTIONS: Array<{ value: TeamTrialsMode; label: string }> = [
+    { value: 'tt_sprint', label: 'Sprint' },
+    { value: 'tt_mile', label: 'Mile' },
+    { value: 'tt_medium', label: 'Medium' },
+    { value: 'tt_long', label: 'Long' },
+    { value: 'tt_dirt', label: 'Dirt' }
+  ];
+
+  const TT_GOAL_OPTIONS: Array<{ value: TeamTrialsGoal; label: string; title: string }> = [
+    {
+      value: 'points',
+      label: 'TT Points',
+      title:
+        'Optimize raw Team Trials points per race including placement and good positioning alongside skill activations, strong start, target time and rushing'
+    },
+    {
+      value: 'procs',
+      label: 'Skill Procs',
+      title:
+        'Optimize own raw Team Trials points only: skill activations, strong start, target time and rushing, ignoring placement'
+    },
+    {
+      value: 'rating',
+      label: 'Uma Rating',
+      title:
+        'Maximize career Uma skill rating (evaluation score scaled by her aptitudes across all offered skills)'
+    }
   ];
 
   const MODE_LABELS: Record<OptimizeMode, string> = {
@@ -153,11 +200,6 @@
     tt_long: 'Team Trials (Long)',
     tt_dirt: 'Team Trials (Dirt)'
   };
-
-  const MODE_OPTIONS: SelectOption[] = OPTIMIZE_MODES.map((mode) => ({
-    value: mode,
-    label: MODE_LABELS[mode]
-  }));
 
   const QUICK_CM_COURSES: ReadonlyArray<RaceCourse> = [
     {
@@ -225,6 +267,8 @@
   let userPresets = $state.raw<SparkSkillPreset[]>(untrack(() => presetProvider.loadUserPresets()));
   let activePresetId = $state<string>(untrack(() => presetProvider.loadActivePresetId()));
   let presetPopoverOpen = $state(false);
+  let presetFilterQuery = $state('');
+  let presetGroupFilter = $state<'all' | 'loop' | 'ladder' | 'user'>('all');
   let importCodeInput = $state('');
   let importError = $state('');
   let copyFeedback = $state('');
@@ -234,13 +278,22 @@
   let lineageOverrides = $state.raw<Map<string, number>>(new Map());
   let showOtherParentHints = $state(false);
   let showLearnedDrawer = $state(false);
+  let showAceBoughtDrawer = $state(true);
+  let skillListTab = $state<'needed' | 'nice'>('needed');
+  let showMissingSkillTargets = $state(true);
 
   let aceMode = $state<OptimizeMode>('cm');
+  let lastTtMode = $state<TeamTrialsMode>('tt_mile');
+  let aceTtGoal = $state<TeamTrialsGoal>('points');
+  let aceRunningStyleOverride = $state<RunningStyle | null>(null);
   let fallbackCmCourseId = $state<number>(10606);
   let aceDebuffCount = $state<string>('0');
   let aceDebuffPercent = $state<string>('2');
   let aceTrackPoolPicked = $state<Partial<Record<TeamTrialsMode, number[]>>>({});
-  let raceSetupDialogOpen = $state(false);
+  let cmPresetsDialogOpen = $state(false);
+  let courseDialogOpen = $state(false);
+  let conditionsDialogOpen = $state(false);
+  let debuffsDialogOpen = $state(false);
   let trackPoolDialogOpen = $state(false);
   let aceLockedIds = $state.raw<Set<number>>(new Set());
   let aceSkippedIds = $state.raw<Set<number>>(new Set());
@@ -272,6 +325,39 @@
   );
   const loopBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'loop'));
   const ladderBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'ladder'));
+
+  const presetGroupOptions = $derived([
+    { value: 'all', label: 'All' },
+    { value: 'loop', label: 'Loop' },
+    { value: 'ladder', label: 'Generics' },
+    ...(userPresets.length > 0 ? [{ value: 'user', label: 'Custom' }] : [])
+  ]);
+
+  const normalizedPresetQuery = $derived(presetFilterQuery.trim().toLowerCase());
+
+  function matchesPresetSearch(preset: SparkSkillPreset): boolean {
+    if (!normalizedPresetQuery) return true;
+    return `${preset.name} ${preset.group}`.toLowerCase().includes(normalizedPresetQuery);
+  }
+
+  const filteredLoopPresets = $derived(
+    presetGroupFilter === 'all' || presetGroupFilter === 'loop'
+      ? loopBuiltIns.filter(matchesPresetSearch)
+      : []
+  );
+  const filteredLadderPresets = $derived(
+    presetGroupFilter === 'all' || presetGroupFilter === 'ladder'
+      ? ladderBuiltIns.filter(matchesPresetSearch)
+      : []
+  );
+  const filteredUserPresets = $derived(
+    presetGroupFilter === 'all' || presetGroupFilter === 'user'
+      ? userPresets.filter(matchesPresetSearch)
+      : []
+  );
+  const totalFilteredPresets = $derived(
+    filteredLoopPresets.length + filteredLadderPresets.length + filteredUserPresets.length
+  );
 
   const effectiveLineageCounts = $derived.by(() => {
     const merged = new Map<string, number>();
@@ -322,6 +408,52 @@
       : primaryParentCandidates
   );
 
+  const parentCandidateBySparkKey = $derived.by(() => {
+    const map = new Map<string, ParentSkillBuyCandidate>();
+    for (const c of parentPlan.candidates) {
+      if (!map.has(c.sparkKey) || c.recommended) {
+        map.set(c.sparkKey, c);
+      }
+    }
+    return map;
+  });
+
+  const niceCoveredCount = $derived(
+    parentPlan.niceTargets.filter((r) => r.status === 'owned' || r.status === 'planned').length
+  );
+
+  const effectiveSkillListTab = $derived<'needed' | 'nice'>(
+    skillListTab === 'nice' && parentPlan.niceTargets.length > 0 ? 'nice' : 'needed'
+  );
+
+  const skillListTabOptions = $derived.by(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      {
+        value: 'needed',
+        label: `Needed (${parentPlan.plannedPresetNeededCount}/${parentPlan.totalPresetNeededCount})`
+      }
+    ];
+    if (parentPlan.niceTargets.length > 0) {
+      opts.push({
+        value: 'nice',
+        label: `Nice (${niceCoveredCount}/${parentPlan.niceTargets.length})`
+      });
+    }
+    return opts;
+  });
+
+  const activeSkillListTargets = $derived(
+    effectiveSkillListTab === 'nice' ? parentPlan.niceTargets : parentPlan.neededTargets
+  );
+
+  const actionableSkillListTargets = $derived(
+    activeSkillListTargets.filter((r) => r.status !== 'missing')
+  );
+
+  const missingSkillListTargets = $derived(
+    activeSkillListTargets.filter((r) => r.status === 'missing')
+  );
+
   const readiness = $derived(
     computeLiveSparkReadiness({
       stats,
@@ -340,6 +472,70 @@
 
   const isTeamTrials = $derived(aceMode !== 'cm');
 
+  const aceRunningStyle = $derived<RunningStyle>(
+    aceRunningStyleOverride ?? bestRunningStyle(career)
+  );
+
+  const runningStyleOptions = $derived(
+    RUNNING_STYLE_META.map((opt) => {
+      const grade = rawAptitudes?.style[opt.aptitudeIndex];
+      return {
+        value: opt.value,
+        label: opt.label,
+        title: grade ? `${opt.fullName} (Aptitude ${grade})` : opt.fullName
+      };
+    })
+  );
+
+  const activeAceAptitudes = $derived.by<Array<{ label: string; grade: string }>>(() => {
+    if (!rawAptitudes) return [];
+    const items: Array<{ label: string; grade: string }> = [];
+    if (isTeamTrials) {
+      if (aceMode === 'tt_dirt') {
+        items.push({ label: 'Dirt', grade: rawAptitudes.ground[1] ?? 'G' });
+        items.push({ label: 'Mile', grade: rawAptitudes.distance[1] ?? 'G' });
+      } else {
+        items.push({ label: 'Turf', grade: rawAptitudes.ground[0] ?? 'G' });
+        const distIdx =
+          aceMode === 'tt_sprint' ? 0 : aceMode === 'tt_mile' ? 1 : aceMode === 'tt_medium' ? 2 : 3;
+        const distLabel =
+          aceMode === 'tt_sprint'
+            ? 'Sprint'
+            : aceMode === 'tt_mile'
+              ? 'Mile'
+              : aceMode === 'tt_medium'
+                ? 'Medium'
+                : 'Long';
+        items.push({ label: distLabel, grade: rawAptitudes.distance[distIdx] ?? 'G' });
+      }
+    } else {
+      const surfIdx = activeCmCourse.surface === 2 ? 1 : 0;
+      const distIdx = Math.max(0, Math.min(3, activeCmCourse.distance_type - 1));
+      const distNames = ['Sprint', 'Mile', 'Medium', 'Long'] as const;
+      items.push({
+        label: surfIdx === 1 ? 'Dirt' : 'Turf',
+        grade: rawAptitudes.ground[surfIdx] ?? 'G'
+      });
+      items.push({
+        label: distNames[distIdx] ?? 'Medium',
+        grade: rawAptitudes.distance[distIdx] ?? 'G'
+      });
+    }
+    const styleMeta =
+      RUNNING_STYLE_META.find((m) => m.value === aceRunningStyle) ?? RUNNING_STYLE_META[1]!;
+    items.push({
+      label: styleMeta.label,
+      grade: rawAptitudes.style[styleMeta.aptitudeIndex] ?? 'G'
+    });
+    return items;
+  });
+
+  const allTtModeCourses = $derived(
+    isTeamTrials && simulatorCourseData.courses.size > 0
+      ? teamTrialsCourses(simulatorCourseData.courses, aceMode as TeamTrialsMode)
+      : []
+  );
+
   const activeTtPool = $derived(
     isTeamTrials && simulatorCourseData.courses.size > 0
       ? teamTrialsPool(
@@ -350,23 +546,40 @@
       : []
   );
 
+  const ttTracksButtonLabel = $derived.by(() => {
+    if (!allTtModeCourses.length) return 'Tracks (JRA only)';
+    const fallbackIds = defaultPool(allTtModeCourses);
+    const activeIds = new Set(activeTtPool.map((c) => c.course_id));
+    const isJraDefault =
+      activeTtPool.length === fallbackIds.length && fallbackIds.every((id) => activeIds.has(id));
+    if (isJraDefault) return `Tracks (JRA only, ${activeTtPool.length})`;
+    if (activeTtPool.length === allTtModeCourses.length) {
+      return `Tracks (All ${allTtModeCourses.length})`;
+    }
+    return `Tracks (${activeTtPool.length} of ${allTtModeCourses.length})`;
+  });
+
   const activeCmCourse = $derived<RaceCourse>(
     selectedCourse() ??
       QUICK_CM_COURSES.find((c) => c.course_id === fallbackCmCourseId) ??
       QUICK_CM_COURSES[0]!
   );
 
+  const activeCmCourseLabel = $derived(
+    `${trackName(activeCmCourse.race_track_id)} ${describeCourse(activeCmCourse)}`
+  );
+
   const activeAceTargetLabel = $derived.by(() => {
     if (isTeamTrials) {
       const count = activeTtPool.length;
-      return count > 0 ? `${MODE_LABELS[aceMode]} (${count} tracks)` : MODE_LABELS[aceMode];
+      const goalLabel =
+        TT_GOAL_OPTIONS.find((opt) => opt.value === aceTtGoal)?.label ?? 'TT Points';
+      return count > 0
+        ? `${MODE_LABELS[aceMode]} (${count} tracks, ${goalLabel})`
+        : `${MODE_LABELS[aceMode]} (${goalLabel})`;
     }
-    return `${trackName(activeCmCourse.race_track_id)} ${describeCourse(activeCmCourse)}`;
+    return activeCmCourseLabel;
   });
-
-  const activeCmShortLabel = $derived(
-    `${trackName(activeCmCourse.race_track_id)} ${activeCmCourse.surface === 2 ? 'Dirt' : 'Turf'} ${activeCmCourse.distance}m`
-  );
 
   const activeGroundLabel = $derived(optionLabel(GROUND_OPTIONS, simulatorSession.ground));
   const activeWeatherOption = $derived(
@@ -447,11 +660,16 @@
   const aceInputKey = $derived(
     JSON.stringify([
       aceMode,
-      activeCmCourse.course_id,
-      simulatorSession.ground,
-      simulatorSession.weather,
-      simulatorSession.season,
-      simulatorSession.startTime,
+      aceRunningStyle,
+      isTeamTrials ? aceTtGoal : activeCmCourse.course_id,
+      ...(isTeamTrials
+        ? []
+        : [
+            simulatorSession.ground,
+            simulatorSession.weather,
+            simulatorSession.season,
+            simulatorSession.startTime
+          ]),
       aceDebuffCount,
       aceDebuffPercent,
       activeTtPool.map((c) => c.course_id),
@@ -465,6 +683,7 @@
     !aceBackendRun && isSample
       ? buildSampleAceOptimizerPreview({
           mode: aceMode,
+          ttGoal: aceTtGoal,
           targetLabel: activeAceTargetLabel,
           spBudget: career.skillPoints,
           offers: aceAllDisplayOffers.map((o) => ({
@@ -596,24 +815,47 @@
     lineageOverrides = new Map();
   }
 
-  function toggleAceLock(skillId: number): void {
+  const acePlannedSummary = $derived.by(() => {
+    if (aceBackendRun && acePickBuild) {
+      return {
+        spentSp: acePickBuild.finalist.sp_cost,
+        budget: aceBackendRun.budget,
+        count: acePickBuild.count,
+        gainText: ''
+      };
+    }
+    if (aceSampleResult) {
+      return {
+        spentSp: aceSampleResult.spentSp,
+        budget: career.skillPoints,
+        count: aceSampleResult.pickedSkills.length,
+        gainText:
+          aceSampleResult.unitLabel === 'L'
+            ? `+${aceSampleResult.totalGain.toFixed(2)} L`
+            : `+${aceSampleResult.totalGain.toLocaleString('en-US')} ${aceSampleResult.unitLabel}`
+      };
+    }
+    return null;
+  });
+
+  function toggleAceCandidate(skillId: number): void {
     const nextLocked = new Set(aceLockedIds);
     const nextSkipped = new Set(aceSkippedIds);
-    nextSkipped.delete(skillId);
-    if (nextLocked.has(skillId)) nextLocked.delete(skillId);
-    else nextLocked.add(skillId);
+    if (nextLocked.has(skillId)) {
+      nextLocked.delete(skillId);
+      nextSkipped.add(skillId);
+    } else if (nextSkipped.has(skillId)) {
+      nextSkipped.delete(skillId);
+    } else {
+      nextLocked.add(skillId);
+    }
     aceLockedIds = nextLocked;
     aceSkippedIds = nextSkipped;
   }
 
-  function toggleAceSkip(skillId: number): void {
-    const nextLocked = new Set(aceLockedIds);
-    const nextSkipped = new Set(aceSkippedIds);
-    nextLocked.delete(skillId);
-    if (nextSkipped.has(skillId)) nextSkipped.delete(skillId);
-    else nextSkipped.add(skillId);
-    aceLockedIds = nextLocked;
-    aceSkippedIds = nextSkipped;
+  function resetAceOverrides(): void {
+    aceLockedIds = new Set();
+    aceSkippedIds = new Set();
   }
 
   async function handleRunAceOptimizer(): Promise<void> {
@@ -652,7 +894,7 @@
         }
       }
 
-      const uma = buildCareerSimulatorUma(career);
+      const uma = buildCareerSimulatorUma(career, aceRunningStyle);
       const seed = Math.floor(Date.now() % 2147483647);
       const races = buildRaces({
         her: uma,
@@ -663,10 +905,10 @@
         setup: {
           raceInstanceId: isTeamTrials ? 0 : selectedRaceInstanceId(),
           raceType: isTeamTrials ? TEAM_TRIALS_RACE_TYPE : 0,
-          season: Number(simulatorSession.season),
-          weather: Number(simulatorSession.weather),
-          ground: Number(simulatorSession.ground),
-          startTimeType: Number(simulatorSession.startTime)
+          season: isTeamTrials ? 1 : Number(simulatorSession.season),
+          weather: isTeamTrials ? 1 : Number(simulatorSession.weather),
+          ground: isTeamTrials ? 1 : Number(simulatorSession.ground),
+          startTimeType: isTeamTrials ? 2 : Number(simulatorSession.startTime)
         }
       });
 
@@ -693,7 +935,9 @@
         }
       });
 
-      const response = await simulatorRepository.optimize({ body: { ...body } });
+      const response = await simulatorRepository.optimize({
+        body: isTeamTrials ? { ...body, tt_goal: aceTtGoal } : { ...body }
+      });
       aceBackendRun = {
         result: response.result,
         offers: acePricedBundle.priced,
@@ -721,7 +965,10 @@
     aceOpeningFull = true;
     const tab = window.open('', '_blank');
     try {
-      const path = await buildCareerOptimizerUrl(career);
+      const path = await buildCareerOptimizerUrl(career, {
+        runningStyle: aceRunningStyle,
+        courseId: isTeamTrials ? undefined : activeCmCourse.course_id
+      });
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
       else window.location.assign(url);
@@ -771,33 +1018,51 @@
 </script>
 
 {#snippet parentTargetRow(row: ParentPresetTargetStatus)}
+  {@const linkedCandidate = parentCandidateBySparkKey.get(row.sparkKey)}
   <div
     class="target-row"
-    class:is-planned={row.status === 'planned'}
+    class:is-planned={row.status === 'planned' && effectiveSkillListTab === 'needed'}
+    class:is-planned-nice={row.status === 'planned' && effectiveSkillListTab === 'nice'}
     class:is-owned={row.status === 'owned'}
-    class:is-missing={row.status === 'missing'}
+    class:is-clickable={Boolean(linkedCandidate)}
   >
-    <span class="sk-ico">
-      {#if row.icon}
-        <img
-          src={row.icon}
-          alt=""
-          width="15"
-          height="15"
-          decoding="async"
-        />
-      {:else}
-        <Icon
-          name="star"
-          size={11}
-        />
-      {/if}
-    </span>
-    <span class="sk-name">{row.name}</span>
-    {#if row.isKey}
-      <span class="sk-tag is-key">Key</span>
-    {:else if row.tierTag}
-      <span class="sk-tag">{row.tierTag}</span>
+    {#if linkedCandidate}
+      <button
+        type="button"
+        class="target-main-btn"
+        onclick={() => toggleParentCandidate(linkedCandidate.skillId)}
+        title={`Click to cycle Auto, Lock, or Skip for ${linkedCandidate.name}`}
+      >
+        <span class="chip-wrap target-chip-wrap">
+          <SkillChip
+            name={row.name}
+            icon={row.icon}
+            rarity={row.plannedTier === 'gold' || row.ownedTier === 'gold' ? 'gold' : 'normal'}
+            variant="row"
+          />
+        </span>
+        {#if row.isKey}
+          <span class="sk-tag is-key">Key</span>
+        {:else if row.tierTag}
+          <span class="sk-tag">{row.tierTag}</span>
+        {/if}
+      </button>
+    {:else}
+      <span class="target-main-static">
+        <span class="chip-wrap target-chip-wrap">
+          <SkillChip
+            name={row.name}
+            icon={row.icon}
+            rarity={row.plannedTier === 'gold' || row.ownedTier === 'gold' ? 'gold' : 'normal'}
+            variant="row"
+          />
+        </span>
+        {#if row.isKey}
+          <span class="sk-tag is-key">Key</span>
+        {:else if row.tierTag}
+          <span class="sk-tag">{row.tierTag}</span>
+        {/if}
+      </span>
     {/if}
     <button
       type="button"
@@ -810,19 +1075,27 @@
     </button>
     <span class="target-end">
       {#if row.status === 'planned'}
-        <span class="status-pill is-planned">
+        <span
+          class="status-pill"
+          class:is-planned={effectiveSkillListTab === 'needed'}
+          class:is-planned-nice={effectiveSkillListTab === 'nice'}
+        >
           {row.ownedTier
             ? `${tierLabelText(row.ownedTier)} to ${tierLabelText(row.plannedTier)}`
             : `Buy ${tierLabelText(row.plannedTier)}`}
         </span>
-        <strong class="chance-val is-good">{row.plannedChancePct.toFixed(1)}%</strong>
+        <strong
+          class="chance-val"
+          class:is-gold={row.plannedChancePct >= 40}
+          class:is-good={row.plannedChancePct >= 25 && row.plannedChancePct < 40}
+        >
+          {row.plannedChancePct.toFixed(1)}%
+        </strong>
       {:else if row.status === 'owned'}
         <span class="status-pill is-owned">Owned {tierLabelText(row.ownedTier)}</span>
         <strong class="chance-val">{row.currentChancePct.toFixed(1)}%</strong>
       {:else if row.status === 'hinted'}
         <span class="status-pill is-hinted">{row.bestHintCost ?? 0} SP</span>
-      {:else}
-        <span class="status-none">No hint</span>
       {/if}
     </span>
   </div>
@@ -875,7 +1148,11 @@
       {#each rows as row (row.skillId)}
         {@const disc = discountPct(row.hintLevel)}
         <tr
-          class:is-picked={row.recommended}
+          class:is-picked={row.recommended && row.bucket === 'needed'}
+          class:is-picked-nice={row.recommended && row.bucket === 'nice'}
+          class:is-picked-other={row.recommended &&
+            row.bucket !== 'needed' &&
+            row.bucket !== 'nice'}
           class:is-skipped={row.skipped || row.bucket === 'avoid'}
           tabindex="0"
           onclick={() => toggleParentCandidate(row.skillId)}
@@ -968,6 +1245,49 @@
   </table>
 {/snippet}
 
+{#snippet boughtSkillsSection(expanded: boolean, ontoggle: () => void)}
+  <div class="learned-foot">
+    <div class="pane-head">
+      <div class="pane-head-left">
+        <h3>Already Bought ({learnedSkills.length})</h3>
+        {#if newlyBoughtSkillIds && newlyBoughtSkillIds.size > 0}
+          <Badge tone="success">{newlyBoughtSkillIds.size} new</Badge>
+        {/if}
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={ontoggle}
+      >
+        {expanded ? 'Hide' : 'Show'}
+      </Button>
+    </div>
+    {#if expanded}
+      {#if learnedSkills.length > 0}
+        <div class="learned-compact-grid">
+          {#each learnedSkills as sk (`learned-${sk.skillId}`)}
+            <div
+              class="bought-chip-item"
+              class:is-new={newlyBoughtSkillIds?.has(sk.skillId)}
+              title={sk.level > 1 ? `${sk.name} (Lv.${sk.level})` : sk.name}
+            >
+              <SkillChip
+                name={sk.name}
+                icon={sk.icon}
+                rarity={sk.rarity}
+                variant="row"
+                fill
+              />
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <div class="empty-pane-msg">No skills bought yet.</div>
+      {/if}
+    {/if}
+  </div>
+{/snippet}
+
 <section
   class="finish-screen"
   aria-label="Career finish skill purchase planner"
@@ -983,7 +1303,12 @@
         />
       {/if}
       <h2 title={career.traineeName}>{career.traineeName}</h2>
-      <span class="finish-rating">
+      <span
+        class="finish-rating"
+        title={projectedRankProgress.nextRankLabel
+          ? `${projectedRankProgress.pointsToNext.toLocaleString('en-US')} pts to ${projectedRankProgress.nextRankLabel}`
+          : undefined}
+      >
         <RankBadge
           score={ratingFloor}
           size="sm"
@@ -1004,7 +1329,7 @@
       {#if purpose === 'parent'}
         <div class="popover-anchor popover-anchor--preset">
           <InspectPopover
-            label="Switch parent skill list"
+            label="Switch looping skill list"
             align="end"
             onopenchange={(open) => {
               presetPopoverOpen = open;
@@ -1030,78 +1355,125 @@
             <div class="preset-popover">
               <div class="pop-head">
                 <strong>Skill Lists</strong>
-                <span>Choose your parent target list or import UMAMOE1.</span>
+              </div>
+
+              <div class="preset-filter-bar">
+                <div class="preset-search-wrap">
+                  <Icon
+                    name="search"
+                    size={11}
+                  />
+                  <input
+                    type="text"
+                    class="preset-search-input"
+                    placeholder="Filter lists..."
+                    aria-label="Filter skill lists"
+                    bind:value={presetFilterQuery}
+                  />
+                  {#if presetFilterQuery}
+                    <button
+                      type="button"
+                      class="preset-search-clear"
+                      aria-label="Clear filter"
+                      onclick={() => (presetFilterQuery = '')}
+                    >
+                      <Icon
+                        name="close"
+                        size={10}
+                      />
+                    </button>
+                  {/if}
+                </div>
+                <SegmentedControl
+                  label="Filter preset group"
+                  compact
+                  options={presetGroupOptions}
+                  value={presetGroupFilter}
+                  onchange={(next) =>
+                    (presetGroupFilter = next as 'all' | 'loop' | 'ladder' | 'user')}
+                />
               </div>
 
               <div class="preset-pop-list">
-                <div class="preset-group-label">Loop Presets</div>
-                {#each loopBuiltIns as preset (preset.id)}
-                  <button
-                    type="button"
-                    class="preset-option"
-                    class:is-active={activePreset.id === preset.id}
-                    onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                  >
-                    <span class="preset-opt-main">
-                      <span class="preset-opt-name">{preset.name}</span>
-                      <span class="preset-opt-sub">
-                        {preset.skill_ids.length} needed, {preset.nice_skill_ids.length} nice
-                      </span>
-                    </span>
-                    {#if activePreset.id === preset.id}
-                      <Icon
-                        name="check"
-                        size={13}
-                      />
-                    {/if}
-                  </button>
-                {/each}
+                {#if totalFilteredPresets === 0}
+                  <div class="preset-empty">No matching lists</div>
+                {/if}
 
-                <div class="preset-group-label">Ladder Generics</div>
-                {#each ladderBuiltIns as preset (preset.id)}
-                  <button
-                    type="button"
-                    class="preset-option"
-                    class:is-active={activePreset.id === preset.id}
-                    onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                  >
-                    <span class="preset-opt-main">
+                {#if filteredLoopPresets.length > 0}
+                  <div class="preset-group-label">Loop</div>
+                  {#each filteredLoopPresets as preset (preset.id)}
+                    <button
+                      type="button"
+                      class="preset-option"
+                      class:is-active={activePreset.id === preset.id}
+                      onclick={(e) => selectPreset(preset.id, e.currentTarget)}
+                      title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
+                    >
                       <span class="preset-opt-name">{preset.name}</span>
-                      <span class="preset-opt-sub">
-                        {preset.skill_ids.length} needed, {preset.nice_skill_ids.length} nice
+                      <span class="preset-opt-end">
+                        <span class="preset-opt-count">
+                          {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
+                        </span>
+                        {#if activePreset.id === preset.id}
+                          <Icon
+                            name="check"
+                            size={12}
+                          />
+                        {/if}
                       </span>
-                    </span>
-                    {#if activePreset.id === preset.id}
-                      <Icon
-                        name="check"
-                        size={13}
-                      />
-                    {/if}
-                  </button>
-                {/each}
+                    </button>
+                  {/each}
+                {/if}
 
-                {#if userPresets.length > 0}
+                {#if filteredLadderPresets.length > 0}
+                  <div class="preset-group-label">Generics</div>
+                  {#each filteredLadderPresets as preset (preset.id)}
+                    <button
+                      type="button"
+                      class="preset-option"
+                      class:is-active={activePreset.id === preset.id}
+                      onclick={(e) => selectPreset(preset.id, e.currentTarget)}
+                      title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
+                    >
+                      <span class="preset-opt-name">{preset.name}</span>
+                      <span class="preset-opt-end">
+                        <span class="preset-opt-count">
+                          {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
+                        </span>
+                        {#if activePreset.id === preset.id}
+                          <Icon
+                            name="check"
+                            size={12}
+                          />
+                        {/if}
+                      </span>
+                    </button>
+                  {/each}
+                {/if}
+
+                {#if filteredUserPresets.length > 0}
                   <div class="preset-group-label">Imported</div>
-                  {#each userPresets as preset (preset.id)}
+                  {#each filteredUserPresets as preset (preset.id)}
                     <div class="preset-user-row">
                       <button
                         type="button"
                         class="preset-option"
                         class:is-active={activePreset.id === preset.id}
                         onclick={(e) => selectPreset(preset.id, e.currentTarget)}
+                        title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
                       >
-                        <span class="preset-opt-main">
-                          <span class="preset-opt-name">{preset.name}</span>
-                          <span class="preset-opt-sub">
-                            {preset.skill_ids.length} needed, {preset.nice_skill_ids.length} nice
+                        <span class="preset-opt-name">{preset.name}</span>
+                        <span class="preset-opt-end">
+                          <span class="preset-opt-count">
+                            {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
                           </span>
+                          {#if activePreset.id === preset.id}
+                            <Icon
+                              name="check"
+                              size={12}
+                            />
+                          {/if}
                         </span>
-                        {#if activePreset.id === preset.id}
-                          <Icon
-                            name="check"
-                            size={13}
-                          />
-                        {/if}
                       </button>
                       <IconButton
                         icon="trash"
@@ -1133,21 +1505,19 @@
                   >
                     Import
                   </Button>
-                </div>
-                {#if importError}
-                  <div class="preset-import-error">{importError}</div>
-                {/if}
-                {#if activePreset.group !== 'general'}
-                  <div class="preset-export-row">
+                  {#if activePreset.group !== 'general'}
                     <Button
                       variant="secondary"
                       size="sm"
                       icon="copy"
                       onclick={handleCopyActivePresetCode}
                     >
-                      {copyFeedback || 'Copy UMAMOE1.'}
+                      {copyFeedback ? 'Copied' : 'Copy'}
                     </Button>
-                  </div>
+                  {/if}
+                </div>
+                {#if importError}
+                  <div class="preset-import-error">{importError}</div>
                 {/if}
               </div>
             </div>
@@ -1167,35 +1537,40 @@
     </div>
   </header>
 
-  <div class="finish-overview-band">
-    <div class="statline-grid">
-      {#each readiness.perStatTiers as st (st.statIndex)}
-        {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
-        {@const statRank = getStatRankInfo(st.value)}
-        <div
-          class="statline-cell"
-          title={`${STAT_SHORT_LABELS[st.statIndex]} ${st.value} (${statRank.label}, ${st.threeStarChancePct}% 3★ Blue tier)`}
-        >
-          <span class="statline-top">
+  <div
+    class="statline-strip"
+    aria-label="Final trainee stats"
+  >
+    {#each readiness.perStatTiers as st (st.statIndex)}
+      {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
+      {@const statRank = getStatRankInfo(st.value)}
+      <div
+        class="statline-cell"
+        title={`${STAT_SHORT_LABELS[st.statIndex]} ${st.value} (${statRank.label}, ${st.threeStarChancePct}% 3★ Blue tier)`}
+      >
+        <span class="statline-top">
+          <span class="statline-label-group">
             {#if statKey}
               <img
                 src={statIcon(statKey)}
                 alt=""
-                width="12"
-                height="12"
+                width="13"
+                height="13"
                 decoding="async"
               />
             {/if}
             <span class="statline-label">{STAT_SHORT_LABELS[st.statIndex]}</span>
-            <img
-              class="statline-rank-ico"
-              src={statusRankIcon(statRank.iconIndex)}
-              alt={statRank.label}
-              width="14"
-              height="14"
-              decoding="async"
-            />
           </span>
+          <img
+            class="statline-rank-ico"
+            src={statusRankIcon(statRank.iconIndex)}
+            alt={statRank.label}
+            width="14"
+            height="14"
+            decoding="async"
+          />
+        </span>
+        <span class="statline-bottom">
           <strong class="statline-val">{st.value}</strong>
           {#if purpose === 'parent'}
             <span
@@ -1206,102 +1581,142 @@
               {st.threeStarChancePct}% 3★
             </span>
           {/if}
-        </div>
-      {/each}
+        </span>
+      </div>
+    {/each}
+  </div>
+
+  <div class="plan-strip">
+    <div class="plan-strip-facts">
+      <span class="sp-bank-box">
+        <SkillPoints
+          value={purpose === 'parent'
+            ? parentPlan.spentSp
+            : (acePlannedSummary?.spentSp ?? career.skillPoints)}
+          budget={purpose === 'parent' ? parentPlan.budget : acePlannedSummary?.budget}
+          emphasis
+        />
+        {#if hasFastLearner}
+          <Badge tone="success">-10%</Badge>
+        {/if}
+      </span>
+
+      {#if purpose === 'parent'}
+        <span
+          class="plan-fact"
+          title={`${parentPlan.pickedCount} buys planned`}
+        >
+          {parentPlan.remainingSp} left ({parentPlan.pickedCount})
+        </span>
+        {#if activePreset.group !== 'general'}
+          <span class="plan-fact plan-impact">
+            Avg
+            <strong>
+              {parentPlan.beforeExpectedNeeded.toFixed(1)} to {parentPlan.afterExpectedNeeded.toFixed(
+                1
+              )}
+            </strong>
+            needed
+            <strong class:is-good={parentPlan.afterAnyNeededPct >= 50}>
+              ({parentPlan.afterAnyNeededPct.toFixed(0)}% 1+)
+            </strong>
+          </span>
+        {:else}
+          <span class="plan-fact plan-impact">
+            Avg <strong>
+              {parentPlan.beforeExpectedWhites} to {parentPlan.afterExpectedWhites}
+            </strong>
+            whites
+          </span>
+        {/if}
+      {:else if acePlannedSummary}
+        <span class="plan-fact">
+          {Math.max(0, acePlannedSummary.budget - acePlannedSummary.spentSp)} left ({acePlannedSummary.count}
+          buys)
+        </span>
+        {#if acePlannedSummary.gainText}
+          <span class="plan-fact plan-impact">
+            <strong class="is-good">{acePlannedSummary.gainText}</strong>
+          </span>
+        {/if}
+      {:else}
+        <span class="plan-fact">
+          {skillHints.length} hints, {learnedSkills.length} bought
+        </span>
+        {#if projectedRankProgress.nextRankLabel}
+          <span class="plan-fact">
+            {projectedRankProgress.pointsToNext.toLocaleString('en-US')} to {projectedRankProgress.nextRankLabel}
+          </span>
+        {/if}
+      {/if}
     </div>
 
-    <div class="overview-summary">
-      <div class="overview-facts">
-        <span class="sp-bank-box">
-          <SkillPoints
-            value={purpose === 'parent' ? parentPlan.spentSp : career.skillPoints}
-            budget={purpose === 'parent' ? parentPlan.budget : undefined}
-            emphasis
-          />
-          {#if hasFastLearner}
-            <Badge tone="success">-10%</Badge>
-          {/if}
+    <div class="plan-strip-actions">
+      {#if purpose === 'parent'}
+        <span
+          class="overview-blue-chip"
+          title={readiness.eligiblePinkKeys.map((k) => PINK_APTITUDE_LABELS[k]).join(', ')}
+        >
+          3★ Blue {readiness.any3StarBluePct.toFixed(1)}%
         </span>
-
-        {#if purpose === 'parent'}
-          <span class="overview-sep">
-            {parentPlan.remainingSp} SP left ({parentPlan.pickedCount} buys)
-          </span>
-          {#if activePreset.group !== 'general'}
-            <span class="overview-impact">
-              Avg
-              <strong>
-                {parentPlan.beforeExpectedNeeded.toFixed(1)} to {parentPlan.afterExpectedNeeded.toFixed(
-                  1
-                )}
-              </strong>
-              needed hits
-              <strong class:is-good={parentPlan.afterAnyNeededPct >= 50}>
-                ({parentPlan.afterAnyNeededPct.toFixed(0)}% for 1+)
-              </strong>
-            </span>
-          {:else}
-            <span class="overview-impact">
-              Avg <strong>
-                {parentPlan.beforeExpectedWhites} to {parentPlan.afterExpectedWhites}
-              </strong>
-              white sparks
-            </span>
-          {/if}
-        {:else}
-          <span class="overview-sep">
-            {skillHints.length} hints, {learnedSkills.length} learned
-          </span>
-          {#if projectedRankProgress.nextRankLabel}
-            <span class="overview-sep">
-              {projectedRankProgress.pointsToNext.toLocaleString('en-US')} to {projectedRankProgress.nextRankLabel}
-            </span>
-          {/if}
-        {/if}
-      </div>
-
-      <div class="overview-actions">
-        {#if purpose === 'parent'}
-          <span
-            class="overview-blue-chip"
-            title={readiness.eligiblePinkKeys.map((k) => PINK_APTITUDE_LABELS[k]).join(', ')}
+        <InspectPopover
+          label="Looping spark calculation"
+          align="end"
+        >
+          {#snippet trigger()}
+            <InfoIcon />
+          {/snippet}
+          <p class="formula-help">
+            Each purchased skill rolls its white spark at base% x 1.1^n, where base% is 20% for
+            White (○), 25% for Double Circle (◎), and 40% for Gold, and n (0 to 6) is how many
+            parents and grandparents carry that spark. Avg needed adds the roll chance of every
+            bought and planned Needed skill on your active list.
+          </p>
+        </InspectPopover>
+        {#if parentLockedIds.size > 0 || parentSkippedIds.size > 0 || lineageOverrides.size > 0}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={resetParentOverrides}
           >
-            3★ Blue {readiness.any3StarBluePct.toFixed(1)}%
-          </span>
+            Reset
+          </Button>
+        {/if}
+      {:else}
+        {#if isTeamTrials}
           <InspectPopover
-            label="Parent spark calculation"
+            label="Team Trials randomized race conditions"
             align="end"
           >
             {#snippet trigger()}
               <InfoIcon />
             {/snippet}
             <p class="formula-help">
-              Each purchased skill rolls its white spark at base% x 1.1^n, where base% is 20% for
-              White (○), 25% for Double Circle (◎), and 40% for Gold, and n (0 to 6) is how many
-              parents and grandparents carry that spark. Avg needed hits adds the roll chance of
-              every owned and planned Needed skill on your active list.
+              Team Trials draws season, weather, and ground per race at real game rates: Spring 40%,
+              Summer 20%, Autumn 20%, Winter 20%. Sunny 59%, Cloudy 30%, Rainy 10%, Snowy 1%. Firm
+              77%, Good 12%, Soft 6%, Heavy 5%.
             </p>
           </InspectPopover>
-          {#if parentLockedIds.size > 0 || parentSkippedIds.size > 0 || lineageOverrides.size > 0}
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={resetParentOverrides}
-            >
-              Reset
-            </Button>
-          {/if}
-          {#if onopenSparksDemo}
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={onopenSparksDemo}
-            >
-              Next: Sparks
-            </Button>
-          {/if}
         {/if}
-      </div>
+        {#if aceLockedIds.size > 0 || aceSkippedIds.size > 0}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={resetAceOverrides}
+          >
+            Reset
+          </Button>
+        {/if}
+        <Button
+          variant="primary"
+          size="sm"
+          icon="play"
+          disabled={aceBusy}
+          onclick={handleRunAceOptimizer}
+        >
+          {aceBusy ? 'Planning...' : aceResultStale ? 'Re-plan' : 'Plan skills'}
+        </Button>
+      {/if}
     </div>
   </div>
 
@@ -1310,8 +1725,8 @@
       <div class="finish-pane finish-pane--primary">
         <div class="pane-head">
           <div class="pane-head-left">
-            <h3>Buyable Hints</h3>
-            <span class="pane-meta">White 20%, ◎ 25%, Gold 40% x 1.1^n</span>
+            <h3>Buyable Hints ({visibleParentCandidates.length})</h3>
+            <span class="pane-meta">Click row to Lock / Skip</span>
           </div>
           {#if otherParentCandidates.length > 0}
             <Button
@@ -1338,178 +1753,245 @@
       <div class="finish-pane finish-pane--secondary">
         <div class="pane-head">
           <div class="pane-head-left">
-            <h3>Skill List</h3>
-            <span class="preset-pill">{activePreset.name}</span>
+            {#if activePreset.group !== 'general'}
+              <SegmentedControl
+                label="Skill list bucket"
+                compact
+                options={skillListTabOptions}
+                value={effectiveSkillListTab}
+                onchange={(next) => (skillListTab = next as 'needed' | 'nice')}
+              />
+            {:else}
+              <h3>Skill List</h3>
+            {/if}
           </div>
-          <span class="pane-meta">
-            {parentPlan.plannedPresetNeededCount}/{parentPlan.totalPresetNeededCount} covered
-          </span>
+          <span class="preset-pill">{activePreset.name}</span>
         </div>
 
-        <div class="target-lists-wrap">
-          <div class="target-col">
+        <div class="target-list-body">
+          {#if activePreset.group === 'general'}
+            <div class="empty-pane-msg">
+              Pick a Loop or Generics list above to track target skills and lineage roll odds.
+            </div>
+          {:else}
             <div class="sub-bar">
               <span>
-                Needed ({parentPlan.ownedPresetNeededCount} owned, {Math.max(
-                  0,
-                  parentPlan.plannedPresetNeededCount - parentPlan.ownedPresetNeededCount
-                )} planned)
+                {effectiveSkillListTab === 'needed'
+                  ? `Covered (${parentPlan.ownedPresetNeededCount} bought, ${Math.max(0, parentPlan.plannedPresetNeededCount - parentPlan.ownedPresetNeededCount)} planned)`
+                  : `Actionable (${actionableSkillListTargets.length})`}
               </span>
               <span>Lineage / Roll %</span>
             </div>
-            {#if parentPlan.neededTargets.length > 0}
-              {#each parentPlan.neededTargets as row (row.id)}
+            {#if actionableSkillListTargets.length > 0}
+              {#each actionableSkillListTargets as row (row.id)}
                 {@render parentTargetRow(row)}
               {/each}
             {:else}
               <div class="empty-pane-msg">
-                Select a Loop or Ladder list to track needed targets.
+                No {effectiveSkillListTab === 'needed' ? 'Needed' : 'Nice'} skills hinted or bought yet.
               </div>
             {/if}
-          </div>
 
-          <div class="target-col">
-            <div class="sub-bar">
-              <span>Nice ({parentPlan.niceTargets.length})</span>
-              <span>Lineage / Roll %</span>
-            </div>
-            {#if parentPlan.niceTargets.length > 0}
-              {#each parentPlan.niceTargets as row (row.id)}
-                {@render parentTargetRow(row)}
-              {/each}
-            {:else}
-              <div class="empty-pane-msg">No Nice skills in this list.</div>
-            {/if}
-          </div>
-        </div>
-
-        <div class="learned-foot">
-          <div class="pane-head">
-            <div class="pane-head-left">
-              <h3>Already Learned ({learnedSkills.length})</h3>
-              {#if newlyBoughtSkillIds && newlyBoughtSkillIds.size > 0}
-                <Badge tone="success">{newlyBoughtSkillIds.size} new</Badge>
+            {#if missingSkillListTargets.length > 0}
+              <div class="sub-bar sub-bar--action">
+                <span>Not Hinted ({missingSkillListTargets.length})</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onclick={() => (showMissingSkillTargets = !showMissingSkillTargets)}
+                >
+                  {showMissingSkillTargets ? 'Hide' : 'Show'}
+                </Button>
+              </div>
+              {#if showMissingSkillTargets}
+                <div class="missing-targets-grid">
+                  {#each missingSkillListTargets as row (row.id)}
+                    <div
+                      class="missing-target-chip"
+                      title={`${row.name} (not hinted in this run)`}
+                    >
+                      <span class="chip-wrap target-chip-wrap">
+                        <SkillChip
+                          name={row.name}
+                          icon={row.icon}
+                          rarity="normal"
+                          variant="row"
+                          fill
+                        />
+                      </span>
+                      {#if row.isKey}
+                        <span class="sk-tag is-key">Key</span>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
               {/if}
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={() => (showLearnedDrawer = !showLearnedDrawer)}
-            >
-              {showLearnedDrawer ? 'Hide' : 'Show'}
-            </Button>
-          </div>
-          {#if showLearnedDrawer}
-            <div class="learned-compact-grid">
-              {#each learnedSkills as sk (`learned-${sk.skillId}`)}
-                <SkillChip
-                  name={sk.name}
-                  icon={sk.icon}
-                  rarity={sk.rarity}
-                  variant="row"
-                  fill
-                />
-              {/each}
-            </div>
+            {/if}
           {/if}
         </div>
+
+        {@render boughtSkillsSection(showLearnedDrawer, () => {
+          showLearnedDrawer = !showLearnedDrawer;
+        })}
       </div>
     </div>
   {:else}
     <div class="ace-goal-bar">
-      <div class="ace-goal-left">
-        <div class="ace-mode-select">
-          <SelectField
-            id="finish-build-mode"
-            label="Plan for"
-            hideLabel
-            prefixIcon="race"
-            options={MODE_OPTIONS}
-            value={aceMode}
+      <div class="ace-goal-controls">
+        <SegmentedControl
+          label="Optimization format"
+          compact
+          options={ACE_FORMAT_OPTIONS}
+          value={isTeamTrials ? 'tt' : 'cm'}
+          onchange={(next) => {
+            aceMode = next === 'cm' ? 'cm' : lastTtMode;
+          }}
+        />
+
+        {#if !isTeamTrials}
+          <SegmentedControl
+            label="Running style"
+            compact
+            options={runningStyleOptions}
+            value={aceRunningStyle}
             onchange={(next) => {
-              aceMode = next as OptimizeMode;
+              aceRunningStyleOverride = next as RunningStyle;
             }}
           />
-        </div>
 
-        {#if isTeamTrials}
-          <span class="ace-tracks-btn">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="course"
-              onclick={() => (trackPoolDialogOpen = true)}
-            >
-              Tracks ({activeTtPool.length || 'JRA'})
-            </Button>
-          </span>
-        {/if}
+          <button
+            type="button"
+            class="topbar-trigger"
+            onclick={() => (cmPresetsDialogOpen = true)}
+            aria-label="Open Champions Meeting presets"
+          >
+            <Icon
+              name="calendar"
+              size={12}
+            />
+            <span>CM presets</span>
+          </button>
 
-        <button
-          type="button"
-          class="ace-conditions-btn"
-          onclick={() => (raceSetupDialogOpen = true)}
-          aria-label="Edit course and race conditions"
-          title="Edit course, ground, weather, season, time, and debuffs"
-        >
-          <span class="ace-cond-group">
-            {#if !isTeamTrials}
-              <span class="ace-cond-course">{activeCmShortLabel}</span>
-              <span
-                class="ace-cond-sep"
-                aria-hidden="true"
-              ></span>
-            {/if}
+          <button
+            type="button"
+            class="topbar-trigger ace-course-trigger"
+            onclick={() => (courseDialogOpen = true)}
+            aria-label="Select Champions Meeting course"
+            title={activeCmCourseLabel}
+          >
+            <Icon
+              name="course"
+              size={12}
+            />
+            <strong class="trigger-val">{activeCmCourseLabel}</strong>
+            <Icon
+              name="chevron"
+              size={11}
+            />
+          </button>
+
+          <button
+            type="button"
+            class="topbar-trigger ace-cond-trigger"
+            onclick={() => (conditionsDialogOpen = true)}
+            aria-label="Edit race conditions"
+            title="Edit ground, weather, season, time of day, and HP debuffs"
+          >
             <span class="ace-cond-ground">{activeGroundLabel}</span>
             <span class="ace-cond-icons">
               <img
                 src={activeWeatherOption.image}
                 alt={activeWeatherOption.label}
                 title={activeWeatherOption.label}
-                width="17"
-                height="17"
+                width="16"
+                height="16"
               />
               <img
                 src={activeSeasonOption.image}
                 alt={activeSeasonOption.label}
                 title={activeSeasonOption.label}
-                width="17"
-                height="17"
+                width="16"
+                height="16"
               />
               <img
                 src={activeTimeOption.image}
                 alt={activeTimeOption.label}
                 title={activeTimeOption.label}
-                width="17"
-                height="17"
+                width="16"
+                height="16"
               />
             </span>
             {#if activeDebuffNum > 0}
               <span class="ace-cond-debuff">{activeDebuffNum}×{aceDebuffPercent}%</span>
             {/if}
-          </span>
-          <span
-            class="ace-cond-tune"
-            aria-hidden="true"
+            <Icon
+              name="tune"
+              size={12}
+            />
+          </button>
+        {:else}
+          <SegmentedControl
+            label="Team Trials distance"
+            compact
+            options={TT_DISTANCE_OPTIONS}
+            value={aceMode}
+            onchange={(next) => {
+              const mode = next as TeamTrialsMode;
+              lastTtMode = mode;
+              aceMode = mode;
+            }}
+          />
+
+          <SegmentedControl
+            label="Running style"
+            compact
+            options={runningStyleOptions}
+            value={aceRunningStyle}
+            onchange={(next) => {
+              aceRunningStyleOverride = next as RunningStyle;
+            }}
+          />
+
+          <SegmentedControl
+            label="Optimize for"
+            compact
+            options={TT_GOAL_OPTIONS}
+            value={aceTtGoal}
+            onchange={(next) => {
+              aceTtGoal = next as TeamTrialsGoal;
+            }}
+          />
+
+          <button
+            type="button"
+            class="topbar-trigger"
+            onclick={() => (trackPoolDialogOpen = true)}
+            aria-label="Select Team Trials track pool"
+          >
+            <Icon
+              name="course"
+              size={12}
+            />
+            <span>{ttTracksButtonLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            class="topbar-trigger"
+            onclick={() => (debuffsDialogOpen = true)}
+            aria-label="Edit HP debuffs"
           >
             <Icon
               name="tune"
-              size={13}
+              size={12}
             />
-          </span>
-        </button>
-      </div>
-
-      <div class="ace-goal-cta">
-        <Button
-          variant="primary"
-          size="sm"
-          icon="play"
-          disabled={aceBusy}
-          onclick={handleRunAceOptimizer}
-        >
-          {aceBusy ? 'Planning...' : aceResultStale ? 'Re-plan' : 'Plan skills'}
-        </Button>
+            <span>
+              {activeDebuffNum > 0
+                ? `HP debuffs ${activeDebuffNum}×${aceDebuffPercent}%`
+                : 'HP debuffs'}
+            </span>
+          </button>
+        {/if}
       </div>
     </div>
 
@@ -1522,7 +2004,23 @@
               <Badge tone="warning">Setup changed</Badge>
             {/if}
           </div>
-          <span class="pane-meta">{activeAceTargetLabel}</span>
+          <span class="pane-meta-group">
+            {#if activeAceAptitudes.length > 0}
+              <span class="ace-apt-readout">
+                {#each activeAceAptitudes as apt (apt.label)}
+                  <span
+                    class="ace-apt-item"
+                    class:is-s={apt.grade === 'S'}
+                    class:is-low={apt.grade !== 'S' && apt.grade !== 'A' && apt.grade !== 'B'}
+                  >
+                    {apt.label}
+                    <strong>{apt.grade}</strong>
+                  </span>
+                {/each}
+              </span>
+            {/if}
+            <span class="pane-meta">{activeAceTargetLabel}</span>
+          </span>
         </div>
 
         <div class="ace-result-body">
@@ -1546,13 +2044,6 @@
               </Button>
             </div>
           {:else if aceBackendRun && aceTheorized && acePickBuild}
-            <div class="ace-native-summary">
-              <BuildSummary
-                count={acePickBuild.count}
-                spCost={acePickBuild.finalist.sp_cost}
-                budget={aceBackendRun.budget}
-              />
-            </div>
             <div class="ace-native-columns">
               <BuildColumns
                 builds={aceTheorized.builds.slice(0, 2)}
@@ -1572,22 +2063,15 @@
               </div>
             {/if}
           {:else if aceSampleResult}
-            <div class="ace-native-summary">
-              <BuildSummary
-                count={aceSampleResult.pickedSkills.length}
-                spCost={aceSampleResult.spentSp}
-                budget={career.skillPoints}
-              />
-              <span class="ace-sample-gain">
-                +{aceSampleResult.unitLabel === 'L'
-                  ? `${aceSampleResult.totalGain.toFixed(2)} L`
-                  : `${aceSampleResult.totalGain.toLocaleString('en-US')} TT pts`}
-              </span>
-            </div>
-
             <div class="sub-bar">
-              <span>Recommended Buys</span>
-              <span>SP / {aceSampleResult.unitLabel === 'L' ? 'Gain' : 'Pts'}</span>
+              <span>Recommended Buys ({aceSampleResult.pickedSkills.length})</span>
+              <span>
+                SP / {aceSampleResult.unitLabel === 'L'
+                  ? 'Gain'
+                  : aceSampleResult.unitLabel === 'rating'
+                    ? 'Rating'
+                    : 'Pts'}
+              </span>
             </div>
 
             <ul class="ace-native-rows">
@@ -1640,124 +2124,185 @@
               <SkillPoints value={aceTotalOfferCost} /> total
             </span>
           </div>
-          {#if aceLockedIds.size > 0 || aceSkippedIds.size > 0}
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={() => {
-                aceLockedIds = new Set();
-                aceSkippedIds = new Set();
-              }}
-            >
-              Reset
-            </Button>
-          {/if}
+          <span class="pane-meta">Click row to Lock / Skip</span>
         </div>
 
         <div class="ace-offers-scroll">
-          <ul class="ace-offer-list">
-            {#each aceAllDisplayOffers as offer (offer.skillId)}
-              {@const isLocked = aceLockedIds.has(offer.skillId)}
-              {@const isSkipped = aceSkippedIds.has(offer.skillId)}
-              {@const isPicked = acePickedSkillIds.has(offer.skillId)}
-              {@const needsText = offerNeedsText(offer)}
-              <li
-                class="ace-offer-row"
-                class:is-picked={isPicked}
-                class:is-locked={isLocked}
-                class:is-skipped={isSkipped}
-              >
-                <div class="ace-offer-skill">
-                  <SkillChip
-                    name={offer.skill.name}
-                    icon={skillIcon(offer.skill.icon)}
-                    rarity={skillRarityFromData(offer.skill)}
-                    variant="row"
-                  />
-                  {#if needsText}
-                    <span class="ace-offer-needs">{needsText}</span>
-                  {/if}
-                </div>
-
-                <div class="ace-offer-meta">
-                  <span class="hint-tag">{formatHintLv(offer.hint)}</span>
-                  <span class="cost-cell">
-                    {#if offer.cost < offer.base}
-                      <s class="base-strike">{offer.base}</s>
-                    {/if}
-                    <SkillPoints value={offer.cost} />
-                  </span>
-                  <IconButton
-                    icon={isLocked ? 'lock' : 'lock-open'}
-                    size="sm"
-                    selected={isLocked}
-                    label={isLocked
-                      ? `Unlock ${offer.skill.name}`
-                      : `Lock ${offer.skill.name} into every build`}
-                    onclick={() => toggleAceLock(offer.skillId)}
-                  />
-                  <IconButton
-                    icon={isSkipped ? 'eye' : 'eye-off'}
-                    size="sm"
-                    selected={isSkipped}
-                    label={isSkipped
-                      ? `Include ${offer.skill.name}`
-                      : `Exclude ${offer.skill.name}`}
-                    onclick={() => toggleAceSkip(offer.skillId)}
-                  />
-                </div>
-              </li>
-            {/each}
-          </ul>
+          <table class="buy-table buy-table--ace">
+            <thead>
+              <tr>
+                <th
+                  scope="col"
+                  class="col-pick"
+                >
+                  Pick
+                </th>
+                <th
+                  scope="col"
+                  class="col-skill"
+                >
+                  Hinted Skill
+                </th>
+                <th
+                  scope="col"
+                  class="col-cost"
+                >
+                  Cost
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each aceAllDisplayOffers as offer (offer.skillId)}
+                {@const isLocked = aceLockedIds.has(offer.skillId)}
+                {@const isSkipped = aceSkippedIds.has(offer.skillId)}
+                {@const isPicked = acePickedSkillIds.has(offer.skillId)}
+                {@const needsText = offerNeedsText(offer)}
+                <tr
+                  class:is-picked={isPicked && !isSkipped}
+                  class:is-skipped={isSkipped}
+                  tabindex="0"
+                  onclick={() => toggleAceCandidate(offer.skillId)}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleAceCandidate(offer.skillId);
+                    }
+                  }}
+                  title={`Click to cycle Auto, Lock, or Skip${needsText ? ` (${needsText})` : ''}`}
+                >
+                  <td class="col-pick">
+                    <span
+                      class="pick-pill"
+                      class:is-lock={isLocked}
+                      class:is-buy={isPicked && !isLocked && !isSkipped}
+                      class:is-skip={isSkipped}
+                    >
+                      {isLocked ? 'LOCK' : isSkipped ? 'SKIP' : isPicked ? 'BUY' : '-'}
+                    </span>
+                  </td>
+                  <td class="col-skill">
+                    <div class="skill-cell">
+                      <span class="chip-wrap">
+                        <SkillChip
+                          name={offer.skill.name}
+                          icon={skillIcon(offer.skill.icon)}
+                          rarity={skillRarityFromData(offer.skill)}
+                          variant="row"
+                        />
+                      </span>
+                      {#if offer.buildsOn?.owned}
+                        <span
+                          class="sk-tag is-upgrade"
+                          title={needsText}
+                        >
+                          Upgr
+                        </span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td class="col-cost">
+                    <span class="cost-cell">
+                      <span class="hint-tag">{formatHintLv(offer.hint)}</span>
+                      {#if offer.cost < offer.base}
+                        <s class="base-strike">{offer.base}</s>
+                      {/if}
+                      <SkillPoints value={offer.cost} />
+                    </span>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
+
+        {@render boughtSkillsSection(showAceBoughtDrawer, () => {
+          showAceBoughtDrawer = !showAceBoughtDrawer;
+        })}
       </div>
     </div>
 
+    <SimulatorCmPresets bind:open={cmPresetsDialogOpen} />
+
     <Dialog
-      bind:open={raceSetupDialogOpen}
-      title="Race Setup"
-      icon="race"
-      maxWidth="580px"
+      bind:open={courseDialogOpen}
+      title="Select Course"
+      icon="course"
+      maxWidth="500px"
+      maxHeight="76dvh"
+      contentPadding="10px 12px"
+      mobileContentPadding="8px 10px"
       compact
     >
       <div class="race-setup-dialog">
-        {#if !isTeamTrials}
-          {#if simulatorCourseData.courses.size > 0}
+        {#if simulatorCourseData.courses.size > 0}
+          <div class="dialog-course-head">
+            <span class="dialog-section-label">Champions Meeting Course</span>
+            <CourseButtons />
+          </div>
+          <div class="dialog-course-pickers">
+            <RaceBar
+              bare
+              courseOnly
+            />
+          </div>
+        {:else}
+          <div class="dialog-quick-courses">
             <div class="dialog-course-head">
-              <span class="dialog-section-label">Course</span>
-              <CourseButtons />
+              <span class="dialog-section-label">Track & Course</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="calendar"
+                onclick={() => {
+                  courseDialogOpen = false;
+                  cmPresetsDialogOpen = true;
+                }}
+              >
+                CM presets
+              </Button>
             </div>
-            <div class="dialog-course-pickers">
-              <RaceBar
-                bare
-                courseOnly
-              />
+            <div class="quick-course-grid">
+              {#each QUICK_CM_COURSES as presetCourse (presetCourse.course_id)}
+                <button
+                  type="button"
+                  class="quick-course-btn"
+                  class:is-active={activeCmCourse.course_id === presetCourse.course_id}
+                  onclick={() => {
+                    fallbackCmCourseId = presetCourse.course_id;
+                    courseDialogOpen = false;
+                  }}
+                >
+                  <strong>{trackName(presetCourse.race_track_id)}</strong>
+                  <span>{describeCourse(presetCourse)}</span>
+                </button>
+              {/each}
             </div>
-          {:else}
-            <div class="dialog-quick-courses">
-              <span class="dialog-section-label">Course</span>
-              <div class="quick-course-grid">
-                {#each QUICK_CM_COURSES as presetCourse (presetCourse.course_id)}
-                  <button
-                    type="button"
-                    class="quick-course-btn"
-                    class:is-active={activeCmCourse.course_id === presetCourse.course_id}
-                    onclick={() => {
-                      fallbackCmCourseId = presetCourse.course_id;
-                    }}
-                  >
-                    <strong>{trackName(presetCourse.race_track_id)}</strong>
-                    <span>
-                      {presetCourse.surface === 2 ? 'Dirt' : 'Turf'}
-                      {presetCourse.distance}m
-                    </span>
-                  </button>
-                {/each}
-              </div>
-            </div>
-          {/if}
+          </div>
         {/if}
+      </div>
 
+      {#snippet actions()}
+        <Button
+          variant="primary"
+          size="sm"
+          onclick={() => (courseDialogOpen = false)}
+        >
+          Done
+        </Button>
+      {/snippet}
+    </Dialog>
+
+    <Dialog
+      bind:open={conditionsDialogOpen}
+      title="Race Conditions"
+      icon="tune"
+      maxWidth="500px"
+      maxHeight="76dvh"
+      contentPadding="10px 12px"
+      mobileContentPadding="8px 10px"
+      compact
+    >
+      <div class="race-setup-dialog">
         <div class="dialog-conditions-grid">
           <div class="dialog-cond-full">
             <ToggleField
@@ -1811,7 +2356,7 @@
         <Button
           variant="primary"
           size="sm"
-          onclick={() => (raceSetupDialogOpen = false)}
+          onclick={() => (conditionsDialogOpen = false)}
         >
           Done
         </Button>
@@ -1820,11 +2365,61 @@
 
     {#if isTeamTrials}
       <Dialog
+        bind:open={debuffsDialogOpen}
+        title="HP Debuffs"
+        icon="tune"
+        maxWidth="500px"
+        maxHeight="76dvh"
+        contentPadding="10px 12px"
+        mobileContentPadding="8px 10px"
+        compact
+      >
+        <div class="race-setup-dialog">
+          <div class="dialog-conditions-grid">
+            <TextField
+              id="finish-tt-debuffs"
+              label="HP debuffs"
+              type="number"
+              min={0}
+              max={256}
+              bind:value={aceDebuffCount}
+            />
+            <TextField
+              id="finish-tt-debuff-pct"
+              label="% HP each"
+              type="number"
+              min={0.1}
+              max={100}
+              step={0.5}
+              bind:value={aceDebuffPercent}
+            />
+          </div>
+          <p class="formula-help">
+            Season, weather, and ground are drawn automatically per Team Trials race: Spring 40%,
+            Summer 20%, Autumn 20%, Winter 20%. Sunny 59%, Cloudy 30%, Rainy 10%, Snowy 1%. Firm
+            77%, Good 12%, Soft 6%, Heavy 5%.
+          </p>
+        </div>
+
+        {#snippet actions()}
+          <Button
+            variant="primary"
+            size="sm"
+            onclick={() => (debuffsDialogOpen = false)}
+          >
+            Done
+          </Button>
+        {/snippet}
+      </Dialog>
+
+      <Dialog
         bind:open={trackPoolDialogOpen}
         title={`${MODE_LABELS[aceMode]} Tracks`}
-        description="Toggle which courses the optimizer draws from."
         icon="course"
-        maxWidth="760px"
+        maxWidth="500px"
+        maxHeight="76dvh"
+        contentPadding="10px 12px"
+        mobileContentPadding="8px 10px"
         compact
       >
         <TrackPool
@@ -1840,6 +2435,16 @@
             }
           }
         />
+
+        {#snippet actions()}
+          <Button
+            variant="primary"
+            size="sm"
+            onclick={() => (trackPoolDialogOpen = false)}
+          >
+            Done
+          </Button>
+        {/snippet}
       </Dialog>
     {/if}
   {/if}

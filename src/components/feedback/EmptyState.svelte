@@ -41,8 +41,10 @@
     align-content: center;
     gap: var(--space-3);
     padding: var(--space-6);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--card-surface-border);
     border-radius: var(--radius-lg);
+    background: var(--card-surface-bg);
+    box-shadow: var(--card-surface-shadow);
     text-align: center;
   }
   .empty.compact {
@@ -74,10 +76,16 @@
     font-size: var(--font-sm);
   }
   .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
     margin-top: var(--space-2);
   }
   .compact .actions {
     grid-column: 2;
+    justify-content: flex-start;
     margin-top: 0;
   }
 </style>

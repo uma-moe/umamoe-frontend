@@ -11,6 +11,7 @@
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import SparkItem from '@/components/sparks/SparkItem.svelte';
+  import SkillChip from '@/components/game/SkillChip.svelte';
   import { CAREER_STAT_KEYS } from '@/components/game/career-types';
   import { copyText } from '@/lib/clipboard';
   import { scenarioLogo, statIcon } from '@/lib/game-assets/art-links';
@@ -35,6 +36,7 @@
     type DecodedSparkRoll,
     type PinkAptitudeKey,
     type SparkPriorityMode,
+    type SparkRarityTier,
     type SparkRerollTargets,
     type SparkRollRarityMetrics,
     type SparkWhiteCandidate,
@@ -142,6 +144,7 @@
   );
   let comparePopoverOpen = $state(false);
   let listsDialogOpen = $state(false);
+  let listsDialogQuery = $state('');
   let whiteListTab = $state<WhiteListTab>('hits');
   let priority = $state<SparkPriorityMode>(initialStored.priority);
   let wantedBlueStats = $state.raw<Set<number>>(new Set(initialStored.wantedBlueStats));
@@ -151,6 +154,8 @@
   let customAvoidKeys = $state.raw<Set<string>>(new Set());
   let customRemovedKeys = $state.raw<Set<string>>(new Set());
   let presetPopoverOpen = $state(false);
+  let presetFilterQuery = $state('');
+  let presetGroupFilter = $state<'all' | 'loop' | 'ladder' | 'user'>('all');
   let filtersPopoverOpen = $state(false);
   let importCodeInput = $state('');
   let importError = $state('');
@@ -158,6 +163,8 @@
   let chartMetric = $state<ChartMetric>('needed');
   let hoveredBarIdx = $state<number | null>(null);
   let rollHistory = $state.raw<ObservedRollEntry[]>([]);
+  let selectedRollStep = $state<number | null>(null);
+  let rollViewMode = $state<'top2' | 'all'>('top2');
   let historyRunKey = '';
 
   const allPresets = $derived<SparkSkillPreset[]>([...builtInPresets, ...userPresets]);
@@ -172,6 +179,45 @@
 
   const loopBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'loop'));
   const ladderBuiltIns = $derived(builtInPresets.filter((p) => p.group === 'ladder'));
+
+  const presetGroupOptions = $derived([
+    { value: 'all', label: 'All' },
+    { value: 'loop', label: 'Loop' },
+    { value: 'ladder', label: 'Generics' },
+    ...(userPresets.length > 0 ? [{ value: 'user', label: 'Custom' }] : [])
+  ]);
+
+  const normalizedPresetQuery = $derived(presetFilterQuery.trim().toLowerCase());
+
+  function matchesPresetSearch(preset: SparkSkillPreset): boolean {
+    if (!normalizedPresetQuery) return true;
+    return `${preset.name} ${preset.group}`.toLowerCase().includes(normalizedPresetQuery);
+  }
+
+  const showGeneralPreset = $derived(
+    presetGroupFilter === 'all' && matchesPresetSearch(GENERAL_SPARK_PRESET)
+  );
+  const filteredLoopPresets = $derived(
+    presetGroupFilter === 'all' || presetGroupFilter === 'loop'
+      ? loopBuiltIns.filter(matchesPresetSearch)
+      : []
+  );
+  const filteredLadderPresets = $derived(
+    presetGroupFilter === 'all' || presetGroupFilter === 'ladder'
+      ? ladderBuiltIns.filter(matchesPresetSearch)
+      : []
+  );
+  const filteredUserPresets = $derived(
+    presetGroupFilter === 'all' || presetGroupFilter === 'user'
+      ? userPresets.filter(matchesPresetSearch)
+      : []
+  );
+  const totalFilteredPresets = $derived(
+    (showGeneralPreset ? 1 : 0) +
+      filteredLoopPresets.length +
+      filteredLadderPresets.length +
+      filteredUserPresets.length
+  );
 
   const baseTargets = $derived<SparkRerollTargets>({
     priority: isPresetMode ? 'whites' : priority,
@@ -365,9 +411,92 @@
     }
   });
 
+  const bestHistoryStep = $derived.by(() => {
+    if (rollHistory.length <= 1) return rollHistory[0]?.step ?? 0;
+    let best = rollHistory[0]!;
+    for (const item of rollHistory) {
+      if (isPresetMode && activePreset.skill_ids.length > 0) {
+        if (
+          item.neededHits > best.neededHits ||
+          (item.neededHits === best.neededHits && item.score > best.score)
+        ) {
+          best = item;
+        }
+      } else if (item.score > best.score) {
+        best = item;
+      }
+    }
+    return best.step;
+  });
+
+  const rankedRollHistory = $derived.by(() => {
+    return [...rollHistory].sort((a, b) => {
+      if (isPresetMode && activePreset.skill_ids.length > 0) {
+        return b.neededHits - a.neededHits || b.score - a.score || b.step - a.step;
+      }
+      return b.score - a.score || b.step - a.step;
+    });
+  });
+
+  const visibleRollHistory = $derived.by(() => {
+    if (rollHistory.length <= 2 || rollViewMode === 'all') {
+      return rollHistory;
+    }
+    const topTwo = rankedRollHistory.slice(0, 2);
+    const topSteps = new Set(topTwo.map((r) => r.step));
+    if (selectedRollStep !== null && !topSteps.has(selectedRollStep)) {
+      const selected = rollHistory.find((r) => r.step === selectedRollStep);
+      if (selected) {
+        return [...topTwo, selected].sort((a, b) => a.step - b.step);
+      }
+    }
+    return [...topTwo].sort((a, b) => a.step - b.step);
+  });
+
+  const hiddenRollCount = $derived(Math.max(0, rollHistory.length - visibleRollHistory.length));
+
+  const inspectedRollEntry = $derived.by<ObservedRollEntry | null>(() => {
+    if (rollHistory.length === 0) return null;
+    if (selectedRollStep !== null) {
+      const matched = rollHistory.find((item) => item.step === selectedRollStep);
+      if (matched) return matched;
+    }
+    return (
+      rollHistory.find((item) => item.step === bestHistoryStep) ??
+      rollHistory[rollHistory.length - 1] ??
+      null
+    );
+  });
+
+  const activeBestRoll = $derived(
+    comparison
+      ? odds.bestRollSource === 'original'
+        ? comparison.original
+        : comparison.reroll
+      : odds.current
+  );
+
+  const inspectedRoll = $derived(inspectedRollEntry?.roll ?? activeBestRoll);
+
+  const inspectedWhiteStarsByKey = $derived.by(() => {
+    const map = new Map<string, 1 | 2 | 3>();
+    for (const w of inspectedRoll.whites) {
+      const key = whiteCandidateKeyForFactor(w);
+      const prevKey = map.get(key) ?? 0;
+      if (w.stars > prevKey) map.set(key, w.stars);
+      const norm = normalizeLoopSkillName(stripPlusSuffix(w.name));
+      const prevNorm = map.get(norm) ?? 0;
+      if (w.stars > prevNorm) map.set(norm, w.stars);
+    }
+    return map;
+  });
+
   function candidateHitStars(cand: SparkWhiteCandidate): 0 | 1 | 2 | 3 {
-    if (!comparison) return cand.rolledStars;
-    return odds.bestRollSource === 'original' ? cand.rolledStars : cand.candidateStars;
+    const byKey = inspectedWhiteStarsByKey.get(cand.key);
+    if (byKey) return byKey;
+    const byNorm = inspectedWhiteStarsByKey.get(normalizeLoopSkillName(stripPlusSuffix(cand.name)));
+    if (byNorm) return byNorm;
+    return 0;
   }
 
   const presetSkillBuckets = $derived.by(() => {
@@ -527,11 +656,46 @@
   const learnedNeededCount = $derived(
     learnedNeededRows.length + presetScenarioTargetMatches.learned
   );
-  const activeNeededHits = $derived(
-    presetSkillBuckets.needed.filter((r) => r.rolledStars > 0).length +
-      presetScenarioTargetMatches.hits
+  const activePresetMatchesScenario = $derived(
+    isPresetMode &&
+      activePreset.spark_bases.some(
+        (b) => SCENARIO_SPARK_BASE_BY_ID.get(b)?.scenarioId === factors.scenario_id
+      )
   );
-  const niceHitCount = $derived(presetSkillBuckets.nice.filter((r) => r.rolledStars > 0).length);
+
+  const bestRollWhiteStarsByKey = $derived.by(() => {
+    const map = new Map<string, 1 | 2 | 3>();
+    for (const w of activeBestRoll.whites) {
+      const key = whiteCandidateKeyForFactor(w);
+      const prevKey = map.get(key) ?? 0;
+      if (w.stars > prevKey) map.set(key, w.stars);
+      const norm = normalizeLoopSkillName(stripPlusSuffix(w.name));
+      const prevNorm = map.get(norm) ?? 0;
+      if (w.stars > prevNorm) map.set(norm, w.stars);
+    }
+    return map;
+  });
+
+  function bestRollHitsCandidate(cand: SparkWhiteCandidate | null): boolean {
+    if (!cand) return false;
+    return (
+      (bestRollWhiteStarsByKey.get(cand.key) ?? 0) > 0 ||
+      (bestRollWhiteStarsByKey.get(normalizeLoopSkillName(stripPlusSuffix(cand.name))) ?? 0) > 0
+    );
+  }
+
+  const bestRollScenarioHits = $derived.by(() => {
+    if (!activePresetMatchesScenario) return 0;
+    return activeBestRoll.whites.some((w) => w.whiteKind === 'scenario') ? 1 : 0;
+  });
+
+  const bestRollNeededHits = $derived(
+    presetSkillBuckets.needed.filter((r) => bestRollHitsCandidate(r.candidate)).length +
+      bestRollScenarioHits
+  );
+  const bestRollNiceHits = $derived(
+    presetSkillBuckets.nice.filter((r) => bestRollHitsCandidate(r.candidate)).length
+  );
 
   const whiteBucketByNormName = $derived.by(() => {
     const map = new Map<string, SkillBucketKind>();
@@ -550,13 +714,61 @@
   });
 
   function bucketForRolledWhite(factor: DecodedSparkFactor): SkillBucketKind {
-    if (!isPresetMode && customNeededKeys.size === 0) return 'other';
-    if (whiteCandidateMatchesTargetKey(factor, effectiveWantedWhiteKeys, odds.whiteKeyAliases)) {
+    if (isPresetMode || customNeededKeys.size > 0) {
+      if (factor.whiteKind === 'scenario' && activePresetMatchesScenario) {
+        return 'needed';
+      }
+      if (whiteCandidateMatchesTargetKey(factor, effectiveWantedWhiteKeys, odds.whiteKeyAliases)) {
+        return 'needed';
+      }
+      const norm = normalizeLoopSkillName(stripPlusSuffix(factor.name));
+      return whiteBucketByNormName.get(norm) ?? 'other';
+    }
+    if (bestTrackedFitPreset) {
+      if (
+        factor.whiteKind === 'scenario' &&
+        bestTrackedFitPreset.spark_bases.some(
+          (b) => SCENARIO_SPARK_BASE_BY_ID.get(b)?.scenarioId === factors.scenario_id
+        )
+      ) {
+        return 'needed';
+      }
+      const norm = normalizeLoopSkillName(stripPlusSuffix(factor.name));
+      return bestTrackedBucketByNormName.get(norm) ?? 'other';
+    }
+    return 'other';
+  }
+
+  function bucketForGeneralCandidate(cand: SparkWhiteCandidate): SkillBucketKind {
+    if (!bestTrackedFitPreset) return 'other';
+    if (
+      cand.kind === 'scenario' &&
+      bestTrackedFitPreset.spark_bases.some(
+        (b) => SCENARIO_SPARK_BASE_BY_ID.get(b)?.scenarioId === factors.scenario_id
+      )
+    ) {
       return 'needed';
     }
-    const norm = normalizeLoopSkillName(stripPlusSuffix(factor.name));
-    return whiteBucketByNormName.get(norm) ?? 'other';
+    const norm = normalizeLoopSkillName(stripPlusSuffix(cand.name));
+    return bestTrackedBucketByNormName.get(norm) ?? 'other';
   }
+
+  function isRolledWhiteGold(factor: DecodedSparkFactor): boolean {
+    const key = whiteCandidateKeyForFactor(factor);
+    const matched = odds.whiteCandidates.find(
+      (c) => c.key === key || normalizeLoopSkillName(c.name) === normalizeLoopSkillName(factor.name)
+    );
+    return Boolean(matched?.isGoldSource);
+  }
+
+  function selectInspectedRoll(step: number): void {
+    selectedRollStep = step;
+  }
+
+  const rollViewModeOptions = $derived([
+    { value: 'top2', label: 'Top 2' },
+    { value: 'all', label: `All (${rollHistory.length})` }
+  ]);
 
   function iconForRolledWhite(factor: DecodedSparkFactor): string | undefined {
     if (factor.icon) return factor.icon;
@@ -593,32 +805,6 @@
         a.name.localeCompare(b.name)
     );
   }
-
-  const bestHistoryStep = $derived.by(() => {
-    if (rollHistory.length <= 1) return rollHistory[0]?.step ?? 0;
-    let best = rollHistory[0]!;
-    for (const item of rollHistory) {
-      if (isPresetMode && learnedNeededCount > 0) {
-        if (
-          item.neededHits > best.neededHits ||
-          (item.neededHits === best.neededHits && item.score > best.score)
-        ) {
-          best = item;
-        }
-      } else if (item.score > best.score) {
-        best = item;
-      }
-    }
-    return best.step;
-  });
-
-  const activeBestRoll = $derived(
-    comparison
-      ? odds.bestRollSource === 'original'
-        ? comparison.original
-        : comparison.reroll
-      : odds.current
-  );
 
   const rerollBudgetLabel = $derived.by(() => {
     if (odds.rerollsUsed > 0) {
@@ -776,7 +962,7 @@
   const maxBucketPct = $derived(Math.max(1, ...activeBuckets.map((b) => b.pct)));
 
   const activeChartBestVal = $derived.by(() => {
-    if (effectiveChartMetric === 'needed') return activeNeededHits;
+    if (effectiveChartMetric === 'needed') return bestRollNeededHits;
     if (effectiveChartMetric === 'whiteCount') return activeBestRoll.whiteCount;
     return activeBestRoll.whiteStarTotal;
   });
@@ -1008,6 +1194,47 @@
     return `${val > 0 ? '+' : ''}${val.toFixed(1)}★`;
   }
 
+  function formatRollRarityPct(topPct: number, bottomPct: number): string {
+    if (topPct <= 0) return 'Top <0.1%';
+    if (topPct < 50) return `Top ${formatSparkPct(topPct)}`;
+    if (bottomPct < 50) return `Bottom ${Math.max(1, Math.round(bottomPct))}%`;
+    return `Top ${Math.round(topPct)}%`;
+  }
+
+  function formatRollRarityTitle(rarity: SparkRollRarityMetrics): string {
+    const pct = formatRollRarityPct(rarity.topPct, rarity.bottomPct);
+    const oddsText = rarity.topPct < 50 ? ` (${formatSparkOneInN(rarity.topPct)})` : '';
+    return `${rarity.rarityLabel}: ${pct}${oddsText}`;
+  }
+
+  function rollTierShortLabel(tier: SparkRarityTier): string {
+    if (tier === 'mythic') return 'God Roll';
+    if (tier === 'rare') return 'Rare';
+    if (tier === 'strong') return 'Strong';
+    if (tier === 'average') return 'Avg';
+    return 'Low';
+  }
+
+  function rollQualityBarPct(topPct: number): number {
+    return Math.max(4, Math.min(100, Math.round(100 - topPct)));
+  }
+
+  function selectAllComparedPresets(): void {
+    const allIds = allComparablePresets.map((p) => p.id);
+    comparedPresetIds = null;
+    presetProvider.saveComparedPresetIds?.(allIds);
+  }
+
+  function selectOnlyBestComparedPresets(): void {
+    const topIds = crossPresetFits
+      .filter((f) => f.usefulHits > 0)
+      .slice(0, 4)
+      .map((f) => f.preset.id);
+    if (topIds.length === 0) return;
+    comparedPresetIds = topIds;
+    presetProvider.saveComparedPresetIds?.(topIds);
+  }
+
   function chipTitle(f: DecodedSparkFactor): string {
     return `${f.name} (${f.stars}★ ${f.color})`;
   }
@@ -1029,12 +1256,38 @@
 
   const crossPresetFits = $derived<PresetRollFitSummary[]>(
     evaluateRollAcrossPresets({
-      roll: activeBestRoll,
+      roll: inspectedRoll,
       scenarioId: factors.scenario_id,
       presets: comparedPresetsList,
       skillsCatalog
     })
   );
+
+  const bestTrackedFitPreset = $derived<SparkSkillPreset | null>(
+    !isPresetMode && customNeededKeys.size === 0 && (crossPresetFits[0]?.usefulHits ?? 0) > 0
+      ? crossPresetFits[0]!.preset
+      : null
+  );
+
+  const bestTrackedBucketByNormName = $derived.by(() => {
+    const map = new Map<string, SkillBucketKind>();
+    if (!bestTrackedFitPreset) return map;
+    for (const sid of bestTrackedFitPreset.skill_ids) {
+      const meta = resolvePresetSkillMeta(sid, skillsCatalog);
+      map.set(normalizeLoopSkillName(stripPlusSuffix(meta.name)), 'needed');
+    }
+    for (const sid of bestTrackedFitPreset.nice_skill_ids) {
+      const meta = resolvePresetSkillMeta(sid, skillsCatalog);
+      const k = normalizeLoopSkillName(stripPlusSuffix(meta.name));
+      if (!map.has(k)) map.set(k, 'nice');
+    }
+    for (const sid of bestTrackedFitPreset.avoid_skill_ids) {
+      const meta = resolvePresetSkillMeta(sid, skillsCatalog);
+      const k = normalizeLoopSkillName(stripPlusSuffix(meta.name));
+      if (!map.has(k)) map.set(k, 'avoid');
+    }
+    return map;
+  });
 
   const maxCrossUsefulHits = $derived(
     Math.max(1, ...crossPresetFits.map((entry) => entry.usefulHits))
@@ -1098,6 +1351,17 @@
   const INLINE_LIST_LIMIT = 5;
   const visibleCrossPresetFits = $derived(crossPresetFits.slice(0, INLINE_LIST_LIMIT));
 
+  const filteredDialogCrossPresetFits = $derived.by(() => {
+    const q = listsDialogQuery.trim().toLowerCase();
+    if (!q) return crossPresetFits;
+    return crossPresetFits.filter(
+      (fit) =>
+        fit.preset.name.toLowerCase().includes(q) ||
+        fit.hitNeededNames.some((n) => n.toLowerCase().includes(q)) ||
+        fit.hitNiceNames.some((n) => n.toLowerCase().includes(q))
+    );
+  });
+
   function toggleComparedPreset(presetId: string): void {
     const next = new Set(selectedComparedIdSet);
     if (next.has(presetId)) {
@@ -1139,28 +1403,39 @@
     title={row.learned ? actionHint : `${row.name} was not learned in this run`}
     onclick={() => cycleRowBucket(row)}
   >
-    <span class="skill-ico">
-      {#if row.icon}
-        <img
-          src={row.icon}
-          alt=""
-          width="16"
-          height="16"
-          decoding="async"
+    {#if row.icon && row.candidate?.kind !== 'race'}
+      <span class="skill-chip-wrap">
+        <SkillChip
+          name={row.name}
+          icon={row.icon}
+          rarity={row.isGoldSource ? 'gold' : 'normal'}
+          variant="row"
         />
-      {:else if row.candidate?.kind === 'race'}
-        <Icon
-          name="trophy"
-          size={11}
-        />
-      {:else}
-        <Icon
-          name="star"
-          size={11}
-        />
-      {/if}
-    </span>
-    <span class="skill-name">{row.name}</span>
+      </span>
+    {:else}
+      <span class="skill-ico">
+        {#if row.icon}
+          <img
+            src={row.icon}
+            alt=""
+            width="16"
+            height="16"
+            decoding="async"
+          />
+        {:else if row.candidate?.kind === 'race'}
+          <Icon
+            name="trophy"
+            size={11}
+          />
+        {:else}
+          <Icon
+            name="star"
+            size={11}
+          />
+        {/if}
+      </span>
+      <span class="skill-name">{row.name}</span>
+    {/if}
     {#if row.bucket === 'needed'}
       <span class="rw-tier is-needed">Need</span>
     {:else if row.bucket === 'nice'}
@@ -1248,101 +1523,147 @@
 
           <div class="preset-popover">
             <div class="pop-head">
-              <strong>Skill Presets</strong>
-              <span>Swap presets on the fly or paste a UMAMOE1. code</span>
+              <strong>Skill Lists</strong>
+            </div>
+
+            <div class="preset-filter-bar">
+              <div class="preset-search-wrap">
+                <Icon
+                  name="search"
+                  size={11}
+                />
+                <input
+                  type="text"
+                  class="preset-search-input"
+                  placeholder="Filter lists..."
+                  aria-label="Filter skill lists"
+                  bind:value={presetFilterQuery}
+                />
+                {#if presetFilterQuery}
+                  <button
+                    type="button"
+                    class="preset-search-clear"
+                    aria-label="Clear filter"
+                    onclick={() => (presetFilterQuery = '')}
+                  >
+                    <Icon
+                      name="close"
+                      size={10}
+                    />
+                  </button>
+                {/if}
+              </div>
+              <SegmentedControl
+                label="Filter preset group"
+                compact
+                options={presetGroupOptions}
+                value={presetGroupFilter}
+                onchange={(next) =>
+                  (presetGroupFilter = next as 'all' | 'loop' | 'ladder' | 'user')}
+              />
             </div>
 
             <div class="preset-pop-list">
-              <div class="preset-group-label">General</div>
-              <button
-                type="button"
-                class="preset-option"
-                class:is-active={activePreset.id === GENERAL_SPARK_PRESET.id}
-                onclick={(e) => selectPreset(GENERAL_SPARK_PRESET.id, e.currentTarget)}
-              >
-                <span class="preset-opt-main">
+              {#if totalFilteredPresets === 0}
+                <div class="preset-empty">No matching lists</div>
+              {/if}
+
+              {#if showGeneralPreset}
+                <div class="preset-group-label">General</div>
+                <button
+                  type="button"
+                  class="preset-option"
+                  class:is-active={activePreset.id === GENERAL_SPARK_PRESET.id}
+                  onclick={(e) => selectPreset(GENERAL_SPARK_PRESET.id, e.currentTarget)}
+                >
                   <span class="preset-opt-name">{GENERAL_SPARK_PRESET.name}</span>
-                  <span class="preset-opt-sub">Blue 3★, Pink aptitude, White stars</span>
-                </span>
-                {#if activePreset.id === GENERAL_SPARK_PRESET.id}
-                  <Icon
-                    name="check"
-                    size={13}
-                  />
-                {/if}
-              </button>
-
-              <div class="preset-group-label">Loop Presets</div>
-              {#each loopBuiltIns as preset (preset.id)}
-                <button
-                  type="button"
-                  class="preset-option"
-                  class:is-active={activePreset.id === preset.id}
-                  onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                >
-                  <span class="preset-opt-main">
-                    <span class="preset-opt-name">{preset.name}</span>
-                    <span class="preset-opt-sub">
-                      {preset.skill_ids.length} needed, {preset.nice_skill_ids.length} nice
-                    </span>
+                  <span class="preset-opt-end">
+                    <span class="preset-opt-count">Stars</span>
+                    {#if activePreset.id === GENERAL_SPARK_PRESET.id}
+                      <Icon
+                        name="check"
+                        size={12}
+                      />
+                    {/if}
                   </span>
-                  {#if activePreset.id === preset.id}
-                    <Icon
-                      name="check"
-                      size={13}
-                    />
-                  {/if}
                 </button>
-              {/each}
+              {/if}
 
-              <div class="preset-group-label">Ladder Generics</div>
-              {#each ladderBuiltIns as preset (preset.id)}
-                <button
-                  type="button"
-                  class="preset-option"
-                  class:is-active={activePreset.id === preset.id}
-                  onclick={(e) => selectPreset(preset.id, e.currentTarget)}
-                >
-                  <span class="preset-opt-main">
+              {#if filteredLoopPresets.length > 0}
+                <div class="preset-group-label">Loop</div>
+                {#each filteredLoopPresets as preset (preset.id)}
+                  <button
+                    type="button"
+                    class="preset-option"
+                    class:is-active={activePreset.id === preset.id}
+                    onclick={(e) => selectPreset(preset.id, e.currentTarget)}
+                    title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
+                  >
                     <span class="preset-opt-name">{preset.name}</span>
-                    <span class="preset-opt-sub">
-                      {preset.skill_ids.length} needed, {preset.nice_skill_ids.length} nice
+                    <span class="preset-opt-end">
+                      <span class="preset-opt-count">
+                        {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
+                      </span>
+                      {#if activePreset.id === preset.id}
+                        <Icon
+                          name="check"
+                          size={12}
+                        />
+                      {/if}
                     </span>
-                  </span>
-                  {#if activePreset.id === preset.id}
-                    <Icon
-                      name="check"
-                      size={13}
-                    />
-                  {/if}
-                </button>
-              {/each}
+                  </button>
+                {/each}
+              {/if}
 
-              {#if userPresets.length > 0}
-                <div class="preset-group-label">Imported Presets</div>
-                {#each userPresets as preset (preset.id)}
+              {#if filteredLadderPresets.length > 0}
+                <div class="preset-group-label">Generics</div>
+                {#each filteredLadderPresets as preset (preset.id)}
+                  <button
+                    type="button"
+                    class="preset-option"
+                    class:is-active={activePreset.id === preset.id}
+                    onclick={(e) => selectPreset(preset.id, e.currentTarget)}
+                    title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
+                  >
+                    <span class="preset-opt-name">{preset.name}</span>
+                    <span class="preset-opt-end">
+                      <span class="preset-opt-count">
+                        {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
+                      </span>
+                      {#if activePreset.id === preset.id}
+                        <Icon
+                          name="check"
+                          size={12}
+                        />
+                      {/if}
+                    </span>
+                  </button>
+                {/each}
+              {/if}
+
+              {#if filteredUserPresets.length > 0}
+                <div class="preset-group-label">Imported</div>
+                {#each filteredUserPresets as preset (preset.id)}
                   <div class="preset-user-row">
                     <button
                       type="button"
                       class="preset-option"
                       class:is-active={activePreset.id === preset.id}
                       onclick={(e) => selectPreset(preset.id, e.currentTarget)}
+                      title={`${preset.name}: ${preset.skill_ids.length} needed, ${preset.nice_skill_ids.length} nice`}
                     >
-                      <span class="preset-opt-main">
-                        <span class="preset-opt-name">{preset.name}</span>
-                        <span class="preset-opt-sub">
-                          {preset.skill_ids.length} needed, {preset.nice_skill_ids.length} nice
-                          {#if preset.avoid_skill_ids.length > 0}
-                            , {preset.avoid_skill_ids.length} avoid
-                          {/if}
+                      <span class="preset-opt-name">{preset.name}</span>
+                      <span class="preset-opt-end">
+                        <span class="preset-opt-count">
+                          {preset.skill_ids.length}n / {preset.nice_skill_ids.length}
                         </span>
+                        {#if activePreset.id === preset.id}
+                          <Icon
+                            name="check"
+                            size={12}
+                          />
+                        {/if}
                       </span>
-                      {#if activePreset.id === preset.id}
-                        <Icon
-                          name="check"
-                          size={13}
-                        />
-                      {/if}
                     </button>
                     <IconButton
                       icon="trash"
@@ -1374,21 +1695,19 @@
                 >
                   Import
                 </Button>
-              </div>
-              {#if importError}
-                <div class="preset-import-error">{importError}</div>
-              {/if}
-              {#if isPresetMode}
-                <div class="preset-export-row">
+                {#if isPresetMode}
                   <Button
                     variant="secondary"
                     size="sm"
                     icon="copy"
                     onclick={handleCopyActivePresetCode}
                   >
-                    {copyFeedback || 'Copy UMAMOE1.'}
+                    {copyFeedback ? 'Copied' : 'Copy'}
                   </Button>
-                </div>
+                {/if}
+              </div>
+              {#if importError}
+                <div class="preset-import-error">{importError}</div>
               {/if}
             </div>
           </div>
@@ -1421,8 +1740,7 @@
 
           <div class="filters-popover">
             <div class="pop-head">
-              <strong>Blue & Pink Filters</strong>
-              <span>Optional stat or aptitude targets</span>
+              <strong>Blue & Pink Targets</strong>
             </div>
 
             <div class="filters-section">
@@ -1518,7 +1836,7 @@
           {#if odds.rerollsRemaining > 0}
             {formatSparkPct(headlineBeatOneRollPct)}
           {:else}
-            {formatSparkRarityOdds(bestRarity.topPct, bestRarity.bottomPct)}
+            {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
           {/if}
         </strong>
         <span class="verdict-text">
@@ -1551,17 +1869,35 @@
 
     <div class="verdict-side">
       {#if isPresetMode}
-        <span class="verdict-summary-pair">
-          <strong class:is-good={activeNeededHits > 0}>
-            {activeNeededHits}/{totalPresetNeededCount} needed
-          </strong>
-          <span class="verdict-sub">
-            {niceHitCount} nice, {formatSparkRarityOdds(bestRarity.topPct, bestRarity.bottomPct)}
+        <span
+          class="verdict-summary-pair"
+          title={formatRollRarityTitle(bestRarity)}
+        >
+          <span class={`rarity-pill tier-${bestRarity.rarityTier}`}>
+            {rollTierShortLabel(bestRarity.rarityTier)}
           </span>
+          <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
+            {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
+          </strong>
+          <strong class:is-good={bestRollNeededHits > 0}>
+            {bestRollNeededHits}/{totalPresetNeededCount} need
+          </strong>
+          <span class="verdict-sub">{bestRollNiceHits} nice</span>
         </span>
       {:else}
-        <span class="verdict-summary-pair">
-          <strong>{formatSparkRarityOdds(bestRarity.topPct, bestRarity.bottomPct)}</strong>
+        <span
+          class="verdict-summary-pair"
+          title={formatRollRarityTitle(bestRarity)}
+        >
+          <span class={`rarity-pill tier-${bestRarity.rarityTier}`}>
+            {rollTierShortLabel(bestRarity.rarityTier)}
+          </span>
+          <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
+            {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
+          </strong>
+          {#if bestRarity.topPct < 50}
+            <span class="verdict-sub">{formatSparkOneInN(bestRarity.topPct)}</span>
+          {/if}
           <span class="verdict-sub">
             {bestRarity.totalStars}★
             <span
@@ -1587,22 +1923,26 @@
     <div class="active-filter-bar">
       <div class="active-filter-chips">
         {#each [...wantedBlueStats] as idx (`fb-${idx}`)}
-          <FilterChip
-            label={`Blue: ${STAT_SHORT_LABELS[idx]}`}
-            selected
-            removable
-            onclick={() => toggleBlueTarget(idx)}
-            onremove={() => toggleBlueTarget(idx)}
-          />
+          <span class="filter-chip-slot is-blue">
+            <FilterChip
+              label={`Blue: ${STAT_SHORT_LABELS[idx]}`}
+              selected
+              removable
+              onclick={() => toggleBlueTarget(idx)}
+              onremove={() => toggleBlueTarget(idx)}
+            />
+          </span>
         {/each}
         {#each [...wantedPinkKeys] as key (`fp-${key}`)}
-          <FilterChip
-            label={`Pink: ${PINK_APTITUDE_LABELS[key]}`}
-            selected
-            removable
-            onclick={() => togglePinkTarget(key)}
-            onremove={() => togglePinkTarget(key)}
-          />
+          <span class="filter-chip-slot is-pink">
+            <FilterChip
+              label={`Pink: ${PINK_APTITUDE_LABELS[key]}`}
+              selected
+              removable
+              onclick={() => togglePinkTarget(key)}
+              onremove={() => togglePinkTarget(key)}
+            />
+          </span>
         {/each}
       </div>
       <Button
@@ -1615,18 +1955,64 @@
     </div>
   {/if}
 
+  {#if rollHistory.length > 1}
+    <div class="rolls-bar">
+      <div class="rolls-bar-left">
+        <h3>
+          {rollHistory.length > 2 && rollViewMode === 'top2'
+            ? `Top 2 of ${rollHistory.length} Rolls`
+            : `Rolls (${rollHistory.length})`}
+        </h3>
+        {#if inspectedRollEntry}
+          <span class="rolls-bar-meta">
+            Inspecting <strong>{inspectedRollEntry.label}</strong>
+            {#if hiddenRollCount > 0}
+              ({hiddenRollCount} lower hidden)
+            {/if}
+          </span>
+        {/if}
+      </div>
+      <div class="rolls-bar-right">
+        <span class="rolls-bar-hint">Click roll to inspect</span>
+        {#if rollHistory.length > 2}
+          <SegmentedControl
+            label="Visible rolls"
+            compact
+            options={rollViewModeOptions}
+            value={rollViewMode}
+            onchange={(next) => {
+              rollViewMode = next as 'top2' | 'all';
+            }}
+          />
+        {/if}
+      </div>
+    </div>
+  {/if}
+
   <div
     class="rolls-band"
-    class:is-single={rollHistory.length === 1}
-    class:is-two={rollHistory.length === 2}
-    class:is-three={rollHistory.length >= 3}
+    class:is-single={visibleRollHistory.length === 1}
+    class:is-two={visibleRollHistory.length === 2}
+    class:is-three={visibleRollHistory.length >= 3}
   >
-    {#each rollHistory as entry (entry.step)}
+    {#each visibleRollHistory as entry (entry.step)}
       {@const isBest = rollHistory.length > 1 && entry.step === bestHistoryStep}
+      {@const isInspected = rollHistory.length > 1 && entry.step === inspectedRollEntry?.step}
       {@const sortedWhites = sortedRollWhites(entry.roll.whites)}
-      <div
-        class="roll-col"
+      <button
+        type="button"
+        class={`roll-col tier-${entry.rarity.rarityTier}`}
         class:is-best={isBest}
+        class:is-inspected={isInspected}
+        class:is-clickable={rollHistory.length > 1}
+        aria-pressed={rollHistory.length > 1 ? isInspected : undefined}
+        disabled={rollHistory.length <= 1}
+        onclick={() => {
+          if (rollHistory.length > 1) selectInspectedRoll(entry.step);
+        }}
+        title={rollHistory.length > 1
+          ? `Click to inspect ${entry.label} below (${formatRollRarityTitle(entry.rarity)})`
+          : formatRollRarityTitle(entry.rarity)}
       >
         <div class="roll-col-head">
           <div class="roll-col-title">
@@ -1634,65 +2020,93 @@
             {#if isBest}
               <Badge tone="success">Best</Badge>
             {/if}
+            <span class={`rarity-pill tier-${entry.rarity.rarityTier}`}>
+              {rollTierShortLabel(entry.rarity.rarityTier)}
+            </span>
           </div>
           <span
             class="roll-col-metric"
-            class:is-good={isPresetMode && entry.neededHits > 0}
+            title={formatRollRarityTitle(entry.rarity)}
           >
             {#if isPresetMode && totalPresetNeededCount > 0}
-              <span>{entry.neededHits}/{totalPresetNeededCount} need</span>
-              <span class="roll-col-luck">
-                {formatSparkRarityOdds(entry.rarity.topPct, entry.rarity.bottomPct)}
+              <span
+                class="roll-need-count"
+                class:is-good={entry.neededHits > 0}
+              >
+                {entry.neededHits}/{totalPresetNeededCount}
               </span>
-            {:else}
-              {formatSparkRarityOdds(entry.rarity.topPct, entry.rarity.bottomPct)}
+            {/if}
+            <span class={`rarity-pct tier-${entry.rarity.rarityTier}`}>
+              {formatRollRarityPct(entry.rarity.topPct, entry.rarity.bottomPct)}
+            </span>
+            {#if rollHistory.length > 1}
+              <span
+                class="roll-inspect-pill"
+                class:is-active={isInspected}
+              >
+                {isInspected ? 'Viewing' : 'View'}
+              </span>
             {/if}
           </span>
         </div>
 
+        <div
+          class="roll-quality-track"
+          title={formatRollRarityTitle(entry.rarity)}
+          aria-hidden="true"
+        >
+          <span
+            class={`roll-quality-fill tier-${entry.rarity.rarityTier}`}
+            style:width={`${rollQualityBarPct(entry.rarity.topPct)}%`}
+          ></span>
+        </div>
+
         <div class="roll-col-body">
-          <div class="roll-core-group">
-            <div class="roll-core-pair">
-              {#if entry.roll.blue}
-                <SparkItem
-                  tone="blue"
-                  name={entry.roll.blue.name}
-                  level={entry.roll.blue.stars}
-                  compact
-                  matched={isBlueMatched(entry.roll.blue)}
-                  chance={entry.roll.blue.stars === 3
-                    ? formatSparkRarityOdds(entry.rarity.blueTopPct, entry.rarity.blueBottomPct)
-                    : undefined}
-                  title={chipTitle(entry.roll.blue)}
-                />
-              {/if}
-              {#if entry.roll.pink}
-                <SparkItem
-                  tone="pink"
-                  name={entry.roll.pink.name}
-                  level={entry.roll.pink.stars}
-                  compact
-                  matched={isPinkMatched(entry.roll.pink)}
-                  title={chipTitle(entry.roll.pink)}
-                />
-              {/if}
-            </div>
+          <div class="roll-core-row">
+            {#if entry.roll.blue}
+              <SparkItem
+                tone="blue"
+                name={entry.roll.blue.name}
+                level={entry.roll.blue.stars}
+                compact
+                matched={isBlueMatched(entry.roll.blue)}
+                chance={entry.roll.blue.stars === 3
+                  ? formatSparkPct(entry.rarity.blueTopPct)
+                  : undefined}
+                title={`${chipTitle(entry.roll.blue)} (${formatSparkPct(entry.rarity.blueTopPct)}, ${formatSparkRarityOdds(entry.rarity.blueTopPct, entry.rarity.blueBottomPct)})`}
+              />
+            {/if}
+            {#if entry.roll.pink}
+              <SparkItem
+                tone="pink"
+                name={entry.roll.pink.name}
+                level={entry.roll.pink.stars}
+                compact
+                matched={isPinkMatched(entry.roll.pink)}
+                chance={entry.roll.pink.stars === 3
+                  ? formatSparkPct(entry.rarity.pinkTopPct)
+                  : undefined}
+                title={`${chipTitle(entry.roll.pink)} (${formatSparkPct(entry.rarity.pinkTopPct)}, ${formatSparkRarityOdds(entry.rarity.pinkTopPct, entry.rarity.pinkBottomPct)})`}
+              />
+            {/if}
             {#if entry.roll.green}
-              <div class="roll-core-unique">
-                <SparkItem
-                  tone="green"
-                  name={entry.roll.green.name}
-                  level={entry.roll.green.stars}
-                  compact
-                  title={chipTitle(entry.roll.green)}
-                />
-              </div>
+              <SparkItem
+                tone="green"
+                name={entry.roll.green.name}
+                level={entry.roll.green.stars}
+                compact
+                title={chipTitle(entry.roll.green)}
+              />
             {/if}
           </div>
 
           <div class="roll-whites-box">
             <div class="roll-whites-head">
-              <span>Whites</span>
+              <span>
+                Whites{#if !isPresetMode && bestTrackedFitPreset}
+                  <span class="roll-whites-ref">({bestTrackedFitPreset.name})</span>
+                {/if}
+              </span>
               <strong>{entry.roll.whiteCount}W ({entry.roll.whiteStarTotal}★)</strong>
             </div>
             {#if sortedWhites.length > 0}
@@ -1700,35 +2114,47 @@
                 {#each sortedWhites as w (`${entry.step}-${w.id}`)}
                   {@const wBucket = bucketForRolledWhite(w)}
                   {@const wIcon = iconForRolledWhite(w)}
+                  {@const wGold = w.whiteKind === 'skill' && isRolledWhiteGold(w)}
                   <li
                     class="roll-white-row"
                     class:is-needed={wBucket === 'needed'}
                     class:is-nice={wBucket === 'nice'}
                     class:is-avoid={wBucket === 'avoid'}
-                    title={chipTitle(w)}
+                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${wBucket === 'needed' ? 'Needed' : wBucket === 'nice' ? 'Nice' : 'Avoid'}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
                   >
-                    <span class="rw-ico">
-                      {#if wIcon}
-                        <img
-                          src={wIcon}
-                          alt=""
-                          width="14"
-                          height="14"
-                          decoding="async"
+                    {#if w.whiteKind === 'skill' && wIcon}
+                      <span class="rw-chip-wrap">
+                        <SkillChip
+                          name={w.name}
+                          icon={wIcon}
+                          rarity={wGold ? 'gold' : 'normal'}
+                          variant="row"
                         />
-                      {:else if w.whiteKind === 'race'}
-                        <Icon
-                          name="trophy"
-                          size={11}
-                        />
-                      {:else}
-                        <Icon
-                          name="star"
-                          size={10}
-                        />
-                      {/if}
-                    </span>
-                    <span class="rw-name">{w.name}</span>
+                      </span>
+                    {:else}
+                      <span class="rw-ico">
+                        {#if wIcon}
+                          <img
+                            src={wIcon}
+                            alt=""
+                            width="15"
+                            height="15"
+                            decoding="async"
+                          />
+                        {:else if w.whiteKind === 'race'}
+                          <Icon
+                            name="trophy"
+                            size={11}
+                          />
+                        {:else}
+                          <Icon
+                            name="star"
+                            size={10}
+                          />
+                        {/if}
+                      </span>
+                      <span class="rw-name">{w.name}</span>
+                    {/if}
                     {#if wBucket === 'needed'}
                       <span class="rw-tier is-needed">Need</span>
                     {:else if wBucket === 'nice'}
@@ -1751,7 +2177,7 @@
             {/if}
           </div>
         </div>
-      </div>
+      </button>
     {/each}
   </div>
 
@@ -1881,14 +2307,14 @@
         <div class="pool-top">
           <div class="pool-top-main">
             <span class="pool-cat is-blue">Blue</span>
-            {#if activeBestRoll.blue}
+            {#if inspectedRoll.blue}
               <SparkItem
                 tone="blue"
-                name={activeBestRoll.blue.name}
-                level={activeBestRoll.blue.stars}
+                name={inspectedRoll.blue.name}
+                level={inspectedRoll.blue.stars}
                 compact
-                matched={isBlueMatched(activeBestRoll.blue)}
-                title={chipTitle(activeBestRoll.blue)}
+                matched={isBlueMatched(inspectedRoll.blue)}
+                title={chipTitle(inspectedRoll.blue)}
               />
             {:else}
               <span class="pool-none">-</span>
@@ -1940,7 +2366,7 @@
         <div class="blue-stat-grid">
           {#each odds.blueStatTiers as stat (stat.shortLabel)}
             {@const statKey = CAREER_STAT_KEYS[stat.statIndex]}
-            {@const isRolledStat = activeBestRoll.blue?.statIndex === stat.statIndex}
+            {@const isRolledStat = inspectedRoll.blue?.statIndex === stat.statIndex}
             <button
               type="button"
               class="stat-cell-btn"
@@ -1976,14 +2402,14 @@
         <div class="pool-top">
           <div class="pool-top-main">
             <span class="pool-cat is-pink">Pink</span>
-            {#if activeBestRoll.pink}
+            {#if inspectedRoll.pink}
               <SparkItem
                 tone="pink"
-                name={activeBestRoll.pink.name}
-                level={activeBestRoll.pink.stars}
+                name={inspectedRoll.pink.name}
+                level={inspectedRoll.pink.stars}
                 compact
-                matched={isPinkMatched(activeBestRoll.pink)}
-                title={chipTitle(activeBestRoll.pink)}
+                matched={isPinkMatched(inspectedRoll.pink)}
+                title={chipTitle(inspectedRoll.pink)}
               />
             {:else}
               <span class="pool-none">-</span>
@@ -2032,7 +2458,7 @@
 
         <div class="pink-apt-grid">
           {#each odds.eligiblePinkKeys as key (key)}
-            {@const isRolledApt = activeBestRoll.pink?.aptitudeKey === key}
+            {@const isRolledApt = inspectedRoll.pink?.aptitudeKey === key}
             <button
               type="button"
               class="apt-cell-btn"
@@ -2092,7 +2518,7 @@
           {#if isPresetMode}
             {effectiveWhiteTab === 'hits' ? 'Roll %' : 'Click to swap'}
           {:else}
-            {activeBestRoll.whiteCount}W ({activeBestRoll.whiteStarTotal}★)
+            {inspectedRoll.whiteCount}W ({inspectedRoll.whiteStarTotal}★)
           {/if}
         </span>
       </div>
@@ -2104,29 +2530,32 @@
               {#each hitPresetRows as row (row.id)}
                 <button
                   type="button"
-                  class="skill-row is-hit"
+                  class="skill-row"
+                  class:is-hit={row.bucket === 'needed'}
+                  class:is-hit-nice={row.bucket === 'nice'}
                   title={row.bucket === 'needed'
                     ? `Move ${row.name} to Nice`
                     : `Promote ${row.name} to Needed`}
                   onclick={() => cycleRowBucket(row)}
                 >
-                  <span class="skill-ico">
-                    {#if row.icon}
-                      <img
-                        src={row.icon}
-                        alt=""
-                        width="16"
-                        height="16"
-                        decoding="async"
+                  {#if row.icon}
+                    <span class="skill-chip-wrap">
+                      <SkillChip
+                        name={row.name}
+                        icon={row.icon}
+                        rarity={row.isGoldSource ? 'gold' : 'normal'}
+                        variant="row"
                       />
-                    {:else}
+                    </span>
+                  {:else}
+                    <span class="skill-ico">
                       <Icon
                         name="star"
                         size={11}
                       />
-                    {/if}
-                  </span>
-                  <span class="skill-name">{row.name}</span>
+                    </span>
+                    <span class="skill-name">{row.name}</span>
+                  {/if}
                   <span
                     class="rw-tier"
                     class:is-needed={row.bucket === 'needed'}
@@ -2187,7 +2616,7 @@
                 </div>
               {/each}
               {#each hitAvoidRows as row (row.id)}
-                <div class="skill-row is-static">
+                <div class="skill-row is-static is-hit-avoid">
                   <span class="skill-ico">
                     {#if row.icon}
                       <img
@@ -2261,32 +2690,53 @@
             {#each generalList as cand (`gen-${cand.key}`)}
               {@const hitStars = candidateHitStars(cand)}
               {@const candIcon = iconForSparkCandidate(cand, skillsCatalog)}
+              {@const gBucket = bucketForGeneralCandidate(cand)}
               <div
                 class="skill-row is-static"
-                class:is-hit={hitStars > 0}
+                class:is-hit={hitStars > 0 && gBucket !== 'nice' && gBucket !== 'avoid'}
+                class:is-hit-nice={hitStars > 0 && gBucket === 'nice'}
+                class:is-hit-avoid={hitStars > 0 && gBucket === 'avoid'}
               >
-                <span class="skill-ico">
-                  {#if candIcon}
-                    <img
-                      src={candIcon}
-                      alt=""
-                      width="16"
-                      height="16"
-                      decoding="async"
+                {#if cand.kind === 'skill' && candIcon}
+                  <span class="skill-chip-wrap">
+                    <SkillChip
+                      name={cand.name}
+                      icon={candIcon}
+                      rarity={cand.isGoldSource ? 'gold' : 'normal'}
+                      variant="row"
                     />
-                  {:else if cand.kind === 'race'}
-                    <Icon
-                      name="trophy"
-                      size={11}
-                    />
-                  {:else}
-                    <Icon
-                      name="star"
-                      size={11}
-                    />
-                  {/if}
-                </span>
-                <span class="skill-name">{cand.name}</span>
+                  </span>
+                {:else}
+                  <span class="skill-ico">
+                    {#if candIcon}
+                      <img
+                        src={candIcon}
+                        alt=""
+                        width="16"
+                        height="16"
+                        decoding="async"
+                      />
+                    {:else if cand.kind === 'race'}
+                      <Icon
+                        name="trophy"
+                        size={11}
+                      />
+                    {:else}
+                      <Icon
+                        name="star"
+                        size={11}
+                      />
+                    {/if}
+                  </span>
+                  <span class="skill-name">{cand.name}</span>
+                {/if}
+                {#if gBucket === 'needed'}
+                  <span class="rw-tier is-needed">Need</span>
+                {:else if gBucket === 'nice'}
+                  <span class="rw-tier is-nice">Nice</span>
+                {:else if gBucket === 'avoid'}
+                  <span class="rw-tier is-avoid">Avoid</span>
+                {/if}
                 {#if cand.isGoldSource}
                   <span class="skill-tag is-gold">Gold</span>
                 {:else if cand.kind === 'scenario'}
@@ -2446,17 +2896,63 @@
 
   <Dialog
     bind:open={listsDialogOpen}
-    title="Parent Fit Across Skill Lists"
-    description="See which skill lists this roll matches and switch active targets."
+    title="Fit Across Skill Lists"
     icon="cards"
-    maxWidth="680px"
+    maxWidth="500px"
+    maxHeight="76dvh"
+    contentPadding="10px 12px"
+    mobileContentPadding="8px 10px"
     compact
   >
     <div class="lists-dialog-body">
       <div class="lists-dialog-filter">
-        <span class="lists-dialog-filter-label">
-          Tracked lists ({comparedPresetsList.length}/{allComparablePresets.length})
-        </span>
+        <div class="lists-dialog-filter-head">
+          <span class="lists-dialog-filter-label">
+            Tracked ({comparedPresetsList.length}/{allComparablePresets.length})
+          </span>
+          <div class="lists-dialog-filter-tools">
+            <div class="preset-search-wrap preset-search-wrap--dialog">
+              <Icon
+                name="search"
+                size={11}
+              />
+              <input
+                type="text"
+                class="preset-search-input"
+                placeholder="Filter lists or skills..."
+                aria-label="Filter lists or hit skills"
+                bind:value={listsDialogQuery}
+              />
+              {#if listsDialogQuery}
+                <button
+                  type="button"
+                  class="preset-search-clear"
+                  aria-label="Clear filter"
+                  onclick={() => (listsDialogQuery = '')}
+                >
+                  <Icon
+                    name="close"
+                    size={10}
+                  />
+                </button>
+              {/if}
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={selectAllComparedPresets}
+            >
+              All
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={selectOnlyBestComparedPresets}
+            >
+              Top hits
+            </Button>
+          </div>
+        </div>
         <div class="lists-dialog-chips">
           {#each allComparablePresets as preset (preset.id)}
             <FilterChip
@@ -2469,9 +2965,12 @@
       </div>
 
       <div class="lists-dialog-rows">
-        {#each crossPresetFits as fit, idx (fit.preset.id)}
+        {#if filteredDialogCrossPresetFits.length === 0}
+          <div class="sub-empty">No matching lists or hit skills.</div>
+        {/if}
+        {#each filteredDialogCrossPresetFits as fit, idx (fit.preset.id)}
           {@const isActiveList = fit.preset.id === activePreset.id}
-          {@const isBestFit = idx === 0 && fit.usefulHits > 0}
+          {@const isBestFit = idx === 0 && !listsDialogQuery && fit.usefulHits > 0}
           {@const barPct = Math.round((fit.usefulHits / maxCrossUsefulHits) * 100)}
           <div
             class="dialog-fit-row"
@@ -2484,7 +2983,7 @@
                 {#if isActiveList}
                   <span class="fit-tag is-active">Active</span>
                 {:else if isBestFit}
-                  <span class="fit-tag is-best">Best fit</span>
+                  <span class="fit-tag is-best">Best</span>
                 {/if}
               </div>
               <div class="dialog-fit-end">
@@ -2493,7 +2992,7 @@
                     class="fit-need-count"
                     class:is-hit={fit.neededHits > 0}
                   >
-                    {fit.neededHits}/{fit.neededTotal} needed
+                    {fit.neededHits}/{fit.neededTotal}
                   </strong>
                   <span
                     class="fit-nice-count"
@@ -2523,27 +3022,39 @@
                     listsDialogOpen = false;
                   }}
                 >
-                  {isActiveList ? 'Active' : 'Use list'}
+                  {isActiveList ? 'Active' : 'Use'}
                 </Button>
               </div>
             </div>
 
-            <div class="dialog-fit-hits">
-              {#if fit.hitNeededNames.length > 0 || fit.hitNiceNames.length > 0}
+            {#if fit.hitNeededNames.length > 0 || fit.hitNiceNames.length > 0}
+              <div class="dialog-fit-hits">
                 {#each fit.hitNeededNames as skillName (`need-${fit.preset.id}-${skillName}`)}
                   <span class="dialog-hit-chip is-needed">{skillName}</span>
                 {/each}
                 {#each fit.hitNiceNames as skillName (`nice-${fit.preset.id}-${skillName}`)}
                   <span class="dialog-hit-chip is-nice">{skillName}</span>
                 {/each}
-              {:else}
-                <span class="dialog-hit-empty">No matching skill hits on this roll</span>
-              {/if}
-            </div>
+              </div>
+            {:else}
+              <div class="dialog-fit-hits">
+                <span class="dialog-hit-empty">No hits on this roll</span>
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
     </div>
+
+    {#snippet actions()}
+      <Button
+        variant="primary"
+        size="sm"
+        onclick={() => (listsDialogOpen = false)}
+      >
+        Done
+      </Button>
+    {/snippet}
   </Dialog>
 </section>
 

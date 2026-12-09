@@ -4,6 +4,7 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import {
     companionRepository,
@@ -14,9 +15,11 @@
 
   interface Props {
     accountId: string;
+    isSignedIn?: boolean;
+    onOpenSetup?: () => void;
   }
 
-  let { accountId }: Props = $props();
+  let { accountId, isSignedIn = false, onOpenSetup }: Props = $props();
 
   let loading = $state(false);
   let saving = $state(false);
@@ -202,13 +205,40 @@
 </script>
 
 {#if !accountId}
-  <Banner
+  <EmptyState
+    icon="shield"
     title="Verified trainer account required"
-    tone="info"
-    reportable={false}
+    description="Sign in and verify a linked trainer account to inspect or update companion sync preferences."
   >
-    Sign in and verify a linked trainer account to inspect or update companion sync preferences.
-  </Banner>
+    {#snippet actions()}
+      {#if !isSignedIn}
+        <Button
+          variant="primary"
+          size="sm"
+          href="/login?returnTo=/companion/sync"
+        >
+          Sign In
+        </Button>
+      {:else}
+        <Button
+          variant="primary"
+          size="sm"
+          href="/settings"
+        >
+          Link Trainer ID
+        </Button>
+      {/if}
+      {#if onOpenSetup}
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={onOpenSetup}
+        >
+          Open Setup
+        </Button>
+      {/if}
+    {/snippet}
+  </EmptyState>
 {:else if loading}
   <Spinner
     centered

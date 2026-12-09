@@ -102,6 +102,7 @@ export interface DecodedRewardItem {
   kind: 'skill' | 'param' | 'condition' | 'bond' | 'text';
   label: string;
   tone: 'positive' | 'negative' | 'neutral';
+  gmColor?: 'red' | 'blue' | 'yellow';
   skill?: {
     skillId: number;
     name: string;
@@ -902,11 +903,23 @@ export function decodeChoiceRewardGain(
           ? 'param'
           : 'text';
 
+  const gmColor: 'red' | 'blue' | 'yellow' | undefined =
+    gain.display_id === 24
+      ? gain.effect_value_0 === 1 || gain.effect_value_0 === 9040
+        ? 'red'
+        : gain.effect_value_0 === 2 || gain.effect_value_0 === 9041
+          ? 'blue'
+          : gain.effect_value_0 === 3 || gain.effect_value_0 === 9042
+            ? 'yellow'
+            : undefined
+      : undefined;
+
   return [
     {
       kind,
       label: text,
-      tone: isNegative || isBadCondition ? 'negative' : isNeutral ? 'neutral' : 'positive'
+      tone: isNegative || isBadCondition ? 'negative' : isNeutral ? 'neutral' : 'positive',
+      ...(gmColor ? { gmColor } : {})
     }
   ];
 }

@@ -453,7 +453,7 @@ export interface SampleAceOptimizerSkillGain {
 export interface SampleAceOptimizerOutput {
   mode: OptimizeMode;
   targetLabel: string;
-  unitLabel: 'L' | 'TT pts';
+  unitLabel: 'L' | 'TT pts' | 'own pts' | 'rating';
   totalGain: number;
   spentSp: number;
   remainingSp: number;
@@ -487,6 +487,7 @@ const SAMPLE_SKILL_VALUE_WEIGHTS: Readonly<
 
 export function buildSampleAceOptimizerPreview(params: {
   mode: OptimizeMode;
+  ttGoal?: 'points' | 'procs' | 'rating';
   targetLabel: string;
   spBudget: number;
   offers: ReadonlyArray<{
@@ -498,14 +499,21 @@ export function buildSampleAceOptimizerPreview(params: {
     skipped: boolean;
   }>;
 }): SampleAceOptimizerOutput {
-  const { mode, targetLabel, spBudget, offers } = params;
+  const { mode, ttGoal = 'points', targetLabel, spBudget, offers } = params;
   const isTt = mode !== 'cm';
-  const unitLabel: 'L' | 'TT pts' = isTt ? 'TT pts' : 'L';
+  const unitLabel: 'L' | 'TT pts' | 'own pts' | 'rating' = !isTt
+    ? 'L'
+    : ttGoal === 'procs'
+      ? 'own pts'
+      : ttGoal === 'rating'
+        ? 'rating'
+        : 'TT pts';
+  const goalScale = !isTt ? 1 : ttGoal === 'procs' ? 0.68 : ttGoal === 'rating' ? 0.56 : 1;
   const scored = offers
     .filter((o) => !o.skipped)
     .map((o) => {
       const ref = SAMPLE_SKILL_VALUE_WEIGHTS[o.skillId] ?? { cm: 0.21, tt: 190, fire: 72 };
-      const rawGain = isTt ? ref.tt : ref.cm;
+      const rawGain = isTt ? ref.tt * goalScale : ref.cm;
       const gain = isTt ? Math.round(rawGain) : Math.round(rawGain * 100) / 100;
       const ratio = o.cost > 0 ? gain / o.cost : gain;
       return {

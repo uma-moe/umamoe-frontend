@@ -406,13 +406,9 @@
   }
 
   .insp-sp-saved {
-    color: #4ade80;
+    color: var(--accent-success);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
-  }
-
-  :global(:root[data-theme='light']) .insp-sp-saved {
-    color: #15803d;
   }
 
   .insp-chip-list {
@@ -424,19 +420,19 @@
   }
 
   .insp-hint-chips {
-    --skill-row-height: 17px;
-    --skill-row-icon: 14px;
-    --skill-row-gap: 3px;
-    --skill-row-pad-left: 4px;
+    --skill-row-height: 18px;
+    --skill-row-icon: 15px;
+    --skill-row-gap: 4px;
+    --skill-row-pad-left: 6px;
     --skill-row-pad-right: 4px;
-    --skill-row-font-size: 10.5px;
+    --skill-row-font-size: 11px;
   }
 
   .insp-hint-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 1px 6px 1px 2px;
+    padding: 2px 6px 2px 3px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xs);
     background: var(--surface-2);
@@ -453,12 +449,8 @@
 
   .insp-hint-sp {
     font-weight: 800;
-    color: #4ade80;
+    color: var(--accent-success);
     white-space: nowrap;
-  }
-
-  :global(:root[data-theme='light']) .insp-hint-sp {
-    color: #15803d;
   }
 
   .insp-empty {

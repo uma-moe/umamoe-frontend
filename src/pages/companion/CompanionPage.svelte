@@ -673,9 +673,17 @@
           onSparkFullscreenChange={(active) => (sparkFullscreenActive = active)}
         />
       {:else if activeTab === 'runs'}
-        <CompanionRunsPanel accountId={selectedAccountId} />
+        <CompanionRunsPanel
+          accountId={selectedAccountId}
+          isSignedIn={Boolean($authUser)}
+          onOpenSetup={() => selectTab('setup')}
+        />
       {:else}
-        <CompanionSyncPanel accountId={selectedAccountId} />
+        <CompanionSyncPanel
+          accountId={selectedAccountId}
+          isSignedIn={Boolean($authUser)}
+          onOpenSetup={() => selectTab('setup')}
+        />
       {/if}
     </main>
   </div>

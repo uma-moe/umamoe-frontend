@@ -73,8 +73,17 @@
     spPlan = null,
     baseRatingFloor = null,
     hoverRatingDelta = null,
+    advisories = [],
     actions
   }: Props = $props();
+
+  const topAdvisory = $derived.by(() => {
+    const warn = advisories.find((a) => a.tone === 'warning');
+    if (warn) return warn;
+    const activeSuccess = advisories.find((a) => a.tone === 'success');
+    if (activeSuccess) return activeSuccess;
+    return null;
+  });
 
   let failedRankIcons = $state.raw<Set<string>>(new Set());
 
@@ -618,6 +627,19 @@
       {/each}
     </div>
   {/if}
+
+  {#if topAdvisory}
+    <div
+      class={`hero-advisory-bar hero-advisory-bar--${topAdvisory.tone}`}
+      title={topAdvisory.text}
+    >
+      <Icon
+        name={topAdvisory.tone === 'warning' ? 'warning' : 'star'}
+        size={12}
+      />
+      <span class="hero-advisory-text">{topAdvisory.text}</span>
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -701,61 +723,34 @@
 
   .cond-chip--fast-learner,
   .cond-chip--practice-good {
-    background: rgb(34 197 94 / 0.16);
-    color: #4ade80;
+    background: rgb(var(--accent-success-rgb) / 0.16);
+    color: var(--accent-success);
   }
 
   .cond-chip--charming {
-    background: rgb(244 114 182 / 0.16);
-    color: #f472b6;
+    background: rgb(var(--accent-pink-rgb) / 0.16);
+    color: var(--accent-pink);
   }
 
   .cond-chip--hot-topic {
-    background: rgb(56 189 248 / 0.16);
-    color: #38bdf8;
+    background: rgb(var(--accent-primary-rgb) / 0.16);
+    color: var(--accent-primary);
   }
 
   .cond-chip--bright,
   .cond-chip--warning {
-    background: rgb(245 158 11 / 0.16);
-    color: #fbbf24;
+    background: rgb(var(--accent-warning-rgb) / 0.16);
+    color: var(--accent-warning);
   }
 
   .cond-chip--danger {
-    background: rgb(239 68 68 / 0.18);
-    color: #f87171;
+    background: rgb(var(--accent-error-rgb) / 0.18);
+    color: var(--accent-error);
   }
 
   .cond-chip--neutral {
     background: var(--surface-3);
     color: var(--color-text);
-  }
-
-  :global(:root[data-theme='light']) .cond-chip--fast-learner,
-  :global(:root[data-theme='light']) .cond-chip--practice-good {
-    background: rgb(21 128 61 / 0.12);
-    color: #15803d;
-  }
-
-  :global(:root[data-theme='light']) .cond-chip--charming {
-    background: rgb(190 24 93 / 0.12);
-    color: #be185d;
-  }
-
-  :global(:root[data-theme='light']) .cond-chip--hot-topic {
-    background: rgb(2 132 199 / 0.12);
-    color: #0369a1;
-  }
-
-  :global(:root[data-theme='light']) .cond-chip--bright,
-  :global(:root[data-theme='light']) .cond-chip--warning {
-    background: rgb(180 83 9 / 0.12);
-    color: #b45309;
-  }
-
-  :global(:root[data-theme='light']) .cond-chip--danger {
-    background: rgb(185 28 28 / 0.12);
-    color: #b91c1c;
   }
 
   .hero-status-right {
@@ -1072,6 +1067,49 @@
     line-height: 1;
     white-space: nowrap;
     margin-left: auto;
+  }
+
+  .hero-advisory-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.25;
+    color: var(--color-text);
+    background: var(--surface-2);
+    min-width: 0;
+  }
+
+  .hero-advisory-bar :global(svg) {
+    flex: none;
+  }
+
+  .hero-advisory-bar--warning {
+    background: color-mix(in srgb, var(--accent-warning) 10%, var(--surface-2));
+    color: var(--color-text);
+  }
+
+  .hero-advisory-bar--warning :global(svg) {
+    color: var(--accent-warning);
+  }
+
+  .hero-advisory-bar--success {
+    background: color-mix(in srgb, var(--accent-success) 10%, var(--surface-2));
+    color: var(--color-text);
+  }
+
+  .hero-advisory-bar--success :global(svg) {
+    color: var(--accent-success);
+  }
+
+  .hero-advisory-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .stat-rank-img {

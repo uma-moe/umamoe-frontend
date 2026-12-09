@@ -19,8 +19,6 @@
 }
 
 .companion-shell {
-  /* Lock desktop typography, control tokens, and semantic blue accent so viewport media queries
-     and seasonal themes never reflow or tint cockpit controls red. */
   --accent-primary: var(--stat-speed);
   --accent-primary-rgb: 100 181 246;
   --color-accent: var(--stat-speed);
@@ -132,6 +130,107 @@
 
 .companion-shell :global(.segments button.selected) {
   border-color: transparent;
+}
+
+.companion-shell :global(dialog),
+.companion-shell :global(dialog.compact) {
+  --dialog-height-limit: min(540px, 76dvh);
+  --dialog-header-min-height: 38px;
+  --dialog-header-align: center;
+  --dialog-header-padding: 6px 10px 6px 12px;
+  --dialog-heading-direction: row;
+  --dialog-heading-items: baseline;
+  --dialog-heading-padding: 0;
+  --dialog-title-size: 13px;
+  --dialog-title-wrap: nowrap;
+  --dialog-description-size: 11px;
+  --dialog-description-wrap: nowrap;
+  --dialog-mobile-footer-padding: 7px 12px;
+  --control-height: 26px;
+  --touch-target: 26px;
+  width: min(92vw, 500px);
+  max-width: calc(100% - 16px);
+  max-height: min(540px, 76dvh);
+  height: fit-content;
+}
+
+.companion-shell :global(dialog.fixed-height),
+.companion-shell :global(dialog.mobile-fill) {
+  height: min(520px, 76dvh);
+}
+
+.companion-shell :global(dialog > .dialog-panel) {
+  max-height: min(540px, 76dvh);
+}
+
+.companion-shell :global(dialog > .dialog-panel > header) {
+  min-height: 38px;
+  padding: 6px 10px 6px 12px;
+}
+
+.companion-shell :global(dialog > .dialog-panel > header .header-icon),
+.companion-shell :global(dialog.compact > .dialog-panel > header .header-icon) {
+  display: grid;
+  height: 22px;
+  min-height: 22px;
+}
+
+.companion-shell :global(dialog > .dialog-panel > header .header-icon svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.companion-shell :global(dialog > .dialog-panel > header .heading) {
+  padding-block: 0;
+}
+
+.companion-shell :global(dialog > .dialog-panel > header .icon-button),
+.companion-shell :global(dialog > .dialog-panel > header .icon-button--sm) {
+  width: 24px;
+  height: 24px;
+}
+
+.companion-shell :global(dialog > .dialog-panel > footer) {
+  padding: 7px 12px;
+}
+
+.companion-shell :global(dialog .ui-button),
+.companion-shell :global(dialog .ui-button--sm) {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.companion-shell :global(dialog .ui-button svg) {
+  width: 13px;
+  height: 13px;
+}
+
+.companion-shell :global(dialog .cm-presets) {
+  --search-height: 40px;
+  --control-height: 28px;
+}
+
+.companion-shell :global(dialog .cm-presets .schedule) {
+  padding: 0 10px 10px;
+}
+
+.companion-shell :global(dialog .cm-presets .search) {
+  padding: 6px 0;
+}
+
+.companion-shell :global(dialog .cm-presets .presets) {
+  gap: 4px;
+}
+
+.companion-shell :global(dialog .cm-presets .preset) {
+  padding: 6px 10px;
+  gap: 8px;
+}
+
+.companion-shell :global(dialog .cm-presets .preset.selected) {
+  border-color: var(--border-secondary);
 }
 
 .companion-controls {

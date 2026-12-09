@@ -1625,10 +1625,10 @@
     min-width: 0;
     flex: 1 1 auto;
     overflow: hidden;
-    --skill-row-height: 15px;
+    --skill-row-height: 17px;
     --skill-row-icon: 14px;
-    --skill-row-gap: 3px;
-    --skill-row-pad-left: 4px;
+    --skill-row-gap: 4px;
+    --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
     --skill-row-font-size: 10.5px;
   }
@@ -1962,12 +1962,16 @@
 
   .sp-table th,
   .sp-table td {
-    padding: 1.5px 3px;
+    padding: 3px 4px;
     line-height: 1;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
     text-align: left;
     white-space: nowrap;
     vertical-align: middle;
+  }
+
+  .sp-table tbody td {
+    height: 24px;
   }
 
   .sp-table th:first-child,
@@ -2005,7 +2009,7 @@
   }
 
   .sp-table tbody tr.is-picked {
-    background: color-mix(in srgb, #22c55e 7%, transparent);
+    background: rgb(var(--accent-success-rgb) / 0.1);
   }
 
   .sp-table tbody tr.is-avoided {
@@ -2024,12 +2028,12 @@
     width: auto;
     max-width: 0;
     overflow: hidden;
-    --skill-row-height: 16px;
-    --skill-row-icon: 14px;
-    --skill-row-gap: 3px;
-    --skill-row-pad-left: 4px;
+    --skill-row-height: 18px;
+    --skill-row-icon: 15px;
+    --skill-row-gap: 4px;
+    --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
-    --skill-row-font-size: 10.5px;
+    --skill-row-font-size: 11px;
   }
 
   .sp-skill-wrap {
@@ -2315,18 +2319,18 @@
     min-width: 0;
     --skill-row-height: 17px;
     --skill-row-icon: 14px;
-    --skill-row-gap: 3px;
-    --skill-row-pad-left: 4px;
+    --skill-row-gap: 4px;
+    --skill-row-pad-left: 6px;
     --skill-row-pad-right: 4px;
     --skill-row-font-size: 10.5px;
   }
 
   .sp-learned-grid :global(.skill-chip.row) {
     max-width: 100%;
-    padding: 1px 4px 1px 1px;
+    padding: 1px 5px 1px 2px;
     border-radius: var(--radius-xs);
     background: var(--skill-bg, var(--surface-2));
-    border: 1px solid var(--skill-border, color-mix(in srgb, var(--border-subtle) 75%, transparent));
+    border: 1px solid var(--border-subtle);
   }
 
   .sp-learned-grid

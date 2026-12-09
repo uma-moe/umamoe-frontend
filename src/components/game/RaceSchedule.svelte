@@ -346,7 +346,7 @@
     color: var(--accent-primary);
   }
   .add-race :global(.ui-button:hover) {
-    border-color: var(--accent-primary);
+    border-color: var(--border-secondary);
     background: var(--color-accent-soft);
   }
   time {
@@ -371,7 +371,8 @@
     cursor: pointer;
   }
   .race-options button:hover {
-    border-color: var(--accent-primary);
+    border-color: var(--border-secondary);
+    background: var(--dialog-card-hover-bg);
   }
   .race-options button > span {
     display: block;

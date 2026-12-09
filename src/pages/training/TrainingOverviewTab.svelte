@@ -84,11 +84,11 @@
       <div class="training-card-head">
         <h2>Your Recent Progression (Score &amp; FFLogs Parse %)</h2>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           onclick={() => onOpenTab('runs')}
         >
-          All My Runs →
+          All My Runs
         </Button>
       </div>
       <LazyEChartsSurface
