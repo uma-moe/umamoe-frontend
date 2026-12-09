@@ -40,15 +40,9 @@
   import { openSimulatorHandoff } from '@/pages/simulator/simulator-handoff';
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import type { LiveCareerEventPayload } from '../companion-live-state';
-  import {
-    companionRepository,
-    type AnalyticsRollupEntry,
-    type SupportRosterEntry
-  } from '../companion-repository';
+  import { companionRepository, type AnalyticsRollupEntry } from '../companion-repository';
   import type { CompanionStageLayout } from '../companion-scale';
   import CompanionIntegrationsBar from '../CompanionIntegrationsBar.svelte';
-  import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
-  import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
   import {
@@ -358,53 +352,6 @@
   });
 
   const hasLiveCareer = $derived(Boolean(session.liveTurn || session.livePacket));
-
-  const startPacket = $derived(
-    session.livePacket && session.livePacket.kind === 'static' ? session.livePacket : null
-  );
-
-  let draft = $state<CareerDraftRecommendation | null>(null);
-  let draftError = $state('');
-  let draftBusy = $state(false);
-
-  $effect(() => {
-    const packet = startPacket;
-    const target = accountId;
-    if (!packet || !target) {
-      draft = null;
-      return;
-    }
-
-    let cancelled = false;
-    draftBusy = true;
-    void careerDraftRepository
-      .getDraft({
-        accountId: target,
-        cardId: packet.card_id,
-        scenarioId: packet.scenario_id,
-        region: packet.region
-      })
-      .then((result) => {
-        if (!cancelled) {
-          draft = result;
-          draftError = '';
-        }
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) {
-          draft = null;
-          draftError =
-            reason instanceof Error ? reason.message : 'Could not load the career draft.';
-        }
-      })
-      .finally(() => {
-        if (!cancelled) draftBusy = false;
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  });
 
   $effect(() => {
     if (hasLiveCareer && previewSample) {

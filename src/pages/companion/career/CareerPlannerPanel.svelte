@@ -2,7 +2,10 @@
   import { onMount } from 'svelte';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
-  import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
+  import {
+    supportTypeName,
+    type SupportCardData
+  } from '@/lib/game-data/support-cards/support-card-details';
   import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
@@ -38,10 +41,17 @@
     [...supportCards.values()].map((card) => ({
       id: String(card.id),
       title: card.cardFullName ?? card.cardName ?? card.name,
-      type: card.type as never,
-      rarity: (card.rarity >= 3 ? 'SSR' : card.rarity === 2 ? 'SR' : 'R') as 'SSR' | 'SR' | 'R'
+      type: supportTypeName(card.type),
+      rarity: supportRarity(card.rarity)
     }))
   );
+
+  function supportRarity(rarity: number): SupportCardPickerOption['rarity'] {
+    if (rarity >= 3) return 'SSR';
+    if (rarity === 2) return 'SR';
+
+    return 'R';
+  }
 
   function characterName(cardId: number): string {
     return characters.get(cardId)?.name ?? `Trainee ${cardId}`;

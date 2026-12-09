@@ -84,38 +84,44 @@
     }
   }
 
-  async function loadDraft(): Promise<void> {
+  $effect(() => {
     const current = declaration;
-    if (!current || !accountId) {
+    const account = accountId;
+    const schedule = scheduleId;
+    void scheduleRevision;
+    if (!current || !account) {
       draft = null;
       return;
     }
+
+    // A newer declaration must win over a slower response for an older one.
+    let cancelled = false;
     busy = true;
-    try {
-      draft = await careerDraftRepository.getDraft({
-        accountId,
+    careerDraftRepository
+      .getDraft({
+        accountId: account,
         cardId: current.card_id,
         scenarioId: current.scenario_id,
         style: current.style,
-        scheduleId: scheduleId ?? undefined
+        scheduleId: schedule ?? undefined
+      })
+      .then((result) => {
+        if (cancelled) return;
+        draft = result;
+        draftError = '';
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        draft = null;
+        draftError = reason instanceof Error ? reason.message : 'Could not load the draft plan.';
+      })
+      .finally(() => {
+        if (!cancelled) busy = false;
       });
-      draftError = '';
-    } catch (reason: unknown) {
-      draft = null;
-      draftError = reason instanceof Error ? reason.message : 'Could not load the draft plan.';
-    } finally {
-      busy = false;
-    }
-  }
 
-  $effect(() => {
-    void declaration?.card_id;
-    void declaration?.scenario_id;
-    void declaration?.style;
-    void scheduleId;
-    void scheduleRevision;
-    void accountId;
-    void loadDraft();
+    return () => {
+      cancelled = true;
+    };
   });
 
   function handleCharacterPick(values: string[]): void {

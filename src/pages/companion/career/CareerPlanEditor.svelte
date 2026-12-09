@@ -193,7 +193,7 @@
         note: note.trim() || null
       });
       const shared =
-        nextVisibility === 'private'
+        record.visibility === nextVisibility
           ? record
           : await careerPlanRepository.setVisibility(accountId, record.plan_id, nextVisibility);
       visibility = shared.visibility;
