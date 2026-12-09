@@ -51,15 +51,25 @@
     return ids.length > 0 && ids.every((id) => draftIds.includes(id));
   }
 
-  function toggleGroup(ids: number[]): void {
-    if (hidesGroup(ids)) draftIds = draftIds.filter((id) => !ids.includes(id));
-    else addFactors(ids);
-  }
-
   /** Groups hidden whole, which the chip list shows as one chip instead of a wall of sparks. */
   const hiddenGroups = $derived(
     lockRows.flatMap((row) => row.options).filter((option) => hidesGroup(option.ids))
   );
+
+  type LockGroup = (typeof hiddenGroups)[number];
+
+  /** Showing a group keeps the sparks another hidden group still covers, such as a Pace Chaser Medium skill. */
+  function toggleGroup(group: LockGroup): void {
+    if (!hidesGroup(group.ids)) {
+      addFactors(group.ids);
+      return;
+    }
+
+    const stillHidden = new Set(
+      hiddenGroups.filter((other) => other.key !== group.key).flatMap((other) => other.ids)
+    );
+    draftIds = draftIds.filter((id) => !group.ids.includes(id) || stillHidden.has(id));
+  }
 
   /** Sparks hidden on their own, outside every hidden group. */
   const hiddenChips = $derived.by(() => {
@@ -122,8 +132,9 @@
                     type="button"
                     class="lock-option"
                     aria-pressed={hidesGroup(option.ids)}
-                    title="Hide {option.ids.length} {option.label} sparks"
-                    onclick={() => toggleGroup(option.ids)}
+                    title="{hidesGroup(option.ids) ? 'Show' : 'Hide'} {option.ids
+                      .length} {option.label} sparks"
+                    onclick={() => toggleGroup(option)}
                   >
                     <Icon
                       name={hidesGroup(option.ids) ? 'eye-off' : 'eye'}
@@ -165,7 +176,7 @@
                 class="hidden-chip group-chip"
                 aria-label={`Show ${option.label} sparks`}
                 title={`Show ${option.ids.length} ${option.label} sparks again`}
-                onclick={() => toggleGroup(option.ids)}
+                onclick={() => toggleGroup(option)}
               >
                 <Icon
                   name={option.kind === 'style' ? 'flag' : 'course'}

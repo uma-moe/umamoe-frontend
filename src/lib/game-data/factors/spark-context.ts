@@ -1,5 +1,6 @@
 import { parseConditions } from '../skills/skill-conditions';
 import { DISTANCE_NAMES } from '../racing/courses';
+import { runningStyleName } from '@/lib/race/replay/race-display';
 
 /** The two ways a white skill spark is tied to one part of the field. */
 export type SparkLockKind = 'style' | 'distance';
@@ -16,13 +17,6 @@ export interface SparkLockOption extends SparkLock {
   label: string;
 }
 
-const STYLE_NAMES: Record<number, string> = {
-  1: 'Front Runner',
-  2: 'Pace Chaser',
-  3: 'Late Surger',
-  4: 'End Closer'
-};
-
 const LOCK_KEYS: Record<SparkLockKind, string> = {
   style: 'running_style',
   distance: 'distance_type'
@@ -35,13 +29,15 @@ export const sparkLockOptions: SparkLockOption[] = (['style', 'distance'] as con
       kind,
       value,
       key: `${kind}-${value}`,
-      label: kind === 'style' ? STYLE_NAMES[value]! : DISTANCE_NAMES[value]!
+      label:
+        kind === 'style' ? runningStyleName(value) : (DISTANCE_NAMES[value] ?? `Distance ${value}`)
     }))
 );
 
 /**
  * The style and distance a skill's conditions tie it to. A tie only counts when every alternative
  * names the same value, so a skill that fires under two styles or distances is never locked.
+ * Only `condition_1` reaches the skills resource, so a skill's `condition_2` is not checked.
  * `distance_type!=3` and `running_style_count_same` style keys are not ties and are ignored.
  */
 export function sparkLocks(conditions: string | undefined): SparkLock[] {

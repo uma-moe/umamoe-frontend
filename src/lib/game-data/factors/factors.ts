@@ -238,15 +238,19 @@ function skillNameKey(name: string): string {
 
 /**
  * The skills a white factor stands for: its own skill group, whose ranks share one set of conditions,
- * or the skill its text names, for factors the group tables do not cover. Empty for races and
+ * or the skill its text names. Some scenario factors share an id group with an unrelated skill, so
+ * the group only counts when one of its skills carries the factor's name. Empty for races and
  * scenarios, which are not skills.
  */
 export function factorSkills(id: number): SkillData[] {
   const factor = metadata.get(id);
-  const group = factor?.type === 3 ? skillsByGroup.get(Math.floor(id / 10)) : undefined;
-  if (group?.length) return group;
+  if (factor === undefined) return [];
 
-  const named = factor === undefined ? undefined : skillsByName.get(skillNameKey(factor.text));
+  const nameKey = skillNameKey(factor.text);
+  const group = factor.type === 3 ? skillsByGroup.get(Math.floor(id / 10)) : undefined;
+  if (group?.some((skill) => skillNameKey(skill.name) === nameKey)) return group;
+
+  const named = skillsByName.get(nameKey);
   return named ? [named] : [];
 }
 
