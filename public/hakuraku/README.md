@@ -14,7 +14,7 @@ complete game `master.mdb` into SQLite in the browser. It reads the database
 from the uma.moe resource manifest (`master.path`) rather than a copy here, and
 accepts the same `?q=` and `&filter=` links.
 
-CM Data reads the public, CORS-enabled `https://hakuraku.moe/api/simdata` GET
+CM Data reads the public, CORS-enabled `https://uma.moe/api/simdata` GET
 endpoints for manifests, summaries, teams, distributions, character contexts,
 and skill data. Charts retain Hakuraku's metrics and reference baselines.
 Uma labels, skill names and icons, support cards, and parent sparks use the

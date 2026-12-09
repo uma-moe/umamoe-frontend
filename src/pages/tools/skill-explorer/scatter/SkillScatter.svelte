@@ -95,8 +95,8 @@
     yTitle: string;
     /** Optional suffix shown on the median tick and skill aria-labels (e.g. `'/ 100 SP'`). */
     yUnitSuffix?: string;
-    /** Optional lower floor for the root-scaled vertical axis. */
-    yFloor?: number;
+    /** Optional ±buffer added above the highest and below the lowest displayed skill on the vertical axis. */
+    yBuffer?: number;
     format: (value: number) => string;
     quadrants: QuadrantLabels;
     bands?: readonly PlotBand[];
@@ -126,7 +126,7 @@
     ySplit,
     yTitle,
     yUnitSuffix,
-    yFloor,
+    yBuffer,
     format,
     quadrants,
     bands = [],
@@ -183,7 +183,7 @@
   const yAxis = $derived(
     valueAxis(
       points.map((point) => point.y),
-      yFloor
+      yBuffer
     )
   );
 

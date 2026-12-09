@@ -326,6 +326,7 @@
         {umas}
         {course}
         {track}
+        picked={compared === undefined ? [focus] : [focus, compared]}
         {suspended}
         bind:source={() => focus, (next) => follow(next ?? focus)}
       />

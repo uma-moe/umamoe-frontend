@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from '@/lib/game-data/skills/skills';
-import {
-  baseCost,
-  isInheritedUnique,
-  offerCost,
-  offerPurchases,
-  skillTier,
-  upgradedSkill
-} from './skill-offers';
+import { upgradedSkill } from '@/lib/game-data/skills/skill-groups';
+import { baseCost, isInheritedUnique, offerCost, offerPurchases, skillTier } from './skill-offers';
 
 const catalog = new Map(
   [
@@ -23,13 +17,6 @@ const catalog = new Map(
     { skill_id: 201171, name: 'Long Straightaways ◎', rarity: 1, base_cost: 110 },
     { skill_id: 201172, name: 'Long Straightaways ○', rarity: 1, base_cost: 100 },
     { skill_id: 201173, name: 'Blast Forward', rarity: 2, base_cost: 150 },
-    // Concentration upgrades Focus; Gatekept is their ×, and Wallflower the × beside Competitive Spirit.
-    { skill_id: 200431, name: 'Concentration', rarity: 2, base_cost: 140 },
-    { skill_id: 200432, name: 'Focus', rarity: 1, base_cost: 140 },
-    { skill_id: 200433, name: 'Gatekept', rarity: 1, base_cost: 70 },
-    { skill_id: 200281, name: 'Competitive Spirit ◎', rarity: 1, base_cost: 110 },
-    { skill_id: 200282, name: 'Competitive Spirit ○', rarity: 1, base_cost: 90 },
-    { skill_id: 200283, name: 'Wallflower', rarity: 1, base_cost: 50 },
     { skill_id: 900201, name: 'Inherited unique', rarity: 1 },
     { skill_id: 200371, name: 'No cost data', rarity: 2 }
   ].map((entry) => [entry.skill_id, normalizeSkill(entry)])
@@ -41,23 +28,6 @@ describe('skills on offer', () => {
       170, 153, 136, 119, 110, 102
     ]);
     expect(offerCost(170, 5, true)).toBe(85);
-  });
-
-  it('pairs a gold or ◎ skill with the skill it upgrades', () => {
-    expect(upgradedSkill(catalog.get(200351)!, catalog)?.name).toBe('Corner Recovery ○');
-    expect(upgradedSkill(catalog.get(200011)!, catalog)?.name).toBe('Right-Handed ○');
-    expect(upgradedSkill(catalog.get(201601)!, catalog)).toBeUndefined();
-  });
-
-  it('pairs by rank in the skill group, whichever ID the upgrade has', () => {
-    const lower = (id: number) => upgradedSkill(catalog.get(id)!, catalog)?.name;
-    expect(lower(201662)).toBe("Playtime's Over!");
-    expect(lower(201661)).toBeUndefined();
-    expect(lower(201173)).toBe('Long Straightaways ◎');
-    expect(lower(201171)).toBe('Long Straightaways ○');
-    expect(lower(200431)).toBe('Focus');
-    expect(lower(200281)).toBe('Competitive Spirit ○');
-    for (const id of [200432, 200433, 200282, 200283]) expect(lower(id)).toBeUndefined();
   });
 
   it('buys a gold above a ◎ with every rank below it she lacks', () => {
@@ -224,5 +194,31 @@ describe('evolved skill offers', () => {
       { name: 'Gluttonous Ruler', cost: 153 + 170, skills: [100101111] }
     ]);
     expect(standalone.priced[0]!.bundled?.map((s) => s.skill_id)).toEqual([200351, 200352]);
+  });
+
+  it('bundles all three lower tiers for an evolution of a 3-tier gold skill', () => {
+    const firmEvo = normalizeSkill({
+      skill_id: 100661111,
+      name: 'Firm Course Evo',
+      rarity: 6,
+      evolves_from: 200154
+    });
+    const firmCatalog = new Map(
+      [
+        normalizeSkill({ skill_id: 200151, name: 'Firm Conditions ◎', rarity: 1, base_cost: 110 }),
+        normalizeSkill({ skill_id: 200152, name: 'Firm Conditions ○', rarity: 1, base_cost: 90 }),
+        normalizeSkill({ skill_id: 200153, name: 'Firm Conditions ×', rarity: 1, base_cost: 50 }),
+        normalizeSkill({ skill_id: 200154, name: 'Firm Course Menace', rarity: 2, base_cost: 130 }),
+        firmEvo
+      ].map((skill) => [skill.skill_id, skill])
+    );
+
+    const standalone = offerPurchases([{ skillId: 100661111, hint: 0 }], [], firmCatalog);
+    expect(standalone.purchases).toEqual([
+      { name: 'Firm Course Evo', cost: 330, skills: [100661111] }
+    ]);
+    expect(standalone.priced[0]!.bundled?.map((skill) => skill.skill_id)).toEqual([
+      200154, 200151, 200152
+    ]);
   });
 });

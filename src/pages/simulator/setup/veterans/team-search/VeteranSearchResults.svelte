@@ -1,6 +1,11 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
+  import type { RaceCourse } from '@/lib/game-data/racing/courses';
+  import type { EnsembleRunnerGroup } from '@/pages/competitive/race-analysis/replay/ensemble/ReplayEnsembleRunners.svelte';
+  import type { RaceSetupInput } from '../../../requests/stamina-request';
+  import OnDemandEnsembleReplay from '../../../reports/replay/OnDemandEnsembleReplay.svelte';
   import SimulatorRunnerFace from '../../../reports/SimulatorRunnerFace.svelte';
+  import type { SimulatorUma } from '../../../simulator-uma';
   import { teamBestPlace, teamInterval, teamRate, type TeamResult } from './team-results';
 
   interface Props {
@@ -8,11 +13,28 @@
     busy: boolean;
     stale: boolean;
     blocked: string;
+    watchUmas?: SimulatorUma[];
+    watchGroups?: EnsembleRunnerGroup[];
+    watchCourse?: RaceCourse;
+    watchSetup?: RaceSetupInput;
+    watchSeed?: number;
     onuse: (team: TeamResult) => void;
     onsearch: () => void;
   }
 
-  let { top, busy, stale, blocked, onuse, onsearch }: Props = $props();
+  let {
+    top,
+    busy,
+    stale,
+    blocked,
+    watchUmas = [],
+    watchGroups,
+    watchCourse,
+    watchSetup,
+    watchSeed = 1,
+    onuse,
+    onsearch
+  }: Props = $props();
 
   const best = $derived(top[0]);
 </script>
@@ -106,6 +128,21 @@
         Win rate is how often one of the three wins. The small number is where the best finisher
         places on average. Showing the best {top.length}.
       </p>
+    {/if}
+    {#if !busy && watchCourse && watchSetup && watchUmas.length >= 2}
+      <OnDemandEnsembleReplay
+        id="veteran-search-race-display"
+        title="Watch top teams race"
+        description="Races your top ranked Veteran teams head to head on this course with randomized gates, overlaying every Uma as colored dots, bell curves, and live skills."
+        actionLabel="Watch teams race"
+        emptyTitle="Watch your top Veteran teams head to head"
+        emptyDetail="Simulate these top teams together on the course to compare their lane positioning, skills, and finish spread."
+        umas={watchUmas}
+        groups={watchGroups}
+        course={watchCourse}
+        setup={watchSetup}
+        seed={watchSeed}
+      />
     {/if}
   {:else if !busy}
     <div class="idle">

@@ -27,6 +27,7 @@
   import DiscordText from '../DiscordText.svelte';
   import { circleRankIcon } from '@/lib/game-assets/art-links';
   import { clubPolicyLabels as policyLabels } from '@/lib/clubs/club-display';
+  import { hoverIntentPreload } from '@/routes/hover-preload';
 
   export interface CircleCardData {
     circleId: number;
@@ -155,6 +156,7 @@
         class="circle-name"
         title={club.name}
         href={`/circles/${club.circleId}`}
+        use:hoverIntentPreload
       >
         {club.name}
       </a>
@@ -235,6 +237,7 @@
       class="actions"
       href={`/circles/${club.circleId}`}
       aria-label="Open club details"
+      use:hoverIntentPreload
     >
       <Icon
         name="chevron"

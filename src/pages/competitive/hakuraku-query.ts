@@ -1,4 +1,12 @@
-import type { Card, Requirement, Runner, TeamMatcher } from './hakuraku-types';
+import type {
+  Card,
+  DetailAptitudeField,
+  DetailFilter,
+  DetailStatField,
+  Requirement,
+  Runner,
+  TeamMatcher
+} from './hakuraku-types';
 
 export const SHORT_STYLE: Record<number, string> = {
   1: 'Front',
@@ -41,26 +49,90 @@ const assignments = [
   [2, 1, 0]
 ];
 
+const STAT_INDEX: Record<Exclude<DetailStatField, 'skillPoints'>, number> = {
+  speed: 0,
+  stamina: 1,
+  power: 2,
+  guts: 3,
+  wit: 4
+};
+
+const APTITUDE_INDEX: Record<DetailAptitudeField, number> = {
+  distance: 0,
+  surface: 1,
+  style: 2
+};
+
 const hasMatcherCriteria = (slot: TeamMatcher) =>
   slot.card !== undefined || slot.chara !== undefined || slot.style !== undefined;
 
 export const hasRequirement = (slot: Requirement) =>
-  hasMatcherCriteria(slot) || Boolean(slot.anyOf?.some(hasMatcherCriteria));
+  hasMatcherCriteria(slot) ||
+  Boolean(slot.anyOf?.some(hasMatcherCriteria)) ||
+  Boolean(slot.details?.length);
 
-const memberMatches = (
-  member: Pick<Runner, 'card' | 'chara' | 'style'>,
-  slot: Requirement
-): boolean =>
-  slot.anyOf?.length
-    ? slot.anyOf.some((option) => memberMatches(member, option))
-    : (slot.card === undefined || member.card === slot.card) &&
-      (slot.chara === undefined || member.chara === slot.chara) &&
-      (slot.style === undefined || member.style === slot.style);
+type MatchableMember = Pick<
+  Runner,
+  'card' | 'chara' | 'style' | 'skillPoints' | 'stats' | 'aptitudes' | 'skills' | 'deck'
+>;
 
-export function matchesTeam(
-  members: Pick<Runner, 'card' | 'chara' | 'style'>[],
-  slots: Requirement[]
-): boolean {
+function aptitudeGradeNumber(raw: string | undefined): number {
+  if (!raw || !/^[SABCDEFG]$/i.test(raw)) return 0;
+  return 'gfedcbas'.indexOf(raw.toLowerCase()) + 1;
+}
+
+function detailMatches(member: MatchableMember, filter: DetailFilter): boolean {
+  if (filter.kind === 'number') {
+    const value =
+      filter.field === 'skillPoints'
+        ? member.skillPoints
+        : member.stats?.[STAT_INDEX[filter.field]];
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+    if (filter.min !== undefined && value < filter.min) return false;
+    if (filter.max !== undefined && value > filter.max) return false;
+    return true;
+  }
+
+  if (filter.kind === 'aptitude') {
+    const grade = aptitudeGradeNumber(member.aptitudes?.[APTITUDE_INDEX[filter.field]]);
+    if (grade < 1) return false;
+
+    if (filter.mode === 'exact') return grade === filter.grade;
+    if (filter.mode === 'not') return grade !== filter.grade;
+    if (filter.mode === 'atLeast') return grade >= filter.grade;
+    return grade <= filter.grade;
+  }
+
+  if (filter.kind === 'skill') {
+    const hasSkill = Boolean(member.skills?.some(([id]) => id === filter.id));
+    return filter.exclude ? !hasSkill : hasSkill;
+  }
+
+  const hasSupport = Boolean(
+    member.deck?.some(
+      (card) => card.id === filter.id && (filter.lb === undefined || card.lb === filter.lb)
+    )
+  );
+  return filter.exclude ? !hasSupport : hasSupport;
+}
+
+const matcherMatches = (member: MatchableMember, slot: TeamMatcher): boolean =>
+  (slot.card === undefined || member.card === slot.card) &&
+  (slot.chara === undefined || member.chara === slot.chara) &&
+  (slot.style === undefined || member.style === slot.style);
+
+const memberMatches = (member: MatchableMember, slot: Requirement): boolean => {
+  const baseMatches = slot.anyOf?.length
+    ? slot.anyOf.some((option) => matcherMatches(member, option))
+    : matcherMatches(member, slot);
+
+  if (!baseMatches) return false;
+  if (!slot.details?.length) return true;
+
+  return slot.details.every((filter) => detailMatches(member, filter));
+};
+
+export function matchesTeam(members: MatchableMember[], slots: Requirement[]): boolean {
   if (members.length !== 3) return false;
   const excluded = slots.filter((slot) => slot.exclude && hasRequirement(slot));
   if (excluded.some((slot) => members.some((member) => memberMatches(member, slot)))) return false;

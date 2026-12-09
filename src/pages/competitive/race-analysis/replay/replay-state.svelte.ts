@@ -14,13 +14,20 @@ import {
   runnerHpResult
 } from '@/lib/race/capture/race-diagnostics';
 import { receivedSkills } from '@/lib/race/capture/received-skills';
-import type { RaceTrajectory } from '@/lib/race/replay/race-ensemble';
+import {
+  createEnsembleSampleScratch,
+  sampleEnsembleFrame,
+  type RaceTrajectory
+} from '@/lib/race/replay/race-ensemble';
 import { courseLaneWidth, type Course } from './replay-course';
 import { adjacentFrameTime } from './replay-timeline';
 import { teamColors } from './team-colors';
 import { RUNAWAY_SKILL_ID, speedUpCheckRanges } from './speed-up-check';
+import type { EnsembleDisplayMode, EnsembleOpacityMode } from './ensemble/ensemble-dots';
+import type { EnsembleSkillTrack } from './ensemble/ensemble-skills';
 
 const READOUTS_PER_SECOND = 10;
+const ENSEMBLE_TRAIL_SECONDS = 0.45;
 
 /** Team ring colors for captures without a team color; fixed so they read on both themes. */
 
@@ -37,6 +44,10 @@ export function recordedFinishTime(runner: RaceRunner): number | undefined {
 interface ReplaySource {
   capture: () => ParsedRaceCapture;
   ensemble: () => RaceTrajectory[] | undefined;
+  ensembleSkills?: () => EnsembleSkillTrack | undefined;
+  showSkills?: () => boolean;
+  visibility?: () => Record<number, number>;
+  onVisibilityChange?: (next: Record<number, number>) => void;
   selected: () => string;
   course: () => Course | undefined;
   /** Course length from resources, before falling back to the captured race distance. */
@@ -49,8 +60,19 @@ export class ReplayState {
   speed = $state('1');
   /** A clip is being drawn frame by frame from this replay. */
   recording = $state(false);
+  /** Shared stacked-race display settings consumed by both Race positions and Course map. */
+  ensembleDisplay = $state<EnsembleDisplayMode>('dots');
+  ensembleOpacity = $state<EnsembleOpacityMode>('boosted');
+  ensembleTrails = $state(false);
+  /** Runner indices momentarily spotlighted by hovering or focusing a chip in the legend. */
+  ensembleHovered = $state<ReadonlySet<number>>(new Set());
+  #fallbackVisibility = $state<Record<number, number>>({});
+  #ensembleScratch = createEnsembleSampleScratch();
+  #lastEnsemble: RaceTrajectory[] | undefined;
   /** Where playback started by playRange stops, such as a clip's out point. */
   #stopAt: number | undefined;
+  /** True while resting on an initial finish preview before any manual seek. */
+  #atInitialFocus = false;
 
   #source: ReplaySource;
   #animationFrame: number | undefined;
@@ -68,6 +90,19 @@ export class ReplayState {
     return this.#source.ensemble();
   }
 
+  get skillTrack() {
+    return this.#source.ensembleSkills?.();
+  }
+
+  private readVisibility(): Record<number, number> {
+    return this.#source.visibility ? this.#source.visibility() : this.#fallbackVisibility;
+  }
+
+  private writeVisibility(next: Record<number, number>) {
+    if (this.#source.onVisibilityChange) this.#source.onVisibilityChange(next);
+    else this.#fallbackVisibility = next;
+  }
+
   bounds = $derived.by(() =>
     raceReplayBounds(this.capture.frames, this.#source.distance() ?? this.capture.raceDistance)
   );
@@ -83,6 +118,206 @@ export class ReplayState {
   );
 
   leader = $derived(Math.max(0, ...(this.frame?.horses.map((h) => h.distance) ?? [])));
+
+  ensembleFrame = $derived.by(() => {
+    const trajectories = this.ensemble;
+    if (!trajectories?.length) return undefined;
+
+    if (this.#lastEnsemble !== trajectories) {
+      this.#lastEnsemble = trajectories;
+      this.#ensembleScratch.timeHints.fill(0);
+      this.#ensembleScratch.trailHints.fill(0);
+    }
+
+    const trailSeconds =
+      this.ensembleDisplay === 'dots' && this.ensembleTrails ? ENSEMBLE_TRAIL_SECONDS : 0;
+    const visible = this.ensembleVisibleIndices;
+    const showSkills = this.#source.showSkills ? this.#source.showSkills() : true;
+    const summary =
+      this.ensembleDisplay === 'spread'
+        ? 'full'
+        : this.ensembleDisplay === 'density' ||
+            (showSkills && this.skillTrack) ||
+            (visible.length > 0 && visible.length <= 3) ||
+            this.ensembleHovered.size > 0
+          ? 'median'
+          : 'leader';
+
+    return sampleEnsembleFrame(trajectories, this.time, trailSeconds, {
+      summary,
+      visibleSources: visible.length > 0 ? visible : undefined,
+      scratch: this.#ensembleScratch
+    });
+  });
+
+  ensembleVisibleIndices = $derived.by(() => {
+    const visibility = this.readVisibility();
+    return this.capture.runners
+      .filter((runner) => (visibility[runner.index] ?? 0) !== 2)
+      .map((runner) => runner.index);
+  });
+
+  /** Follows the visible Umas' clouds so toggling down to back-runners keeps them in view. */
+  ensembleLeader = $derived.by(() => {
+    const sample = this.ensembleFrame;
+    if (!sample) return this.leader;
+
+    const visibility = this.readVisibility();
+    const active = sample.runners.filter((summary) => (visibility[summary.source] ?? 0) !== 2);
+    const tracked = active.length > 0 ? active : sample.runners;
+    let lead = 0;
+    for (const summary of tracked) lead = Math.max(lead, summary.p90Distance);
+
+    return lead;
+  });
+
+  /** Effective racing outer lane across visible Umas (ignoring opening gate collapse and rare outliers). */
+  ensembleMaxLane = $derived.by(() => {
+    const trajectories = this.ensemble;
+    if (!trajectories?.length) return 0;
+
+    const count = trajectories[0]!.count;
+    const sources =
+      this.ensembleVisibleIndices.length > 0
+        ? this.ensembleVisibleIndices.filter((index) => index >= 0 && index < count)
+        : Array.from({ length: count }, (_, index) => index);
+    if (sources.length === 0) return 0;
+
+    const raceStride = Math.max(1, Math.floor(trajectories.length / 64));
+    const samples: number[] = [];
+    let actualMax = 0;
+
+    for (let r = 0; r < trajectories.length; r += raceStride) {
+      const { times, values, finishValues, count: runnerCount } = trajectories[r]!;
+      const startTime = (times[0] ?? 0) + 5;
+      let startFrame = 0;
+      if (times.length > 10) {
+        while (startFrame < times.length - 4 && times[startFrame]! < startTime) startFrame++;
+      }
+
+      const frameStride = Math.max(1, Math.floor((times.length - startFrame) / 32));
+      for (let frame = startFrame; frame < times.length; frame += frameStride) {
+        const base = frame * runnerCount * 4;
+        for (const source of sources) {
+          const lane = values[base + source * 4 + 1]!;
+          if (lane > actualMax) actualMax = lane;
+          samples.push(lane);
+        }
+      }
+
+      for (const source of sources) {
+        const lane = finishValues[source * 4 + 1]!;
+        if (lane > actualMax) actualMax = lane;
+        samples.push(lane);
+      }
+    }
+
+    if (samples.length === 0) return actualMax;
+
+    samples.sort((a, b) => a - b);
+    const p97 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.97))]!;
+    return Math.min(actualMax, p97 * 1.2);
+  });
+
+  ensembleLaneMax = $derived.by(() => {
+    const sample = this.ensembleFrame;
+    if (!sample) return Math.max(0, ...(this.frame?.horses.map((h) => h.lanePosition) ?? []));
+
+    const visible = this.ensembleVisibleIndices;
+    const sources = visible.length > 0 ? visible : sample.runners.map((r) => r.source);
+    const step = Math.max(1, Math.floor((sources.length * sample.races) / 512));
+    const values: number[] = [];
+    let cursor = 0;
+
+    for (const source of sources) {
+      const start = source * sample.races;
+      const end = start + sample.races;
+      for (let slot = start; slot < end; slot++) {
+        if (cursor++ % step === 0) values.push(sample.lanes[slot] ?? 0);
+      }
+    }
+
+    if (values.length === 0) return 0;
+    values.sort((a, b) => a - b);
+    return values[Math.min(values.length - 1, Math.floor(values.length * 0.97))]!;
+  });
+
+  isEnsembleRunnerVisible = (index: number) => (this.readVisibility()[index] ?? 0) !== 2;
+
+  toggleEnsembleRunner = (index: number) => {
+    const next = { ...this.readVisibility() };
+    if ((next[index] ?? 0) === 2) delete next[index];
+    else next[index] = 2;
+    this.writeVisibility(next);
+  };
+
+  soloEnsembleRunner = (index: number) => {
+    const all = this.capture.runners.map((runner) => runner.index);
+    const visibility = this.readVisibility();
+    const hiddenCount = all.filter((id) => (visibility[id] ?? 0) === 2).length;
+    const currentlySolo =
+      (visibility[index] ?? 0) !== 2 && hiddenCount === Math.max(0, all.length - 1);
+
+    if (currentlySolo) {
+      this.writeVisibility({});
+      return;
+    }
+
+    const next: Record<number, number> = {};
+    for (const id of all) {
+      if (id !== index) next[id] = 2;
+    }
+
+    this.writeVisibility(next);
+  };
+
+  setEnsembleVisibleRunners = (indices: Iterable<number>) => {
+    const shown = new Set(indices);
+    const next: Record<number, number> = {};
+    for (const runner of this.capture.runners) {
+      if (!shown.has(runner.index)) next[runner.index] = 2;
+    }
+
+    this.writeVisibility(next);
+  };
+
+  showAllEnsembleRunners = () => {
+    this.writeVisibility({});
+  };
+
+  hideAllEnsembleRunners = () => {
+    const next: Record<number, number> = {};
+    for (const runner of this.capture.runners) next[runner.index] = 2;
+    this.writeVisibility(next);
+  };
+
+  setEnsembleHovered = (indices: Iterable<number>) => {
+    const next = new Set(indices);
+    if (
+      next.size === this.ensembleHovered.size &&
+      [...next].every((id) => this.ensembleHovered.has(id))
+    ) {
+      return;
+    }
+
+    this.ensembleHovered = next;
+  };
+
+  clearEnsembleHovered = () => {
+    if (this.ensembleHovered.size > 0) this.ensembleHovered = new Set();
+  };
+
+  toggleEnsembleTeam = (indices: number[]) => {
+    const next = { ...this.readVisibility() };
+    const allVisible = indices.every((index) => (next[index] ?? 0) !== 2);
+
+    for (const index of indices) {
+      if (allVisible) next[index] = 2;
+      else delete next[index];
+    }
+
+    this.writeVisibility(next);
+  };
 
   // While playing, text readouts change ten times a second: every text change costs the page a
   // layout, and digits cannot be read at the display's frame rate anyway.
@@ -201,10 +436,11 @@ export class ReplayState {
   phase = $derived.by(() => {
     if (!this.frame) return 'No telemetry';
     if (this.time >= this.bounds.endTime) return 'Finished';
-    if (this.leader >= this.bounds.distanceMax) return 'Finishing';
-    if (this.leader < this.bounds.distanceMax / 6) return 'Early race';
-    if (this.leader < (this.bounds.distanceMax * 2) / 3) return 'Mid race';
-    if (this.leader < (this.bounds.distanceMax * 5) / 6) return 'Late race';
+    const lead = this.ensemble ? this.ensembleLeader : this.leader;
+    if (lead >= this.bounds.distanceMax) return 'Finishing';
+    if (lead < this.bounds.distanceMax / 6) return 'Early race';
+    if (lead < (this.bounds.distanceMax * 2) / 3) return 'Mid race';
+    if (lead < (this.bounds.distanceMax * 5) / 6) return 'Late race';
     return 'Final leg';
   });
 
@@ -336,7 +572,15 @@ export class ReplayState {
 
   seek = (value: number) => {
     this.pause();
+    this.#atInitialFocus = false;
     this.time = Math.min(this.bounds.endTime, Math.max(this.bounds.startTime, value));
+  };
+
+  /** Shows a finish preview on load while letting the first Play start from the gate. */
+  previewAt = (value: number) => {
+    this.pause();
+    this.time = Math.min(this.bounds.endTime, Math.max(this.bounds.startTime, value));
+    this.#atInitialFocus = true;
   };
 
   stepFrame = (direction: 1 | -1) => {
@@ -369,7 +613,11 @@ export class ReplayState {
       return;
     }
 
-    if (this.time >= this.bounds.endTime) this.time = this.bounds.startTime;
+    if (this.#atInitialFocus || this.time >= this.bounds.endTime) {
+      this.time = this.bounds.startTime;
+    }
+
+    this.#atInitialFocus = false;
     this.playing = true;
     this.#lastTick = undefined;
     this.#animationFrame = requestAnimationFrame(this.#tick);

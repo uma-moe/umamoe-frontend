@@ -1,11 +1,11 @@
 import type { SkillData } from '@/lib/game-data/skills/skills';
+import { hintedSkills } from '@/lib/game-data/skills/skill-groups';
 import {
   STARTING_POTENTIAL_LEVEL,
   unlockedSkills,
   type PotentialSkills
 } from '@/lib/game-data/cards/potential-skills';
 import { aptitudeGrade } from '@/lib/profile/profile-display';
-import { hintedSkills } from '../build/skill-offers';
 import { BUILD_CODE_VERSION, type BuildCode } from '../build/code/build-code';
 
 /**

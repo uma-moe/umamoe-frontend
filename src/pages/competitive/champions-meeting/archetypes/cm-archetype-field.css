@@ -10,9 +10,32 @@
 .field-panel :global(figcaption) {
   gap: 6px;
   flex-wrap: nowrap;
+  align-items: center;
+}
+.field-panel :global(.chart-heading) {
+  flex: 0 0 auto;
+}
+.field-panel :global(.chart-tools) {
+  --control-height: 28px;
+  --segmented-compact-height: 28px;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+.field-panel :global(.chart-actions) {
+  flex-wrap: nowrap;
+}
+.field-panel :global(.chart-frame figcaption .segments button) {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.field-panel :global(.chart-tools > .ui-button) {
+  margin-left: 0;
 }
 .field-panel :global(.title-row h3) {
   font-size: 13px;
+  white-space: nowrap;
 }
 .field-panel :global(.plot) {
   gap: 8px;
@@ -25,14 +48,26 @@
   min-height: 167px;
   padding: 8px;
 }
-.field-panel :global(.chart-tools button) {
+.field-panel :global(.chart-tools .ui-button) {
+  min-height: 28px;
+  height: 28px;
+  font-size: 11px;
+  padding: 0 8px;
+}
+.field-panel :global(.chart-tools > .ui-button) {
+  min-height: 28px;
+  height: 28px;
+}
+.range-indicator {
   font-size: 10px;
-  padding: 0 4px;
-  min-height: 26px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .field-content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px;
+  grid-template-columns: minmax(0, 1fr) 136px;
   gap: 16px;
   align-items: center;
   min-width: 0;
@@ -63,7 +98,59 @@
   font-weight: 650;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+.field-stats dd.stat-range {
+  font-size: 14px;
+}
+.field-stats dd.stat-with-delta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  white-space: normal;
+}
+.stat-delta {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stat-delta.positive {
+  color: var(--accent-success);
+}
+.stat-delta.negative {
+  color: var(--accent-error);
+}
+.stat-delta.neutral {
+  color: var(--text-secondary);
+}
+.field-expanded-tabs {
+  --segmented-compact-height: 28px;
+  grid-row: 1;
+  display: flex;
+  justify-content: flex-start;
+}
+.field-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.field-footer .field-help {
+  min-width: 0;
+}
+.field-footer > :global(.ui-button) {
+  flex: none;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.field-footer .field-help,
 .field-content ~ .field-help {
   font-size: 10px;
   margin: 0;
@@ -74,6 +161,141 @@
 }
 .field-content > :global(.lazy-surface) {
   min-width: 0;
+}
+.field-graph {
+  position: relative;
+  height: 144px;
+  min-width: 0;
+  min-height: 0;
+  user-select: none;
+}
+.field-graph.sweeping {
+  cursor: crosshair;
+}
+.field-graph.interacting :global(.lazy-surface) {
+  pointer-events: none;
+}
+.field-graph :global(.lazy-surface),
+.field-graph :global(.lazy-surface > figure),
+.field-graph :global(.chart-host) {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.field-graph :global(.lazy-surface .placeholder) {
+  height: 100%;
+  min-height: 0;
+}
+.field-range-overlay {
+  position: absolute;
+  top: var(--plot-top);
+  right: var(--plot-right);
+  bottom: var(--plot-bottom);
+  left: var(--plot-left);
+  pointer-events: none;
+  z-index: 2;
+}
+.field-range-overlay :global(.track-scrim) {
+  background: color-mix(in srgb, var(--surface-1) 68%, transparent);
+}
+.field-range-overlay :global(.handle-readout) {
+  top: auto;
+  bottom: 4px;
+  z-index: 8;
+  border-color: var(--border-secondary);
+}
+.field-range-band {
+  position: absolute;
+  top: -7px;
+  height: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+.field-range-band::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 2px;
+  background: var(--accent-primary);
+  opacity: 0.85;
+  transition: opacity var(--duration-fast);
+}
+.field-range-band:hover::before,
+.field-range-band.dragging::before {
+  opacity: 1;
+}
+.field-range-band.dragging {
+  cursor: grabbing;
+}
+.band-grip {
+  position: relative;
+  z-index: 1;
+  width: min(24px, max(0px, calc(100% - 10px)));
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+  transition: transform var(--duration-fast);
+}
+.field-range-band:hover .band-grip,
+.field-range-band.dragging .band-grip {
+  transform: scaleX(1.1);
+}
+@container chart-frame (max-width: 540px) {
+  .field-panel :global(figcaption) {
+    flex-wrap: wrap;
+  }
+  .field-panel :global(.chart-tools) {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  .field-panel :global(.chart-tools > .ui-button) {
+    margin-left: auto;
+  }
+}
+@container chart-frame (max-width: 420px) {
+  .field-panel :global(.chart-tools > .ui-button) {
+    padding: 0;
+  }
+  .field-panel :global(.chart-frame figcaption .segments button) {
+    width: auto;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 767px) {
+  .field-panel :global(.chart-tools) {
+    --control-height: 32px;
+    --segmented-compact-height: 32px;
+  }
+  .field-expanded-tabs {
+    --segmented-compact-height: 32px;
+  }
+  .field-panel :global(.chart-tools .ui-button),
+  .field-panel :global(.chart-tools > .ui-button),
+  .field-footer > :global(.ui-button) {
+    min-height: 32px;
+    height: 32px;
+  }
+  .field-range-band {
+    top: -12px;
+    height: 24px;
+  }
+  .field-range-band::before {
+    top: 11px;
+  }
+}
+@media (max-width: 374px) {
+  .range-indicator {
+    display: none;
+  }
 }
 @media (max-width: 760px) {
   .field-stats {
@@ -95,17 +317,12 @@
   .field-stats dd {
     font-size: 19px;
   }
+  .field-stats dd.stat-range {
+    font-size: 13px;
+  }
   .field-stats dt {
     font-size: 10px;
   }
-}
-.field-graph {
-  height: 144px;
-  min-width: 0;
-  min-height: 0;
-}
-.field-graph :global(.lazy-surface) {
-  min-width: 0;
 }
 @media (min-width: 1051px) {
   .field-panel {
@@ -138,6 +355,9 @@
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
 }
+.field-footer.expanded {
+  min-height: 28px;
+}
 .field-panel :global(.chart-frame.expanded > figcaption) {
   display: none;
 }
@@ -145,28 +365,34 @@
   flex: 1;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
 }
 .field-content.expanded .field-graph {
-  grid-row: 2;
+  grid-row: 3;
   height: auto;
   overflow: hidden;
 }
 .field-content.expanded .field-stats {
-  grid-row: 1;
+  grid-row: 2;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   padding: 0;
   border: 0;
 }
 @media (max-width: 767px) {
+  .field-footer.expanded {
+    min-height: 32px;
+  }
   .field-content.expanded .field-stats {
     gap: 8px;
   }
   .field-content.expanded .field-stats dd {
     font-size: 19px;
+  }
+  .field-content.expanded .field-stats dd.stat-range {
+    font-size: 13px;
   }
   .field-content.expanded .field-stats dt {
     font-size: 10px;

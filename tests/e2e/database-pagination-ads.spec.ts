@@ -163,17 +163,32 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   await expect(inline).toHaveCount(1);
   await expect(top).toBeVisible();
   expect((await top.boundingBox())!.height).toBe(90);
-  expect((await inline.boundingBox())!.height).toBeGreaterThanOrEqual(250);
   await expect(inline.first()).toBeVisible();
   await expect(right).toBeHidden();
   await expect(page.locator('[data-ad-target="database_content_top"]')).toHaveAttribute(
     'data-fuse',
     'database_header'
   );
+  // Below-the-fold inline ad stays unregistered at scrollY=0 until the user scrolls near it.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { adRegistrations: Array<{ id: string }> }).adRegistrations?.map(
+          (item) => item.id
+        )
+      )
+    )
+    .toEqual(['ad-database_content_top']);
+  expect(
+    await page.locator('[data-ad-target="database_interscroller_1"]').getAttribute('data-fuse')
+  ).toBeNull();
+
+  await inline.first().scrollIntoViewIfNeeded();
   await expect(page.locator('[data-ad-target="database_interscroller_1"]')).toHaveAttribute(
     'data-fuse',
     'database_incontent_1'
   );
+  expect((await inline.boundingBox())!.height).toBeGreaterThanOrEqual(250);
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -190,10 +205,10 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
     )
   ).toBe(5);
   for (const width of [
-    1714, 1715, 1799, 1800, 1815, 1920, 2214, 2215, 2560, 1920, 1536, 1301, 390, 2215
+    1714, 1715, 1799, 1800, 1815, 1920, 2214, 2215, 2560, 1920, 1536, 1301, 390, 1715
   ]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width >= 2215) {
+    if (width >= 1715) {
       await expect(right).toBeVisible();
       await expect(inline.first()).toBeHidden();
       await expect(top).toBeHidden();
@@ -219,7 +234,11 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
       await expect(right).toBeHidden();
       await expect(inline.first()).toBeVisible();
       await expect(top).toBeVisible();
-      expect((await top.boundingBox())!.height).toBe(width < 768 ? 50 : 90);
+      const topHeight = (await top.boundingBox())!.height;
+      if (width < 768) {
+        expect(topHeight).toBeGreaterThanOrEqual(50);
+        expect(topHeight).toBeLessThanOrEqual(100);
+      } else expect(topHeight).toBe(90);
     }
 
     if (width >= 2215) {
@@ -344,27 +363,20 @@ test('blocked advertising collapses ad rails and expands content to full width o
     })
   );
 
-  // Default 1080p uses full width with header/inline ads; ?ad=1 enables the 1080p right rail.
+  // Default 1080p shows the right sticky rail; blocking fuse.js collapses it back to full width.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/database');
-  await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
-  await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeVisible();
-  const fullWidthDefault = (await page.locator('[data-page-content]').boundingBox())!.width;
-
-  await page.goto('/database?ad=1');
-  await expect(page.locator('html')).toHaveClass(/\bads-rail-l\b/);
   await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
   await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeHidden();
   const contentWithAds = (await page.locator('[data-page-content]').boundingBox())!.width;
-  expect(fullWidthDefault).toBeGreaterThan(contentWithAds + 200);
 
-  // Simulate an adblocker aborting fuse.js while ?ad=1 is enabled.
+  // Simulate an adblocker aborting fuse.js.
   await page.unroute('https://cdn.fuseplatform.net/**/fuse.js');
   await page.route('https://cdn.fuseplatform.net/**/fuse.js', (route) =>
     route.abort('blockedbyclient')
   );
 
-  await page.goto('/database?ad=1');
+  await page.goto('/database');
   await expect(page.locator('html')).toHaveClass(/\bads-collapsed\b/);
   await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
   await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();

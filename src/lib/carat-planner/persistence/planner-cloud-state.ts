@@ -121,11 +121,9 @@ function hasMeaningfulPlannerData(collection: CaratPlanCollection): boolean {
   if (Object.values(plan.balances).some((value) => Number(value) > 0)) return true;
   if ((plan.disabledRewardIds?.length ?? 0) > 0 || (plan.disabledEventIds?.length ?? 0) > 0)
     return true;
-  if (
-    Object.keys(plan.variableRewardSelections ?? {}).length > 0 ||
-    plan.enabledIncomeRuleIds.length > 0
-  )
-    return true;
+  if (Object.keys(plan.variableRewardSelections ?? {}).length > 0) return true;
+
+  // enabledIncomeRuleIds is not checked: resource defaults fill it on every fresh plan.
   const expected: Record<string, string> = {
     speculative_income: 'include',
     ...CONDITIONAL_REWARD_DEFAULT_SELECTIONS

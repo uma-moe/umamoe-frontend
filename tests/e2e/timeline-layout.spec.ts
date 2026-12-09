@@ -361,7 +361,7 @@ test('Timeline uses the Angular mobile feed up to 1149px without overwriting des
   for (const width of [1714, 1715, 1920, 2215, 1714]) {
     await page.setViewportSize({ width, height: 1080 });
     const rail = page.locator('[data-ad-placement="timeline_sticky_vrec_right"]');
-    if (width >= 2215) await expect(rail).toBeVisible();
+    if (width >= 1715) await expect(rail).toBeVisible();
     else await expect(rail).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true

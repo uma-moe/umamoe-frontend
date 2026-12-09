@@ -24,6 +24,172 @@ it('does not treat the next normal skill ID as a prerequisite for Groundwork', a
   expect(skillPointTotal(skillLookup, [2016021])).toBeNull();
 });
 
+it('walks the full upgrade chain and skips negative skills when totaling skill points', () => {
+  const catalog = new Map<number, SkillData>(
+    [
+      {
+        skill_id: 200151,
+        name: 'Firm Conditions ◎',
+        rarity: 1,
+        icon: 'utx_ico_skill_10031.webp',
+        baseCost: 110
+      },
+      {
+        skill_id: 200152,
+        name: 'Firm Conditions ○',
+        rarity: 1,
+        icon: 'utx_ico_skill_10031.webp',
+        baseCost: 90
+      },
+      {
+        skill_id: 200153,
+        name: 'Firm Conditions ×',
+        rarity: 1,
+        icon: 'utx_ico_skill_10034.webp',
+        baseCost: 50
+      },
+      {
+        skill_id: 200154,
+        name: 'Firm Course Menace',
+        rarity: 2,
+        icon: 'utx_ico_skill_10032.webp',
+        baseCost: 130
+      },
+      {
+        skill_id: 201171,
+        name: 'Long Straightaways ◎',
+        rarity: 1,
+        icon: 'utx_ico_skill_20011.webp',
+        baseCost: 110
+      },
+      {
+        skill_id: 201172,
+        name: 'Long Straightaways ○',
+        rarity: 1,
+        icon: 'utx_ico_skill_20011.webp',
+        baseCost: 100
+      },
+      {
+        skill_id: 201173,
+        name: 'Blast Forward',
+        rarity: 2,
+        icon: 'utx_ico_skill_20012.webp',
+        baseCost: 150
+      },
+      {
+        skill_id: 202341,
+        name: 'Maestro of the Mud',
+        rarity: 2,
+        icon: 'utx_ico_skill_10012.webp',
+        baseCost: 130
+      },
+      {
+        skill_id: 202342,
+        name: 'Muddy ◎',
+        rarity: 1,
+        icon: 'utx_ico_skill_10011.webp',
+        baseCost: 110
+      },
+      {
+        skill_id: 202343,
+        name: 'Muddy ○',
+        rarity: 1,
+        icon: 'utx_ico_skill_10011.webp',
+        baseCost: 90
+      },
+      {
+        skill_id: 202344,
+        name: 'Muddy ×',
+        rarity: 1,
+        icon: 'utx_ico_skill_10014.webp',
+        baseCost: 50
+      },
+      {
+        skill_id: 201661,
+        name: "Playtime's Over!",
+        rarity: 1,
+        icon: 'utx_ico_skill_20011.webp',
+        baseCost: 160
+      },
+      {
+        skill_id: 201662,
+        name: 'See Ya Later!',
+        rarity: 2,
+        icon: 'utx_ico_skill_20012.webp',
+        baseCost: 160
+      },
+      {
+        skill_id: 200431,
+        name: 'Concentration',
+        rarity: 2,
+        icon: 'utx_ico_skill_20062.webp',
+        baseCost: 140
+      },
+      {
+        skill_id: 200432,
+        name: 'Focus',
+        rarity: 1,
+        icon: 'utx_ico_skill_20061.webp',
+        baseCost: 140
+      },
+      {
+        skill_id: 200433,
+        name: 'Gatekept',
+        rarity: 1,
+        icon: 'utx_ico_skill_20064.webp',
+        baseCost: 70
+      },
+      {
+        skill_id: 202051,
+        name: 'Runaway',
+        rarity: 2,
+        icon: 'utx_ico_skill_40012.webp',
+        baseCost: 200
+      },
+      {
+        skill_id: 202171,
+        name: 'Master of Declines',
+        rarity: 1,
+        icon: 'utx_ico_skill_10011.webp'
+      },
+      {
+        skill_id: 202172,
+        name: 'Downhill Speedster',
+        rarity: 1,
+        icon: 'utx_ico_skill_20011.webp',
+        baseCost: 170
+      },
+      {
+        skill_id: 100661,
+        name: 'Turbo BLAST!',
+        rarity: 4,
+        icon: 'utx_ico_skill_20013.webp',
+        unique: true
+      }
+    ].map((entry) => [entry.skill_id, entry])
+  );
+
+  expect(skillPointTotal(catalog, [1006611, 2001541])).toBe(330);
+  expect(skillPointTotal(catalog, [2001541, 2001511, 2001521])).toBe(330);
+  expect(skillPointTotal(catalog, [2011731])).toBe(360);
+  expect(skillPointTotal(catalog, [2023411])).toBe(330);
+  expect(skillPointTotal(catalog, [2023421])).toBe(200);
+  expect(skillPointTotal(catalog, [2016621])).toBe(320);
+  expect(skillPointTotal(catalog, [2004311])).toBe(280);
+  expect(skillPointTotal(catalog, [2020511])).toBe(200);
+  expect(skillPointTotal(catalog, [2021721])).toBe(170);
+});
+
+it('returns null when any prerequisite in a multi-tier chain lacks a published cost', () => {
+  const catalog = new Map<number, SkillData>([
+    [200151, { skill_id: 200151, name: 'Firm Conditions ◎', rarity: 1, icon: '', baseCost: 110 }],
+    [200152, { skill_id: 200152, name: 'Firm Conditions ○', rarity: 1, icon: '' }],
+    [200154, { skill_id: 200154, name: 'Firm Course Menace', rarity: 2, icon: '', baseCost: 130 }]
+  ]);
+
+  expect(skillPointTotal(catalog, [2001541])).toBeNull();
+});
+
 it('sorts by rarity, effect type and descending SP cost with stable ties and inherited uniques first', () => {
   const entries: SkillData[] = [
     { skill_id: 100001, name: 'Unique', rarity: 4, icon: '' },
@@ -158,4 +324,68 @@ it('normalizes evolution metadata and prices evolved skills through their base s
   expect(skillPointTotal(lookup, [1001011111, 2013521])).toBe(360);
   expect(skillSearchKeywords(evo, lookup)).toBe('skill 100101111 evolved evo Gourmand');
   expect(skillSearchKeywords(gold, lookup)).toBe('skill 201351');
+});
+
+it('sorts skills by full effective SP, handles rarity 5 uniques, and prices evolved 3-tier chains', () => {
+  const catalog = new Map<number, SkillData>(
+    [
+      normalizeSkill({ skill_id: 100991, name: 'Shine On, Tomakomai!', rarity: 5 }),
+      normalizeSkill({
+        skill_id: 200151,
+        name: 'Firm Conditions ◎',
+        rarity: 1,
+        base_cost: 110,
+        icon: 'utx_ico_skill_10031.webp'
+      }),
+      normalizeSkill({
+        skill_id: 200152,
+        name: 'Firm Conditions ○',
+        rarity: 1,
+        base_cost: 90,
+        icon: 'utx_ico_skill_10031.webp'
+      }),
+      normalizeSkill({
+        skill_id: 200153,
+        name: 'Firm Conditions ×',
+        rarity: 1,
+        base_cost: 50,
+        icon: 'utx_ico_skill_10034.webp'
+      }),
+      normalizeSkill({
+        skill_id: 200154,
+        name: 'Firm Course Menace',
+        rarity: 2,
+        base_cost: 130,
+        icon: 'utx_ico_skill_10032.webp'
+      }),
+      normalizeSkill({
+        skill_id: 200431,
+        name: 'Concentration',
+        rarity: 2,
+        base_cost: 140,
+        icon: 'utx_ico_skill_20062.webp'
+      }),
+      normalizeSkill({
+        skill_id: 200432,
+        name: 'Focus',
+        rarity: 1,
+        base_cost: 140,
+        icon: 'utx_ico_skill_20061.webp'
+      }),
+      normalizeSkill({
+        skill_id: 100661111,
+        name: 'Firm Course Evo',
+        rarity: 6,
+        evolves_from: 200154
+      })
+    ].map((entry) => [entry.skill_id, entry])
+  );
+
+  // Rarity 5 unique costs 0 SP even when the unique flag is absent, and Firm Course Evo inherits 90 + 110 + 130 = 330.
+  expect(skillRarity(catalog.get(100991), false)).toBe('unique-main');
+  expect(skillPointTotal(catalog, [1009911, 1006611111])).toBe(330);
+  // Firm Course Menace (330 effective SP) sorts ahead of Concentration (280 effective SP) despite lower direct baseCost (130 vs 140).
+  expect(sortEncodedSkills(catalog, [2004311, 2001541, 1009911])).toEqual([
+    1009911, 2001541, 2004311
+  ]);
 });

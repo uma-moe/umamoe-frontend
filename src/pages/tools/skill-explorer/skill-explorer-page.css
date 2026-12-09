@@ -1,3 +1,43 @@
+.building-copy {
+  margin: 0;
+}
+
+.building-copy + .building-copy,
+.building-copy + .building-skills {
+  margin-top: 0.45rem;
+}
+
+.building-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.45rem;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.building-skills li :global(.skill-chip) {
+  min-height: 22px;
+  font-size: 0.75rem;
+}
+
+.building-skills li :global(.skill-chip img) {
+  width: 22px;
+  height: 22px;
+}
+
+.building-skills li :global(.skill-chip .skill-body) {
+  min-height: 22px;
+  padding: 0 7px;
+}
+
+.building-more {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .skill-explorer {
   --chart-height: max(440px, calc(100dvh - 300px));
   display: grid;

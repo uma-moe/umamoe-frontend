@@ -371,6 +371,7 @@
 
       <RunnerSkills
         idPrefix={uid}
+        runnerId={editing.id}
         cardId={editing.cardId}
         autofocus={open && focusSkills}
         bind:skills={editing.skills}

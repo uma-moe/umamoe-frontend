@@ -43,11 +43,8 @@
 
   function set(category: Category, metric: Metric, raw: string): void {
     const parsed = Number(raw);
-    onchange?.(
-      category,
-      metric,
-      raw !== '' && Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : undefined
-    );
+    const normalized = raw !== '' && Number.isFinite(parsed) ? Math.floor(parsed) : 0;
+    onchange?.(category, metric, normalized > 0 ? normalized : undefined);
   }
 
   function setFromInput(category: Category, metric: Metric, event: Event): void {
@@ -81,9 +78,11 @@
   >
     {#each Object.entries(details) as [id, detail]}
       {@const category = id as Category}
+      {@const activeSummary = summary(category)}
       <div
         class="category-trigger"
         class:selected={expanded === category}
+        class:active={Boolean(activeSummary)}
       >
         <Button
           variant="secondary"
@@ -94,8 +93,8 @@
           onclick={() => (expanded = expanded === category ? null : category)}
         >
           <span class="category-label">
-            {detail.label}{#if summary(category)}
-              <small>{summary(category)}</small>
+            {detail.label}{#if activeSummary}
+              <small>{activeSummary}</small>
             {/if}<Icon
               name="chevron"
               size={14}
@@ -175,6 +174,10 @@
     min-height: var(--control-height);
     padding-inline: 6px;
     gap: 4px;
+  }
+  .category-trigger.active :global(.ui-button) {
+    border-color: var(--factor-field-focus-border);
+    background: rgb(var(--accent-primary-rgb) / 0.08);
   }
   .category-trigger.selected :global(.ui-button) {
     border-color: var(--factor-field-focus-border);

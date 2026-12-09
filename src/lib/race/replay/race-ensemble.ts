@@ -330,6 +330,606 @@ export function trajectorySeries(
   });
 }
 
+export interface EnsembleBellCurve {
+  /** Left edge of the sampled 1D KDE domain in metres. */
+  min: number;
+  /** Right edge of the sampled 1D KDE domain in metres. */
+  max: number;
+  /** Probability density (per metre) sampled uniformly across `[min, max]`. */
+  density: Float32Array;
+  /** Maximum density value in `density`. */
+  peak: number;
+}
+
+export interface EnsembleRunnerSummary {
+  source: number;
+  meanDistance: number;
+  p10Distance: number;
+  p25Distance: number;
+  medianDistance: number;
+  p75Distance: number;
+  p90Distance: number;
+  meanLane: number;
+  p10Lane: number;
+  p25Lane: number;
+  medianLane: number;
+  p75Lane: number;
+  p90Lane: number;
+  finished: number;
+  bellCurve?: EnsembleBellCurve;
+}
+
+/**
+ * All sampled races evaluated at one elapsed time in flat runner-major typed arrays,
+ * plus per-runner distance and lane summaries. Index `(source * races + race)` gives one race of one Uma.
+ */
+export interface EnsembleSampleFrame {
+  count: number;
+  races: number;
+  distances: Float32Array;
+  lanes: Float32Array;
+  finished: Uint8Array;
+  trailDistances?: Float32Array;
+  trailLanes?: Float32Array;
+  runners: EnsembleRunnerSummary[];
+}
+
+export type EnsembleSummaryDetail = 'leader' | 'median' | 'full';
+
+export interface EnsembleSampleScratch {
+  distances: Float32Array;
+  lanes: Float32Array;
+  finished: Uint8Array;
+  trailDistances: Float32Array;
+  trailLanes: Float32Array;
+  distanceWork: Float32Array;
+  laneWork: Float32Array;
+  timeHints: Int32Array;
+  trailHints: Int32Array;
+  bellDensity: Float32Array[];
+  bellRaw: Float32Array;
+}
+
+export interface SampleEnsembleOptions {
+  /** Controls how much quantile/KDE work is done per frame ('full' includes bell curves). */
+  summary?: EnsembleSummaryDetail;
+  /** When non-empty, only these runner indices are interpolated and summarized. */
+  visibleSources?: readonly number[];
+  /** Reusable typed-array workspace to avoid per-frame allocations during 60 fps playback. */
+  scratch?: EnsembleSampleScratch;
+}
+
+const BELL_BINS = 41;
+const BELL_MIN_SPREAD_METRES = 0.25;
+const BELL_MIN_BANDWIDTH = 0.35;
+
+export function createEnsembleSampleScratch(): EnsembleSampleScratch {
+  return {
+    distances: new Float32Array(0),
+    lanes: new Float32Array(0),
+    finished: new Uint8Array(0),
+    trailDistances: new Float32Array(0),
+    trailLanes: new Float32Array(0),
+    distanceWork: new Float32Array(0),
+    laneWork: new Float32Array(0),
+    timeHints: new Int32Array(0),
+    trailHints: new Int32Array(0),
+    bellDensity: [],
+    bellRaw: new Float32Array(BELL_BINS)
+  };
+}
+
+function bracketTimeWithHint(
+  times: Float64Array,
+  time: number,
+  hints: Int32Array | undefined,
+  race: number
+): { low: number; high: number; fraction: number } {
+  const last = times.length - 1;
+  if (last <= 0) return { low: 0, high: 0, fraction: 0 };
+
+  let low = 0;
+  let high = last;
+  let hit = false;
+
+  if (hints) {
+    const hint = hints[race]!;
+    if (hint >= 0 && hint < last) {
+      if (times[hint]! <= time && time <= times[hint + 1]!) {
+        low = hint;
+        high = hint + 1;
+        hit = true;
+      } else if (hint + 1 < last && times[hint + 1]! <= time && time <= times[hint + 2]!) {
+        low = hint + 1;
+        high = hint + 2;
+        hit = true;
+      } else if (hint > 0 && times[hint - 1]! <= time && time <= times[hint]!) {
+        low = hint - 1;
+        high = hint;
+        hit = true;
+      }
+    }
+  }
+
+  if (!hit) {
+    while (low + 1 < high) {
+      const middle = (low + high) >> 1;
+      if (times[middle]! <= time) low = middle;
+      else high = middle;
+    }
+  }
+
+  if (hints) hints[race] = low;
+
+  const span = times[high]! - times[low]!;
+  const fraction =
+    span > Number.EPSILON ? Math.max(0, Math.min(1, (time - times[low]!) / span)) : 0;
+
+  return { low, high, fraction };
+}
+
+function interpolateMetric(
+  trajectory: RaceTrajectory,
+  low: number,
+  high: number,
+  fraction: number,
+  time: number,
+  source: number,
+  metric: number
+): number {
+  const offset = source * 4;
+  const finish = trajectory.finishTimes[source]!;
+  if (time >= finish) return trajectory.finishValues[offset + metric]!;
+
+  const stride = trajectory.count * 4;
+  const finishing = trajectory.times[high]! >= finish;
+  const alpha = finishing
+    ? Math.max(
+        0,
+        (time - trajectory.times[low]!) / Math.max(Number.EPSILON, finish - trajectory.times[low]!)
+      )
+    : fraction;
+
+  const start = trajectory.values[low * stride + offset + metric]!;
+  const end = finishing
+    ? trajectory.finishValues[offset + metric]!
+    : trajectory.values[high * stride + offset + metric]!;
+
+  return start + (end - start) * alpha;
+}
+
+/** In-place iterative Hoare quickselect (O(N) average, zero allocations) for quantiles. */
+function quickselect(values: Float32Array, k: number, left = 0, right = values.length - 1): number {
+  let lo = left;
+  let hi = right;
+
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    // Median-of-three pivot avoids worst-case quadratic behavior on nearly sorted data.
+    if (values[mid]! < values[lo]!) {
+      const t = values[lo]!;
+      values[lo] = values[mid]!;
+      values[mid] = t;
+    }
+    if (values[hi]! < values[lo]!) {
+      const t = values[lo]!;
+      values[lo] = values[hi]!;
+      values[hi] = t;
+    }
+    if (values[mid]! < values[hi]!) {
+      const t = values[mid]!;
+      values[mid] = values[hi]!;
+      values[hi] = t;
+    }
+
+    const pivot = values[hi]!;
+    let i = lo;
+    let j = hi - 1;
+
+    for (;;) {
+      while (i <= j && values[i]! < pivot) i++;
+      while (j >= i && values[j]! > pivot) j--;
+      if (i >= j) break;
+
+      const t = values[i]!;
+      values[i] = values[j]!;
+      values[j] = t;
+      i++;
+      j--;
+    }
+
+    const t = values[i]!;
+    values[i] = values[hi]!;
+    values[hi] = t;
+
+    if (k === i) return values[i]!;
+    if (k < i) hi = i - 1;
+    else lo = i + 1;
+  }
+
+  return values[lo]!;
+}
+
+function quantileAt(values: Float32Array, count: number, p: number): number {
+  const at = (count - 1) * p;
+  const lo = Math.floor(at);
+  const hi = Math.ceil(at);
+  const vLo = quickselect(values, lo, 0, count - 1);
+  if (hi === lo) return vLo;
+
+  let vHi = values[hi]!;
+  for (let i = lo + 1; i < count; i++) {
+    if (values[i]! < vHi) vHi = values[i]!;
+  }
+
+  return vLo + (vHi - vLo) * (at - lo);
+}
+
+function summarizeQuickQuantiles(values: Float32Array, count: number) {
+  let total = 0;
+  let minVal = Infinity;
+  let maxVal = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const v = values[i]!;
+    total += v;
+    if (v < minVal) minVal = v;
+    if (v > maxVal) maxVal = v;
+  }
+
+  const mean = total / count;
+  let sqDiff = 0;
+  for (let i = 0; i < count; i++) {
+    const d = values[i]! - mean;
+    sqDiff += d * d;
+  }
+
+  const std = Math.sqrt(sqDiff / count);
+  // Compute quantiles in ascending order so earlier partitions shrink subsequent searches.
+  const p10 = quantileAt(values, count, 0.1);
+  const p25 = quantileAt(values, count, 0.25);
+  const median = quantileAt(values, count, 0.5);
+  const p75 = quantileAt(values, count, 0.75);
+  const p90 = quantileAt(values, count, 0.9);
+
+  return { mean, std, min: minVal, max: maxVal, p10, p25, median, p75, p90 };
+}
+
+/**
+ * Computes a smooth 1D Gaussian KDE distribution curve along the track distance in O(N + B*K)
+ * using linear binning plus Gaussian convolution, revealing both bell curves and bimodal splits.
+ */
+function computeBellCurve(
+  values: Float32Array,
+  count: number,
+  stats: { min: number; max: number; std: number; p25: number; p75: number },
+  rawBins: Float32Array,
+  outDensity: Float32Array
+): EnsembleBellCurve | undefined {
+  if (count < 2) return undefined;
+
+  const span = stats.max - stats.min;
+  if (!Number.isFinite(span) || span < BELL_MIN_SPREAD_METRES) return undefined;
+
+  const iqr = stats.p75 - stats.p25;
+  const robustSigma = iqr > 1e-4 ? Math.min(stats.std, iqr / 1.34) : stats.std;
+  const bandwidth = Math.max(
+    BELL_MIN_BANDWIDTH,
+    Math.min(span * 0.42, 1.06 * Math.max(robustSigma, 0.2) * Math.pow(count, -0.2))
+  );
+
+  const pad = bandwidth * 2.3;
+  const domainMin = Math.max(0, stats.min - pad);
+  const domainMax = stats.max + pad;
+  const domainSpan = domainMax - domainMin;
+  if (domainSpan <= 1e-4) return undefined;
+
+  const lastBin = BELL_BINS - 1;
+  const step = domainSpan / lastBin;
+  const invStep = 1 / step;
+  rawBins.fill(0);
+
+  for (let i = 0; i < count; i++) {
+    const pos = (values[i]! - domainMin) * invStep;
+    const lo = Math.max(0, Math.min(lastBin, Math.floor(pos)));
+    const frac = pos - lo;
+    if (lo < lastBin) {
+      rawBins[lo]! += 1 - frac;
+      rawBins[lo + 1]! += frac;
+    } else {
+      rawBins[lastBin]! += 1;
+    }
+  }
+
+  const sigmaBins = Math.max(0.75, bandwidth * invStep);
+  const radius = Math.min(lastBin, Math.ceil(sigmaBins * 3));
+  const invTwoSigmaSq = 1 / (2 * sigmaBins * sigmaBins);
+  const normFactor = 1 / (count * step);
+
+  let kernelSum = 0;
+  for (let k = -radius; k <= radius; k++) {
+    kernelSum += Math.exp(-(k * k) * invTwoSigmaSq);
+  }
+  const invKernel = normFactor / Math.max(1e-9, kernelSum);
+
+  let peak = 0;
+  for (let i = 0; i < BELL_BINS; i++) {
+    let acc = 0;
+    const kStart = Math.max(-radius, -i);
+    const kEnd = Math.min(radius, lastBin - i);
+    for (let k = kStart; k <= kEnd; k++) {
+      acc += rawBins[i + k]! * Math.exp(-(k * k) * invTwoSigmaSq);
+    }
+
+    const density = acc * invKernel;
+    outDensity[i] = density;
+    if (density > peak) peak = density;
+  }
+
+  // Taper edges smoothly to zero so the bell curve meets the baseline cleanly.
+  outDensity[0] = 0;
+  outDensity[lastBin] = 0;
+
+  if (peak <= 0) return undefined;
+
+  return {
+    min: domainMin,
+    max: domainMax,
+    density: outDensity,
+    peak
+  };
+}
+
+/**
+ * Evaluate every runner across every sampled race at `time` without per-dot object allocations.
+ * When `trailSeconds > 0`, also samples each runner's trailing position for short motion wakes.
+ */
+export function sampleEnsembleFrame(
+  trajectories: RaceTrajectory[],
+  time: number,
+  trailSeconds = 0,
+  options?: SampleEnsembleOptions
+): EnsembleSampleFrame {
+  const races = trajectories.length;
+  const count = trajectories[0]?.count ?? 0;
+  const total = count * races;
+
+  if (races === 0 || count === 0) {
+    return {
+      count,
+      races,
+      distances: new Float32Array(0),
+      lanes: new Float32Array(0),
+      finished: new Uint8Array(0),
+      runners: []
+    };
+  }
+
+  const withTrails = trailSeconds > 0;
+  const summaryDetail: EnsembleSummaryDetail = options?.summary ?? 'full';
+  const scratch = options?.scratch;
+
+  let distances: Float32Array;
+  let lanes: Float32Array;
+  let finished: Uint8Array;
+  let trailDistances: Float32Array | undefined;
+  let trailLanes: Float32Array | undefined;
+  let distanceBuffer: Float32Array;
+  let laneBuffer: Float32Array;
+  let timeHints: Int32Array | undefined;
+  let trailHints: Int32Array | undefined;
+  let bellRaw: Float32Array;
+
+  if (scratch) {
+    if (scratch.distances.length < total) scratch.distances = new Float32Array(total);
+    if (scratch.lanes.length < total) scratch.lanes = new Float32Array(total);
+    if (scratch.finished.length < total) scratch.finished = new Uint8Array(total);
+    if (scratch.distanceWork.length < races) scratch.distanceWork = new Float32Array(races);
+    if (scratch.laneWork.length < races) scratch.laneWork = new Float32Array(races);
+    if (scratch.timeHints.length < races) scratch.timeHints = new Int32Array(races);
+
+    distances = scratch.distances.subarray(0, total);
+    lanes = scratch.lanes.subarray(0, total);
+    finished = scratch.finished.subarray(0, total);
+    distanceBuffer = scratch.distanceWork;
+    laneBuffer = scratch.laneWork;
+    timeHints = scratch.timeHints;
+    bellRaw = scratch.bellRaw;
+
+    if (withTrails) {
+      if (scratch.trailDistances.length < total) scratch.trailDistances = new Float32Array(total);
+      if (scratch.trailLanes.length < total) scratch.trailLanes = new Float32Array(total);
+      if (scratch.trailHints.length < races) scratch.trailHints = new Int32Array(races);
+
+      trailDistances = scratch.trailDistances.subarray(0, total);
+      trailLanes = scratch.trailLanes.subarray(0, total);
+      trailHints = scratch.trailHints;
+    }
+
+    while (scratch.bellDensity.length < count) {
+      scratch.bellDensity.push(new Float32Array(BELL_BINS));
+    }
+  } else {
+    distances = new Float32Array(total);
+    lanes = new Float32Array(total);
+    finished = new Uint8Array(total);
+    trailDistances = withTrails ? new Float32Array(total) : undefined;
+    trailLanes = withTrails ? new Float32Array(total) : undefined;
+    distanceBuffer = new Float32Array(races);
+    laneBuffer = new Float32Array(races);
+    bellRaw = new Float32Array(BELL_BINS);
+  }
+
+  const activeSources =
+    options?.visibleSources && options.visibleSources.length > 0
+      ? options.visibleSources
+      : undefined;
+  const activeCount = activeSources ? activeSources.length : count;
+
+  for (let race = 0; race < races; race++) {
+    const trajectory = trajectories[race]!;
+    const { low, high, fraction } = bracketTimeWithHint(trajectory.times, time, timeHints, race);
+    const startTime = trajectory.times[0] ?? 0;
+    const trailTime = withTrails ? Math.max(startTime, time - trailSeconds) : 0;
+    const trailBracket = withTrails
+      ? bracketTimeWithHint(trajectory.times, trailTime, trailHints, race)
+      : undefined;
+
+    for (let idx = 0; idx < activeCount; idx++) {
+      const source = activeSources ? activeSources[idx]! : idx;
+      const slot = source * races + race;
+      const done = time >= trajectory.finishTimes[source]!;
+      finished[slot] = done ? 1 : 0;
+      distances[slot] = interpolateMetric(trajectory, low, high, fraction, time, source, 0);
+      lanes[slot] = interpolateMetric(trajectory, low, high, fraction, time, source, 1);
+
+      if (trailBracket && trailDistances && trailLanes) {
+        trailDistances[slot] = interpolateMetric(
+          trajectory,
+          trailBracket.low,
+          trailBracket.high,
+          trailBracket.fraction,
+          trailTime,
+          source,
+          0
+        );
+        trailLanes[slot] = interpolateMetric(
+          trajectory,
+          trailBracket.low,
+          trailBracket.high,
+          trailBracket.fraction,
+          trailTime,
+          source,
+          1
+        );
+      }
+    }
+  }
+
+  const runners: EnsembleRunnerSummary[] = new Array(count);
+  const activeMask = activeSources ? new Uint8Array(count) : undefined;
+  if (activeMask && activeSources) {
+    for (const source of activeSources) {
+      if (source >= 0 && source < count) activeMask[source] = 1;
+    }
+  }
+
+  for (let source = 0; source < count; source++) {
+    if (activeMask && activeMask[source] === 0) {
+      runners[source] = {
+        source,
+        meanDistance: 0,
+        p10Distance: 0,
+        p25Distance: 0,
+        medianDistance: 0,
+        p75Distance: 0,
+        p90Distance: 0,
+        meanLane: 0,
+        p10Lane: 0,
+        p25Lane: 0,
+        medianLane: 0,
+        p75Lane: 0,
+        p90Lane: 0,
+        finished: 0
+      };
+      continue;
+    }
+
+    const base = source * races;
+    let finishedCount = 0;
+    let distSum = 0;
+    let laneSum = 0;
+
+    for (let race = 0; race < races; race++) {
+      const d = distances[base + race]!;
+      const l = lanes[base + race]!;
+      distanceBuffer[race] = d;
+      laneBuffer[race] = l;
+      distSum += d;
+      laneSum += l;
+      finishedCount += finished[base + race]!;
+    }
+
+    if (summaryDetail === 'leader') {
+      const p90Distance = quantileAt(distanceBuffer, races, 0.9);
+      const meanDistance = distSum / races;
+      const meanLane = laneSum / races;
+      runners[source] = {
+        source,
+        meanDistance,
+        p10Distance: meanDistance,
+        p25Distance: meanDistance,
+        medianDistance: meanDistance,
+        p75Distance: p90Distance,
+        p90Distance,
+        meanLane,
+        p10Lane: meanLane,
+        p25Lane: meanLane,
+        medianLane: meanLane,
+        p75Lane: meanLane,
+        p90Lane: meanLane,
+        finished: finishedCount
+      };
+      continue;
+    }
+
+    if (summaryDetail === 'median') {
+      const medianDistance = quantileAt(distanceBuffer, races, 0.5);
+      const p90Distance = quantileAt(distanceBuffer, races, 0.9);
+      const medianLane = quantileAt(laneBuffer, races, 0.5);
+      runners[source] = {
+        source,
+        meanDistance: distSum / races,
+        p10Distance: medianDistance,
+        p25Distance: medianDistance,
+        medianDistance,
+        p75Distance: p90Distance,
+        p90Distance,
+        meanLane: laneSum / races,
+        p10Lane: medianLane,
+        p25Lane: medianLane,
+        medianLane,
+        p75Lane: medianLane,
+        p90Lane: medianLane,
+        finished: finishedCount
+      };
+      continue;
+    }
+
+    const dist = summarizeQuickQuantiles(distanceBuffer, races);
+    const lane = summarizeQuickQuantiles(laneBuffer, races);
+    const bellOut = scratch ? scratch.bellDensity[source]! : new Float32Array(BELL_BINS);
+    const bellCurve = computeBellCurve(distanceBuffer, races, dist, bellRaw, bellOut);
+
+    runners[source] = {
+      source,
+      meanDistance: dist.mean,
+      p10Distance: dist.p10,
+      p25Distance: dist.p25,
+      medianDistance: dist.median,
+      p75Distance: dist.p75,
+      p90Distance: dist.p90,
+      meanLane: lane.mean,
+      p10Lane: lane.p10,
+      p25Lane: lane.p25,
+      medianLane: lane.median,
+      p75Lane: lane.p75,
+      p90Lane: lane.p90,
+      finished: finishedCount,
+      ...(bellCurve ? { bellCurve } : {})
+    };
+  }
+
+  return {
+    count,
+    races,
+    distances,
+    lanes,
+    finished,
+    ...(trailDistances && trailLanes ? { trailDistances, trailLanes } : {}),
+    runners
+  };
+}
+
 /** Joint distance/lane observations: a point always comes from one runner in one race. */
 export function racePositionClouds(trajectories: RaceTrajectory[], time: number) {
   const rows = Array.from({ length: trajectories[0]?.count ?? 0 }, (_, source) => ({

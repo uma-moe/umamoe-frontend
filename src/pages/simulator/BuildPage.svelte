@@ -4,7 +4,7 @@
   import { resourceCache } from '@/services/resources/resource-cache';
   import { buildOptimizeRequest, type OptimizeBody } from './requests/optimize-request';
   import { simulatorRepository, type OptimizeResult } from './simulator-repository';
-  import { buildRaces, fieldWhere } from './setup/build/build-races';
+  import { buildRaces, fieldWhere, teamTrialsFieldWhere } from './setup/build/build-races';
   import RunnerInput from './setup/runner/RunnerInput.svelte';
   import SkillOffers from './setup/build/SkillOffers.svelte';
   import BuildCodeDialog from './setup/build/code/BuildCodeDialog.svelte';
@@ -181,15 +181,21 @@
   );
 
   // Everything the search depends on, so the result can say when it no longer matches.
+  // Team Trials draws season, weather and going per race, so the CM condition pickers do not invalidate it.
   const inputKey = $derived(
     JSON.stringify([
       course?.course_id,
       pool.map((entry) => entry.course_id),
       selectedRaceInstanceId(),
-      simulatorSession.ground,
-      simulatorSession.weather,
-      simulatorSession.season,
-      simulatorSession.startTime,
+      ...(teamTrials
+        ? []
+        : [
+            simulatorSession.ground,
+            simulatorSession.weather,
+            simulatorSession.season,
+            simulatorSession.startTime
+          ]),
+      simulatorRunner.uma,
       buildSearch
     ])
   );
@@ -208,6 +214,7 @@
       },
       seed: formNumber(buildSearch.seed),
       mode: buildSearch.mode,
+      ...(teamTrials ? { ttGoal: buildSearch.ttGoal } : {}),
       ...(teamTrials && pool.length ? { tracks: pool.map((entry) => entry.course_id) } : {}),
       uma1: buildCodeRunner($state.snapshot(simulatorRunner.uma), course, {
         sp: formNumber(buildSearch.budget),
@@ -234,6 +241,7 @@
     if (goal.sp !== undefined) buildSearch.budget = String(goal.sp);
     if (goal.fastLearner !== undefined) buildSearch.fastLearner = goal.fastLearner;
     if (goal.mode) buildSearch.mode = goal.mode;
+    if (goal.ttGoal) buildSearch.ttGoal = goal.ttGoal;
     if (goal.tracks && goal.mode && goal.mode !== 'cm') buildSearch.tracks[goal.mode] = goal.tracks;
     if (goal.seed !== undefined) buildSearch.seed = String(goal.seed);
   }
@@ -252,7 +260,10 @@
     busy = true;
     const key = inputKey,
       priced = offers.priced,
-      budget = formNumber(buildSearch.budget);
+      budget = formNumber(buildSearch.budget),
+      isTeamTrials = teamTrials,
+      ttGoal = buildSearch.ttGoal,
+      trackCount = pool.length;
 
     const races = buildRaces({
       her: $state.snapshot(simulatorRunner.uma),
@@ -260,13 +271,15 @@
       course: $state.snapshot(course),
       pool: teamTrials ? pool : undefined,
       weights: teamTrials ? poolWeights(pool, buildSearch.mode as TeamTrialsMode) : undefined,
+      ttGoal: teamTrials ? buildSearch.ttGoal : undefined,
       setup: {
         raceInstanceId: selectedRaceInstanceId(),
         raceType: teamTrials ? TEAM_TRIALS_RACE_TYPE : 0,
-        season: Number(simulatorSession.season),
-        weather: Number(simulatorSession.weather),
-        ground: Number(simulatorSession.ground),
-        startTimeType: Number(simulatorSession.startTime)
+        // Team Trials draws season, weather and ground per race on the simulator; send neutral placeholders.
+        season: teamTrials ? 1 : Number(simulatorSession.season),
+        weather: teamTrials ? 1 : Number(simulatorSession.weather),
+        ground: teamTrials ? 1 : Number(simulatorSession.ground),
+        startTimeType: teamTrials ? 2 : Number(simulatorSession.startTime)
       }
     });
 
@@ -288,7 +301,8 @@
         debuffs: {
           count: Number(buildSearch.debuffs.count),
           percent: Number(buildSearch.debuffs.percent)
-        }
+        },
+        ttGoal: teamTrials ? buildSearch.ttGoal : undefined
       });
 
       const response = await simulatorRepository.optimize({ body: { ...body } });
@@ -302,7 +316,9 @@
         key,
         // Against the course this search raced on, not whatever is picked once it answers.
         where: response.result.fields
-          ? fieldWhere(response.result.fields, races.course, simulatorCourseData.courses)
+          ? isTeamTrials
+            ? teamTrialsFieldWhere(response.result.fields, trackCount, ttGoal)
+            : fieldWhere(response.result.fields, races.course, simulatorCourseData.courses)
           : races.where
       };
     } catch (reason) {
@@ -350,6 +366,36 @@
   }
 
   const openRaceSim = () => void router.navigate('/simulator/race');
+
+  /** Head-to-head lineup of the base build and top optimizer finalists for inline stacked race display. */
+  const watchBuildsUmas = $derived.by(() => {
+    if (!run || !theorized || teamTrials || !course) return [];
+    const finalists = theorized.builds.slice(0, 5);
+    if (finalists.length === 0) return [];
+
+    const base = $state.snapshot(simulatorRunner.uma);
+    const { offers, purchases } = run;
+    const builtFinalists = finalists.map((build, idx) =>
+      buildRunner({
+        uma: base,
+        offers,
+        purchases,
+        held: build.finalist.build.purchases,
+        label: idx === 0 ? 'Pick' : `Build #${idx + 1}`
+      })
+    );
+
+    return [{ ...base, name: `${base.name} (Base)` }, ...builtFinalists];
+  });
+
+  const watchBuildsSetup = $derived({
+    raceInstanceId: selectedRaceInstanceId(),
+    raceType: 0 as const,
+    season: Number(simulatorSession.season) || 1,
+    weather: Number(simulatorSession.weather) || 1,
+    ground: Number(simulatorSession.ground) || 1,
+    startTimeType: Number(simulatorSession.startTime) || 1
+  });
 
   const raceBlocked = $derived(
     !current ? 'Search again first: the setup changed since this result.' : ''
@@ -417,6 +463,9 @@
         onopenrace={openRaceSim}
         {raceError}
         {raceBlocked}
+        watchUmas={watchBuildsUmas}
+        watchCourse={!teamTrials ? course : undefined}
+        watchSetup={watchBuildsSetup}
       />
     </aside>
   </div>

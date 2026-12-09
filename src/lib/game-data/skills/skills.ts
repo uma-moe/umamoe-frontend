@@ -1,4 +1,5 @@
 import { resourceCache } from '@/services/resources/resource-cache';
+import { upgradedSkill } from './skill-groups';
 
 export interface SkillData {
   skill_id: number;
@@ -124,12 +125,17 @@ export function skillSearchKeywords(
   return parts.join(' ');
 }
 
+function isUniqueSkill(skill: SkillData | undefined): boolean {
+  if (!skill || isEvoSkill(skill)) return false;
+  return Boolean(skill.unique) || skill.rarity === 4 || skill.rarity === 5;
+}
+
 export function skillRarity(
   skill: SkillData | undefined,
   inherited: boolean
 ): 'normal' | 'gold' | 'evolved' | 'special' | 'unique-inherited' | 'unique-main' {
   if (isEvoSkill(skill)) return 'evolved';
-  if (skill?.unique || skill?.rarity === 4) return inherited ? 'unique-inherited' : 'unique-main';
+  if (isUniqueSkill(skill)) return inherited ? 'unique-inherited' : 'unique-main';
   return skill?.rarity === 3 ? 'special' : skill?.rarity === 2 ? 'gold' : 'normal';
 }
 
@@ -153,7 +159,7 @@ export function loadSkills(): Promise<Map<number, SkillData>> {
 }
 
 export function resolveEncodedSkill(
-  skills: Map<number, SkillData>,
+  skills: ReadonlyMap<number, SkillData>,
   encodedId: number
 ): { skill?: SkillData; level: number; inherited: boolean } {
   const direct = skills.get(encodedId);
@@ -183,10 +189,10 @@ export function resolveEncodedSkill(
   return { skill, level: Math.max(1, encodedId % 10 || 1), inherited: Boolean(skill?.inherited) };
 }
 
-export function sortEncodedSkills(skills: Map<number, SkillData>, ids: number[]): number[] {
+export function sortEncodedSkills(skills: ReadonlyMap<number, SkillData>, ids: number[]): number[] {
   function bucket(skill: SkillData | undefined, inherited: boolean): number {
     if (!skill) return 99;
-    if (skill.unique || skill.rarity === 4) return inherited ? 1 : 0;
+    if (isUniqueSkill(skill)) return inherited ? 1 : 0;
     const text = [skill.name, skill.effect, skill.description, skill.conditions, skill.icon]
       .join(' ')
       .toLowerCase();
@@ -213,7 +219,7 @@ export function sortEncodedSkills(skills: Map<number, SkillData>, ids: number[])
       return {
         id,
         bucket: bucket(skill, inherited),
-        cost: inherited ? 200 : (skill?.baseCost ?? -1)
+        cost: skillPointTotal(skills, [id]) ?? skill?.baseCost ?? -1
       };
     })
     .sort((a, b) => a.bucket - b.bucket || b.cost - a.cost)
@@ -222,14 +228,14 @@ export function sortEncodedSkills(skills: Map<number, SkillData>, ids: number[])
 
 /** Base purchase cost, including prerequisite skills, before hint discounts. */
 export function skillPointTotal(
-  skills: Map<number, SkillData>,
+  skills: ReadonlyMap<number, SkillData>,
   encodedIds: number[]
 ): number | null {
   const costs = new Map<number, number>();
   for (const encoded of encodedIds) {
     const { skill, inherited } = resolveEncodedSkill(skills, encoded);
     if (!skill) return null;
-    if (skill.unique) {
+    if (isUniqueSkill(skill) || inherited) {
       // Hakuraku's SingleModeSkillNeedPoint master data gives inherited uniques a 200 SP base cost.
       // https://github.com/ayaliz/hakuraku/blob/main/public/data/umdb.binarypb.gz
       if (inherited) costs.set(Number('9' + String(skill.skill_id).slice(1)), 200);
@@ -240,18 +246,14 @@ export function skillPointTotal(
       isEvoSkill(skill) && skill.baseCost == null && skill.evolvesFrom != null
         ? skills.get(skill.evolvesFrom)
         : skill;
-    if (!priced || priced.baseCost == null) return null;
-    costs.set(priced.skill_id, priced.baseCost);
-    const paired = skills.get(
-      priced.skill_id % 10 === 1 ? priced.skill_id + 1 : priced.skill_id - 1
-    );
-    if (
-      paired &&
-      (priced.rarity === 2 ||
-        (priced.rarity === 1 && priced.name.endsWith('◎') && paired.name.endsWith('○')))
-    ) {
-      if (paired.baseCost == null) return null;
-      costs.set(paired.skill_id, paired.baseCost);
+    if (!priced) return null;
+
+    let current: SkillData | undefined = priced;
+    while (current) {
+      if (costs.has(current.skill_id)) break;
+      if (current.baseCost == null) return null;
+      costs.set(current.skill_id, current.baseCost);
+      current = upgradedSkill(current, skills);
     }
   }
 

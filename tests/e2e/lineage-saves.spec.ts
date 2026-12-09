@@ -99,6 +99,68 @@ test('Lineage named trees support Enter, confirmed overwrite/delete, cancellatio
   );
 });
 
+test('Lineage saved or loaded trees can be saved back in one click until the save is deleted', async ({
+  page
+}) => {
+  await mockAffinity(page);
+  await page.goto('/tools/lineage-planner?cards=100101,101301,0,0,0');
+  const dialog = await openManager(page);
+  const quickSave = dialog.getByRole('button', { name: 'Save to “Mine”', exact: true });
+  await expect(quickSave).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: 'Tree name' }).fill('Mine');
+  await dialog.getByRole('textbox', { name: 'Tree name' }).press('Enter');
+
+  await page.getByRole('button', { name: 'Clear Parent 1', exact: true }).click();
+  await openManager(page);
+  await quickSave.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Overwrite save?' })).toHaveCount(0);
+  const savedNodeCount = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).Mine.length,
+    savesKey
+  );
+  expect(savedNodeCount).toBe(1);
+
+  await page.reload();
+  await openManager(page);
+  await expect(quickSave).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Load Mine', exact: true }).click();
+  await openManager(page);
+  await expect(quickSave).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Delete Mine', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete saved tree?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expect(dialog.getByText('No saved trees yet.', { exact: true })).toBeVisible();
+  await expect(quickSave).toHaveCount(0);
+});
+
+test('Lineage saved rows can be overwritten after confirmation', async ({ page }) => {
+  await mockAffinity(page);
+  await page.goto('/tools/lineage-planner?cards=100101,101301,0,0,0');
+  const dialog = await openManager(page);
+  await dialog.getByRole('textbox', { name: 'Tree name' }).fill('Mine');
+  await dialog.getByRole('textbox', { name: 'Tree name' }).press('Enter');
+  const original = await page.evaluate((key) => localStorage.getItem(key), savesKey);
+
+  await page.getByRole('button', { name: 'Clear Parent 1', exact: true }).click();
+  await openManager(page);
+  await dialog.getByRole('button', { name: 'Overwrite Mine', exact: true }).click();
+  const overwrite = page.getByRole('dialog', { name: 'Overwrite save?', exact: true });
+  await expect(overwrite).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), savesKey)).toBe(original);
+
+  await overwrite.getByRole('button', { name: 'Overwrite', exact: true }).click();
+  await expect(overwrite).not.toBeVisible();
+  const savedNodeCount = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).Mine.length,
+    savesKey
+  );
+  expect(savedNodeCount).toBe(1);
+});
+
 test('Lineage empty trees disable saving and exporting but keep both imports available', async ({
   page
 }) => {

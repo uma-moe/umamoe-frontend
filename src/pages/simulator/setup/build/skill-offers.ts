@@ -1,4 +1,5 @@
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
+import { upgradedSkill } from '@/lib/game-data/skills/skill-groups';
 import type { OptimizePurchaseInput } from '../../requests/optimize-request';
 
 /**
@@ -52,80 +53,6 @@ export function baseCost(skill: SkillData): number | undefined {
   if (isInheritedUnique(skill)) return INHERITED_UNIQUE_COST;
   if (isEvoSkill(skill)) return skill.baseCost ?? (skill.evolvesFrom != null ? 0 : undefined);
   return skill.baseCost;
-}
-
-/**
- * A skill's rank in its group, from the catalog: a gold above a ◎ above a ○ or plain white; a × is below them all, as
- * is a plain white beside a ○ or ◎ (Wallflower) or beside a plain white of a lower ID (Gatekept beside Focus).
- * Undefined for uniques. The game's groups are the skill ID without its last digit.
- */
-function groupRank(skill: SkillData, group: SkillData[]): number | undefined {
-  if (skill.rarity === 2) return 3;
-  if (skill.rarity !== 1) return undefined;
-  const name = skill.name.trimEnd();
-  if (name.endsWith('◎')) return 2;
-  if (name.endsWith('○')) return 1;
-  if (name.endsWith('×')) return -1;
-  const whites = group.filter((other) => other !== skill && other.rarity === 1);
-  if (whites.some((other) => /[○◎]$/.test(other.name.trimEnd()))) return -1;
-  if (
-    whites.some((other) => other.skill_id < skill.skill_id && !/[○◎×]$/.test(other.name.trimEnd()))
-  )
-    return -1;
-  return 1;
-}
-
-/** The skills of a group, which the game numbers as the skill ID without its last digit. */
-function groupSkills(groupId: number, skillLookup: Map<number, SkillData>): SkillData[] {
-  const first = groupId * 10;
-  return Array.from({ length: 10 }, (_, digit) => skillLookup.get(first + digit)).filter(
-    (skill): skill is SkillData => Boolean(skill)
-  );
-}
-
-/**
- * The skills a hint discounts. The game keeps hints per group and rarity, so a white hint covers both the ○ and the ◎
- * of its group; the negative ranks (a ×, Wallflower) are never bought and are left out.
- */
-export function hintedSkills(
-  hint: { groupId: number; rarity: number },
-  skillLookup: Map<number, SkillData>
-): SkillData[] {
-  const group = groupSkills(hint.groupId, skillLookup);
-  return group.filter((skill) => {
-    if (skill.rarity !== hint.rarity) return false;
-
-    const rank = groupRank(skill, group);
-    return rank === undefined || rank > 0;
-  });
-}
-
-/**
- * The skill a gold or ◎ skill is learned on: the next rank down of its group that is not a × (Swinging Maestro on
- * Corner Recovery ○, See Ya Later! on Playtime's Over!, Blast Forward on Long Straightaways ◎), whichever ID it has.
- */
-export function upgradedSkill(
-  skill: SkillData,
-  skillLookup: Map<number, SkillData>
-): SkillData | undefined {
-  if (isEvoSkill(skill) && skill.evolvesFrom != null) {
-    return skillLookup.get(skill.evolvesFrom);
-  }
-
-  const group = groupSkills(Math.floor(skill.skill_id / 10), skillLookup);
-
-  const rank = groupRank(skill, group);
-  if (rank === undefined) return undefined;
-  let lower: SkillData | undefined,
-    lowerRank = 0;
-
-  for (const other of group) {
-    const otherRank = other === skill ? undefined : groupRank(other, group);
-    if (otherRank === undefined || otherRank <= 0 || otherRank >= rank) continue;
-    if (otherRank > lowerRank) [lower, lowerRank] = [other, otherRank];
-  }
-
-  return lower;
 }
 
 /** One offer, priced, with what it needs. */
@@ -186,8 +113,15 @@ export function offerPurchases(
     if (!lower) continue;
     offer.upgrades = lower;
     // Down the group until a skill she owns or one on offer: every rank in between is bought with the upgrade.
+    const visited = new Set<number>([offer.skillId]);
     let tier: SkillData | undefined = lower;
-    while (tier && !owned.includes(tier.skill_id) && !index.has(tier.skill_id)) {
+    while (
+      tier &&
+      !visited.has(tier.skill_id) &&
+      !owned.includes(tier.skill_id) &&
+      !index.has(tier.skill_id)
+    ) {
+      visited.add(tier.skill_id);
       (offer.bundled ??= []).push(tier);
       const tierBase = baseCost(tier);
       // An evolution itself costs 0 SP, so a hint entered on a standalone evo offer discounts its bundled base gold.

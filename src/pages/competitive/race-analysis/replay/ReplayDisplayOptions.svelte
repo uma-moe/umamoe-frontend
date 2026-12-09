@@ -44,6 +44,8 @@
     hiddenOptions?: ReplayToggle[];
   } = $props();
 
+  const idPrefix = $props.id();
+
   /** An emptied number field is still being edited, so it changes nothing yet. */
   function enteredNumber(event: Event): number | undefined {
     if (!(event.currentTarget instanceof HTMLInputElement)) return undefined;
@@ -57,7 +59,17 @@
     if (meters !== undefined) windowMeters = meters;
   }
 
-  const allShown = $derived(Object.values(toggles).every(Boolean));
+  const visibleGroups = $derived(
+    replayToggleGroups
+      .map((group) => ({
+        ...group,
+        keys: group.keys.filter((option) => !hiddenOptions.includes(option))
+      }))
+      .filter((group) => group.keys.length > 0)
+  );
+
+  const visibleOptionKeys = $derived(visibleGroups.flatMap((group) => group.keys));
+  const allShown = $derived(visibleOptionKeys.every((option) => toggles[option]));
 
   /** Timers extend the skill and race-mode labels, so they need one of those shown. */
   function unavailable(option: ReplayToggle) {
@@ -69,9 +81,9 @@
   }
 
   function setAll(shown: boolean) {
-    toggles = Object.fromEntries(
-      Object.keys(toggles).map((option) => [option, shown])
-    ) as ReplayToggles;
+    const next = { ...toggles };
+    for (const option of visibleOptionKeys) next[option] = shown;
+    toggles = next;
   }
 
   function seekFrame(event: Event) {
@@ -91,12 +103,12 @@
 >
   <div
     class="replay-toolbar"
-    id="replay-settings"
+    id={idPrefix + '-settings'}
   >
     <section class="course-controls">
       <h3>Course & precision</h3>
       <SelectField
-        id="replay-track"
+        id={idPrefix + '-track'}
         label="Track"
         bind:value={trackOverride}
         options={[
@@ -117,7 +129,7 @@
         ]}
       />
       <TextField
-        id="replay-window-meters"
+        id={idPrefix + '-window-meters'}
         label="View window (m)"
         type="number"
         min={20}
@@ -127,7 +139,7 @@
         oninput={setWindowMeters}
       />
       <TextField
-        id="replay-frame"
+        id={idPrefix + '-frame'}
         label={'Frame (of ' + capture.frames.length + ')'}
         type="number"
         min={0}
@@ -139,7 +151,7 @@
     <section class="lane-controls">
       <h3>Lanes</h3>
       <SelectField
-        id="replay-lane-scale"
+        id={idPrefix + '-lane-scale'}
         label="Race positions"
         bind:value={laneScaleMode}
         options={[
@@ -152,7 +164,7 @@
         ]}
       />
       <SelectField
-        id="replay-map-lanes"
+        id={idPrefix + '-map-lanes'}
         label="Course map"
         bind:value={mapLaneSpacing}
         options={[
@@ -165,11 +177,11 @@
         ]}
       />
     </section>
-    {#each replayToggleGroups as group}
+    {#each visibleGroups as group}
       <section>
         <h3>{group.title}</h3>
         <div class="options">
-          {#each group.keys.filter((option) => !hiddenOptions.includes(option)) as option}
+          {#each group.keys as option}
             <div
               class="option"
               title={replayToggleHelp[option]}

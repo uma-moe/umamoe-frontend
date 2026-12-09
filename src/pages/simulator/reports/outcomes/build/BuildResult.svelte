@@ -3,8 +3,12 @@
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
+  import type { RaceCourse } from '@/lib/game-data/racing/courses';
+  import type { RaceSetupInput } from '../../../requests/stamina-request';
   import type { OptimizeResult, OptimizeTheory } from '../../../simulator-repository';
+  import type { SimulatorUma } from '../../../simulator-uma';
   import type { PricedOffer } from '../../../setup/build/skill-offers';
+  import OnDemandEnsembleReplay from '../../replay/OnDemandEnsembleReplay.svelte';
   import BuildColumns from './BuildColumns.svelte';
   import BuildSummary from './BuildSummary.svelte';
   import SkillScores from './SkillScores.svelte';
@@ -35,7 +39,10 @@
     raced = [],
     onopenrace,
     raceError = '',
-    raceBlocked = ''
+    raceBlocked = '',
+    watchUmas = [],
+    watchCourse,
+    watchSetup
   }: {
     result?: OptimizeResult;
     /** The result as the theory valued it, its builds the most worth first: the pick. */
@@ -57,6 +64,10 @@
     onopenrace?: () => void;
     raceError?: string;
     raceBlocked?: string;
+    /** Base + finalist builds ready to race head-to-head on the track display. */
+    watchUmas?: SimulatorUma[];
+    watchCourse?: RaceCourse;
+    watchSetup?: RaceSetupInput;
   } = $props();
 
   const THEORY_METHOD =
@@ -231,6 +242,8 @@
         skillUnit={theorized.skillUnit}
         phaseBounds={theorized.phaseBounds}
         {field}
+        realFields={Boolean(result.fields)}
+        objective={result.objective}
         {checkRaces}
         {tools}
         {onrace}
@@ -240,6 +253,19 @@
         {raceError}
         {raceBlocked}
       />
+      {#if watchCourse && watchSetup && watchUmas.length >= 2}
+        <OnDemandEnsembleReplay
+          id="build-optimizer-race-display"
+          title="Watch finalist builds race"
+          description="Races the base build and the top optimized builds head to head on this course with randomized gates, stacking every run as distinct colored dots, bell curves, and live skill triggers."
+          actionLabel="Watch builds race"
+          emptyTitle="Watch base and optimized builds head to head"
+          emptyDetail="Simulate these skill builds together on the track to see where newly bought skills pull ahead."
+          umas={watchUmas}
+          course={watchCourse}
+          setup={watchSetup}
+        />
+      {/if}
       <SkillScores
         skills={theorized.skills}
         {ruledOut}

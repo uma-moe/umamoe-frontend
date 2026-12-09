@@ -12,6 +12,7 @@ describe('Build optimizer setups from a code or this browser', () => {
       budget: 2703,
       fastLearner: true,
       mode: 'tt_long',
+      ttGoal: 'rating',
       tracks: { tt_long: [10506, 'x', 0] },
       seed: '7',
       debuffs: { count: '2', percent: '3' }
@@ -23,10 +24,11 @@ describe('Build optimizer setups from a code or this browser', () => {
       { skillId: 200162, hint: 3, locked: true },
       { skillId: 201662, hint: 5 }
     ]);
-    expect([setup.budget, setup.fastLearner, setup.mode, setup.seed]).toEqual([
+    expect([setup.budget, setup.fastLearner, setup.mode, setup.ttGoal, setup.seed]).toEqual([
       '2703',
       true,
       'tt_long',
+      'rating',
       '7'
     ]);
     expect(setup.tracks).toEqual({ tt_long: [10506] });
@@ -45,5 +47,6 @@ describe('Build optimizer setups from a code or this browser', () => {
 
     expect(setup.offers).toEqual([]);
     expect(setup.budget).toBe('1200');
+    expect(setup.ttGoal).toBe('points');
   });
 });

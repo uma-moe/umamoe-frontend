@@ -7,7 +7,7 @@
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
-  import SkillPoints from '@/components/game/SkillPoints.svelte';
+  import SkillPoints, { LEARNED_SKILL_POINTS_NOTE } from '@/components/game/SkillPoints.svelte';
   import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -431,7 +431,10 @@
                 {#if item.unique}
                   Own unique
                 {:else}
-                  <SkillPoints value={item.cost >= 0 ? item.cost : null} />
+                  <SkillPoints
+                    value={item.cost >= 0 ? item.cost : null}
+                    note={LEARNED_SKILL_POINTS_NOTE}
+                  />
                 {/if}
               </span>
             </li>

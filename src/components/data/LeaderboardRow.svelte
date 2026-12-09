@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
+  import { hoverIntentPreload } from '@/routes/hover-preload';
 
   interface Stat {
     label: string;
@@ -57,6 +58,7 @@
             <a
               class="group-link"
               href={groupHref}
+              use:hoverIntentPreload
             >
               <Icon
                 name="community"

@@ -23,7 +23,7 @@ export interface ValueAxis {
 const VALUE_TICKS = [
   -8, -6, -4, -3, -2, -1.5, -1, -0.75, -0.5, -0.4, -0.3, -0.25, -0.2, -0.15, -0.1, -0.05, -0.02, 0,
   0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.125, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.75, 0.9,
-  1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30
+  1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10, 12, 14, 15, 16, 18, 20, 25, 30
 ];
 
 /** Ticks keep at least this share of the axis apart, so about six show at any zoom. */
@@ -32,24 +32,42 @@ const TICK_SPACING = 1 / 7;
 /** Narrowest span of the axis, in root space, so a few close values do not fill the plot. */
 const MIN_ROOT_SPAN = 0.3;
 
-/** Win points every track's value axis reaches down to, so the weakest skills sit clear of the axis. */
-const VALUE_FLOOR = 1;
+/** Default value buffer added above the highest and below the lowest displayed skill (win points). */
+const VALUE_BUFFER = 1;
 
-/** Room above the highest value and below the lowest, as shares of the values' span: the top is barely padded, as the
- * icon layout keeps the extreme icons inside the plot; skills below the floor keep the bottom room under them. */
-const TOP_ROOM = 0.03;
-const BOTTOM_ROOM = 0.08;
+/** Minimum padding as shares of the root-space span so extreme icons clear axis and corner labels. */
+const TOP_ROOM = 0.04;
+const BOTTOM_ROOM = 0.06;
 
-/** The value axis spanning `values`, from `floor` or a little below the lowest, whichever is lower. */
-export function valueAxis(values: number[], floor = VALUE_FLOOR): ValueAxis {
+/**
+ * The value axis equalised across the displayed `values` with a `±buffer` zone above the highest and below the lowest
+ * displayed skill. Keeps positive-only views non-negative and caps the buffer proportionally on narrow spans.
+ */
+export function valueAxis(values: number[], buffer = VALUE_BUFFER): ValueAxis {
   if (values.length === 0) return { low: -MIN_ROOT_SPAN, high: MIN_ROOT_SPAN, ticks: [0] };
 
-  const lowestRoot = signedRoot(Math.min(...values));
-  const highestRoot = signedRoot(Math.max(...values));
-  const centre = (lowestRoot + highestRoot) / 2;
-  const span = Math.max(highestRoot - lowestRoot, MIN_ROOT_SPAN);
-  const low = Math.min(signedRoot(floor), centre - span / 2 - span * BOTTOM_ROOM);
-  const high = centre + span / 2 + span * TOP_ROOM;
+  const minValue = Math.min(...values);
+  const maxValue = Math.max(...values);
+  const lowestRoot = signedRoot(minValue);
+  const highestRoot = signedRoot(maxValue);
+  const valueSpan = maxValue - minValue;
+  const effectiveBuffer = Math.min(buffer, Math.max(valueSpan * 0.25, buffer * 0.1));
+  const bufferedHigh = maxValue + effectiveBuffer;
+  const bufferedLow =
+    minValue >= 0
+      ? Math.max(
+          minValue > 0 && minValue <= effectiveBuffer ? minValue * 0.5 : 0,
+          minValue - effectiveBuffer
+        )
+      : minValue - effectiveBuffer;
+
+  const baseRootSpan = Math.max(highestRoot - lowestRoot, MIN_ROOT_SPAN);
+  const rawLow = Math.min(signedRoot(bufferedLow), lowestRoot - baseRootSpan * BOTTOM_ROOM);
+  const rawHigh = Math.max(signedRoot(bufferedHigh), highestRoot + baseRootSpan * TOP_ROOM);
+  const span = Math.max(rawHigh - rawLow, MIN_ROOT_SPAN);
+  const centre = (rawLow + rawHigh) / 2;
+  const low = centre - span / 2;
+  const high = centre + span / 2;
   return { low, high, ticks: valueTicks(low, high) };
 }
 

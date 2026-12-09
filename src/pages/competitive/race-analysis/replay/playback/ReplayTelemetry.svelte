@@ -4,7 +4,8 @@
   import type { RaceRunner } from '@/lib/race/capture/race-capture-parser';
   import { hpRemainingColor } from '@/lib/race/replay/race-display';
   import { detailedSample } from '@/lib/race/capture/race-diagnostics';
-  import { meanSignalSeries, meanTrajectorySignal } from '@/lib/race/replay/race-ensemble';
+  import { meanSignalSeries, trajectoryPreviewSamples } from '@/lib/race/replay/race-ensemble';
+  import { MEAN_REPLAY_RACES } from '@/pages/simulator/reports/replay/report-replay';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
@@ -22,20 +23,24 @@
   } from './replay-telemetry';
 
   let {
+    id = 'runner-telemetry',
     replay,
     skillNames,
     chartRunners,
     telemetryEnd,
+    progress = 0,
     metric = $bindable('combined'),
     compare = $bindable(false),
     chartEvents = $bindable(true),
     hiddenRunners = $bindable([]),
     expanded = $bindable(false)
   }: {
+    id?: string;
     replay: ReplayState;
     skillNames: Map<number, string>;
     chartRunners: RaceRunner[];
     telemetryEnd: number;
+    progress?: number;
     metric?: string;
     compare?: boolean;
     chartEvents?: boolean;
@@ -67,14 +72,45 @@
     )
   );
 
+  const meanTimes = $derived(replay.capture.frames.map((frame) => frame.time));
+
   // Every runner's means are worked out once per batch, so following another runner only redraws the chart.
   const ensemble = $derived.by((): TelemetryEnsemble | undefined => {
     const trajectories = replay.ensemble;
     if (!trajectories) return undefined;
 
-    const times = replay.capture.frames.map((frame) => frame.time);
-    return { trajectories, means: meanSignalSeries(trajectories, times) };
+    const sampled =
+      trajectories.length > MEAN_REPLAY_RACES
+        ? trajectoryPreviewSamples(trajectories.length, MEAN_REPLAY_RACES).map(
+            (index) => trajectories[index]!
+          )
+        : trajectories;
+
+    return { trajectories: sampled, means: meanSignalSeries(trajectories, meanTimes) };
   });
+
+  function interpolatePrecomputedMean(
+    series: Float64Array | undefined,
+    time: number
+  ): number | undefined {
+    if (!series || series.length === 0 || meanTimes.length !== series.length) return undefined;
+
+    const last = meanTimes.length - 1;
+    if (time <= meanTimes[0]!) return series[0];
+    if (time >= meanTimes[last]!) return series[last];
+
+    let lo = 0;
+    let hi = last;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (meanTimes[mid]! <= time) lo = mid;
+      else hi = mid;
+    }
+
+    const span = meanTimes[hi]! - meanTimes[lo]!;
+    const frac = span > Number.EPSILON ? (time - meanTimes[lo]!) / span : 0;
+    return series[lo]! + (series[hi]! - series[lo]!) * frac;
+  }
 
   const option = $derived(
     telemetryOption(
@@ -116,13 +152,17 @@
   const hpColor = (value?: number) => hpRemainingColor(value, $theme === 'dark');
 
   function signalValue(signal: string) {
-    const { capture, ensemble, diagnostic } = replay;
+    const { capture, diagnostic } = replay;
+    const runnerIndex = replay.runner?.index ?? 0;
     const sample = telemetryFrame,
-      horse = sample?.horses[replay.runner?.index ?? 0];
+      horse = sample?.horses[runnerIndex];
 
     if (!sample || !horse) return undefined;
-    if (ensemble && (signal === 'hp' || signal === 'gap'))
-      return meanTrajectorySignal(ensemble, replay.readoutTime, replay.runner?.index ?? 0, signal);
+    if (ensemble && (signal === 'hp' || signal === 'gap')) {
+      const series =
+        signal === 'hp' ? ensemble.means.hp[runnerIndex] : ensemble.means.gap[runnerIndex];
+      return interpolatePrecomputedMean(series, replay.readoutTime);
+    }
     if (signal === 'speed') return horse.speed / 100;
     if (signal === 'hp')
       return Math.min(
@@ -155,7 +195,7 @@
     compact
     expandable
     maximize
-    id="runner-telemetry"
+    {id}
     title="Race telemetry"
     showHeader={false}
     legend={expanded
@@ -219,6 +259,7 @@
         />{#if !expanded}
           <span
             class="telemetry-cursor"
+            style:left={progress + '%'}
             aria-hidden="true"
           ></span>
         {/if}

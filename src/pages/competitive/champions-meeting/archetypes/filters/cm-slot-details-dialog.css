@@ -1,0 +1,360 @@
+.slot-details-host {
+  display: contents;
+}
+
+.details-stack {
+  --control-height: 32px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.detail-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--factor-field-bg);
+  min-width: 0;
+}
+
+.detail-section h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-quota {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.stat-column {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stat-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.stat-label img {
+  flex: none;
+  object-fit: contain;
+}
+
+.stat-inputs {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stat-inputs :global(.field) {
+  min-width: 0;
+}
+
+.stat-inputs :global(input) {
+  height: var(--control-height);
+  padding: 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-error {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--accent-error);
+}
+
+.aptitude-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.aptitude-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aptitude-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.aptitude-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(72px, 0.9fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.aptitude-controls :global(.field) {
+  min-width: 0;
+}
+
+.aptitude-controls :global(.select-control) {
+  min-height: 32px;
+  font-size: 11px;
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.picker-column {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.picker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.picker-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.picker-anchor {
+  min-width: 0;
+}
+
+.picker-anchor :global(input[role='combobox']) {
+  min-height: var(--control-height);
+  height: var(--control-height);
+  font-size: 12px;
+}
+
+.picked-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.picked-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px 5px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  min-width: 0;
+}
+
+.picked-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.picked-icon,
+.picked-card {
+  flex: none;
+  object-fit: contain;
+}
+
+.picked-card {
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.picked-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.picked-copy small {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picked-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picked-actions {
+  --control-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.picked-actions > :global(.ui-button) {
+  min-height: var(--control-height);
+  height: var(--control-height);
+  padding-inline: 8px;
+  font-size: 11px;
+}
+
+.picked-actions > :global(.ui-button > span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.picked-actions > :global(.icon-button) {
+  width: var(--control-height);
+  height: var(--control-height);
+}
+
+.mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-success);
+  flex: none;
+}
+
+.mode-dot.exclude {
+  background: var(--accent-error);
+}
+
+.lb-select {
+  width: 72px;
+  flex: none;
+}
+
+.lb-select :global(.select-control) {
+  min-height: var(--control-height);
+  height: var(--control-height);
+  padding: 0 6px 0 8px;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.lb-select :global(.select-control > svg) {
+  width: 14px;
+  height: 14px;
+}
+
+.dialog-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.dialog-footer-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 780px) {
+  .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .picker-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 640px) {
+  .detail-section {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .stat-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .stat-column {
+    grid-template-columns: 104px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 8px;
+  }
+
+  .stat-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .stat-column .field-error {
+    grid-column: 1 / -1;
+  }
+
+  .aptitude-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .picked-list li {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .picked-identity {
+    flex: 1 1 136px;
+  }
+
+  .picked-actions {
+    --control-height: 32px;
+    margin-left: auto;
+  }
+}

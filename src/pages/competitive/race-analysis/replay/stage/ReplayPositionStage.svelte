@@ -12,7 +12,13 @@
   import type { ClipLayerDraw } from '../clip/canvas-clip';
   import { replayTrack } from '../replay-track';
   import ReplayBrandMark, { BRAND_INSET } from '../ReplayBrandMark.svelte';
-  import { courseFeatures, courseScene, keepZonesFor, stageGeometry } from './position-scene';
+  import {
+    courseFeatures,
+    courseScene,
+    keepZonesFor,
+    laneY,
+    stageGeometry
+  } from './position-scene';
   import { stageMarkers } from './stage-markers';
   import { minimapScene, trackBounds } from './minimap-scene';
   import { BRAND_LOGO_URL, drawBrandMark } from './canvas/draw-brand-mark';
@@ -20,6 +26,11 @@
   import type { MarkerFocus } from './canvas/draw-markers';
   import { StageImages } from './canvas/stage-images';
   import { readStagePalette, type StagePalette } from './canvas/stage-palette';
+  import { DotSpriteCache, ensembleDotStyle } from '../ensemble/ensemble-dots';
+  import {
+    createEnsembleProjectionPool,
+    projectEnsembleClouds
+  } from '../ensemble/project-ensemble';
 
   let {
     replay,
@@ -69,6 +80,8 @@
 
   let redrawFrame = 0;
   const images = new StageImages(requestRedraw);
+  const sprites = new DotSpriteCache();
+  const projectionPool = createEnsembleProjectionPool();
   const compactMarkers = new MediaQuery('max-width: 700px');
   const compactBrand = new MediaQuery('max-width: 640px');
 
@@ -94,44 +107,93 @@
     bottom: stageSize.height - BRAND_INSET.bottom
   });
 
+  const ENSEMBLE_RAIL_CLEARANCE = 6;
+  const isEnsemble = $derived(Boolean(replay.ensemble?.length));
+
   const geometry = $derived(
     stageGeometry({
       size: stageSize,
       viewport: positionViewport,
       finishFocus,
       fieldInset,
-      snap
+      snap,
+      railClearance: isEnsemble ? ENSEMBLE_RAIL_CLEARANCE : undefined
     })
   );
 
-  const startLanes = $derived(
-    replay.capture.frames[0]?.horses.map((horse) => horse.lanePosition) ?? []
-  );
+  // Under randomized gates the mean frame averages starting lanes to one spot; read one real race's stalls.
+  const startLanes = $derived.by(() => {
+    const firstTrajectory = replay.ensemble?.[0];
+    if (firstTrajectory && firstTrajectory.count > 0) {
+      return Array.from(
+        { length: firstTrajectory.count },
+        (_, source) => firstTrajectory.values[source * 4 + 1] ?? 0
+      );
+    }
+
+    return replay.capture.frames[0]?.horses.map((horse) => horse.lanePosition) ?? [];
+  });
 
   const gateOpen = $derived((replay.frame?.time ?? 0) > (replay.capture.frames[0]?.time ?? 0));
   const track = $derived(shape ? replayTrack(shape) : []);
   const bounds = $derived(trackBounds(track));
 
   const markers = $derived(
-    stageMarkers({
-      replay,
-      geometry,
-      laneMax,
-      visibility,
-      toggles,
-      callouts,
-      skills,
-      snap,
-      dark: $theme === 'dark'
-    })
+    isEnsemble
+      ? []
+      : stageMarkers({
+          replay,
+          geometry,
+          laneMax,
+          visibility,
+          toggles,
+          callouts,
+          skills,
+          snap,
+          dark: $theme === 'dark'
+        })
   );
+
+  const ensembleOverlay = $derived.by(() => {
+    if (!isEnsemble) return undefined;
+
+    const dark = $theme === 'dark';
+    const invLaneMax = 1 / Math.max(1, laneMax);
+    const ppm = geometry.pixelsPerMetre;
+    const scroll = geometry.scroll;
+    const clouds = projectEnsembleClouds({
+      replay,
+      dark,
+      mode: replay.ensembleDisplay,
+      showSkills: toggles.skills,
+      pool: projectionPool,
+      projectInto: (distance, lane, out) => {
+        out.x = distance * ppm - scroll;
+        out.y = laneY(geometry, Math.min(1.03, Math.max(0, lane * invLaneMax)));
+      }
+    });
+
+    return {
+      clouds,
+      mode: replay.ensembleDisplay,
+      opacityMode: replay.ensembleOpacity,
+      trails: replay.ensembleTrails,
+      dark,
+      pixelRatio,
+      totalRunners: replay.capture.runners.length
+    };
+  });
 
   const frame: PositionFrame = $derived({
     geometry,
     course: courseScene({
       features,
       geometry,
-      keepZones: keepZonesFor(replay.paceReference, raceDistance, toggles.positionKeep),
+      keepZones: keepZonesFor(
+        isEnsemble ? replay.ensembleLeader : replay.paceReference,
+        raceDistance,
+        toggles.positionKeep
+      ),
       laneMax,
       laneLabel: replay.laneMetres,
       startLanes,
@@ -139,6 +201,7 @@
       brand: brandBox
     }),
     markers,
+    ensemble: ensembleOverlay,
     minimap: toggles.minimap
       ? minimapScene({
           points: track,
@@ -150,7 +213,9 @@
           viewport: positionViewport,
           selected: replay.runner?.index ?? -1,
           visibility,
-          teamColor: replay.teamColor
+          teamColor: isEnsemble
+            ? (runner) => ensembleDotStyle(runner.index, $theme === 'dark').color
+            : replay.teamColor
         })
       : undefined,
     compactMarkers: compactMarkers.current
@@ -167,7 +232,7 @@
 
     const focus: MarkerFocus = { hovered, focused };
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    drawPositionStage(context, frame, focus, { palette, images });
+    drawPositionStage(context, frame, focus, { palette, images, sprites });
   }
 
   // Images arrive outside any reactive change, so their redraw waits for the next frame.
@@ -197,7 +262,7 @@
     return (context) => {
       if (!palette) return;
 
-      drawPositionStage(context, frame, {}, { palette, images });
+      drawPositionStage(context, frame, {}, { palette, images, sprites });
       drawBrandMark(context, {
         left: BRAND_INSET.left,
         bottom: brandBox.bottom,
@@ -263,8 +328,11 @@
     class="race-stage"
     data-lane-max={laneMax}
     data-lane-target={laneTarget}
+    data-ensemble-mode={isEnsemble ? replay.ensembleDisplay : undefined}
     role="group"
-    aria-label="Runner positions by distance and lane"
+    aria-label={isEnsemble
+      ? 'Stacked race positions across ' + (replay.ensemble?.length ?? 0) + ' races'
+      : 'Runner positions by distance and lane'}
   >
     <div
       class="track-plane"

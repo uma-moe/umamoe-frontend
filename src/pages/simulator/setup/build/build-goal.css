@@ -24,14 +24,22 @@
   grid-column: span 4;
 }
 .team-trials > :global(.field:has(#build-mode)) {
-  grid-column: span 4;
+  grid-column: span 3;
 }
-.team-trials > :global(.toggle-field:has(#build-ground)) {
+.team-trials > :global(.toggle-field:has(#build-tt-goal)) {
   grid-column: span 3;
 }
 .team-trials :global(.field:has(#build-budget)),
 .team-trials :global(.field:has(#build-fans)) {
   grid-column: span 2;
+}
+.team-trials .tt-conditions {
+  grid-column: span 4;
+  align-self: end;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 .pool {
   grid-column: 1 / -1;
@@ -66,11 +74,20 @@
   .goal > :global(.toggle-field:has(#build-ground)) {
     grid-column: auto;
   }
+  .team-trials > :global(.field:has(#build-mode)) {
+    grid-column: span 2;
+  }
+  .team-trials > :global(.toggle-field:has(#build-tt-goal)) {
+    grid-column: span 3;
+  }
   .pair {
     grid-column: span 3;
   }
   .team-trials .pair {
-    grid-column: 1 / -1;
+    grid-column: span 2;
+  }
+  .team-trials .tt-conditions {
+    grid-column: span 3;
   }
 }
 /* Narrower still, where the ground's four words no longer fit a fifth of the form: three columns, the race first. */
@@ -81,9 +98,15 @@
   .pair {
     grid-column: span 2;
   }
-  /* Team Trials: the mode, ground and weather, then season, time of day and the debuffs. */
-  .team-trials .pair {
-    grid-column: auto;
+  .team-trials > :global(.field:has(#build-mode)) {
+    grid-column: span 1;
+  }
+  .team-trials > :global(.toggle-field:has(#build-tt-goal)) {
+    grid-column: span 2;
+  }
+  .team-trials .pair,
+  .team-trials .tt-conditions {
+    grid-column: 1 / -1;
   }
 }
 /* A phone: two columns; the mode, course pickers, ground, time of day and debuffs take the full width, and weather
@@ -93,12 +116,14 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .goal > :global(.field:has(#build-mode)),
+  .goal > :global(.toggle-field:has(#build-tt-goal)),
   .goal :global(.course-picker:has(#sim-track)),
   .goal :global(.course-picker:has(#sim-course)),
   .goal > :global(.toggle-field:has(#build-ground)),
   .goal > :global(.toggle-field:has(#build-time)),
   .pair,
-  .team-trials .pair {
+  .team-trials .pair,
+  .team-trials .tt-conditions {
     grid-column: 1 / -1;
   }
 }

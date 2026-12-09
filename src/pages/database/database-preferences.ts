@@ -1,6 +1,7 @@
 import {
   activeInheritanceFilterCount,
   emptyInheritanceFilters,
+  inheritanceRequestFilters,
   type FactorRequirement,
   type InheritanceFilterMode,
   type InheritanceSearchFilters,
@@ -267,8 +268,6 @@ export function filtersFromCompactState(
   filters.optionalWhite = restorePriorityFactors(state.ow);
   filters.optionalMainWhite = restorePriorityFactors(state.omw);
   filters.lineageWhite = restorePriorityFactors(state.lw);
-  filters.optionalWhiteIds = filters.optionalWhite.map((item) => item.factorId);
-  filters.lineageWhiteIds = filters.lineageWhite.map((item) => item.factorId);
   filters.scenarioIds = finiteNumbers(state.sid);
   filters.includeMainParentIds = finiteNumbers(state.imp);
   filters.includeParentIds = finiteNumbers(state.ip);
@@ -499,7 +498,10 @@ export function writeDatabasePreferences(
   previousSaved: SavedDatabaseFilterState | null,
   previousCompact: CompactDatabaseFilterState
 ): { saved: SavedDatabaseFilterState; compact: CompactDatabaseFilterState } {
-  const compact = compactStateFromFilters(filters, previousCompact);
+  const activeFilters =
+    mode === 'uql' ? inheritanceRequestFilters(filters, 'uql') : { ...filters, uql: undefined };
+
+  const compact = compactStateFromFilters(activeFilters, previousCompact);
   const preference = { ...compact };
 
   delete preference.p2c;
@@ -517,7 +519,11 @@ export function writeDatabasePreferences(
 
   if (mode === 'uql') {
     saved.uqlState = encoded;
-    if (!encoded) saved.formState = '';
+    if (
+      !encoded &&
+      activeInheritanceFilterCount(inheritanceRequestFilters(filters, 'advanced')) === 0
+    )
+      saved.formState = '';
   } else saved.formState = encoded;
 
   storage.setItem(DATABASE_FILTER_MODE_KEY, mode);
@@ -648,7 +654,10 @@ export function writeDatabasePresets(storage: Storage, presets: SavedDatabaseFil
 export function databasePresetFilterCount(preset: SavedDatabaseFilterPreset): number {
   try {
     return activeInheritanceFilterCount(
-      filtersFromCompactState(decodeDatabaseFilterState(preset.state), preset.mode)
+      inheritanceRequestFilters(
+        filtersFromCompactState(decodeDatabaseFilterState(preset.state), preset.mode),
+        preset.mode
+      )
     );
   } catch {
     return 0;

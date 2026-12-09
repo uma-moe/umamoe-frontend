@@ -1,12 +1,14 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import { appHttp } from '@/services/http/app-http';
   import { HttpError } from '@/services/http/http-client';
   import { buildVersion } from '@/services/site/site-services';
   import { DISCORD_SUPPORT_URL } from '@/services/site/site-links';
   import { router } from '@/routes/router';
+  import { CONTACT_MAX_LENGTH, readSavedContact, saveContact } from './feedback-contact';
 
   interface Props {
     open?: boolean;
@@ -24,8 +26,10 @@
   ];
 
   let sent = $state(false);
+  let sentContact = $state('');
   let category = $state('bug');
   let message = $state('');
+  let contact = $state(readSavedContact());
   let error = $state('');
   let submitting = $state(false);
 
@@ -34,6 +38,7 @@
 
   function reset() {
     sent = false;
+    sentContact = '';
     category = 'bug';
     message = '';
     error = '';
@@ -52,15 +57,19 @@
     submitting = true;
     error = '';
     try {
+      const handle = contact.trim();
       await appHttp.request('/api/suggestions', {
         method: 'POST',
         body: {
           category,
           message: message.trim(),
+          contact: handle,
           route: router.route.pathname,
           version: buildVersion()
         }
       });
+      saveContact(handle);
+      sentContact = handle;
       sent = true;
     } catch (failure) {
       error =
@@ -83,12 +92,29 @@
   {#if sent}
     <div class="sent">
       <p>Thanks! Your feedback is with the team now.</p>
-      <Button
-        size="sm"
-        onclick={close}
-      >
-        Close
-      </Button>
+      <p class="sent-follow-up">
+        {#if sentContact}
+          If we need to ask a follow up question, someone from the team will message you ({sentContact})
+          on Discord.
+        {:else}
+          Join the Discord and add a handle next time so we can ask follow up questions.
+        {/if}
+      </p>
+      <div class="sent-actions">
+        <Button
+          href={DISCORD_SUPPORT_URL}
+          target="_blank"
+          icon="discord"
+        >
+          Join the Discord
+        </Button>
+        <Button
+          variant="secondary"
+          onclick={close}
+        >
+          Close
+        </Button>
+      </div>
     </div>
   {:else}
     <form
@@ -112,6 +138,17 @@
           required></textarea>
         <small>{remaining} characters left</small>
       </div>
+
+      <TextField
+        id="suggestion-contact"
+        label="Discord handle"
+        bind:value={contact}
+        placeholder="username"
+        prefixIcon="discord"
+        maxlength={CONTACT_MAX_LENGTH}
+        autocomplete="off"
+        help="Optional, so we can ask a follow up question."
+      />
 
       {#if error}
         <p
@@ -207,10 +244,17 @@
   .sent {
     display: grid;
     gap: 16px;
-    justify-items: start;
   }
   .sent p {
     margin: 0;
+  }
+  .sent-follow-up {
+    color: var(--text-secondary);
+  }
+  /* The Discord invite is the next step after sending, so it takes the whole width. */
+  .sent-actions {
+    display: grid;
+    gap: 8px;
   }
   @media (max-width: 560px) {
     .form-actions {
