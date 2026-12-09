@@ -10,12 +10,23 @@
   const providerButton =
     '.publift-widget-sticky_footer-button, .publift-widget-scrolling_sticky_footer-button';
 
+  // Breakout overlays (e.g. Seedtag inScreen) render their own fixed bottom bar + close button
+  // on document.body on top of Publift's sticky footer container.
+  const externalOverlayRoot = '#inScreen, .st-adunit-inscreen';
+  const externalOverlayAd = '#inScreen .st-adunit-ad, .st-adunit-inscreen .st-adunit-ad';
+  const externalCloseButton =
+    '#inScreen [data-testid="close-button"], #inScreen .x-to-close, .st-adunit-inscreen [data-testid="close-button"], .st-adunit-inscreen .x-to-close';
+
   onMount(() => {
     if ($adPlaceholdersEnabled || !fuseEnabled()) return;
     const observed = new WeakSet<HTMLElement>();
+    const observedExternal = new WeakSet<HTMLElement>();
     const docObservers = new Map<HTMLElement, MutationObserver>();
     const shown = new WeakSet<Element>();
     const frames = new Set<HTMLIFrameElement>();
+    const externalAds = new Set<HTMLElement>();
+    let externalVisible = false;
+    let externalClosePendingUntil = 0;
     let resizeFrame = 0;
     const sizes = new ResizeObserver(() => {
       // Closing changes layout; apply it outside the observer's delivery cycle.
@@ -132,8 +143,50 @@
       }
     };
 
+    const isVisibleExternalOverlay = (el: HTMLElement): boolean => {
+      if (el.closest(containers)) return false;
+      if (!isElementVisible(el, { visibilityProperty: true })) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 1 || rect.height <= 1) return false;
+      if (rect.top >= innerHeight || rect.bottom <= 0) return false;
+      return getComputedStyle(el).opacity !== '0';
+    };
+
     const sync = () => {
-      let footerHeight = 0;
+      for (const root of document.querySelectorAll<HTMLElement>(externalOverlayRoot)) {
+        if (!observedExternal.has(root)) {
+          observedExternal.add(root);
+          observer.observe(root, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'hidden', 'style']
+          });
+        }
+      }
+
+      const visibleExternal = dismissed()
+        ? []
+        : [...document.querySelectorAll<HTMLElement>(externalOverlayAd)].filter((ad) => {
+            if (!externalAds.has(ad)) {
+              externalAds.add(ad);
+              sizes.observe(ad);
+            }
+            return isVisibleExternalOverlay(ad);
+          });
+
+      if (externalVisible && !visibleExternal.length && Date.now() <= externalClosePendingUntil) {
+        externalVisible = false;
+        dismiss();
+        return;
+      }
+
+      externalVisible = visibleExternal.length > 0;
+      const suppressedByExternal = externalVisible;
+      let footerHeight = visibleExternal.reduce(
+        (max, ad) => Math.max(max, ad.getBoundingClientRect().height),
+        0
+      );
       const allContainers = [...document.querySelectorAll<HTMLElement>(containers)];
       const hasBothWidgets = allContainers.length > 1;
       allContainers.forEach((container) => {
@@ -194,7 +247,11 @@
           container.append(close);
         }
 
-        const empty = hiddenByLayout || !visible.length || container.classList.contains('closed');
+        const empty =
+          suppressedByExternal ||
+          hiddenByLayout ||
+          !visible.length ||
+          container.classList.contains('closed');
         if (container.classList.contains('footer-ad-empty') !== empty)
           container.classList.toggle('footer-ad-empty', empty);
 
@@ -213,6 +270,12 @@
           sizes.unobserve(frame);
           frame.removeEventListener('load', sync);
           frames.delete(frame);
+        }
+      }
+      for (const ad of externalAds) {
+        if (!ad.isConnected) {
+          sizes.unobserve(ad);
+          externalAds.delete(ad);
         }
       }
       for (const [body, docObserver] of docObservers) {
@@ -266,7 +329,34 @@
         });
     };
 
+    const onExternalClosePointerDown = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(externalCloseButton))
+        externalClosePendingUntil = Date.now() + 500;
+    };
+
+    const onExternalCloseClick = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(externalCloseButton)) {
+        externalClosePendingUntil = Date.now() + 500;
+        // Let the breakout creative's own close handler run first before hiding its container.
+        queueMicrotask(dismiss);
+      }
+    };
+
+    const onExternalCloseKeydown = (event: KeyboardEvent) => {
+      if (
+        (event.key === 'Enter' || event.key === ' ') &&
+        event.target instanceof Element &&
+        event.target.closest(externalCloseButton)
+      ) {
+        externalClosePendingUntil = Date.now() + 500;
+        queueMicrotask(dismiss);
+      }
+    };
+
     document.addEventListener('scroll', scrollTimeline, true);
+    document.addEventListener('pointerdown', onExternalClosePointerDown, true);
+    document.addEventListener('click', onExternalCloseClick, true);
+    document.addEventListener('keydown', onExternalCloseKeydown, true);
     window.addEventListener('resize', sync);
     sync();
     return () => {
@@ -275,8 +365,12 @@
       docObservers.clear();
       sizes.disconnect();
       frames.forEach((frame) => frame.removeEventListener('load', sync));
+      externalAds.clear();
       cancelAnimationFrame(resizeFrame);
       document.removeEventListener('scroll', scrollTimeline, true);
+      document.removeEventListener('pointerdown', onExternalClosePointerDown, true);
+      document.removeEventListener('click', onExternalCloseClick, true);
+      document.removeEventListener('keydown', onExternalCloseKeydown, true);
       window.removeEventListener('resize', sync);
       document.documentElement.style.removeProperty('--footer-ad-height');
     };
@@ -353,7 +447,9 @@
     html.footer-ad-dismissed
       :is(
         .publift-widget-sticky_footer-container,
-        .publift-widget-scrolling_sticky_footer-container
+        .publift-widget-scrolling_sticky_footer-container,
+        #inScreen,
+        .st-adunit-inscreen
       )
   ) {
     display: none !important;

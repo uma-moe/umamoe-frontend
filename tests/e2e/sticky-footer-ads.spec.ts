@@ -486,3 +486,71 @@ test('site footer reserves bottom clearance for the sticky footer ad and hides b
     await page.evaluate(() => document.documentElement.style.getPropertyValue('--footer-ad-height'))
   ).toBe('0px');
 });
+
+test('Seedtag inScreen overlay suppresses our duplicate close button and its close dismisses our footer ad too', async ({
+  page
+}) => {
+  await mockFooter(page);
+  await page.clock.install();
+  await page.goto('/');
+
+  const footer = page.locator('.uma-footer-ad');
+  const ourClose = page.getByRole('button', { name: 'Close footer ad', exact: true });
+  await expect(ourClose).toBeVisible();
+
+  const injectSeedtag = () =>
+    page.evaluate(() => {
+      const placement = document.createElement('div');
+      placement.id = 'inScreen';
+      placement.className = 'st-placement inScreen inScreen';
+      placement.style.cssText = 'display:block;width:100%;height:100%;pointer-events:none';
+      placement.innerHTML =
+        '<div class="st-adunit st-adunit-tagged st-adunit-inscreen st-reset st-show goku" data-testid="adunit" style="display:block;width:100%;height:100%;position:relative;pointer-events:none">' +
+        '<div class="st-adunit-ad st-reset" data-testid="adunit-ad" style="pointer-events:all;position:fixed;overflow:hidden;bottom:0;left:50%;transform:translateX(-50%);margin:0;z-index:2147483647;height:90px;width:320px">' +
+        '<div class="st-display-render st-reset open st-controls" data-testid="controls" style="display:flex">' +
+        '<div class="st-canvas st-reset horizontal-static" data-testid="canvas" style="width:320px;height:90px;position:relative"></div>' +
+        '<div data-testid="close-button" class="x-to-close st-reset" style="position:absolute;top:6px;right:6px;width:18px;height:18px;cursor:pointer;z-index:2147483647">×</div>' +
+        '</div></div></div>';
+      placement
+        .querySelector('[data-testid="close-button"]')!
+        .addEventListener('click', (event) => {
+          event.stopPropagation();
+          placement.remove();
+        });
+      document.body.append(placement);
+    });
+
+  // Inject the exact Seedtag inScreen overlay structure rendered on document.body over Publift's footer.
+  await injectSeedtag();
+
+  // Our wrapper and duplicate close button hide immediately while footer clearance stays at Seedtag's 90px height.
+  await expect(footer).toHaveClass(/footer-ad-empty/);
+  await expect(ourClose).toBeHidden();
+  expect(
+    await page.evaluate(() =>
+      parseFloat(document.documentElement.style.getPropertyValue('--footer-ad-height') || '0')
+    )
+  ).toBeCloseTo(90, 0);
+
+  // If Seedtag rotates out on its own without a user close click, our normal footer recovers cleanly.
+  await page.evaluate(() => document.getElementById('inScreen')?.remove());
+  await expect(footer).not.toHaveClass(/footer-ad-empty/);
+  await expect(ourClose).toBeVisible();
+
+  // Re-inject Seedtag and click its own close button: both Seedtag AND our Publift footer dismiss permanently.
+  await injectSeedtag();
+  await expect(ourClose).toBeHidden();
+  const refreshes = await page.evaluate(() => window.footerRefreshes);
+  await page.locator('#inScreen [data-testid="close-button"]').click();
+
+  await expect(page.locator('#inScreen')).toHaveCount(0);
+  await expect(footer).toBeHidden();
+  await expect(ourClose).toBeHidden();
+  expect(
+    await page.evaluate(() => document.documentElement.style.getPropertyValue('--footer-ad-height'))
+  ).toBe('0px');
+
+  // Publift refresh stays stopped after dismissing via Seedtag's close button.
+  await page.clock.fastForward(30_000);
+  expect(await page.evaluate(() => window.footerRefreshes)).toBe(refreshes);
+});
