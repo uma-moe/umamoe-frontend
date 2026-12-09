@@ -122,7 +122,7 @@
     playing={replay.playing}
     minimal={!!replay.ensemble}
     phase={replay.phase}
-    leader={replay.ensemble ? replay.ensembleLeader : replay.leader}
+    leader={replay.ensemble ? replay.readoutEnsembleLeader : replay.readoutLeader}
     frameIndex={replay.frameIndex}
     onplay={clip?.editing ? clip.play : replay.play}
     onseek={replay.seek}

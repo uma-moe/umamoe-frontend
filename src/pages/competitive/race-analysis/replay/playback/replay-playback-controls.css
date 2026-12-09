@@ -9,6 +9,7 @@
   align-items: center;
   gap: 4px;
   margin-bottom: 4px;
+  contain: layout style;
 }
 .transport {
   grid-area: transport;
@@ -83,9 +84,12 @@
   font-variant-numeric: tabular-nums;
 }
 .clock strong {
+  display: inline-block;
+  min-width: 5.5ch;
   font-size: 13px;
   color: var(--text-primary);
   font-weight: 600;
+  contain: layout style;
 }
 .clock-total {
   display: none;

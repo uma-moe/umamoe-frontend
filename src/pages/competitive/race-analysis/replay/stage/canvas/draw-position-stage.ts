@@ -7,7 +7,7 @@ import {
   type EnsembleDisplayMode,
   type EnsembleOpacityMode
 } from '../../ensemble/ensemble-dots';
-import type { Paint2D } from './canvas-paint';
+import { resetFontCache, type Paint2D } from './canvas-paint';
 import { drawCourse } from './draw-course';
 import { drawMarkers, drawSpeedUpChecks, type MarkerFocus } from './draw-markers';
 import { drawMinimap } from './draw-minimap';
@@ -74,6 +74,7 @@ export function drawPositionStage(
       images,
       compact: frame.compactMarkers
     });
+    resetFontCache(context);
   }
 
   if (frame.minimap) drawMinimap(context, frame.minimap, palette);

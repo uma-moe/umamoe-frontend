@@ -16,8 +16,18 @@ export interface TextShadow {
   blur: number;
 }
 
+const lastFonts = new WeakMap<Paint2D, string>();
+
+/** Drops the tracked font for a context after save/restore or external mutation. */
+export function resetFontCache(context: Paint2D) {
+  lastFonts.delete(context);
+}
+
 export function setFont(context: Paint2D, weight: number, size: number, family: string) {
-  context.font = `${weight} ${size}px ${family}`;
+  const next = `${weight} ${size}px ${family}`;
+  if (lastFonts.get(context) === next) return;
+  context.font = next;
+  lastFonts.set(context, next);
 }
 
 const widths = new Map<string, number>();
@@ -25,7 +35,7 @@ const MAX_CACHED_WIDTHS = 4000;
 
 /** Text widths repeat from frame to frame, and measuring is the costly part of drawing text. */
 export function textWidth(context: Paint2D, text: string) {
-  const key = context.font + '\u0000' + text;
+  const key = (lastFonts.get(context) ?? context.font) + '\u0000' + text;
   const cached = widths.get(key);
   if (cached !== undefined) return cached;
 

@@ -97,10 +97,43 @@
           .filter((pole) => visible(pole.from))
   );
 
+  const distanceTicksPath = $derived(
+    distanceTicks
+      .map(
+        (tick) =>
+          'M' +
+          Math.round(tick.a.x * 10) / 10 +
+          ' ' +
+          Math.round(tick.a.y * 10) / 10 +
+          'L' +
+          Math.round(tick.b.x * 10) / 10 +
+          ' ' +
+          Math.round(tick.b.y * 10) / 10
+      )
+      .join('')
+  );
+
+  const polesPath = $derived(
+    poles
+      .map(
+        (pole) =>
+          'M' +
+          Math.round(pole.from.x * 10) / 10 +
+          ' ' +
+          Math.round(pole.from.y * 10) / 10 +
+          'L' +
+          Math.round(pole.to.x * 10) / 10 +
+          ' ' +
+          Math.round(pole.to.y * 10) / 10
+      )
+      .join('')
+  );
+
   // Where laps pass each other, the later distance keeps its caption.
   const labelledTicks = $derived.by(() => {
     const accepted: (typeof distanceTicks)[number][] = [];
-    for (const tick of [...distanceTicks].reverse()) {
+    for (let i = distanceTicks.length - 1; i >= 0; i--) {
+      const tick = distanceTicks[i]!;
       const clear = accepted.every(
         (other) => Math.hypot(other.label.x - tick.label.x, other.label.y - tick.label.y) > 56
       );
@@ -108,11 +141,12 @@
       if (clear && clearLabel(tick.label)) accepted.push(tick);
     }
 
-    return new Set(accepted);
+    return accepted;
   });
 
   const courseMarks = $derived(
     landmarks
+      .filter((m) => m.distance >= displayRange.min && m.distance <= displayRange.max)
       .map((m) => {
         const p = offsetAt(m.distance, 0),
           a = view.project(p),
@@ -142,9 +176,7 @@
           Math.max(m.a.x, m.b.x) >= 0 &&
           Math.min(m.a.x, m.b.x) <= view.width &&
           Math.max(m.a.y, m.b.y) >= 0 &&
-          Math.min(m.a.y, m.b.y) <= view.height &&
-          m.distance >= displayRange.min &&
-          m.distance <= displayRange.max
+          Math.min(m.a.y, m.b.y) <= view.height
       )
   );
 
@@ -153,10 +185,10 @@
   );
 </script>
 
-{#each distanceTicks as tick}
+{#if distanceTicksPath}
   <g class="map-distance">
-    <path d={'M' + tick.a.x + ' ' + tick.a.y + ' L' + tick.b.x + ' ' + tick.b.y} />
-    {#if labelledTicks.has(tick)}
+    <path d={distanceTicksPath} />
+    {#each labelledTicks as tick (tick.distance)}
       <text
         x={tick.label.x}
         y={tick.label.y}
@@ -164,16 +196,16 @@
       >
         {tick.distance.toLocaleString()} m
       </text>
-    {/if}
+    {/each}
   </g>
-{/each}
-{#each poles as pole}
+{/if}
+{#if polesPath}
   <path
     class="rail-pole"
-    d={'M' + pole.from.x + ' ' + pole.from.y + ' L' + pole.to.x + ' ' + pole.to.y}
+    d={polesPath}
   />
-{/each}
-{#each courseMarks as item}
+{/if}
+{#each courseMarks as item (item.distance + ':' + item.kind + ':' + item.label)}
   <g
     class="map-landmark"
     role="button"

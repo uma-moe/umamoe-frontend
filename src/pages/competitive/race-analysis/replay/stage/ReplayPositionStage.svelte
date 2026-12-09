@@ -21,6 +21,7 @@
   } from './position-scene';
   import { stageMarkers } from './stage-markers';
   import { minimapScene, trackBounds } from './minimap-scene';
+  import { resetFontCache } from './canvas/canvas-paint';
   import { BRAND_LOGO_URL, drawBrandMark } from './canvas/draw-brand-mark';
   import { drawPositionStage, type PositionFrame } from './canvas/draw-position-stage';
   import type { MarkerFocus } from './canvas/draw-markers';
@@ -65,8 +66,10 @@
     overlay?: Snippet;
   } = $props();
 
+  const stagePixelRatio = () => Math.min(2, globalThis.devicePixelRatio || 1);
+
   let planeBox = $state.raw<DOMRectReadOnly>(),
-    pixelRatio = $state(globalThis.devicePixelRatio || 1),
+    pixelRatio = $state(stagePixelRatio()),
     brandWidth = $state(0),
     brandHeight = $state(0);
 
@@ -161,6 +164,8 @@
     const invLaneMax = 1 / Math.max(1, laneMax);
     const ppm = geometry.pixelsPerMetre;
     const scroll = geometry.scroll;
+    const laneBottom = laneY(geometry, 0);
+    const laneSpan = laneBottom - laneY(geometry, 1);
     const clouds = projectEnsembleClouds({
       replay,
       dark,
@@ -170,6 +175,16 @@
       projectInto: (distance, lane, out) => {
         out.x = distance * ppm - scroll;
         out.y = laneY(geometry, Math.min(1.03, Math.max(0, lane * invLaneMax)));
+      },
+      projectBatch: (distances, lanes, offset, count, out) => {
+        for (let i = 0; i < count; i++) {
+          const slot = offset + i;
+          let frac = lanes[slot]! * invLaneMax;
+          if (frac < 0) frac = 0;
+          else if (frac > 1.03) frac = 1.03;
+          out[i * 2] = distances[slot]! * ppm - scroll;
+          out[i * 2 + 1] = laneBottom - frac * laneSpan;
+        }
       }
     });
 
@@ -228,6 +243,7 @@
     if (canvas.width !== backing.width || canvas.height !== backing.height) {
       canvas.width = backing.width;
       canvas.height = backing.height;
+      resetFontCache(context);
     }
 
     const focus: MarkerFocus = { hovered, focused };
@@ -262,6 +278,7 @@
     return (context) => {
       if (!palette) return;
 
+      resetFontCache(context);
       drawPositionStage(context, frame, {}, { palette, images, sprites });
       drawBrandMark(context, {
         left: BRAND_INSET.left,
@@ -317,7 +334,7 @@
   });
 </script>
 
-<svelte:window onresize={() => (pixelRatio = globalThis.devicePixelRatio || 1)} />
+<svelte:window onresize={() => (pixelRatio = stagePixelRatio())} />
 
 <div
   class="positions-target fullscreen-target"
