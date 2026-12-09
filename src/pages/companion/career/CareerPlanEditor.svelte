@@ -534,7 +534,7 @@
         Copy share link
       </Button>
       <Button
-        variant="secondary"
+        variant="ghost"
         size="sm"
         disabled={saving}
         onclick={() => void stopSharing()}

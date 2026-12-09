@@ -7,13 +7,11 @@
 
 .career-planner__toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
   padding: var(--space-3);
   border: 1px solid var(--card-surface-border);
   border-radius: var(--radius-lg);
   background: var(--card-surface-bg);
   box-shadow: var(--card-surface-shadow);
+  min-width: 0;
 }

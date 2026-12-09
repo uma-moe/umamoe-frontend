@@ -153,6 +153,36 @@
       "source": "moe"
     },
     {
+      "id": "career-plans",
+      "title": "Career Plan",
+      "description": "Shared career deck, target stats, skills, and parent sparks.",
+      "path": "/career-plans",
+      "group": "system",
+      "icon": "book",
+      "status": "available",
+      "dataOwnership": "public",
+      "indexable": false,
+      "adSurface": null,
+      "width": "normal",
+      "navigation": "hidden",
+      "source": "moe"
+    },
+    {
+      "id": "race-schedules",
+      "title": "Race Schedule",
+      "description": "Shared career race schedule.",
+      "path": "/race-schedules",
+      "group": "system",
+      "icon": "trophy",
+      "status": "available",
+      "dataOwnership": "public",
+      "indexable": false,
+      "adSurface": null,
+      "width": "normal",
+      "navigation": "hidden",
+      "source": "moe"
+    },
+    {
       "id": "profile",
       "title": "Profile",
       "description": "Trainer profile.",

@@ -252,21 +252,21 @@
             <Button
               variant="secondary"
               size="sm"
+              onclick={copyLink}
+            >
+              {copied ? 'Copied' : 'Copy link'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={busy}
               onclick={() => void toggleShared('private')}
             >
               Stop sharing
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onclick={copyLink}
-            >
-              {copied ? 'Copied' : 'Copy link'}
-            </Button>
           {:else if activePlanId}
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               disabled={busy}
               onclick={() => void toggleShared('public')}

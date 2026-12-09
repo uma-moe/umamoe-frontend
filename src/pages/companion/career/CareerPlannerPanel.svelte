@@ -178,14 +178,6 @@
 {:else}
   <div class="career-planner">
     <div class="career-planner__toolbar">
-      <SegmentedControl
-        label="Game server"
-        compact
-        options={REGION_OPTIONS}
-        value={region}
-        onchange={(next) => (region = normalizeRegion(next))}
-      />
-
       <CareerSchedulePicker
         {accountId}
         {region}
@@ -194,7 +186,17 @@
         {characterOptions}
         scenarios={scenarioCatalog}
         onsaved={() => (scheduleRevision += 1)}
-      />
+      >
+        {#snippet leading()}
+          <SegmentedControl
+            label="Game server"
+            compact
+            options={REGION_OPTIONS}
+            value={region}
+            onchange={(next) => (region = normalizeRegion(next))}
+          />
+        {/snippet}
+      </CareerSchedulePicker>
     </div>
 
     <CareerDraftDeclaration

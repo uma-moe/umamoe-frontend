@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
@@ -15,6 +16,7 @@
     scheduleId: string | null;
     characterOptions: CharacterPickerOption[];
     scenarios: ReadonlyArray<{ id: number; label: string }>;
+    leading?: Snippet;
     onsaved?: (schedule: RaceScheduleRecord) => void;
   }
 
@@ -25,6 +27,7 @@
     scheduleId = $bindable(),
     characterOptions,
     scenarios,
+    leading,
     onsaved
   }: Props = $props();
 
@@ -160,59 +163,67 @@
 
 <div class="career-schedule-picker">
   <div class="career-schedule-picker__bar">
-    <div class="career-schedule-picker__select">
-      <SelectField
-        id="career-schedule-select"
-        label="Race schedule"
-        hideLabel
-        options={scheduleOptions}
-        value={scheduleId ?? ''}
-        onchange={pickSchedule}
-      />
-    </div>
-    <Button
-      variant="secondary"
-      size="sm"
-      onclick={() => (editor = { kind: 'new' })}
-    >
-      New schedule
-    </Button>
-    {#if pickedSchedule}
-      {@const schedule = pickedSchedule}
+    {#if leading}
+      <div class="career-schedule-picker__leading">
+        {@render leading()}
+      </div>
+    {/if}
+    <div class="career-schedule-picker__controls">
+      <span class="career-schedule-picker__label">Schedule</span>
+      <div class="career-schedule-picker__select">
+        <SelectField
+          id="career-schedule-select"
+          label="Race schedule"
+          hideLabel
+          options={scheduleOptions}
+          value={scheduleId ?? ''}
+          onchange={pickSchedule}
+        />
+      </div>
       <Button
         variant="secondary"
         size="sm"
-        onclick={() => (editor = { kind: 'edit', schedule })}
+        onclick={() => (editor = { kind: 'new' })}
       >
-        Edit
+        New schedule
       </Button>
-      {#if schedule.visibility !== 'private' && schedule.share_id}
+      {#if pickedSchedule}
+        {@const schedule = pickedSchedule}
         <Button
           variant="secondary"
           size="sm"
-          onclick={() => copyScheduleLink(schedule)}
+          onclick={() => (editor = { kind: 'edit', schedule })}
         >
-          {copied ? 'Copied' : 'Copy link'}
+          Edit
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={shareBusy}
-          onclick={() => void toggleScheduleShare(schedule, 'private')}
-        >
-          Stop sharing
-        </Button>
-      {:else}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={shareBusy}
-          onclick={() => void toggleScheduleShare(schedule, 'unlisted')}
-        >
-          Share
-        </Button>
+        {#if schedule.visibility !== 'private' && schedule.share_id}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => copyScheduleLink(schedule)}
+          >
+            {copied ? 'Copied' : 'Copy link'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={shareBusy}
+            onclick={() => void toggleScheduleShare(schedule, 'private')}
+          >
+            Stop sharing
+          </Button>
+        {:else}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={shareBusy}
+            onclick={() => void toggleScheduleShare(schedule, 'unlisted')}
+          >
+            Share
+          </Button>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </div>
 
   {#if loadError}
@@ -252,8 +263,31 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .career-schedule-picker__leading {
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+
+  .career-schedule-picker__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
+    margin-left: auto;
+    min-width: 0;
+  }
+
+  .career-schedule-picker__label {
+    font-size: var(--font-xs);
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
   }
 
   .career-schedule-picker__select {
