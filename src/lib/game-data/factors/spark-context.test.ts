@@ -35,9 +35,20 @@ it('groups factor ids per option, ignoring sparks that name no skill', () => {
   expect(groups.get('style-2')).toEqual([]);
 });
 
-it('takes a lock from any skill of the group behind a factor', () => {
+it('locks a candidate when every defined skill agrees and ignores missing conditions', () => {
   expect(sparkCandidateLocks(['', 'distance_type==4&phase==2'])).toEqual([
     { kind: 'distance', value: 4 }
   ]);
+  expect(
+    sparkCandidateLocks([
+      'distance_type==2&all_corner_random==1',
+      'distance_type==2&all_corner_random==1',
+      undefined
+    ])
+  ).toEqual([{ kind: 'distance', value: 2 }]);
+  expect(sparkCandidateLocks(['running_style==1&phase==0', 'phase==0'])).toEqual([]);
+  expect(sparkCandidateLocks(['running_style==1&phase==0', 'running_style==2&phase==0'])).toEqual(
+    []
+  );
   expect(sparkCandidateLocks([])).toEqual([]);
 });

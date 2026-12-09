@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -7,7 +7,8 @@
     factorImage,
     factorMetadata,
     factorOptions,
-    factorSkills
+    factorSkills,
+    loadFactorArtwork
   } from '@/lib/game-data/factors/factors';
   import { sparkLockGroups, sparkLockOptions } from '@/lib/game-data/factors/spark-context';
   import WhiteFactorTypePicker from '../filters/factors/WhiteFactorTypePicker.svelte';
@@ -21,6 +22,12 @@
   let { open = $bindable(true), selectedFactorIds, onsave }: Props = $props();
 
   let draftIds = $state(untrack(() => [...selectedFactorIds]));
+
+  const draftSet = $derived(new Set(draftIds));
+
+  onMount(() => {
+    void loadFactorArtwork().catch(() => {});
+  });
 
   function addFactors(ids: number[]): void {
     draftIds = [...new Set([...draftIds, ...ids])].sort((left, right) => left - right);
@@ -48,7 +55,7 @@
   });
 
   function hidesGroup(ids: number[]): boolean {
-    return ids.length > 0 && ids.every((id) => draftIds.includes(id));
+    return ids.length > 0 && ids.every((id) => draftSet.has(id));
   }
 
   /** Groups hidden whole, which the chip list shows as one chip instead of a wall of sparks. */
@@ -65,10 +72,11 @@
       return;
     }
 
+    const groupIds = new Set(group.ids);
     const stillHidden = new Set(
       hiddenGroups.filter((other) => other.key !== group.key).flatMap((other) => other.ids)
     );
-    draftIds = draftIds.filter((id) => !group.ids.includes(id) || stillHidden.has(id));
+    draftIds = draftIds.filter((id) => !groupIds.has(id) || stillHidden.has(id));
   }
 
   /** Sparks hidden on their own, outside every hidden group. */
@@ -118,29 +126,26 @@
           aria-label="Hide a group of sparks"
         >
           <div class="selection-heading">
-            <span>
-              <strong>Hide a group</strong>
-              <small>Sparks whose skill only fires in that style or distance.</small>
-            </span>
+            <strong>Hide a group</strong>
           </div>
           {#each lockRows as row (row.kind)}
             <div class="lock-row">
               <span class="lock-row-label">{row.label}</span>
               <div class="lock-options">
                 {#each row.options as option (option.key)}
+                  {@const hidden = hidesGroup(option.ids)}
                   <button
                     type="button"
                     class="lock-option"
-                    aria-pressed={hidesGroup(option.ids)}
-                    title="{hidesGroup(option.ids) ? 'Show' : 'Hide'} {option.ids
-                      .length} {option.label} sparks"
+                    aria-pressed={hidden}
+                    title="{hidden ? 'Show' : 'Hide'} {option.ids.length} {option.label} sparks"
                     onclick={() => toggleGroup(option)}
                   >
                     <Icon
-                      name={hidesGroup(option.ids) ? 'eye-off' : 'eye'}
+                      name={hidden ? 'eye-off' : 'eye'}
                       size={13}
                     />
-                    {option.label}
+                    <span>{option.label}</span>
                     <small>{option.ids.length}</small>
                   </button>
                 {/each}
@@ -290,28 +295,29 @@
     border-top: 1px solid var(--dialog-soft-border);
   }
   .lock-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
     align-items: center;
-    gap: 9px;
+    gap: 8px;
   }
   .lock-row-label {
-    flex: none;
-    width: 74px;
     color: var(--text-muted);
-    font-size: 0.6rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 0.62rem;
+    font-weight: 600;
+    white-space: nowrap;
   }
   .lock-options {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
+    min-width: 0;
   }
   .lock-option {
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 7px;
+    padding: 5px 8px;
     border: 1px solid var(--dialog-border);
     border-radius: 7px;
     background: var(--dialog-muted-bg);
@@ -319,20 +325,29 @@
     cursor: pointer;
     font: inherit;
     font-size: 0.65rem;
+    white-space: nowrap;
+  }
+  .lock-option span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .lock-option small {
+    margin-left: auto;
     color: var(--text-muted);
     font-size: 0.58rem;
     font-variant-numeric: tabular-nums;
   }
   .lock-option:hover {
-    border-color: rgb(255 183 77/0.36);
-    background: rgb(255 183 77/0.06);
+    background: rgb(255 183 77/0.08);
+    color: var(--text-primary);
   }
   .lock-option[aria-pressed='true'] {
-    border-color: rgb(255 183 77/0.46);
-    background: rgb(255 183 77/0.12);
+    background: rgb(255 183 77/0.14);
     color: #ffb74d;
+  }
+  .lock-option[aria-pressed='true'] small {
+    color: inherit;
   }
   .lock-option :global(svg) {
     flex: none;
@@ -415,16 +430,15 @@
     color: var(--text-muted);
   }
   .hidden-chip:hover {
-    border-color: rgb(255 183 77/0.36);
-    background: rgb(255 183 77/0.06);
+    background: rgb(255 183 77/0.08);
   }
   .group-chip {
     padding-left: 6px;
-    border-color: rgb(255 183 77/0.36);
+    background: rgb(255 183 77/0.12);
     color: #ffb74d;
   }
   .group-chip small {
-    color: var(--text-muted);
+    color: inherit;
     font-size: 0.58rem;
     font-variant-numeric: tabular-nums;
   }
@@ -446,6 +460,14 @@
     .hidden-sparks-dialog :global(.dialog-panel > .content) {
       max-height: none;
     }
+    .lock-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+    .lock-options {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .lock-option,
     .hidden-chip,
     .clear-button {
       min-height: var(--touch-target);

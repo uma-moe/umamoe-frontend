@@ -2,7 +2,7 @@ import { setupResourceFixtures } from '../../../../tests/fixtures/resource-setup
 
 import { expect, it } from 'vitest';
 import { raceBanner, skillIcon } from '@/lib/game-assets/art-links';
-import { factorImage, factorOptions, loadFactorArtwork } from './factors';
+import { factorImage, factorOptions, factorSkills, loadFactorArtwork } from './factors';
 import { loadRaceFactorImages, normalizeRaceName } from '../racing/races';
 import { scenarios } from '../scenarios';
 
@@ -35,4 +35,9 @@ it('uses race-title and scenario artwork before generic skill icons, sharing the
 
   expect(factorImage(200010)).toBe(skillIcon('utx_ico_skill_10011'));
   expect(factorImage(-1)).toBeUndefined();
+
+  // Only type 3 skill sparks resolve skills; races, scenarios, stats, and aptitudes stay empty.
+  for (const factor of factorOptions().filter((entry) => entry.type !== 3)) {
+    expect(factorSkills(Number(factor.id)), factor.text).toEqual([]);
+  }
 });
