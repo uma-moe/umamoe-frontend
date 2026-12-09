@@ -66,6 +66,7 @@ describe('CareerPlanSurface', () => {
   it('opens the deck editor when the draft has no plan', () => {
     render(CareerPlanSurface, {
       accountId: '900000000001',
+      region: 'global',
       draft,
       traineeName: 'Curren Chan',
       supportCards: [],
@@ -80,6 +81,7 @@ describe('CareerPlanSurface', () => {
   it('keeps the card catalogue closed until a slot asks for it', async () => {
     render(CareerPlanSurface, {
       accountId: '900000000001',
+      region: 'global',
       draft,
       traineeName: 'Curren Chan',
       supportCards: [],

@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+  import type { GameRegion } from '../companion-live-state';
   import type { SupportRosterEntry } from '../companion-repository';
   import CareerPlanEditor from './CareerPlanEditor.svelte';
   import CareerDraftCard from './CareerDraftCard.svelte';
@@ -14,6 +15,7 @@
 
   interface Props {
     accountId: string;
+    region: GameRegion;
     draft: CareerDraftRecommendation | null;
     traineeName: string;
     supportCards: SupportCardPickerOption[];
@@ -24,6 +26,7 @@
 
   let {
     accountId,
+    region,
     draft,
     traineeName,
     supportCards,
@@ -72,6 +75,7 @@
   {#if editing || !draft || draft.source === 'none'}
     <CareerPlanEditor
       {accountId}
+      {region}
       cardId={draft?.card_id ?? plan?.card_id ?? 0}
       scenarioId={draft?.scenario_id ?? plan?.scenario_id ?? 1}
       {traineeName}

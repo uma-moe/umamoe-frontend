@@ -10,6 +10,9 @@ export interface RaceScheduleEntry {
   grade: string;
 }
 
+/** A planned race as the API stores it. The rest comes from the local race catalog. */
+export type StoredRaceScheduleEntry = Pick<RaceScheduleEntry, 'year' | 'program_id'>;
+
 /** A catalog race offered for one career year. */
 export interface ScheduleCatalogRace {
   year: RaceYear;
@@ -71,6 +74,26 @@ export function scheduleEntryFor(program: RaceProgramEntry, year: RaceYear): Rac
     name: program.name,
     grade: program.grade
   };
+}
+
+/**
+ * Fills name, grade and turn from the catalog and sorts by career turn. A race the catalog lacks
+ * keeps a placeholder, so saving the schedule again does not drop it.
+ */
+export function resolveScheduleEntries(
+  stored: readonly StoredRaceScheduleEntry[],
+  programs: ReadonlyMap<number, RaceProgramEntry>
+): RaceScheduleEntry[] {
+  const resolved = stored.map((entry) => {
+    const program = programs.get(entry.program_id);
+    const year = SCHEDULE_YEARS.find((option) => option.value === entry.year);
+    if (program && year && program.years.includes(year.id))
+      return scheduleEntryFor(program, year.id);
+
+    return { ...entry, turn: '', name: `Race ${entry.program_id}`, grade: '-' };
+  });
+
+  return mergeScheduleEntries([], resolved);
 }
 
 /** Reads like `Classic May Late`, and falls back to the raw turn when it is not a month-half pair. */

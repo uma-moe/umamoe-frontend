@@ -3,6 +3,7 @@
   import CharacterSelectDialog from '@/components/pickers/CharacterSelectDialog.svelte';
   import type { CharacterPickerOption } from '@/components/pickers/picker-types';
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+  import type { GameRegion } from '../companion-live-state';
   import type { SupportRosterEntry } from '../companion-repository';
   import CareerPlanSurface from './CareerPlanSurface.svelte';
   import { careerDraftRepository, type CareerDraftRecommendation } from './career-draft-repository';
@@ -10,6 +11,7 @@
 
   interface Props {
     accountId: string;
+    region: GameRegion;
     scheduleId?: string | null;
     /** Bumped when the picked schedule is saved, so the draft reloads its races. */
     scheduleRevision?: number;
@@ -26,6 +28,7 @@
 
   let {
     accountId,
+    region,
     scheduleId = null,
     scheduleRevision = 0,
     scenarios,
@@ -91,6 +94,7 @@
   $effect(() => {
     const current = declaration;
     const account = accountId;
+    const draftRegion = region;
     const schedule = scheduleId;
     void scheduleRevision;
     if (!current || !account) {
@@ -107,7 +111,8 @@
         cardId: current.card_id,
         scenarioId: current.scenario_id,
         style: current.style,
-        scheduleId: schedule ?? undefined
+        scheduleId: schedule ?? undefined,
+        region: draftRegion
       })
       .then((result) => {
         if (cancelled) return;
@@ -226,6 +231,7 @@
     {:else if draft}
       <CareerPlanSurface
         {accountId}
+        {region}
         {draft}
         traineeName={characterName(declaration.card_id)}
         {supportCards}

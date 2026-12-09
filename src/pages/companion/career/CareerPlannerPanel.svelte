@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
   import {
@@ -10,6 +11,7 @@
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
+  import { normalizeRegion, type GameRegion } from '../companion-live-state';
   import CareerDraftDeclaration from './CareerDraftDeclaration.svelte';
   import CareerSchedulePicker from './CareerSchedulePicker.svelte';
   import { loadLocalMasterCatalog } from './local-master';
@@ -27,6 +29,15 @@
   let scheduleId = $state<string | null>(null);
   let scheduleRevision = $state(0);
   let traineeCardId = $state<number | null>(null);
+  // Starts on the running game's server. The account id alone does not say which one it is.
+  let region = $state<GameRegion>(
+    normalizeRegion(untrack(() => session.livePacket?.region ?? session.liveTurn?.region))
+  );
+
+  const REGION_OPTIONS = [
+    { value: 'global', label: 'Global' },
+    { value: 'jp', label: 'JP' }
+  ];
 
   const characterOptions = $derived(
     [...characters.entries()]
@@ -99,13 +110,14 @@
 
   $effect(() => {
     const target = accountId;
+    const rosterRegion = region;
     if (!target) {
       roster = [];
       return;
     }
     let cancelled = false;
     void companionRepository
-      .getSupportRoster(target)
+      .getSupportRoster(target, rosterRegion)
       .then((entries) => {
         if (!cancelled) roster = entries;
       })
@@ -119,6 +131,14 @@
 </script>
 
 <div class="career-planner">
+  <SegmentedControl
+    label="Game server"
+    compact
+    options={REGION_OPTIONS}
+    value={region}
+    onchange={(next) => (region = normalizeRegion(next))}
+  />
+
   <CareerSchedulePicker
     {accountId}
     cardId={traineeCardId}
@@ -131,6 +151,7 @@
   <CareerDraftDeclaration
     bind:traineeCardId
     {accountId}
+    {region}
     {scheduleId}
     {scheduleRevision}
     scenarios={scenarioCatalog}

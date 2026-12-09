@@ -1,4 +1,9 @@
-import type { RaceScheduleEntry } from '@/lib/game-data/racing/race-schedule-import';
+import {
+  resolveScheduleEntries,
+  type RaceScheduleEntry,
+  type StoredRaceScheduleEntry
+} from '@/lib/game-data/racing/race-schedule-import';
+import { loadRaceProgramLookup } from '@/lib/game-data/racing/races';
 import { appHttp } from '@/services/http/app-http';
 import type { CareerPlanStyle, CareerPlanVisibility } from './career-plan-repository';
 
@@ -9,6 +14,7 @@ export interface RaceScheduleRecord {
   card_id: number | null;
   scenario_id: number | null;
   style: CareerPlanStyle | null;
+  /** Filled from the race catalog and in career order. */
   entries: RaceScheduleEntry[];
   note: string | null;
   visibility: CareerPlanVisibility;
@@ -18,13 +24,22 @@ export interface RaceScheduleRecord {
   updated_at: string;
 }
 
+/** The API keeps only `year` and `program_id` per race, in the order they were saved. */
+type RaceScheduleResponse = Omit<RaceScheduleRecord, 'entries'> & {
+  entries: StoredRaceScheduleEntry[];
+};
+
+interface SharedRaceScheduleResponse extends Omit<SharedRaceSchedule, 'schedule'> {
+  schedule: RaceScheduleResponse;
+}
+
 /** Upserted by `name`. The scope fields only filter the picker list, they never pick a schedule. */
 export interface RaceScheduleUpsertPayload {
   name: string;
   card_id?: number | null;
   scenario_id?: number | null;
   style?: CareerPlanStyle | null;
-  entries: RaceScheduleEntry[];
+  entries: StoredRaceScheduleEntry[];
   note?: string | null;
 }
 
@@ -65,22 +80,45 @@ export function sharedRaceSchedulePath(shareId: string): string {
   return `/api/v4/race-schedules/shared/${enc(shareId)}`;
 }
 
+async function resolveSchedule(response: RaceScheduleResponse): Promise<RaceScheduleRecord> {
+  const programs = await loadRaceProgramLookup();
+  return { ...response, entries: resolveScheduleEntries(response.entries, programs) };
+}
+
 export const raceScheduleRepository = {
-  list: (accountId: string, query: RaceScheduleListQuery = {}) =>
-    appHttp.request<RaceScheduleRecord[]>(raceScheduleListPath(accountId, query)),
-  save: (accountId: string, payload: RaceScheduleUpsertPayload) =>
-    appHttp.request<RaceScheduleRecord>(raceScheduleListPath(accountId), {
+  list: async (accountId: string, query: RaceScheduleListQuery = {}) => {
+    const responses = await appHttp.request<RaceScheduleResponse[]>(
+      raceScheduleListPath(accountId, query)
+    );
+    return Promise.all(responses.map(resolveSchedule));
+  },
+  save: async (accountId: string, payload: RaceScheduleUpsertPayload) => {
+    const entries = payload.entries.map(({ year, program_id }) => ({ year, program_id }));
+    const response = await appHttp.request<RaceScheduleResponse>(raceScheduleListPath(accountId), {
       method: 'PUT',
-      body: { ...payload }
-    }),
+      body: { ...payload, entries }
+    });
+    return resolveSchedule(response);
+  },
   remove: (accountId: string, scheduleId: string) =>
     appHttp.request<{ deleted: number }>(raceSchedulePath(accountId, scheduleId), {
       method: 'DELETE'
     }),
-  setVisibility: (accountId: string, scheduleId: string, visibility: CareerPlanVisibility) =>
-    appHttp.request<RaceScheduleRecord>(raceScheduleSharePath(accountId, scheduleId), {
-      method: 'PATCH',
-      body: { visibility }
-    }),
-  shared: (shareId: string) => appHttp.request<SharedRaceSchedule>(sharedRaceSchedulePath(shareId))
+  setVisibility: async (
+    accountId: string,
+    scheduleId: string,
+    visibility: CareerPlanVisibility
+  ) => {
+    const response = await appHttp.request<RaceScheduleResponse>(
+      raceScheduleSharePath(accountId, scheduleId),
+      { method: 'PATCH', body: { visibility } }
+    );
+    return resolveSchedule(response);
+  },
+  shared: async (shareId: string): Promise<SharedRaceSchedule> => {
+    const response = await appHttp.request<SharedRaceScheduleResponse>(
+      sharedRaceSchedulePath(shareId)
+    );
+    return { ...response, schedule: await resolveSchedule(response.schedule) };
+  }
 };

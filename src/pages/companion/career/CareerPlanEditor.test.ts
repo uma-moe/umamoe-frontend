@@ -58,6 +58,7 @@ vi.stubGlobal(
 const existing: CareerPlanRecord = {
   plan_id: 'plan-1',
   account_id: '900000000001',
+  region: 'global',
   name: 'Live plan',
   card_id: 100602,
   scenario_id: 4,
@@ -83,6 +84,7 @@ const existing: CareerPlanRecord = {
 function renderEditor(): void {
   render(CareerPlanEditor, {
     accountId: '900000000001',
+    region: 'global',
     cardId: 100602,
     scenarioId: 4,
     traineeName: 'Special Week',

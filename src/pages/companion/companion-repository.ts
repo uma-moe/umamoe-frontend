@@ -7,6 +7,7 @@ import {
   type BatchIngestResponse,
   type DirectBatchOptions
 } from './companion-batch-client';
+import type { GameRegion } from './companion-live-state';
 
 export type { BatchIngestItem, BatchIngestItemResult, BatchIngestResponse, DirectBatchOptions };
 
@@ -291,8 +292,10 @@ export const companionRepository = {
   getAnalytics: (accountId: string) =>
     appHttp.request<AnalyticsSummaryResponse>(`/api/v4/companion/analytics/${enc(accountId)}`),
 
-  getSupportRoster: (accountId: string) =>
-    appHttp.request<SupportRosterEntry[]>(`/api/v4/companion/roster/${enc(accountId)}`),
+  getSupportRoster: (accountId: string, region: GameRegion) =>
+    appHttp.request<SupportRosterEntry[]>(`/api/v4/companion/roster/${enc(accountId)}`, {
+      query: { region }
+    }),
 
   getPublicRunShare: (shareId: string, includeLog = true) =>
     appHttp.request<PublicRunShareResponse>(`/api/v4/companion/shares/runs/${enc(shareId)}`, {

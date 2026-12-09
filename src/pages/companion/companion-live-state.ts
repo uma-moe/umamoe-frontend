@@ -262,6 +262,13 @@ export interface LiveCmResultPayload {
   races: number;
 }
 
+/** The game servers. A Global and a JP account can share an id, so plans and inventory are kept per region. */
+export type GameRegion = 'global' | 'jp';
+
+export function normalizeRegion(raw: unknown): GameRegion {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'jp' ? 'jp' : 'global';
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

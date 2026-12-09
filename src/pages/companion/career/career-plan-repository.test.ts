@@ -8,6 +8,7 @@ vi.mock('@/services/http/app-http', () => ({
 }));
 
 const payload: CareerPlanUpsertPayload = {
+  region: 'jp',
   name: 'default',
   card_id: 100602,
   scenario_id: 4,
@@ -29,10 +30,15 @@ describe('careerPlanRepository', () => {
     request.mockResolvedValue([]);
     const { careerPlanListPath, careerPlanRepository } = await import('./career-plan-repository');
 
-    await careerPlanRepository.list('123456', { cardId: 100602, scenarioId: 4, style: 'senko' });
+    await careerPlanRepository.list('123456', {
+      region: 'jp',
+      cardId: 100602,
+      scenarioId: 4,
+      style: 'senko'
+    });
 
     expect(request).toHaveBeenLastCalledWith(
-      '/api/v4/career-plans/123456?card_id=100602&scenario_id=4&style=senko'
+      '/api/v4/career-plans/123456?region=jp&card_id=100602&scenario_id=4&style=senko'
     );
     expect(careerPlanListPath('123456')).toBe('/api/v4/career-plans/123456');
   });

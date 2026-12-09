@@ -1,4 +1,5 @@
 import { appHttp } from '@/services/http/app-http';
+import type { GameRegion } from '../companion-live-state';
 
 export type CareerPlanVisibility = 'private' | 'unlisted' | 'public';
 export type CareerPlanStyle = 'nige' | 'senko' | 'sashi' | 'oikomi';
@@ -46,6 +47,7 @@ export interface CareerPlanParentsPayload {
 export interface CareerPlanRecord {
   plan_id: string;
   account_id: string;
+  region: GameRegion;
   name: string;
   card_id: number;
   scenario_id: number;
@@ -61,7 +63,9 @@ export interface CareerPlanRecord {
   updated_at: string;
 }
 
+/** Upserted per region on `(name, card_id, scenario_id, style)`. */
 export interface CareerPlanUpsertPayload {
+  region: GameRegion;
   name: string;
   card_id: number;
   scenario_id: number;
@@ -79,6 +83,7 @@ export interface SharedCareerPlan {
 }
 
 export interface CareerPlanListQuery {
+  region?: GameRegion;
   cardId?: number;
   scenarioId?: number;
   style?: CareerPlanStyle;
@@ -90,6 +95,7 @@ function enc(value: string): string {
 
 export function careerPlanListPath(accountId: string, query: CareerPlanListQuery = {}): string {
   const params = new URLSearchParams();
+  if (query.region) params.set('region', query.region);
   if (query.cardId) params.set('card_id', String(query.cardId));
   if (query.scenarioId) params.set('scenario_id', String(query.scenarioId));
   if (query.style) params.set('style', query.style);

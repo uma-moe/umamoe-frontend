@@ -5,6 +5,7 @@
   import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
   import { factorMetadata, factorOptions, watchFactors } from '@/lib/game-data/factors/factors';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
+  import type { GameRegion } from '../companion-live-state';
   import type { SupportRosterEntry } from '../companion-repository';
   import CareerPlanSkillPicker from './CareerPlanSkillPicker.svelte';
   import {
@@ -27,6 +28,7 @@
 
   interface Props {
     accountId: string;
+    region: GameRegion;
     cardId: number;
     scenarioId: number;
     traineeName: string;
@@ -39,6 +41,7 @@
 
   let {
     accountId,
+    region,
     cardId,
     scenarioId,
     traineeName,
@@ -194,6 +197,7 @@
     error = '';
     try {
       const record = await careerPlanRepository.save(accountId, {
+        region,
         name: planName,
         card_id: cardId,
         scenario_id: scenarioId,

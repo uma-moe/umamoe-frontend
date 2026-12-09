@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { importRaceHistory, mergeScheduleEntries, scheduleEntryFor } from './race-schedule-import';
+import {
+  importRaceHistory,
+  mergeScheduleEntries,
+  resolveScheduleEntries,
+  scheduleEntryFor
+} from './race-schedule-import';
 import type { RaceProgramEntry } from './races';
 
 function program(entry: Omit<RaceProgramEntry, 'id' | 'raceInstanceId' | 'turnLabel'>) {
@@ -77,6 +82,24 @@ describe('mergeScheduleEntries', () => {
     expect(merged.map((entry) => `${entry.year}:${entry.program_id}:${entry.name}`)).toEqual([
       '1:624:Asahi Hai Futurity Stakes',
       '3:4:Kept'
+    ]);
+  });
+});
+
+describe('resolveScheduleEntries', () => {
+  it('fills races from the catalog in career order and keeps unknown races as placeholders', () => {
+    const stored = [
+      { year: 3, program_id: 4 },
+      { year: 4, program_id: 9999 },
+      { year: 1, program_id: 624 }
+    ];
+
+    const resolved = resolveScheduleEntries(stored, programs);
+
+    expect(resolved).toEqual([
+      { year: 1, program_id: 624, turn: '12_01', name: 'Asahi Hai Futurity Stakes', grade: 'G1' },
+      { year: 3, program_id: 4, turn: '04_02', name: 'Tenno Sho (Spring)', grade: 'G1' },
+      { year: 4, program_id: 9999, turn: '', name: 'Race 9999', grade: '-' }
     ]);
   });
 });

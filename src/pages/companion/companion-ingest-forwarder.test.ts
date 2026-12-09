@@ -421,6 +421,19 @@ describe('CompanionIngestForwarder', () => {
       expect(traineeSources).toEqual(['memory', 'login']);
     });
 
+    it('tells ingest which server the inventory belongs to', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope({ ...rosterEnvelope(1, 40, 'memory'), region: 'JP' });
+      forwarder.ingestEnvelope({ ...traineesEnvelope(2, 20, 'memory'), region: undefined });
+      await forwarder.flush();
+
+      const [roster] = uploadedBodies(poster, '/ingest/support-roster');
+      const [trainees] = uploadedBodies(poster, '/ingest/trainees');
+      expect(roster?.region).toBe('jp');
+      expect(trainees?.region).toBe('global');
+    });
+
     it('leaves out trainees with a talent level ingest would refuse', async () => {
       const { poster, forwarder } = createForwarder();
       const envelope = makeEnvelope({

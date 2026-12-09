@@ -1,5 +1,11 @@
-import type { RaceScheduleEntry } from '@/lib/game-data/racing/race-schedule-import';
+import {
+  resolveScheduleEntries,
+  type RaceScheduleEntry,
+  type StoredRaceScheduleEntry
+} from '@/lib/game-data/racing/race-schedule-import';
+import { loadRaceProgramLookup } from '@/lib/game-data/racing/races';
 import { appHttp } from '@/services/http/app-http';
+import type { GameRegion } from '../companion-live-state';
 import type { CareerPlanParentsPayload, CareerPlanSkillTargets } from './career-plan-repository';
 
 export interface CareerDraftTargets {
@@ -34,6 +40,7 @@ export interface CareerDraftWarning {
 export interface CareerDraftSchedule {
   schedule_id: string;
   name: string;
+  /** Filled from the race catalog and in career order. */
   entries: RaceScheduleEntry[];
 }
 
@@ -61,6 +68,11 @@ export interface CareerDraftRecommendation {
   warnings: CareerDraftWarning[];
 }
 
+/** The API keeps only `year` and `program_id` per scheduled race. */
+type CareerDraftResponse = Omit<CareerDraftRecommendation, 'schedule'> & {
+  schedule: (Omit<CareerDraftSchedule, 'entries'> & { entries: StoredRaceScheduleEntry[] }) | null;
+};
+
 export interface CareerDraftRequest {
   accountId: string;
   cardId: number;
@@ -68,7 +80,8 @@ export interface CareerDraftRequest {
   style?: string;
   name?: string;
   scheduleId?: string;
-  region?: string;
+  /** Picks both the roster and the plans, since a Global and a JP account can share an id. */
+  region: GameRegion;
 }
 
 function enc(value: string): string {
@@ -83,11 +96,17 @@ export function careerDraftPath(request: CareerDraftRequest): string {
   if (request.style) query.set('style', request.style);
   if (request.name) query.set('name', request.name);
   if (request.scheduleId) query.set('schedule_id', request.scheduleId);
-  if (request.region) query.set('region', request.region);
+  query.set('region', request.region);
   return `/api/v4/recommendations/career/${enc(request.accountId)}?${query.toString()}`;
 }
 
-export const careerDraftRepository = {
-  getDraft: (request: CareerDraftRequest) =>
-    appHttp.request<CareerDraftRecommendation>(careerDraftPath(request))
-};
+async function getDraft(request: CareerDraftRequest): Promise<CareerDraftRecommendation> {
+  const response = await appHttp.request<CareerDraftResponse>(careerDraftPath(request));
+  if (!response.schedule) return { ...response, schedule: null };
+
+  const programs = await loadRaceProgramLookup();
+  const entries = resolveScheduleEntries(response.schedule.entries, programs);
+  return { ...response, schedule: { ...response.schedule, entries } };
+}
+
+export const careerDraftRepository = { getDraft };

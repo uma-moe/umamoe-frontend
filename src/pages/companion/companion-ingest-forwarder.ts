@@ -5,7 +5,7 @@ import {
   type BatchIngestResponse
 } from './companion-batch-client';
 import { extractDetectedTrainerId } from './companion-envelope-summary';
-import { parseLiveCharacters } from './companion-live-state';
+import { normalizeRegion, parseLiveCharacters } from './companion-live-state';
 import { type CompanionIngestResponse } from './companion-repository';
 
 export type IngestPoster = (
@@ -77,10 +77,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function asInt(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
   return null;
-}
-
-function normalizeRegion(raw: unknown): 'global' | 'jp' {
-  return typeof raw === 'string' && raw.trim().toLowerCase() === 'jp' ? 'jp' : 'global';
 }
 
 function createRunUuid(): string {
@@ -683,6 +679,7 @@ export class CompanionIngestForwarder {
       body: {
         replace_all: upload.replaceAll,
         source: inventorySource(envelope),
+        region: normalizeRegion(envelope.region),
         cards: cardsRaw
       }
     });
@@ -704,6 +701,7 @@ export class CompanionIngestForwarder {
       body: {
         replace_all: upload.replaceAll,
         source: inventorySource(envelope),
+        region: normalizeRegion(envelope.region),
         trainees
       }
     });
