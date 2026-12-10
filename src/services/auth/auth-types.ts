@@ -43,3 +43,15 @@ export interface ApiKey {
   created_at: string;
   revoked: boolean;
 }
+
+export interface DevLoginAccount {
+  user_id: string;
+  display_name: string | null;
+  account_id: string;
+  trainer_name: string | null;
+}
+
+export interface DevLoginResponse {
+  token: string;
+  user_id: string;
+}

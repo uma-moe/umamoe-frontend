@@ -1,11 +1,21 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Icon from '@/components/Icon.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
-  import { beginLogin } from '@/services/auth/auth-state';
+  import { router } from '@/routes/router';
+  import { authRepository } from '@/services/auth/auth-repository';
+  import { beginLogin, completeLogin, safeAuthReturnTo } from '@/services/auth/auth-state';
+  import type { DevLoginAccount } from '@/services/auth/auth-types';
 
-  let loading = $state<'google' | 'discord' | ''>('');
+  let loading = $state<'google' | 'discord' | 'dev' | ''>('');
   let error = $state('');
+  let devLoginAvailable = $state(false);
+  let devQuery = $state('');
+  let devAccounts = $state.raw<DevLoginAccount[]>([]);
+  let devSearching = $state(false);
 
   async function login(provider: 'google' | 'discord'): Promise<void> {
     loading = provider;
@@ -18,6 +28,60 @@
       loading = '';
     }
   }
+
+  async function loadDevAccounts(query = ''): Promise<void> {
+    if (!import.meta.env.DEV) return;
+    devSearching = true;
+    try {
+      devAccounts = await authRepository.devLoginAccounts(query);
+      devLoginAvailable = true;
+    } catch {
+      if (!devLoginAvailable) devAccounts = [];
+    } finally {
+      devSearching = false;
+    }
+  }
+
+  async function signInLocal(payload: { account_id?: string; user_id?: string }): Promise<void> {
+    if (!import.meta.env.DEV || loading) return;
+    loading = 'dev';
+    error = '';
+    try {
+      const response = await authRepository.devLogin(payload);
+      await completeLogin(response.token);
+      const destination =
+        safeAuthReturnTo(new URLSearchParams(window.location.search).get('returnTo')) ??
+        '/companion/planner';
+      await router.navigate(destination as '/', { replace: true });
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : 'Local sign-in failed.';
+      loading = '';
+    }
+  }
+
+  function submitDevQuery(event: SubmitEvent): void {
+    event.preventDefault();
+    const trimmed = devQuery.trim();
+    if (/^\d{6,}$/.test(trimmed)) {
+      void signInLocal({ account_id: trimmed });
+      return;
+    }
+    void loadDevAccounts(trimmed);
+  }
+
+  onMount(() => {
+    if (!import.meta.env.DEV) return;
+    void loadDevAccounts();
+  });
+
+  $effect(() => {
+    if (!import.meta.env.DEV || !devLoginAvailable) return;
+    const query = devQuery;
+    const timer = setTimeout(() => {
+      void loadDevAccounts(query);
+    }, 180);
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <svelte:head>
@@ -87,6 +151,61 @@
           <span>Sign in with Discord</span>
         </button>
       </div>
+
+      {#if import.meta.env.DEV && devLoginAvailable}
+        <div class="dev-login">
+          <div class="dev-login__divider">
+            <span>Local dev account</span>
+          </div>
+          <form
+            class="dev-login__form"
+            onsubmit={submitDevQuery}
+          >
+            <div class="dev-login__input">
+              <TextField
+                id="dev-login-query"
+                label="Trainer ID or name"
+                hideLabel
+                type="search"
+                prefixIcon="search"
+                placeholder="Trainer ID or name"
+                bind:value={devQuery}
+              />
+            </div>
+            {#if /^\d{6,}$/.test(devQuery.trim())}
+              <Button
+                variant="primary"
+                size="sm"
+                type="submit"
+                disabled={!!loading}
+              >
+                Sign in
+              </Button>
+            {/if}
+          </form>
+          {#if devAccounts.length > 0}
+            <ul class="dev-login__list">
+              {#each devAccounts as account (`${account.user_id}:${account.account_id}`)}
+                <li>
+                  <button
+                    class="dev-login__row"
+                    type="button"
+                    disabled={!!loading}
+                    onclick={() => void signInLocal({ user_id: account.user_id })}
+                  >
+                    <span class="dev-login__name">
+                      {account.trainer_name || account.display_name || 'Trainer'}
+                    </span>
+                    <span class="dev-login__id">{account.account_id}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else if !devSearching}
+            <p class="dev-login__empty">No matching verified accounts in local database.</p>
+          {/if}
+        </div>
+      {/if}
     </div>
   </div>
 </PageFrame>
@@ -101,8 +220,8 @@
   }
 
   .login-card {
-    width: min(100%, 400px);
-    padding: 2.5rem;
+    width: min(100%, 420px);
+    padding: 2rem;
     border: 1px solid var(--border-primary);
     border-radius: 12px;
     background: var(--bg-secondary, var(--surface-1));
@@ -116,12 +235,12 @@
     font-size: 1.5rem;
   }
   .subtitle {
-    margin: 0 0 2rem;
+    margin: 0 0 1.5rem;
     color: var(--text-secondary);
     font-size: 0.875rem;
   }
   .error {
-    margin: -1rem 0 1rem;
+    margin: -0.75rem 0 1rem;
     color: var(--accent-error);
     font-size: 0.75rem;
   }
@@ -170,6 +289,90 @@
   }
   .provider-icon {
     flex: 0 0 auto;
+  }
+  .dev-login {
+    margin-top: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    text-align: left;
+  }
+  .dev-login__divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+  .dev-login__divider::before,
+  .dev-login__divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+  }
+  .dev-login__form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .dev-login__input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .dev-login__list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 14rem;
+    overflow-y: auto;
+  }
+  .dev-login__row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    text-align: left;
+  }
+  .dev-login__row:hover:not(:disabled) {
+    border-color: var(--border-primary);
+    background: var(--surface-3, var(--bg-tertiary));
+  }
+  .dev-login__row:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  .dev-login__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .dev-login__id {
+    flex: none;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .dev-login__empty {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-align: center;
   }
   @media (max-width: 480px) {
     .login-card {

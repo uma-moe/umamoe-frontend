@@ -3,6 +3,8 @@ import type {
   ApiKey,
   AuthLoginResponse,
   AuthUser,
+  DevLoginAccount,
+  DevLoginResponse,
   LinkedAccount,
   VerifyAccountResponse
 } from './auth-types';
@@ -60,5 +62,14 @@ export const authRepository = {
   createApiKey: (name: string) =>
     appHttp.request<ApiKey>('/api/auth/api-keys', { method: 'POST', body: { name } }),
   revokeApiKey: (id: string) =>
-    appHttp.request<void>(`/api/auth/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    appHttp.request<void>(`/api/auth/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  devLoginAccounts: (q?: string) =>
+    appHttp.request<DevLoginAccount[]>('/api/auth/dev-login/accounts', {
+      query: q?.trim() ? { q: q.trim() } : undefined
+    }),
+  devLogin: (payload: { account_id?: string; user_id?: string }) =>
+    appHttp.request<DevLoginResponse>('/api/auth/dev-login', {
+      method: 'POST',
+      body: payload
+    })
 };
