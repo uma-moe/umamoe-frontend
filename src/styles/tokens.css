@@ -267,9 +267,11 @@
   --page-gutter-compact: 24px;
   --page-gutter-expanded: 32px;
   --ad-rail-width: 160px;
+  --ad-rail-width-xl: 300px;
   --ad-rail-gap: 20px;
   --ad-rail-height: 600px;
   --ad-leaderboard-height: 90px;
+  --ad-leaderboard-max-height: 250px;
   --ad-mobile-height: 50px;
   --ad-inline-mobile-height: 100px;
   --rail-expanded: 240px;

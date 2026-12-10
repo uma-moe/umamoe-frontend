@@ -42,7 +42,7 @@
       "status": "migration",
       "dataOwnership": "mixed",
       "indexable": false,
-      "adSurface": null,
+      "adSurface": "database",
       "width": "wide",
       "navigation": "primary",
       "source": "moe"
@@ -239,7 +239,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     },
     {
@@ -254,7 +254,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     },
     {
@@ -269,7 +269,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -284,7 +284,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     },
     {
@@ -299,7 +299,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -314,7 +314,7 @@
       "status": "available",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -329,7 +329,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": false,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -344,7 +344,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": false,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -359,7 +359,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": false,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -374,7 +374,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": false,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -389,7 +389,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": false,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -404,7 +404,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     }
   ]

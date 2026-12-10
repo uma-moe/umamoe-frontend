@@ -125,6 +125,7 @@
   description="The game's own racecourse models, to fly through."
   width="wide"
   heading={false}
+  topAd={false}
   fill
   flush
 >

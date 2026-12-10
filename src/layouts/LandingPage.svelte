@@ -48,6 +48,8 @@
       {title}
       width="normal"
       fullBleed
+      adsEnabled
+      topAd={false}
     >
       <section class="hero">
         <div class="hero-content">
@@ -63,14 +65,13 @@
           <div class="quick-links">{@render children()}</div>
         </div>
       </section>
+      <ContentAd
+        {routeId}
+        top
+      />
+      <SiteStatisticsStrip stats={siteStats} />
     </SourcePage>
   </div>
-  <ContentAd
-    {routeId}
-    railAlternative={false}
-    top
-  />
-  <SiteStatisticsStrip stats={siteStats} />
 </div>
 
 <style>

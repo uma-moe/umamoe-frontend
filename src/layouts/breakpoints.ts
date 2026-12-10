@@ -57,6 +57,7 @@ export const PAGE_LAYOUT = {
   gutters: { mobile: 6, compact: 24, expanded: 32 },
   ads: {
     railWidth: 160,
+    railWidthXl: 300,
     railGap: 20,
     // Matches Publift tag 4302 fuse_breakpoints: l (1715px) for right rail and xl (2215px) for dual rails.
     railMin: 1715,
@@ -64,6 +65,7 @@ export const PAGE_LAYOUT = {
     balancedRailsMin: 2215,
     desktopFooterMin: 1098,
     leaderboardHeight: 90,
+    leaderboardMaxHeight: 250,
     mobileHeight: 50
   }
 } as const;

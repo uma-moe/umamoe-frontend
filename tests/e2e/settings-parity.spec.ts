@@ -388,13 +388,9 @@ test('populated Settings shares the wide page layout and responsive ad placement
 
     const card = await page.locator('.settings-card').first().boundingBox();
     expect(Math.abs(heading!.x - card!.x)).toBeLessThan(2);
-    if (width >= 1715) {
-      await expect(frame.locator('[data-ad-position="right-rail"]')).toBeVisible();
-      await expect(frame.locator('[data-ad-kind="inline"]')).toBeHidden();
-    } else {
-      await expect(frame.locator('[data-ad-position="right-rail"]')).toBeHidden();
-      await expect(frame.locator('[data-ad-kind="inline"]')).toBeVisible();
-    }
+    await expect(frame.locator('[data-ad-kind="inline"]')).toBeVisible();
+    if (width >= 1715) await expect(frame.locator('[data-ad-position="right-rail"]')).toBeVisible();
+    else await expect(frame.locator('[data-ad-position="right-rail"]')).toBeHidden();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     if (width === 1536 || width === 390)

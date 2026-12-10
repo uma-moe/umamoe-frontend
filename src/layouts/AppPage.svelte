@@ -78,7 +78,7 @@
     <AdRegion
       placement={`${adSurface}_sticky_vrec_left`}
       kind="rail"
-      sizes={['160x600', '120x600']}
+      sizes={['300x600', '160x600', '120x600']}
       active={adsActive}
     />
   {/snippet}
@@ -86,7 +86,7 @@
     <AdRegion
       placement={`${adSurface}_sticky_vrec_right`}
       kind="rail"
-      sizes={['160x600', '120x600']}
+      sizes={['300x600', '160x600', '120x600']}
       active={adsActive}
     />
   {/snippet}
@@ -119,9 +119,8 @@
         <AdRegion
           placement={`${adSurface}_content_top`}
           kind="leaderboard"
-          sizes={['728x90', '320x50']}
+          sizes={['970x250', '970x90', '728x250', '728x90', '300x250', '320x100', '320x50']}
           active={adsActive}
-          railAlternative={hasRightRail}
         />
       {/if}
       {@render children()}

@@ -30,8 +30,6 @@
   const fuseId = $derived(fuseIdForPlacement(placement));
   const showPlaceholder = $derived(preview || $adPlaceholdersEnabled);
 
-  const INLINE_LAZY_MARGIN = '650px 0px';
-
   let region: HTMLElement | undefined = $state();
   let measuredSize = $state('');
 
@@ -41,21 +39,22 @@
     const targetId = elementId;
     const slotId = fuseId;
     const placeholder = showPlaceholder;
-    const lazy = kind === 'inline' && !placeholder && typeof IntersectionObserver !== 'undefined';
-    let nearViewport = !lazy;
-    let currentWidth = 0;
     let unregister: (() => void) | undefined;
-    let intersectionObserver: IntersectionObserver | undefined;
+    let visibilityObserver: IntersectionObserver | undefined;
 
-    const sync = () => {
-      if (!slotId) return;
-      if (currentWidth > 0 && nearViewport) unregister ??= registerFuseZone(targetId, slotId);
-      else {
-        unregister?.();
-        unregister = undefined;
-      }
+    const register = () => {
+      if (slotId) unregister ??= registerFuseZone(targetId, slotId);
     };
 
+    const reset = () => {
+      visibilityObserver?.disconnect();
+      visibilityObserver = undefined;
+      unregister?.();
+      unregister = undefined;
+    };
+
+    // Register mounted slots as soon as they have layout width so Publift's own eager/lazy
+    // activation (including bid-ahead pre-bidding on *_incontent_2..8) controls request timing.
     const resizeObserver = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const width = Math.round(entry.contentRect.width);
@@ -65,29 +64,39 @@
         return;
       }
 
-      currentWidth = width;
-      sync();
-    });
+      if (width <= 0) {
+        reset();
+        return;
+      }
 
-    if (lazy) {
-      intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((entry) => entry.isIntersecting)) return;
-          nearViewport = true;
-          intersectionObserver?.disconnect();
-          intersectionObserver = undefined;
-          sync();
-        },
-        { rootMargin: INLINE_LAZY_MARGIN }
-      );
-      intersectionObserver.observe(element);
-    }
+      if (unregister || visibilityObserver) return;
+
+      // Defer non-rail slots already scrolled above the viewport so Fuse's top-down auction sort
+      // does not let off-screen slots steal the first auction from visible sticky siderails.
+      if (
+        kind !== 'rail' &&
+        typeof IntersectionObserver !== 'undefined' &&
+        element.getBoundingClientRect().bottom < 0
+      ) {
+        visibilityObserver = new IntersectionObserver(
+          (entries) => {
+            if (!entries.some((item) => item.isIntersecting)) return;
+            visibilityObserver?.disconnect();
+            visibilityObserver = undefined;
+            register();
+          },
+          { rootMargin: '600px 0px' }
+        );
+        visibilityObserver.observe(element);
+      } else {
+        register();
+      }
+    });
 
     resizeObserver.observe(element);
     return () => {
-      intersectionObserver?.disconnect();
       resizeObserver.disconnect();
-      unregister?.();
+      reset();
     };
   });
 </script>
@@ -151,6 +160,10 @@
     margin: 12px auto;
     grid-column: 1/-1;
   }
+  /* Fuse skips miniscroller formatting unless the registered target computes to 0px/auto before fill. */
+  .ad-region--inline:not(.preview) .ad-target {
+    height: auto;
+  }
   .ad-region--leaderboard {
     width: 100%;
     max-width: 100%;
@@ -159,17 +172,19 @@
     margin: 12px auto;
     overflow: hidden;
   }
-  /* Fuse filters creative sizes via computed maxHeight; allow 320x100 on mobile and 90px on desktop. */
+  /* Fuse filters creative sizes via computed maxHeight; allow 320x100 on mobile and up to 250px on desktop. */
   .ad-region--leaderboard .ad-target {
     min-height: 0;
     max-height: var(--ad-inline-mobile-height);
     overflow: hidden;
   }
+  .ad-region--leaderboard:not(.preview) .ad-target {
+    height: auto;
+  }
   .ad-region--rail {
     width: var(--ad-rail-width);
     height: var(--ad-rail-height);
     overflow: hidden;
-    contain: layout;
   }
   /* Fuse filters creative sizes using the registered target's computed max dimensions. */
   .ad-region--rail .ad-target {
@@ -212,11 +227,22 @@
       margin-inline: auto;
     }
     .ad-region--leaderboard {
-      height: var(--ad-leaderboard-height);
-      max-height: var(--ad-leaderboard-height);
+      max-height: var(--ad-leaderboard-max-height);
     }
     .ad-region--leaderboard .ad-target {
-      max-height: var(--ad-leaderboard-height);
+      max-height: var(--ad-leaderboard-max-height);
+    }
+  }
+
+  /* Tag 4302 xl (>= 2215px) enables 300x600 / 300x250 creatives on sticky rails while keeping unfilled/160px slots compact. */
+  @media (min-width: 2215px) {
+    .ad-region--rail {
+      width: auto;
+      min-width: var(--ad-rail-width);
+      max-width: var(--ad-rail-width-xl);
+    }
+    .ad-region--rail .ad-target {
+      max-width: var(--ad-rail-width-xl);
     }
   }
 

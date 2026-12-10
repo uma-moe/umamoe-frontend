@@ -123,7 +123,6 @@
   .page-boundary {
     width: 100%;
     min-width: 0;
-    container: page-frame / inline-size;
   }
   .page-grid {
     --page-gutter-current: var(--page-gutter-mobile);
@@ -221,6 +220,9 @@
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
       grid-template-areas: 'content right-ad';
     }
+    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
+      padding-inline: var(--space-2);
+    }
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
     }
@@ -240,17 +242,27 @@
     }
   }
 
+  @media (min-width: 1715px) and (max-width: 2214px) {
+    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails:not(:has(.ad-rail--left)) {
+      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
+      gap: var(--space-3);
+    }
+  }
+
   /* The larger 2560-class scale has room for a balanced pair of Publift rails (tag 4302 xl: 2215px). */
   @media (min-width: 2215px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
-      grid-template-columns: var(--ad-rail-width) minmax(960px, 1fr) var(--ad-rail-width);
+      grid-template-columns:
+        minmax(var(--ad-rail-width), max-content)
+        minmax(960px, 1fr)
+        minmax(var(--ad-rail-width), max-content);
       grid-template-areas: 'left-ad content right-ad';
       gap: var(--ad-rail-gap);
     }
     /* A publisher without a left slot must not reserve an empty rail column. */
     :global(html:not(.ads-collapsed))
       .page-grid.has-ad-rails:not(:has(.ad-rail--left > :global(.ad-region))) {
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
+      grid-template-columns: minmax(0, 1fr) minmax(var(--ad-rail-width), max-content);
       grid-template-areas: 'content right-ad';
     }
     :global(html:not(.ads-collapsed))
@@ -258,13 +270,6 @@
       .ad-rail--left:has(> :global(.ad-region)),
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
-    }
-  }
-
-  @media (min-width: 1715px) {
-    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails:not(:has(.ad-rail--left)) {
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
-      gap: var(--space-3);
     }
   }
 </style>

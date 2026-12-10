@@ -164,7 +164,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     },
     {
@@ -179,7 +179,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     },
     {
@@ -194,7 +194,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -209,7 +209,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     },
     {
@@ -224,7 +224,7 @@
       "status": "available",
       "dataOwnership": "local",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -239,7 +239,7 @@
       "status": "available",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "moe"
     },
     {
@@ -254,7 +254,7 @@
       "status": "migration",
       "dataOwnership": "public",
       "indexable": true,
-      "adSurface": null,
+      "adSurface": "tools",
       "source": "hakuraku"
     }
   ]
