@@ -1,0 +1,40 @@
+{
+  "buildPath": "code",
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/pages/competitive/race-analysis/race-analysis-page.css"
+        ],
+        "createdAt": "2026-12-10T01:15:24.789Z",
+        "reason": "Incumbent design system uses --gradient-heading on race analysis hero title"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/pages/home/HomePage.svelte"
+        ],
+        "createdAt": "2026-12-10T01:15:24.962Z",
+        "reason": "Incumbent uma.moe brand wordmark uses --gradient-heading"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-10T01:15:25.137Z",
+        "reason": "Incumbent uma.moe design system uses Inter in src/styles/tokens.css"
+      }
+    ]
+  }
+}
