@@ -2301,11 +2301,13 @@ function buildScenarioTracker(
     }));
 
     const venusSet = getScenarioDataset(pktData, pktCommon, 'venus_data_set');
-    const packetSpiritSlots = Array.isArray(venusSet?.spirit_info_array)
-      ? venusSet.spirit_info_array.filter(isRecord)
+    const hasPacketSpiritSlots = Array.isArray(venusSet?.spirit_info_array);
+    const packetSpiritSlots = hasPacketSpiritSlots
+      ? (venusSet.spirit_info_array as unknown[]).filter(isRecord)
       : [];
-    const observedMemorySlots = Array.isArray(memState?.observed_slots)
-      ? memState.observed_slots.filter(isRecord)
+    const hasObservedMemorySlots = Array.isArray(memState?.observed_slots);
+    const observedMemorySlots = hasObservedMemorySlots
+      ? (memState.observed_slots as unknown[]).filter(isRecord)
       : [];
 
     const applyRawSlots = (slots: Record<string, unknown>[], zeroBased?: boolean) => {
@@ -2330,9 +2332,9 @@ function buildScenarioTracker(
       }
     };
 
-    if (packetSpiritSlots.length > 0) {
+    if (hasPacketSpiritSlots) {
       applyRawSlots(packetSpiritSlots, false);
-    } else if (observedMemorySlots.length > 0) {
+    } else if (hasObservedMemorySlots) {
       applyRawSlots(observedMemorySlots, true);
     } else if (Array.isArray(runObj?.pending_slots)) {
       runObj.pending_slots.slice(0, 8).forEach((slot, idx) => {
@@ -2403,8 +2405,17 @@ function buildScenarioTracker(
         ? { red: goddessRedImg, blue: goddessBlueImg, yellow: goddessYellowImg }
         : undefined;
 
+    const hasActiveWisdom = Boolean(
+      overlay?.activeGoddessIds.has(9040) ||
+      overlay?.activeGoddessIds.has(9041) ||
+      overlay?.activeGoddessIds.has(9042)
+    );
+    const hasAuthoritativeSlots = hasPacketSpiritSlots || hasObservedMemorySlots;
     const readyToAbsorb =
-      Boolean(memState?.ready_to_absorb) || fragments.every((slot) => slot.color !== 'empty');
+      !hasActiveWisdom &&
+      (hasAuthoritativeSlots
+        ? fragments.every((slot) => slot.color !== 'empty')
+        : Boolean(memState?.ready_to_absorb) || fragments.every((slot) => slot.color !== 'empty'));
 
     let activeEffectLabel: string | null = readyToAbsorb ? 'Wisdom Ready' : null;
     if (overlay?.activeGoddessIds.has(9040)) activeEffectLabel = 'Darley Wisdom Active';
@@ -2447,7 +2458,7 @@ function buildScenarioTracker(
     return {
       kind: 'grand_masters',
       readyToAbsorb,
-      unresolvedSlots: asInt(memState?.unresolved_slots),
+      unresolvedSlots: hasPacketSpiritSlots ? 0 : asInt(memState?.unresolved_slots),
       fragments,
       goddessLevels: { red, blue, yellow },
       goddessImages,
@@ -3459,8 +3470,7 @@ export function buildLiveCareerViewModel(params: {
     const higherInChain = chain && chainIdx >= 0 ? chain.slice(chainIdx + 1) : [];
     if (
       Boolean(info?.groupRate && info.groupRate > 0) &&
-      (learnedMaxRateByGroupRarity.get(`${groupId}:${baseRarityNum}`) ?? 0) >
-        (info?.groupRate ?? 0)
+      (learnedMaxRateByGroupRarity.get(`${groupId}:${baseRarityNum}`) ?? 0) > (info?.groupRate ?? 0)
     ) {
       return true;
     }

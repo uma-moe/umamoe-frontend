@@ -107,7 +107,8 @@
       designWidth: stageMinDesignWidth
     })
   );
-  const stageScale = $derived(stageGeometry.scale);
+  const useFixedStage = $derived(activeTab !== 'setup');
+  const stageScale = $derived(useFixedStage ? stageGeometry.scale : 1);
   const stageWidth = $derived(stageGeometry.stageWidth);
 
   const pageTitle = $derived.by(() => {
@@ -377,8 +378,8 @@
       data-companion-stage
       data-stage-layout={stageLayout}
       data-scale={stageScale}
-      style:width={`${stageWidth}px`}
-      style:zoom={stageScale}
+      style:width={useFixedStage ? `${stageWidth}px` : '100%'}
+      style:zoom={useFixedStage ? stageScale : undefined}
     >
       <CompanionChromeHeader
         {activeTab}
@@ -448,6 +449,7 @@
           accountId={selectedAccountId}
           {stageLayout}
           onOpenSetup={() => selectTab('settings')}
+          onOpenCareerSetup={() => selectTab('setup')}
           onCockpitActiveChange={(active) => (careerCockpitActive = active)}
           onSparkFullscreenChange={(active) => (sparkFullscreenActive = active)}
         />

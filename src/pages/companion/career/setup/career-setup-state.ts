@@ -592,6 +592,43 @@ export function hydrateScheduleDraft(
   };
 }
 
+export function parseScheduleTurnCode(turn: string): { month: number; half: number } | null {
+  const match = /^(\d{1,2})[-_](\d{1,2})$/.exec(turn.trim());
+  if (!match) return null;
+  const month = Number(match[1]);
+  const half = Number(match[2]);
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+  if (half !== 1 && half !== 2) return null;
+  return { month, half };
+}
+
+export function resolveScheduleEntryProgram(
+  entry: RaceScheduleEntry,
+  programs: ReadonlyMap<number, RaceProgramEntry> | null
+): RaceProgramEntry | null {
+  if (!programs) return null;
+  const direct = programs.get(entry.program_id);
+  if (direct) return direct;
+  const yearOption = SCHEDULE_YEARS.find((option) => option.value === entry.year);
+  const parsedTurn = parseScheduleTurnCode(entry.turn);
+  const normalizedTarget = normalizeRaceName(entry.name);
+  let fallbackBySlot: RaceProgramEntry | null = null;
+  for (const program of programs.values()) {
+    if (yearOption && program.years.length > 0 && !program.years.includes(yearOption.id)) {
+      continue;
+    }
+    const nameMatches =
+      normalizedTarget.length > 0 &&
+      (normalizeRaceName(program.name) === normalizedTarget ||
+        normalizeRaceName(program.shortName ?? '') === normalizedTarget);
+    const slotMatches =
+      !parsedTurn || (program.month === parsedTurn.month && program.half === parsedTurn.half);
+    if (nameMatches && slotMatches) return program;
+    if (nameMatches && !fallbackBySlot) fallbackBySlot = program;
+  }
+  return fallbackBySlot;
+}
+
 export function scheduleSelectedKeys(
   entries: readonly RaceScheduleEntry[],
   programs: ReadonlyMap<number, RaceProgramEntry> | null
@@ -600,7 +637,7 @@ export function scheduleSelectedKeys(
   const keys: string[] = [];
   for (const entry of entries) {
     const yearOption = SCHEDULE_YEARS.find((option) => option.value === entry.year);
-    const program = programs.get(entry.program_id);
+    const program = resolveScheduleEntryProgram(entry, programs);
     if (!yearOption || !program) continue;
     keys.push(`${yearOption.id}-${program.month}-${program.half}:${program.raceInstanceId}`);
   }

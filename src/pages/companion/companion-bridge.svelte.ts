@@ -31,6 +31,7 @@ import {
   type IngestPoster
 } from './companion-ingest-forwarder';
 import {
+  isClearedCareerRacePreview,
   parseCareerFactorsFromVeteransDelta,
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
@@ -431,6 +432,7 @@ export class CompanionBridgeSession {
     this.liveEventEffects = null;
     this.liveTrainingSelect = null;
     this.liveFactors = null;
+    this.liveRacePreview = null;
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
     this.livePhase = null;
@@ -541,9 +543,13 @@ export class CompanionBridgeSession {
               this.#applyLiveFactors(parsedFactors, false);
             }
           } else if (envelope.type === 'career.race_preview') {
-            const parsedPreview = parseLiveCareerRacePreview(envelope);
-            if (parsedPreview) {
-              this.#applyLiveRacePreview(parsedPreview);
+            if (isClearedCareerRacePreview(envelope)) {
+              this.#applyLiveRacePreview(null);
+            } else {
+              const parsedPreview = parseLiveCareerRacePreview(envelope);
+              if (parsedPreview) {
+                this.#applyLiveRacePreview(parsedPreview);
+              }
             }
           } else if (envelope.type === 'career.race_result') {
             const parsedResult = parseLiveRaceResult(envelope);
@@ -771,6 +777,7 @@ export class CompanionBridgeSession {
     this.liveEventEffects = null;
     this.liveTrainingSelect = null;
     this.liveFactors = null;
+    this.liveRacePreview = null;
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
     this.livePhase = null;
@@ -818,6 +825,7 @@ export class CompanionBridgeSession {
       }
       this.livePhase = null;
       this.liveSkillShopOverlay = null;
+      this.liveRacePreview = null;
     } else if (this.liveSkillShopOverlay && turn.turn > this.liveSkillShopOverlay.turn) {
       this.liveSkillShopOverlay = null;
     }
@@ -1160,7 +1168,7 @@ export class CompanionBridgeSession {
     this.#liveFactorsFromDirect = !fromVeteransDelta;
   }
 
-  #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload): void {
+  #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload | null): void {
     this.liveRacePreview = preview;
   }
 

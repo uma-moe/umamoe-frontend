@@ -175,9 +175,11 @@ export interface LiveCareerRaceRunnerPayload {
   fan_count?: number | null;
 }
 
+export type LiveCareerRacePreviewStage = 'projected' | 'analyze' | 'entry' | 'started';
+
 export interface LiveCareerRacePreviewPayload {
   capture_id: string;
-  stage: 'entry' | 'started';
+  stage: LiveCareerRacePreviewStage;
   turn: number;
   program_id: number;
   race_instance_id: number;
@@ -1042,13 +1044,28 @@ export function parseLiveRaceResult(envelope: ClientEnvelope): LiveRaceResultPay
   };
 }
 
+export function isClearedCareerRacePreview(envelope: ClientEnvelope): boolean {
+  if (envelope.type !== 'career.race_preview' || !isRecord(envelope.payload)) return false;
+  const p = envelope.payload;
+  return (
+    p.stage === 'cleared' ||
+    (asInt(p.program_id) <= 0 && (!Array.isArray(p.runners) || p.runners.length === 0))
+  );
+}
+
 export function parseLiveCareerRacePreview(
   envelope: ClientEnvelope
 ): LiveCareerRacePreviewPayload | null {
   if (envelope.type !== 'career.race_preview' || !isRecord(envelope.payload)) return null;
   const p = envelope.payload;
+  if (p.stage === 'cleared') return null;
   const programId = Math.max(0, asInt(p.program_id));
-  if (programId <= 0 || !Array.isArray(p.runners) || p.runners.length < 2 || p.runners.length > 18) {
+  if (
+    programId <= 0 ||
+    !Array.isArray(p.runners) ||
+    p.runners.length < 2 ||
+    p.runners.length > 18
+  ) {
     return null;
   }
 
@@ -1107,9 +1124,18 @@ export function parseLiveCareerRacePreview(
   }
   if (playerIndex < 0) return null;
 
+  const stage: LiveCareerRacePreviewStage =
+    p.stage === 'started'
+      ? 'started'
+      : p.stage === 'analyze'
+        ? 'analyze'
+        : p.stage === 'projected'
+          ? 'projected'
+          : 'entry';
+
   return {
     capture_id: asString(p.capture_id, envelope.messageId),
-    stage: p.stage === 'started' ? 'started' : 'entry',
+    stage,
     turn: Math.max(0, asInt(p.turn)),
     program_id: programId,
     race_instance_id: Math.max(0, asInt(p.race_instance_id)),

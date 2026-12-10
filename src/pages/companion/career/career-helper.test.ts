@@ -650,6 +650,120 @@ describe('career-helper pure calculations', () => {
     expect(model?.facilities[0]?.totalBondGain).toBe(7 + 5 + 7 + 5);
   });
 
+  it('does not fall back to stale pending_slots when authoritative GM packet or memory tablet slots are empty', () => {
+    const stalePendingTurn: LiveTrainingTurnPayload = {
+      ...SAMPLE_CAREER_TURN,
+      turn: 35,
+      scenario_id: 5,
+      scenario: {
+        id: 5,
+        state: {
+          type: 'grand_masters',
+          ready_to_absorb: true,
+          unresolved_slots: 2,
+          goddess_levels: [1, 1, 2],
+          observed_slots: [],
+          run: {
+            pending_slots: Array.from({ length: 19 }, (_, i) => ({
+              color: i % 2 === 0 ? 'Red' : 'Yellow',
+              training: 'Speed',
+              source: 'Training',
+              turn: 17 + i
+            })),
+            goddess_levels: [1, 1, 2]
+          }
+        }
+      }
+    };
+
+    const emptyPacket: LiveCareerPacketPayload = {
+      capture_id: 'gm-empty-t35',
+      turn: 35,
+      card_id: 100601,
+      scenario_id: 5,
+      fans: 22000,
+      deck_ids: [30028, 30025],
+      kind: 'home',
+      career_static: {},
+      data: {
+        chara_info: {
+          card_id: 100601,
+          scenario_id: 5,
+          turn: 35,
+          speed: 454,
+          stamina: 296,
+          power: 367,
+          guts: 363,
+          wiz: 435
+        },
+        venus_data_set: {
+          spirit_info_array: [],
+          venus_chara_info_array: [
+            { chara_id: 9040, venus_level: 1 },
+            { chara_id: 9041, venus_level: 1 },
+            { chara_id: 9042, venus_level: 2 }
+          ],
+          venus_spirit_active_effect_info_array: []
+        }
+      }
+    };
+
+    const withPacket = buildLiveCareerViewModel({
+      turn: stalePendingTurn,
+      packet: emptyPacket,
+      catalog: makeTestCatalog()
+    });
+    expect(withPacket?.scenarioTracker?.kind).toBe('grand_masters');
+    if (withPacket?.scenarioTracker?.kind === 'grand_masters') {
+      expect(withPacket.scenarioTracker.fragments.every((f) => f.color === 'empty')).toBe(true);
+      expect(withPacket.scenarioTracker.readyToAbsorb).toBe(false);
+      expect(withPacket.scenarioTracker.activeEffectLabel).toBeNull();
+      expect(withPacket.scenarioTracker.unresolvedSlots).toBe(0);
+    }
+
+    const memoryOnly = buildLiveCareerViewModel({
+      turn: stalePendingTurn,
+      packet: null,
+      catalog: makeTestCatalog()
+    });
+    expect(memoryOnly?.scenarioTracker?.kind).toBe('grand_masters');
+    if (memoryOnly?.scenarioTracker?.kind === 'grand_masters') {
+      expect(memoryOnly.scenarioTracker.fragments.every((f) => f.color === 'empty')).toBe(true);
+      expect(memoryOnly.scenarioTracker.readyToAbsorb).toBe(false);
+    }
+
+    const activeBurstPacket: LiveCareerPacketPayload = {
+      ...emptyPacket,
+      capture_id: 'gm-active-t34',
+      turn: 34,
+      data: {
+        ...emptyPacket.data,
+        venus_data_set: {
+          spirit_info_array: Array.from({ length: 8 }, (_, idx) => ({
+            spirit_num: idx + 1,
+            spirit_id: idx < 4 ? 1 : 18
+          })),
+          venus_chara_info_array: [
+            { chara_id: 9040, venus_level: 1 },
+            { chara_id: 9041, venus_level: 1 },
+            { chara_id: 9042, venus_level: 1 }
+          ],
+          venus_spirit_active_effect_info_array: [{ chara_id: 9042 }]
+        }
+      }
+    };
+    const duringBurst = buildLiveCareerViewModel({
+      turn: null,
+      packet: activeBurstPacket,
+      catalog: makeTestCatalog()
+    });
+    expect(duringBurst?.scenarioTracker?.kind).toBe('grand_masters');
+    if (duringBurst?.scenarioTracker?.kind === 'grand_masters') {
+      expect(duringBurst.scenarioTracker.readyToAbsorb).toBe(false);
+      expect(duringBurst.scenarioTracker.activeEffectLabel).toBe('Byerley Wisdom Active');
+    }
+  });
+
   it('ignores non-deck scenario NPCs for useful bond, computes energyRatio, and prefers newer career.packet over stale training.turn', () => {
     const catalog = makeTestCatalog();
     const realTurn: LiveTrainingTurnPayload = {

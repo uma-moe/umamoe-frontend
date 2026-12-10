@@ -179,7 +179,9 @@
   {#if nextRace}
     <div class="schedule-section">
       <div class="section-row-head">
-        <span class="section-label">Upcoming goals</span>
+        <span class="section-label">
+          {races.some((race) => race.isPlanned) ? 'Upcoming goals & plan' : 'Upcoming goals'}
+        </span>
         <Badge
           tone={nextRace.turnsUntil !== null && nextRace.turnsUntil <= 1 ? 'warning' : 'neutral'}
         >
@@ -193,8 +195,9 @@
             <span
               class="kind-pill"
               class:is-goal={nextRace.isGoal}
+              class:is-planned={!nextRace.isGoal && nextRace.isPlanned}
             >
-              {nextRace.isGoal ? 'Goal' : 'Res'}
+              {nextRace.isGoal ? 'Goal' : nextRace.isPlanned ? 'Plan' : 'Res'}
             </span>
             {#if nextRace.badge.image && !failedBanners.has(nextRace.badge.image)}
               <img
@@ -261,14 +264,15 @@
           </span>
         </li>
 
-        {#each laterRaces as race (`${race.isGoal ? 'g' : 'r'}-${race.programId}-${race.turn ?? race.scheduleLabel}`)}
+        {#each laterRaces as race (`${race.isGoal ? 'g' : race.isPlanned ? 'p' : 'r'}-${race.programId}-${race.turn ?? race.scheduleLabel}`)}
           <li>
             <span class="race-left">
               <span
                 class="kind-pill"
                 class:is-goal={race.isGoal}
+                class:is-planned={!race.isGoal && race.isPlanned}
               >
-                {race.isGoal ? 'Goal' : 'Res'}
+                {race.isGoal ? 'Goal' : race.isPlanned ? 'Plan' : 'Res'}
               </span>
               {#if race.badge.image && !failedBanners.has(race.badge.image)}
                 <img
@@ -475,6 +479,11 @@
   .kind-pill.is-goal {
     background: var(--color-secondary-soft);
     color: var(--accent-success);
+  }
+
+  .kind-pill.is-planned {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
   }
 
   .race-name {

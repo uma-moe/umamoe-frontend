@@ -145,12 +145,22 @@
     type LocalAssetIndex,
     type LocalMasterCatalogData
   } from './local-master';
+  import {
+    ACTIVE_CAREER_SETUP_STORAGE_KEY,
+    ACTIVE_CAREER_SETUP_UPDATED_EVENT,
+    loadActiveCareerSetup,
+    mergePlannedScheduleRaces,
+    saveActiveCareerSetup,
+    summarizeActiveSetupTargets,
+    type ActiveCareerSetupSnapshot
+  } from './setup/setup-library';
 
   interface Props {
     session: CompanionBridgeSession;
     accountId: string;
     stageLayout?: CompanionStageLayout;
     onOpenSetup?: () => void;
+    onOpenCareerSetup?: () => void;
     onCockpitActiveChange?: (active: boolean) => void;
     onSparkFullscreenChange?: (active: boolean) => void;
   }
@@ -160,6 +170,7 @@
     accountId,
     stageLayout = 'wide',
     onOpenSetup,
+    onOpenCareerSetup,
     onCockpitActiveChange,
     onSparkFullscreenChange
   }: Props = $props();
@@ -237,6 +248,7 @@
   let storedSparkTargets = $state<StoredSparkTargets>(loadStoredSparkTargets());
   let sparkTargetsPopoverOpen = $state(false);
   let selfUpdatingSparkTargets = false;
+  let activeCareerSetup = $state<ActiveCareerSetupSnapshot | null>(loadActiveCareerSetup());
 
   type SampleSparkStage = 'initial' | 'reroll1' | 'reroll2';
   type SampleDemoPage = 'turn' | 'finish' | 'sparks';
@@ -432,6 +444,9 @@
       if (event.key === SPARK_PRESETS_STORAGE_KEY || event.key === null) {
         userLoopPresets = sparkPresetProvider.loadUserPresets();
       }
+      if (event.key === ACTIVE_CAREER_SETUP_STORAGE_KEY || event.key === null) {
+        activeCareerSetup = loadActiveCareerSetup();
+      }
     };
     const handleCustomTargetsSync = (): void => {
       if (!selfUpdatingSparkTargets) {
@@ -447,11 +462,15 @@
     const handleUserLoopPresetsSync = (): void => {
       userLoopPresets = sparkPresetProvider.loadUserPresets();
     };
+    const handleActiveCareerSetupSync = (): void => {
+      activeCareerSetup = loadActiveCareerSetup();
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', handleStorageSync);
       window.addEventListener(SPARK_TARGETS_UPDATED_EVENT, handleCustomTargetsSync);
       window.addEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveLoopPresetSync);
       window.addEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUserLoopPresetsSync);
+      window.addEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, handleActiveCareerSetupSync);
     }
     return () => {
       active = false;
@@ -461,6 +480,7 @@
         window.removeEventListener(SPARK_TARGETS_UPDATED_EVENT, handleCustomTargetsSync);
         window.removeEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveLoopPresetSync);
         window.removeEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUserLoopPresetsSync);
+        window.removeEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, handleActiveCareerSetupSync);
       }
     };
   });
@@ -1499,7 +1519,13 @@
   const preRaceSelectedStyle = $derived(preRaceStyleOverride ?? preRaceLivePlayerStyle);
 
   const preRaceActualResultRank = $derived.by<number | null>(() => {
-    if (!visibleRacePreview || !session.lastRaceResult) return null;
+    if (
+      !visibleRacePreview ||
+      visibleRacePreview.stage === 'projected' ||
+      !session.lastRaceResult
+    ) {
+      return null;
+    }
     if (session.lastRaceResult.program_id !== visibleRacePreview.program_id) return null;
     if (
       session.lastRaceResult.turn > 0 &&
@@ -1610,53 +1636,65 @@
     preRaceLoading = true;
     preRaceError = '';
 
-    void runPreRaceAnalysis({
-      preview,
-      simulator: simulatorRepository,
-      courseId,
-      runningStyleOverride: selectedStyle,
-      targetRank,
-      goalRankTarget,
-      spBudget,
-      hasFastLearner,
-      learnedSkills,
-      skillHints,
-      livePlayerSkills,
-      skillsCatalog: activeCatalog.skills,
-      forceSkillScan,
-      signal: controller.signal
-    })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        preRaceCache.set(cacheKey, result);
-        if (preRaceCache.size > 24) {
-          const oldest = preRaceCache.keys().next().value;
-          if (oldest) preRaceCache.delete(oldest);
-        }
-        preRaceAnalysis = result;
-        preRaceError = '';
+    const runAnalysis = () => {
+      void runPreRaceAnalysis({
+        preview,
+        simulator: simulatorRepository,
+        courseId,
+        runningStyleOverride: selectedStyle,
+        targetRank,
+        goalRankTarget,
+        spBudget,
+        hasFastLearner,
+        learnedSkills,
+        skillHints,
+        livePlayerSkills,
+        skillsCatalog: activeCatalog.skills,
+        forceSkillScan,
+        signal: controller.signal
       })
-      .catch((reason: unknown) => {
-        if (controller.signal.aborted) return;
-        if (!isLivePreview) {
-          preRaceAnalysis = buildSamplePreRaceAnalysis(preview, spBudget, {
-            targetRank,
-            goalRankTarget,
-            runningStyle: selectedStyle
-          });
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          preRaceCache.set(cacheKey, result);
+          if (preRaceCache.size > 24) {
+            const oldest = preRaceCache.keys().next().value;
+            if (oldest) preRaceCache.delete(oldest);
+          }
+          preRaceAnalysis = result;
           preRaceError = '';
-          return;
-        }
-        preRaceError =
-          reason instanceof Error ? reason.message : 'Could not run the 100-race simulation.';
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          preRaceLoading = false;
-        }
-      });
+        })
+        .catch((reason: unknown) => {
+          if (controller.signal.aborted) return;
+          if (!isLivePreview) {
+            preRaceAnalysis = buildSamplePreRaceAnalysis(preview, spBudget, {
+              targetRank,
+              goalRankTarget,
+              runningStyle: selectedStyle
+            });
+            preRaceError = '';
+            return;
+          }
+          preRaceError =
+            reason instanceof Error ? reason.message : 'Could not run the 100-race simulation.';
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            preRaceLoading = false;
+          }
+        });
+    };
+
+    const debounceMs = preview.stage === 'projected' ? 120 : 0;
+    const timer =
+      debounceMs > 0
+        ? setTimeout(() => {
+            if (!controller.signal.aborted) runAnalysis();
+          }, debounceMs)
+        : null;
+    if (debounceMs === 0) runAnalysis();
 
     return () => {
+      if (timer !== null) clearTimeout(timer);
       controller.abort();
     };
   });
@@ -2031,6 +2069,41 @@
     return career?.scenarioName ?? 'Scenario';
   });
 
+  const mergedScheduledRaces = $derived.by(() => {
+    if (!career) return [];
+    const planned = activeCareerSetup?.scheduleEntries ?? [];
+    if (planned.length === 0) return career.scheduledRaces;
+    return mergePlannedScheduleRaces({
+      baseRaces: career.scheduledRaces,
+      plannedEntries: planned,
+      currentTurn: career.turn,
+      currentFans: career.fans,
+      racePrograms: finishDemoCatalog.racePrograms,
+      deckBonuses: career.deckBonuses
+    });
+  });
+
+  const activePlannedRaceCount = $derived(
+    mergedScheduledRaces.filter((race) => race.isPlanned).length
+  );
+
+  const activeSetupStatProgress = $derived(
+    career && activeCareerSetup
+      ? summarizeActiveSetupTargets(activeCareerSetup, career.stats)
+      : null
+  );
+
+  const showActiveSetupStrip = $derived(
+    Boolean(
+      activeCareerSetup &&
+        (activeSetupStatProgress ||
+          activePlannedRaceCount > 0 ||
+          activeCareerSetup.skillsLabel ||
+          activeCareerSetup.parentsLabel ||
+          activeCareerSetup.deckLabel)
+    )
+  );
+
   const utilityTabItems = $derived.by<TabItem[]>(() => {
     const items: TabItem[] = [];
     if (stageLayout === 'tall' && career?.scenarioTracker) {
@@ -2042,10 +2115,7 @@
     items.push({
       id: 'goals',
       label: 'Goals',
-      badge:
-        career && career.scheduledRaces.length > 0
-          ? String(career.scheduledRaces.length)
-          : undefined
+      badge: mergedScheduledRaces.length > 0 ? String(mergedScheduledRaces.length) : undefined
     });
     items.push({
       id: 'pace',
@@ -2468,6 +2538,62 @@
         turnLog={career.turnLog}
       />
 
+      {#if showActiveSetupStrip && activeCareerSetup}
+        <div
+          class="career-active-setup-strip"
+          aria-label="Active Career Setup"
+        >
+          <div class="active-setup-identity">
+            <span class="active-setup-tag">Setup</span>
+            <strong class="active-setup-name">{activeCareerSetup.name}</strong>
+          </div>
+          <div class="active-setup-progress">
+            {#if activeSetupStatProgress}
+              {#each activeSetupStatProgress.items as stat (stat.key)}
+                <span
+                  class="active-setup-stat"
+                  class:is-met={stat.met}
+                  title={`${stat.label}: ${stat.current} / ${stat.target}`}
+                >
+                  <span class="active-setup-stat-key">{stat.label}</span>
+                  <span class="active-setup-stat-val">{stat.current}/{stat.target}</span>
+                </span>
+              {/each}
+            {/if}
+            {#if activePlannedRaceCount > 0}
+              <span class="active-setup-meta">
+                {activePlannedRaceCount} planned {activePlannedRaceCount === 1 ? 'race' : 'races'}
+              </span>
+            {:else if activeCareerSetup.skillsLabel}
+              <span class="active-setup-meta">{activeCareerSetup.skillsLabel}</span>
+            {:else if activeCareerSetup.parentsLabel}
+              <span class="active-setup-meta">{activeCareerSetup.parentsLabel}</span>
+            {/if}
+          </div>
+          <div class="active-setup-actions">
+            {#if onOpenCareerSetup}
+              <Button
+                variant="ghost"
+                size="sm"
+                onclick={onOpenCareerSetup}
+              >
+                Edit
+              </Button>
+            {/if}
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => {
+                activeCareerSetup = null;
+                saveActiveCareerSetup(null);
+              }}
+            >
+              Clear
+            </Button>
+          </div>
+        </div>
+      {/if}
+
       <div class="cockpit-top-row">
         <div class="cockpit-cell-left">
           <FacilityTrainingTable
@@ -2654,7 +2780,7 @@
                     />
                   {:else if activeUtilityTabId === 'goals'}
                     <ScheduleCountdown
-                      races={career.scheduledRaces}
+                      races={mergedScheduledRaces}
                       currentFans={career.fans}
                       deckBonuses={career.deckBonuses}
                       todayRaces={career.todayRaces}
@@ -2736,7 +2862,7 @@
               <div class="utility-body">
                 {#if activeUtilityTabId === 'goals'}
                   <ScheduleCountdown
-                    races={career.scheduledRaces}
+                    races={mergedScheduledRaces}
                     currentFans={career.fans}
                     deckBonuses={career.deckBonuses}
                     todayRaces={career.todayRaces}

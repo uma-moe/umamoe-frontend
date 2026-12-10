@@ -198,6 +198,7 @@ export interface CareerScheduledRace {
   needFanCount: number | null;
   fanDeficit: number;
   isGoal?: boolean;
+  isPlanned?: boolean;
   goalRequirement?: string;
   rewardEstimate?: CareerRaceRewardEstimate | null;
   distanceMeters?: number | null;

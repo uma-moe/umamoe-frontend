@@ -22,6 +22,7 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'career.event_effects',
   'career.training_select',
   'career.factors',
+  'career.race_preview',
   'career.race_result',
   'career.inspiration',
   'career.phase',

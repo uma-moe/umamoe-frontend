@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { RaceBadgeData, RaceScheduleYear } from '@/components/game/race-types';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
+import { setVirtualScrolling } from '@/stores/virtual-scrolling';
 import { buildDraftOptimizerPath } from '../career-draft-pricing';
 import type { CareerDraftRecommendation } from '../career-draft-repository';
 import type { CareerPlanRecord, CareerPlanUpsertPayload } from '../career-plan-repository';
@@ -25,8 +26,17 @@ const mocks = vi.hoisted(() => ({
   scheduleSave: vi.fn(),
   loadSkills: vi.fn(),
   loadRaceProgramLookup: vi.fn(),
-  loadRaceSchedule: vi.fn()
+  loadRaceSchedule: vi.fn(),
+  loadSetupCmSkills: vi.fn()
 }));
+
+vi.mock('./setup-cm-skills', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./setup-cm-skills')>();
+  return {
+    ...actual,
+    loadSetupCmSkills: mocks.loadSetupCmSkills
+  };
+});
 
 vi.mock('../career-draft-repository', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../career-draft-repository')>();
@@ -146,6 +156,16 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 }
 
 if (typeof HTMLElement !== 'undefined') {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 800
+  });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get: () => 600
+  });
+  HTMLElement.prototype.getClientRects = (() =>
+    [new DOMRect(0, 0, 800, 600)] as unknown as DOMRectList);
   HTMLElement.prototype.showPopover ??= function showPopover() {
     this.setAttribute('data-popover-open', 'true');
   };
@@ -503,6 +523,7 @@ describe('career-setup-state', () => {
 describe('CareerSetupShell', () => {
   beforeEach(() => {
     localStorage.clear();
+    setVirtualScrolling(false);
     mocks.getDraft.mockReset();
     mocks.planList.mockReset();
     mocks.planSave.mockReset();
@@ -512,176 +533,118 @@ describe('CareerSetupShell', () => {
     mocks.loadSkills.mockReset();
     mocks.loadRaceProgramLookup.mockReset();
     mocks.loadRaceSchedule.mockReset();
+    mocks.loadSetupCmSkills.mockReset();
 
     mocks.getDraft.mockResolvedValue(baseDraft);
-    mocks.planList.mockResolvedValue([baseSavedPlan]);
+    mocks.planList.mockResolvedValue([]);
     mocks.scheduleList.mockResolvedValue([]);
     mocks.loadSkills.mockResolvedValue(sampleSkills);
     mocks.loadRaceProgramLookup.mockResolvedValue(samplePrograms);
     mocks.loadRaceSchedule.mockResolvedValue(sampleScheduleYears);
+    mocks.loadSetupCmSkills.mockResolvedValue({
+      source: 'cm',
+      sourceLabel: 'CM data (Mile, Pace)',
+      snapshotCount: 1,
+      metrics: new Map([
+        [
+          200101,
+          {
+            skillId: 200101,
+            players: 420,
+            pickPct: 72.4,
+            winPct: 24.5,
+            expectedWinPts: null,
+            source: 'cm'
+          }
+        ],
+        [
+          200102,
+          {
+            skillId: 200102,
+            players: 180,
+            pickPct: 31.2,
+            winPct: 18.1,
+            expectedWinPts: null,
+            source: 'cm'
+          }
+        ]
+      ])
+    });
   });
 
-  it('renders single top bar, shows empty trainee state on Overview, and keeps Schedules usable', async () => {
+  it('renders the five modular setup tabs and allows creating standalone setups without picking a trainee', async () => {
     renderShell();
 
-    expect(screen.getAllByRole('button', { name: 'Pick trainee' })).toHaveLength(2);
-    expect(screen.getByLabelText('Scenario')).toBeTruthy();
-    expect(screen.getByLabelText('Style')).toBeTruthy();
+    const tabs = screen.getByRole('tablist', { name: 'Setup libraries' });
+    expect(tabs).toBeTruthy();
+    for (const label of ['Umas', 'Decks', 'Skills', 'Parents', 'Schedules']) {
+      expect(screen.getByRole('tab', { name: new RegExp(`^${label}`) })).toBeTruthy();
+    }
     expect(screen.getByRole('radiogroup', { name: 'Game server' })).toBeTruthy();
 
-    const tabs = screen.getByRole('tablist', { name: 'Setup sections' });
-    expect(tabs).toBeTruthy();
-    for (const label of ['Overview', 'Deck & Stats', 'Skills', 'Parents', 'Schedules']) {
-      expect(screen.getByRole('tab', { name: label })).toBeTruthy();
-    }
+    await fireEvent.click(screen.getByRole('tab', { name: /^Decks/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'New deck' }));
+    expect(await screen.findByLabelText('Deck name')).toBeTruthy();
+    expect(screen.getByRole('listbox', { name: 'Support deck slots' })).toBeTruthy();
+    expect(await screen.findByText('Kitasan Black (Speed)')).toBeTruthy();
 
-    expect(screen.getByText('No trainee selected')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('tab', { name: /^Parents/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'New parents setup' }));
+    expect(await screen.findByLabelText('Parents setup name')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Speed' })).toBeTruthy();
 
-    await fireEvent.click(screen.getByRole('tab', { name: 'Schedules' }));
-    expect(await screen.findByLabelText('Name')).toBeTruthy();
-    expect(screen.getByText('Import Race History JSON')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('tab', { name: /^Schedules/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'New schedule' }));
+    expect(await screen.findByLabelText('Schedule name')).toBeTruthy();
     expect(screen.getByText('Junior Year')).toBeTruthy();
   });
 
-  it('preserves unsaved edits across tab switches and reflects them immediately on Overview', async () => {
-    localStorage.setItem(
-      DECLARATION_STORAGE_KEY,
-      JSON.stringify({ card_id: 100602, scenario_id: 4, style: 'senko' })
-    );
-
+  it('composes a partial Uma setup by linking standalone modules, detaching one-off overrides, and arming Career Helper', async () => {
     renderShell();
 
-    expect(await screen.findByText('Support Deck')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Price in simulator' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('tab', { name: /^Decks/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'New deck' }));
+    const deckNameInput = (await screen.findByLabelText('Deck name')) as HTMLInputElement;
+    await fireEvent.input(deckNameInput, { target: { value: 'Mile Speed Core' } });
+    await fireEvent.click(await screen.findByRole('button', { name: /Set #1/ }));
 
-    await fireEvent.click(screen.getByRole('tab', { name: 'Deck & Stats' }));
-    const speedInput = (await screen.findByLabelText('Speed')) as HTMLInputElement;
-    expect(speedInput.value).toBe('1100');
-    await fireEvent.input(speedInput, { target: { value: '1350' } });
+    await fireEvent.click(screen.getByRole('tab', { name: /^Skills/ }));
+    await fireEvent.click(screen.getAllByRole('button', { name: 'New' })[0]!);
+    const skillsNameInput = (await screen.findByLabelText('Skill list name')) as HTMLInputElement;
+    await fireEvent.input(skillsNameInput, { target: { value: 'Mile Pace CM' } });
+    await waitFor(() => expect(screen.getByText('72%')).toBeTruthy());
+    const coreButtons = screen.getAllByRole('button', { name: 'Core' });
+    await fireEvent.click(coreButtons[0]!);
 
-    const planNameInput = screen.getByLabelText('Plan Name') as HTMLInputElement;
-    await fireEvent.input(planNameInput, { target: { value: 'Draft Mile Edit' } });
+    await fireEvent.click(screen.getByRole('tab', { name: /^Umas/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'New Uma setup' }));
+    const umaNameInput = (await screen.findByLabelText('Setup name')) as HTMLInputElement;
+    await fireEvent.input(umaNameInput, { target: { value: 'Oguri Partial' } });
 
-    await fireEvent.click(screen.getByRole('tab', { name: 'Skills' }));
-    expect(await screen.findByText('Skill Targets')).toBeTruthy();
-    const skillCombo = screen.getByLabelText('Add a skill');
-    await fireEvent.input(skillCombo, { target: { value: 'Professor' } });
-    await fireEvent.keyDown(skillCombo, { key: 'ArrowDown' });
-    await fireEvent.keyDown(skillCombo, { key: 'Enter' });
-    expect(screen.getByText('Professor of Curvature')).toBeTruthy();
+    const deckLinkSelect = screen.getByLabelText('Link deck');
+    await fireEvent.click(deckLinkSelect);
+    await fireEvent.click(await screen.findByRole('option', { name: /Mile Speed Core/ }));
 
-    await fireEvent.click(screen.getByRole('tab', { name: 'Parents' }));
-    expect(await screen.findByText('Target Parent Sparks')).toBeTruthy();
-    const speedChip = screen.getByRole('button', { name: 'Speed' });
-    await fireEvent.click(speedChip);
+    expect(await screen.findByText('Linked')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Detach' }));
+    expect(await screen.findByText('Uma override')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: /Back to Oguri Partial/ }));
+    expect(await screen.findByText('Custom')).toBeTruthy();
 
-    await fireEvent.click(screen.getByRole('tab', { name: 'Schedules' }));
-    expect(await screen.findByText('Junior Year')).toBeTruthy();
-
-    await fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    expect(await screen.findByText('Draft Mile Edit')).toBeTruthy();
-    expect(screen.getByText('1350')).toBeTruthy();
-    expect(screen.getByText('Professor of Curvature')).toBeTruthy();
-    expect(screen.getByText('Unsaved changes in Deck & Stats, Skills, Parents')).toBeTruthy();
-
-    await fireEvent.click(screen.getByRole('tab', { name: 'Deck & Stats' }));
-    expect(((await screen.findByLabelText('Speed')) as HTMLInputElement).value).toBe('1350');
-    expect((screen.getByLabelText('Plan Name') as HTMLInputElement).value).toBe('Draft Mile Edit');
+    const useButton = screen.getByRole('button', { name: 'Use in Career' });
+    await fireEvent.click(useButton);
+    expect(await screen.findByRole('button', { name: 'Active in Career' })).toBeTruthy();
   });
 
-  it('renders 6 visual Support Deck slot cards on Overview and jumps to Deck & Stats on click', async () => {
-    localStorage.setItem(
-      DECLARATION_STORAGE_KEY,
-      JSON.stringify({ card_id: 100602, scenario_id: 4, style: 'senko' })
-    );
+  it('imports existing remote career plans into the modular Uma library on load', async () => {
+    mocks.planList.mockResolvedValue([baseSavedPlan]);
+    renderShell();
 
-    const { container } = render(CareerSetupShell, {
-      accountId: '900000000001',
-      region: 'global',
-      scenarios: [{ id: 4, label: 'Trackblazer' }],
-      characterOptions: [{ id: '100602', name: 'Oguri Cap' }],
-      characterName: () => 'Oguri Cap',
-      supportCardName: (id: number) => `Support ${id}`,
-      supportCards: [],
-      roster: [],
-      localSkills: sampleSkills,
-      localPrograms: samplePrograms
-    });
-
-    await screen.findByText('Support Deck');
-    const deckCards = container.querySelectorAll('.setup-overview__slot-card');
-    expect(deckCards).toHaveLength(6);
-
-    const filledCard = deckCards[0]!;
-    expect(filledCard.querySelector('.setup-overview__slot-img')).toBeTruthy();
-
-    for (let index = 1; index < deckCards.length; index += 1) {
-      const emptyCard = deckCards[index]!;
-      expect(emptyCard.querySelector('.setup-overview__slot-img')).toBeNull();
-      expect(emptyCard.querySelector('.setup-overview__slot-placeholder')).toBeTruthy();
-    }
-
-    await fireEvent.click(deckCards[2]!);
-    expect(await screen.findByRole('listbox', { name: 'Support deck slots' })).toBeTruthy();
-    expect(screen.getByText('Slot 3')).toBeTruthy();
+    expect(await screen.findByDisplayValue('Mile Core')).toBeTruthy();
+    expect(screen.getByText('Oguri Cap')).toBeTruthy();
   });
 
-  it('fills deck slots from the inline visual card grid and advances to the next empty slot', async () => {
-    localStorage.setItem(
-      DECLARATION_STORAGE_KEY,
-      JSON.stringify({ card_id: 100602, scenario_id: 4, style: 'senko' })
-    );
-
-    render(CareerSetupShell, {
-      accountId: '900000000001',
-      region: 'global',
-      scenarios: [{ id: 4, label: 'Trackblazer' }],
-      characterOptions: [{ id: '100602', name: 'Oguri Cap' }],
-      characterName: () => 'Oguri Cap',
-      supportCardName: (id: number) =>
-        id === 30028 ? 'Kitasan Black' : id === 30016 ? 'Super Creek' : `Support ${id}`,
-      supportCards: [
-        {
-          id: '30028',
-          title: 'Kitasan Black',
-          character: 'Kitasan Black',
-          type: 'Speed',
-          rarity: 'SSR'
-        },
-        {
-          id: '30016',
-          title: 'Super Creek',
-          character: 'Super Creek',
-          type: 'Stamina',
-          rarity: 'SSR'
-        }
-      ],
-      roster: [
-        {
-          account_id: '900000000001',
-          support_card_id: 30028,
-          limit_break: 4,
-          level: 50,
-          experience: 0,
-          updated_at: '2026-12-10T00:00:00Z'
-        }
-      ],
-      localSkills: sampleSkills,
-      localPrograms: samplePrograms
-    });
-
-    await screen.findByText('Support Deck');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Deck & Stats' }));
-    await screen.findByRole('listbox', { name: 'Support deck slots' });
-
-    await fireEvent.click(screen.getByRole('option', { name: /Slot 2/ }));
-    await fireEvent.click(screen.getByRole('button', { name: /Super Creek/ }));
-
-    expect(screen.getByRole('option', { name: /Slot 2: Super Creek/ })).toBeTruthy();
-    expect(screen.getByText('Slot 3')).toBeTruthy();
-  });
-
-  it('keeps a newly saved schedule active without flashing empty state before list refreshes', async () => {
+  it('auto-syncs standalone schedules to the backend when signed in', async () => {
     const savedSchedule = {
       schedule_id: 'sched-1',
       account_id: '900000000001',
@@ -700,38 +663,13 @@ describe('CareerSetupShell', () => {
     };
 
     mocks.scheduleSave.mockResolvedValue(savedSchedule);
-
     renderShell();
 
-    await fireEvent.click(screen.getByRole('tab', { name: 'Schedules' }));
-    await fireEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
-
-    const nameInput = (await screen.findByLabelText('Name')) as HTMLInputElement;
+    await fireEvent.click(screen.getByRole('tab', { name: /^Schedules/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'New schedule' }));
+    const nameInput = (await screen.findByLabelText('Schedule name')) as HTMLInputElement;
     await fireEvent.input(nameInput, { target: { value: 'Spring Triple Crown' } });
 
-    const deferredRefresh: { resolve?: (value: (typeof savedSchedule)[]) => void } = {};
-    const callsBeforeSave = mocks.scheduleList.mock.calls.length;
-    mocks.scheduleList.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          deferredRefresh.resolve = resolve;
-        })
-    );
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
-
-    await waitFor(() => expect(mocks.scheduleSave).toHaveBeenCalledTimes(1));
-    await screen.findByText('Race schedule saved.');
-    await waitFor(() => expect(mocks.scheduleList).toHaveBeenCalledTimes(callsBeforeSave + 1));
-    expect(screen.queryByText('No active race schedule')).toBeNull();
-    expect(((await screen.findByLabelText('Name')) as HTMLInputElement).value).toBe(
-      'Spring Triple Crown'
-    );
-
-    deferredRefresh.resolve?.([savedSchedule]);
-    await waitFor(() => expect(screen.queryByText('No active race schedule')).toBeNull());
-    expect(((await screen.findByLabelText('Name')) as HTMLInputElement).value).toBe(
-      'Spring Triple Crown'
-    );
+    await waitFor(() => expect(mocks.scheduleSave).toHaveBeenCalledTimes(1), { timeout: 2500 });
   });
 });

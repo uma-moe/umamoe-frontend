@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
-  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import type {
     CharacterPickerOption,
     SupportCardPickerOption
@@ -142,60 +141,49 @@
   });
 </script>
 
-{#if !accountId}
-  <EmptyState
-    icon="book"
-    title="Verified trainer account required"
-    description="Sign in and verify a linked trainer account to build career plans, resolve your deck against owned cards, and save race schedules."
-  >
-    {#snippet actions()}
+<div class="career-planner">
+  <CareerSetupShell
+    {accountId}
+    bind:region
+    scenarios={scenarioCatalog}
+    {characterOptions}
+    {characterName}
+    {supportCardName}
+    supportCards={supportCardOptions}
+    {roster}
+    {localSkills}
+    {localPrograms}
+    {localSupportEffects}
+    {localSupportHints}
+    {localSupportLevels}
+  />
+
+  {#if !isSignedIn || !accountId}
+    <div class="career-planner__sync-note">
       {#if !isSignedIn}
+        <span>Setups save locally and work in Career Helper right away.</span>
         <Button
-          variant="primary"
+          variant="ghost"
           size="sm"
           href="/login?returnTo=/companion/setup"
         >
-          Sign In
+          Sign in to sync
         </Button>
       {:else}
-        <Button
-          variant="primary"
-          size="sm"
-          href="/settings"
-        >
-          Link Trainer ID
-        </Button>
+        <span>Link a trainer account to sync plans and show owned support cards.</span>
+        {#if onOpenSetup}
+          <Button
+            variant="ghost"
+            size="sm"
+            onclick={onOpenSetup}
+          >
+            Open Settings
+          </Button>
+        {/if}
       {/if}
-      {#if onOpenSetup}
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={onOpenSetup}
-        >
-          Open Settings
-        </Button>
-      {/if}
-    {/snippet}
-  </EmptyState>
-{:else}
-  <div class="career-planner">
-    <CareerSetupShell
-      {accountId}
-      bind:region
-      scenarios={scenarioCatalog}
-      {characterOptions}
-      {characterName}
-      {supportCardName}
-      supportCards={supportCardOptions}
-      {roster}
-      {localSkills}
-      {localPrograms}
-      {localSupportEffects}
-      {localSupportHints}
-      {localSupportLevels}
-    />
-  </div>
-{/if}
+    </div>
+  {/if}
+</div>
 
 <style>
   .career-planner {
@@ -203,5 +191,16 @@
     flex-direction: column;
     gap: var(--space-3);
     min-width: 0;
+  }
+
+  .career-planner__sync-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0 var(--space-1);
+    font-size: var(--font-xs);
+    color: var(--color-text-muted);
   }
 </style>

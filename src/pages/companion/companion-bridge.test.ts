@@ -1379,4 +1379,117 @@ describe('CompanionBridgeSession', () => {
     expect(session.livePhase).toBeNull();
     expect(session.liveSkillShopOverlay).toBeNull();
   });
+
+  it('tracks projected, analyze, entry, started, and cleared career.race_preview envelopes', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+
+    const makeRunners = () => [
+      {
+        is_player: true,
+        frame_order: 1,
+        card_id: 100601,
+        chara_id: 1006,
+        mob_id: 0,
+        npc_type: 0,
+        name: 'Oguri Cap',
+        stats: [329, 199, 264, 280, 301],
+        running_style: 3,
+        motivation: 5,
+        aptitudes: { distance: [4, 7, 7, 5], style: [2, 7, 7, 3], ground: [7, 6] },
+        skills: [{ skill_id: 100061, level: 2 }],
+        popularity: 1,
+        team_id: 0,
+        team_member_id: 0,
+        team_rank: 0,
+        single_mode_win_count: 1
+      },
+      {
+        is_player: false,
+        frame_order: 2,
+        card_id: 0,
+        chara_id: 9040,
+        mob_id: 0,
+        npc_type: 3,
+        name: 'Darley Arabian',
+        stats: [310, 220, 260, 250, 260],
+        running_style: 2,
+        motivation: 3,
+        aptitudes: { distance: [7, 7, 7, 7], style: [7, 7, 7, 7], ground: [7, 7] },
+        skills: [],
+        popularity: 2,
+        team_id: 0,
+        team_member_id: 0,
+        team_rank: 0,
+        single_mode_win_count: 0
+      }
+    ];
+
+    for (const [idx, stage] of (['projected', 'analyze', 'entry', 'started'] as const).entries()) {
+      transport.emit({
+        protocolVersion: 1,
+        messageId: `preview-${idx}`,
+        sequence: idx + 1,
+        timestamp: '2026-12-09T22:25:00Z',
+        type: 'career.race_preview',
+        mode: 'snapshot',
+        payload: {
+          capture_id: `cap-${stage}`,
+          stage,
+          turn: 23,
+          program_id: 3001,
+          race_instance_id: 10602,
+          course_id: 10602,
+          race_name: 'Hanshin Juvenile Fillies',
+          grade: 100,
+          distance: 1600,
+          ground: 1,
+          season: 4,
+          weather: 1,
+          ground_condition: 1,
+          start_time: 1,
+          continue_num: 0,
+          is_force_running_style: false,
+          player_index: 0,
+          runners: makeRunners()
+        }
+      });
+      expect(session.liveRacePreview?.stage).toBe(stage);
+      expect(session.liveRacePreview?.program_id).toBe(3001);
+    }
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'preview-clear',
+      sequence: 10,
+      timestamp: '2026-12-09T22:26:00Z',
+      type: 'career.race_preview',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cleared-10',
+        stage: 'cleared',
+        turn: 0,
+        program_id: 0,
+        race_instance_id: 0,
+        course_id: 0,
+        race_name: '',
+        grade: 0,
+        distance: 0,
+        ground: 0,
+        season: 0,
+        weather: 0,
+        ground_condition: 0,
+        start_time: 0,
+        continue_num: 0,
+        is_force_running_style: false,
+        player_index: 0,
+        runners: []
+      }
+    });
+    expect(session.liveRacePreview).toBeNull();
+
+    session.stop();
+  });
 });

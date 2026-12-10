@@ -14,9 +14,16 @@
     traineeCardId: number;
     traineeName: string;
     parentTargets: CareerPlanParentsPayload[];
+    hideHeading?: boolean;
   }
 
-  let { accountId, traineeCardId, traineeName, parentTargets }: Props = $props();
+  let {
+    accountId,
+    traineeCardId,
+    traineeName,
+    parentTargets,
+    hideHeading = false
+  }: Props = $props();
 
   const sources = new ParentPickerSources();
 
@@ -111,7 +118,9 @@
 {/snippet}
 
 <div class="career-parent-ranking">
-  <h5>Best veteran pairs</h5>
+  {#if !hideHeading}
+    <h5>Best veteran pairs</h5>
+  {/if}
   {#if loadError}
     <p class="career-parent-ranking__note">Could not rank parents. {loadError}</p>
   {:else if !ranking}

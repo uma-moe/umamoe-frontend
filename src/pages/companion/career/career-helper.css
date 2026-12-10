@@ -1260,3 +1260,99 @@
 :global([data-stage-layout='tall']) .footer-fan-warn + .footer-insp {
   padding-left: 7px;
 }
+
+.career-active-setup-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-tertiary);
+  font-size: var(--font-xs);
+  min-width: 0;
+}
+
+.active-setup-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.active-setup-tag {
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.active-setup-name {
+  color: var(--color-text);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.active-setup-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.active-setup-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.active-setup-stat.is-met {
+  color: var(--accent-success);
+}
+
+.active-setup-stat-key {
+  font-size: var(--font-xs);
+  font-weight: 700;
+  color: var(--color-text-subtle);
+}
+
+.active-setup-stat.is-met .active-setup-stat-key {
+  color: var(--accent-success);
+}
+
+.active-setup-stat-val {
+  font-weight: 600;
+}
+
+.active-setup-meta {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.active-setup-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.active-setup-actions :global(.ui-button) {
+  box-sizing: border-box;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-xs);
+}

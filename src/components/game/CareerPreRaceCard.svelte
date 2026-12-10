@@ -85,6 +85,9 @@
     if (preview.grade === 200) return 'G2';
     if (preview.grade === 300) return 'G3';
     if (preview.grade === 400) return 'OP';
+    if (preview.grade === 800) return 'Maiden';
+    if (preview.grade === 900) return 'Debut';
+    if (preview.grade === 999) return 'EX';
     return preview.grade > 0 ? 'Pre-OP' : '';
   });
 
@@ -107,7 +110,9 @@
     if (weather) parts.push(weather);
     const season = SEASON_LABELS[preview.season];
     if (season) parts.push(season);
-    if (playerRunner) {
+    if (preview.stage === 'projected') {
+      parts.push(`${preview.runners.length} runners`);
+    } else if (playerRunner) {
       parts.push(`Gate ${playerRunner.frame_order}/${preview.runners.length}`);
     }
     return parts.join(', ');
@@ -286,6 +291,10 @@
         <Badge tone="warning">Retry #{preview.continue_num}</Badge>
       {:else if preview.stage === 'started'}
         <Badge tone="accent">In Race</Badge>
+      {:else if preview.stage === 'analyze'}
+        <Badge tone="accent">Predictions</Badge>
+      {:else if preview.stage === 'projected'}
+        <Badge tone="neutral">Est. Field</Badge>
       {/if}
       <span
         class="prerace-meta"
@@ -380,7 +389,9 @@
 
             <div
               class="prerace-sub-stats"
-              class:has-four={Boolean(baseline.goalProtectionRank && baseline.fullSpurtPct !== null)}
+              class:has-four={Boolean(
+                baseline.goalProtectionRank && baseline.fullSpurtPct !== null
+              )}
             >
               <div class="prerace-sub-stat">
                 <span>{targetRank > 1 ? 'Win 1st' : 'Top 3'}</span>

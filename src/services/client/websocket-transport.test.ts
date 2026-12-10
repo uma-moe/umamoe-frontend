@@ -222,7 +222,7 @@ it('resets sequence tracking on requestSnapshot and reconnect so full snapshots 
   transport.disconnect();
 });
 
-it('forwards career.training_select, career.factors, career.race_result, career.inspiration, and career.phase envelopes', async () => {
+it('forwards career.training_select, career.factors, career.race_preview, career.race_result, career.inspiration, and career.phase envelopes', async () => {
   const transport = new LoopbackWebSocketTransport();
   const received: string[] = [];
   transport.subscribe((env) => received.push(env.type));
@@ -235,6 +235,7 @@ it('forwards career.training_select, career.factors, career.race_result, career.
   const liveTypes = [
     'career.training_select',
     'career.factors',
+    'career.race_preview',
     'career.race_result',
     'career.inspiration',
     'career.phase'

@@ -16,6 +16,7 @@ import {
   type IngestForwarderSnapshot
 } from './companion-ingest-forwarder';
 import {
+  isClearedCareerRacePreview,
   parseCareerFactorsFromVeteransDelta,
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
@@ -74,7 +75,11 @@ export type WorkerOutboundMessage =
       timestamp: string;
       fromVeteransDelta?: boolean;
     }
-  | { type: 'career-race-preview'; preview: LiveCareerRacePreviewPayload; timestamp: string }
+  | {
+      type: 'career-race-preview';
+      preview: LiveCareerRacePreviewPayload | null;
+      timestamp: string;
+    }
   | { type: 'career-race-result'; result: LiveRaceResultPayload; timestamp: string }
   | { type: 'career-inspiration'; inspiration: LiveCareerInspirationPayload; timestamp: string }
   | { type: 'career-phase'; phase: LiveCareerPhasePayload; timestamp: string }
@@ -175,9 +180,17 @@ transport.subscribe((envelope) => {
       post({ type: 'career-factors', factors: parsedFactors, timestamp: envelope.timestamp });
     }
   } else if (envelope.type === 'career.race_preview') {
-    const parsedPreview = parseLiveCareerRacePreview(envelope);
-    if (parsedPreview) {
-      post({ type: 'career-race-preview', preview: parsedPreview, timestamp: envelope.timestamp });
+    if (isClearedCareerRacePreview(envelope)) {
+      post({ type: 'career-race-preview', preview: null, timestamp: envelope.timestamp });
+    } else {
+      const parsedPreview = parseLiveCareerRacePreview(envelope);
+      if (parsedPreview) {
+        post({
+          type: 'career-race-preview',
+          preview: parsedPreview,
+          timestamp: envelope.timestamp
+        });
+      }
     }
   } else if (envelope.type === 'career.race_result') {
     const parsedResult = parseLiveRaceResult(envelope);
