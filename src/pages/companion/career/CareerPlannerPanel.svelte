@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
-  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import type {
     CharacterPickerOption,
@@ -9,7 +8,9 @@
   } from '@/components/pickers/picker-types';
   import { supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
+  import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
   import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
+  import type { SkillData } from '@/lib/game-data/skills/skills';
   import {
     supportTypeName,
     type SupportCardData
@@ -18,9 +19,8 @@
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import { normalizeRegion, type GameRegion } from '../companion-live-state';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
-  import CareerDraftDeclaration from './CareerDraftDeclaration.svelte';
-  import CareerSchedulePicker from './CareerSchedulePicker.svelte';
   import { loadLocalMasterCatalog } from './local-master';
+  import CareerSetupShell from './setup/CareerSetupShell.svelte';
 
   interface Props {
     accountId: string;
@@ -33,18 +33,12 @@
 
   let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
   let supportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
+  let localSkills = $state.raw<ReadonlyMap<number, SkillData> | null>(null);
+  let localPrograms = $state.raw<ReadonlyMap<number, RaceProgramEntry> | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
-  let scheduleId = $state<string | null>(null);
-  let scheduleRevision = $state(0);
-  let traineeCardId = $state<number | null>(null);
   let region = $state<GameRegion>(
     normalizeRegion(untrack(() => session.livePacket?.region ?? session.liveTurn?.region))
   );
-
-  const REGION_OPTIONS = [
-    { value: 'global', label: 'Global' },
-    { value: 'jp', label: 'JP' }
-  ];
 
   const characterOptions = $derived<CharacterPickerOption[]>(
     [...characters.entries()]
@@ -93,6 +87,8 @@
       if (cancelled || !local) return;
       if (local.characters.size > 0) characters = local.characters;
       if (local.supportCards.size > 0) supportCards = local.supportCards;
+      if (local.skills.size > 0) localSkills = local.skills;
+      if (local.racePrograms.size > 0) localPrograms = local.racePrograms;
     });
     return () => {
       cancelled = true;
@@ -151,7 +147,7 @@
         <Button
           variant="primary"
           size="sm"
-          href="/login?returnTo=/companion/planner"
+          href="/login?returnTo=/companion/setup"
         >
           Sign In
         </Button>
@@ -170,51 +166,33 @@
           size="sm"
           onclick={onOpenSetup}
         >
-          Open Setup
+          Open Settings
         </Button>
       {/if}
     {/snippet}
   </EmptyState>
 {:else}
   <div class="career-planner">
-    <div class="career-planner__toolbar">
-      <CareerSchedulePicker
-        {accountId}
-        {region}
-        cardId={traineeCardId}
-        bind:scheduleId
-        {characterOptions}
-        scenarios={scenarioCatalog}
-        onsaved={() => (scheduleRevision += 1)}
-      >
-        {#snippet leading()}
-          <SegmentedControl
-            label="Game server"
-            compact
-            options={REGION_OPTIONS}
-            value={region}
-            onchange={(next) => (region = normalizeRegion(next))}
-          />
-        {/snippet}
-      </CareerSchedulePicker>
-    </div>
-
-    <CareerDraftDeclaration
-      bind:traineeCardId
+    <CareerSetupShell
       {accountId}
-      {region}
-      {scheduleId}
-      {scheduleRevision}
+      bind:region
       scenarios={scenarioCatalog}
       {characterOptions}
       {characterName}
       {supportCardName}
       supportCards={supportCardOptions}
       {roster}
+      {localSkills}
+      {localPrograms}
     />
   </div>
 {/if}
 
 <style>
-  @import './career-planner.css';
+  .career-planner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
 </style>

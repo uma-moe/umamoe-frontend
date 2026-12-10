@@ -43,7 +43,8 @@ const SAFE_RETURN_PATHS = new Set([
   '/companion/planner',
   '/companion/runs',
   '/companion/sync',
-  '/companion/setup'
+  '/companion/setup',
+  '/companion/settings'
 ]);
 
 export function safeAuthReturnTo(raw: string | null): string | null {
@@ -93,6 +94,5 @@ export async function completeLogin(token: string): Promise<AuthUser> {
 
 export function logout(): void {
   clearAuthToken();
-  // The fresh page resets stores; clearing them here races protected-route redirects with this navigation.
   window.location.assign('/');
 }

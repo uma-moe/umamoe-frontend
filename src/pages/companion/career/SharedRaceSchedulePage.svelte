@@ -110,9 +110,9 @@
           <Button
             variant="primary"
             size="sm"
-            href="/companion/planner"
+            href="/companion/setup"
           >
-            Open Career Planner
+            Open Career Setup
           </Button>
         {/snippet}
       </EmptyState>
@@ -125,7 +125,7 @@
               {shared.schedule.entries.length}
               {shared.schedule.entries.length === 1 ? 'race' : 'races'}
               {#if shared.trainer_name}
-                · by {shared.trainer_name}
+                (by {shared.trainer_name})
               {/if}
             </p>
           </div>
@@ -143,9 +143,9 @@
             <Button
               variant="secondary"
               size="sm"
-              href="/companion/planner"
+              href="/companion/setup"
             >
-              Open Planner
+              Open Setup
             </Button>
           </div>
         </header>

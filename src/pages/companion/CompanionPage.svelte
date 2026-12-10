@@ -1,23 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
-  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
-  import LogoMark from '@/components/LogoMark.svelte';
-  import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
-  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { getAuthToken } from '@/services/auth/auth-token';
   import type { LinkedAccount } from '@/services/auth/auth-types';
-  import { theme, toggleTheme } from '@/stores/theme';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
-  import { formatDesktopWindowLayout, type DesktopWindowAction } from './companion-live-state';
+  import type { DesktopWindowAction } from './companion-live-state';
   import {
     chooseCompanionStageLayout,
     COMPANION_DESIGN_WIDTH,
@@ -34,10 +27,9 @@
   } from './companion-rail-sync';
   import { readStoredCompanionSession } from './companion-sessions';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
+  import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
-
-  type CompanionTab = 'setup' | 'career' | 'planner' | 'runs' | 'sync';
 
   function initialTabFromUrl(
     pathname: string,
@@ -47,19 +39,20 @@
     explicit: boolean;
   } {
     const params = new URLSearchParams(search);
-    if (params.get('setup') === '1') return { tab: 'setup', explicit: true };
+    if (params.get('setup') === '1') return { tab: 'settings', explicit: true };
     if (pathname === '/companion/career') return { tab: 'career', explicit: true };
-    if (pathname === '/companion/planner') return { tab: 'planner', explicit: true };
+    if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };
+    if (pathname === '/companion/planner') return { tab: 'setup', explicit: true };
+    if (pathname === '/companion/settings') return { tab: 'settings', explicit: true };
     if (pathname === '/companion/runs') return { tab: 'runs', explicit: true };
     if (pathname === '/companion/sync') return { tab: 'sync', explicit: true };
-    if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };
     return { tab: 'career', explicit: false };
   }
 
   const initialRoute =
     typeof window !== 'undefined'
       ? initialTabFromUrl(window.location.pathname, window.location.search)
-      : { tab: 'setup' as CompanionTab, explicit: false };
+      : { tab: 'settings' as CompanionTab, explicit: false };
 
   let activeTab = $state<CompanionTab>(initialRoute.tab);
   let userSelectedTab = $state(initialRoute.explicit);
@@ -86,8 +79,8 @@
   const hasLiveCareer = $derived(
     Boolean(
       session.liveTurn ||
-        (session.livePacket && session.livePacket.kind !== 'static' && session.livePacket.turn > 0) ||
-        session.liveFactors
+      (session.livePacket && session.livePacket.kind !== 'static' && session.livePacket.turn > 0) ||
+      session.liveFactors
     )
   );
   const liveTurnNumber = $derived(
@@ -116,6 +109,21 @@
   );
   const stageScale = $derived(stageGeometry.scale);
   const stageWidth = $derived(stageGeometry.stageWidth);
+
+  const pageTitle = $derived.by(() => {
+    switch (activeTab) {
+      case 'career':
+        return 'Career Helper - Companion - uma.moe';
+      case 'setup':
+        return 'Setup - Companion - uma.moe';
+      case 'settings':
+        return 'Settings - Companion - uma.moe';
+      case 'runs':
+        return 'Runs - Companion - uma.moe';
+      case 'sync':
+        return 'Sync - Companion - uma.moe';
+    }
+  });
 
   const heightStabilizer = createStageHeightStabilizer(900);
   const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
@@ -167,151 +175,6 @@
       }
     }
   }
-
-  const navTabs: ReadonlyArray<{ id: CompanionTab; label: string; title: string }> = [
-    {
-      id: 'career',
-      label: 'Career Helper',
-      title: 'Live turn cockpit, training offers, SP planner, and event effects'
-    },
-    {
-      id: 'planner',
-      label: 'Planner',
-      title: 'Plan the deck, targets, parents and race schedule before Start Career'
-    },
-    {
-      id: 'setup',
-      label: 'Setup',
-      title: 'Desktop companion pairing, game hook status, and docking preferences'
-    },
-    {
-      id: 'runs',
-      label: 'Runs',
-      title: 'Saved career history, analytics rollups, and Team Trials data'
-    },
-    {
-      id: 'sync',
-      label: 'Sync',
-      title: 'Cloud sync toggles, privacy preferences, and export controls'
-    }
-  ];
-
-  const companionTabItems = $derived<TabItem[]>(
-    navTabs.map((tab) => ({
-      id: tab.id,
-      label: tab.label,
-      badge:
-        tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
-          ? `T${liveTurnNumber}`
-          : undefined
-    }))
-  );
-
-  const showStatusPill = $derived(session.connectionState !== 'connected');
-
-  const dockPresetOptions = [
-    {
-      value: 'career-slot',
-      label: 'Career Slot',
-      title: "Overlay inside Uma Musume's right Career Profile pane"
-    },
-    {
-      value: 'beside-game',
-      label: 'Side-by-Side',
-      title: 'Tile game left and companion flush right'
-    }
-  ];
-
-  const windowMenuItems = $derived<MenuItem[]>([
-    {
-      id: 'career-slot',
-      label: 'Career Profile Slot',
-      description: 'Overlay inside landscape Uma Musume right pane',
-      icon: 'grid',
-      checked: session.desktopStatus?.windowLayout === 'career-slot'
-    },
-    {
-      id: 'beside-game',
-      label: 'Tile Beside Game',
-      description: 'Dock game left and companion flush right',
-      icon: 'crop',
-      checked: session.desktopStatus?.windowLayout === 'beside-game'
-    },
-    {
-      id: 'pop-out',
-      label: 'Pop-out Window',
-      description: 'Detached always-on-top floating window',
-      icon: 'expand',
-      checked: session.desktopStatus?.windowLayout === 'pop-out'
-    },
-    {
-      id: 'right-third',
-      label: 'Right 1/3 Sidebar',
-      checked: session.desktopStatus?.windowLayout === 'right-third',
-      separator: true
-    },
-    {
-      id: 'right-half',
-      label: 'Right 1/2 Screen',
-      checked: session.desktopStatus?.windowLayout === 'right-half'
-    },
-    {
-      id: 'full',
-      label: 'Full Screen',
-      checked: session.desktopStatus?.windowLayout === 'full'
-    },
-    {
-      id: 'game-windowed',
-      label: 'Game: Windowed',
-      checked: session.desktopStatus?.gameDisplayMode === 'windowed',
-      separator: true
-    },
-    {
-      id: 'game-bordered-full',
-      label: 'Game: Bordered Fullscreen',
-      checked: session.desktopStatus?.gameDisplayMode === 'bordered-full'
-    },
-    {
-      id: 'game-borderless',
-      label: 'Game: Borderless Fullscreen',
-      checked: session.desktopStatus?.gameDisplayMode === 'borderless'
-    },
-    {
-      id: 'toggle-topmost',
-      label: 'Keep Companion on Top',
-      toggle: true,
-      checked: Boolean(session.desktopStatus?.alwaysOnTop),
-      separator: true
-    },
-    {
-      id: 'open_browser',
-      label: 'Open in New Browser Tab',
-      icon: 'external'
-    }
-  ]);
-
-  const accountOptions = $derived(
-    verifiedAccounts.map((account) => ({
-      value: account.account_id,
-      label: account.trainer_name || account.account_id,
-      description: account.account_id
-    }))
-  );
-
-  const connectionLabel = $derived.by(() => {
-    switch (session.connectionState) {
-      case 'connected':
-        return session.desktopStatus?.pluginConnected ? 'Live' : 'Connected';
-      case 'pairing':
-        return 'Pairing';
-      case 'reconnecting':
-        return 'Reconnecting';
-      case 'cloud-fallback':
-        return 'Cloud';
-      default:
-        return 'Offline';
-    }
-  });
 
   onMount(() => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
@@ -366,8 +229,6 @@
       applyCompanionRailSide(railSideFromWindowLayout(session.desktopStatus.windowLayout), true);
       return;
     }
-    // Preserve an already-established companion session side (e.g. 'left' while popped out)
-    // until desktopStatus arrives, and do not hijack normal web browsers on other tabs.
     const existing = readStoredCompanionRailSide();
     applyCompanionRailSide(existing ?? 'right', false);
   });
@@ -386,9 +247,9 @@
   $effect(() => {
     if (userSelectedTab) return;
     if (session.desktopStatus?.silentMode) {
-      activeTab = 'setup';
+      activeTab = 'settings';
     } else if (session.desktopStatus && !session.desktopStatus.setupCompleted && !hasLiveCareer) {
-      activeTab = 'setup';
+      activeTab = 'settings';
     }
   });
 
@@ -476,15 +337,15 @@
     const nextPath =
       next === 'career'
         ? '/companion/career'
-        : next === 'planner'
-          ? '/companion/planner'
-          : next === 'runs'
-            ? '/companion/runs'
-            : next === 'sync'
-              ? '/companion/sync'
-              : '/companion';
+        : next === 'setup'
+          ? '/companion/setup'
+          : next === 'settings'
+            ? '/companion/settings'
+            : next === 'runs'
+              ? '/companion/runs'
+              : '/companion/sync';
     const params = new URLSearchParams(window.location.search);
-    if (next !== 'setup') params.delete('setup');
+    if (next !== 'settings') params.delete('setup');
     const query = params.toString();
     window.history.replaceState(null, '', query ? `${nextPath}?${query}` : nextPath);
   }
@@ -493,7 +354,7 @@
 <svelte:window onresize={measureViewport} />
 
 <svelte:head>
-  <title>Companion - uma.moe</title>
+  <title>{pageTitle}</title>
 </svelte:head>
 
 <PageFrame
@@ -519,126 +380,20 @@
       style:width={`${stageWidth}px`}
       style:zoom={stageScale}
     >
-      <header class="companion-chrome-bar">
-        <div class="companion-chrome-left">
-          <a
-            class="companion-brand"
-            href="/"
-            title="uma.moe home"
-            aria-label="uma.moe home"
-          >
-            <LogoMark size={20} />
-            <h1 id="companion-page-title">Companion</h1>
-          </a>
-
-          <div class="companion-tabs-wrap">
-            <Tabs
-              items={companionTabItems}
-              value={activeTab}
-              variant="pills"
-              compact
-              label="Companion sections"
-              onchange={(next) => selectTab(next as CompanionTab)}
-            />
-          </div>
-
-          {#if showStatusPill}
-            <span
-              class="companion-pill"
-              title={`Desktop companion bridge: ${session.connectionState}`}
-            >
-              <span
-                class="status-dot"
-                class:status-dot--pairing={session.connectionState === 'pairing' ||
-                  session.connectionState === 'reconnecting'}
-              ></span>
-              <span>{connectionLabel}</span>
-            </span>
-          {/if}
-          {#if session.desktopStatus?.silentMode}
-            <span
-              class="companion-pill"
-              title="Silent Mode active"
-            >
-              <span class="status-dot status-dot--silent"></span>
-              <span>Silent</span>
-            </span>
-          {/if}
-        </div>
-
-        <div class="companion-controls">
-          {#if session.connectionState === 'connected' && session.desktopStatus?.capabilities.windowDocking}
-            <div
-              class="companion-dock-controls"
-              aria-label="Window docking presets"
-            >
-              <div class="dock-preset-swap">
-                <SegmentedControl
-                  label="Window docking mode"
-                  compact
-                  options={dockPresetOptions}
-                  value={session.desktopStatus.windowLayout}
-                  onchange={(next) => session.sendWindowAction(next as DesktopWindowAction)}
-                />
-              </div>
-              <div class="companion-layout-menu">
-                <Menu
-                  label={session.desktopStatus.windowLayout === 'career-slot' ||
-                  session.desktopStatus.windowLayout === 'beside-game'
-                    ? 'Layouts'
-                    : formatDesktopWindowLayout(session.desktopStatus.windowLayout)}
-                  ariaLabel="Window layout and game display options"
-                  menuLabel="Window & game display"
-                  icon="crop"
-                  items={windowMenuItems}
-                  onselect={(id) => session.sendWindowAction(id as DesktopWindowAction)}
-                />
-              </div>
-            </div>
-          {/if}
-
-          <div class="companion-account-group">
-            {#if $authUser}
-              {#if verifiedAccounts.length > 0}
-                <div class="companion-account-select">
-                  <SelectField
-                    id="companion-account-select"
-                    label="Trainer account"
-                    hideLabel
-                    prefixIcon="user"
-                    options={accountOptions}
-                    bind:value={selectedAccountId}
-                  />
-                </div>
-              {:else}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  href="/settings"
-                >
-                  Link
-                </Button>
-              {/if}
-            {:else if $authReady}
-              <Button
-                variant="secondary"
-                size="sm"
-                href="/login?returnTo=/companion"
-              >
-                Sign In
-              </Button>
-            {/if}
-
-            <IconButton
-              icon={$theme === 'dark' ? 'sun' : 'moon'}
-              size="sm"
-              label="Toggle theme"
-              title="Toggle dark / light theme"
-              onclick={toggleTheme}
-            />
-          </div>
-        </div>
-      </header>
+      <CompanionChromeHeader
+        {activeTab}
+        {hasLiveCareer}
+        {liveTurnNumber}
+        connectionState={session.connectionState}
+        desktopStatus={session.desktopStatus}
+        {verifiedAccounts}
+        bind:selectedAccountId
+        headingId="companion-page-title"
+        isPrimaryHeading
+        compact={stageLayout === 'tall'}
+        onSelectTab={selectTab}
+        onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
+      />
 
       {#if accountsError}
         <Banner
@@ -666,7 +421,7 @@
         </div>
       {/if}
 
-      {#if activeTab === 'setup'}
+      {#if activeTab === 'settings'}
         <CompanionBridgePanel
           {session}
           accountId={selectedAccountId}
@@ -680,11 +435,11 @@
           {initialToken}
           {initialTtlMinutes}
         />
-      {:else if activeTab === 'planner'}
+      {:else if activeTab === 'setup'}
         <CareerPlannerPanel
           accountId={selectedAccountId}
           isSignedIn={Boolean($authUser)}
-          onOpenSetup={() => selectTab('setup')}
+          onOpenSetup={() => selectTab('settings')}
           {session}
         />
       {:else if activeTab === 'career'}
@@ -692,7 +447,7 @@
           {session}
           accountId={selectedAccountId}
           {stageLayout}
-          onOpenSetup={() => selectTab('setup')}
+          onOpenSetup={() => selectTab('settings')}
           onCockpitActiveChange={(active) => (careerCockpitActive = active)}
           onSparkFullscreenChange={(active) => (sparkFullscreenActive = active)}
         />
@@ -700,13 +455,13 @@
         <CompanionRunsPanel
           accountId={selectedAccountId}
           isSignedIn={Boolean($authUser)}
-          onOpenSetup={() => selectTab('setup')}
+          onOpenSettings={() => selectTab('settings')}
         />
       {:else}
         <CompanionSyncPanel
           accountId={selectedAccountId}
           isSignedIn={Boolean($authUser)}
-          onOpenSetup={() => selectTab('setup')}
+          onOpenSettings={() => selectTab('settings')}
         />
       {/if}
     </main>

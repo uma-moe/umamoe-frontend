@@ -7,12 +7,19 @@ import { describe, expect, it } from 'vitest';
 
 const COMPANION_COMPONENTS = [
   'src/pages/companion/CompanionPage.svelte',
+  'src/pages/companion/CompanionChromeHeader.svelte',
   'src/pages/companion/CompanionBridgePanel.svelte',
   'src/pages/companion/CompanionSessionsPanel.svelte',
   'src/pages/companion/CompanionSyncPanel.svelte',
   'src/pages/companion/CompanionRunsPanel.svelte',
   'src/pages/companion/CompanionIntegrationsBar.svelte',
   'src/pages/companion/career/CareerHelperPanel.svelte',
+  'src/pages/companion/career/setup/CareerSetupShell.svelte',
+  'src/pages/companion/career/setup/CareerSetupOverview.svelte',
+  'src/pages/companion/career/setup/CareerSetupDeckStats.svelte',
+  'src/pages/companion/career/setup/CareerSetupSkills.svelte',
+  'src/pages/companion/career/setup/CareerSetupParents.svelte',
+  'src/pages/companion/career/setup/CareerSetupSchedules.svelte',
   'src/components/game/EnergyBar.svelte',
   'src/components/game/MoodBadge.svelte',
   'src/components/game/BondMeter.svelte',
@@ -62,4 +69,124 @@ describe('CompanionPage and static career components client compilation', () => 
       }
     );
   }
+});
+
+describe('Companion R2 navigation, route, and label renames', () => {
+  it('defines Setup at /companion/setup and Settings at /companion/settings in CompanionChromeHeader', () => {
+    const headerSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionChromeHeader.svelte'),
+      'utf8'
+    );
+    expect(headerSource).toContain(
+      "export type CompanionTab = 'settings' | 'career' | 'setup' | 'runs' | 'sync';"
+    );
+    expect(headerSource).toContain(
+      "{ id: 'career', label: 'Career Helper', href: '/companion/career' }"
+    );
+    expect(headerSource).toContain("{ id: 'setup', label: 'Setup', href: '/companion/setup' }");
+    expect(headerSource).toContain(
+      "{ id: 'settings', label: 'Settings', href: '/companion/settings' }"
+    );
+    expect(headerSource).toContain("{ id: 'runs', label: 'Runs', href: '/companion/runs' }");
+    expect(headerSource).toContain("{ id: 'sync', label: 'Sync', href: '/companion/sync' }");
+    expect(headerSource).not.toContain("label: 'Planner'");
+    expect(headerSource).not.toContain('/companion/planner');
+  });
+
+  it('maps /companion/setup, /companion/planner, /companion/settings, and ?setup=1 with matching titles in CompanionPage', () => {
+    const pageSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionPage.svelte'),
+      'utf8'
+    );
+    expect(pageSource).toContain(
+      "if (params.get('setup') === '1') return { tab: 'settings', explicit: true };"
+    );
+    expect(pageSource).toContain(
+      "if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };"
+    );
+    expect(pageSource).toContain(
+      "if (pathname === '/companion/planner') return { tab: 'setup', explicit: true };"
+    );
+    expect(pageSource).toContain(
+      "if (pathname === '/companion/settings') return { tab: 'settings', explicit: true };"
+    );
+    expect(pageSource).toContain("return 'Career Helper - Companion - uma.moe';");
+    expect(pageSource).toContain("return 'Setup - Companion - uma.moe';");
+    expect(pageSource).toContain("return 'Settings - Companion - uma.moe';");
+    expect(pageSource).toContain("return 'Runs - Companion - uma.moe';");
+    expect(pageSource).toContain("return 'Sync - Companion - uma.moe';");
+    expect(pageSource).toContain("onOpenSettings={() => selectTab('settings')}");
+    expect(pageSource).toContain("onOpenSetup={() => selectTab('settings')}");
+  });
+
+  it('uses Open Settings and /companion/settings links across Companion panels', () => {
+    const runsSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionRunsPanel.svelte'),
+      'utf8'
+    );
+    const syncSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionSyncPanel.svelte'),
+      'utf8'
+    );
+    const bridgeSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionBridgePanel.svelte'),
+      'utf8'
+    );
+    const plannerSource = readFileSync(
+      path.resolve('src/pages/companion/career/CareerPlannerPanel.svelte'),
+      'utf8'
+    );
+    const helperSource = readFileSync(
+      path.resolve('src/pages/companion/career/CareerHelperPanel.svelte'),
+      'utf8'
+    );
+
+    expect(runsSource).toContain('onOpenSettings?: () => void');
+    expect(runsSource).toContain('Open Settings');
+    expect(runsSource).not.toContain('Open Setup');
+
+    expect(syncSource).toContain('onOpenSettings?: () => void');
+    expect(syncSource).toContain('Open Settings');
+    expect(syncSource).not.toContain('Open Setup');
+
+    expect(bridgeSource).toContain('Companion Settings');
+    expect(bridgeSource).toContain('/login?returnTo=/companion/settings');
+
+    expect(plannerSource).toContain('/login?returnTo=/companion/setup');
+    expect(plannerSource).toContain('Open Settings');
+    expect(plannerSource).not.toContain('Open Setup');
+
+    expect(helperSource).toContain('Open Settings');
+  });
+
+  it('updates shared plan and race schedule pages to link to /companion/setup with Setup labels', () => {
+    const sharedPlanSource = readFileSync(
+      path.resolve('src/pages/companion/career/SharedCareerPlanPage.svelte'),
+      'utf8'
+    );
+    const sharedScheduleSource = readFileSync(
+      path.resolve('src/pages/companion/career/SharedRaceSchedulePage.svelte'),
+      'utf8'
+    );
+
+    for (const source of [sharedPlanSource, sharedScheduleSource]) {
+      expect(source).toContain('href="/companion/setup"');
+      expect(source).toContain('Open Career Setup');
+      expect(source).toContain('Open Setup');
+      expect(source).not.toContain('/companion/planner');
+      expect(source).not.toContain('Open Career Planner');
+      expect(source).not.toContain('Open Planner');
+    }
+  });
+
+  it('keeps /companion/setup, /companion/settings, and /companion/planner in SAFE_RETURN_PATHS and defaults LoginPage to /companion/setup', () => {
+    const authSource = readFileSync(path.resolve('src/services/auth/auth-state.ts'), 'utf8');
+    const loginSource = readFileSync(path.resolve('src/pages/auth/LoginPage.svelte'), 'utf8');
+
+    expect(authSource).toContain("'/companion/setup'");
+    expect(authSource).toContain("'/companion/settings'");
+    expect(authSource).toContain("'/companion/planner'");
+    expect(loginSource).toContain("'/companion/setup'");
+    expect(loginSource).not.toContain("'/companion/planner'");
+  });
 });

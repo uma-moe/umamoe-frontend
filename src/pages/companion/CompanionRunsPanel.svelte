@@ -32,10 +32,10 @@
   interface Props {
     accountId: string;
     isSignedIn?: boolean;
-    onOpenSetup?: () => void;
+    onOpenSettings?: () => void;
   }
 
-  let { accountId, isSignedIn = false, onOpenSetup }: Props = $props();
+  let { accountId, isSignedIn = false, onOpenSettings }: Props = $props();
 
   let loading = $state(false);
   let error = $state('');
@@ -387,13 +387,13 @@
           Link Trainer ID
         </Button>
       {/if}
-      {#if onOpenSetup}
+      {#if onOpenSettings}
         <Button
           variant="secondary"
           size="sm"
-          onclick={onOpenSetup}
+          onclick={onOpenSettings}
         >
-          Open Setup
+          Open Settings
         </Button>
       {/if}
     {/snippet}

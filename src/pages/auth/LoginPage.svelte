@@ -51,7 +51,7 @@
       await completeLogin(response.token);
       const destination =
         safeAuthReturnTo(new URLSearchParams(window.location.search).get('returnTo')) ??
-        '/companion/planner';
+        '/companion/setup';
       await router.navigate(destination as '/', { replace: true });
     } catch (reason) {
       error = reason instanceof Error ? reason.message : 'Local sign-in failed.';
@@ -85,7 +85,7 @@
 </script>
 
 <svelte:head>
-  <title>Sign in · uma.moe</title>
+  <title>Sign in - uma.moe</title>
   <meta
     name="robots"
     content="noindex"

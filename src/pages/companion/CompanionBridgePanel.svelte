@@ -518,7 +518,7 @@
       const parsedTtl = Math.max(1, Math.min(1440, Number(ttlMinutesText) || 15));
       await session.connect({ endpoint, token, ttlMinutes: parsedTtl });
     } catch {
-      /* session.lastError holds the validation or transport failure. */
+      void 0;
     } finally {
       connecting = false;
     }
@@ -584,13 +584,13 @@
     aria-labelledby="setup-steps-heading"
   >
     <div class="setup-head">
-      <h2 id="setup-steps-heading">Quick Setup</h2>
+      <h2 id="setup-steps-heading">Companion Settings</h2>
       <div class="setup-actions">
         {#if !isSignedIn}
           <Button
             variant={desktop?.uploadKey ? 'secondary' : 'primary'}
             size="sm"
-            href="/login?returnTo=/companion"
+            href="/login?returnTo=/companion/settings"
           >
             Sign In
           </Button>
@@ -865,7 +865,7 @@
             <Button
               variant="primary"
               size="sm"
-              href="/login?returnTo=/companion"
+              href="/login?returnTo=/companion/settings"
             >
               Sign In
             </Button>

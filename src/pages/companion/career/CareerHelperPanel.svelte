@@ -2295,7 +2295,7 @@
             size="sm"
             onclick={onOpenSetup}
           >
-            Open Setup
+            Open Settings
           </Button>
         {:else if session.connectionState === 'connected'}
           <Button

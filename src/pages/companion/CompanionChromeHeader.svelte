@@ -1,0 +1,315 @@
+<script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import SelectField from '@/components/controls/SelectField.svelte';
+  import LogoMark from '@/components/LogoMark.svelte';
+  import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
+  import { authReady, authUser } from '@/services/auth/auth-state';
+  import type { LinkedAccount } from '@/services/auth/auth-types';
+  import type { ClientConnectionState } from '@/services/client/client-types';
+  import { theme, toggleTheme } from '@/stores/theme';
+  import {
+    formatDesktopWindowLayout,
+    type DesktopCompanionStatus,
+    type DesktopWindowAction
+  } from './companion-live-state';
+
+  export type CompanionTab = 'settings' | 'career' | 'setup' | 'runs' | 'sync';
+
+  interface Props {
+    activeTab?: CompanionTab | '';
+    hasLiveCareer?: boolean;
+    liveTurnNumber?: number | null;
+    connectionState?: ClientConnectionState;
+    desktopStatus?: DesktopCompanionStatus | null;
+    verifiedAccounts?: LinkedAccount[];
+    selectedAccountId?: string;
+    headingId?: string;
+    isPrimaryHeading?: boolean;
+    returnTo?: string;
+    compact?: boolean;
+    navigationLinks?: boolean;
+    onSelectTab?: (tab: CompanionTab) => void;
+    onWindowAction?: (action: DesktopWindowAction) => void;
+    onAccountChange?: (accountId: string) => void;
+  }
+
+  let {
+    activeTab = '',
+    hasLiveCareer = false,
+    liveTurnNumber = null,
+    connectionState = 'connected',
+    desktopStatus = null,
+    verifiedAccounts = [],
+    selectedAccountId = $bindable(''),
+    headingId,
+    isPrimaryHeading = false,
+    returnTo = '/companion',
+    compact = false,
+    navigationLinks = false,
+    onSelectTab,
+    onWindowAction,
+    onAccountChange
+  }: Props = $props();
+
+  const navTabs: ReadonlyArray<{ id: CompanionTab; label: string; href: string }> = [
+    { id: 'career', label: 'Career Helper', href: '/companion/career' },
+    { id: 'setup', label: 'Setup', href: '/companion/setup' },
+    { id: 'settings', label: 'Settings', href: '/companion/settings' },
+    { id: 'runs', label: 'Runs', href: '/companion/runs' },
+    { id: 'sync', label: 'Sync', href: '/companion/sync' }
+  ];
+
+  const companionTabItems = $derived<TabItem[]>(
+    navTabs.map((tab) => ({
+      id: tab.id,
+      label: tab.label,
+      href: navigationLinks ? tab.href : undefined,
+      badge:
+        tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
+          ? `T${liveTurnNumber}`
+          : undefined
+    }))
+  );
+
+  const showStatusPill = $derived(connectionState !== 'connected');
+
+  const connectionLabel = $derived.by(() => {
+    switch (connectionState) {
+      case 'connected':
+        return desktopStatus?.pluginConnected ? 'Live' : 'Connected';
+      case 'pairing':
+        return 'Pairing';
+      case 'reconnecting':
+        return 'Reconnecting';
+      case 'cloud-fallback':
+        return 'Cloud';
+      default:
+        return 'Offline';
+    }
+  });
+
+  const dockPresetOptions = [
+    {
+      value: 'career-slot',
+      label: 'Career Slot',
+      title: "Overlay inside Uma Musume's right Career Profile pane"
+    },
+    {
+      value: 'beside-game',
+      label: 'Side-by-Side',
+      title: 'Tile game left and companion flush right'
+    }
+  ];
+
+  const windowMenuItems = $derived<MenuItem[]>([
+    {
+      id: 'career-slot',
+      label: 'Career Profile Slot',
+      description: 'Overlay inside landscape Uma Musume right pane',
+      icon: 'grid',
+      checked: desktopStatus?.windowLayout === 'career-slot'
+    },
+    {
+      id: 'beside-game',
+      label: 'Tile Beside Game',
+      description: 'Dock game left and companion flush right',
+      icon: 'crop',
+      checked: desktopStatus?.windowLayout === 'beside-game'
+    },
+    {
+      id: 'pop-out',
+      label: 'Pop-out Window',
+      description: 'Detached always-on-top floating window',
+      icon: 'expand',
+      checked: desktopStatus?.windowLayout === 'pop-out'
+    },
+    {
+      id: 'right-third',
+      label: 'Right 1/3 Sidebar',
+      checked: desktopStatus?.windowLayout === 'right-third',
+      separator: true
+    },
+    {
+      id: 'right-half',
+      label: 'Right 1/2 Screen',
+      checked: desktopStatus?.windowLayout === 'right-half'
+    },
+    {
+      id: 'full',
+      label: 'Full Screen',
+      checked: desktopStatus?.windowLayout === 'full'
+    },
+    {
+      id: 'game-windowed',
+      label: 'Game: Windowed',
+      checked: desktopStatus?.gameDisplayMode === 'windowed',
+      separator: true
+    },
+    {
+      id: 'game-bordered-full',
+      label: 'Game: Bordered Fullscreen',
+      checked: desktopStatus?.gameDisplayMode === 'bordered-full'
+    },
+    {
+      id: 'game-borderless',
+      label: 'Game: Borderless Fullscreen',
+      checked: desktopStatus?.gameDisplayMode === 'borderless'
+    },
+    {
+      id: 'toggle-topmost',
+      label: 'Keep Companion on Top',
+      toggle: true,
+      checked: Boolean(desktopStatus?.alwaysOnTop),
+      separator: true
+    },
+    {
+      id: 'open_browser',
+      label: 'Open in New Browser Tab',
+      icon: 'external'
+    }
+  ]);
+
+  const accountOptions = $derived(
+    verifiedAccounts.map((account) => ({
+      value: account.account_id,
+      label: account.trainer_name || account.account_id,
+      description: account.account_id
+    }))
+  );
+</script>
+
+<header
+  class="companion-chrome-bar"
+  class:is-compact={compact}
+>
+  <div class="companion-chrome-left">
+    <a
+      class="companion-brand"
+      href="/companion/career"
+      title="uma.moe Companion"
+      aria-label="uma.moe Companion"
+    >
+      <LogoMark size={20} />
+      {#if isPrimaryHeading}
+        <h1 id={headingId}>Companion</h1>
+      {:else}
+        <span class="companion-brand-label">Companion</span>
+      {/if}
+    </a>
+
+    <div class="companion-tabs-wrap">
+      <Tabs
+        items={companionTabItems}
+        value={activeTab}
+        variant="pills"
+        compact
+        label="Companion sections"
+        onchange={(next) => onSelectTab?.(next as CompanionTab)}
+      />
+    </div>
+
+    {#if showStatusPill}
+      <span
+        class="companion-pill"
+        title={`Desktop companion bridge: ${connectionState}`}
+      >
+        <span
+          class="status-dot"
+          class:status-dot--pairing={connectionState === 'pairing' ||
+            connectionState === 'reconnecting'}
+        ></span>
+        <span>{connectionLabel}</span>
+      </span>
+    {/if}
+    {#if desktopStatus?.silentMode}
+      <span
+        class="companion-pill"
+        title="Silent Mode active"
+      >
+        <span class="status-dot status-dot--silent"></span>
+        <span>Silent</span>
+      </span>
+    {/if}
+  </div>
+
+  <div class="companion-controls">
+    {#if connectionState === 'connected' && desktopStatus?.capabilities.windowDocking && onWindowAction}
+      <div
+        class="companion-dock-controls"
+        aria-label="Window docking presets"
+      >
+        <div class="dock-preset-swap">
+          <SegmentedControl
+            label="Window docking mode"
+            compact
+            options={dockPresetOptions}
+            value={desktopStatus.windowLayout}
+            onchange={(next) => onWindowAction(next as DesktopWindowAction)}
+          />
+        </div>
+        <div class="companion-layout-menu">
+          <Menu
+            label={desktopStatus.windowLayout === 'career-slot' ||
+            desktopStatus.windowLayout === 'beside-game'
+              ? 'Layouts'
+              : formatDesktopWindowLayout(desktopStatus.windowLayout)}
+            ariaLabel="Window layout and game display options"
+            menuLabel="Window & game display"
+            icon="crop"
+            items={windowMenuItems}
+            onselect={(id) => onWindowAction(id as DesktopWindowAction)}
+          />
+        </div>
+      </div>
+    {/if}
+
+    <div class="companion-account-group">
+      {#if $authUser}
+        {#if verifiedAccounts.length > 0}
+          <div class="companion-account-select">
+            <SelectField
+              id="companion-account-select"
+              label="Trainer account"
+              hideLabel
+              prefixIcon="user"
+              options={accountOptions}
+              bind:value={selectedAccountId}
+              onchange={(next) => onAccountChange?.(next)}
+            />
+          </div>
+        {:else}
+          <Button
+            variant="secondary"
+            size="sm"
+            href="/settings"
+          >
+            Link
+          </Button>
+        {/if}
+      {:else if $authReady}
+        <Button
+          variant="secondary"
+          size="sm"
+          href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
+        >
+          Sign In
+        </Button>
+      {/if}
+
+      <IconButton
+        icon={$theme === 'dark' ? 'sun' : 'moon'}
+        size="sm"
+        label="Toggle theme"
+        title="Toggle dark / light theme"
+        onclick={toggleTheme}
+      />
+    </div>
+  </div>
+</header>
+
+<style>
+  @import './companion-chrome-header.css';
+</style>

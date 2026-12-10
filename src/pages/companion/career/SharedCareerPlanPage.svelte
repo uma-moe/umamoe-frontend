@@ -176,9 +176,9 @@
           <Button
             variant="primary"
             size="sm"
-            href="/companion/planner"
+            href="/companion/setup"
           >
-            Open Career Planner
+            Open Career Setup
           </Button>
         {/snippet}
       </EmptyState>
@@ -196,10 +196,10 @@
             <div>
               <h1>{traineeName}</h1>
               <p class="shared-plan-card__meta">
-                {shared.plan.name} · {scenarioLabel(shared.plan.scenario_id) ??
-                  `Scenario ${shared.plan.scenario_id}`} · {styleLabel}
+                {shared.plan.name}, {scenarioLabel(shared.plan.scenario_id) ??
+                  `Scenario ${shared.plan.scenario_id}`}, {styleLabel}
                 {#if shared.trainer_name}
-                  · by {shared.trainer_name}
+                  (by {shared.trainer_name})
                 {/if}
               </p>
             </div>
@@ -218,9 +218,9 @@
             <Button
               variant="secondary"
               size="sm"
-              href="/companion/planner"
+              href="/companion/setup"
             >
-              Open Planner
+              Open Setup
             </Button>
           </div>
         </header>
@@ -337,13 +337,22 @@
             {#each shared.plan.parents as parents, index (index)}
               <ul class="shared-plan-card__list">
                 {#if parents.blue.length > 0}
-                  <li><strong>Blue:</strong> {factorNames(parents.blue)}</li>
+                  <li>
+                    <strong>Blue:</strong>
+                    {factorNames(parents.blue)}
+                  </li>
                 {/if}
                 {#if parents.pink.length > 0}
-                  <li><strong>Pink:</strong> {factorNames(parents.pink)}</li>
+                  <li>
+                    <strong>Pink:</strong>
+                    {factorNames(parents.pink)}
+                  </li>
                 {/if}
                 {#if parents.white.length > 0}
-                  <li><strong>White:</strong> {factorNames(parents.white)}</li>
+                  <li>
+                    <strong>White:</strong>
+                    {factorNames(parents.white)}
+                  </li>
                 {/if}
                 {#if parents.note}
                   <li>{parents.note}</li>
