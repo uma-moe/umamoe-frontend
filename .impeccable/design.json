@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T01:15:00Z",
+  "generatedAt": "2026-12-10T01:28:00Z",
   "title": "Design System: uma.moe",
   "extensions": {
     "colorMeta": {
@@ -60,22 +60,22 @@
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Hero headings on landing or home surfaces only." },
+      "display": { "displayName": "Display", "purpose": "Home hero headings only." },
       "headline": { "displayName": "Headline", "purpose": "Page titles inside .page-header h1." },
-      "title": { "displayName": "Title", "purpose": "Section and card titles aligned on one line with controls." },
+      "title": { "displayName": "Title", "purpose": "Section, table, and chart headings aligned on one row with controls." },
       "body": { "displayName": "Body", "purpose": "Standard interface copy and field inputs." },
       "label": { "displayName": "Label", "purpose": "Buttons, tabs, segmented switches, filter chips, and compact cells." },
-      "caption": { "displayName": "Caption", "purpose": "Badges, table metadata, chart ticks, and dense companion overlays." },
-      "mono": { "displayName": "Mono", "purpose": "Trainer IDs, SQL/UQL queries, timings, and share codes." }
+      "caption": { "displayName": "Caption", "purpose": "Badges, chart ticks, metadata, and compact Career Helper readouts." },
+      "mono": { "displayName": "Mono", "purpose": "Trainer IDs, SQL/UQL editors, race timings, and numeric codes." }
     },
     "shadows": [
       { "name": "card-hover", "value": "0 4px 12px rgb(0 0 0 / 0.2)", "purpose": "Subtle hover lift on interactive cards." },
-      { "name": "dropdown", "value": "0 8px 24px rgb(0 0 0 / 0.5)", "purpose": "Popovers, autocomplete lists, and menus." },
+      { "name": "dropdown", "value": "0 8px 24px rgb(0 0 0 / 0.5)", "purpose": "Popovers, autocomplete panels, and menus." },
       { "name": "dialog", "value": "0 20px 60px rgb(0 0 0 / 0.7)", "purpose": "Modal dialog overlays." },
       { "name": "focus-ring", "value": "0 0 0 2px rgb(100 181 246 / 0.22)", "purpose": "Keyboard focus visibility ring." }
     ],
     "motion": [
-      { "name": "duration-fast", "value": "150ms", "purpose": "Button, input, and border hover transitions." },
+      { "name": "duration-fast", "value": "150ms", "purpose": "Button, input, checkbox, and border transitions." },
       { "name": "duration-normal", "value": "200ms", "purpose": "Standard panel and control state transitions." },
       { "name": "easing-standard", "value": "ease", "purpose": "Default easing across controls." }
     ],
@@ -93,15 +93,15 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "High-emphasis action using Track Sky fill and deep ink label.",
-      "html": "<button class=\"ds-btn-primary\" type=\"button\">Save plan</button>",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Run simulation</button>",
       "css": ".ds-btn-primary { min-height: var(--touch-target, 38px); padding: 0 var(--space-4, 1rem); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 0.5rem); border: 1px solid transparent; border-radius: var(--radius-md, 8px); background: var(--color-accent, #64b5f6); color: var(--button-primary-text, #07121d); font-size: var(--font-sm, 0.8125rem); font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; transition: background 150ms ease; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--color-accent, #64b5f6) 88%, white); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent, #64b5f6); outline-offset: 2px; box-shadow: var(--focus-ring, 0 0 0 2px rgb(100 181 246 / 0.22)); }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Default toolbar and form action on recessed charcoal fill with neutral hairline.",
-      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Copy link</button>",
+      "description": "Default toolbar and filter action on recessed charcoal fill with neutral hairline.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Compare builds</button>",
       "css": ".ds-btn-secondary { min-height: 36px; padding: 0 var(--space-3, 0.75rem); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 0.5rem); border: 1px solid var(--factor-field-border, rgb(255 255 255 / 0.1)); border-radius: var(--radius-md, 8px); background: var(--factor-field-bg, #141414); color: var(--color-text, #ffffff); font-size: var(--font-sm, 0.8125rem); font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; transition: border-color 150ms ease; } .ds-btn-secondary:hover { border-color: var(--border-secondary, rgb(255 255 255 / 0.2)); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-accent, #64b5f6); outline-offset: 2px; }"
     },
     {
@@ -109,7 +109,7 @@
       "kind": "button",
       "refersTo": "button-ghost",
       "description": "Low-emphasis button that keeps a neutral hairline so actions never look like raw text.",
-      "html": "<button class=\"ds-btn-ghost\" type=\"button\">Stop sharing</button>",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\">Reset filters</button>",
       "css": ".ds-btn-ghost { min-height: 36px; padding: 0 var(--space-3, 0.75rem); display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--factor-field-border, rgb(255 255 255 / 0.1)); border-radius: var(--radius-md, 8px); background: transparent; color: var(--color-text-muted, rgb(255 255 255 / 0.7)); font-size: var(--font-sm, 0.8125rem); font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; transition: background 150ms ease, border-color 150ms ease; } .ds-btn-ghost:hover { background: var(--factor-field-bg, #141414); border-color: var(--border-secondary, rgb(255 255 255 / 0.2)); }"
     },
     {
@@ -123,59 +123,59 @@
     {
       "name": "Segmented Control",
       "kind": "nav",
-      "refersTo": "segmented-control",
-      "description": "Single-row compact radio switch for modes, regions, or view toggles.",
-      "html": "<div class=\"ds-segments\" role=\"radiogroup\" aria-label=\"Server\"><button class=\"ds-seg ds-seg--active\" type=\"button\">Global</button><button class=\"ds-seg\" type=\"button\">JP</button></div>",
+      "refersTo": "button-secondary",
+      "description": "Single-row radio switch for running styles, distances, or report views.",
+      "html": "<div class=\"ds-segments\" role=\"radiogroup\" aria-label=\"Running style\"><button class=\"ds-seg ds-seg--active\" type=\"button\">Front</button><button class=\"ds-seg\" type=\"button\">Pace</button><button class=\"ds-seg\" type=\"button\">Late</button><button class=\"ds-seg\" type=\"button\">End</button></div>",
       "css": ".ds-segments { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-border, rgb(255 255 255 / 0.12)); border-radius: var(--radius-md, 8px); background: var(--factor-field-bg, #141414); } .ds-seg { min-height: 30px; padding: 0 var(--space-3, 0.75rem); border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--color-text-muted, rgb(255 255 255 / 0.7)); font-size: var(--font-sm, 0.8125rem); font-weight: 700; white-space: nowrap; cursor: pointer; } .ds-seg:hover { color: var(--color-text, #ffffff); } .ds-seg--active { background: rgb(var(--accent-primary-rgb, 100 181 246) / 0.14); color: var(--color-accent, #64b5f6); }"
+    },
+    {
+      "name": "Tinted Series Checkbox",
+      "kind": "custom",
+      "refersTo": "checkbox-swatch",
+      "description": "Chart legend and timeline toggle carrying series colour inside the checkbox swatch rather than a card border.",
+      "html": "<div class=\"ds-legend\"><label class=\"ds-check\"><span class=\"ds-check-box ds-check-box--sky\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 16 16\" fill=\"none\"><path d=\"M3 8.5L6.5 12L13 4.5\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"ds-check-copy\"><strong>Front Runner</strong><small>34.2% win</small></span></label><label class=\"ds-check\"><span class=\"ds-check-box ds-check-box--sage\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 16 16\" fill=\"none\"><path d=\"M3 8.5L6.5 12L13 4.5\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"ds-check-copy\"><strong>Pace Chaser</strong><small>28.6% win</small></span></label></div>",
+      "css": ".ds-legend { display: flex; gap: 16px; } .ds-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .ds-check-box { width: 20px; height: 20px; border-radius: var(--radius-xs, 4px); display: grid; place-items: center; color: #07121d; } .ds-check-box--sky { background: var(--accent-primary, #64b5f6); } .ds-check-box--sage { background: var(--accent-secondary, #81c784); } .ds-check-copy { display: flex; flex-direction: column; line-height: 1.2; } .ds-check-copy strong { color: var(--color-text, #ffffff); font-size: var(--font-sm, 0.8125rem); font-weight: 600; white-space: nowrap; } .ds-check-copy small { color: var(--text-muted, rgb(255 255 255 / 0.5)); font-size: var(--font-xs, 0.6875rem); font-variant-numeric: tabular-nums; white-space: nowrap; }"
     },
     {
       "name": "Filter Chip",
       "kind": "chip",
       "refersTo": "filter-chip",
-      "description": "Toggleable pill filter for sparks, distances, and categories.",
-      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip--active\" type=\"button\">Mile</button><button class=\"ds-chip\" type=\"button\">Pace Chaser</button></div>",
+      "description": "Toggleable pill filter for surfaces, distances, and spark categories.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip--active\" type=\"button\">Mile</button><button class=\"ds-chip\" type=\"button\">Turf</button></div>",
       "css": ".ds-chips { display: inline-flex; gap: 6px; } .ds-chip { min-height: 34px; padding: 0 var(--space-3, 0.75rem); display: inline-flex; align-items: center; border: 1px solid var(--color-border, rgb(255 255 255 / 0.12)); border-radius: var(--radius-pill, 999px); background: var(--factor-field-bg, #141414); color: var(--color-text-muted, rgb(255 255 255 / 0.7)); font-size: var(--font-sm, 0.8125rem); font-weight: 700; white-space: nowrap; cursor: pointer; } .ds-chip:hover { border-color: var(--color-border-strong, rgb(255 255 255 / 0.2)); color: var(--color-text, #ffffff); } .ds-chip--active { background: var(--color-accent-soft, rgb(100 181 246 / 0.15)); color: var(--color-accent, #64b5f6); }"
     },
     {
-      "name": "Status Badge",
-      "kind": "chip",
-      "refersTo": "badge-neutral",
-      "description": "Borderless tonal pill for LB levels, borrow flags, and status indicators.",
-      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge--success\">LB4</span><span class=\"ds-badge ds-badge--accent\">Borrow</span><span class=\"ds-badge ds-badge--neutral\">Not owned</span></div>",
-      "css": ".ds-badges { display: inline-flex; gap: 6px; } .ds-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: var(--radius-pill, 999px); font-size: var(--font-xs, 0.6875rem); font-weight: 750; line-height: 1; white-space: nowrap; } .ds-badge--neutral { background: var(--color-surface-2, #161616); color: var(--color-text-muted, rgb(255 255 255 / 0.7)); } .ds-badge--accent { background: var(--color-accent-soft, rgb(100 181 246 / 0.15)); color: var(--color-accent, #64b5f6); } .ds-badge--success { background: var(--color-secondary-soft, rgb(129 199 132 / 0.14)); color: var(--color-secondary, #81c784); }"
-    },
-    {
-      "name": "Surface Card",
+      "name": "Telemetry Card",
       "kind": "card",
       "refersTo": "card-surface",
-      "description": "Flat neutral-bordered data container with title-row controls and tabular metrics.",
-      "html": "<section class=\"ds-card\"><header class=\"ds-card-head\"><strong>Target Stats</strong><span class=\"ds-card-meta\">Grandmasters</span></header><dl class=\"ds-card-grid\"><div><dt>Speed</dt><dd>1450</dd></div><div><dt>Stamina</dt><dd>850</dd></div><div><dt>Power</dt><dd>1150</dd></div></dl></section>",
-      "css": ".ds-card { width: 320px; padding: var(--space-4, 1rem); border: 1px solid var(--card-surface-border, rgb(255 255 255 / 0.12)); border-radius: var(--radius-lg, 12px); background: var(--card-surface-bg, #161616); color: var(--color-text, #ffffff); display: flex; flex-direction: column; gap: var(--space-3, 0.75rem); } .ds-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2, 0.5rem); font-size: var(--font-md, 0.875rem); } .ds-card-meta { color: var(--text-muted, rgb(255 255 255 / 0.5)); font-size: var(--font-xs, 0.6875rem); } .ds-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2, 0.5rem); margin: 0; } .ds-card-grid dt { color: var(--text-muted, rgb(255 255 255 / 0.5)); font-size: var(--font-xs, 0.6875rem); } .ds-card-grid dd { margin: 2px 0 0; font-size: var(--font-sm, 0.8125rem); font-weight: 700; font-variant-numeric: tabular-nums; }"
+      "description": "Flat neutral-bordered analysis card with title-row controls and single-line tabular metrics.",
+      "html": "<section class=\"ds-card\"><header class=\"ds-card-head\"><strong>Race Simulator</strong><span class=\"ds-card-meta\">Tokyo 2400m Turf</span></header><dl class=\"ds-card-grid\"><div><dt>Win Rate</dt><dd>41.8%</dd></div><div><dt>Full Spurt</dt><dd>94.2%</dd></div><div><dt>Avg Finish</dt><dd>2.14</dd></div></dl></section>",
+      "css": ".ds-card { width: 320px; padding: var(--space-4, 1rem); border: 1px solid var(--card-surface-border, rgb(255 255 255 / 0.12)); border-radius: var(--radius-lg, 12px); background: var(--card-surface-bg, #161616); color: var(--color-text, #ffffff); display: flex; flex-direction: column; gap: var(--space-3, 0.75rem); } .ds-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2, 0.5rem); font-size: var(--font-md, 0.875rem); } .ds-card-meta { color: var(--text-muted, rgb(255 255 255 / 0.5)); font-size: var(--font-xs, 0.6875rem); white-space: nowrap; } .ds-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2, 0.5rem); margin: 0; } .ds-card-grid dt { color: var(--text-muted, rgb(255 255 255 / 0.5)); font-size: var(--font-xs, 0.6875rem); white-space: nowrap; } .ds-card-grid dd { margin: 2px 0 0; font-size: var(--font-sm, 0.8125rem); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }"
     }
   ],
   "narrative": {
     "northStar": "The Race Telemetry Workbench",
-    "overview": "uma.moe is a dense analysis tool for Umamusume players. Every screen, from a 320px phone to a 1080p desktop, stays slim with no vertical space that carries nothing and no line break that splits a value, a label, or a group of controls. Layouts are balanced and flat by default, keeping borders strictly neutral on rounded shapes while expressing series and game attributes through fills, dots, and tinted checkboxes.",
+    "overview": "uma.moe is a dense analysis tool for Uma Musume players. Every screen, from a 320px phone to a 1080p desktop, stays slim with no vertical space that carries nothing and no line break that splits a value, a label, or a group of controls. Layouts are balanced and flat by default, keeping borders strictly neutral on rounded shapes while expressing series and game attributes through tinted checkboxes, dots, chart lines, and fills.",
     "keyCharacteristics": [
-      "Dark-first monochrome charcoal surfaces with crisp hairlines and light-theme parity in src/styles/tokens.css.",
-      "High data density with single-line tabular numbers, compact toolbars, and matched control heights.",
-      "Strict reuse of the shared Svelte component library under src/components (previewed at /ui).",
-      "Colour reserved for interactive focus, semantic status, and canonical game attributes inside fills, dots, and tinted checkboxes rather than borders."
+      "Dark-first monochrome charcoal surfaces with crisp neutral hairlines and full light-theme parity in src/styles/tokens.css.",
+      "High data density across tables, charts, simulator reports, replay timelines, and the Career Helper with single-line tabular values and matched control heights.",
+      "Shared Svelte library primitives under src/components (previewed at /ui), never hand-drawn duplicate controls.",
+      "Colour reserved for interactive focus, semantic status, and canonical game attributes inside fills, dots, chart lines, and tinted checkboxes rather than borders."
     ],
     "rules": [
       {
         "name": "The Neutral Rounded Border Rule",
-        "body": "Borders on rounded shapes stay on the neutral border tokens. Communicate series, status, or team identity through a tinted fill, a dot, or a tinted checkbox, never a coloured outline or side stripe.",
+        "body": "Borders on rounded shapes stay on the neutral border tokens. Communicate series, style, status, or team identity through a tinted checkbox, a dot, a chart line, or a fill, never a coloured outline or side stripe.",
         "section": "colors"
       },
       {
         "name": "The Game Semantics Rule",
-        "body": "Stat, aptitude, rank, grade, and spark colours live in src/styles/tokens.css and are reused consistently across tables, charts, simulator outputs, and companion panels.",
+        "body": "Stat, aptitude, rank, grade, distance, and spark tokens live in src/styles/tokens.css and are reused consistently across Database, Veterans, Simulator, CM Data, Team Trials, Race Analysis, Timeline, and Career Helper.",
         "section": "colors"
       },
       {
         "name": "The Single-Line Metric Rule",
-        "body": "Numbers, names, and control labels never wrap onto a second line. Apply white-space: nowrap, font-variant-numeric: tabular-nums, and ellipsis truncation in narrow columns instead of widening tables or wrapping labels.",
+        "body": "Headings, numbers, names, and control labels never wrap onto a second line. Use white-space: nowrap, font-variant-numeric: tabular-nums, and ellipsis truncation in pinned columns instead of widening tables or wrapping labels.",
         "section": "typography"
       },
       {
