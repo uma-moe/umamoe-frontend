@@ -538,10 +538,9 @@ describe('CareerSetupShell', () => {
     expect(screen.getByText('No trainee selected')).toBeTruthy();
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Schedules' }));
-    expect(await screen.findByText('No active race schedule')).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'New schedule' }));
     expect(await screen.findByLabelText('Name')).toBeTruthy();
     expect(screen.getByText('Import Race History JSON')).toBeTruthy();
+    expect(screen.getByText('Junior Year')).toBeTruthy();
   });
 
   it('preserves unsaved edits across tab switches and reflects them immediately on Overview', async () => {
@@ -577,7 +576,7 @@ describe('CareerSetupShell', () => {
     await fireEvent.click(speedChip);
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Schedules' }));
-    expect(await screen.findByText('No active race schedule')).toBeTruthy();
+    expect(await screen.findByText('Junior Year')).toBeTruthy();
 
     await fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(await screen.findByText('Draft Mile Edit')).toBeTruthy();
@@ -590,7 +589,7 @@ describe('CareerSetupShell', () => {
     expect((screen.getByLabelText('Plan Name') as HTMLInputElement).value).toBe('Draft Mile Edit');
   });
 
-  it('renders only one icon image per empty Support Deck slot on Overview', async () => {
+  it('renders 6 visual Support Deck slot cards on Overview and jumps to Deck & Stats on click', async () => {
     localStorage.setItem(
       DECLARATION_STORAGE_KEY,
       JSON.stringify({ card_id: 100602, scenario_id: 4, style: 'senko' })
@@ -610,18 +609,76 @@ describe('CareerSetupShell', () => {
     });
 
     await screen.findByText('Support Deck');
-    const deckRows = container.querySelectorAll('.setup-overview__deck-row');
-    expect(deckRows).toHaveLength(6);
+    const deckCards = container.querySelectorAll('.setup-overview__slot-card');
+    expect(deckCards).toHaveLength(6);
 
-    const filledRow = deckRows[0]!;
-    expect(filledRow.querySelectorAll('img')).toHaveLength(2);
+    const filledCard = deckCards[0]!;
+    expect(filledCard.querySelector('.setup-overview__slot-img')).toBeTruthy();
 
-    for (let index = 1; index < deckRows.length; index += 1) {
-      const emptyRow = deckRows[index]!;
-      expect(emptyRow.querySelector('.setup-overview__slot-art--empty img')).toBeTruthy();
-      expect(emptyRow.querySelector('.setup-overview__slot-top img')).toBeNull();
-      expect(emptyRow.querySelectorAll('img')).toHaveLength(1);
+    for (let index = 1; index < deckCards.length; index += 1) {
+      const emptyCard = deckCards[index]!;
+      expect(emptyCard.querySelector('.setup-overview__slot-img')).toBeNull();
+      expect(emptyCard.querySelector('.setup-overview__slot-placeholder')).toBeTruthy();
     }
+
+    await fireEvent.click(deckCards[2]!);
+    expect(await screen.findByRole('listbox', { name: 'Support deck slots' })).toBeTruthy();
+    expect(screen.getByText('Slot 3')).toBeTruthy();
+  });
+
+  it('fills deck slots from the inline visual card grid and advances to the next empty slot', async () => {
+    localStorage.setItem(
+      DECLARATION_STORAGE_KEY,
+      JSON.stringify({ card_id: 100602, scenario_id: 4, style: 'senko' })
+    );
+
+    render(CareerSetupShell, {
+      accountId: '900000000001',
+      region: 'global',
+      scenarios: [{ id: 4, label: 'Trackblazer' }],
+      characterOptions: [{ id: '100602', name: 'Oguri Cap' }],
+      characterName: () => 'Oguri Cap',
+      supportCardName: (id: number) =>
+        id === 30028 ? 'Kitasan Black' : id === 30016 ? 'Super Creek' : `Support ${id}`,
+      supportCards: [
+        {
+          id: '30028',
+          title: 'Kitasan Black',
+          character: 'Kitasan Black',
+          type: 'Speed',
+          rarity: 'SSR'
+        },
+        {
+          id: '30016',
+          title: 'Super Creek',
+          character: 'Super Creek',
+          type: 'Stamina',
+          rarity: 'SSR'
+        }
+      ],
+      roster: [
+        {
+          account_id: '900000000001',
+          support_card_id: 30028,
+          limit_break: 4,
+          level: 50,
+          experience: 0,
+          updated_at: '2026-12-10T00:00:00Z'
+        }
+      ],
+      localSkills: sampleSkills,
+      localPrograms: samplePrograms
+    });
+
+    await screen.findByText('Support Deck');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Deck & Stats' }));
+    await screen.findByRole('listbox', { name: 'Support deck slots' });
+
+    await fireEvent.click(screen.getByRole('option', { name: /Slot 2/ }));
+    await fireEvent.click(screen.getByRole('button', { name: /Super Creek/ }));
+
+    expect(screen.getByRole('option', { name: /Slot 2: Super Creek/ })).toBeTruthy();
+    expect(screen.getByText('Slot 3')).toBeTruthy();
   });
 
   it('keeps a newly saved schedule active without flashing empty state before list refreshes', async () => {

@@ -19,7 +19,7 @@
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import { normalizeRegion, type GameRegion } from '../companion-live-state';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
-  import { loadLocalMasterCatalog } from './local-master';
+  import { loadLocalMasterCatalog, type MasterSupportCardEffects } from './local-master';
   import CareerSetupShell from './setup/CareerSetupShell.svelte';
 
   interface Props {
@@ -35,6 +35,9 @@
   let supportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
   let localSkills = $state.raw<ReadonlyMap<number, SkillData> | null>(null);
   let localPrograms = $state.raw<ReadonlyMap<number, RaceProgramEntry> | null>(null);
+  let localSupportEffects = $state.raw<ReadonlyMap<number, MasterSupportCardEffects> | null>(null);
+  let localSupportHints = $state.raw<ReadonlyMap<number, number[]> | null>(null);
+  let localSupportLevels = $state.raw<ReadonlyMap<number, number[]> | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
   let region = $state<GameRegion>(
     normalizeRegion(untrack(() => session.livePacket?.region ?? session.liveTurn?.region))
@@ -89,6 +92,9 @@
       if (local.supportCards.size > 0) supportCards = local.supportCards;
       if (local.skills.size > 0) localSkills = local.skills;
       if (local.racePrograms.size > 0) localPrograms = local.racePrograms;
+      if (local.supportCardEffects.size > 0) localSupportEffects = local.supportCardEffects;
+      if (local.supportCardHintSkills.size > 0) localSupportHints = local.supportCardHintSkills;
+      if (local.supportCardLevels.size > 0) localSupportLevels = local.supportCardLevels;
     });
     return () => {
       cancelled = true;
@@ -184,6 +190,9 @@
       {roster}
       {localSkills}
       {localPrograms}
+      {localSupportEffects}
+      {localSupportHints}
+      {localSupportLevels}
     />
   </div>
 {/if}

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import FileDrop from '@/components/controls/FileDrop.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
-  import EmptyState from '@/components/feedback/EmptyState.svelte';
+  import FilterChip from '@/components/filters/FilterChip.svelte';
   import RaceSchedule from '@/components/game/RaceSchedule.svelte';
   import type { RaceBadgeData, RaceScheduleYear } from '@/components/game/race-types';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
@@ -22,8 +23,12 @@
   } from '../career-plan-repository';
   import type { RaceScheduleRecord } from '../race-schedule-repository';
   import {
+    SCHEDULE_ROUTE_PRESETS,
+    resolveScheduleRoutePreset,
     scheduleSelectedKeys,
     toggleCalendarScheduleEntry,
+    traineeGoalRaces,
+    type ScheduleRoutePreset,
     type SetupScheduleDraft
   } from './career-setup-state';
 
@@ -31,6 +36,7 @@
     schedules: RaceScheduleRecord[];
     activeScheduleId: string | null;
     scheduleDraft: SetupScheduleDraft;
+    traineeCardId?: number | null;
     characterOptions: CharacterPickerOption[];
     scenarios: ReadonlyArray<{ id: number; label: string }>;
     programs: ReadonlyMap<number, RaceProgramEntry> | null;
@@ -55,6 +61,7 @@
     schedules,
     activeScheduleId,
     scheduleDraft,
+    traineeCardId = null,
     characterOptions,
     scenarios,
     programs,
@@ -80,7 +87,17 @@
     unmatched: string[];
   }
 
+  type GradeFilter = 'all' | 'G1' | 'G2' | 'G3';
+
+  const GRADE_FILTERS: ReadonlyArray<{ id: GradeFilter; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'G1', label: 'G1' },
+    { id: 'G2', label: 'G2' },
+    { id: 'G3', label: 'G3' }
+  ];
+
   let search = $state('');
+  let gradeFilter = $state<GradeFilter>('all');
   let historyText = $state('');
   let historyResult = $state<HistoryImportResult | null>(null);
   let historyError = $state('');
@@ -92,7 +109,7 @@
   );
 
   const scheduleSelectOptions = $derived([
-    { value: '', label: 'No schedule' },
+    { value: '', label: 'New draft schedule' },
     ...schedules.map((record) => ({
       value: record.schedule_id,
       label: record.name
@@ -114,20 +131,24 @@
     ...CAREER_PLAN_STYLE_OPTIONS.map((option) => ({ value: option.id, label: option.label }))
   ];
 
+  const effectiveGoalCardId = $derived(scheduleDraft.cardId ?? traineeCardId);
+  const goalRaces = $derived(traineeGoalRaces(effectiveGoalCardId));
+
   const selectedKeys = $derived(scheduleSelectedKeys(scheduleDraft.entries, programs));
 
   const filteredScheduleYears = $derived.by<RaceScheduleYear[]>(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return scheduleYears;
+    if (!query && gradeFilter === 'all') return scheduleYears;
     return scheduleYears.map((year) => ({
       ...year,
       slots: year.slots.map((slot) => ({
         ...slot,
-        races: slot.races.filter(
-          (race) =>
-            selectedKeys.includes(`${slot.id}:${race.id}`) ||
-            `${race.name} ${race.shortName ?? ''} ${race.grade}`.toLowerCase().includes(query)
-        )
+        races: slot.races.filter((race) => {
+          if (selectedKeys.includes(`${slot.id}:${race.id}`)) return true;
+          if (gradeFilter !== 'all' && race.grade !== gradeFilter) return false;
+          if (!query) return true;
+          return `${race.name} ${race.shortName ?? ''} ${race.grade}`.toLowerCase().includes(query);
+        })
       }))
     }));
   });
@@ -150,7 +171,28 @@
   function handleCalendarSelect(race: RaceBadgeData, slotId: string, yearId: string): void {
     onUpdateScheduleDraft((current) => ({
       ...current,
+      creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
       entries: toggleCalendarScheduleEntry(current.entries, race, slotId, yearId, programs),
+      dirty: true
+    }));
+  }
+
+  function applyRoutePreset(preset: ScheduleRoutePreset): void {
+    const resolved = resolveScheduleRoutePreset(preset, programs);
+    if (resolved.length === 0) return;
+    onUpdateScheduleDraft((current) => ({
+      ...current,
+      creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
+      name: current.name.trim() ? current.name : preset.label,
+      entries: mergeScheduleEntries(current.entries, resolved),
+      dirty: true
+    }));
+  }
+
+  function clearRaces(): void {
+    onUpdateScheduleDraft((current) => ({
+      ...current,
+      entries: [],
       dirty: true
     }));
   }
@@ -168,6 +210,7 @@
       const merged = mergeScheduleEntries(scheduleDraft.entries, imported.entries);
       onUpdateScheduleDraft((current) => ({
         ...current,
+        creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
         entries: merged,
         dirty: true
       }));
@@ -210,7 +253,7 @@
           icon="add"
           onclick={onStartNewSchedule}
         >
-          New
+          New schedule
         </Button>
       </div>
 
@@ -254,171 +297,216 @@
       {/if}
     </div>
 
-    {#if !scheduleDraft.creatingNew && !selectedSchedule}
-      <div class="setup-schedules__section">
-        <EmptyState
-          icon="trophy"
-          title="No active race schedule"
-          description="Select a saved schedule above or create a new schedule to track target races for this region."
-        >
-          {#snippet actions()}
-            <Button
-              variant="primary"
-              size="sm"
-              onclick={onStartNewSchedule}
-            >
-              New schedule
-            </Button>
-          {/snippet}
-        </EmptyState>
+    <section class="setup-schedules__section">
+      <div class="setup-schedules__fields">
+        <TextField
+          id="setup-schedule-name"
+          label="Name"
+          maxlength={64}
+          placeholder="Mile G1 Core"
+          value={scheduleDraft.name}
+          oninput={(event) => {
+            const value = (event.currentTarget as HTMLInputElement).value;
+            onUpdateScheduleDraft((current) => ({
+              ...current,
+              creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
+              name: value,
+              dirty: true
+            }));
+          }}
+        />
+        <SelectField
+          id="setup-schedule-trainee"
+          label="Trainee"
+          options={traineeSelectOptions}
+          value={scheduleDraft.cardId === null ? '' : String(scheduleDraft.cardId)}
+          onchange={(next) =>
+            onUpdateScheduleDraft((current) => ({
+              ...current,
+              creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
+              cardId: parseOptionalId(next),
+              dirty: true
+            }))}
+        />
+        <SelectField
+          id="setup-schedule-scenario"
+          label="Scenario"
+          options={scenarioSelectOptions}
+          value={scheduleDraft.scenarioId === null ? '' : String(scheduleDraft.scenarioId)}
+          onchange={(next) =>
+            onUpdateScheduleDraft((current) => ({
+              ...current,
+              creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
+              scenarioId: parseOptionalId(next),
+              dirty: true
+            }))}
+        />
+        <SelectField
+          id="setup-schedule-style"
+          label="Style"
+          options={styleSelectOptions}
+          value={scheduleDraft.style ?? ''}
+          onchange={(next) =>
+            onUpdateScheduleDraft((current) => ({
+              ...current,
+              creatingNew: current.selectedScheduleId === null ? true : current.creatingNew,
+              style: pickStyle(next),
+              dirty: true
+            }))}
+        />
       </div>
-    {:else}
-      <section class="setup-schedules__section">
-        <div class="setup-schedules__meta-grid">
-          <TextField
-            id="setup-schedule-name"
-            label="Name"
-            placeholder="Mile G1 Core"
-            readonly={!scheduleDraft.creatingNew && selectedSchedule !== null}
-            value={scheduleDraft.name}
-            oninput={(event) => {
-              const nextName = (event.currentTarget as HTMLInputElement).value;
-              onUpdateScheduleDraft((current) => ({
-                ...current,
-                name: nextName,
-                dirty: true
-              }));
-            }}
-          />
-          <SelectField
-            id="setup-schedule-trainee"
-            label="Trainee"
-            options={traineeSelectOptions}
-            value={scheduleDraft.cardId === null ? '' : String(scheduleDraft.cardId)}
-            onchange={(next) =>
-              onUpdateScheduleDraft((current) => ({
-                ...current,
-                cardId: parseOptionalId(next),
-                dirty: true
-              }))}
-          />
-          <SelectField
-            id="setup-schedule-scenario"
-            label="Scenario"
-            options={scenarioSelectOptions}
-            value={scheduleDraft.scenarioId === null ? '' : String(scheduleDraft.scenarioId)}
-            onchange={(next) =>
-              onUpdateScheduleDraft((current) => ({
-                ...current,
-                scenarioId: parseOptionalId(next),
-                dirty: true
-              }))}
-          />
-          <SelectField
-            id="setup-schedule-style"
-            label="Style"
-            options={styleSelectOptions}
-            value={scheduleDraft.style ?? ''}
-            onchange={(next) =>
-              onUpdateScheduleDraft((current) => ({
-                ...current,
-                style: pickStyle(next),
-                dirty: true
-              }))}
-          />
-        </div>
 
-        <div class="setup-schedules__search-row">
-          <div class="setup-schedules__search-field">
-            <TextField
-              id="setup-schedule-search"
-              label="Search race calendar"
-              hideLabel
-              type="search"
-              prefixIcon="search"
-              placeholder="Filter races by name or grade"
-              bind:value={search}
-            />
-          </div>
-          <span class="setup-schedules__count">
-            {scheduleDraft.entries.length}
-            {scheduleDraft.entries.length === 1 ? 'race' : 'races'}
-          </span>
-        </div>
-
-        {#if catalogError}
-          <Banner
-            title={catalogError}
-            tone="danger"
-            reportable={false}
-          />
-        {:else if scheduleYears.length === 0 || !programs}
-          <p class="setup-schedules__muted">Loading race schedule...</p>
-        {:else}
-          <div class="setup-schedules__calendar">
-            <RaceSchedule
-              years={filteredScheduleYears}
-              selectable
-              {selectedKeys}
-              onselect={handleCalendarSelect}
-            />
-          </div>
-        {/if}
-      </section>
-
-      <section class="setup-schedules__section">
-        <Disclosure
-          id="setup-schedule-import-disclosure"
-          title="Import Race History JSON"
-          description="Merge races from a career export file or pasted JSON"
-          icon="upload"
-          compact
+      {#if goalRaces.length > 0}
+        <div
+          class="setup-schedules__goals"
+          aria-label="Trainee mandatory career goals"
         >
-          <div class="setup-schedules__import">
-            <FileDrop
-              id="setup-schedule-history-file"
-              label="Import race history JSON"
-              description="Drop a JSON export or choose a file"
-              accept=".json,application/json"
-              disabled={!programs}
-              onfiles={(files) => void loadHistoryFiles(files)}
-            />
-            <label class="setup-schedules__textarea">
-              <span>Or paste JSON</span>
-              <textarea
-                rows="3"
-                placeholder="Paste exported career race history JSON"
-                bind:value={historyText}></textarea>
-            </label>
-            <div class="setup-schedules__import-actions">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!historyText.trim() || !programs}
-                onclick={() => mergeHistory(historyText)}
-              >
-                Import races
-              </Button>
-              {#if historySummary}
-                <span class="setup-schedules__muted">{historySummary}</span>
-              {/if}
-            </div>
-            {#if historyError}
-              <Banner
-                title={historyError}
-                tone="danger"
-                reportable={false}
-              />
-            {/if}
-            {#if historyResult && historyResult.unmatched.length > 0}
-              <p class="setup-schedules__muted">
-                Unmatched: {historyResult.unmatched.join(', ')}
-              </p>
-            {/if}
+          <div class="setup-schedules__goals-head">
+            <span class="setup-schedules__goals-label">Mandatory Career Goals</span>
+            <Badge tone="neutral">{goalRaces.length} races</Badge>
           </div>
-        </Disclosure>
-      </section>
-    {/if}
+          <ul class="setup-schedules__goal-list">
+            {#each goalRaces as goal (`${goal.turn}:${goal.raceName}`)}
+              <li class="setup-schedules__goal-pill">
+                <span class="setup-schedules__goal-when">{goal.whenLabel}</span>
+                <span class="setup-schedules__goal-name">{goal.raceName}</span>
+                <span class="setup-schedules__goal-grade">{goal.grade}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+
+      <div class="setup-schedules__filter-row">
+        <div class="setup-schedules__search">
+          <TextField
+            id="setup-schedule-search"
+            label="Filter races"
+            hideLabel
+            type="search"
+            prefixIcon="search"
+            placeholder="Filter races by name or grade"
+            bind:value={search}
+          />
+        </div>
+        <div
+          class="setup-schedules__grades"
+          role="group"
+          aria-label="Filter races by grade"
+        >
+          {#each GRADE_FILTERS as item (item.id)}
+            <FilterChip
+              label={item.label}
+              selected={gradeFilter === item.id}
+              onclick={() => (gradeFilter = item.id)}
+            />
+          {/each}
+        </div>
+        <span class="setup-schedules__count">
+          {scheduleDraft.entries.length}
+          {scheduleDraft.entries.length === 1 ? 'race' : 'races'}
+        </span>
+        {#if scheduleDraft.entries.length > 0}
+          <Button
+            variant="ghost"
+            size="sm"
+            onclick={clearRaces}
+          >
+            Clear races
+          </Button>
+        {/if}
+      </div>
+
+      <div
+        class="setup-schedules__preset-row"
+        aria-label="Quick G1 route presets"
+      >
+        <span class="setup-schedules__preset-label">Quick routes</span>
+        <div class="setup-schedules__presets">
+          {#each SCHEDULE_ROUTE_PRESETS as preset (preset.id)}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!programs}
+              onclick={() => applyRoutePreset(preset)}
+            >
+              + {preset.label}
+            </Button>
+          {/each}
+        </div>
+      </div>
+
+      {#if catalogError}
+        <Banner
+          title={catalogError}
+          tone="danger"
+          reportable={false}
+        />
+      {:else if scheduleYears.length > 0}
+        <div class="setup-schedules__calendar">
+          <RaceSchedule
+            years={filteredScheduleYears}
+            label="Career race schedule"
+            selectable
+            {selectedKeys}
+            onselect={handleCalendarSelect}
+          />
+        </div>
+      {:else}
+        <p class="setup-schedules__muted">Loading race catalog...</p>
+      {/if}
+    </section>
+
+    <section class="setup-schedules__section">
+      <Disclosure
+        id="setup-schedule-import"
+        title="Import Race History JSON"
+        description="Upload or paste an exported race list"
+      >
+        <div class="setup-schedules__import">
+          <FileDrop
+            id="setup-schedule-import-file"
+            accept=".json,application/json"
+            label="Drop or select a race history JSON file"
+            description="Matches each race by name, year, and half-month turn"
+            onfiles={(files) => void loadHistoryFiles(files)}
+          />
+          <textarea
+            class="setup-schedules__textarea"
+            rows="3"
+            placeholder="Paste exported JSON here"
+            bind:value={historyText}></textarea>
+          <div class="setup-schedules__import-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!historyText.trim() || !programs}
+              onclick={() => mergeHistory(historyText)}
+            >
+              Merge pasted races
+            </Button>
+          </div>
+          {#if historyResult}
+            <Banner
+              title={historySummary}
+              tone={historyResult.unmatched.length > 0 ? 'warning' : 'success'}
+              reportable={false}
+            >
+              {#if historyResult.unmatched.length > 0}
+                Unmatched: {historyResult.unmatched.join(', ')}
+              {/if}
+            </Banner>
+          {/if}
+          {#if historyError}
+            <Banner
+              title={historyError}
+              tone="danger"
+              reportable={false}
+            />
+          {/if}
+        </div>
+      </Disclosure>
+    </section>
   </div>
 
   {#if error}
@@ -436,34 +524,33 @@
     />
   {/if}
 
-  {#if scheduleDraft.creatingNew || selectedSchedule}
-    <RunBar
-      label="Save race schedule"
-      tone={scheduleDraft.dirty ? 'warn' : undefined}
-      busy={saving}
-    >
-      {#snippet summary()}
-        <strong>{scheduleDraft.name.trim() || 'New schedule'}</strong>
+  <RunBar
+    label="Save race schedule"
+    tone={scheduleDraft.dirty ? 'warn' : undefined}
+    busy={saving}
+  >
+    {#snippet summary()}
+      <strong>{scheduleDraft.name.trim() || 'New schedule'}</strong>
+      {#if scheduleDraft.dirty}
+        <span class="blocked">Unsaved schedule changes</span>
+      {:else}
         <span>
           {scheduleDraft.entries.length}
           {scheduleDraft.entries.length === 1 ? 'race' : 'races'}
         </span>
-        {#if scheduleDraft.dirty}
-          <span class="blocked">Unsaved schedule changes</span>
-        {/if}
-      {/snippet}
+      {/if}
+    {/snippet}
 
-      <Button
-        variant="primary"
-        size="sm"
-        disabled={saving}
-        loading={saving}
-        onclick={onSave}
-      >
-        Save schedule
-      </Button>
-    </RunBar>
-  {/if}
+    <Button
+      variant="primary"
+      size="sm"
+      disabled={saving}
+      loading={saving}
+      onclick={onSave}
+    >
+      Save schedule
+    </Button>
+  </RunBar>
 </div>
 
 <style>

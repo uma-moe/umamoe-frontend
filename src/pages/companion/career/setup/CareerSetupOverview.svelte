@@ -1,5 +1,6 @@
 <script lang="ts">
   import Badge from '@/components/Badge.svelte';
+  import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import LimitBreak from '@/components/game/LimitBreak.svelte';
@@ -9,6 +10,7 @@
   import SkillPoints from '@/components/game/SkillPoints.svelte';
   import StatStrip, { type StatStripItem } from '@/components/game/StatStrip.svelte';
   import SparkRow, { type SparkRecord } from '@/components/sparks/SparkRow.svelte';
+  import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
   import { skillIcon, statIconByName, supportCardHalf } from '@/lib/game-assets/art-links';
   import { factorMetadata } from '@/lib/game-data/factors/factors';
   import {
@@ -22,14 +24,19 @@
   import { wantedSkillIds } from '../career-draft-pricing';
   import type { CareerDraftRecommendation } from '../career-draft-repository';
   import type { CareerPlanRecord, CareerPlanVisibility } from '../career-plan-repository';
+  import type { MasterSupportCardEffects } from '../local-master';
   import {
     STAT_SPECS,
+    computeSetupDeckBonuses,
+    deckSkillHintCarriers,
+    deckTypeSummary,
     dirtySectionLabels,
     inventoryStateLabel,
     normalizeRaceGrade,
     parseStatTarget,
     skillChipRarity,
     slotKindLabel,
+    traineeGoalRaces,
     type SetupPlanDraft,
     type SetupScheduleDraft,
     type SetupTabId
@@ -40,16 +47,21 @@
     savedPlan: CareerPlanRecord | null;
     planDraft: SetupPlanDraft;
     scheduleDraft: SetupScheduleDraft;
+    traineeCardId?: number | null;
+    supportCards?: SupportCardPickerOption[];
     roster: SupportRosterEntry[];
     programs: ReadonlyMap<number, RaceProgramEntry> | null;
     supportCardName: (supportCardId: number) => string;
     skillCatalog: ReadonlyMap<number, SkillData> | null;
+    supportCardEffects?: ReadonlyMap<number, MasterSupportCardEffects> | null;
+    supportCardHintSkills?: ReadonlyMap<number, number[]> | null;
+    supportCardLevels?: ReadonlyMap<number, number[]> | null;
     pricingBusy?: boolean;
     pricingError?: string;
     actionBusy?: boolean;
     actionError?: string;
     copied?: boolean;
-    onNavigateSection: (section: SetupTabId) => void;
+    onNavigateSection: (section: SetupTabId, deckSlotIndex?: number) => void;
     onToggleShare: (visibility: CareerPlanVisibility) => void;
     onCopyLink: () => void;
     onCopyPlan: () => void;
@@ -61,10 +73,15 @@
     savedPlan,
     planDraft,
     scheduleDraft,
+    traineeCardId = null,
+    supportCards = [],
     roster,
     programs,
     supportCardName,
     skillCatalog,
+    supportCardEffects = null,
+    supportCardHintSkills = null,
+    supportCardLevels = null,
     pricingBusy = false,
     pricingError = '',
     actionBusy = false,
@@ -78,6 +95,7 @@
   }: Props = $props();
 
   const rosterById = $derived(new Map(roster.map((entry) => [entry.support_card_id, entry])));
+  const cardById = $derived(new Map(supportCards.map((card) => [Number(card.id), card])));
 
   const resolvedSlots = $derived(
     planDraft.slots.map((slot, index) => {
@@ -91,11 +109,32 @@
         : matchesDraft
           ? draftPick.limit_break
           : null;
-      return { slot, index, owned, limitBreak };
+      const cardMeta = slot.supportCardId ? cardById.get(slot.supportCardId) : undefined;
+      const shortName =
+        cardMeta?.character || (slot.supportCardId ? supportCardName(slot.supportCardId) : 'Empty');
+      return { slot, index, owned, limitBreak, shortName };
     })
   );
 
   const ownedCount = $derived(resolvedSlots.filter((item) => item.owned).length);
+  const typeCounts = $derived(deckTypeSummary(planDraft.slots, supportCards));
+
+  const deckBonuses = $derived(
+    computeSetupDeckBonuses({
+      slots: planDraft.slots,
+      roster,
+      draft,
+      supportCardEffects,
+      supportCardLevels
+    })
+  );
+
+  const hintCarriers = $derived(deckSkillHintCarriers(planDraft.slots, supportCardHintSkills));
+
+  const coveredWantedCount = $derived.by(() => {
+    const wanted = [...planDraft.skills.needed, ...planDraft.skills.nice];
+    return wanted.filter((id) => hintCarriers.has(id)).length;
+  });
 
   const inventoryText = $derived(
     draft
@@ -130,6 +169,8 @@
   const blueRecords = $derived(planDraft.blue.map(factorRecord));
   const pinkRecords = $derived(planDraft.pink.map(factorRecord));
   const whiteRecords = $derived(planDraft.white.map(factorRecord));
+
+  const goalCount = $derived(traineeGoalRaces(traineeCardId).length);
 
   const activeScheduleName = $derived.by(() => {
     if (scheduleDraft.creatingNew || scheduleDraft.selectedScheduleId !== null) {
@@ -178,7 +219,29 @@
       <div class="setup-overview__section-head">
         <div class="setup-overview__title-row">
           <h3>Support Deck</h3>
-          <Badge tone="neutral">{ownedCount}/6 owned</Badge>
+          <span class="setup-overview__meta">{ownedCount}/6 owned</span>
+          {#if typeCounts.length > 0}
+            <div class="setup-overview__type-strip">
+              {#each typeCounts as entry (entry.kind)}
+                <span class="setup-overview__type-pill">
+                  {#if entry.icon}
+                    <img
+                      src={entry.icon}
+                      alt=""
+                      width="14"
+                      height="14"
+                    />
+                  {/if}
+                  <span>{entry.count}</span>
+                </span>
+              {/each}
+            </div>
+          {/if}
+          {#if deckBonuses.hasMasterData}
+            <span class="setup-overview__meta">
+              Race +{deckBonuses.raceBonusPct}% / Fan +{deckBonuses.fanBonusPct}%
+            </span>
+          {/if}
           <Badge tone={draft?.stale || roster.length === 0 ? 'warning' : 'neutral'}>
             {inventoryText}
           </Badge>
@@ -192,85 +255,71 @@
         </Button>
       </div>
 
-      <ul class="setup-overview__deck-rows">
+      <div class="setup-overview__deck-cards">
         {#each resolvedSlots as item (item.index)}
           {@const kindKey = item.slot.kind || item.slot.role}
           {@const typeIcon = statIconByName(kindKey)}
-          <li class="setup-overview__deck-row">
-            <span class="setup-overview__slot-index">
-              {item.slot.role === 'friend' ? 'F' : item.index + 1}
-            </span>
-            {#if item.slot.supportCardId}
-              <img
-                class="setup-overview__slot-art"
-                src={supportCardHalf(item.slot.supportCardId)}
-                alt=""
-                loading="lazy"
-                width="28"
-                height="28"
-              />
-            {:else}
-              <span
-                class="setup-overview__slot-art setup-overview__slot-art--empty"
-                aria-hidden="true"
-              >
-                {#if typeIcon}
-                  <img
-                    class="setup-overview__type-icon"
-                    src={typeIcon}
-                    alt=""
-                    width="14"
-                    height="14"
-                  />
-                {/if}
+          <button
+            type="button"
+            class="setup-overview__slot-card"
+            title={item.slot.supportCardId ? supportCardName(item.slot.supportCardId) : undefined}
+            onclick={() => onNavigateSection('deck', item.index)}
+          >
+            <div class="setup-overview__slot-top">
+              <span class="setup-overview__slot-tag">
+                {item.slot.role === 'friend' ? 'Borrow' : `#${item.index + 1}`}
               </span>
-            {/if}
-
-            <div class="setup-overview__slot-main">
-              <div class="setup-overview__slot-top">
-                {#if item.slot.supportCardId}
-                  {#if typeIcon}
-                    <img
-                      class="setup-overview__type-icon"
-                      src={typeIcon}
-                      alt={slotKindLabel(item.slot.kind, item.slot.role)}
-                      width="14"
-                      height="14"
-                    />
-                  {/if}
-                  <span class="setup-overview__slot-name">
-                    {supportCardName(item.slot.supportCardId)}
-                  </span>
-                  <span class="setup-overview__lb">
-                    <LimitBreak value={item.limitBreak} />
-                  </span>
-                {:else}
-                  <span class="setup-overview__slot-empty">
-                    {slotKindLabel(item.slot.kind, item.slot.role)}
-                  </span>
-                {/if}
-              </div>
-              {#if item.slot.why}
-                <span class="setup-overview__slot-why">{item.slot.why}</span>
+              {#if typeIcon}
+                <img
+                  src={typeIcon}
+                  alt={slotKindLabel(item.slot.kind, item.slot.role)}
+                  width="15"
+                  height="15"
+                />
               {/if}
             </div>
 
-            <div class="setup-overview__slot-badge">
+            <div class="setup-overview__slot-art">
               {#if item.slot.supportCardId}
-                {#if item.slot.role === 'friend'}
+                <img
+                  class="setup-overview__slot-img"
+                  src={supportCardHalf(item.slot.supportCardId)}
+                  alt=""
+                  loading="lazy"
+                />
+              {:else}
+                <span class="setup-overview__slot-placeholder">
+                  <Icon
+                    name="add"
+                    size={16}
+                  />
+                  <span>{slotKindLabel(item.slot.kind, item.slot.role)}</span>
+                </span>
+              {/if}
+            </div>
+
+            <span class="setup-overview__slot-name">
+              {item.shortName}
+            </span>
+
+            <div class="setup-overview__slot-foot">
+              {#if item.slot.supportCardId}
+                {#if item.owned}
+                  <span class="setup-overview__lb">
+                    <LimitBreak value={item.limitBreak} />
+                  </span>
+                {:else if item.slot.role === 'friend'}
                   <Badge tone="accent">Borrow</Badge>
-                {:else if item.owned}
-                  <Badge tone="success">Owned</Badge>
                 {:else}
                   <Badge tone="neutral">Not owned</Badge>
                 {/if}
               {:else}
-                <Badge tone="neutral">Empty</Badge>
+                <span class="setup-overview__muted">Pick card</span>
               {/if}
             </div>
-          </li>
+          </button>
         {/each}
-      </ul>
+      </div>
 
       {#if draft && draft.missing.length > 0}
         <p class="setup-overview__missing">
@@ -299,10 +348,11 @@
           <StatStrip
             items={statItems}
             label="Minimum target stats"
-            presentation="labels"
+            presentation="tiles"
+            framed
           />
         </div>
-        <div class="setup-overview__sp-box">
+        <div class="setup-overview__sp-tile">
           <span class="setup-overview__sp-label">Wanted SP</span>
           <SkillPoints
             value={wantedSkillPoints}
@@ -314,7 +364,21 @@
 
     <section class="setup-overview__section">
       <div class="setup-overview__section-head">
-        <h3>Skills</h3>
+        <div class="setup-overview__title-row">
+          <h3>Skills</h3>
+          {#if planDraft.skills.needed.length + planDraft.skills.nice.length + planDraft.skills.avoid.length > 0}
+            <span class="setup-overview__meta">
+              Needed {planDraft.skills.needed.length}, Nice {planDraft.skills.nice.length}, Avoid
+              {planDraft.skills.avoid.length}
+            </span>
+          {/if}
+          {#if hintCarriers.size > 0 && planDraft.skills.needed.length + planDraft.skills.nice.length > 0}
+            <Badge tone="accent">
+              {coveredWantedCount}/{planDraft.skills.needed.length + planDraft.skills.nice.length} from
+              deck
+            </Badge>
+          {/if}
+        </div>
         <Button
           variant="secondary"
           size="sm"
@@ -324,12 +388,10 @@
         </Button>
       </div>
 
-      {#if planDraft.skills.needed.length === 0 && planDraft.skills.nice.length === 0 && planDraft.skills.avoid.length === 0}
-        <p class="setup-overview__muted">No skill targets added yet.</p>
-      {:else}
+      {#if planDraft.skills.needed.length > 0 || planDraft.skills.nice.length > 0 || planDraft.skills.avoid.length > 0}
         <div class="setup-overview__skill-groups">
           {#if planDraft.skills.needed.length > 0}
-            <div class="setup-overview__group">
+            <div class="setup-overview__skill-row">
               <span class="setup-overview__group-label">Needed</span>
               <div class="setup-overview__chips">
                 {#each planDraft.skills.needed as skillId (skillId)}
@@ -345,7 +407,7 @@
             </div>
           {/if}
           {#if planDraft.skills.nice.length > 0}
-            <div class="setup-overview__group">
+            <div class="setup-overview__skill-row">
               <span class="setup-overview__group-label">Nice</span>
               <div class="setup-overview__chips">
                 {#each planDraft.skills.nice as skillId (skillId)}
@@ -361,7 +423,7 @@
             </div>
           {/if}
           {#if planDraft.skills.avoid.length > 0}
-            <div class="setup-overview__group">
+            <div class="setup-overview__skill-row">
               <span class="setup-overview__group-label">Avoid</span>
               <div class="setup-overview__chips">
                 {#each planDraft.skills.avoid as skillId (skillId)}
@@ -377,6 +439,8 @@
             </div>
           {/if}
         </div>
+      {:else}
+        <p class="setup-overview__muted">No skill targets added yet.</p>
       {/if}
     </section>
 
@@ -415,13 +479,14 @@
               compact
             />
           {/if}
+          {#if planDraft.parentNote.trim()}
+            <p class="setup-overview__parent-note">{planDraft.parentNote.trim()}</p>
+          {/if}
         </div>
+      {:else if planDraft.parentNote.trim()}
+        <p class="setup-overview__parent-note">{planDraft.parentNote.trim()}</p>
       {:else}
         <p class="setup-overview__muted">No parent spark targets set.</p>
-      {/if}
-
-      {#if planDraft.parentNote.trim()}
-        <p class="setup-overview__muted">{planDraft.parentNote.trim()}</p>
       {/if}
     </section>
 
@@ -429,8 +494,14 @@
       <div class="setup-overview__section-head">
         <div class="setup-overview__title-row">
           <h3>Race Schedule</h3>
+          {#if goalCount > 0}
+            <span class="setup-overview__meta">{goalCount} career goals</span>
+          {/if}
           {#if activeScheduleName}
-            <Badge tone="neutral">{activeScheduleName}</Badge>
+            <span class="setup-overview__meta">
+              {activeScheduleName} ({activeScheduleEntries.length}
+              {activeScheduleEntries.length === 1 ? 'race' : 'races'})
+            </span>
           {/if}
         </div>
         <Button
@@ -438,13 +509,13 @@
           size="sm"
           onclick={() => onNavigateSection('schedules')}
         >
-          Manage
+          Edit schedules
         </Button>
       </div>
 
       {#if activeScheduleEntries.length > 0}
-        <ol class="setup-overview__schedule-grid">
-          {#each activeScheduleEntries as entry (`${entry.year}:${entry.program_id}`)}
+        <ul class="setup-overview__schedule-list">
+          {#each activeScheduleEntries.slice(0, 10) as entry (`${entry.year}:${entry.program_id}`)}
             <li class="setup-overview__schedule-item">
               <span class="setup-overview__schedule-when">{scheduleEntryWhen(entry)}</span>
               <RaceBadge
@@ -454,34 +525,17 @@
               />
             </li>
           {/each}
-        </ol>
-      {:else if activeScheduleName}
-        <p class="setup-overview__muted">No races added to this schedule yet.</p>
+          {#if activeScheduleEntries.length > 10}
+            <li class="setup-overview__muted">
+              +{activeScheduleEntries.length - 10} more races
+            </li>
+          {/if}
+        </ul>
       {:else}
-        <p class="setup-overview__muted">No active schedule selected.</p>
+        <p class="setup-overview__muted">No optional race schedule selected.</p>
       {/if}
     </section>
   </div>
-
-  {#if draft && draft.warnings.length > 0}
-    <div class="setup-overview__warnings">
-      {#each draft.warnings as warning, index (`${warning.code}:${index}`)}
-        <Banner
-          title={warning.message}
-          tone="warning"
-          reportable={false}
-        />
-      {/each}
-    </div>
-  {/if}
-
-  {#if pricingError}
-    <Banner
-      title={pricingError}
-      tone="warning"
-      reportable={false}
-    />
-  {/if}
 
   {#if actionError}
     <Banner
@@ -490,19 +544,30 @@
       reportable={false}
     />
   {/if}
+  {#if pricingError}
+    <Banner
+      title={pricingError}
+      tone="warning"
+      reportable={false}
+    />
+  {/if}
 
   <RunBar
     label="Career setup actions"
     tone={dirtyLabels.length > 0 ? 'warn' : undefined}
-    busy={pricingBusy || actionBusy}
+    busy={actionBusy || pricingBusy}
   >
     {#snippet summary()}
-      <strong>{planDraft.name.trim() || 'default'}</strong>
-      <span>{ownedCount}/6 owned</span>
+      <strong>{planDraft.name.trim() || draft?.name || 'default'}</strong>
+      {#if draft && draft.source !== 'none'}
+        <Badge tone={draft.source === 'own' ? 'neutral' : 'accent'}>
+          {draft.source === 'own' ? 'My plan' : 'Shared plan'}
+        </Badge>
+      {/if}
       {#if dirtyLabels.length > 0}
         <span class="blocked">Unsaved changes in {dirtyLabels.join(', ')}</span>
-      {:else if isShared && activeShareId}
-        <span>Shared link active</span>
+      {:else}
+        <span>{ownedCount}/6 owned</span>
       {/if}
     {/snippet}
 
@@ -511,12 +576,11 @@
         variant="secondary"
         size="sm"
         disabled={actionBusy}
-        loading={actionBusy}
         onclick={onCopyPlan}
       >
         Copy into my plans
       </Button>
-    {:else if draft?.can_edit || savedPlan}
+    {:else if activePlanId}
       {#if isShared && activeShareId}
         <Button
           variant="secondary"
@@ -533,9 +597,9 @@
         >
           Stop sharing
         </Button>
-      {:else if activePlanId}
+      {:else}
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
           disabled={actionBusy}
           onclick={() => onToggleShare('public')}

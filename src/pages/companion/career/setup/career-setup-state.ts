@@ -1,14 +1,21 @@
 import type { RaceBadgeData, RaceGrade } from '@/components/game/race-types';
-import { statIcon } from '@/lib/game-assets/art-links';
+import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+import { statIcon, statIconByName } from '@/lib/game-assets/art-links';
 import {
   SCHEDULE_YEARS,
   mergeScheduleEntries,
   scheduleEntryFor,
   type RaceScheduleEntry
 } from '@/lib/game-data/racing/race-schedule-import';
-import type { RaceProgramEntry, RaceYear } from '@/lib/game-data/racing/races';
+import {
+  normalizeRaceName,
+  type RaceProgramEntry,
+  type RaceYear
+} from '@/lib/game-data/racing/races';
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
+import { DEFAULT_CHARA_GOAL_SCHEDULES } from '@/pages/training/trainee-schedules';
 import type { GameRegion } from '../../companion-live-state';
+import type { SupportRosterEntry } from '../../companion-repository';
 import type { CareerDraftRecommendation } from '../career-draft-repository';
 import {
   CAREER_PLAN_STYLE_OPTIONS,
@@ -20,7 +27,10 @@ import {
   type CareerPlanTargetsPayload,
   type CareerPlanUpsertPayload
 } from '../career-plan-repository';
+import { computeDeckBonuses, type CareerDeckBonuses } from '../career-race';
+import type { MasterSupportCardEffects } from '../local-master';
 import type { RaceScheduleRecord } from '../race-schedule-repository';
+import { createDummySparkPresetProvider, type SparkSkillPreset } from '../spark-presets';
 
 export type SetupTabId = 'overview' | 'deck' | 'skills' | 'parents' | 'schedules';
 export type CareerSetupSection = SetupTabId;
@@ -670,4 +680,307 @@ export function normalizeRaceGrade(grade: string): RaceGrade {
     return grade;
   }
   return 'G3';
+}
+
+export const CANONICAL_BLUE_FACTOR_IDS: Readonly<Record<string, number>> = {
+  speed: 10,
+  stamina: 20,
+  power: 30,
+  guts: 40,
+  wiz: 50
+};
+
+export const CANONICAL_PINK_FACTOR_IDS: Readonly<Record<string, number>> = {
+  turf: 110,
+  dirt: 120,
+  nige: 210,
+  senko: 220,
+  sashi: 230,
+  oikomi: 240,
+  short: 310,
+  mile: 320,
+  middle: 330,
+  long: 340
+};
+
+export const PINK_FACTOR_GROUPS: ReadonlyArray<{
+  id: 'surface' | 'distance' | 'style';
+  label: string;
+  keys: readonly string[];
+}> = [
+  { id: 'surface', label: 'Surface', keys: ['turf', 'dirt'] },
+  { id: 'distance', label: 'Distance', keys: ['short', 'mile', 'middle', 'long'] },
+  { id: 'style', label: 'Style', keys: ['nige', 'senko', 'sashi', 'oikomi'] }
+];
+
+export const DECK_TYPE_ORDER = [
+  'speed',
+  'stamina',
+  'power',
+  'guts',
+  'wiz',
+  'friend',
+  'group'
+] as const;
+
+export function supportTypeToSlotKind(type: string): string {
+  const lower = type.trim().toLowerCase();
+  if (lower === 'wit' || lower === 'wisdom' || lower === 'intelligence' || lower === 'wiz') {
+    return 'wiz';
+  }
+  if (
+    lower === 'speed' ||
+    lower === 'stamina' ||
+    lower === 'power' ||
+    lower === 'guts' ||
+    lower === 'friend' ||
+    lower === 'group'
+  ) {
+    return lower;
+  }
+  return 'speed';
+}
+
+export interface DeckTypeCount {
+  kind: string;
+  label: string;
+  icon: string | undefined;
+  count: number;
+}
+
+export function deckTypeSummary(
+  slots: readonly DraftDeckSlot[],
+  supportCards: readonly SupportCardPickerOption[]
+): DeckTypeCount[] {
+  const cardById = new Map(supportCards.map((card) => [Number(card.id), card]));
+  const counts = new Map<string, number>();
+  for (const slot of slots) {
+    if (slot.supportCardId === null) continue;
+    const card = cardById.get(slot.supportCardId);
+    const kind = card ? supportTypeToSlotKind(card.type) : slot.kind;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return DECK_TYPE_ORDER.flatMap((kind) => {
+    const count = counts.get(kind) ?? 0;
+    if (count === 0) return [];
+    return [
+      {
+        kind,
+        label: slotKindLabel(kind, 'train'),
+        icon: statIconByName(kind),
+        count
+      }
+    ];
+  });
+}
+
+export function computeSetupDeckBonuses(params: {
+  slots: readonly DraftDeckSlot[];
+  roster: readonly SupportRosterEntry[];
+  draft: CareerDraftRecommendation | null;
+  supportCardEffects?: ReadonlyMap<number, MasterSupportCardEffects> | null;
+  supportCardLevels?: ReadonlyMap<number, number[]> | null;
+}): CareerDeckBonuses {
+  const rosterById = new Map(params.roster.map((entry) => [entry.support_card_id, entry]));
+  const deckSlots = params.slots.flatMap((slot, index) => {
+    if (slot.supportCardId === null) return [];
+    const owned = rosterById.get(slot.supportCardId);
+    const draftPick = params.draft?.slots[index]?.pick;
+    const limitBreak = owned
+      ? owned.limit_break
+      : draftPick?.support_card_id === slot.supportCardId
+        ? draftPick.limit_break
+        : slot.role === 'friend'
+          ? 4
+          : 0;
+    return [
+      {
+        slot: index,
+        supportCardId: slot.supportCardId,
+        limitBreak,
+        exp: null
+      }
+    ];
+  });
+  return computeDeckBonuses({
+    deckSlots,
+    supportCardEffects: params.supportCardEffects ?? undefined,
+    supportCardLevels: params.supportCardLevels ?? undefined
+  });
+}
+
+export function deckSkillHintCarriers(
+  slots: readonly DraftDeckSlot[],
+  hintMap: ReadonlyMap<number, number[]> | null
+): Map<number, number[]> {
+  const result = new Map<number, number[]>();
+  if (!hintMap || hintMap.size === 0) return result;
+  for (const slot of slots) {
+    if (slot.supportCardId === null) continue;
+    const hints = hintMap.get(slot.supportCardId);
+    if (!hints) continue;
+    for (const skillId of hints) {
+      const existing = result.get(skillId);
+      if (existing) {
+        if (!existing.includes(slot.supportCardId)) existing.push(slot.supportCardId);
+      } else {
+        result.set(skillId, [slot.supportCardId]);
+      }
+    }
+  }
+  return result;
+}
+
+export interface DeckHintPoolEntry {
+  skillId: number;
+  name: string;
+  carrierIds: number[];
+}
+
+export function deckHintPoolSkills(
+  slots: readonly DraftDeckSlot[],
+  hintMap: ReadonlyMap<number, number[]> | null,
+  catalog: ReadonlyMap<number, SkillData> | null,
+  pickedIds: ReadonlySet<number>
+): DeckHintPoolEntry[] {
+  const carriers = deckSkillHintCarriers(slots, hintMap);
+  const items: DeckHintPoolEntry[] = [];
+  for (const [skillId, carrierIds] of carriers.entries()) {
+    if (pickedIds.has(skillId)) continue;
+    const skill = catalog?.get(skillId);
+    if (!skill?.name) continue;
+    items.push({ skillId, name: skill.name, carrierIds });
+  }
+  return items.sort(
+    (left, right) =>
+      right.carrierIds.length - left.carrierIds.length || left.name.localeCompare(right.name)
+  );
+}
+
+export function loadSetupSkillPresets(): SparkSkillPreset[] {
+  const provider = createDummySparkPresetProvider();
+  const builtIn = provider.getBuiltInPresets().filter((preset) => preset.skill_ids.length > 0);
+  const user = provider.loadUserPresets().filter((preset) => preset.skill_ids.length > 0);
+  return [...user, ...builtIn];
+}
+
+export interface TraineeGoalDisplay {
+  turn: number;
+  yearLabel: string;
+  whenLabel: string;
+  raceName: string;
+  grade: string;
+}
+
+const GOAL_MONTH_LABELS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+] as const;
+
+export function traineeGoalRaces(cardId: number | null): TraineeGoalDisplay[] {
+  if (!cardId || cardId <= 0) return [];
+  const charaId = cardId >= 100_000 ? Math.floor(cardId / 100) : cardId;
+  const goals =
+    DEFAULT_CHARA_GOAL_SCHEDULES.get(cardId) ?? DEFAULT_CHARA_GOAL_SCHEDULES.get(charaId);
+  if (!goals) return [];
+  return goals.map((goal) => {
+    const zeroBased = Math.max(0, goal.turn - 1);
+    const yearIdx = Math.min(2, Math.floor(zeroBased / 24));
+    const turnInYear = zeroBased % 24;
+    const month = Math.floor(turnInYear / 2);
+    const half = turnInYear % 2 === 0 ? 'Early' : 'Late';
+    const yearLabel = yearIdx === 0 ? 'Junior' : yearIdx === 1 ? 'Classic' : 'Senior';
+    const monthLabel = GOAL_MONTH_LABELS[month] ?? 'Jan';
+    return {
+      turn: goal.turn,
+      yearLabel,
+      whenLabel: `${yearLabel} ${monthLabel} ${half}`,
+      raceName: goal.raceName,
+      grade: goal.grade ?? 'Goal'
+    };
+  });
+}
+
+export interface ScheduleRoutePreset {
+  id: string;
+  label: string;
+  targets: ReadonlyArray<{ year: RaceYear; name: string }>;
+}
+
+export const SCHEDULE_ROUTE_PRESETS: readonly ScheduleRoutePreset[] = [
+  {
+    id: 'classic-triple-crown',
+    label: 'Triple Crown',
+    targets: [
+      { year: 'classic', name: 'Satsuki Sho' },
+      { year: 'classic', name: 'Tokyo Yushun (Japanese Derby)' },
+      { year: 'classic', name: 'Kikuka Sho' }
+    ]
+  },
+  {
+    id: 'triple-tiara',
+    label: 'Triple Tiara',
+    targets: [
+      { year: 'classic', name: 'Oka Sho' },
+      { year: 'classic', name: 'Japanese Oaks' },
+      { year: 'classic', name: 'Shuka Sho' }
+    ]
+  },
+  {
+    id: 'senior-autumn',
+    label: 'Senior Autumn G1s',
+    targets: [
+      { year: 'senior', name: 'Tenno Sho (Autumn)' },
+      { year: 'senior', name: 'Japan Cup' },
+      { year: 'senior', name: 'Arima Kinen' }
+    ]
+  },
+  {
+    id: 'mile-g1',
+    label: 'Mile G1 Core',
+    targets: [
+      { year: 'classic', name: 'NHK Mile Cup' },
+      { year: 'classic', name: 'Yasuda Kinen' },
+      { year: 'classic', name: 'Mile Championship' },
+      { year: 'senior', name: 'Victoria Mile' },
+      { year: 'senior', name: 'Yasuda Kinen' },
+      { year: 'senior', name: 'Mile Championship' }
+    ]
+  }
+];
+
+export function resolveScheduleRoutePreset(
+  preset: ScheduleRoutePreset,
+  programs: ReadonlyMap<number, RaceProgramEntry> | null
+): RaceScheduleEntry[] {
+  if (!programs || programs.size === 0) return [];
+  const added: RaceScheduleEntry[] = [];
+  for (const target of preset.targets) {
+    const wanted = normalizeRaceName(target.name);
+    let matched: RaceProgramEntry | null = null;
+    for (const program of programs.values()) {
+      if (!program.years.includes(target.year)) continue;
+      const candidateName = normalizeRaceName(program.name);
+      const shortName = program.shortName ? normalizeRaceName(program.shortName) : '';
+      if (candidateName === wanted || shortName === wanted) {
+        if (!matched || program.programId < matched.programId) {
+          matched = program;
+        }
+      }
+    }
+    if (matched) {
+      added.push(scheduleEntryFor(matched, target.year));
+    }
+  }
+  return mergeScheduleEntries([], added);
 }

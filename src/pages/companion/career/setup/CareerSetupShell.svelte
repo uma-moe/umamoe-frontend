@@ -15,6 +15,7 @@
     SupportCardPickerOption
   } from '@/components/pickers/picker-types';
   import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { watchFactors } from '@/lib/game-data/factors/factors';
   import {
     loadRaceProgramLookup,
     loadRaceSchedule,
@@ -34,6 +35,7 @@
     type CareerPlanRecord,
     type CareerPlanVisibility
   } from '../career-plan-repository';
+  import type { MasterSupportCardEffects } from '../local-master';
   import { raceScheduleRepository, type RaceScheduleRecord } from '../race-schedule-repository';
   import CareerSetupDeckStats from './CareerSetupDeckStats.svelte';
   import CareerSetupOverview from './CareerSetupOverview.svelte';
@@ -74,6 +76,9 @@
     roster: SupportRosterEntry[];
     localSkills?: ReadonlyMap<number, SkillData> | null;
     localPrograms?: ReadonlyMap<number, RaceProgramEntry> | null;
+    localSupportEffects?: ReadonlyMap<number, MasterSupportCardEffects> | null;
+    localSupportHints?: ReadonlyMap<number, number[]> | null;
+    localSupportLevels?: ReadonlyMap<number, number[]> | null;
     onRegionChange?: (region: GameRegion) => void;
   }
 
@@ -89,6 +94,9 @@
     roster,
     localSkills = null,
     localPrograms = null,
+    localSupportEffects = null,
+    localSupportHints = null,
+    localSupportLevels = null,
     onRegionChange
   }: Props = $props();
 
@@ -113,6 +121,7 @@
   const initialDeclaration = readStoredDeclaration();
   let declaration = $state<CareerSetupDeclaration | null>(initialDeclaration);
   let activeTab = $state<SetupTabId>('overview');
+  let focusedDeckSlot = $state<number>(0);
   let pickerOpen = $state(false);
 
   let planRevision = $state(0);
@@ -802,6 +811,7 @@
 
   onMount(() => {
     let active = true;
+    const stopWatchingFactors = watchFactors();
     void loadSkills()
       .then((loaded) => {
         if (active) baseSkills = loaded;
@@ -821,8 +831,16 @@
       });
     return () => {
       active = false;
+      stopWatchingFactors();
     };
   });
+
+  function navigateSection(section: SetupTabId, deckSlotIndex?: number): void {
+    if (deckSlotIndex !== undefined) {
+      focusedDeckSlot = Math.max(0, Math.min(5, deckSlotIndex));
+    }
+    activeTab = section;
+  }
 </script>
 
 <div class="setup-shell">
@@ -907,6 +925,7 @@
         {schedules}
         {activeScheduleId}
         {scheduleDraft}
+        traineeCardId={declaration?.card_id ?? null}
         {characterOptions}
         {scenarios}
         {programs}
@@ -960,16 +979,21 @@
         {savedPlan}
         {planDraft}
         {scheduleDraft}
+        traineeCardId={declaration.card_id}
+        {supportCards}
         {roster}
         {programs}
         {supportCardName}
         {skillCatalog}
+        supportCardEffects={localSupportEffects}
+        supportCardHintSkills={localSupportHints}
+        supportCardLevels={localSupportLevels}
         {pricingBusy}
         {pricingError}
         {actionBusy}
         {actionError}
         copied={planCopied}
-        onNavigateSection={(section) => (activeTab = section)}
+        onNavigateSection={navigateSection}
         onToggleShare={(visibility) => void togglePlanShare(visibility)}
         onCopyLink={copyPlanLink}
         onCopyPlan={() => void copyCommunityPlan()}
@@ -981,6 +1005,11 @@
         {planDraft}
         {supportCards}
         {roster}
+        supportCardEffects={localSupportEffects}
+        supportCardHintSkills={localSupportHints}
+        supportCardLevels={localSupportLevels}
+        {skillCatalog}
+        initialSlotIndex={focusedDeckSlot}
         saving={deckSaving}
         error={deckError}
         notice={deckNotice}
@@ -991,6 +1020,8 @@
       <CareerSetupSkills
         {planDraft}
         {skillCatalog}
+        supportCardHintSkills={localSupportHints}
+        {supportCardName}
         saving={skillsSaving}
         {pricingBusy}
         error={skillsError}
@@ -1005,6 +1036,7 @@
         cardId={declaration.card_id}
         traineeName={characterName(declaration.card_id)}
         {planDraft}
+        {skillCatalog}
         saving={parentsSaving}
         error={parentsError}
         notice={parentsNotice}
