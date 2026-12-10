@@ -11,8 +11,8 @@ import {
   type TeamTrialUmaEntry
 } from './team-trial-leaderboard';
 
-const ROW_HEIGHT = 48;
-const COMPACT_ROW_HEIGHT = 58;
+const ROW_HEIGHT = 42;
+const COMPACT_ROW_HEIGHT = 50;
 const AXIS_ROOM = 58;
 const BAR_SHARE = 0.4;
 const SPREAD_OFFSET = 0.32;

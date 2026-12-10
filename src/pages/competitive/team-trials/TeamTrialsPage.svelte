@@ -29,14 +29,17 @@
   import { runnerName } from '../race-analysis/race-character-display';
   import RaceReplay from '../race-analysis/replay/RaceReplay.svelte';
   import { loadReplayCourses, type CourseData } from '../race-analysis/replay/replay-course';
+  import { activeWorkspace } from '@/lib/workspaces/workspace-state';
+  import type { ProfileResponse } from '@/pages/profile/profile-repository';
   import { consumePendingTeamTrialsFiles } from './team-trials-handoff';
+  import { mergeVeteranSources, type TtVeteranCandidate } from './optimizer/tt-veterans';
   import TeamTrialsOptimizer from './optimizer/TeamTrialsOptimizer.svelte';
   import TeamTrialsTracker from './tracker/TeamTrialsTracker.svelte';
 
   const MAX_SYNC_MATCHES = 60;
   const FETCH_BATCH_SIZE = 4;
 
-  const phoneQuery = new MediaQuery('max-width: 767px');
+  const compactActionsQuery = new MediaQuery('max-width: 1080px');
 
   let workspace = $state<'tracker' | 'optimizer'>('tracker');
   let captures = $state.raw<ParsedRaceCapture[]>([]);
@@ -45,6 +48,7 @@
 
   let companionOrigin = $state<string | null>(null);
   let companionAvailable = $state(false);
+  let companionDiscoveryDone = $state(false);
   let companionMatchCount = $state<number | null>(null);
   let syncing = $state(false);
   let uploading = $state(false);
@@ -61,9 +65,15 @@
   let characters = $state.raw<Map<number, CharacterData>>();
   let courses = $state.raw<CourseData>();
 
+  let rosterLoading = $state(false);
+  let veterans = $state.raw<TtVeteranCandidate[]>([]);
+  let profile = $state.raw<ProfileResponse | null>(null);
+  let sourceCounts = $state({ profile: 0, companion: 0, local: 0 });
+
   let syncAbort: AbortController | undefined;
   let unsubscribeCompanion: (() => void) | undefined;
   let alive = true;
+  let rosterEpoch = 0;
   const loadedMatches = new Set<string>();
 
   const effectiveSkillCatalog = $derived(demo ? demoSkillCatalog : skillCatalog);
@@ -366,7 +376,48 @@
     else if (id === 'clear') clearReplays();
   }
 
+  async function refreshRoster() {
+    const epoch = ++rosterEpoch;
+    rosterLoading = true;
+    try {
+      const ws = $activeWorkspace;
+      const result = await mergeVeteranSources({
+        accountId: ws.kind === 'account' ? ws.accountId : null,
+        companionOrigin,
+        workspaceId: ws.id,
+        characters
+      });
+      if (!alive || epoch !== rosterEpoch) return;
+      veterans = result.veterans;
+      profile = result.profile;
+      sourceCounts = result.sourceCounts;
+    } finally {
+      if (alive && epoch === rosterEpoch) rosterLoading = false;
+    }
+  }
+
+  $effect(() => {
+    if (!companionDiscoveryDone) return;
+    companionOrigin;
+    characters;
+    $activeWorkspace.id;
+    $activeWorkspace.accountId;
+    void refreshRoster();
+  });
+
+  $effect(() => {
+    if (
+      workspace === 'optimizer' &&
+      companionAvailable &&
+      sourceCounts.companion === 0 &&
+      !rosterLoading
+    ) {
+      void refreshRoster();
+    }
+  });
+
   onMount(() => {
+    alive = true;
     void loadSkills()
       .then((catalog) => {
         if (!alive) return;
@@ -402,21 +453,30 @@
     syncAbort = controller;
 
     void (async () => {
-      const discovered = await discoverCompanionTeamTrials({ signal: controller.signal });
-      if (!alive || controller.signal.aborted || !discovered) return;
-
-      companionOrigin = discovered.origin;
-      companionAvailable = true;
-      companionMatchCount = discovered.matches.length;
-      attachCompanionSubscription(discovered.origin);
-
-      if (pendingFiles.length === 0 && captures.length === 0 && discovered.matches.length > 0) {
-        syncing = true;
-        try {
-          await fetchMatchList(discovered.origin, discovered.matches, false, controller.signal);
-        } finally {
-          if (syncAbort === controller) syncing = false;
+      try {
+        const discovered = await discoverCompanionTeamTrials({ signal: controller.signal });
+        if (!alive || controller.signal.aborted) return;
+        if (!discovered) {
+          companionDiscoveryDone = true;
+          return;
         }
+
+        companionOrigin = discovered.origin;
+        companionAvailable = true;
+        companionMatchCount = discovered.matches.length;
+        companionDiscoveryDone = true;
+        attachCompanionSubscription(discovered.origin);
+
+        if (pendingFiles.length === 0 && captures.length === 0 && discovered.matches.length > 0) {
+          syncing = true;
+          try {
+            await fetchMatchList(discovered.origin, discovered.matches, false, controller.signal);
+          } finally {
+            if (syncAbort === controller) syncing = false;
+          }
+        }
+      } catch {
+        if (alive) companionDiscoveryDone = true;
       }
     })();
   });
@@ -441,25 +501,37 @@
   title="Team Trials"
   description={sourceDescription}
   width="wide"
-  compactHeading={captures.length > 0}
+  compactHeading
 >
   {#snippet actions()}
     <div class="tt-page-actions">
+      <div class="tt-workspace-switch">
+        <SegmentedControl
+          compact
+          label="Team Trials workspace"
+          options={[
+            { value: 'tracker', label: 'Tracker' },
+            { value: 'optimizer', label: 'Lineup Optimizer', short: 'Optimizer' }
+          ]}
+          bind:value={workspace}
+        />
+      </div>
+
       <Button
-        variant={captures.length > 0 ? 'secondary' : 'primary'}
+        variant={captures.length > 0 || syncing ? 'secondary' : 'primary'}
         size="sm"
         icon="refresh"
         loading={syncing}
         onclick={() => void syncFromCompanion()}
       >
-        {#if phoneQuery.current}
+        {#if compactActionsQuery.current}
           {syncing ? 'Syncing...' : 'Sync'}
         {:else}
           {syncing ? 'Syncing...' : 'Sync from Companion'}
         {/if}
       </Button>
 
-      {#if phoneQuery.current}
+      {#if compactActionsQuery.current}
         <Menu
           label="Replay actions"
           icon="more"
@@ -514,17 +586,6 @@
       }
     }}
   >
-    <div class="tt-workspace-bar">
-      <SegmentedControl
-        label="Team Trials workspace"
-        options={[
-          { value: 'tracker', label: 'Tracker' },
-          { value: 'optimizer', label: 'Lineup Optimizer', short: 'Optimizer' }
-        ]}
-        bind:value={workspace}
-      />
-    </div>
-
     {#if errors.length}
       <Banner
         title="Replay notices"
@@ -585,6 +646,7 @@
           skillNames={effectiveSkillNames}
           {skillEffects}
           {courses}
+          {veterans}
           onwatchreplay={openReplay}
         />
       {/if}
@@ -596,6 +658,11 @@
         skillNames={effectiveSkillNames}
         skillCatalog={effectiveSkillCatalog}
         {companionOrigin}
+        sharedVeterans={veterans}
+        sharedProfile={profile}
+        sharedSourceCounts={sourceCounts}
+        sharedRosterLoading={rosterLoading}
+        onrefreshroster={() => void refreshRoster()}
       />
     {/if}
   </div>
@@ -653,8 +720,19 @@
   .tt-page-actions {
     display: flex;
     align-items: center;
-    flex-wrap: nowrap;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    --control-height: 30px;
+    --segmented-compact-height: 30px;
+  }
+
+  .tt-workspace-switch {
+    display: flex;
+    align-items: center;
+    padding-right: 4px;
+    margin-right: 2px;
+    border-right: 1px solid var(--border-subtle);
     min-width: 0;
   }
 
@@ -665,20 +743,14 @@
   .tt-page-shell {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-    min-width: 0;
-  }
-
-  .tt-workspace-bar {
-    display: flex;
-    align-items: center;
+    gap: 8px;
     min-width: 0;
   }
 
   .tt-error-list {
     margin: 0;
     padding-left: 18px;
-    font-size: 12px;
+    font-size: var(--font-sm);
   }
 
   .tt-empty-workspace {
@@ -699,6 +771,13 @@
   @media (max-width: 767px) {
     .tt-page-actions {
       gap: 6px;
+      width: 100%;
+    }
+
+    .tt-workspace-switch {
+      padding-right: 0;
+      margin-right: auto;
+      border-right: 0;
     }
 
     .tt-empty-workspace {

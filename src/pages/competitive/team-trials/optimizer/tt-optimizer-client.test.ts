@@ -322,4 +322,171 @@ describe('tt-optimizer-client', () => {
 
     expect(attempts).toBe(3);
   });
+
+  it('restricts default eligibility to A/S aptitude and evaluates multi-category rosters in sequential batches', async () => {
+    const sprintA = candidateFromRawRecord(
+      {
+        trained_chara_id: 11,
+        card_id: 100101,
+        speed: 1200,
+        stamina: 850,
+        power: 1050,
+        guts: 650,
+        wiz: 950,
+        running_style: 1,
+        proper_distance_short: 7,
+        proper_distance_mile: 6,
+        proper_distance_middle: 5,
+        proper_distance_long: 4,
+        proper_ground_turf: 7,
+        proper_ground_dirt: 1
+      },
+      'companion'
+    )!;
+    const mileS = candidateFromRawRecord(
+      {
+        trained_chara_id: 12,
+        card_id: 100201,
+        speed: 1210,
+        stamina: 860,
+        power: 1060,
+        guts: 660,
+        wiz: 960,
+        running_style: 2,
+        proper_distance_short: 6,
+        proper_distance_mile: 8,
+        proper_distance_middle: 5,
+        proper_distance_long: 4,
+        proper_ground_turf: 8,
+        proper_ground_dirt: 6
+      },
+      'companion'
+    )!;
+    const sprintS = candidateFromRawRecord(
+      {
+        trained_chara_id: 13,
+        card_id: 100301,
+        speed: 1220,
+        stamina: 870,
+        power: 1070,
+        guts: 670,
+        wiz: 970,
+        running_style: 3,
+        proper_distance_short: 8,
+        proper_distance_mile: 4,
+        proper_distance_middle: 4,
+        proper_distance_long: 4,
+        proper_ground_turf: 7,
+        proper_ground_dirt: 1
+      },
+      'companion'
+    )!;
+
+    const plan = prepareEvaluationPlan({
+      veterans: [sprintA, mileS, sprintS],
+      lineup: createEmptyLineup('empty'),
+      includeOffAptitude: false
+    });
+
+    expect(plan.eligibleByCategory.sprint.map((v) => v.trainedCharaId).sort()).toEqual([11, 13]);
+    expect(plan.eligibleByCategory.mile.map((v) => v.trainedCharaId)).toEqual([12]);
+    expect(plan.eligibleByCategory.dirt).toHaveLength(0);
+
+    const cache = new TtEvaluationCache();
+    let active = 0;
+    let maxActive = 0;
+    const batchPayloads: Array<{ category: string; count: number; seed?: number }> = [];
+    const progressEvents: Array<{ done: number; total: number; category: string }> = [];
+
+    const client = createTtOptimizerClient(async <T>(_path: string, opts?: { body?: unknown }) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const body = opts?.body as {
+        candidates: unknown[];
+        categories: Array<{
+          category: 'sprint' | 'mile';
+          candidate_indices: number[];
+          baseline_indices?: number[];
+        }>;
+        seed?: number;
+      };
+      const cat = body.categories[0]!;
+      batchPayloads.push({
+        category: cat.category,
+        count: body.candidates.length,
+        seed: body.seed
+      });
+      active -= 1;
+
+      const indices = [...(cat.baseline_indices ?? []), ...cat.candidate_indices];
+      return {
+        schema_version: 1,
+        engine_build: 'batch-engine',
+        simulations_per_candidate: 150,
+        seed: body.seed ?? 1,
+        categories: [
+          {
+            category: cat.category,
+            course_ids: [10101],
+            metrics: indices.map((idx) => ({
+              candidate_index: idx,
+              mean_score: 28000 + idx * 100,
+              p25_score: 27000,
+              p75_score: 29000,
+              stdev_score: 700,
+              win_rate: 0.35,
+              top3_rate: 0.72,
+              full_spurt_rate: 0.9,
+              stamina_collapse_rate: 0.02,
+              expected_skill_procs: 6.5,
+              score_breakdown: {
+                placing: 11000,
+                margin: 1200,
+                white_skills: 4200,
+                gold_skills: 4800,
+                unique_skills: 3200,
+                strong_start: 1600,
+                bonuses: 2000
+              }
+            }))
+          }
+        ]
+      } as T;
+    });
+
+    const result = await client.evaluateCategories({
+      plan,
+      batchSize: 1,
+      settings: {
+        simulationsPerCandidate: 150,
+        supportCardBonus: 0,
+        selfEvaluate: 0,
+        opponentEvaluate: 0
+      },
+      cache,
+      onBatchProgress: (progress) => {
+        progressEvents.push({
+          done: progress.completedBatches,
+          total: progress.totalBatches,
+          category: progress.category
+        });
+      }
+    });
+
+    expect(maxActive).toBe(1);
+    expect(batchPayloads).toEqual([
+      { category: 'sprint', count: 1, seed: 1 },
+      { category: 'sprint', count: 1, seed: 1 },
+      { category: 'mile', count: 1, seed: 1 }
+    ]);
+    expect(progressEvents).toEqual([
+      { done: 1, total: 3, category: 'sprint' },
+      { done: 2, total: 3, category: 'sprint' },
+      { done: 3, total: 3, category: 'mile' }
+    ]);
+    expect(result.simulatedPairs).toBe(3);
+    expect(result.metrics.sprint.size).toBe(2);
+    expect(result.metrics.mile.size).toBe(1);
+  });
 });

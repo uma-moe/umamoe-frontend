@@ -6,7 +6,7 @@
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
+  import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Menu from '@/components/navigation/Menu.svelte';
@@ -28,6 +28,8 @@
     type TeamTrialSortKey
   } from './team-trial-leaderboard';
   import { teamTrialPoints } from './team-trial-points';
+  import type { TtVeteranCandidate } from '../optimizer/tt-veterans';
+  import TeamTrialsCategoryBreakdown from './TeamTrialsCategoryBreakdown.svelte';
   import TeamTrialsOverviewChart from './TeamTrialsOverviewChart.svelte';
   import TeamTrialsRosterTable from './TeamTrialsRosterTable.svelte';
   import TeamTrialsTrendChart from './TeamTrialsTrendChart.svelte';
@@ -38,6 +40,7 @@
     skillNames = new Map<number, string>(),
     skillEffects,
     courses,
+    veterans = [],
     onwatchreplay
   }: {
     captures: ParsedRaceCapture[];
@@ -45,6 +48,7 @@
     skillNames?: Map<number, string>;
     skillEffects?: Map<number, SkillEffectAlternative[]>;
     courses?: CourseData;
+    veterans?: readonly TtVeteranCandidate[];
     onwatchreplay?: (raceIndex: number, runnerIndex?: number) => void;
   } = $props();
 
@@ -101,6 +105,7 @@
 
   const hasBench = $derived(Boolean(leaderboard?.umas.some((u) => !u.inCurrentTeam)));
   const hasSwitches = $derived(Boolean(leaderboard?.umas.some((u) => u.switchesDistance)));
+  const showRosterFilter = $derived(hasBench || hasSwitches);
 
   const rosterOptions = $derived([
     { value: 'all', label: 'All Umas', short: 'All' },
@@ -108,6 +113,12 @@
     ...(hasBench ? [{ value: 'bench', label: 'Bench', short: 'Bench' }] : []),
     ...(hasSwitches ? [{ value: 'switches', label: 'Distance switch', short: 'Switch' }] : [])
   ]);
+
+  $effect(() => {
+    if (!showRosterFilter && roster !== 'all') {
+      roster = 'all';
+    }
+  });
 
   const sortOptions: { value: TeamTrialSortKey; label: string }[] = [
     { value: 'avg_score', label: 'Avg score' },
@@ -146,10 +157,17 @@
     const roundWins = validRounds.filter((capture) => capture.teamTrial?.winType === 1).length;
     const teamWinRate =
       roundCount > 0 ? roundWins / roundCount : leaderboard.winCount / leaderboard.raceCount;
+    const teamAvgValue = pointsData?.teamAverage;
     const teamAvg =
-      pointsData?.teamAverage !== undefined
-        ? Math.round(pointsData.teamAverage).toLocaleString('en-US')
-        : '-';
+      teamAvgValue !== undefined ? Math.round(teamAvgValue).toLocaleString('en-US') : '-';
+    const matchEstimate =
+      teamAvgValue !== undefined ? Math.round(teamAvgValue * 5).toLocaleString('en-US') : null;
+    const latestDetailBase = leaderboard.currentTeamDate
+      ? `${leaderboard.currentTeamSize} active on ${leaderboard.currentTeamDate}`
+      : `${leaderboard.currentTeamSize} active on team`;
+    const latestDetail = matchEstimate
+      ? `~${matchEstimate} / match · ${latestDetailBase}`
+      : latestDetailBase;
     return [
       {
         id: 'tt-matches-races',
@@ -173,9 +191,7 @@
         id: 'tt-latest-team',
         label: 'Latest Match & Current Team Avg',
         value: teamAvg,
-        detail: leaderboard.currentTeamDate
-          ? `${leaderboard.currentTeamSize} active on ${leaderboard.currentTeamDate}`
-          : `${leaderboard.currentTeamSize} active on team`
+        detail: latestDetail
       }
     ];
   });
@@ -244,65 +260,47 @@
         {compact}
         oninspectuma={(key) => void jumpToUma(key)}
       />
-      <TeamTrialsTrendChart
+      <TeamTrialsCategoryBreakdown
+        {captures}
         {leaderboard}
-        {dark}
-        {compact}
+        activeDistance={distance}
+        onselectdistance={(cat) => {
+          distance = cat;
+        }}
         oninspectuma={(key) => void jumpToUma(key)}
       />
     </section>
 
+    <TeamTrialsTrendChart
+      {leaderboard}
+      {dark}
+      {compact}
+      oninspectuma={(key) => void jumpToUma(key)}
+    />
+
     <section
-      class="tt-roster-section"
+      class="tt-roster-panel"
       aria-label="Roster performance"
       bind:this={rosterHost}
     >
-      <div class="tt-roster-toolbar">
-        <div class="tt-roster-head">
-          <div class="tt-roster-title">
-            <h2>Roster performance</h2>
-            <span class="tt-count">
-              {filteredUmas.length === leaderboard.umas.length
-                ? `${leaderboard.umas.length} Umas`
-                : `${filteredUmas.length} of ${leaderboard.umas.length} Umas`}
-            </span>
-          </div>
-          <div class="tt-roster-actions">
-            <SegmentedControl
-              compact
-              label="Roster view mode"
-              options={[
-                { value: 'table', label: 'Table' },
-                { value: 'grid', label: 'Detailed Grid', short: 'Grid' }
-              ]}
-              bind:value={viewMode}
-            />
-            {#if filtersDirty && !phoneQuery.current}
-              <Button
-                size="sm"
-                variant="secondary"
-                onclick={resetFilters}
-              >
-                Reset
-              </Button>
-            {:else if phoneQuery.current && filtersDirty}
-              <Menu
-                label="Filter actions"
-                icon="more"
-                iconOnly
-                items={[{ id: 'reset', label: 'Reset filters', icon: 'refresh' }]}
-                onselect={(id) => {
-                  if (id === 'reset') resetFilters();
-                }}
-              />
-            {/if}
-          </div>
+      <header class="tt-roster-toolbar">
+        <div class="tt-roster-title">
+          <h2>Roster performance</h2>
+          <span class="tt-count">
+            {filteredUmas.length === leaderboard.umas.length
+              ? `${leaderboard.umas.length} Umas`
+              : `${filteredUmas.length} of ${leaderboard.umas.length} Umas`}
+          </span>
         </div>
 
-        <div class="tt-filter-controls">
-          {#if rosterOptions.length > 1}
+        <div
+          class="tt-filter-controls"
+          class:has-roster-filter={showRosterFilter}
+        >
+          {#if showRosterFilter}
             <div class="tt-roster-filter-wrap">
               <SegmentedControl
+                compact
                 label="Roster filter"
                 options={rosterOptions}
                 bind:value={roster}
@@ -310,42 +308,85 @@
             </div>
           {/if}
           {#if availableDistances.length > 1}
-            <SelectField
-              id={`${sectionId}-distance`}
-              label="Distance"
-              options={[
-                { value: '', label: 'Auto (current slot)' },
-                ...availableDistances.map((cat) => ({ value: cat, label: cat }))
-              ]}
-              bind:value={distance}
-            />
+            <div class="tt-filter-select">
+              <SelectFieldSlim
+                id={`${sectionId}-distance`}
+                label="Distance"
+                hideLabel
+                options={[
+                  { value: '', label: 'All distances' },
+                  ...availableDistances.map((cat) => ({ value: cat, label: cat }))
+                ]}
+                bind:value={distance}
+              />
+            </div>
           {/if}
           {#if availableScenarios.length > 1}
-            <SelectField
-              id={`${sectionId}-scenario`}
-              label="Scenario"
-              options={[
-                { value: '', label: 'All scenarios' },
-                ...availableScenarios.map((item) => ({ value: item, label: item }))
-              ]}
-              bind:value={scenario}
+            <div class="tt-filter-select">
+              <SelectFieldSlim
+                id={`${sectionId}-scenario`}
+                label="Scenario"
+                hideLabel
+                options={[
+                  { value: '', label: 'All scenarios' },
+                  ...availableScenarios.map((item) => ({ value: item, label: item }))
+                ]}
+                bind:value={scenario}
+              />
+            </div>
+          {/if}
+          <div class="tt-filter-select">
+            <SelectFieldSlim
+              id={`${sectionId}-sort`}
+              label="Sort"
+              hideLabel
+              options={sortOptions}
+              bind:value={sort}
+            />
+          </div>
+          <div class="tt-filter-search">
+            <TextField
+              id={`${sectionId}-query`}
+              label="Search"
+              hideLabel
+              type="search"
+              placeholder="Search Uma or skill..."
+              bind:value={query}
+            />
+          </div>
+        </div>
+
+        <div class="tt-roster-actions">
+          <SegmentedControl
+            compact
+            label="Roster view mode"
+            options={[
+              { value: 'table', label: 'Table' },
+              { value: 'grid', label: 'Detailed Grid', short: 'Grid' }
+            ]}
+            bind:value={viewMode}
+          />
+          {#if filtersDirty && !phoneQuery.current}
+            <Button
+              size="sm"
+              variant="secondary"
+              onclick={resetFilters}
+            >
+              Reset
+            </Button>
+          {:else if phoneQuery.current && filtersDirty}
+            <Menu
+              label="Filter actions"
+              icon="more"
+              iconOnly
+              items={[{ id: 'reset', label: 'Reset filters', icon: 'refresh' }]}
+              onselect={(id) => {
+                if (id === 'reset') resetFilters();
+              }}
             />
           {/if}
-          <SelectField
-            id={`${sectionId}-sort`}
-            label="Sort"
-            options={sortOptions}
-            bind:value={sort}
-          />
-          <TextField
-            id={`${sectionId}-query`}
-            label="Search"
-            type="search"
-            placeholder="Uma or skill name..."
-            bind:value={query}
-          />
         </div>
-      </div>
+      </header>
 
       <TeamTrialsRosterTable
         umas={filteredUmas}
@@ -365,6 +406,7 @@
         {skillNames}
         {skillCatalog}
         {skillEffects}
+        {veterans}
         bind:survivalTolerance
         {onwatchreplay}
       />

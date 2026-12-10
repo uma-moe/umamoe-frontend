@@ -2,14 +2,22 @@ import {
   cloneLineup,
   findCharaConflict,
   slotEffectiveCandidate,
+  slotEffectiveRunningStyle,
   type TtLineupState,
   type TtSlot,
   type TtSlotIndex
 } from './tt-lineup-inference';
 import type { TtCandidateCategoryMetrics, TtMetricsMatrix } from './tt-optimizer-client';
-import { TT_CATEGORIES, type TtCategory, type TtVeteranCandidate } from './tt-veterans';
+import {
+  TT_CATEGORIES,
+  type RunningStyleCode,
+  type TtCategory,
+  type TtVeteranCandidate
+} from './tt-veterans';
 
 export const FREE_UPGRADE_HIGHLIGHT_THRESHOLD = 50;
+const STYLE_COLLISION_PENALTY = 2500;
+const ALL_STYLE_CODES: readonly RunningStyleCode[] = [1, 2, 3, 4, 5];
 
 export interface TtLineupSummary {
   totalScore: number;
@@ -92,6 +100,57 @@ function addFlowEdge(
   return forwardIndex;
 }
 
+function runMinCostFlow(graph: FlowEdge[][], source: number, sink: number): void {
+  const nodeCount = graph.length;
+  const dist = new Float64Array(nodeCount);
+  const parentNode = new Int32Array(nodeCount);
+  const parentEdge = new Int32Array(nodeCount);
+  const inQueue = new Uint8Array(nodeCount);
+
+  while (true) {
+    dist.fill(Infinity);
+    parentNode.fill(-1);
+    parentEdge.fill(-1);
+    inQueue.fill(0);
+
+    const queue: number[] = [source];
+    dist[source] = 0;
+    inQueue[source] = 1;
+
+    for (let head = 0; head < queue.length; head += 1) {
+      const u = queue[head]!;
+      inQueue[u] = 0;
+      const edges = graph[u]!;
+      for (let idx = 0; idx < edges.length; idx += 1) {
+        const edge = edges[idx]!;
+        if (edge.cap <= 0) continue;
+        const nextDist = dist[u]! + edge.cost;
+        if (nextDist < dist[edge.to]! - 1e-9) {
+          dist[edge.to] = nextDist;
+          parentNode[edge.to] = u;
+          parentEdge[edge.to] = idx;
+          if (!inQueue[edge.to]) {
+            queue.push(edge.to);
+            inQueue[edge.to] = 1;
+          }
+        }
+      }
+    }
+
+    if (!Number.isFinite(dist[sink])) break;
+
+    let v = sink;
+    while (v !== source) {
+      const u = parentNode[v]!;
+      const edgeIdx = parentEdge[v]!;
+      const edge = graph[u]![edgeIdx]!;
+      edge.cap -= 1;
+      graph[v]![edge.rev]!.cap += 1;
+      v = u;
+    }
+  }
+}
+
 export function getCandidateMetrics(
   metrics: TtMetricsMatrix,
   candidate: TtVeteranCandidate | null | undefined,
@@ -145,8 +204,15 @@ export function solveOptimalLineup(options: {
   metrics: TtMetricsMatrix;
   baseLineup: TtLineupState;
   pinnedSlot?: TtPinnedSlot;
+  preferUniqueStyles?: boolean;
 }): TtOptimalLineupResult {
-  const { eligibleByCategory, metrics, baseLineup, pinnedSlot } = options;
+  const {
+    eligibleByCategory,
+    metrics,
+    baseLineup,
+    pinnedSlot,
+    preferUniqueStyles = false
+  } = options;
   const currentSummary = computeLineupSummary(baseLineup, metrics);
 
   const solved = cloneLineup(baseLineup);
@@ -157,11 +223,18 @@ export function solveOptimalLineup(options: {
     long: new Map(),
     dirt: new Map()
   };
+  const fixedStylesByCategory: Record<TtCategory, Set<RunningStyleCode>> = {
+    sprint: new Set(),
+    mile: new Set(),
+    medium: new Set(),
+    long: new Set(),
+    dirt: new Set()
+  };
   const reservedCharaIds = new Set<number>();
 
   if (pinnedSlot) {
     const pinnedEffective = pinnedSlot.candidate;
-    fixedSlotsByCategory[pinnedSlot.category].set(pinnedSlot.slotIndex, {
+    const pinnedSlotObj: TtSlot = {
       category: pinnedSlot.category,
       slotIndex: pinnedSlot.slotIndex,
       candidate: pinnedEffective,
@@ -173,7 +246,9 @@ export function solveOptimalLineup(options: {
           : null,
       locked: baseLineup.slots[pinnedSlot.category][pinnedSlot.slotIndex]!.locked,
       inferredSource: baseLineup.slots[pinnedSlot.category][pinnedSlot.slotIndex]!.inferredSource
-    });
+    };
+    fixedSlotsByCategory[pinnedSlot.category].set(pinnedSlot.slotIndex, pinnedSlotObj);
+    fixedStylesByCategory[pinnedSlot.category].add(slotEffectiveRunningStyle(pinnedSlotObj));
     if (pinnedEffective.charaId > 0) {
       reservedCharaIds.add(pinnedEffective.charaId);
     }
@@ -188,8 +263,11 @@ export function solveOptimalLineup(options: {
       const slot = baseLineup.slots[category][idx]!;
       if (!slot.locked) continue;
       fixedSlotsByCategory[category].set(idx, { ...slot });
-      if (slot.candidate && slot.candidate.charaId > 0) {
-        reservedCharaIds.add(slot.candidate.charaId);
+      if (slot.candidate) {
+        fixedStylesByCategory[category].add(slotEffectiveRunningStyle(slot));
+        if (slot.candidate.charaId > 0) {
+          reservedCharaIds.add(slot.candidate.charaId);
+        }
       }
     }
   }
@@ -202,114 +280,6 @@ export function solveOptimalLineup(options: {
     dirt: 3 - fixedSlotsByCategory.dirt.size
   };
 
-  const bestByCharaCategory = new Map<
-    number,
-    Partial<Record<TtCategory, { candidate: TtVeteranCandidate; score: number }>>
-  >();
-
-  for (const category of TT_CATEGORIES) {
-    if (remainingCapacity[category] <= 0) continue;
-    for (const candidate of eligibleByCategory[category]) {
-      const charaKey = candidate.charaId > 0 ? candidate.charaId : -Math.abs(candidate.cardId || 1);
-      if (candidate.charaId > 0 && reservedCharaIds.has(candidate.charaId)) continue;
-      const m = getCandidateMetrics(metrics, candidate, category);
-      if (!m) continue;
-      let charaMap = bestByCharaCategory.get(charaKey);
-      if (!charaMap) {
-        charaMap = {};
-        bestByCharaCategory.set(charaKey, charaMap);
-      }
-      const prev = charaMap[category];
-      if (!prev || m.mean_score > prev.score) {
-        charaMap[category] = { candidate, score: m.mean_score };
-      }
-    }
-  }
-
-  const charaKeys = [...bestByCharaCategory.keys()];
-  const numCharas = charaKeys.length;
-  const source = 0;
-  const firstCharaNode = 1;
-  const firstCatNode = firstCharaNode + numCharas;
-  const sink = firstCatNode + TT_CATEGORIES.length;
-  const nodeCount = sink + 1;
-
-  const graph: FlowEdge[][] = Array.from({ length: nodeCount }, () => []);
-  const trackedEdges: Array<{
-    charaIndex: number;
-    catIndex: number;
-    fromNode: number;
-    edgeIndex: number;
-  }> = [];
-
-  for (let i = 0; i < numCharas; i += 1) {
-    const charaNode = firstCharaNode + i;
-    addFlowEdge(graph, source, charaNode, 1, 0);
-    const charaMap = bestByCharaCategory.get(charaKeys[i]!)!;
-    for (let c = 0; c < TT_CATEGORIES.length; c += 1) {
-      const category = TT_CATEGORIES[c]!;
-      const best = charaMap[category];
-      if (!best || remainingCapacity[category] <= 0) continue;
-      const edgeIndex = addFlowEdge(graph, charaNode, firstCatNode + c, 1, -(best.score + 1));
-      trackedEdges.push({ charaIndex: i, catIndex: c, fromNode: charaNode, edgeIndex });
-    }
-  }
-
-  for (let c = 0; c < TT_CATEGORIES.length; c += 1) {
-    const cap = remainingCapacity[TT_CATEGORIES[c]!];
-    if (cap > 0) {
-      addFlowEdge(graph, firstCatNode + c, sink, cap, 0);
-    }
-  }
-
-  const dist = new Float64Array(nodeCount);
-  const parentNode = new Int32Array(nodeCount);
-  const parentEdge = new Int32Array(nodeCount);
-  const inQueue = new Uint8Array(nodeCount);
-
-  while (true) {
-    dist.fill(Infinity);
-    parentNode.fill(-1);
-    parentEdge.fill(-1);
-    inQueue.fill(0);
-
-    const queue: number[] = [source];
-    dist[source] = 0;
-    inQueue[source] = 1;
-
-    for (let head = 0; head < queue.length; head += 1) {
-      const u = queue[head]!;
-      inQueue[u] = 0;
-      const edges = graph[u]!;
-      for (let idx = 0; idx < edges.length; idx += 1) {
-        const edge = edges[idx]!;
-        if (edge.cap <= 0) continue;
-        const nextDist = dist[u]! + edge.cost;
-        if (nextDist < dist[edge.to]! - 1e-9) {
-          dist[edge.to] = nextDist;
-          parentNode[edge.to] = u;
-          parentEdge[edge.to] = idx;
-          if (!inQueue[edge.to]) {
-            queue.push(edge.to);
-            inQueue[edge.to] = 1;
-          }
-        }
-      }
-    }
-
-    if (!Number.isFinite(dist[sink])) break;
-
-    let v = sink;
-    while (v !== source) {
-      const u = parentNode[v]!;
-      const edgeIdx = parentEdge[v]!;
-      const edge = graph[u]![edgeIdx]!;
-      edge.cap -= 1;
-      graph[v]![edge.rev]!.cap += 1;
-      v = u;
-    }
-  }
-
   const assignedByCategory: Record<
     TtCategory,
     Array<{ candidate: TtVeteranCandidate; score: number }>
@@ -321,13 +291,191 @@ export function solveOptimalLineup(options: {
     dirt: []
   };
 
-  for (const ref of trackedEdges) {
-    const edge = graph[ref.fromNode]![ref.edgeIndex]!;
-    if (edge.cap === 0) {
-      const charaKey = charaKeys[ref.charaIndex]!;
-      const category = TT_CATEGORIES[ref.catIndex]!;
-      const picked = bestByCharaCategory.get(charaKey)?.[category];
-      if (picked) assignedByCategory[category].push(picked);
+  if (!preferUniqueStyles) {
+    const bestByCharaCategory = new Map<
+      number,
+      Partial<Record<TtCategory, { candidate: TtVeteranCandidate; score: number }>>
+    >();
+
+    for (const category of TT_CATEGORIES) {
+      if (remainingCapacity[category] <= 0) continue;
+      for (const candidate of eligibleByCategory[category]) {
+        const charaKey =
+          candidate.charaId > 0 ? candidate.charaId : -Math.abs(candidate.cardId || 1);
+        if (candidate.charaId > 0 && reservedCharaIds.has(candidate.charaId)) continue;
+        const m = getCandidateMetrics(metrics, candidate, category);
+        if (!m) continue;
+        let charaMap = bestByCharaCategory.get(charaKey);
+        if (!charaMap) {
+          charaMap = {};
+          bestByCharaCategory.set(charaKey, charaMap);
+        }
+        const prev = charaMap[category];
+        if (!prev || m.mean_score > prev.score) {
+          charaMap[category] = { candidate, score: m.mean_score };
+        }
+      }
+    }
+
+    const charaKeys = [...bestByCharaCategory.keys()];
+    const numCharas = charaKeys.length;
+    const source = 0;
+    const firstCharaNode = 1;
+    const firstCatNode = firstCharaNode + numCharas;
+    const sink = firstCatNode + TT_CATEGORIES.length;
+    const nodeCount = sink + 1;
+
+    const graph: FlowEdge[][] = Array.from({ length: nodeCount }, () => []);
+    const trackedEdges: Array<{
+      charaIndex: number;
+      catIndex: number;
+      fromNode: number;
+      edgeIndex: number;
+    }> = [];
+
+    for (let i = 0; i < numCharas; i += 1) {
+      const charaNode = firstCharaNode + i;
+      addFlowEdge(graph, source, charaNode, 1, 0);
+      const charaMap = bestByCharaCategory.get(charaKeys[i]!)!;
+      for (let c = 0; c < TT_CATEGORIES.length; c += 1) {
+        const category = TT_CATEGORIES[c]!;
+        const best = charaMap[category];
+        if (!best || remainingCapacity[category] <= 0) continue;
+        const edgeIndex = addFlowEdge(graph, charaNode, firstCatNode + c, 1, -(best.score + 1));
+        trackedEdges.push({ charaIndex: i, catIndex: c, fromNode: charaNode, edgeIndex });
+      }
+    }
+
+    for (let c = 0; c < TT_CATEGORIES.length; c += 1) {
+      const cap = remainingCapacity[TT_CATEGORIES[c]!];
+      if (cap > 0) {
+        addFlowEdge(graph, firstCatNode + c, sink, cap, 0);
+      }
+    }
+
+    runMinCostFlow(graph, source, sink);
+
+    for (const ref of trackedEdges) {
+      const edge = graph[ref.fromNode]![ref.edgeIndex]!;
+      if (edge.cap === 0) {
+        const charaKey = charaKeys[ref.charaIndex]!;
+        const category = TT_CATEGORIES[ref.catIndex]!;
+        const picked = bestByCharaCategory.get(charaKey)?.[category];
+        if (picked) assignedByCategory[category].push(picked);
+      }
+    }
+  } else {
+    const bestByCharaCatStyle = new Map<
+      number,
+      Partial<
+        Record<
+          TtCategory,
+          Partial<Record<RunningStyleCode, { candidate: TtVeteranCandidate; score: number }>>
+        >
+      >
+    >();
+
+    for (const category of TT_CATEGORIES) {
+      if (remainingCapacity[category] <= 0) continue;
+      for (const candidate of eligibleByCategory[category]) {
+        const charaKey =
+          candidate.charaId > 0 ? candidate.charaId : -Math.abs(candidate.cardId || 1);
+        if (candidate.charaId > 0 && reservedCharaIds.has(candidate.charaId)) continue;
+        const m = getCandidateMetrics(metrics, candidate, category);
+        if (!m) continue;
+        let charaMap = bestByCharaCatStyle.get(charaKey);
+        if (!charaMap) {
+          charaMap = {};
+          bestByCharaCatStyle.set(charaKey, charaMap);
+        }
+        let styleMap = charaMap[category];
+        if (!styleMap) {
+          styleMap = {};
+          charaMap[category] = styleMap;
+        }
+        const style = candidate.runningStyle;
+        const prev = styleMap[style];
+        if (!prev || m.mean_score > prev.score) {
+          styleMap[style] = { candidate, score: m.mean_score };
+        }
+      }
+    }
+
+    const charaKeys = [...bestByCharaCatStyle.keys()];
+    const numCharas = charaKeys.length;
+    const stylesPerCategory = ALL_STYLE_CODES.length;
+    const source = 0;
+    const firstCharaNode = 1;
+    const firstStyleNode = firstCharaNode + numCharas;
+    const firstCatNode = firstStyleNode + TT_CATEGORIES.length * stylesPerCategory;
+    const sink = firstCatNode + TT_CATEGORIES.length;
+    const nodeCount = sink + 1;
+
+    const graph: FlowEdge[][] = Array.from({ length: nodeCount }, () => []);
+    const trackedEdges: Array<{
+      charaIndex: number;
+      catIndex: number;
+      style: RunningStyleCode;
+      fromNode: number;
+      edgeIndex: number;
+    }> = [];
+
+    for (let c = 0; c < TT_CATEGORIES.length; c += 1) {
+      const category = TT_CATEGORIES[c]!;
+      const cap = remainingCapacity[category];
+      if (cap <= 0) continue;
+      const catNode = firstCatNode + c;
+      addFlowEdge(graph, catNode, sink, cap, 0);
+      for (let s = 0; s < stylesPerCategory; s += 1) {
+        const style = ALL_STYLE_CODES[s]!;
+        const styleNode = firstStyleNode + c * stylesPerCategory + s;
+        if (!fixedStylesByCategory[category].has(style)) {
+          addFlowEdge(graph, styleNode, catNode, 1, 0);
+          if (cap > 1) {
+            addFlowEdge(graph, styleNode, catNode, cap - 1, STYLE_COLLISION_PENALTY);
+          }
+        } else {
+          addFlowEdge(graph, styleNode, catNode, cap, STYLE_COLLISION_PENALTY);
+        }
+      }
+    }
+
+    for (let i = 0; i < numCharas; i += 1) {
+      const charaNode = firstCharaNode + i;
+      addFlowEdge(graph, source, charaNode, 1, 0);
+      const charaMap = bestByCharaCatStyle.get(charaKeys[i]!)!;
+      for (let c = 0; c < TT_CATEGORIES.length; c += 1) {
+        const category = TT_CATEGORIES[c]!;
+        if (remainingCapacity[category] <= 0) continue;
+        const styleMap = charaMap[category];
+        if (!styleMap) continue;
+        for (let s = 0; s < stylesPerCategory; s += 1) {
+          const style = ALL_STYLE_CODES[s]!;
+          const best = styleMap[style];
+          if (!best) continue;
+          const styleNode = firstStyleNode + c * stylesPerCategory + s;
+          const edgeIndex = addFlowEdge(graph, charaNode, styleNode, 1, -(best.score + 1));
+          trackedEdges.push({
+            charaIndex: i,
+            catIndex: c,
+            style,
+            fromNode: charaNode,
+            edgeIndex
+          });
+        }
+      }
+    }
+
+    runMinCostFlow(graph, source, sink);
+
+    for (const ref of trackedEdges) {
+      const edge = graph[ref.fromNode]![ref.edgeIndex]!;
+      if (edge.cap === 0) {
+        const charaKey = charaKeys[ref.charaIndex]!;
+        const category = TT_CATEGORIES[ref.catIndex]!;
+        const picked = bestByCharaCatStyle.get(charaKey)?.[category]?.[ref.style];
+        if (picked) assignedByCategory[category].push(picked);
+      }
     }
   }
 
@@ -420,8 +568,9 @@ export function computeSlotSwapAdvice(options: {
   lineup: TtLineupState;
   eligibleByCategory: Record<TtCategory, readonly TtVeteranCandidate[]>;
   metrics: TtMetricsMatrix;
+  preferUniqueStyles?: boolean;
 }): Record<TtCategory, [TtSlotSwapAdvice, TtSlotSwapAdvice, TtSlotSwapAdvice]> {
-  const { lineup, eligibleByCategory, metrics } = options;
+  const { lineup, eligibleByCategory, metrics, preferUniqueStyles = false } = options;
   const currentSummary = computeLineupSummary(lineup, metrics);
 
   const out = {} as Record<TtCategory, [TtSlotSwapAdvice, TtSlotSwapAdvice, TtSlotSwapAdvice]>;
@@ -481,6 +630,7 @@ export function computeSlotSwapAdvice(options: {
               eligibleByCategory,
               metrics,
               baseLineup: lineup,
+              preferUniqueStyles,
               pinnedSlot: {
                 category,
                 slotIndex: idx,

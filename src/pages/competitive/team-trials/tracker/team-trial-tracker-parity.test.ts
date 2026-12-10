@@ -125,6 +125,7 @@ describe('Team Trials tracker parity with demo and session diagnostics', () => {
     const ownedUiFiles = [
       'src/pages/competitive/team-trials/TeamTrialsPage.svelte',
       'src/pages/competitive/team-trials/tracker/TeamTrialsTracker.svelte',
+      'src/pages/competitive/team-trials/tracker/TeamTrialsCategoryBreakdown.svelte',
       'src/pages/competitive/team-trials/tracker/TeamTrialsOverviewChart.svelte',
       'src/pages/competitive/team-trials/tracker/TeamTrialsTrendChart.svelte',
       'src/pages/competitive/team-trials/tracker/TeamTrialsRosterTable.svelte',

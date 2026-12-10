@@ -1,16 +1,23 @@
 <script lang="ts">
   import type { ParsedRaceCapture, RaceRunner } from '@/lib/race/capture/race-capture-parser';
   import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
-  import type { SkillData } from '@/lib/game-data/skills/skills';
+  import { skillIcon, statIcon } from '@/lib/game-assets/art-links';
+  import { skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
+  import { scenarioName } from '@/lib/profile/profile-display';
   import { raceRunnerKey } from '@/lib/race/multi-race-analysis';
   import { formatRaceTime, ordinalPlace } from '@/lib/race/replay/race-display';
+  import type { TtVeteranCandidate } from '../optimizer/tt-veterans';
   import Badge from '@/components/Badge.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
+  import RankBadge from '@/components/game/RankBadge.svelte';
+  import SkillChip from '@/components/game/SkillChip.svelte';
+  import StatStrip, { type StatStripItem } from '@/components/game/StatStrip.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
-  import Icon from '@/components/Icon.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import { styleColors } from '../../analysis-view';
   import type { CourseData } from '../../race-analysis/replay/replay-course';
   import RunnerBuildDetails from '../../runners/RunnerBuildDetails.svelte';
@@ -43,6 +50,7 @@
     skillNames = new Map<number, string>(),
     skillCatalog,
     skillEffects,
+    veterans = [],
     survivalTolerance = $bindable(0),
     onwatchreplay
   }: {
@@ -59,11 +67,30 @@
     skillNames?: Map<number, string>;
     skillCatalog?: Map<number, SkillData>;
     skillEffects?: Map<number, SkillEffectAlternative[]>;
+    veterans?: readonly TtVeteranCandidate[];
     survivalTolerance?: number;
     onwatchreplay?: (raceIndex: number, runnerIndex?: number) => void;
   } = $props();
 
   const inspectorId = $props.id();
+
+  const DEFEAT_DISPLAY_LABELS: Readonly<Record<number, string>> = {
+    0: 'None',
+    1: 'Win',
+    2: 'Loss',
+    3: 'Crowded style',
+    4: 'Rushed',
+    5: 'Low guts',
+    6: 'Low stamina',
+    7: 'No last spurt',
+    8: 'Slowed in spurt',
+    9: 'Few passive skills',
+    10: 'Blocked ahead',
+    11: 'Low speed',
+    12: 'Distance aptitude',
+    13: 'Surface aptitude',
+    14: 'Low mood'
+  };
 
   let buildDialogRunner = $state<RaceRunner>();
   let buildDialogRace = $state(0);
@@ -71,12 +98,144 @@
   const effective = $derived(effectiveTeamTrialStats(uma, distanceFilter));
   const stats = $derived(effective.stats);
 
+  const matchedVeteran = $derived.by(() => {
+    if (!veterans.length) return undefined;
+    if (uma.trainedCharaId && uma.trainedCharaId > 0) {
+      const byTrained = veterans.find((v) => v.trainedCharaId === uma.trainedCharaId);
+      if (byTrained) return byTrained;
+    }
+    const rs = uma.runner.stats;
+    if (
+      uma.cardId &&
+      rs.speed !== undefined &&
+      rs.stamina !== undefined &&
+      rs.power !== undefined &&
+      rs.guts !== undefined &&
+      rs.wit !== undefined
+    ) {
+      return veterans.find(
+        (v) =>
+          v.cardId === uma.cardId &&
+          v.stats.speed === rs.speed &&
+          v.stats.stamina === rs.stamina &&
+          v.stats.power === rs.power &&
+          v.stats.guts === rs.guts &&
+          v.stats.wisdom === rs.wit
+      );
+    }
+    return undefined;
+  });
+
+  const resolvedScenario = $derived(
+    uma.scenario ??
+      (matchedVeteran?.scenarioId !== null && matchedVeteran?.scenarioId !== undefined
+        ? (scenarioName(matchedVeteran.scenarioId) ?? null)
+        : null)
+  );
+
+  const resolvedRankScore = $derived(uma.rankScore ?? matchedVeteran?.rankScore ?? null);
+
+  const resolvedStats = $derived.by(() => {
+    const rs = uma.runner.stats;
+    if (
+      rs.speed !== undefined &&
+      rs.stamina !== undefined &&
+      rs.power !== undefined &&
+      rs.guts !== undefined &&
+      rs.wit !== undefined
+    ) {
+      return {
+        speed: rs.speed,
+        stamina: rs.stamina,
+        power: rs.power,
+        guts: rs.guts,
+        wit: rs.wit
+      };
+    }
+    if (matchedVeteran) {
+      return {
+        speed: matchedVeteran.stats.speed,
+        stamina: matchedVeteran.stats.stamina,
+        power: matchedVeteran.stats.power,
+        guts: matchedVeteran.stats.guts,
+        wit: matchedVeteran.stats.wisdom
+      };
+    }
+    return null;
+  });
+
+  const statStripItems = $derived.by((): StatStripItem[] => {
+    if (!resolvedStats) return [];
+    return [
+      {
+        id: 'speed',
+        label: 'Speed',
+        value: resolvedStats.speed,
+        tone: 'speed',
+        icon: statIcon('speed')
+      },
+      {
+        id: 'stamina',
+        label: 'Stamina',
+        value: resolvedStats.stamina,
+        tone: 'stamina',
+        icon: statIcon('stamina')
+      },
+      {
+        id: 'power',
+        label: 'Power',
+        value: resolvedStats.power,
+        tone: 'power',
+        icon: statIcon('power')
+      },
+      {
+        id: 'guts',
+        label: 'Guts',
+        value: resolvedStats.guts,
+        tone: 'guts',
+        icon: statIcon('guts')
+      },
+      { id: 'wit', label: 'Wit', value: resolvedStats.wit, tone: 'wit', icon: statIcon('wit') }
+    ];
+  });
+
   const distanceRows = $derived(
     DISTANCE_CATEGORIES.flatMap((category) => {
       const dist = uma.distanceStats[category];
       return dist ? [{ category, stats: dist }] : [];
     })
   );
+
+  const carriedSkills = $derived.by(() => {
+    const byId = new Map(uma.skills.map((s) => [s.skillId, s]));
+    const items = [...uma.skills];
+    const sourceIds =
+      uma.runner.skillIds.length > 0
+        ? uma.runner.skillIds
+        : (matchedVeteran?.skills.map((s) => s.skill_id) ?? []);
+    for (const skillId of sourceIds) {
+      if (byId.has(skillId)) continue;
+      const catalogSkill = skillCatalog?.get(skillId);
+      const added = {
+        skillId,
+        name: skillNames.get(skillId) ?? catalogSkill?.name ?? `Skill #${skillId}`,
+        racesFired: 0,
+        rate: 0,
+        totalActivations: 0,
+        avgEffect: null,
+        isGreen: false
+      };
+      byId.set(skillId, added);
+      items.push(added);
+    }
+    return items.sort(
+      (a, b) =>
+        Number(a.isGreen) - Number(b.isGreen) ||
+        b.rate - a.rate ||
+        b.racesFired - a.racesFired ||
+        a.name.localeCompare(b.name)
+    );
+  });
 
   const hasScoreSlices = $derived(Object.keys(uma.scoreComponents).length > 0);
   const waterfall = $derived(
@@ -90,9 +249,20 @@
     for (const item of uma.defeatBreakdown) counts.set(item.code, item.count);
     return Object.entries(DEFEAT_TYPE_NAMES).map(([rawCode, name]) => {
       const code = Number(rawCode);
-      return { code, name, count: counts.get(code) ?? 0 };
+      return {
+        code,
+        name,
+        display: DEFEAT_DISPLAY_LABELS[code] ?? name,
+        count: counts.get(code) ?? 0
+      };
     });
   });
+
+  const defeatSummary = $derived(
+    uma.defeatBreakdown
+      .filter((item) => item.code !== 1)
+      .map((item) => `${DEFEAT_DISPLAY_LABELS[item.code] ?? item.name} (${item.count})`)
+  );
 
   const matchingRecord = $derived.by(() => {
     const buildKey = umaBuildKey(uma.runner);
@@ -151,6 +321,19 @@
     return `${Math.round(value * 100)}%`;
   }
 
+  function shortDate(date: string | null): string {
+    if (!date) return '-';
+    return date.length === 10 && date[4] === '-' ? date.slice(5) : date;
+  }
+
+  function shortDistance(match: TeamTrialMatchRecord): string {
+    if (match.distance !== null && match.distanceCategory) {
+      const cat = match.distanceCategory === 'Medium' ? 'Med' : match.distanceCategory;
+      return `${cat} ${match.distance}m`;
+    }
+    return match.distanceCategory ?? (match.distance !== null ? `${match.distance}m` : '-');
+  }
+
   function spurtInfo(match: TeamTrialMatchRecord): {
     text: string;
     tone: 'neutral' | 'success' | 'warning';
@@ -165,14 +348,14 @@
     }
     if (!match.spurted) {
       return {
-        text: 'No spurt',
+        text: 'None',
         tone: 'warning',
         title: 'Never entered last-spurt phase'
       };
     }
     if (match.fullSpurt) {
       return {
-        text: 'Full spurt',
+        text: 'Full',
         tone: 'success',
         title: 'Held last-spurt target speed to the finish'
       };
@@ -197,21 +380,97 @@
   class="tt-inspector"
   data-tt-inspector={uma.key}
 >
-  <div class="tt-inspector-summary">
-    <div class="tt-inspector-facts">
-      <span>{uma.scenario ?? '-'}</span>
-      <span>Rating {uma.rankScore !== null ? formatInt(uma.rankScore) : '-'}</span>
-      <span>Stats {uma.totalStats !== null ? formatInt(uma.totalStats) : '-'}</span>
-      <span>{stats.wins}W / {stats.races - stats.wins}L team round</span>
-      <span>{stats.top1s} top-1, {stats.top3s} top-3</span>
+  <section class="tt-inspector-section tt-inspector-hero">
+    <div class="tt-inspector-hero-top">
+      <div class="tt-inspector-facts">
+        {#if resolvedScenario}
+          <span class="tt-fact-strong">{resolvedScenario}</span>
+        {/if}
+        {#if resolvedRankScore !== null}
+          <span class="tt-fact-rank">
+            <RankBadge
+              score={resolvedRankScore}
+              size="xs"
+            />
+            <strong>{formatInt(resolvedRankScore)}</strong>
+          </span>
+        {/if}
+        {#if statStripItems.length > 0}
+          <div class="tt-inspector-stats-strip">
+            <StatStrip
+              items={statStripItems}
+              presentation="values"
+              compact
+              label={`${uma.name} stats`}
+            />
+          </div>
+        {:else if uma.totalStats !== null}
+          <span>Stats {formatInt(uma.totalStats)}</span>
+        {/if}
+      </div>
+
+      <div class="tt-inspector-hero-right">
+        <span class="tt-inspector-record">
+          {stats.wins}W-{stats.races - stats.wins}L · {stats.top1s} top-1, {stats.top3s} top-3
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="clipboard"
+          onclick={() => {
+            buildDialogRunner = uma.runner;
+            buildDialogRace = uma.matches[0]?.raceIndex ?? 0;
+          }}
+        >
+          Build
+        </Button>
+      </div>
     </div>
+
+    <dl
+      class="tt-stat-strip"
+      aria-label="Score statistics"
+    >
+      <div>
+        <dt>Avg</dt>
+        <dd>{formatInt(stats.avgScore)}</dd>
+      </div>
+      <div>
+        <dt>Median</dt>
+        <dd>{formatInt(stats.scoreMedian)}</dd>
+      </div>
+      <div>
+        <dt>Stdev</dt>
+        <dd>{formatInt(stats.scoreStddev)}</dd>
+      </div>
+      <div>
+        <dt>CV%</dt>
+        <dd>{formatOne(stats.scoreCv * 100)}%</dd>
+      </div>
+      <div>
+        <dt>P25-P75</dt>
+        <dd>{formatInt(stats.scoreP25)}-{formatInt(stats.scoreP75)}</dd>
+      </div>
+      <div>
+        <dt>Range</dt>
+        <dd>{formatInt(stats.scoreMin)}-{formatInt(stats.scoreMax)}</dd>
+      </div>
+      <div>
+        <dt>Avg finish</dt>
+        <dd>#{formatOne(stats.avgFinishOrder)}</dd>
+      </div>
+      <div>
+        <dt>Best finish</dt>
+        <dd>#{stats.bestFinishOrder || '-'}</dd>
+      </div>
+    </dl>
 
     <div class="tt-inspector-diagnostics">
       <div class="tt-diag-item">
-        <span class="tt-diag-label">Stamina collapses</span>
+        <span class="tt-diag-label">Collapses</span>
         <strong class:is-warn={uma.staminaCollapses >= 2}>{uma.staminaCollapses}</strong>
         {#if uma.staminaCollapses >= 2}
-          <Badge tone="warning">High collapse rate</Badge>
+          <Badge tone="warning">High</Badge>
         {/if}
       </div>
 
@@ -224,9 +483,9 @@
             )})
           </strong>
           {#if startCheck.tone === 'over'}
-            <Badge tone="success">Outlier high</Badge>
+            <Badge tone="success">High</Badge>
           {:else if startCheck.tone === 'under'}
-            <Badge tone="warning">Outlier low</Badge>
+            <Badge tone="warning">Low</Badge>
           {/if}
         {:else}
           <strong>-</strong>
@@ -236,20 +495,17 @@
       <div class="tt-diag-item">
         <span class="tt-diag-label">Defeat causes</span>
         <span class="tt-diag-value">
-          {#if uma.defeatBreakdown.length}
-            {uma.defeatBreakdown.map((item) => `${item.name} (${item.count})`).join(', ')}
+          {#if defeatSummary.length}
+            {defeatSummary.join(', ')}
+          {:else if uma.defeatBreakdown.length}
+            None (won all)
           {:else}
             None recorded
           {/if}
         </span>
         <InspectPopover label="All 15 defeat reason codes">
           {#snippet trigger()}
-            <span class="tt-info-trigger">
-              <Icon
-                name="info"
-                size={14}
-              />
-            </span>
+            <InfoIcon />
           {/snippet}
           <div class="tt-defeat-popover">
             <strong>Defeat reasons (codes 0 to 14)</strong>
@@ -264,241 +520,245 @@
           </div>
         </InspectPopover>
       </div>
-    </div>
-  </div>
 
-  <dl
-    class="tt-stat-strip"
-    aria-label="Score statistics"
-  >
-    <div>
-      <dt>Avg</dt>
-      <dd>{formatInt(stats.avgScore)}</dd>
+      {#if distanceRows.length === 1}
+        {@const only = distanceRows[0]!}
+        {@const isCurrent = uma.inCurrentTeam && only.category === uma.currentTeamDistanceCategory}
+        <div class="tt-diag-item tt-dist-inline">
+          <span class="tt-diag-label">Per-distance breakdown</span>
+          <span class="tt-dist-inline-vals">
+            <strong>{only.category}</strong>
+            {#if isCurrent}
+              <span class="tt-current-tag">Current</span>
+            {/if}
+            <span>·</span>
+            <span>{only.stats.races} {only.stats.races === 1 ? 'race' : 'races'}</span>
+            <span>·</span>
+            <span>Top-1 {formatPct(only.stats.top1Rate)}</span>
+            <span>·</span>
+            <span>Top-3 {formatPct(only.stats.top3Rate)}</span>
+            <span>·</span>
+            <span>Win {formatPct(only.stats.winRate)}</span>
+            <span>·</span>
+            <span>
+              Avg <strong>{formatInt(only.stats.avgScore)}</strong>
+            </span>
+          </span>
+        </div>
+      {/if}
     </div>
-    <div>
-      <dt>Median</dt>
-      <dd>{formatInt(stats.scoreMedian)}</dd>
-    </div>
-    <div>
-      <dt>Stdev</dt>
-      <dd>{formatInt(stats.scoreStddev)}</dd>
-    </div>
-    <div>
-      <dt>CV%</dt>
-      <dd>{formatOne(stats.scoreCv * 100)}%</dd>
-    </div>
-    <div>
-      <dt>P25-P75</dt>
-      <dd>{formatInt(stats.scoreP25)} - {formatInt(stats.scoreP75)}</dd>
-    </div>
-    <div>
-      <dt>Range</dt>
-      <dd>{formatInt(stats.scoreMin)} - {formatInt(stats.scoreMax)}</dd>
-    </div>
-    <div>
-      <dt>Avg finish</dt>
-      <dd>{formatOne(stats.avgFinishOrder)}</dd>
-    </div>
-    <div>
-      <dt>Best finish</dt>
-      <dd>#{stats.bestFinishOrder || '-'}</dd>
-    </div>
-  </dl>
 
-  {#if distanceRows.length > 0}
-    <div class="tt-inspector-block">
-      <div class="tt-block-head">
-        <h4>Per-distance breakdown</h4>
-        {#if uma.switchesDistance}
-          <Badge tone="warning">Distance switch</Badge>
-        {/if}
-      </div>
-      <div class="tt-table-scroll">
-        <table class="tt-table">
-          <thead>
-            <tr>
-              <th>Distance</th>
-              <th class="num">Races</th>
-              <th class="num">Top-1</th>
-              <th class="num">Top-3</th>
-              <th class="num">Team win</th>
-              <th class="num">Avg score</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each distanceRows as row (row.category)}
-              {@const isCurrent =
-                uma.inCurrentTeam && row.category === uma.currentTeamDistanceCategory}
-              <tr class:is-current={isCurrent}>
-                <td>
-                  <div class="tt-cell-flex">
-                    <span>{row.category}</span>
-                    {#if isCurrent}
-                      <span class="tt-current-tag">Current</span>
-                    {/if}
-                  </div>
-                </td>
-                <td class="num">{row.stats.races}</td>
-                <td class="num">{formatPct(row.stats.top1Rate)}</td>
-                <td class="num">{formatPct(row.stats.top3Rate)}</td>
-                <td class="num">{formatPct(row.stats.winRate)}</td>
-                <td class="num strong">{formatInt(row.stats.avgScore)}</td>
+    {#if distanceRows.length > 1}
+      <div class="tt-inspector-distance-foot">
+        <div class="tt-block-head">
+          <h4>Per-distance breakdown</h4>
+          {#if uma.switchesDistance}
+            <Badge tone="warning">Distance switch</Badge>
+          {/if}
+        </div>
+        <div class="tt-table-scroll">
+          <table class="tt-table">
+            <thead>
+              <tr>
+                <th>Distance</th>
+                <th class="num">Races</th>
+                <th class="num">Top-1</th>
+                <th class="num">Top-3</th>
+                <th class="num">Win</th>
+                <th class="num">Avg</th>
               </tr>
-            {/each}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {#each distanceRows as row (row.category)}
+                {@const isCurrent =
+                  uma.inCurrentTeam && row.category === uma.currentTeamDistanceCategory}
+                <tr class:is-current={isCurrent}>
+                  <td>
+                    <div class="tt-cell-flex">
+                      <span>{row.category}</span>
+                      {#if isCurrent}
+                        <span class="tt-current-tag">Current</span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td class="num">{row.stats.races}</td>
+                  <td class="num">{formatPct(row.stats.top1Rate)}</td>
+                  <td class="num">{formatPct(row.stats.top3Rate)}</td>
+                  <td class="num">{formatPct(row.stats.winRate)}</td>
+                  <td class="num strong">{formatInt(row.stats.avgScore)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  {/if}
+    {/if}
+  </section>
 
-  {#if uma.skills.length > 0}
-    <div class="tt-inspector-block">
+  {#if carriedSkills.length > 0}
+    <section class="tt-inspector-section">
       <div class="tt-block-head">
         <h4>Carried skills</h4>
         {#if procSummaryParts.length}
-          <span class="tt-block-note">{procSummaryParts.join(', ')} (active skills)</span>
+          <span class="tt-block-note">{procSummaryParts.join(' · ')}</span>
         {/if}
       </div>
       <div
         class="tt-skill-chips"
         aria-label="Skill activations"
       >
-        {#each uma.skills as skill (skill.skillId)}
+        {#each carriedSkills as skill (skill.skillId)}
+          {@const catalogSkill = skillCatalog?.get(skill.skillId)}
           <span
-            class="tt-skill-chip"
-            class:is-green={skill.isGreen}
+            class="tt-skill-chip-wrap"
+            class:is-zero={!skill.isGreen && skill.racesFired === 0}
             title={`${skill.name}: fired in ${skill.racesFired} of ${uma.overall.races} races${skill.isGreen ? ' (passive green)' : ''}`}
           >
-            <span class="tt-skill-name">{skill.name}</span>
-            <span class="tt-skill-rate">
-              {skill.isGreen ? 'Passive' : formatPct(skill.rate)}
-            </span>
+            <SkillChip
+              name={skill.name}
+              icon={skillIcon(catalogSkill?.icon)}
+              rarity={skillRarity(catalogSkill, false)}
+              level={skill.isGreen ? 'Passive' : formatPct(skill.rate)}
+              compact
+            />
           </span>
         {/each}
       </div>
-    </div>
+    </section>
   {/if}
 
-  {#if waterfall}
-    <div class="tt-inspector-block">
+  <div
+    class="tt-inspector-split"
+    class:is-single={!waterfall}
+  >
+    {#if waterfall}
+      <section class="tt-inspector-section tt-inspector-split-col">
+        <Disclosure
+          id={`${inspectorId}-waterfall`}
+          title="Score waterfall"
+          description="Avg contribution by slice"
+          compact
+          open
+        >
+          <LazyEChartsSurface
+            option={waterfall.option}
+            height={164}
+            label={`Score breakdown waterfall for ${uma.name}`}
+          />
+        </Disclosure>
+      </section>
+    {/if}
+
+    <section class="tt-inspector-section tt-inspector-split-col">
       <Disclosure
-        id={`${inspectorId}-waterfall`}
-        title="Score waterfall"
-        description="Average score contribution by slice"
+        id={`${inspectorId}-history`}
+        title="Match history"
+        description={`${uma.matches.length} ${uma.matches.length === 1 ? 'race' : 'races'}`}
         compact
         open
       >
-        <LazyEChartsSurface
-          option={waterfall.option}
-          height={waterfall.height}
-          label={`Score breakdown waterfall for ${uma.name}`}
-        />
-      </Disclosure>
-    </div>
-  {/if}
-
-  <div class="tt-inspector-block">
-    <Disclosure
-      id={`${inspectorId}-history`}
-      title="Match history"
-      description={`${uma.matches.length} ${uma.matches.length === 1 ? 'race' : 'races'}`}
-      compact
-      open
-    >
-      <div class="tt-table-scroll">
-        <table class="tt-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Opponent</th>
-              <th class="num">Rd</th>
-              <th class="num">Distance</th>
-              <th class="num">Finish</th>
-              <th class="num">Score</th>
-              <th class="num">Team total</th>
-              <th>Result</th>
-              <th>Spurt</th>
-              {#if onwatchreplay}
-                <th class="num">Replay</th>
-              {/if}
-            </tr>
-          </thead>
-          <tbody>
-            {#each uma.matches as match (`${match.matchKey}#${match.round}#${match.raceIndex}`)}
-              {@const spurt = spurtInfo(match)}
+        <div class="tt-table-scroll">
+          <table class="tt-table tt-history-table">
+            <thead>
               <tr>
-                <td>{match.date ?? '-'}</td>
-                <td>{match.opponent}</td>
-                <td class="num">{match.round}</td>
-                <td class="num">
-                  {match.distance !== null && match.distanceCategory
-                    ? `${match.distance}m (${match.distanceCategory})`
-                    : (match.distanceCategory ?? '-')}
-                </td>
-                <td
-                  class="num"
-                  class:finish-top1={match.finishOrder === 1}
-                  class:finish-top3={match.finishOrder > 1 && match.finishOrder <= 3}
-                >
-                  #{match.finishOrder || '-'}
-                </td>
-                <td class="num strong">{formatInt(match.score)}</td>
-                <td class="num">
-                  {match.teamTotalScore !== null ? formatInt(match.teamTotalScore) : '-'}
-                </td>
-                <td>
-                  <span class={match.win ? 'tt-outcome-win' : 'tt-outcome-loss'}>
-                    {match.win ? 'Win' : 'Loss'}
-                  </span>
-                </td>
-                <td>
-                  <span
-                    class="tt-spurt-text"
-                    class:is-warn={spurt.tone === 'warning'}
-                    title={spurt.title}
-                  >
-                    {spurt.text}
-                  </span>
-                </td>
+                <th>Date</th>
+                <th>Opponent</th>
+                <th class="num">Rd</th>
+                <th>Track</th>
+                <th class="num">Fin</th>
+                <th class="num">Score</th>
+                <th class="num">Team</th>
+                <th>Res</th>
+                <th>Spurt</th>
                 {#if onwatchreplay}
-                  <td class="num">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon="race"
-                      ariaLabel={`Watch race ${match.round} replay`}
-                      onclick={() => watchMatch(match)}
-                    >
-                      Watch replay
-                    </Button>
-                  </td>
+                  <th class="num">Replay</th>
                 {/if}
               </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </Disclosure>
+            </thead>
+            <tbody>
+              {#each uma.matches as match (`${match.matchKey}#${match.round}#${match.raceIndex}`)}
+                {@const spurt = spurtInfo(match)}
+                <tr>
+                  <td title={match.date ?? undefined}>{shortDate(match.date)}</td>
+                  <td
+                    class="tt-history-opponent"
+                    title={match.opponent}
+                  >
+                    {match.opponent}
+                  </td>
+                  <td class="num">{match.round}</td>
+                  <td>{shortDistance(match)}</td>
+                  <td
+                    class="num"
+                    class:finish-top1={match.finishOrder === 1}
+                    class:finish-top3={match.finishOrder > 1 && match.finishOrder <= 3}
+                  >
+                    #{match.finishOrder || '-'}
+                  </td>
+                  <td class="num strong">{formatInt(match.score)}</td>
+                  <td class="num">
+                    {match.teamTotalScore !== null ? formatInt(match.teamTotalScore) : '-'}
+                  </td>
+                  <td>
+                    <span class={match.win ? 'tt-outcome-win' : 'tt-outcome-loss'}>
+                      {match.win ? 'W' : 'L'}
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      class="tt-spurt-text"
+                      class:is-warn={spurt.tone === 'warning'}
+                      title={spurt.title}
+                    >
+                      {spurt.text}
+                    </span>
+                  </td>
+                  {#if onwatchreplay}
+                    <td class="num tt-history-replay-cell">
+                      <IconButton
+                        icon="race"
+                        size="sm"
+                        label={`Watch race ${match.round} replay`}
+                        title="Watch replay"
+                        onclick={() => watchMatch(match)}
+                      />
+                    </td>
+                  {/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </Disclosure>
+    </section>
   </div>
 
   {#if matchingRecord}
-    <div class="tt-inspector-block tt-uma-details-embed">
-      <SessionUmaDetails
-        records={[matchingRecord]}
-        selectedKey={matchingRecord.key}
-        {playerRaces}
-        {neutral}
-        {raceContext}
-        bind:survivalTolerance
-        {skillNames}
-        {skillCatalog}
-        {skillEffects}
-        onbuild={(runner, raceIndex) => {
-          buildDialogRunner = runner;
-          buildDialogRace = raceIndex;
-        }}
-      />
-    </div>
+    <section class="tt-inspector-section tt-uma-details-embed">
+      <Disclosure
+        id={`${inspectorId}-telemetry`}
+        title="Race telemetry & HP / skill timing"
+        description={`${matchingRecord.runs.length} ${matchingRecord.runs.length === 1 ? 'run' : 'runs'} analyzed`}
+        compact
+        open={false}
+      >
+        <SessionUmaDetails
+          records={[matchingRecord]}
+          selectedKey={matchingRecord.key}
+          {playerRaces}
+          {neutral}
+          {raceContext}
+          bind:survivalTolerance
+          {skillNames}
+          {skillCatalog}
+          {skillEffects}
+          onbuild={(runner, raceIndex) => {
+            buildDialogRunner = runner;
+            buildDialogRace = raceIndex;
+          }}
+        />
+      </Disclosure>
+    </section>
   {/if}
 </div>
 

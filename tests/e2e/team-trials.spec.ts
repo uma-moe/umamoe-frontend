@@ -641,7 +641,7 @@ test.describe('Team Trials R3 Optimizer and Slot Swap Advisor', () => {
 
     await page.getByRole('button', { name: 'Evaluate Roster', exact: true }).click();
     await expect(summary).toContainText('Free upgrades of +50 pts or more', { timeout: 15_000 });
-    expect(stage1Calls).toBe(1);
+    expect(stage1Calls).toBeGreaterThanOrEqual(5);
     expect(maxInFlight).toBe(1);
 
     const comparison = page.getByRole('region', {

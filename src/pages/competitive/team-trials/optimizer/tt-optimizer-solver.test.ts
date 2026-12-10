@@ -201,4 +201,61 @@ describe('tt-optimizer-solver', () => {
         (30000 + 29000 + 28000 + 31000 + 30000 + 29000)
     );
   });
+
+  it('prefers unique running styles per category when preferUniqueStyles is enabled', () => {
+    const makeStyled = (id: number, cardId: number, name: string, style: number) =>
+      candidateFromRawRecord(
+        {
+          trained_chara_id: id,
+          card_id: cardId,
+          name,
+          speed: 1200,
+          stamina: 850,
+          power: 1050,
+          guts: 650,
+          wiz: 950,
+          running_style: style,
+          proper_distance_short: 7,
+          proper_ground_turf: 7
+        },
+        'companion'
+      )!;
+
+    const pace1 = makeStyled(101, 102001, 'Pace One', 2);
+    const pace2 = makeStyled(102, 102101, 'Pace Two', 2);
+    const pace3 = makeStyled(103, 102201, 'Pace Three', 2);
+    const front1 = makeStyled(104, 102301, 'Front One', 1);
+    const late1 = makeStyled(105, 102401, 'Late One', 3);
+
+    const metrics = createEmptyMetricsMatrix();
+    metrics.sprint.set(pace1.buildSignature, makeMetrics(0, 32000));
+    metrics.sprint.set(pace2.buildSignature, makeMetrics(1, 31500));
+    metrics.sprint.set(pace3.buildSignature, makeMetrics(2, 31200));
+    metrics.sprint.set(front1.buildSignature, makeMetrics(3, 30800));
+    metrics.sprint.set(late1.buildSignature, makeMetrics(4, 30600));
+
+    const eligibleByCategory: Record<TtCategory, TtVeteranCandidate[]> = {
+      sprint: [pace1, pace2, pace3, front1, late1],
+      mile: [],
+      medium: [],
+      long: [],
+      dirt: []
+    };
+
+    const baseLineup = createEmptyLineup('replay');
+    const rawResult = solveOptimalLineup({ eligibleByCategory, metrics, baseLineup });
+    const rawStyles = rawResult.lineup.slots.sprint.map((s) => s.candidate?.runningStyle);
+    expect(rawStyles).toEqual([2, 2, 2]);
+
+    const uniqueResult = solveOptimalLineup({
+      eligibleByCategory,
+      metrics,
+      baseLineup,
+      preferUniqueStyles: true
+    });
+    const uniqueStyles = new Set(
+      uniqueResult.lineup.slots.sprint.map((s) => s.candidate?.runningStyle)
+    );
+    expect(uniqueStyles).toEqual(new Set([1, 2, 3]));
+  });
 });

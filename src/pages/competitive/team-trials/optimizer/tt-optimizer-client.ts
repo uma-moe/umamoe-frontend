@@ -12,6 +12,7 @@ import {
   statTotal,
   styleAptitudeForStyle,
   TT_CATEGORIES,
+  TT_CATEGORY_META,
   TT_ELIGIBLE_MIN_APTITUDE,
   veteranToRunnerInput,
   type TtCategory,
@@ -20,6 +21,7 @@ import {
 } from './tt-veterans';
 
 export const MAX_TT_CANDIDATES = 150;
+export const TT_EVAL_BATCH_SIZE = 16;
 export const DEFAULT_TT_SIMULATIONS = 150;
 export const MIN_TT_SIMULATIONS = 50;
 export const MAX_TT_SIMULATIONS = 500;
@@ -135,6 +137,16 @@ export function createEmptyMetricsMatrix(): TtMetricsMatrix {
     medium: new Map(),
     long: new Map(),
     dirt: new Map()
+  };
+}
+
+function cloneMetricsMatrix(source: TtMetricsMatrix): TtMetricsMatrix {
+  return {
+    sprint: new Map(source.sprint),
+    mile: new Map(source.mile),
+    medium: new Map(source.medium),
+    long: new Map(source.long),
+    dirt: new Map(source.dirt)
   };
 }
 
@@ -497,13 +509,26 @@ function extractErrorDetails(error: unknown): {
   return { message: 'Team Trials simulation request failed.' };
 }
 
+export interface TtEvaluationBatchProgress {
+  completedBatches: number;
+  totalBatches: number;
+  completedPairs: number;
+  totalPairs: number;
+  category: TtCategory;
+  metrics: TtMetricsMatrix;
+  engineBuild: string | null;
+}
+
 export interface EvaluateStage1Options {
   plan: TtEvaluationPlan;
   settings: TtEvaluationSettings;
+  categories?: readonly TtCategory[];
+  batchSize?: number;
   cache?: TtEvaluationCache;
   request?: TtHttpRequester;
   signal?: AbortSignal;
   onStatus?: (message: string) => void;
+  onBatchProgress?: (progress: TtEvaluationBatchProgress) => void;
 }
 
 export interface EvaluateStage1Result {
@@ -606,28 +631,29 @@ export function createTtOptimizerClient(
       const supportCardBonus = Math.max(0, Math.round(options.settings.supportCardBonus));
       const selfEvaluate = Math.max(0, Math.round(options.settings.selfEvaluate));
       const opponentEvaluate = Math.max(0, Math.round(options.settings.opponentEvaluate));
+      const batchSize = Math.max(
+        1,
+        Math.min(MAX_TT_CANDIDATES, Math.round(options.batchSize ?? TT_EVAL_BATCH_SIZE))
+      );
+      const seed = options.settings.seed ?? 1;
 
       const metrics = createEmptyMetricsMatrix();
       let cacheHits = 0;
 
-      const wireIndexBySignature = new Map<string, number>();
-      const wireCandidates: TtRunnerWire[] = [];
-      const wireCandidateList: TtVeteranCandidate[] = [];
-      const categoryRequests: TtCategoryRequest[] = [];
+      const targetCategories =
+        options.categories && options.categories.length > 0 ? options.categories : TT_CATEGORIES;
 
-      const ensureWireIndex = (candidate: TtVeteranCandidate): number => {
-        const existing = wireIndexBySignature.get(candidate.buildSignature);
-        if (existing !== undefined) return existing;
-        const nextIndex = wireCandidates.length;
-        wireIndexBySignature.set(candidate.buildSignature, nextIndex);
-        wireCandidates.push(veteranToRunnerInput(candidate, nextIndex));
-        wireCandidateList.push(candidate);
-        return nextIndex;
-      };
+      interface CategoryEvalBatch {
+        category: TtCategory;
+        candidates: TtVeteranCandidate[];
+        baselineCount: number;
+      }
 
-      for (const category of TT_CATEGORIES) {
-        const uncachedIndices: number[] = [];
-        const baselineUncachedIndices: number[] = [];
+      const batches: CategoryEvalBatch[] = [];
+
+      for (const category of targetCategories) {
+        const uncachedBaseline: TtVeteranCandidate[] = [];
+        const uncachedEligible: TtVeteranCandidate[] = [];
         const seenUncached = new Set<string>();
 
         const inspectCandidate = (candidate: TtVeteranCandidate, isBaseline: boolean) => {
@@ -649,9 +675,8 @@ export function createTtOptimizerClient(
           }
           if (seenUncached.has(candidate.buildSignature)) return;
           seenUncached.add(candidate.buildSignature);
-          const idx = ensureWireIndex(candidate);
-          if (isBaseline) baselineUncachedIndices.push(idx);
-          else uncachedIndices.push(idx);
+          if (isBaseline) uncachedBaseline.push(candidate);
+          else uncachedEligible.push(candidate);
         };
 
         for (const candidate of options.plan.baselineByCategory[category]) {
@@ -661,23 +686,26 @@ export function createTtOptimizerClient(
           inspectCandidate(candidate, false);
         }
 
-        if (uncachedIndices.length > 0 || baselineUncachedIndices.length > 0) {
-          categoryRequests.push({
+        const combined = [...uncachedBaseline, ...uncachedEligible];
+        if (combined.length === 0) continue;
+
+        for (let offset = 0; offset < combined.length; offset += batchSize) {
+          const slice = combined.slice(offset, offset + batchSize);
+          const baselineInSlice = Math.max(
+            0,
+            Math.min(slice.length, uncachedBaseline.length - offset)
+          );
+          batches.push({
             category,
-            candidate_indices: uncachedIndices,
-            ...(baselineUncachedIndices.length > 0
-              ? { baseline_indices: baselineUncachedIndices }
-              : {})
+            candidates: slice,
+            baselineCount: baselineInSlice
           });
         }
       }
 
-      const simulatedPairs = categoryRequests.reduce(
-        (sum, req) => sum + req.candidate_indices.length + (req.baseline_indices?.length ?? 0),
-        0
-      );
+      const totalPairs = batches.reduce((sum, batch) => sum + batch.candidates.length, 0);
 
-      if (categoryRequests.length === 0) {
+      if (batches.length === 0) {
         return {
           metrics,
           cacheHits,
@@ -687,50 +715,94 @@ export function createTtOptimizerClient(
         };
       }
 
-      options.onStatus?.(
-        `Simulating ${wireCandidates.length} builds across ${categoryRequests.length} categories...`
-      );
+      let completedPairs = 0;
+      let lastEngineBuild: string | null = null;
+      let lastSeed: number | null = seed;
 
-      const requestBody: TtEvaluateRequest = {
-        candidates: wireCandidates,
-        categories: categoryRequests,
-        simulations_per_candidate: sims,
-        support_card_bonus: supportCardBonus,
-        self_evaluate: selfEvaluate,
-        opponent_evaluate: opponentEvaluate,
-        ...(options.settings.seed !== undefined ? { seed: options.settings.seed } : {})
-      };
-
-      const response = await postTtEvaluate(requestBody, {
-        request: options.request,
-        signal: options.signal,
-        onStatus: options.onStatus
-      });
-
-      for (const catResult of response.categories) {
-        for (const item of catResult.metrics) {
-          const candidate = wireCandidateList[item.candidate_index];
-          if (!candidate) continue;
-          metrics[catResult.category].set(candidate.buildSignature, item);
-          const cacheKey = buildMetricsCacheKey({
-            buildSignature: candidate.buildSignature,
-            category: catResult.category,
-            supportCardBonus,
-            selfEvaluate,
-            opponentEvaluate,
-            simulationsPerCandidate: sims
-          });
-          cache.set(cacheKey, item);
+      for (let batchIndex = 0; batchIndex < batches.length; batchIndex += 1) {
+        if (options.signal?.aborted) {
+          throw (
+            options.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+          );
         }
+
+        const batch = batches[batchIndex]!;
+        const meta = TT_CATEGORY_META[batch.category];
+        options.onStatus?.(
+          `Batch ${batchIndex + 1}/${batches.length} · ${meta.label} (${batch.candidates.length} builds)...`
+        );
+
+        const wireCandidates = batch.candidates.map((candidate, index) =>
+          veteranToRunnerInput(candidate, index)
+        );
+        const baselineIndices: number[] = [];
+        const candidateIndices: number[] = [];
+        for (let index = 0; index < batch.candidates.length; index += 1) {
+          if (index < batch.baselineCount) baselineIndices.push(index);
+          else candidateIndices.push(index);
+        }
+
+        const categoryReq: TtCategoryRequest = {
+          category: batch.category,
+          candidate_indices: candidateIndices,
+          ...(baselineIndices.length > 0 ? { baseline_indices: baselineIndices } : {})
+        };
+
+        const requestBody: TtEvaluateRequest = {
+          candidates: wireCandidates,
+          categories: [categoryReq],
+          simulations_per_candidate: sims,
+          support_card_bonus: supportCardBonus,
+          self_evaluate: selfEvaluate,
+          opponent_evaluate: opponentEvaluate,
+          seed
+        };
+
+        const response = await postTtEvaluate(requestBody, {
+          request: options.request,
+          signal: options.signal,
+          onStatus: options.onStatus
+        });
+
+        lastEngineBuild = response.engine_build;
+        lastSeed = response.seed;
+
+        for (const catResult of response.categories) {
+          for (const item of catResult.metrics) {
+            const candidate = batch.candidates[item.candidate_index];
+            if (!candidate) continue;
+            metrics[catResult.category].set(candidate.buildSignature, item);
+            const cacheKey = buildMetricsCacheKey({
+              buildSignature: candidate.buildSignature,
+              category: catResult.category,
+              supportCardBonus,
+              selfEvaluate,
+              opponentEvaluate,
+              simulationsPerCandidate: sims
+            });
+            cache.set(cacheKey, item);
+          }
+        }
+        cache.flush();
+
+        completedPairs += batch.candidates.length;
+        options.onBatchProgress?.({
+          completedBatches: batchIndex + 1,
+          totalBatches: batches.length,
+          completedPairs,
+          totalPairs,
+          category: batch.category,
+          metrics: cloneMetricsMatrix(metrics),
+          engineBuild: lastEngineBuild
+        });
       }
-      cache.flush();
 
       return {
         metrics,
         cacheHits,
-        simulatedPairs,
-        engineBuild: response.engine_build,
-        seed: response.seed
+        simulatedPairs: completedPairs,
+        engineBuild: lastEngineBuild,
+        seed: lastSeed
       };
     });
   }

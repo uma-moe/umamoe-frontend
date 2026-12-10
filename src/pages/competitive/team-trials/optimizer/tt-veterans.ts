@@ -161,7 +161,7 @@ export interface TtRunnerWire {
   skills: TtVeteranSkill[];
 }
 
-export const TT_ELIGIBLE_MIN_APTITUDE = 6;
+export const TT_ELIGIBLE_MIN_APTITUDE = 7;
 
 const SOURCE_PRIORITY: Readonly<Record<TtCandidateSource, number>> = {
   companion: 5,

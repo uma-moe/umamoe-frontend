@@ -9,11 +9,14 @@
   import type { CourseData } from '../../race-analysis/replay/replay-course';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
+  import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import SessionKpis from '../../sessions/SessionKpis.svelte';
+  import type { SessionKpi } from '../../sessions/session-kpis';
   import {
     assignSlot,
     clearSlot,
@@ -35,9 +38,15 @@
     ttOptimizerClient,
     TtOptimizerClientError,
     type EvaluateStage2CategoryComparison,
+    type TtEvaluationBatchProgress,
     type TtEvaluationPlan,
     type TtMetricsMatrix
   } from './tt-optimizer-client';
+  import {
+    auditAllCategories,
+    buildActualPerformanceIndex,
+    lookupActualPerformance
+  } from './tt-optimizer-insights';
   import {
     computeLineupSummary,
     computeSlotSwapAdvice,
@@ -61,9 +70,14 @@
     captures = [],
     courses,
     characters,
-    skillNames: _skillNames,
-    skillCatalog: _skillCatalog,
-    companionOrigin = null
+    skillNames,
+    skillCatalog,
+    companionOrigin = null,
+    sharedVeterans,
+    sharedProfile,
+    sharedSourceCounts,
+    sharedRosterLoading,
+    onrefreshroster
   }: {
     captures?: ParsedRaceCapture[];
     courses?: CourseData;
@@ -71,16 +85,33 @@
     skillNames?: Map<number, string>;
     skillCatalog?: Map<number, SkillData>;
     companionOrigin?: string | null;
+    sharedVeterans?: readonly TtVeteranCandidate[];
+    sharedProfile?: ProfileResponse | null;
+    sharedSourceCounts?: { profile: number; companion: number; local: number };
+    sharedRosterLoading?: boolean;
+    onrefreshroster?: () => void;
   } = $props();
 
   const controlId = $props.id();
   const compactToolbarQuery = new MediaQuery('max-width: 1023px');
 
-  let rosterLoading = $state(false);
-  let veterans = $state.raw<TtVeteranCandidate[]>([]);
+  let localRosterLoading = $state(false);
+  let localVeterans = $state.raw<TtVeteranCandidate[]>([]);
   let extraCandidates = $state.raw<TtVeteranCandidate[]>([]);
-  let profile = $state.raw<ProfileResponse | null>(null);
-  let sourceCounts = $state({ profile: 0, companion: 0, local: 0 });
+  let localProfile = $state.raw<ProfileResponse | null>(null);
+  let localSourceCounts = $state({ profile: 0, companion: 0, local: 0 });
+
+  const usesSharedRoster = $derived(onrefreshroster !== undefined);
+  const veterans = $derived(usesSharedRoster ? (sharedVeterans ?? []) : localVeterans);
+  const profile = $derived(usesSharedRoster ? (sharedProfile ?? null) : localProfile);
+  const sourceCounts = $derived(
+    usesSharedRoster
+      ? (sharedSourceCounts ?? { profile: 0, companion: 0, local: 0 })
+      : localSourceCounts
+  );
+  const rosterLoading = $derived(
+    usesSharedRoster ? Boolean(sharedRosterLoading) : localRosterLoading
+  );
 
   let baselineLineup = $state<TtLineupState>(createEmptyLineup('empty'));
   let activeLineup = $state<TtLineupState>(createEmptyLineup('empty'));
@@ -88,16 +119,24 @@
 
   let simulationsChoice = $state(String(DEFAULT_TT_SIMULATIONS));
   let includeOffAptitude = $state(false);
+  let preferUniqueStyles = $state(false);
   let supportCardBonusInput = $state('0');
   let selfEvaluateInput = $state('0');
   let opponentEvaluateInput = $state('0');
   let paramsDirty = $state(false);
 
   let evaluating = $state(false);
+  let evaluatingCategory = $state<TtCategory | null>(null);
+  let batchProgress = $state<Pick<
+    TtEvaluationBatchProgress,
+    'completedBatches' | 'totalBatches' | 'completedPairs' | 'totalPairs' | 'category'
+  > | null>(null);
   let verifying = $state(false);
+  let elapsedSec = $state(0);
   let statusText = $state('');
   let errorText = $state('');
   let hasEvaluated = $state(false);
+  let selectedCategory = $state<'all' | TtCategory>('all');
 
   let metricsMatrix = $state.raw<TtMetricsMatrix>(createEmptyMetricsMatrix());
   let evaluatedPlan = $state.raw<TtEvaluationPlan | null>(null);
@@ -114,6 +153,7 @@
   let pickerTarget = $state<{ category: TtCategory; slotIndex: TtSlotIndex } | null>(null);
 
   let evalAbort: AbortController | undefined;
+  let elapsedTimer: ReturnType<typeof setInterval> | undefined;
   let alive = true;
   let rosterEpoch = 0;
   let inferenceEpoch = 0;
@@ -133,6 +173,27 @@
     evaluatedPlan?.eligibleByCategory ?? currentPlan.eligibleByCategory
   );
 
+  const actualIndex = $derived(
+    buildActualPerformanceIndex(captures, {
+      skillNames,
+      skillCatalog
+    })
+  );
+
+  const auditsByCategory = $derived(
+    auditAllCategories({
+      lineup: activeLineup,
+      metrics: metricsMatrix,
+      actualIndex,
+      eligibleByCategory: effectiveEligibleByCategory,
+      skillCatalog
+    })
+  );
+
+  const hasAnyEvaluation = $derived(
+    hasEvaluated || TT_CATEGORIES.some((category) => metricsMatrix[category].size > 0)
+  );
+
   const currentSummary = $derived(computeLineupSummary(activeLineup, metricsMatrix));
 
   const optimalResult = $derived(
@@ -140,17 +201,19 @@
       ? solveOptimalLineup({
           eligibleByCategory: effectiveEligibleByCategory,
           metrics: metricsMatrix,
-          baseLineup: activeLineup
+          baseLineup: activeLineup,
+          preferUniqueStyles
         })
       : null
   );
 
   const adviceByCategory = $derived(
-    hasEvaluated
+    hasAnyEvaluation
       ? computeSlotSwapAdvice({
           lineup: activeLineup,
           eligibleByCategory: effectiveEligibleByCategory,
-          metrics: metricsMatrix
+          metrics: metricsMatrix,
+          preferUniqueStyles
         })
       : null
   );
@@ -166,6 +229,136 @@
     return count;
   });
 
+  const preSimStats = $derived.by(() => {
+    let actualTotal = 0;
+    let actualMatchedSlots = 0;
+    let styleCollisions = 0;
+    let aceSwaps = 0;
+    let cleanCategories = 0;
+    let totalBench = 0;
+    for (const category of TT_CATEGORIES) {
+      const audit = auditsByCategory[category];
+      if (audit.actualTotal !== null) {
+        actualTotal += audit.actualTotal;
+        actualMatchedSlots += audit.actualMatchedCount;
+      }
+      if (audit.hasStyleCollision) styleCollisions += 1;
+      else if (audit.filledSlots >= 2) cleanCategories += 1;
+      if (audit.aceSuggestion) aceSwaps += 1;
+      totalBench += audit.benchCandidates.length;
+    }
+    return {
+      actualTotal,
+      actualMatchedSlots,
+      styleCollisions,
+      aceSwaps,
+      cleanCategories,
+      totalBench
+    };
+  });
+
+  const optimizerKpis = $derived.by((): SessionKpi[] => {
+    const eligibleDetail =
+      currentPlan.droppedBuilds > 0
+        ? `${currentPlan.totalUniqueBuilds} total, capped at 150`
+        : includeOffAptitude
+          ? `All aptitudes · ${allCandidates.length} synced`
+          : `A/S proficient · ${allCandidates.length} synced`;
+
+    const currentVal = hasEvaluated
+      ? formatInt(currentSummary.totalScore)
+      : preSimStats.actualMatchedSlots > 0
+        ? `~${formatInt(preSimStats.actualTotal)}`
+        : `${currentSummary.filledCount}/15`;
+
+    const currentDetail =
+      !hasEvaluated && preSimStats.actualMatchedSlots > 0
+        ? `${currentSummary.filledCount}/15 slots filled · Actual replay avg`
+        : `${currentSummary.filledCount}/15 slots filled`;
+
+    const optimalVal = optimalResult
+      ? formatInt(optimalResult.summary.totalScore)
+      : preSimStats.styleCollisions > 0
+        ? `${preSimStats.styleCollisions}/5 style overlap`
+        : `${preSimStats.cleanCategories}/5 unique styles`;
+
+    const optimalDetail = optimalResult
+      ? optimalResult.netDelta > 0
+        ? `${formatSignedInt(optimalResult.netDelta)} pts across ${optimalResult.changedSlots.length} slots`
+        : 'Already optimal for current locks'
+      : 'Run Evaluate Roster to solve';
+
+    const upgradeVal = hasAnyEvaluation
+      ? String(upgradeSlotCount)
+      : preSimStats.aceSwaps > 0
+        ? `${preSimStats.aceSwaps} Ace ${preSimStats.aceSwaps === 1 ? 'swap' : 'swaps'}`
+        : `${preSimStats.totalBench} bench`;
+
+    const upgradeDetail = hasAnyEvaluation
+      ? 'Free upgrades of +50 pts or more'
+      : preSimStats.aceSwaps > 0
+        ? `Higher scorer in #2/#3 · ${preSimStats.totalBench} bench builds`
+        : 'A/S unslotted builds across categories';
+
+    return [
+      {
+        id: 'tt-opt-eligible',
+        label: 'Eligible Builds',
+        value: String(currentPlan.selectedCandidates.length),
+        detail: eligibleDetail
+      },
+      {
+        id: 'tt-opt-current',
+        label: 'Current Lineup',
+        value: currentVal,
+        detail: currentDetail
+      },
+      {
+        id: 'tt-opt-optimal',
+        label: 'Optimal Lineup',
+        value: optimalVal,
+        tone:
+          optimalResult && optimalResult.netDelta > 0
+            ? 'over'
+            : !optimalResult && preSimStats.styleCollisions > 0
+              ? 'under'
+              : undefined,
+        detail: optimalDetail
+      },
+      {
+        id: 'tt-opt-upgrades',
+        label: 'Upgrade Slots',
+        value: upgradeVal,
+        tone: hasAnyEvaluation && upgradeSlotCount > 0 ? 'over' : undefined,
+        detail: upgradeDetail
+      }
+    ];
+  });
+
+  const categoryTabs = $derived.by((): TabItem[] => [
+    { id: 'all', label: 'All', badge: String(currentSummary.filledCount) },
+    ...TT_CATEGORIES.map((category) => {
+      const benchCount = auditsByCategory[category].benchCandidates.length;
+      return {
+        id: category,
+        label: TT_CATEGORY_META[category].shortLabel,
+        badge: benchCount > 0 ? String(benchCount) : undefined
+      };
+    })
+  ]);
+
+  const visibleCategories = $derived<readonly TtCategory[]>(
+    selectedCategory === 'all' ? TT_CATEGORIES : [selectedCategory]
+  );
+
+  const batchProgressPct = $derived.by(() => {
+    if (!batchProgress || batchProgress.totalPairs <= 0) return null;
+    return Math.min(
+      100,
+      Math.round((batchProgress.completedPairs / batchProgress.totalPairs) * 100)
+    );
+  });
+
   const lineupDirty = $derived(manualDirty || isLineupModified(activeLineup, baselineLineup));
 
   const activeDrawerSlot = $derived(
@@ -176,6 +369,29 @@
       ? adviceByCategory[drawerTarget.category][drawerTarget.slotIndex]
       : null
   );
+  const activeDrawerAudit = $derived(drawerTarget ? auditsByCategory[drawerTarget.category] : null);
+  const activeDrawerActual = $derived(
+    drawerTarget && activeDrawerSlot
+      ? lookupActualPerformance(
+          actualIndex,
+          slotEffectiveCandidate(activeDrawerSlot),
+          drawerTarget.category
+        )
+      : null
+  );
+
+  const pickerOtherStyles = $derived.by(() => {
+    const out = new Set<RunningStyleCode>();
+    if (!pickerTarget) return out;
+    const slots = activeLineup.slots[pickerTarget.category];
+    for (let i = 0; i < 3; i += 1) {
+      if (i === pickerTarget.slotIndex) continue;
+      const slot = slots[i]!;
+      if (!slot.candidate) continue;
+      out.add(slot.runningStyleOverride ?? slot.candidate.runningStyle);
+    }
+    return out;
+  });
 
   const inferenceDescription = $derived.by(() => {
     if (activeLineup.inferenceSource === 'replay') {
@@ -221,6 +437,28 @@
       : [])
   ]);
 
+  function startElapsedClock() {
+    stopElapsedClock();
+    const startedAt = Date.now();
+    elapsedSec = 0;
+    elapsedTimer = setInterval(() => {
+      elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
+    }, 250);
+  }
+
+  function stopElapsedClock() {
+    if (elapsedTimer !== undefined) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = undefined;
+    }
+  }
+
+  function formatElapsed(sec: number): string {
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${mins}:${String(rem).padStart(2, '0')}`;
+  }
+
   function parseNonNegInt(raw: string): number {
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0;
@@ -240,8 +478,12 @@
   }
 
   async function refreshRoster() {
+    if (onrefreshroster) {
+      onrefreshroster();
+      return;
+    }
     const epoch = ++rosterEpoch;
-    rosterLoading = true;
+    localRosterLoading = true;
     try {
       const workspace = $activeWorkspace;
       const result = await mergeVeteranSources({
@@ -251,15 +493,16 @@
         characters
       });
       if (!alive || epoch !== rosterEpoch) return;
-      veterans = result.veterans;
-      profile = result.profile;
-      sourceCounts = result.sourceCounts;
+      localVeterans = result.veterans;
+      localProfile = result.profile;
+      localSourceCounts = result.sourceCounts;
     } finally {
-      if (alive && epoch === rosterEpoch) rosterLoading = false;
+      if (alive && epoch === rosterEpoch) localRosterLoading = false;
     }
   }
 
   $effect(() => {
+    if (usesSharedRoster) return;
     companionOrigin;
     characters;
     $activeWorkspace.id;
@@ -296,7 +539,18 @@
     });
   });
 
-  async function runEvaluation() {
+  function cancelEvaluation() {
+    evalAbort?.abort();
+    evalAbort = undefined;
+    stopElapsedClock();
+    evaluating = false;
+    evaluatingCategory = null;
+    batchProgress = null;
+    verifying = false;
+    statusText = 'Evaluation cancelled (completed batches kept)';
+  }
+
+  async function runEvaluation(onlyCategory?: TtCategory) {
     if (evaluating || verifying) return;
     if (allCandidates.length === 0) {
       errorText = 'Load veterans from Companion or Team Trials replays before evaluating.';
@@ -307,9 +561,14 @@
     const controller = new AbortController();
     evalAbort = controller;
     evaluating = true;
+    evaluatingCategory = onlyCategory ?? null;
+    batchProgress = null;
     errorText = '';
-    statusText = 'Preparing candidate builds...';
+    statusText = onlyCategory
+      ? `Preparing ${TT_CATEGORY_META[onlyCategory].label} A/S candidates...`
+      : 'Preparing A/S candidate batches...';
     stage2Results = null;
+    startElapsedClock();
 
     try {
       const plan = prepareEvaluationPlan({
@@ -321,6 +580,7 @@
 
       const result = await ttOptimizerClient.evaluateCategories({
         plan,
+        categories: onlyCategory ? [onlyCategory] : undefined,
         settings: {
           simulationsPerCandidate: Number(simulationsChoice) || DEFAULT_TT_SIMULATIONS,
           supportCardBonus: parseNonNegInt(supportCardBonusInput),
@@ -330,19 +590,59 @@
         signal: controller.signal,
         onStatus: (msg) => {
           if (alive && evalAbort === controller) statusText = msg;
+        },
+        onBatchProgress: (progress) => {
+          if (!alive || evalAbort !== controller) return;
+          batchProgress = {
+            completedBatches: progress.completedBatches,
+            totalBatches: progress.totalBatches,
+            completedPairs: progress.completedPairs,
+            totalPairs: progress.totalPairs,
+            category: progress.category
+          };
+          evaluatedPlan = plan;
+          if (onlyCategory) {
+            metricsMatrix = {
+              ...metricsMatrix,
+              [onlyCategory]: new Map(progress.metrics[onlyCategory])
+            };
+          } else {
+            metricsMatrix = progress.metrics;
+          }
+          if (progress.engineBuild) {
+            engineMeta = {
+              engineBuild: progress.engineBuild,
+              cacheHits: engineMeta?.cacheHits ?? 0,
+              simulatedPairs: progress.completedPairs
+            };
+          }
         }
       });
 
       if (!alive || controller.signal.aborted) return;
       evaluatedPlan = plan;
-      metricsMatrix = result.metrics;
-      hasEvaluated = true;
-      engineMeta = {
-        engineBuild: result.engineBuild,
-        cacheHits: result.cacheHits,
-        simulatedPairs: result.simulatedPairs
-      };
-      statusText = `Evaluated ${plan.selectedCandidates.length} builds (${result.simulatedPairs} simulated, ${result.cacheHits} cached)`;
+      if (onlyCategory) {
+        metricsMatrix = {
+          ...metricsMatrix,
+          [onlyCategory]: new Map(result.metrics[onlyCategory])
+        };
+        if (TT_CATEGORIES.every((cat) => metricsMatrix[cat].size > 0)) {
+          hasEvaluated = true;
+        }
+        const meta = TT_CATEGORY_META[onlyCategory];
+        statusText = `Evaluated ${meta.label} (${result.simulatedPairs} simulated, ${result.cacheHits} cached)`;
+      } else {
+        metricsMatrix = result.metrics;
+        hasEvaluated = true;
+        statusText = `Evaluated ${plan.selectedCandidates.length} builds (${result.simulatedPairs} simulated, ${result.cacheHits} cached)`;
+      }
+      if (result.engineBuild) {
+        engineMeta = {
+          engineBuild: result.engineBuild,
+          cacheHits: result.cacheHits,
+          simulatedPairs: result.simulatedPairs
+        };
+      }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       if (!alive) return;
@@ -353,7 +653,12 @@
       }
       statusText = '';
     } finally {
-      if (evalAbort === controller) evaluating = false;
+      if (evalAbort === controller) {
+        evaluating = false;
+        evaluatingCategory = null;
+        batchProgress = null;
+        stopElapsedClock();
+      }
     }
   }
 
@@ -364,6 +669,7 @@
     evalAbort = controller;
     verifying = true;
     errorText = '';
+    startElapsedClock();
 
     try {
       const matchups = TT_CATEGORIES.flatMap((category) => {
@@ -409,7 +715,10 @@
       if (!alive) return;
       errorText = error instanceof Error ? error.message : 'Team matchup verification failed.';
     } finally {
-      if (evalAbort === controller) verifying = false;
+      if (evalAbort === controller) {
+        verifying = false;
+        stopElapsedClock();
+      }
     }
   }
 
@@ -459,153 +768,16 @@
 
   onDestroy(() => {
     alive = false;
+    stopElapsedClock();
     evalAbort?.abort();
   });
 </script>
 
 <div class="tt-optimizer">
-  <section
-    class="tt-opt-toolbar"
-    aria-label="Lineup optimizer controls"
-  >
-    <div class="tt-opt-toolbar-head">
-      <h2 class="tt-opt-title">Lineup Optimizer</h2>
-
-      <div class="tt-opt-primary-actions">
-        <Button
-          variant="primary"
-          size="sm"
-          icon="chart"
-          loading={evaluating}
-          disabled={verifying || allCandidates.length === 0}
-          onclick={() => void runEvaluation()}
-        >
-          {evaluating ? 'Evaluating...' : hasEvaluated ? 'Re-evaluate' : 'Evaluate Roster'}
-        </Button>
-
-        {#if !compactToolbarQuery.current}
-          {#if optimalResult && optimalResult.changedSlots.length > 0 && optimalResult.netDelta > 0}
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="check"
-              onclick={applyFullRecommendation}
-            >
-              Apply Full Recommendation
-            </Button>
-          {/if}
-
-          {#if hasEvaluated}
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={verifying}
-              disabled={evaluating || !canVerifyMatchups}
-              onclick={() => void verifyTeamMatchups()}
-            >
-              {verifying ? 'Verifying...' : 'Verify Team Matchups'}
-            </Button>
-          {/if}
-
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="refresh"
-            loading={rosterLoading}
-            onclick={() => void refreshRoster()}
-          >
-            Refresh roster
-          </Button>
-
-          {#if lineupDirty}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="restart"
-              onclick={resetLineup}
-            >
-              Reset Lineup
-            </Button>
-          {/if}
-        {:else}
-          <Menu
-            label="Optimizer actions"
-            icon="more"
-            iconOnly
-            items={mobileActionMenu}
-            onselect={handleMenuAction}
-          />
-        {/if}
-      </div>
-    </div>
-
-    <div class="tt-opt-toolbar-meta">
-      <span class="tt-opt-meta">
-        {allCandidates.length} veterans ({sourceCounts.companion} Companion, {sourceCounts.profile}
-        Profile, {sourceCounts.local} Local)
-      </span>
-      <span class="tt-opt-meta">{inferenceDescription}</span>
-    </div>
-
-    <div class="tt-opt-controls-row">
-      <SelectField
-        id={`${controlId}-sims`}
-        label="Simulations"
-        options={[
-          { value: '100', label: '100 runs' },
-          { value: '150', label: '150 runs' },
-          { value: '250', label: '250 runs' },
-          { value: '500', label: '500 runs' }
-        ]}
-        bind:value={simulationsChoice}
-      />
-      <TextField
-        id={`${controlId}-support`}
-        label="Support bonus %"
-        type="number"
-        min={0}
-        max={5000}
-        bind:value={supportCardBonusInput}
-        oninput={() => (paramsDirty = true)}
-      />
-      <TextField
-        id={`${controlId}-self-eval`}
-        label="Self eval"
-        type="number"
-        min={0}
-        max={1000000}
-        bind:value={selfEvaluateInput}
-        oninput={() => (paramsDirty = true)}
-      />
-      <TextField
-        id={`${controlId}-opp-eval`}
-        label="Opponent eval"
-        type="number"
-        min={0}
-        max={1000000}
-        bind:value={opponentEvaluateInput}
-        oninput={() => (paramsDirty = true)}
-      />
-      <Checkbox
-        id={`${controlId}-off-apt`}
-        label="Include off-aptitude"
-        variant="field"
-        bind:checked={includeOffAptitude}
-      />
-    </div>
-
-    {#if statusText}
-      <div
-        class="tt-opt-status-line"
-        aria-live="polite"
-      >
-        {statusText}
-        {#if currentPlan.droppedBuilds > 0}
-          {` (${currentPlan.selectedCandidates.length} of ${currentPlan.totalUniqueBuilds} builds sent within 150-build limit)`}
-        {/if}
-      </div>
-    {/if}
-  </section>
+  <SessionKpis
+    label="Optimizer summary"
+    kpis={optimizerKpis}
+  />
 
   {#if errorText}
     <Banner
@@ -645,63 +817,6 @@
       </ul>
     </Banner>
   {/if}
-
-  <section
-    class="tt-opt-kpis"
-    aria-label="Optimizer summary"
-  >
-    <div class="tt-opt-kpi">
-      <span class="tt-opt-kpi-label">Eligible Builds</span>
-      <strong class="tt-opt-kpi-value">{currentPlan.selectedCandidates.length}</strong>
-      <span class="tt-opt-kpi-note">
-        {currentPlan.droppedBuilds > 0
-          ? `${currentPlan.totalUniqueBuilds} total, capped at 150`
-          : `Across ${allCandidates.length} synced veterans`}
-      </span>
-    </div>
-
-    <div class="tt-opt-kpi">
-      <span class="tt-opt-kpi-label">Current Lineup</span>
-      <strong class="tt-opt-kpi-value">
-        {hasEvaluated ? formatInt(currentSummary.totalScore) : '-'}
-      </strong>
-      <span class="tt-opt-kpi-note">
-        {`${currentSummary.filledCount}/15 slots filled`}
-      </span>
-    </div>
-
-    <div class="tt-opt-kpi">
-      <span class="tt-opt-kpi-label">Optimal Lineup</span>
-      <strong
-        class="tt-opt-kpi-value"
-        class:is-positive={Boolean(optimalResult && optimalResult.netDelta > 0)}
-      >
-        {optimalResult ? formatInt(optimalResult.summary.totalScore) : '-'}
-      </strong>
-      <span class="tt-opt-kpi-note">
-        {#if optimalResult}
-          {optimalResult.netDelta > 0
-            ? `${formatSignedInt(optimalResult.netDelta)} pts across ${optimalResult.changedSlots.length} slots`
-            : 'Already optimal for current locks'}
-        {:else}
-          Run Evaluate Roster to solve
-        {/if}
-      </span>
-    </div>
-
-    <div class="tt-opt-kpi">
-      <span class="tt-opt-kpi-label">Upgrade Slots</span>
-      <strong
-        class="tt-opt-kpi-value"
-        class:is-positive={upgradeSlotCount > 0}
-      >
-        {hasEvaluated ? upgradeSlotCount : '-'}
-      </strong>
-      <span class="tt-opt-kpi-note">
-        {hasEvaluated ? 'Free upgrades of +50 pts or more' : 'Pending evaluation'}
-      </span>
-    </div>
-  </section>
 
   {#if hasEvaluated && optimalResult && (optimalResult.changedSlots.length > 0 || stage2Results)}
     <section
@@ -813,47 +928,317 @@
     </section>
   {/if}
 
-  <TtLineupGrid
-    lineup={activeLineup}
-    metrics={metricsMatrix}
-    {adviceByCategory}
-    evaluated={hasEvaluated}
-    oninspectslot={(category, slotIndex) => {
-      drawerTarget = { category, slotIndex };
-      drawerOpen = true;
-    }}
-    onreplaceslot={(category, slotIndex) => {
-      pickerTarget = { category, slotIndex };
-      pickerOpen = true;
-    }}
-    ontogglelock={(category, slotIndex) => {
-      activeLineup = toggleSlotLock(activeLineup, category, slotIndex);
-      manualDirty = true;
-    }}
-    onsetace={(category, slotIndex) => {
-      activeLineup = setCategoryAce(activeLineup, category, slotIndex);
-      manualDirty = true;
-      stage2Results = null;
-    }}
-    onclearslot={(category, slotIndex) => {
-      activeLineup = clearSlot(activeLineup, category, slotIndex);
-      manualDirty = true;
-      stage2Results = null;
-    }}
-  />
+  <section
+    class="tt-opt-panel"
+    aria-label="Lineup optimizer controls"
+  >
+    <header class="tt-opt-toolbar-head">
+      <div class="tt-opt-head-left">
+        <h2 class="tt-opt-title">Lineup Optimizer</h2>
+        <span class="tt-opt-meta">
+          {allCandidates.length} veterans ({sourceCounts.companion} Companion, {sourceCounts.profile}
+          Profile, {sourceCounts.local} Local)
+        </span>
+        <span class="tt-opt-meta">{inferenceDescription}</span>
+      </div>
 
-  {#if engineMeta?.engineBuild}
-    <div class="tt-opt-meta">
-      {`Simulator ${engineMeta.engineBuild}`}
+      <div class="tt-opt-primary-actions">
+        <Button
+          variant="primary"
+          size="sm"
+          icon="chart"
+          loading={evaluating && evaluatingCategory === null}
+          disabled={evaluating || verifying || allCandidates.length === 0}
+          onclick={() => void runEvaluation()}
+        >
+          {evaluating && evaluatingCategory === null
+            ? 'Evaluating...'
+            : hasEvaluated
+              ? 'Re-evaluate'
+              : 'Evaluate Roster'}
+        </Button>
+
+        {#if evaluating || verifying}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="close"
+            onclick={cancelEvaluation}
+          >
+            Cancel
+          </Button>
+        {/if}
+
+        {#if !compactToolbarQuery.current}
+          {#if optimalResult && optimalResult.changedSlots.length > 0 && optimalResult.netDelta > 0}
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="check"
+              onclick={applyFullRecommendation}
+            >
+              Apply Full Recommendation
+            </Button>
+          {/if}
+
+          {#if hasEvaluated}
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={verifying}
+              disabled={evaluating || !canVerifyMatchups}
+              onclick={() => void verifyTeamMatchups()}
+            >
+              {verifying ? 'Verifying...' : 'Verify Team Matchups'}
+            </Button>
+          {/if}
+
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="refresh"
+            loading={rosterLoading}
+            onclick={() => void refreshRoster()}
+          >
+            Refresh roster
+          </Button>
+
+          {#if lineupDirty}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="restart"
+              onclick={resetLineup}
+            >
+              Reset Lineup
+            </Button>
+          {/if}
+        {:else}
+          <Menu
+            label="Optimizer actions"
+            icon="more"
+            iconOnly
+            items={mobileActionMenu}
+            onselect={handleMenuAction}
+          />
+        {/if}
+      </div>
+    </header>
+
+    <div class="tt-opt-controls-row">
+      <div class="tt-opt-sims">
+        <SelectFieldSlim
+          id={`${controlId}-sims`}
+          label="Simulations"
+          hideLabel
+          options={[
+            { value: '100', label: '100 runs' },
+            { value: '150', label: '150 runs' },
+            { value: '250', label: '250 runs' },
+            { value: '500', label: '500 runs' }
+          ]}
+          bind:value={simulationsChoice}
+        />
+      </div>
+      <div class="tt-opt-num-field">
+        <span
+          class="tt-opt-num-label"
+          aria-hidden="true"
+        >
+          Support bonus %
+        </span>
+        <span class="tt-opt-num-input">
+          <TextField
+            id={`${controlId}-support`}
+            label="Support bonus %"
+            hideLabel
+            type="number"
+            inputmode="numeric"
+            min={0}
+            max={5000}
+            bind:value={supportCardBonusInput}
+            oninput={() => (paramsDirty = true)}
+          />
+        </span>
+      </div>
+      <div class="tt-opt-num-field">
+        <span
+          class="tt-opt-num-label"
+          aria-hidden="true"
+        >
+          Self eval
+        </span>
+        <span class="tt-opt-num-input is-wide">
+          <TextField
+            id={`${controlId}-self-eval`}
+            label="Self eval"
+            hideLabel
+            type="number"
+            inputmode="numeric"
+            min={0}
+            max={1000000}
+            bind:value={selfEvaluateInput}
+            oninput={() => (paramsDirty = true)}
+          />
+        </span>
+      </div>
+      <div class="tt-opt-num-field">
+        <span
+          class="tt-opt-num-label"
+          aria-hidden="true"
+        >
+          Opponent eval
+        </span>
+        <span class="tt-opt-num-input is-wide">
+          <TextField
+            id={`${controlId}-opp-eval`}
+            label="Opponent eval"
+            hideLabel
+            type="number"
+            inputmode="numeric"
+            min={0}
+            max={1000000}
+            bind:value={opponentEvaluateInput}
+            oninput={() => (paramsDirty = true)}
+          />
+        </span>
+      </div>
+      {#if !evaluating && !verifying && (statusText || engineMeta?.engineBuild)}
+        <span
+          class="tt-opt-status-line"
+          aria-live="polite"
+        >
+          {#if statusText}
+            {statusText}
+            {#if currentPlan.droppedBuilds > 0}
+              {` (${currentPlan.selectedCandidates.length}/${currentPlan.totalUniqueBuilds})`}
+            {/if}
+          {/if}
+          {#if engineMeta?.engineBuild}
+            {statusText ? ' · ' : ''}{`Simulator ${engineMeta.engineBuild}`}
+          {/if}
+        </span>
+      {/if}
     </div>
-  {/if}
+
+    {#if evaluating || verifying}
+      <div
+        class="tt-opt-progress-wrap"
+        aria-live="polite"
+      >
+        <div class="tt-opt-progress-meta">
+          <span>
+            {statusText || 'Running Team Trials simulation...'}
+            {#if batchProgress}
+              {` (${batchProgress.completedPairs}/${batchProgress.totalPairs})`}
+            {/if}
+          </span>
+          <span class="tt-opt-elapsed">{formatElapsed(elapsedSec)}</span>
+        </div>
+        <div
+          class="tt-opt-progress-track"
+          role="progressbar"
+          aria-label="Simulation progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={batchProgressPct ?? undefined}
+        >
+          {#if batchProgressPct !== null}
+            <div
+              class="tt-opt-progress-fill is-determinate"
+              style:width={`${batchProgressPct}%`}
+            ></div>
+          {:else}
+            <div class="tt-opt-progress-fill"></div>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    <div class="tt-opt-cat-nav">
+      <Tabs
+        variant="pills"
+        compact
+        label="Team Trials distance categories"
+        items={categoryTabs}
+        value={selectedCategory}
+        onchange={(value) => {
+          selectedCategory = value as 'all' | TtCategory;
+        }}
+      />
+      <div class="tt-opt-checks">
+        <Checkbox
+          id={`${controlId}-off-apt`}
+          label="Include off-aptitude"
+          bind:checked={includeOffAptitude}
+        />
+        <Checkbox
+          id={`${controlId}-unique-styles`}
+          label="Unique styles"
+          bind:checked={preferUniqueStyles}
+        />
+      </div>
+    </div>
+
+    <TtLineupGrid
+      categories={visibleCategories}
+      singleFocus={selectedCategory !== 'all'}
+      lineup={activeLineup}
+      metrics={metricsMatrix}
+      {adviceByCategory}
+      {auditsByCategory}
+      {actualIndex}
+      {skillCatalog}
+      evaluated={hasAnyEvaluation}
+      optimalCategoryScores={optimalResult?.summary.categoryScores ?? null}
+      {evaluating}
+      {evaluatingCategory}
+      oninspectslot={(category, slotIndex) => {
+        drawerTarget = { category, slotIndex };
+        drawerOpen = true;
+      }}
+      onreplaceslot={(category, slotIndex) => {
+        pickerTarget = { category, slotIndex };
+        pickerOpen = true;
+      }}
+      ontogglelock={(category, slotIndex) => {
+        activeLineup = toggleSlotLock(activeLineup, category, slotIndex);
+        manualDirty = true;
+      }}
+      onsetace={(category, slotIndex) => {
+        activeLineup = setCategoryAce(activeLineup, category, slotIndex);
+        manualDirty = true;
+        stage2Results = null;
+      }}
+      onclearslot={(category, slotIndex) => {
+        activeLineup = clearSlot(activeLineup, category, slotIndex);
+        manualDirty = true;
+        stage2Results = null;
+      }}
+      onchangestyle={(category, slotIndex, style) => {
+        activeLineup = setSlotRunningStyle(activeLineup, category, slotIndex, style);
+        manualDirty = true;
+        stage2Results = null;
+      }}
+      onapplybench={(category, slotIndex, candidate) => {
+        applyFreeSwap(category, slotIndex, candidate);
+      }}
+      onevalcategory={(category) => void runEvaluation(category)}
+    />
+  </section>
 </div>
 
 <TtSlotSwapDrawer
   bind:open={drawerOpen}
   slot={activeDrawerSlot}
   advice={activeDrawerAdvice}
-  evaluated={hasEvaluated}
+  audit={activeDrawerAudit}
+  actualPerf={activeDrawerActual}
+  {skillCatalog}
+  evaluated={Boolean(
+    drawerTarget && (hasEvaluated || metricsMatrix[drawerTarget.category].size > 0)
+  )}
+  evaluating={evaluating || verifying}
   onclose={() => {
     drawerOpen = false;
   }}
@@ -869,6 +1254,7 @@
     pickerTarget = { category, slotIndex };
     pickerOpen = true;
   }}
+  onevalcategory={(category) => void runEvaluation(category)}
 />
 
 <TtVeteranPickerDialog
@@ -878,6 +1264,9 @@
   lineup={activeLineup}
   veterans={allCandidates}
   metrics={metricsMatrix}
+  {actualIndex}
+  {skillCatalog}
+  otherCategoryStyles={pickerOtherStyles}
   onclose={() => {
     pickerOpen = false;
   }}

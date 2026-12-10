@@ -700,7 +700,9 @@ export async function inferActiveLineup(options: {
   );
 
   if (ttCaptures.length > 0) {
-    const unresolved = ttCaptures.filter((c) => !c.courseId && c.raceInstanceId);
+    const unresolved = ttCaptures.filter(
+      (c) => c.teamTrial?.distanceType === undefined && !c.courseId && c.raceInstanceId
+    );
     if (unresolved.length > 0) {
       try {
         await resolveReplayCourses(unresolved);
