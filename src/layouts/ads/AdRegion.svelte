@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import { adPlaceholdersEnabled } from '@/services/ads/ad-placeholders';
   import { fuseIdForPlacement } from '@/services/ads/ad-slots';
-  import { registerFuseZone } from '@/services/ads/fuse-ads';
 
   export type AdRegionKind = 'leaderboard' | 'inline' | 'rail';
 
@@ -39,14 +38,29 @@
     const targetId = elementId;
     const slotId = fuseId;
     const placeholder = showPlaceholder;
+    let registrationToken = 0;
+    let pendingRegistration = false;
     let unregister: (() => void) | undefined;
     let visibilityObserver: IntersectionObserver | undefined;
 
     const register = () => {
-      if (slotId) unregister ??= registerFuseZone(targetId, slotId);
+      if (!slotId || pendingRegistration || unregister) return;
+      const token = ++registrationToken;
+      pendingRegistration = true;
+      void import('@/services/ads/fuse-ads')
+        .then(({ registerFuseZone }) => {
+          if (token !== registrationToken) return;
+          pendingRegistration = false;
+          unregister = registerFuseZone(targetId, slotId);
+        })
+        .catch(() => {
+          if (token === registrationToken) pendingRegistration = false;
+        });
     };
 
     const reset = () => {
+      registrationToken++;
+      pendingRegistration = false;
       visibilityObserver?.disconnect();
       visibilityObserver = undefined;
       unregister?.();
@@ -69,7 +83,7 @@
         return;
       }
 
-      if (unregister || visibilityObserver) return;
+      if (unregister || pendingRegistration || visibilityObserver) return;
 
       // Defer non-rail slots already scrolled above the viewport so Fuse's top-down auction sort
       // does not let off-screen slots steal the first auction from visible sticky siderails.
