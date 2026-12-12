@@ -3258,6 +3258,98 @@ test('master data history opens shared table diffs without downloading the datab
   await expect(page).toHaveURL(/\?diff=a866b847996f$/);
 });
 
+test('master data history renders repeated preliminary resource versions without duplicate key errors', async ({
+  page
+}) => {
+  const firstPreliminaryHash = '0dca9979290f702ba3a961777ef6814fce3fa6b1c22994424575a42f344d0c13';
+  const secondPreliminaryHash = '1d72e1a6713b5b059b6aa4b18eb900ca9ab56b3c851b29e61af699989a86c0e2';
+
+  await page.route('**/resources/masterdata/versions.json', (route) =>
+    route.fulfill({
+      json: [
+        {
+          hash: INITIAL_MASTER_HASH,
+          short_hash: 'e0013366d059',
+          date: '2026-12-01',
+          previous_hash: null,
+          summary: null,
+          resource_version: '10008810',
+          is_preliminary: true
+        },
+        {
+          hash: INITIAL_MASTER_HASH,
+          short_hash: 'e0013366d059',
+          date: '2026-12-02',
+          previous_hash: null,
+          summary: null,
+          resource_version: '10008810'
+        },
+        {
+          hash: firstPreliminaryHash,
+          short_hash: '0dca9979290f',
+          date: '2026-12-08',
+          previous_hash: INITIAL_MASTER_HASH,
+          summary: { tables_changed: 68, added: 1762, removed: 0, modified: 86 },
+          resource_version: '10008900',
+          is_preliminary: true,
+          detected_at: '2026-12-08T03:59:58Z',
+          cdn_last_modified: 'Tue, 08 Dec 2026 03:41:11 GMT'
+        },
+        {
+          hash: secondPreliminaryHash,
+          short_hash: '1d72e1a6713b',
+          date: '2026-12-10',
+          previous_hash: INITIAL_MASTER_HASH,
+          summary: { tables_changed: 68, added: 1762, removed: 0, modified: 87 },
+          resource_version: '10008900',
+          is_preliminary: true,
+          detected_at: '2026-12-10T11:34:59Z',
+          cdn_last_modified: 'Thu, 10 Dec 2026 09:41:11 GMT'
+        }
+      ]
+    })
+  );
+  await page.route('**/resources/masterdata/preliminary-versions.json', (route) =>
+    route.fulfill({
+      json: [
+        {
+          resource_version: '10008900',
+          live_resource_version: '10008810',
+          master_sha256: firstPreliminaryHash,
+          master_short_hash: '0dca9979290f',
+          master_changed_from_live: true,
+          detected_at: '2026-12-08T03:59:58Z',
+          cdn_last_modified: 'Tue, 08 Dec 2026 03:41:11 GMT'
+        },
+        {
+          resource_version: '10008900',
+          live_resource_version: '10008810',
+          master_sha256: secondPreliminaryHash,
+          master_short_hash: '1d72e1a6713b',
+          master_changed_from_live: true,
+          detected_at: '2026-12-10T11:34:59Z',
+          cdn_last_modified: 'Thu, 10 Dec 2026 09:41:11 GMT'
+        }
+      ]
+    })
+  );
+
+  await page.goto('/tools/master-data?tab=history');
+
+  const history = page.getByRole('tabpanel', { name: 'Version history', exact: true });
+  const preliminarySection = history.getByRole('region', {
+    name: 'Preliminary CDN resource versions',
+    exact: true
+  });
+  await expect(preliminarySection).toBeVisible({ timeout: 30000 });
+  await expect(preliminarySection.locator('.preliminary-log-item')).toHaveCount(2);
+  await expect(preliminarySection.locator('.preliminary-log-item .resource-version')).toHaveText([
+    '1d72e1a6713b',
+    '0dca9979290f'
+  ]);
+  await expect(history.locator('.history > .releases > .release')).toHaveCount(4);
+});
+
 test('research opens original notes with math, attachments, and mobile layouts in both themes', async ({
   page
 }, info) => {

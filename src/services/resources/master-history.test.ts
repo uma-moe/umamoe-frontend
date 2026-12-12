@@ -278,3 +278,26 @@ it('orders observed preliminary CDN versions by numeric resource version', () =>
 
   expect(versions.map((entry) => entry.resourceVersion)).toEqual(['10008800', '10008810']);
 });
+
+it('keeps multiple preliminary observations for the same resource version ordered by detection time', () => {
+  const versions = parsePreliminaryResourceVersions([
+    {
+      resource_version: '10008900',
+      live_resource_version: '10008810',
+      master_sha256: NEXT_HASH,
+      master_short_hash: 'a866b847996f',
+      master_changed_from_live: true,
+      detected_at: '2026-12-10T11:34:59Z'
+    },
+    {
+      resource_version: '10008900',
+      live_resource_version: '10008810',
+      master_sha256: INITIAL_HASH,
+      master_short_hash: 'e0013366d059',
+      master_changed_from_live: true,
+      detected_at: '2026-12-08T03:59:58Z'
+    }
+  ]);
+
+  expect(versions.map((entry) => entry.masterShortHash)).toEqual(['e0013366d059', 'a866b847996f']);
+});

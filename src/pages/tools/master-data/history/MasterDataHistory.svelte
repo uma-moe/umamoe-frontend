@@ -73,6 +73,15 @@
     return Number.isNaN(parsed.getTime()) ? value : dateTimeFormat.format(parsed);
   }
 
+  // Multiple CDN uploads can share a resource version or hash across preliminary revisions.
+  function releaseKey(entry: MasterRelease, index: number): string {
+    return `${entry.hash}:${entry.resourceVersion ?? ''}:${entry.isPreliminary ? 'preliminary' : 'live'}:${index}`;
+  }
+
+  function preliminaryVersionKey(item: PreliminaryResourceVersion, index: number): string {
+    return `${item.resourceVersion}:${item.masterSha256}:${item.detectedAt}:${index}`;
+  }
+
   function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
   }
@@ -202,7 +211,7 @@
     />
   {:else}
     <ol class="releases">
-      {#each newestFirst as entry (entry.hash)}
+      {#each newestFirst as entry, index (releaseKey(entry, index))}
         {@const open = entry.shortHash === release}
         <li
           class="release"
@@ -325,7 +334,7 @@
         <p>Every unreleased Global CDN manifest detected ahead of the live app version.</p>
       </header>
       <ol class="releases">
-        {#each newestPreliminaryVersions as item (item.resourceVersion)}
+        {#each newestPreliminaryVersions as item, index (preliminaryVersionKey(item, index))}
           <li class="release preliminary-log-item">
             <div class="release-heading">
               <code class="hash">v{item.resourceVersion}</code>
