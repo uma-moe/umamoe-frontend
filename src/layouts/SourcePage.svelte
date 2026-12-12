@@ -88,6 +88,7 @@
   }
   .source-page-top-ad {
     min-width: 0;
+    padding: var(--space-2) var(--page-gutter-current) 0;
   }
   .source-hakuraku {
     --haku-bg-0: var(--page-backdrop);

@@ -97,6 +97,9 @@
   .landing-hero :global(.page-grid) {
     flex: 1;
   }
+  .landing-hero :global(.ad-region--leaderboard) {
+    margin-block: var(--space-2);
+  }
   .hero {
     flex: 1;
     display: grid;

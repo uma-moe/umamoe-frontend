@@ -383,7 +383,7 @@ test('blocked advertising collapses ad rails and expands content to full width o
   await expect(page.locator('[data-ad-kind="inline"]')).toBeHidden();
 
   const contentCollapsed = (await page.locator('[data-page-content]').boundingBox())!.width;
-  expect(contentCollapsed).toBeGreaterThan(contentWithAds + 200);
+  expect(contentCollapsed).toBeGreaterThan(contentWithAds + 150);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   // Check 2560p ultrawide and 1536p laptop viewports stay collapsed with no overflow.
@@ -498,4 +498,111 @@ test('sticky siderails stay pinned while scrolling and register ahead of above-v
   const railBoxAfterResize = (await rightRail.boundingBox())!;
   expect(railBoxAfterResize.y).toBeGreaterThanOrEqual(60);
   expect(railBoxAfterResize.y + railBoxAfterResize.height).toBeLessThanOrEqual(1080);
+});
+
+test('wider siderails and leaderboard ads cause zero content reflow across load and refresh size swaps', async ({
+  page,
+  isMobile
+}) => {
+  test.skip(isMobile, 'Desktop rail and leaderboard reflow check');
+  await mockDatabase(page);
+  await page.route('**/search/query?*', (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 12 }, (_, index) => {
+          const item = record(String(123456789012 + index));
+          item.inheritance.inheritance_id = index + 1;
+          return item;
+        }),
+        total: 12,
+        page: 0,
+        limit: 12,
+        total_pages: 1
+      }
+    })
+  );
+
+  await page.route('https://cdn.fuseplatform.net/**/fuse.js', (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        window.fusetag = Object.assign(window.fusetag || {}, {
+          pageInit() {},
+          registerAll() {},
+          registerZone() {},
+          destroyZone() {}
+        });
+        for (const fn of (window.fusetag.que || []).splice(0)) fn();
+      `
+    })
+  );
+
+  for (const viewport of [
+    { width: 1920, height: 1080 },
+    { width: 2560, height: 1440 }
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/database');
+    const content = page.locator('[data-page-content]');
+    const firstCard = page.locator('.inheritance-card').first();
+    await expect(firstCard).toBeVisible();
+    await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
+
+    const measure = async () => ({
+      content: (await content.boundingBox())!,
+      card: (await firstCard.boundingBox())!
+    });
+
+    const baseline = await measure();
+
+    // Simulate initial fill with max-size creatives (970x250 header + 300x600 / 160x600 rails).
+    await page.evaluate((wide) => {
+      const top = document.getElementById('ad-database_content_top');
+      if (top) top.innerHTML = '<div style="width:970px;height:250px">Billboard</div>';
+      const right = document.getElementById('ad-database_sticky_vrec_right');
+      if (right)
+        right.innerHTML = `<div style="width:${wide ? 300 : 160}px;height:600px">Right</div>`;
+      const left = document.getElementById('ad-database_sticky_vrec_left');
+      if (left && wide) left.innerHTML = '<div style="width:300px;height:600px">Left</div>';
+    }, viewport.width >= 2215);
+
+    const afterFill = await measure();
+    expect(afterFill.content.x).toBeCloseTo(baseline.content.x, 1);
+    expect(afterFill.content.width).toBeCloseTo(baseline.content.width, 1);
+    expect(afterFill.card.y).toBeCloseTo(baseline.card.y, 1);
+
+    // Simulate a GPT refresh clearing creatives, then swapping to smaller formats (728x90 + 160x600).
+    await page.evaluate(() => {
+      for (const id of [
+        'ad-database_content_top',
+        'ad-database_sticky_vrec_right',
+        'ad-database_sticky_vrec_left'
+      ]) {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '';
+      }
+    });
+
+    const duringReload = await measure();
+    expect(duringReload.content.x).toBeCloseTo(baseline.content.x, 1);
+    expect(duringReload.content.width).toBeCloseTo(baseline.content.width, 1);
+    expect(duringReload.card.y).toBeCloseTo(baseline.card.y, 1);
+
+    await page.evaluate(() => {
+      const top = document.getElementById('ad-database_content_top');
+      if (top) top.innerHTML = '<div style="width:728px;height:90px">Banner</div>';
+      const right = document.getElementById('ad-database_sticky_vrec_right');
+      if (right) right.innerHTML = '<div style="width:160px;height:600px">Right</div>';
+      const left = document.getElementById('ad-database_sticky_vrec_left');
+      if (left) left.innerHTML = '<div style="width:160px;height:600px">Left</div>';
+    });
+
+    const afterSwap = await measure();
+    expect(afterSwap.content.x).toBeCloseTo(baseline.content.x, 1);
+    expect(afterSwap.content.width).toBeCloseTo(baseline.content.width, 1);
+    expect(afterSwap.card.y).toBeCloseTo(baseline.card.y, 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+  }
 });

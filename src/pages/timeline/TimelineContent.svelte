@@ -535,6 +535,7 @@
     display: block;
   }
   .timeline-right-rail {
+    --ad-rail-width-xl: var(--ad-rail-width);
     display: none;
     position: absolute;
     right: 8px;
