@@ -95,6 +95,7 @@
     class:flush
     class:fill
     class:full-bleed={fullBleed}
+    class:has-top-ad={hasTopAd}
     style:--heading-max={width === 'wide'
       ? 'var(--page-content-wide)'
       : 'var(--page-content-normal)'}
@@ -138,11 +139,14 @@
     width: min(100%, var(--heading-max));
     margin-inline: auto;
   }
+  .has-top-ad :global(.page-heading) {
+    padding-bottom: var(--space-3);
+  }
   .page-sections {
     min-width: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--space-3);
     padding-inline: var(--page-gutter-current);
   }
   .flush .page-sections {

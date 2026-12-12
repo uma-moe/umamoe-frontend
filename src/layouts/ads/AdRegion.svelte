@@ -42,6 +42,13 @@
     let pendingRegistration = false;
     let unregister: (() => void) | undefined;
     let visibilityObserver: IntersectionObserver | undefined;
+    let lockedInlineHeight = 0;
+    let lastInlineCompact: boolean | undefined;
+
+    const clearInlineLock = () => {
+      lockedInlineHeight = 0;
+      element.style.removeProperty('min-height');
+    };
 
     const register = () => {
       if (!slotId || pendingRegistration || unregister) return;
@@ -79,8 +86,20 @@
       }
 
       if (width <= 0) {
+        clearInlineLock();
         reset();
         return;
+      }
+
+      // Hold the tallest rendered height on inline slots across GPT refreshes so reloading does not jump.
+      if (kind === 'inline') {
+        const compact = width < 700;
+        if (lastInlineCompact !== undefined && lastInlineCompact !== compact) clearInlineLock();
+        lastInlineCompact = compact;
+        if (height > lockedInlineHeight) {
+          lockedInlineHeight = height;
+          element.style.minHeight = `${lockedInlineHeight}px`;
+        }
       }
 
       if (unregister || pendingRegistration || visibilityObserver) return;
@@ -110,6 +129,7 @@
     resizeObserver.observe(element);
     return () => {
       resizeObserver.disconnect();
+      clearInlineLock();
       reset();
     };
   });
@@ -156,6 +176,8 @@
   }
   .ad-target {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     height: 100%;
     display: grid;
     place-items: center;
@@ -168,10 +190,12 @@
     margin-inline: calc(0px - var(--page-gutter-current, 16px) + 2px);
   }
   .ad-region--inline {
+    flex: none;
     width: 100%;
     max-width: 100%;
     min-height: var(--ad-inline-mobile-height);
-    margin: 12px auto;
+    margin: 4px auto;
+    overflow-x: clip;
     grid-column: 1/-1;
   }
   /* Fuse skips miniscroller formatting unless the registered target computes to 0px/auto before fill. */
@@ -179,12 +203,15 @@
     height: auto;
   }
   .ad-region--leaderboard {
+    flex: none;
     width: 100%;
     max-width: 100%;
-    min-height: var(--ad-mobile-height);
+    height: var(--ad-inline-mobile-height);
+    min-height: var(--ad-inline-mobile-height);
     max-height: var(--ad-inline-mobile-height);
-    margin: 12px auto;
+    margin: 0 auto;
     overflow: hidden;
+    contain: layout size;
   }
   /* Fuse filters creative sizes via computed maxHeight; allow 320x100 on mobile and up to 250px on desktop. */
   .ad-region--leaderboard .ad-target {
@@ -241,6 +268,8 @@
       margin-inline: auto;
     }
     .ad-region--leaderboard {
+      height: var(--ad-leaderboard-max-height);
+      min-height: var(--ad-leaderboard-max-height);
       max-height: var(--ad-leaderboard-max-height);
     }
     .ad-region--leaderboard .ad-target {
@@ -248,11 +277,22 @@
     }
   }
 
-  /* Tag 4302 xl (>= 2215px) enables 300x600 / 300x250 creatives on sticky rails while keeping unfilled/160px slots compact. */
+  /* home_header only maps 90px strips on desktop l/xl; reserve 90px so the landing hero stays compact. */
+  @media (min-width: 1715px) {
+    .ad-region--leaderboard[data-ad-placement='home_content_top'] {
+      height: var(--ad-leaderboard-height);
+      min-height: var(--ad-leaderboard-height);
+      max-height: var(--ad-leaderboard-height);
+    }
+    .ad-region--leaderboard[data-ad-placement='home_content_top'] .ad-target {
+      max-height: var(--ad-leaderboard-height);
+    }
+  }
+
+  /* Tag 4302 xl (>= 2215px) reserves fixed 300px rail width so 160x600 / 300x600 swaps never reflow layout. */
   @media (min-width: 2215px) {
     .ad-region--rail {
-      width: auto;
-      min-width: var(--ad-rail-width);
+      width: var(--ad-rail-width-xl);
       max-width: var(--ad-rail-width-xl);
     }
     .ad-region--rail .ad-target {

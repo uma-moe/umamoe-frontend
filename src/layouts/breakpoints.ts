@@ -58,7 +58,7 @@ export const PAGE_LAYOUT = {
   ads: {
     railWidth: 160,
     railWidthXl: 300,
-    railGap: 20,
+    railGap: 12,
     // Matches Publift tag 4302 fuse_breakpoints: l (1715px) for right rail and xl (2215px) for dual rails.
     railMin: 1715,
     counterRailMin: 1800,
