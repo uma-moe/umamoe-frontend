@@ -1130,7 +1130,7 @@ test.describe('CM Data archetype filters and Matching field drag', () => {
       .toBe(true);
   });
 
-  test('filters by Effective SP and compares top percentiles on the Percentile ranking tab', async ({
+  test('filters by Effective SP and shows only the Matching field chart', async ({
     page
   }, info) => {
     await page.goto('/competitive/cm-data?tab=archetypes');
@@ -1140,25 +1140,12 @@ test.describe('CM Data archetype filters and Matching field drag', () => {
 
     const fieldPanel = page.locator('.field-panel');
     await expect(fieldPanel.locator('.chart-host svg')).toBeVisible();
+    await expect(fieldPanel.locator('#cm-team-distribution-title')).toHaveText('Matching field');
+    await expect(
+      fieldPanel.getByRole('radio', { name: 'Percentile ranking', exact: true })
+    ).toHaveCount(0);
 
-    // Switch to the Percentile ranking tab unfiltered first.
-    const percentileTab = fieldPanel.getByRole('radio', {
-      name: 'Percentile ranking',
-      exact: true
-    });
-    const fieldTab = fieldPanel.getByRole('radio', { name: 'Matching field', exact: true });
-    await expect(fieldTab).toHaveAttribute('aria-checked', 'true');
-    await percentileTab.click();
-    await expect(percentileTab).toHaveAttribute('aria-checked', 'true');
-    await expect(fieldPanel.locator('#cm-team-distribution-title')).toHaveText(
-      'Percentile ranking'
-    );
-    await expect(fieldPanel.locator('.field-stats')).toContainText('Top 10% (P90)');
-    await expect(fieldPanel.locator('.field-stats')).toContainText('Top 5% (P95)');
-    await expect(fieldPanel.locator('.field-stats')).toContainText('Top 1% (P99)');
-    await expect(fieldPanel.getByRole('slider')).toHaveCount(2);
-
-    // Apply an Effective SP filter in Runner 1 details to compare high-SP teams against the full field.
+    // Apply an Effective SP filter in Runner 1 details.
     const lineupToggle = page.getByRole('button', { name: 'Lineup filters', exact: true });
     if ((await lineupToggle.getAttribute('aria-expanded')) === 'false') {
       await lineupToggle.click();
@@ -1182,73 +1169,6 @@ test.describe('CM Data archetype filters and Matching field drag', () => {
     await expect(
       page.getByRole('list', { name: 'Runner 1 build filters', exact: true })
     ).toContainText('Effective SP 3,800-5,000');
-
-    // Filtered percentile bell curve compares against the full field with percentage-point deltas.
-    await expect(fieldPanel.locator('.stat-delta')).toHaveCount(3);
-    await expect(fieldPanel.locator('.field-help')).toContainText('Dashed: full field.');
-    await fieldPanel.screenshot({ path: info.outputPath('cm-percentile-ranking.png') });
-
-    // Dragging the slider handle directly on the Percentile ranking bell curve filters captured teams.
-    const bellStartHandle = fieldPanel.getByRole('slider', {
-      name: 'Percentile ranking range start',
-      exact: true
-    });
-    const bellOverlayBox = await fieldPanel.locator('.field-range-overlay').boundingBox();
-    const bellStartBox = await bellStartHandle.boundingBox();
-    await page.mouse.move(
-      bellStartBox!.x + bellStartBox!.width / 2,
-      bellStartBox!.y + bellStartBox!.height / 2
-    );
-    await page.mouse.down();
-    await page.mouse.move(
-      bellOverlayBox!.x + bellOverlayBox!.width * 0.7,
-      bellOverlayBox!.y + bellOverlayBox!.height / 2
-    );
-    await page.mouse.up();
-    await expect(fieldPanel.locator('.field-stats')).toContainText('Selected slice');
-    await expect(fieldPanel.locator('.field-stats')).toContainText('Teams in range');
-    await expect(fieldPanel.locator('.field-stats')).toContainText('Slice median');
-    await expect(
-      fieldPanel.getByRole('button', { name: 'Reset Matching field range', exact: true })
-    ).toBeVisible();
-    const draggedCount = await page.locator('.team-row').count();
-    expect(draggedCount).toBeGreaterThan(0);
-    expect(draggedCount).toBeLessThan(6);
-    await fieldPanel.screenshot({ path: info.outputPath('cm-percentile-ranking-filtered.png') });
-
-    // Reset restores Top 10% button; one-click Filter top 10% narrows to the top decile.
-    await fieldPanel
-      .getByRole('button', { name: 'Reset Matching field range', exact: true })
-      .click();
-    await fieldPanel.getByRole('button', { name: 'Filter top 10%', exact: true }).click();
-    await expect(
-      fieldPanel.getByRole('button', { name: 'Reset Matching field range', exact: true })
-    ).toBeVisible();
-    const filteredCount = await page.locator('.team-row').count();
-    expect(filteredCount).toBeGreaterThan(0);
-
-    // Expanded dialog supports the interactive slider and switching between Percentile ranking and Matching field.
-    await page.getByRole('button', { name: 'Expand Percentile ranking', exact: true }).click();
-    const expandedPercentileDialog = page.getByRole('dialog', {
-      name: 'Percentile ranking',
-      exact: true
-    });
-    await expect(expandedPercentileDialog).toBeVisible();
-    await expect(expandedPercentileDialog.getByRole('slider')).toHaveCount(2);
-    await expandedPercentileDialog.screenshot({
-      path: info.outputPath('cm-percentile-ranking-expanded.png')
-    });
-    await expandedPercentileDialog
-      .getByRole('radio', { name: 'Matching field', exact: true })
-      .click();
-    const expandedFieldDialog = page.getByRole('dialog', {
-      name: 'Matching field',
-      exact: true
-    });
-    await expect(expandedFieldDialog).toBeVisible();
-    await expect(expandedFieldDialog.getByRole('slider')).toHaveCount(2);
-    await page.keyboard.press('Escape');
-    await expect(expandedFieldDialog).not.toBeVisible();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       page.viewportSize()!.width

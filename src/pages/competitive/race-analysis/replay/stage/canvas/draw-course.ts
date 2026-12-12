@@ -8,15 +8,14 @@ import {
   type StageGeometry
 } from '../position-scene';
 import {
-  applyShadow,
   brighten,
-  clearShadow,
   fillRoundedRect,
   setFont,
   textWidth,
   type Paint2D,
   type TextShadow
 } from './canvas-paint';
+import { createScratchCanvas } from '../../ensemble/ensemble-dots';
 import type { StagePalette } from './stage-palette';
 
 const RIBBON_TEXT = '#10161d';
@@ -144,9 +143,27 @@ function drawRail(
 
 const GATE_BEAM = 6;
 const GATE_FRAME = 3;
+const GATE_PAD = 12;
 
-// Each stall closes with two leaves hinged on its partitions, hidden under the front beam.
-function drawGate(context: Paint2D, { stalls, front, depth, open }: StageGate, font: string) {
+interface GateSpriteCache {
+  key: string;
+  canvas: HTMLCanvasElement | OffscreenCanvas;
+  logicalWidth: number;
+  logicalHeight: number;
+  originX: number;
+  originY: number;
+}
+
+let gateSpriteCache: GateSpriteCache | undefined;
+
+function renderGateGeometry(
+  context: Paint2D,
+  stalls: StageGate['stalls'],
+  front: number,
+  depth: number,
+  open: boolean,
+  font: string
+) {
   const back = front - depth;
   const top = stalls[0]?.from ?? 0;
   const bottom = stalls.at(-1)?.to ?? 0;
@@ -165,24 +182,25 @@ function drawGate(context: Paint2D, { stalls, front, depth, open }: StageGate, f
   );
   context.globalAlpha = 1;
 
+  // Batch all stall interiors into a single path fill.
+  context.fillStyle = '#3a434b';
+  context.beginPath();
   for (const stall of stalls) {
-    fillRoundedRect(
-      context,
-      {
-        x: back + GATE_BEAM / 2,
-        y: stall.from + 1.5,
-        width: depth - GATE_BEAM,
-        height: Math.max(0, stall.to - stall.from - 3)
-      },
-      2,
-      '#3a434b'
+    context.roundRect(
+      back + GATE_BEAM / 2,
+      stall.from + 1.5,
+      depth - GATE_BEAM,
+      Math.max(0, stall.to - stall.from - 3),
+      2
     );
   }
+  context.fill();
 
   context.strokeStyle = '#aeb8c1';
   context.lineWidth = 1.5;
   context.beginPath();
-  for (const stall of stalls.slice(1)) {
+  for (let i = 1; i < stalls.length; i++) {
+    const stall = stalls[i]!;
     context.moveTo(back + GATE_BEAM / 2, stall.from);
     context.lineTo(front - GATE_BEAM / 2, stall.from);
   }
@@ -190,14 +208,16 @@ function drawGate(context: Paint2D, { stalls, front, depth, open }: StageGate, f
 
   if (open) {
     const hinge = front + GATE_BEAM / 2;
+    const sinOpen = Math.sin(OPEN_DOOR_RADIANS);
+    const cosOpen = Math.cos(OPEN_DOOR_RADIANS);
     context.strokeStyle = '#e4e9ed';
     context.lineWidth = 2.5;
     context.lineCap = 'round';
     context.beginPath();
     for (const stall of stalls) {
       const length = (stall.to - stall.from) / 2 - 2;
-      const reach = length * Math.sin(OPEN_DOOR_RADIANS);
-      const drop = length * Math.cos(OPEN_DOOR_RADIANS);
+      const reach = length * sinOpen;
+      const drop = length * cosOpen;
       context.moveTo(hinge, stall.from + 2);
       context.lineTo(hinge + reach, stall.from + 2 + drop);
       context.moveTo(hinge, stall.to - 2);
@@ -208,31 +228,97 @@ function drawGate(context: Paint2D, { stalls, front, depth, open }: StageGate, f
   }
 
   for (const beam of [back, front]) {
-    const box = {
-      x: beam - GATE_BEAM / 2,
-      y: top - GATE_FRAME - 2,
-      width: GATE_BEAM,
-      height: bottom - top + (GATE_FRAME + 2) * 2
-    };
-    fillRoundedRect(context, box, GATE_BEAM / 2, '#e4e9ed');
+    fillRoundedRect(
+      context,
+      {
+        x: beam - GATE_BEAM / 2,
+        y: top - GATE_FRAME - 2,
+        width: GATE_BEAM,
+        height: bottom - top + (GATE_FRAME + 2) * 2
+      },
+      GATE_BEAM / 2,
+      '#e4e9ed'
+    );
     context.strokeStyle = '#1d2329';
     context.lineWidth = 1;
     context.stroke();
   }
 
-  context.font = '700 8.5px ' + font;
+  // Batch all gate-number badges into one fill before drawing numbers.
+  context.fillStyle = '#1d2329';
+  context.beginPath();
+  for (const stall of stalls) {
+    context.roundRect(back - 6, stall.centre - 6, 12, 12, 2);
+  }
+  context.fill();
+
+  setFont(context, 700, 8.5, font);
   context.textAlign = 'center';
   context.textBaseline = 'alphabetic';
+  context.fillStyle = '#f2f4f6';
   for (const stall of stalls) {
-    fillRoundedRect(
-      context,
-      { x: back - 6, y: stall.centre - 6, width: 12, height: 12 },
-      2,
-      '#1d2329'
-    );
-    context.fillStyle = '#f2f4f6';
     context.fillText(String(stall.gate), back, stall.centre + 3);
   }
+}
+
+// Each stall closes with two leaves hinged on its partitions, hidden under the front beam.
+// Cached as an offscreen sprite so scrolling past the gate costs a single drawImage instead of 40 paths/texts.
+function drawGate(context: Paint2D, { stalls, front, depth, open }: StageGate, font: string) {
+  if (stalls.length === 0) return;
+
+  const back = front - depth;
+  const top = stalls[0]!.from;
+  const bottom = stalls[stalls.length - 1]!.to;
+  const scale = Math.max(1, Math.min(2, context.getTransform?.()?.a || 1));
+
+  let maxDoorReach = 0;
+  if (open) {
+    const sinOpen = Math.sin(OPEN_DOOR_RADIANS);
+    for (const stall of stalls) {
+      const reach = Math.max(0, (stall.to - stall.from) / 2 - 2) * sinOpen;
+      if (reach > maxDoorReach) maxDoorReach = reach;
+    }
+  }
+
+  const originX = GATE_PAD;
+  const originY = GATE_PAD;
+  const logicalWidth = Math.ceil(depth + maxDoorReach + GATE_BEAM + GATE_PAD * 2);
+  const logicalHeight = Math.ceil(bottom - top + GATE_PAD * 2);
+
+  let key = `${depth.toFixed(1)}|${open ? 1 : 0}|${scale.toFixed(2)}|${font}|${stalls.length}`;
+  for (const stall of stalls) {
+    key += `:${stall.gate},${(stall.from - top).toFixed(1)},${(stall.to - top).toFixed(1)}`;
+  }
+
+  if (!gateSpriteCache || gateSpriteCache.key !== key) {
+    const bw = Math.max(1, Math.ceil(logicalWidth * scale));
+    const bh = Math.max(1, Math.ceil(logicalHeight * scale));
+    const scratch = createScratchCanvas(bw, bh);
+    const scratchCtx = scratch?.getContext('2d') as Paint2D | null;
+    if (scratch && scratchCtx) {
+      scratchCtx.setTransform(scale, 0, 0, scale, 0, 0);
+      scratchCtx.clearRect(0, 0, logicalWidth, logicalHeight);
+      const localStalls = stalls.map((stall) => ({
+        gate: stall.gate,
+        from: stall.from - top + originY,
+        to: stall.to - top + originY,
+        centre: stall.centre - top + originY
+      }));
+      renderGateGeometry(scratchCtx, localStalls, originX + depth, depth, open, font);
+      gateSpriteCache = { key, canvas: scratch, logicalWidth, logicalHeight, originX, originY };
+    } else {
+      renderGateGeometry(context, stalls, front, depth, open, font);
+      return;
+    }
+  }
+
+  context.drawImage(
+    gateSpriteCache.canvas,
+    back - gateSpriteCache.originX,
+    top - gateSpriteCache.originY,
+    gateSpriteCache.logicalWidth,
+    gateSpriteCache.logicalHeight
+  );
 }
 
 function drawFinishLine(context: Paint2D, x: number, railY: number) {
@@ -252,62 +338,180 @@ function drawFinishLine(context: Paint2D, x: number, railY: number) {
   context.restore();
 }
 
-function drawCourseLabels(context: Paint2D, scene: CourseScene, palette: StagePalette) {
-  const font = palette.fontFamily;
-  const middle = LABEL_ROW + 6;
-  context.textAlign = 'left';
-  context.textBaseline = 'middle';
-
-  applyShadow(context, labelShadow(palette));
-  for (const label of scene.labels) {
-    if (label.kind === 'section') {
-      clearShadow(context);
-      context.fillStyle = label.color ?? palette.trackInk;
-      context.fillRect(label.x, LABEL_ROW, 2, 12);
-      applyShadow(context, labelShadow(palette));
-    }
-
-    setFont(context, label.kind === 'phase' ? 400 : 600, 10, font);
-    context.fillStyle = label.kind === 'boundary' ? palette.trackRail : palette.trackInk;
-    context.fillText(label.text, label.x + (label.kind === 'section' ? 6 : 4), middle);
-  }
-  clearShadow(context);
-
-  setFont(context, 700, 9, font);
-  for (const zone of scene.keepZones) {
-    const width = textWidth(context, zone.label) + 8;
-    fillRoundedRect(context, { x: zone.x + 2, y: zone.labelTop, width, height: 12 }, 3, zone.color);
-    context.fillStyle = RIBBON_TEXT;
-    context.fillText(zone.label, zone.x + 6, zone.labelTop + 6);
-  }
+interface LaneLabelsSpriteCache {
+  key: string;
+  canvas: HTMLCanvasElement | OffscreenCanvas;
+  logicalWidth: number;
+  logicalHeight: number;
 }
 
-function drawAxes(context: Paint2D, scene: CourseScene, palette: StagePalette) {
-  const font = palette.fontFamily;
+let laneLabelsSpriteCache: LaneLabelsSpriteCache | undefined;
 
-  setFont(context, 400, 10, font);
-  context.fillStyle = palette.trackInk;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  for (const label of scene.distanceLabels) context.fillText(label.text, label.x, label.y);
+function drawLaneLabelsCached(
+  context: Paint2D,
+  scene: CourseScene,
+  palette: StagePalette,
+  height: number
+) {
+  if (scene.laneLabels.length === 0) return;
 
-  setFont(context, 700, 9, font);
-  context.fillStyle = RIBBON_TEXT;
-  context.textAlign = 'left';
-  for (const name of scene.stickyNames) {
-    const middle = name.kind === 'section' ? 7 : SECTION_RIBBON + 6;
-    context.fillText(name.text, name.x, middle);
+  const scale = Math.max(1, Math.min(2, context.getTransform?.()?.a || 1));
+  const shadow = labelShadow(palette);
+  let key = `${height.toFixed(0)}|${scale.toFixed(2)}|${palette.trackInk}|${shadow.color}|${palette.fontFamily}`;
+  for (const label of scene.laneLabels) {
+    key += `:${label.text}@${label.y.toFixed(1)}`;
   }
 
-  // Each lane label rests on its guide line.
-  setFont(context, 400, 9, font);
-  context.fillStyle = palette.trackInk;
-  context.globalAlpha = 0.8;
+  if (!laneLabelsSpriteCache || laneLabelsSpriteCache.key !== key) {
+    const logicalWidth = 56;
+    const logicalHeight = Math.max(1, Math.ceil(height));
+    const scratch = createScratchCanvas(
+      Math.max(1, Math.ceil(logicalWidth * scale)),
+      Math.max(1, Math.ceil(logicalHeight * scale))
+    );
+    const scratchCtx = scratch?.getContext('2d') as Paint2D | null;
+    if (scratch && scratchCtx) {
+      scratchCtx.setTransform(scale, 0, 0, scale, 0, 0);
+      scratchCtx.clearRect(0, 0, logicalWidth, logicalHeight);
+      setFont(scratchCtx, 400, 9, palette.fontFamily);
+      scratchCtx.textAlign = 'left';
+      scratchCtx.textBaseline = 'bottom';
+      scratchCtx.globalAlpha = 0.8;
+      scratchCtx.fillStyle = shadow.color;
+      for (const label of scene.laneLabels) {
+        scratchCtx.fillText(label.text, 6, label.y - 1 + shadow.offsetY);
+      }
+      scratchCtx.fillStyle = palette.trackInk;
+      for (const label of scene.laneLabels) {
+        scratchCtx.fillText(label.text, 6, label.y - 1);
+      }
+      laneLabelsSpriteCache = { key, canvas: scratch, logicalWidth, logicalHeight };
+    } else {
+      laneLabelsSpriteCache = undefined;
+    }
+  }
+
+  if (laneLabelsSpriteCache) {
+    context.drawImage(
+      laneLabelsSpriteCache.canvas,
+      0,
+      0,
+      laneLabelsSpriteCache.logicalWidth,
+      laneLabelsSpriteCache.logicalHeight
+    );
+    return;
+  }
+
+  setFont(context, 400, 9, palette.fontFamily);
+  context.textAlign = 'left';
   context.textBaseline = 'bottom';
-  applyShadow(context, labelShadow(palette));
+  context.globalAlpha = 0.8;
+  context.fillStyle = shadow.color;
+  for (const label of scene.laneLabels) {
+    context.fillText(label.text, 6, label.y - 1 + shadow.offsetY);
+  }
+  context.fillStyle = palette.trackInk;
   for (const label of scene.laneLabels) context.fillText(label.text, 6, label.y - 1);
-  clearShadow(context);
   context.globalAlpha = 1;
+}
+
+/** Draws all course, axis, and ribbon labels grouped by font so `context.font` switches at most 3x per frame. */
+function drawAllCourseText(
+  context: Paint2D,
+  scene: CourseScene,
+  geometry: StageGeometry,
+  palette: StagePalette
+) {
+  const font = palette.fontFamily;
+  const middle = LABEL_ROW + 6;
+  const shadow = labelShadow(palette);
+  context.textBaseline = 'middle';
+
+  // Section bars (no text).
+  for (const label of scene.labels) {
+    if (label.kind === 'section') {
+      context.fillStyle = label.color ?? palette.trackInk;
+      context.fillRect(label.x, LABEL_ROW, 2, 12);
+    }
+  }
+
+  let hasPhase = false;
+  let hasBold = false;
+  for (const label of scene.labels) {
+    if (label.kind === 'phase') hasPhase = true;
+    else hasBold = true;
+  }
+
+  // Font group 1: 600 10px (section + boundary course labels).
+  if (hasBold) {
+    setFont(context, 600, 10, font);
+    context.textAlign = 'left';
+    context.fillStyle = shadow.color;
+    for (const label of scene.labels) {
+      if (label.kind === 'phase') continue;
+      context.fillText(
+        label.text,
+        label.x + (label.kind === 'section' ? 6 : 4),
+        middle + shadow.offsetY
+      );
+    }
+    for (const label of scene.labels) {
+      if (label.kind === 'phase') continue;
+      context.fillStyle = label.kind === 'boundary' ? palette.trackRail : palette.trackInk;
+      context.fillText(label.text, label.x + (label.kind === 'section' ? 6 : 4), middle);
+    }
+  }
+
+  // Font group 2: 400 10px (phase labels + bottom distance ticks combined under one font switch).
+  if (hasPhase || scene.distanceLabels.length > 0) {
+    setFont(context, 400, 10, font);
+    if (hasPhase) {
+      context.textAlign = 'left';
+      context.fillStyle = shadow.color;
+      for (const label of scene.labels) {
+        if (label.kind !== 'phase') continue;
+        context.fillText(label.text, label.x + 4, middle + shadow.offsetY);
+      }
+      context.fillStyle = palette.trackInk;
+      for (const label of scene.labels) {
+        if (label.kind !== 'phase') continue;
+        context.fillText(label.text, label.x + 4, middle);
+      }
+    }
+
+    if (scene.distanceLabels.length > 0) {
+      context.fillStyle = palette.trackInk;
+      context.textAlign = 'center';
+      for (const label of scene.distanceLabels) context.fillText(label.text, label.x, label.y);
+    }
+  }
+
+  // Font group 3: 700 9px (position-keep zone badges + sticky ribbon names combined under one font switch).
+  if (scene.keepZones.length > 0 || scene.stickyNames.length > 0) {
+    setFont(context, 700, 9, font);
+    context.textAlign = 'left';
+    for (const zone of scene.keepZones) {
+      const width = textWidth(context, zone.label) + 8;
+      fillRoundedRect(
+        context,
+        { x: zone.x + 2, y: zone.labelTop, width, height: 12 },
+        3,
+        zone.color
+      );
+      context.fillStyle = RIBBON_TEXT;
+      context.fillText(zone.label, zone.x + 6, zone.labelTop + 6);
+    }
+
+    if (scene.stickyNames.length > 0) {
+      context.fillStyle = RIBBON_TEXT;
+      for (const name of scene.stickyNames) {
+        const y = name.kind === 'section' ? 7 : SECTION_RIBBON + 6;
+        context.fillText(name.text, name.x, y);
+      }
+    }
+  }
+
+  drawLaneLabelsCached(context, scene, palette, geometry.railY);
 }
 
 /** The track, its markings and labels, beneath the runners. */
@@ -322,6 +526,5 @@ export function drawCourse(
   drawRail(context, scene, geometry, palette);
   if (scene.gate) drawGate(context, scene.gate, palette.fontFamily);
   if (scene.finishX !== undefined) drawFinishLine(context, scene.finishX, geometry.railY);
-  drawCourseLabels(context, scene, palette);
-  drawAxes(context, scene, palette);
+  drawAllCourseText(context, scene, geometry, palette);
 }

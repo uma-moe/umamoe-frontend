@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import { adPlaceholdersEnabled } from '@/services/ads/ad-placeholders';
   import { fuseIdForPlacement } from '@/services/ads/ad-slots';
-  import { registerFuseZone } from '@/services/ads/fuse-ads';
 
   export type AdRegionKind = 'leaderboard' | 'inline' | 'rail';
 
@@ -30,8 +29,6 @@
   const fuseId = $derived(fuseIdForPlacement(placement));
   const showPlaceholder = $derived(preview || $adPlaceholdersEnabled);
 
-  const INLINE_LAZY_MARGIN = '650px 0px';
-
   let region: HTMLElement | undefined = $state();
   let measuredSize = $state('');
 
@@ -41,21 +38,44 @@
     const targetId = elementId;
     const slotId = fuseId;
     const placeholder = showPlaceholder;
-    const lazy = kind === 'inline' && !placeholder && typeof IntersectionObserver !== 'undefined';
-    let nearViewport = !lazy;
-    let currentWidth = 0;
+    let registrationToken = 0;
+    let pendingRegistration = false;
     let unregister: (() => void) | undefined;
-    let intersectionObserver: IntersectionObserver | undefined;
+    let visibilityObserver: IntersectionObserver | undefined;
+    let lockedInlineHeight = 0;
+    let lastInlineCompact: boolean | undefined;
 
-    const sync = () => {
-      if (!slotId) return;
-      if (currentWidth > 0 && nearViewport) unregister ??= registerFuseZone(targetId, slotId);
-      else {
-        unregister?.();
-        unregister = undefined;
-      }
+    const clearInlineLock = () => {
+      lockedInlineHeight = 0;
+      element.style.removeProperty('min-height');
     };
 
+    const register = () => {
+      if (!slotId || pendingRegistration || unregister) return;
+      const token = ++registrationToken;
+      pendingRegistration = true;
+      void import('@/services/ads/fuse-ads')
+        .then(({ registerFuseZone }) => {
+          if (token !== registrationToken) return;
+          pendingRegistration = false;
+          unregister = registerFuseZone(targetId, slotId);
+        })
+        .catch(() => {
+          if (token === registrationToken) pendingRegistration = false;
+        });
+    };
+
+    const reset = () => {
+      registrationToken++;
+      pendingRegistration = false;
+      visibilityObserver?.disconnect();
+      visibilityObserver = undefined;
+      unregister?.();
+      unregister = undefined;
+    };
+
+    // Register mounted slots as soon as they have layout width so Publift's own eager/lazy
+    // activation (including bid-ahead pre-bidding on *_incontent_2..8) controls request timing.
     const resizeObserver = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const width = Math.round(entry.contentRect.width);
@@ -65,29 +85,52 @@
         return;
       }
 
-      currentWidth = width;
-      sync();
-    });
+      if (width <= 0) {
+        clearInlineLock();
+        reset();
+        return;
+      }
 
-    if (lazy) {
-      intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((entry) => entry.isIntersecting)) return;
-          nearViewport = true;
-          intersectionObserver?.disconnect();
-          intersectionObserver = undefined;
-          sync();
-        },
-        { rootMargin: INLINE_LAZY_MARGIN }
-      );
-      intersectionObserver.observe(element);
-    }
+      // Hold the tallest rendered height on inline slots across GPT refreshes so reloading does not jump.
+      if (kind === 'inline') {
+        const compact = width < 700;
+        if (lastInlineCompact !== undefined && lastInlineCompact !== compact) clearInlineLock();
+        lastInlineCompact = compact;
+        if (height > lockedInlineHeight) {
+          lockedInlineHeight = height;
+          element.style.minHeight = `${lockedInlineHeight}px`;
+        }
+      }
+
+      if (unregister || pendingRegistration || visibilityObserver) return;
+
+      // Defer non-rail slots already scrolled above the viewport so Fuse's top-down auction sort
+      // does not let off-screen slots steal the first auction from visible sticky siderails.
+      if (
+        kind !== 'rail' &&
+        typeof IntersectionObserver !== 'undefined' &&
+        element.getBoundingClientRect().bottom < 0
+      ) {
+        visibilityObserver = new IntersectionObserver(
+          (entries) => {
+            if (!entries.some((item) => item.isIntersecting)) return;
+            visibilityObserver?.disconnect();
+            visibilityObserver = undefined;
+            register();
+          },
+          { rootMargin: '600px 0px' }
+        );
+        visibilityObserver.observe(element);
+      } else {
+        register();
+      }
+    });
 
     resizeObserver.observe(element);
     return () => {
-      intersectionObserver?.disconnect();
       resizeObserver.disconnect();
-      unregister?.();
+      clearInlineLock();
+      reset();
     };
   });
 </script>
@@ -145,31 +188,41 @@
     margin-inline: calc(0px - var(--page-gutter-current, 16px) + 2px);
   }
   .ad-region--inline {
+    flex: none;
     width: 100%;
     max-width: 100%;
     min-height: var(--ad-inline-mobile-height);
-    margin: 12px auto;
+    margin: 4px auto;
     grid-column: 1/-1;
   }
+  /* Fuse skips miniscroller formatting unless the registered target computes to 0px/auto before fill. */
+  .ad-region--inline:not(.preview) .ad-target {
+    height: auto;
+  }
   .ad-region--leaderboard {
+    flex: none;
     width: 100%;
     max-width: 100%;
-    min-height: var(--ad-mobile-height);
+    height: var(--ad-inline-mobile-height);
+    min-height: var(--ad-inline-mobile-height);
     max-height: var(--ad-inline-mobile-height);
-    margin: 12px auto;
+    margin: 0 auto;
     overflow: hidden;
+    contain: layout size;
   }
-  /* Fuse filters creative sizes via computed maxHeight; allow 320x100 on mobile and 90px on desktop. */
+  /* Fuse filters creative sizes via computed maxHeight; allow 320x100 on mobile and up to 250px on desktop. */
   .ad-region--leaderboard .ad-target {
     min-height: 0;
     max-height: var(--ad-inline-mobile-height);
     overflow: hidden;
   }
+  .ad-region--leaderboard:not(.preview) .ad-target {
+    height: auto;
+  }
   .ad-region--rail {
     width: var(--ad-rail-width);
     height: var(--ad-rail-height);
     overflow: hidden;
-    contain: layout;
   }
   /* Fuse filters creative sizes using the registered target's computed max dimensions. */
   .ad-region--rail .ad-target {
@@ -212,11 +265,35 @@
       margin-inline: auto;
     }
     .ad-region--leaderboard {
-      height: var(--ad-leaderboard-height);
-      max-height: var(--ad-leaderboard-height);
+      height: var(--ad-leaderboard-max-height);
+      min-height: var(--ad-leaderboard-max-height);
+      max-height: var(--ad-leaderboard-max-height);
     }
     .ad-region--leaderboard .ad-target {
+      max-height: var(--ad-leaderboard-max-height);
+    }
+  }
+
+  /* home_header only maps 90px strips on desktop l/xl; reserve 90px so the landing hero stays compact. */
+  @media (min-width: 1715px) {
+    .ad-region--leaderboard[data-ad-placement='home_content_top'] {
+      height: var(--ad-leaderboard-height);
+      min-height: var(--ad-leaderboard-height);
       max-height: var(--ad-leaderboard-height);
+    }
+    .ad-region--leaderboard[data-ad-placement='home_content_top'] .ad-target {
+      max-height: var(--ad-leaderboard-height);
+    }
+  }
+
+  /* Tag 4302 xl (>= 2215px) reserves fixed 300px rail width so 160x600 / 300x600 swaps never reflow layout. */
+  @media (min-width: 2215px) {
+    .ad-region--rail {
+      width: var(--ad-rail-width-xl);
+      max-width: var(--ad-rail-width-xl);
+    }
+    .ad-region--rail .ad-target {
+      max-width: var(--ad-rail-width-xl);
     }
   }
 

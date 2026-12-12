@@ -2,6 +2,23 @@ import { readAdPlaceholdersEnabled } from './ad-placeholders';
 
 export const fuseScriptUrl = 'https://cdn.fuseplatform.net/publift/tags/2/4302/fuse.js';
 
+const FUSE_PRECONNECT_ORIGINS = [
+  'https://cdn.fuseplatform.net',
+  'https://securepubads.g.doubleclick.net'
+] as const;
+
+export function preconnectFuse(): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  for (const href of FUSE_PRECONNECT_ORIGINS) {
+    if (document.head.querySelector(`link[rel="preconnect"][href="${href}"]`)) continue;
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = href;
+    link.crossOrigin = 'anonymous';
+    document.head.append(link);
+  }
+}
+
 export function fuseAllowed(providersEnabled: boolean): boolean {
   if (
     !providersEnabled ||

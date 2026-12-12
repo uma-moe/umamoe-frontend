@@ -27,6 +27,7 @@
     pixelsPerMetre,
     displayRange,
     trackWidth,
+    courseTrackWidth,
     startLanes,
     gateOpen,
     showSpurt,
@@ -55,6 +56,8 @@
     displayRange: { min: number; max: number };
     /** The track's width on the map, in pixels. */
     trackWidth: number;
+    /** The track's width in course units, for GPU-composited matrix transforms. */
+    courseTrackWidth: number;
     /** Each runner's starting lane in metres, by runner index. */
     startLanes: number[];
     gateOpen: boolean;
@@ -121,47 +124,87 @@
     return bands;
   };
 
+  // Firefox raster-caches animated SVG transforms and blurs them on zoom; non-Firefox engines
+  // composite static course geometry natively via GPU matrix transforms with zero per-frame path churn.
+  const useSvgMatrix = typeof navigator !== 'undefined' && !/Firefox/i.test(navigator.userAgent);
+
+  const coursePointsString = (pts: { x: number; y: number }[]) => {
+    let text = '';
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]!;
+      text += (i ? ' ' : '') + Math.round(p.x * 100) / 100 + ',' + Math.round(p.y * 100) / 100;
+    }
+    return text;
+  };
+
   const narrowStripes = $derived(stripeBands(STRIPE_METRES));
   const wideStripes = $derived(stripeBands(WIDE_STRIPE_METRES));
   const stripes = $derived(
     pixelsPerMetre >= NARROW_STRIPE_MIN_PIXELS_PER_METRE ? narrowStripes : wideStripes
   );
 
-  // One path holds every visible stripe: the camera moves every frame, and each SVG element adds
-  // to the layout that follows.
+  const staticCourseSurface = $derived(useSvgMatrix ? coursePointsString(roadPoints) : '');
+  const staticInnerRail = $derived(useSvgMatrix ? coursePointsString(points) : '');
+  const staticOuterRail = $derived(useSvgMatrix ? coursePointsString(outerPoints) : '');
+  const staticStripePath = $derived(
+    useSvgMatrix
+      ? stripes.map((stripe) => 'M' + coursePointsString(stripe.outline) + 'Z').join('')
+      : ''
+  );
+
+  // One path holds every visible stripe on Firefox: the camera moves every frame.
   const stripePath = $derived(
-    stripes
-      .filter((stripe) => overlaps(stripe.start, stripe.end))
-      .map((stripe) => 'M' + screenPoints(matrix, stripe.outline) + 'Z')
-      .join('')
+    useSvgMatrix
+      ? ''
+      : stripes
+          .filter((stripe) => overlaps(stripe.start, stripe.end))
+          .map((stripe) => 'M' + screenPoints(matrix, stripe.outline) + 'Z')
+          .join('')
   );
 
   const sections = $derived(
-    courseSegments(course).map((segment) => ({
-      ...segment,
-      outline: trackBandPoints(sectionEdge.inner, sectionEdge.outer, segment.start, segment.end)
-    }))
+    courseSegments(course).map((segment) => {
+      const outline = trackBandPoints(
+        sectionEdge.inner,
+        sectionEdge.outer,
+        segment.start,
+        segment.end
+      );
+      return {
+        ...segment,
+        outline,
+        coursePoints: useSvgMatrix ? coursePointsString(outline) : ''
+      };
+    })
   );
 
   const slopes = $derived(
-    (course?.slopes ?? []).map((slope) => ({
-      ...slope,
-      outline: trackBandPoints(
+    (course?.slopes ?? []).map((slope) => {
+      const outline = trackBandPoints(
         slopeEdge.inner,
         slopeEdge.outer,
         slope.start,
         slope.start + slope.length
-      )
-    }))
+      );
+      return {
+        ...slope,
+        outline,
+        coursePoints: useSvgMatrix ? coursePointsString(outline) : ''
+      };
+    })
   );
 
   const zones = $derived(
     keepZones
       .filter((zone) => zone.end > 0)
-      .map((zone) => ({
-        ...zone,
-        outline: trackBandPoints(points, outerPoints, Math.max(0, zone.start), zone.end)
-      }))
+      .map((zone) => {
+        const outline = trackBandPoints(points, outerPoints, Math.max(0, zone.start), zone.end);
+        return {
+          ...zone,
+          outline,
+          coursePoints: useSvgMatrix ? coursePointsString(outline) : ''
+        };
+      })
   );
 
   // As on the race positions stage: a dotted line across the track at the rear end of the range,
@@ -283,12 +326,23 @@
     return { chassis, cells, partitions, beams, doors };
   });
 
-  const surface = $derived(trackSectionPoints(roadPoints, displayRange.min, displayRange.max));
-  const innerRail = $derived(trackSectionPoints(points, displayRange.min, displayRange.max));
-  const outerRail = $derived(trackSectionPoints(outerPoints, displayRange.min, displayRange.max));
+  const surface = $derived(
+    useSvgMatrix ? [] : trackSectionPoints(roadPoints, displayRange.min, displayRange.max)
+  );
+  const innerRail = $derived(
+    useSvgMatrix ? [] : trackSectionPoints(points, displayRange.min, displayRange.max)
+  );
+  const outerRail = $derived(
+    useSvgMatrix ? [] : trackSectionPoints(outerPoints, displayRange.min, displayRange.max)
+  );
   const spurt = $derived(finalSpurtSection(course?.distance ?? courseDistance));
+  const staticSpurtRail = $derived(
+    useSvgMatrix
+      ? coursePointsString(trackSectionPoints(sectionEdge.outer, spurt.start, spurt.end))
+      : ''
+  );
   const spurtRail = $derived(
-    showSpurt && displayRange.max > spurt.start
+    !useSvgMatrix && showSpurt && displayRange.max > spurt.start
       ? trackSectionPoints(
           sectionEdge.outer,
           Math.max(displayRange.min, spurt.start),
@@ -296,49 +350,117 @@
         )
       : []
   );
+  const matrixTransform = $derived(
+    useSvgMatrix
+      ? `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`
+      : undefined
+  );
 </script>
 
-<polyline
-  class="track-surface"
-  points={screenPoints(matrix, surface)}
-  stroke-width={trackWidth}
-/>
-<path
-  class="mowing-stripe"
-  d={stripePath}
-/>
-{#if showSlopes}
-  {#each slopes.filter((slope) => overlaps(slope.start, slope.start + slope.length)) as slope}
-    <polygon
-      class="slope"
-      points={screenPoints(matrix, slope.outline)}
-      fill={slopeColor(slope.slope)}
-    >
-      <title>
-        {slope.slope > 0 ? 'Uphill' : 'Downhill'}: {slope.start}–{slope.start + slope.length} m
-      </title>
-    </polygon>
-  {/each}
-{/if}
-{#each zones as zone}
-  <polygon
-    class="keep-zone"
-    points={screenPoints(matrix, zone.outline)}
-    fill={styleColors[zone.style]}
+{#if useSvgMatrix}
+  <g transform={matrixTransform}>
+    <polyline
+      class="track-surface"
+      points={staticCourseSurface}
+      stroke-width={courseTrackWidth}
+    />
+    <path
+      class="mowing-stripe"
+      d={staticStripePath}
+    />
+    {#if showSlopes}
+      {#each slopes as slope (slope.start + ':' + slope.length)}
+        <polygon
+          class="slope"
+          points={slope.coursePoints}
+          fill={slopeColor(slope.slope)}
+        >
+          <title>
+            {slope.slope > 0 ? 'Uphill' : 'Downhill'}: {slope.start}–{slope.start + slope.length} m
+          </title>
+        </polygon>
+      {/each}
+    {/if}
+    {#each zones as zone, index (zone.style + ':' + index)}
+      <polygon
+        class="keep-zone"
+        points={zone.coursePoints}
+        fill={styleColors[zone.style]}
+      />
+    {/each}
+    {#if showSections}
+      {#each sections as section (section.start + ':' + section.label)}
+        <polygon
+          class="section-band"
+          points={section.coursePoints}
+          fill={section.color}
+        >
+          <title>
+            {section.label}: {Math.round(section.start)}–{Math.round(section.end)} m
+          </title>
+        </polygon>
+      {/each}
+    {/if}
+    <polyline
+      class="track-rail outer non-scaling"
+      points={staticOuterRail}
+    />
+    <polyline
+      class="track-rail inner non-scaling"
+      points={staticInnerRail}
+    />
+    {#if showSpurt && staticSpurtRail}
+      <polyline
+        class="spurt-window non-scaling"
+        points={staticSpurtRail}
+      >
+        <title>Final spurt window from {Math.round(spurt.start)} m. {FINAL_SPURT_HELP}</title>
+      </polyline>
+    {/if}
+  </g>
+{:else}
+  <polyline
+    class="track-surface"
+    points={screenPoints(matrix, surface)}
+    stroke-width={trackWidth}
   />
-{/each}
-{#if showSections}
-  {#each sections.filter((section) => overlaps(section.start, section.end)) as section}
+  <path
+    class="mowing-stripe"
+    d={stripePath}
+  />
+  {#if showSlopes}
+    {#each slopes.filter((slope) => overlaps(slope.start, slope.start + slope.length)) as slope}
+      <polygon
+        class="slope"
+        points={screenPoints(matrix, slope.outline)}
+        fill={slopeColor(slope.slope)}
+      >
+        <title>
+          {slope.slope > 0 ? 'Uphill' : 'Downhill'}: {slope.start}–{slope.start + slope.length} m
+        </title>
+      </polygon>
+    {/each}
+  {/if}
+  {#each zones as zone}
     <polygon
-      class="section-band"
-      points={screenPoints(matrix, section.outline)}
-      fill={section.color}
-    >
-      <title>
-        {section.label}: {Math.round(section.start)}–{Math.round(section.end)} m
-      </title>
-    </polygon>
+      class="keep-zone"
+      points={screenPoints(matrix, zone.outline)}
+      fill={styleColors[zone.style]}
+    />
   {/each}
+  {#if showSections}
+    {#each sections.filter((section) => overlaps(section.start, section.end)) as section}
+      <polygon
+        class="section-band"
+        points={screenPoints(matrix, section.outline)}
+        fill={section.color}
+      >
+        <title>
+          {section.label}: {Math.round(section.start)}–{Math.round(section.end)} m
+        </title>
+      </polygon>
+    {/each}
+  {/if}
 {/if}
 {#if packPath}
   <polyline
@@ -390,21 +512,23 @@
     />
   </g>
 {/if}
-<polyline
-  class="track-rail outer"
-  points={screenPoints(matrix, outerRail)}
-/>
-<polyline
-  class="track-rail inner"
-  points={screenPoints(matrix, innerRail)}
-/>
-{#if spurtRail.length}
+{#if !useSvgMatrix}
   <polyline
-    class="spurt-window"
-    points={screenPoints(matrix, spurtRail)}
-  >
-    <title>Final spurt window from {Math.round(spurt.start)} m. {FINAL_SPURT_HELP}</title>
-  </polyline>
+    class="track-rail outer"
+    points={screenPoints(matrix, outerRail)}
+  />
+  <polyline
+    class="track-rail inner"
+    points={screenPoints(matrix, innerRail)}
+  />
+  {#if spurtRail.length}
+    <polyline
+      class="spurt-window"
+      points={screenPoints(matrix, spurtRail)}
+    >
+      <title>Final spurt window from {Math.round(spurt.start)} m. {FINAL_SPURT_HELP}</title>
+    </polyline>
+  {/if}
 {/if}
 {#each checks as check}
   <g
@@ -499,6 +623,9 @@
     stroke: #e4e9ed;
     stroke-width: 6;
     stroke-linecap: round;
+  }
+  .non-scaling {
+    vector-effect: non-scaling-stroke;
   }
   .track-rail {
     stroke: var(--track-rail);

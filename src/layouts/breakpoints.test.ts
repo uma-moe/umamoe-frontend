@@ -52,9 +52,13 @@ describe('screen layout contract', () => {
     expect(tokenSource).toContain(`--page-frame-normal: ${PAGE_LAYOUT.widths.normal.frameMax}px`);
     expect(tokenSource).toContain(`--page-frame-wide: ${PAGE_LAYOUT.widths.wide.frameMax}px`);
     expect(tokenSource).toContain(`--ad-rail-width: ${PAGE_LAYOUT.ads.railWidth}px`);
+    expect(tokenSource).toContain(`--ad-rail-width-xl: ${PAGE_LAYOUT.ads.railWidthXl}px`);
     expect(tokenSource).toContain(`--ad-rail-gap: ${PAGE_LAYOUT.ads.railGap}px`);
     expect(tokenSource).toContain(
       `--ad-leaderboard-height: ${PAGE_LAYOUT.ads.leaderboardHeight}px`
+    );
+    expect(tokenSource).toContain(
+      `--ad-leaderboard-max-height: ${PAGE_LAYOUT.ads.leaderboardMaxHeight}px`
     );
     expect(tokenSource).toContain(`--ad-mobile-height: ${PAGE_LAYOUT.ads.mobileHeight}px`);
     expect(tokenSource).toContain('--ad-inline-mobile-height: 100px');

@@ -264,12 +264,49 @@ it('skips dead ad requests for transient slots unmounted during the stability de
   const { registerFuseZone } = await import('./fuse-ads');
   zone('transient-slot');
   const remove = registerFuseZone('transient-slot', 'home_header');
-  await vi.advanceTimersByTimeAsync(80);
+  await vi.advanceTimersByTimeAsync(25);
   remove();
   await vi.advanceTimersByTimeAsync(200);
 
   expect(registerZone).not.toHaveBeenCalled();
   expect(destroyZone).not.toHaveBeenCalled();
+});
+
+it('batches multiple fresh slots through registerAll when queueZone is absent and flushes synchronously on fusetag.que', async () => {
+  const calls: string[] = [];
+  const { loadFuse, registerFuseZone } = await import('./fuse-ads');
+  zone('slot-header');
+  zone('slot-inline');
+  registerFuseZone('slot-header', 'database_header');
+  registerFuseZone('slot-inline', 'database_incontent_1');
+  const task = loadFuse();
+
+  // Preconnect links are inserted immediately once ads are allowed, before fuse.js loads.
+  expect(
+    document.head.querySelector('link[rel="preconnect"][href="https://cdn.fuseplatform.net"]')
+  ).not.toBeNull();
+
+  await vi.advanceTimersByTimeAsync(50);
+  Object.assign(window.fusetag!, {
+    pageInit: (options?: { blockingFuseIds?: string[] }) =>
+      calls.push(`page:${(options?.blockingFuseIds ?? []).join(',')}`),
+    registerAll: () => calls.push('registerAll'),
+    registerZone: (id: string) => calls.push(`register:${id}`),
+    destroyZone: (id: string) => calls.push(`destroy:${id}`)
+  });
+
+  // Draining fusetag.que flushes mounted zones synchronously before Fuse runs its first auction.
+  window.fusetag!.que!.forEach((ready) => ready());
+  expect(await task).toBe(true);
+  expect(calls).toEqual(['page:database_header,database_incontent_1', 'registerAll']);
+  expect(document.getElementById('slot-header')!.dataset.fuse).toBe('database_header');
+  expect(document.getElementById('slot-inline')!.dataset.fuse).toBe('database_incontent_1');
+
+  // A single later slot still uses registerZone directly.
+  zone('slot-rail');
+  registerFuseZone('slot-rail', 'database_sticky_vrec_rhs');
+  await vi.advanceTimersByTimeAsync(60);
+  expect(calls.at(-1)).toBe('register:slot-rail');
 });
 
 it('collapses ad slots when Fuse is blocked, stubbed by a noop surrogate, or opted out, and recovers cleanly', async () => {
@@ -327,4 +364,38 @@ it('disables Fuse ads on /companion routes while allowing other routes', () => {
   expect(fuseAllowed(true)).toBe(false);
   history.replaceState(null, '', '/database');
   expect(fuseAllowed(true)).toBe(true);
+});
+
+it('destroys the outgoing zone when an overlapping route handoff reuses the same element id', async () => {
+  const { registerFuseZone } = await import('./fuse-ads');
+  const calls: string[] = [];
+  window.fusetag = {
+    pageInit: () => calls.push('pageInit'),
+    registerZone: (id) => calls.push(`register:${id}`),
+    destroyZone: (id) => calls.push(`destroy:${id}`)
+  };
+
+  const first = zone('slot-shared-rail');
+  const unregisterFirst = registerFuseZone('slot-shared-rail', 'tools_sticky_vrec_rhs');
+  await vi.advanceTimersByTimeAsync(60);
+  expect(calls).toEqual(['pageInit', 'register:slot-shared-rail']);
+
+  // Simulate an incoming route mounting the same element id before the outgoing cleanup runs.
+  first.remove();
+  const second = zone('slot-shared-rail');
+  const unregisterSecond = registerFuseZone('slot-shared-rail', 'tools_sticky_vrec_rhs');
+  unregisterFirst();
+  await vi.advanceTimersByTimeAsync(60);
+
+  expect(calls).toEqual([
+    'pageInit',
+    'register:slot-shared-rail',
+    'destroy:slot-shared-rail',
+    'register:slot-shared-rail'
+  ]);
+  expect(first.dataset.fuse).toBeUndefined();
+  expect(second.dataset.fuse).toBe('tools_sticky_vrec_rhs');
+
+  unregisterSecond();
+  expect(calls.at(-1)).toBe('destroy:slot-shared-rail');
 });

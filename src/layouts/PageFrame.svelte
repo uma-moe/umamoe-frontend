@@ -123,7 +123,6 @@
   .page-boundary {
     width: 100%;
     min-width: 0;
-    container: page-frame / inline-size;
   }
   .page-grid {
     --page-gutter-current: var(--page-gutter-mobile);
@@ -199,6 +198,12 @@
   .ad-rail--right {
     grid-area: right-ad;
   }
+  .ad-rail--left :global(.ad-region--rail:not(.preview) .ad-target) {
+    justify-items: end;
+  }
+  .ad-rail--right :global(.ad-region--rail:not(.preview) .ad-target) {
+    justify-items: start;
+  }
 
   @container app-viewport (min-width: 768px) {
     .page-grid {
@@ -215,42 +220,64 @@
     }
   }
 
-  /* Publisher targeting uses viewport width, including the browser scrollbar (tag 4302 l: 1715px). */
+  /* Publisher targeting uses viewport width, including the browser scrollbar (tag 4302 l: 1715px).
+     Fixed rail tracks and tightened gutters keep content width stable and prevent horizontal reflow on ad reload. */
   @media (min-width: 1715px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
+      --page-gutter-current: var(--space-3);
+      width: min(
+        100%,
+        calc(
+          var(--page-content-current) + var(--ad-rail-width) + var(--ad-rail-gap) + var(--space-3) +
+            var(--space-2)
+        )
+      );
+      padding-inline: var(--space-3) var(--space-2);
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
       grid-template-areas: 'content right-ad';
+      gap: var(--ad-rail-gap);
+    }
+    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
+      width: 100%;
+      padding-inline: var(--space-2);
     }
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
     }
   }
 
-  /* At the 1080p scale, one 240px counter-rail balances the 240px navigation rail. */
-  @media (max-width: 2214px) {
-    @container app-viewport (min-width: 1800px) and (max-width: 2214px) {
-      :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
-        grid-template-columns: minmax(0, 1fr) var(--rail-expanded);
-        grid-template-areas: 'content right-ad';
-        gap: 0;
-      }
-      :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
-        display: block;
-      }
-    }
-  }
-
-  /* The larger 2560-class scale has room for a balanced pair of Publift rails (tag 4302 xl: 2215px). */
+  /* The larger 2560-class scale reserves fixed 300px rail tracks (tag 4302 xl: 2215px) so
+     160x600 / 300x600 loads and refreshes expand outward without shifting page content. */
   @media (min-width: 2215px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
-      grid-template-columns: var(--ad-rail-width) minmax(960px, 1fr) var(--ad-rail-width);
+      --page-gutter-current: var(--space-2);
+      width: min(
+        100%,
+        calc(
+          var(--page-content-current) + 2 * var(--ad-rail-width-xl) + 2 * var(--ad-rail-gap) + 2 *
+            var(--space-2)
+        )
+      );
+      padding-inline: var(--space-2);
+      grid-template-columns: var(--ad-rail-width-xl) minmax(0, 1fr) var(--ad-rail-width-xl);
       grid-template-areas: 'left-ad content right-ad';
       gap: var(--ad-rail-gap);
+    }
+    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
+      width: 100%;
     }
     /* A publisher without a left slot must not reserve an empty rail column. */
     :global(html:not(.ads-collapsed))
       .page-grid.has-ad-rails:not(:has(.ad-rail--left > :global(.ad-region))) {
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
+      width: min(
+        100%,
+        calc(
+          var(--page-content-current) + var(--ad-rail-width-xl) + var(--ad-rail-gap) +
+            var(--space-3) + var(--space-2)
+        )
+      );
+      padding-inline: var(--space-3) var(--space-2);
+      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width-xl);
       grid-template-areas: 'content right-ad';
     }
     :global(html:not(.ads-collapsed))
@@ -258,13 +285,6 @@
       .ad-rail--left:has(> :global(.ad-region)),
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
-    }
-  }
-
-  @media (min-width: 1715px) {
-    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails:not(:has(.ad-rail--left)) {
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
-      gap: var(--space-3);
     }
   }
 </style>

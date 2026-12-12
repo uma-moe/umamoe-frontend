@@ -48,7 +48,7 @@
     <AdRegion
       placement={`${adSurface}_sticky_vrec_left`}
       kind="rail"
-      sizes={['160x600', '120x600']}
+      sizes={['300x600', '160x600', '120x600']}
       active={Boolean(adSurface)}
     />
   {/snippet}
@@ -56,7 +56,7 @@
     <AdRegion
       placement={`${adSurface}_sticky_vrec_right`}
       kind="rail"
-      sizes={['160x600', '120x600']}
+      sizes={['300x600', '160x600', '120x600']}
       active={Boolean(adSurface)}
     />
   {/snippet}
@@ -71,9 +71,8 @@
         <AdRegion
           placement={`${adSurface}_content_top`}
           kind="leaderboard"
-          sizes={['728x90', '320x50']}
+          sizes={['970x250', '970x90', '728x250', '728x90', '300x250', '320x100', '320x50']}
           active
-          railAlternative={hasRightRail}
         />
       </div>
     {/if}
@@ -89,6 +88,7 @@
   }
   .source-page-top-ad {
     min-width: 0;
+    padding: var(--space-2) var(--page-gutter-current) 0;
   }
   .source-hakuraku {
     --haku-bg-0: var(--page-backdrop);

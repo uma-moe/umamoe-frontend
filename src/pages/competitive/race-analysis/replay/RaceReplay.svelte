@@ -269,7 +269,7 @@
   const laneTarget = $derived(
     laneScaleMode === 'fixed'
       ? ensemble
-        ? Math.max(2400, replay.ensembleMaxLane, replay.ensembleLaneMax * 1.08)
+        ? Math.max(2400, replay.ensembleMaxLane)
         : Math.max(6000, replay.bounds.laneMax)
       : viewport.laneMax
   );

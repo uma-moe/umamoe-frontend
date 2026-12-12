@@ -78,7 +78,7 @@
     <AdRegion
       placement={`${adSurface}_sticky_vrec_left`}
       kind="rail"
-      sizes={['160x600', '120x600']}
+      sizes={['300x600', '160x600', '120x600']}
       active={adsActive}
     />
   {/snippet}
@@ -86,7 +86,7 @@
     <AdRegion
       placement={`${adSurface}_sticky_vrec_right`}
       kind="rail"
-      sizes={['160x600', '120x600']}
+      sizes={['300x600', '160x600', '120x600']}
       active={adsActive}
     />
   {/snippet}
@@ -95,6 +95,7 @@
     class:flush
     class:fill
     class:full-bleed={fullBleed}
+    class:has-top-ad={hasTopAd}
     style:--heading-max={width === 'wide'
       ? 'var(--page-content-wide)'
       : 'var(--page-content-normal)'}
@@ -119,9 +120,8 @@
         <AdRegion
           placement={`${adSurface}_content_top`}
           kind="leaderboard"
-          sizes={['728x90', '320x50']}
+          sizes={['970x250', '970x90', '728x250', '728x90', '300x250', '320x100', '320x50']}
           active={adsActive}
-          railAlternative={hasRightRail}
         />
       {/if}
       {@render children()}
@@ -139,11 +139,14 @@
     width: min(100%, var(--heading-max));
     margin-inline: auto;
   }
+  .has-top-ad :global(.page-heading) {
+    padding-bottom: var(--space-3);
+  }
   .page-sections {
     min-width: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--space-3);
     padding-inline: var(--page-gutter-current);
   }
   .flush .page-sections {

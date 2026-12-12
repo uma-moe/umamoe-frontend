@@ -26,19 +26,19 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
         width
       );
       if (width < 768) {
-        expect(content!.x).toBeCloseTo(path === '/tools' ? 8 : 4, 0);
-        expect(width - content!.x - content!.width).toBeCloseTo(path === '/tools' ? 8 : 4, 0);
+        expect(content!.x).toBeCloseTo(path === '/tools' ? 8 : 6, 0);
+        expect(width - content!.x - content!.width).toBeCloseTo(path === '/tools' ? 8 : 6, 0);
       }
 
       const right = page.locator('[data-ad-position="right-rail"]');
       const left = page.locator('[data-ad-position="left-rail"]');
-      if (path === '/database' && width >= 1715) {
+      if (width >= 1715) {
         await expect(right).toBeVisible();
         const ad = await right.boundingBox();
         expect(ad!.x).toBeGreaterThanOrEqual(content!.x + content!.width - 1);
       } else await expect(right).toBeHidden();
 
-      if (path === '/database' && width >= 2215) {
+      if (width >= 2215) {
         await expect(left).toBeVisible();
         const ad = await left.boundingBox();
         expect(ad!.x + ad!.width).toBeLessThanOrEqual(content!.x + 1);
@@ -81,7 +81,7 @@ test('1536px shell centers the Tools landing page beside the compact sidebar', a
   expect(box?.width).toBeLessThanOrEqual(66);
   expect(box?.height).toBeGreaterThanOrEqual(864);
   await expect(page.locator('[data-page-width="normal"]')).toBeVisible();
-  await expect(page.locator('[data-ad-position="right-rail"]')).toHaveCount(0);
+  await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
   const hero = (await page.locator('[data-page-content]').boundingBox())!;
   expect(hero.x + hero.width / 2).toBeCloseTo((1536 + box!.width) / 2, 0);
 });

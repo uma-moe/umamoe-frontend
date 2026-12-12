@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import type { ParsedRaceCapture, RaceRunner } from '@/lib/race/capture/race-capture-parser';
 import {
   smoothRaceFrameAtTime,
@@ -16,6 +17,7 @@ import {
 import { receivedSkills } from '@/lib/race/capture/received-skills';
 import {
   createEnsembleSampleScratch,
+  quickselect,
   sampleEnsembleFrame,
   type RaceTrajectory
 } from '@/lib/race/replay/race-ensemble';
@@ -68,6 +70,8 @@ export class ReplayState {
   ensembleHovered = $state<ReadonlySet<number>>(new Set());
   #fallbackVisibility = $state<Record<number, number>>({});
   #ensembleScratch = createEnsembleSampleScratch();
+  #laneSampleWork = new Float32Array(512);
+  #selectedMedianSet = new Set<number>();
   #lastEnsemble: RaceTrajectory[] | undefined;
   /** Where playback started by playRange stops, such as a clip's out point. */
   #stopAt: number | undefined;
@@ -133,19 +137,24 @@ export class ReplayState {
       this.ensembleDisplay === 'dots' && this.ensembleTrails ? ENSEMBLE_TRAIL_SECONDS : 0;
     const visible = this.ensembleVisibleIndices;
     const showSkills = this.#source.showSkills ? this.#source.showSkills() : true;
+    const allNeedMedian =
+      this.ensembleDisplay === 'density' ||
+      (visible.length > 0 && visible.length <= 3) ||
+      this.ensembleHovered.size > 0;
     const summary =
-      this.ensembleDisplay === 'spread'
-        ? 'full'
-        : this.ensembleDisplay === 'density' ||
-            (showSkills && this.skillTrack) ||
-            (visible.length > 0 && visible.length <= 3) ||
-            this.ensembleHovered.size > 0
-          ? 'median'
-          : 'leader';
+      this.ensembleDisplay === 'spread' ? 'full' : allNeedMedian ? 'median' : 'leader';
+
+    let medianSources: ReadonlySet<number> | undefined;
+    if (summary === 'leader' && showSkills && this.skillTrack && this.runner) {
+      this.#selectedMedianSet.clear();
+      this.#selectedMedianSet.add(this.runner.index);
+      medianSources = this.#selectedMedianSet;
+    }
 
     return sampleEnsembleFrame(trajectories, this.time, trailSeconds, {
       summary,
       visibleSources: visible.length > 0 ? visible : undefined,
+      medianSources,
       scratch: this.#ensembleScratch
     });
   });
@@ -206,6 +215,8 @@ export class ReplayState {
       }
 
       for (const source of sources) {
+        const startLane = values[source * 4 + 1]!;
+        if (startLane > actualMax) actualMax = startLane;
         const lane = finishValues[source * 4 + 1]!;
         if (lane > actualMax) actualMax = lane;
         samples.push(lane);
@@ -225,21 +236,33 @@ export class ReplayState {
 
     const visible = this.ensembleVisibleIndices;
     const sources = visible.length > 0 ? visible : sample.runners.map((r) => r.source);
-    const step = Math.max(1, Math.floor((sources.length * sample.races) / 512));
-    const values: number[] = [];
-    let cursor = 0;
+    const totalSlots = sources.length * sample.races;
+    if (totalSlots === 0) return 0;
 
-    for (const source of sources) {
-      const start = source * sample.races;
-      const end = start + sample.races;
-      for (let slot = start; slot < end; slot++) {
-        if (cursor++ % step === 0) values.push(sample.lanes[slot] ?? 0);
-      }
+    const step = Math.max(1, Math.floor(totalSlots / 512));
+    const capacity = Math.ceil(totalSlots / step);
+    if (this.#laneSampleWork.length < capacity) {
+      this.#laneSampleWork = new Float32Array(capacity);
     }
 
-    if (values.length === 0) return 0;
-    values.sort((a, b) => a - b);
-    return values[Math.min(values.length - 1, Math.floor(values.length * 0.97))]!;
+    const work = this.#laneSampleWork;
+    const lanes = sample.lanes;
+    let filled = 0;
+    let offset = 0;
+
+    for (let s = 0; s < sources.length; s++) {
+      const start = sources[s]! * sample.races;
+      const end = start + sample.races;
+      for (let slot = start + offset; slot < end; slot += step) {
+        work[filled++] = lanes[slot]!;
+      }
+      const rem = (end - (start + offset)) % step;
+      offset = rem <= 0 ? 0 : step - rem;
+    }
+
+    if (filled === 0) return 0;
+    const target = Math.min(filled - 1, Math.floor(filled * 0.97));
+    return quickselect(work, target, 0, filled - 1);
   });
 
   isEnsembleRunnerVisible = (index: number) => (this.readVisibility()[index] ?? 0) !== 2;
@@ -329,6 +352,12 @@ export class ReplayState {
   readoutLeader = $derived(
     Math.max(0, ...(this.readoutFrame?.horses.map((h) => h.distance) ?? []))
   );
+  /** 10 Hz ensemble leader for timeline highlights and ARIA readouts so playback skips 60 fps DOM churn. */
+  readoutEnsembleLeader = $derived.by(() => {
+    this.readoutTime;
+    this.ensembleVisibleIndices;
+    return untrack(() => this.ensembleLeader);
+  });
   laneWidth = $derived.by(() => {
     const capturedWidth = this.capture.laneDistanceMax;
     if (capturedWidth !== undefined && capturedWidth > 0)

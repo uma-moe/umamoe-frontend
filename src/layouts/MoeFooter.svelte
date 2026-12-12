@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { openFusePrivacyControls } from '@/services/ads/fuse-ads';
   import Icon from '@/components/Icon.svelte';
   import { DISCORD_SUPPORT_URL } from '@/services/site/site-links';
   import { buildVersion, serviceStatus } from '@/services/site/site-services';
@@ -14,6 +13,16 @@
 
   const version = buildVersion();
   const year = new Date().getFullYear();
+
+  // Loaded on click so the ad runtime stays out of the base shell budget.
+  async function openPrivacyChoices(): Promise<void> {
+    try {
+      const { openFusePrivacyControls } = await import('@/services/ads/fuse-ads');
+      privacyUnavailable = !openFusePrivacyControls();
+    } catch {
+      privacyUnavailable = true;
+    }
+  }
 
   // Loaded on first open to keep the dialog out of the base shell budget.
   async function openSettings(): Promise<void> {
@@ -133,7 +142,7 @@
       </button>
       <button
         type="button"
-        onclick={() => (privacyUnavailable = !openFusePrivacyControls())}
+        onclick={openPrivacyChoices}
       >
         Privacy Choices
       </button>

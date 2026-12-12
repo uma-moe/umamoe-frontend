@@ -395,6 +395,11 @@ export interface SampleEnsembleOptions {
   summary?: EnsembleSummaryDetail;
   /** When non-empty, only these runner indices are interpolated and summarized. */
   visibleSources?: readonly number[];
+  /**
+   * Optional runner indices that still need exact medianDistance/medianLane when `summary` is `'leader'`
+   * (for example, the single selected runner showing active skill callouts in stacked-dots mode).
+   */
+  medianSources?: ReadonlySet<number>;
   /** Reusable typed-array workspace to avoid per-frame allocations during 60 fps playback. */
   scratch?: EnsembleSampleScratch;
 }
@@ -419,87 +424,62 @@ export function createEnsembleSampleScratch(): EnsembleSampleScratch {
   };
 }
 
-function bracketTimeWithHint(
+/**
+ * Finds the lower bracket index for `time` in `times` with zero heap allocations.
+ * Fast-paths regular 1-second telemetry prefixes and monotonic frame hints before binary search.
+ */
+function bracketLowIndex(
   times: Float64Array,
   time: number,
   hints: Int32Array | undefined,
   race: number
-): { low: number; high: number; fraction: number } {
+): number {
   const last = times.length - 1;
-  if (last <= 0) return { low: 0, high: 0, fraction: 0 };
-
-  let low = 0;
-  let high = last;
-  let hit = false;
+  if (last <= 0) return 0;
 
   if (hints) {
     const hint = hints[race]!;
     if (hint >= 0 && hint < last) {
-      if (times[hint]! <= time && time <= times[hint + 1]!) {
-        low = hint;
-        high = hint + 1;
-        hit = true;
-      } else if (hint + 1 < last && times[hint + 1]! <= time && time <= times[hint + 2]!) {
-        low = hint + 1;
-        high = hint + 2;
-        hit = true;
-      } else if (hint > 0 && times[hint - 1]! <= time && time <= times[hint]!) {
-        low = hint - 1;
-        high = hint;
-        hit = true;
+      if (times[hint]! <= time && time <= times[hint + 1]!) return hint;
+      if (hint + 1 < last && times[hint + 1]! <= time && time <= times[hint + 2]!) {
+        const next = hint + 1;
+        hints[race] = next;
+        return next;
+      }
+      if (hint > 0 && times[hint - 1]! <= time && time <= times[hint]!) {
+        const prev = hint - 1;
+        hints[race] = prev;
+        return prev;
       }
     }
   }
 
-  if (!hit) {
-    while (low + 1 < high) {
-      const middle = (low + high) >> 1;
-      if (times[middle]! <= time) low = middle;
-      else high = middle;
-    }
+  // O(1) fast path for integer-second telemetry grids (`times[i] === i`).
+  const guess = time >= 0 ? Math.min(last - 1, Math.floor(time)) : 0;
+  if (times[guess]! <= time && time <= times[guess + 1]!) {
+    if (hints) hints[race] = guess;
+    return guess;
+  }
+
+  let low = 0;
+  let high = last;
+  while (low + 1 < high) {
+    const middle = (low + high) >> 1;
+    if (times[middle]! <= time) low = middle;
+    else high = middle;
   }
 
   if (hints) hints[race] = low;
-
-  const span = times[high]! - times[low]!;
-  const fraction =
-    span > Number.EPSILON ? Math.max(0, Math.min(1, (time - times[low]!) / span)) : 0;
-
-  return { low, high, fraction };
-}
-
-function interpolateMetric(
-  trajectory: RaceTrajectory,
-  low: number,
-  high: number,
-  fraction: number,
-  time: number,
-  source: number,
-  metric: number
-): number {
-  const offset = source * 4;
-  const finish = trajectory.finishTimes[source]!;
-  if (time >= finish) return trajectory.finishValues[offset + metric]!;
-
-  const stride = trajectory.count * 4;
-  const finishing = trajectory.times[high]! >= finish;
-  const alpha = finishing
-    ? Math.max(
-        0,
-        (time - trajectory.times[low]!) / Math.max(Number.EPSILON, finish - trajectory.times[low]!)
-      )
-    : fraction;
-
-  const start = trajectory.values[low * stride + offset + metric]!;
-  const end = finishing
-    ? trajectory.finishValues[offset + metric]!
-    : trajectory.values[high * stride + offset + metric]!;
-
-  return start + (end - start) * alpha;
+  return low;
 }
 
 /** In-place iterative Hoare quickselect (O(N) average, zero allocations) for quantiles. */
-function quickselect(values: Float32Array, k: number, left = 0, right = values.length - 1): number {
+export function quickselect(
+  values: Float32Array,
+  k: number,
+  left = 0,
+  right = values.length - 1
+): number {
   let lo = left;
   let hi = right;
 
@@ -550,11 +530,12 @@ function quickselect(values: Float32Array, k: number, left = 0, right = values.l
   return values[lo]!;
 }
 
-function quantileAt(values: Float32Array, count: number, p: number): number {
+function quantileAt(values: Float32Array, count: number, p: number, leftBound = 0): number {
   const at = (count - 1) * p;
   const lo = Math.floor(at);
   const hi = Math.ceil(at);
-  const vLo = quickselect(values, lo, 0, count - 1);
+  const start = leftBound < lo ? leftBound : 0;
+  const vLo = quickselect(values, lo, start, count - 1);
   if (hi === lo) return vLo;
 
   let vHi = values[hi]!;
@@ -585,11 +566,12 @@ function summarizeQuickQuantiles(values: Float32Array, count: number) {
 
   const std = Math.sqrt(sqDiff / count);
   // Compute quantiles in ascending order so earlier partitions shrink subsequent searches.
-  const p10 = quantileAt(values, count, 0.1);
-  const p25 = quantileAt(values, count, 0.25);
-  const median = quantileAt(values, count, 0.5);
-  const p75 = quantileAt(values, count, 0.75);
-  const p90 = quantileAt(values, count, 0.9);
+  const last = count - 1;
+  const p10 = quantileAt(values, count, 0.1, 0);
+  const p25 = quantileAt(values, count, 0.25, Math.floor(last * 0.1));
+  const median = quantileAt(values, count, 0.5, Math.floor(last * 0.25));
+  const p75 = quantileAt(values, count, 0.75, Math.floor(last * 0.5));
+  const p90 = quantileAt(values, count, 0.9, Math.floor(last * 0.75));
 
   return { mean, std, min: minVal, max: maxVal, p10, p25, median, p75, p90 };
 }
@@ -679,6 +661,22 @@ function computeBellCurve(
   };
 }
 
+const trajectoryMinFinish = new WeakMap<RaceTrajectory, number>();
+
+function minFinishTime(trajectory: RaceTrajectory): number {
+  const cached = trajectoryMinFinish.get(trajectory);
+  if (cached !== undefined) return cached;
+
+  let min = Infinity;
+  const finishTimes = trajectory.finishTimes;
+  for (let i = 0; i < finishTimes.length; i++) {
+    const f = finishTimes[i]!;
+    if (f < min) min = f;
+  }
+  trajectoryMinFinish.set(trajectory, min);
+  return min;
+}
+
 /**
  * Evaluate every runner across every sampled race at `time` without per-dot object allocations.
  * When `trailSeconds > 0`, also samples each runner's trailing position for short motion wakes.
@@ -763,44 +761,163 @@ export function sampleEnsembleFrame(
     options?.visibleSources && options.visibleSources.length > 0
       ? options.visibleSources
       : undefined;
+  const allVisible = !activeSources || activeSources.length === count;
   const activeCount = activeSources ? activeSources.length : count;
+  const medianSources = options?.medianSources;
 
   for (let race = 0; race < races; race++) {
     const trajectory = trajectories[race]!;
-    const { low, high, fraction } = bracketTimeWithHint(trajectory.times, time, timeHints, race);
-    const startTime = trajectory.times[0] ?? 0;
-    const trailTime = withTrails ? Math.max(startTime, time - trailSeconds) : 0;
-    const trailBracket = withTrails
-      ? bracketTimeWithHint(trajectory.times, trailTime, trailHints, race)
-      : undefined;
+    const times = trajectory.times;
+    const values = trajectory.values;
+    const finishTimes = trajectory.finishTimes;
+    const finishValues = trajectory.finishValues;
+    const stride = trajectory.count * 4;
+    const lastIdx = times.length - 1;
+    const minFin = minFinishTime(trajectory);
+
+    const low = bracketLowIndex(times, time, timeHints, race);
+    const high = low < lastIdx ? low + 1 : lastIdx;
+    const tLow = times[low]!;
+    const tHigh = times[high]!;
+    const span = tHigh - tLow;
+    const fraction = span > Number.EPSILON ? Math.max(0, Math.min(1, (time - tLow) / span)) : 0;
+    const lowFrameBase = low * stride;
+    const highFrameBase = high * stride;
+
+    let trailTime = 0;
+    let trailLowBase = 0;
+    let trailHighBase = 0;
+    let trailTLow = 0;
+    let trailTHigh = 0;
+    let trailFraction = 0;
+    if (withTrails && trailDistances && trailLanes) {
+      const startTime = times[0] ?? 0;
+      trailTime = time - trailSeconds;
+      if (trailTime < startTime) trailTime = startTime;
+      const tLowIdx = bracketLowIndex(times, trailTime, trailHints, race);
+      const tHighIdx = tLowIdx < lastIdx ? tLowIdx + 1 : lastIdx;
+      trailTLow = times[tLowIdx]!;
+      trailTHigh = times[tHighIdx]!;
+      const tSpan = trailTHigh - trailTLow;
+      trailFraction =
+        tSpan > Number.EPSILON ? Math.max(0, Math.min(1, (trailTime - trailTLow) / tSpan)) : 0;
+      trailLowBase = tLowIdx * stride;
+      trailHighBase = tHighIdx * stride;
+    }
+
+    // Fast path for the 95% of the race where no runner has approached their finish line yet.
+    if (tHigh < minFin) {
+      if (allVisible && !withTrails) {
+        for (
+          let source = 0, slot = race, offset = 0;
+          source < count;
+          source++, slot += races, offset += 4
+        ) {
+          const lowOff = lowFrameBase + offset;
+          const highOff = highFrameBase + offset;
+          const d0 = values[lowOff]!;
+          const l0 = values[lowOff + 1]!;
+          distances[slot] = d0 + (values[highOff]! - d0) * fraction;
+          lanes[slot] = l0 + (values[highOff + 1]! - l0) * fraction;
+          finished[slot] = 0;
+        }
+      } else if (allVisible && trailDistances && trailLanes) {
+        for (
+          let source = 0, slot = race, offset = 0;
+          source < count;
+          source++, slot += races, offset += 4
+        ) {
+          const lowOff = lowFrameBase + offset;
+          const highOff = highFrameBase + offset;
+          const d0 = values[lowOff]!;
+          const l0 = values[lowOff + 1]!;
+          distances[slot] = d0 + (values[highOff]! - d0) * fraction;
+          lanes[slot] = l0 + (values[highOff + 1]! - l0) * fraction;
+          finished[slot] = 0;
+
+          const tLowOff = trailLowBase + offset;
+          const tHighOff = trailHighBase + offset;
+          const td0 = values[tLowOff]!;
+          const tl0 = values[tLowOff + 1]!;
+          trailDistances[slot] = td0 + (values[tHighOff]! - td0) * trailFraction;
+          trailLanes[slot] = tl0 + (values[tHighOff + 1]! - tl0) * trailFraction;
+        }
+      } else {
+        for (let idx = 0; idx < activeCount; idx++) {
+          const source = activeSources![idx]!;
+          const offset = source * 4;
+          const slot = source * races + race;
+          const lowOff = lowFrameBase + offset;
+          const highOff = highFrameBase + offset;
+          const d0 = values[lowOff]!;
+          const l0 = values[lowOff + 1]!;
+          distances[slot] = d0 + (values[highOff]! - d0) * fraction;
+          lanes[slot] = l0 + (values[highOff + 1]! - l0) * fraction;
+          finished[slot] = 0;
+
+          if (withTrails && trailDistances && trailLanes) {
+            const tLowOff = trailLowBase + offset;
+            const tHighOff = trailHighBase + offset;
+            const td0 = values[tLowOff]!;
+            const tl0 = values[tLowOff + 1]!;
+            trailDistances[slot] = td0 + (values[tHighOff]! - td0) * trailFraction;
+            trailLanes[slot] = tl0 + (values[tHighOff + 1]! - tl0) * trailFraction;
+          }
+        }
+      }
+      continue;
+    }
 
     for (let idx = 0; idx < activeCount; idx++) {
       const source = activeSources ? activeSources[idx]! : idx;
+      const offset = source * 4;
       const slot = source * races + race;
-      const done = time >= trajectory.finishTimes[source]!;
-      finished[slot] = done ? 1 : 0;
-      distances[slot] = interpolateMetric(trajectory, low, high, fraction, time, source, 0);
-      lanes[slot] = interpolateMetric(trajectory, low, high, fraction, time, source, 1);
+      const finish = finishTimes[source]!;
 
-      if (trailBracket && trailDistances && trailLanes) {
-        trailDistances[slot] = interpolateMetric(
-          trajectory,
-          trailBracket.low,
-          trailBracket.high,
-          trailBracket.fraction,
-          trailTime,
-          source,
-          0
-        );
-        trailLanes[slot] = interpolateMetric(
-          trajectory,
-          trailBracket.low,
-          trailBracket.high,
-          trailBracket.fraction,
-          trailTime,
-          source,
-          1
-        );
+      if (time >= finish) {
+        finished[slot] = 1;
+        distances[slot] = finishValues[offset]!;
+        lanes[slot] = finishValues[offset + 1]!;
+      } else {
+        finished[slot] = 0;
+        const lowOff = lowFrameBase + offset;
+        const d0 = values[lowOff]!;
+        const l0 = values[lowOff + 1]!;
+        if (tHigh >= finish) {
+          const denom = finish - tLow;
+          const alpha =
+            time > tLow ? (time - tLow) / (denom > Number.EPSILON ? denom : Number.EPSILON) : 0;
+          distances[slot] = d0 + (finishValues[offset]! - d0) * alpha;
+          lanes[slot] = l0 + (finishValues[offset + 1]! - l0) * alpha;
+        } else {
+          const highOff = highFrameBase + offset;
+          distances[slot] = d0 + (values[highOff]! - d0) * fraction;
+          lanes[slot] = l0 + (values[highOff + 1]! - l0) * fraction;
+        }
+      }
+
+      if (withTrails && trailDistances && trailLanes) {
+        if (trailTime >= finish) {
+          trailDistances[slot] = finishValues[offset]!;
+          trailLanes[slot] = finishValues[offset + 1]!;
+        } else {
+          const lowOff = trailLowBase + offset;
+          const d0 = values[lowOff]!;
+          const l0 = values[lowOff + 1]!;
+          if (trailTHigh >= finish) {
+            const denom = finish - trailTLow;
+            const alpha =
+              trailTime > trailTLow
+                ? (trailTime - trailTLow) / (denom > Number.EPSILON ? denom : Number.EPSILON)
+                : 0;
+            trailDistances[slot] = d0 + (finishValues[offset]! - d0) * alpha;
+            trailLanes[slot] = l0 + (finishValues[offset + 1]! - l0) * alpha;
+          } else {
+            const highOff = trailHighBase + offset;
+            trailDistances[slot] = d0 + (values[highOff]! - d0) * trailFraction;
+            trailLanes[slot] = l0 + (values[highOff + 1]! - l0) * trailFraction;
+          }
+        }
       }
     }
   }
@@ -812,6 +929,9 @@ export function sampleEnsembleFrame(
       if (source >= 0 && source < count) activeMask[source] = 1;
     }
   }
+
+  const medianLeft = Math.floor((races - 1) * 0.5);
+  let bestLeaderP90 = -Infinity;
 
   for (let source = 0; source < count; source++) {
     if (activeMask && activeMask[source] === 0) {
@@ -835,22 +955,30 @@ export function sampleEnsembleFrame(
     }
 
     const base = source * races;
+    const needRunnerMedian =
+      summaryDetail === 'median' ||
+      (summaryDetail === 'leader' && Boolean(medianSources?.has(source)));
+
     let finishedCount = 0;
     let distSum = 0;
     let laneSum = 0;
 
-    for (let race = 0; race < races; race++) {
-      const d = distances[base + race]!;
-      const l = lanes[base + race]!;
-      distanceBuffer[race] = d;
-      laneBuffer[race] = l;
-      distSum += d;
-      laneSum += l;
-      finishedCount += finished[base + race]!;
-    }
+    if (summaryDetail === 'leader' && !needRunnerMedian) {
+      let maxDist = -Infinity;
+      for (let race = 0; race < races; race++) {
+        const slot = base + race;
+        const d = distances[slot]!;
+        distanceBuffer[race] = d;
+        distSum += d;
+        if (d > maxDist) maxDist = d;
+        laneSum += lanes[slot]!;
+        finishedCount += finished[slot]!;
+      }
 
-    if (summaryDetail === 'leader') {
-      const p90Distance = quantileAt(distanceBuffer, races, 0.9);
+      // Skip quickselect when even this runner's farthest race trails the current front p90.
+      const p90Distance =
+        maxDist > bestLeaderP90 ? quantileAt(distanceBuffer, races, 0.9, 0) : maxDist;
+      if (p90Distance > bestLeaderP90) bestLeaderP90 = p90Distance;
       const meanDistance = distSum / races;
       const meanLane = laneSum / races;
       runners[source] = {
@@ -872,10 +1000,21 @@ export function sampleEnsembleFrame(
       continue;
     }
 
-    if (summaryDetail === 'median') {
-      const medianDistance = quantileAt(distanceBuffer, races, 0.5);
-      const p90Distance = quantileAt(distanceBuffer, races, 0.9);
-      const medianLane = quantileAt(laneBuffer, races, 0.5);
+    for (let race = 0; race < races; race++) {
+      const slot = base + race;
+      const d = distances[slot]!;
+      const l = lanes[slot]!;
+      distanceBuffer[race] = d;
+      laneBuffer[race] = l;
+      distSum += d;
+      laneSum += l;
+      finishedCount += finished[slot]!;
+    }
+
+    if (needRunnerMedian) {
+      const medianDistance = quantileAt(distanceBuffer, races, 0.5, 0);
+      const p90Distance = quantileAt(distanceBuffer, races, 0.9, medianLeft);
+      const medianLane = quantileAt(laneBuffer, races, 0.5, 0);
       runners[source] = {
         source,
         meanDistance: distSum / races,

@@ -258,10 +258,14 @@
           onaxisclick={replay.seek}
         />{#if !expanded}
           <span
-            class="telemetry-cursor"
-            style:left={progress + '%'}
+            class="telemetry-cursor-track"
             aria-hidden="true"
-          ></span>
+          >
+            <span
+              class="telemetry-cursor"
+              style:transform={'translate3d(' + progress + '%, 0, 0)'}
+            ></span>
+          </span>
         {/if}
       </div>
     </div>

@@ -64,14 +64,14 @@
           "title": "Race Analysis",
           "description": "Upload Uma Musume races to inspect runner speed, HP, positioning, skill activations, and race mechanics in an interactive replay.",
           "path": "/competitive/race-analysis",
-          "adSurface": null
+          "adSurface": "tools"
         },
         {
           "id": "cm-data",
           "title": "CM Data",
           "description": "Compare captured Uma Musume Global Champions Meeting races, runner builds, skills, and simulation results.",
           "path": "/competitive/cm-data",
-          "adSurface": null
+          "adSurface": "tools"
         }
       ]
     },
@@ -105,28 +105,28 @@
           "title": "Skill Explorer",
           "description": "See what every Uma Musume skill is worth and where it procs on every course, by running style, surface and length.",
           "path": "/tools/skill-explorer",
-          "adSurface": null
+          "adSurface": "tools"
         },
         {
           "id": "master-data",
           "title": "Master Data",
           "description": "Browse Uma Musume game tables and run SQLite queries locally to investigate characters, skills, races, and other game data.",
           "path": "/tools/master-data",
-          "adSurface": null
+          "adSurface": "tools"
         },
         {
           "id": "gacha-simulator",
           "title": "Gacha Simulator",
           "description": "Simulate live, preliminary, and future character and support card banners with game pickup rates and 10-draw guarantees.",
           "path": "/tools/gacha-simulator",
-          "adSurface": null
+          "adSurface": "tools"
         },
         {
           "id": "racecourse-viewer",
           "title": "Racecourse Viewer",
           "description": "Explore the Umamusume racecourses in 3D: orbit the track, zoom into the corners and stands, and switch between the courses the game races on.",
           "path": "/tools/racecourse-viewer",
-          "adSurface": null
+          "adSurface": "tools"
         }
       ]
     },
@@ -139,7 +139,7 @@
           "title": "Research",
           "description": "Read Hakuraku research notes on Uma Musume racing, skills, simulation, and game mechanics.",
           "path": "/research",
-          "adSurface": null
+          "adSurface": "tools"
         }
       ]
     },
