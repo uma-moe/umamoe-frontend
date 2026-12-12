@@ -246,29 +246,11 @@
     }
   }
 
-  /* The larger 2560-class scale reserves fixed 300px rail tracks (tag 4302 xl: 2215px) so
-     160x600 / 300x600 loads and refreshes expand outward without shifting page content. */
+  /* The larger 2560-class scale reserves a single fixed 300px right rail (tag 4302 xl: 2215px)
+     so wide pages keep full content width with a clean left edge and zero horizontal reflow. */
   @media (min-width: 2215px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
-      --page-gutter-current: var(--space-2);
-      width: min(
-        100%,
-        calc(
-          var(--page-content-current) + 2 * var(--ad-rail-width-xl) + 2 * var(--ad-rail-gap) + 2 *
-            var(--space-2)
-        )
-      );
-      padding-inline: var(--space-2);
-      grid-template-columns: var(--ad-rail-width-xl) minmax(0, 1fr) var(--ad-rail-width-xl);
-      grid-template-areas: 'left-ad content right-ad';
-      gap: var(--ad-rail-gap);
-    }
-    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
-      width: 100%;
-    }
-    /* A publisher without a left slot must not reserve an empty rail column. */
-    :global(html:not(.ads-collapsed))
-      .page-grid.has-ad-rails:not(:has(.ad-rail--left > :global(.ad-region))) {
+      --page-gutter-current: var(--space-3);
       width: min(
         100%,
         calc(
@@ -279,10 +261,12 @@
       padding-inline: var(--space-3) var(--space-2);
       grid-template-columns: minmax(0, 1fr) var(--ad-rail-width-xl);
       grid-template-areas: 'content right-ad';
+      gap: var(--ad-rail-gap);
     }
-    :global(html:not(.ads-collapsed))
-      .page-grid.has-ad-rails
-      .ad-rail--left:has(> :global(.ad-region)),
+    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
+      width: 100%;
+      padding-inline: var(--space-2);
+    }
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
     }

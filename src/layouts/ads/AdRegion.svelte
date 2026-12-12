@@ -268,24 +268,12 @@
       margin-inline: auto;
     }
     .ad-region--leaderboard {
-      height: var(--ad-leaderboard-max-height);
-      min-height: var(--ad-leaderboard-max-height);
+      height: var(--ad-leaderboard-height);
+      min-height: var(--ad-leaderboard-height);
       max-height: var(--ad-leaderboard-max-height);
     }
     .ad-region--leaderboard .ad-target {
       max-height: var(--ad-leaderboard-max-height);
-    }
-  }
-
-  /* home_header only maps 90px strips on desktop l/xl; reserve 90px so the landing hero stays compact. */
-  @media (min-width: 1715px) {
-    .ad-region--leaderboard[data-ad-placement='home_content_top'] {
-      height: var(--ad-leaderboard-height);
-      min-height: var(--ad-leaderboard-height);
-      max-height: var(--ad-leaderboard-height);
-    }
-    .ad-region--leaderboard[data-ad-placement='home_content_top'] .ad-target {
-      max-height: var(--ad-leaderboard-height);
     }
   }
 

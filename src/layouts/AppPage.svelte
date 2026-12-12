@@ -74,14 +74,6 @@
   adsEnabled={adsEnabled && hasRightRail}
   labelledby={heading ? `${routeId}-title` : undefined}
 >
-  {#snippet leftAd()}
-    <AdRegion
-      placement={`${adSurface}_sticky_vrec_left`}
-      kind="rail"
-      sizes={['300x600', '160x600', '120x600']}
-      active={adsActive}
-    />
-  {/snippet}
   {#snippet rightAd()}
     <AdRegion
       placement={`${adSurface}_sticky_vrec_right`}
@@ -120,8 +112,9 @@
         <AdRegion
           placement={`${adSurface}_content_top`}
           kind="leaderboard"
-          sizes={['970x250', '970x90', '728x250', '728x90', '300x250', '320x100', '320x50']}
+          sizes={['970x90', '728x90', '468x60', '320x100', '320x50']}
           active={adsActive}
+          railAlternative
         />
       {/if}
       {@render children()}
@@ -139,8 +132,10 @@
     width: min(100%, var(--heading-max));
     margin-inline: auto;
   }
-  .has-top-ad :global(.page-heading) {
-    padding-bottom: var(--space-3);
+  @media (max-width: 1714px) {
+    .has-top-ad :global(.page-heading) {
+      padding-bottom: var(--space-3);
+    }
   }
   .page-sections {
     min-width: 0;
