@@ -176,6 +176,8 @@
   }
   .ad-target {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     height: 100%;
     display: grid;
     place-items: center;
@@ -193,6 +195,7 @@
     max-width: 100%;
     min-height: var(--ad-inline-mobile-height);
     margin: 4px auto;
+    overflow-x: clip;
     grid-column: 1/-1;
   }
   /* Fuse skips miniscroller formatting unless the registered target computes to 0px/auto before fill. */
