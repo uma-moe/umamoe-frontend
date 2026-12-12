@@ -217,7 +217,10 @@ export default defineConfig(async ({ mode, command }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: ['./vitest.setup.ts'],
-      include: ['src/**/*.test.ts', 'scripts/**/*.test.ts']
+      include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+      alias: [
+        { find: /^svelte$/, replacement: `${rootDirectory}node_modules/svelte/src/index-client.js` }
+      ]
     }
   };
 });

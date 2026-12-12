@@ -8,10 +8,25 @@ import { HttpError } from '@/services/http/http-client';
 export const authUser = writable<AuthUser | null>(null);
 export const authReady = writable(false);
 
+/**
+ * A local dev token, minted out of band by `dev-login.ps1` into `.env.local`. Nothing here talks to
+ * the server and the variable is absent from production builds, so the real sign-in flow is the only
+ * one that exists outside a dev server.
+ */
+function devToken(): string | undefined {
+  if (!import.meta.env.DEV) return undefined;
+  const token = import.meta.env.VITE_DEV_TOKEN;
+  return typeof token === 'string' && token.trim() ? token.trim() : undefined;
+}
+
 export async function initializeAuth(): Promise<void> {
   if (!getAuthToken()) {
-    authReady.set(true);
-    return;
+    const token = devToken();
+    if (!token) {
+      authReady.set(true);
+      return;
+    }
+    setAuthToken(token);
   }
 
   try {

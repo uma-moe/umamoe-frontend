@@ -1,0 +1,116 @@
+.skill-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.skill-picker legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.skill-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.skill-picker input {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+.skill-picker__total,
+.skill-picker__error {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.skill-picker__total strong {
+  color: var(--text-primary);
+}
+
+.skill-picker__error {
+  color: var(--color-danger);
+}
+
+.skill-picker__bucket {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.skill-picker__bucket-label,
+.skill-picker__empty {
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}
+
+.skill-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.skill-picker__chip,
+.skill-picker__add {
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--font-xs);
+  cursor: pointer;
+}
+
+.skill-picker__chip--avoid {
+  background: var(--surface-3);
+  color: var(--color-danger);
+}
+
+.skill-picker__add {
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.skill-picker__results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-picker__results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+}
+
+.skill-picker__result-name {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.skill-picker__result-cost {
+  font-size: var(--font-xs);
+  color: var(--text-muted);
+}

@@ -5,6 +5,7 @@ import {
   type BatchIngestResponse
 } from './companion-batch-client';
 import { extractDetectedTrainerId } from './companion-envelope-summary';
+import { normalizeRegion, parseLiveCharacters } from './companion-live-state';
 import { type CompanionIngestResponse } from './companion-repository';
 
 export type IngestPoster = (
@@ -63,6 +64,7 @@ const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
   '/ingest/veteran/append': 'veterans_append',
   '/ingest/profile': 'profile',
   '/ingest/support-roster': 'support_roster',
+  '/ingest/trainees': 'trainees',
   '/ingest/gacha-pulls': 'gacha_pulls',
   '/ingest/cm-result': 'cm_result',
   '/ingest/achievements': 'achievements'
@@ -75,10 +77,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function asInt(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
   return null;
-}
-
-function normalizeRegion(raw: unknown): 'global' | 'jp' {
-  return typeof raw === 'string' && raw.trim().toLowerCase() === 'jp' ? 'jp' : 'global';
 }
 
 function createRunUuid(): string {
@@ -124,6 +122,25 @@ function countThreeStarSparks(factors: unknown): number {
     if (rarity === 3) total += 1;
   }
   return total;
+}
+
+interface InventoryUploadPlan {
+  replaceAll: boolean;
+  highWater: number;
+}
+
+/**
+ * The desktop uploader's guard: a read that lost more than half the largest list seen so far is
+ * sent without `replace_all`, so ingest does not record a partial read as a complete sync.
+ */
+function planInventoryUpload(incoming: number, highWater: number | null): InventoryUploadPlan {
+  const shrunk = highWater !== null && incoming * 2 < highWater;
+  return { replaceAll: !shrunk, highWater: Math.max(highWater ?? 0, incoming) };
+}
+
+/** Untagged frames come from an older companion, so they are never trusted as a live read. */
+function inventorySource(envelope: ClientEnvelope): 'memory' | 'login' {
+  return envelope.inventorySource ?? 'login';
 }
 
 function readStoredActiveRun(accountId: string): ActiveManualRunState | null {
@@ -229,6 +246,8 @@ export class CompanionIngestForwarder {
   #accountNotLinked: AccountNotLinkedNotice | null = null;
   #onSessionUnauthorized?: () => void;
   #activeRun: ActiveManualRunState | null = null;
+  #rosterHighWater: number | null = null;
+  #traineesHighWater: number | null = null;
   #sentKeys = new Set<string>();
   #queue: QueuedJob[] = [];
   #coalesceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -289,6 +308,8 @@ export class CompanionIngestForwarder {
     if (this.#accountId === clean) return;
     this.#accountId = clean;
     this.#accountNotLinked = null;
+    this.#rosterHighWater = null;
+    this.#traineesHighWater = null;
     this.#activeRun = clean ? readStoredActiveRun(clean) : null;
     this.#emit();
   }
@@ -330,6 +351,9 @@ export class CompanionIngestForwarder {
         break;
       case 'support_roster.snapshot':
         this.#handleSupportRoster(envelope);
+        break;
+      case 'characters.snapshot':
+        this.#handleTrainees(envelope);
         break;
       case 'gacha.pull':
         this.#handleGachaPull(envelope);
@@ -644,14 +668,41 @@ export class CompanionIngestForwarder {
         : [];
     if (cardsRaw.length === 0) return;
 
+    const upload = planInventoryUpload(cardsRaw.length, this.#rosterHighWater);
+    this.#rosterHighWater = upload.highWater;
+
     this.#enqueue({
       dedupeKey: `roster:${envelope.messageId}`,
       endpointPath: '/ingest/support-roster',
       accountId: this.#accountId,
       attempt: 1,
       body: {
-        replace_all: true,
+        replace_all: upload.replaceAll,
+        source: inventorySource(envelope),
+        region: normalizeRegion(envelope.region),
         cards: cardsRaw
+      }
+    });
+  }
+
+  #handleTrainees(envelope: ClientEnvelope): void {
+    // Ingest refuses the whole upload over one invalid entry, so only parsed entries are sent.
+    const trainees = parseLiveCharacters(envelope);
+    if (!trainees) return;
+
+    const upload = planInventoryUpload(trainees.length, this.#traineesHighWater);
+    this.#traineesHighWater = upload.highWater;
+
+    this.#enqueue({
+      dedupeKey: `trainees:${envelope.messageId}`,
+      endpointPath: '/ingest/trainees',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        replace_all: upload.replaceAll,
+        source: inventorySource(envelope),
+        region: normalizeRegion(envelope.region),
+        trainees
       }
     });
   }
