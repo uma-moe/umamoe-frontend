@@ -4,10 +4,14 @@ import { DEFAULT_TRAINING_ORDER, type TrainingBlock } from './training-layout';
 export type GridRect = { x: number; y: number; w: number; h: number };
 export type TrainingGrid = Partial<Record<TrainingBlock, GridRect>>;
 
-export const GRID_ROW_HEIGHT = 16;
-const MAX_PANEL_ROWS = 48;
-const MAX_GRID_ROWS = 512;
-const DEFAULT_HEIGHTS: Record<TrainingBlock, number> = {
+export const GRID_COLUMN_STEPS = 8;
+export const GRID_ROW_STEPS = 4;
+export const GRID_ROW_HEIGHT = 16 / GRID_ROW_STEPS;
+export const MAX_GRID_ROWS = 512 * GRID_ROW_STEPS;
+const MIN_PANEL_WIDTH = 2 * GRID_COLUMN_STEPS;
+const MIN_PANEL_HEIGHT = 2 * GRID_ROW_STEPS;
+const MAX_PANEL_ROWS = 48 * GRID_ROW_STEPS;
+const DEFAULT_HEIGHT_UNITS: Record<TrainingBlock, number> = {
   header: 12,
   timeline: 7,
   setup: 4,
@@ -21,15 +25,15 @@ const DEFAULT_HEIGHTS: Record<TrainingBlock, number> = {
 };
 
 export function gridColumns(layout: CompanionStageLayout): number {
-  return layout === 'wide' ? 24 : 12;
+  return (layout === 'wide' ? 24 : 12) * GRID_COLUMN_STEPS;
 }
 
-function minimumWidth(block: TrainingBlock, layout: CompanionStageLayout) {
-  if (block === 'header') return layout === 'wide' ? 15 : 12;
-  if (block === 'training') return layout === 'wide' ? 12 : 10;
-  if (layout === 'tall') return 6;
+function minimumAutoWidth(block: TrainingBlock, layout: CompanionStageLayout) {
+  if (block === 'header') return (layout === 'wide' ? 15 : 12) * GRID_COLUMN_STEPS;
+  if (block === 'training') return (layout === 'wide' ? 12 : 10) * GRID_COLUMN_STEPS;
+  if (layout === 'tall') return 6 * GRID_COLUMN_STEPS;
 
-  return block === 'skills' ? 8 : 7;
+  return (block === 'skills' ? 8 : 7) * GRID_COLUMN_STEPS;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -39,14 +43,13 @@ function clamp(value: number, min: number, max: number) {
 }
 
 export function clampGridRect(
-  block: TrainingBlock,
+  _block: TrainingBlock,
   rect: GridRect,
   layout: CompanionStageLayout
 ): GridRect {
   const columns = gridColumns(layout);
-  const compact = block === 'timeline' || block === 'setup' || block === 'footer';
-  const w = clamp(rect.w, minimumWidth(block, layout), columns);
-  const h = clamp(rect.h, compact ? 3 : 6, MAX_PANEL_ROWS);
+  const w = clamp(rect.w, MIN_PANEL_WIDTH, columns);
+  const h = clamp(rect.h, MIN_PANEL_HEIGHT, MAX_PANEL_ROWS);
 
   return {
     x: clamp(rect.x, 0, columns - w),
@@ -68,8 +71,9 @@ function fitRows(rows: TrainingBlock[][], layout: CompanionStageLayout) {
     for (const block of row) {
       const width = columns / (group.length + 1);
       if (
-        minimumWidth(block, layout) > width ||
-        group.some((id) => minimumWidth(id, layout) > width)
+        !Number.isInteger(width) ||
+        minimumAutoWidth(block, layout) > width ||
+        group.some((id) => minimumAutoWidth(id, layout) > width)
       ) {
         fitted.push(group);
         group = [];
@@ -93,27 +97,31 @@ interface MissingBlock {
 
 function slotAtRow({ preferred, placed, layout, block }: MissingBlock) {
   const columns = gridColumns(layout);
-  const minWidth = minimumWidth(block, layout);
-  for (let w = preferred.w; w >= minWidth; w--) {
-    let nearest: GridRect | undefined;
-    for (let x = 0; x + w <= columns; x++) {
-      const candidate = { ...preferred, x, w };
-      if (placed.some((rect) => overlaps(rect, candidate))) continue;
-      if (x === preferred.x) return candidate;
+  const minWidth = minimumAutoWidth(block, layout);
+  const occupied = placed
+    .filter((rect) => preferred.y < rect.y + rect.h && rect.y < preferred.y + preferred.h)
+    .sort((a, b) => a.x - b.x);
 
-      if (!nearest || Math.abs(x - preferred.x) < Math.abs(nearest.x - preferred.x)) {
-        nearest = candidate;
-      }
+  let start = 0;
+  let best: GridRect | undefined;
+  for (let index = 0; index <= occupied.length; index++) {
+    const next = occupied[index];
+    const end = next?.x ?? columns;
+    const w = Math.min(end - start, preferred.w);
+    if (w >= minWidth) {
+      const x = clamp(preferred.x, start, end - w);
+      const nearer = best && Math.abs(x - preferred.x) < Math.abs(best.x - preferred.x);
+      if (!best || w > best.w || (w === best.w && nearer)) best = { ...preferred, x, w };
     }
 
-    if (nearest) return nearest;
+    if (next) start = Math.max(start, next.x + next.w);
   }
 
-  return undefined;
+  return best;
 }
 
 function largestGap(preferred: GridRect, placed: GridRect[]) {
-  // Nine other panels can cover at most 432 rows, leaving a gap of at least eight.
+  // Nine other panels can cover at most 1,728 rows, leaving a gap of at least 32.
   let start = 0;
   let best = { ...preferred, y: 0, h: 0 };
   for (const rect of [...placed].sort((a, b) => a.y - b.y)) {
@@ -179,8 +187,8 @@ export function populateTrainingGrid({
   let y = 0;
   for (const row of fitRows(rows, layout)) {
     const width = gridColumns(layout) / row.length;
-    const height = Math.max(...row.map((id) => DEFAULT_HEIGHTS[id]));
-    const rowHeight = layout === 'tall' && row.includes('header') ? 14 : height;
+    const height = Math.max(...row.map((id) => DEFAULT_HEIGHT_UNITS[id]));
+    const rowHeight = (layout === 'tall' && row.includes('header') ? 14 : height) * GRID_ROW_STEPS;
     const sibling = row.find((id) => result[id]);
     let rowY = sibling ? result[sibling]?.y : undefined;
     for (const [index, block] of row.entries()) {
@@ -302,9 +310,10 @@ function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value);
 }
 
-export function readTrainingGrid(
+function parseTrainingGrid(
   value: unknown,
-  layout: CompanionStageLayout
+  layout: CompanionStageLayout,
+  format: 'current' | 'legacy'
 ): TrainingGrid | undefined {
   if (!isRecord(value)) return;
 
@@ -317,8 +326,23 @@ export function readTrainingGrid(
     const { x, y, w, h } = rect;
     if (!isInteger(x) || !isInteger(y) || !isInteger(w) || !isInteger(h)) return;
 
-    const valid = clampGridRect(block, { x, y, w, h }, layout);
-    if (x !== valid.x || y !== valid.y || w !== valid.w || h !== valid.h) return;
+    const scaled =
+      format === 'legacy'
+        ? {
+            x: x * GRID_COLUMN_STEPS,
+            y: y * GRID_ROW_STEPS,
+            w: w * GRID_COLUMN_STEPS,
+            h: h * GRID_ROW_STEPS
+          }
+        : { x, y, w, h };
+    const valid = clampGridRect(block, scaled, layout);
+    if (
+      scaled.x !== valid.x ||
+      scaled.y !== valid.y ||
+      scaled.w !== valid.w ||
+      scaled.h !== valid.h
+    )
+      return;
     if (placed.some((other) => overlaps(valid, other))) return;
 
     grid[block] = valid;
@@ -326,4 +350,18 @@ export function readTrainingGrid(
   }
 
   return placed.length ? grid : undefined;
+}
+
+export function readTrainingGrid(
+  value: unknown,
+  layout: CompanionStageLayout
+): TrainingGrid | undefined {
+  return parseTrainingGrid(value, layout, 'current');
+}
+
+export function readLegacyTrainingGrid(
+  value: unknown,
+  layout: CompanionStageLayout
+): TrainingGrid | undefined {
+  return parseTrainingGrid(value, layout, 'legacy');
 }

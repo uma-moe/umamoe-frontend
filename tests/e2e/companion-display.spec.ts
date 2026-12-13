@@ -341,7 +341,7 @@ test('resizing Timeline from the left keeps its right edge and the tall layout i
   const timeline = page.locator('[data-training-block="timeline"]');
   await expect(stage).toHaveAttribute('data-stage-layout', 'wide', { timeout: 15_000 });
   await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
-  await expect(timeline).toHaveAttribute('data-grid-w', '24');
+  await expect(timeline).toHaveAttribute('data-grid-w', '192');
 
   const original = await gridBox(timeline);
   const leftEdge = timeline.locator('[data-resize="w"]');
@@ -362,7 +362,7 @@ test('resizing Timeline from the left keeps its right edge and the tall layout i
 
   await page.setViewportSize(tall);
   await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
-  await expect(timeline).toHaveAttribute('data-grid-w', '12');
+  await expect(timeline).toHaveAttribute('data-grid-w', '96');
   await expect(timeline).toHaveAttribute('data-grid-x', '0');
   const tallBox = await gridBox(timeline);
   await timeline.getByRole('button', { name: 'Move Timeline', exact: true }).press('ArrowDown');
@@ -378,4 +378,119 @@ test('resizing Timeline from the left keeps its right edge and the tall layout i
   await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
   await expect(timeline).toHaveAttribute('data-grid-y', String(tallBox.y + 1));
   expect(await gridBox(timeline)).toEqual({ ...tallBox, y: tallBox.y + 1 });
+});
+
+test('dragging the support deck upward floats over other panels until release', async ({
+  page
+}) => {
+  await page.goto(sampleTurn);
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  const deck = page.locator('[data-training-block="deck"]');
+  const handle = deck.getByRole('button', { name: 'Move Support deck', exact: true });
+  const drop = page.locator('[data-grid-drop]');
+  const original = await gridBox(deck);
+  await handle.hover();
+
+  const otherPanels = page.locator('[data-training-block]:not([data-training-block="deck"])');
+  const panelBounds = () =>
+    otherPanels.evaluateAll((panels) =>
+      panels.map((panel) => {
+        const { x, y, width, height } = panel.getBoundingClientRect();
+        return { name: panel.getAttribute('data-training-block'), x, y, width, height };
+      })
+    );
+  const before = await panelBounds();
+  expect(before.some((panel) => panel.name === 'training')).toBe(true);
+
+  const top = () => deck.evaluate((panel) => panel.getBoundingClientRect().top);
+  const originalTop = await top();
+  const start = await handle.evaluate((button) => {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    return { x: Math.round(left + width / 2), y: Math.round(top + height / 2) };
+  });
+  const rowHeight = await page.getByRole('group', { name: 'Career panels' }).evaluate((grid) => {
+    if (!(grid instanceof HTMLElement)) throw new Error('Missing grid container');
+
+    const scale = grid.getBoundingClientRect().width / grid.offsetWidth;
+    return parseFloat(getComputedStyle(grid).gridAutoRows) * scale;
+  });
+  const distance = Math.round(24.5 * rowHeight);
+
+  async function dragUp() {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y - distance, { steps: 8 });
+    await expect(drop).toBeVisible();
+    await expect
+      .poll(async () => Math.abs(originalTop - (await top()) - distance))
+      .toBeLessThan(1.25);
+    expect(await panelBounds()).toEqual(before);
+  }
+
+  await dragUp();
+  await page.keyboard.press('Escape');
+  await expect(drop).toBeHidden();
+  await page.mouse.up();
+  await expect(handle).toBeVisible();
+  expect(await gridBox(deck)).toEqual(original);
+  expect(await top()).toBeCloseTo(originalTop, 0);
+
+  await dragUp();
+  await page.mouse.up();
+  await expect(drop).toBeHidden();
+  await expect.poll(async () => (await gridBox(deck)).y).toBeLessThan(original.y);
+  await expectSeparatePanels(page);
+});
+
+test('a minimum-size Training offers panel expands temporarily and can be resized again', async ({
+  page
+}) => {
+  await page.goto(sampleTurn);
+  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  const training = page.locator('[data-training-block="training"]');
+  const resize = training.getByRole('button', { name: 'Resize Training offers', exact: true });
+  const expand = training.getByRole('button', { name: 'Expand Training offers', exact: true });
+  const collapse = page.getByRole('button', { name: 'Collapse Training offers', exact: true });
+  await edit.click();
+  const original = await gridBox(training);
+
+  for (let width = original.width; width > 16; width -= 8) await resize.press('Shift+ArrowLeft');
+  for (let height = original.height; height > 8; height -= 4) await resize.press('Shift+ArrowUp');
+
+  await expect(training).toHaveAttribute('data-grid-w', '16');
+  await expect(training).toHaveAttribute('data-grid-h', '8');
+  await done.click();
+  await expect(expand).toBeVisible();
+  const compact = { ...original, width: 16, height: 8 };
+  expect(await gridBox(training)).toEqual(compact);
+  const panelSize = (target: Locator) =>
+    target.evaluate((panel) => {
+      const { width, height } = panel.getBoundingClientRect();
+      return { width, height };
+    });
+  const compactSize = await panelSize(training);
+
+  await expand.click();
+  await expect(collapse).toBeVisible();
+  const offers = page.getByRole('region', { name: 'Training offers', exact: true });
+  await expect(offers).toBeVisible();
+  const expandedSize = await panelSize(offers);
+  expect(expandedSize.width).toBeGreaterThan(compactSize.width);
+  expect(expandedSize.height).toBeGreaterThan(compactSize.height);
+
+  await collapse.click();
+  await expect(expand).toBeVisible();
+  await expect.poll(() => panelSize(training)).toEqual(compactSize);
+  expect(await gridBox(training)).toEqual(compact);
+  await page.reload();
+  await expect(expand).toBeVisible({ timeout: 15_000 });
+  expect(await gridBox(training)).toEqual(compact);
+
+  await edit.click();
+  await resize.press('Shift+ArrowRight');
+  await resize.press('Shift+ArrowDown');
+  await done.click();
+  await expect(training).toHaveAttribute('data-grid-w', '24');
+  await expect(training).toHaveAttribute('data-grid-h', '12');
 });

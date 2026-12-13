@@ -9,6 +9,8 @@
     layout: CompanionStageLayout;
     order: TrainingBlock[];
     blocks: Record<TrainingBlock, Snippet | undefined>;
+    summaries: Partial<Record<TrainingBlock, string | undefined>>;
+    onedit: () => void;
     editing: boolean;
     grid: TrainingGrid | undefined;
     ongridchange: (grid: TrainingGrid | undefined) => void;
@@ -16,7 +18,18 @@
     oncancel: () => void;
   }
 
-  let { layout, order, blocks, editing, grid, ongridchange, onhide, oncancel }: Props = $props();
+  let {
+    layout,
+    order,
+    blocks,
+    summaries,
+    editing,
+    grid,
+    onedit,
+    ongridchange,
+    onhide,
+    oncancel
+  }: Props = $props();
 
   const useGrid = $derived(editing || grid !== undefined);
   const rows = $derived(
@@ -29,6 +42,8 @@
     {layout}
     {rows}
     {blocks}
+    {summaries}
+    {onedit}
     {editing}
     {grid}
     {ongridchange}

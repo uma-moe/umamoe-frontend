@@ -1,5 +1,5 @@
 import type { CompanionStageLayout } from '../../companion-scale';
-import { readTrainingGrid, type TrainingGrid } from './training-grid';
+import { readLegacyTrainingGrid, readTrainingGrid, type TrainingGrid } from './training-grid';
 import { readTrainingOrder, type TrainingBlock } from './training-layout';
 
 const DISPLAY_KEY = 'uma:companion-training-display-v1';
@@ -39,6 +39,7 @@ const automaticGrids: Record<CompanionStageLayout, TrainingGrid | undefined> = {
 };
 
 export const DEFAULT_TRAINING_DISPLAY = {
+  gridVersion: 2,
   grids: automaticGrids,
   order: readTrainingOrder(null),
   panels: {
@@ -126,14 +127,16 @@ function readFlags<Key extends string>(defaults: Record<Key, boolean>, value: un
 export function readTrainingDisplay(value: unknown): TrainingDisplay {
   const saved = isRecord(value) ? value : {};
   const grids = isRecord(saved.grids) ? saved.grids : {};
+  const readGrid = saved.gridVersion === undefined ? readLegacyTrainingGrid : readTrainingGrid;
   const defaults = DEFAULT_TRAINING_DISPLAY;
   const rows = readFlags(defaults.rows, saved.rows);
   if (!OFFER_DETAILS.some((key) => rows[key])) Object.assign(rows, defaults.rows);
 
   return {
+    gridVersion: defaults.gridVersion,
     grids: {
-      wide: readTrainingGrid(grids.wide, 'wide'),
-      tall: readTrainingGrid(grids.tall, 'tall')
+      wide: readGrid(grids.wide, 'wide'),
+      tall: readGrid(grids.tall, 'tall')
     },
     order: readTrainingOrder(saved.order),
     panels: readFlags(defaults.panels, saved.panels),

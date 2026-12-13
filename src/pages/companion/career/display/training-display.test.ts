@@ -95,18 +95,31 @@ describe('Career Helper display', () => {
     expect(display.footer.fans).toBe(false);
   });
 
-  it('saves wide and tall grids separately in the existing browser preference', () => {
+  it('converts saved layouts once, including when reopening the visibility editor', () => {
     const wide = { training: { x: 5, y: 10, w: 17, h: 20 } };
     const tall = { training: { x: 0, y: 12, w: 12, h: 18 } };
-    const display = readTrainingDisplay({ grids: { wide, tall } });
+    const saved = { grids: { wide, tall }, rows: { failRate: false } };
+    localStorage.setItem('uma:companion-training-display-v1', JSON.stringify(saved));
+
+    const display = loadTrainingDisplay();
+    expect(display.grids).toEqual({
+      wide: { training: { x: 40, y: 40, w: 136, h: 80 } },
+      tall: { training: { x: 0, y: 48, w: 96, h: 72 } }
+    });
+    expect(display.rows.failRate).toBe(false);
+    expect(readTrainingDisplay(display)).toEqual(display);
 
     expect(saveTrainingDisplay(display)).toBe(true);
-    expect(loadTrainingDisplay().grids).toEqual({ wide, tall });
+    expect(loadTrainingDisplay()).toEqual(display);
   });
 
   it('only resets the invalid grid when opening a saved layout', () => {
-    const wide = { training: { x: 5, y: 10, w: 17, h: 20 } };
-    const display = readTrainingDisplay({ grids: { wide, tall: wide }, panels: { skills: false } });
+    const wide = { training: { x: 40, y: 40, w: 136, h: 80 } };
+    const display = readTrainingDisplay({
+      gridVersion: 2,
+      grids: { wide, tall: wide },
+      panels: { skills: false }
+    });
 
     expect(display.grids).toEqual({ wide, tall: undefined });
     expect(display.panels.skills).toBe(false);

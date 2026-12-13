@@ -3,8 +3,12 @@
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
+  import TrainingPanelContent from './TrainingPanelContent.svelte';
   import {
+    GRID_COLUMN_STEPS,
+    GRID_ROW_STEPS,
     GRID_ROW_HEIGHT,
+    MAX_GRID_ROWS,
     gridColumns,
     placeGridBlock,
     populateTrainingGrid,
@@ -19,6 +23,8 @@
     layout: CompanionStageLayout;
     rows: TrainingBlock[][];
     blocks: Record<TrainingBlock, Snippet | undefined>;
+    summaries: Partial<Record<TrainingBlock, string | undefined>>;
+    onedit: () => void;
     editing: boolean;
     grid: TrainingGrid | undefined;
     ongridchange: (grid: TrainingGrid | undefined) => void;
@@ -39,18 +45,31 @@
     layout: CompanionStageLayout;
     originX: number;
     originY: number;
+    zoom: number;
     cellWidth: number;
     cellHeight: number;
     height: number;
     viewport: HTMLElement | null;
   }
 
-  let { layout, rows, blocks, editing, grid, ongridchange, onhide, oncancel }: Props = $props();
+  let {
+    layout,
+    rows,
+    blocks,
+    summaries,
+    onedit,
+    editing,
+    grid,
+    ongridchange,
+    onhide,
+    oncancel
+  }: Props = $props();
 
   const patternId = $props.id();
   let root: HTMLDivElement;
   let drag = $state.raw<Drag | null>(null);
   let preview = $state.raw<TrainingGrid | null>(null);
+  let translation = $state({ x: 0, y: 0 });
   let announcement = $state('');
   let scrollFrame = 0;
   let pointerX = 0;
@@ -58,10 +77,12 @@
 
   const columns = $derived(gridColumns(layout));
   // Give the editing handles room without adding empty space to the saved layout.
-  const rowHeight = $derived(editing ? GRID_ROW_HEIGHT + 2 : GRID_ROW_HEIGHT);
+  const rowHeight = $derived(editing ? GRID_ROW_HEIGHT + 2 / GRID_ROW_STEPS : GRID_ROW_HEIGHT);
   const visible = $derived(rows.flat());
   const base = $derived(populateTrainingGrid({ rows, layout, grid }));
-  const placed = $derived(preview ?? base);
+  const lifting = $derived(drag?.handle === 'move');
+  const target = $derived(drag ? preview?.[drag.block] : undefined);
+  const guideHeight = $derived(rowHeight * GRID_ROW_STEPS);
 
   async function hide(block: TrainingBlock) {
     const index = visible.indexOf(block);
@@ -100,7 +121,11 @@
     if (!dx && !dy) return;
 
     event.preventDefault();
-    const next = adjust({ block, handle, start, original: base }, dx, dy);
+    const next = adjust(
+      { block, handle, start, original: base },
+      event.shiftKey ? dx * GRID_COLUMN_STEPS : dx,
+      event.shiftKey ? dy * GRID_ROW_STEPS : dy
+    );
     if (next !== base) commit(block, next);
   }
 
@@ -114,6 +139,7 @@
 
     const bounds = root.getBoundingClientRect();
     const zoom = bounds.width / root.offsetWidth;
+    const rowCount = Math.max(...Object.values(base).map((rect) => rect.y + rect.h));
     event.currentTarget.setPointerCapture(event.pointerId);
     drag = {
       block,
@@ -125,8 +151,9 @@
       layout,
       originX: event.clientX - bounds.left,
       originY: event.clientY - bounds.top,
+      zoom,
       cellWidth: bounds.width / columns,
-      cellHeight: rowHeight * zoom,
+      cellHeight: bounds.height / rowCount,
       height: root.offsetHeight,
       viewport: root.closest<HTMLElement>('.companion-viewport')
     };
@@ -136,9 +163,18 @@
     if (!drag) return;
 
     const bounds = root.getBoundingClientRect();
-    const dx = Math.round((pointerX - bounds.left - drag.originX) / drag.cellWidth);
-    const dy = Math.round((pointerY - bounds.top - drag.originY) / drag.cellHeight);
-    preview = adjust(drag, dx, dy);
+    const dx = (pointerX - bounds.left - drag.originX) / drag.cellWidth;
+    const dy = (pointerY - bounds.top - drag.originY) / drag.cellHeight;
+    if (drag.handle === 'move') {
+      const { x, y, w, h } = drag.start;
+      const moveX = Math.max(-x, Math.min(dx, columns - x - w));
+      const moveY = Math.max(-y, Math.min(dy, MAX_GRID_ROWS - y - h));
+      translation.x = (moveX * drag.cellWidth) / drag.zoom;
+      translation.y = (moveY * drag.cellHeight) / drag.zoom;
+    }
+
+    // Only the drop target snaps. Keep neighboring panels in their original positions until release.
+    preview = adjust(drag, Math.round(dx), Math.round(dy));
   }
 
   function scrollAtEdge() {
@@ -173,6 +209,8 @@
     const { button, pointer } = drag;
     drag = null;
     preview = null;
+    translation.x = 0;
+    translation.y = 0;
     cancelAnimationFrame(scrollFrame);
     scrollFrame = 0;
     if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
@@ -190,7 +228,7 @@
 
   function handleEscape(event: KeyboardEvent) {
     if (!editing || event.key !== 'Escape' || event.defaultPrevented) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (document.querySelector('dialog[open], :popover-open')) return;
     if (event.target instanceof Element && event.target.closest('[popover]')) return;
 
     event.preventDefault();
@@ -234,12 +272,12 @@
       <pattern
         id={patternId}
         patternUnits="userSpaceOnUse"
-        width={`${100 / columns}%`}
-        height={rowHeight}
+        width={`${(100 * GRID_COLUMN_STEPS) / columns}%`}
+        height={guideHeight}
       >
         <rect
           width="100%"
-          height={rowHeight}
+          height={guideHeight}
           fill="none"
           stroke="currentColor"
         />
@@ -249,10 +287,37 @@
         height="100%"
         fill={`url(#${patternId})`}
       />
+      <pattern
+        id={`${patternId}-steps`}
+        patternUnits="userSpaceOnUse"
+        width={`${100 / columns}%`}
+        height={rowHeight}
+      >
+        <circle
+          cx="1"
+          cy="1"
+          r="0.85"
+          fill="currentColor"
+        />
+      </pattern>
+      <rect
+        width="100%"
+        height="100%"
+        fill={`url(#${patternId}-steps)`}
+      />
     </svg>
   {/if}
+  {#if lifting && target}
+    <div
+      data-grid-drop
+      aria-hidden="true"
+      style:grid-column={`${target.x + 1} / span ${target.w}`}
+      style:grid-row={`${target.y + 1} / span ${target.h}`}
+    ></div>
+  {/if}
   {#each visible as block (block)}
-    {@const rect = placed[block]}
+    {@const moving = drag?.block === block}
+    {@const rect = moving && !lifting && target ? target : base[block]}
     {@const name = TRAINING_BLOCK_LABELS[block]}
     {#if rect}
       <div
@@ -263,7 +328,10 @@
         data-grid-h={rect.h}
         style:grid-column={`${rect.x + 1} / span ${rect.w}`}
         style:grid-row={`${rect.y + 1} / span ${rect.h}`}
-        class:moving={drag?.block === block}
+        class:moving
+        class:lifted={moving && lifting}
+        style:--move-x={moving ? `${translation.x}px` : undefined}
+        style:--move-y={moving ? `${translation.y}px` : undefined}
       >
         {#if editing}
           <div class="panel-tools">
@@ -272,7 +340,7 @@
               class="panel-handle"
               aria-label={`Move ${name}`}
               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-              title={`Drag to move ${name} or use the arrow keys`}
+              title={`Drag to move ${name} or use the arrow keys. Hold Shift for larger steps.`}
               onpointerdown={(event) => startDrag(event, block, 'move')}
               onkeydown={(event) => adjustWithKey(event, block, 'move')}
             >
@@ -282,21 +350,8 @@
               />
               <span>{name}</span>
             </button>
-            {#if block === 'header'}
-              <span class="instructions">Drag titles to move panels and edges to resize them.</span>
-            {/if}
             <span class="size">{rect.w} × {rect.h}</span>
-            {#if block === 'header'}
-              <Button
-                size="sm"
-                variant="ghost"
-                title={`Restore automatic layout for ${layout} windows`}
-                disabled={!grid}
-                onclick={() => ongridchange(undefined)}
-              >
-                Reset layout
-              </Button>
-            {:else}
+            {#if block !== 'header'}
               <Button
                 icon="eye-off"
                 variant="ghost"
@@ -316,7 +371,7 @@
                 ? 'ArrowLeft ArrowRight ArrowUp ArrowDown'
                 : undefined}
               aria-label={side === 'se' ? `Resize ${name}` : `Resize ${name} (${side})`}
-              title={`Drag to resize ${name}`}
+              title={`Drag to resize ${name} or use the arrow keys. Hold Shift for larger steps.`}
               tabindex={side === 'se' ? 0 : -1}
               onpointerdown={(event) => startDrag(event, block, side)}
               onkeydown={(event) => adjustWithKey(event, block, side)}
@@ -338,9 +393,14 @@
             </button>
           {/each}
         {/if}
-        <div class="panel-body">
+        <TrainingPanelContent
+          {block}
+          {editing}
+          {onedit}
+          summary={summaries[block]}
+        >
           {@render blocks[block]?.()}
-        </div>
+        </TrainingPanelContent>
       </div>
     {/if}
   {/each}

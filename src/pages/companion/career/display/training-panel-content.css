@@ -1,0 +1,103 @@
+.panel-viewport,
+.panel-surface:not([popover]),
+.panel-content {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panel-viewport {
+  overflow: hidden;
+}
+
+.panel-content {
+  overflow: auto;
+}
+
+.panel-surface:popover-open {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--dialog-shadow);
+}
+
+.panel-surface::backdrop {
+  background: rgb(0 0 0 / 0.38);
+}
+
+.expanded-title,
+.compact-panel {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+
+.compact-panel {
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.expanded-title {
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+button {
+  background: transparent;
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.summary {
+  flex: 1 1 auto;
+  gap: 6px;
+  height: 100%;
+}
+
+.summary :global(svg) {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.summary span,
+.summary strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.summary strong {
+  color: var(--accent-primary);
+}
+
+button:hover,
+button:focus-visible {
+  color: var(--accent-primary);
+  background: var(--color-accent-soft);
+}
+
+button:focus-visible {
+  outline: 1px solid var(--accent-primary);
+  outline-offset: -2px;
+}

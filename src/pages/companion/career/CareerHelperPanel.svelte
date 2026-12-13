@@ -2451,6 +2451,59 @@
     {/snippet}
 
     <div class="career-cockpit-frame">
+      {#snippet turnActions()}
+        {#if editingLayout}
+          <Button
+            icon="eye"
+            size="sm"
+            variant="secondary"
+            onclick={onCustomizeTraining}
+          >
+            Visibility
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onclick={() => (layoutDraft = null)}
+          >
+            Cancel
+          </Button>
+        {:else if showFinalBuyButton}
+          <Button
+            variant={isEndBuyOpen ? 'primary' : 'secondary'}
+            size="sm"
+            onclick={() => {
+              if (isEndBuyOpen) {
+                manualFinalBuy = false;
+                dismissedFinalBuy = true;
+              } else {
+                dismissedFinalBuy = false;
+                manualFinalBuy = true;
+              }
+            }}
+          >
+            {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
+          </Button>
+        {/if}
+        <Button
+          icon={editingLayout ? 'check' : 'edit'}
+          variant={editingLayout ? 'primary' : 'secondary'}
+          size="sm"
+          ariaPressed={editingLayout}
+          onclick={toggleLayoutEditing}
+        >
+          {editingLayout ? 'Done' : 'Edit layout'}
+        </Button>
+        <Menu
+          label="Tools"
+          ariaLabel="Export and simulator tools"
+          menuLabel="Career tools"
+          icon="tools"
+          items={toolsMenuItems}
+          onselect={handleToolSelect}
+        />
+      {/snippet}
+
       {#snippet turnHeader()}
         <CareerTurnHeader
           display={display.header}
@@ -2483,60 +2536,8 @@
           livePaceJudge={career.livePaceJudge}
           advisories={career.advisories}
           isSample={career.isSample}
-        >
-          {#snippet actions()}
-            {#if editingLayout}
-              <Button
-                icon="eye"
-                size="sm"
-                variant="secondary"
-                onclick={onCustomizeTraining}
-              >
-                Visibility
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onclick={() => (layoutDraft = null)}
-              >
-                Cancel
-              </Button>
-            {:else if showFinalBuyButton}
-              <Button
-                variant={isEndBuyOpen ? 'primary' : 'secondary'}
-                size="sm"
-                onclick={() => {
-                  if (isEndBuyOpen) {
-                    manualFinalBuy = false;
-                    dismissedFinalBuy = true;
-                  } else {
-                    dismissedFinalBuy = false;
-                    manualFinalBuy = true;
-                  }
-                }}
-              >
-                {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
-              </Button>
-            {/if}
-            <Button
-              icon={editingLayout ? 'check' : 'edit'}
-              variant={editingLayout ? 'primary' : 'secondary'}
-              size="sm"
-              ariaPressed={editingLayout}
-              onclick={toggleLayoutEditing}
-            >
-              {editingLayout ? 'Done' : 'Edit layout'}
-            </Button>
-            <Menu
-              label="Tools"
-              ariaLabel="Export and simulator tools"
-              menuLabel="Career tools"
-              icon="tools"
-              items={toolsMenuItems}
-              onselect={handleToolSelect}
-            />
-          {/snippet}
-        </CareerTurnHeader>
+          actions={editingLayout ? undefined : turnActions}
+        />
       {/snippet}
       {#snippet timeline()}
         <CareerTimelineStrip
@@ -3456,11 +3457,42 @@
         </footer>
       {/snippet}
 
+      {#if editingLayout}
+        <div class="layout-toolbar">
+          <span>Drag a title to move its panel or an edge to resize it.</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            title={`Restore automatic layout for ${stageLayout} windows`}
+            disabled={!display.grids[stageLayout]}
+            onclick={() => changeGrid(undefined)}
+          >
+            Reset layout
+          </Button>
+          {@render turnActions()}
+        </div>
+      {/if}
+
       <TrainingLayout
         layout={stageLayout}
         order={display.order}
         editing={editingLayout}
         grid={display.grids[stageLayout]}
+        onedit={toggleLayoutEditing}
+        summaries={{
+          header: `T${career.turn}/${career.maxTurns}`,
+          timeline: career.calendarLabel,
+          setup: activeCareerSetup?.name,
+          training: display.rows.recommendation
+            ? career.pace.recommendedFacility?.shortLabel
+            : undefined,
+          skills: `${career.skillPoints} SP`,
+          spotlight: activeEventView ? 'Event' : 'Race preview',
+          deck: `${career.deckPartners.length} supports`,
+          scenario: career.scenarioName,
+          details: activeUtilityTitle,
+          footer: display.footer.counters ? `${career.runCounters.races} races` : undefined
+        }}
         ongridchange={changeGrid}
         onhide={(block) => (layoutDraft = hideTrainingBlock(display, block))}
         oncancel={() => (layoutDraft = null)}

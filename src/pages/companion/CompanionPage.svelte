@@ -198,8 +198,15 @@
     }
   }
 
+  let editorViewport = '';
+
   function measureStage(): void {
     if (stageEl && stageEl.offsetHeight > 0) {
+      // Keep the grid scale steady as panels move. Taller drafts can scroll until Done.
+      const viewport = layoutDraft ? `${currentWindowKey()}|${stageLayout}` : '';
+      if (viewport && editorViewport === viewport) return;
+
+      editorViewport = viewport;
       let overlayHeight = 0;
       const overlays = stageEl.querySelectorAll<HTMLElement>('[data-companion-overlay]');
       for (const overlay of overlays) {

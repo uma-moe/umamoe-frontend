@@ -1,0 +1,126 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import Icon from '@/components/Icon.svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import { TRAINING_BLOCK_LABELS, type TrainingBlock } from './training-layout';
+  import { fitTrainingPanel } from './training-panel-fit';
+
+  interface Props {
+    block: TrainingBlock;
+    summary?: string;
+    editing: boolean;
+    onedit: () => void;
+    children: Snippet;
+  }
+
+  let { block, summary, editing, onedit, children }: Props = $props();
+
+  const id = $props.id();
+  let viewport: HTMLDivElement;
+  let width = $state(0);
+  let height = $state(0);
+  let expanded = $state(false);
+  let expandedZoom = $state(1);
+  let expandedWidth = $state(0);
+  let expandedHeight = $state(0);
+
+  const name = $derived(TRAINING_BLOCK_LABELS[block]);
+  const fit = $derived(fitTrainingPanel(block, width, height));
+
+  function sizeOverlay() {
+    const stageZoom = viewport.getBoundingClientRect().width / viewport.offsetWidth;
+    const availableWidth = window.innerWidth - 24;
+    const scale = Math.min(1, availableWidth / 640);
+    expandedWidth = Math.min(920, availableWidth / scale);
+    expandedHeight = Math.min(560, (window.innerHeight - 48) / scale);
+    expandedZoom = scale / stageZoom;
+  }
+</script>
+
+<svelte:window
+  onresize={() => {
+    if (expanded) sizeOverlay();
+  }}
+/>
+
+<div
+  bind:this={viewport}
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+  class="panel-viewport"
+  inert={editing && height < 22}
+>
+  {#if fit.compact}
+    <div class="compact-panel">
+      <button
+        type="button"
+        class="summary"
+        title={summary ? `${name}, ${summary}` : name}
+        aria-label={`Expand ${name}`}
+        aria-expanded={expanded}
+        aria-haspopup="dialog"
+        popovertarget={id}
+      >
+        {#if !summary || width >= 205}
+          <span>{name}</span>
+        {/if}
+        {#if summary}
+          <strong>{summary}</strong>
+        {/if}
+        <Icon
+          name="expand"
+          size={14}
+        />
+      </button>
+      {#if block === 'header' && !editing && !expanded}
+        <Button
+          size="sm"
+          icon="edit"
+          ariaLabel="Edit layout"
+          title="Edit layout"
+          variant="ghost"
+          onclick={onedit}
+        />
+      {/if}
+    </div>
+  {/if}
+  <div
+    {id}
+    class="panel-surface"
+    popover={fit.compact ? 'auto' : undefined}
+    role={fit.compact ? 'dialog' : undefined}
+    aria-label={fit.compact ? name : undefined}
+    style:zoom={fit.compact ? expandedZoom : fit.zoom}
+    style:width={fit.compact ? `${expandedWidth}px` : undefined}
+    style:height={fit.compact ? `${expandedHeight}px` : undefined}
+    onbeforetoggle={(event) => {
+      if (event.newState === 'open') sizeOverlay();
+    }}
+    ontoggle={(event) => (expanded = event.newState === 'open')}
+  >
+    {#if fit.compact}
+      <div class="expanded-title">
+        <strong>{name}</strong>
+        <button
+          type="button"
+          aria-label={`Collapse ${name}`}
+          title={`Collapse ${name}`}
+          popovertarget={id}
+          popovertargetaction="hide"
+        >
+          <Icon
+            name="close"
+            size={18}
+          />
+        </button>
+      </div>
+    {/if}
+    <div class="panel-content">
+      {@render children()}
+    </div>
+  </div>
+</div>
+
+<style>
+  @import './training-panel-content.css';
+</style>

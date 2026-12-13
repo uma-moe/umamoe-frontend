@@ -48,8 +48,8 @@
       </p>
       <p>
         Select <strong>Edit layout</strong>
-        beside Tools. Drag a panel by its title and resize it from an edge or corner. Hide it with the
-        eye button or open
+        beside Tools. Drag a panel by its title and resize it from an edge or corner. Small panels show
+        a summary you can expand. Hide a panel with the eye button or open
         <strong>Visibility</strong>
         to bring it back. Select
         <strong>Done</strong>
