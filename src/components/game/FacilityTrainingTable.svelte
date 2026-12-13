@@ -58,7 +58,6 @@
     onselectfacility?: (facilityIndex: number | null) => void;
     onhoverfacility?: (facilityIndex: number | null) => void;
     ongainmodechange?: (mode: GainDisplayMode) => void;
-    oncustomize?: () => void;
     onopenraces?: () => void;
   }
 
@@ -82,7 +81,6 @@
     onselectfacility,
     onhoverfacility,
     ongainmodechange,
-    oncustomize,
     onopenraces
   }: Props = $props();
 
@@ -689,18 +687,6 @@
         label="Training view layout"
         onchange={saveDisplayMode}
       />
-      {#if oncustomize}
-        <Button
-          variant="secondary"
-          size="sm"
-          icon="tune"
-          title="Customize training"
-          ariaLabel="Customize training"
-          onclick={oncustomize}
-        >
-          Customize
-        </Button>
-      {/if}
     </div>
   </header>
 

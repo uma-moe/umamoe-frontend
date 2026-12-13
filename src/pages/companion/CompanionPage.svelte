@@ -86,17 +86,33 @@
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
+  let layoutDraft = $state.raw<TrainingDisplay | null>(null);
   let customizeTraining = $state(false);
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
 
   const session = new CompanionBridgeSession();
 
-  function applyTrainingDisplay(next: TrainingDisplay) {
+  function saveDisplay(next: TrainingDisplay) {
     trainingDisplay = next;
     displaySaveFailed = !saveTrainingDisplay(next);
+    layoutDraft = null;
+  }
+
+  function applyTrainingDisplay(next: TrainingDisplay) {
+    if (layoutDraft) layoutDraft = next;
+    else saveDisplay(next);
+
     customizeTraining = false;
   }
+
+  $effect(() => {
+    if (!layoutDraft) return;
+    if (activeTab === 'career' && careerCockpitActive && careerEndView === null) return;
+
+    layoutDraft = null;
+    customizeTraining = false;
+  });
 
   const hasLiveCareer = $derived(
     Boolean(
@@ -543,7 +559,9 @@
       {:else if activeTab === 'career'}
         <CareerHelperPanel
           {session}
-          display={trainingDisplay}
+          savedDisplay={trainingDisplay}
+          bind:layoutDraft
+          onSaveDisplay={saveDisplay}
           onCustomizeTraining={() => (customizeTraining = true)}
           accountId={selectedAccountId}
           {stageLayout}
@@ -571,7 +589,8 @@
 
 {#if customizeTraining}
   <TrainingDisplayDialog
-    display={trainingDisplay}
+    display={layoutDraft ?? trainingDisplay}
+    visibilityOnly={layoutDraft !== null}
     onapply={applyTrainingDisplay}
     onclose={() => (customizeTraining = false)}
   />

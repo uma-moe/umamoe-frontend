@@ -9,11 +9,12 @@
 
   interface Props {
     display: TrainingDisplay;
+    visibilityOnly?: boolean;
     onapply: (next: TrainingDisplay) => void;
     onclose: () => void;
   }
 
-  let { display, onapply, onclose }: Props = $props();
+  let { display, visibilityOnly = false, onapply, onclose }: Props = $props();
 
   function options<Key extends string>(labels: Record<Key, string>) {
     const items: { key: Key; label: string }[] = [];
@@ -86,22 +87,24 @@
   open
   compact
   title="Customize training"
-  description="Saved in this browser"
+  description={visibilityOnly ? 'Select Done on the turn to save' : 'Saved in this browser'}
   maxWidth="600px"
   maxHeight="92dvh"
   {onclose}
 >
-  <div class="display-tabs">
-    <Tabs
-      label="Training display"
-      items={tabs}
-      value={tab}
-      variant="pills"
-      compact
-      onchange={(next) => (tab = next)}
-    />
-  </div>
-  {#if tab === 'layout'}
+  {#if !visibilityOnly}
+    <div class="display-tabs">
+      <Tabs
+        label="Training display"
+        items={tabs}
+        value={tab}
+        variant="pills"
+        compact
+        onchange={(next) => (tab = next)}
+      />
+    </div>
+  {/if}
+  {#if !visibilityOnly && tab === 'layout'}
     <TrainingLayoutEditor
       order={draft.order}
       onchange={(order) => (draft.order = order)}

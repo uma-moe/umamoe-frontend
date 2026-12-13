@@ -1,4 +1,4 @@
-import { readTrainingOrder } from './training-layout';
+import { readTrainingOrder, type TrainingBlock } from './training-layout';
 
 const DISPLAY_KEY = 'uma:companion-training-display-v1';
 const LEGACY_ROWS_KEY = 'uma:companion-table-rows-v2';
@@ -71,6 +71,33 @@ export const OFFER_DETAILS = [
   'rainbows',
   'partners'
 ] as const satisfies readonly (keyof FacilityTableRowPrefs)[];
+
+export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock): TrainingDisplay {
+  switch (block) {
+    case 'header':
+      return display;
+    case 'timeline':
+    case 'setup':
+    case 'training':
+    case 'skills':
+    case 'deck':
+    case 'scenario':
+      return { ...display, panels: { ...display.panels, [block]: false } };
+    case 'spotlight':
+      return { ...display, panels: { ...display.panels, events: false, preRace: false } };
+    case 'details':
+      return { ...display, panels: { ...display.panels, goals: false, pace: false } };
+    case 'footer':
+      return {
+        ...display,
+        footer: { counters: false, levels: false, fans: false, inspiration: false }
+      };
+    default: {
+      const unknown: never = block;
+      throw new Error(`Unknown training block: ${unknown}`);
+    }
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

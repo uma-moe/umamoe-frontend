@@ -2,10 +2,66 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TRAINING_DISPLAY,
   OFFER_DETAILS,
+  hideTrainingBlock,
   loadTrainingDisplay,
   readTrainingDisplay,
   saveTrainingDisplay
 } from './training-display';
+
+describe('Hiding Career Helper blocks', () => {
+  it('keeps the turn header available', () => {
+    const display = readTrainingDisplay({ header: { mood: false } });
+
+    expect(hideTrainingBlock(display, 'header')).toBe(display);
+  });
+
+  it.each(['timeline', 'setup', 'training', 'skills', 'deck', 'scenario'] as const)(
+    'hides only %s without changing the saved layout',
+    (block) => {
+      const saved = readTrainingDisplay({ rows: { failRate: false } });
+      const expectedPanels = { ...saved.panels, [block]: false };
+
+      const next = hideTrainingBlock(saved, block);
+
+      expect(saved.panels[block]).toBe(true);
+      expect(next).toEqual({ ...saved, panels: expectedPanels });
+    }
+  );
+
+  it('hides events and previews together without hiding the details tabs', () => {
+    const saved = readTrainingDisplay(null);
+
+    const next = hideTrainingBlock(saved, 'spotlight');
+
+    expect(next.panels).toEqual({
+      ...DEFAULT_TRAINING_DISPLAY.panels,
+      events: false,
+      preRace: false
+    });
+    expect(saved).toEqual(DEFAULT_TRAINING_DISPLAY);
+  });
+
+  it('hides goals and pace independently of the scenario panel', () => {
+    const saved = readTrainingDisplay(null);
+
+    const next = hideTrainingBlock(saved, 'details');
+
+    expect(next.panels).toEqual({ ...DEFAULT_TRAINING_DISPLAY.panels, goals: false, pace: false });
+    expect(saved).toEqual(DEFAULT_TRAINING_DISPLAY);
+  });
+
+  it('hides every footer item while keeping fans and inspiration elsewhere', () => {
+    const saved = readTrainingDisplay(null);
+
+    const next = hideTrainingBlock(saved, 'footer');
+
+    expect(next).toEqual({
+      ...DEFAULT_TRAINING_DISPLAY,
+      footer: { counters: false, levels: false, fans: false, inspiration: false }
+    });
+    expect(saved).toEqual(DEFAULT_TRAINING_DISPLAY);
+  });
+});
 
 describe('Career Helper display', () => {
   afterEach(() => {

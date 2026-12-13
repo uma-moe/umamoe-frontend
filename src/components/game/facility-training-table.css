@@ -109,19 +109,6 @@
   flex: none;
 }
 
-.training-controls :global(.ui-button) {
-  height: var(--control-height);
-  min-height: var(--control-height);
-  padding: 0 6px;
-  font-size: 11px;
-  gap: 4px;
-}
-
-.training-controls :global(.ui-button svg) {
-  width: 14px;
-  height: 14px;
-}
-
 .ev-val {
   font-size: 18px;
   font-weight: 850;

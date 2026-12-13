@@ -3,14 +3,22 @@ import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 
 const sampleTurn = '/companion/career?sample=1';
 
-async function openTrainingOptions(page: Page) {
-  const name = 'Customize training';
-  await page.getByRole('button', { name, exact: true }).click();
+async function openVisibility(page: Page) {
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  await page.getByRole('button', { name: 'Visibility', exact: true }).click();
 
-  const dialog = page.getByRole('dialog', { name });
+  const dialog = page.getByRole('dialog', { name: 'Customize training' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'Layout' })).toHaveCount(0);
 
   return dialog;
+}
+
+async function saveVisibility(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -20,47 +28,39 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://127.0.0.1:42420/**', (route) => route.abort());
 });
 
-test('panel choices survive reload and resetting defaults requires Apply', async ({ page }) => {
+test('Edit layout beside Tools previews hidden panels until Done or Cancel', async ({ page }) => {
   await page.goto(sampleTurn);
+  const actions = page.locator('.hero-actions');
+  const edit = actions.getByRole('button', { name: 'Edit layout', exact: true });
   const timeline = page.getByRole('region', { name: 'Scenario timeline and turn log' });
   const planner = page.getByRole('region', { name: 'Skill hints and SP planner' });
-  await expect(timeline).toBeVisible({ timeout: 15_000 });
-  await expect(planner).toBeVisible();
+  const hideTimeline = page.getByRole('button', { name: 'Hide Timeline', exact: true });
+  await expect(edit).toBeInViewport({ timeout: 15_000 });
+  await expect(actions.getByRole('button', { name: /tools/i })).toBeVisible();
+  await expect(hideTimeline).toBeHidden();
 
-  const dialog = await openTrainingOptions(page);
-  const showTimeline = dialog.getByRole('checkbox', { name: 'Timeline' });
-  const showPlanner = dialog.getByRole('checkbox', { name: 'Skill planner' });
-  const apply = dialog.getByRole('button', { name: 'Apply' });
-  const reset = dialog.getByRole('button', { name: 'Reset defaults' });
-
-  await showTimeline.uncheck();
-  await showPlanner.uncheck();
-  await apply.click();
+  await edit.click();
+  await hideTimeline.click();
+  await expect(timeline).toBeHidden();
+  await page.getByRole('button', { name: 'Visibility', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  await expect(dialog.getByRole('checkbox', { name: 'Timeline' })).not.toBeChecked();
+  await dialog.getByRole('checkbox', { name: 'Skill planner' }).uncheck();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog).toBeHidden();
-  await expect(timeline).toBeHidden();
   await expect(planner).toBeHidden();
 
-  await page.reload();
-  await expect(page.getByRole('region', { name: 'Training offers' })).toBeVisible();
-  await expect(timeline).toBeHidden();
-  await expect(planner).toBeHidden();
-
-  await openTrainingOptions(page);
-  await reset.click();
-  await expect(showTimeline).toBeChecked();
-  await expect(showPlanner).toBeChecked();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(timeline).toBeHidden();
-  await expect(planner).toBeHidden();
-
-  await openTrainingOptions(page);
-  await expect(showTimeline).not.toBeChecked();
-  await reset.click();
-  await apply.click();
-  await page.reload();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(timeline).toBeVisible();
   await expect(planner).toBeVisible();
+  await expect(hideTimeline).toBeHidden();
+
+  await edit.click();
+  await hideTimeline.click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.reload();
+  await expect(planner).toBeVisible();
+  await expect(timeline).toBeHidden();
 });
 
 test('Matrix and Cards share the EV score and energy change choices', async ({ page }) => {
@@ -71,13 +71,12 @@ test('Matrix and Cards share the EV score and energy change choices', async ({ p
   await expect(score).toBeVisible({ timeout: 15_000 });
   await expect(energy).toBeVisible();
 
-  const dialog = await openTrainingOptions(page);
+  const dialog = await openVisibility(page);
   const showScore = dialog.getByRole('checkbox', { name: 'EV score' });
   const showEnergy = dialog.getByRole('checkbox', { name: 'Energy change' });
-  const apply = dialog.getByRole('button', { name: 'Apply' });
   await showScore.uncheck();
   await showEnergy.uncheck();
-  await apply.click();
+  await saveVisibility(page);
 
   await expect(offers.getByRole('table')).toBeVisible();
   await expect(score).toBeHidden();
@@ -89,16 +88,38 @@ test('Matrix and Cards share the EV score and energy change choices', async ({ p
   await expect(cards.getByText('EV', { exact: true })).toHaveCount(0);
   await expect(cards.locator('.tile-energy')).toHaveCount(0);
 
-  await openTrainingOptions(page);
+  await openVisibility(page);
   await showScore.check();
   await showEnergy.check();
-  await apply.click();
+  await saveVisibility(page);
   await expect(cards.getByText('EV', { exact: true }).first()).toBeVisible();
   await expect(cards.locator('.tile-energy').first()).toBeVisible();
 
   await offers.getByRole('radio', { name: 'Matrix' }).click();
   await expect(score).toBeVisible();
   await expect(energy).toBeVisible();
+});
+
+test('Escape closes Visibility before it discards a pending keyboard move', async ({ page }) => {
+  await page.goto(sampleTurn);
+  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+  const first = page.locator('[data-training-block]').first();
+  await edit.click();
+  await page.getByRole('button', { name: 'Move Timeline', exact: true }).press('ArrowUp');
+  await expect(first).toHaveAttribute('data-training-block', 'timeline');
+
+  const visibility = page.getByRole('button', { name: 'Visibility', exact: true });
+  await visibility.click();
+  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(visibility).toBeVisible();
+  await expect(first).toHaveAttribute('data-training-block', 'timeline');
+
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeVisible();
+  await expect(first).toHaveAttribute('data-training-block', 'header');
 });
 
 test('Settings can restore hidden training offers on a narrow screen', async ({ page }) => {
@@ -109,19 +130,20 @@ test('Settings can restore hidden training offers on a narrow screen', async ({ 
   await expect(offers).toBeVisible({ timeout: 15_000 });
   await expect(deck).toBeVisible();
 
-  const dialog = await openTrainingOptions(page);
-  const showOffers = dialog.getByRole('checkbox', { name: 'Training offers' });
-  const showDeck = dialog.getByRole('checkbox', { name: 'Support deck' });
-  const apply = dialog.getByRole('button', { name: 'Apply' });
-  await showOffers.uncheck();
-  await showDeck.uncheck();
-  await apply.click();
-  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  await page.getByRole('button', { name: 'Hide Training offers', exact: true }).click();
+  await page.getByRole('button', { name: 'Hide Support deck', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(offers).toBeHidden();
   await expect(deck).toBeHidden();
 
   await page.goto('/companion/settings');
-  await openTrainingOptions(page);
+  await page.getByRole('button', { name: 'Customize training' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  const showOffers = dialog.getByRole('checkbox', { name: 'Training offers' });
+  const showDeck = dialog.getByRole('checkbox', { name: 'Support deck' });
+  const apply = dialog.getByRole('button', { name: 'Apply' });
+  await expect(dialog.getByRole('tab', { name: 'Layout' })).toBeVisible();
   await expect(dialog).toBeInViewport({ ratio: 0.99 });
   const overflow = await dialog
     .locator('.dialog-panel > .content')
@@ -142,10 +164,9 @@ test('a minimal display keeps the current turn and a way to restore every panel'
   page
 }) => {
   await page.goto(sampleTurn);
-  const dialog = await openTrainingOptions(page);
-  const apply = dialog.getByRole('button', { name: 'Apply' });
   const turn = page.locator('.hero-turn-tag');
   const currentTurn = await turn.innerText();
+  const dialog = await openVisibility(page);
 
   for (const group of ['Career Helper', 'Turn header', 'Footer']) {
     const section = dialog.getByRole('group', { name: group, exact: true });
@@ -154,8 +175,7 @@ test('a minimal display keeps the current turn and a way to restore every panel'
     }
   }
 
-  await apply.click();
-  await expect(dialog).toBeHidden();
+  await saveVisibility(page);
   await expect(turn).toHaveText(currentTurn);
   await expect(page.locator('[data-training-block]')).toHaveCount(1);
   await expect(page.locator('[data-training-block]')).toHaveAttribute(
@@ -164,9 +184,9 @@ test('a minimal display keeps the current turn and a way to restore every panel'
   );
   await expect(page.getByRole('button', { name: 'Preview Event' })).toBeHidden();
 
-  await openTrainingOptions(page);
+  await openVisibility(page);
   await dialog.getByRole('button', { name: 'Reset defaults' }).click();
-  await apply.click();
+  await saveVisibility(page);
   await expect(page.getByRole('region', { name: 'Training offers' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview Event' })).toBeVisible();
 });
@@ -186,11 +206,9 @@ test('dragging Training offers after Skill planner saves the desktop layout unti
   const reordered = ['skills', 'training'];
   await expect.poll(panelOrder, { timeout: 15_000 }).toEqual(original);
 
-  const dialog = await openTrainingOptions(page);
-  await dialog.getByRole('tab', { name: 'Layout' }).click();
-  const order = dialog.getByRole('list', { name: 'Training panel order' });
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
   const handleCenter = (name: string) =>
-    order.getByRole('button', { name, exact: true }).evaluate((button) => {
+    panels.getByRole('button', { name, exact: true }).evaluate((button) => {
       const { x, y, width, height } = button.getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
     });
@@ -201,7 +219,8 @@ test('dragging Training offers after Skill planner saves the desktop layout unti
   await page.mouse.down();
   await page.mouse.move(end.x, end.y, { steps: 12 });
   await page.mouse.up();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(panelOrder).toEqual(reordered);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   await expect.poll(panelOrder).toEqual(reordered);
   const [planner, training] = await panels.evaluateAll((blocks) =>
@@ -215,9 +234,9 @@ test('dragging Training offers after Skill planner saves the desktop layout unti
 
   await page.reload();
   await expect.poll(panelOrder, { timeout: 15_000 }).toEqual(reordered);
-  await openTrainingOptions(page);
+  const dialog = await openVisibility(page);
   await dialog.getByRole('button', { name: 'Reset defaults' }).click();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await saveVisibility(page);
   await expect.poll(panelOrder).toEqual(original);
 });
 
@@ -229,14 +248,16 @@ test('ArrowDown moves the support deck after Scenario on wide and narrow layouts
   const scenario = page.locator('[data-training-block="scenario"]');
   await expect(deck).toBeVisible({ timeout: 15_000 });
 
-  const dialog = await openTrainingOptions(page);
-  await dialog.getByRole('tab', { name: 'Layout' }).click();
-  const order = dialog.getByRole('list', { name: 'Training panel order' });
-  const handle = order.getByRole('button', { name: 'Move Support deck', exact: true });
+  const handle = deck.getByRole('button', { name: 'Move Support deck', exact: true });
+  await expect(handle).toBeHidden();
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  await expect(scenario).toBeVisible();
+  await expect(scenario.or(deck).first()).toHaveAttribute('data-training-block', 'deck');
   await handle.press('ArrowDown');
-  await dialog.getByRole('button', { name: 'Apply' }).click();
-  await expect(dialog).toBeHidden();
+  await expect(scenario.or(deck).first()).toHaveAttribute('data-training-block', 'scenario');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
 
+  await expect(handle).toBeHidden();
   await expect(scenario).toBeVisible();
   await expect(deck).toBeVisible();
   await expect(scenario.or(deck).first()).toHaveAttribute('data-training-block', 'scenario');

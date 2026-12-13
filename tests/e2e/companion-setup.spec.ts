@@ -448,6 +448,17 @@ test('edits an active setup across sections and opens the legacy routes', async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockOwnerProfile(page, []);
   await mockActiveCareer()(page);
+  const headers = { 'access-control-allow-origin': '*' };
+  await page.route('**/api/friends/rentals', (route) =>
+    route.fulfill({ headers, json: { rentals: [] } })
+  );
+  await page.route('**/api/simdata/manifest', (route) =>
+    route.fulfill({ headers, json: { snapshots: [] } })
+  );
+  await page.route('**/api/sim/skill-explorer/index.json.gz', (route) =>
+    route.fulfill({ json: { buildSize: 0, courses: [], skills: {} } })
+  );
+
   await page.goto('/companion/setup');
 
   const companionTabs = page.getByRole('tablist', { name: 'Companion sections' });

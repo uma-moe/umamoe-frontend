@@ -51,7 +51,7 @@ test('selects one trainee outfit, restores the selection and clears it', async (
   );
   expect(selectorWidth).toBeCloseTo(scenarioWidth, 0);
 
-  await chosen.click();
+  await chosen.press('Enter');
   await expect(dialog.getByRole('radio', { checked: true })).toContainText(subtitle);
   await page.keyboard.press('Escape');
   await expect(chosen).toBeFocused();

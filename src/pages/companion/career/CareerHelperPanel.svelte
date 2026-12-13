@@ -23,7 +23,7 @@
   } from '@/components/game/FacilityTrainingTable.svelte';
   import TrainingLayout from './display/TrainingLayout.svelte';
   import { usesCompactTrainingLayout } from './display/training-layout';
-  import type { TrainingDisplay } from './display/training-display';
+  import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
   import ScenarioTrackerPanel from '@/components/game/ScenarioTrackerPanel.svelte';
   import ScheduleCountdown from '@/components/game/ScheduleCountdown.svelte';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
@@ -160,7 +160,9 @@
 
   interface Props {
     session: CompanionBridgeSession;
-    display: TrainingDisplay;
+    savedDisplay: TrainingDisplay;
+    layoutDraft: TrainingDisplay | null;
+    onSaveDisplay: (next: TrainingDisplay) => void;
     onCustomizeTraining: () => void;
     accountId: string;
     stageLayout?: CompanionStageLayout;
@@ -172,7 +174,9 @@
 
   let {
     session,
-    display,
+    savedDisplay,
+    layoutDraft = $bindable(),
+    onSaveDisplay,
     onCustomizeTraining,
     accountId,
     stageLayout = 'wide',
@@ -283,6 +287,8 @@
   let hoveredEventPreview = $state<EventChoiceHoverPreview | null>(null);
   let selectedEventChoice = $state<AnalyzedEventChoice | null>(null);
   let gainMode = $state<GainDisplayMode>(loadStoredGainMode());
+  const editingLayout = $derived(layoutDraft !== null);
+  const display = $derived(layoutDraft ?? savedDisplay);
   const panels = $derived(display.panels);
   let hideMaxed = $state(loadStoredHideMaxed());
   let spStrategy = $state<SpPlannerStrategy>('rating');
@@ -2100,7 +2106,9 @@
     )
   );
 
-  const compactLayout = $derived(usesCompactTrainingLayout(stageLayout, display.order));
+  const compactLayout = $derived(
+    !editingLayout && usesCompactTrainingLayout(stageLayout, display.order)
+  );
 
   const utilityTabItems = $derived.by<TabItem[]>(() => {
     const items: TabItem[] = [];
@@ -2175,6 +2183,15 @@
   const showFooter = $derived(
     display.footer.counters || display.footer.levels || showFanWarning || showInspirationTimer
   );
+
+  function toggleLayoutEditing() {
+    if (layoutDraft) {
+      onSaveDisplay(layoutDraft);
+      return;
+    }
+
+    layoutDraft = savedDisplay;
+  }
 
   function handleToolSelect(id: string): void {
     if (id === 'optimizer') void handleOpenOptimizer();
@@ -2461,17 +2478,23 @@
           isSample={career.isSample}
         >
           {#snippet actions()}
-            {#if !panels.training}
+            {#if editingLayout}
               <Button
-                icon="tune"
+                icon="eye"
                 size="sm"
                 variant="secondary"
                 onclick={onCustomizeTraining}
               >
-                Customize training
+                Visibility
               </Button>
-            {/if}
-            {#if showFinalBuyButton}
+              <Button
+                size="sm"
+                variant="ghost"
+                onclick={() => (layoutDraft = null)}
+              >
+                Cancel
+              </Button>
+            {:else if showFinalBuyButton}
               <Button
                 variant={isEndBuyOpen ? 'primary' : 'secondary'}
                 size="sm"
@@ -2488,6 +2511,15 @@
                 {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
               </Button>
             {/if}
+            <Button
+              icon={editingLayout ? 'check' : 'edit'}
+              variant={editingLayout ? 'primary' : 'secondary'}
+              size="sm"
+              ariaPressed={editingLayout}
+              onclick={toggleLayoutEditing}
+            >
+              {editingLayout ? 'Done' : 'Edit layout'}
+            </Button>
             <Menu
               label="Tools"
               ariaLabel="Export and simulator tools"
@@ -2626,7 +2658,6 @@
           onselectfacility={handleSelectFacility}
           onhoverfacility={(idx) => (hoveredFacility = idx)}
           ongainmodechange={saveGainMode}
-          oncustomize={onCustomizeTraining}
           onopenraces={panels.goals ? () => selectUtilityTab('goals') : undefined}
         />
       {/snippet}
@@ -3421,6 +3452,10 @@
       <TrainingLayout
         layout={stageLayout}
         order={display.order}
+        editing={editingLayout}
+        onreorder={(order) => (layoutDraft = { ...display, order })}
+        onhide={(block) => (layoutDraft = hideTrainingBlock(display, block))}
+        oncancel={() => (layoutDraft = null)}
         blocks={{
           header: turnHeader,
           timeline: panels.timeline ? timeline : undefined,

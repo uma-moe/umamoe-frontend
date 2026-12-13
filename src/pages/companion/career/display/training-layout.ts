@@ -73,14 +73,16 @@ function isFullWidth(block: TrainingBlock, layout: CompanionStageLayout) {
 export function trainingRows({
   order,
   layout,
+  editing = false,
   visible
 }: {
   order: TrainingBlock[];
   layout: CompanionStageLayout;
+  editing?: boolean;
   visible: (block: TrainingBlock) => boolean;
 }): TrainingBlock[][] {
   // The original docked layout stacks the deck and detail tabs beside the skill planner.
-  if (usesCompactTrainingLayout(layout, order)) {
+  if (!editing && usesCompactTrainingLayout(layout, order)) {
     const rows: TrainingBlock[][] = [
       ['header'],
       ['timeline'],

@@ -56,4 +56,17 @@ describe('Career Helper layout', () => {
     expect(rows).toContainEqual(['training']);
     expect(rows.every((row) => row.length >= 1 && row.length <= 2)).toBe(true);
   });
+
+  it('lets docked players move Scenario independently while editing the default layout', () => {
+    const rows = trainingRows({
+      order: [...DEFAULT_TRAINING_ORDER],
+      layout: 'tall',
+      editing: true,
+      visible: () => true
+    });
+
+    expect(rows.flat()).toEqual(DEFAULT_TRAINING_ORDER);
+    expect(rows).toContainEqual(['training']);
+    expect(rows.every((row) => row.length <= 2)).toBe(true);
+  });
 });
