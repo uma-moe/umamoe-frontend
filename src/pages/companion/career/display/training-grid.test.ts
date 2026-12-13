@@ -3,7 +3,9 @@ import {
   GRID_COLUMN_STEPS,
   GRID_ROW_HEIGHT,
   GRID_ROW_STEPS,
+  bringPanelToFront,
   clampGridRect,
+  overlappingBlocks,
   gridColumns,
   placeGridBlock,
   populateTrainingGrid,
@@ -143,13 +145,22 @@ describe('Career Helper grid population', () => {
     expect(readTrainingGrid(visible, 'wide')).toEqual(visible);
   });
 
-  it('retains hidden positions only where they do not conflict with visible changes', () => {
-    const saved = { training, skills, deck };
-    const visible = { training: { ...training, x: 96 } };
+  it('keeps hidden positions and layers even when visible panels cover them', () => {
+    const saved = {
+      training: { ...training, layer: 1 },
+      skills: { ...skills, layer: 3 },
+      deck: { ...deck, layer: 2 }
+    };
+    const visible = { training: { ...saved.training, x: 96 } };
 
     const merged = retainHiddenBlocks(visible, saved);
+    const promoted = bringPanelToFront(merged, 'training');
 
-    expect(merged).toEqual({ ...visible, deck });
+    expect(merged).toEqual({ ...visible, skills: saved.skills, deck: saved.deck });
+    expect(overlappingBlocks(merged)).toEqual(['training', 'skills']);
+    expect(overlappingBlocks(promoted)).toEqual(['skills', 'training']);
+    expect(readTrainingGrid(promoted, 'wide')).toEqual(promoted);
+    expect(saved.training.x).toBe(0);
     expect(retainHiddenBlocks(visible, undefined)).toEqual(visible);
     expect(retainHiddenBlocks({}, saved)).toEqual(saved);
     expect(populateTrainingGrid({ rows: [], layout: 'wide', grid: saved })).toEqual({});
@@ -172,8 +183,8 @@ describe('Career Helper grid bounds', () => {
   });
 });
 
-describe('Career Helper grid placement', () => {
-  it('drops a small panel at the top and pushes larger overlapping panels down', () => {
+describe('Career Helper manual placement', () => {
+  it('moves a small panel over a larger one without displacing either neighbor', () => {
     const header = { x: 0, y: 0, w: 192, h: 48 };
     const timeline = { x: 0, y: 48, w: 192, h: 28 };
     const grid = { header, timeline, footer: { x: 0, y: 180, w: 16, h: 8 } };
@@ -181,106 +192,119 @@ describe('Career Helper grid placement', () => {
 
     const next = placeGridBlock({ grid, block: 'footer', rect, layout: 'wide' });
 
-    expect(next).toEqual({
-      header: { ...header, y: 8 },
-      timeline: { ...timeline, y: 56 },
-      footer: rect
-    });
+    expect(next).toMatchObject({ header, timeline, footer: rect });
+    expect(overlappingBlocks(next)).toEqual(['header', 'footer']);
+    expect(grid.footer.y).toBe(180);
     expect(readTrainingGrid(next, 'wide')).toEqual(next);
   });
 
-  it('swaps upward into an occupied slot without moving the dragged panel down', () => {
+  it('allows full coverage when dragging up from the bottom row', () => {
     const top = { x: 16, y: 0, w: 16, h: 8 };
     const bottom = { ...top, y: 2040 };
     const grid = { training: top, header: bottom };
 
     const next = placeGridBlock({ grid, block: 'header', rect: top, layout: 'tall' });
 
-    expect(next).toEqual({ training: bottom, header: top });
+    expect(next).toMatchObject({ training: top, header: top });
+    expect(overlappingBlocks(next)).toEqual(['training', 'header']);
+    expect(grid).toEqual({ training: top, header: bottom });
   });
 
-  it('keeps intentional gaps and leaves the input grid unchanged', () => {
+  it('keeps intentional gaps and makes the placed panel the frontmost one', () => {
     const grid = { training, skills };
     const rect = { ...training, x: 32, y: 120 };
 
     const next = placeGridBlock({ grid, block: 'training', rect, layout: 'wide' });
 
-    expect(next).toEqual({ training: rect, skills });
+    expect(next).toEqual({ training: { ...rect, layer: 2 }, skills: { ...skills, layer: 1 } });
+    expect(overlappingBlocks(next)).toEqual([]);
     expect(grid.training).toEqual({ x: 0, y: 0, w: 96, h: 48 });
-    expect(readTrainingGrid(next, 'wide')).toEqual(next);
   });
 
-  it('swaps a single collider without changing its size', () => {
+  it('resizes across multiple panels without pushing them down or sideways', () => {
     const grid = { training, skills, deck };
-    const rect = { ...training, y: 48 };
+    const rect = { ...training, w: 125, h: 55 };
 
     const next = placeGridBlock({ grid, block: 'training', rect, layout: 'wide' });
 
-    expect(next).toEqual({ training: rect, skills, deck: { ...deck, y: 0 } });
-    expect(grid.deck.y).toBe(48);
-  });
-
-  it('uses the free edge of the source when a drag only vacates part of it', () => {
-    const grid = { training: { ...training, x: 96 }, deck: { ...deck, y: 0 } };
-    const rect = { ...training, x: 32 };
-
-    const next = placeGridBlock({ grid, block: 'training', rect, layout: 'wide' });
-
-    expect(next.deck).toEqual({ ...deck, x: 128, y: 0 });
+    expect(next).toMatchObject({ training: rect, skills, deck });
+    expect(overlappingBlocks(next)).toEqual(['skills', 'deck', 'training']);
     expect(readTrainingGrid(next, 'wide')).toEqual(next);
   });
 
-  it('pushes larger colliders down when a swap cannot fit', () => {
-    const grid = { training, deck };
-    const rect = { ...deck, y: 0 };
-
-    const next = placeGridBlock({ grid, block: 'deck', rect, layout: 'wide' });
-
-    expect(next).toEqual({ training: { ...training, y: 24 }, deck: rect });
-  });
-
-  it('cascades a resize down through stacked panels without disturbing the next column', () => {
-    const footer = { x: 0, y: 72, w: 192, h: 12 };
-    const grid = { footer, deck, skills, training };
-    const rect = { ...training, h: 60 };
-
-    const next = placeGridBlock({ grid, block: 'training', rect, layout: 'wide' });
-
-    expect(next).toEqual({
-      training: rect,
-      skills,
-      deck: { ...deck, y: 60 },
-      footer: { ...footer, y: 84 }
-    });
-    expect(readTrainingGrid(next, 'wide')).toEqual(next);
-  });
-
-  it('resolves multiple hits consistently regardless of key order', () => {
-    const insert = (grid: TrainingGrid) =>
-      placeGridBlock({
-        grid,
-        block: 'header',
-        rect: { x: 8, y: 4, w: 216, h: 32 },
-        layout: 'wide'
-      });
-
-    const next = insert({ training, skills, deck });
-
-    expect(next).toEqual(insert({ deck, skills, training }));
-    expect(next.header).toEqual({ x: 0, y: 4, w: 192, h: 32 });
-    expect(next.training?.y).toBe(36);
-    expect(next.skills?.y).toBe(36);
-    expect(next.deck?.y).toBe(84);
-    expect(readTrainingGrid(next, 'wide')).toEqual(next);
-  });
-
-  it('keeps the previous grid if a cascade would exceed the last row', () => {
+  it('clamps the active panel to the grid when dropping on occupied bottom rows', () => {
     const grid = { deck: { ...deck, y: 2024 } };
-    const rect = { ...training, y: 2000 };
+    const rect = { ...training, x: 40, y: 2048, w: 200 };
 
     const next = placeGridBlock({ grid, block: 'training', rect, layout: 'tall' });
 
-    expect(next).toEqual(grid);
+    expect(next).toMatchObject({ deck: grid.deck, training: { ...training, y: 2000 } });
+    expect(overlappingBlocks(next)).toEqual(['deck', 'training']);
+  });
+
+  it('still finds an empty space for a new panel beside manually overlapped ones', () => {
+    const saved = { training: { ...training, layer: 2 }, skills: { ...training, layer: 1 } };
+
+    const grid = populateTrainingGrid({
+      rows: [['training', 'skills'], ['deck']],
+      layout: 'wide',
+      grid: saved
+    });
+
+    expect(grid).toMatchObject(saved);
+    expect(grid.deck).toBeDefined();
+    expect(overlappingBlocks(grid)).toEqual(['skills', 'training']);
+  });
+});
+
+describe('Career Helper panel layers', () => {
+  it('ignores panels touching only at edges and corners', () => {
+    expect(overlappingBlocks({ training, skills, deck })).toEqual([]);
+    expect(overlappingBlocks({ training })).toEqual([]);
+    expect(overlappingBlocks({})).toEqual([]);
+  });
+
+  it('lists each covered panel once across separate groups and promotes one panel globally', () => {
+    const grid = {
+      training: { ...training, layer: 4 },
+      skills: { ...skills, layer: 5 },
+      deck: { ...training, layer: 1 },
+      scenario: { ...skills, layer: 2 },
+      details: { ...training, layer: 3 }
+    };
+
+    const next = bringPanelToFront(grid, 'details');
+
+    expect(overlappingBlocks(grid)).toEqual(['deck', 'scenario', 'details', 'training', 'skills']);
+    expect(overlappingBlocks(next)).toEqual(['deck', 'scenario', 'training', 'skills', 'details']);
+    expect(next.details).toEqual({ ...training, layer: 5 });
+    expect(next.training).toEqual({ ...training, layer: 3 });
+    expect(grid.details.layer).toBe(3);
+    expect(readTrainingGrid(next, 'wide')).toEqual(next);
+  });
+
+  it('keeps layers unique and bounded after repeated promotions', () => {
+    let grid: TrainingGrid = {};
+    for (const id of DEFAULT_TRAINING_ORDER) grid[id] = training;
+
+    for (let pass = 0; pass < 3; pass++) {
+      for (const id of DEFAULT_TRAINING_ORDER) {
+        grid = bringPanelToFront(grid, id);
+        expect(grid[id]?.layer).toBe(DEFAULT_TRAINING_ORDER.length);
+      }
+    }
+
+    expect(overlappingBlocks(grid)).toEqual(DEFAULT_TRAINING_ORDER);
+    expect(new Set(Object.values(grid).map((rect) => rect.layer)).size).toBe(10);
+    expect(readTrainingGrid(JSON.parse(JSON.stringify(grid)), 'wide')).toEqual(grid);
+  });
+
+  it('does not invent a missing panel or a layer for a lone panel', () => {
+    const grid = { deck };
+
+    expect(bringPanelToFront(grid, 'training')).toEqual(grid);
+    expect(bringPanelToFront(grid, 'deck')).toEqual(grid);
+    expect(placeGridBlock({ grid, block: 'deck', rect: deck, layout: 'wide' })).toEqual(grid);
   });
 });
 
@@ -315,10 +339,24 @@ describe('Career Helper saved grids', () => {
     expect(readTrainingGrid({ training }, 'tall')).toEqual({ training });
   });
 
-  it('rejects overlaps, unknown blocks and malformed grid objects', () => {
-    const overlap = { training, skills: { ...skills, x: 88 } };
+  it('resolves ties deterministically for older layouts saved without layers', () => {
+    const overlap = { skills: { ...skills, x: 88 }, training };
+    const restored = readTrainingGrid(overlap, 'wide');
 
-    expect(readTrainingGrid(overlap, 'wide')).toBeUndefined();
+    expect(restored).toEqual({
+      training: { ...training, layer: 1 },
+      skills: { ...overlap.skills, layer: 2 }
+    });
+    expect(readTrainingGrid(restored, 'wide')).toEqual(restored);
+  });
+
+  it('keeps valid explicit layers even when the lower layer is zero', () => {
+    const grid = { training: { ...training, layer: 0 }, skills: { ...training, layer: 10 } };
+
+    expect(readTrainingGrid(grid, 'wide')).toEqual(grid);
+  });
+
+  it('rejects unknown blocks and malformed grid objects', () => {
     expect(readTrainingGrid({ training, other: deck }, 'wide')).toBeUndefined();
     expect(readTrainingGrid({ training, constructor: skills }, 'wide')).toBeUndefined();
     expect(readTrainingGrid({}, 'wide')).toBeUndefined();
@@ -337,6 +375,13 @@ describe('Career Helper saved grids', () => {
     { h: 196 },
     { h: Number.NaN },
     { x: Infinity },
+    { layer: -1 },
+    { layer: 11 },
+    { layer: 1.5 },
+    { layer: '1' },
+    { layer: null },
+    { layer: Number.NaN },
+    { layer: 1, extra: 1 },
     { extra: 1 }
   ])('rejects invalid rectangle fields %o', (fields) => {
     const grid = { training: { ...training, ...fields } };
@@ -372,11 +417,27 @@ describe('Career Helper legacy grid migration', () => {
     });
   });
 
+  it('scales legacy overlaps without changing their stacking order', () => {
+    const rect = { x: 0, y: 0, w: 12, h: 12 };
+    const grid = { training: { ...rect, layer: 2 }, deck: { ...rect, layer: 1 } };
+
+    expect(readLegacyTrainingGrid(grid, 'wide')).toEqual({
+      training: { ...training, layer: 2 },
+      deck: { ...training, layer: 1 }
+    });
+    expect(readLegacyTrainingGrid({ training: rect, deck: rect }, 'wide')).toMatchObject({
+      training,
+      deck: training
+    });
+  });
+
   it('rejects invalid legacy slots before scaling them into fine coordinates', () => {
     const rect = { x: 0, y: 0, w: 12, h: 12 };
     const grid = { training: rect };
 
-    expect(readLegacyTrainingGrid({ ...grid, deck: rect }, 'wide')).toBeUndefined();
+    expect(
+      readLegacyTrainingGrid({ ...grid, deck: { ...rect, layer: -1 } }, 'wide')
+    ).toBeUndefined();
     expect(readLegacyTrainingGrid({ ...grid, missing: rect }, 'wide')).toBeUndefined();
     expect(readLegacyTrainingGrid({ training: { ...rect, x: 0.125 } }, 'wide')).toBeUndefined();
     expect(readLegacyTrainingGrid({ training: { ...rect, h: 6.25 } }, 'wide')).toBeUndefined();

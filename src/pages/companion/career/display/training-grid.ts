@@ -2,7 +2,7 @@ import type { CompanionStageLayout } from '../../companion-scale';
 import { DEFAULT_TRAINING_ORDER, type TrainingBlock } from './training-layout';
 
 export type GridRect = { x: number; y: number; w: number; h: number };
-export type TrainingGrid = Partial<Record<TrainingBlock, GridRect>>;
+export type TrainingGrid = Partial<Record<TrainingBlock, GridRect & { layer?: number }>>;
 
 export const GRID_COLUMN_STEPS = 8;
 export const GRID_ROW_STEPS = 4;
@@ -212,48 +212,52 @@ export function populateTrainingGrid({
   return result;
 }
 
+function backToFront(grid: TrainingGrid): TrainingBlock[] {
+  return DEFAULT_TRAINING_ORDER.filter((block) => grid[block]).sort(
+    (a, b) => (grid[a]?.layer ?? 0) - (grid[b]?.layer ?? 0)
+  );
+}
+
+export function overlappingBlocks(grid: TrainingGrid): TrainingBlock[] {
+  const blocks = backToFront(grid);
+  return blocks.filter((block) => {
+    const rect = grid[block];
+    if (!rect) return false;
+
+    return blocks.some((other) => {
+      const candidate = grid[other];
+      return block !== other && candidate !== undefined && overlaps(rect, candidate);
+    });
+  });
+}
+
+function assignLayers(grid: TrainingGrid, order: TrainingBlock[]): TrainingGrid {
+  const result = { ...grid };
+  if (order.length < 2) return result;
+
+  for (const [index, block] of order.entries()) {
+    const rect = grid[block];
+    const layer = index + 1;
+    if (rect && rect.layer !== layer) result[block] = { ...rect, layer };
+  }
+
+  return result;
+}
+
+export function bringPanelToFront(grid: TrainingGrid, block: TrainingBlock): TrainingGrid {
+  if (!grid[block]) return { ...grid };
+
+  const order = backToFront(grid).filter((other) => other !== block);
+  order.push(block);
+
+  return assignLayers(grid, order);
+}
+
 export function retainHiddenBlocks(
   visible: TrainingGrid,
   saved: TrainingGrid | undefined
 ): TrainingGrid {
-  const result = { ...visible };
-  if (!saved) return result;
-
-  const placed = Object.values(visible);
-  for (const id of DEFAULT_TRAINING_ORDER) {
-    const rect = saved[id];
-    if (!rect || visible[id] || placed.some((other) => overlaps(other, rect))) continue;
-
-    result[id] = rect;
-    placed.push(rect);
-  }
-
-  return result;
-}
-
-function swapPosition(source: GridRect, target: GridRect, displaced: GridRect) {
-  if (displaced.w > source.w || displaced.h > source.h) return;
-
-  // A partial move can leave the vacancy at either edge of the source.
-  for (const x of [source.x, source.x + source.w - displaced.w]) {
-    for (const y of [source.y, source.y + source.h - displaced.h]) {
-      const candidate = { ...displaced, x, y };
-      if (!overlaps(candidate, target)) return candidate;
-    }
-  }
-
-  return undefined;
-}
-
-function pushBelow(rect: GridRect, placed: GridRect[]) {
-  let result = rect;
-  let blocker = placed.find((other) => overlaps(result, other));
-  while (blocker) {
-    result = { ...rect, y: blocker.y + blocker.h };
-    blocker = placed.find((other) => overlaps(result, other));
-  }
-
-  return result;
+  return { ...saved, ...visible };
 }
 
 export function placeGridBlock({
@@ -267,36 +271,8 @@ export function placeGridBlock({
   rect: GridRect;
   layout: CompanionStageLayout;
 }): TrainingGrid {
-  const source = grid[block];
   const target = clampGridRect(block, rect, layout);
-  const others: { id: TrainingBlock; rect: GridRect }[] = [];
-  for (const id of DEFAULT_TRAINING_ORDER) {
-    const current = grid[id];
-    if (id !== block && current) others.push({ id, rect: current });
-  }
-
-  const hits = others.filter((item) => overlaps(item.rect, target));
-  const result = { ...grid, [block]: target };
-  if (hits.length === 0) return result;
-
-  const [hit] = hits;
-  if (hit && hits.length === 1 && source && source.w === target.w && source.h === target.h) {
-    const vacancy = swapPosition(source, target, hit.rect);
-    if (vacancy) return { ...result, [hit.id]: vacancy };
-  }
-
-  // Keep the dragged panel fixed and resolve earlier rows first, independent of JSON key order.
-  others.sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
-  const placed = [target];
-  for (const item of others) {
-    const next = pushBelow(item.rect, placed);
-    if (next.y + next.h > MAX_GRID_ROWS) return grid;
-
-    result[item.id] = next;
-    placed.push(next);
-  }
-
-  return result;
+  return bringPanelToFront({ ...grid, [block]: target }, block);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -318,12 +294,14 @@ function parseTrainingGrid(
   if (!isRecord(value)) return;
 
   const grid: TrainingGrid = {};
-  const placed: GridRect[] = [];
   for (const [id, rect] of Object.entries(value)) {
     const block = DEFAULT_TRAINING_ORDER.find((item) => item === id);
-    if (!block || !isRecord(rect) || Object.keys(rect).length !== 4) return;
+    if (!block || !isRecord(rect)) return;
 
-    const { x, y, w, h } = rect;
+    const hasLayer = Object.hasOwn(rect, 'layer');
+    if (Object.keys(rect).length !== (hasLayer ? 5 : 4)) return;
+
+    const { x, y, w, h, layer } = rect;
     if (!isInteger(x) || !isInteger(y) || !isInteger(w) || !isInteger(h)) return;
 
     const scaled =
@@ -336,20 +314,24 @@ function parseTrainingGrid(
           }
         : { x, y, w, h };
     const valid = clampGridRect(block, scaled, layout);
-    if (
-      scaled.x !== valid.x ||
-      scaled.y !== valid.y ||
-      scaled.w !== valid.w ||
-      scaled.h !== valid.h
-    )
-      return;
-    if (placed.some((other) => overlaps(valid, other))) return;
+    if (scaled.x !== valid.x || scaled.y !== valid.y) return;
+    if (scaled.w !== valid.w || scaled.h !== valid.h) return;
 
-    grid[block] = valid;
-    placed.push(valid);
+    if (hasLayer) {
+      if (!isInteger(layer) || layer < 0 || layer > DEFAULT_TRAINING_ORDER.length) return;
+
+      grid[block] = { ...valid, layer };
+    } else {
+      grid[block] = valid;
+    }
   }
 
-  return placed.length ? grid : undefined;
+  if (!Object.keys(grid).length) return;
+
+  const layers = overlappingBlocks(grid).map((block) => grid[block]?.layer ?? 0);
+  if (new Set(layers).size !== layers.length) return assignLayers(grid, backToFront(grid));
+
+  return grid;
 }
 
 export function readTrainingGrid(

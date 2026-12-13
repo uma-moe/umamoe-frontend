@@ -104,32 +104,6 @@
   container-type: inline-size;
 }
 
-.layout-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 5px 8px;
-  background: var(--card-surface-bg);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.layout-toolbar span {
-  margin-right: auto;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-@container (max-width: 860px) {
-  .layout-toolbar span {
-    display: none;
-  }
-}
-
 .cockpit-spotlight-band {
   display: flex;
   flex-direction: column;

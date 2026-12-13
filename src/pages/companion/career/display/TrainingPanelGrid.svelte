@@ -2,6 +2,7 @@
   import { onDestroy, tick, type Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import Menu from '@/components/navigation/Menu.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import {
@@ -9,7 +10,9 @@
     GRID_ROW_STEPS,
     GRID_ROW_HEIGHT,
     MAX_GRID_ROWS,
+    bringPanelToFront,
     gridColumns,
+    overlappingBlocks,
     placeGridBlock,
     populateTrainingGrid,
     retainHiddenBlocks,
@@ -21,6 +24,7 @@
 
   interface Props {
     layout: CompanionStageLayout;
+    actions: Snippet;
     rows: TrainingBlock[][];
     blocks: Record<TrainingBlock, Snippet | undefined>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
@@ -32,14 +36,10 @@
     oncancel: () => void;
   }
 
-  interface Operation {
+  interface Drag {
     block: TrainingBlock;
     handle: GridHandle;
     start: GridRect;
-    original: TrainingGrid;
-  }
-
-  interface Drag extends Operation {
     pointer: number;
     button: HTMLButtonElement;
     layout: CompanionStageLayout;
@@ -54,6 +54,7 @@
 
   let {
     layout,
+    actions,
     rows,
     blocks,
     summaries,
@@ -68,7 +69,8 @@
   const patternId = $props.id();
   let root: HTMLDivElement;
   let drag = $state.raw<Drag | null>(null);
-  let preview = $state.raw<TrainingGrid | null>(null);
+  let target = $state.raw<GridRect | null>(null);
+  let revealed = $state<TrainingBlock | null>(null);
   let translation = $state({ x: 0, y: 0 });
   let announcement = $state('');
   let scrollFrame = 0;
@@ -80,8 +82,9 @@
   const rowHeight = $derived(editing ? GRID_ROW_HEIGHT + 2 / GRID_ROW_STEPS : GRID_ROW_HEIGHT);
   const visible = $derived(rows.flat());
   const base = $derived(populateTrainingGrid({ rows, layout, grid }));
+  const overlaps = $derived(overlappingBlocks(base));
+  const layerItems = $derived(overlaps.map((id) => ({ id, label: TRAINING_BLOCK_LABELS[id] })));
   const lifting = $derived(drag?.handle === 'move');
-  const target = $derived(drag ? preview?.[drag.block] : undefined);
   const guideHeight = $derived(rowHeight * GRID_ROW_STEPS);
 
   async function hide(block: TrainingBlock) {
@@ -94,21 +97,32 @@
     root.querySelector<HTMLButtonElement>(`[data-training-block="${next}"] .panel-handle`)?.focus();
   }
 
-  function adjust(operation: Operation, dx: number, dy: number) {
-    const { block, start, handle, original } = operation;
-    const rect = adjustPanel({ block, start, handle, layout, dx, dy });
-    if (rect.x === start.x && rect.y === start.y && rect.w === start.w && rect.h === start.h) {
-      return original;
+  async function revealPanel(id: string) {
+    const block = overlaps.find((item) => item === id);
+    if (!block) return;
+
+    if (editing) {
+      ongridchange(bringPanelToFront(retainHiddenBlocks(base, grid), block));
+    } else {
+      revealed = block;
     }
 
-    return placeGridBlock({ grid: original, block, rect, layout });
+    await tick();
+    const panel = root.querySelector<HTMLElement>(`[data-training-block="${block}"]`);
+    const control = editing ? panel?.querySelector<HTMLButtonElement>('.panel-handle') : panel;
+    control?.focus({ preventScroll: true });
+    control?.scrollIntoView({ block: 'nearest' });
+    announcement = `${TRAINING_BLOCK_LABELS[block]} brought to front.`;
   }
 
-  function commit(block: TrainingBlock, next: TrainingGrid) {
-    const rect = next[block];
-    if (!rect) return;
+  function commit(block: TrainingBlock, rect: GridRect) {
+    const start = base[block];
+    if (!start) return;
+    if (rect.x === start.x && rect.y === start.y && rect.w === start.w && rect.h === start.h)
+      return;
 
-    ongridchange(retainHiddenBlocks(next, grid));
+    const current = retainHiddenBlocks(base, grid);
+    ongridchange(placeGridBlock({ grid: current, block, rect, layout }));
     announcement = `${TRAINING_BLOCK_LABELS[block]}, column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} columns by ${rect.h} rows.`;
   }
 
@@ -121,12 +135,15 @@
     if (!dx && !dy) return;
 
     event.preventDefault();
-    const next = adjust(
-      { block, handle, start, original: base },
-      event.shiftKey ? dx * GRID_COLUMN_STEPS : dx,
-      event.shiftKey ? dy * GRID_ROW_STEPS : dy
-    );
-    if (next !== base) commit(block, next);
+    const rect = adjustPanel({
+      block,
+      handle,
+      start,
+      layout,
+      dx: event.shiftKey ? dx * GRID_COLUMN_STEPS : dx,
+      dy: event.shiftKey ? dy * GRID_ROW_STEPS : dy
+    });
+    commit(block, rect);
   }
 
   function startDrag(
@@ -145,7 +162,6 @@
       block,
       handle,
       start,
-      original: base,
       pointer: event.pointerId,
       button: event.currentTarget,
       layout,
@@ -173,8 +189,9 @@
       translation.y = (moveY * drag.cellHeight) / drag.zoom;
     }
 
-    // Only the drop target snaps. Keep neighboring panels in their original positions until release.
-    preview = adjust(drag, Math.round(dx), Math.round(dy));
+    // The lifted panel follows the pointer while the drop outline snaps to the grid.
+    const { block, handle, start } = drag;
+    target = adjustPanel({ block, handle, start, layout, dx: Math.round(dx), dy: Math.round(dy) });
   }
 
   function scrollAtEdge() {
@@ -208,7 +225,7 @@
 
     const { button, pointer } = drag;
     drag = null;
-    preview = null;
+    target = null;
     translation.x = 0;
     translation.y = 0;
     cancelAnimationFrame(scrollFrame);
@@ -220,10 +237,10 @@
     if (drag?.pointer !== event.pointerId) return;
 
     trackDrag(event);
-    const { block, original } = drag;
-    const next = preview;
+    const { block } = drag;
+    const next = target;
     cancelDrag();
-    if (next && next !== original) commit(block, next);
+    if (next) commit(block, next);
   }
 
   function handleEscape(event: KeyboardEvent) {
@@ -237,6 +254,10 @@
   }
 
   $effect(() => {
+    if (revealed && (editing || !overlaps.includes(revealed))) revealed = null;
+  });
+
+  $effect(() => {
     if (!drag) return;
     if (!editing || drag.layout !== layout || !visible.includes(drag.block)) cancelDrag();
   });
@@ -248,6 +269,38 @@
   onblur={cancelDrag}
   onkeydown={handleEscape}
 />
+
+{#if editing || overlaps.length > 0}
+  <div class="layout-toolbar">
+    {#if overlaps.length > 0}
+      <Menu
+        label={`Overlaps (${overlaps.length})`}
+        ariaLabel="Overlapping panels"
+        menuLabel="Bring to front"
+        icon="copy"
+        items={layerItems}
+        onselect={revealPanel}
+      >
+        {#snippet header()}Bring to front{/snippet}
+      </Menu>
+      <span>Select a panel to bring it to the front.</span>
+    {:else}
+      <span>Drag a title to move its panel or an edge to resize it.</span>
+    {/if}
+    {#if editing}
+      <Button
+        variant="ghost"
+        size="sm"
+        title={`Restore automatic layout for ${layout} windows`}
+        disabled={!grid}
+        onclick={() => ongridchange(undefined)}
+      >
+        Reset layout
+      </Button>
+      {@render actions()}
+    {/if}
+  </div>
+{/if}
 
 <div
   bind:this={root}
@@ -326,8 +379,12 @@
         data-grid-y={rect.y}
         data-grid-w={rect.w}
         data-grid-h={rect.h}
+        tabindex="-1"
         style:grid-column={`${rect.x + 1} / span ${rect.w}`}
         style:grid-row={`${rect.y + 1} / span ${rect.h}`}
+        style:--panel-layer={base[block]?.layer ?? 0}
+        class:overlapping={overlaps.includes(block)}
+        class:revealed={revealed === block}
         class:moving
         class:lifted={moving && lifting}
         style:--move-x={moving ? `${translation.x}px` : undefined}

@@ -7,6 +7,7 @@
 
   interface Props {
     layout: CompanionStageLayout;
+    actions: Snippet;
     order: TrainingBlock[];
     blocks: Record<TrainingBlock, Snippet | undefined>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
@@ -20,6 +21,7 @@
 
   let {
     layout,
+    actions,
     order,
     blocks,
     summaries,
@@ -40,6 +42,7 @@
 {#if useGrid}
   <TrainingPanelGrid
     {layout}
+    {actions}
     {rows}
     {blocks}
     {summaries}

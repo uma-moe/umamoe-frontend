@@ -3457,24 +3457,9 @@
         </footer>
       {/snippet}
 
-      {#if editingLayout}
-        <div class="layout-toolbar">
-          <span>Drag a title to move its panel or an edge to resize it.</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            title={`Restore automatic layout for ${stageLayout} windows`}
-            disabled={!display.grids[stageLayout]}
-            onclick={() => changeGrid(undefined)}
-          >
-            Reset layout
-          </Button>
-          {@render turnActions()}
-        </div>
-      {/if}
-
       <TrainingLayout
         layout={stageLayout}
+        actions={turnActions}
         order={display.order}
         editing={editingLayout}
         grid={display.grids[stageLayout]}
