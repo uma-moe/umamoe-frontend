@@ -35,13 +35,13 @@
   box-sizing: border-box;
 }
 .node.layer-0 {
-  border-color: rgb(var(--accent-primary-rgb) / 0.35);
+  border-color: var(--border-secondary);
 }
 .node.active,
 .node:focus-within {
   position: relative;
   z-index: 2;
-  border-color: var(--color-accent);
+  border-color: var(--border-strong);
 }
 .node-main {
   display: flex;
@@ -127,7 +127,6 @@
   height: 14px;
 }
 .empty-actions :global(.ui-button:first-child) {
-  border-color: rgb(var(--accent-primary-rgb) / 0.35);
   color: var(--color-accent);
 }
 .layer-0 .empty-actions :global(.ui-button:first-child) {

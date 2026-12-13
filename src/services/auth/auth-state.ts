@@ -36,15 +36,30 @@ export async function initializeAuth(): Promise<void> {
   }
 }
 
+const SAFE_RETURN_PATHS = new Set([
+  '/veterans',
+  '/companion',
+  '/companion/career',
+  '/companion/planner',
+  '/companion/runs',
+  '/companion/sync',
+  '/companion/setup',
+  '/companion/settings'
+]);
+
+export function safeAuthReturnTo(raw: string | null): string | null {
+  if (!raw) return null;
+  return SAFE_RETURN_PATHS.has(raw) ? raw : null;
+}
+
 export async function beginLogin(provider: 'google' | 'discord'): Promise<void> {
   const response = await authRepository.login(provider);
   try {
-    const returnTo = new URLSearchParams(window.location.search).get('returnTo');
-    if (returnTo === '/veterans' || returnTo === '/companion')
-      sessionStorage.setItem('auth_return_to', returnTo);
+    const returnTo = safeAuthReturnTo(new URLSearchParams(window.location.search).get('returnTo'));
+    if (returnTo) sessionStorage.setItem('auth_return_to', returnTo);
     else sessionStorage.removeItem('auth_return_to');
   } catch {
-    /* Sign-in still works when session storage is unavailable. */
+    void 0;
   }
 
   window.location.assign(response.url);
@@ -79,6 +94,5 @@ export async function completeLogin(token: string): Promise<AuthUser> {
 
 export function logout(): void {
   clearAuthToken();
-  // The fresh page resets stores; clearing them here races protected-route redirects with this navigation.
   window.location.assign('/');
 }

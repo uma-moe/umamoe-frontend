@@ -5,7 +5,11 @@ import {
   parseLiveCareerFactors,
   parseLiveRaceResult
 } from '../companion-live-state';
-import { analyzeEventChoicesForCareer, SAMPLE_LIVE_EVENT_EFFECTS } from './career-events';
+import {
+  analyzeEventChoicesForCareer,
+  buildPreviewSpPlan,
+  SAMPLE_LIVE_EVENT_EFFECTS
+} from './career-events';
 import {
   buildLiveCareerViewModel,
   SAMPLE_CAREER_PACKET,
@@ -447,7 +451,7 @@ describe('career-events: direct career slot-in, SP Planner integration, and prev
 
     expect(top.isRecommended).toBe(true);
     expect(top.verdictBadge).toBe('REC');
-    expect(top.branches[0]?.skillInsights[0]?.slotTag).toContain('H2→H4');
+    expect(top.branches[0]?.skillInsights[0]?.slotTag).toContain('Hint Lv.2 -> Lv.4');
     expect(top.branches[0]?.skillInsights[0]?.spSaved).toBeGreaterThan(0);
     // 75 bond + 5 event + 2 Charming = 82 -> unlocks Rainbow!
     expect(top.preview.bondDeltasBySlot.get(1)).toBe(7);
@@ -734,6 +738,8 @@ describe('career-events: direct career slot-in, SP Planner integration, and prev
     // Choice 2 is RNG; branch 0 gets direct Corner Adept without double-counting the existing hint (ceiling delta == 0!)
     expect(c2.isRng).toBe(true);
     expect(c2.branches[0]?.spCeilingDelta).toBe(0);
+    expect(c2.branches[0]?.skillInsights[0]?.slotTag).toMatch(/^Free \+\d+ Eval$/);
+    expect(c2.branches[0]?.impacts.some((p) => /\+\d+ Eval pts$/.test(p.label))).toBe(true);
     expect(c2.branches[0]?.preview.statDeltas).toEqual([0, 0, 0, 15, 0]);
     expect(c2.branches[1]?.hasBadConditionRisk).toBe(true);
 
@@ -769,6 +775,7 @@ describe('career-events: direct career slot-in, SP Planner integration, and prev
       catalog
     });
     expect(fromEmpty[0]?.branches[0]?.spCeilingDelta).toBeGreaterThanOrEqual(0);
+    expect(fromEmpty[0]?.branches[0]?.skillInsights[0]?.slotTag).toContain('New Hint Lv.1');
 
     // Strip JP <atlas=.../> tags cleanly in local-master decoder
     const jpDecoded = decodeChoiceRewardGain(
@@ -1088,5 +1095,60 @@ describe('wire parsers and master catalog enrichment', () => {
     expect(vm?.bestRaceToday?.name).toBe('Takarazuka Kinen');
     expect(vm?.sparkReadiness.any3StarBluePct).toBeGreaterThan(0);
     expect(vm?.sparkReadiness.expectedWhites).toBeGreaterThanOrEqual(1.4);
+  });
+
+  it('preserves Skill Explorer win points inside buildPreviewSpPlan during facility or event preview', () => {
+    const previewPlan = buildPreviewSpPlan({
+      career: {
+        skillPoints: 200,
+        ratingFloor: 14000,
+        hasFastLearner: false,
+        rawAptitudes: {
+          ground: ['A', 'E'],
+          distance: ['E', 'A', 'A', 'B'],
+          style: ['D', 'A', 'B', 'E']
+        },
+        learnedSkills: [],
+        skillHints: [
+          {
+            skillId: 200332,
+            name: 'Corner Adept ○',
+            hintLevel: 2,
+            rarity: 'normal',
+            skillData: {
+              skill_id: 200332,
+              name: 'Corner Adept ○',
+              rarity: 1,
+              icon: '',
+              baseCost: 180,
+              gradeValue: 217
+            }
+          }
+        ]
+      },
+      skillsCatalog: new Map(),
+      spDelta: 20,
+      strategy: 'race',
+      sortBy: 'explorer',
+      explorerPointsBySkillId: new Map([
+        [
+          200332,
+          {
+            skillId: 200332,
+            win: 1.9,
+            winAlone: 1.9,
+            expected: 1.9,
+            rate: 1,
+            mean: 0.5,
+            courses: 10,
+            sections: new Array<number>(24).fill(0),
+            forced: 0
+          }
+        ]
+      ])
+    });
+
+    expect(previewPlan.rows[0]?.explorerWinPts).toBeCloseTo(1.9, 4);
+    expect(previewPlan.rows[0]?.explorerWinPer100Sp).toBeGreaterThan(0);
   });
 });

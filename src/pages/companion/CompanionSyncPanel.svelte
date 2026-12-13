@@ -4,6 +4,7 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import {
     companionRepository,
@@ -14,9 +15,11 @@
 
   interface Props {
     accountId: string;
+    isSignedIn?: boolean;
+    onOpenSettings?: () => void;
   }
 
-  let { accountId }: Props = $props();
+  let { accountId, isSignedIn = false, onOpenSettings }: Props = $props();
 
   let loading = $state(false);
   let saving = $state(false);
@@ -47,6 +50,11 @@
       key: 'sync_support_roster',
       label: 'Owned support card roster',
       description: 'Store full support card inventory and limit breaks privately.'
+    },
+    {
+      key: 'sync_trainees',
+      label: 'Owned trainees',
+      description: 'Store owned character cards and awakening levels privately.'
     },
     {
       key: 'sync_cm_results',
@@ -135,6 +143,7 @@
         sync_training_runs: prefs.sync_training_runs,
         sync_replays: prefs.sync_replays,
         sync_events: prefs.sync_events,
+        sync_trainees: prefs.sync_trainees ?? true,
         sync_profile_live: prefs.sync_profile_live,
         allow_anon_aggregates: prefs.allow_anon_aggregates
       });
@@ -202,13 +211,40 @@
 </script>
 
 {#if !accountId}
-  <Banner
+  <EmptyState
+    icon="shield"
     title="Verified trainer account required"
-    tone="info"
-    reportable={false}
+    description="Sign in and verify a linked trainer account to inspect or update companion sync preferences."
   >
-    Sign in and verify a linked trainer account to inspect or update companion sync preferences.
-  </Banner>
+    {#snippet actions()}
+      {#if !isSignedIn}
+        <Button
+          variant="primary"
+          size="sm"
+          href="/login?returnTo=/companion/sync"
+        >
+          Sign In
+        </Button>
+      {:else}
+        <Button
+          variant="primary"
+          size="sm"
+          href="/settings"
+        >
+          Link Trainer ID
+        </Button>
+      {/if}
+      {#if onOpenSettings}
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={onOpenSettings}
+        >
+          Open Settings
+        </Button>
+      {/if}
+    {/snippet}
+  </EmptyState>
 {:else if loading}
   <Spinner
     centered
@@ -267,7 +303,10 @@
               label={flag.label}
               description={flag.description}
               variant="field"
-              bind:checked={prefs[flag.key]}
+              checked={Boolean(prefs[flag.key])}
+              onchange={(checked) => {
+                if (prefs) prefs = { ...prefs, [flag.key]: checked };
+              }}
             />
           {/each}
         </div>

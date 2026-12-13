@@ -16,22 +16,31 @@ import {
   type IngestForwarderSnapshot
 } from './companion-ingest-forwarder';
 import {
+  isClearedCareerRacePreview,
   parseCareerFactorsFromVeteransDelta,
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
   parseLiveCareerFactors,
+  parseLiveCareerInspiration,
   parseLiveCareerPacket,
+  parseLiveCareerPhase,
+  parseLiveCareerRacePreview,
   parseLiveEventEffects,
   parseLiveRaceResult,
+  parseLiveTeamTrialMatch,
   parseLiveTrainingSelect,
   parseLiveTrainingTurn,
   shouldAcceptCareerPacket,
   type DesktopCompanionStatus,
   type LiveCareerEventPayload,
   type LiveCareerFactorsPayload,
+  type LiveCareerInspirationPayload,
   type LiveCareerPacketPayload,
+  type LiveCareerPhasePayload,
+  type LiveCareerRacePreviewPayload,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
+  type LiveTeamTrialMatchPayload,
   type LiveTrainingSelectPayload,
   type LiveTrainingTurnPayload
 } from './companion-live-state';
@@ -66,7 +75,15 @@ export type WorkerOutboundMessage =
       timestamp: string;
       fromVeteransDelta?: boolean;
     }
+  | {
+      type: 'career-race-preview';
+      preview: LiveCareerRacePreviewPayload | null;
+      timestamp: string;
+    }
   | { type: 'career-race-result'; result: LiveRaceResultPayload; timestamp: string }
+  | { type: 'career-inspiration'; inspiration: LiveCareerInspirationPayload; timestamp: string }
+  | { type: 'career-phase'; phase: LiveCareerPhasePayload; timestamp: string }
+  | { type: 'team-trials-match'; match: LiveTeamTrialMatchPayload; timestamp: string }
   | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
   | { type: 'session-unauthorized' }
   | { type: 'pairing-rejected'; endpoint: string }
@@ -162,10 +179,42 @@ transport.subscribe((envelope) => {
     if (parsedFactors) {
       post({ type: 'career-factors', factors: parsedFactors, timestamp: envelope.timestamp });
     }
+  } else if (envelope.type === 'career.race_preview') {
+    if (isClearedCareerRacePreview(envelope)) {
+      post({ type: 'career-race-preview', preview: null, timestamp: envelope.timestamp });
+    } else {
+      const parsedPreview = parseLiveCareerRacePreview(envelope);
+      if (parsedPreview) {
+        post({
+          type: 'career-race-preview',
+          preview: parsedPreview,
+          timestamp: envelope.timestamp
+        });
+      }
+    }
   } else if (envelope.type === 'career.race_result') {
     const parsedResult = parseLiveRaceResult(envelope);
     if (parsedResult) {
       post({ type: 'career-race-result', result: parsedResult, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.inspiration') {
+    const parsedInspiration = parseLiveCareerInspiration(envelope);
+    if (parsedInspiration) {
+      post({
+        type: 'career-inspiration',
+        inspiration: parsedInspiration,
+        timestamp: envelope.timestamp
+      });
+    }
+  } else if (envelope.type === 'career.phase') {
+    const parsedPhase = parseLiveCareerPhase(envelope);
+    if (parsedPhase) {
+      post({ type: 'career-phase', phase: parsedPhase, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'team_trials.match') {
+    const parsedMatch = parseLiveTeamTrialMatch(envelope);
+    if (parsedMatch) {
+      post({ type: 'team-trials-match', match: parsedMatch, timestamp: envelope.timestamp });
     }
   } else if (envelope.type === 'veterans.delta') {
     const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(

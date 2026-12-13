@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Artwork from './Artwork.svelte';
   import BondMeter from './BondMeter.svelte';
   import LimitBreak from './LimitBreak.svelte';
-  import { statIcon, supportRarityIcon } from '@/lib/game-assets/art-links';
+  import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
+  import { statIcon } from '@/lib/game-assets/art-links';
   import type { CareerDeckBonuses } from '@/pages/companion/career/career-race';
   import {
     CAREER_STAT_KEYS,
@@ -125,15 +127,6 @@
     return out;
   });
 
-  let failedImages = $state.raw<Set<string>>(new Set());
-
-  function markImageFailed(src: string): void {
-    if (failedImages.has(src)) return;
-    const next = new Set(failedImages);
-    next.add(src);
-    failedImages = next;
-  }
-
   function facilityStatKey(index: number | null): (typeof CAREER_STAT_KEYS)[number] | null {
     if (index === null) return null;
     return CAREER_STAT_KEYS[index] ?? null;
@@ -242,9 +235,9 @@
         {@const chainTotal = partner.chainTotal ?? 0}
         {@const chainStep = partner.chainStep ?? 0}
         {@const chainSteps = Array.from({ length: chainTotal }, (_, idx) => idx)}
-        {@const raritySrc = partner.rarity ? supportRarityIcon(partner.rarity) : undefined}
         <div
           class="deck-row"
+          class:is-rainbow={activeRainbow}
           class:is-active-fac={isActiveFac}
           class:is-pinned={isPinned}
           class:is-dimmed={isDimmed}
@@ -281,46 +274,32 @@
 
             <div class="row-main">
               <div class="row-top">
+                {#if partner.type}
+                  <img
+                    class="deck-type-icon"
+                    src={statIcon(partner.type)}
+                    alt={partner.type}
+                    width="12"
+                    height="12"
+                    decoding="async"
+                  />
+                {:else}
+                  <span
+                    class="deck-type-spacer"
+                    aria-hidden="true"
+                  ></span>
+                {/if}
                 <strong
                   class="deck-card-name"
                   title={partner.title ? `${partner.name} (${partner.title})` : partner.name}
                 >
                   {partner.name}
                 </strong>
-                <span class="deck-card-meta">
-                  {#if raritySrc && !failedImages.has(raritySrc)}
-                    <img
-                      class="deck-rarity-icon"
-                      src={raritySrc}
-                      alt={partner.rarity}
-                      width="14"
-                      height="12"
-                      decoding="async"
-                      onerror={() => markImageFailed(raritySrc)}
-                    />
-                  {/if}
-                  {#if partner.type}
-                    <img
-                      class="deck-type-icon"
-                      src={statIcon(partner.type)}
-                      alt={partner.type}
-                      width="11"
-                      height="11"
-                      decoding="async"
-                    />
-                  {/if}
-                  {#if partner.limitBreak !== null}
-                    <span class="deck-lb">
-                      <LimitBreak value={partner.limitBreak} />
-                    </span>
-                  {/if}
-                </span>
-              </div>
-
-              <div class="row-bond-inline">
-                <span class={`deck-bond-num ${bondColorClass(partner.bond, partner.cutoff)}`}>
-                  {partner.bond}
-                </span>
+                {#if partner.limitBreak !== null}
+                  <span class="deck-lb">
+                    <LimitBreak value={partner.limitBreak} />
+                  </span>
+                {/if}
                 {#if displayedGain > 0}
                   <span
                     class="deck-gain-tag"
@@ -334,6 +313,37 @@
                 {:else if showGainPreview && hasEventPreview && evBondDelta < 0}
                   <span class="deck-loss-tag">{evBondDelta}</span>
                 {/if}
+                {#if chainSteps.length > 0}
+                  <span
+                    class="chain-pips"
+                    class:is-group={isGroupCard}
+                    aria-label={`Chain ${chainStep} of ${chainTotal}${partner.chainEnded ? ' (ended early)' : ''}`}
+                    title={`Support event chain: ${chainStep}/${chainTotal}${partner.chainEnded ? ' (ended early)' : ''}`}
+                  >
+                    {#each chainSteps as idx (idx)}
+                      {@const done = idx < chainStep}
+                      {@const endedHere = Boolean(partner.chainEnded) && !done}
+                      {@const storyState = done
+                        ? isGroupCard
+                          ? 'group'
+                          : 'done'
+                        : endedHere
+                          ? 'ended'
+                          : 'pending'}
+                      <ScenarioAtlasIcon
+                        kind="story-progress"
+                        {storyState}
+                        size={10}
+                      />
+                    {/each}
+                  </span>
+                {/if}
+              </div>
+
+              <div class="row-bond-inline">
+                <span class={`deck-bond-num ${bondColorClass(partner.bond, partner.cutoff)}`}>
+                  {partner.bond}
+                </span>
 
                 <div class="deck-meter-flex">
                   <BondMeter
@@ -347,47 +357,6 @@
                     hideValue
                   />
                 </div>
-
-                {#if chainSteps.length > 0}
-                  <span
-                    class="chain-pips"
-                    class:is-group={isGroupCard}
-                    aria-label={`Chain ${chainStep} of ${chainTotal}`}
-                    title={`Support event chain: ${chainStep}/${chainTotal}${partner.chainEnded ? ' (ended early)' : ''}`}
-                  >
-                    {#each chainSteps as idx (idx)}
-                      {@const done = idx < chainStep}
-                      {@const endedHere = Boolean(partner.chainEnded) && !done}
-                      <svg
-                        class="chain-chevron"
-                        class:is-done={done}
-                        class:is-ended-step={endedHere}
-                        viewBox="0 0 8 10"
-                        width="6"
-                        height="8"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M1.2 1.2L5.6 5L1.2 8.8"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="square"
-                          stroke-linejoin="miter"
-                        />
-                        {#if endedHere}
-                          <path
-                            d="M0.8 8.8L6.8 1.2"
-                            fill="none"
-                            stroke="var(--accent-error)"
-                            stroke-width="1.4"
-                            stroke-linecap="square"
-                          />
-                        {/if}
-                      </svg>
-                    {/each}
-                  </span>
-                {/if}
               </div>
             </div>
 
@@ -398,8 +367,19 @@
                   class:is-rainbow={activeRainbow}
                   class:is-active={isActiveFac}
                   style:--fac-color={`var(--stat-${facKey})`}
-                  title={`Training at ${CAREER_STAT_LABELS[facKey].full}${activeRainbow ? ' (Rainbow)' : ''}`}
+                  title={`Training at ${CAREER_STAT_LABELS[facKey].full}${activeRainbow ? ' (Active Rainbow)' : ''}`}
                 >
+                  {#if activeRainbow}
+                    <span
+                      class="deck-rainbow-star"
+                      aria-hidden="true"
+                    >
+                      <Icon
+                        name="star"
+                        size={9}
+                      />
+                    </span>
+                  {/if}
                   <img
                     src={statIcon(facKey)}
                     alt=""
@@ -494,17 +474,26 @@
                   {partner.name}
                 </strong>
                 <span class="staff-role-txt">{entry.roleLabel}</span>
+                {#if displayedGain > 0}
+                  <span class="deck-gain-tag">+{displayedGain}</span>
+                {:else if showGainPreview && hasEventPreview && evBondDelta < 0}
+                  <span class="deck-loss-tag">{evBondDelta}</span>
+                {/if}
+                {#if partner.cutoff > 0 && partner.cutoff < 100}
+                  <span
+                    class="staff-target-tag"
+                    class:is-ok={partner.bond >= partner.cutoff}
+                    title={`Target bond ${partner.cutoff}`}
+                  >
+                    /{partner.cutoff}
+                  </span>
+                {/if}
               </div>
 
               <div class="row-bond-inline">
                 <span class={`deck-bond-num ${bondColorClass(partner.bond, partner.cutoff)}`}>
                   {partner.bond}
                 </span>
-                {#if displayedGain > 0}
-                  <span class="deck-gain-tag">+{displayedGain}</span>
-                {:else if showGainPreview && hasEventPreview && evBondDelta < 0}
-                  <span class="deck-loss-tag">{evBondDelta}</span>
-                {/if}
 
                 <div class="deck-meter-flex">
                   <BondMeter
@@ -517,16 +506,6 @@
                     hideValue
                   />
                 </div>
-
-                {#if partner.cutoff > 0 && partner.cutoff < 100}
-                  <span
-                    class="staff-target-tag"
-                    class:is-ok={partner.bond >= partner.cutoff}
-                    title={`Target bond ${partner.cutoff}`}
-                  >
-                    /{partner.cutoff}
-                  </span>
-                {/if}
               </div>
             </div>
 
@@ -687,8 +666,38 @@
     border-bottom: 0;
   }
 
+  .deck-row.is-rainbow {
+    background: linear-gradient(
+      90deg,
+      rgb(236 72 153 / 0.14) 0%,
+      rgb(245 158 11 / 0.14) 34%,
+      rgb(34 197 94 / 0.14) 68%,
+      rgb(59 130 246 / 0.16) 100%
+    );
+  }
+
+  :global(:root[data-theme='light']) .deck-row.is-rainbow {
+    background: linear-gradient(
+      90deg,
+      rgb(219 39 119 / 0.1) 0%,
+      rgb(217 119 6 / 0.1) 34%,
+      rgb(22 163 74 / 0.1) 68%,
+      rgb(37 99 235 / 0.12) 100%
+    );
+  }
+
   .deck-row.is-active-fac {
     background: color-mix(in srgb, #22c55e 9%, transparent);
+  }
+
+  .deck-row.is-rainbow.is-active-fac {
+    background: linear-gradient(
+      90deg,
+      rgb(236 72 153 / 0.2) 0%,
+      rgb(245 158 11 / 0.2) 34%,
+      rgb(34 197 94 / 0.22) 68%,
+      rgb(59 130 246 / 0.22) 100%
+    );
   }
 
   .deck-row.is-pinned {
@@ -704,11 +713,12 @@
     box-sizing: border-box;
     width: 100%;
     display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
+    grid-template-columns: 30px minmax(0, 1fr) 58px;
     align-items: center;
     gap: 7px;
-    padding: 4px 8px;
+    padding: 3px 8px;
     min-height: 36px;
+    height: 36px;
     min-width: 0;
   }
 
@@ -732,16 +742,16 @@
 
   .deck-art-wrap {
     position: relative;
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     display: grid;
     place-items: center;
     flex: none;
   }
 
   .deck-art-wrap :global(.art--xs) {
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     border-radius: var(--radius-xs);
   }
 
@@ -786,8 +796,9 @@
   .row-top {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
+    height: 14px;
     line-height: 1.15;
   }
 
@@ -799,31 +810,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
+    flex: 0 1 auto;
   }
 
-  .deck-card-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    flex: none;
-  }
-
-  .deck-rarity-icon {
-    width: 14px;
+  .deck-type-icon {
+    width: 12px;
     height: 12px;
     object-fit: contain;
     flex: none;
   }
 
-  :global(:root[data-theme='light']) .deck-rarity-icon {
-    filter: brightness(0.82) contrast(1.24) saturate(1.3)
-      drop-shadow(0 0 0.75px rgb(15 23 42 / 0.45));
-  }
-
-  .deck-type-icon {
-    width: 11px;
-    height: 11px;
-    object-fit: contain;
+  .deck-type-spacer {
+    width: 12px;
+    height: 12px;
     flex: none;
   }
 
@@ -831,6 +830,7 @@
     display: inline-flex;
     align-items: center;
     font-size: 8px;
+    flex: none;
   }
 
   .staff-role-txt {
@@ -845,15 +845,17 @@
     display: flex;
     justify-content: flex-end;
     align-items: center;
+    width: 58px;
     flex: none;
   }
 
   .deck-fac-chip {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 3px;
-    min-width: 36px;
+    width: 100%;
     height: 18px;
     padding: 0 5px;
     border-radius: var(--radius-xs);
@@ -865,8 +867,35 @@
   }
 
   .deck-fac-chip.is-rainbow {
-    background: color-mix(in srgb, var(--fac-color, var(--stat-speed)) 24%, var(--surface-3));
+    background: linear-gradient(
+      135deg,
+      rgb(56 189 248 / 0.28),
+      rgb(192 132 252 / 0.28) 50%,
+      rgb(251 191 36 / 0.28)
+    );
     color: var(--color-text);
+  }
+
+  :global(:root[data-theme='light']) .deck-fac-chip.is-rainbow {
+    background: linear-gradient(
+      135deg,
+      rgb(2 132 199 / 0.18),
+      rgb(147 51 234 / 0.18) 50%,
+      rgb(217 119 6 / 0.2)
+    );
+    color: var(--color-text);
+  }
+
+  .deck-rainbow-star {
+    display: inline-flex;
+    align-items: center;
+    color: #fbbf24;
+    line-height: 1;
+    flex: none;
+  }
+
+  :global(:root[data-theme='light']) .deck-rainbow-star {
+    color: #d97706;
   }
 
   .deck-fac-chip.is-active {
@@ -882,7 +911,7 @@
   }
 
   .deck-fac-empty {
-    width: 36px;
+    width: 100%;
     text-align: center;
     color: var(--color-text-subtle);
     font-size: 11px;
@@ -906,7 +935,8 @@
     font-size: 10.5px;
     font-weight: 800;
     line-height: 1;
-    min-width: 18px;
+    width: 22px;
+    text-align: right;
     color: var(--color-text);
     flex: none;
   }
@@ -944,9 +974,12 @@
   }
 
   .staff-target-tag {
+    margin-left: auto;
     font-size: 9.5px;
     font-weight: 700;
     color: var(--color-text-subtle);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     flex: none;
   }
 
@@ -993,29 +1026,9 @@
   .chain-pips {
     display: inline-flex;
     align-items: center;
-    gap: 1px;
+    gap: 0;
+    margin-left: auto;
     flex: none;
-  }
-
-  .chain-chevron {
-    color: color-mix(in srgb, var(--color-text) 20%, transparent);
-    flex: none;
-  }
-
-  .chain-chevron.is-done {
-    color: #4ade80;
-  }
-
-  :global(:root[data-theme='light']) .chain-chevron.is-done {
-    color: #15803d;
-  }
-
-  .chain-pips.is-group .chain-chevron.is-done {
-    color: var(--accent-pink);
-  }
-
-  .chain-chevron.is-ended-step {
-    color: color-mix(in srgb, var(--color-text) 14%, transparent);
   }
 
   .deck-fanfest-foot {

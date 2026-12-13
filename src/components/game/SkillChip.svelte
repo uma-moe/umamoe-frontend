@@ -203,21 +203,21 @@
     font-size: 0.55rem;
   }
   .row {
-    min-height: 24px;
+    min-height: var(--skill-row-height, 24px);
     align-items: center;
     color: var(--color-text);
-    font-size: var(--font-sm);
+    font-size: var(--skill-row-font-size, var(--font-sm));
   }
   .row img {
-    width: 24px;
-    height: 24px;
+    width: var(--skill-row-icon, 24px);
+    height: var(--skill-row-icon, 24px);
   }
   /* The body is only as tall as its text, so the row centres name and level together beside the icon. */
   .row .skill-body,
   .row.with-icon .skill-body {
     min-height: 0;
-    gap: 5px;
-    padding: 0 2px 0 7px;
+    gap: var(--skill-row-gap, 5px);
+    padding: 0 var(--skill-row-pad-right, 2px) 0 var(--skill-row-pad-left, 7px);
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -225,6 +225,7 @@
   }
   .row .skill-name {
     color: var(--color-text);
+    line-height: 1.1;
   }
   .row .skill-level {
     margin-left: 1px;

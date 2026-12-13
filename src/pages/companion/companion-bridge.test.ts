@@ -200,6 +200,56 @@ describe('CompanionBridgeSession', () => {
     session.stop();
   });
 
+  it('accepts a static career start packet and the characters snapshot', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            endpoint: 'ws://127.0.0.1:42420/ws',
+            token: 'auto-paired-token',
+            expiresAt: '2999-01-01T00:00:00.000Z'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+
+    await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+
+    const startPacket = {
+      protocolVersion: 1,
+      messageId: 'start-1',
+      sequence: 1,
+      timestamp: '2026-12-06T14:00:00.000Z',
+      source: 'training-tracker',
+      region: 'global',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'start-1',
+        turn: 0,
+        card_id: 100602,
+        scenario_id: 4,
+        fans: 0,
+        deck_ids: [30134, 30074],
+        kind: 'static',
+        career_static: { schema: 'cygames.single_mode.static.v1', chara_info: {} },
+        data: {}
+      }
+    } as const;
+    transport.emit(startPacket);
+    expect(session.livePacket?.kind).toBe('static');
+    expect(session.livePacket?.card_id).toBe(100602);
+    expect(session.livePacket?.deck_ids).toEqual([30134, 30074]);
+
+    transport.emit({ ...startPacket, messageId: 'start-2', sequence: 2 });
+    expect(session.livePacket?.capture_id).toBe('start-1');
+
+    session.stop();
+  });
+
   it('bounds envelope log to 25 summarized previews, tracks detectedTrainerId, and clears log on stop', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(
@@ -1074,5 +1124,372 @@ describe('CompanionBridgeSession', () => {
         })
       )?.hovered_choice_number
     ).toBeNull();
+  });
+
+  it('tracks career.inspiration, history aptitudes/skillTips, and career.phase skill shop overlay', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await session.connect({
+      endpoint: 'ws://127.0.0.1:42420/ws',
+      token: 'tok-r6',
+      ttlMinutes: 15
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-t30',
+      sequence: 1,
+      timestamp: '2026-12-07T10:00:00Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-30',
+        turn: 30,
+        card_id: 100601,
+        scenario_id: 5,
+        fans: 24000,
+        deck_ids: [30028],
+        kind: 'home',
+        career_static: {},
+        data: {
+          chara_info: {
+            speed: 520,
+            stamina: 380,
+            power: 460,
+            guts: 290,
+            wiz: 410,
+            vital: 70,
+            skill_point: 310,
+            fans: 24000,
+            motivation: 4,
+            proper_ground_turf: 7,
+            proper_ground_dirt: 6,
+            proper_distance_short: 3,
+            proper_distance_mile: 7,
+            proper_distance_middle: 7,
+            proper_distance_long: 6,
+            proper_running_style_nige: 3,
+            proper_running_style_senko: 7,
+            proper_running_style_sashi: 7,
+            proper_running_style_oikomi: 4,
+            skill_tips_array: [{ group_id: 20033, rarity: 1, level: 1 }]
+          }
+        }
+      }
+    });
+
+    expect(session.liveTurnHistory[0]?.aptitudes?.distance[1]).toBe(7);
+    expect(session.liveTurnHistory[0]?.skillTips).toEqual([
+      { group_id: 20033, rarity: 1, level: 1 }
+    ]);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'insp-31',
+      sequence: 2,
+      timestamp: '2026-12-07T10:01:00Z',
+      type: 'career.inspiration',
+      mode: 'event',
+      payload: {
+        capture_id: 'cap-insp-31',
+        turn: 31,
+        card_id: 100601,
+        scenario_id: 5,
+        factors: [
+          { factor_id: 103, position_id: 1, chara_id: 100101, level: 3 },
+          { factor_id: 3202, position_id: 2, chara_id: 100201, level: 2 }
+        ],
+        stats: [555, 392, 480, 298, 422],
+        aptitudes: {
+          ground: [7, 6],
+          distance: [3, 8, 7, 6],
+          style: [3, 7, 7, 4]
+        },
+        skill_tips: [
+          { group_id: 20033, rarity: 1, level: 3 },
+          { group_id: 20013, rarity: 1, level: 2 }
+        ]
+      }
+    });
+
+    expect(session.inspirationEventsByTurn.get(31)?.factors).toHaveLength(2);
+    expect(session.inspirationEventsByTurn.get(31)?.aptitudes?.distance[1]).toBe(8);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'turn-78',
+      sequence: 3,
+      timestamp: '2026-12-07T10:10:00Z',
+      type: 'training.turn',
+      mode: 'event',
+      payload: {
+        capture_id: 'cap-78',
+        turn: 78,
+        month: 12,
+        card_id: 100601,
+        scenario_id: 5,
+        energy: 50,
+        max_energy: 100,
+        mood: 5,
+        skill_points: 1120,
+        fans: 280000,
+        stats: [1200, 720, 1140, 520, 840],
+        stat_caps: [1600, 1200, 1400, 1200, 1300],
+        conditions: [7],
+        facilities: [],
+        deck: [],
+        skills: [{ skill_id: 100061, level: 3 }],
+        reserved_races: []
+      }
+    });
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-pre',
+      sequence: 4,
+      timestamp: '2026-12-07T10:11:00Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-pre',
+        phase: 'pre_complete',
+        view_id: 1300,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: 1120,
+        stats: [1250, 770, 1190, 570, 890],
+        skills: [
+          { skill_id: 100061, level: 3 },
+          { skill_id: 200331, level: 1 }
+        ],
+        skill_tips: [{ group_id: 20035, rarity: 1, level: 3 }]
+      }
+    });
+
+    expect(session.livePhase?.phase).toBe('pre_complete');
+    expect(session.liveSkillShopOverlay?.skill_points).toBe(1120);
+    expect(session.liveSkillShopOverlay?.skills).toHaveLength(2);
+    expect(session.liveTurn?.skill_points).toBe(1120);
+    expect(session.liveTurn?.skills).toHaveLength(2);
+
+    // View-only phase change into skills_shop must keep existing skill shop overlay data.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-shop-view',
+      sequence: 5,
+      timestamp: '2026-12-07T10:11:05Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-view',
+        phase: 'skills_shop',
+        view_id: 1400,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: null,
+        stats: null,
+        skills: [],
+        skill_tips: []
+      }
+    });
+
+    expect(session.livePhase?.phase).toBe('skills_shop');
+    expect(session.liveSkillShopOverlay?.skill_points).toBe(1120);
+
+    // Buying a skill updates SP and clears consumed tip.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-shop-buy',
+      sequence: 6,
+      timestamp: '2026-12-07T10:11:10Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-buy',
+        phase: 'skills_shop',
+        view_id: 1400,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: 940,
+        stats: [1250, 770, 1190, 570, 890],
+        skills: [
+          { skill_id: 100061, level: 3 },
+          { skill_id: 200331, level: 1 },
+          { skill_id: 200352, level: 1 }
+        ],
+        skill_tips: []
+      }
+    });
+
+    expect(session.liveSkillShopOverlay?.skill_points).toBe(940);
+    expect(session.liveSkillShopOverlay?.skills).toHaveLength(3);
+    expect(session.liveSkillShopOverlay?.skill_tips).toEqual([]);
+
+    // Training phase clears the skill shop overlay.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-training',
+      sequence: 7,
+      timestamp: '2026-12-07T10:11:15Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-train',
+        phase: 'training',
+        view_id: 1101,
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: null,
+        stats: null,
+        skills: [],
+        skill_tips: []
+      }
+    });
+    expect(session.liveSkillShopOverlay).toBeNull();
+
+    // New run clears inspiration events.
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-new-run',
+      sequence: 8,
+      timestamp: '2026-12-07T10:20:00Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-new-run',
+        turn: 1,
+        card_id: 100101,
+        scenario_id: 1,
+        fans: 0,
+        deck_ids: [30028],
+        kind: 'home',
+        career_static: {},
+        data: {}
+      }
+    });
+    expect(session.inspirationEventsByTurn.size).toBe(0);
+
+    session.stop();
+    expect(session.livePhase).toBeNull();
+    expect(session.liveSkillShopOverlay).toBeNull();
+  });
+
+  it('tracks projected, analyze, entry, started, and cleared career.race_preview envelopes', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+
+    const makeRunners = () => [
+      {
+        is_player: true,
+        frame_order: 1,
+        card_id: 100601,
+        chara_id: 1006,
+        mob_id: 0,
+        npc_type: 0,
+        name: 'Oguri Cap',
+        stats: [329, 199, 264, 280, 301],
+        running_style: 3,
+        motivation: 5,
+        aptitudes: { distance: [4, 7, 7, 5], style: [2, 7, 7, 3], ground: [7, 6] },
+        skills: [{ skill_id: 100061, level: 2 }],
+        popularity: 1,
+        team_id: 0,
+        team_member_id: 0,
+        team_rank: 0,
+        single_mode_win_count: 1
+      },
+      {
+        is_player: false,
+        frame_order: 2,
+        card_id: 0,
+        chara_id: 9040,
+        mob_id: 0,
+        npc_type: 3,
+        name: 'Darley Arabian',
+        stats: [310, 220, 260, 250, 260],
+        running_style: 2,
+        motivation: 3,
+        aptitudes: { distance: [7, 7, 7, 7], style: [7, 7, 7, 7], ground: [7, 7] },
+        skills: [],
+        popularity: 2,
+        team_id: 0,
+        team_member_id: 0,
+        team_rank: 0,
+        single_mode_win_count: 0
+      }
+    ];
+
+    for (const [idx, stage] of (['projected', 'analyze', 'entry', 'started'] as const).entries()) {
+      transport.emit({
+        protocolVersion: 1,
+        messageId: `preview-${idx}`,
+        sequence: idx + 1,
+        timestamp: '2026-12-09T22:25:00Z',
+        type: 'career.race_preview',
+        mode: 'snapshot',
+        payload: {
+          capture_id: `cap-${stage}`,
+          stage,
+          turn: 23,
+          program_id: 3001,
+          race_instance_id: 10602,
+          course_id: 10602,
+          race_name: 'Hanshin Juvenile Fillies',
+          grade: 100,
+          distance: 1600,
+          ground: 1,
+          season: 4,
+          weather: 1,
+          ground_condition: 1,
+          start_time: 1,
+          continue_num: 0,
+          is_force_running_style: false,
+          player_index: 0,
+          runners: makeRunners()
+        }
+      });
+      expect(session.liveRacePreview?.stage).toBe(stage);
+      expect(session.liveRacePreview?.program_id).toBe(3001);
+    }
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'preview-clear',
+      sequence: 10,
+      timestamp: '2026-12-09T22:26:00Z',
+      type: 'career.race_preview',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cleared-10',
+        stage: 'cleared',
+        turn: 0,
+        program_id: 0,
+        race_instance_id: 0,
+        course_id: 0,
+        race_name: '',
+        grade: 0,
+        distance: 0,
+        ground: 0,
+        season: 0,
+        weather: 0,
+        ground_condition: 0,
+        start_time: 0,
+        continue_num: 0,
+        is_force_running_style: false,
+        player_index: 0,
+        runners: []
+      }
+    });
+    expect(session.liveRacePreview).toBeNull();
+
+    session.stop();
   });
 });

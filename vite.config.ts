@@ -66,7 +66,10 @@ export default defineConfig(async ({ mode, command }) => {
   return {
     root: rootDirectory,
     cacheDir: `${rootDirectory}node_modules/.vite-${mode}`,
-    resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+    resolve: {
+      conditions: mode === 'test' ? ['browser'] : undefined,
+      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
+    },
     plugins: [
       {
         name: 'svelte-runtime-error-details',

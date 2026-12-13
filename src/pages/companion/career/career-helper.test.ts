@@ -3,7 +3,12 @@ import type { CharacterData } from '@/lib/game-data/characters';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
-import { decodeBuildCode, encodeBuildCode } from '@/pages/simulator/setup/build/code/build-code';
+import {
+  buildCodeGoal,
+  decodeBuildCode,
+  encodeBuildCode
+} from '@/pages/simulator/setup/build/code/build-code';
+import { restoreBuildSearch } from '@/pages/simulator/setup/build/build-search.svelte';
 import {
   bundledGrandLiveTokenUrl,
   bundledGrandMastersFragmentUrl,
@@ -33,6 +38,10 @@ import {
   buildPreviewSpPlan,
   SAMPLE_LIVE_EVENT_EFFECTS
 } from './career-events';
+import {
+  extractExplorerSkillPoints,
+  resolveCareerExplorerSelection
+} from './career-skill-explorer';
 import {
   buildCareerBuildCodePayload,
   buildCareerCmMetaUrl,
@@ -641,6 +650,120 @@ describe('career-helper pure calculations', () => {
     expect(model?.facilities[0]?.totalBondGain).toBe(7 + 5 + 7 + 5);
   });
 
+  it('does not fall back to stale pending_slots when authoritative GM packet or memory tablet slots are empty', () => {
+    const stalePendingTurn: LiveTrainingTurnPayload = {
+      ...SAMPLE_CAREER_TURN,
+      turn: 35,
+      scenario_id: 5,
+      scenario: {
+        id: 5,
+        state: {
+          type: 'grand_masters',
+          ready_to_absorb: true,
+          unresolved_slots: 2,
+          goddess_levels: [1, 1, 2],
+          observed_slots: [],
+          run: {
+            pending_slots: Array.from({ length: 19 }, (_, i) => ({
+              color: i % 2 === 0 ? 'Red' : 'Yellow',
+              training: 'Speed',
+              source: 'Training',
+              turn: 17 + i
+            })),
+            goddess_levels: [1, 1, 2]
+          }
+        }
+      }
+    };
+
+    const emptyPacket: LiveCareerPacketPayload = {
+      capture_id: 'gm-empty-t35',
+      turn: 35,
+      card_id: 100601,
+      scenario_id: 5,
+      fans: 22000,
+      deck_ids: [30028, 30025],
+      kind: 'home',
+      career_static: {},
+      data: {
+        chara_info: {
+          card_id: 100601,
+          scenario_id: 5,
+          turn: 35,
+          speed: 454,
+          stamina: 296,
+          power: 367,
+          guts: 363,
+          wiz: 435
+        },
+        venus_data_set: {
+          spirit_info_array: [],
+          venus_chara_info_array: [
+            { chara_id: 9040, venus_level: 1 },
+            { chara_id: 9041, venus_level: 1 },
+            { chara_id: 9042, venus_level: 2 }
+          ],
+          venus_spirit_active_effect_info_array: []
+        }
+      }
+    };
+
+    const withPacket = buildLiveCareerViewModel({
+      turn: stalePendingTurn,
+      packet: emptyPacket,
+      catalog: makeTestCatalog()
+    });
+    expect(withPacket?.scenarioTracker?.kind).toBe('grand_masters');
+    if (withPacket?.scenarioTracker?.kind === 'grand_masters') {
+      expect(withPacket.scenarioTracker.fragments.every((f) => f.color === 'empty')).toBe(true);
+      expect(withPacket.scenarioTracker.readyToAbsorb).toBe(false);
+      expect(withPacket.scenarioTracker.activeEffectLabel).toBeNull();
+      expect(withPacket.scenarioTracker.unresolvedSlots).toBe(0);
+    }
+
+    const memoryOnly = buildLiveCareerViewModel({
+      turn: stalePendingTurn,
+      packet: null,
+      catalog: makeTestCatalog()
+    });
+    expect(memoryOnly?.scenarioTracker?.kind).toBe('grand_masters');
+    if (memoryOnly?.scenarioTracker?.kind === 'grand_masters') {
+      expect(memoryOnly.scenarioTracker.fragments.every((f) => f.color === 'empty')).toBe(true);
+      expect(memoryOnly.scenarioTracker.readyToAbsorb).toBe(false);
+    }
+
+    const activeBurstPacket: LiveCareerPacketPayload = {
+      ...emptyPacket,
+      capture_id: 'gm-active-t34',
+      turn: 34,
+      data: {
+        ...emptyPacket.data,
+        venus_data_set: {
+          spirit_info_array: Array.from({ length: 8 }, (_, idx) => ({
+            spirit_num: idx + 1,
+            spirit_id: idx < 4 ? 1 : 18
+          })),
+          venus_chara_info_array: [
+            { chara_id: 9040, venus_level: 1 },
+            { chara_id: 9041, venus_level: 1 },
+            { chara_id: 9042, venus_level: 1 }
+          ],
+          venus_spirit_active_effect_info_array: [{ chara_id: 9042 }]
+        }
+      }
+    };
+    const duringBurst = buildLiveCareerViewModel({
+      turn: null,
+      packet: activeBurstPacket,
+      catalog: makeTestCatalog()
+    });
+    expect(duringBurst?.scenarioTracker?.kind).toBe('grand_masters');
+    if (duringBurst?.scenarioTracker?.kind === 'grand_masters') {
+      expect(duringBurst.scenarioTracker.readyToAbsorb).toBe(false);
+      expect(duringBurst.scenarioTracker.activeEffectLabel).toBe('Byerley Wisdom Active');
+    }
+  });
+
   it('ignores non-deck scenario NPCs for useful bond, computes energyRatio, and prefers newer career.packet over stale training.turn', () => {
     const catalog = makeTestCatalog();
     const realTurn: LiveTrainingTurnPayload = {
@@ -909,7 +1032,8 @@ describe('career-planner UmaLadder calculations', () => {
     });
     expect(advisories.some((a) => a.text.includes('Fan gate'))).toBe(true);
     expect(advisories.some((a) => a.text.includes('Slot 5 next'))).toBe(true);
-    expect(advisories.some((a) => a.text.includes('Red (+50 energy'))).toBe(true);
+    expect(advisories.some((a) => a.text.includes('Darley (Red)'))).toBe(true);
+    expect(advisories.some((a) => a.text.includes('Godolphin Wisdom active'))).toBe(true);
   });
 
   it('builds scenario milestones and turn-by-turn log entries with stat, SP, and fan deltas', () => {
@@ -1824,7 +1948,7 @@ describe('career-planner UmaLadder calculations', () => {
     expect(guaranteed.winner).toBe('blue');
     expect(guaranteed.goddessNotes.red.eliminated).toBe(true);
     expect(guaranteed.goddessNotes.yellow.eliminated).toBe(true);
-    expect(guaranteed.nextRaceLabel).toBe('GUR');
+    expect(guaranteed.nextRaceLabel).toBe('Grow Up');
     expect(guaranteed.nextRaceTurnsUntil).toBe(0);
 
     const vm = buildLiveCareerViewModel({
@@ -2161,24 +2285,44 @@ describe('career-planner UmaLadder calculations', () => {
     expect(aoharuVm?.facilities[0]?.aoharuSpiritCount).toBe(2);
   });
 
-  it('always emits a Finals milestone even when routeGoals are populated', () => {
-    const scenarios = [
-      { id: 5, expectedLabel: 'Grand Masters Finale', expectedShort: 'GM Finale' },
-      { id: 3, expectedLabel: 'Grand Live Finale', expectedShort: 'Live Finale' },
-      { id: 2, expectedLabel: 'Unity Cup Finale', expectedShort: 'Unity Finale' },
-      { id: 1, expectedLabel: 'URA Finale', expectedShort: 'URA Finale' }
+  it('always emits discrete Finals race milestones at T74, T76, and T78 for 3-stage scenarios and single T78 GM Finals', () => {
+    const threeStageScenarios = [
+      { id: 3, prefix: 'Grand Live', shortPrefix: 'Live' },
+      { id: 2, prefix: 'Unity Cup', shortPrefix: 'Unity' },
+      { id: 1, prefix: 'URA', shortPrefix: 'URA' }
     ];
-    for (const { id, expectedLabel, expectedShort } of scenarios) {
+    for (const { id, prefix, shortPrefix } of threeStageScenarios) {
       const vm = buildLiveCareerViewModel({
         turn: { ...SAMPLE_CAREER_TURN, scenario_id: id },
         packet: { ...SAMPLE_CAREER_PACKET, scenario_id: id },
         catalog: makeTestCatalog(),
         isSample: true
       });
-      const finale = vm?.milestones.find((m) => m.turn >= 73);
-      expect(finale?.label).toBe(expectedLabel);
-      expect(finale?.shortLabel).toBe(expectedShort);
+      const finales = (vm?.milestones ?? []).filter((m) => m.turn >= 73 && m.kind === 'finale');
+      expect(finales.map((m) => m.turn)).toEqual([74, 76, 78]);
+      expect(finales.map((m) => m.label)).toEqual([
+        `${prefix} Qualifiers`,
+        `${prefix} Semifinals`,
+        `${prefix} Finals`
+      ]);
+      expect(finales.map((m) => m.shortLabel)).toEqual([
+        `${shortPrefix} Quals`,
+        `${shortPrefix} Semis`,
+        `${shortPrefix} Finals`
+      ]);
+      expect(finales.every((m) => m.endTurn === undefined)).toBe(true);
     }
+
+    const gmVm = buildLiveCareerViewModel({
+      turn: { ...SAMPLE_CAREER_TURN, scenario_id: 5 },
+      packet: { ...SAMPLE_CAREER_PACKET, scenario_id: 5 },
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+    const gmFinales = (gmVm?.milestones ?? []).filter((m) => m.turn >= 73 && m.kind === 'finale');
+    expect(gmFinales.map((m) => m.turn)).toEqual([78]);
+    expect(gmFinales.map((m) => m.label)).toEqual(['Grand Masters Finals']);
+    expect(gmFinales.map((m) => m.shortLabel)).toEqual(['GM Finals']);
   });
 
   it('resolves bundled scenario atlas assets for Grandmasters, Grand Live, and U.A.F.', () => {
@@ -2225,10 +2369,10 @@ describe('career-planner UmaLadder calculations', () => {
       akikawaBond: 100,
       otonashiBond: 95
     });
-    expect(gmEstimate.remainingFinaleRaces).toBe(3);
-    expect(gmEstimate.rawPerStat).toBe(45 + 30 + 22 + 7);
+    expect(gmEstimate.remainingFinaleRaces).toBe(1);
+    expect(gmEstimate.rawPerStat).toBe(30 + 30 + 22 + 7);
     expect(gmEstimate.breakdown.map((b) => b.label)).toEqual([
-      '3 Finale races',
+      'GM Finals',
       'Scenario ending',
       'Director Akikawa',
       'Reporter Otonashi'
@@ -2242,7 +2386,7 @@ describe('career-planner UmaLadder calculations', () => {
       akikawaBond: 40
     });
     expect(lateFinale.remainingFinaleRaces).toBe(1);
-    expect(lateFinale.rawPerStat).toBe(10 + 20);
+    expect(lateFinale.rawPerStat).toBe(20 + 20);
 
     const larcEstimate = computeCareerEndingBonusEstimate({
       scenarioId: 6,
@@ -2425,8 +2569,9 @@ describe('career-planner UmaLadder calculations', () => {
     });
     expect(sampleOfflineVm?.deckPartners[0]?.name).toBe('Kitasan Black');
     expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.name).toBe('Corner Adept ○');
-    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.isOwned).toBe(true);
-    expect(sampleOfflineVm?.partnerHintPools[0]?.openTrainingCount).toBe(7);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.isOwned).toBe(false);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.trainingSkills[0]?.currentHintLevel).toBe(3);
+    expect(sampleOfflineVm?.partnerHintPools[0]?.openTrainingCount).toBe(8);
     expect(sampleOfflineVm?.skillHints.find((h) => h.skillId === 200132)?.name).toBe(
       'Standard Distance ○'
     );
@@ -2522,6 +2667,7 @@ describe('career-planner UmaLadder calculations', () => {
       data: {
         chara_info: {
           skill_tips_array: [
+            { skill_id: 200332, level: 3 },
             { group_id: 20001, rarity: 1, level: 3 },
             { skill_id: 200192, level: 5 }
           ]
@@ -2546,6 +2692,7 @@ describe('career-planner UmaLadder calculations', () => {
     expect(kitasan.trainingSkills[0]?.isOwned).toBe(true);
     expect(kitasan.trainingSkills[0]?.isMaxed).toBe(true);
     expect(kitasan.allTrainingMaxed).toBe(true);
+    expect(vm!.skillHints.some((h) => h.skillId === 200332)).toBe(false);
 
     const fine = vm!.partnerHintPools.find((p) => p.supportCardId === 30010)!;
     expect(fine.trainingSkills[0]).toMatchObject({
@@ -2744,5 +2891,124 @@ describe('career-planner UmaLadder calculations', () => {
     expect(trainingSpPreview.remainingSp).toBe(6);
 
     expect(SAMPLE_LIVE_EVENT_EFFECTS.choices.length).toBeGreaterThan(0);
+  });
+
+  it('extracts Grand Masters action shards, turnKey, and Skill Explorer SP ranking from live career data', () => {
+    const model = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog()
+    });
+    expect(model).not.toBeNull();
+    expect(model!.turn).toBe(36);
+    expect(model!.scenarioTracker?.kind).toBe('grand_masters');
+
+    const actionShards =
+      model!.scenarioTracker?.kind === 'grand_masters'
+        ? (model!.scenarioTracker.duel?.actionShards ?? [])
+        : [];
+    expect(actionShards.map((s) => s.label)).toEqual(['Rest', 'Rec', 'Race']);
+    expect(actionShards.map((s) => s.color)).toEqual(['yellow', 'blue', 'red']);
+
+    const selection = resolveCareerExplorerSelection(model!.rawAptitudes);
+    expect(selection).toEqual({
+      scope: { kind: 'group', surface: '1', distance: '2' },
+      styleKey: '2'
+    });
+
+    const explorerMap = extractExplorerSkillPoints(
+      {
+        courses: 10,
+        styles: {
+          '1': [],
+          '2': [
+            {
+              skillId: 200332,
+              win: 1.5,
+              winAlone: 1.5,
+              expected: 1.5,
+              rate: 1,
+              mean: 0.4,
+              courses: 10,
+              sections: new Array<number>(24).fill(0),
+              forced: 0
+            },
+            {
+              skillId: 200352,
+              win: 3.6,
+              winAlone: 3.6,
+              expected: 3.6,
+              rate: 1,
+              mean: 0.8,
+              courses: 10,
+              sections: new Array<number>(24).fill(0),
+              forced: 0
+            }
+          ],
+          '3': [],
+          '4': [],
+          all: []
+        },
+        margins: {}
+      },
+      selection.styleKey
+    );
+
+    const plan = solveSpKnapsack({
+      budget: model!.skillPoints,
+      floorScore: model!.ratingFloor,
+      hasFastLearner: model!.hasFastLearner,
+      aptitudes: model!.rawAptitudes,
+      hints: model!.skillHints,
+      strategy: 'rating',
+      sortBy: 'explorer',
+      explorerPointsBySkillId: explorerMap
+    });
+    expect(plan.rows[0]?.skillId).toBe(200352);
+    expect(plan.rows[0]?.explorerWinPts).toBeCloseTo(3.6, 4);
+    expect(plan.rows[0]?.explorerWinPer100Sp).toBeCloseTo((3.6 * 100) / plan.rows[0]!.spCost, 4);
+    expect(plan.floorScore).toBe(model!.ratingFloor);
+    expect(plan.ceilingScore).toBeGreaterThan(plan.floorScore);
+  });
+
+  it('preserves Team Trials mode, goal, tracks, debuffs, locked and skipped offers in build code handoff', async () => {
+    const model = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+    expect(model).not.toBeNull();
+    const hints = model!.skillHints;
+    expect(hints.length).toBeGreaterThanOrEqual(2);
+    const lockedId = hints[0]!.skillId;
+    const skippedId = hints[1]!.skillId;
+
+    const payload = buildCareerBuildCodePayload(model!, {
+      runningStyle: 'Sashi',
+      mode: 'tt_mile',
+      ttGoal: 'procs',
+      tracks: [10602, 10802],
+      debuffs: { count: 2, percent: 3 },
+      lockedSkillIds: new Set([lockedId]),
+      skippedSkillIds: new Set([skippedId])
+    });
+    const decoded = await decodeBuildCode(await encodeBuildCode(payload));
+    const goal = buildCodeGoal(decoded);
+    expect(goal.mode).toBe('tt_mile');
+    expect(goal.ttGoal).toBe('procs');
+    expect(goal.tracks).toEqual([10602, 10802]);
+    expect(decoded.chartSkills).toContain(String(lockedId));
+    expect(decoded.chartSkills).not.toContain(String(skippedId));
+    expect(decoded.page?.tab).toBe('build');
+    if (decoded.page?.tab === 'build') {
+      const restored = restoreBuildSearch(decoded.page.setup);
+      expect(restored.mode).toBe('tt_mile');
+      expect(restored.ttGoal).toBe('procs');
+      expect(restored.tracks.tt_mile).toEqual([10602, 10802]);
+      expect(restored.debuffs).toEqual({ count: '2', percent: '3' });
+      expect(restored.offers.find((o) => o.skillId === lockedId)?.locked).toBe(true);
+      expect(restored.offers.some((o) => o.skillId === skippedId)).toBe(false);
+    }
   });
 });

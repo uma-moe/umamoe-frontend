@@ -2,7 +2,7 @@
   import AppPage from '@/layouts/AppPage.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import { completeLogin } from '@/services/auth/auth-state';
+  import { completeLogin, safeAuthReturnTo } from '@/services/auth/auth-state';
   import { router } from '@/routes/router';
   import Button from '@/components/controls/Button.svelte';
   import { onMount } from 'svelte';
@@ -19,16 +19,16 @@
 
     void completeLogin(token)
       .then(() => {
-        let destination: '/' | '/veterans' | '/companion' = '/';
+        let destination = '/';
         try {
-          const returnTo = sessionStorage.getItem('auth_return_to');
-          if (returnTo === '/veterans' || returnTo === '/companion') destination = returnTo;
+          const returnTo = safeAuthReturnTo(sessionStorage.getItem('auth_return_to'));
+          if (returnTo) destination = returnTo;
           sessionStorage.removeItem('auth_return_to');
         } catch {
-          /* Fall back to Home when session storage is unavailable. */
+          destination = '/';
         }
 
-        return router.navigate(destination, { replace: true });
+        return router.navigate(destination as '/', { replace: true });
       })
       .catch((reason) => {
         error = reason instanceof Error ? reason.message : 'The session could not be verified.';

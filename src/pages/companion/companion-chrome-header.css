@@ -1,0 +1,251 @@
+.companion-chrome-bar {
+  --accent-primary: var(--stat-speed);
+  --accent-primary-rgb: 100 181 246;
+  --color-accent: var(--stat-speed);
+  --color-accent-soft: rgb(100 181 246 / 0.16);
+  --control-height: 26px;
+  --touch-target: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid var(--card-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--card-surface-bg);
+  min-width: 0;
+}
+
+:global(:root[data-theme='light']) .companion-chrome-bar {
+  --accent-primary-rgb: 23 105 170;
+  --color-accent-soft: rgb(23 105 170 / 0.12);
+}
+
+.companion-chrome-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.companion-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text);
+  text-decoration: none;
+  flex: none;
+}
+
+.companion-brand h1,
+.companion-brand-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.companion-tabs-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.companion-tabs-wrap :global(.tabs.compact) {
+  padding: 1px;
+  height: 26px;
+  box-sizing: border-box;
+  align-items: center;
+}
+
+.companion-tabs-wrap :global(.tabs.compact .tab) {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.companion-chrome-bar :global(.tabs.navigation .tab.active),
+.companion-chrome-bar :global(.tabs.navigation .active small),
+.companion-chrome-bar :global(.segments button.selected) {
+  border-color: transparent;
+}
+
+.companion-controls {
+  --control-height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.companion-account-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex: none;
+}
+
+.companion-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--color-text);
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  flex: none;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--color-text-subtle);
+}
+
+.status-dot--pairing {
+  background: var(--color-warning);
+}
+
+.status-dot--silent {
+  background: var(--stat-speed);
+}
+
+.companion-dock-controls {
+  --segmented-compact-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.dock-preset-swap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.companion-layout-menu :global(.trigger) {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1.25;
+  gap: 4px;
+}
+
+.companion-controls :global(.icon-button--sm) {
+  width: 26px;
+  height: 26px;
+  border-color: var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--factor-field-bg);
+}
+
+.companion-controls :global(.ui-button--sm) {
+  min-height: 26px;
+  height: 26px;
+  padding-block: 0;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.companion-account-select {
+  width: 132px;
+  min-width: 104px;
+  flex: none;
+}
+
+.companion-account-select :global(.select-control) {
+  height: 26px;
+  padding: 0 7px;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.companion-account-select :global(.selected-copy) {
+  gap: 5px;
+}
+
+.companion-account-select :global(.selected-copy .rich-copy small) {
+  display: none;
+}
+
+.companion-account-select :global(.selected-copy .rich-copy > span) {
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.companion-account-select :global(.select-panel) {
+  width: max-content;
+  min-width: 176px;
+  left: auto;
+  right: 0;
+}
+
+.companion-chrome-bar.is-compact {
+  flex-wrap: nowrap;
+  gap: 5px;
+  padding: 4px 6px;
+}
+
+.companion-chrome-bar.is-compact .companion-brand h1,
+.companion-chrome-bar.is-compact .companion-brand-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.companion-chrome-bar.is-compact .dock-preset-swap {
+  display: none;
+}
+
+.companion-chrome-bar.is-compact .companion-tabs-wrap :global(.tabs.compact .tab) {
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+.companion-chrome-bar.is-compact .companion-pill {
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+@media (max-width: 960px) {
+  .dock-preset-swap {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .companion-brand h1,
+  .companion-brand-label {
+    display: none;
+  }
+
+  .companion-tabs-wrap :global(.tabs.compact .tab) {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .companion-account-select {
+    width: 108px;
+    min-width: 88px;
+  }
+}

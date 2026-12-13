@@ -16,6 +16,7 @@ describe('Application route manifest', () => {
       'database',
       'veterans',
       'cm-data',
+      'team-trials',
       'race-analysis',
       'simulator',
       'tools',
@@ -28,6 +29,7 @@ describe('Application route manifest', () => {
     expect(navigation.mobileMore.map((item) => item.id)).toEqual([
       'veterans',
       'cm-data',
+      'team-trials',
       'race-analysis',
       'simulator',
       'tools',
@@ -84,18 +86,26 @@ describe('Application route manifest', () => {
     }
   });
 
-  it('lists CM Data and Race Analysis as their own entries and keeps Research separate', () => {
+  it('lists CM Data, Team Trials, and Race Analysis as their own entries and keeps Research separate', () => {
     const navigation = navigationForPath('/competitive/cm-data').main;
     const cmData = navigation.find((item) => item.id === 'cm-data')!;
+    const teamTrials = navigation.find((item) => item.id === 'team-trials')!;
     const raceAnalysis = navigation.find((item) => item.id === 'race-analysis')!;
 
     expect(cmData.current).toBe(true);
+    expect(teamTrials.current).toBe(false);
     expect(raceAnalysis.current).toBe(false);
     expect(cmData.children).toEqual([]);
+    expect(teamTrials.children).toEqual([]);
     expect(raceAnalysis.children).toEqual([]);
-    expect([cmData.badge, raceAnalysis.badge]).toEqual(['Updated', 'Updated']);
+    expect([cmData.badge, teamTrials.badge, raceAnalysis.badge]).toEqual([
+      'Updated',
+      'New',
+      'Updated'
+    ]);
     expect(navigation.some((item) => item.id === 'competitive')).toBe(false);
     expect(routeDefinitionForPath('/competitive')).toBeUndefined();
+    expect(routeDefinitionForPath('/competitive/team-trials')?.id).toBe('team-trials');
     expect(routeDefinitionForPath('/research/spot-struggle')?.id).toBe('research');
   });
 

@@ -11,6 +11,11 @@ import type {
 } from '@/services/client/client-types';
 import { LoopbackWebSocketTransport } from '@/services/client/websocket-transport';
 import {
+  broadcastCompanionTeamTrialMatch,
+  listCompanionTeamTrials,
+  rememberCompanionHttpOrigin
+} from '@/lib/race/capture/companion-team-trials';
+import {
   extractDetectedTrainerId,
   MAX_ENVELOPE_LOG,
   summarizeEnvelope,
@@ -26,13 +31,18 @@ import {
   type IngestPoster
 } from './companion-ingest-forwarder';
 import {
+  isClearedCareerRacePreview,
   parseCareerFactorsFromVeteransDelta,
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
   parseLiveCareerFactors,
+  parseLiveCareerInspiration,
   parseLiveCareerPacket,
+  parseLiveCareerPhase,
+  parseLiveCareerRacePreview,
   parseLiveEventEffects,
   parseLiveRaceResult,
+  parseLiveTeamTrialMatch,
   parseLiveTrainingSelect,
   parseLiveTrainingTurn,
   shouldAcceptCareerPacket,
@@ -42,11 +52,18 @@ import {
   type DesktopCompanionStatus,
   type DesktopWindowAction,
   type DesktopWindowLayout,
+  type LiveAptitudesPayload,
   type LiveCareerEventPayload,
   type LiveCareerFactorsPayload,
+  type LiveCareerInspirationPayload,
   type LiveCareerPacketPayload,
+  type LiveCareerPhasePayload,
+  type LiveCareerRacePreviewPayload,
   type LiveEventEffectsPayload,
   type LiveRaceResultPayload,
+  type LiveSkillShopOverlay,
+  type LiveSkillTipPayload,
+  type LiveTeamTrialMatchPayload,
   type LiveTrainingSelectPayload,
   type LiveTrainingTurnPayload
 } from './companion-live-state';
@@ -101,6 +118,8 @@ export interface TurnHistoryEntry {
   offeredFailRates?: [number, number, number, number, number];
   offeredRainbowFlags?: [boolean, boolean, boolean, boolean, boolean];
   skillIds?: number[];
+  aptitudes?: LiveAptitudesPayload | null;
+  skillTips?: LiveSkillTipPayload[];
   eventStoryIds?: number[];
   raceResult?: {
     programId: number;
@@ -130,7 +149,13 @@ interface MirroredBridgeState {
   liveEventEffects: LiveEventEffectsPayload | null;
   liveTrainingSelect: LiveTrainingSelectPayload | null;
   liveFactors: LiveCareerFactorsPayload | null;
+  liveRacePreview: LiveCareerRacePreviewPayload | null;
   lastRaceResult: LiveRaceResultPayload | null;
+  inspirationEvents: Array<[number, LiveCareerInspirationPayload]>;
+  livePhase: LiveCareerPhasePayload | null;
+  liveSkillShopOverlay: LiveSkillShopOverlay | null;
+  liveTeamTrial: LiveTeamTrialMatchPayload | null;
+  teamTrialArchiveCount: number;
   liveTurnHistory: TurnHistoryEntry[];
   activeRun: ActiveManualRunState | null;
   detectedTrainerId: string | null;
@@ -171,7 +196,15 @@ export class CompanionBridgeSession {
   liveEventEffects = $state.raw<LiveEventEffectsPayload | null>(null);
   liveTrainingSelect = $state.raw<LiveTrainingSelectPayload | null>(null);
   liveFactors = $state.raw<LiveCareerFactorsPayload | null>(null);
+  liveRacePreview = $state.raw<LiveCareerRacePreviewPayload | null>(null);
   lastRaceResult = $state.raw<LiveRaceResultPayload | null>(null);
+  inspirationEventsByTurn = $state.raw<ReadonlyMap<number, LiveCareerInspirationPayload>>(
+    new Map()
+  );
+  livePhase = $state.raw<LiveCareerPhasePayload | null>(null);
+  liveSkillShopOverlay = $state.raw<LiveSkillShopOverlay | null>(null);
+  liveTeamTrial = $state.raw<LiveTeamTrialMatchPayload | null>(null);
+  teamTrialArchiveCount = $state(0);
   eventEffectsCache = $state.raw<ReadonlyMap<number, ChoiceRewardOptionPayload[]>>(new Map());
   liveTurnHistory = $state.raw<TurnHistoryEntry[]>([]);
   activeRun = $state<ActiveManualRunState | null>(null);
@@ -399,7 +432,13 @@ export class CompanionBridgeSession {
     this.liveEventEffects = null;
     this.liveTrainingSelect = null;
     this.liveFactors = null;
+    this.liveRacePreview = null;
     this.lastRaceResult = null;
+    this.inspirationEventsByTurn = new Map();
+    this.livePhase = null;
+    this.liveSkillShopOverlay = null;
+    this.liveTeamTrial = null;
+    this.teamTrialArchiveCount = 0;
     this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
@@ -458,6 +497,7 @@ export class CompanionBridgeSession {
           this.connectionState = value;
           if (value === 'connected') {
             this.#maybeHandoffTokenDirect();
+            void this.#refreshTeamTrialArchiveCount();
           } else {
             this.#handedOffToken = null;
           }
@@ -502,10 +542,34 @@ export class CompanionBridgeSession {
             if (parsedFactors) {
               this.#applyLiveFactors(parsedFactors, false);
             }
+          } else if (envelope.type === 'career.race_preview') {
+            if (isClearedCareerRacePreview(envelope)) {
+              this.#applyLiveRacePreview(null);
+            } else {
+              const parsedPreview = parseLiveCareerRacePreview(envelope);
+              if (parsedPreview) {
+                this.#applyLiveRacePreview(parsedPreview);
+              }
+            }
           } else if (envelope.type === 'career.race_result') {
             const parsedResult = parseLiveRaceResult(envelope);
             if (parsedResult) {
               this.#applyLiveRaceResult(parsedResult);
+            }
+          } else if (envelope.type === 'career.inspiration') {
+            const parsedInspiration = parseLiveCareerInspiration(envelope);
+            if (parsedInspiration) {
+              this.#applyLiveInspiration(parsedInspiration);
+            }
+          } else if (envelope.type === 'career.phase') {
+            const parsedPhase = parseLiveCareerPhase(envelope);
+            if (parsedPhase) {
+              this.#applyLivePhase(parsedPhase);
+            }
+          } else if (envelope.type === 'team_trials.match') {
+            const parsedMatch = parseLiveTeamTrialMatch(envelope);
+            if (parsedMatch) {
+              this.#applyLiveTeamTrial(parsedMatch);
             }
           } else if (envelope.type === 'veterans.delta') {
             const activeCard = this.livePacket?.card_id ?? this.liveTurn?.card_id ?? null;
@@ -713,7 +777,13 @@ export class CompanionBridgeSession {
     this.liveEventEffects = null;
     this.liveTrainingSelect = null;
     this.liveFactors = null;
+    this.liveRacePreview = null;
     this.lastRaceResult = null;
+    this.inspirationEventsByTurn = new Map();
+    this.livePhase = null;
+    this.liveSkillShopOverlay = null;
+    this.liveTeamTrial = null;
+    this.teamTrialArchiveCount = 0;
     this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
@@ -742,6 +812,23 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
+    const prevTurn = this.liveTurn;
+    const isNewRun =
+      turn.turn <= 1 ||
+      (prevTurn !== null &&
+        prevTurn.card_id > 0 &&
+        turn.card_id > 0 &&
+        prevTurn.card_id !== turn.card_id);
+    if (isNewRun) {
+      if (this.inspirationEventsByTurn.size > 0) {
+        this.inspirationEventsByTurn = new Map();
+      }
+      this.livePhase = null;
+      this.liveSkillShopOverlay = null;
+      this.liveRacePreview = null;
+    } else if (this.liveSkillShopOverlay && turn.turn > this.liveSkillShopOverlay.turn) {
+      this.liveSkillShopOverlay = null;
+    }
     this.liveTurn = turn;
     this.liveTurnAt = timestamp;
     if (
@@ -794,17 +881,39 @@ export class CompanionBridgeSession {
       offeredGains: hasOffers ? offered : undefined,
       offeredFailRates: hasFailRates ? failRates : undefined,
       skillIds: turn.skills.map((s) => s.skill_id),
+      aptitudes: turn.aptitudes
+        ? {
+            distance: [...turn.aptitudes.distance],
+            style: [...turn.aptitudes.style],
+            ground: [...turn.aptitudes.ground]
+          }
+        : undefined,
       timestamp
     });
   }
 
   #applyLivePacket(packet: LiveCareerPacketPayload, timestamp: string): void {
+    const prevPacket = this.livePacket;
+    const isNewRun =
+      packet.turn <= 1 ||
+      (prevPacket !== null &&
+        prevPacket.card_id > 0 &&
+        packet.card_id > 0 &&
+        prevPacket.card_id !== packet.card_id);
     this.livePacket = packet;
     this.livePacketAt = timestamp;
     if (packet.kind === 'home') {
       this.liveEvent = null;
       this.liveEventEffects = null;
       this.liveTrainingSelect = null;
+      this.liveSkillShopOverlay = null;
+      this.liveRacePreview = null;
+      if (this.livePhase && this.livePhase.phase !== 'training') {
+        this.livePhase = null;
+      }
+      if (isNewRun && this.inspirationEventsByTurn.size > 0) {
+        this.inspirationEventsByTurn = new Map();
+      }
       if (this.liveFactors && (packet.turn <= 72 || packet.card_id !== this.liveFactors.card_id)) {
         this.liveFactors = null;
         this.#liveFactorsFromDirect = false;
@@ -917,6 +1026,8 @@ export class CompanionBridgeSession {
         offeredGains: hasOffers ? offered : undefined,
         offeredFailRates: hasFailRates ? failRates : undefined,
         skillIds: rawSkills,
+        aptitudes: extractHistoryAptitudes(rawChara),
+        skillTips: extractHistorySkillTips(rawChara.skill_tips_array),
         timestamp
       });
     }
@@ -1053,7 +1164,12 @@ export class CompanionBridgeSession {
     }
 
     this.liveFactors = merged;
+    this.liveRacePreview = null;
     this.#liveFactorsFromDirect = !fromVeteransDelta;
+  }
+
+  #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload | null): void {
+    this.liveRacePreview = preview;
   }
 
   #applyLiveRaceResult(result: LiveRaceResultPayload): void {
@@ -1087,6 +1203,96 @@ export class CompanionBridgeSession {
     } else {
       this.#pendingRaceResult = result;
     }
+  }
+
+  #applyLiveInspiration(inspiration: LiveCareerInspirationPayload): void {
+    const existingFirst = this.inspirationEventsByTurn.values().next().value as
+      LiveCareerInspirationPayload | undefined;
+    const isNewRun =
+      inspiration.turn <= 1 ||
+      (existingFirst !== undefined &&
+        existingFirst.card_id > 0 &&
+        inspiration.card_id > 0 &&
+        existingFirst.card_id !== inspiration.card_id);
+    const next = isNewRun
+      ? new Map<number, LiveCareerInspirationPayload>()
+      : new Map(this.inspirationEventsByTurn);
+    next.set(inspiration.turn, inspiration);
+    this.inspirationEventsByTurn = next;
+  }
+
+  #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
+    if (
+      phasePayload.card_id > 0 &&
+      this.liveTurn &&
+      this.liveTurn.card_id > 0 &&
+      phasePayload.card_id !== this.liveTurn.card_id
+    ) {
+      this.liveSkillShopOverlay = null;
+      this.inspirationEventsByTurn = new Map();
+      this.liveFactors = null;
+      this.#liveFactorsFromDirect = false;
+    }
+    this.livePhase = phasePayload;
+    if (phasePayload.phase === 'training') {
+      this.liveSkillShopOverlay = null;
+      return;
+    }
+    if (
+      phasePayload.skill_points !== null ||
+      phasePayload.skills.length > 0 ||
+      phasePayload.skill_tips.length > 0
+    ) {
+      const overlay: LiveSkillShopOverlay = {
+        turn: phasePayload.turn || this.liveTurn?.turn || this.livePacket?.turn || 1,
+        card_id: phasePayload.card_id || this.liveTurn?.card_id || this.livePacket?.card_id || 0,
+        scenario_id:
+          phasePayload.scenario_id ||
+          this.liveTurn?.scenario_id ||
+          this.livePacket?.scenario_id ||
+          1,
+        skill_points: phasePayload.skill_points,
+        stats: phasePayload.stats ? [...phasePayload.stats] : null,
+        skills: phasePayload.skills.map((s) => ({ ...s })),
+        skill_tips: phasePayload.skill_tips.map((t) => ({ ...t }))
+      };
+      this.liveSkillShopOverlay = overlay;
+      if (
+        this.liveTurn &&
+        (phasePayload.card_id === 0 ||
+          this.liveTurn.card_id === 0 ||
+          phasePayload.card_id === this.liveTurn.card_id)
+      ) {
+        this.liveTurn = {
+          ...this.liveTurn,
+          skill_points: phasePayload.skill_points ?? this.liveTurn.skill_points,
+          stats: phasePayload.stats ? [...phasePayload.stats] : this.liveTurn.stats,
+          skills:
+            phasePayload.skills.length > 0
+              ? phasePayload.skills.map((s) => ({ ...s }))
+              : this.liveTurn.skills
+        };
+      }
+    }
+  }
+
+  #applyLiveTeamTrial(match: LiveTeamTrialMatchPayload): void {
+    const isNew = this.liveTeamTrial?.fileName !== match.fileName;
+    this.liveTeamTrial = match;
+    if (isNew) {
+      this.teamTrialArchiveCount = Math.max(this.teamTrialArchiveCount + 1, 1);
+      broadcastCompanionTeamTrialMatch(match, this.companionHttpOrigin);
+    }
+  }
+
+  async #refreshTeamTrialArchiveCount(): Promise<void> {
+    if (!this.active) return;
+    const entries = await listCompanionTeamTrials(this.companionHttpOrigin, {
+      fetcher: this.#fetcher
+    });
+    if (!this.active || entries === null) return;
+    this.teamTrialArchiveCount = Math.max(entries.length, this.liveTeamTrial ? 1 : 0);
+    this.#scheduleStateBroadcast();
   }
 
   #recordHistoryEntry(entry: TurnHistoryEntry): void {
@@ -1136,6 +1342,8 @@ export class CompanionBridgeSession {
           offeredFailRates: nextEntry.offeredFailRates ?? last.offeredFailRates,
           offeredRainbowFlags: nextEntry.offeredRainbowFlags ?? last.offeredRainbowFlags,
           skillIds: nextEntry.skillIds ?? last.skillIds,
+          aptitudes: nextEntry.aptitudes ?? last.aptitudes,
+          skillTips: nextEntry.skillTips ?? last.skillTips,
           eventStoryIds: last.eventStoryIds,
           raceResult: nextEntry.raceResult ?? last.raceResult
         }
@@ -1186,6 +1394,7 @@ export class CompanionBridgeSession {
   async #connectDescriptor(descriptor: ClientConnectionDescriptor): Promise<void> {
     try {
       this.companionHttpOrigin = httpOriginFromWsEndpoint(descriptor.endpoint);
+      rememberCompanionHttpOrigin(this.companionHttpOrigin);
     } catch {
       /* Keep previous HTTP origin on invalid endpoint. */
     }
@@ -1223,7 +1432,13 @@ export class CompanionBridgeSession {
       liveEventEffects: this.liveEventEffects,
       liveTrainingSelect: this.liveTrainingSelect,
       liveFactors: this.liveFactors,
+      liveRacePreview: this.liveRacePreview,
       lastRaceResult: this.lastRaceResult,
+      inspirationEvents: Array.from(this.inspirationEventsByTurn.entries()),
+      livePhase: this.livePhase,
+      liveSkillShopOverlay: this.liveSkillShopOverlay,
+      liveTeamTrial: this.liveTeamTrial,
+      teamTrialArchiveCount: this.teamTrialArchiveCount,
       liveTurnHistory: this.liveTurnHistory,
       activeRun: this.activeRun ? $state.snapshot(this.activeRun) : null,
       detectedTrainerId: this.detectedTrainerId,
@@ -1267,7 +1482,13 @@ export class CompanionBridgeSession {
     this.liveEventEffects = state.liveEventEffects;
     this.liveTrainingSelect = state.liveTrainingSelect;
     this.liveFactors = state.liveFactors;
+    this.liveRacePreview = state.liveRacePreview;
     this.lastRaceResult = state.lastRaceResult;
+    this.inspirationEventsByTurn = new Map(state.inspirationEvents);
+    this.livePhase = state.livePhase;
+    this.liveSkillShopOverlay = state.liveSkillShopOverlay;
+    this.liveTeamTrial = state.liveTeamTrial;
+    this.teamTrialArchiveCount = state.teamTrialArchiveCount;
     this.liveTurnHistory = state.liveTurnHistory;
     this.activeRun = state.activeRun;
     this.detectedTrainerId = state.detectedTrainerId;
@@ -1420,6 +1641,9 @@ export class CompanionBridgeSession {
             this.lastEventAt = msg.timestamp;
             clientLastEvent.set(msg.timestamp);
           }
+          if (msg.state === 'connected') {
+            void this.#refreshTeamTrialArchiveCount();
+          }
           this.#scheduleStateBroadcast();
           break;
         case 'envelope-summary':
@@ -1466,8 +1690,24 @@ export class CompanionBridgeSession {
           this.#applyLiveFactors(msg.factors, Boolean(msg.fromVeteransDelta));
           this.#scheduleStateBroadcast();
           break;
+        case 'career-race-preview':
+          this.#applyLiveRacePreview(msg.preview);
+          this.#scheduleStateBroadcast();
+          break;
         case 'career-race-result':
           this.#applyLiveRaceResult(msg.result);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-inspiration':
+          this.#applyLiveInspiration(msg.inspiration);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-phase':
+          this.#applyLivePhase(msg.phase);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'team-trials-match':
+          this.#applyLiveTeamTrial(msg.match);
           this.#scheduleStateBroadcast();
           break;
         case 'sync-snapshot':
@@ -1645,4 +1885,59 @@ function clearSavedPairing(): void {
   } catch {
     /* Session storage may be disabled. */
   }
+}
+
+function extractHistoryAptitudes(rawChara: Record<string, unknown>): LiveAptitudesPayload | null {
+  const nOpt = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : null;
+  const turf = nOpt(rawChara.proper_ground_turf);
+  const dirt = nOpt(rawChara.proper_ground_dirt);
+  const short = nOpt(rawChara.proper_distance_short);
+  const mile = nOpt(rawChara.proper_distance_mile);
+  const middle = nOpt(rawChara.proper_distance_middle);
+  const long = nOpt(rawChara.proper_distance_long);
+  if (
+    turf === null &&
+    dirt === null &&
+    short === null &&
+    mile === null &&
+    middle === null &&
+    long === null
+  ) {
+    return null;
+  }
+  const n = (v: unknown, fb = 1): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : fb;
+  return {
+    ground: [turf ?? 1, dirt ?? 1],
+    distance: [short ?? 1, mile ?? 1, middle ?? 1, long ?? 1],
+    style: [
+      n(rawChara.proper_running_style_nige),
+      n(rawChara.proper_running_style_senko),
+      n(rawChara.proper_running_style_sashi),
+      n(rawChara.proper_running_style_oikomi)
+    ]
+  };
+}
+
+function extractHistorySkillTips(raw: unknown): LiveSkillTipPayload[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const tips: LiveSkillTipPayload[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const groupId =
+      typeof rec.group_id === 'number' && Number.isFinite(rec.group_id)
+        ? Math.trunc(rec.group_id)
+        : 0;
+    if (groupId <= 0) continue;
+    const rarity =
+      typeof rec.rarity === 'number' && Number.isFinite(rec.rarity) ? Math.trunc(rec.rarity) : 0;
+    const level =
+      typeof rec.level === 'number' && Number.isFinite(rec.level)
+        ? Math.max(1, Math.trunc(rec.level))
+        : 1;
+    tips.push({ group_id: groupId, rarity, level });
+  }
+  return tips;
 }

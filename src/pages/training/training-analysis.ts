@@ -1623,6 +1623,82 @@ export function analyzeTrainingRun(
     luckScore
   };
 
+  const blueNames: Record<number, string> = {
+    1: 'Speed',
+    2: 'Stamina',
+    3: 'Power',
+    4: 'Guts',
+    5: 'Wit'
+  };
+  const pinkNames: Record<number, string> = {
+    11: 'Turf',
+    12: 'Dirt',
+    21: 'Front',
+    22: 'Pace',
+    23: 'Late',
+    24: 'End',
+    31: 'Sprint',
+    32: 'Mile',
+    33: 'Medium',
+    34: 'Long'
+  };
+  const decodeRawFactorList = (rawList: unknown) => {
+    const out = {
+      blueStat: null as string | null,
+      blueStars: 0,
+      pinkType: null as string | null,
+      pinkStars: 0,
+      greenStars: 0,
+      whiteCount: 0,
+      total3Star: 0,
+      found: false
+    };
+    if (!Array.isArray(rawList)) return out;
+    for (const entry of rawList) {
+      let factorId = 0;
+      let explicitLevel = 0;
+      if (typeof entry === 'number') {
+        factorId = num(entry);
+      } else {
+        const rec = asRec(entry);
+        if (!rec) continue;
+        factorId = num(rec.factor_id);
+        explicitLevel = num(rec.level ?? rec.rarity);
+      }
+      if (factorId <= 0) continue;
+      out.found = true;
+      const encoded =
+        factorId % 10 === 0 && explicitLevel >= 1 && explicitLevel <= 3
+          ? factorId * 10 + explicitLevel
+          : factorId;
+      const stars =
+        explicitLevel >= 1 && explicitLevel <= 3
+          ? explicitLevel
+          : Math.max(1, Math.min(3, encoded % 10 || 1));
+      if (stars === 3) out.total3Star += 1;
+      if (encoded >= 100 && encoded < 600) {
+        const label = blueNames[Math.floor(encoded / 100)];
+        if (label) {
+          out.blueStat = label;
+          out.blueStars += stars;
+          continue;
+        }
+      }
+      const pink = pinkNames[Math.floor(encoded / 100)];
+      if (pink) {
+        out.pinkType = pink;
+        out.pinkStars += stars;
+        continue;
+      }
+      if (encoded >= 10_000_000 && encoded < 20_000_000) {
+        out.greenStars += stars;
+        continue;
+      }
+      out.whiteCount += 1;
+    }
+    return out;
+  };
+
   const rawParents = Array.isArray(run.parents) ? run.parents : [];
   const parents: AnalyzedParentSummary[] = rawParents
     .map((item) => {
@@ -1630,30 +1706,71 @@ export function analyzeTrainingRun(
       if (!rec) return null;
       const cid = num(rec.card_id);
       if (cid <= 0) return null;
+      const hasCounts =
+        rec.blue_stars !== undefined ||
+        rec.pink_stars !== undefined ||
+        rec.green_stars !== undefined ||
+        rec.white_count !== undefined;
+      const fallback = hasCounts
+        ? null
+        : decodeRawFactorList(rec.factor_id_array ?? rec.factor_info_array);
+      const rawRank = rec.rank_score ?? rec.rank;
       return {
         cardId: cid,
-        blueStars: num(rec.blue_stars),
-        pinkStars: num(rec.pink_stars),
-        greenStars: num(rec.green_stars),
-        whiteCount: num(rec.white_count),
-        rankScore: typeof rec.rank_score === 'number' ? Math.trunc(rec.rank_score) : null,
+        blueStars: hasCounts ? num(rec.blue_stars) : (fallback?.blueStars ?? 0),
+        pinkStars: hasCounts ? num(rec.pink_stars) : (fallback?.pinkStars ?? 0),
+        greenStars: hasCounts ? num(rec.green_stars) : (fallback?.greenStars ?? 0),
+        whiteCount: hasCounts ? num(rec.white_count) : (fallback?.whiteCount ?? 0),
+        rankScore: typeof rawRank === 'number' ? Math.trunc(rawRank) : null,
         isBorrowed: Boolean(rec.is_borrowed)
       };
     })
     .filter((entry): entry is AnalyzedParentSummary => entry !== null);
 
   const sparksRec = asRec(run.sparks);
-  const sparks: AnalyzedSparksSummary | null = sparksRec
-    ? {
-        blueStat: typeof sparksRec.blue_stat === 'string' ? sparksRec.blue_stat : null,
-        blueStars: num(sparksRec.blue_stars),
-        pinkType: typeof sparksRec.pink_type === 'string' ? sparksRec.pink_type : null,
-        pinkStars: num(sparksRec.pink_stars),
-        greenStars: num(sparksRec.green_stars),
-        whiteCount: num(sparksRec.white_count),
-        total3Star: num(sparksRec.total_3star_count)
-      }
-    : null;
+  const sparksFallback = sparksRec ? decodeRawFactorList(sparksRec.factors) : null;
+  const hasExplicitSparks =
+    sparksRec !== null &&
+    (typeof sparksRec.blue_stat === 'string' ||
+      sparksRec.blue_stars !== undefined ||
+      typeof sparksRec.pink_type === 'string' ||
+      sparksRec.pink_stars !== undefined ||
+      sparksRec.green_stars !== undefined ||
+      sparksRec.white_count !== undefined ||
+      sparksRec.total_3star_count !== undefined);
+  const sparks: AnalyzedSparksSummary | null =
+    sparksRec && (hasExplicitSparks || sparksFallback?.found)
+      ? {
+          blueStat:
+            typeof sparksRec.blue_stat === 'string'
+              ? sparksRec.blue_stat
+              : (sparksFallback?.blueStat ?? null),
+          blueStars:
+            sparksRec.blue_stars !== undefined
+              ? num(sparksRec.blue_stars)
+              : (sparksFallback?.blueStars ?? 0),
+          pinkType:
+            typeof sparksRec.pink_type === 'string'
+              ? sparksRec.pink_type
+              : (sparksFallback?.pinkType ?? null),
+          pinkStars:
+            sparksRec.pink_stars !== undefined
+              ? num(sparksRec.pink_stars)
+              : (sparksFallback?.pinkStars ?? 0),
+          greenStars:
+            sparksRec.green_stars !== undefined
+              ? num(sparksRec.green_stars)
+              : (sparksFallback?.greenStars ?? 0),
+          whiteCount:
+            sparksRec.white_count !== undefined
+              ? num(sparksRec.white_count)
+              : (sparksFallback?.whiteCount ?? 0),
+          total3Star:
+            sparksRec.total_3star_count !== undefined
+              ? num(sparksRec.total_3star_count)
+              : (sparksFallback?.total3Star ?? 0)
+        }
+      : null;
 
   const phases: AnalyzedPhaseSummary[] = (['Junior', 'Classic', 'Senior', 'Finals'] as const).map(
     (phase) => {

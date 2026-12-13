@@ -35,6 +35,15 @@ import type {
   MasterSupportCardEffects
 } from './local-master';
 import {
+  GM_RACES,
+  activeGoddessColorFromLabelOrIds,
+  evaluateGmFacilityDecision,
+  evaluateGmSlots,
+  isAncestorsDeckPartner,
+  planGrandMastersStrategy,
+  type GmStrategyPlan
+} from './career-gm';
+import {
   computeDeckBonuses,
   computeRaceRewardEstimate,
   countConsecutiveRecentRaces,
@@ -42,7 +51,13 @@ import {
   type CareerDeckBonuses,
   type CareerOptionalRaceToday
 } from './career-race';
-import { computeLiveSparkReadiness, type LiveSparkReadiness } from './career-sparks';
+import {
+  computeLiveSparkReadiness,
+  loadStoredSparkTargets,
+  storedSparkTargetsToRerollTargets,
+  type LiveSparkReadiness,
+  type SparkRerollTargets
+} from './career-sparks';
 import {
   characterIcon,
   raceBanner,
@@ -66,18 +81,22 @@ import {
   type SupportCardData
 } from '@/lib/game-data/support-cards/support-card-details';
 import { aptitudeGrade } from '@/lib/profile/profile-display';
+import type { OptimizeMode, OptimizeTtGoal } from '@/pages/simulator/requests/optimize-request';
+import type { TeamTrialsMode } from '@/pages/simulator/setup/build/track-pool';
 import {
   BUILD_CODE_VERSION,
   buildCodeRunner,
   encodeBuildCode,
-  type BuildCode
+  type BuildCode,
+  type BuildCodeRace
 } from '@/pages/simulator/setup/build/code/build-code';
-import { createTrainee, RUNNING_STYLES } from '@/pages/simulator/setup/trainee';
+import { createTrainee, RUNNING_STYLES, type RunningStyle } from '@/pages/simulator/setup/trainee';
 import type { SimulatorHandoff } from '@/pages/simulator/simulator-handoff';
 import { createSimulatorUma, type SimulatorUma } from '@/pages/simulator/simulator-uma';
 import type {
   ChoiceRewardOptionPayload,
   LiveCareerPacketPayload,
+  LiveSkillShopOverlay,
   LiveTrainingTurnPayload
 } from '../companion-live-state';
 import type { TurnHistoryEntry } from '../companion-bridge.svelte';
@@ -198,6 +217,7 @@ export interface LiveCareerViewModel {
     style: [AptitudeGradeValue, AptitudeGradeValue, AptitudeGradeValue, AptitudeGradeValue];
     ground: [AptitudeGradeValue, AptitudeGradeValue];
   } | null;
+  selectedRunningStyle: number | null;
   facilities: CareerFacilityColumn[];
   deckPartners: CareerDeckPartner[];
   deckSupportIds: number[];
@@ -455,11 +475,15 @@ export function formatCareerCalendar(
     const stage =
       scenarioId === 4
         ? `Climax Race ${Math.ceil(finaleIndex / 2)}`
-        : finaleIndex <= 2
-          ? 'Finale Qualifiers'
-          : finaleIndex <= 4
-            ? 'Finale Semifinals'
-            : 'Finale Finals';
+        : scenarioId === 5
+          ? safeTurn <= 77
+            ? `GM Finals Training (${finaleIndex}/5)`
+            : 'GM Finals'
+          : finaleIndex <= 2
+            ? 'Finale Qualifiers'
+            : finaleIndex <= 4
+              ? 'Finale Semifinals'
+              : 'Finale Finals';
     return { label: stage, maxTurns };
   }
   const zeroBased = safeTurn - 1;
@@ -668,6 +692,7 @@ interface PacketOverlay {
   groupOutingStepsMap: Map<number, number[]>;
   reservedRaces: Array<{ year: number; program_id: number }>;
   aptitudes: LiveTrainingTurnPayload['aptitudes'];
+  selectedRunningStyle: number | null;
   activeGoddessIds: Set<number>;
   charaInfo: Record<string, unknown> | null;
   data: Record<string, unknown>;
@@ -742,6 +767,21 @@ function extractPacketAptitudes(
     distance: [short ?? 1, mile ?? 1, middle ?? 1, long ?? 1],
     style: [nige ?? 1, senko ?? 1, sashi ?? 1, oikomi ?? 1]
   };
+}
+
+export function extractPacketWinSaddleIds(
+  packet: LiveCareerPacketPayload | null | undefined
+): number[] {
+  if (!packet || !isRecord(packet.data)) return [];
+  const data = packet.data;
+  const common = isRecord(data.single_mode_load_common) ? data.single_mode_load_common : null;
+  const charaInfo = isRecord(data.chara_info)
+    ? data.chara_info
+    : isRecord(common?.chara_info)
+      ? common.chara_info
+      : null;
+  if (!charaInfo || !Array.isArray(charaInfo.win_saddle_id_array)) return [];
+  return charaInfo.win_saddle_id_array.map((v) => asInt(v)).filter((v) => v > 0);
 }
 
 function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOverlay | null {
@@ -912,8 +952,8 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
   for (const entry of rawLevels) {
     if (!isRecord(entry)) continue;
     const cid = asInt(entry.command_id);
-    // Skip Summer Camp temporary Lv.5 entries (601..605) so base levels stay accurate year-round.
-    if (cid >= 601 && cid <= 605) continue;
+    const isSummerCampLevelEntry = cid >= 601 && cid <= 605;
+    if (isSummerCampLevelEntry) continue;
     const facIdx = COMMAND_ID_TO_FACILITY_INDEX[cid];
     const level = asOptionalInt(entry.level);
     if (facIdx !== undefined && level !== null && level > 0) {
@@ -938,9 +978,7 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
       if (exp !== null) expBySlot.set(pos, exp);
     }
   }
-  const winSaddleIds = Array.isArray(charaInfo?.win_saddle_id_array)
-    ? charaInfo.win_saddle_id_array.map((v) => asInt(v)).filter((v) => v > 0)
-    : [];
+  const winSaddleIds = extractPacketWinSaddleIds(packet);
 
   const skillTips: RawSkillTipEntry[] = [];
   const rawTips = Array.isArray(charaInfo?.skill_tips_array) ? charaInfo.skill_tips_array : [];
@@ -1029,6 +1067,16 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     }
   }
 
+  const rawSelectedStyle =
+    asOptionalInt(data.race_running_style) ??
+    asOptionalInt(common?.race_running_style) ??
+    asOptionalInt(charaInfo?.race_running_style) ??
+    asOptionalInt(staticChara?.race_running_style);
+  const selectedRunningStyle =
+    rawSelectedStyle !== null && rawSelectedStyle >= 1 && rawSelectedStyle <= 5
+      ? rawSelectedStyle
+      : null;
+
   return {
     commands,
     ssMatchCommand,
@@ -1042,6 +1090,7 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     groupOutingStepsMap,
     reservedRaces,
     aptitudes: extractPacketAptitudes(charaInfo),
+    selectedRunningStyle,
     activeGoddessIds,
     charaInfo,
     data,
@@ -1235,8 +1284,12 @@ function buildScenarioMilestones(params: {
       if (goal.conditionType === 1) {
         const isDebut = goal.turn <= 12;
         const isFinale = goal.turn >= 73;
+        const rawRaceName =
+          isFinale && goal.turn === 74 && goal.raceName === 'URA Finale'
+            ? 'URA Qualifiers'
+            : goal.raceName;
         const name =
-          goal.raceName ||
+          rawRaceName ||
           (isDebut
             ? 'Junior Make Debut'
             : isFinale
@@ -1254,13 +1307,18 @@ function buildScenarioMilestones(params: {
               : isDebut
                 ? 'Run'
                 : undefined;
+        const shortLabel = isDebut
+          ? 'Debut'
+          : isFinale && name === 'URA Qualifiers'
+            ? 'URA Quals'
+            : name.replace(/\s*\([^)]*\)/g, '').slice(0, 20);
         out.push({
           id: `goal-${goal.turn}-${goal.conditionId}`,
           turn: goal.turn,
-          endTurn: isFinale && name === 'URA Finale' ? maxTurns : undefined,
+          endTurn: undefined,
           kind: isDebut ? 'debut' : isFinale ? 'finale' : 'goal',
           label: name,
-          shortLabel: isDebut ? 'Debut' : name.replace(/\s*\([^)]*\)/g, '').slice(0, 20),
+          shortLabel,
           detail: placeDetail,
           grade:
             goal.grade === 100
@@ -1314,49 +1372,40 @@ function buildScenarioMilestones(params: {
       isCurrent: turnNumber === 12,
       turnsUntil: 12 - turnNumber
     });
-    if (maxTurns >= 78) {
-      out.push({
-        id: 'fallback-finale',
-        turn: 74,
-        endTurn: 78,
-        kind: 'finale',
-        label: 'URA Finale',
-        shortLabel: 'Finale',
-        completed: turnNumber > 78,
-        isCurrent: turnNumber >= 73 && turnNumber <= 78,
-        turnsUntil: 74 - turnNumber
-      });
-    }
   }
 
-  if (maxTurns >= 78 && !out.some((item) => item.turn >= 73)) {
-    const finaleLabel =
+  if (maxTurns >= 78) {
+    const finalePrefix =
       scenarioId === 5
-        ? 'Grand Masters Finale'
+        ? 'Grand Masters'
         : scenarioId === 3
-          ? 'Grand Live Finale'
+          ? 'Grand Live'
           : scenarioId === 2
-            ? 'Unity Cup Finale'
-            : 'URA Finale';
-    const finaleShort =
-      scenarioId === 5
-        ? 'GM Finale'
-        : scenarioId === 3
-          ? 'Live Finale'
-          : scenarioId === 2
-            ? 'Unity Finale'
+            ? 'Unity Cup'
             : 'URA';
-    out.push({
-      id: 'scenario-finale',
-      turn: 74,
-      endTurn: 78,
-      kind: 'finale',
-      label: finaleLabel,
-      shortLabel: finaleShort,
-      completed: turnNumber > 78,
-      isCurrent: turnNumber >= 73 && turnNumber <= 78,
-      turnsUntil: 74 - turnNumber
-    });
+    const finaleShortPrefix =
+      scenarioId === 5 ? 'GM' : scenarioId === 3 ? 'Live' : scenarioId === 2 ? 'Unity' : 'URA';
+    const finaleStages: readonly { turn: number; stage: string; shortStage: string }[] =
+      scenarioId === 5
+        ? [{ turn: 78, stage: 'Finals', shortStage: 'Finals' }]
+        : [
+            { turn: 74, stage: 'Qualifiers', shortStage: 'Quals' },
+            { turn: 76, stage: 'Semifinals', shortStage: 'Semis' },
+            { turn: 78, stage: 'Finals', shortStage: 'Finals' }
+          ];
+    for (const stage of finaleStages) {
+      if (out.some((item) => item.turn === stage.turn && item.kind === 'finale')) continue;
+      out.push({
+        id: `scenario-finale-${stage.turn}`,
+        turn: stage.turn,
+        kind: 'finale',
+        label: `${finalePrefix} ${stage.stage}`,
+        shortLabel: `${finaleShortPrefix} ${stage.shortStage}`,
+        completed: turnNumber > stage.turn,
+        isCurrent: turnNumber === stage.turn,
+        turnsUntil: stage.turn - turnNumber
+      });
+    }
   }
 
   out.push(
@@ -1417,16 +1466,17 @@ function buildScenarioMilestones(params: {
       });
     });
   } else if (scenarioId === 5) {
-    for (const [idx, t] of [24, 48, 72].entries()) {
+    for (const gmRace of GM_RACES) {
+      if (gmRace.id === 'gm_finals') continue;
       out.push({
-        id: `gm-${t}`,
-        turn: t,
+        id: `gm-${gmRace.turn}`,
+        turn: gmRace.turn,
         kind: 'scenario',
-        label: idx === 2 ? 'Grand Masters' : `Goddess Race ${idx + 1}`,
-        shortLabel: idx === 2 ? 'GM Final' : `GM ${idx + 1}`,
-        completed: turnNumber > t,
-        isCurrent: turnNumber === t,
-        turnsUntil: t - turnNumber
+        label: gmRace.label,
+        shortLabel: gmRace.shortLabel,
+        completed: turnNumber > gmRace.turn,
+        isCurrent: turnNumber === gmRace.turn,
+        turnsUntil: gmRace.turn - turnNumber
       });
     }
   } else if (scenarioId === 6) {
@@ -1798,135 +1848,7 @@ function evaluateGrandMastersSlots(
   | 'summary'
   | 'goddessNotes'
 > {
-  const slots: (GrandMastersColor | 'empty')[] = Array.from(
-    { length: 8 },
-    (_, i) => slotColors[i] ?? 'empty'
-  );
-  const filledCount = slots.filter((c) => c !== 'empty').length;
-  const remainingSlots = 8 - filledCount;
-  const slot1: GrandMastersColor | null = slots[0] !== 'empty' ? slots[0]! : null;
-  const slot5: GrandMastersColor | null = slots[4] !== 'empty' ? slots[4]! : null;
-
-  const layer2: GrandMastersDuelState['layer2'] = [
-    slots[0] !== 'empty' && slots[1] !== 'empty' ? slots[0]! : 'empty',
-    slots[2] !== 'empty' && slots[3] !== 'empty' ? slots[2]! : 'empty',
-    slots[4] !== 'empty' && slots[5] !== 'empty' ? slots[4]! : 'empty',
-    slots[6] !== 'empty' && slots[7] !== 'empty' ? slots[6]! : 'empty'
-  ];
-  const layer3: GrandMastersDuelState['layer3'] = [
-    layer2[0] !== 'empty' && layer2[1] !== 'empty' ? layer2[0]! : 'empty',
-    layer2[2] !== 'empty' && layer2[3] !== 'empty' ? layer2[2]! : 'empty'
-  ];
-
-  const countOf = (color: GrandMastersColor) => slots.filter((c) => c === color).length;
-  const slot1Count = slot1 ? countOf(slot1) : 0;
-  const slot5Count = slot5 ? countOf(slot5) : 0;
-
-  let apex: GrandMastersDuelState['apex'] = 'empty';
-  let status: GrandMastersDuelState['status'] = 'open';
-  let winner: GrandMastersColor | null = null;
-  let summary = 'Slot 1 sets left side';
-
-  if (slot1 && !slot5) {
-    status = 'needs_slot5';
-    summary = `${GM_GODDESS_NAME[slot1]} vs Slot 5`;
-  } else if (slot1 && slot5) {
-    if (slot1 === slot5) {
-      status = 'guaranteed';
-      winner = slot1;
-      apex = slot1;
-      summary = `${GM_GODDESS_NAME[slot1]} guaranteed`;
-    } else if (slot1Count > slot5Count) {
-      winner = slot1;
-      apex = slot1;
-      const locked = slot1Count > slot5Count + remainingSlots;
-      status = locked ? 'guaranteed' : 'leading';
-      summary = locked
-        ? `${GM_GODDESS_NAME[slot1]} guaranteed (${slot1Count}-${slot5Count})`
-        : `${GM_GODDESS_NAME[slot1]} leads ${slot1Count}-${slot5Count} vs ${GM_GODDESS_NAME[slot5]}`;
-    } else if (slot5Count > slot1Count) {
-      winner = slot5;
-      apex = slot5;
-      const locked = slot5Count > slot1Count + remainingSlots;
-      status = locked ? 'guaranteed' : 'leading';
-      summary = locked
-        ? `${GM_GODDESS_NAME[slot5]} guaranteed (${slot5Count}-${slot1Count})`
-        : `${GM_GODDESS_NAME[slot5]} leads ${slot5Count}-${slot1Count} vs ${GM_GODDESS_NAME[slot1]}`;
-    } else {
-      status = 'coin_flip';
-      apex = 'tie';
-      summary = `50/50 coin flip (${GM_GODDESS_NAME[slot1]} ${slot1Count} vs ${GM_GODDESS_NAME[slot5]} ${slot5Count})`;
-    }
-  }
-
-  const goddessNotes = {} as Record<GrandMastersColor, { status: string; eliminated: boolean }>;
-  for (const color of ['yellow', 'red', 'blue'] as const) {
-    if (!slot1) {
-      goddessNotes[color] = { status: 'open for slot 1 or slot 5', eliminated: false };
-    } else if (!slot5) {
-      if (color === slot1) {
-        goddessNotes[color] = {
-          status: 'holds slot 1, hers in slot 5 guarantees her',
-          eliminated: false
-        };
-      } else {
-        goddessNotes[color] = {
-          status: `needs slot 5, then more shards than ${GM_GODDESS_NAME[slot1]}`,
-          eliminated: false
-        };
-      }
-    } else if (slot1 === slot5) {
-      if (color === slot1) {
-        goddessNotes[color] = { status: 'guaranteed (holds slots 1 and 5)', eliminated: false };
-      } else {
-        goddessNotes[color] = { status: 'eliminated', eliminated: true };
-      }
-    } else if (color !== slot1 && color !== slot5) {
-      goddessNotes[color] = { status: 'eliminated (not in slot 1 or 5)', eliminated: true };
-    } else {
-      const own = countOf(color);
-      const other = color === slot1 ? slot5 : slot1;
-      const opp = countOf(other);
-      const diff = own - opp;
-      if (own > opp + remainingSlots) {
-        goddessNotes[color] = { status: `guaranteed (${own} vs ${opp})`, eliminated: false };
-      } else if (opp > own + remainingSlots) {
-        goddessNotes[color] = { status: `eliminated (${own} vs ${opp})`, eliminated: true };
-      } else if (diff > 0) {
-        goddessNotes[color] = {
-          status: `leads ${own} vs ${opp} against ${GM_GODDESS_NAME[other]}`,
-          eliminated: false
-        };
-      } else if (diff < 0) {
-        const needed = opp - own + 1;
-        goddessNotes[color] = {
-          status: `trails ${own} vs ${opp} (needs +${needed} to lead)`,
-          eliminated: false
-        };
-      } else {
-        goddessNotes[color] = {
-          status: `tied ${own} vs ${opp} (50/50 coin flip)`,
-          eliminated: false
-        };
-      }
-    }
-  }
-
-  return {
-    slot1,
-    slot5,
-    filledCount,
-    remainingSlots,
-    layer2,
-    layer3,
-    apex,
-    status,
-    winner,
-    slot1Count,
-    slot5Count,
-    summary,
-    goddessNotes
-  };
+  return evaluateGmSlots(slotColors);
 }
 
 const GM_ACTION_COMMAND_LABELS: Record<number, GrandMastersActionShard['label']> = {
@@ -1988,17 +1910,12 @@ export function computeGrandMastersDuel(params: {
   turn: number;
   companionHttpOrigin?: string;
   cachedVenusAssets?: ReadonlySet<string>;
+  strategy?: GmStrategyPlan;
 }): GrandMastersDuelState {
   const baseColors = params.fragments.map((f) => f.color);
   const current = evaluateGrandMastersSlots(baseColors);
 
-  const gmRaces: Array<{ turn: number; label: string }> = [
-    { turn: 24, label: 'GUR' },
-    { turn: 48, label: 'WBC' },
-    { turn: 60, label: 'SWBC' },
-    { turn: 72, label: 'GM' }
-  ];
-  const nextRace = gmRaces.find((r) => r.turn >= params.turn) ?? null;
+  const nextRace = GM_RACES.find((r) => r.turn >= params.turn) ?? null;
 
   const actionShards = [...(params.actionShards ?? [])];
   const turnOptions: GrandMastersDuelOption[] = [];
@@ -2013,15 +1930,46 @@ export function computeGrandMastersDuel(params: {
     const addCount: 1 | 2 = doubled && current.remainingSlots >= 2 ? 2 : 1;
     const simulated = [...baseColors];
     let added = 0;
+    const filledIndices: number[] = [];
     for (let i = 0; i < 8 && added < addCount; i += 1) {
       if (simulated[i] === 'empty') {
         simulated[i] = addedColor;
+        filledIndices.push(i);
         added += 1;
       }
     }
     const next = evaluateGrandMastersSlots(simulated);
     const outcomeTone: GrandMastersDuelOption['outcomeTone'] =
       next.apex === 'tie' ? 'tie' : next.apex !== 'empty' ? next.apex : (next.slot1 ?? 'neutral');
+    let fit: GrandMastersDuelOption['fit'] = 'neutral';
+    const strat = params.strategy;
+    if (strat && !strat.targetEliminatedOnTablet) {
+      const target = strat.targetColor;
+      const hitAnchor = filledIndices.includes(0) || filledIndices.includes(4);
+      const eliminatesTarget =
+        !current.goddessNotes[target].eliminated && next.goddessNotes[target].eliminated;
+      const guaranteesTarget =
+        next.status === 'guaranteed' &&
+        next.winner === target &&
+        !(current.status === 'guaranteed' && current.winner === target);
+      const fixesCoinFlip =
+        current.status === 'coin_flip' && next.winner === target && next.status !== 'coin_flip';
+      const hurtsLead =
+        current.winner === target &&
+        current.status === 'leading' &&
+        (next.status === 'coin_flip' || next.winner !== target);
+      if (guaranteesTarget || fixesCoinFlip || (hitAnchor && addedColor === target)) {
+        fit = 'target';
+      } else if (
+        eliminatesTarget ||
+        hurtsLead ||
+        (hitAnchor && addedColor !== target && strat.targetUrgency === 'critical')
+      ) {
+        fit = 'risk';
+      } else if (addedColor === target) {
+        fit = 'target';
+      }
+    }
     turnOptions.push({
       label,
       facilityIndex,
@@ -2030,7 +1978,8 @@ export function computeGrandMastersDuel(params: {
       image,
       count: addCount,
       outcomeLabel: next.summary,
-      outcomeTone
+      outcomeTone,
+      fit
     });
   };
 
@@ -2107,10 +2056,11 @@ export function computeGrandMastersDuel(params: {
     layer2Images: layer2Images.some(Boolean) ? layer2Images : undefined,
     layer3Images: layer3Images.some(Boolean) ? layer3Images : undefined,
     apexImage,
-    nextRaceLabel: nextRace?.label ?? null,
+    nextRaceLabel: nextRace?.shortLabel ?? null,
     nextRaceTurnsUntil: nextRace ? nextRace.turn - params.turn : null,
     actionShards,
-    turnOptions
+    turnOptions,
+    ...(params.strategy ? { strategy: params.strategy.summary } : {})
   };
 }
 
@@ -2246,6 +2196,12 @@ function buildScenarioTracker(
     companionHttpOrigin?: string;
     cachedVenusAssets?: ReadonlySet<string>;
     facilities?: readonly CareerFacilityColumn[];
+    energy?: number;
+    maxEnergy?: number;
+    mood?: number;
+    raceBonusPct?: number;
+    deckPartners?: readonly CareerDeckPartner[];
+    hasNegativeCondition?: boolean;
   }
 ): ScenarioTrackerData | null {
   const memState = turn?.scenario?.state ?? null;
@@ -2345,11 +2301,13 @@ function buildScenarioTracker(
     }));
 
     const venusSet = getScenarioDataset(pktData, pktCommon, 'venus_data_set');
-    const packetSpiritSlots = Array.isArray(venusSet?.spirit_info_array)
-      ? venusSet.spirit_info_array.filter(isRecord)
+    const hasPacketSpiritSlots = Array.isArray(venusSet?.spirit_info_array);
+    const packetSpiritSlots = hasPacketSpiritSlots
+      ? (venusSet.spirit_info_array as unknown[]).filter(isRecord)
       : [];
-    const observedMemorySlots = Array.isArray(memState?.observed_slots)
-      ? memState.observed_slots.filter(isRecord)
+    const hasObservedMemorySlots = Array.isArray(memState?.observed_slots);
+    const observedMemorySlots = hasObservedMemorySlots
+      ? (memState.observed_slots as unknown[]).filter(isRecord)
       : [];
 
     const applyRawSlots = (slots: Record<string, unknown>[], zeroBased?: boolean) => {
@@ -2374,9 +2332,9 @@ function buildScenarioTracker(
       }
     };
 
-    if (packetSpiritSlots.length > 0) {
+    if (hasPacketSpiritSlots) {
       applyRawSlots(packetSpiritSlots, false);
-    } else if (observedMemorySlots.length > 0) {
+    } else if (hasObservedMemorySlots) {
       applyRawSlots(observedMemorySlots, true);
     } else if (Array.isArray(runObj?.pending_slots)) {
       runObj.pending_slots.slice(0, 8).forEach((slot, idx) => {
@@ -2447,8 +2405,17 @@ function buildScenarioTracker(
         ? { red: goddessRedImg, blue: goddessBlueImg, yellow: goddessYellowImg }
         : undefined;
 
+    const hasActiveWisdom = Boolean(
+      overlay?.activeGoddessIds.has(9040) ||
+      overlay?.activeGoddessIds.has(9041) ||
+      overlay?.activeGoddessIds.has(9042)
+    );
+    const hasAuthoritativeSlots = hasPacketSpiritSlots || hasObservedMemorySlots;
     const readyToAbsorb =
-      Boolean(memState?.ready_to_absorb) || fragments.every((slot) => slot.color !== 'empty');
+      !hasActiveWisdom &&
+      (hasAuthoritativeSlots
+        ? fragments.every((slot) => slot.color !== 'empty')
+        : Boolean(memState?.ready_to_absorb) || fragments.every((slot) => slot.color !== 'empty'));
 
     let activeEffectLabel: string | null = readyToAbsorb ? 'Wisdom Ready' : null;
     if (overlay?.activeGoddessIds.has(9040)) activeEffectLabel = 'Darley Wisdom Active';
@@ -2456,19 +2423,42 @@ function buildScenarioTracker(
     else if (overlay?.activeGoddessIds.has(9042)) activeEffectLabel = 'Byerley Wisdom Active';
 
     const actionShards = extractGrandMastersActionShards(venusSet, origin, cachedVenus);
+    const ancestorsPartner = (extras?.deckPartners ?? []).find((p) => isAncestorsDeckPartner(p));
+    const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
+      ? ancestorsPartner.groupOutingSteps.reduce((sum, step) => sum + step, 0)
+      : 0;
+    const gmStrategy = planGrandMastersStrategy({
+      turn: turnNumber,
+      energy: extras?.energy ?? 100,
+      maxEnergy: extras?.maxEnergy ?? 100,
+      mood: extras?.mood ?? 5,
+      goddessLevels: { red, blue, yellow },
+      fragments,
+      readyToAbsorb,
+      activeGoddessColor: activeGoddessColorFromLabelOrIds({
+        activeGoddessIds: overlay?.activeGoddessIds,
+        activeEffectLabel
+      }),
+      raceBonusPct: extras?.raceBonusPct ?? 0,
+      hasAncestors: Boolean(ancestorsPartner),
+      ancestorsDatesDone,
+      hasNegativeCondition: Boolean(extras?.hasNegativeCondition),
+      actionShards
+    });
     const duel = computeGrandMastersDuel({
       fragments,
       facilities: extras?.facilities,
       actionShards,
       turn: turnNumber,
       companionHttpOrigin: origin,
-      cachedVenusAssets: cachedVenus
+      cachedVenusAssets: cachedVenus,
+      strategy: gmStrategy
     });
 
     return {
       kind: 'grand_masters',
       readyToAbsorb,
-      unresolvedSlots: asInt(memState?.unresolved_slots),
+      unresolvedSlots: hasPacketSpiritSlots ? 0 : asInt(memState?.unresolved_slots),
       fragments,
       goddessLevels: { red, blue, yellow },
       goddessImages,
@@ -2659,7 +2649,7 @@ function buildAptitudeItems(aptitudes: LiveTrainingTurnPayload['aptitudes']): {
   return { items, raw: { distance, style, ground } };
 }
 
-const CLICK_UPGRADE_SCENARIOS = new Set([1, 3, 4, 5]);
+const CLICK_UPGRADE_SCENARIOS = new Set([1, 3, 4]);
 const TRAININGS_PER_FACILITY_LEVEL = 4;
 const MAX_FACILITY_LEVEL = 5;
 
@@ -2795,6 +2785,8 @@ export function buildLiveCareerViewModel(params: {
   benchmarks?: readonly AnalyticsRollupEntry[];
   scenarioBenchmark?: ScenarioBenchmarks | null;
   turnHistory?: readonly TurnHistoryEntry[];
+  skillShopOverlay?: LiveSkillShopOverlay | null;
+  sparkTargets?: SparkRerollTargets;
   isSample?: boolean;
 }): LiveCareerViewModel | null {
   const {
@@ -2804,6 +2796,8 @@ export function buildLiveCareerViewModel(params: {
     benchmarks = [],
     scenarioBenchmark = null,
     turnHistory = [],
+    skillShopOverlay = null,
+    sparkTargets,
     isSample = false
   } = params;
   if (!rawTurn && !packet) return null;
@@ -2818,12 +2812,23 @@ export function buildLiveCareerViewModel(params: {
 
   const turnNumber = turn?.turn ?? sameTurnPacket?.turn ?? packet?.turn ?? 1;
   const cardId =
-    turn?.card_id || sameTurnPacket?.card_id || packet?.card_id || asInt(pktChara?.card_id);
+    turn?.card_id ||
+    sameTurnPacket?.card_id ||
+    packet?.card_id ||
+    asInt(pktChara?.card_id) ||
+    skillShopOverlay?.card_id ||
+    0;
+  const activeShopOverlay =
+    !isSample &&
+    skillShopOverlay &&
+    (skillShopOverlay.card_id === 0 || cardId === 0 || skillShopOverlay.card_id === cardId)
+      ? skillShopOverlay
+      : null;
   const scenarioId =
     turn?.scenario_id ||
     sameTurnPacket?.scenario_id ||
     packet?.scenario_id ||
-    asInt(pktChara?.scenario_id, 1);
+    asInt(pktChara?.scenario_id, activeShopOverlay?.scenario_id ?? 1);
 
   const character = catalog.characters.get(cardId);
   const traineeName = character?.name ?? (cardId > 0 ? `Trainee ${cardId}` : 'Active Trainee');
@@ -2833,13 +2838,14 @@ export function buildLiveCareerViewModel(params: {
   const scenarioImage = scenarioLogo(scenarioId);
   const { label: calendarLabel, maxTurns } = formatCareerCalendar(turnNumber, scenarioId);
 
-  const stats: [number, number, number, number, number] = turn?.stats ?? [
-    asInt(pktChara?.speed),
-    asInt(pktChara?.stamina),
-    asInt(pktChara?.power),
-    asInt(pktChara?.guts),
-    asInt(pktChara?.wiz)
-  ];
+  const stats: [number, number, number, number, number] = activeShopOverlay?.stats ??
+    turn?.stats ?? [
+      asInt(pktChara?.speed),
+      asInt(pktChara?.stamina),
+      asInt(pktChara?.power),
+      asInt(pktChara?.guts),
+      asInt(pktChara?.wiz)
+    ];
   const statCaps: [number, number, number, number, number] = [
     turn?.stat_caps[0] || asInt(pktChara?.max_speed, 1200),
     turn?.stat_caps[1] || asInt(pktChara?.max_stamina, 1200),
@@ -2851,7 +2857,8 @@ export function buildLiveCareerViewModel(params: {
   const energy = turn?.energy ?? asInt(pktChara?.vital, 100);
   const maxEnergy = turn?.max_energy || asInt(pktChara?.max_vital, 100);
   const mood = turn?.mood ?? asInt(pktChara?.motivation, 3);
-  const skillPoints = turn?.skill_points ?? asInt(pktChara?.skill_point, 0);
+  const skillPoints =
+    activeShopOverlay?.skill_points ?? turn?.skill_points ?? asInt(pktChara?.skill_point, 0);
   const fans = turn?.fans ?? packet?.fans ?? asInt(pktChara?.fans, 0);
   const wins = turn?.win_count ?? 0;
   const races = turn?.total_races ?? 0;
@@ -3104,8 +3111,8 @@ export function buildLiveCareerViewModel(params: {
       npcPartner.facilityIndex !== null ||
       activeFacilityPartnerIds.has(idNum) ||
       activeFacilityPartnerIds.has(resolved.resolvedCharaId);
-    // Avoid flooding Deck & Bonds with 0-bond NPCs from other scenarios that the game pre-initializes.
-    if (bond > 0 || isPresentOnFacility || resolved.isAkikawa) {
+    const hasRelevantBondOrPresence = bond > 0 || isPresentOnFacility || resolved.isAkikawa;
+    if (hasRelevantBondOrPresence) {
       deckPartners.push(npcPartner);
     }
     partnerByCharaId.set(idNum, npcPartner);
@@ -3406,13 +3413,15 @@ export function buildLiveCareerViewModel(params: {
   }
 
   const rawSkills =
-    turn?.skills ??
-    (Array.isArray(pktChara?.skill_array)
-      ? pktChara.skill_array
-          .filter(isRecord)
-          .map((s) => ({ skill_id: asInt(s.skill_id), level: asInt(s.level, 1) }))
-          .filter((s) => s.skill_id > 0)
-      : []);
+    activeShopOverlay && activeShopOverlay.skills.length > 0
+      ? activeShopOverlay.skills
+      : (turn?.skills ??
+        (Array.isArray(pktChara?.skill_array)
+          ? pktChara.skill_array
+              .filter(isRecord)
+              .map((s) => ({ skill_id: asInt(s.skill_id), level: asInt(s.level, 1) }))
+              .filter((s) => s.skill_id > 0)
+          : []));
 
   const skillsMap = catalog.skills as Map<number, SkillData>;
   const learnedSkills: CareerSkillBadgeData[] = rawSkills.map((entry) => {
@@ -3429,14 +3438,64 @@ export function buildLiveCareerViewModel(params: {
   });
 
   const learnedSet = new Set(learnedSkills.map((s) => s.skillId));
+  const learnedMaxRarityByGroup = new Map<number, number>();
+  const learnedMaxRateByGroupRarity = new Map<string, number>();
+  const skillGroupOf = (id: number, info: SkillData | undefined): number => {
+    if (info?.groupId && info.groupId > 0) return info.groupId;
+    if (info && id >= 200000 && id < 300000) return Math.floor(id / 10);
+    return 0;
+  };
+  for (const sk of learnedSkills) {
+    const info = resolveEncodedSkill(skillsMap, sk.skillId).skill ?? catalog.skills.get(sk.skillId);
+    if (!info) continue;
+    const g = skillGroupOf(sk.skillId, info);
+    if (g <= 0 || info.rarity <= 0) continue;
+    learnedMaxRarityByGroup.set(g, Math.max(learnedMaxRarityByGroup.get(g) ?? 0, info.rarity));
+    if (info.groupRate && info.groupRate > 0) {
+      const key = `${g}:${info.rarity}`;
+      learnedMaxRateByGroupRarity.set(
+        key,
+        Math.max(learnedMaxRateByGroupRarity.get(key) ?? 0, info.groupRate)
+      );
+    }
+  }
+
+  const isSupersededByLearned = (skillId: number, info: SkillData | undefined): boolean => {
+    const groupId = skillGroupOf(skillId, info);
+    const baseRarityNum = info?.rarity ?? 0;
+    if (groupId <= 0 || baseRarityNum <= 0) return false;
+    if ((learnedMaxRarityByGroup.get(groupId) ?? 0) > baseRarityNum) return true;
+    const chain = catalog.skillsByGroup?.get(`${groupId}:${baseRarityNum}`);
+    const chainIdx = chain ? chain.indexOf(skillId) : -1;
+    const higherInChain = chain && chainIdx >= 0 ? chain.slice(chainIdx + 1) : [];
+    if (
+      Boolean(info?.groupRate && info.groupRate > 0) &&
+      (learnedMaxRateByGroupRarity.get(`${groupId}:${baseRarityNum}`) ?? 0) > (info?.groupRate ?? 0)
+    ) {
+      return true;
+    }
+    return higherInChain.some((id) => learnedSet.has(id));
+  };
+
   const seenHints = new Set<number>();
   const skillHints: CareerSkillHintData[] = [];
-  for (const tip of overlay?.skillTips ?? []) {
+  const effectiveSkillTips: RawSkillTipEntry[] =
+    activeShopOverlay &&
+    (activeShopOverlay.skill_points !== null || activeShopOverlay.skill_tips.length > 0)
+      ? activeShopOverlay.skill_tips.map((tip) => ({
+          skillId: null,
+          groupId: tip.group_id,
+          rarity: tip.rarity > 0 ? tip.rarity : null,
+          level: tip.level
+        }))
+      : (overlay?.skillTips ?? []);
+  for (const tip of effectiveSkillTips) {
     const resolvedId = resolveSkillTipId(tip, catalog.skills, learnedSet, catalog.skillsByGroup);
     if (!resolvedId || learnedSet.has(resolvedId) || seenHints.has(resolvedId)) continue;
-    seenHints.add(resolvedId);
     const resolved = resolveEncodedSkill(skillsMap, resolvedId);
     const info = resolved.skill ?? catalog.skills.get(resolvedId);
+    if (isSupersededByLearned(resolvedId, info)) continue;
+    seenHints.add(resolvedId);
     const inherited = resolved.inherited || (resolvedId >= 900000 && resolvedId < 1000000);
     skillHints.push({
       skillId: resolvedId,
@@ -3471,28 +3530,6 @@ export function buildLiveCareerViewModel(params: {
     eventEffectsCache: catalog.eventEffectsCache,
     isSample
   });
-
-  const learnedMaxRarityByGroup = new Map<number, number>();
-  const learnedMaxRateByGroupRarity = new Map<string, number>();
-  const skillGroupOf = (id: number, info: SkillData | undefined): number => {
-    if (info?.groupId && info.groupId > 0) return info.groupId;
-    if (info && id >= 200000 && id < 300000) return Math.floor(id / 10);
-    return 0;
-  };
-  for (const sk of learnedSkills) {
-    const info = resolveEncodedSkill(skillsMap, sk.skillId).skill ?? catalog.skills.get(sk.skillId);
-    if (!info) continue;
-    const g = skillGroupOf(sk.skillId, info);
-    if (g <= 0 || info.rarity <= 0) continue;
-    learnedMaxRarityByGroup.set(g, Math.max(learnedMaxRarityByGroup.get(g) ?? 0, info.rarity));
-    if (info.groupRate && info.groupRate > 0) {
-      const key = `${g}:${info.rarity}`;
-      learnedMaxRateByGroupRarity.set(
-        key,
-        Math.max(learnedMaxRateByGroupRarity.get(key) ?? 0, info.groupRate)
-      );
-    }
-  }
 
   const makeHintPoolSkill = (
     skillId: number,
@@ -3907,6 +3944,28 @@ export function buildLiveCareerViewModel(params: {
     turnHistory
   });
 
+  const computedLearnedSkillScore = learnedSkills.reduce((sum, sk) => {
+    if (sk.rarity === 'unique-main') {
+      const star = turn?.star ?? 3;
+      return sum + sk.level * (star >= 3 ? 170 : 120);
+    }
+    const resolved = resolveEncodedSkill(skillsMap, sk.skillId);
+    const skillData = resolved.skill ?? catalog.skills.get(sk.skillId);
+    const baseRating =
+      skillData?.gradeValue !== undefined && skillData.gradeValue !== 0
+        ? skillData.gradeValue
+        : estimateBaseSkillRating(sk.rarity, sk.name);
+    const { multiplier } = skillAptitudeAssessment(skillData, rawAptitudes);
+    return sum + Math.round(baseRating * multiplier);
+  }, 0);
+  const computedTotalRating = computeBaseStatRating(stats) + computedLearnedSkillScore;
+  const ratingFloor =
+    activeShopOverlay && computedTotalRating > 0
+      ? Math.max(evaluationValue ?? 0, computedTotalRating)
+      : evaluationValue && evaluationValue > 0
+        ? evaluationValue
+        : computedTotalRating;
+
   const sparkReadiness = computeLiveSparkReadiness({
     stats,
     rawAptitudes,
@@ -3918,7 +3977,13 @@ export function buildLiveCareerViewModel(params: {
         : isSample
           ? [10, 14, 15, 27]
           : [],
-    g1SaddleGroups: catalog.g1SaddleGroups
+    g1SaddleGroups: catalog.g1SaddleGroups,
+    scenarioId,
+    skillHints,
+    targets: sparkTargets ?? storedSparkTargetsToRerollTargets(loadStoredSparkTargets()),
+    rankScore: ratingFloor,
+    turn: turnNumber,
+    maxTurns
   });
 
   const hasNegativeCondition = conditions.some((c) => c.tone === 'danger' || c.tone === 'warning');
@@ -3956,9 +4021,89 @@ export function buildLiveCareerViewModel(params: {
       scenarioSchedules: catalog.scenarioSchedules,
       companionHttpOrigin: catalog.companionHttpOrigin,
       cachedVenusAssets: catalog.cachedVenusAssets,
-      facilities
+      facilities,
+      energy,
+      maxEnergy,
+      mood,
+      raceBonusPct: deckBonuses.raceBonusPct,
+      deckPartners,
+      hasNegativeCondition
     }
   );
+
+  if (scenarioTracker?.kind === 'grand_masters') {
+    const ancestorsPartner = deckPartners.find((p) => isAncestorsDeckPartner(p));
+    const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
+      ? ancestorsPartner.groupOutingSteps.reduce((sum, step) => sum + step, 0)
+      : 0;
+    const gmStrategy = planGrandMastersStrategy({
+      turn: turnNumber,
+      energy,
+      maxEnergy,
+      mood,
+      goddessLevels: scenarioTracker.goddessLevels,
+      fragments: scenarioTracker.fragments,
+      readyToAbsorb: scenarioTracker.readyToAbsorb,
+      activeGoddessColor: activeGoddessColorFromLabelOrIds({
+        activeGoddessIds: overlay?.activeGoddessIds,
+        activeEffectLabel: scenarioTracker.activeEffectLabel
+      }),
+      raceBonusPct: deckBonuses.raceBonusPct,
+      hasAncestors: Boolean(ancestorsPartner),
+      ancestorsDatesDone,
+      hasNegativeCondition,
+      actionShards: scenarioTracker.duel?.actionShards
+    });
+
+    for (const col of facilities) {
+      if (col.facilityIndex < 0 || col.facilityIndex > 4) continue;
+      const gmEval = evaluateGmFacilityDecision({
+        column: col,
+        strategy: gmStrategy,
+        fragments: scenarioTracker.fragments,
+        readyToAbsorb: scenarioTracker.readyToAbsorb,
+        deckPartners,
+        stats,
+        statCaps
+      });
+      if (gmEval.evDelta !== 0) {
+        col.evScore = Math.max(0, Math.round((col.evScore + gmEval.evDelta) * 10) / 10);
+      }
+      if (gmEval.blueBonus && gmStrategy.activeColor === 'blue') {
+        if (gmEval.blueBonus.extraSp > 0) col.gmBonusSp = gmEval.blueBonus.extraSp;
+        if (gmEval.blueBonus.totalExtraStats > 0) {
+          col.gmBonusStats = gmEval.blueBonus.extraStats;
+          col.gmBonusTotalStats = gmEval.blueBonus.totalExtraStats;
+        }
+        if (gmEval.blueBonus.guaranteesAncestors) {
+          col.gmAncestorsGuaranteed = true;
+        }
+      }
+      if (gmEval.yellowOffTypeCount > 0 && gmStrategy.activeColor === 'yellow') {
+        col.gmYellowOffTypeCount = gmEval.yellowOffTypeCount;
+      }
+      if (gmEval.verdictTag) {
+        col.gmVerdictTag = gmEval.verdictTag;
+        col.gmVerdictTone = gmEval.verdictTone;
+      }
+      if (gmEval.tooltipDetail) {
+        col.gmTooltipDetail = gmEval.tooltipDetail;
+      }
+    }
+
+    for (const col of facilities) {
+      col.isRecommended = false;
+    }
+    let gmBest: CareerFacilityColumn | null = null;
+    for (const col of facilities) {
+      if (!gmBest || col.evScore > gmBest.evScore) {
+        gmBest = col;
+      }
+    }
+    if (gmBest && gmBest.evScore > 0) {
+      gmBest.isRecommended = true;
+    }
+  }
 
   const prevHistoryEntry = [...turnHistory]
     .reverse()
@@ -4003,25 +4148,6 @@ export function buildLiveCareerViewModel(params: {
     maxTurns
   });
 
-  const computedLearnedSkillScore = learnedSkills.reduce((sum, sk) => {
-    if (sk.rarity === 'unique-main') {
-      const star = turn?.star ?? 3;
-      return sum + sk.level * (star >= 3 ? 170 : 120);
-    }
-    const resolved = resolveEncodedSkill(skillsMap, sk.skillId);
-    const skillData = resolved.skill ?? catalog.skills.get(sk.skillId);
-    const baseRating =
-      skillData?.gradeValue !== undefined && skillData.gradeValue !== 0
-        ? skillData.gradeValue
-        : estimateBaseSkillRating(sk.rarity, sk.name);
-    const { multiplier } = skillAptitudeAssessment(skillData, rawAptitudes);
-    return sum + Math.round(baseRating * multiplier);
-  }, 0);
-  const ratingFloor =
-    evaluationValue && evaluationValue > 0
-      ? evaluationValue
-      : computeBaseStatRating(stats) + computedLearnedSkillScore;
-
   const advisories = computeScenarioAdvisories({
     turn: turnNumber,
     energy,
@@ -4031,7 +4157,10 @@ export function buildLiveCareerViewModel(params: {
     nextRaceFanDeficit: scheduledRaces[0]?.fanDeficit ?? 0,
     nextRaceTurnsUntil: scheduledRaces[0]?.turnsUntil ?? null,
     hasFastLearner,
-    hasCharming
+    hasCharming,
+    raceBonusPct: deckBonuses.raceBonusPct,
+    deckPartners,
+    hasNegativeCondition
   });
 
   const totalStats = stats.reduce((sum, v) => sum + v, 0);
@@ -4088,6 +4217,7 @@ export function buildLiveCareerViewModel(params: {
     hasNegativeCondition,
     aptitudes,
     rawAptitudes,
+    selectedRunningStyle: overlay?.selectedRunningStyle ?? null,
     facilities,
     deckPartners,
     deckSupportIds,
@@ -4127,7 +4257,11 @@ export function buildLiveCareerViewModel(params: {
   };
 }
 
-function bestRunningStyle(model: LiveCareerViewModel): (typeof RUNNING_STYLES)[number] {
+export function bestRunningStyle(model: LiveCareerViewModel): RunningStyle {
+  if (model.selectedRunningStyle === 1 || model.selectedRunningStyle === 5) return 'Nige';
+  if (model.selectedRunningStyle === 2) return 'Senko';
+  if (model.selectedRunningStyle === 3) return 'Sashi';
+  if (model.selectedRunningStyle === 4) return 'Oikomi';
   if (!model.rawAptitudes) return 'Senko';
   const order = 'SABCDEFG';
   let bestIdx = 1;
@@ -4142,7 +4276,10 @@ function bestRunningStyle(model: LiveCareerViewModel): (typeof RUNNING_STYLES)[n
   return RUNNING_STYLES[bestIdx] ?? 'Senko';
 }
 
-export function buildCareerSimulatorUma(model: LiveCareerViewModel): SimulatorUma {
+export function buildCareerSimulatorUma(
+  model: LiveCareerViewModel,
+  runningStyleOverride?: RunningStyle
+): SimulatorUma {
   const trainee = createTrainee({
     speed: String(Math.max(1, model.stats[0])),
     stamina: String(Math.max(1, model.stats[1])),
@@ -4150,7 +4287,7 @@ export function buildCareerSimulatorUma(model: LiveCareerViewModel): SimulatorUm
     guts: String(Math.max(1, model.stats[3])),
     wisdom: String(Math.max(1, model.stats[4])),
     motivation: String(Math.max(1, Math.min(5, model.mood || 3))),
-    runningStyle: bestRunningStyle(model),
+    runningStyle: runningStyleOverride ?? bestRunningStyle(model),
     distanceAptitudes: model.rawAptitudes ? [...model.rawAptitudes.distance] : ['A', 'A', 'A', 'A'],
     styleAptitudes: model.rawAptitudes ? [...model.rawAptitudes.style] : ['A', 'A', 'A', 'A'],
     groundAptitudes: model.rawAptitudes ? [...model.rawAptitudes.ground] : ['A', 'G']
@@ -4181,29 +4318,87 @@ export function buildCareerSimulatorHandoff(model: LiveCareerViewModel): Simulat
   };
 }
 
-export function buildCareerBuildCodePayload(model: LiveCareerViewModel): BuildCode {
-  const uma = buildCareerSimulatorUma(model);
+export interface CareerOptimizerBuildOptions {
+  runningStyle?: RunningStyle;
+  courseId?: number;
+  mode?: OptimizeMode;
+  ttGoal?: OptimizeTtGoal;
+  tracks?: readonly number[];
+  racedef?: BuildCodeRace;
+  debuffs?: { count: string | number; percent: string | number };
+  lockedSkillIds?: ReadonlySet<number>;
+  skippedSkillIds?: ReadonlySet<number>;
+}
+
+export function buildCareerBuildCodePayload(
+  model: LiveCareerViewModel,
+  options?: CareerOptimizerBuildOptions
+): BuildCode {
+  const uma = buildCareerSimulatorUma(model, options?.runningStyle);
+  const ownedIds = new Set(model.learnedSkills.map((skill) => skill.skillId));
+  const skippedIds = options?.skippedSkillIds;
+  const lockedIds = options?.lockedSkillIds;
   const hintLevels: Record<string, number> = {};
   const chartSkills: string[] = [];
+  const offers: Array<{ skillId: number; hint: number; locked?: boolean }> = [];
   for (const hint of model.skillHints) {
+    if (ownedIds.has(hint.skillId) || skippedIds?.has(hint.skillId)) continue;
     const key = String(hint.skillId);
+    if (chartSkills.includes(key)) continue;
     chartSkills.push(key);
     hintLevels[key] = hint.hintLevel;
+    offers.push({
+      skillId: hint.skillId,
+      hint: hint.hintLevel,
+      ...(lockedIds?.has(hint.skillId) ? { locked: true } : {})
+    });
   }
+
+  const mode: OptimizeMode = options?.mode ?? 'cm';
+  const isTeamTrials = mode !== 'cm';
+  const ttGoal: OptimizeTtGoal = options?.ttGoal ?? 'points';
+  const cleanTracks =
+    isTeamTrials && options?.tracks?.length
+      ? [...new Set(options.tracks.filter((id) => Number.isInteger(id) && id > 0))]
+      : undefined;
+  const debuffs = {
+    count: String(Math.max(0, Number(options?.debuffs?.count ?? 0) || 0)),
+    percent: String(Math.max(0, Number(options?.debuffs?.percent ?? 2) || 0))
+  };
 
   return {
     version: BUILD_CODE_VERSION,
-    courseId: 10606,
+    courseId: options?.courseId ?? 10606,
+    ...(options?.racedef ? { racedef: options.racedef } : {}),
+    mode,
+    ...(isTeamTrials ? { ttGoal } : {}),
+    ...(cleanTracks?.length ? { tracks: cleanTracks } : {}),
     uma1: buildCodeRunner(uma, undefined, {
       sp: model.skillPoints,
       fastLearner: model.hasFastLearner
     }),
-    ...(chartSkills.length > 0 ? { chartSkills, hintLevels } : {})
+    ...(chartSkills.length > 0 ? { chartSkills, hintLevels } : {}),
+    page: {
+      tab: 'build',
+      setup: {
+        offers,
+        budget: String(model.skillPoints),
+        fastLearner: model.hasFastLearner,
+        mode,
+        ttGoal,
+        tracks: cleanTracks?.length ? { [mode as TeamTrialsMode]: cleanTracks } : {},
+        debuffs,
+        uma
+      }
+    }
   };
 }
 
-export async function buildCareerOptimizerUrl(model: LiveCareerViewModel): Promise<string> {
-  const encoded = await encodeBuildCode(buildCareerBuildCodePayload(model));
+export async function buildCareerOptimizerUrl(
+  model: LiveCareerViewModel,
+  options?: CareerOptimizerBuildOptions
+): Promise<string> {
+  const encoded = await encodeBuildCode(buildCareerBuildCodePayload(model, options));
   return `/simulator/skills?build=${encodeURIComponent(encoded)}`;
 }
 
@@ -4316,7 +4511,8 @@ const SAMPLE_SKILL_FALLBACKS: ReadonlyArray<readonly [number, string, number, nu
   [201352, 'Hydrate', 1, 20021],
   [201422, 'A Small Breather', 1, 20021],
   [201442, 'Sharp Gaze', 1, 30051],
-  [201542, 'Late Surger Savvy ○', 1, 10051]
+  [201542, 'Late Surger Savvy ○', 1, 10051],
+  [201651, 'Slipstream', 1, 20011]
 ];
 
 export function withSampleCatalogFallbacks(catalog: CareerGameCatalog): CareerGameCatalog {
@@ -4709,8 +4905,8 @@ export const SAMPLE_CAREER_TURN: LiveTrainingTurnPayload = {
   ],
   skills: [
     { skill_id: 100061, level: 3 },
-    { skill_id: 200331, level: 1 },
-    { skill_id: 200532, level: 1 }
+    { skill_id: 200532, level: 1 },
+    { skill_id: 201651, level: 1 }
   ],
   reserved_races: [{ year: 2, program_id: 74 }]
 };

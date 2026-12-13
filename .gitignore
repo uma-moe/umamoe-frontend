@@ -18,7 +18,14 @@
 /.claude/
 /.agents/
 /.codex/
-/.impeccable/
+/.impeccable/config.local.json
+/.impeccable/hook.cache.json
+/.impeccable/live/sessions/
+/.impeccable/live/roots.json
+/.impeccable/questions/
+/.impeccable/mocks/
+/.impeccable/review/
+/.impeccable/critique/snapshots/
 
 # Local performance and audit write-ups
 /reports/

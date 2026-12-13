@@ -1,4 +1,11 @@
-import { parseDesktopCompanionStatus, type DesktopWindowLayout } from './companion-live-state';
+import {
+  parseDesktopCompanionStatus,
+  toDesktopWireWindowAction,
+  type DesktopCompanionStatus,
+  type DesktopWindowAction,
+  type DesktopWindowLayout
+} from './companion-live-state';
+import type { ClientConnectionState } from '@/services/client/client-types';
 
 export type CompanionRailSide = 'left' | 'right';
 
@@ -8,6 +15,17 @@ const LEADER_CHANNEL_NAME = 'uma:companion-bridge';
 const DEFAULT_WS_ENDPOINT = 'ws://127.0.0.1:42420/ws';
 const RECONNECT_DELAY_MS = 4000;
 const PAIR_TIMEOUT_MS = 2500;
+
+export interface CompanionChromeBridgeState {
+  connectionState: ClientConnectionState;
+  desktopStatus: DesktopCompanionStatus | null;
+  liveTurnNumber: number | null;
+}
+
+export interface CompanionChromeBridgeController {
+  sendWindowAction: (action: DesktopWindowAction) => boolean;
+  stop: () => void;
+}
 
 export function railSideFromWindowLayout(
   layout: DesktopWindowLayout | string | null | undefined
@@ -33,7 +51,7 @@ export function applyCompanionRailSide(side: CompanionRailSide, persist = true):
     try {
       sessionStorage.setItem(COMPANION_RAIL_STORAGE_KEY, side);
     } catch {
-      /* Ignore storage errors. */
+      return;
     }
   }
 }
@@ -123,7 +141,7 @@ async function fetchFreshPairing(fetcher: typeof fetch): Promise<StoredPairing |
         JSON.stringify({ endpoint: url.toString(), token, ttlMinutes, savedAt: Date.now() })
       );
     } catch {
-      /* Ignore storage errors. */
+      return { endpoint: url.toString(), token };
     }
     return { endpoint: url.toString(), token };
   } catch {
@@ -133,19 +151,34 @@ async function fetchFreshPairing(fetcher: typeof fetch): Promise<StoredPairing |
   }
 }
 
-/**
- * Keeps `data-companion-rail` synced live with the desktop companion's window layout
- * (`pop-out` -> left rail, all docked modes -> right rail) while the user is browsing
- * non-companion routes (`/training`, `/database`, etc.) inside the companion browser window.
- */
-export function startCompanionRailSync(deps?: {
+function extractTurnNumber(payload: unknown): number | null {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const rec = payload as Record<string, unknown>;
+  if (rec.kind === 'static') return null;
+  const turn = typeof rec.turn === 'number' && Number.isFinite(rec.turn) ? Math.trunc(rec.turn) : 0;
+  return turn > 0 ? turn : null;
+}
+
+export function createCompanionChromeBridge(deps?: {
   fetcher?: typeof fetch;
   createWebSocket?: (url: string) => WebSocket;
-}): () => void {
+  onState?: (state: CompanionChromeBridgeState) => void;
+}): CompanionChromeBridgeController {
   let stopped = false;
   let socket: WebSocket | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let channel: BroadcastChannel | null = null;
+
+  let currentState: CompanionChromeBridgeState = {
+    connectionState: 'pairing',
+    desktopStatus: null,
+    liveTurnNumber: null
+  };
+
+  const emitState = (patch: Partial<CompanionChromeBridgeState>): void => {
+    currentState = { ...currentState, ...patch };
+    deps?.onState?.(currentState);
+  };
 
   const fetcher =
     deps?.fetcher ??
@@ -156,6 +189,7 @@ export function startCompanionRailSync(deps?: {
     const parsed = parseDesktopCompanionStatus(payload);
     if (!parsed) return;
     applyCompanionRailSide(railSideFromWindowLayout(parsed.windowLayout), true);
+    emitState({ connectionState: 'connected', desktopStatus: parsed });
   };
 
   if (typeof BroadcastChannel !== 'undefined') {
@@ -165,15 +199,37 @@ export function startCompanionRailSync(deps?: {
         if (stopped) return;
         const msg = event.data as {
           type?: string;
-          state?: { desktopStatus?: { windowLayout?: string } | null };
+          state?: {
+            connectionState?: ClientConnectionState;
+            desktopStatus?: DesktopCompanionStatus | null;
+            livePacket?: { kind?: string; turn?: number } | null;
+            liveTurn?: { turn?: number } | null;
+          };
         } | null;
-        if (msg?.type === 'state-sync' && msg.state?.desktopStatus?.windowLayout) {
-          applyCompanionRailSide(
-            railSideFromWindowLayout(msg.state.desktopStatus.windowLayout),
-            true
-          );
+        if (msg?.type === 'state-sync' && msg.state) {
+          const status = msg.state.desktopStatus ?? null;
+          if (status?.windowLayout) {
+            applyCompanionRailSide(railSideFromWindowLayout(status.windowLayout), true);
+          }
+          const packetTurn =
+            msg.state.livePacket &&
+            msg.state.livePacket.kind !== 'static' &&
+            typeof msg.state.livePacket.turn === 'number' &&
+            msg.state.livePacket.turn > 0
+              ? msg.state.livePacket.turn
+              : null;
+          const memTurn =
+            typeof msg.state.liveTurn?.turn === 'number' && msg.state.liveTurn.turn > 0
+              ? msg.state.liveTurn.turn
+              : null;
+          emitState({
+            connectionState: msg.state.connectionState ?? currentState.connectionState,
+            desktopStatus: status ?? currentState.desktopStatus,
+            liveTurnNumber: packetTurn ?? memTurn
+          });
         }
       };
+      channel.postMessage({ type: 'request-state' });
     } catch {
       channel = null;
     }
@@ -192,6 +248,9 @@ export function startCompanionRailSync(deps?: {
     const pairing = readValidSavedPairing() ?? (await fetchFreshPairing(fetcher));
     if (stopped) return;
     if (!pairing) {
+      if (currentState.connectionState !== 'connected') {
+        emitState({ connectionState: 'not-installed' });
+      }
       scheduleReconnect();
       return;
     }
@@ -202,15 +261,24 @@ export function startCompanionRailSync(deps?: {
     try {
       const ws = createWebSocket(wsUrl.toString());
       socket = ws;
+      ws.onopen = () => {
+        if (stopped || socket !== ws) return;
+        emitState({ connectionState: 'connected' });
+      };
       ws.onmessage = (event: MessageEvent) => {
         if (stopped || typeof event.data !== 'string') return;
         try {
           const envelope = JSON.parse(event.data) as { type?: unknown; payload?: unknown };
           if (envelope.type === 'client.status') {
             applyStatusPayload(envelope.payload);
+          } else if (envelope.type === 'career.packet' || envelope.type === 'training.turn') {
+            const turn = extractTurnNumber(envelope.payload);
+            if (turn !== null) {
+              emitState({ liveTurnNumber: turn });
+            }
           }
         } catch {
-          /* Ignore malformed frames. */
+          return;
         }
       };
       ws.onerror = () => {
@@ -220,13 +288,16 @@ export function startCompanionRailSync(deps?: {
         try {
           ws.close();
         } catch {
-          /* Ignore close errors. */
+          return;
         }
         scheduleReconnect();
       };
       ws.onclose = () => {
         if (socket === ws) {
           socket = null;
+        }
+        if (currentState.connectionState === 'connected') {
+          emitState({ connectionState: 'reconnecting' });
         }
         scheduleReconnect();
       };
@@ -237,7 +308,54 @@ export function startCompanionRailSync(deps?: {
 
   void connectLoop();
 
-  return () => {
+  const sendWindowAction = (action: DesktopWindowAction): boolean => {
+    const command = {
+      type: 'companion.window',
+      action: toDesktopWireWindowAction(action)
+    };
+    if (currentState.desktopStatus) {
+      const next = { ...currentState.desktopStatus };
+      if (
+        action === 'right-half' ||
+        action === 'right-third' ||
+        action === 'full' ||
+        action === 'beside-game' ||
+        action === 'career-slot' ||
+        action === 'pop-out'
+      ) {
+        next.windowLayout = action;
+        applyCompanionRailSide(railSideFromWindowLayout(action), true);
+      } else if (action === 'game-windowed') {
+        next.gameDisplayMode = 'windowed';
+      } else if (action === 'game-bordered-full') {
+        next.gameDisplayMode = 'bordered-full';
+      } else if (action === 'game-borderless') {
+        next.gameDisplayMode = 'borderless';
+      } else if (action === 'toggle-topmost') {
+        next.alwaysOnTop = !next.alwaysOnTop;
+      } else if (action === 'topmost-on') {
+        next.alwaysOnTop = true;
+      } else if (action === 'topmost-off') {
+        next.alwaysOnTop = false;
+      }
+      emitState({ desktopStatus: next });
+    }
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(command));
+      return true;
+    }
+    if (channel) {
+      try {
+        channel.postMessage({ type: 'proxy-command', command });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const stop = (): void => {
     stopped = true;
     if (retryTimer) {
       clearTimeout(retryTimer);
@@ -246,16 +364,33 @@ export function startCompanionRailSync(deps?: {
     if (socket) {
       const activeSocket = socket;
       socket = null;
+      activeSocket.onopen = null;
       activeSocket.onmessage = null;
       activeSocket.onerror = null;
       activeSocket.onclose = null;
       try {
-        activeSocket.close(1000, 'Rail sync stopped');
+        activeSocket.close();
       } catch {
-        /* Ignore close errors. */
+        return;
       }
     }
-    channel?.close();
-    channel = null;
+    if (channel) {
+      try {
+        channel.close();
+      } catch {
+        return;
+      }
+      channel = null;
+    }
   };
+
+  return { sendWindowAction, stop };
+}
+
+export function startCompanionRailSync(deps?: {
+  fetcher?: typeof fetch;
+  createWebSocket?: (url: string) => WebSocket;
+}): () => void {
+  const controller = createCompanionChromeBridge(deps);
+  return controller.stop;
 }

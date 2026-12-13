@@ -153,6 +153,36 @@
       "source": "moe"
     },
     {
+      "id": "career-plans",
+      "title": "Career Plan",
+      "description": "Shared career deck, target stats, skills, and parent sparks.",
+      "path": "/career-plans",
+      "group": "system",
+      "icon": "book",
+      "status": "available",
+      "dataOwnership": "public",
+      "indexable": false,
+      "adSurface": null,
+      "width": "normal",
+      "navigation": "hidden",
+      "source": "moe"
+    },
+    {
+      "id": "race-schedules",
+      "title": "Race Schedule",
+      "description": "Shared career race schedule.",
+      "path": "/race-schedules",
+      "group": "system",
+      "icon": "trophy",
+      "status": "available",
+      "dataOwnership": "public",
+      "indexable": false,
+      "adSurface": null,
+      "width": "normal",
+      "navigation": "hidden",
+      "source": "moe"
+    },
+    {
       "id": "profile",
       "title": "Profile",
       "description": "Trainer profile.",
@@ -256,6 +286,21 @@
       "indexable": true,
       "adSurface": "tools",
       "source": "hakuraku"
+    },
+    {
+      "id": "team-trials",
+      "title": "Team Trials",
+      "description": "Track Team Trials matches, score breakdowns, and optimize your 15-Uma lineup.",
+      "path": "/competitive/team-trials",
+      "group": "competitive",
+      "icon": "trophy",
+      "navigation": "primary",
+      "width": "wide",
+      "status": "available",
+      "dataOwnership": "local",
+      "indexable": true,
+      "adSurface": null,
+      "source": "moe"
     },
     {
       "id": "skill-explorer",

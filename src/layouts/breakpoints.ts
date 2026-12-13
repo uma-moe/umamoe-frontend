@@ -65,7 +65,7 @@ export const PAGE_LAYOUT = {
     balancedRailsMin: 2215,
     desktopFooterMin: 1098,
     leaderboardHeight: 90,
-    leaderboardMaxHeight: 250,
+    leaderboardMaxHeight: 90,
     mobileHeight: 50
   }
 } as const;

@@ -1074,4 +1074,78 @@ describe('6-trainee Career Schedule Comparator & Reset Timer', () => {
     expect(Array.isArray(energyChart.series)).toBe(true);
     expect((energyChart.series as unknown[]).length).toBe(1);
   });
+
+  it('decodes legacy raw factors, parent factor_id_array, and final_stats.wiz cleanly', () => {
+    const legacyDetail: TrainingRunDetail = {
+      run_id: 'legacy-1',
+      account_id: '123456789012',
+      trained_chara_id: 77,
+      card_id: 103801,
+      scenario_id: 5,
+      region: 'global',
+      run_mode: 'manual',
+      status: 'completed',
+      has_turn_log: false,
+      turn_count: 78,
+      last_turn: 78,
+      r2_key: null,
+      r2_prefix: null,
+      r2_turns_prefix: null,
+      r2_archived_key: null,
+      r2_size_bytes: null,
+      rank_score: 23500,
+      luck_score: null,
+      final_stats: { speed: 1200, stamina: 800, power: 1100, guts: 600, wiz: 950 },
+      deck: [30028],
+      parents: [
+        {
+          position_id: 10,
+          card_id: 106701,
+          rank: 18500,
+          factor_id_array: [103, 1202, 2003302]
+        }
+      ],
+      sparks: {
+        factors: [
+          { factor_id: 303, level: 3 },
+          { factor_id: 3202, level: 2 },
+          { factor_id: 10060102, level: 2 },
+          { factor_id: 2003301, level: 1 }
+        ]
+      },
+      summary_metrics: { turns: 78, fans: 120000 },
+      share_id: null,
+      visibility: 'private',
+      share_scope: 'summary_only',
+      redact_trainer: false,
+      started_at: null,
+      completed_at: '2026-12-09T00:00:00Z',
+      created_at: '2026-12-09T00:00:00Z',
+      updated_at: '2026-12-09T00:00:00Z',
+      turn_log: null
+    };
+
+    const report = analyzeTrainingRun(legacyDetail, null);
+    expect(report.finalStats).toEqual([1200, 800, 1100, 600, 950]);
+    expect(report.sparks).toEqual({
+      blueStat: 'Power',
+      blueStars: 3,
+      pinkType: 'Mile',
+      pinkStars: 2,
+      greenStars: 2,
+      whiteCount: 1,
+      total3Star: 1
+    });
+    expect(report.parents).toEqual([
+      {
+        cardId: 106701,
+        blueStars: 3,
+        pinkStars: 2,
+        greenStars: 0,
+        whiteCount: 1,
+        rankScore: 18500,
+        isBorrowed: false
+      }
+    ]);
+  });
 });

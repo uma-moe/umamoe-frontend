@@ -35,6 +35,8 @@ const angularRoutes = [
   '/activity',
   '/activity/123456789012',
   '/timeline',
+  '/competitive/team-trials',
+  '/competitive/race-analysis',
   '/tools',
   '/tools/statistics',
   '/tools/lineage-planner',
@@ -63,6 +65,7 @@ test('the Svelte router retains the Angular route table', async ({ page }) => {
 
 test('the Angular redirects retain their exact canonical destinations', async ({ page }) => {
   for (const [source, destination] of [
+    ['/team-trials', '/competitive/team-trials'],
     ['/inheritance', '/database'],
     ['/profile/123456789012/veterans', '/veterans/123456789012'],
     ['/support-cards', '/database'],

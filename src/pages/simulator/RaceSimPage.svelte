@@ -47,6 +47,7 @@
     simulatorCourseData,
     simulatorSession
   } from './simulator-session.svelte';
+  import type { RaceType } from './requests/stamina-request';
   import { SIMULATOR_HANDOFF_PARAMETER, takeSimulatorHandoff } from './simulator-handoff';
   import {
     MAX_FIELD,
@@ -75,7 +76,8 @@
   ];
 
   let gateOrder = $state<MonteCarloGateOrder>('sent'),
-    // Skill conditions on the runner's place always hold, so even a small field can trigger them.
+    raceType = $state<RaceType>(0),
+    isCareer = $state(false),
     positionChecksPass = $state(false),
     runs = $state(String(DEFAULT_MONTE_CARLO_RUNS)),
     step = $state<'setup' | 'report'>('setup');
@@ -134,6 +136,8 @@
 
     const target = await receiveSimulatorHandoff(handoff);
     gateOrder = handoff.gateOrder;
+    raceType = handoff.raceType ?? (handoff.isCareer ? 6 : 0);
+    isCareer = Boolean(handoff.isCareer || raceType === 6);
     positionChecksPass = false;
     populateError = '';
     error = '';
@@ -366,14 +370,14 @@
 
     try {
       const body = buildMonteCarloRequest({
+        ...(isCareer ? { isCareer: true } : {}),
         courseId: target.course_id,
         seed: Number(simulatorSession.seed),
         runs: Number(runs),
         ...(single ? { seeds: [Number(simulatorSession.seed)] } : {}),
         setup: {
           raceInstanceId: selectedRaceInstanceId(),
-          // Champions Meeting: the race sim races CM fields, so the format is not a choice.
-          raceType: 0,
+          raceType,
           season: Number(simulatorSession.season),
           weather: Number(simulatorSession.weather),
           ground: Number(simulatorSession.ground),

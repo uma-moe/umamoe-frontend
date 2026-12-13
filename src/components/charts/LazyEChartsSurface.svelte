@@ -23,6 +23,7 @@
     dismissTouchTooltip?: boolean;
     zoomable?: boolean;
     onaxisclick?: (value: number) => void;
+    oncategoryclick?: (index: number) => void;
     /** The x-axis value under the pointer, or undefined once it leaves the plot. */
     onaxishover?: (value: number | undefined) => void;
     onplotclick?: (x: number, y: number) => void;
@@ -37,6 +38,7 @@
     dismissTouchTooltip = false,
     zoomable = false,
     onaxisclick,
+    oncategoryclick,
     onaxishover,
     onplotclick,
     onzoom
@@ -97,6 +99,7 @@
       {dismissTouchTooltip}
       {zoomable}
       {onaxisclick}
+      {oncategoryclick}
       {onaxishover}
       {onplotclick}
       {onzoom}

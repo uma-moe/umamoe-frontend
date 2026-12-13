@@ -58,6 +58,7 @@ it('rejects malformed messages without advancing sequence tracking', async () =>
     { ...envelope(0), type: 'unknown' },
     { ...envelope(0), payload: [] },
     { ...envelope(0), accountRef: 1 },
+    { ...envelope(0), inventorySource: 'guessed' },
     { ...envelope(0), sequence: -1 }
   ])
     socket.receive(invalid);
@@ -137,6 +138,54 @@ it('forwards training, gacha, profile, and array snapshot envelopes and resets s
   transport.disconnect();
 });
 
+it('forwards the career detail frames and the characters snapshot', async () => {
+  const transport = new LoopbackWebSocketTransport();
+  const received: Array<{ type: string; payload: unknown }> = [];
+  transport.subscribe((env) => received.push({ type: env.type, payload: env.payload }));
+  const connection = transport.connect(descriptor());
+  const socket = SocketStub.instances[0];
+  if (!socket) throw new Error('Expected a WebSocket connection.');
+  socket.onopen?.();
+  await connection;
+
+  const frames = [
+    {
+      type: 'career.factors',
+      mode: 'snapshot',
+      payload: { capture_id: 'f1', card_id: 100101, factors: [] }
+    },
+    {
+      type: 'career.race_result',
+      mode: 'event',
+      payload: { capture_id: 'r1', turn: 3, program_id: 101, result_rank: 1 }
+    },
+    {
+      type: 'characters.snapshot',
+      mode: 'snapshot',
+      payload: [{ card_id: 100101, talent_level: 3 }]
+    }
+  ];
+  frames.forEach((frame, index) =>
+    socket.receive({
+      protocolVersion: 1,
+      messageId: `detail-${frame.type}`,
+      sequence: index,
+      timestamp: new Date().toISOString(),
+      source: 'training-tracker',
+      region: 'global',
+      ...frame
+    })
+  );
+
+  expect(received.map((entry) => entry.type)).toEqual([
+    'career.factors',
+    'career.race_result',
+    'characters.snapshot'
+  ]);
+
+  transport.disconnect();
+});
+
 it('resets sequence tracking on requestSnapshot and reconnect so full snapshots are re-accepted', async () => {
   const transport = new LoopbackWebSocketTransport();
   const received: number[] = [];
@@ -173,7 +222,7 @@ it('resets sequence tracking on requestSnapshot and reconnect so full snapshots 
   transport.disconnect();
 });
 
-it('forwards career.training_select, career.factors, and career.race_result envelopes', async () => {
+it('forwards career.training_select, career.factors, career.race_preview, career.race_result, career.inspiration, and career.phase envelopes', async () => {
   const transport = new LoopbackWebSocketTransport();
   const received: string[] = [];
   transport.subscribe((env) => received.push(env.type));
@@ -183,7 +232,14 @@ it('forwards career.training_select, career.factors, and career.race_result enve
   socket.onopen?.();
   await connection;
 
-  const liveTypes = ['career.training_select', 'career.factors', 'career.race_result'] as const;
+  const liveTypes = [
+    'career.training_select',
+    'career.factors',
+    'career.race_preview',
+    'career.race_result',
+    'career.inspiration',
+    'career.phase'
+  ] as const;
   liveTypes.forEach((type, idx) => {
     socket.receive({
       protocolVersion: 1,
@@ -191,7 +247,7 @@ it('forwards career.training_select, career.factors, and career.race_result enve
       sequence: idx,
       timestamp: new Date().toISOString(),
       type,
-      mode: type === 'career.race_result' ? 'event' : 'snapshot',
+      mode: type === 'career.race_result' || type === 'career.inspiration' ? 'event' : 'snapshot',
       payload: {}
     });
   });

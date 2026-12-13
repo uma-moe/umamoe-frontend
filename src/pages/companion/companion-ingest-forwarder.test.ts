@@ -334,4 +334,327 @@ describe('CompanionIngestForwarder', () => {
     forwarder.clearAccountNotLinked();
     expect(forwarder.snapshot().accountNotLinked).toBeNull();
   });
+
+  it('compacts achievement meta_json and chunks batches larger than 2000 items', async () => {
+    const poster = vi.fn<IngestPoster>(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        messageId: 'titles-1',
+        type: 'titles.snapshot',
+        payload: [
+          { title_id: 10, step: 0, unlocked_at: '2026-01-01T00:00:00Z', extra: 'drop' },
+          { title_id: 11, step: 3, unlocked_at: null, extra: 'drop' }
+        ]
+      })
+    );
+
+    const trophies = Array.from({ length: 2005 }, (_, i) => ({
+      trophy_id: i + 1,
+      chara_ids: i === 0 ? [1005, 0, -2, 1001, 1005] : [],
+      extra_blob: 'ignored'
+    }));
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        messageId: 'trophies-1',
+        type: 'achievements.snapshot',
+        payload: trophies
+      })
+    );
+
+    await forwarder.flush();
+
+    const achCalls = poster.mock.calls.filter(([path]) => path === '/ingest/achievements');
+    expect(achCalls).toHaveLength(3);
+
+    const titleBody = achCalls[0]?.[2] as { items: Array<Record<string, unknown>> };
+    expect(titleBody.items).toEqual([
+      { kind: 'title', item_id: 10, meta_json: {}, unlocked_at: '2026-01-01T00:00:00Z' },
+      { kind: 'title', item_id: 11, meta_json: { step: 3 }, unlocked_at: undefined }
+    ]);
+
+    const trophyBatch1 = achCalls[1]?.[2] as { items: Array<Record<string, unknown>> };
+    const trophyBatch2 = achCalls[2]?.[2] as { items: Array<Record<string, unknown>> };
+    expect(trophyBatch1.items).toHaveLength(2000);
+    expect(trophyBatch2.items).toHaveLength(5);
+    expect(trophyBatch1.items[0]?.meta_json).toEqual({ chara_ids: [1001, 1005] });
+    expect(trophyBatch1.items[1]?.meta_json).toEqual({});
+  });
+
+  it('finalizes runs from veterans.delta with structured sparks, 3-star level counts, and parent star summaries', async () => {
+    const poster = vi.fn<IngestPoster>(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        messageId: 'turn-1',
+        type: 'training.turn',
+        payload: {
+          capture_id: 'turn-1',
+          turn: 72,
+          scenario_id: 5,
+          card_id: 103801,
+          stats: [1200, 800, 1000, 500, 900],
+          deck: [{ slot: 1, support_card_id: 30028 }]
+        }
+      })
+    );
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        messageId: 'vet-1',
+        type: 'veterans.delta',
+        payload: {
+          capture_id: 'vet-1',
+          veterans: [
+            {
+              trained_chara_id: 9001,
+              card_id: 103801,
+              rank_score: 24800,
+              speed: 1200,
+              stamina: 800,
+              power: 1000,
+              guts: 500,
+              wiz: 900,
+              factor_info_array: [
+                { factor_id: 103, level: 3 },
+                { factor_id: 3202, level: 2 },
+                { factor_id: 10060103, level: 3 },
+                { factor_id: 2003302, level: 2 }
+              ],
+              succession_chara_array: [
+                {
+                  position_id: 10,
+                  card_id: 106701,
+                  rarity: 4,
+                  rank: 19200,
+                  talent_level: 5,
+                  factor_id_array: [103, 3202, 2003302]
+                }
+              ]
+            }
+          ]
+        }
+      })
+    );
+
+    await forwarder.flush();
+
+    const runCall = poster.mock.calls.find(([path]) => path === '/ingest/training-run');
+    expect(runCall).toBeDefined();
+    const body = runCall![2] as Record<string, unknown>;
+    expect(body.sparks_3star_count).toBe(2);
+    expect(body.final_stats).toEqual({
+      speed: 1200,
+      stamina: 800,
+      power: 1000,
+      guts: 500,
+      wit: 900
+    });
+    expect(body.sparks).toMatchObject({
+      blue_stat: 'Speed',
+      blue_stars: 3,
+      pink_type: 'Mile',
+      pink_stars: 2,
+      green_stars: 3,
+      white_count: 1,
+      total_3star_count: 2
+    });
+    expect(body.parents).toMatchObject([
+      {
+        card_id: 106701,
+        rank_score: 19200,
+        blue_stars: 3,
+        pink_stars: 2,
+        green_stars: 0,
+        white_count: 1
+      }
+    ]);
+  });
+
+  describe('inventory snapshots', () => {
+    type InventorySource = ClientEnvelope['inventorySource'];
+
+    function rosterEnvelope(
+      sequence: number,
+      cardCount: number,
+      inventorySource?: InventorySource
+    ) {
+      const cards = Array.from({ length: cardCount }, (_, index) => ({
+        support_card_id: 30000 + index,
+        limit_break: 4
+      }));
+      return makeEnvelope({
+        sequence,
+        messageId: `roster-${sequence}`,
+        type: 'support_roster.snapshot',
+        inventorySource,
+        payload: cards
+      });
+    }
+
+    function traineesEnvelope(
+      sequence: number,
+      traineeCount: number,
+      inventorySource?: InventorySource
+    ) {
+      const trainees = Array.from({ length: traineeCount }, (_, index) => ({
+        card_id: 100100 + index,
+        talent_level: 3
+      }));
+      return makeEnvelope({
+        sequence,
+        messageId: `trainees-${sequence}`,
+        type: 'characters.snapshot',
+        inventorySource,
+        payload: trainees
+      });
+    }
+
+    function uploadedBodies(poster: ReturnType<typeof vi.fn<IngestPoster>>, endpoint: string) {
+      return poster.mock.calls
+        .filter(([path]) => path === endpoint)
+        .map(([, , body]) => body as Record<string, unknown>);
+    }
+
+    function createForwarder() {
+      const poster = vi.fn<IngestPoster>(async () => ({
+        status: 'ok',
+        skipped: false,
+        inserted: 1,
+        updated: 0,
+        deleted: 0,
+        total: 1
+      }));
+      const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+      forwarder.setAccountId('123456789012');
+      return { poster, forwarder };
+    }
+
+    it('uploads nothing for an empty roster or character list', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(rosterEnvelope(1, 0, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(2, 0, 'memory'));
+      await forwarder.flush();
+
+      expect(poster).not.toHaveBeenCalled();
+    });
+
+    it('passes on where the companion read the inventory, and treats an untagged read as login', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'memory'));
+      forwarder.ingestEnvelope(rosterEnvelope(2, 40));
+      forwarder.ingestEnvelope(traineesEnvelope(3, 20, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(4, 20, 'login'));
+      await forwarder.flush();
+
+      const rosterSources = uploadedBodies(poster, '/ingest/support-roster').map(
+        (body) => body.source
+      );
+      const traineeSources = uploadedBodies(poster, '/ingest/trainees').map((body) => body.source);
+      expect(rosterSources).toEqual(['memory', 'login']);
+      expect(traineeSources).toEqual(['memory', 'login']);
+    });
+
+    it('tells ingest which server the inventory belongs to and isolates high-water marks per region', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope({ ...rosterEnvelope(1, 40, 'memory'), region: 'global' });
+      forwarder.ingestEnvelope({ ...rosterEnvelope(2, 10, 'memory'), region: 'JP' });
+      forwarder.ingestEnvelope({ ...traineesEnvelope(3, 20, 'memory'), region: undefined });
+      await forwarder.flush();
+
+      const rosters = uploadedBodies(poster, '/ingest/support-roster');
+      const [trainees] = uploadedBodies(poster, '/ingest/trainees');
+      expect(rosters[0]?.region).toBe('global');
+      expect(rosters[0]?.replace_all).toBe(true);
+      expect(rosters[1]?.region).toBe('jp');
+      expect(rosters[1]?.replace_all).toBe(true);
+      expect(trainees?.region).toBe('global');
+    });
+
+    it('sanitizes null levels and deduplicates support cards and trainees', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 1,
+          messageId: 'roster-sanitize',
+          type: 'support_roster.snapshot',
+          inventorySource: 'login',
+          payload: [
+            { support_card_id: 30010, limit_break: 2, level: null, experience: 100 },
+            { support_card_id: 30010, limit_break: 4, level: 50, experience: 5000 },
+            { support_card_id: 30020, limit_break: 1, level: null, experience: 0 },
+            { support_card_id: 0, limit_break: 0, level: 1, experience: 0 }
+          ]
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 2,
+          messageId: 'trainees-dedupe',
+          type: 'characters.snapshot',
+          payload: [
+            { card_id: 100101, talent_level: 0 },
+            { card_id: 100102, talent_level: 2 },
+            { card_id: 100102, talent_level: 4 }
+          ]
+        })
+      );
+      await forwarder.flush();
+
+      const [roster] = uploadedBodies(poster, '/ingest/support-roster');
+      expect(roster?.cards).toEqual([
+        { support_card_id: 30010, limit_break: 4, level: 50, experience: 5000 },
+        { support_card_id: 30020, limit_break: 1, experience: 0 }
+      ]);
+      const [trainees] = uploadedBodies(poster, '/ingest/trainees');
+      expect(trainees?.trainees).toEqual([{ card_id: 100102, talent_level: 4 }]);
+    });
+
+    it('does not send a read that lost more than half the known items as complete', async () => {
+      const { poster, forwarder } = createForwarder();
+
+      forwarder.ingestEnvelope(rosterEnvelope(1, 40, 'memory'));
+      forwarder.ingestEnvelope(rosterEnvelope(2, 19, 'memory'));
+      forwarder.ingestEnvelope(rosterEnvelope(3, 20, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(4, 30, 'memory'));
+      forwarder.ingestEnvelope(traineesEnvelope(5, 14, 'memory'));
+      await forwarder.flush();
+
+      const rosterReplaceAll = uploadedBodies(poster, '/ingest/support-roster').map(
+        (body) => body.replace_all
+      );
+      const traineeReplaceAll = uploadedBodies(poster, '/ingest/trainees').map(
+        (body) => body.replace_all
+      );
+      expect(rosterReplaceAll).toEqual([true, false, true]);
+      expect(traineeReplaceAll).toEqual([true, false]);
+    });
+  });
 });

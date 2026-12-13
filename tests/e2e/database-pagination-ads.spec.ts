@@ -181,8 +181,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
     'data-fuse',
     'database_incontent_1'
   );
-  expect((await top.boundingBox())!.height).toBeGreaterThanOrEqual(90);
-  expect((await top.boundingBox())!.height).toBeLessThanOrEqual(250);
+  expect((await top.boundingBox())!.height).toBeCloseTo(90, 0);
   expect((await inline.boundingBox())!.height).toBeGreaterThanOrEqual(250);
   await expect
     .poll(() =>
@@ -199,7 +198,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
       )
     )
     .toEqual([
-      { id: 'ad-database_content_top', preFillHeight: '0px', maxHeight: '250px' },
+      { id: 'ad-database_content_top', preFillHeight: '0px', maxHeight: '90px' },
       { id: 'ad-database_interscroller_1', preFillHeight: '0px', maxHeight: 'none' }
     ]);
   const middle = page.locator('.inheritance-list [data-ad-kind="inline"]');
@@ -213,17 +212,9 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   ]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(inline.first()).toBeVisible();
-    await expect(top).toBeVisible();
-    const topHeight = (await top.boundingBox())!.height;
-    if (width < 768) {
-      expect(topHeight).toBeGreaterThanOrEqual(50);
-      expect(topHeight).toBeLessThanOrEqual(100);
-    } else {
-      expect(topHeight).toBeGreaterThanOrEqual(90);
-      expect(topHeight).toBeLessThanOrEqual(250);
-    }
 
     if (width >= 1715) {
+      await expect(top).toBeHidden();
       await expect(right).toBeVisible();
       await expect(right.getByText('Rail advertisement')).toBeVisible();
       const expectedRailMaxWidth = width >= 2215 ? '300px' : '160px';
@@ -245,21 +236,18 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
         )
         .toBe(true);
     } else {
+      await expect(top).toBeVisible();
+      const topHeight = (await top.boundingBox())!.height;
+      if (width < 768) {
+        expect(topHeight).toBeGreaterThanOrEqual(50);
+        expect(topHeight).toBeLessThanOrEqual(100);
+      } else {
+        expect(topHeight).toBeCloseTo(90, 0);
+      }
       await expect(right).toBeHidden();
     }
 
-    if (width >= 2215) {
-      const left = page.locator('[data-ad-position="left-rail"]');
-      await expect(left.getByText('Rail advertisement')).toBeVisible();
-      expect(
-        await left
-          .locator('[data-ad-target]')
-          .evaluate((element) => [
-            getComputedStyle(element).maxWidth,
-            getComputedStyle(element).maxHeight
-          ])
-      ).toEqual(['300px', '600px']);
-    } else await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
+    await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
@@ -276,9 +264,7 @@ test('database follows publisher viewport breakpoints with a scrollbar and regis
   ]);
   expect(
     await page.evaluate(() => (window as unknown as { adDestroyed: string[] }).adDestroyed)
-  ).toEqual(
-    expect.arrayContaining(['ad-database_sticky_vrec_right', 'ad-database_sticky_vrec_left'])
-  );
+  ).toEqual(expect.arrayContaining(['ad-database_sticky_vrec_right', 'ad-database_content_top']));
 });
 
 test('global ad placeholder flag renders visible placeholders across all viewport sizes without loading Fuse', async ({
@@ -304,12 +290,15 @@ test('global ad placeholder flag renders visible placeholders across all viewpor
       'data-ad-placement',
       width >= 1098 ? 'scrolling_sticky_footer' : 'sticky_footer'
     );
-    await expect(top).toBeVisible();
-    if (width >= 1715) await expect(rightRail).toBeVisible();
-    else await expect(rightRail).toBeHidden();
+    if (width >= 1715) {
+      await expect(top).toBeHidden();
+      await expect(rightRail).toBeVisible();
+    } else {
+      await expect(top).toBeVisible();
+      await expect(rightRail).toBeHidden();
+    }
 
-    if (width >= 2215) await expect(leftRail).toBeVisible();
-    else await expect(leftRail).toBeHidden();
+    await expect(leftRail).toBeHidden();
   }
 
   expect(fuseRequests).toBe(0);
@@ -362,11 +351,11 @@ test('blocked advertising collapses ad rails and expands content to full width o
     })
   );
 
-  // Default 1080p shows the right sticky rail alongside the top leaderboard; blocking fuse.js collapses all ads back to full width.
+  // Default 1080p shows the right sticky rail (hiding the top leaderboard); blocking fuse.js collapses all ads back to full width.
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/database');
   await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
-  await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeVisible();
+  await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeHidden();
   const contentWithAds = (await page.locator('[data-page-content]').boundingBox())!.width;
 
   // Simulate an adblocker aborting fuse.js.
@@ -538,6 +527,7 @@ test('wider siderails and leaderboard ads cause zero content reflow across load 
   );
 
   for (const viewport of [
+    { width: 1536, height: 960 },
     { width: 1920, height: 1080 },
     { width: 2560, height: 1440 }
   ]) {
@@ -546,7 +536,14 @@ test('wider siderails and leaderboard ads cause zero content reflow across load 
     const content = page.locator('[data-page-content]');
     const firstCard = page.locator('.inheritance-card').first();
     await expect(firstCard).toBeVisible();
-    await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
+    if (viewport.width >= 1715) {
+      await expect(page.locator('[data-ad-position="right-rail"]')).toBeVisible();
+      await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeHidden();
+    } else {
+      await expect(page.locator('[data-ad-kind="leaderboard"]')).toBeVisible();
+      await expect(page.locator('[data-ad-position="right-rail"]')).toBeHidden();
+    }
+    await expect(page.locator('[data-ad-position="left-rail"]')).toBeHidden();
 
     const measure = async () => ({
       content: (await content.boundingBox())!,
@@ -554,30 +551,25 @@ test('wider siderails and leaderboard ads cause zero content reflow across load 
     });
 
     const baseline = await measure();
+    if (viewport.width >= 2560) expect(baseline.content.width).toBeCloseTo(1760, 1);
 
-    // Simulate initial fill with max-size creatives (970x250 header + 300x600 / 160x600 rails).
-    await page.evaluate((wide) => {
+    // Simulate initial fill with max-size creatives (970x90 below 1715px, 160x600 at 1080p, 300x600 at 1440p).
+    await page.evaluate((width) => {
       const top = document.getElementById('ad-database_content_top');
-      if (top) top.innerHTML = '<div style="width:970px;height:250px">Billboard</div>';
+      if (top && width < 1715) top.innerHTML = '<div style="width:970px;height:90px">Banner</div>';
       const right = document.getElementById('ad-database_sticky_vrec_right');
-      if (right)
-        right.innerHTML = `<div style="width:${wide ? 300 : 160}px;height:600px">Right</div>`;
-      const left = document.getElementById('ad-database_sticky_vrec_left');
-      if (left && wide) left.innerHTML = '<div style="width:300px;height:600px">Left</div>';
-    }, viewport.width >= 2215);
+      if (right && width >= 1715)
+        right.innerHTML = `<div style="width:${width >= 2215 ? 300 : 160}px;height:600px">Right</div>`;
+    }, viewport.width);
 
     const afterFill = await measure();
     expect(afterFill.content.x).toBeCloseTo(baseline.content.x, 1);
     expect(afterFill.content.width).toBeCloseTo(baseline.content.width, 1);
     expect(afterFill.card.y).toBeCloseTo(baseline.card.y, 1);
 
-    // Simulate a GPT refresh clearing creatives, then swapping to smaller formats (728x90 + 160x600).
+    // Simulate a GPT refresh clearing creatives, then swapping to smaller formats.
     await page.evaluate(() => {
-      for (const id of [
-        'ad-database_content_top',
-        'ad-database_sticky_vrec_right',
-        'ad-database_sticky_vrec_left'
-      ]) {
+      for (const id of ['ad-database_content_top', 'ad-database_sticky_vrec_right']) {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '';
       }
@@ -588,14 +580,13 @@ test('wider siderails and leaderboard ads cause zero content reflow across load 
     expect(duringReload.content.width).toBeCloseTo(baseline.content.width, 1);
     expect(duringReload.card.y).toBeCloseTo(baseline.card.y, 1);
 
-    await page.evaluate(() => {
+    await page.evaluate((width) => {
       const top = document.getElementById('ad-database_content_top');
-      if (top) top.innerHTML = '<div style="width:728px;height:90px">Banner</div>';
+      if (top && width < 1715) top.innerHTML = '<div style="width:728px;height:90px">Banner</div>';
       const right = document.getElementById('ad-database_sticky_vrec_right');
-      if (right) right.innerHTML = '<div style="width:160px;height:600px">Right</div>';
-      const left = document.getElementById('ad-database_sticky_vrec_left');
-      if (left) left.innerHTML = '<div style="width:160px;height:600px">Left</div>';
-    });
+      if (right && width >= 1715)
+        right.innerHTML = '<div style="width:160px;height:600px">Right</div>';
+    }, viewport.width);
 
     const afterSwap = await measure();
     expect(afterSwap.content.x).toBeCloseTo(baseline.content.x, 1);

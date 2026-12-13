@@ -6,9 +6,9 @@ import { toolLinks } from './tool-links';
 
 export type RouteGroup = 'main' | 'community' | 'competitive' | 'research' | 'tools' | 'system';
 
-// New marks what the December release added, Updated what it changed. Redo both with each release.
 export const navigationBadges: Readonly<Record<string, 'New' | 'Updated' | 'Beta' | undefined>> = {
   '/competitive/cm-data': 'Updated',
+  '/competitive/team-trials': 'New',
   '/competitive/race-analysis': 'Updated',
   '/simulator': 'New',
   '/simulator/race': 'Updated',
@@ -77,12 +77,11 @@ function routesByIds(ids: readonly string[]): AppRouteDefinition[] {
   });
 }
 
-// The logo remains the Home affordance. The order follows the home page links; Veterans and
-// Activity sit beside their closest section.
 const mainRouteIds = [
   'database',
   'veterans',
   'cm-data',
+  'team-trials',
   'race-analysis',
   'simulator',
   'tools',
@@ -93,7 +92,6 @@ const mainRouteIds = [
   'research'
 ] as const;
 
-// Skill Explorer shows the simulator's results, so it sits with it while keeping its /tools address.
 const simulatorPageIds = [
   'race-simulator',
   'hp-calculator',
@@ -148,7 +146,6 @@ export function navigationForPath(
     const item = directItem(route, pathname);
     const children = sectionPages(route.id, pathname, planner);
 
-    // A section's pages need not share its address, so they decide whether it is the open one.
     if (children.length > 0) {
       item.current = pathname === route.path || children.some((child) => child.current);
     }
@@ -167,7 +164,6 @@ export function navigationForPath(
     return {
       ...item,
       children,
-      // The simulator opens on one of its tabs, so its section has no page of its own.
       groupOnly: route.id === 'simulator',
       expanded: item.current && children.length > 0
     };

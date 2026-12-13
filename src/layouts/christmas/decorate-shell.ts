@@ -4,15 +4,11 @@ import ChristmasLights from './ChristmasLights.svelte';
 
 export interface ShellDecorationTargets {
   viewport: HTMLElement;
-  header: HTMLElement;
+  header?: HTMLElement;
   rail: HTMLElement;
   routeContent: HTMLElement;
 }
 
-/**
- * Mounts the decorations where the shell would render them: the atmosphere just before the viewport, the rest as
- * the last child of their container. Kept out of AppShell so none of it ships in the base shell.
- */
 export function decorateShell(targets: ShellDecorationTargets): () => void {
   const viewportParent = targets.viewport.parentElement;
   const decorations = [
@@ -25,7 +21,7 @@ export function decorateShell(targets: ShellDecorationTargets): () => void {
           })
         ]
       : []),
-    mount(ChristmasLights, { target: targets.header })
+    ...(targets.header ? [mount(ChristmasLights, { target: targets.header })] : [])
   ];
 
   return () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { loadReleasedSkillIds, loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { resourceCache } from '@/services/resources/resource-cache';
   import { buildOptimizeRequest, type OptimizeBody } from './requests/optimize-request';
@@ -22,7 +23,13 @@
   } from './setup/build/track-pool';
   import {
     BUILD_CODE_VERSION,
+    buildCodeConditions,
+    buildCodeGoal,
+    buildCodeOffers,
     buildCodeRunner,
+    buildCodeUma,
+    codePage,
+    decodeBuildCode,
     type BuildCode,
     type BuildCodePage
   } from './setup/build/code/build-code';
@@ -44,6 +51,7 @@
   import { router } from '@/routes/router';
   import SimulatorShell from './shell/SimulatorShell.svelte';
   import {
+    ensureSimulatorCourses,
     selectedRaceInstanceId,
     selectedCourse,
     simulatorCourseData,
@@ -73,7 +81,6 @@
   /** The Setup row has room for her SP and fans, so the skills on offer leave them out. */
   let budgetInSetup = $state(false);
   let codeOpen = $state(false);
-  let codeText = $state('');
   let jsonOpen = $state(false);
   let screenshotOpen = $state(false);
 
@@ -82,10 +89,88 @@
   $effect(saveSimulatorRunner);
 
   /**
-   * A link can carry a build code as `?build=`. It opens the import with the code so its preview shows what replaces
-   * the saved setup, and leaves the address so a reload does not ask again.
+   * A link can carry a build code as `?build=`. It decodes and applies the build directly without
+   * opening the import dialog, and strips the query parameter so a reload does not re-apply it.
    */
-  function openLinkedCode(): void {
+  async function applyLinkedCode(raw: string, isActive: () => boolean): Promise<void> {
+    let code: BuildCode;
+    try {
+      code = await decodeBuildCode(raw);
+    } catch (reason: unknown) {
+      if (isActive()) {
+        error = reason instanceof Error ? reason.message : 'Build link could not be read.';
+      }
+      return;
+    }
+
+    const [, charsRes, skillsRes] = await Promise.allSettled([
+      ensureSimulatorCourses(),
+      loadCharacters(),
+      loadSkills()
+    ]);
+    if (!isActive()) return;
+
+    const characters: ReadonlyMap<number, CharacterData> =
+      charsRes.status === 'fulfilled' ? charsRes.value : new Map();
+    const loadedSkills: ReadonlyMap<number, SkillData> =
+      skillsRes.status === 'fulfilled' ? skillsRes.value : skillLookup;
+    const knownSkill = (id: number) => loadedSkills.size === 0 || loadedSkills.has(id);
+
+    const before = {
+      courseId: simulatorSession.courseId,
+      ground: simulatorSession.ground,
+      weather: simulatorSession.weather,
+      season: simulatorSession.season,
+      startTime: simulatorSession.startTime
+    };
+
+    const linkedCourse = code.courseId
+      ? simulatorCourseData.courses.get(Number(code.courseId))
+      : undefined;
+    const conditions = buildCodeConditions(code.racedef);
+    if (linkedCourse) {
+      simulatorSession.courseId = String(linkedCourse.course_id);
+    } else if (Number.isInteger(code.courseId) && Number(code.courseId) > 0) {
+      simulatorSession.courseId = String(code.courseId);
+    }
+    if (conditions.ground) simulatorSession.ground = conditions.ground;
+    if (conditions.weather) simulatorSession.weather = conditions.weather;
+    if (conditions.season) simulatorSession.season = conditions.season;
+    if (conditions.startTime) simulatorSession.startTime = conditions.startTime;
+
+    const linkedPage = codePage(code, 'build');
+    let message: string | void = undefined;
+    if (linkedPage) {
+      message = restoreTab(linkedPage);
+    } else if (code.uma1) {
+      const card = Number(code.uma1.outfitId);
+      const runner = buildCodeUma(code.uma1, {
+        name: characters.get(card)?.name ?? (card ? `Uma ${card}` : 'Imported runner'),
+        course: linkedCourse,
+        knownSkill
+      });
+      const owned = runner.uma.skills.map((skill) => skill.skillId);
+      importBuild({
+        umas: [runner.uma],
+        offers: buildCodeOffers(code, owned, knownSkill),
+        goal: buildCodeGoal(code)
+      });
+    } else {
+      message = 'This build link has no runner to import.';
+    }
+
+    if (message) {
+      Object.assign(simulatorSession, before);
+      error = message;
+      return;
+    }
+
+    error = '';
+    run = null;
+    raced = [];
+  }
+
+  function openLinkedCode(isActive: () => boolean): void {
     const url = new URL(location.href);
     const linked = url.searchParams.get('build');
     if (linked === null) return;
@@ -94,14 +179,14 @@
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 
     // An unescaped `+` in base64 arrives as a space.
-    codeText = linked.trim().replace(/ /g, '+');
-    codeOpen = codeText !== '';
+    const normalized = linked.trim().replace(/ /g, '+');
+    if (!normalized) return;
+    void applyLinkedCode(normalized, isActive);
   }
 
   onMount(() => {
-    openLinkedCode();
-
     let active = true;
+    openLinkedCode(() => active);
     const refreshSkillCatalog = () => {
       void Promise.all([loadSkills(), loadReleasedSkillIds()])
         .then(([value, ids]) => {
@@ -473,7 +558,6 @@
 
 <BuildCodeDialog
   bind:open={codeOpen}
-  bind:text={codeText}
   target="build"
   current={currentCode}
   onrestore={restoreTab}

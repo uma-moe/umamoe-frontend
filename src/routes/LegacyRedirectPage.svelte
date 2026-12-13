@@ -14,12 +14,12 @@
         replace: true
       });
     } else if (pathname === '/simulator' || pathname === '/simulator/') {
-      // The HP calculator was the simulator's bare address before each tab had its own.
       void router.navigate('/simulator/hp', { replace: true, search: location.search });
     } else if (pathname === '/simulator/build') {
       void router.navigate('/simulator/skills', { replace: true, search: location.search });
+    } else if (pathname === '/team-trials' || pathname === '/team-trials/') {
+      void router.navigate('/competitive/team-trials', { replace: true });
     } else if (pathname === '/competitive' || pathname === '/competitive/') {
-      // CM Data took the Competitive section's place when Race Analysis became its own entry.
       void router.navigate('/competitive/cm-data', { replace: true });
     } else if (pathname === '/inheritance' || pathname === '/support-cards') {
       void router.navigate('/database', { replace: true });

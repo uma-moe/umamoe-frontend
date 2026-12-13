@@ -102,6 +102,7 @@ export interface DecodedRewardItem {
   kind: 'skill' | 'param' | 'condition' | 'bond' | 'text';
   label: string;
   tone: 'positive' | 'negative' | 'neutral';
+  gmColor?: 'red' | 'blue' | 'yellow';
   skill?: {
     skillId: number;
     name: string;
@@ -189,6 +190,8 @@ interface WireMasterCatalog {
     half: number;
     race_permission: number;
     need_fan_count: number;
+    course_id?: number;
+    start_time?: number;
     distance?: number;
     ground?: number;
     fan_count?: number;
@@ -517,6 +520,8 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
       turnLabel: label,
       years: yearsFromPermission(race.race_permission),
       needFanCount: race.need_fan_count > 0 ? race.need_fan_count : undefined,
+      courseId: race.course_id && race.course_id > 0 ? race.course_id : undefined,
+      startTime: race.start_time && race.start_time > 0 ? race.start_time : undefined,
       distance: race.distance && race.distance > 0 ? race.distance : undefined,
       ground: race.ground && race.ground > 0 ? race.ground : undefined,
       fanCount: race.fan_count && race.fan_count > 0 ? race.fan_count : undefined,
@@ -902,11 +907,23 @@ export function decodeChoiceRewardGain(
           ? 'param'
           : 'text';
 
+  const gmColor: 'red' | 'blue' | 'yellow' | undefined =
+    gain.display_id === 24
+      ? gain.effect_value_0 === 1 || gain.effect_value_0 === 9040
+        ? 'red'
+        : gain.effect_value_0 === 2 || gain.effect_value_0 === 9041
+          ? 'blue'
+          : gain.effect_value_0 === 3 || gain.effect_value_0 === 9042
+            ? 'yellow'
+            : undefined
+      : undefined;
+
   return [
     {
       kind,
       label: text,
-      tone: isNegative || isBadCondition ? 'negative' : isNeutral ? 'neutral' : 'positive'
+      tone: isNegative || isBadCondition ? 'negative' : isNeutral ? 'neutral' : 'positive',
+      ...(gmColor ? { gmColor } : {})
     }
   ];
 }

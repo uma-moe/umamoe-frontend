@@ -57,7 +57,7 @@
     --inspect-popover-width: 480px;
     --inspect-popover-padding: 0;
     --factor-panel-bg: var(--surface-overlay);
-    --factor-panel-border: rgb(var(--accent-warning-rgb)/0.2);
+    --factor-panel-border: var(--border-primary);
     margin-top: 4px;
   }
   .inheritance :global(.inspect),
@@ -69,9 +69,9 @@
     align-items: center;
     gap: 5px;
     padding: 6px 10px;
-    border: 1px solid rgb(var(--accent-warning-rgb) / 0.2);
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-sm);
-    background: rgb(var(--accent-warning-rgb) / 0.06);
+    background: var(--color-warning-soft);
     color: var(--accent-warning);
     font-size: 0.65rem;
     font-weight: 600;

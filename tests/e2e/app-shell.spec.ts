@@ -38,11 +38,7 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
         expect(ad!.x).toBeGreaterThanOrEqual(content!.x + content!.width - 1);
       } else await expect(right).toBeHidden();
 
-      if (width >= 2215) {
-        await expect(left).toBeVisible();
-        const ad = await left.boundingBox();
-        expect(ad!.x + ad!.width).toBeLessThanOrEqual(content!.x + 1);
-      } else await expect(left).toBeHidden();
+      await expect(left).toBeHidden();
     }
   }
 });

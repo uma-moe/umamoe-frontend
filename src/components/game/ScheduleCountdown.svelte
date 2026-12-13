@@ -91,6 +91,7 @@
             class:is-mismatch={race.eligible && race.aptitudeFit === 'mismatch'}
           >
             <span class="race-left">
+              <span class="kind-pill is-opt">Opt</span>
               {#if race.image && !failedBanners.has(race.image)}
                 <img
                   class="race-banner-thumb"
@@ -101,6 +102,11 @@
                   decoding="async"
                   onerror={() => markBannerFailed(race.image!)}
                 />
+              {:else}
+                <span
+                  class="race-banner-spacer"
+                  aria-hidden="true"
+                ></span>
               {/if}
               <span class={`grade-pill ${gradeClass(race.grade)}`}>{race.grade}</span>
               <strong
@@ -173,7 +179,9 @@
   {#if nextRace}
     <div class="schedule-section">
       <div class="section-row-head">
-        <span class="section-label">Upcoming goals</span>
+        <span class="section-label">
+          {races.some((race) => race.isPlanned) ? 'Upcoming goals & plan' : 'Upcoming goals'}
+        </span>
         <Badge
           tone={nextRace.turnsUntil !== null && nextRace.turnsUntil <= 1 ? 'warning' : 'neutral'}
         >
@@ -187,8 +195,9 @@
             <span
               class="kind-pill"
               class:is-goal={nextRace.isGoal}
+              class:is-planned={!nextRace.isGoal && nextRace.isPlanned}
             >
-              {nextRace.isGoal ? 'Goal' : 'Res'}
+              {nextRace.isGoal ? 'Goal' : nextRace.isPlanned ? 'Plan' : 'Res'}
             </span>
             {#if nextRace.badge.image && !failedBanners.has(nextRace.badge.image)}
               <img
@@ -200,6 +209,11 @@
                 decoding="async"
                 onerror={() => markBannerFailed(nextRace.badge.image!)}
               />
+            {:else}
+              <span
+                class="race-banner-spacer"
+                aria-hidden="true"
+              ></span>
             {/if}
             <span class={`grade-pill ${gradeClass(nextRace.badge.grade)}`}>
               {nextRace.badge.grade}
@@ -250,26 +264,35 @@
           </span>
         </li>
 
-        {#each laterRaces as race (`${race.isGoal ? 'g' : 'r'}-${race.programId}-${race.turn ?? race.scheduleLabel}`)}
+        {#each laterRaces as race (`${race.isGoal ? 'g' : race.isPlanned ? 'p' : 'r'}-${race.programId}-${race.turn ?? race.scheduleLabel}`)}
           <li>
             <span class="race-left">
               <span
                 class="kind-pill"
                 class:is-goal={race.isGoal}
+                class:is-planned={!race.isGoal && race.isPlanned}
               >
-                {race.isGoal ? 'Goal' : 'Res'}
+                {race.isGoal ? 'Goal' : race.isPlanned ? 'Plan' : 'Res'}
               </span>
               {#if race.badge.image && !failedBanners.has(race.badge.image)}
                 <img
                   class="race-banner-thumb"
                   src={race.badge.image}
                   alt=""
-                  width="24"
-                  height="12"
+                  width="28"
+                  height="14"
                   decoding="async"
                   onerror={() => markBannerFailed(race.badge.image!)}
                 />
+              {:else}
+                <span
+                  class="race-banner-spacer"
+                  aria-hidden="true"
+                ></span>
               {/if}
+              <span class={`grade-pill ${gradeClass(race.badge.grade)}`}>
+                {race.badge.grade}
+              </span>
               <span class="race-name race-name--sub">
                 {race.badge.shortName ?? race.badge.name}
               </span>
@@ -358,7 +381,7 @@
     justify-content: space-between;
     gap: 6px;
     min-height: 24px;
-    padding: 3px 4px;
+    padding: 3px 5px;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
@@ -370,7 +393,6 @@
 
   .race-rows li.is-next-race {
     background: color-mix(in srgb, var(--surface-3) 55%, transparent);
-    padding-inline: 5px;
   }
 
   .race-rows li.is-locked,
@@ -394,15 +416,21 @@
     flex: none;
   }
 
-  .race-banner-thumb {
+  .race-banner-thumb,
+  .race-banner-spacer {
     width: 28px;
     height: 14px;
-    border-radius: 2px;
-    object-fit: cover;
     flex: none;
   }
 
+  .race-banner-thumb {
+    border-radius: 2px;
+    object-fit: cover;
+  }
+
   .grade-pill {
+    box-sizing: border-box;
+    min-width: 24px;
     padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: var(--surface-3);
@@ -410,6 +438,7 @@
     font-size: 9px;
     font-weight: 800;
     line-height: 1.1;
+    text-align: center;
     flex: none;
   }
 
@@ -429,6 +458,8 @@
   }
 
   .kind-pill {
+    box-sizing: border-box;
+    width: 32px;
     padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: var(--surface-3);
@@ -436,12 +467,23 @@
     font-size: 9px;
     font-weight: 750;
     line-height: 1.1;
+    text-align: center;
     flex: none;
+  }
+
+  .kind-pill.is-opt {
+    background: color-mix(in srgb, var(--surface-3) 65%, transparent);
+    color: var(--color-text-subtle);
   }
 
   .kind-pill.is-goal {
     background: var(--color-secondary-soft);
     color: var(--accent-success);
+  }
+
+  .kind-pill.is-planned {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
   }
 
   .race-name {
@@ -549,6 +591,7 @@
   }
 
   :global([data-stage-layout='tall']) .race-banner-thumb,
+  :global([data-stage-layout='tall']) .race-banner-spacer,
   :global([data-stage-layout='tall']) .race-course {
     display: none;
   }

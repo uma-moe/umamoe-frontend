@@ -3,10 +3,13 @@
   import {
     bundledGrandLiveTokenUrl,
     bundledGrandMastersFragmentUrl,
-    bundledUafAtlasUrl
+    bundledStoryProgressUrl,
+    bundledUafAtlasUrl,
+    type StoryProgressState
   } from './scenario-atlas-assets';
 
-  type AtlasKind = 'gm-fragment' | 'gm-crystal' | 'gl-token' | 'uaf-genre' | 'aoharu';
+  type AtlasKind =
+    'gm-fragment' | 'gm-crystal' | 'gl-token' | 'uaf-genre' | 'aoharu' | 'story-progress';
 
   interface Props {
     kind: AtlasKind;
@@ -16,6 +19,7 @@
     tokenKey?: GrandLiveTokenEntry['key'];
     uafCommandId?: number;
     aoharuKind?: 'burst' | 'spirit';
+    storyState?: StoryProgressState;
     size?: number;
     alt?: string;
     title?: string;
@@ -29,6 +33,7 @@
     tokenKey = 'dance',
     uafCommandId,
     aoharuKind = 'spirit',
+    storyState = 'pending',
     size = 18,
     alt = '',
     title
@@ -60,6 +65,9 @@
     }
     if (kind === 'uaf-genre') {
       return bundledUafAtlasUrl(resolvedGmColor, uafCommandId);
+    }
+    if (kind === 'story-progress') {
+      return bundledStoryProgressUrl(storyState);
     }
     return undefined;
   });
@@ -102,6 +110,7 @@
   <img
     class="atlas-img"
     class:is-empty-slot={kind === 'gm-fragment' && resolvedGmColor === 'empty' && !spiritId}
+    class:is-ended-step={kind === 'story-progress' && storyState === 'ended'}
     src={activeImageSrc}
     {alt}
     {title}
@@ -110,6 +119,40 @@
     decoding="async"
     onerror={handleImgError}
   />
+{:else if kind === 'story-progress'}
+  <svg
+    class="atlas-svg story-progress-svg"
+    class:is-done={storyState === 'done'}
+    class:is-group={storyState === 'group'}
+    class:is-ended-step={storyState === 'ended'}
+    viewBox="0 0 8 10"
+    width={Math.max(6, Math.round(size * 0.75))}
+    height={size}
+    aria-hidden={alt === ''}
+    role={alt ? 'img' : undefined}
+    aria-label={alt || undefined}
+  >
+    {#if title}
+      <title>{title}</title>
+    {/if}
+    <path
+      d="M1.2 1.2L5.6 5L1.2 8.8"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="square"
+      stroke-linejoin="miter"
+    />
+    {#if storyState === 'ended'}
+      <path
+        d="M0.8 8.8L6.8 1.2"
+        fill="none"
+        stroke="var(--accent-error)"
+        stroke-width="1.4"
+        stroke-linecap="square"
+      />
+    {/if}
+  </svg>
 {:else if kind === 'gm-crystal'}
   <svg
     class="atlas-svg"
@@ -269,9 +312,38 @@
     opacity: 0.48;
   }
 
+  .atlas-img.is-ended-step {
+    opacity: 0.45;
+    filter: sepia(1) hue-rotate(-50deg) saturate(2.4) brightness(0.9);
+  }
+
   :global(:root[data-theme='light']) .atlas-img.is-empty-slot {
     opacity: 0.72;
     filter: brightness(0.76) contrast(1.18);
+  }
+
+  .story-progress-svg {
+    color: color-mix(in srgb, var(--color-text) 20%, transparent);
+  }
+
+  .story-progress-svg.is-done {
+    color: #4ade80;
+  }
+
+  :global(:root[data-theme='light']) .story-progress-svg.is-done {
+    color: #15803d;
+  }
+
+  .story-progress-svg.is-group {
+    color: #38bdf8;
+  }
+
+  :global(:root[data-theme='light']) .story-progress-svg.is-group {
+    color: #0284c7;
+  }
+
+  .story-progress-svg.is-ended-step {
+    color: color-mix(in srgb, var(--color-text) 14%, transparent);
   }
 
   .crystal-empty-poly {

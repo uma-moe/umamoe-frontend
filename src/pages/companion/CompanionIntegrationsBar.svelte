@@ -83,6 +83,13 @@
       icon: 'lineage'
     },
     {
+      id: 'team-trials',
+      label: 'Team Trials',
+      shortLabel: 'Team Trials',
+      href: '/competitive/team-trials',
+      icon: 'trophy'
+    },
+    {
       id: 'race-analysis',
       label: 'Race Analysis',
       shortLabel: 'Analysis',

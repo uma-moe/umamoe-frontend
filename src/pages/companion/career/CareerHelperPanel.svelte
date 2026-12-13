@@ -1,16 +1,24 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import Badge from '@/components/Badge.svelte';
+  import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import Checkbox from '@/components/controls/Checkbox.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import AptitudeGrid from '@/components/game/AptitudeGrid.svelte';
   import CareerDeckBar from '@/components/game/CareerDeckBar.svelte';
+  import CareerEndSkillBuyView from '@/components/game/CareerEndSkillBuyView.svelte';
   import CareerEventCard from '@/components/game/CareerEventCard.svelte';
+  import CareerInspirationCard from '@/components/game/CareerInspirationCard.svelte';
+  import CareerPreRaceCard from '@/components/game/CareerPreRaceCard.svelte';
   import CareerSparkRerollCard from '@/components/game/CareerSparkRerollCard.svelte';
   import CareerSpPlannerCard from '@/components/game/CareerSpPlannerCard.svelte';
   import CareerTimelineStrip from '@/components/game/CareerTimelineStrip.svelte';
   import CareerTurnHeader from '@/components/game/CareerTurnHeader.svelte';
+  import LoopPresetPicker from '@/components/game/LoopPresetPicker.svelte';
   import FacilityTrainingTable, {
     DEFAULT_FACILITY_ROW_PREFS,
     type FacilityTableRowPrefs,
@@ -38,8 +46,9 @@
     simulatorRunner
   } from '@/pages/simulator/setup/runner/simulator-runner.svelte';
   import { openSimulatorHandoff } from '@/pages/simulator/simulator-handoff';
+  import { simulatorRepository } from '@/pages/simulator/simulator-repository';
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
-  import type { LiveCareerEventPayload } from '../companion-live-state';
+  import type { LiveCareerEventPayload, LiveSkillPayload } from '../companion-live-state';
   import { companionRepository, type AnalyticsRollupEntry } from '../companion-repository';
   import type { CompanionStageLayout } from '../companion-scale';
   import CompanionIntegrationsBar from '../CompanionIntegrationsBar.svelte';
@@ -52,13 +61,33 @@
     buildCareerSimulatorHandoff,
     buildCareerSimulatorUma,
     buildLiveCareerViewModel,
+    extractPacketWinSaddleIds,
     resolveNpcInfo,
     SAMPLE_CAREER_PACKET,
     SAMPLE_CAREER_TURN,
     withSampleCatalogFallbacks,
     type CareerGameCatalog
   } from './career-helper';
-  import { solveSpKnapsack, type SpPlannerSort, type SpPlannerStrategy } from './career-planner';
+  import {
+    solveSpKnapsack,
+    statRatingScore,
+    type SpPlannerSort,
+    type SpPlannerStrategy
+  } from './career-planner';
+  import {
+    buildRacePreviewSimulatorHandoff,
+    buildSampleCareerRacePreview,
+    buildSamplePreRaceAnalysis,
+    parseGoalRankTarget,
+    resolveCourseIdForPreview,
+    runPreRaceAnalysis,
+    type PreRaceAnalysisResult
+  } from './career-race-odds';
+  import {
+    loadCareerExplorerPoints,
+    resolveCareerExplorerSelection
+  } from './career-skill-explorer';
+  import type { SkillPoint } from '@/pages/tools/skill-explorer/skill-explorer-data';
   import {
     analyzeEventChoicesForCareer,
     buildPreviewSpPlan,
@@ -68,10 +97,46 @@
     type EventChoiceHoverPreview
   } from './career-events';
   import {
-    SAMPLE_CAREER_FACTORS,
-    SAMPLE_CAREER_FACTORS_REROLL_CANDIDATES,
-    SAMPLE_FACTORS_CATALOG
+    DEMO_FINISH_CAREER_PACKET,
+    DEMO_FINISH_CAREER_TURN,
+    DEMO_FINISH_LINEAGE_COUNTS,
+    DEMO_FINISH_SKILL_CATALOG,
+    DEMO_SPARK_FACTORS_BASE,
+    DEMO_SPARK_FACTORS_CATALOG,
+    DEMO_SPARK_FACTORS_REROLL1,
+    DEMO_SPARK_FACTORS_REROLL2
+  } from './career-end-demos';
+  import { extractParentLineageCountsFromPacket } from './career-end-planner';
+  import {
+    applySparkLoopPreset,
+    computeLiveSparkReadiness,
+    defaultStoredSparkTargets,
+    evaluateInspirationRoll,
+    loadStoredSparkTargets,
+    loopSkillWhiteTargetKey,
+    PINK_APTITUDE_LABELS,
+    saveStoredSparkTargets,
+    SPARK_TARGETS_STORAGE_KEY,
+    SPARK_TARGETS_UPDATED_EVENT,
+    storedSparkTargetsToRerollTargets,
+    type LiveSparkReadiness,
+    type PinkAptitudeKey,
+    type SparkLoopRole,
+    type SparkPriorityMode,
+    type StoredSparkTargets
   } from './career-sparks';
+  import {
+    ACTIVE_SPARK_PRESET_STORAGE_KEY,
+    ACTIVE_SPARK_PRESET_UPDATED_EVENT,
+    buildPresetMidCareerChecklist,
+    createDummySparkPresetProvider,
+    createPresetSkillLookup,
+    GENERAL_SPARK_PRESET,
+    SPARK_PRESETS_STORAGE_KEY,
+    USER_SPARK_PRESETS_UPDATED_EVENT,
+    type LoopPresetSkillBucket,
+    type SparkSkillPreset
+  } from './spark-presets';
   import {
     decodeChoiceRewardOptions,
     loadLocalAssetIndex,
@@ -80,13 +145,24 @@
     type LocalAssetIndex,
     type LocalMasterCatalogData
   } from './local-master';
+  import {
+    ACTIVE_CAREER_SETUP_STORAGE_KEY,
+    ACTIVE_CAREER_SETUP_UPDATED_EVENT,
+    loadActiveCareerSetup,
+    mergePlannedScheduleRaces,
+    saveActiveCareerSetup,
+    summarizeActiveSetupTargets,
+    type ActiveCareerSetupSnapshot
+  } from './setup/setup-library';
 
   interface Props {
     session: CompanionBridgeSession;
     accountId: string;
     stageLayout?: CompanionStageLayout;
     onOpenSetup?: () => void;
+    onOpenCareerSetup?: () => void;
     onCockpitActiveChange?: (active: boolean) => void;
+    onSparkFullscreenChange?: (active: boolean) => void;
   }
 
   let {
@@ -94,7 +170,9 @@
     accountId,
     stageLayout = 'wide',
     onOpenSetup,
-    onCockpitActiveChange
+    onOpenCareerSetup,
+    onCockpitActiveChange,
+    onSparkFullscreenChange
   }: Props = $props();
 
   const ROWS_STORAGE_KEY = 'uma:companion-table-rows-v2';
@@ -126,7 +204,7 @@
       const raw = localStorage.getItem(GAIN_STORAGE_KEY);
       if (raw === 'raw' || raw === 'compensated' || raw === 'both') return raw;
     } catch {
-      /* Ignore storage errors. */
+      return 'compensated';
     }
     return 'compensated';
   }
@@ -154,16 +232,56 @@
   type SecondaryUtilityTab = 'goals' | 'scenario' | 'pace';
   let utilityTab = $state<SecondaryUtilityTab>('goals');
   let userPickedUtilityTab = $state(false);
+  let skillsPanelMode = $state<'hints' | 'buy' | 'sparks'>('hints');
+
+  const SPARK_PRIORITY_OPTIONS = [
+    { value: 'balanced', label: 'Balanced' },
+    { value: 'blue', label: 'Blue' },
+    { value: 'pink', label: 'Pink' },
+    { value: 'whites', label: 'Whites' }
+  ];
+  const sparkPresetProvider = createDummySparkPresetProvider();
+  const builtInLoopPresets = sparkPresetProvider.getBuiltInPresets();
+  let userLoopPresets = $state.raw<SparkSkillPreset[]>(sparkPresetProvider.loadUserPresets());
+  let activeLoopPresetId = $state<string>(sparkPresetProvider.loadActivePresetId());
+  let midSparksBucket = $state<'core' | 'flex'>('core');
+  let storedSparkTargets = $state<StoredSparkTargets>(loadStoredSparkTargets());
+  let sparkTargetsPopoverOpen = $state(false);
+  let selfUpdatingSparkTargets = false;
+  let activeCareerSetup = $state<ActiveCareerSetupSnapshot | null>(loadActiveCareerSetup());
+
+  type SampleSparkStage = 'initial' | 'reroll1' | 'reroll2';
+  type SampleDemoPage = 'turn' | 'finish' | 'sparks';
 
   const sparkPreviewModeOptions = [
-    { value: 'single', label: 'Single' },
-    { value: 'compare', label: 'Compare' }
+    { value: 'initial', label: 'Roll 0' },
+    { value: 'reroll1', label: 'Reroll 1/3' },
+    { value: 'reroll2', label: 'Reroll 2/3' }
+  ];
+
+  const samplePageOptions = [
+    { value: 'turn', label: 'Mid-Career' },
+    { value: 'finish', label: '1. Career Finish' },
+    { value: 'sparks', label: '2. Spark Reroll' }
   ];
 
   let previewSample = $state(false);
+  let sampleDemoPage = $state<SampleDemoPage>('turn');
   let previewSampleEvent = $state(false);
-  let previewSampleSparks = $state(false);
-  let previewSampleReroll = $state(false);
+  let previewSamplePreRace = $state(false);
+  let previewSampleRerollStage = $state<SampleSparkStage>('reroll2');
+  const sampleRacePreview = buildSampleCareerRacePreview();
+  let dismissedRacePreviewCaptureId = $state<string | null>(null);
+  let lastRacePreviewCaptureId = $state<string | null>(null);
+  let lastRacePreviewPlayerStyle = $state<number | null>(null);
+  let preRaceStyleOverride = $state<number | null>(null);
+  let preRaceTargetRankOverride = $state<number | null>(null);
+  let preRaceForceSkillScan = $state(false);
+  let preRaceAnalysis = $state.raw<PreRaceAnalysisResult | null>(null);
+  let preRaceLoading = $state(false);
+  let preRaceError = $state('');
+  let preRaceSimBusy = $state(false);
+  const preRaceCache = new Map<string, PreRaceAnalysisResult>();
   let manualSelection = $state<{ active: boolean; facility: number | null }>({
     active: false,
     facility: null
@@ -179,8 +297,19 @@
   let hideMaxed = $state(loadStoredHideMaxed());
   let spStrategy = $state<SpPlannerStrategy>('rating');
   let spSort = $state<SpPlannerSort>('efficiency');
+  let userPickedSpSort = $state(false);
+  let explorerPointsBySkillId = $state.raw<ReadonlyMap<number, SkillPoint> | null>(null);
   let lockedSkillIds = $state.raw<Set<number>>(new Set());
   let avoidedSkillIds = $state.raw<Set<number>>(new Set());
+  let dismissedInspirationTurns = $state.raw<Set<number>>(new Set());
+  let reopenedInspirationTurn = $state<number | null>(null);
+  let manualFinalBuy = $state(false);
+  let dismissedFinalBuy = $state(false);
+  let enteredPreCompleteThisRun = $state(false);
+  let preShopSkillIds = $state.raw<Set<number> | null>(null);
+  let lastRunKey = $state('');
+  let lastObservedPhase = $state<string | null>(null);
+  let lastHomePacketKey = $state<string | null>(null);
 
   let actionFeedback = $state('');
   let actionError = $state('');
@@ -280,8 +409,18 @@
   onMount(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('sample') === '1' && !hasLiveCareer) {
-        previewSample = true;
+      const sampleParam = params.get('sample');
+      if (!hasLiveCareer) {
+        if (sampleParam === 'finish') {
+          previewSample = true;
+          sampleDemoPage = 'finish';
+        } else if (sampleParam === 'sparks') {
+          previewSample = true;
+          sampleDemoPage = 'sparks';
+        } else if (sampleParam === '1') {
+          previewSample = true;
+          sampleDemoPage = 'turn';
+        }
       }
     }
     const timer = setTimeout(() => {
@@ -295,9 +434,54 @@
         scenarioBenchmarks = new Map(ds.benchmarks.scenarios.map((s) => [s.scenario_id, s]));
       })
       .catch(() => undefined);
+    const handleStorageSync = (event: StorageEvent): void => {
+      if (event.key === SPARK_TARGETS_STORAGE_KEY || event.key === null) {
+        storedSparkTargets = loadStoredSparkTargets();
+      }
+      if (event.key === ACTIVE_SPARK_PRESET_STORAGE_KEY || event.key === null) {
+        activeLoopPresetId = sparkPresetProvider.loadActivePresetId();
+      }
+      if (event.key === SPARK_PRESETS_STORAGE_KEY || event.key === null) {
+        userLoopPresets = sparkPresetProvider.loadUserPresets();
+      }
+      if (event.key === ACTIVE_CAREER_SETUP_STORAGE_KEY || event.key === null) {
+        activeCareerSetup = loadActiveCareerSetup();
+      }
+    };
+    const handleCustomTargetsSync = (): void => {
+      if (!selfUpdatingSparkTargets) {
+        storedSparkTargets = loadStoredSparkTargets();
+      }
+    };
+    const handleActiveLoopPresetSync = (): void => {
+      const next = sparkPresetProvider.loadActivePresetId();
+      if (next !== activeLoopPresetId) {
+        activeLoopPresetId = next;
+      }
+    };
+    const handleUserLoopPresetsSync = (): void => {
+      userLoopPresets = sparkPresetProvider.loadUserPresets();
+    };
+    const handleActiveCareerSetupSync = (): void => {
+      activeCareerSetup = loadActiveCareerSetup();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', handleStorageSync);
+      window.addEventListener(SPARK_TARGETS_UPDATED_EVENT, handleCustomTargetsSync);
+      window.addEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveLoopPresetSync);
+      window.addEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUserLoopPresetsSync);
+      window.addEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, handleActiveCareerSetupSync);
+    }
     return () => {
       active = false;
       clearTimeout(timer);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('storage', handleStorageSync);
+        window.removeEventListener(SPARK_TARGETS_UPDATED_EVENT, handleCustomTargetsSync);
+        window.removeEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveLoopPresetSync);
+        window.removeEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUserLoopPresetsSync);
+        window.removeEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, handleActiveCareerSetupSync);
+      }
     };
   });
 
@@ -356,26 +540,69 @@
   $effect(() => {
     if (hasLiveCareer && previewSample) {
       previewSample = false;
+      sampleDemoPage = 'turn';
       previewSampleEvent = false;
-      previewSampleSparks = false;
-      previewSampleReroll = false;
+      previewSampleRerollStage = 'reroll2';
     }
   });
+
+  const isSampleFinishDemo = $derived(
+    !hasLiveCareer && previewSample && sampleDemoPage === 'finish'
+  );
+  const isSampleSparksDemo = $derived(
+    !hasLiveCareer && previewSample && sampleDemoPage === 'sparks'
+  );
 
   const activeScenarioId = $derived(
     hasLiveCareer
       ? (session.livePacket?.scenario_id ?? session.liveTurn?.scenario_id ?? 1)
-      : SAMPLE_CAREER_TURN.scenario_id
+      : isSampleFinishDemo
+        ? DEMO_FINISH_CAREER_TURN.scenario_id
+        : SAMPLE_CAREER_TURN.scenario_id
   );
+
+  const finishDemoCatalog = $derived.by<CareerGameCatalog>(() => {
+    if (!isSampleFinishDemo) return activeCatalog;
+    const mergedSkills = new Map(activeCatalog.skills);
+    for (const [id, data] of DEMO_FINISH_SKILL_CATALOG) {
+      mergedSkills.set(id, data);
+    }
+    const mergedCharacters = new Map(activeCatalog.characters);
+    if (!mergedCharacters.has(100601)) {
+      mergedCharacters.set(100601, {
+        id: '100601',
+        name: 'Oguri Cap',
+        image: umaPortrait(100601)
+      });
+    }
+    return {
+      ...activeCatalog,
+      characters: mergedCharacters,
+      skills: mergedSkills
+    };
+  });
 
   const career = $derived(
     buildLiveCareerViewModel({
-      turn: hasLiveCareer ? session.liveTurn : previewSample ? SAMPLE_CAREER_TURN : null,
-      packet: hasLiveCareer ? session.livePacket : previewSample ? SAMPLE_CAREER_PACKET : null,
-      catalog: activeCatalog,
+      turn: hasLiveCareer
+        ? session.liveTurn
+        : previewSample
+          ? isSampleFinishDemo
+            ? DEMO_FINISH_CAREER_TURN
+            : SAMPLE_CAREER_TURN
+          : null,
+      packet: hasLiveCareer
+        ? session.livePacket
+        : previewSample
+          ? isSampleFinishDemo
+            ? DEMO_FINISH_CAREER_PACKET
+            : SAMPLE_CAREER_PACKET
+          : null,
+      catalog: finishDemoCatalog,
       benchmarks,
       scenarioBenchmark: scenarioBenchmarks.get(activeScenarioId) ?? null,
       turnHistory: hasLiveCareer ? session.liveTurnHistory : [],
+      skillShopOverlay: hasLiveCareer ? session.liveSkillShopOverlay : null,
       isSample: !hasLiveCareer && previewSample
     })
   );
@@ -395,6 +622,273 @@
     utilityTab = next;
   }
 
+  function updateStoredSparkTargets(next: StoredSparkTargets): void {
+    storedSparkTargets = next;
+    selfUpdatingSparkTargets = true;
+    try {
+      saveStoredSparkTargets(next);
+    } finally {
+      selfUpdatingSparkTargets = false;
+    }
+  }
+
+  const sparkTargets = $derived(storedSparkTargetsToRerollTargets(storedSparkTargets));
+
+  function whiteKeyForLoopSkill(skillId: string): string {
+    return loopSkillWhiteTargetKey(skillId);
+  }
+
+  function defaultLoopWhiteKeysForRole(
+    role: SparkLoopRole,
+    readiness: LiveSparkReadiness | null
+  ): string[] {
+    if (!readiness) return [];
+    if (role !== 'front' && role !== 'non-front' && role !== 'end') return [];
+    return readiness.loopSkills
+      .filter((entry) => entry.tier === 'core' || entry.tier === 'high')
+      .map((entry) => whiteKeyForLoopSkill(entry.skillId));
+  }
+
+  function isWhiteSkillTargeted(skillId: string, readiness: LiveSparkReadiness | null): boolean {
+    const key = whiteKeyForLoopSkill(skillId);
+    if (storedSparkTargets.hasExplicitWhiteSelection) {
+      return storedSparkTargets.wantedWhiteKeys.includes(key);
+    }
+    const role = storedSparkTargets.loopRole;
+    if (role === 'front' || role === 'non-front' || role === 'end') {
+      const entry = readiness?.loopSkills.find((item) => item.skillId === skillId);
+      return Boolean(entry && (entry.tier === 'core' || entry.tier === 'high'));
+    }
+    return storedSparkTargets.wantedWhiteKeys.includes(key);
+  }
+
+  const allLoopPresets = $derived<SparkSkillPreset[]>([...builtInLoopPresets, ...userLoopPresets]);
+  const activeLoopPreset = $derived<SparkSkillPreset>(
+    allLoopPresets.find((p) => p.id === activeLoopPresetId) ??
+      builtInLoopPresets.find((p) => p.id === 'loop-pace') ??
+      GENERAL_SPARK_PRESET
+  );
+  const activeLoopSkillLookup = $derived(
+    createPresetSkillLookup(activeLoopPreset, finishDemoCatalog.skills)
+  );
+
+  function midRunLoopSkillStatus(skillId: number, name?: string): LoopPresetSkillBucket | null {
+    return activeLoopSkillLookup.match(skillId, name);
+  }
+
+  const activePresetMidChecklist = $derived.by(() => {
+    if (!career || activeLoopPreset.group === 'general') return [];
+    return buildPresetMidCareerChecklist({
+      preset: activeLoopPreset,
+      learnedSkills: career.learnedSkills,
+      skillHints: career.skillHints,
+      skillsCatalog: finishDemoCatalog.skills
+    });
+  });
+
+  const activePresetCoreItems = $derived(
+    activePresetMidChecklist.filter((item) => item.bucket === 'core')
+  );
+  const activePresetFlexItems = $derived(
+    activePresetMidChecklist.filter((item) => item.bucket === 'flex')
+  );
+
+  const midRunLoopSummary = $derived.by(() => {
+    if (activeLoopPreset.group === 'general') {
+      return 'Stars only';
+    }
+    const coreTotal = activePresetCoreItems.length;
+    if (coreTotal === 0) return '';
+    const learned = activePresetCoreItems.filter((item) => item.status === 'learned').length;
+    const hinted = activePresetCoreItems.filter((item) => item.status === 'hinted').length;
+    if (hinted > 0) return `${learned}/${coreTotal} core, ${hinted} hinted`;
+    return `${learned}/${coreTotal} core`;
+  });
+
+  const effectiveMidSparksBucket = $derived<'core' | 'flex'>(
+    midSparksBucket === 'flex' && activePresetFlexItems.length > 0 ? 'flex' : 'core'
+  );
+
+  const midSparksBucketOptions = $derived.by(() => {
+    const opts: Array<{ value: string; label: string }> = [
+      { value: 'core', label: `Core (${activePresetCoreItems.length})` }
+    ];
+    if (activePresetFlexItems.length > 0) {
+      opts.push({ value: 'flex', label: `Flex (${activePresetFlexItems.length})` });
+    }
+    return opts;
+  });
+
+  function loopRoleForSparkPreset(preset: SparkSkillPreset): SparkLoopRole {
+    if (preset.group === 'general') return 'none';
+    const key = `${preset.id} ${preset.name}`.toLowerCase();
+    if (key.includes('front')) return 'front';
+    if (key.includes('end')) return 'end';
+    if (key.includes('pace') || key.includes('late')) return 'non-front';
+    return storedSparkTargets.loopRole === 'none' ? 'non-front' : storedSparkTargets.loopRole;
+  }
+
+  function selectMidRunLoopPreset(presetId: string): void {
+    activeLoopPresetId = presetId;
+    midSparksBucket = 'core';
+    sparkPresetProvider.saveActivePresetId(presetId);
+    const chosen =
+      allLoopPresets.find((p) => p.id === presetId) ??
+      builtInLoopPresets.find((p) => p.id === presetId) ??
+      GENERAL_SPARK_PRESET;
+    const nextRole = loopRoleForSparkPreset(chosen);
+    if (nextRole !== storedSparkTargets.loopRole) {
+      const presetTargets = applySparkLoopPreset(nextRole, {
+        eligiblePinkKeys: liveSparkReadiness?.eligiblePinkKeys
+      });
+      updateStoredSparkTargets({
+        loopRole: nextRole,
+        priority: presetTargets.priority,
+        wantedBlueStats: [...presetTargets.wantedBlueStats],
+        wantedPinkKeys: [...presetTargets.wantedPinkKeys],
+        wantedWhiteKeys: [],
+        hasExplicitWhiteSelection: false
+      });
+    }
+  }
+
+  function handleImportMidRunLoopPreset(decoded: SparkSkillPreset): void {
+    const nextUsers = [...userLoopPresets.filter((p) => p.name !== decoded.name), decoded];
+    userLoopPresets = nextUsers;
+    sparkPresetProvider.saveUserPresets(nextUsers);
+    selectMidRunLoopPreset(decoded.id);
+  }
+
+  function handleDeleteMidRunLoopPreset(presetId: string): void {
+    const nextUsers = userLoopPresets.filter((p) => p.id !== presetId);
+    userLoopPresets = nextUsers;
+    sparkPresetProvider.saveUserPresets(nextUsers);
+    if (activeLoopPresetId === presetId) {
+      selectMidRunLoopPreset('loop-pace');
+    }
+  }
+
+  function handleSparkPriorityChange(nextPriorityRaw: string): void {
+    updateStoredSparkTargets({
+      ...storedSparkTargets,
+      priority: nextPriorityRaw as SparkPriorityMode
+    });
+  }
+
+  function toggleSparkBlueTarget(statIdx: number): void {
+    const next = new Set(storedSparkTargets.wantedBlueStats);
+    if (next.has(statIdx)) next.delete(statIdx);
+    else next.add(statIdx);
+    updateStoredSparkTargets({
+      ...storedSparkTargets,
+      wantedBlueStats: [...next].sort((a, b) => a - b)
+    });
+  }
+
+  function toggleSparkPinkTarget(pinkKey: PinkAptitudeKey): void {
+    const next = new Set(storedSparkTargets.wantedPinkKeys);
+    if (next.has(pinkKey)) next.delete(pinkKey);
+    else next.add(pinkKey);
+    updateStoredSparkTargets({
+      ...storedSparkTargets,
+      wantedPinkKeys: [...next]
+    });
+  }
+
+  function toggleSparkWhiteSkillTarget(skillId: string): void {
+    const key = whiteKeyForLoopSkill(skillId);
+    const base = storedSparkTargets.hasExplicitWhiteSelection
+      ? storedSparkTargets.wantedWhiteKeys
+      : defaultLoopWhiteKeysForRole(storedSparkTargets.loopRole, liveSparkReadiness);
+    const next = new Set(base);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    updateStoredSparkTargets({
+      ...storedSparkTargets,
+      wantedWhiteKeys: [...next],
+      hasExplicitWhiteSelection: true
+    });
+  }
+
+  function clearSparkTargets(): void {
+    updateStoredSparkTargets(defaultStoredSparkTargets());
+  }
+
+  function readinessBadgeTone(
+    label: LiveSparkReadiness['readinessLabel']
+  ): 'success' | 'accent' | 'warning' | 'neutral' {
+    if (label === 'Ready') return 'success';
+    if (label === 'On Track') return 'accent';
+    if (label === 'Needs Work') return 'warning';
+    return 'neutral';
+  }
+
+  function scenarioMatchLabel(match: LiveSparkReadiness['scenarioFit']['loopMatch']): string {
+    if (match === 'ideal') return 'Ideal';
+    if (match === 'good') return 'Good';
+    return 'Off-path';
+  }
+
+  function loopTierLabel(tier: 'core' | 'high' | 'situational'): string {
+    if (tier === 'core') return 'Core';
+    if (tier === 'high') return 'High';
+    return 'Sit';
+  }
+
+  const explorerScopeKey = $derived.by(() => {
+    if (!career) return null;
+    const sel = resolveCareerExplorerSelection(career.rawAptitudes);
+    const scopeKey =
+      sel.scope.kind === 'group' ? `${sel.scope.surface}:${sel.scope.distance}` : 'course';
+    return `${scopeKey}:${sel.styleKey}`;
+  });
+
+  $effect(() => {
+    const key = explorerScopeKey;
+    if (!key) {
+      explorerPointsBySkillId = null;
+      userPickedSpSort = false;
+      return;
+    }
+    const aptitudes = untrack(() => career?.rawAptitudes ?? null);
+    let cancelled = false;
+    void loadCareerExplorerPoints(aptitudes)
+      .then((points) => {
+        if (!cancelled) {
+          explorerPointsBySkillId = points;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          explorerPointsBySkillId = null;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  const hasExplorerMatch = $derived(
+    Boolean(
+      career &&
+      explorerPointsBySkillId &&
+      explorerPointsBySkillId.size > 0 &&
+      career.skillHints.some(
+        (hint) => !hint.name.endsWith('×') && explorerPointsBySkillId!.has(hint.skillId)
+      )
+    )
+  );
+
+  const effectiveSpSort = $derived<SpPlannerSort>(
+    userPickedSpSort
+      ? spSort === 'explorer' && !hasExplorerMatch
+        ? 'efficiency'
+        : spSort
+      : hasExplorerMatch
+        ? 'explorer'
+        : 'efficiency'
+  );
+
   const spPlan = $derived(
     career
       ? solveSpKnapsack({
@@ -404,16 +898,153 @@
           aptitudes: career.rawAptitudes,
           hints: career.skillHints,
           strategy: spStrategy,
-          sortBy: spSort,
+          sortBy: effectiveSpSort,
           lockedIds: lockedSkillIds,
-          avoidedIds: avoidedSkillIds
+          avoidedIds: avoidedSkillIds,
+          explorerPointsBySkillId
         })
       : null
   );
 
   $effect(() => {
-    onCockpitActiveChange?.(Boolean(career && spPlan));
+    onCockpitActiveChange?.(Boolean((career && spPlan) || activeFactorsView));
+    onSparkFullscreenChange?.(Boolean(activeFactorsView || isEndBuyOpen));
   });
+
+  $effect(() => {
+    const runKey = career ? `${career.cardId}:${career.scenarioId}` : '';
+    const turnNum = career?.turn ?? 0;
+    if (runKey !== lastRunKey || (turnNum > 0 && turnNum <= 1 && lastRunKey !== '')) {
+      lastRunKey = runKey;
+      dismissedInspirationTurns = new Set();
+      reopenedInspirationTurn = null;
+      manualFinalBuy = false;
+      dismissedFinalBuy = false;
+      enteredPreCompleteThisRun = false;
+      preShopSkillIds = null;
+      lastObservedPhase = null;
+      lastHomePacketKey = null;
+    }
+  });
+
+  $effect(() => {
+    const phase = session.livePhase?.phase ?? null;
+    if (phase !== lastObservedPhase) {
+      lastObservedPhase = phase;
+      if (phase === 'pre_complete') {
+        enteredPreCompleteThisRun = true;
+        dismissedFinalBuy = false;
+      } else if (phase === 'skills_shop') {
+        dismissedFinalBuy = false;
+      } else if (phase === 'training') {
+        manualFinalBuy = false;
+        dismissedFinalBuy = false;
+      }
+    }
+  });
+
+  $effect(() => {
+    const pkt = session.livePacket;
+    if (pkt && pkt.kind === 'home') {
+      const key = `${pkt.capture_id}:${pkt.turn}:${pkt.card_id}`;
+      if (key !== lastHomePacketKey) {
+        const hadPrev = lastHomePacketKey !== null;
+        lastHomePacketKey = key;
+        if (
+          hadPrev &&
+          session.livePhase?.phase !== 'pre_complete' &&
+          session.livePhase?.phase !== 'skills_shop'
+        ) {
+          manualFinalBuy = false;
+          dismissedFinalBuy = false;
+        }
+      }
+    }
+  });
+
+  const availableInspirationTurns = $derived.by<number[]>(() => {
+    if (!hasLiveCareer || !career) return [];
+    const out: number[] = [];
+    for (const targetTurn of [31, 55]) {
+      const ev = session.inspirationEventsByTurn.get(targetTurn);
+      const hasEvent = Boolean(
+        ev && (ev.card_id === 0 || career.cardId === 0 || ev.card_id === career.cardId)
+      );
+      const hasBefore = session.liveTurnHistory.some(
+        (e) =>
+          e.turn === targetTurn - 1 &&
+          e.cardId === career.cardId &&
+          e.scenarioId === career.scenarioId
+      );
+      const hasAfter = session.liveTurnHistory.some(
+        (e) =>
+          e.turn === targetTurn && e.cardId === career.cardId && e.scenarioId === career.scenarioId
+      );
+      if (hasEvent || (hasBefore && hasAfter)) {
+        out.push(targetTurn);
+      }
+    }
+    return out;
+  });
+
+  const shownInspirationTurn = $derived.by<number | null>(() => {
+    if (!career || availableInspirationTurns.length === 0) return null;
+    if (
+      reopenedInspirationTurn !== null &&
+      availableInspirationTurns.includes(reopenedInspirationTurn)
+    ) {
+      return reopenedInspirationTurn;
+    }
+    if (
+      (career.turn === 31 || career.turn === 55) &&
+      availableInspirationTurns.includes(career.turn) &&
+      !dismissedInspirationTurns.has(career.turn)
+    ) {
+      return career.turn;
+    }
+    return null;
+  });
+
+  const activeInspirationEvaluation = $derived.by(() => {
+    if (!career || shownInspirationTurn === null) return null;
+    const t = shownInspirationTurn;
+    const beforeEntry =
+      session.liveTurnHistory.find(
+        (e) => e.turn === t - 1 && e.cardId === career.cardId && e.scenarioId === career.scenarioId
+      ) ?? null;
+    const afterEntry =
+      session.liveTurnHistory.find(
+        (e) => e.turn === t && e.cardId === career.cardId && e.scenarioId === career.scenarioId
+      ) ?? null;
+    const inspEvent = session.inspirationEventsByTurn.get(t) ?? null;
+    return evaluateInspirationRoll({
+      turn: t,
+      inspirationEvent: inspEvent,
+      beforeEntry,
+      afterEntry,
+      hasFastLearner: career.hasFastLearner,
+      factorsCatalog: activeCatalog.factors,
+      skillsCatalog: activeCatalog.skills,
+      skillsByGroup: activeCatalog.skillsByGroup
+    });
+  });
+
+  function dismissInspiration(turnToDismiss: number): void {
+    const next = new Set(dismissedInspirationTurns);
+    next.add(turnToDismiss);
+    dismissedInspirationTurns = next;
+    if (reopenedInspirationTurn === turnToDismiss) {
+      reopenedInspirationTurn = null;
+    }
+  }
+
+  function toggleInspirationTurn(targetTurn: number): void {
+    if (shownInspirationTurn === targetTurn) {
+      dismissInspiration(targetTurn);
+    } else {
+      reopenedInspirationTurn = targetTurn;
+    }
+  }
 
   const liveSelectedFacility = $derived(
     hasLiveCareer && session.liveTrainingSelect?.in_training
@@ -610,13 +1241,18 @@
               learnedSkills: career.learnedSkills,
               skillHints: career.skillHints,
               nextRaceFanDeficit:
-                career.scheduledRaces.find((r) => r.fanDeficit > 0)?.fanDeficit ?? 0
+                career.scheduledRaces.find((r) => r.fanDeficit > 0)?.fanDeficit ?? 0,
+              scenarioId: career.scenarioId,
+              scenarioTracker: career.scenarioTracker,
+              raceBonusPct: career.deckBonuses.raceBonusPct,
+              hasNegativeCondition: career.hasNegativeCondition
             },
             spPlan,
             spStrategy,
-            spSort,
+            spSort: effectiveSpSort,
             lockedSkillIds,
             avoidedSkillIds,
+            explorerPointsBySkillId,
             catalog: {
               skills: eventCatalog.skills,
               charaNames: eventCharaNames,
@@ -629,6 +1265,10 @@
         : null;
 
     const cardPassive = supportId > 0 ? (career?.deckBonuses.perCard.get(supportId) ?? null) : null;
+    const gmYellowEventBonusPct =
+      supportId > 0 && career?.scenarioTracker?.kind === 'grand_masters'
+        ? (career.scenarioTracker.duel?.strategy?.yellowEventEffectPct ?? 0)
+        : 0;
 
     return {
       title,
@@ -646,6 +1286,7 @@
             eventEffectivenessPct: cardPassive.eventEffectivenessPct
           }
         : null,
+      gmYellowEventBonusPct,
       cached: Boolean(rawEffects?.cached),
       isSampleEvent
     };
@@ -686,11 +1327,14 @@
       : (selectedColumn?.energyDelta ?? null)
   );
 
-  const projectedSpDelta = $derived(
-    activeEventChoicePreview
-      ? activeEventChoicePreview.spDelta
-      : (selectedColumn?.skillPointGain ?? null)
-  );
+  const projectedSpDelta = $derived.by(() => {
+    if (activeEventChoicePreview) return activeEventChoicePreview.spDelta;
+    if (!selectedColumn) return null;
+    const base = selectedColumn.skillPointGain ?? 0;
+    const bonus = selectedColumn.gmBonusSp ?? 0;
+    if (selectedColumn.skillPointGain === null && bonus === 0) return null;
+    return base + bonus;
+  });
 
   const effectiveSpPlan = $derived.by(() => {
     if (!career || !spPlan) return null;
@@ -704,13 +1348,14 @@
         spDelta,
         skillHintUpgrades: upgrades,
         strategy: spStrategy,
-        sortBy: spSort,
+        sortBy: effectiveSpSort,
         lockedIds: lockedSkillIds,
-        avoidedIds: avoidedSkillIds
+        avoidedIds: avoidedSkillIds,
+        explorerPointsBySkillId
       });
     }
     if (selectedColumn) {
-      const spDelta = selectedColumn.skillPointGain ?? 0;
+      const spDelta = (selectedColumn.skillPointGain ?? 0) + (selectedColumn.gmBonusSp ?? 0);
       const guaranteedTrainingUpgrades = career.partnerHintPools
         .filter(
           (pool) =>
@@ -737,29 +1382,85 @@
         spDelta,
         skillHintUpgrades: guaranteedTrainingUpgrades,
         strategy: spStrategy,
-        sortBy: spSort,
+        sortBy: effectiveSpSort,
         lockedIds: lockedSkillIds,
-        avoidedIds: avoidedSkillIds
+        avoidedIds: avoidedSkillIds,
+        explorerPointsBySkillId
       });
     }
     return null;
   });
 
-  const projectedStatDeltas = $derived(
-    activeEventChoicePreview
-      ? activeEventChoicePreview.statDeltas
-      : selectedColumn
-        ? gainMode === 'raw'
-          ? selectedColumn.rawGains
-          : selectedColumn.compensatedGains
-        : null
+  const projectedStatDeltas = $derived.by<readonly [number, number, number, number, number] | null>(
+    () => {
+      if (activeEventChoicePreview) return activeEventChoicePreview.statDeltas;
+      if (!selectedColumn) return null;
+      const base = gainMode === 'raw' ? selectedColumn.rawGains : selectedColumn.compensatedGains;
+      const bonus = selectedColumn.gmBonusStats;
+      if (!bonus) return base;
+      return [
+        base[0] + bonus[0],
+        base[1] + bonus[1],
+        base[2] + bonus[2],
+        base[3] + bonus[3],
+        base[4] + bonus[4]
+      ];
+    }
   );
 
-  const projectedRawStatDeltas = $derived(
-    activeEventChoicePreview
-      ? activeEventChoicePreview.statDeltas
-      : (selectedColumn?.rawGains ?? null)
-  );
+  const projectedRawStatDeltas = $derived.by<
+    readonly [number, number, number, number, number] | null
+  >(() => {
+    if (activeEventChoicePreview) return activeEventChoicePreview.statDeltas;
+    if (!selectedColumn) return null;
+    const base = selectedColumn.rawGains;
+    const bonus = selectedColumn.gmBonusStats;
+    if (!bonus) return base;
+    return [
+      base[0] + bonus[0],
+      base[1] + bonus[1],
+      base[2] + bonus[2],
+      base[3] + bonus[3],
+      base[4] + bonus[4]
+    ];
+  });
+
+  const hoverRatingDelta = $derived.by<number | null>(() => {
+    if (!career || !spPlan) return null;
+    const directSkillDelta = effectiveSpPlan ? effectiveSpPlan.floorScore - spPlan.floorScore : 0;
+    if (activeEventChoicePreview) {
+      let statDelta = 0;
+      const deltas = activeEventChoicePreview.statDeltas;
+      if (deltas) {
+        for (let i = 0; i < 5; i += 1) {
+          const cur = career.stats[i] ?? 0;
+          const cap = career.statCaps[i] ?? 1200;
+          const d = deltas[i] ?? 0;
+          if (d !== 0) {
+            const next = Math.max(0, Math.min(cap, cur + d));
+            statDelta += statRatingScore(next) - statRatingScore(cur);
+          }
+        }
+      }
+      const total = statDelta + directSkillDelta;
+      return total !== 0 ? total : null;
+    }
+    if (selectedColumn) {
+      let statDelta = 0;
+      for (let i = 0; i < 5; i += 1) {
+        const cur = career.stats[i] ?? 0;
+        const cap = career.statCaps[i] ?? 1200;
+        const d = (selectedColumn.rawGains[i] ?? 0) + (selectedColumn.gmBonusStats?.[i] ?? 0);
+        if (d !== 0) {
+          const next = Math.max(0, Math.min(cap, cur + d));
+          statDelta += statRatingScore(next) - statRatingScore(cur);
+        }
+      }
+      const total = statDelta + directSkillDelta;
+      return total !== 0 ? total : null;
+    }
+    return null;
+  });
 
   const eventBondPreview = $derived(
     activeEventChoicePreview ? activeEventChoicePreview.bondDeltasBySlot : null
@@ -771,34 +1472,399 @@
       : null
   );
 
+  const activeRacePreview = $derived(
+    session.liveRacePreview ??
+      (!hasLiveCareer && previewSample && sampleDemoPage === 'turn' && previewSamplePreRace
+        ? sampleRacePreview
+        : null)
+  );
+
+  const visibleRacePreview = $derived(
+    activeRacePreview && activeRacePreview.capture_id !== dismissedRacePreviewCaptureId
+      ? activeRacePreview
+      : null
+  );
+
+  const matchedPreRaceGoal = $derived.by(() => {
+    if (!visibleRacePreview || !career) return null;
+    if (
+      career.goalRaceToday &&
+      (career.goalRaceToday.programId === visibleRacePreview.program_id ||
+        (visibleRacePreview.race_instance_id > 0 &&
+          career.goalRaceToday.badge.id === String(visibleRacePreview.race_instance_id)))
+    ) {
+      return career.goalRaceToday;
+    }
+    return (
+      career.scheduledRaces.find(
+        (race) =>
+          race.programId === visibleRacePreview.program_id ||
+          (visibleRacePreview.race_instance_id > 0 &&
+            race.badge.id === String(visibleRacePreview.race_instance_id))
+      ) ?? null
+    );
+  });
+
+  const preRaceGoalRequirementLabel = $derived(matchedPreRaceGoal?.goalRequirement ?? null);
+  const preRaceGoalRankTarget = $derived(parseGoalRankTarget(preRaceGoalRequirementLabel));
+  const preRaceTargetRank = $derived(preRaceTargetRankOverride ?? preRaceGoalRankTarget ?? 1);
+  const preRaceLivePlayerStyle = $derived.by<number>(() => {
+    const previewStyle =
+      visibleRacePreview?.runners[visibleRacePreview.player_index]?.running_style ?? 0;
+    if (previewStyle >= 1 && previewStyle <= 5) return previewStyle;
+    const careerStyle = career?.selectedRunningStyle ?? 0;
+    if (careerStyle >= 1 && careerStyle <= 5) return careerStyle;
+    return 2;
+  });
+  const preRaceSelectedStyle = $derived(preRaceStyleOverride ?? preRaceLivePlayerStyle);
+
+  const preRaceActualResultRank = $derived.by<number | null>(() => {
+    if (
+      !visibleRacePreview ||
+      visibleRacePreview.stage === 'projected' ||
+      !session.lastRaceResult
+    ) {
+      return null;
+    }
+    if (session.lastRaceResult.program_id !== visibleRacePreview.program_id) return null;
+    if (
+      session.lastRaceResult.turn > 0 &&
+      visibleRacePreview.turn > 0 &&
+      session.lastRaceResult.turn !== visibleRacePreview.turn
+    ) {
+      return null;
+    }
+    return session.lastRaceResult.result_rank > 0 ? session.lastRaceResult.result_rank : null;
+  });
+
+  const preRaceLivePlayerSkills = $derived.by<LiveSkillPayload[]>(() => {
+    if (!visibleRacePreview || !session.liveRacePreview) return [];
+    const byId = new Map<number, number>();
+    if (career && hasLiveCareer) {
+      for (const sk of career.learnedSkills) {
+        if (sk.skillId > 0) byId.set(sk.skillId, Math.max(1, sk.level ?? 1));
+      }
+    }
+    if (session.liveSkillShopOverlay) {
+      for (const sk of session.liveSkillShopOverlay.skills) {
+        if (sk.skill_id > 0) byId.set(sk.skill_id, Math.max(1, sk.level));
+      }
+    }
+    return Array.from(byId.entries()).map(([skill_id, level]) => ({ skill_id, level }));
+  });
+
+  $effect(() => {
+    const captureId = activeRacePreview?.capture_id ?? null;
+    const liveStyle =
+      activeRacePreview?.runners[activeRacePreview.player_index]?.running_style ?? null;
+    if (captureId !== lastRacePreviewCaptureId) {
+      lastRacePreviewCaptureId = captureId;
+      lastRacePreviewPlayerStyle = liveStyle;
+      preRaceStyleOverride = null;
+      preRaceTargetRankOverride = null;
+      preRaceForceSkillScan = false;
+      preRaceError = '';
+      if (!captureId) {
+        preRaceAnalysis = null;
+        preRaceLoading = false;
+      }
+    } else if (liveStyle !== lastRacePreviewPlayerStyle) {
+      lastRacePreviewPlayerStyle = liveStyle;
+      preRaceStyleOverride = null;
+    }
+  });
+
+  $effect(() => {
+    const preview = visibleRacePreview;
+    if (!preview) {
+      preRaceAnalysis = null;
+      preRaceLoading = false;
+      preRaceError = '';
+      return;
+    }
+
+    const isLivePreview = Boolean(session.liveRacePreview);
+    const courseId = resolveCourseIdForPreview(preview, activeCatalog.racePrograms);
+    const selectedStyle = preRaceSelectedStyle;
+    const targetRank = preRaceTargetRank;
+    const goalRankTarget = preRaceGoalRankTarget;
+    const spBudget = career?.skillPoints ?? 540;
+    const hasFastLearner = career?.hasFastLearner ?? false;
+    const learnedSkills = career?.learnedSkills ?? [];
+    const skillHints = career?.skillHints ?? [];
+    const livePlayerSkills = preRaceLivePlayerSkills;
+    const forceSkillScan = preRaceForceSkillScan;
+
+    if (
+      !isLivePreview &&
+      preRaceStyleOverride === null &&
+      preRaceTargetRankOverride === null &&
+      !forceSkillScan
+    ) {
+      preRaceAnalysis = buildSamplePreRaceAnalysis(preview, spBudget, {
+        targetRank,
+        goalRankTarget,
+        runningStyle: selectedStyle
+      });
+      preRaceLoading = false;
+      preRaceError = '';
+      return;
+    }
+
+    const skillSig = [
+      ...livePlayerSkills.map((s) => `${s.skill_id}:${s.level}`),
+      '|',
+      ...skillHints.map((h) => `${h.skillId}:${h.hintLevel}`)
+    ].join(',');
+    const cacheKey = `${preview.capture_id}|${courseId}|${selectedStyle}|${targetRank}|${goalRankTarget ?? 0}|${spBudget}|${hasFastLearner ? 1 : 0}|${forceSkillScan ? 1 : 0}|${skillSig}`;
+
+    const cached = preRaceCache.get(cacheKey);
+    if (cached) {
+      preRaceAnalysis = cached;
+      preRaceLoading = false;
+      preRaceError = '';
+      return;
+    }
+
+    if (!courseId) {
+      preRaceError = 'Course metadata is missing for this race program.';
+      preRaceLoading = false;
+      return;
+    }
+
+    const controller = new AbortController();
+    preRaceLoading = true;
+    preRaceError = '';
+
+    const runAnalysis = () => {
+      void runPreRaceAnalysis({
+        preview,
+        simulator: simulatorRepository,
+        courseId,
+        runningStyleOverride: selectedStyle,
+        targetRank,
+        goalRankTarget,
+        spBudget,
+        hasFastLearner,
+        learnedSkills,
+        skillHints,
+        livePlayerSkills,
+        skillsCatalog: activeCatalog.skills,
+        forceSkillScan,
+        signal: controller.signal
+      })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          preRaceCache.set(cacheKey, result);
+          if (preRaceCache.size > 24) {
+            const oldest = preRaceCache.keys().next().value;
+            if (oldest) preRaceCache.delete(oldest);
+          }
+          preRaceAnalysis = result;
+          preRaceError = '';
+        })
+        .catch((reason: unknown) => {
+          if (controller.signal.aborted) return;
+          if (!isLivePreview) {
+            preRaceAnalysis = buildSamplePreRaceAnalysis(preview, spBudget, {
+              targetRank,
+              goalRankTarget,
+              runningStyle: selectedStyle
+            });
+            preRaceError = '';
+            return;
+          }
+          preRaceError =
+            reason instanceof Error ? reason.message : 'Could not run the 100-race simulation.';
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            preRaceLoading = false;
+          }
+        });
+    };
+
+    const debounceMs = preview.stage === 'projected' ? 120 : 0;
+    const timer =
+      debounceMs > 0
+        ? setTimeout(() => {
+            if (!controller.signal.aborted) runAnalysis();
+          }, debounceMs)
+        : null;
+    if (debounceMs === 0) runAnalysis();
+
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      controller.abort();
+    };
+  });
+
+  async function handleOpenPreRaceSim(): Promise<void> {
+    if (!visibleRacePreview || preRaceSimBusy) return;
+    const courseId = resolveCourseIdForPreview(visibleRacePreview, activeCatalog.racePrograms);
+    if (!courseId) {
+      actionError = 'Could not resolve the course ID for this race.';
+      return;
+    }
+    preRaceSimBusy = true;
+    actionError = '';
+    try {
+      await openSimulatorHandoff(
+        buildRacePreviewSimulatorHandoff(visibleRacePreview, {
+          courseId,
+          runningStyleOverride: preRaceSelectedStyle,
+          livePlayerSkills: preRaceLivePlayerSkills,
+          seed: preRaceAnalysis?.seeds[0],
+          run: preRaceAnalysis?.rawBaselineResult
+        })
+      );
+    } catch (reason: unknown) {
+      actionError =
+        reason instanceof Error ? reason.message : 'Could not open Race Simulator handoff.';
+    } finally {
+      preRaceSimBusy = false;
+    }
+  }
+
   const activeFactorsView = $derived.by(() => {
-    const isSampleSparks = !hasLiveCareer && previewSample && previewSampleSparks;
-    const sampleFactors = previewSampleReroll
-      ? {
-          ...SAMPLE_CAREER_FACTORS,
-          candidate_factors: [...SAMPLE_CAREER_FACTORS_REROLL_CANDIDATES],
-          reroll_count: 1,
-          stage: 'reroll' as const
-        }
-      : SAMPLE_CAREER_FACTORS;
+    const isSampleSparks = isSampleSparksDemo;
+    const sampleFactors =
+      previewSampleRerollStage === 'reroll1'
+        ? {
+            ...DEMO_SPARK_FACTORS_BASE,
+            candidate_factors: [...DEMO_SPARK_FACTORS_REROLL1],
+            reroll_count: 1,
+            max_reroll_count: 3,
+            stage: 'reroll' as const
+          }
+        : previewSampleRerollStage === 'reroll2'
+          ? {
+              ...DEMO_SPARK_FACTORS_BASE,
+              factors: [...DEMO_SPARK_FACTORS_REROLL1],
+              candidate_factors: [...DEMO_SPARK_FACTORS_REROLL2],
+              reroll_count: 2,
+              max_reroll_count: 3,
+              stage: 'reroll' as const
+            }
+          : DEMO_SPARK_FACTORS_BASE;
     const factors = session.liveFactors ?? (isSampleSparks ? sampleFactors : null);
     if (!factors) return null;
     const chara = activeCatalog.characters.get(factors.card_id);
+    const mergedDemoSkills = new Map(activeCatalog.skills);
+    if (isSampleSparks && !session.liveFactors) {
+      for (const [id, data] of DEMO_FINISH_SKILL_CATALOG) {
+        mergedDemoSkills.set(id, data);
+      }
+    }
     return {
       factors,
       traineeName:
         chara?.name ??
+        (isSampleSparks && !session.liveFactors ? 'Oguri Cap' : undefined) ??
         career?.traineeName ??
         (factors.card_id > 0 ? `Trainee ${factors.card_id}` : undefined),
       traineeImage: factors.card_id > 0 ? umaPortrait(factors.card_id) : career?.traineeImage,
-      factorsCatalog: activeCatalog.factors?.size
-        ? activeCatalog.factors
-        : isSampleSparks && !session.liveFactors
-          ? SAMPLE_FACTORS_CATALOG
-          : undefined,
+      factorsCatalog:
+        isSampleSparks && !session.liveFactors
+          ? DEMO_SPARK_FACTORS_CATALOG
+          : activeCatalog.factors?.size
+            ? activeCatalog.factors
+            : undefined,
+      skillsCatalog:
+        isSampleSparks && !session.liveFactors ? mergedDemoSkills : activeCatalog.skills,
       isSample: isSampleSparks && !session.liveFactors
     };
   });
+
+  const endBuyAutoActive = $derived(
+    hasLiveCareer &&
+      Boolean(career) &&
+      !activeFactorsView &&
+      session.livePhase?.phase !== 'complete' &&
+      !dismissedFinalBuy &&
+      (session.livePhase?.phase === 'pre_complete' ||
+        (session.livePhase?.phase === 'skills_shop' &&
+          ((career?.turn ?? 0) >= (career?.maxTurns ?? 78) || enteredPreCompleteThisRun)))
+  );
+
+  const isEndBuyOpen = $derived(
+    Boolean(career && spPlan) &&
+      !activeFactorsView &&
+      session.livePhase?.phase !== 'complete' &&
+      (isSampleFinishDemo || manualFinalBuy || endBuyAutoActive)
+  );
+
+  const endBuyLineageCounts = $derived.by(() => {
+    if (isSampleFinishDemo) return DEMO_FINISH_LINEAGE_COUNTS;
+    return extractParentLineageCountsFromPacket(
+      session.livePacket,
+      activeCatalog.factors,
+      activeCatalog.skills
+    );
+  });
+
+  const showFinalBuyButton = $derived(
+    Boolean(career) &&
+      !activeFactorsView &&
+      session.livePhase?.phase !== 'complete' &&
+      ((career?.turn ?? 0) >= (career?.maxTurns ?? 78) - 6 || isEndBuyOpen || endBuyAutoActive)
+  );
+
+  $effect(() => {
+    if (isEndBuyOpen && preShopSkillIds === null) {
+      const currentLearned = untrack(() => career?.learnedSkills ?? []);
+      preShopSkillIds = new Set(currentLearned.map((s) => s.skillId));
+    }
+  });
+
+  const newlyBoughtSkillIds = $derived.by<Set<number> | null>(() => {
+    if (!career || !preShopSkillIds) return null;
+    const out = new Set<number>();
+    for (const sk of career.learnedSkills) {
+      if (!preShopSkillIds.has(sk.skillId)) {
+        out.add(sk.skillId);
+      }
+    }
+    return out.size > 0 ? out : null;
+  });
+
+  const endBuyWinSaddleIds = $derived.by<number[]>(() =>
+    extractPacketWinSaddleIds(
+      hasLiveCareer
+        ? session.livePacket
+        : isSampleFinishDemo
+          ? DEMO_FINISH_CAREER_PACKET
+          : previewSample
+            ? SAMPLE_CAREER_PACKET
+            : null
+    )
+  );
+
+  const liveSparkReadiness = $derived.by<LiveSparkReadiness | null>(() => {
+    if (!career) return null;
+    return computeLiveSparkReadiness({
+      stats: career.stats,
+      rawAptitudes: career.rawAptitudes,
+      learnedSkillIds: career.learnedSkills.map((s) => s.skillId),
+      skillsCatalog: activeCatalog.skills,
+      winSaddleIds: endBuyWinSaddleIds,
+      g1SaddleGroups: activeCatalog.g1SaddleGroups,
+      scenarioId: career.scenarioId,
+      skillHints: career.skillHints,
+      targets: sparkTargets,
+      rankScore: career.ratingFloor,
+      turn: career.turn,
+      maxTurns: career.maxTurns
+    });
+  });
+
+  const sparkTargetCount = $derived(
+    storedSparkTargets.wantedBlueStats.length +
+      storedSparkTargets.wantedPinkKeys.length +
+      (storedSparkTargets.hasExplicitWhiteSelection
+        ? storedSparkTargets.wantedWhiteKeys.length
+        : defaultLoopWhiteKeysForRole(storedSparkTargets.loopRole, liveSparkReadiness).length)
+  );
 
   const toolsMenuItems = $derived.by<MenuItem[]>(() => {
     if (!career) return [];
@@ -854,7 +1920,19 @@
       return 'Launch uma.moe Companion on this PC so it pairs automatically, or preview the layout with a sample turn.';
     }
     const desktop = session.desktopStatus;
+    const latestTt = session.liveTeamTrial;
     if (desktop?.pluginConnected) {
+      if (latestTt) {
+        const opponent = latestTt.opponent ? ` vs ${latestTt.opponent}` : '';
+        return `Game hook is live. Latest Team Trials match captured (${latestTt.totalScore.toLocaleString('en-US')} pts${opponent}). Enter a career turn or open Team Trials.`;
+      }
+      if (session.teamTrialArchiveCount > 0) {
+        const label =
+          session.teamTrialArchiveCount === 1
+            ? '1 Team Trials match ready'
+            : `${session.teamTrialArchiveCount} Team Trials matches ready`;
+        return `Game hook is live (${label}). Enter a career training screen to populate the cockpit, or open Team Trials.`;
+      }
       return 'Game hook is live. Enter a career training screen or advance a turn to populate the cockpit.';
     }
     if (desktop?.gameRunning) {
@@ -891,7 +1969,7 @@
     try {
       localStorage.setItem(ROWS_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      /* Ignore storage quota errors. */
+      return;
     }
   }
 
@@ -900,7 +1978,7 @@
     try {
       localStorage.setItem(GAIN_STORAGE_KEY, next);
     } catch {
-      /* Ignore storage quota errors. */
+      return;
     }
   }
 
@@ -909,7 +1987,7 @@
     try {
       localStorage.setItem(HIDE_MAXED_STORAGE_KEY, String(next));
     } catch {
-      /* Ignore storage quota errors. */
+      return;
     }
   }
 
@@ -991,6 +2069,41 @@
     return career?.scenarioName ?? 'Scenario';
   });
 
+  const mergedScheduledRaces = $derived.by(() => {
+    if (!career) return [];
+    const planned = activeCareerSetup?.scheduleEntries ?? [];
+    if (planned.length === 0) return career.scheduledRaces;
+    return mergePlannedScheduleRaces({
+      baseRaces: career.scheduledRaces,
+      plannedEntries: planned,
+      currentTurn: career.turn,
+      currentFans: career.fans,
+      racePrograms: finishDemoCatalog.racePrograms,
+      deckBonuses: career.deckBonuses
+    });
+  });
+
+  const activePlannedRaceCount = $derived(
+    mergedScheduledRaces.filter((race) => race.isPlanned).length
+  );
+
+  const activeSetupStatProgress = $derived(
+    career && activeCareerSetup
+      ? summarizeActiveSetupTargets(activeCareerSetup, career.stats)
+      : null
+  );
+
+  const showActiveSetupStrip = $derived(
+    Boolean(
+      activeCareerSetup &&
+        (activeSetupStatProgress ||
+          activePlannedRaceCount > 0 ||
+          activeCareerSetup.skillsLabel ||
+          activeCareerSetup.parentsLabel ||
+          activeCareerSetup.deckLabel)
+    )
+  );
+
   const utilityTabItems = $derived.by<TabItem[]>(() => {
     const items: TabItem[] = [];
     if (stageLayout === 'tall' && career?.scenarioTracker) {
@@ -1002,10 +2115,7 @@
     items.push({
       id: 'goals',
       label: 'Goals',
-      badge:
-        career && career.scheduledRaces.length > 0
-          ? String(career.scheduledRaces.length)
-          : undefined
+      badge: mergedScheduledRaces.length > 0 ? String(mergedScheduledRaces.length) : undefined
     });
     items.push({
       id: 'pace',
@@ -1049,18 +2159,138 @@
   }
 </script>
 
-<div class="career-workspace">
-  {#if !career || !spPlan}
-    {#if activeFactorsView}
-      <CareerSparkRerollCard
-        factors={activeFactorsView.factors}
-        traineeName={activeFactorsView.traineeName}
-        traineeImage={activeFactorsView.traineeImage}
-        factorsCatalog={activeFactorsView.factorsCatalog}
-        skillsCatalog={activeCatalog.skills}
-        g1SaddleGroups={activeCatalog.g1SaddleGroups}
-        isSample={activeFactorsView.isSample}
-        ondismiss={() => session.dismissLiveFactors()}
+<div
+  class="career-workspace"
+  class:is-spark-fullscreen={Boolean(activeFactorsView || isEndBuyOpen)}
+>
+  {#if activeFactorsView}
+    {#if activeFactorsView.isSample}
+      <div class="career-sample-bar">
+        <span>Demo Mode</span>
+        <div class="career-sample-actions">
+          <div class="sample-mode-swap">
+            <SegmentedControl
+              label="Companion demo page"
+              compact
+              options={samplePageOptions}
+              value={sampleDemoPage}
+              onchange={(next) => (sampleDemoPage = next as SampleDemoPage)}
+            />
+          </div>
+          <div class="sample-mode-swap">
+            <SegmentedControl
+              label="Spark preview stage"
+              compact
+              options={sparkPreviewModeOptions}
+              value={previewSampleRerollStage}
+              onchange={(next) => (previewSampleRerollStage = next as SampleSparkStage)}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => {
+              previewSample = false;
+              sampleDemoPage = 'turn';
+              previewSampleEvent = false;
+              previewSampleRerollStage = 'reroll2';
+            }}
+          >
+            Exit Demo
+          </Button>
+        </div>
+      </div>
+    {/if}
+
+    <CareerSparkRerollCard
+      factors={activeFactorsView.factors}
+      traineeName={activeFactorsView.traineeName}
+      traineeImage={activeFactorsView.traineeImage}
+      factorsCatalog={activeFactorsView.factorsCatalog}
+      skillsCatalog={activeFactorsView.skillsCatalog}
+      g1SaddleGroups={activeCatalog.g1SaddleGroups}
+      racePrograms={activeCatalog.racePrograms}
+      priorFactorRolls={activeFactorsView.isSample && previewSampleRerollStage === 'reroll2'
+        ? [{ step: 0, label: 'Original', factorIds: DEMO_SPARK_FACTORS_BASE.factors }]
+        : []}
+      isSample={activeFactorsView.isSample}
+    />
+  {:else if isEndBuyOpen && career && spPlan}
+    {#if career.isSample}
+      <div class="career-sample-bar">
+        <span>Demo Mode</span>
+        <div class="career-sample-actions">
+          <div class="sample-mode-swap">
+            <SegmentedControl
+              label="Companion demo page"
+              compact
+              options={samplePageOptions}
+              value={sampleDemoPage}
+              onchange={(next) => (sampleDemoPage = next as SampleDemoPage)}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => {
+              previewSample = false;
+              sampleDemoPage = 'turn';
+              previewSampleEvent = false;
+              previewSampleRerollStage = 'reroll2';
+            }}
+          >
+            Exit Demo
+          </Button>
+        </div>
+      </div>
+    {/if}
+
+    <CareerEndSkillBuyView
+      {career}
+      plan={effectiveSpPlan ?? spPlan}
+      ratingFloor={career.ratingFloor}
+      stats={career.stats}
+      rawAptitudes={career.rawAptitudes}
+      learnedSkills={career.learnedSkills}
+      skillHints={career.skillHints}
+      {newlyBoughtSkillIds}
+      skillsCatalog={finishDemoCatalog.skills}
+      winSaddleIds={endBuyWinSaddleIds}
+      g1SaddleGroups={activeCatalog.g1SaddleGroups}
+      hasFastLearner={career.hasFastLearner}
+      initialLineageCounts={endBuyLineageCounts}
+      isSample={career.isSample}
+    />
+  {:else if !career || !spPlan}
+    {#if visibleRacePreview}
+      <CareerPreRaceCard
+        preview={visibleRacePreview}
+        analysis={preRaceAnalysis}
+        loading={preRaceLoading}
+        error={preRaceError}
+        selectedStyle={preRaceSelectedStyle}
+        targetRank={preRaceTargetRank}
+        goalRankTarget={preRaceGoalRankTarget}
+        goalRequirementLabel={preRaceGoalRequirementLabel}
+        spBudget={0}
+        availableHintCount={0}
+        actualResultRank={preRaceActualResultRank}
+        simHandoffBusy={preRaceSimBusy}
+        compact={stageLayout === 'tall'}
+        onchangestyle={(next) => {
+          preRaceStyleOverride = next === preRaceLivePlayerStyle ? null : next;
+          preRaceForceSkillScan = false;
+        }}
+        onchangetarget={(next) => {
+          preRaceTargetRankOverride = next;
+        }}
+        onscanskillbuys={() => {
+          preRaceForceSkillScan = true;
+        }}
+        onopenracesim={handleOpenPreRaceSim}
+        ondismiss={() => {
+          dismissedRacePreviewCaptureId = visibleRacePreview.capture_id;
+        }}
       />
     {/if}
 
@@ -1072,12 +2302,62 @@
       description={waitingDescription}
     >
       {#snippet actions()}
+        {#if session.teamTrialArchiveCount > 0 || session.liveTeamTrial}
+          <Button
+            variant="primary"
+            size="sm"
+            icon="trophy"
+            href="/competitive/team-trials"
+          >
+            Team Trials{session.teamTrialArchiveCount > 0
+              ? ` (${session.teamTrialArchiveCount})`
+              : ''}
+          </Button>
+        {/if}
         <Button
-          variant="primary"
+          variant={session.teamTrialArchiveCount > 0 || session.liveTeamTrial
+            ? 'secondary'
+            : 'primary'}
           size="sm"
-          onclick={() => (previewSample = true)}
+          onclick={() => {
+            previewSample = true;
+            sampleDemoPage = 'turn';
+            previewSamplePreRace = false;
+          }}
         >
-          Preview Sample Turn
+          Demo: Mid-Career
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={() => {
+            previewSample = true;
+            sampleDemoPage = 'turn';
+            previewSamplePreRace = true;
+            dismissedRacePreviewCaptureId = null;
+          }}
+        >
+          Demo: Pre-Race
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={() => {
+            previewSample = true;
+            sampleDemoPage = 'finish';
+          }}
+        >
+          Demo: Career Finish
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={() => {
+            previewSample = true;
+            sampleDemoPage = 'sparks';
+          }}
+        >
+          Demo: Spark Reroll
         </Button>
         {#if session.connectionState !== 'connected' && onOpenSetup}
           <Button
@@ -1085,7 +2365,7 @@
             size="sm"
             onclick={onOpenSetup}
           >
-            Open Setup
+            Open Settings
           </Button>
         {:else if session.connectionState === 'connected'}
           <Button
@@ -1103,8 +2383,27 @@
   {:else}
     {#if career.isSample}
       <div class="career-sample-bar">
-        <span>Sample Classic Year turn. Launch Uma Musume for live data.</span>
+        <span>Demo Mode</span>
         <div class="career-sample-actions">
+          <div class="sample-mode-swap">
+            <SegmentedControl
+              label="Companion demo page"
+              compact
+              options={samplePageOptions}
+              value={sampleDemoPage}
+              onchange={(next) => (sampleDemoPage = next as SampleDemoPage)}
+            />
+          </div>
+          <Button
+            variant={previewSamplePreRace ? 'primary' : 'secondary'}
+            size="sm"
+            onclick={() => {
+              previewSamplePreRace = !previewSamplePreRace;
+              if (previewSamplePreRace) dismissedRacePreviewCaptureId = null;
+            }}
+          >
+            {previewSamplePreRace ? 'Hide Pre-Race' : 'Preview Pre-Race'}
+          </Button>
           <Button
             variant={previewSampleEvent ? 'primary' : 'secondary'}
             size="sm"
@@ -1113,37 +2412,17 @@
             {previewSampleEvent ? 'Hide Event' : 'Preview Event'}
           </Button>
           <Button
-            variant={previewSampleSparks ? 'primary' : 'secondary'}
-            size="sm"
-            onclick={() => {
-              previewSampleSparks = !previewSampleSparks;
-              if (!previewSampleSparks) previewSampleReroll = false;
-            }}
-          >
-            {previewSampleSparks ? 'Hide Spark Odds' : 'Spark Reroll'}
-          </Button>
-          {#if previewSampleSparks}
-            <div class="sample-mode-swap">
-              <SegmentedControl
-                label="Spark preview mode"
-                compact
-                options={sparkPreviewModeOptions}
-                value={previewSampleReroll ? 'compare' : 'single'}
-                onchange={(next) => (previewSampleReroll = next === 'compare')}
-              />
-            </div>
-          {/if}
-          <Button
             variant="secondary"
             size="sm"
             onclick={() => {
               previewSample = false;
+              sampleDemoPage = 'turn';
               previewSampleEvent = false;
-              previewSampleSparks = false;
-              previewSampleReroll = false;
+              previewSamplePreRace = false;
+              previewSampleRerollStage = 'reroll2';
             }}
           >
-            Exit Sample
+            Exit Demo
           </Button>
         </div>
       </div>
@@ -1166,51 +2445,30 @@
       />
     {/if}
 
-    {#if activeFactorsView}
-      <CareerSparkRerollCard
-        factors={activeFactorsView.factors}
-        traineeName={activeFactorsView.traineeName}
-        traineeImage={activeFactorsView.traineeImage}
-        factorsCatalog={activeFactorsView.factorsCatalog}
-        skillsCatalog={activeCatalog.skills}
-        g1SaddleGroups={activeCatalog.g1SaddleGroups}
-        isSample={activeFactorsView.isSample}
-        ondismiss={() => {
-          if (activeFactorsView.isSample) {
-            previewSampleSparks = false;
-            previewSampleReroll = false;
-          } else {
-            session.dismissLiveFactors();
-          }
-        }}
+    {#if activeInspirationEvaluation}
+      <CareerInspirationCard
+        evaluation={activeInspirationEvaluation}
+        availableTurns={availableInspirationTurns}
+        selectedTurn={shownInspirationTurn ?? activeInspirationEvaluation.turn}
+        onselectturn={(t) => (reopenedInspirationTurn = t)}
+        ondismiss={() => dismissInspiration(activeInspirationEvaluation.turn)}
       />
     {/if}
 
-    {#if activeEventView}
-      <CareerEventCard
-        title={activeEventView.title}
-        sourceLabel={activeEventView.sourceLabel}
-        sourceImage={activeEventView.sourceImage}
-        chainStepLabel={activeEventView.chainStepLabel}
-        storyId={activeEventView.storyId}
-        choiceNumbers={activeEventView.choiceNumbers}
-        choiceMeta={activeEventView.choiceMeta}
-        decodedChoices={activeEventView.decodedChoices}
-        analyzedChoices={activeEventView.analyzedChoices}
-        cardEventPassives={activeEventView.cardEventPassives}
-        selectedChoice={selectedEventChoice?.choiceNumber ?? null}
-        hoveredChoiceNumber={hoveredEventChoice?.choiceNumber ?? liveHoveredChoiceNumber}
-        cached={activeEventView.cached}
-        gameToraUrl={career.gameToraUrl}
-        onhoverchoice={(choice) => (hoveredEventChoice = choice)}
-        onhoverpreview={(preview) => (hoveredEventPreview = preview)}
-        onselectchoice={(choice) => (selectedEventChoice = choice)}
-        ondismiss={() => {
-          if (activeEventView.isSampleEvent) previewSampleEvent = false;
-          else session.dismissActiveEvent();
-        }}
+    {#snippet midRunLoopPresetPicker()}
+      <LoopPresetPicker
+        builtInPresets={builtInLoopPresets}
+        userPresets={userLoopPresets}
+        activePreset={activeLoopPreset}
+        label="Switch active looping skill list"
+        showGeneral
+        compact
+        popoverAlign="end"
+        onselect={selectMidRunLoopPreset}
+        onimport={handleImportMidRunLoopPreset}
+        ondelete={handleDeleteMidRunLoopPreset}
       />
-    {/if}
+    {/snippet}
 
     <div class="career-cockpit-frame">
       <CareerTurnHeader
@@ -1238,11 +2496,30 @@
         statBars={career.statBars}
         endingBonus={career.endingBonus}
         spPlan={effectiveSpPlan ?? spPlan}
+        baseRatingFloor={spPlan.floorScore}
+        {hoverRatingDelta}
         livePaceJudge={career.livePaceJudge}
         advisories={career.advisories}
         isSample={career.isSample}
       >
         {#snippet actions()}
+          {#if showFinalBuyButton}
+            <Button
+              variant={isEndBuyOpen ? 'primary' : 'secondary'}
+              size="sm"
+              onclick={() => {
+                if (isEndBuyOpen) {
+                  manualFinalBuy = false;
+                  dismissedFinalBuy = true;
+                } else {
+                  dismissedFinalBuy = false;
+                  manualFinalBuy = true;
+                }
+              }}
+            >
+              {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
+            </Button>
+          {/if}
           <Menu
             label="Tools"
             ariaLabel="Export and simulator tools"
@@ -1261,6 +2538,62 @@
         turnLog={career.turnLog}
       />
 
+      {#if showActiveSetupStrip && activeCareerSetup}
+        <div
+          class="career-active-setup-strip"
+          aria-label="Active Career Setup"
+        >
+          <div class="active-setup-identity">
+            <span class="active-setup-tag">Setup</span>
+            <strong class="active-setup-name">{activeCareerSetup.name}</strong>
+          </div>
+          <div class="active-setup-progress">
+            {#if activeSetupStatProgress}
+              {#each activeSetupStatProgress.items as stat (stat.key)}
+                <span
+                  class="active-setup-stat"
+                  class:is-met={stat.met}
+                  title={`${stat.label}: ${stat.current} / ${stat.target}`}
+                >
+                  <span class="active-setup-stat-key">{stat.label}</span>
+                  <span class="active-setup-stat-val">{stat.current}/{stat.target}</span>
+                </span>
+              {/each}
+            {/if}
+            {#if activePlannedRaceCount > 0}
+              <span class="active-setup-meta">
+                {activePlannedRaceCount} planned {activePlannedRaceCount === 1 ? 'race' : 'races'}
+              </span>
+            {:else if activeCareerSetup.skillsLabel}
+              <span class="active-setup-meta">{activeCareerSetup.skillsLabel}</span>
+            {:else if activeCareerSetup.parentsLabel}
+              <span class="active-setup-meta">{activeCareerSetup.parentsLabel}</span>
+            {/if}
+          </div>
+          <div class="active-setup-actions">
+            {#if onOpenCareerSetup}
+              <Button
+                variant="ghost"
+                size="sm"
+                onclick={onOpenCareerSetup}
+              >
+                Edit
+              </Button>
+            {/if}
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => {
+                activeCareerSetup = null;
+                saveActiveCareerSetup(null);
+              }}
+            >
+              Clear
+            </Button>
+          </div>
+        </div>
+      {/if}
+
       <div class="cockpit-top-row">
         <div class="cockpit-cell-left">
           <FacilityTrainingTable
@@ -1270,6 +2603,13 @@
             {selectedFacility}
             {liveSelectedFacility}
             hoveredFacility={hoveredFacility ?? liveHoveredFacility}
+            turnKey={career.turn}
+            gmActionShards={career.scenarioTracker?.kind === 'grand_masters'
+              ? (career.scenarioTracker.duel?.actionShards ?? [])
+              : []}
+            gmActionHints={career.scenarioTracker?.kind === 'grand_masters'
+              ? (career.scenarioTracker.duel?.strategy?.actionHints ?? null)
+              : null}
             currentStats={career.stats}
             statCaps={career.statCaps}
             energy={career.energy}
@@ -1301,19 +2641,98 @@
                 pinnedPartnerSlot={selectedPartnerSlot}
                 hasFastLearner={career.hasFastLearner}
                 strategy={spStrategy}
-                sortBy={spSort}
+                sortBy={effectiveSpSort}
                 onstrategychange={(next) => (spStrategy = next)}
-                onsortchange={(next) => (spSort = next)}
+                onsortchange={(next) => {
+                  userPickedSpSort = true;
+                  spSort = next;
+                }}
                 ontoggleskill={toggleSkillPreference}
                 onresetoverrides={resetSkillOverrides}
                 onclearpartner={() => (selectedPartnerSlot = null)}
                 hasOverrides={lockedSkillIds.size > 0 || avoidedSkillIds.size > 0}
                 highlightedSkillIds={eventHighlightedSkillIds}
+                loopSkillStatus={midRunLoopSkillStatus}
+                loopListName={activeLoopPreset.name}
+                loopSummary={midRunLoopSummary}
+                loopPresetPicker={midRunLoopPresetPicker}
+                bind:panelMode={skillsPanelMode}
+                sparksContent={liveSparkReadiness ? sparksReadinessContent : undefined}
+                sparksSubbarRight={liveSparkReadiness ? sparksSubbarRightContent : undefined}
               />
             </div>
           </div>
         {/if}
       </div>
+
+      {#if activeEventView || visibleRacePreview}
+        <div class="cockpit-spotlight-band">
+          {#if visibleRacePreview}
+            <CareerPreRaceCard
+              preview={visibleRacePreview}
+              analysis={preRaceAnalysis}
+              loading={preRaceLoading}
+              error={preRaceError}
+              selectedStyle={preRaceSelectedStyle}
+              targetRank={preRaceTargetRank}
+              goalRankTarget={preRaceGoalRankTarget}
+              goalRequirementLabel={preRaceGoalRequirementLabel}
+              spBudget={career.skillPoints}
+              availableHintCount={career.skillHints.length}
+              actualResultRank={preRaceActualResultRank}
+              simHandoffBusy={preRaceSimBusy}
+              compact={stageLayout === 'tall'}
+              onchangestyle={(next) => {
+                preRaceStyleOverride = next === preRaceLivePlayerStyle ? null : next;
+                preRaceForceSkillScan = false;
+              }}
+              onchangetarget={(next) => {
+                preRaceTargetRankOverride = next;
+              }}
+              onscanskillbuys={() => {
+                preRaceForceSkillScan = true;
+              }}
+              onopenracesim={handleOpenPreRaceSim}
+              ondismiss={() => {
+                if (session.liveRacePreview) {
+                  dismissedRacePreviewCaptureId = visibleRacePreview.capture_id;
+                } else {
+                  previewSamplePreRace = false;
+                }
+              }}
+            />
+          {/if}
+
+          {#if activeEventView}
+            <CareerEventCard
+              title={activeEventView.title}
+              sourceLabel={activeEventView.sourceLabel}
+              sourceImage={activeEventView.sourceImage}
+              chainStepLabel={activeEventView.chainStepLabel}
+              storyId={activeEventView.storyId}
+              choiceNumbers={activeEventView.choiceNumbers}
+              choiceMeta={activeEventView.choiceMeta}
+              decodedChoices={activeEventView.decodedChoices}
+              analyzedChoices={activeEventView.analyzedChoices}
+              cardEventPassives={activeEventView.cardEventPassives}
+              gmYellowEventBonusPct={activeEventView.gmYellowEventBonusPct}
+              selectedChoice={selectedEventChoice?.choiceNumber ?? null}
+              hoveredChoiceNumber={hoveredEventChoice?.choiceNumber ?? liveHoveredChoiceNumber}
+              cached={activeEventView.cached}
+              gameToraUrl={career.gameToraUrl}
+              loopSkillStatus={midRunLoopSkillStatus}
+              loopListName={activeLoopPreset.name}
+              onhoverchoice={(choice) => (hoveredEventChoice = choice)}
+              onhoverpreview={(preview) => (hoveredEventPreview = preview)}
+              onselectchoice={(choice) => (selectedEventChoice = choice)}
+              ondismiss={() => {
+                if (activeEventView.isSampleEvent) previewSampleEvent = false;
+                else session.dismissActiveEvent();
+              }}
+            />
+          {/if}
+        </div>
+      {/if}
 
       <div
         class="cockpit-bottom-row"
@@ -1338,7 +2757,7 @@
             <div class="cockpit-pane-divider">
               <section
                 class="utility-panel"
-                aria-label="Scenario knowledge, goals, and run pace"
+                aria-label="Scenario knowledge, goals, run pace, and spark readiness"
               >
                 <header class="utility-head">
                   <div class="utility-tabs-bar">
@@ -1361,7 +2780,7 @@
                     />
                   {:else if activeUtilityTabId === 'goals'}
                     <ScheduleCountdown
-                      races={career.scheduledRaces}
+                      races={mergedScheduledRaces}
                       currentFans={career.fans}
                       deckBonuses={career.deckBonuses}
                       todayRaces={career.todayRaces}
@@ -1401,14 +2820,24 @@
                 pinnedPartnerSlot={selectedPartnerSlot}
                 hasFastLearner={career.hasFastLearner}
                 strategy={spStrategy}
-                sortBy={spSort}
+                sortBy={effectiveSpSort}
                 onstrategychange={(next) => (spStrategy = next)}
-                onsortchange={(next) => (spSort = next)}
+                onsortchange={(next) => {
+                  userPickedSpSort = true;
+                  spSort = next;
+                }}
                 ontoggleskill={toggleSkillPreference}
                 onresetoverrides={resetSkillOverrides}
                 onclearpartner={() => (selectedPartnerSlot = null)}
                 hasOverrides={lockedSkillIds.size > 0 || avoidedSkillIds.size > 0}
                 highlightedSkillIds={eventHighlightedSkillIds}
+                loopSkillStatus={midRunLoopSkillStatus}
+                loopListName={activeLoopPreset.name}
+                loopSummary={midRunLoopSummary}
+                loopPresetPicker={midRunLoopPresetPicker}
+                bind:panelMode={skillsPanelMode}
+                sparksContent={liveSparkReadiness ? sparksReadinessContent : undefined}
+                sparksSubbarRight={liveSparkReadiness ? sparksSubbarRightContent : undefined}
               />
             </div>
           {:else}
@@ -1433,7 +2862,7 @@
               <div class="utility-body">
                 {#if activeUtilityTabId === 'goals'}
                   <ScheduleCountdown
-                    races={career.scheduledRaces}
+                    races={mergedScheduledRaces}
                     currentFans={career.fans}
                     deckBonuses={career.deckBonuses}
                     todayRaces={career.todayRaces}
@@ -1514,64 +2943,48 @@
             </div>
           </div>
 
-          <div
-            class="spark-readiness-row"
-            aria-label="Live parent spark readiness"
-          >
-            <div class="spark-readiness-head">
-              <span class="spark-readiness-title">Spark Odds</span>
-              <span class="spark-readiness-metrics">
-                <strong title="Exact probability of rolling any 3★ Blue spark at current stats">
-                  3★ Blue {career.sparkReadiness.any3StarBluePct.toFixed(1)}%
-                </strong>
-                <span
-                  title={`Eligible A/S Pink aptitudes: ${career.sparkReadiness.eligiblePinkKeys.join(', ')}`}
-                >
-                  Pink 1/{career.sparkReadiness.eligiblePinkKeys.length} ({career.sparkReadiness
-                    .pinkPerAptPct}%)
-                </span>
-                <span
-                  title={`Expected white sparks from ${career.sparkReadiness.whiteCandidateCount} learned skills, G1 wins & scenario`}
-                >
-                  Avg {career.sparkReadiness.expectedWhites}W
-                </span>
-              </span>
+          {#if liveSparkReadiness}
+            {@const bluePct =
+              storedSparkTargets.wantedBlueStats.length > 0
+                ? liveSparkReadiness.targetBlueHitPct
+                : liveSparkReadiness.any3StarBluePct}
+            <div
+              class="spark-readiness-row"
+              aria-label="Live parent spark readiness summary"
+            >
+              <div class="spark-readiness-head">
+                <div class="spark-readiness-inline">
+                  <span class="spark-readiness-title">
+                    Sparks {liveSparkReadiness.readinessScore}%
+                  </span>
+                  <span class="spark-readiness-metrics">
+                    <strong title="3-star Blue spark odds at current stats">
+                      3★ Blue {bluePct.toFixed(1)}%
+                    </strong>
+                    <span
+                      title={`Eligible A/S Pink aptitudes: ${liveSparkReadiness.eligiblePinkKeys.join(', ')}`}
+                    >
+                      Pink {liveSparkReadiness.pinkPerAptPct}%
+                    </span>
+                    <span
+                      title={`Expected white sparks from ${liveSparkReadiness.whiteCandidateCount} candidates`}
+                    >
+                      Avg {liveSparkReadiness.expectedWhites}W
+                    </span>
+                  </span>
+                </div>
+                <div class="spark-pace-link">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={() => (skillsPanelMode = 'sparks')}
+                  >
+                    Sparks
+                  </Button>
+                </div>
+              </div>
             </div>
-            <div class="spark-stat-tiers">
-              {#each career.sparkReadiness.perStatTiers as st (st.statIndex)}
-                {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
-                <span
-                  class={`spark-tier-pill spark-tier--${st.tier}`}
-                  title={st.nextThreshold
-                    ? `${st.shortLabel} ${st.value}: ${st.threeStarChancePct}% 3★ tier (need +${st.deficit} for ${st.nextThreshold})`
-                    : `${st.shortLabel} ${st.value}: Max 10% 3★ Blue tier (1100+)`}
-                >
-                  {#if statKey}
-                    <img
-                      src={statIcon(statKey)}
-                      alt=""
-                      width="11"
-                      height="11"
-                      decoding="async"
-                    />
-                  {/if}
-                  <strong>
-                    {st.tier === 'high' ? '1100+' : st.tier === 'mid' ? '600+' : '<600'}
-                  </strong>
-                </span>
-              {/each}
-              {#if career.sparkReadiness.closestNudge}
-                {@const n = career.sparkReadiness.closestNudge}
-                <span
-                  class="spark-nudge-pill"
-                  title={`Reaching ${n.target} ${n.shortLabel} raises overall 3★ Blue spark odds by +${n.gainPct}%`}
-                >
-                  +{n.deficit}
-                  {n.shortLabel} → {n.target}
-                </span>
-              {/if}
-            </div>
-          </div>
+          {/if}
 
           {#if career.aptitudes.length > 0}
             <AptitudeGrid
@@ -1581,6 +2994,416 @@
             />
           {/if}
         </div>
+      {/snippet}
+
+      {#snippet sparksSubbarRightContent()}
+        {#if liveSparkReadiness}
+          {@const r = liveSparkReadiness}
+          <div class="spark-subbar-right">
+            <div class="targets-popover-wrap">
+              <InspectPopover
+                label="Target sparks for live readiness and post-career rerolls"
+                align="end"
+                onopenchange={(open) => {
+                  sparkTargetsPopoverOpen = open;
+                }}
+              >
+                {#snippet trigger()}
+                  <span
+                    class="targets-trigger"
+                    class:is-open={sparkTargetsPopoverOpen}
+                    class:is-active={sparkTargetCount > 0}
+                  >
+                    <Icon
+                      name="tune"
+                      size={12}
+                    />
+                    <span>
+                      {sparkTargetCount > 0 ? `Targets (${sparkTargetCount})` : 'Targets'}
+                    </span>
+                  </span>
+                {/snippet}
+
+                <div class="targets-popover-body">
+                  <div class="targets-pop-head">
+                    <strong>Spark Targets</strong>
+                    <span>Syncs with post-career Spark Reroll</span>
+                  </div>
+
+                  <div class="targets-pop-section">
+                    <div class="targets-pop-sec-head">
+                      <span>Priority</span>
+                    </div>
+                    <SegmentedControl
+                      label="Spark target priority"
+                      compact
+                      options={SPARK_PRIORITY_OPTIONS}
+                      value={storedSparkTargets.priority}
+                      onchange={handleSparkPriorityChange}
+                    />
+                  </div>
+
+                  <div class="targets-pop-section">
+                    <div class="targets-pop-sec-head">
+                      <span>Blue Stat</span>
+                      <span class="targets-pop-hint">20% each</span>
+                    </div>
+                    <div class="targets-check-list">
+                      {#each r.perStatTiers as stat (stat.shortLabel)}
+                        {@const statKey = CAREER_STAT_KEYS[stat.statIndex]}
+                        <div class="targets-check-row">
+                          <div class="targets-check-main">
+                            {#if statKey}
+                              <img
+                                class="targets-stat-icon"
+                                src={statIcon(statKey)}
+                                alt=""
+                                width="12"
+                                height="12"
+                                decoding="async"
+                              />
+                            {/if}
+                            <Checkbox
+                              id={`live-spark-blue-${stat.statIndex}`}
+                              checked={storedSparkTargets.wantedBlueStats.includes(stat.statIndex)}
+                              label={`${stat.shortLabel} ${stat.value}`}
+                              onchange={() => toggleSparkBlueTarget(stat.statIndex)}
+                            />
+                          </div>
+                          <span
+                            class="targets-row-meta"
+                            class:is-high={stat.threeStarChancePct >= 10}
+                            class:is-low={stat.threeStarChancePct === 0}
+                          >
+                            {stat.threeStarChancePct}% 3★
+                          </span>
+                        </div>
+                      {/each}
+                    </div>
+                  </div>
+
+                  <div class="targets-pop-section">
+                    <div class="targets-pop-sec-head">
+                      <span>Pink Aptitude</span>
+                      <span class="targets-pop-hint">{r.pinkPerAptPct}% each</span>
+                    </div>
+                    <div class="targets-pink-flow">
+                      {#each r.eligiblePinkKeys as pinkKey (pinkKey)}
+                        <Checkbox
+                          id={`live-spark-pink-${pinkKey}`}
+                          checked={storedSparkTargets.wantedPinkKeys.includes(pinkKey)}
+                          label={PINK_APTITUDE_LABELS[pinkKey]}
+                          onchange={() => toggleSparkPinkTarget(pinkKey)}
+                        />
+                      {/each}
+                    </div>
+                  </div>
+
+                  {#if r.loopSkills.length > 0}
+                    <div class="targets-pop-section">
+                      <div class="targets-pop-sec-head">
+                        <span>Loop Whites</span>
+                        <span class="targets-pop-hint">{r.loopSkills.length} tracked</span>
+                      </div>
+                      <div class="targets-white-scroll">
+                        {#each r.loopSkills as entry (entry.skillId)}
+                          <div class="targets-check-row">
+                            <div class="targets-check-main">
+                              <Checkbox
+                                id={`live-spark-white-${entry.skillId}`}
+                                checked={isWhiteSkillTargeted(entry.skillId, r)}
+                                label={entry.name}
+                                onchange={() => toggleSparkWhiteSkillTarget(entry.skillId)}
+                              />
+                            </div>
+                            <span class="targets-white-meta">
+                              <span class="targets-tier-txt">
+                                {loopTierLabel(entry.tier)}
+                              </span>
+                              {#if entry.status === 'learned'}
+                                <span class="targets-hit-star">{entry.procPct}%</span>
+                              {/if}
+                            </span>
+                          </div>
+                        {/each}
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="targets-pop-foot">
+                    <span class="targets-pop-summary">
+                      Readiness {r.readinessScore}% ({r.readinessLabel})
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={sparkTargetCount === 0 && storedSparkTargets.loopRole === 'none'}
+                      onclick={clearSparkTargets}
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                </div>
+              </InspectPopover>
+            </div>
+
+            <div class="spark-role-status">
+              <Badge tone={readinessBadgeTone(r.readinessLabel)}>{r.readinessLabel}</Badge>
+              <strong class="spark-readiness-score">{r.readinessScore}%</strong>
+            </div>
+          </div>
+        {/if}
+      {/snippet}
+
+      {#snippet sparksReadinessContent()}
+        {#if liveSparkReadiness}
+          {@const r = liveSparkReadiness}
+          {@const rankTierLabel =
+            career.ratingFloor >= 28800
+              ? '28.8k+'
+              : career.ratingFloor >= 17500
+                ? '17.5k+'
+                : '<17.5k'}
+          {@const dirtSubLabel = r.dirtEligible
+            ? 'A/S Dirt'
+            : r.dirtFixNeeded
+              ? 'B Dirt fixable'
+              : 'No Dirt'}
+          {@const coreOrAllSkills = r.loopSkills}
+          {@const hitLoopCount = coreOrAllSkills.filter((s) => s.status === 'learned').length}
+          {@const hintedLoopCount = coreOrAllSkills.filter((s) => s.status === 'hinted').length}
+          <div
+            class="spark-readiness-panel"
+            aria-label="Mid-career live spark readiness"
+          >
+            <div class="spark-kpi-strip">
+              <div class="spark-kpi-cell">
+                <span>3★ Blue</span>
+                <strong>
+                  {(storedSparkTargets.wantedBlueStats.length > 0
+                    ? r.targetBlueHitPct
+                    : r.any3StarBluePct
+                  ).toFixed(1)}%
+                </strong>
+                <small>2★+ {r.any2PlusBluePct.toFixed(1)}%</small>
+              </div>
+              <div class="spark-kpi-cell">
+                <span>Pink</span>
+                <strong>1/{r.eligiblePinkKeys.length} ({r.pinkPerAptPct}%)</strong>
+                <small
+                  class:is-good={r.dirtEligible}
+                  class:is-warn={r.dirtFixNeeded}
+                >
+                  {dirtSubLabel}
+                </small>
+              </div>
+              <div class="spark-kpi-cell">
+                <span>Whites</span>
+                <strong>{r.expectedWhites}W</strong>
+                <small>{r.whiteCandidateCount} cand</small>
+              </div>
+              <div class="spark-kpi-cell">
+                <span>Rank</span>
+                <strong>
+                  {r.rankStarPoolPct[0]}/{r.rankStarPoolPct[1]}/{r.rankStarPoolPct[2]}%
+                </strong>
+                <small>{rankTierLabel}</small>
+              </div>
+            </div>
+
+            <div class="spark-stat-strip">
+              {#each r.perStatTiers as st (st.statIndex)}
+                {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
+                <div
+                  class="spark-stat-cell"
+                  title={st.nextThreshold
+                    ? `${st.shortLabel} ${st.value}: ${st.threeStarChancePct}% 3★ tier (need +${st.deficit} for ${st.nextThreshold})`
+                    : `${st.shortLabel} ${st.value}: Max 10% 3★ Blue tier (1100+)`}
+                >
+                  <div class="spark-stat-top">
+                    <span class="spark-stat-name">
+                      {#if statKey}
+                        <img
+                          src={statIcon(statKey)}
+                          alt=""
+                          width="10"
+                          height="10"
+                          decoding="async"
+                        />
+                      {/if}
+                      <span>{st.shortLabel}</span>
+                    </span>
+                    <strong class="spark-stat-val">{st.value}</strong>
+                  </div>
+                  <span class={`spark-stat-odds spark-odds--${st.tier}`}>
+                    {st.threeStarChancePct}% 3★
+                  </span>
+                </div>
+              {/each}
+            </div>
+
+            {#if r.statNudges.length > 0}
+              <div class="spark-nudge-bar">
+                <span class="spark-nudge-label">Next</span>
+                <div class="spark-nudge-items">
+                  {#each r.statNudges.slice(0, 3) as nudge (nudge.statIndex)}
+                    <span
+                      class="spark-nudge-chip"
+                      title={`Reaching ${nudge.target} ${nudge.shortLabel} raises overall 3-star Blue odds by +${nudge.gainPct}%`}
+                    >
+                      +{nudge.deficit}
+                      {nudge.shortLabel} → {nudge.target}
+                    </span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+
+            <div class="spark-checklist-block">
+              {#if activeLoopPreset.group !== 'general'}
+                {@const activePresetItems =
+                  effectiveMidSparksBucket === 'flex'
+                    ? activePresetFlexItems
+                    : activePresetCoreItems}
+                {@const hitPresetCount = activePresetItems.filter(
+                  (s) => s.status === 'learned'
+                ).length}
+                {@const hintedPresetCount = activePresetItems.filter(
+                  (s) => s.status === 'hinted'
+                ).length}
+                <div class="spark-section-head">
+                  <div class="spark-section-title-row">
+                    {#if activePresetFlexItems.length > 0}
+                      <SegmentedControl
+                        label="Looping skill tier"
+                        compact
+                        options={midSparksBucketOptions}
+                        value={effectiveMidSparksBucket}
+                        onchange={(next) => (midSparksBucket = next as 'core' | 'flex')}
+                      />
+                    {:else}
+                      <span>{activeLoopPreset.name} Core</span>
+                    {/if}
+                  </div>
+                  <span class="spark-section-meta">
+                    {hitPresetCount}/{activePresetItems.length} learned{#if hintedPresetCount > 0}, {hintedPresetCount}
+                      hinted{/if}
+                  </span>
+                </div>
+                <ul class="spark-checklist-list">
+                  {#each activePresetItems as entry (`preset-${entry.skillId}`)}
+                    <li
+                      class="spark-skill-row"
+                      class:is-learned={entry.status === 'learned'}
+                      class:is-hinted={entry.status === 'hinted'}
+                      title={`${entry.name} (${entry.bucket === 'core' ? 'Core' : 'Flex'} in ${activeLoopPreset.name})`}
+                    >
+                      <div class="spark-skill-main">
+                        <span
+                          class="spark-loop-tier"
+                          class:is-preset-core={entry.bucket === 'core'}
+                          class:is-high={entry.bucket === 'flex'}
+                        >
+                          {entry.bucket === 'core' ? 'Core' : 'Flex'}
+                        </span>
+                        <strong class="spark-skill-name">
+                          {entry.name}
+                        </strong>
+                        {#if entry.isKey}
+                          <span class="spark-combo-tag">Key</span>
+                        {/if}
+                      </div>
+                      <span
+                        class="spark-skill-status"
+                        class:is-learned={entry.status === 'learned'}
+                        class:is-hinted={entry.status === 'hinted'}
+                      >
+                        {#if entry.status === 'learned'}
+                          {entry.procPct}%
+                        {:else if entry.status === 'hinted'}
+                          Lv.{entry.hintLevel ?? 1}
+                        {:else}
+                          -
+                        {/if}
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <div class="spark-section-head">
+                  <span>Generic Loop Skills</span>
+                  <span class="spark-section-meta">
+                    {hitLoopCount}/{coreOrAllSkills.length} learned{#if hintedLoopCount > 0}, {hintedLoopCount}
+                      hinted{/if}
+                  </span>
+                </div>
+                <ul class="spark-checklist-list">
+                  {#each coreOrAllSkills as entry (entry.skillId)}
+                    <li
+                      class="spark-skill-row"
+                      class:is-learned={entry.status === 'learned'}
+                      class:is-hinted={entry.status === 'hinted'}
+                      title={entry.sourceHint}
+                    >
+                      <div class="spark-skill-main">
+                        <span class={`spark-loop-tier is-${entry.tier}`}>
+                          {loopTierLabel(entry.tier)}
+                        </span>
+                        <strong class="spark-skill-name">
+                          {entry.name}
+                        </strong>
+                        {#if entry.comboGroup}
+                          <span class="spark-combo-tag">{entry.comboGroup}</span>
+                        {/if}
+                      </div>
+                      <span
+                        class="spark-skill-status"
+                        class:is-learned={entry.status === 'learned'}
+                        class:is-hinted={entry.status === 'hinted'}
+                      >
+                        {#if entry.status === 'learned'}
+                          {entry.procPct}%
+                        {:else if entry.status === 'hinted'}
+                          Lv.{entry.hintLevel ?? 1}
+                        {:else}
+                          -
+                        {/if}
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
+
+            <div class="spark-context-strip">
+              <div
+                class="spark-context-row"
+                title={r.scenarioFit.note}
+              >
+                <span class="spark-context-key">
+                  {r.scenarioFit.scenarioName} ({scenarioMatchLabel(r.scenarioFit.loopMatch)})
+                </span>
+                <span class="spark-context-val">{r.scenarioFit.note}</span>
+              </div>
+              {#if r.scenarioFit.plusWarning}
+                <div class="spark-context-warn">{r.scenarioFit.plusWarning}</div>
+              {/if}
+              <div
+                class="spark-context-row"
+                title={r.g1RaceReadiness.rotationTip}
+              >
+                <span class="spark-context-key">
+                  {r.g1RaceReadiness.distinctG1Wins} G1 wins (+{r.g1RaceReadiness.whiteContribution.toFixed(
+                    1
+                  )}W)
+                </span>
+                <span class="spark-context-val">
+                  {r.g1RaceReadiness.rotationTip}
+                </span>
+              </div>
+            </div>
+          </div>
+        {/if}
       {/snippet}
 
       <footer
@@ -1668,14 +3491,31 @@
               <strong>{nextFanCheckWarning.when}</strong>
             </span>
           {/if}
-          {#if career.nextInspirationTurnsUntil !== null}
+          {#if career.nextInspirationTurnsUntil !== null || availableInspirationTurns.length > 0}
             <span class="footer-insp">
-              Inspiration
-              <strong>
-                {career.nextInspirationTurnsUntil <= 0
-                  ? 'now'
-                  : `in ${career.nextInspirationTurnsUntil}t`}
-              </strong>
+              {#if career.nextInspirationTurnsUntil !== null}
+                <span>
+                  Inspiration
+                  <strong>
+                    {career.nextInspirationTurnsUntil <= 0
+                      ? 'now'
+                      : `in ${career.nextInspirationTurnsUntil}t`}
+                  </strong>
+                </span>
+              {/if}
+              {#if availableInspirationTurns.length > 0}
+                <span class="footer-insp-actions">
+                  {#each availableInspirationTurns as inspTurn (inspTurn)}
+                    <Button
+                      variant={shownInspirationTurn === inspTurn ? 'primary' : 'secondary'}
+                      size="sm"
+                      onclick={() => toggleInspirationTurn(inspTurn)}
+                    >
+                      {inspTurn >= 50 ? `T${inspTurn} Senior` : `T${inspTurn} Classic`}
+                    </Button>
+                  {/each}
+                </span>
+              {/if}
             </span>
           {/if}
         </div>

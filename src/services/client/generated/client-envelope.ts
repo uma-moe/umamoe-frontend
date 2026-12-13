@@ -13,6 +13,7 @@ export interface ClientEnvelope {
   accountRef?: string | null;
   source?: string;
   region?: string;
+  inventorySource?: "memory" | "login";
   type:
     | "client.status"
     | "account.context"
@@ -30,12 +31,17 @@ export interface ClientEnvelope {
     | "career.event_effects"
     | "career.training_select"
     | "career.factors"
+    | "career.race_preview"
     | "career.race_result"
+    | "career.inspiration"
+    | "career.phase"
     | "gacha.pull"
     | "profile.sync"
     | "support_roster.snapshot"
+    | "characters.snapshot"
     | "cm.result"
     | "cm.race_history"
+    | "team_trials.match"
     | "achievements.snapshot"
     | "titles.snapshot";
   mode: "snapshot" | "delta" | "event";

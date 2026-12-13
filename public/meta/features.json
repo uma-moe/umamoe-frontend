@@ -183,6 +183,21 @@
       "source": "hakuraku"
     },
     {
+      "id": "team-trials",
+      "title": "Team Trials",
+      "description": "Analyze Uma Musume Team Trials replays, score breakdowns, skill activations, and optimize your 15-slot lineup.",
+      "path": "/competitive/team-trials",
+      "group": "competitive",
+      "icon": "trophy",
+      "navigation": "primary",
+      "width": "wide",
+      "status": "available",
+      "dataOwnership": "local",
+      "indexable": true,
+      "adSurface": null,
+      "source": "moe"
+    },
+    {
       "id": "skill-explorer",
       "title": "Skill Explorer",
       "description": "See what every Uma Musume skill is worth and where it procs on every course, by running style, surface and length.",

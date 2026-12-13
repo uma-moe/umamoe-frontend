@@ -36,7 +36,7 @@
   let menuOpen = $state(false);
   let loadedAvatar = $state('');
 
-  let utilityBar: HTMLElement;
+  let utilityBar = $state<HTMLElement>();
   let mobileMenu: HTMLElement;
 
   let menuTop = $state(60);
@@ -60,10 +60,29 @@
   let rail: HTMLElement;
   let routeContent: HTMLElement;
 
-  // The Christmas toggle and every decoration load after the first paint, outside the base shell.
+  function readInitialCompanionRail(): 'left' | 'right' | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('companion') === '1' && !sessionStorage.getItem('uma:companion-rail')) {
+        sessionStorage.setItem('uma:companion-rail', 'right');
+      }
+      const railSide = sessionStorage.getItem('uma:companion-rail');
+      if (railSide === 'left' || railSide === 'right') {
+        document.documentElement.dataset.companionRail = railSide;
+        return railSide;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
   let ChristmasToggle = $state<typeof import('./christmas/ChristmasToggle.svelte').default>();
-  // The sticky ad is fixed-position and starts its work on mount anyway, so loading it after paint shifts nothing.
   let StickyFooterAd = $state<typeof import('./ads/StickyFooterAd.svelte').default>();
+  let CompanionShellHost =
+    $state<typeof import('@/pages/companion/CompanionShellHost.svelte').default>();
+  let companionRailActive = $state(readInitialCompanionRail() !== null);
 
   function shellTargets(): ShellDecorationTargets {
     return { viewport, header: utilityBar, rail, routeContent };
@@ -164,13 +183,8 @@
 
   onMount(() => {
     if (tourAudience() === 'new') void loadTour();
-    try {
-      const railSide = sessionStorage.getItem('uma:companion-rail');
-      if (railSide === 'left' || railSide === 'right')
-        document.documentElement.dataset.companionRail = railSide;
-    } catch {
-      /* Ignore storage errors. */
-    }
+    const initialRail = readInitialCompanionRail();
+    if (initialRail) companionRailActive = true;
     void import('./christmas/ChristmasToggle.svelte')
       .then((module) => {
         ChristmasToggle = module.default;
@@ -265,24 +279,31 @@
   });
 
   $effect(() => {
-    if (isCompanion) return;
+    router.route.pathname;
+    if (isCompanion) return undefined;
     let railSide: string | null = null;
     try {
+      if (searchParams.get('companion') === '1' && !sessionStorage.getItem('uma:companion-rail')) {
+        sessionStorage.setItem('uma:companion-rail', 'right');
+      }
       railSide = sessionStorage.getItem('uma:companion-rail');
     } catch {
-      /* Ignore storage errors. */
+      railSide = null;
     }
-    if (railSide !== 'left' && railSide !== 'right') return;
-    document.documentElement.dataset.companionRail = railSide;
-    let cancelled = false;
-    let stop: (() => void) | undefined;
-    void import('@/pages/companion/companion-rail-sync').then((module) => {
-      if (!cancelled) stop = module.startCompanionRailSync();
-    });
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
+    const active = railSide === 'left' || railSide === 'right';
+    companionRailActive = active;
+    if (!active) return undefined;
+    document.documentElement.dataset.companionRail = railSide!;
+    if (!CompanionShellHost) {
+      let cancelled = false;
+      void import('@/pages/companion/CompanionShellHost.svelte').then((module) => {
+        if (!cancelled) CompanionShellHost = module.default;
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    return undefined;
   });
 </script>
 
@@ -290,7 +311,7 @@
   onkeydown={requestFindFromShortcut}
   onresize={closeNavigation}
   onscroll={() => {
-    if (menuOpen) menuTop = utilityBar.getBoundingClientRect().bottom;
+    if (menuOpen && utilityBar) menuTop = utilityBar.getBoundingClientRect().bottom;
   }}
 />
 
@@ -303,157 +324,161 @@
     class="app-shell"
     data-companion={isCompanion ? '' : undefined}
   >
-    <header
-      bind:this={utilityBar}
-      class="utility-bar"
-      data-shell-utility
-    >
-      <div class="mobile-heading">
-        <button
-          class="menu-toggle"
-          type="button"
-          aria-label="Open navigation"
-          aria-expanded={menuOpen}
-          popovertarget="app-mobile-navigation"
-          onclick={() => (menuTop = utilityBar.getBoundingClientRect().bottom)}
-        >
-          <Icon
-            name={menuOpen ? 'close' : 'menu'}
-            size={22}
-          />
-        </button>
-        <a
-          class="mobile-brand"
-          href="/"
-          aria-label="uma.moe home"
-        >
-          <LogoMark size={31} />
-          <strong>uma.moe</strong>
-        </a>
-      </div>
-      <div class="route-context">
-        <strong>{currentRoute?.title ?? 'uma.moe'}</strong>
-        <span>uma.moe</span>
-      </div>
-      <nav
-        class="header-navigation"
-        aria-label="Quick navigation"
+    {#if !isCompanion && !companionRailActive}
+      <header
+        bind:this={utilityBar}
+        class="utility-bar"
+        data-shell-utility
       >
-        <a
-          class="account-action veterans-action"
-          href="/veterans"
-          data-preload="hover"
-          aria-current={router.route.pathname.startsWith('/veterans') ? 'page' : undefined}
-        >
-          <Icon
-            name="veterans"
-            size={18}
-          />
-          <span>Veterans</span>
-        </a>
-      </nav>
-      <div class="utility-actions">
-        <button
-          class="account-action feedback-action"
-          type="button"
-          aria-label="Send feedback"
-          title="Send feedback"
-          onclick={openFeedback}
-        >
-          <Icon
-            name="send"
-            size={18}
-          />
-        </button>
-        <button
-          class="account-action"
-          type="button"
-          aria-label="Start guided tour"
-          onclick={startGuidedTour}
-        >
-          <Icon
-            name="help"
-            size={18}
-          />
-        </button>
-        <span class="christmas-toggle-wrap">
-          {#if ChristmasToggle}
-            <ChristmasToggle {shellTargets} />
-          {/if}
-        </span>
-        <IconButton
-          icon={$theme === 'dark' ? 'sun' : 'moon'}
-          label="Toggle theme"
-          onclick={toggleTheme}
-        />
-        {#if $authUser}
-          <div class="signed-in-account">
-            <Menu
-              label={`Account menu for ${accountName}`}
-              menuLabel="Your account"
-              items={accountItems}
-              onselect={(id) => {
-                if (id === 'logout') logout();
-              }}
-            >
-              {#snippet trigger()}
-                <span class="account-trigger">
-                  <span
-                    class="account-avatar"
-                    aria-hidden="true"
-                  >
-                    {accountInitials}{#if $authUser.avatar_url}
-                      <img
-                        src={$authUser.avatar_url}
-                        alt=""
-                        class:ready={loadedAvatar === $authUser.avatar_url}
-                        loading="eager"
-                        decoding="async"
-                        onload={(event) =>
-                          (loadedAvatar = event.currentTarget.getAttribute('src') ?? '')}
-                        onerror={() => (loadedAvatar = '')}
-                      />
-                    {/if}
-                  </span>
-                  <span class="account-name">{accountName}</span>
-                  <Icon
-                    name="chevron"
-                    size={12}
-                  />
-                </span>
-              {/snippet}
-              {#snippet header()}
-                <div class="account-identity">
-                  <small>Signed in as</small>
-                  <strong>{accountName}</strong>
-                  {#if ownProfile}
-                    <span>{ownProfile.label}</span>
-                  {/if}
-                </div>
-              {/snippet}
-            </Menu>
-          </div>
-        {:else if !$authReady}
-          <span class="account-action">
-            <Spinner
-              size={18}
-              label="Checking sign-in"
-            />
-          </span>
-        {:else}
-          <a
-            class="account-action"
-            href="/login"
-            aria-label="Sign in"
+        <div class="mobile-heading">
+          <button
+            class="menu-toggle"
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded={menuOpen}
+            popovertarget="app-mobile-navigation"
+            onclick={() => {
+              if (utilityBar) menuTop = utilityBar.getBoundingClientRect().bottom;
+            }}
           >
             <Icon
-              name="user"
+              name={menuOpen ? 'close' : 'menu'}
+              size={22}
+            />
+          </button>
+          <a
+            class="mobile-brand"
+            href="/"
+            aria-label="uma.moe home"
+          >
+            <LogoMark size={31} />
+            <strong>uma.moe</strong>
+          </a>
+        </div>
+        <div class="route-context">
+          <strong>{currentRoute?.title ?? 'uma.moe'}</strong>
+          <span>uma.moe</span>
+        </div>
+        <nav
+          class="header-navigation"
+          aria-label="Quick navigation"
+        >
+          <a
+            class="account-action veterans-action"
+            href="/veterans"
+            data-preload="hover"
+            aria-current={router.route.pathname.startsWith('/veterans') ? 'page' : undefined}
+          >
+            <Icon
+              name="veterans"
               size={18}
             />
+            <span>Veterans</span>
           </a>
-        {/if}
-      </div>
-    </header>
+        </nav>
+        <div class="utility-actions">
+          <button
+            class="account-action feedback-action"
+            type="button"
+            aria-label="Send feedback"
+            title="Send feedback"
+            onclick={openFeedback}
+          >
+            <Icon
+              name="send"
+              size={18}
+            />
+          </button>
+          <button
+            class="account-action"
+            type="button"
+            aria-label="Start guided tour"
+            onclick={startGuidedTour}
+          >
+            <Icon
+              name="help"
+              size={18}
+            />
+          </button>
+          <span class="christmas-toggle-wrap">
+            {#if ChristmasToggle}
+              <ChristmasToggle {shellTargets} />
+            {/if}
+          </span>
+          <IconButton
+            icon={$theme === 'dark' ? 'sun' : 'moon'}
+            label="Toggle theme"
+            onclick={toggleTheme}
+          />
+          {#if $authUser}
+            <div class="signed-in-account">
+              <Menu
+                label={`Account menu for ${accountName}`}
+                menuLabel="Your account"
+                items={accountItems}
+                onselect={(id) => {
+                  if (id === 'logout') logout();
+                }}
+              >
+                {#snippet trigger()}
+                  <span class="account-trigger">
+                    <span
+                      class="account-avatar"
+                      aria-hidden="true"
+                    >
+                      {accountInitials}{#if $authUser.avatar_url}
+                        <img
+                          src={$authUser.avatar_url}
+                          alt=""
+                          class:ready={loadedAvatar === $authUser.avatar_url}
+                          loading="eager"
+                          decoding="async"
+                          onload={(event) =>
+                            (loadedAvatar = event.currentTarget.getAttribute('src') ?? '')}
+                          onerror={() => (loadedAvatar = '')}
+                        />
+                      {/if}
+                    </span>
+                    <span class="account-name">{accountName}</span>
+                    <Icon
+                      name="chevron"
+                      size={12}
+                    />
+                  </span>
+                {/snippet}
+                {#snippet header()}
+                  <div class="account-identity">
+                    <small>Signed in as</small>
+                    <strong>{accountName}</strong>
+                    {#if ownProfile}
+                      <span>{ownProfile.label}</span>
+                    {/if}
+                  </div>
+                {/snippet}
+              </Menu>
+            </div>
+          {:else if !$authReady}
+            <span class="account-action">
+              <Spinner
+                size={18}
+                label="Checking sign-in"
+              />
+            </span>
+          {:else}
+            <a
+              class="account-action"
+              href="/login"
+              aria-label="Sign in"
+            >
+              <Icon
+                name="user"
+                size={18}
+              />
+            </a>
+          {/if}
+        </div>
+      </header>
+    {/if}
 
     <aside
       bind:this={rail}
@@ -495,13 +520,25 @@
       bind:this={routeContent}
       class="route-content"
     >
+      {#if companionRailActive && !isCompanion}
+        {#if CompanionShellHost}
+          <CompanionShellHost />
+        {:else}
+          <div
+            class="companion-chrome-placeholder"
+            aria-hidden="true"
+          ></div>
+        {/if}
+      {/if}
       <div
         class="route-view"
         aria-busy={$pendingRoute !== null}
       >
         {@render children()}
       </div>
-      <MoeFooter />
+      {#if !isCompanion && !companionRailActive}
+        <MoeFooter />
+      {/if}
     </div>
   </div>
 </div>
@@ -548,7 +585,7 @@
 {#if FindLoadedResults}
   <FindLoadedResults />
 {/if}
-{#if StickyFooterAd}
+{#if StickyFooterAd && !isCompanion && !companionRailActive}
   <StickyFooterAd />
 {/if}
 {#if tourLoadError && TourErrorDialog}

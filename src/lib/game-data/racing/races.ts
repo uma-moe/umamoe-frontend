@@ -450,6 +450,8 @@ export interface RaceProgramEntry extends RaceBadgeData {
   turnLabel: string;
   years: RaceYear[];
   needFanCount?: number;
+  courseId?: number;
+  startTime?: number;
   distance?: number;
   ground?: number;
   fanCount?: number;
