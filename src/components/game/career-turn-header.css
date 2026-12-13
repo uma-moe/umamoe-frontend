@@ -177,6 +177,7 @@
   --fans-width: 74px;
   --rating-width: 214px;
   display: flex;
+  flex-grow: 1;
   align-items: stretch;
   border-top: 1px solid var(--border-subtle);
   font-variant-numeric: tabular-nums;
@@ -382,6 +383,7 @@
 
 .stats-strip {
   display: grid;
+  flex-grow: 1;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   border-top: 1px solid var(--border-subtle);
 }
@@ -389,6 +391,7 @@
 .stat-cell {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
   min-width: 0;
   padding: 6px 9px 6px;
@@ -478,6 +481,7 @@
 .hero-advisory-bar {
   display: flex;
   align-items: center;
+  margin-top: auto;
   gap: 6px;
   padding: 4px 10px;
   border-top: 1px solid var(--border-subtle);

@@ -17,6 +17,10 @@
   overflow: auto;
 }
 
+.panel-surface:not([popover]) .panel-content > :global(.cockpit-hero) {
+  flex: 1 0 auto;
+}
+
 .panel-surface:popover-open {
   display: flex;
   flex-direction: column;

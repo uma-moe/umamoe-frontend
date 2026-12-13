@@ -579,3 +579,109 @@ test('the overlap menu can recover a fully covered turn header', async ({ page }
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect.poll(() => topPanelAtCenter(header)).toBe('timeline');
 });
+
+test('the turn hint sits between the stats and the bottom edge at every header size', async ({
+  page
+}) => {
+  await page.goto(sampleTurn);
+  const header = page.locator('[data-training-block="header"]');
+  const hint = header.locator('.hero-advisory-bar');
+  const resize = header.getByRole('button', { name: 'Resize Turn header', exact: true });
+
+  async function expectFlushHint() {
+    await expect(hint).toBeVisible({ timeout: 15_000 });
+    await expect(async () => {
+      const gaps = await header.evaluate((panel) => {
+        const stats = panel.querySelector('.stats-strip')?.getBoundingClientRect();
+        const hint = panel.querySelector('.hero-advisory-bar')?.getBoundingClientRect();
+        if (!stats || !hint) throw new Error('Missing turn stats or hint');
+
+        return {
+          above: hint.top - stats.bottom,
+          below: panel.getBoundingClientRect().bottom - hint.bottom
+        };
+      });
+
+      expect(Math.abs(gaps.above), 'Gap between stats and hint').toBeLessThanOrEqual(2);
+      expect(Math.abs(gaps.below), 'Gap below hint').toBeLessThanOrEqual(2);
+    }).toPass({ timeout: 5_000 });
+  }
+
+  await expectFlushHint();
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  const original = await gridBox(header);
+  await expectFlushHint();
+
+  await resize.press('Shift+ArrowDown');
+  const enlargedHeight = String(original.height + 4);
+  await expect(header).toHaveAttribute('data-grid-h', enlargedHeight);
+  await expectFlushHint();
+
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(resize).toBeHidden();
+  await expectFlushHint();
+  await page.reload();
+  await expect(header).toHaveAttribute('data-grid-h', enlargedHeight, { timeout: 15_000 });
+  await expectFlushHint();
+});
+
+test('enlarging Training offers scales its content while edit controls keep their size', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(sampleTurn);
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  const training = page.locator('[data-training-block="training"]');
+  const surface = training.locator('.panel-surface');
+  const heading = training.getByRole('heading', { name: 'Training', exact: true });
+  const tools = training.locator('.panel-tools');
+  const resize = training.getByRole('button', { name: 'Resize Training offers', exact: true });
+  const contentZoom = () =>
+    surface.evaluate((element) => parseFloat(getComputedStyle(element).zoom));
+
+  const sizeInStage = (target: Locator) =>
+    target.evaluate((element) => {
+      const scale = Number(element.closest('[data-companion-stage]')?.getAttribute('data-scale'));
+      if (!(scale > 0)) throw new Error('Missing companion stage scale');
+
+      const { width, height } = element.getBoundingClientRect();
+      return { width: width / scale, height: height / scale };
+    });
+
+  await expect(heading).toBeVisible();
+  const initialZoom = await contentZoom();
+  const originalHeading = await sizeInStage(heading);
+  const originalTools = await sizeInStage(tools);
+  const originalGrip = await sizeInStage(resize);
+
+  async function expectLargerContent() {
+    await expect(async () => {
+      const zoom = await contentZoom();
+      const size = await sizeInStage(heading);
+      expect(zoom).toBeGreaterThan(1);
+      expect(zoom).toBeGreaterThan(initialZoom);
+      expect(size.width).toBeGreaterThan(originalHeading.width);
+      expect(size.height).toBeGreaterThan(originalHeading.height);
+    }).toPass({ timeout: 5_000 });
+  }
+
+  for (let step = 0; step < 12; step++) await resize.press('Shift+ArrowDown');
+  for (let step = 0; step < 4; step++) await resize.press('Shift+ArrowRight');
+
+  await expectLargerContent();
+  const enlargedTools = await sizeInStage(tools);
+  const enlargedGrip = await sizeInStage(resize);
+  expect(Math.abs(enlargedTools.height - originalTools.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(enlargedGrip.width - originalGrip.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(enlargedGrip.height - originalGrip.height)).toBeLessThanOrEqual(1);
+
+  const enlarged = await gridBox(training);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(resize).toBeHidden();
+  await expectLargerContent();
+
+  await page.reload();
+  await expect(heading).toBeVisible({ timeout: 15_000 });
+  expect(await gridBox(training)).toEqual(enlarged);
+  await expectLargerContent();
+});
