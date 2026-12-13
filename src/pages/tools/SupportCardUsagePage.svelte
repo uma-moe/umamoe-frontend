@@ -2,7 +2,6 @@
   import AppPage from '@/layouts/AppPage.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
-  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import LimitBreak from '@/components/game/LimitBreak.svelte';
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
@@ -24,7 +23,7 @@
   import { supportCardUsageRepository } from './support-cards/support-card-usage-repository';
   import {
     hasTopThree,
-    isRareCard,
+    isLowUseCard,
     isStyle,
     supportCardUsageRows,
     type SupportCardUsage,
@@ -50,6 +49,12 @@
 
   const baseColumns: TableColumn[] = [
     { key: 'card', label: 'Card' },
+    {
+      key: 'type',
+      label: 'Type',
+      sortable: true,
+      sortValue: (record) => typeFilters.indexOf(parseTypeFilter(String(record.type)))
+    },
     { key: 'ownerShare', label: 'Players', short: 'Use', numeric: true, sortable: true },
     { key: 'topShare', label: 'Top teams', short: 'Top', numeric: true, sortable: true },
     { key: 'topLift', label: 'Top vs all', short: 'Lift', numeric: true, sortable: true },
@@ -60,7 +65,7 @@
 
   const columnHelp: Record<string, string> = {
     Players:
-      'Share of players with at least one runner whose deck has this card. Cards under 0.5% stay hidden until Rare is checked.',
+      'Share of players with at least one runner whose deck has this card. Cards under 0.5% are hidden as low use until you include them.',
     'Top teams':
       'Share of players in the top 10% of teams by win rate (95% lower bound) who bring this card.',
     'Top vs all':
@@ -81,7 +86,7 @@
   let datasetsLoaded = $state(false);
   let snapshotId = $state(params.get('snapshot') ?? '');
   let typeFilter = $state<TypeFilter>(parseTypeFilter(params.get('type')));
-  let showRareCards = $state(params.get('rare') === 'shown');
+  let showLowUseCards = $state(params.get('lowUse') === 'shown');
   let styleFilter = $state<StyleFilter>(parseStyleFilter(params.get('style')));
   let catalog = $state<ReadonlyMap<number, SupportCardData>>(new Map());
   let manifestError = $state('');
@@ -95,7 +100,7 @@
   );
 
   const typeOptions = [
-    { value: 'all', label: 'All' },
+    { value: 'all', label: 'All types' },
     ...typeFilters.map((type) => ({ value: type, label: type, image: statIconByName(type) }))
   ];
 
@@ -122,12 +127,14 @@
 
   const usageRows = $derived(usageSlice ? supportCardUsageRows(usageSlice, catalog) : []);
 
-  const visibleRows = $derived(
-    usageRows.filter((row) => {
-      const matchesType = typeFilter === 'all' || row.type === typeFilter;
+  const typeRows = $derived(
+    typeFilter === 'all' ? usageRows : usageRows.filter((row) => row.type === typeFilter)
+  );
 
-      return matchesType && (showRareCards || !isRareCard(row));
-    })
+  const lowUseCount = $derived(typeRows.filter(isLowUseCard).length);
+
+  const visibleRows = $derived(
+    showLowUseCards ? typeRows : typeRows.filter((row) => !isLowUseCard(row))
   );
 
   const rowsById = $derived(new Map(visibleRows.map((row) => [row.id, row])));
@@ -136,6 +143,7 @@
     visibleRows.map((row) => ({
       id: row.id,
       card: row.name,
+      type: row.type ?? '',
       ownerShare: row.ownerShare,
       topShare: row.topShare,
       topLift: row.topLift,
@@ -241,8 +249,8 @@
     else url.searchParams.set('type', typeFilter);
     if (styleFilter === 'all') url.searchParams.delete('style');
     else url.searchParams.set('style', String(styleFilter));
-    if (showRareCards) url.searchParams.set('rare', 'shown');
-    else url.searchParams.delete('rare');
+    if (showLowUseCards) url.searchParams.set('lowUse', 'shown');
+    else url.searchParams.delete('lowUse');
 
     history.replaceState(history.state, '', url);
   });
@@ -284,28 +292,14 @@
 >
   {#snippet actions()}
     {#if snapshots.length}
-      <div class="header-controls">
-        <div class="dataset-picker">
-          <SelectField
-            id="support-usage-snapshot"
-            label="Dataset"
-            hideLabel
-            options={snapshotOptions}
-            bind:value={snapshotId}
-          />
-        </div>
-        {#if availableStyles.length}
-          <div class="style-picker">
-            <SelectField
-              id="support-usage-style"
-              label="Running style"
-              hideLabel
-              options={styleOptions}
-              value={String(styleFilter)}
-              onchange={(value) => (styleFilter = parseStyleFilter(value))}
-            />
-          </div>
-        {/if}
+      <div class="dataset-picker">
+        <SelectField
+          id="support-usage-snapshot"
+          label="Dataset"
+          hideLabel
+          options={snapshotOptions}
+          bind:value={snapshotId}
+        />
       </div>
     {/if}
   {/snippet}
@@ -346,21 +340,40 @@
   {:else}
     <section class="usage">
       <div class="filters">
-        <SegmentedControl
-          label="Support type"
-          options={typeOptions}
-          value={typeFilter}
-          onchange={(value) => (typeFilter = parseTypeFilter(value))}
-          compact
-        />
-        <div class="rare-toggle">
-          <Checkbox
-            id="support-usage-rare"
-            label="Rare"
-            ariaLabel="Show rare cards"
-            bind:checked={showRareCards}
-          />
+        <div class="pickers">
+          <div class="type-picker">
+            <SelectField
+              id="support-usage-type"
+              label="Support type"
+              hideLabel
+              options={typeOptions}
+              value={typeFilter}
+              onchange={(value) => (typeFilter = parseTypeFilter(value))}
+            />
+          </div>
+          {#if availableStyles.length}
+            <div class="style-picker">
+              <SelectField
+                id="support-usage-style"
+                label="Running style"
+                hideLabel
+                options={styleOptions}
+                value={String(styleFilter)}
+                onchange={(value) => (styleFilter = parseStyleFilter(value))}
+              />
+            </div>
+          {/if}
         </div>
+        {#if lowUseCount > 0}
+          <div class="low-use-toggle">
+            <Checkbox
+              id="support-usage-low-use"
+              label="{lowUseCount} low-use {lowUseCount === 1 ? 'card' : 'cards'}"
+              ariaLabel="Include {lowUseCount} cards fewer than 0.5% of players bring"
+              bind:checked={showLowUseCards}
+            />
+          </div>
+        {/if}
       </div>
       <DataTable
         caption="Support card usage in this Champions Meeting"
@@ -378,6 +391,20 @@
             -
           {:else if column.key === 'card'}
             {@render cardCell(row)}
+          {:else if column.key === 'type'}
+            {@const icon = row.type && statIconByName(row.type)}
+            {#if row.type && icon}
+              <img
+                class="type-icon"
+                src={icon}
+                alt={row.type}
+                title={row.type}
+                width="22"
+                height="22"
+              />
+            {:else}
+              -
+            {/if}
           {:else if column.key === 'topLift'}
             {row.topLift.toFixed(1)}x
           {:else if column.key === 'averageLimitBreak'}
@@ -419,6 +446,10 @@
     gap: 8px;
   }
 
+  .type-icon {
+    display: block;
+  }
+
   .filters {
     display: flex;
     align-items: center;
@@ -437,24 +468,42 @@
     font-size: 0.85em;
   }
 
-  .rare-toggle {
+  .low-use-toggle {
     flex: none;
   }
 
-  .header-controls {
+  .dataset-picker {
+    width: 400px;
+    max-width: 100%;
+  }
+
+  .pickers {
     display: flex;
     gap: 6px;
     min-width: 0;
   }
 
-  .dataset-picker {
-    flex: 1 1 auto;
-    min-width: 0;
+  .type-picker,
+  .style-picker {
+    width: 160px;
   }
 
-  .style-picker {
-    flex: none;
-    width: 150px;
+  @media (max-width: 767px) {
+    .dataset-picker {
+      width: 100%;
+    }
+
+    .filters {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .type-picker,
+    .style-picker {
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+    }
   }
 
   .card-identity {

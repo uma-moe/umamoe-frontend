@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
-import { isRareCard, parseSupportCardUsage, supportCardUsageRows } from './support-card-usage';
+import { isLowUseCard, parseSupportCardUsage, supportCardUsageRows } from './support-card-usage';
 
 const response = {
   snapshotId: 'cm23',
@@ -140,9 +140,9 @@ describe('supportCardUsageRows', () => {
   });
 });
 
-describe('isRareCard', () => {
-  it('treats cards below half a percent of players as rare', () => {
-    expect(isRareCard({ ownerShare: 0.0049 })).toBe(true);
-    expect(isRareCard({ ownerShare: 0.005 })).toBe(false);
+describe('isLowUseCard', () => {
+  it('treats cards below half a percent of players as low use', () => {
+    expect(isLowUseCard({ ownerShare: 0.0049 })).toBe(true);
+    expect(isLowUseCard({ ownerShare: 0.005 })).toBe(false);
   });
 });

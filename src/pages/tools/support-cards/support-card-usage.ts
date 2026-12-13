@@ -76,7 +76,7 @@ export interface SupportCardUsageRow {
 }
 
 // Cards this few players bring are mostly old R and SR cards, so the table hides them by default.
-const RARE_OWNER_SHARE = 0.005;
+const LOW_USE_OWNER_SHARE = 0.005;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -262,6 +262,6 @@ export function hasTopThree(usage: SupportCardUsageSlice): boolean {
   return usage.cards.some((card) => card.topThree !== undefined);
 }
 
-export function isRareCard(row: Pick<SupportCardUsageRow, 'ownerShare'>): boolean {
-  return row.ownerShare < RARE_OWNER_SHARE;
+export function isLowUseCard(row: Pick<SupportCardUsageRow, 'ownerShare'>): boolean {
+  return row.ownerShare < LOW_USE_OWNER_SHARE;
 }
