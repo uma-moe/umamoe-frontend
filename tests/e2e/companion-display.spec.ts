@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 
 const sampleTurn = '/companion/career?sample=1';
@@ -19,6 +19,40 @@ async function saveVisibility(page: Page) {
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
+}
+
+async function gridBox(block: Locator) {
+  await expect(block).toHaveAttribute('data-grid-x', /^\d+$/);
+  return block.evaluate((element) => {
+    const cell = (key: string) => {
+      const value = element.getAttribute('data-grid-' + key);
+      if (value === null || !/^\d+$/.test(value)) throw new Error('Invalid grid cell ' + key);
+
+      return Number(value);
+    };
+
+    return { x: cell('x'), y: cell('y'), width: cell('w'), height: cell('h') };
+  });
+}
+
+async function expectSeparatePanels(page: Page) {
+  const panels = await page.locator('[data-training-block]').evaluateAll((blocks) =>
+    blocks.map((block) => {
+      const { left, top, right, bottom } = block.getBoundingClientRect();
+      return { name: block.getAttribute('data-training-block'), left, top, right, bottom };
+    })
+  );
+
+  expect(panels.length).toBeGreaterThan(1);
+  for (const [index, panel] of panels.entries()) {
+    for (const other of panels.slice(index + 1)) {
+      const width = Math.min(panel.right, other.right) - Math.max(panel.left, other.left);
+      const height = Math.min(panel.bottom, other.bottom) - Math.max(panel.top, other.top);
+      expect(Math.min(width, height), panel.name + ' overlaps ' + other.name).toBeLessThanOrEqual(
+        1
+      );
+    }
+  }
 }
 
 test.beforeEach(async ({ page }) => {
@@ -103,10 +137,12 @@ test('Matrix and Cards share the EV score and energy change choices', async ({ p
 test('Escape closes Visibility before it discards a pending keyboard move', async ({ page }) => {
   await page.goto(sampleTurn);
   const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
-  const first = page.locator('[data-training-block]').first();
+  const timeline = page.locator('[data-training-block="timeline"]');
   await edit.click();
-  await page.getByRole('button', { name: 'Move Timeline', exact: true }).press('ArrowUp');
-  await expect(first).toHaveAttribute('data-training-block', 'timeline');
+  const initial = await gridBox(timeline);
+  const moved = { ...initial, y: initial.y + 1 };
+  await timeline.getByRole('button', { name: 'Move Timeline', exact: true }).press('ArrowDown');
+  expect(await gridBox(timeline)).toEqual(moved);
 
   const visibility = page.getByRole('button', { name: 'Visibility', exact: true });
   await visibility.click();
@@ -115,11 +151,12 @@ test('Escape closes Visibility before it discards a pending keyboard move', asyn
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(visibility).toBeVisible();
-  await expect(first).toHaveAttribute('data-training-block', 'timeline');
+  expect(await gridBox(timeline)).toEqual(moved);
 
   await page.keyboard.press('Escape');
   await expect(edit).toBeVisible();
-  await expect(first).toHaveAttribute('data-training-block', 'header');
+  await expect(timeline).toBeVisible();
+  await expect(timeline).not.toHaveAttribute('data-grid-y');
 });
 
 test('Settings can restore hidden training offers on a narrow screen', async ({ page }) => {
@@ -191,74 +228,154 @@ test('a minimal display keeps the current turn and a way to restore every panel'
   await expect(page.getByRole('button', { name: 'Preview Event' })).toBeVisible();
 });
 
-test('dragging Training offers after Skill planner saves the desktop layout until reset', async ({
-  page,
-  isMobile
+test('dragging and resizing Training offers persists until the layout is reset', async ({
+  page
 }) => {
-  test.skip(isMobile, 'Mouse dragging between desktop columns');
   await page.goto(sampleTurn);
-  const panels = page.locator('[data-training-block="training"], [data-training-block="skills"]');
-  const panelOrder = () =>
-    panels.evaluateAll((blocks) =>
-      blocks.map((block) => block.getAttribute('data-training-block'))
-    );
-  const original = ['training', 'skills'];
-  const reordered = ['skills', 'training'];
-  await expect.poll(panelOrder, { timeout: 15_000 }).toEqual(original);
+  const training = page.locator('[data-training-block="training"]');
+  const move = training.getByRole('button', { name: 'Move Training offers', exact: true });
+  const resize = training.getByRole('button', { name: 'Resize Training offers', exact: true });
+  await expect(training).toBeVisible({ timeout: 15_000 });
+  await expect(training).not.toHaveAttribute('data-grid-x');
+  await expect(move).toBeHidden();
+  await expect(resize).toBeHidden();
 
-  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
-  const handleCenter = (name: string) =>
-    panels.getByRole('button', { name, exact: true }).evaluate((button) => {
+  async function dragDown(handle: Locator) {
+    await handle.scrollIntoViewIfNeeded();
+    const start = await handle.evaluate((button) => {
       const { x, y, width, height } = button.getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
     });
 
-  const start = await handleCenter('Move Training offers');
-  const end = await handleCenter('Move Skill planner');
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 12 });
-  await page.mouse.up();
-  await expect.poll(panelOrder).toEqual(reordered);
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y + 48, { steps: 8 });
+    await page.mouse.up();
+  }
 
-  await expect.poll(panelOrder).toEqual(reordered);
-  const [planner, training] = await panels.evaluateAll((blocks) =>
-    blocks.map((block) => {
-      const { left, top } = block.getBoundingClientRect();
-      return { left, top };
-    })
-  );
-  expect(planner.left).toBeLessThan(training.left);
-  expect(Math.abs(planner.top - training.top)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  const original = await gridBox(training);
+  await dragDown(move);
+  const moved = await gridBox(training);
+  expect(moved.y).toBeGreaterThan(original.y);
+  expect(moved).toEqual({ ...original, y: moved.y });
+
+  await dragDown(resize);
+  const resized = await gridBox(training);
+  expect(resized.height).toBeGreaterThan(moved.height);
+  expect(resized).toEqual({ ...moved, height: resized.height });
+  await expectSeparatePanels(page);
+
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(move).toBeHidden();
+  await expect(resize).toBeHidden();
+  expect(await gridBox(training)).toEqual(resized);
 
   await page.reload();
-  await expect.poll(panelOrder, { timeout: 15_000 }).toEqual(reordered);
+  await expect(training).toBeVisible({ timeout: 15_000 });
+  expect(await gridBox(training)).toEqual(resized);
+  await expectSeparatePanels(page);
+
   const dialog = await openVisibility(page);
   await dialog.getByRole('button', { name: 'Reset defaults' }).click();
   await saveVisibility(page);
-  await expect.poll(panelOrder).toEqual(original);
+  await expect(training).toBeVisible();
+  await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
 });
 
-test('ArrowDown moves the support deck after Scenario on wide and narrow layouts', async ({
+test('arrow keys resize and move Timeline one grid cell at a time', async ({ page }) => {
+  await page.goto(sampleTurn);
+  const timeline = page.locator('[data-training-block="timeline"]');
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  const move = timeline.getByRole('button', { name: 'Move Timeline', exact: true });
+  const resize = timeline.getByRole('button', { name: 'Resize Timeline', exact: true });
+  const original = await gridBox(timeline);
+  const relativePosition = () =>
+    timeline.evaluate((element) => {
+      const header = document.querySelector('[data-training-block="header"]');
+      if (!header) throw new Error('Missing turn header');
+
+      const origin = header.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return {
+        x: (rect.left - origin.left) / origin.width,
+        y: (rect.top - origin.top) / origin.height,
+        width: rect.width / origin.width,
+        height: rect.height / origin.height
+      };
+    });
+  const before = await relativePosition();
+
+  await resize.press('ArrowLeft');
+  await resize.press('ArrowDown');
+  const resized = { ...original, width: original.width - 1, height: original.height + 1 };
+  expect(await gridBox(timeline)).toEqual(resized);
+
+  await move.press('ArrowRight');
+  await move.press('ArrowDown');
+  const moved = { ...resized, x: resized.x + 1, y: resized.y + 1 };
+  expect(await gridBox(timeline)).toEqual(moved);
+  const after = await relativePosition();
+  expect(after.x).toBeGreaterThan(before.x);
+  expect(after.y).toBeGreaterThan(before.y);
+  expect(after.width).toBeLessThan(before.width);
+  expect(after.height).toBeGreaterThan(before.height);
+  await expectSeparatePanels(page);
+
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  await resize.press('ArrowDown');
+  expect(await gridBox(timeline)).toEqual({ ...moved, height: moved.height + 1 });
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await gridBox(timeline)).toEqual(moved);
+});
+
+test('resizing Timeline from the left keeps its right edge and the tall layout independent', async ({
   page
 }) => {
+  const wide = { width: 1440, height: 900 };
+  const tall = { width: 390, height: 844 };
+  await page.setViewportSize(wide);
   await page.goto(sampleTurn);
-  const deck = page.locator('[data-training-block="deck"]');
-  const scenario = page.locator('[data-training-block="scenario"]');
-  await expect(deck).toBeVisible({ timeout: 15_000 });
-
-  const handle = deck.getByRole('button', { name: 'Move Support deck', exact: true });
-  await expect(handle).toBeHidden();
+  const stage = page.locator('[data-stage-layout]');
+  const timeline = page.locator('[data-training-block="timeline"]');
+  await expect(stage).toHaveAttribute('data-stage-layout', 'wide', { timeout: 15_000 });
   await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
-  await expect(scenario).toBeVisible();
-  await expect(scenario.or(deck).first()).toHaveAttribute('data-training-block', 'deck');
-  await handle.press('ArrowDown');
-  await expect(scenario.or(deck).first()).toHaveAttribute('data-training-block', 'scenario');
+  await expect(timeline).toHaveAttribute('data-grid-w', '24');
+
+  const original = await gridBox(timeline);
+  const leftEdge = timeline.locator('[data-resize="w"]');
+  await leftEdge.scrollIntoViewIfNeeded();
+  const start = await leftEdge.evaluate((handle) => {
+    const { left, top, width, height } = handle.getBoundingClientRect();
+    return { x: left + width / 2, y: top + height / 2 };
+  });
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 70, start.y, { steps: 8 });
+  await page.mouse.up();
+
+  await expect(timeline).toHaveAttribute('data-grid-x', /^[1-9]\d*$/);
+  const wideBox = await gridBox(timeline);
+  expect(wideBox.width).toBeLessThan(original.width);
+  expect(wideBox.x + wideBox.width).toBe(original.x + original.width);
+
+  await page.setViewportSize(tall);
+  await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
+  await expect(timeline).toHaveAttribute('data-grid-w', '12');
+  await expect(timeline).toHaveAttribute('data-grid-x', '0');
+  const tallBox = await gridBox(timeline);
+  await timeline.getByRole('button', { name: 'Move Timeline', exact: true }).press('ArrowDown');
+  await expect(timeline).toHaveAttribute('data-grid-y', String(tallBox.y + 1));
+
+  await page.setViewportSize(wide);
+  await expect(stage).toHaveAttribute('data-stage-layout', 'wide');
+  await expect(timeline).toHaveAttribute('data-grid-w', String(wideBox.width));
+  expect(await gridBox(timeline)).toEqual(wideBox);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
-  await expect(handle).toBeHidden();
-  await expect(scenario).toBeVisible();
-  await expect(deck).toBeVisible();
-  await expect(scenario.or(deck).first()).toHaveAttribute('data-training-block', 'scenario');
+  await page.setViewportSize(tall);
+  await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
+  await expect(timeline).toHaveAttribute('data-grid-y', String(tallBox.y + 1));
+  expect(await gridBox(timeline)).toEqual({ ...tallBox, y: tallBox.y + 1 });
 });

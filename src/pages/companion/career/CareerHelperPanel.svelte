@@ -22,6 +22,7 @@
     type GainDisplayMode
   } from '@/components/game/FacilityTrainingTable.svelte';
   import TrainingLayout from './display/TrainingLayout.svelte';
+  import type { TrainingGrid } from './display/training-grid';
   import { usesCompactTrainingLayout } from './display/training-layout';
   import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
   import ScenarioTrackerPanel from '@/components/game/ScenarioTrackerPanel.svelte';
@@ -2107,7 +2108,9 @@
   );
 
   const compactLayout = $derived(
-    !editingLayout && usesCompactTrainingLayout(stageLayout, display.order)
+    !editingLayout &&
+      !display.grids[stageLayout] &&
+      usesCompactTrainingLayout(stageLayout, display.order)
   );
 
   const utilityTabItems = $derived.by<TabItem[]>(() => {
@@ -2183,6 +2186,10 @@
   const showFooter = $derived(
     display.footer.counters || display.footer.levels || showFanWarning || showInspirationTimer
   );
+
+  function changeGrid(grid: TrainingGrid | undefined) {
+    layoutDraft = { ...display, grids: { ...display.grids, [stageLayout]: grid } };
+  }
 
   function toggleLayoutEditing() {
     if (layoutDraft) {
@@ -3453,7 +3460,8 @@
         layout={stageLayout}
         order={display.order}
         editing={editingLayout}
-        onreorder={(order) => (layoutDraft = { ...display, order })}
+        grid={display.grids[stageLayout]}
+        ongridchange={changeGrid}
         onhide={(block) => (layoutDraft = hideTrainingBlock(display, block))}
         oncancel={() => (layoutDraft = null)}
         blocks={{

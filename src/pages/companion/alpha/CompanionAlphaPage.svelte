@@ -48,11 +48,12 @@
       </p>
       <p>
         Select <strong>Edit layout</strong>
-        beside Tools. Drag a panel by its handle, hide it with the eye button or open
+        beside Tools. Drag a panel by its title and resize it from an edge or corner. Hide it with the
+        eye button or open
         <strong>Visibility</strong>
         to bring it back. Select
         <strong>Done</strong>
-        to save your layout in this browser.
+        to save your layout in this browser. Wide and tall windows keep separate layouts.
       </p>
     </section>
 

@@ -1,0 +1,206 @@
+.panel-grid {
+  display: grid;
+  position: relative;
+  min-width: 0;
+}
+
+.guides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--border-subtle);
+  pointer-events: none;
+}
+
+[data-training-block] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--card-surface-bg);
+  outline: 1px solid var(--border-subtle);
+  outline-offset: -1px;
+}
+
+.editing [data-training-block] {
+  margin: 3px;
+  outline-color: var(--border-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.editing [data-training-block]:hover,
+.editing [data-training-block]:focus-within,
+.editing [data-training-block].moving {
+  outline: 2px solid var(--accent-primary);
+}
+
+.panel-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.panel-tools {
+  --control-height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  flex: none;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.panel-tools :global(.ui-button) {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 6px;
+  flex: none;
+}
+
+.panel-tools :global(.ui-button svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.panel-handle {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-height);
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel-handle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-handle:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+
+.panel-handle:hover,
+.moving .panel-handle {
+  color: var(--accent-primary);
+}
+
+.size,
+.instructions {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.instructions {
+  margin-right: 12px;
+}
+
+.dragging {
+  user-select: none;
+}
+
+.dragging .panel-body {
+  pointer-events: none;
+}
+
+.moving .panel-tools {
+  background: var(--color-accent-soft);
+}
+
+.moving .panel-handle {
+  cursor: grabbing;
+}
+
+.resize {
+  position: absolute;
+  z-index: 2;
+  background: transparent;
+  touch-action: none;
+  padding: 0;
+  border: 0;
+  color: var(--accent-primary);
+}
+
+[data-resize='e'],
+[data-resize='w'] {
+  inset-block: 14px;
+  width: 9px;
+  cursor: ew-resize;
+}
+
+[data-resize='n'],
+[data-resize='s'] {
+  inset-inline: 14px;
+  height: 9px;
+  cursor: ns-resize;
+}
+
+[data-resize^='n'] {
+  top: -3px;
+}
+
+[data-resize^='s'] {
+  bottom: -3px;
+}
+
+[data-resize$='e'] {
+  right: -3px;
+}
+
+[data-resize$='w'] {
+  left: -3px;
+}
+
+[data-resize='ne'],
+[data-resize='sw'],
+[data-resize='nw'],
+[data-resize='se'] {
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+}
+
+[data-resize='ne'],
+[data-resize='sw'] {
+  cursor: nesw-resize;
+}
+
+[data-resize='se'] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 28px;
+  height: 28px;
+}
+
+.resize svg {
+  background: var(--bg-tertiary);
+  border-top-left-radius: var(--radius-sm);
+}
+
+.resize:hover,
+.resize:focus-visible {
+  outline: 1px solid var(--accent-primary);
+  background: var(--color-accent-soft);
+}

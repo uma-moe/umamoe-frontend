@@ -95,6 +95,23 @@ describe('Career Helper display', () => {
     expect(display.footer.fans).toBe(false);
   });
 
+  it('saves wide and tall grids separately in the existing browser preference', () => {
+    const wide = { training: { x: 5, y: 10, w: 17, h: 20 } };
+    const tall = { training: { x: 0, y: 12, w: 12, h: 18 } };
+    const display = readTrainingDisplay({ grids: { wide, tall } });
+
+    expect(saveTrainingDisplay(display)).toBe(true);
+    expect(loadTrainingDisplay().grids).toEqual({ wide, tall });
+  });
+
+  it('only resets the invalid grid when opening a saved layout', () => {
+    const wide = { training: { x: 5, y: 10, w: 17, h: 20 } };
+    const display = readTrainingDisplay({ grids: { wide, tall: wide }, panels: { skills: false } });
+
+    expect(display.grids).toEqual({ wide, tall: undefined });
+    expect(display.panels.skills).toBe(false);
+  });
+
   it('recovers an empty training table without resetting the other sections', () => {
     const rows = Object.fromEntries(OFFER_DETAILS.map((key) => [key, false]));
     const display = readTrainingDisplay({ rows, panels: { timeline: false } });

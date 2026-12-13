@@ -105,10 +105,21 @@
     </div>
   {/if}
   {#if !visibilityOnly && tab === 'layout'}
-    <TrainingLayoutEditor
-      order={draft.order}
-      onchange={(order) => (draft.order = order)}
-    />
+    {#if draft.grids.wide || draft.grids.tall}
+      <p>Use Edit layout beside Tools in Career Helper to move or resize panels.</p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={() => (draft.grids = { wide: undefined, tall: undefined })}
+      >
+        Restore automatic layout for both window sizes
+      </Button>
+    {:else}
+      <TrainingLayoutEditor
+        order={draft.order}
+        onchange={(order) => (draft.order = order)}
+      />
+    {/if}
   {:else}
     <div class="display-options">
       <fieldset>
