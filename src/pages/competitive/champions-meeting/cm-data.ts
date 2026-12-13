@@ -5,7 +5,9 @@ import { skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
 import { RequestCache } from '@/services/cache/request-cache';
 
 // Served by uma.moe using Hakuraku's published SimData schema and chart semantics (public/hakuraku/LICENSE).
-export const CM_API = 'https://uma.moe/api/simdata';
+// VITE_CM_API_BASE lets local development read a simdata API or fixture folder instead of the published one.
+const configuredCmApi = (import.meta.env.VITE_CM_API_BASE ?? '').trim().replace(/\/$/, '');
+export const CM_API = configuredCmApi || 'https://uma.moe/api/simdata';
 export const styleOrder = [5, 1, 2, 3, 4, 6];
 export const styleNames: Record<number, string> = {
   1: 'Front Runner',
