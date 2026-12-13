@@ -8,6 +8,12 @@ import {
 
 export type LimitBreakCounts = [number, number, number, number, number];
 
+/** Runners with a known rank score, and how many of them are in the top 10% by score. */
+export interface RankScoreTotals {
+  topScorers: number;
+  scoredRunners: number;
+}
+
 export interface SupportCardUsageTotals {
   owners: number;
   teams: number;
@@ -15,6 +21,12 @@ export interface SupportCardUsageTotals {
   runnersWithDeck: number;
   topTeams: number;
   topOwners: number;
+  /** Missing on datasets published before rank scores were counted. */
+  rankScores: RankScoreTotals | undefined;
+}
+
+export interface RankScoreCounts extends RankScoreTotals {
+  scoreSum: number;
 }
 
 /** Finishes in places 1-3; only simulations that keep full finishing orders publish it. */
@@ -33,10 +45,12 @@ export interface SupportCardUsageRecord {
   topOwners: number;
   teamExposures: number;
   teamWins: number;
-  teamCI: Interval;
+  /** Missing when usage is pooled across CMs, since their intervals do not add up. */
+  teamCI: Interval | undefined;
   runnerExposures: number;
   individualWins: number;
   topThree: TopThreeFinishes | undefined;
+  rankScores: RankScoreCounts | undefined;
 }
 
 /** Usage counted over one population of runners: all of them, or one running style. */
@@ -65,7 +79,7 @@ export interface SupportCardUsageRow {
   averageLimitBreak: number;
   limitBreaks: LimitBreakCounts;
   teamWinRate: number;
-  teamWinRateCI: Interval;
+  teamWinRateCI: Interval | undefined;
   /**
    * Share of its team's wins one runner with this card takes. Measured per runner, because a team
    * often carries the same card on several runners; 1/3 is an even split.
@@ -73,6 +87,15 @@ export interface SupportCardUsageRow {
   carryShare: number;
   topThreeRate: number | undefined;
   topThreeRateCI: Interval | undefined;
+  rankScores: RankScoreRow | undefined;
+}
+
+export interface RankScoreRow {
+  /** Share of the top 10% runners by rank score whose deck has this card. */
+  topScorerShare: number;
+  /** How much more often top scorers carry the card than all scored runners; 1 means equally often. */
+  topScorerLift: number;
+  averageScore: number;
 }
 
 // Cards this few players bring are mostly old R and SR cards, so the table hides them by default.
@@ -130,7 +153,27 @@ function parseTotals(value: unknown): SupportCardUsageTotals {
     runners: count(value, 'runners'),
     runnersWithDeck: count(value, 'runnersWithDeck'),
     topTeams: count(value, 'topTeams'),
-    topOwners: count(value, 'topOwners')
+    topOwners: count(value, 'topOwners'),
+    rankScores: parseRankScoreTotals(value)
+  };
+}
+
+function parseRankScoreTotals(value: JsonRecord): RankScoreTotals | undefined {
+  if (value.topScorers === undefined) return undefined;
+
+  return {
+    topScorers: count(value, 'topScorers'),
+    scoredRunners: count(value, 'scoredRunners')
+  };
+}
+
+function parseRankScoreCounts(value: JsonRecord): RankScoreCounts | undefined {
+  if (value.topScorers === undefined) return undefined;
+
+  return {
+    topScorers: count(value, 'topScorers'),
+    scoredRunners: count(value, 'scoredRunners'),
+    scoreSum: count(value, 'scoreSum')
   };
 }
 
@@ -160,7 +203,8 @@ function parseCard(value: unknown, id: number): SupportCardUsageRecord {
     teamCI: interval(value.teamCI),
     runnerExposures: count(value, 'runnerExposures'),
     individualWins: count(value, 'individualWins'),
-    topThree: parseTopThree(value)
+    topThree: parseTopThree(value),
+    rankScores: parseRankScoreCounts(value)
   };
 }
 
@@ -221,6 +265,22 @@ function averageLimitBreak(limitBreaks: LimitBreakCounts): number {
   return share(limitBreakSum, runners);
 }
 
+function rankScoreRow(
+  card: RankScoreCounts | undefined,
+  totals: RankScoreTotals | undefined
+): RankScoreRow | undefined {
+  if (!card || !totals) return undefined;
+
+  const topScorerShare = share(card.topScorers, totals.topScorers);
+  const scoredShare = share(card.scoredRunners, totals.scoredRunners);
+
+  return {
+    topScorerShare,
+    topScorerLift: share(topScorerShare, scoredShare),
+    averageScore: share(card.scoreSum, card.scoredRunners)
+  };
+}
+
 /** Joins usage with card names, keeping cards the catalog does not know yet under their id. */
 export function supportCardUsageRows(
   usage: SupportCardUsageSlice,
@@ -253,13 +313,21 @@ export function supportCardUsageRows(
         share(card.teamWins, card.teamExposures)
       ),
       topThreeRate: card.topThree && share(card.topThree.finishes, card.topThree.exposures),
-      topThreeRateCI: card.topThree?.ci
+      topThreeRateCI: card.topThree?.ci,
+      rankScores: rankScoreRow(card.rankScores, usage.totals.rankScores)
     };
   });
 }
 
 export function hasTopThree(usage: SupportCardUsageSlice): boolean {
   return usage.cards.some((card) => card.topThree !== undefined);
+}
+
+// Debuffer runners are left out of rank scores, so their style slice has none.
+export function hasRankScores(usage: SupportCardUsageSlice): boolean {
+  const scoredRunners = usage.totals.rankScores?.scoredRunners ?? 0;
+
+  return scoredRunners > 0;
 }
 
 export function isLowUseCard(row: Pick<SupportCardUsageRow, 'ownerShare'>): boolean {

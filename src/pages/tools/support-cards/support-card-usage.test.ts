@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
-import { isLowUseCard, parseSupportCardUsage, supportCardUsageRows } from './support-card-usage';
+import {
+  hasRankScores,
+  isLowUseCard,
+  parseSupportCardUsage,
+  supportCardUsageRows
+} from './support-card-usage';
 
 const response = {
   snapshotId: 'cm23',
@@ -129,6 +134,36 @@ describe('supportCardUsageRows', () => {
     const [row] = supportCardUsageRows(parseSupportCardUsage(withPlacements, 'cm23'), catalog);
 
     expect(row).toMatchObject({ topThreeRate: 0.5, topThreeRateCI: [0.45, 0.55] });
+  });
+
+  it('compares top rank scorers with every scored runner', () => {
+    const [card] = response.cards;
+    const withRankScores = {
+      ...response,
+      totals: { ...response.totals, topScorers: 40, scoredRunners: 400 },
+      cards: [{ ...card, topScorers: 20, scoredRunners: 40, scoreSum: 600_000 }]
+    };
+
+    const [row] = supportCardUsageRows(parseSupportCardUsage(withRankScores, 'cm23'), catalog);
+
+    expect(row?.rankScores?.topScorerShare).toBe(0.5);
+    expect(row?.rankScores?.topScorerLift).toBeCloseTo(5);
+    expect(row?.rankScores?.averageScore).toBe(15_000);
+  });
+
+  it('has no rank view for a slice without scored runners, like debuffers', () => {
+    const debuffers = {
+      ...response.styleTotals['2'],
+      rankScores: { topScorers: 0, scoredRunners: 0 }
+    };
+
+    expect(hasRankScores({ totals: debuffers, cards: [] })).toBe(false);
+  });
+
+  it('leaves rank scores out for datasets published without them', () => {
+    const [row] = supportCardUsageRows(parseSupportCardUsage(response, 'cm23'), catalog);
+
+    expect(row?.rankScores).toBeUndefined();
   });
 
   it('keeps a card the catalog does not know under its id', () => {

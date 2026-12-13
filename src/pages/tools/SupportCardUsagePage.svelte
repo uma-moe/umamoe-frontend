@@ -7,6 +7,7 @@
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
+  import Tabs from '@/components/navigation/Tabs.svelte';
   import { statIconByName, supportCardHalf } from '@/lib/game-assets/art-links';
   import type { SupportTypeName } from '@/lib/game-data/support-cards/support-card-details';
   import {
@@ -22,6 +23,12 @@
   import type { Snapshot, Style } from '@/pages/competitive/hakuraku-types';
   import { supportCardUsageRepository } from './support-cards/support-card-usage-repository';
   import {
+    distanceSnapshots,
+    trackDistances,
+    type TrackDistance
+  } from './support-cards/support-card-usage-pooling';
+  import {
+    hasRankScores,
     hasTopThree,
     isLowUseCard,
     isStyle,
@@ -32,11 +39,16 @@
 
   type TypeFilter = 'all' | SupportTypeName;
   type StyleFilter = 'all' | Style;
+  type Goal = 'wins' | 'rank';
 
   type UsageState =
     | { status: 'loading' }
     | { status: 'error'; message: string }
-    | { status: 'ready'; usage: SupportCardUsage };
+    | { status: 'ready'; usage: SupportCardUsage; cmCount: number };
+
+  type Dataset = { kind: 'snapshot'; id: string } | { kind: 'distance'; distance: TrackDistance };
+
+  const distancePrefix = 'distance:';
 
   const typeFilters: TypeFilter[] = ['Speed', 'Stamina', 'Power', 'Guts', 'Wit', 'Friend', 'Group'];
 
@@ -47,7 +59,12 @@
     sortable: true
   };
 
-  const baseColumns: TableColumn[] = [
+  const goalTabs = [
+    { id: 'wins', label: 'CM wins' },
+    { id: 'rank', label: 'High rank' }
+  ];
+
+  const sharedColumns: TableColumn[] = [
     { key: 'card', label: 'Card' },
     {
       key: 'type',
@@ -55,12 +72,38 @@
       sortable: true,
       sortValue: (record) => typeFilters.indexOf(parseTypeFilter(String(record.type)))
     },
-    { key: 'ownerShare', label: 'Players', short: 'Use', numeric: true, sortable: true },
+    { key: 'ownerShare', label: 'Players', short: 'Use', numeric: true, sortable: true }
+  ];
+
+  const limitBreakColumn: TableColumn = {
+    key: 'averageLimitBreak',
+    label: 'Avg LB',
+    short: 'LB',
+    numeric: true,
+    sortable: true
+  };
+
+  const winsColumns: TableColumn[] = [
+    ...sharedColumns,
     { key: 'topShare', label: 'Top teams', short: 'Top', numeric: true, sortable: true },
     { key: 'topLift', label: 'Top vs all', short: 'Lift', numeric: true, sortable: true },
-    { key: 'averageLimitBreak', label: 'Avg LB', short: 'LB', numeric: true, sortable: true },
+    limitBreakColumn,
     { key: 'teamWinRate', label: 'Team win rate', short: 'Win', numeric: true, sortable: true },
     { key: 'carryShare', label: 'Carry share', short: 'Carry', numeric: true, sortable: true }
+  ];
+
+  const rankColumns: TableColumn[] = [
+    ...sharedColumns,
+    { key: 'topScorerShare', label: 'Top scorers', short: 'Top', numeric: true, sortable: true },
+    {
+      key: 'topScorerLift',
+      label: 'Scorers vs all',
+      short: 'Lift',
+      numeric: true,
+      sortable: true
+    },
+    { key: 'averageScore', label: 'Avg score', short: 'Score', numeric: true, sortable: true },
+    limitBreakColumn
   ];
 
   const columnHelp: Record<string, string> = {
@@ -76,6 +119,12 @@
       'Win rate of teams with this card on any runner, with a 95% interval. It counts the whole team, so debuffer cards are not penalised for not winning themselves. It also reflects how strong the teams that can afford the card are, so read it next to usage.',
     'Carry share':
       "Share of its team's wins one runner with this card takes. 33% is an even split between three runners. Debuffer cards sit near 0% because their runner helps the team win rather than winning itself.",
+    'Top scorers':
+      'Share of the top 10% of runners by rank score whose deck has this card. Debuffers are left out, since they are built to block rather than to score. These are CM builds, so the scores come from runners trained for this track.',
+    'Scorers vs all':
+      'How much more often the top 10% by rank score carry this card than every runner with a known score. Above 1x means high scorers favour it.',
+    'Avg score':
+      'Average rank score of the runners carrying this card. It also reflects how well built the decks that hold the card are, so read it next to usage.',
     'Top 3':
       'How often the runner carrying this card finishes first, second or third, with a 95% interval. A steadier signal than wins alone.'
   };
@@ -88,6 +137,7 @@
   let typeFilter = $state<TypeFilter>(parseTypeFilter(params.get('type')));
   let showLowUseCards = $state(params.get('lowUse') === 'shown');
   let styleFilter = $state<StyleFilter>(parseStyleFilter(params.get('style')));
+  let goal = $state<Goal>(params.get('goal') === 'rank' ? 'rank' : 'wins');
   let catalog = $state<ReadonlyMap<number, SupportCardData>>(new Map());
   let manifestError = $state('');
   let usageState = $state<UsageState>({ status: 'loading' });
@@ -95,9 +145,21 @@
   let sortKey = $state('ownerShare');
   let sortDirection = $state<'ascending' | 'descending'>('descending');
 
-  const snapshotOptions = $derived(
-    snapshots.map((snapshot) => ({ value: snapshot.snapshotId, label: snapshot.label }))
+  const distanceOptions = $derived(
+    trackDistances.flatMap((distance) => {
+      const cmCount = distanceSnapshots(snapshots, distance).length;
+      if (!cmCount) return [];
+
+      const label = `All ${distance} CMs (${cmCount})`;
+
+      return [{ value: `${distancePrefix}${distance}`, label }];
+    })
   );
+
+  const snapshotOptions = $derived([
+    ...snapshots.map((snapshot) => ({ value: snapshot.snapshotId, label: snapshot.label })),
+    ...distanceOptions
+  ]);
 
   const typeOptions = [
     { value: 'all', label: 'All types' },
@@ -125,6 +187,11 @@
     return usageState.usage.styles[styleFilter] ?? usageState.usage;
   });
 
+  const rankAvailable = $derived(usageSlice !== undefined && hasRankScores(usageSlice));
+
+  // Datasets published before rank scores were counted only have the CM wins view.
+  const shownGoal = $derived<Goal>(rankAvailable ? goal : 'wins');
+
   const usageRows = $derived(usageSlice ? supportCardUsageRows(usageSlice, catalog) : []);
 
   const typeRows = $derived(
@@ -150,29 +217,53 @@
       averageLimitBreak: row.averageLimitBreak,
       teamWinRate: row.teamWinRate,
       carryShare: row.carryShare,
-      // Sorts cards without top-three counts below every real rate; the cell shows a dash.
-      topThreeRate: row.topThreeRate ?? -1
+      // Sorts cards without these counts below every real value; their cells show a dash.
+      topThreeRate: row.topThreeRate ?? -1,
+      topScorerShare: row.rankScores?.topScorerShare ?? -1,
+      topScorerLift: row.rankScores?.topScorerLift ?? -1,
+      averageScore: row.rankScores?.averageScore ?? -1
     }))
   );
 
-  // Only simulations that keep full finishing orders publish top-three counts.
-  const columns = $derived(
-    usageSlice && hasTopThree(usageSlice) ? [...baseColumns, topThreeColumn] : baseColumns
-  );
+  const columns = $derived.by(() => {
+    if (shownGoal === 'rank') return rankColumns;
+
+    // Only simulations that keep full finishing orders publish top-three counts.
+    return usageSlice && hasTopThree(usageSlice) ? [...winsColumns, topThreeColumn] : winsColumns;
+  });
 
   const metadata = $derived.by(() => {
     if (!usageSlice) return undefined;
 
     const { owners, teams, runners, runnersWithDeck } = usageSlice.totals;
     const deckCoverage = runners > 0 ? runnersWithDeck / runners : 0;
+    const cmCount = usageState.status === 'ready' ? usageState.cmCount : 1;
+    const pooledPrefix = cmCount > 1 ? `${cmCount} CMs, ` : '';
 
-    return `${owners.toLocaleString()} players, ${teams.toLocaleString()} teams, ${pct(deckCoverage, 0)} of runners with a known deck`;
+    return `${pooledPrefix}${owners.toLocaleString()} players, ${teams.toLocaleString()} teams, ${pct(deckCoverage, 0)} of runners with a known deck`;
   });
 
   function parseStyleFilter(value: string | null): StyleFilter {
     const style = Number(value);
 
     return isStyle(style) ? style : 'all';
+  }
+
+  function parseDataset(value: string): Dataset {
+    const distance = trackDistances.find((name) => value === `${distancePrefix}${name}`);
+
+    return distance ? { kind: 'distance', distance } : { kind: 'snapshot', id: value };
+  }
+
+  function loadUsage(dataset: Dataset): Promise<{ usage: SupportCardUsage; cmCount: number }> {
+    if (dataset.kind === 'distance')
+      return supportCardUsageRepository.loadDistance(dataset.distance, snapshots);
+
+    return supportCardUsageRepository.load(dataset.id).then((usage) => ({ usage, cmCount: 1 }));
+  }
+
+  function parseGoal(value: string): Goal {
+    return value === 'rank' ? 'rank' : 'wins';
   }
 
   function parseTypeFilter(value: string | null): TypeFilter {
@@ -201,9 +292,7 @@
         datasetsLoaded = true;
 
         const [newest] = snapshots;
-        const requestedIsAvailable = snapshots.some(
-          (snapshot) => snapshot.snapshotId === snapshotId
-        );
+        const requestedIsAvailable = snapshotOptions.some((option) => option.value === snapshotId);
 
         if (newest && !requestedIsAvailable) snapshotId = newest.snapshotId;
       })
@@ -227,10 +316,9 @@
 
     let cancelled = false;
 
-    supportCardUsageRepository
-      .load(id)
-      .then((usage) => {
-        if (!cancelled) usageState = { status: 'ready', usage };
+    loadUsage(parseDataset(id))
+      .then(({ usage, cmCount }) => {
+        if (!cancelled) usageState = { status: 'ready', usage, cmCount };
       })
       .catch((reason: unknown) => {
         if (!cancelled) usageState = usageError(reason);
@@ -249,10 +337,22 @@
     else url.searchParams.set('type', typeFilter);
     if (styleFilter === 'all') url.searchParams.delete('style');
     else url.searchParams.set('style', String(styleFilter));
+    if (goal === 'rank') url.searchParams.set('goal', 'rank');
+    else url.searchParams.delete('goal');
     if (showLowUseCards) url.searchParams.set('lowUse', 'shown');
     else url.searchParams.delete('lowUse');
 
     history.replaceState(history.state, '', url);
+  });
+
+  // A sort column the new view lacks falls back to usage, so the table never sorts by nothing.
+  $effect(() => {
+    const visibleKeys = columns.map((column) => column.key);
+
+    if (!visibleKeys.includes(sortKey)) {
+      sortKey = 'ownerShare';
+      sortDirection = 'descending';
+    }
   });
 </script>
 
@@ -339,6 +439,16 @@
     </div>
   {:else}
     <section class="usage">
+      {#if rankAvailable}
+        <Tabs
+          compact
+          label="What the cards are ranked for"
+          items={goalTabs}
+          value={shownGoal}
+          onchange={(value) => (goal = parseGoal(value))}
+          variant="pills"
+        />
+      {/if}
       <div class="filters">
         <div class="pickers">
           <div class="type-picker">
@@ -407,6 +517,12 @@
             {/if}
           {:else if column.key === 'topLift'}
             {row.topLift.toFixed(1)}x
+          {:else if column.key === 'topScorerShare'}
+            {row.rankScores ? pct(row.rankScores.topScorerShare) : '-'}
+          {:else if column.key === 'topScorerLift'}
+            {row.rankScores ? `${row.rankScores.topScorerLift.toFixed(1)}x` : '-'}
+          {:else if column.key === 'averageScore'}
+            {row.rankScores ? Math.round(row.rankScores.averageScore).toLocaleString() : '-'}
           {:else if column.key === 'averageLimitBreak'}
             <span class="average-limit-break">
               <LimitBreak
@@ -428,9 +544,13 @@
               -
             {/if}
           {:else if column.key === 'teamWinRate'}
-            <span title="95% interval {pct(row.teamWinRateCI[0])} to {pct(row.teamWinRateCI[1])}">
+            {#if row.teamWinRateCI}
+              <span title="95% interval {pct(row.teamWinRateCI[0])} to {pct(row.teamWinRateCI[1])}">
+                {pct(row.teamWinRate)}
+              </span>
+            {:else}
               {pct(row.teamWinRate)}
-            </span>
+            {/if}
           {:else}
             {pct(Number(record[column.key]))}
           {/if}

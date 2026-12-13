@@ -103,7 +103,8 @@ export type SnapshotMeta = {
   conditions: string;
   capturedThrough?: string;
   courseSurface?: 'Turf' | 'Dirt';
-  courseDistance?: 'Sprint' | 'Mile' | 'Medium' | 'Long';
+  // Some published CMs label 1,200 m races Short rather than Sprint.
+  courseDistance?: 'Sprint' | 'Short' | 'Mile' | 'Medium' | 'Long';
   cumulativeSimulations: number;
   evaluatedTeams: number;
   evaluatedOwners: number;
