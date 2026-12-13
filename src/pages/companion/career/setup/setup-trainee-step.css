@@ -1,0 +1,284 @@
+.trainee-step,
+.stat-targets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--plan-gap);
+  padding: var(--plan-padding);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.trainee-step {
+  --trainee-height: 48px;
+  --trainee-chosen-height: 56px;
+  --trainee-name-size: 1rem;
+  --trainee-detail-size: var(--font-sm);
+}
+.trainee-step:has(.goals) {
+  padding-bottom: var(--space-2);
+}
+header,
+.goal-heading,
+.preview {
+  display: flex;
+  align-items: center;
+  gap: var(--plan-gap);
+}
+h3 {
+  flex: 1;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.goals {
+  --disclosure-compact-content-gap: var(--space-1);
+}
+.goals :global(details.compact > summary) {
+  padding: 0;
+  min-height: 30px;
+}
+.goal-heading {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+.goal-heading > :global(svg),
+.goal-heading:hover strong {
+  color: var(--color-accent);
+}
+.goal-count,
+.preview,
+.unavailable {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.unavailable {
+  margin: 0;
+}
+.preview {
+  margin-left: auto;
+  gap: var(--space-1);
+}
+.preview :global(svg) {
+  flex: none;
+  color: var(--accent-warning);
+}
+.stat-targets {
+  --control-height: 28px;
+  --touch-target: var(--control-height);
+  --segmented-compact-height: var(--control-height);
+}
+.stat-targets :global(.segments button) {
+  font-size: var(--font-sm);
+  padding-inline: var(--space-3);
+}
+.stat-targets :global(.segments button.selected) {
+  border-color: transparent;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 96px));
+  justify-content: end;
+  gap: var(--plan-gap);
+}
+.stat {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stat label {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+.stat-meta {
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.stat-meta.over,
+.cap-alert {
+  color: var(--accent-warning);
+}
+.cap-alert {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--font-xs);
+}
+.stat-grid .stat :global(.field input[type='number']) {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  padding-inline: 2px 22px;
+  text-align: center;
+}
+.stat-grid .stat :global(.field input[type='number'].has-prefix) {
+  padding-left: 22px;
+}
+.stat-grid .stat :global(.field .prefix-icon) {
+  left: 5px;
+  width: 16px;
+  height: 16px;
+}
+.stat :global(.prefix-icon img) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@container career-setup (width >= 704px) {
+  .stat-targets:has(.stat-grid) {
+    grid-template-columns: minmax(242px, 1fr) minmax(0, 512px);
+    column-gap: var(--space-4);
+    align-items: center;
+  }
+  .stat-targets:has(.stat-grid) header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    max-width: 330px;
+    row-gap: var(--space-2);
+  }
+  .stat-targets:has(.stat-grid) :global(.segments) {
+    width: 100%;
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .stat-targets:has(.stat-grid) :global(.segments button) {
+    flex: 1;
+    padding-inline: var(--space-1);
+  }
+}
+@container career-setup (width < 704px) {
+  .stat-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stat-targets :global(.segments button) {
+    padding-inline: var(--space-2);
+  }
+}
+@container career-setup (width < 430px) {
+  .stat-targets :global(.segments) {
+    order: 1;
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .stat-targets :global(.segments button) {
+    flex: 1;
+    padding-inline: 2px;
+  }
+  .stat-targets header {
+    flex-wrap: wrap;
+  }
+}
+@container career-setup (width < 500px) {
+  .stat-grid {
+    gap: var(--space-1);
+  }
+  .stat :global(.number-controls) {
+    display: none;
+  }
+  .stat-grid .stat :global(.field input[type='number']) {
+    padding-right: 2px;
+  }
+  .stat label {
+    font-size: var(--font-xs);
+  }
+  .goal-heading {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  .preview {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+@container career-setup (width < 380px) {
+  .stat label img,
+  .stat-grid .stat :global(.field .prefix-icon) {
+    display: none;
+  }
+  .stat-grid .stat :global(.field input[type='number'].has-prefix) {
+    padding-left: 2px;
+  }
+  .cap-label {
+    font-size: 0;
+  }
+  .stat-meta::before {
+    content: '/ ';
+  }
+  .stat-meta:not(:has(.cap-label))::before {
+    content: none;
+  }
+}
+@container career-setup (width < 335px) {
+  .trainee-step {
+    --trainee-chosen-height: 50px;
+    --trainee-name-size: var(--font-md);
+    --trainee-detail-size: var(--font-xs);
+  }
+}
+
+.timeline {
+  --race-columns: minmax(0, 1fr) 92px 66px 46px;
+  container: goal-list / inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-sm);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.timeline li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 134px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block: 5px;
+  border-top: 1px solid var(--border-subtle);
+}
+.timeline li.starts-year {
+  border-color: var(--border-primary);
+}
+.date {
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  white-space: nowrap;
+}
+.date span {
+  grid-column: 2;
+}
+.date strong {
+  color: var(--text-primary);
+}
+@container goal-list (width < 665px) {
+  .timeline li {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .date {
+    grid-template-columns: 1fr;
+  }
+  .date span {
+    grid-column: 1;
+  }
+}
+@container goal-list (width < 540px) {
+  .timeline li {
+    --race-columns: minmax(0, 1fr) 74px 52px 36px;
+    --race-gap: var(--space-1);
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+@container goal-list (width < 345px) {
+  .timeline li {
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

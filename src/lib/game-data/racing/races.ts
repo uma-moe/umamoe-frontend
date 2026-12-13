@@ -360,7 +360,49 @@ export function assignRaceWinSlots(
   return selected;
 }
 
-/** One bonus per G1 group, even when its year-specific saddle IDs differ. */
+export interface G1RaceBannerEntry {
+  groupId: number;
+  saddleId: number;
+  raceInstanceId: number;
+  name: string;
+  shortName: string;
+  image: string;
+  grade: RaceGrade;
+  order: number;
+}
+
+export async function loadG1RaceBannerIndex(): Promise<{
+  groupBySaddle: Map<number, number>;
+  bannerByGroup: Map<number, G1RaceBannerEntry>;
+}> {
+  const groupBySaddle = new Map<number, number>();
+  const bannerByGroup = new Map<number, G1RaceBannerEntry>();
+  for (const race of await raceMappings()) {
+    const slot = raceSlots(race)[0];
+    const order = slot ? careerTurn(slot) : 999;
+    for (const saddle of race.win_saddles ?? []) {
+      const type = Number(saddle.win_saddle_type);
+      const label = String(saddle.win_saddle_type_label ?? '').toUpperCase();
+      const groupId = Number(saddle.group_id);
+      if (!Number.isFinite(groupId) || (type !== 3 && label !== 'G1')) continue;
+      groupBySaddle.set(Number(saddle.saddle_id), groupId);
+      if (!bannerByGroup.has(groupId)) {
+        bannerByGroup.set(groupId, {
+          groupId,
+          saddleId: Number(saddle.saddle_id),
+          raceInstanceId: race.race_instance_id,
+          name: race.name,
+          shortName: race.short_name,
+          image: raceImage(race),
+          grade: grade(race.grade),
+          order
+        });
+      }
+    }
+  }
+  return { groupBySaddle, bannerByGroup };
+}
+
 export async function loadG1SaddleGroups(): Promise<Map<number, number>> {
   const groups = new Map<number, number>();
   for (const race of await raceMappings())

@@ -6,7 +6,6 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
-  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import AptitudeGrid from '@/components/game/AptitudeGrid.svelte';
   import CareerDeckBar from '@/components/game/CareerDeckBar.svelte';
@@ -52,8 +51,8 @@
   import { companionRepository, type AnalyticsRollupEntry } from '../companion-repository';
   import type { CompanionStageLayout } from '../companion-scale';
   import CompanionIntegrationsBar from '../CompanionIntegrationsBar.svelte';
-  import { trainingRepository } from '@/pages/training/training-repository';
-  import type { ScenarioBenchmarks } from '@/pages/training/training-types';
+  import PreCareerPrepPanel, { type DemoLaunchTarget } from './PreCareerPrepPanel.svelte';
+  import { fetchPaceScenarios, type PaceScenario } from '@/pages/training/turn-pace';
   import {
     buildCareerBuildCodePayload,
     buildCareerCmMetaUrl,
@@ -134,6 +133,7 @@
     GENERAL_SPARK_PRESET,
     SPARK_PRESETS_STORAGE_KEY,
     USER_SPARK_PRESETS_UPDATED_EVENT,
+    mergeSparkPresets,
     type LoopPresetSkillBucket,
     type SparkSkillPreset
   } from './spark-presets';
@@ -146,13 +146,15 @@
     type LocalMasterCatalogData
   } from './local-master';
   import {
-    ACTIVE_CAREER_SETUP_STORAGE_KEY,
+    activeCareerKey,
     ACTIVE_CAREER_SETUP_UPDATED_EVENT,
     loadActiveCareerSetup,
     mergePlannedScheduleRaces,
     saveActiveCareerSetup,
     summarizeActiveSetupTargets,
-    type ActiveCareerSetupSnapshot
+    type ActiveCareerSetupSnapshot,
+    type SetupStepId,
+    type SetupUmaRecord
   } from './setup/setup-library';
 
   interface Props {
@@ -160,9 +162,9 @@
     accountId: string;
     stageLayout?: CompanionStageLayout;
     onOpenSetup?: () => void;
-    onOpenCareerSetup?: () => void;
+    onOpenCareerSetup?: (step?: SetupStepId, draft?: SetupUmaRecord) => void;
     onCockpitActiveChange?: (active: boolean) => void;
-    onSparkFullscreenChange?: (active: boolean) => void;
+    onCareerEndViewChange?: (view: 'reroll' | 'finish' | null) => void;
   }
 
   let {
@@ -172,7 +174,7 @@
     onOpenSetup,
     onOpenCareerSetup,
     onCockpitActiveChange,
-    onSparkFullscreenChange
+    onCareerEndViewChange
   }: Props = $props();
 
   const ROWS_STORAGE_KEY = 'uma:companion-table-rows-v2';
@@ -227,7 +229,8 @@
   let remoteG1SaddleGroups = $state.raw<ReadonlyMap<number, number>>(new Map());
   let remoteLoaded = $state(false);
   let benchmarks = $state.raw<AnalyticsRollupEntry[]>([]);
-  let scenarioBenchmarks = $state.raw<ReadonlyMap<number, ScenarioBenchmarks>>(new Map());
+  let paceStatus = $state<'loading' | 'ready' | 'error'>('loading');
+  let scenarioBenchmarks = $state.raw<ReadonlyMap<number, PaceScenario>>(new Map());
 
   type SecondaryUtilityTab = 'goals' | 'scenario' | 'pace';
   let utilityTab = $state<SecondaryUtilityTab>('goals');
@@ -248,7 +251,9 @@
   let storedSparkTargets = $state<StoredSparkTargets>(loadStoredSparkTargets());
   let sparkTargetsPopoverOpen = $state(false);
   let selfUpdatingSparkTargets = false;
-  let activeCareerSetup = $state<ActiveCareerSetupSnapshot | null>(loadActiveCareerSetup());
+  let activeCareerSetup = $derived<ActiveCareerSetupSnapshot | null>(
+    loadActiveCareerSetup(accountId)
+  );
 
   type SampleSparkStage = 'initial' | 'reroll1' | 'reroll2';
   type SampleDemoPage = 'turn' | 'finish' | 'sparks';
@@ -260,9 +265,9 @@
   ];
 
   const samplePageOptions = [
-    { value: 'turn', label: 'Mid-Career' },
-    { value: 'finish', label: '1. Career Finish' },
-    { value: 'sparks', label: '2. Spark Reroll' }
+    { value: 'turn', label: 'Mid-Career', short: 'Run' },
+    { value: 'finish', label: '1. Career Finish', short: 'Finish' },
+    { value: 'sparks', label: '2. Spark Reroll', short: 'Sparks' }
   ];
 
   let previewSample = $state(false);
@@ -426,14 +431,16 @@
     const timer = setTimeout(() => {
       if (!localCatalog) loadRemoteCatalogFallback();
     }, 600);
-    let active = true;
-    void trainingRepository
-      .loadDataset(false)
-      .then((ds) => {
-        if (!active) return;
-        scenarioBenchmarks = new Map(ds.benchmarks.scenarios.map((s) => [s.scenario_id, s]));
+    const controller = new AbortController();
+    void fetchPaceScenarios(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        scenarioBenchmarks = data;
+        paceStatus = 'ready';
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) paceStatus = 'error';
+      });
     const handleStorageSync = (event: StorageEvent): void => {
       if (event.key === SPARK_TARGETS_STORAGE_KEY || event.key === null) {
         storedSparkTargets = loadStoredSparkTargets();
@@ -444,8 +451,8 @@
       if (event.key === SPARK_PRESETS_STORAGE_KEY || event.key === null) {
         userLoopPresets = sparkPresetProvider.loadUserPresets();
       }
-      if (event.key === ACTIVE_CAREER_SETUP_STORAGE_KEY || event.key === null) {
-        activeCareerSetup = loadActiveCareerSetup();
+      if (event.key === activeCareerKey(accountId) || event.key === null) {
+        activeCareerSetup = loadActiveCareerSetup(accountId);
       }
     };
     const handleCustomTargetsSync = (): void => {
@@ -463,7 +470,7 @@
       userLoopPresets = sparkPresetProvider.loadUserPresets();
     };
     const handleActiveCareerSetupSync = (): void => {
-      activeCareerSetup = loadActiveCareerSetup();
+      activeCareerSetup = loadActiveCareerSetup(accountId);
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', handleStorageSync);
@@ -473,7 +480,7 @@
       window.addEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, handleActiveCareerSetupSync);
     }
     return () => {
-      active = false;
+      controller.abort();
       clearTimeout(timer);
       if (typeof window !== 'undefined') {
         window.removeEventListener('storage', handleStorageSync);
@@ -662,7 +669,14 @@
     return storedSparkTargets.wantedWhiteKeys.includes(key);
   }
 
-  const allLoopPresets = $derived<SparkSkillPreset[]>([...builtInLoopPresets, ...userLoopPresets]);
+  const allLoopPresets = $derived<SparkSkillPreset[]>(
+    mergeSparkPresets(builtInLoopPresets, userLoopPresets)
+  );
+  const builtInLoopIdSet = new Set(builtInLoopPresets.map((p) => p.id));
+  const effectiveBuiltInLoopPresets = $derived(
+    allLoopPresets.filter((p) => builtInLoopIdSet.has(p.id))
+  );
+  const customUserLoopPresets = $derived(allLoopPresets.filter((p) => !builtInLoopIdSet.has(p.id)));
   const activeLoopPreset = $derived<SparkSkillPreset>(
     allLoopPresets.find((p) => p.id === activeLoopPresetId) ??
       builtInLoopPresets.find((p) => p.id === 'loop-pace') ??
@@ -908,7 +922,8 @@
 
   $effect(() => {
     onCockpitActiveChange?.(Boolean((career && spPlan) || activeFactorsView));
-    onSparkFullscreenChange?.(Boolean(activeFactorsView || isEndBuyOpen));
+    const endView = isEndBuyOpen ? 'finish' : null;
+    onCareerEndViewChange?.(activeFactorsView ? 'reroll' : endView);
   });
 
   $effect(() => {
@@ -1915,34 +1930,23 @@
     return items;
   });
 
-  const waitingDescription = $derived.by(() => {
-    if (session.connectionState !== 'connected') {
-      return 'Launch uma.moe Companion on this PC so it pairs automatically, or preview the layout with a sample turn.';
+  function handleLaunchDemo(target: DemoLaunchTarget): void {
+    previewSample = true;
+    if (target === 'pre-race') {
+      sampleDemoPage = 'turn';
+      previewSamplePreRace = true;
+      dismissedRacePreviewCaptureId = null;
+    } else if (target === 'finish') {
+      sampleDemoPage = 'finish';
+      previewSamplePreRace = false;
+    } else if (target === 'sparks') {
+      sampleDemoPage = 'sparks';
+      previewSamplePreRace = false;
+    } else {
+      sampleDemoPage = 'turn';
+      previewSamplePreRace = false;
     }
-    const desktop = session.desktopStatus;
-    const latestTt = session.liveTeamTrial;
-    if (desktop?.pluginConnected) {
-      if (latestTt) {
-        const opponent = latestTt.opponent ? ` vs ${latestTt.opponent}` : '';
-        return `Game hook is live. Latest Team Trials match captured (${latestTt.totalScore.toLocaleString('en-US')} pts${opponent}). Enter a career turn or open Team Trials.`;
-      }
-      if (session.teamTrialArchiveCount > 0) {
-        const label =
-          session.teamTrialArchiveCount === 1
-            ? '1 Team Trials match ready'
-            : `${session.teamTrialArchiveCount} Team Trials matches ready`;
-        return `Game hook is live (${label}). Enter a career training screen to populate the cockpit, or open Team Trials.`;
-      }
-      return 'Game hook is live. Enter a career training screen or advance a turn to populate the cockpit.';
-    }
-    if (desktop?.gameRunning) {
-      return `${desktop.hookLabel || 'Uma Musume is running'}. Enter a career training screen (or restart the game once if the hook was just installed).`;
-    }
-    if (desktop?.gameDetected) {
-      return `${desktop.hookLabel || 'Game detected'}. Launch Uma Musume and enter a career to start live tracking.`;
-    }
-    return 'Enter a career training screen in Uma Musume to see live training metrics, rating ceiling, SP knapsack picks, scenario timeline, and event effects.';
-  });
+  }
 
   function toggleSkillPreference(skillId: number): void {
     const nextLocked = new Set(lockedSkillIds);
@@ -2096,11 +2100,11 @@
   const showActiveSetupStrip = $derived(
     Boolean(
       activeCareerSetup &&
-        (activeSetupStatProgress ||
-          activePlannedRaceCount > 0 ||
-          activeCareerSetup.skillsLabel ||
-          activeCareerSetup.parentsLabel ||
-          activeCareerSetup.deckLabel)
+      (activeSetupStatProgress ||
+        activePlannedRaceCount > 0 ||
+        activeCareerSetup.skillsLabel ||
+        activeCareerSetup.parentsLabel ||
+        activeCareerSetup.deckLabel)
     )
   );
 
@@ -2165,7 +2169,7 @@
 >
   {#if activeFactorsView}
     {#if activeFactorsView.isSample}
-      <div class="career-sample-bar">
+      <div class="career-sample-bar spark-demo">
         <span>Demo Mode</span>
         <div class="career-sample-actions">
           <div class="sample-mode-swap">
@@ -2204,6 +2208,7 @@
 
     <CareerSparkRerollCard
       factors={activeFactorsView.factors}
+      characters={activeCatalog.characters}
       traineeName={activeFactorsView.traineeName}
       traineeImage={activeFactorsView.traineeImage}
       factorsCatalog={activeFactorsView.factorsCatalog}
@@ -2294,90 +2299,13 @@
       />
     {/if}
 
-    <EmptyState
-      icon="gamepad"
-      title={session.connectionState === 'connected'
-        ? 'Waiting for an active career turn'
-        : 'Connect the desktop companion to start live tracking'}
-      description={waitingDescription}
-    >
-      {#snippet actions()}
-        {#if session.teamTrialArchiveCount > 0 || session.liveTeamTrial}
-          <Button
-            variant="primary"
-            size="sm"
-            icon="trophy"
-            href="/competitive/team-trials"
-          >
-            Team Trials{session.teamTrialArchiveCount > 0
-              ? ` (${session.teamTrialArchiveCount})`
-              : ''}
-          </Button>
-        {/if}
-        <Button
-          variant={session.teamTrialArchiveCount > 0 || session.liveTeamTrial
-            ? 'secondary'
-            : 'primary'}
-          size="sm"
-          onclick={() => {
-            previewSample = true;
-            sampleDemoPage = 'turn';
-            previewSamplePreRace = false;
-          }}
-        >
-          Demo: Mid-Career
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={() => {
-            previewSample = true;
-            sampleDemoPage = 'turn';
-            previewSamplePreRace = true;
-            dismissedRacePreviewCaptureId = null;
-          }}
-        >
-          Demo: Pre-Race
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={() => {
-            previewSample = true;
-            sampleDemoPage = 'finish';
-          }}
-        >
-          Demo: Career Finish
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onclick={() => {
-            previewSample = true;
-            sampleDemoPage = 'sparks';
-          }}
-        >
-          Demo: Spark Reroll
-        </Button>
-        {#if session.connectionState !== 'connected' && onOpenSetup}
-          <Button
-            variant="secondary"
-            size="sm"
-            onclick={onOpenSetup}
-          >
-            Open Settings
-          </Button>
-        {:else if session.connectionState === 'connected'}
-          <Button
-            variant="secondary"
-            size="sm"
-            onclick={() => session.requestSnapshot()}
-          >
-            Request Snapshot
-          </Button>
-        {/if}
-      {/snippet}
-    </EmptyState>
+    <PreCareerPrepPanel
+      {session}
+      {accountId}
+      {onOpenCareerSetup}
+      onOpenSettings={onOpenSetup}
+      onLaunchDemo={handleLaunchDemo}
+    />
 
     <CompanionIntegrationsBar {accountId} />
   {:else}
@@ -2457,8 +2385,8 @@
 
     {#snippet midRunLoopPresetPicker()}
       <LoopPresetPicker
-        builtInPresets={builtInLoopPresets}
-        userPresets={userLoopPresets}
+        builtInPresets={effectiveBuiltInLoopPresets}
+        userPresets={customUserLoopPresets}
         activePreset={activeLoopPreset}
         label="Switch active looping skill list"
         showGeneral
@@ -2575,7 +2503,7 @@
               <Button
                 variant="ghost"
                 size="sm"
-                onclick={onOpenCareerSetup}
+                onclick={() => onOpenCareerSetup()}
               >
                 Edit
               </Button>
@@ -2585,7 +2513,7 @@
               size="sm"
               onclick={() => {
                 activeCareerSetup = null;
-                saveActiveCareerSetup(null);
+                saveActiveCareerSetup(null, accountId);
               }}
             >
               Clear
@@ -2888,13 +2816,14 @@
                 P{career.livePaceJudge.parsePct}
                 {career.livePaceJudge.verdict}
               </strong>
-              <span>
-                Better than {career.livePaceJudge.parsePct}% at T{career.turn} ({career
-                  .livePaceJudge.deltaVsMedian >= 0
-                  ? `+${career.livePaceJudge.deltaVsMedian}`
-                  : career.livePaceJudge.deltaVsMedian} vs median)
-              </span>
+              <span>{career.livePaceJudge.detail}</span>
             </div>
+          {:else if paceStatus === 'loading'}
+            <span>Loading turn comparisons...</span>
+          {:else if paceStatus === 'error'}
+            <span>Community turn comparisons are unavailable.</span>
+          {:else}
+            <span>No comparison for this scenario and turn.</span>
           {/if}
 
           <div class="pace-strip">

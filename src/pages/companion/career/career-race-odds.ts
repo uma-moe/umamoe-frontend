@@ -11,10 +11,7 @@ import {
   type MonteCarloRunnerInput,
   type MonteCarloSkill
 } from '@/pages/simulator/requests/race-sim-request';
-import {
-  APTITUDE_GRADES,
-  type AptitudeGrade
-} from '@/pages/simulator/requests/stamina-request';
+import { APTITUDE_GRADES, type AptitudeGrade } from '@/pages/simulator/requests/stamina-request';
 import type { BuildComparison } from '@/pages/simulator/reports/simulation-report';
 import type { SimulatorHandoff } from '@/pages/simulator/simulator-handoff';
 import type {
@@ -28,11 +25,7 @@ import type {
   LiveCareerRaceRunnerPayload,
   LiveSkillPayload
 } from '../companion-live-state';
-import {
-  classifySkillSparkTier,
-  sparkKeyForSkill,
-  type ParentBuyTier
-} from './career-end-planner';
+import { classifySkillSparkTier, sparkKeyForSkill, type ParentBuyTier } from './career-end-planner';
 import type { CareerSkillBadgeData, CareerSkillHintData } from './career-helper';
 import { discountedSkillCost } from './career-planner';
 
@@ -131,11 +124,7 @@ export interface PreRaceSkillOption {
 }
 
 export type PreRaceRecommendationKind =
-  | 'save_already_safe'
-  | 'switch_style_free'
-  | 'buy_min_sp_safe'
-  | 'buy_best_boost'
-  | 'save_no_fix';
+  'save_already_safe' | 'switch_style_free' | 'buy_min_sp_safe' | 'buy_best_boost' | 'save_no_fix';
 
 export interface PreRaceRecommendation {
   kind: PreRaceRecommendationKind;
@@ -218,7 +207,7 @@ export function randomPositiveSeed(): number {
 }
 
 function crc32Continue(seed: number, bytes: readonly number[]): number {
-  let crc = (~seed) >>> 0;
+  let crc = ~seed >>> 0;
   for (const byte of bytes) {
     crc = (crc ^ (byte & 0xff)) >>> 0;
     for (let bit = 0; bit < 8; bit += 1) {
@@ -226,7 +215,7 @@ function crc32Continue(seed: number, bytes: readonly number[]): number {
       crc = ((crc >>> 1) ^ mask) >>> 0;
     }
   }
-  return (~crc) >>> 0;
+  return ~crc >>> 0;
 }
 
 export function careerGoalRerollSeedCandidates(originalSeed: number, attempt: 1 | 2): number[] {
@@ -251,10 +240,7 @@ export function careerGoalRerollSeedCandidates(originalSeed: number, attempt: 1 
 }
 
 export function deriveCareerGoalRerollSeed(originalSeed: number, attempt: 1 | 2): number {
-  const candidates = careerGoalRerollSeedCandidates(
-    originalSeed > 0 ? originalSeed : 1,
-    attempt
-  );
+  const candidates = careerGoalRerollSeedCandidates(originalSeed > 0 ? originalSeed : 1, attempt);
   return candidates[0] ?? 1;
 }
 
@@ -689,8 +675,7 @@ export function summarizeCareerRaceOdds(
   const avgPlace = runs > 0 ? round1(totalPlace / runs) : 0;
 
   const hpShortage =
-    (fullSpurtPct !== null && fullSpurtPct < 85) ||
-    (survivedPct !== null && survivedPct < 95);
+    (fullSpurtPct !== null && fullSpurtPct < 85) || (survivedPct !== null && survivedPct < 95);
 
   const topThreats: CareerRaceThreat[] = preview.runners
     .map((runner, idx): CareerRaceThreat | null => {
@@ -933,8 +918,7 @@ export function buildBuyablePreRaceCandidates(params: {
     if (totalCost <= 0 || totalCost > budget) continue;
     seenSkillIds.add(hint.skillId);
 
-    const resolvedIcon =
-      hint.icon ?? (cat?.icon ? skillIcon(cat.icon) : undefined);
+    const resolvedIcon = hint.icon ?? (cat?.icon ? skillIcon(cat.icon) : undefined);
 
     eligible.push({
       id: `skill:${hint.skillId}`,
@@ -1137,9 +1121,11 @@ export function recommendMinimumSpAction(params: {
   }
 
   const meaningful = rankedSkillOptions.filter(
-    (opt) => opt.targetGainPct >= MIN_MEANINGFUL_GAIN_PCT || opt.winGainPct >= MIN_MEANINGFUL_GAIN_PCT
+    (opt) =>
+      opt.targetGainPct >= MIN_MEANINGFUL_GAIN_PCT || opt.winGainPct >= MIN_MEANINGFUL_GAIN_PCT
   );
-  const maxPaidGain = meaningful.length > 0 ? Math.max(...meaningful.map((opt) => opt.targetGainPct)) : 0;
+  const maxPaidGain =
+    meaningful.length > 0 ? Math.max(...meaningful.map((opt) => opt.targetGainPct)) : 0;
 
   if (
     bestFreeStyle &&
@@ -1483,7 +1469,11 @@ export async function runPreRaceAnalysis(params: {
           body: { ...retry2Body },
           signal
         });
-        baselineEffective = mergeMonteCarloAttempt(baselineEffective, retry2.result, failedIndices2);
+        baselineEffective = mergeMonteCarloAttempt(
+          baselineEffective,
+          retry2.result,
+          failedIndices2
+        );
       }
     }
   }
@@ -1499,7 +1489,9 @@ export async function runPreRaceAnalysis(params: {
     runningStyle: activeStyle,
     label: runningStyleLabel(activeStyle),
     aptitudeGrade: aptitudeNumberToGrade(
-      playerRunner.aptitudes.style[Math.min(3, Math.max(0, (activeStyle === 5 ? 1 : activeStyle) - 1))] ?? 1
+      playerRunner.aptitudes.style[
+        Math.min(3, Math.max(0, (activeStyle === 5 ? 1 : activeStyle) - 1))
+      ] ?? 1
     ),
     isCurrent: true,
     summary: baseline,
@@ -1507,7 +1499,8 @@ export async function runPreRaceAnalysis(params: {
     winGainPct: 0
   };
 
-  const shouldScanUpgrades = Boolean(params.forceSkillScan) || baseline.targetPassPct < safeTargetPct;
+  const shouldScanUpgrades =
+    Boolean(params.forceSkillScan) || baseline.targetPassPct < safeTargetPct;
   const styleOptions: PreRaceStyleOption[] = [currentStyleOption];
   const skillOptions: PreRaceSkillOption[] = [];
   let checkedSkillCount = 0;
@@ -1626,7 +1619,12 @@ export async function runPreRaceAnalysis(params: {
         )
         .slice(0, 4);
 
-      const comboPairs: Array<{ id: string; a: PreRaceBuyableSkill; b: PreRaceBuyableSkill; cost: number }> = [];
+      const comboPairs: Array<{
+        id: string;
+        a: PreRaceBuyableSkill;
+        b: PreRaceBuyableSkill;
+        cost: number;
+      }> = [];
       for (let i = 0; i < positiveSingles.length; i += 1) {
         for (let j = i + 1; j < positiveSingles.length; j += 1) {
           const a = positiveSingles[i]!.skills[0]!;
@@ -1724,7 +1722,9 @@ export function buildRacePreviewSimulatorHandoff(
   const umas: SimulatorUma[] = preview.runners.map((runner, idx) => {
     const isPlayer = idx === preview.player_index;
     const style =
-      isPlayer && options.runningStyleOverride ? options.runningStyleOverride : runner.running_style;
+      isPlayer && options.runningStyleOverride
+        ? options.runningStyleOverride
+        : runner.running_style;
     const skills = normalizeRunnerSkillsForSim({
       runner,
       livePlayerSkills: isPlayer ? options.livePlayerSkills : undefined,

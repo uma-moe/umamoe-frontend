@@ -61,6 +61,9 @@ export interface MasterRouteGoal {
   raceName: string | null;
   grade: number | null;
   thumbnailId: number | null;
+  distance?: number;
+  ground?: number;
+  needFans?: number;
 }
 
 export interface MasterScenarioSchedules {

@@ -1,0 +1,45 @@
+.alpha-guide {
+  display: grid;
+  gap: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+h2,
+strong {
+  color: var(--text-primary);
+}
+
+h2 {
+  font-size: var(--font-md);
+}
+
+h2,
+p,
+ol {
+  margin: 0;
+}
+
+ol {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-5);
+}
+
+a {
+  color: var(--accent-primary);
+}

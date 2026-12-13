@@ -9,16 +9,18 @@
 </script>
 
 <script lang="ts">
+  import Checkbox from '@/components/controls/Checkbox.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SparkItem, { type SparkTone } from '@/components/sparks/SparkItem.svelte';
   import {
     inheritanceFactors,
     inheritanceFactorMatched,
+    inheritanceFactorMetrics,
     type FactorOwner,
     type InheritanceFactor,
     type SparkOrder,
     type inheritanceAffinity
   } from '@/lib/inheritance/sparks/inheritance-factors';
-  import { sparkMetrics } from '@/lib/inheritance/sparks/spark-probability';
   import type { UqlSparkHighlight } from '@/lib/inheritance/uql/uql-spark-highlight';
   import type { VeteranAffinityEngine } from '@/lib/veterans/affinity/affinity-engine';
   import type { VeteranRecord } from '@/lib/veterans/generated/veteran-record';
@@ -29,7 +31,7 @@
   import { findCharacterEntry, type GameDataEntry } from '@/lib/game-data/display-records';
 
   interface Props {
-    record: InheritanceRecord;
+    record: InheritanceRecord | VeteranRecord;
     affinity: ReturnType<typeof inheritanceAffinity>;
     activeFocus?: FactorOwner;
     activeFilters?: InheritanceSearchFilters;
@@ -45,6 +47,9 @@
     sparkPortraits: boolean;
     sparkOrder: SparkOrder;
     hiddenSparkFactorIds: number[];
+    compact?: boolean;
+    targetFactors?: ReadonlySet<number>;
+    matchesOnly?: boolean;
     sparkPerRun: boolean;
     showOccurrences: boolean;
     showP2Sparks: boolean;
@@ -68,12 +73,16 @@
     sparkPortraits,
     sparkOrder,
     hiddenSparkFactorIds,
+    compact = false,
+    targetFactors,
+    matchesOnly = false,
     sparkPerRun = $bindable(),
     showOccurrences = $bindable(),
     showP2Sparks = $bindable(),
     collapsedWhiteSections = $bindable()
   }: Props = $props();
 
+  const uid = $props.id();
   let expandedHidden = $state<number[]>([]);
 
   const hasP2Sparks = $derived(
@@ -85,7 +94,7 @@
     )
   );
 
-  const displayFactors = $derived(
+  const factors = $derived(
     inheritanceFactors(
       record,
       splitSparks,
@@ -93,6 +102,9 @@
       showP2Sparks ? partner : undefined,
       sparkOrder
     )
+  );
+  const displayFactors = $derived(
+    matchesOnly ? factors.filter((factor) => targetFactors?.has(factor.id)) : factors
   );
 
   const groups = [
@@ -108,15 +120,16 @@
     return displayFactors.filter((factor) => factor.group === type);
   }
 
+  function sourceSide(factor: InheritanceFactor) {
+    if (factor.sources.length && factor.sources.every((source) => source.side === 'p2'))
+      return 'p2';
+    if (factor.owner === 'main' || factor.mainStars > 0) return 'main';
+    return undefined;
+  }
+
   function chance(factor: InheritanceFactor): string | undefined {
     if (!factor.sources.length || (targetId && !affinityEngine?.ready)) return undefined;
-    const metrics = sparkMetrics(
-      factor.sources.map((source) => ({
-        spark: { type: factor.type, level: source.level },
-        affinity: affinity.source(source)
-      })),
-      sparkPerRun
-    );
+    const metrics = inheritanceFactorMetrics(factor, affinity.source, sparkPerRun);
 
     return `${chanceFormat.format(metrics.guaranteed ? metrics.expected : metrics.chance)}${metrics.guaranteed ? 'x' : '%'}`;
   }
@@ -126,7 +139,41 @@
   class="spark-arrays"
   aria-label="Main Veteran factors"
 >
-  {#if affinity.total !== null}
+  {#if compact}
+    <div class="spark-modes compact">
+      {#if !splitSparks && !activeFocus}
+        <SegmentedControl
+          compact
+          label="Count sparks by"
+          options={[
+            { value: 'veterans', label: '× Veterans' },
+            { value: 'stars', label: '★ Stars' }
+          ]}
+          value={showOccurrences ? 'veterans' : 'stars'}
+          onchange={(value) => (showOccurrences = value === 'veterans')}
+        />
+      {/if}
+      {#if affinity.total !== null}
+        <SegmentedControl
+          compact
+          label="Inheritance chance"
+          options={[
+            { value: 'run', label: 'Per run' },
+            { value: 'roll', label: 'Per roll' }
+          ]}
+          value={sparkPerRun ? 'run' : 'roll'}
+          onchange={(value) => (sparkPerRun = value === 'run')}
+        />
+      {/if}
+      {#if hasP2Sparks && !activeFocus}
+        <Checkbox
+          id={uid + '-p2'}
+          label="Include P2"
+          bind:checked={showP2Sparks}
+        />
+      {/if}
+    </div>
+  {:else if affinity.total !== null}
     <div class="spark-modes">
       <button
         type="button"
@@ -146,18 +193,21 @@
         >
           {showOccurrences ? '× Occurrences' : '★ Stars'}
         </button>
-        {#if hasP2Sparks}
-          <button
-            type="button"
-            class="count-mode"
-            aria-pressed={showP2Sparks}
-            onclick={() => (showP2Sparks = !showP2Sparks)}
-          >
-            P2 Sparks {showP2Sparks ? 'ON' : 'OFF'}
-          </button>
-        {/if}
+      {/if}
+      {#if hasP2Sparks && !activeFocus && !splitSparks}
+        <button
+          type="button"
+          class="count-mode"
+          aria-pressed={showP2Sparks}
+          onclick={() => (showP2Sparks = !showP2Sparks)}
+        >
+          P2 Sparks {showP2Sparks ? 'ON' : 'OFF'}
+        </button>
       {/if}
     </div>
+  {/if}
+  {#if compact && !displayFactors.length}
+    <span>{matchesOnly ? 'No matching sparks in this selection.' : 'No sparks recorded.'}</span>
   {/if}
   {#each groups as group}
     {@const values = groupFactors(group.type)}
@@ -221,7 +271,9 @@
 
 {#snippet factorChip(factor: InheritanceFactor, groupTone: SparkTone)}
   {@const source = factor.sources[0]}
-  {@const matched = inheritanceFactorMatched(factor, activeFilters, uqlHighlight)}
+  {@const side = sourceSide(factor)}
+  {@const matched =
+    targetFactors?.has(factor.id) || inheritanceFactorMatched(factor, activeFilters, uqlHighlight)}
   {@const portrait =
     source?.side === 'p2'
       ? findCharacterEntry(
@@ -243,16 +295,15 @@
   <span
     class="factor-source"
     title={splitSparks
-      ? `${portrait?.title ?? (factor.owner === 'main' ? 'Main parent' : factor.owner === 'left' ? 'Legacy 1' : 'Legacy 2')}${source?.side === 'p2' ? ' (your legacy)' : ''}`
+      ? `${portrait?.title ?? (factor.owner === 'main' ? 'Main parent' : factor.owner === 'left' ? 'Legacy 1' : 'Legacy 2')}${source?.side === 'p2' ? ' (P2)' : ''}`
       : undefined}
     data-owner={factor.owner}
-    data-side={factor.sources.length && factor.sources.every((source) => source.side === 'p2')
-      ? 'p2'
-      : 'p1'}
+    data-side={side === 'p2' ? 'p2' : 'p1'}
     class:matched-filter={matched}
     class:hidden-factor={hiddenSparkFactorIds.includes(factor.id)}
   >
     <SparkItem
+      {compact}
       {matched}
       highlightMain={splitSparks}
       portrait={splitSparks && sparkPortraits && portrait?.image
@@ -267,13 +318,9 @@
         : 'stars'}
       tone={groupTone}
       chance={chance(factor)}
-      mainStars={!splitSparks && !activeFocus ? factor.mainStars : 0}
-      p2Stars={!splitSparks && !activeFocus ? p2Stars : 0}
-      source={factor.sources.length && factor.sources.every((source) => source.side === 'p2')
-        ? 'p2'
-        : factor.owner === 'main' || factor.mainStars > 0
-          ? 'main'
-          : undefined}
+      mainStars={!compact && !splitSparks && !activeFocus ? factor.mainStars : 0}
+      p2Stars={!compact && !splitSparks && !activeFocus ? p2Stars : 0}
+      source={compact && !splitSparks ? undefined : side}
     />
   </span>
 {/snippet}

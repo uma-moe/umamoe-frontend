@@ -1,0 +1,240 @@
+.sources {
+  --disclosure-compact-content-gap: 0;
+  --skill-row-height: 20px;
+  --skill-row-icon: 20px;
+  --skill-row-font-size: 0.75rem;
+  --skill-row-pad-left: var(--space-1);
+  --font-sm: 0.8125rem;
+  container: skill-sources / inline-size;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-primary);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.sources :global(details.compact > summary) {
+  padding: var(--space-2) var(--plan-padding);
+  min-height: 36px;
+}
+
+.sources :global(summary:hover),
+.sources :global(details[open] > summary) {
+  background: var(--bg-tertiary);
+}
+
+.summary,
+.controls,
+.actions,
+.cards {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.summary {
+  flex: 1;
+  gap: var(--space-4);
+  font-size: var(--font-sm);
+}
+
+.summary strong:first-child {
+  color: var(--text-primary);
+}
+
+.summary .total {
+  color: var(--color-accent);
+  font-weight: 600;
+  margin-right: auto;
+}
+
+.source-action {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.found {
+  color: var(--color-success);
+}
+
+.missing {
+  color: var(--color-warning);
+}
+
+.controls {
+  padding: var(--space-2) var(--plan-padding);
+}
+
+.controls :global(.segments .selected) {
+  border-color: transparent;
+}
+
+.help {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-sm);
+}
+
+.actions {
+  margin-left: auto;
+}
+
+p,
+.target-name,
+dl {
+  font-size: var(--font-sm);
+  white-space: normal;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+p {
+  margin: 0;
+}
+
+.unavailable {
+  padding: 0 var(--plan-padding) var(--space-2);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+dt {
+  color: var(--text-secondary);
+}
+
+dd {
+  margin: 0;
+}
+
+.sources :global(table) {
+  table-layout: fixed;
+}
+
+.sources :global(.compact th) {
+  padding-block: 2px;
+}
+
+.sources :global(.compact td) {
+  padding-block: 0;
+  font-size: 0.75rem;
+}
+
+.sources :global(th[aria-label='Tier']),
+.sources :global(th:last-child) {
+  width: 82px;
+}
+
+.sources :global(th[aria-label='Parent sparks']) {
+  width: 132px;
+}
+
+.sources :global(td:first-child .inspect) {
+  display: flex;
+}
+
+.sources :global(td:first-child .trigger) {
+  width: 100%;
+  min-height: 24px;
+}
+
+.sources :global(td:first-child .trigger:hover .skill-name) {
+  color: var(--color-accent);
+}
+
+.cards {
+  gap: var(--space-1);
+}
+
+.cards img {
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+}
+
+.card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.extra {
+  display: none;
+}
+
+@container skill-sources (width < 700px) {
+  .sources :global(th[aria-label='Parent sparks']) {
+    width: 118px;
+  }
+
+  .sources :global(th[aria-label='Deck hints']) {
+    width: 100px;
+  }
+
+  .sources :global(th[aria-label='Tier']) {
+    width: 56px;
+  }
+
+  .card-name,
+  .cards img:not(:first-child) {
+    display: none;
+  }
+
+  .extra {
+    display: inline;
+  }
+}
+
+@container skill-sources (width < 530px) {
+  .count {
+    display: none;
+  }
+
+  .sources :global(th:last-child) {
+    width: 88px;
+  }
+
+  .sources :global(.compact th:last-child),
+  .sources :global(.compact td:last-child) {
+    text-align: right;
+    font-size: var(--font-xs);
+  }
+
+  .summary {
+    gap: var(--space-2);
+  }
+}
+
+@container skill-sources (width < 390px) {
+  .summary,
+  .controls,
+  .actions {
+    font-size: var(--font-xs);
+    gap: var(--space-1);
+  }
+
+  .sources :global(.compact .skill-chip img) {
+    display: none;
+  }
+
+  .sources :global(.compact th),
+  .sources :global(.compact td) {
+    --skill-row-pad-left: 0;
+    --skill-row-font-size: var(--font-xs);
+    font-size: var(--font-xs);
+  }
+}
+
+@container skill-sources (width < 420px) {
+  .controls :global(.segments button) {
+    padding-inline: var(--space-1);
+  }
+
+  .actions :global(.ui-button) {
+    width: var(--control-height);
+    gap: 0;
+  }
+}

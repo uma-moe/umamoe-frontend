@@ -1,0 +1,232 @@
+section {
+  --skill-row-height: 23px;
+  --skill-row-icon: 19px;
+  --skill-row-pad-left: 6px;
+  --skill-row-font-size: 12px;
+  --gutter: 10px;
+  border-bottom: 1px solid var(--border-primary);
+  font-size: 12px;
+}
+
+header,
+.heading,
+.excluded {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+header,
+.excluded {
+  justify-content: space-between;
+  padding: 5px var(--gutter);
+}
+
+h3 {
+  font-size: 13px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  white-space: nowrap;
+}
+
+th,
+td {
+  text-align: center;
+  height: 25px;
+  padding: 0;
+  color: var(--color-text);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+th:first-child {
+  text-align: left;
+  padding-left: var(--gutter);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+thead th,
+.excluded,
+.empty,
+.reason {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.empty {
+  margin: 0;
+  padding: 8px var(--gutter);
+}
+
+thead th {
+  height: 30px;
+}
+
+.long,
+.average {
+  margin-left: 3px;
+}
+
+.single .roll {
+  width: 82px;
+}
+
+.roll,
+.chance,
+.depth {
+  width: 12%;
+}
+
+.eligible {
+  margin-left: 6px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.depth {
+  color: var(--text-secondary);
+}
+
+.parent {
+  width: 8%;
+}
+
+.parent :global(.art) {
+  width: 25px;
+  height: 25px;
+  margin: 0 auto;
+}
+
+.group {
+  background: var(--bg-tertiary);
+  font-size: 11px;
+}
+
+.group th {
+  font-weight: 750;
+}
+
+tbody tr:not(.group):hover {
+  background: var(--bg-quaternary);
+}
+
+.skill {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  white-space: nowrap;
+  font: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.skill:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+th :global(.skill-chip) {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.improved {
+  display: inline-block;
+  padding: 2px 6px;
+  background: rgb(var(--accent-success-rgb) / 0.13);
+  border-radius: var(--radius-xs);
+  color: var(--accent-success);
+}
+
+.inherited,
+.unavailable th {
+  color: var(--text-secondary);
+}
+
+.opportunity {
+  color: var(--color-accent);
+}
+
+.absent {
+  color: var(--text-muted);
+}
+
+@container spark-screen (max-width: 460px) {
+  section {
+    --gutter: 6px;
+    --skill-row-font-size: 11px;
+    --skill-row-icon: 17px;
+    --skill-row-pad-left: 4px;
+    font-size: 11px;
+  }
+
+  .roll {
+    width: 39px;
+  }
+
+  .chance {
+    width: 47px;
+  }
+
+  .parent {
+    width: 28px;
+  }
+
+  .long,
+  .depth {
+    display: none;
+  }
+
+  .parent :global(.art) {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+@container spark-screen (max-width: 315px) {
+  .roll {
+    width: 30px;
+  }
+
+  .average {
+    font-size: 9px;
+  }
+
+  .chance {
+    width: 39px;
+  }
+
+  .parent {
+    width: 22px;
+  }
+
+  .parent :global(.art) {
+    width: 20px;
+    height: 20px;
+  }
+
+  .improved {
+    padding: 2px 3px;
+  }
+
+  .eligible {
+    margin-left: 3px;
+  }
+
+  .excluded span {
+    display: none;
+  }
+
+  .excluded {
+    justify-content: center;
+  }
+}

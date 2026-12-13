@@ -1,0 +1,196 @@
+.parents {
+  container: parents / inline-size;
+  --parent-columns: repeat(2, minmax(0, 1fr)) minmax(310px, 1.1fr);
+  --parent-column-gap: var(--space-4);
+  scroll-margin-top: 40px;
+  --control-height: 30px;
+  --segmented-compact-height: 30px;
+  --touch-target: 30px;
+  --font-sm: 0.8125rem;
+  --font-md: 0.875rem;
+  min-width: 0;
+  color: var(--text-primary);
+}
+.criteria,
+.finder {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+}
+.criteria {
+  --trainee-height: 36px;
+  --trainee-chosen-height: var(--trainee-height);
+  padding: var(--space-2) var(--plan-padding);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--parent-column-gap);
+  align-items: center;
+}
+.criteria p,
+.empty,
+.finder > p {
+  grid-column: 1 / -1;
+}
+.sources {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.target-selector {
+  --menu-width: 100%;
+  --control-height: var(--trainee-height);
+  min-width: 0;
+}
+.target-selector :global(.trigger),
+.target-selector :global(.ui-button.ui-button--sm) {
+  height: var(--control-height);
+  width: 100%;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-md);
+}
+.target-selector :global(.trigger:hover),
+.target-selector :global(.ui-button:hover) {
+  background: var(--bg-tertiary);
+  border-color: var(--border-secondary);
+}
+.target-selector :global(.ui-button > span) {
+  min-width: 0;
+  width: 100%;
+}
+.target-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-1);
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.target-summary :global(svg) {
+  grid-area: 1 / 2;
+  margin-left: auto;
+  flex: none;
+  color: var(--color-accent);
+}
+.target-summary small {
+  grid-column: 1 / -1;
+}
+.target-summary strong,
+.target-summary small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.target-summary strong {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.target-summary small,
+.target-summary strong span {
+  font-size: var(--font-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.target-summary strong span {
+  margin-left: var(--space-1);
+  color: var(--color-accent);
+}
+.finder {
+  padding-block: var(--space-2) 0;
+  align-items: center;
+}
+.sources,
+.finder > p {
+  padding-inline: var(--plan-padding);
+}
+.sources > span {
+  flex: none;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.sources :global(.segments) {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sources :global(.segments button) {
+  padding-inline: var(--space-1);
+}
+.sources :global(.segments button.selected) {
+  border-color: transparent;
+}
+p,
+.empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  line-height: 1.45;
+}
+.empty {
+  padding: var(--space-2) var(--plan-padding) var(--plan-padding);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+@container parents (width >= 560px) {
+  .finder:has(.sources) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--parent-column-gap);
+  }
+  .sources {
+    padding-right: 0;
+  }
+  .finder:has(.sources) > :global(.search) {
+    padding-left: 0;
+  }
+}
+@container parents (560px <= width < 820px) {
+  .sources :global(.label-full) {
+    display: none;
+  }
+  .sources :global(.label-short) {
+    display: inline;
+  }
+  .sources {
+    gap: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  .sources:has(:global(.icon-button)) > span {
+    display: none;
+  }
+}
+@container parents (width < 490px) {
+  .criteria {
+    column-gap: var(--space-2);
+  }
+}
+@container parents (width < 365px) {
+  .criteria {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .default-targets {
+    --control-height: 30px;
+  }
+  .default-targets .target-summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .target-summary strong {
+    flex: none;
+  }
+  .sources :global(.segments button) {
+    padding-inline: 1px;
+    font-size: var(--font-xs);
+  }
+  .sources > span {
+    display: none;
+  }
+}

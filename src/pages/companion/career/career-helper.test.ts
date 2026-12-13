@@ -1550,99 +1550,42 @@ describe('career-planner UmaLadder calculations', () => {
     ]);
   });
 
-  it('evaluates live mid-run luck/pace against empirical benchmarks and synthetic fallbacks', () => {
-    expect(judgeLiveRunPace({ turn: 0, maxTurns: 78, totalStats: 1200, scenarioId: 1 })).toBeNull();
-    expect(judgeLiveRunPace({ turn: 10, maxTurns: 78, totalStats: 0, scenarioId: 1 })).toBeNull();
-
-    const syntheticEarlyNormal = judgeLiveRunPace({
-      turn: 7,
-      maxTurns: 78,
-      totalStats: 923,
-      scenarioId: 1
-    });
-    expect(syntheticEarlyNormal).not.toBeNull();
-    expect(syntheticEarlyNormal!.parsePct).toBeGreaterThanOrEqual(40);
-    expect(syntheticEarlyNormal!.parsePct).toBeLessThanOrEqual(80);
-    expect(syntheticEarlyNormal!.verdict).not.toBe('God Roll');
-
-    const syntheticHigh = judgeLiveRunPace({
-      turn: 36,
-      maxTurns: 78,
-      totalStats: 2800,
-      scenarioId: 1
-    });
-    expect(syntheticHigh).not.toBeNull();
-    expect(syntheticHigh!.parsePct).toBeGreaterThanOrEqual(90);
-    expect(syntheticHigh!.deltaVsMedian).toBeGreaterThan(0);
-    expect(syntheticHigh!.detail).not.toContain('—');
-
-    const syntheticLow = judgeLiveRunPace({
-      turn: 36,
-      maxTurns: 78,
-      totalStats: 900,
-      scenarioId: 1
-    });
-    expect(syntheticLow).not.toBeNull();
-    expect(syntheticLow!.parsePct).toBeLessThanOrEqual(25);
-    expect(syntheticLow!.verdict).toBe('Lowroll');
-
-    const empirical = judgeLiveRunPace({
+  it('only ranks an exact live turn with a measured scenario reference', () => {
+    const point = {
       turn: 30,
-      maxTurns: 72,
-      totalStats: 2620,
+      runs: 320,
+      stats: { anchors: [1500, 1700, 2000, 2300, 2500, 2600, 2800] },
+      median: 2000,
+      topTen: 2500,
+      medianStats: [400, 400, 400, 400, 400],
+      medianSp: 120,
+      medianBonds: 3
+    };
+    const params = {
+      turn: 30,
+      totalStats: 2600,
       scenarioId: 5,
       scenarioBenchmark: {
-        scenario_id: 5,
-        sample_runs: 500,
-        turn_log_runs: 320,
-        score_percentiles: {
-          p10: 15000,
-          p25: 17000,
-          p50: 19000,
-          p75: 21000,
-          p90: 23000,
-          p95: 24000,
-          p99: 25000
-        },
-        stat_sum_percentiles: {
-          p10: 3400,
-          p25: 3800,
-          p50: 4200,
-          p75: 4600,
-          p90: 5000,
-          p95: 5200,
-          p99: 5400
-        },
-        phase_benchmarks: [],
-        turn_curves: [
-          {
-            turn: 30,
-            sample_count: 320,
-            stat_sum: {
-              p10: 1500,
-              p25: 1700,
-              p50: 2000,
-              p75: 2250,
-              p90: 2500,
-              p95: 2600,
-              p99: 2700
-            },
-            score: { p10: 5000, p25: 6000, p50: 7000, p75: 8000, p90: 9000, p95: 9500, p99: 10000 },
-            stats_p50: [500, 350, 450, 300, 400],
-            stats_p90: [620, 420, 560, 380, 520],
-            sp_p50: 800,
-            sp_p90: 1100,
-            fans_p50: 30000,
-            orange_bonds_p50: 3
-          }
-        ]
+        id: 5,
+        runs: 500,
+        rating: { anchors: [] },
+        turns: new Map([[30, point]])
       }
+    };
+
+    const result = judgeLiveRunPace(params);
+
+    expect(result).toMatchObject({
+      parsePct: 95,
+      sampleRuns: 320,
+      medianStatsAtTurn: 2000,
+      p90StatsAtTurn: 2500,
+      deltaVsMedian: 600
     });
-    expect(empirical).not.toBeNull();
-    expect(empirical!.parsePct).toBeGreaterThanOrEqual(95);
-    expect(empirical!.sampleRuns).toBe(320);
-    expect(empirical!.medianStatsAtTurn).toBe(2000);
-    expect(empirical!.p90StatsAtTurn).toBe(2500);
+    expect(judgeLiveRunPace({ ...params, turn: 29 })).toBeNull();
+    expect(judgeLiveRunPace({ ...params, scenarioId: 4 })).toBeNull();
+    expect(judgeLiveRunPace({ ...params, scenarioBenchmark: null })).toBeNull();
+    expect(judgeLiveRunPace({ ...params, totalStats: 0 })).toBeNull();
   });
 
   it('uses NPC character icons instead of support card art and computes per-partner bond increases', () => {

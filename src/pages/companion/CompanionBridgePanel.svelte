@@ -17,7 +17,12 @@
   import { authRepository } from '@/services/auth/auth-repository';
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
-  import { formatDesktopWindowLayout, type DesktopWindowLayout } from './companion-live-state';
+  import {
+    formatDesktopWindowLayout,
+    type DesktopWindowLayout,
+    type ScreenshotHotkey,
+    type ScreenshotLayout
+  } from './companion-live-state';
   import { companionRepository, type HeartbeatResponse } from './companion-repository';
   import { defaultBrowserDeviceName, ensureCompanionSession } from './companion-sessions';
   import CompanionIntegrationsBar from './CompanionIntegrationsBar.svelte';
@@ -72,6 +77,12 @@
   let pendingSilentClose = $state(true);
   let selectedLayout = $state<DesktopWindowLayout>('right-half');
   let selectedBrowser = $state('auto');
+  let screenshotLayout = $state<ScreenshotLayout>('vertical');
+  let screenshotAutoSave = $state(false);
+  let screenshotShowLooped = $state(false);
+  let screenshotHotkey = $state<ScreenshotHotkey>('F9');
+  let screenshotCopyBusy = $state(false);
+  let screenshotCopyNote = $state('');
   let heartbeatBusy = $state(false);
   let heartbeatError = $state('');
   let heartbeatResult = $state<HeartbeatResponse | null>(null);
@@ -82,6 +93,18 @@
     { value: 'right-half', label: '1/2', short: '1/2' },
     { value: 'right-third', label: '1/3', short: '1/3' },
     { value: 'full', label: 'Full', short: 'Full' }
+  ];
+
+  const screenshotLayoutOptions = [
+    { value: 'vertical', label: 'Vertical' },
+    { value: 'compact', label: 'Compact (2-col)' }
+  ];
+
+  const screenshotHotkeyOptions = [
+    { value: 'F9', label: 'F9 (in-game)' },
+    { value: 'F10', label: 'F10 (in-game)' },
+    { value: 'Ctrl+Shift+C', label: 'Ctrl+Shift+C (in-game)' },
+    { value: 'off', label: 'Off' }
   ];
 
   let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
@@ -206,7 +229,7 @@
         ? 'Key active'
         : isSignedIn
           ? 'Link ID'
-          : 'Sign in'
+          : 'Signed out'
   );
   const uploadKeyStepReady = $derived(Boolean(desktop?.uploadKey || session.tokenHandedOff));
   const uploadKeyStepPending = $derived(Boolean(isSignedIn && !desktop?.uploadKey));
@@ -285,6 +308,29 @@
       selectedBrowser = desktop.companionBrowser;
     }
   });
+
+  $effect(() => {
+    if (desktop) {
+      screenshotLayout = desktop.screenshotLayout;
+      screenshotAutoSave = desktop.screenshotAutoSave;
+      screenshotShowLooped = desktop.screenshotShowLooped;
+      screenshotHotkey = desktop.screenshotHotkey;
+    }
+  });
+
+  async function handleTestScreenshotCopy(): Promise<void> {
+    if (screenshotCopyBusy) return;
+    screenshotCopyBusy = true;
+    screenshotCopyNote = '';
+    try {
+      const res = await session.triggerScreenshotCopy();
+      screenshotCopyNote = res.ok
+        ? 'Copied Uma PNG to clipboard.'
+        : (res.error ?? 'Could not copy Uma screenshot.');
+    } finally {
+      screenshotCopyBusy = false;
+    }
+  }
 
   const browserSelectOptions = $derived.by(() => {
     const defaultLabel = desktop?.defaultBrowserLabel;
@@ -585,16 +631,110 @@
   >
     <div class="setup-head">
       <h2 id="setup-steps-heading">Companion Settings</h2>
-      <div class="setup-actions">
+      {#if __APP_ENVIRONMENT__ !== 'production'}
+        <Button
+          variant="secondary"
+          size="sm"
+          href="/companion/alpha"
+        >
+          Alpha guide
+        </Button>
+      {/if}
+    </div>
+
+    <ol class="setup-steps">
+      <li class="setup-step">
+        <div>
+          <div class="setup-step-head">
+            <strong>Desktop app</strong>
+            <span
+              class="step-status"
+              class:step-status--ready={isConnected}
+              class:step-status--pending={bridgeStepPending}
+            >
+              {bridgeStepStatus}
+            </span>
+          </div>
+          <p>
+            {#if isConnected}
+              Live game data connected{desktop ? ` (v${desktop.companionVersion})` : ''}.
+              {#if __APP_ENVIRONMENT__ === 'beta' && desktop?.branch === 'live'}
+                For the alpha, switch Umapyon to Branch &gt; Beta in the Windows tray.
+              {/if}
+            {:else}
+              Start Companion on this PC to follow turns live.
+            {/if}
+          </p>
+        </div>
+        <Button
+          variant={isConnected ? 'secondary' : 'primary'}
+          size="sm"
+          icon="refresh"
+          loading={connecting}
+          onclick={() => void handleAutoPair()}
+        >
+          {isConnected ? 'Reconnect' : 'Detect Companion'}
+        </Button>
+      </li>
+      <li class="setup-step">
+        <div>
+          <div class="setup-step-head">
+            <strong>Account</strong>
+            <span
+              class="step-status"
+              class:step-status--ready={accountStepReady}
+              class:step-status--pending={accountStepPending}
+            >
+              {accountStepStatus}
+            </span>
+          </div>
+          <p>
+            {#if !isSignedIn && desktop?.uploadKey}
+              Sign in to view uploaded runs or linked accounts.
+            {:else if !isSignedIn}
+              Sign in to sync runs and veterans.
+            {:else if !accountId}
+              Link and verify your Trainer ID below.
+            {:else}
+              Trainer ID {accountId} verified.
+            {/if}
+          </p>
+        </div>
         {#if !isSignedIn}
           <Button
-            variant={desktop?.uploadKey ? 'secondary' : 'primary'}
+            variant="secondary"
             size="sm"
             href="/login?returnTo=/companion/settings"
           >
             Sign In
           </Button>
-        {:else if !desktop?.uploadKey}
+        {/if}
+      </li>
+      <li class="setup-step">
+        <div>
+          <div class="setup-step-head">
+            <strong>Upload key</strong>
+            <span
+              class="step-status"
+              class:step-status--ready={uploadKeyStepReady}
+              class:step-status--pending={uploadKeyStepPending}
+            >
+              {uploadKeyStepStatus}
+            </span>
+          </div>
+          <p>
+            {#if desktop?.uploadKey}
+              The desktop app can upload in the background.
+            {:else if session.tokenHandedOff}
+              Sent to the desktop app.
+            {:else if !isSignedIn}
+              Available after sign-in for automatic uploads.
+            {:else}
+              Send a key to allow automatic uploads.
+            {/if}
+          </p>
+        </div>
+        {#if isSignedIn && !desktop?.uploadKey}
           <Button
             variant="secondary"
             size="sm"
@@ -604,100 +744,6 @@
             {companionToken ? 'Send Key' : 'Create Key'}
           </Button>
         {/if}
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="refresh"
-          loading={connecting}
-          onclick={() => void handleAutoPair()}
-        >
-          {isConnected ? 'Reconnect' : 'Detect Companion'}
-        </Button>
-      </div>
-    </div>
-
-    <ol class="setup-steps">
-      <li class="setup-step">
-        <div class="setup-step-head">
-          <span
-            class="step-dot"
-            class:step-dot--ready={accountStepReady}
-            class:step-dot--pending={accountStepPending}
-          ></span>
-          <strong>Account</strong>
-          <span
-            class="step-status"
-            class:step-status--ready={accountStepReady}
-            class:step-status--pending={accountStepPending}
-          >
-            {accountStepStatus}
-          </span>
-        </div>
-        <p>
-          {#if !isSignedIn && desktop?.uploadKey}
-            Upload key active on desktop. Sign in to view runs or linked accounts.
-          {:else if !isSignedIn}
-            Sign in on uma.moe for automatic run and veteran uploads.
-          {:else if !accountId}
-            Link and verify your Trainer ID below.
-          {:else}
-            Trainer ID {accountId} verified.
-          {/if}
-        </p>
-      </li>
-
-      <li class="setup-step">
-        <div class="setup-step-head">
-          <span
-            class="step-dot"
-            class:step-dot--ready={uploadKeyStepReady}
-            class:step-dot--pending={uploadKeyStepPending}
-          ></span>
-          <strong>Upload Key</strong>
-          <span
-            class="step-status"
-            class:step-status--ready={uploadKeyStepReady}
-            class:step-status--pending={uploadKeyStepPending}
-          >
-            {uploadKeyStepStatus}
-          </span>
-        </div>
-        <p>
-          {#if desktop?.uploadKey}
-            Saved in desktop app for direct background uploads.
-          {:else if session.tokenHandedOff}
-            Sent to desktop companion.
-          {:else if !isSignedIn}
-            Sign in to provision a scoped upload key automatically.
-          {:else}
-            Send a scoped key so uploads work without manual pasting.
-          {/if}
-        </p>
-      </li>
-
-      <li class="setup-step">
-        <div class="setup-step-head">
-          <span
-            class="step-dot"
-            class:step-dot--ready={isConnected}
-            class:step-dot--pending={bridgeStepPending}
-          ></span>
-          <strong>Desktop Bridge</strong>
-          <span
-            class="step-status"
-            class:step-status--ready={isConnected}
-            class:step-status--pending={bridgeStepPending}
-          >
-            {bridgeStepStatus}
-          </span>
-        </div>
-        <p>
-          {#if isConnected}
-            Connected{desktop ? ` (v${desktop.companionVersion})` : ''}.
-          {:else}
-            Waiting for desktop app on 127.0.0.1:42420.
-          {/if}
-        </p>
       </li>
     </ol>
   </section>
@@ -789,8 +835,8 @@
     </section>
   {/if}
 
-  <div
-    class="mode-grid"
+  <section
+    class="setup-card mode-grid"
     aria-label="Companion operating modes"
   >
     <article
@@ -805,16 +851,16 @@
           />
           <h3>Career Helper</h3>
         </div>
+        {#if desktop?.setupCompleted && !desktop.silentMode}
+          <Badge tone="success">Active</Badge>
+        {/if}
       </div>
 
-      <p class="setup-muted">
-        Docked alongside the game with live training outcomes, support bond meters, choice events,
-        SP planner, and scenario trackers.
-      </p>
+      <p class="setup-muted">View training outcomes, events and skill hints alongside the game.</p>
 
       <div class="mode-footer">
         <Button
-          variant="primary"
+          variant="secondary"
           size="sm"
           icon="gamepad"
           loading={keySetupBusy}
@@ -842,10 +888,7 @@
         {/if}
       </div>
 
-      <p class="setup-muted">
-        Syncs career runs, veterans, CM results, and profile data in the background without opening
-        a companion window. Reopen anytime from the tray icon.
-      </p>
+      <p class="setup-muted">Sync in the background. Reopen Companion from the system tray.</p>
 
       {#if silentConfirmLocalOnly}
         <div class="verify-box">
@@ -900,7 +943,7 @@
 
       <div class="mode-footer">
         <Button
-          variant={silentModeActive ? 'secondary' : 'primary'}
+          variant="secondary"
           size="sm"
           icon="eye-off"
           loading={keySetupBusy}
@@ -910,7 +953,7 @@
             : undefined}
           onclick={() => void handleChooseSilentMode(true)}
         >
-          {silentModeActive ? 'Hide Window to Tray' : 'Enable Silent Mode & Hide'}
+          {silentModeActive ? 'Hide Window to Tray' : 'Enable & hide window'}
         </Button>
         {#if !silentModeActive && isConnected}
           <Button
@@ -924,7 +967,7 @@
         {/if}
       </div>
     </article>
-  </div>
+  </section>
 
   <section
     class="setup-card layout-bar"
@@ -996,16 +1039,103 @@
   </section>
 
   <section
-    class="setup-card discord-rpc-card"
-    aria-labelledby="discord-rpc-heading"
+    class="setup-card layout-bar"
+    aria-label="In-game Uma screenshot settings"
+  >
+    <div class="layout-bar-row">
+      <div class="layout-bar-title">
+        <Icon
+          name="image"
+          size={16}
+        />
+        <strong>Uma screenshots</strong>
+      </div>
+      <SegmentedControl
+        label="Uma screenshot layout"
+        compact
+        options={screenshotLayoutOptions}
+        value={screenshotLayout}
+        onchange={(next) => {
+          const layout = next as ScreenshotLayout;
+          screenshotLayout = layout;
+          if (isConnected) session.updateDesktopSettings({ screenshotLayout: layout });
+        }}
+      />
+    </div>
+
+    <div class="layout-bar-row layout-bar-row--divider">
+      <div class="layout-bar-title">
+        <Icon
+          name="copy"
+          size={16}
+        />
+        <strong>In-game hotkey</strong>
+      </div>
+      <div class="browser-control-group">
+        <div class="browser-select-wrap">
+          <SelectField
+            id="companion-screenshot-hotkey"
+            label="Uma screenshot hotkey"
+            hideLabel
+            options={screenshotHotkeyOptions}
+            value={screenshotHotkey}
+            disabled={!isConnected}
+            onchange={(next) => {
+              const hk = next as ScreenshotHotkey;
+              screenshotHotkey = hk;
+              if (isConnected) session.updateDesktopSettings({ screenshotHotkey: hk });
+            }}
+          />
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="copy"
+          loading={screenshotCopyBusy}
+          disabled={!isConnected}
+          onclick={() => void handleTestScreenshotCopy()}
+        >
+          Copy latest
+        </Button>
+      </div>
+    </div>
+
+    <div class="shot-settings-checks">
+      <Checkbox
+        id="companion-shot-autosave"
+        label="Also save PNG to Pictures\uma.moe"
+        checked={screenshotAutoSave}
+        disabled={!isConnected}
+        onchange={(checked) => {
+          screenshotAutoSave = checked;
+          if (isConnected) session.updateDesktopSettings({ screenshotAutoSave: checked });
+        }}
+      />
+      <Checkbox
+        id="companion-shot-looped"
+        label="Include looped sparks & grandparents"
+        checked={screenshotShowLooped}
+        disabled={!isConnected}
+        onchange={(checked) => {
+          screenshotShowLooped = checked;
+          if (isConnected) session.updateDesktopSettings({ screenshotShowLooped: checked });
+        }}
+      />
+    </div>
+
+    {#if screenshotCopyNote}
+      <p class="setup-muted shot-settings-note">{screenshotCopyNote}</p>
+    {/if}
+  </section>
+
+  <Disclosure
+    id="discord-rpc"
+    title="Discord Rich Presence"
+    icon="discord"
   >
     <div class="setup-head">
       <div class="discord-rpc-title">
-        <Icon
-          name="discord"
-          size={18}
-        />
-        <h2 id="discord-rpc-heading">Discord Rich Presence</h2>
+        <strong>Show game activity</strong>
         {#if !discordRpcEnabled}
           <Badge tone="neutral">Paused</Badge>
         {:else if discordRpcConnected}
@@ -1104,8 +1234,7 @@
 
       <div class="discord-rpc-meta">
         <p class="setup-muted">
-          Displays your active trainee portrait, scenario, turn progress, and live rank emblem on
-          your Discord profile while the game is running.
+          Show your trainee, scenario, turn and rank on Discord while the game is running.
         </p>
         <dl class="discord-rpc-spec">
           <div class="discord-spec-row">
@@ -1127,7 +1256,7 @@
         </dl>
       </div>
     </div>
-  </section>
+  </Disclosure>
 
   {#if desktop}
     <section
@@ -1203,7 +1332,7 @@
 
   <Disclosure
     id="companion-sessions-disclosure"
-    title="Companion Sessions & Device Tokens"
+    title="Sessions & keys"
     description="Manage scoped upload keys"
     icon="lock"
   >
@@ -1216,7 +1345,7 @@
 
   <Disclosure
     id="companion-diagnostics-disclosure"
-    title="Manual Pairing & Bridge Diagnostics"
+    title="Manual pairing & diagnostics"
     description={`${session.envelopes.length} recent envelopes`}
     icon="monitor-heart"
   >

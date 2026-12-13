@@ -921,6 +921,26 @@ export function evaluateRollAcrossPresets(params: {
   );
 }
 
+export function mergeSparkPresets(
+  builtIn: readonly SparkSkillPreset[],
+  user: readonly SparkSkillPreset[]
+): SparkSkillPreset[] {
+  const userById = new Map(user.map((preset) => [preset.id, preset]));
+  const builtInIds = new Set(builtIn.map((preset) => preset.id));
+  const mergedBuiltIns = builtIn.map((preset) => {
+    const override = userById.get(preset.id);
+    if (!override) return preset;
+    return {
+      ...preset,
+      ...override,
+      group: preset.group,
+      isDummy: preset.isDummy
+    };
+  });
+  const customOnly = user.filter((preset) => !builtInIds.has(preset.id));
+  return [...mergedBuiltIns, ...customOnly];
+}
+
 export function createDummySparkPresetProvider(): SparkPresetProvider {
   return {
     kind: 'dummy',

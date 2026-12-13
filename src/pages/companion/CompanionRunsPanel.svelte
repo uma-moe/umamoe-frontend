@@ -16,6 +16,7 @@
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
   import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
+  import { ownerRunPath } from '@/pages/training/run-links';
   import RunAnalysisView from '@/pages/training/RunAnalysisView.svelte';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
@@ -596,7 +597,14 @@
                   loading={busyRunId === run.run_id}
                   onclick={() => void inspectRunLog(run)}
                 >
-                  {run.has_turn_log ? 'Analyze Inline' : 'Analyze Run'}
+                  Quick view
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  href={ownerRunPath(accountId, run.run_id)}
+                >
+                  Full run
                 </Button>
                 <Button
                   variant="danger"

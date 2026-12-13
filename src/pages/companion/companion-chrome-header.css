@@ -49,12 +49,13 @@
 .companion-tabs-wrap {
   display: inline-flex;
   align-items: center;
-  flex: none;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
 .companion-tabs-wrap :global(.tabs.compact) {
   padding: 1px;
+  flex-wrap: nowrap;
   height: 26px;
   box-sizing: border-box;
   align-items: center;
@@ -64,6 +65,7 @@
   height: 22px;
   min-height: 22px;
   padding: 0 8px;
+  white-space: nowrap;
   font-size: 11px;
 }
 
@@ -227,13 +229,76 @@
   font-size: 10px;
 }
 
-@media (max-width: 960px) {
+.companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tab) {
+  padding-inline: var(--space-2);
+  font-size: var(--font-sm);
+}
+
+@media (pointer: coarse) {
+  .companion-chrome-bar:not(.is-compact),
+  .companion-chrome-bar:not(.is-compact) .companion-controls {
+    --control-height: 30px;
+  }
+
+  .companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tabs.compact) {
+    height: var(--control-height);
+  }
+  .companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tab) {
+    height: 26px;
+  }
+}
+
+.is-condensed .companion-brand h1,
+.is-condensed .companion-brand-label,
+.is-condensed .dock-preset-swap {
+  display: none;
+}
+
+.companion-chrome-bar.is-condensed .companion-tabs-wrap :global(.tabs.compact .tab) {
+  flex: 1 0 auto;
+  min-width: max-content;
+  padding-inline: var(--space-2);
+  font-size: var(--font-xs);
+}
+
+.companion-chrome-bar.is-narrow {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.is-narrow .companion-chrome-left {
+  display: contents;
+}
+
+.is-narrow .companion-controls {
+  margin-left: auto;
+}
+
+.is-narrow .companion-tabs-wrap {
+  order: 1;
+  flex: 1 0 100%;
+}
+
+.is-narrow .companion-tabs-wrap :global(.tabs.compact) {
+  width: 100%;
+}
+
+.is-narrow .companion-tabs-wrap :global(.tabs.compact .tab) {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.is-narrow .dock-preset-swap {
+  display: none;
+}
+
+@media (max-width: 1100px) {
   .dock-preset-swap {
     display: none;
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   .companion-brand h1,
   .companion-brand-label {
     display: none;
@@ -247,5 +312,27 @@
   .companion-account-select {
     width: 108px;
     min-width: 88px;
+  }
+}
+
+@media (max-width: 540px) {
+  .companion-chrome-bar.is-narrow {
+    gap: var(--space-1);
+    padding: var(--space-1);
+  }
+
+  .companion-chrome-bar.is-narrow .companion-tabs-wrap :global(.tabs.compact .tab) {
+    padding-inline: 3px;
+    font-size: var(--font-xs);
+  }
+
+  .is-narrow .companion-pill {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+
+  .is-narrow .companion-account-select {
+    width: clamp(72px, 22vw, 108px);
+    min-width: 0;
   }
 }

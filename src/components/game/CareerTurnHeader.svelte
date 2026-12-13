@@ -73,6 +73,7 @@
     spPlan = null,
     baseRatingFloor = null,
     hoverRatingDelta = null,
+    livePaceJudge,
     advisories = [],
     actions
   }: Props = $props();
@@ -398,6 +399,16 @@
           title={`Estimated career ending bonus per stat: +${endingBonus.rawPerStat} raw${endingBreakdownSummary ? ` (${endingBreakdownSummary})` : ''}. Avoid training past the amber ceiling zone on each stat bar.`}
         >
           End +{endingBonus.rawPerStat}
+        </span>
+      {/if}
+      {#if livePaceJudge}
+        <span
+          class="stat-pace"
+          data-tier={livePaceJudge.tier}
+          title={livePaceJudge.detail}
+        >
+          <span class="sr-only">{livePaceJudge.detail}</span>
+          <span aria-hidden="true">Stats P{livePaceJudge.parsePct}</span>
         </span>
       {/if}
       <span
@@ -761,6 +772,31 @@
     flex: none;
   }
 
+  .stat-pace {
+    font-size: var(--font-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .stat-pace[data-tier='gold'] {
+    color: var(--color-warning);
+  }
+  .stat-pace[data-tier='pink'] {
+    color: light-dark(#be185d, #f472b6);
+  }
+  .stat-pace[data-tier='orange'] {
+    color: light-dark(#c2410c, #ff8c1a);
+  }
+  .stat-pace[data-tier='purple'] {
+    color: light-dark(#7e22ce, #be78ff);
+  }
+  .stat-pace[data-tier='blue'] {
+    color: var(--color-accent);
+  }
+  .stat-pace[data-tier='green'] {
+    color: var(--color-success);
+  }
   .hero-turn-tag {
     font-size: 10.5px;
     font-weight: 750;

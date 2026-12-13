@@ -1,0 +1,84 @@
+.coverage {
+  container: hints / inline-size;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-3);
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+}
+header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+h4 {
+  font-size: var(--font-sm);
+  margin: 0;
+  line-height: 1.3;
+}
+header :global(.ui-button) {
+  margin-left: auto;
+  min-height: 28px;
+  font-size: var(--font-xs);
+  padding-inline: var(--space-2);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.missing {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: 2px var(--space-1);
+}
+.missing li {
+  min-width: 0;
+}
+.missing :global(.inspect),
+.missing :global(.trigger) {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+}
+.missing :global(.skill-chip.fill) {
+  height: 22px;
+  min-height: 22px;
+  font-size: var(--font-xs);
+  transition: filter var(--duration-fast) ease;
+}
+.missing :global(.skill-chip img) {
+  width: 22px;
+  height: 22px;
+}
+.missing :global(.skill-chip .skill-body) {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 var(--space-1);
+  align-items: center;
+}
+.missing :global(.inspect > .trigger:hover .skill-chip),
+.missing :global(.inspect > .trigger:focus-visible .skill-chip) {
+  filter: brightness(1.12);
+}
+.grid:has(> :nth-child(4):last-child),
+.grid:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container hints (min-width: 930px) {
+  .missing:has(> :nth-child(7)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container hints (max-width: 555px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -7,9 +7,7 @@
   } from '@/components/pickers/picker-types';
   import { supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
-  import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
   import { scenarios as scenarioCatalog } from '@/lib/game-data/scenarios';
-  import type { SkillData } from '@/lib/game-data/skills/skills';
   import {
     supportTypeName,
     type SupportCardData
@@ -18,39 +16,58 @@
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import { normalizeRegion, type GameRegion } from '../companion-live-state';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
-  import { loadLocalMasterCatalog, type MasterSupportCardEffects } from './local-master';
+  import { loadSetupCatalog, type SetupCatalog } from './setup/setup-catalog';
+  import type { SetupStepId, SetupUmaRecord } from './setup/setup-library';
   import CareerSetupShell from './setup/CareerSetupShell.svelte';
 
   interface Props {
     accountId: string;
     isSignedIn?: boolean;
+    initialStep?: SetupStepId | null;
+    initialDraft?: SetupUmaRecord | null;
     onOpenSetup?: () => void;
+    onOpenCareerHelper?: () => void;
     session: CompanionBridgeSession;
   }
 
-  let { accountId, isSignedIn = false, onOpenSetup, session }: Props = $props();
+  let {
+    accountId,
+    isSignedIn = false,
+    initialStep = null,
+    initialDraft = null,
+    onOpenSetup,
+    onOpenCareerHelper,
+    session
+  }: Props = $props();
 
-  let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
-  let supportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
-  let localSkills = $state.raw<ReadonlyMap<number, SkillData> | null>(null);
-  let localPrograms = $state.raw<ReadonlyMap<number, RaceProgramEntry> | null>(null);
-  let localSupportEffects = $state.raw<ReadonlyMap<number, MasterSupportCardEffects> | null>(null);
-  let localSupportHints = $state.raw<ReadonlyMap<number, number[]> | null>(null);
-  let localSupportLevels = $state.raw<ReadonlyMap<number, number[]> | null>(null);
+  let baseCharacters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
+  let baseSupportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
+  let catalog = $state.raw<SetupCatalog | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
   let region = $state<GameRegion>(
     normalizeRegion(untrack(() => session.livePacket?.region ?? session.liveTurn?.region))
   );
 
+  const local = $derived(catalog?.local);
+  const characters = $derived(
+    local?.characters.size ? mergeCharacters(local.characters, baseCharacters) : baseCharacters
+  );
+  const supportCards = $derived(local?.supportCards.size ? local.supportCards : baseSupportCards);
   const characterOptions = $derived<CharacterPickerOption[]>(
     [...characters.entries()]
+      // The master catalog also contains NPC copies with the same name and outfit.
+      .filter(([id]) => Number.isInteger(id) && id >= 100000 && id < 200000 && id % 100 > 0)
       .map(([cardId, character]) => ({
         id: String(cardId),
         name: character.name,
-        subtitle: character.subtitle || undefined,
+        subtitle: character.subtitle
+          ? character.subtitle.replace(/^\[|\]$/g, '').trim()
+          : undefined,
         image: umaPortrait(cardId)
       }))
-      .sort((left, right) => left.name.localeCompare(right.name))
+      .sort(
+        (left, right) => left.name.localeCompare(right.name) || Number(left.id) - Number(right.id)
+      )
   );
 
   const supportCardOptions = $derived<SupportCardPickerOption[]>(
@@ -63,6 +80,22 @@
       image: supportCardHalf(card.id)
     }))
   );
+
+  function mergeCharacters(
+    primary: ReadonlyMap<number, CharacterData>,
+    fallback: ReadonlyMap<number, CharacterData>
+  ): Map<number, CharacterData> {
+    const merged = new Map<number, CharacterData>(fallback);
+    for (const [id, entry] of primary) {
+      const prev = merged.get(id);
+      merged.set(id, {
+        ...prev,
+        ...entry,
+        subtitle: entry.subtitle || prev?.subtitle
+      });
+    }
+    return merged;
+  }
 
   function supportRarity(rarity: number): SupportCardPickerOption['rarity'] {
     if (rarity >= 3) return 'SSR';
@@ -80,21 +113,12 @@
   }
 
   $effect(() => {
-    const origin = session.companionHttpOrigin;
-    const catalogRegion = region;
-    if (!origin) return;
-
     let cancelled = false;
-    void loadLocalMasterCatalog(origin, catalogRegion).then((local) => {
-      if (cancelled || !local) return;
-      if (local.characters.size > 0) characters = local.characters;
-      if (local.supportCards.size > 0) supportCards = local.supportCards;
-      if (local.skills.size > 0) localSkills = local.skills;
-      if (local.racePrograms.size > 0) localPrograms = local.racePrograms;
-      if (local.supportCardEffects.size > 0) localSupportEffects = local.supportCardEffects;
-      if (local.supportCardHintSkills.size > 0) localSupportHints = local.supportCardHintSkills;
-      if (local.supportCardLevels.size > 0) localSupportLevels = local.supportCardLevels;
+    catalog = null;
+    void loadSetupCatalog(session.companionHttpOrigin, region).then((loaded) => {
+      if (!cancelled) catalog = loaded;
     });
+
     return () => {
       cancelled = true;
     };
@@ -104,13 +128,13 @@
     let active = true;
     void loadCharacters()
       .then((loaded) => {
-        if (active && characters.size === 0 && loaded.size > 0) characters = loaded;
+        if (active) baseCharacters = loaded;
       })
       .catch(() => undefined);
     void loadSupportCards()
       .then((loaded) => {
-        if (active && supportCards.size === 0 && loaded.length > 0) {
-          supportCards = new Map(loaded.map((card) => [Number(card.id), card]));
+        if (active) {
+          baseSupportCards = new Map(loaded.map((card) => [Number(card.id), card]));
         }
       })
       .catch(() => undefined);
@@ -151,17 +175,22 @@
     {supportCardName}
     supportCards={supportCardOptions}
     {roster}
-    {localSkills}
-    {localPrograms}
-    {localSupportEffects}
-    {localSupportHints}
-    {localSupportLevels}
+    localSkills={local?.skills}
+    localPrograms={local?.racePrograms}
+    localRoutes={local?.routes}
+    localSupportEffects={catalog?.supports?.supportCardEffects}
+    localSupportHints={catalog?.supports?.supportCardHintSkills}
+    localSupportLevels={catalog?.supports?.supportCardLevels}
+    {session}
+    {initialStep}
+    {initialDraft}
+    {onOpenCareerHelper}
   />
 
   {#if !isSignedIn || !accountId}
     <div class="career-planner__sync-note">
       {#if !isSignedIn}
-        <span>Setups save locally and work in Career Helper right away.</span>
+        <span>Local storage</span>
         <Button
           variant="ghost"
           size="sm"
@@ -197,7 +226,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: var(--space-2);
     padding: 0 var(--space-1);
     font-size: var(--font-xs);

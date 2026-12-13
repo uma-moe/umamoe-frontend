@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import {
     statIcon,
     statIconByName,
@@ -24,9 +25,18 @@
     value?: string;
     maxVisible?: number;
     compact?: boolean;
+    dense?: boolean;
     loading?: boolean;
     error?: string;
     cached?: boolean;
+    toolbar?: Snippet;
+    filterExtra?: Snippet;
+    cardBadge?: Snippet<[SupportCardPickerOption]>;
+    cardMeta?: Snippet<[SupportCardPickerOption]>;
+    cardTrailing?: Snippet<[SupportCardPickerOption]>;
+    cardOverlay?: Snippet<[SupportCardPickerOption]>;
+    optionClass?: (option: SupportCardPickerOption) => string;
+    optionAriaLabel?: (option: SupportCardPickerOption) => string;
     onclear?: () => void;
     onopen?: () => void;
     onretry?: () => void;
@@ -41,9 +51,18 @@
     value = $bindable(''),
     maxVisible = 8,
     compact = false,
+    dense = false,
     loading = false,
     error = '',
     cached = false,
+    toolbar,
+    filterExtra,
+    cardBadge,
+    cardMeta,
+    cardTrailing,
+    cardOverlay,
+    optionClass,
+    optionAriaLabel,
     onclear,
     onopen,
     onretry,
@@ -65,20 +84,24 @@
     'Wit',
     'Friend',
     'Group'
-  ].map((value) => {
-    if (value === 'All') return { value, label: 'All types' };
+  ].map((entry) => {
+    if (entry === 'All') return { value: entry, label: 'All types' };
 
     return {
-      value,
-      label: value,
-      image: statIconByName(value)
+      value: entry,
+      label: entry,
+      image: statIconByName(entry)
     };
   });
 
   const rarityChoices: SupportRarity[] = ['R', 'SR', 'SSR'];
   const rarities = [
     { value: 'All', label: 'All rarities' },
-    ...rarityChoices.map((value) => ({ value, label: value, image: supportRarityIcon(value) }))
+    ...rarityChoices.map((entry) => ({
+      value: entry,
+      label: entry,
+      image: supportRarityIcon(entry)
+    }))
   ];
 
   const filtered = $derived(
@@ -99,9 +122,22 @@
       (selectedOption?.id === value ? selectedOption : undefined)
   );
 
-  function select(id: string) {
-    value = id;
-    onselect?.(id);
+  function subtitleFor(option: SupportCardPickerOption): string {
+    if (!option.character) return '';
+    const trimmed = option.title.trim();
+    const bracketed = /^\[([^\]]+)\]/.exec(trimmed);
+    const cleanTitle = bracketed?.[1]
+      ? bracketed[1].trim()
+      : trimmed.replace(/^\[|\]$/g, '').trim();
+    if (!cleanTitle || option.character.trim().toLowerCase() === cleanTitle.toLowerCase()) {
+      return '';
+    }
+    return cleanTitle;
+  }
+
+  function select(cardId: string) {
+    value = cardId;
+    onselect?.(cardId);
     if (compact) open = false;
   }
 
@@ -116,29 +152,54 @@
 
 {#snippet browser()}
   <div class="tools">
-    <div class="search">
-      <Icon
-        name="search"
-        size={18}
-      />
-      <input
-        type="text"
-        role="searchbox"
-        aria-label="Search support cards"
-        bind:value={query}
-        placeholder="Search by character or card name..."
-      />
-      {#if query}
-        <button
-          type="button"
-          aria-label="Clear support search"
-          onclick={() => (query = '')}
-        >
-          <Icon
-            name="close"
-            size={16}
-          />
-        </button>
+    {#if toolbar}
+      {@render toolbar()}
+    {/if}
+    <div class="tools-row">
+      <div class="search">
+        <Icon
+          name="search"
+          size={15}
+        />
+        <input
+          type="text"
+          role="searchbox"
+          aria-label="Search support cards"
+          bind:value={query}
+          placeholder="Search support cards..."
+        />
+        {#if query}
+          <button
+            type="button"
+            aria-label="Clear support search"
+            onclick={() => (query = '')}
+          >
+            <Icon
+              name="close"
+              size={14}
+            />
+          </button>
+        {/if}
+      </div>
+      <div class="quick-filters">
+        <SelectField
+          id={`${id}-type`}
+          label="Type"
+          hideLabel
+          options={types}
+          bind:value={type}
+        /><SelectField
+          id={`${id}-rarity`}
+          label="Rarity"
+          hideLabel
+          options={rarities}
+          bind:value={rarity}
+        />
+      </div>
+      {#if filterExtra}
+        <div class="tools-extra">
+          {@render filterExtra()}
+        </div>
       {/if}
     </div>
     {#if loading}
@@ -146,7 +207,7 @@
         class="resource-status"
         role="status"
       >
-        <Spinner size={16} />
+        <Spinner size={15} />
         <span>
           {cached ? 'Using cached resources while refreshing...' : 'Still fetching resources...'}
         </span>
@@ -168,90 +229,97 @@
         {/if}
       </Banner>
     {/if}
-    <div class="quick-filters">
-      <SelectField
-        id={`${id}-type`}
-        label="Type"
-        hideLabel
-        options={types}
-        bind:value={type}
-      /><SelectField
-        id={`${id}-rarity`}
-        label="Rarity"
-        hideLabel
-        options={rarities}
-        bind:value={rarity}
-      />
-    </div>
   </div>
   <div
     class="cards"
+    class:dense
     role="radiogroup"
     aria-label={label}
     use:virtualScroll={{
       items: filtered,
       key: (option) => option.id,
       root: 'closest',
-      estimate: 140,
+      estimate: 74,
       onrange: (range) => (virtualRange = range)
     }}
   >
     {#each filtered.slice(virtualRange.start, virtualRange.end) as option, index (option.id)}
-      <button
+      {@const subtitle = subtitleFor(option)}
+      {@const extraClass = optionClass?.(option) ?? ''}
+      <div
         data-virtual-index={virtualRange.start + index}
-        type="button"
-        role="radio"
-        aria-checked={value === option.id}
-        class:selected={value === option.id}
-        disabled={option.disabled}
-        onclick={() => select(option.id)}
+        class="card-item {extraClass}"
+        class:has-overlay={Boolean(cardOverlay)}
       >
-        <Artwork
-          src={option.image}
-          alt=""
-          kind="card"
-        />
-        <span class="card-copy">
-          <strong class="card-name">{option.character || option.title}</strong>
-          {#if option.character && option.character.trim().toLowerCase() !== option.title
-                .trim()
-                .toLowerCase()}
-            <span
-              class="card-title"
-              title={option.title}
-            >
-              {option.title.replace(/^\[|\]$/g, '')}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={value === option.id}
+          aria-label={optionAriaLabel?.(option)}
+          class:selected={value === option.id}
+          disabled={option.disabled}
+          onclick={() => select(option.id)}
+        >
+          <Artwork
+            src={option.image}
+            alt=""
+            kind="card"
+          />
+          <span class="card-copy">
+            <span class="card-head">
+              <strong class="card-name">{option.character || option.title}</strong>
+              {#if cardBadge}
+                <span class="card-badge">{@render cardBadge(option)}</span>
+              {/if}
             </span>
-          {/if}
-          <span class="meta">
-            <img
-              src={supportRarityIcon(option.rarity)}
-              alt={option.rarity}
-              title={option.rarity}
-              width="22"
-              height="22"
-            />
-            <img
-              src={statIcon(option.type)}
-              alt={`${option.type} support`}
-              title={`${option.type} support`}
-              width="18"
-              height="18"
-            />
-            {#if value === option.id}
+            {#if subtitle}
               <span
-                class="selection-check"
-                aria-label="Selected"
+                class="card-title"
+                title={option.title}
               >
-                <Icon
-                  name="check"
-                  size={14}
-                />
+                {subtitle}
               </span>
             {/if}
+            <span class="meta">
+              <img
+                src={supportRarityIcon(option.rarity)}
+                alt={option.rarity}
+                title={option.rarity}
+                width="19"
+                height="19"
+              />
+              <img
+                src={statIcon(option.type)}
+                alt={`${option.type} support`}
+                title={`${option.type} support`}
+                width="16"
+                height="16"
+              />
+              {#if cardMeta}
+                <span class="card-extra-meta">{@render cardMeta(option)}</span>
+              {/if}
+              {#if cardTrailing}
+                <span class="card-trailing">{@render cardTrailing(option)}</span>
+              {:else if value === option.id}
+                <span
+                  class="selection-check"
+                  aria-label="Selected"
+                >
+                  <Icon
+                    name="check"
+                    size={13}
+                  />
+                </span>
+              {/if}
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+        {#if cardOverlay}
+          <div class="card-overlay">
+            {@render cardOverlay(option)}
+          </div>
+        {/if}
+      </div>
     {:else}
       {#if !loading && !error}
         <p class="empty">No support cards match these filters.</p>
@@ -263,6 +331,7 @@
 <section
   class="support-picker"
   class:compact
+  class:dense
   class:has-selection={Boolean(selected)}
   aria-label={label}
 >

@@ -334,8 +334,10 @@ export const companionRepository = {
       { method: 'DELETE' }
     ),
 
-  listReplays: (accountId: string) =>
-    appHttp.request<RaceReplayRow[]>(`/api/v4/companion/replays/${enc(accountId)}`),
+  listReplays: (accountId: string, page: { limit?: number; offset?: number } = {}) =>
+    appHttp.request<RaceReplayRow[]>(`/api/v4/companion/replays/${enc(accountId)}`, {
+      query: page
+    }),
 
   getAttestation: (accountId: string) =>
     appHttp.request<AutomationAttestationStatus>(

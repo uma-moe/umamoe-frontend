@@ -11,6 +11,11 @@
   import Dialog from '@/components/overlays/Dialog.svelte';
   import SparkItem from '@/components/sparks/SparkItem.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
+  import SparkRollTable, {
+    type SkillBucketKind,
+    type SparkTargetRow
+  } from './SparkRollTable.svelte';
+  import { scenarioLabel } from '@/lib/game-data/scenarios';
   import LoopPresetPicker from './LoopPresetPicker.svelte';
   import { CAREER_STAT_KEYS } from '@/components/game/career-types';
   import { scenarioLogo, statIcon } from '@/lib/game-assets/art-links';
@@ -40,7 +45,6 @@
     type SparkRarityTier,
     type SparkRerollTargets,
     type SparkRollRarityMetrics,
-    type SparkWhiteCandidate,
     type SparkWhiteCountBucket
   } from '@/pages/companion/career/career-sparks';
   import {
@@ -56,6 +60,7 @@
     SCENARIO_SPARK_BASE_BY_ID,
     SPARK_PRESETS_STORAGE_KEY,
     USER_SPARK_PRESETS_UPDATED_EVENT,
+    mergeSparkPresets,
     type PresetRollFitSummary,
     type SparkPresetProvider,
     type SparkSkillPreset
@@ -63,6 +68,7 @@
 
   interface Props {
     factors: LiveCareerFactorsPayload;
+    characters?: ReadonlyMap<number, { name: string }>;
     traineeName?: string;
     traineeImage?: string;
     factorsCatalog?: ReadonlyMap<number, MasterFactorEntry>;
@@ -76,8 +82,6 @@
   }
 
   type ChartMetric = 'needed' | 'whiteStars' | 'whiteCount';
-  type SkillBucketKind = 'needed' | 'nice' | 'avoid' | 'other';
-  type WhiteListTab = 'hits' | 'missed' | 'other';
 
   interface ObservedRollEntry {
     step: number;
@@ -86,36 +90,11 @@
     roll: DecodedSparkRoll;
     rarity: SparkRollRarityMetrics;
     neededHits: number;
-    score: number;
-  }
-
-  interface PresetSkillRow {
-    id: string;
-    skillId: number | null;
-    candidate: SparkWhiteCandidate | null;
-    name: string;
-    icon?: string;
-    tierTag?: string;
-    isKey?: boolean;
-    isGoldSource?: boolean;
-    isPlusVariant?: boolean;
-    learned: boolean;
-    procPct: number;
-    rolledStars: 0 | 1 | 2 | 3;
-    bucket: SkillBucketKind;
-  }
-
-  interface PresetScenarioRow {
-    sparkBase: number;
-    name: string;
-    icon?: string;
-    isCurrentScenario: boolean;
-    rolledStars: 0 | 1 | 2 | 3;
-    procPct: number;
   }
 
   let {
     factors,
+    characters,
     traineeName,
     traineeImage,
     factorsCatalog,
@@ -148,7 +127,6 @@
   let comparePopoverOpen = $state(false);
   let listsDialogOpen = $state(false);
   let listsDialogQuery = $state('');
-  let whiteListTab = $state<WhiteListTab>('hits');
   let priority = $state<SparkPriorityMode>(initialStored.priority);
   let wantedBlueStats = $state.raw<Set<number>>(new Set(initialStored.wantedBlueStats));
   let wantedPinkKeys = $state.raw<Set<PinkAptitudeKey>>(new Set(initialStored.wantedPinkKeys));
@@ -161,7 +139,7 @@
   let hoveredBarIdx = $state<number | null>(null);
   let rollHistory = $state.raw<ObservedRollEntry[]>([]);
   let selectedRollStep = $state<number | null>(null);
-  let rollViewMode = $state<'top2' | 'all'>('top2');
+  let rollViewMode = $state<'current' | 'all'>('current');
   let historyRunKey = '';
   let selfUpdatingTargets = false;
 
@@ -210,7 +188,10 @@
     };
   });
 
-  const allPresets = $derived<SparkSkillPreset[]>([...builtInPresets, ...userPresets]);
+  const allPresets = $derived<SparkSkillPreset[]>(mergeSparkPresets(builtInPresets, userPresets));
+  const builtInIdSet = $derived(new Set(builtInPresets.map((p) => p.id)));
+  const effectiveBuiltInPresets = $derived(allPresets.filter((p) => builtInIdSet.has(p.id)));
+  const customUserPresets = $derived(allPresets.filter((p) => !builtInIdSet.has(p.id)));
 
   const activePreset = $derived<SparkSkillPreset>(
     allPresets.find((p) => p.id === activePresetId) ??
@@ -295,12 +276,9 @@
       : null
   );
 
-  const activeRarity = $derived(odds.candidateRarity ?? odds.currentRarity);
   const bestRarity = $derived(
-    comparison && odds.candidateRarity
-      ? odds.bestRollSource === 'original'
-        ? odds.currentRarity
-        : odds.candidateRarity
+    odds.bestRollSource === 'candidate' && odds.candidateRarity
+      ? odds.candidateRarity
       : odds.currentRarity
   );
 
@@ -324,60 +302,45 @@
   $effect(() => {
     const runKey = `${factors.trained_chara_id}:${factors.card_id}:${isSample ? 'sample' : 'live'}`;
     const step = odds.rerollsUsed;
-    const origStep = Math.max(0, step > 1 ? step - 1 : 0);
+    const origStep = comparison ? Math.max(0, step - 1) : step;
     const origEntry: ObservedRollEntry = {
       step: origStep,
       label: origStep === 0 ? 'Original' : `Reroll ${origStep}`,
       factorIds: factors.factors,
       roll: odds.current,
       rarity: odds.currentRarity,
-      neededHits: countNeededHitsForRoll(odds.current),
-      score: odds.currentRarity.score
+      neededHits: countNeededHitsForRoll(odds.current)
     };
 
     const nextMap = new Map<number, ObservedRollEntry>();
-    for (const seed of priorFactorRolls) {
-      if (seed.step < origEntry.step && seed.factorIds.length > 0) {
-        const seedOdds = computeSparkRerollOdds({
-          factors: { ...factors, factors: [...seed.factorIds], candidate_factors: [] },
-          targets: effectiveTargets,
-          factorsCatalog,
-          skillsCatalog,
-          g1SaddleGroups,
-          racePrograms
-        });
-        nextMap.set(seed.step, {
-          step: seed.step,
-          label: seed.label,
-          factorIds: seed.factorIds,
-          roll: seedOdds.current,
-          rarity: seedOdds.currentRarity,
-          neededHits: countNeededHitsForRoll(seedOdds.current),
-          score: seedOdds.currentRarity.score
-        });
-      }
+    const previous = untrack(() => rollHistory);
+    const sameRun = historyRunKey === runKey && step > 0;
+    const earlierRolls = sameRun ? [...priorFactorRolls, ...previous] : priorFactorRolls;
+
+    for (const seed of earlierRolls) {
+      if (seed.step >= origStep || !seed.factorIds.length || nextMap.has(seed.step)) continue;
+
+      const history = computeSparkRerollOdds({
+        factors: { ...factors, factors: [...seed.factorIds], candidate_factors: [] },
+        targets: effectiveTargets,
+        factorsCatalog,
+        skillsCatalog,
+        g1SaddleGroups,
+        racePrograms
+      });
+
+      nextMap.set(seed.step, {
+        step: seed.step,
+        label: seed.label,
+        factorIds: seed.factorIds,
+        roll: history.current,
+        rarity: history.currentRarity,
+        neededHits: countNeededHitsForRoll(history.current)
+      });
     }
-    if (runKey === historyRunKey && step > 0) {
-      for (const item of rollHistory) {
-        if (item.step < origEntry.step && !nextMap.has(item.step)) {
-          const histOdds = computeSparkRerollOdds({
-            factors: { ...factors, factors: [...item.factorIds], candidate_factors: [] },
-            targets: effectiveTargets,
-            factorsCatalog,
-            skillsCatalog,
-            g1SaddleGroups,
-            racePrograms
-          });
-          nextMap.set(item.step, {
-            ...item,
-            roll: histOdds.current,
-            rarity: histOdds.currentRarity,
-            neededHits: countNeededHitsForRoll(histOdds.current),
-            score: histOdds.currentRarity.score
-          });
-        }
-      }
-    }
+
+    if (!sameRun || previous.at(-1)?.step !== step) selectedRollStep = null;
+
     historyRunKey = runKey;
 
     nextMap.set(origEntry.step, origEntry);
@@ -389,77 +352,27 @@
         factorIds: factors.candidate_factors,
         roll: comparison.reroll,
         rarity: odds.candidateRarity,
-        neededHits: countNeededHitsForRoll(comparison.reroll),
-        score: odds.candidateRarity.score
+        neededHits: countNeededHitsForRoll(comparison.reroll)
       });
     }
 
-    const sorted = [...nextMap.values()].sort((a, b) => a.step - b.step);
-    const same =
-      sorted.length === rollHistory.length &&
-      sorted.every(
-        (item, idx) =>
-          item.step === rollHistory[idx]?.step &&
-          item.score === rollHistory[idx]?.score &&
-          item.neededHits === rollHistory[idx]?.neededHits &&
-          item.rarity.topPct === rollHistory[idx]?.rarity.topPct &&
-          item.rarity.bottomPct === rollHistory[idx]?.rarity.bottomPct &&
-          item.roll.whiteCount === rollHistory[idx]?.roll.whiteCount &&
-          item.roll.blue?.id === rollHistory[idx]?.roll.blue?.id
-      );
-    if (!same) {
-      rollHistory = sorted;
-    }
+    rollHistory = [...nextMap.values()].sort((a, b) => a.step - b.step);
   });
 
   const bestHistoryStep = $derived.by(() => {
-    if (rollHistory.length <= 1) return rollHistory[0]?.step ?? 0;
-    let best = rollHistory[0]!;
-    for (const item of rollHistory) {
-      if (isPresetMode && activePreset.skill_ids.length > 0) {
-        if (
-          item.neededHits > best.neededHits ||
-          (item.neededHits === best.neededHits && item.score > best.score)
-        ) {
-          best = item;
-        }
-      } else if (item.score > best.score) {
-        best = item;
-      }
-    }
-    return best.step;
+    const currentStep = rollHistory.at(-1)?.step ?? 0;
+    if (comparison && odds.bestRollSource === 'original') return Math.max(0, currentStep - 1);
+
+    return currentStep;
   });
 
-  const rankedRollHistory = $derived.by(() => {
-    return [...rollHistory].sort((a, b) => {
-      if (isPresetMode && activePreset.skill_ids.length > 0) {
-        return b.neededHits - a.neededHits || b.score - a.score || b.step - a.step;
-      }
-      return b.score - a.score || b.step - a.step;
-    });
-  });
-
-  const visibleRollHistory = $derived.by(() => {
-    if (rollHistory.length <= 2 || rollViewMode === 'all') {
-      return rollHistory;
-    }
-    const topTwo = rankedRollHistory.slice(0, 2);
-    const topSteps = new Set(topTwo.map((r) => r.step));
-    if (selectedRollStep !== null && !topSteps.has(selectedRollStep)) {
-      const selected = rollHistory.find((r) => r.step === selectedRollStep);
-      if (selected) {
-        return [...topTwo, selected].sort((a, b) => a.step - b.step);
-      }
-    }
-    return [...topTwo].sort((a, b) => a.step - b.step);
-  });
-
-  const hiddenRollCount = $derived(Math.max(0, rollHistory.length - visibleRollHistory.length));
+  const summaryOnly = $derived(isPresetMode && rollViewMode === 'current');
+  const visibleRollHistory = $derived(rollViewMode === 'all' ? rollHistory : rollHistory.slice(-2));
 
   const inspectedRollEntry = $derived.by<ObservedRollEntry | null>(() => {
     if (rollHistory.length === 0) return null;
     if (selectedRollStep !== null) {
-      const matched = rollHistory.find((item) => item.step === selectedRollStep);
+      const matched = visibleRollHistory.find((item) => item.step === selectedRollStep);
       if (matched) return matched;
     }
     return (
@@ -470,52 +383,26 @@
   });
 
   const activeBestRoll = $derived(
-    comparison
-      ? odds.bestRollSource === 'original'
-        ? comparison.original
-        : comparison.reroll
-      : odds.current
+    comparison && odds.bestRollSource === 'candidate' ? comparison.reroll : odds.current
   );
 
   const inspectedRoll = $derived(inspectedRollEntry?.roll ?? activeBestRoll);
 
-  const inspectedWhiteStarsByKey = $derived.by(() => {
-    const map = new Map<string, 1 | 2 | 3>();
-    for (const w of inspectedRoll.whites) {
-      const key = whiteCandidateKeyForFactor(w);
-      const prevKey = map.get(key) ?? 0;
-      if (w.stars > prevKey) map.set(key, w.stars);
-      const norm = normalizeLoopSkillName(stripPlusSuffix(w.name));
-      const prevNorm = map.get(norm) ?? 0;
-      if (w.stars > prevNorm) map.set(norm, w.stars);
-    }
-    return map;
-  });
-
-  function candidateHitStars(cand: SparkWhiteCandidate): 0 | 1 | 2 | 3 {
-    const byKey = inspectedWhiteStarsByKey.get(cand.key);
-    if (byKey) return byKey;
-    const byNorm = inspectedWhiteStarsByKey.get(normalizeLoopSkillName(stripPlusSuffix(cand.name)));
-    if (byNorm) return byNorm;
-    return 0;
-  }
-
   const presetSkillBuckets = $derived.by(() => {
-    const needed: PresetSkillRow[] = [];
-    const nice: PresetSkillRow[] = [];
-    const avoid: PresetSkillRow[] = [];
-    const other: PresetSkillRow[] = [];
+    const needed: SparkTargetRow[] = [];
+    const nice: SparkTargetRow[] = [];
+    const avoid: SparkTargetRow[] = [];
+    const other: SparkTargetRow[] = [];
     const claimedCandidateKeys = new Set<string>();
     const keySet = new Set(activePreset.key_skill_ids ?? []);
 
     const makePresetRow = (
       skillId: number,
       defaultBucket: 'needed' | 'nice' | 'avoid'
-    ): PresetSkillRow => {
+    ): SparkTargetRow => {
       const matched = matchPresetSkillToCandidate(skillId, odds.whiteCandidates, skillsCatalog);
       const meta = resolvePresetSkillMeta(skillId, skillsCatalog);
       const cKey = matched?.key ?? `skill:${Math.floor(skillId / 10)}`;
-      if (matched) claimedCandidateKeys.add(matched.key);
 
       let bucket: SkillBucketKind = defaultBucket;
       if (customNeededKeys.has(cKey)) bucket = 'needed';
@@ -523,29 +410,28 @@
       else if (customAvoidKeys.has(cKey)) bucket = 'avoid';
       else if (customRemovedKeys.has(cKey)) bucket = 'other';
 
-      const tierFromPreset = activePreset.tiers?.[skillId];
       return {
         id: `${defaultBucket}-${skillId}`,
         skillId,
         candidate: matched,
         name: matched?.name ?? meta.name,
         icon: matched ? iconForSparkCandidate(matched, skillsCatalog) : meta.icon,
-        tierTag: tierFromPreset,
         isKey: keySet.has(skillId),
-        isGoldSource: matched?.isGoldSource,
-        isPlusVariant: matched?.isPlusVariant,
-        learned: Boolean(matched),
-        procPct: matched?.procPct ?? 0,
-        rolledStars: matched ? candidateHitStars(matched) : 0,
         bucket
       };
     };
 
-    const routeRow = (row: PresetSkillRow): void => {
+    const routeRow = (row: SparkTargetRow): void => {
+      if (row.candidate) {
+        if (claimedCandidateKeys.has(row.candidate.key)) return;
+
+        claimedCandidateKeys.add(row.candidate.key);
+      }
+
       if (row.bucket === 'needed') needed.push(row);
       else if (row.bucket === 'nice') nice.push(row);
       else if (row.bucket === 'avoid') avoid.push(row);
-      else if (row.learned) other.push(row);
+      else if (row.candidate) other.push(row);
     };
 
     if (isPresetMode) {
@@ -560,8 +446,26 @@
       }
     }
 
+    for (const base of activePreset.spark_bases) {
+      const scenario = SCENARIO_SPARK_BASE_BY_ID.get(base);
+      if (!scenario) continue;
+
+      const candidate =
+        scenario.scenarioId === factors.scenario_id
+          ? odds.whiteCandidates.find((c) => c.kind === 'scenario' && !c.isPlusVariant)
+          : null;
+
+      routeRow({
+        id: `scenario-${base}`,
+        skillId: null,
+        candidate: candidate ?? null,
+        name: candidate?.name ?? scenario.name,
+        icon: scenarioLogo(scenario.scenarioId),
+        bucket: 'needed'
+      });
+    }
+
     for (const cand of odds.whiteCandidates) {
-      if (cand.kind === 'scenario') continue;
       if (claimedCandidateKeys.has(cand.key)) continue;
 
       let bucket: SkillBucketKind = 'other';
@@ -569,32 +473,26 @@
       else if (customNiceKeys.has(cand.key)) bucket = 'nice';
       else if (customAvoidKeys.has(cand.key)) bucket = 'avoid';
 
-      const row: PresetSkillRow = {
+      const row: SparkTargetRow = {
         id: `cand-${cand.key}`,
         skillId: cand.kind === 'skill' ? cand.id : null,
         candidate: cand,
         name: cand.name,
         icon: iconForSparkCandidate(cand, skillsCatalog),
-        isGoldSource: cand.isGoldSource,
-        isPlusVariant: cand.isPlusVariant,
-        learned: true,
-        procPct: cand.procPct,
-        rolledStars: candidateHitStars(cand),
         bucket
       };
       routeRow(row);
     }
 
-    const sortRows = (rows: PresetSkillRow[]): PresetSkillRow[] =>
-      rows.sort(
+    function sortRows(rows: SparkTargetRow[]) {
+      return rows.sort(
         (a, b) =>
-          Number(b.rolledStars > 0) - Number(a.rolledStars > 0) ||
-          b.rolledStars - a.rolledStars ||
-          Number(b.learned) - Number(a.learned) ||
+          Number(Boolean(b.candidate)) - Number(Boolean(a.candidate)) ||
           Number(Boolean(b.isKey)) - Number(Boolean(a.isKey)) ||
-          b.procPct - a.procPct ||
+          (b.candidate?.procPct ?? 0) - (a.candidate?.procPct ?? 0) ||
           a.name.localeCompare(b.name)
       );
+    }
 
     return {
       needed: sortRows(needed),
@@ -604,59 +502,8 @@
     };
   });
 
-  const scenarioRows = $derived.by<PresetScenarioRow[]>(() => {
-    const scenCand = odds.whiteCandidates.find((c) => c.kind === 'scenario') ?? null;
-    const rows: PresetScenarioRow[] = [];
-    const seenScenIds = new Set<number>();
-
-    if (isPresetMode && activePreset.spark_bases.length > 0) {
-      for (const base of activePreset.spark_bases) {
-        const meta = SCENARIO_SPARK_BASE_BY_ID.get(base);
-        if (!meta) continue;
-        seenScenIds.add(meta.scenarioId);
-        const isCurrent = meta.scenarioId === factors.scenario_id;
-        rows.push({
-          sparkBase: base,
-          name: isCurrent && scenCand ? scenCand.name : meta.name,
-          icon: scenarioLogo(meta.scenarioId),
-          isCurrentScenario: isCurrent,
-          rolledStars: isCurrent && scenCand ? candidateHitStars(scenCand) : 0,
-          procPct: isCurrent ? 20 : 0
-        });
-      }
-    }
-
-    if (scenCand && !seenScenIds.has(factors.scenario_id)) {
-      rows.push({
-        sparkBase: 300000 + factors.scenario_id * 10,
-        name: scenCand.name,
-        icon: iconForSparkCandidate(scenCand, skillsCatalog),
-        isCurrentScenario: true,
-        rolledStars: candidateHitStars(scenCand),
-        procPct: scenCand.procPct
-      });
-    }
-
-    return rows;
-  });
-
-  const presetScenarioTargetMatches = $derived.by(() => {
-    if (!isPresetMode || activePreset.spark_bases.length === 0) {
-      return { total: 0, learned: 0, hits: 0 };
-    }
-    const matching = scenarioRows.filter((row) => activePreset.spark_bases.includes(row.sparkBase));
-    const current = matching.filter((row) => row.isCurrentScenario);
-    const hits = current.filter((row) => row.rolledStars > 0).length;
-    return { total: matching.length, learned: current.length, hits };
-  });
-
-  const learnedNeededRows = $derived(presetSkillBuckets.needed.filter((r) => r.learned));
-  const totalPresetNeededCount = $derived(
-    presetSkillBuckets.needed.length + presetScenarioTargetMatches.total
-  );
-  const learnedNeededCount = $derived(
-    learnedNeededRows.length + presetScenarioTargetMatches.learned
-  );
+  const totalPresetNeededCount = $derived(presetSkillBuckets.needed.length);
+  const learnedNeededCount = $derived(presetSkillBuckets.needed.filter((r) => r.candidate).length);
   const activePresetMatchesScenario = $derived(
     isPresetMode &&
       activePreset.spark_bases.some(
@@ -664,39 +511,14 @@
       )
   );
 
-  const bestRollWhiteStarsByKey = $derived.by(() => {
-    const map = new Map<string, 1 | 2 | 3>();
-    for (const w of activeBestRoll.whites) {
-      const key = whiteCandidateKeyForFactor(w);
-      const prevKey = map.get(key) ?? 0;
-      if (w.stars > prevKey) map.set(key, w.stars);
-      const norm = normalizeLoopSkillName(stripPlusSuffix(w.name));
-      const prevNorm = map.get(norm) ?? 0;
-      if (w.stars > prevNorm) map.set(norm, w.stars);
-    }
-    return map;
-  });
-
-  function bestRollHitsCandidate(cand: SparkWhiteCandidate | null): boolean {
-    if (!cand) return false;
-    return (
-      (bestRollWhiteStarsByKey.get(cand.key) ?? 0) > 0 ||
-      (bestRollWhiteStarsByKey.get(normalizeLoopSkillName(stripPlusSuffix(cand.name))) ?? 0) > 0
-    );
+  function bestRollHit(row: SparkTargetRow) {
+    return odds.bestRollSource === 'candidate'
+      ? row.candidate?.candidateStars
+      : row.candidate?.rolledStars;
   }
 
-  const bestRollScenarioHits = $derived.by(() => {
-    if (!activePresetMatchesScenario) return 0;
-    return activeBestRoll.whites.some((w) => w.whiteKind === 'scenario') ? 1 : 0;
-  });
-
-  const bestRollNeededHits = $derived(
-    presetSkillBuckets.needed.filter((r) => bestRollHitsCandidate(r.candidate)).length +
-      bestRollScenarioHits
-  );
-  const bestRollNiceHits = $derived(
-    presetSkillBuckets.nice.filter((r) => bestRollHitsCandidate(r.candidate)).length
-  );
+  const bestRollNeededHits = $derived(presetSkillBuckets.needed.filter(bestRollHit).length);
+  const bestRollNiceHits = $derived(presetSkillBuckets.nice.filter(bestRollHit).length);
 
   const whiteBucketByNormName = $derived.by(() => {
     const map = new Map<string, SkillBucketKind>();
@@ -740,20 +562,6 @@
     return 'other';
   }
 
-  function bucketForGeneralCandidate(cand: SparkWhiteCandidate): SkillBucketKind {
-    if (!bestTrackedFitPreset) return 'other';
-    if (
-      cand.kind === 'scenario' &&
-      bestTrackedFitPreset.spark_bases.some(
-        (b) => SCENARIO_SPARK_BASE_BY_ID.get(b)?.scenarioId === factors.scenario_id
-      )
-    ) {
-      return 'needed';
-    }
-    const norm = normalizeLoopSkillName(stripPlusSuffix(cand.name));
-    return bestTrackedBucketByNormName.get(norm) ?? 'other';
-  }
-
   function isRolledWhiteGold(factor: DecodedSparkFactor): boolean {
     const key = whiteCandidateKeyForFactor(factor);
     const matched = odds.whiteCandidates.find(
@@ -767,8 +575,8 @@
   }
 
   const rollViewModeOptions = $derived([
-    { value: 'top2', label: 'Top 2' },
-    { value: 'all', label: `All (${rollHistory.length})` }
+    { value: 'current', label: 'Summary' },
+    { value: 'all', label: rollHistory.length > 1 ? `All (${rollHistory.length})` : 'All sparks' }
   ]);
 
   function iconForRolledWhite(factor: DecodedSparkFactor): string | undefined {
@@ -789,7 +597,13 @@
     );
   }
 
-  function sortedRollWhites(whites: readonly DecodedSparkFactor[]): DecodedSparkFactor[] {
+  function rollWhites(whites: readonly DecodedSparkFactor[]): DecodedSparkFactor[] {
+    const visible = whites.filter((white) => {
+      if (!summaryOnly) return true;
+      const bucket = bucketForRolledWhite(white);
+      return bucket !== 'needed' && bucket !== 'nice';
+    });
+
     const bucketRank: Record<SkillBucketKind, number> = {
       needed: 0,
       nice: 1,
@@ -798,7 +612,7 @@
     };
     const kindRank = (kind: DecodedSparkFactor['whiteKind']): number =>
       kind === 'scenario' ? 0 : kind === 'skill' ? 1 : 2;
-    return [...whites].sort(
+    return visible.sort(
       (a, b) =>
         bucketRank[bucketForRolledWhite(a)] - bucketRank[bucketForRolledWhite(b)] ||
         kindRank(a.whiteKind) - kindRank(b.whiteKind) ||
@@ -874,12 +688,12 @@
   const comparePickLabel = $derived.by(() => {
     if (!comparison) return '';
     if (comparison.winner === 'reroll') {
-      return odds.rerollsUsed > 1 ? `Pick Reroll ${odds.rerollsUsed}` : 'Pick Reroll';
+      return 'Use new roll';
     }
     if (comparison.winner === 'original') {
-      return odds.rerollsUsed > 1 ? 'Keep Previous' : 'Keep Original';
+      return 'Keep previous';
     }
-    return 'Tie Roll';
+    return 'Even rolls';
   });
 
   const comparePickTone = $derived<'success' | 'warning' | 'neutral'>(
@@ -919,27 +733,17 @@
   const dirtEligible = $derived(odds.eligiblePinkKeys.includes('dirt'));
   const dirtPinkHit = $derived(activeBestRoll.pink?.aptitudeKey === 'dirt');
 
-  const generalWhiteCandidates = $derived.by(() =>
-    [...odds.whiteCandidates].sort(
-      (a, b) =>
-        Number(candidateHitStars(b) > 0) - Number(candidateHitStars(a) > 0) ||
-        candidateHitStars(b) - candidateHitStars(a) ||
-        b.procPct - a.procPct ||
-        a.name.localeCompare(b.name)
-    )
-  );
-
   const chartMetricOptions = $derived.by(() => {
     const opts: Array<{ value: ChartMetric; label: string }> = [];
     if (hasActiveNeededTargets) {
       opts.push({ value: 'needed', label: 'Core' });
     }
     if (isPresetMode) {
-      opts.push({ value: 'whiteCount', label: 'Whites #' });
-      opts.push({ value: 'whiteStars', label: 'White ★' });
+      opts.push({ value: 'whiteCount', label: 'Whites' });
+      opts.push({ value: 'whiteStars', label: 'Stars' });
     } else {
-      opts.push({ value: 'whiteStars', label: 'White ★' });
-      opts.push({ value: 'whiteCount', label: 'Whites #' });
+      opts.push({ value: 'whiteStars', label: 'Stars' });
+      opts.push({ value: 'whiteCount', label: 'Whites' });
     }
     return opts;
   });
@@ -980,7 +784,10 @@
 
   const chartBeatInfo = $derived.by(() => {
     const nextBucket = activeBuckets.find((b) => b.count === activeChartBestVal + 1);
-    const beatOnePct = nextBucket ? nextBucket.cumAtLeastPct : 0;
+    const beatOnePct =
+      effectiveChartMetric === 'needed'
+        ? odds.moreNeededOneRollPct
+        : (nextBucket?.cumAtLeastPct ?? 0);
     const p = Math.max(0, Math.min(1, beatOnePct / 100));
     const beatRemPct =
       odds.rerollsRemaining > 1
@@ -1011,9 +818,11 @@
       const oneIn = b.cumAtLeastPct < 50 ? formatSparkOneInN(b.cumAtLeastPct) : '';
       return `${b.label} ${noun}: ${formatSparkPct(b.pct)} exact, ${formatSparkPct(b.cumAtLeastPct)} for ${b.count}${effectiveChartMetric === 'whiteStars' ? '★' : ''}+${oneIn ? ` (${oneIn})` : ''}`;
     }
-    if (chartBeatInfo.beatOnePct <= 0) {
-      return `At top of learned pool (${chartAvgLabel})`;
-    }
+    if (!odds.rerollsRemaining) return 'No rerolls left';
+    if (activeChartBestVal >= odds.whiteCandidateCount && effectiveChartMetric === 'whiteCount')
+      return 'All eligible white sparks rolled';
+    if (activeChartBestVal >= learnedNeededCount && effectiveChartMetric === 'needed')
+      return 'All eligible Core sparks rolled';
     if (odds.rerollsRemaining > 1) {
       return `${formatSparkPct(chartBeatInfo.beatOnePct)} for ${chartBeatInfo.thresholdLabel} next (${formatSparkPct(chartBeatInfo.beatRemPct)} in ${odds.rerollsRemaining} left)`;
     }
@@ -1103,8 +912,8 @@
     };
   }
 
-  function cycleRowBucket(row: PresetSkillRow): void {
-    if (!row.learned || !row.candidate) return;
+  function cycleRowBucket(row: SparkTargetRow): void {
+    if (!row.candidate) return;
     const key = row.candidate.key;
     const nextNeeded = new Set(customNeededKeys);
     const nextNice = new Set(customNiceKeys);
@@ -1281,61 +1090,6 @@
     Math.max(1, ...crossPresetFits.map((entry) => entry.usefulHits))
   );
 
-  const hitPresetRows = $derived<PresetSkillRow[]>([
-    ...presetSkillBuckets.needed.filter((r) => r.rolledStars > 0),
-    ...presetSkillBuckets.nice.filter((r) => r.rolledStars > 0)
-  ]);
-
-  const missedLearnedPresetRows = $derived<PresetSkillRow[]>([
-    ...presetSkillBuckets.needed.filter((r) => r.learned && r.rolledStars === 0),
-    ...presetSkillBuckets.nice.filter((r) => r.learned && r.rolledStars === 0)
-  ]);
-
-  const unlearnedPresetRows = $derived<PresetSkillRow[]>([
-    ...presetSkillBuckets.needed.filter((r) => !r.learned),
-    ...presetSkillBuckets.nice.filter((r) => !r.learned)
-  ]);
-
-  const hitScenarioRows = $derived(scenarioRows.filter((s) => s.rolledStars > 0));
-  const hitAvoidRows = $derived<PresetSkillRow[]>(
-    presetSkillBuckets.avoid.filter((r) => r.rolledStars > 0)
-  );
-
-  const generalHitCandidates = $derived(
-    generalWhiteCandidates.filter((cand) => candidateHitStars(cand) > 0)
-  );
-
-  const generalMissedCandidates = $derived(
-    generalWhiteCandidates.filter((cand) => candidateHitStars(cand) === 0)
-  );
-
-  const whiteTabOptions = $derived.by(() => {
-    if (isPresetMode) {
-      return [
-        {
-          value: 'hits',
-          label: `Hits (${hitPresetRows.length + hitScenarioRows.length + hitAvoidRows.length})`
-        },
-        {
-          value: 'missed',
-          label: `Missed (${missedLearnedPresetRows.length + unlearnedPresetRows.length})`
-        },
-        {
-          value: 'other',
-          label: `Other (${presetSkillBuckets.other.length})`
-        }
-      ];
-    }
-    return [
-      { value: 'hits', label: `Hits (${generalHitCandidates.length})` },
-      { value: 'missed', label: `Missed (${generalMissedCandidates.length})` }
-    ];
-  });
-
-  const effectiveWhiteTab = $derived<WhiteListTab>(
-    !isPresetMode && whiteListTab === 'other' ? 'hits' : whiteListTab
-  );
-
   const INLINE_LIST_LIMIT = 5;
   const visibleCrossPresetFits = $derived(crossPresetFits.slice(0, INLINE_LIST_LIMIT));
 
@@ -1368,102 +1122,7 @@
     if (pct > 0) return '<1%';
     return '0%';
   }
-
-  function signedStars(delta: number): string {
-    if (delta === 0) return '0★';
-    return `${delta > 0 ? '+' : ''}${delta}★`;
-  }
-
-  function signedCount(delta: number): string {
-    if (delta === 0) return '0';
-    return `${delta > 0 ? '+' : ''}${delta}`;
-  }
 </script>
-
-{#snippet skillRowItem(row: PresetSkillRow, actionHint: string)}
-  <button
-    type="button"
-    class="skill-row"
-    class:is-hit={row.rolledStars > 0}
-    class:is-unlearned={!row.learned}
-    class:is-muted={row.bucket === 'nice' || row.bucket === 'other'}
-    disabled={!row.learned}
-    title={row.learned ? actionHint : `${row.name} was not learned in this run`}
-    onclick={() => cycleRowBucket(row)}
-  >
-    {#if row.icon && row.candidate?.kind !== 'race'}
-      <span class="skill-chip-wrap">
-        <SkillChip
-          name={row.name}
-          icon={row.icon}
-          rarity={row.isGoldSource ? 'gold' : 'normal'}
-          variant="row"
-        />
-      </span>
-    {:else}
-      <span class="skill-ico">
-        {#if row.icon}
-          <img
-            src={row.icon}
-            alt=""
-            width="16"
-            height="16"
-            decoding="async"
-          />
-        {:else if row.candidate?.kind === 'race'}
-          <Icon
-            name="trophy"
-            size={11}
-          />
-        {:else}
-          <Icon
-            name="star"
-            size={11}
-          />
-        {/if}
-      </span>
-      <span class="skill-name">{row.name}</span>
-    {/if}
-    {#if row.bucket === 'needed'}
-      <span class="rw-tier is-needed">Core</span>
-    {:else if row.bucket === 'nice'}
-      <span class="rw-tier is-nice">Flex</span>
-    {/if}
-    {#if row.isKey}
-      <span class="skill-tag is-key">Key</span>
-    {:else if row.tierTag && row.bucket !== 'needed' && row.bucket !== 'nice'}
-      <span class="skill-tag">{row.tierTag}</span>
-    {/if}
-    {#if row.isPlusVariant}
-      <span class="skill-tag is-warn">+ half</span>
-    {:else if row.isGoldSource}
-      <span class="skill-tag is-gold">Gold</span>
-    {:else if row.candidate?.kind === 'race'}
-      <span class="skill-tag">G1</span>
-    {/if}
-    <span class="skill-end">
-      {#if !row.learned}
-        <span class="skill-unlearned">Unlearned</span>
-      {:else}
-        {#if row.rolledStars > 0}
-          <span class="skill-hit">
-            <Icon
-              name="check"
-              size={10}
-            />
-            <span>{row.rolledStars}★</span>
-          </span>
-        {/if}
-        <span
-          class="skill-pct"
-          class:is-high={row.procPct >= 40}
-        >
-          {row.procPct}%
-        </span>
-      {/if}
-    </span>
-  </button>
-{/snippet}
 
 <section
   class="spark-screen"
@@ -1480,13 +1139,16 @@
         />
       {/if}
       <h2 title={traineeName ?? 'Spark Reroll'}>{traineeName || 'Spark Reroll'}</h2>
+      {#if scenarioLabel(factors.scenario_id)}
+        <span class="spark-scenario">{scenarioLabel(factors.scenario_id)}</span>
+      {/if}
       <span class="spark-budget">{rerollBudgetLabel}</span>
     </div>
 
     <div class="spark-topbar-controls">
       <LoopPresetPicker
-        {builtInPresets}
-        {userPresets}
+        builtInPresets={effectiveBuiltInPresets}
+        userPresets={customUserPresets}
         {activePreset}
         label="Switch spark skill list"
         showGeneral
@@ -1602,48 +1264,30 @@
     class="verdict-strip"
     class:has-controls={!isPresetMode}
   >
-    <div class="verdict-main">
-      {#if comparison && odds.candidateRarity}
+    <div
+      class="verdict-main"
+      aria-live="polite"
+    >
+      {#if comparison}
         <Badge tone={comparePickTone}>{comparePickLabel}</Badge>
-        {#if odds.rerollsRemaining > 0}
-          <Badge tone={effectiveShouldContinue ? 'warning' : 'accent'}>
-            {effectiveShouldContinue ? 'Reroll again' : 'Keep here'}
-          </Badge>
+        {#if effectiveShouldContinue}
+          <Badge tone="warning">Reroll again</Badge>
         {/if}
-        <strong
-          class="verdict-pct"
-          class:is-reroll={effectiveShouldContinue}
-          class:is-keep={!effectiveShouldContinue}
-        >
-          {#if odds.rerollsRemaining > 0}
-            {formatSparkPct(headlineBeatOneRollPct)}
-          {:else}
-            {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
-          {/if}
-        </strong>
-        <span class="verdict-text">
-          {#if odds.rerollsRemaining > 1}
-            {hasActiveNeededTargets ? 'more core next roll' : 'better parent next roll'}
-            ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} left)
-          {:else if odds.rerollsRemaining === 1}
-            {hasActiveNeededTargets ? 'more core in 1 left' : 'better parent in 1 left'}
-          {:else}
-            final ({signedStars(comparison.blueDeltaStars)} Blue, {signedStars(
-              comparison.pinkDeltaStars
-            )} Pink, {signedCount(comparison.whiteDeltaCount)} Whites)
-          {/if}
-        </span>
-      {:else}
+      {:else if odds.rerollsRemaining}
         <Badge tone={singleVerdictTone}>{singleVerdictLabel}</Badge>
-        <strong class={`verdict-pct is-${singleVerdict}`}>
-          {formatSparkPct(headlineBeatOneRollPct)}
-        </strong>
+      {/if}
+      {#if odds.rerollsRemaining === 0}
+        <span class="verdict-text">No rerolls left</span>
+      {:else if hasActiveNeededTargets && bestRollNeededHits === learnedNeededCount}
+        <span class="verdict-text">All eligible Core sparks rolled</span>
+      {:else}
         <span class="verdict-text">
+          <strong class="verdict-pct">{formatSparkPct(headlineBeatOneRollPct)}</strong>
+          {hasActiveNeededTargets ? 'for more Core' : 'for a better roll'} next try
           {#if odds.rerollsRemaining > 1}
-            {hasActiveNeededTargets ? 'more core next roll' : 'better parent next roll'}
-            ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} left)
-          {:else}
-            {hasActiveNeededTargets ? 'more core on reroll' : 'better parent on reroll'}
+            <span class="remaining">
+              ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} tries)
+            </span>
           {/if}
         </span>
       {/if}
@@ -1655,16 +1299,13 @@
           class="verdict-summary-pair"
           title={formatRollRarityTitle(bestRarity)}
         >
-          <span class={`rarity-pill tier-${bestRarity.rarityTier}`}>
-            {rollTierShortLabel(bestRarity.rarityTier)}
-          </span>
           <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
             {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
           </strong>
           <strong class:is-good={bestRollNeededHits > 0}>
-            {bestRollNeededHits}/{totalPresetNeededCount} core
+            {bestRollNeededHits}/{totalPresetNeededCount} Core
           </strong>
-          <span class="verdict-sub">{bestRollNiceHits} flex</span>
+          <span class="verdict-sub">{bestRollNiceHits} Good</span>
         </span>
       {:else}
         <span
@@ -1737,33 +1378,35 @@
     </div>
   {/if}
 
-  {#if rollHistory.length > 1}
+  {#key activePreset.id}
+    <SparkRollTable
+      buckets={presetSkillBuckets}
+      {odds}
+      {characters}
+      preset={isPresetMode}
+      onpriority={cycleRowBucket}
+    />
+  {/key}
+
+  {#if rollHistory.length > 1 || isPresetMode}
     <div class="rolls-bar">
       <div class="rolls-bar-left">
-        <h3>
-          {rollHistory.length > 2 && rollViewMode === 'top2'
-            ? `Top 2 of ${rollHistory.length} Rolls`
-            : `Rolls (${rollHistory.length})`}
-        </h3>
-        {#if inspectedRollEntry}
+        <h3>Roll details</h3>
+        {#if inspectedRollEntry && rollHistory.length > 1}
           <span class="rolls-bar-meta">
-            Inspecting <strong>{inspectedRollEntry.label}</strong>
-            {#if hiddenRollCount > 0}
-              ({hiddenRollCount} lower hidden)
-            {/if}
+            Viewing <strong>{inspectedRollEntry.label}</strong>
           </span>
         {/if}
       </div>
       <div class="rolls-bar-right">
-        <span class="rolls-bar-hint">Click roll to inspect</span>
-        {#if rollHistory.length > 2}
+        {#if rollHistory.length > 2 || isPresetMode}
           <SegmentedControl
             label="Visible rolls"
             compact
             options={rollViewModeOptions}
             value={rollViewMode}
             onchange={(next) => {
-              rollViewMode = next as 'top2' | 'all';
+              rollViewMode = next as 'current' | 'all';
             }}
           />
         {/if}
@@ -1780,7 +1423,7 @@
     {#each visibleRollHistory as entry (entry.step)}
       {@const isBest = rollHistory.length > 1 && entry.step === bestHistoryStep}
       {@const isInspected = rollHistory.length > 1 && entry.step === inspectedRollEntry?.step}
-      {@const sortedWhites = sortedRollWhites(entry.roll.whites)}
+      {@const visibleWhites = rollWhites(entry.roll.whites)}
       <button
         type="button"
         class={`roll-col tier-${entry.rarity.rarityTier}`}
@@ -1798,7 +1441,7 @@
       >
         <div class="roll-col-head">
           <div class="roll-col-title">
-            <strong>{rollHistory.length === 1 ? 'Current Roll' : entry.label}</strong>
+            <strong>{rollHistory.length === 1 ? 'Current roll' : entry.label}</strong>
             {#if isBest}
               <Badge tone="success">Best</Badge>
             {/if}
@@ -1885,15 +1528,15 @@
           <div class="roll-whites-box">
             <div class="roll-whites-head">
               <span>
-                Whites{#if !isPresetMode && bestTrackedFitPreset}
+                {summaryOnly ? 'Other whites' : 'Whites'}{#if !isPresetMode && bestTrackedFitPreset}
                   <span class="roll-whites-ref">({bestTrackedFitPreset.name})</span>
                 {/if}
               </span>
-              <strong>{entry.roll.whiteCount}W ({entry.roll.whiteStarTotal}★)</strong>
+              <strong>{entry.roll.whiteCount} whites / {entry.roll.whiteStarTotal}★ total</strong>
             </div>
-            {#if sortedWhites.length > 0}
+            {#if visibleWhites.length > 0}
               <ul class="roll-whites-list">
-                {#each sortedWhites as w (`${entry.step}-${w.id}`)}
+                {#each visibleWhites as w (`${entry.step}-${w.id}`)}
                   {@const wBucket = bucketForRolledWhite(w)}
                   {@const wIcon = iconForRolledWhite(w)}
                   {@const wGold = w.whiteKind === 'skill' && isRolledWhiteGold(w)}
@@ -1902,7 +1545,7 @@
                     class:is-needed={wBucket === 'needed'}
                     class:is-nice={wBucket === 'nice'}
                     class:is-avoid={wBucket === 'avoid'}
-                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${wBucket === 'needed' ? 'Core' : wBucket === 'nice' ? 'Flex' : 'Ban'}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
+                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${wBucket === 'needed' ? 'Core' : wBucket === 'nice' ? 'Good' : 'Skip'}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
                   >
                     {#if w.whiteKind === 'skill' && wIcon}
                       <span class="rw-chip-wrap">
@@ -1940,9 +1583,9 @@
                     {#if wBucket === 'needed'}
                       <span class="rw-tier is-needed">Core</span>
                     {:else if wBucket === 'nice'}
-                      <span class="rw-tier is-nice">Flex</span>
+                      <span class="rw-tier is-nice">Good</span>
                     {:else if wBucket === 'avoid'}
-                      <span class="rw-tier is-avoid">Ban</span>
+                      <span class="rw-tier is-avoid">Skip</span>
                     {/if}
                     <span
                       class="rw-stars"
@@ -1954,7 +1597,7 @@
                   </li>
                 {/each}
               </ul>
-            {:else}
+            {:else if entry.roll.whiteCount === 0}
               <div class="roll-whites-empty">No whites rolled</div>
             {/if}
           </div>
@@ -2001,7 +1644,8 @@
             class:is-hovered={hoveredBarIdx === idx}
             onmouseenter={() => (hoveredBarIdx = idx)}
             onfocus={() => (hoveredBarIdx = idx)}
-            title={`${bucket.label}: ${formatSparkPct(bucket.pct)} exact, ${formatSparkPct(bucket.cumAtLeastPct)} for ${bucket.count}+`}
+            aria-label={`${bucket.label}, ${formatSparkPct(bucket.pct)}`}
+            title={`${bucket.label}, ${formatSparkPct(bucket.pct)} exact, ${formatSparkPct(bucket.cumAtLeastPct)} for ${bucket.count}+`}
           >
             <span class="vbar-pct vbar-pct--full">{formatSparkPct(bucket.pct)}</span>
             {#if activeBuckets.length > 9}
@@ -2018,7 +1662,7 @@
               class:is-orig-mark={isOrig && !isCand}
               class:is-cand-mark={isCand}
             >
-              {bucket.label}
+              {activeBuckets.length > 9 ? bucket.label.replace('★', '') : bucket.label}
             </span>
             <span class="vbar-tag">
               {#if isOrig && isCand}
@@ -2286,393 +1930,127 @@
     </div>
   </div>
 
-  <div class="usefulness-band">
-    <div class="usefulness-pane usefulness-pane--hits">
-      <div class="pane-head">
-        <SegmentedControl
-          label="White sparks breakdown"
-          compact
-          options={whiteTabOptions}
-          value={effectiveWhiteTab}
-          onchange={(next) => (whiteListTab = next as WhiteListTab)}
-        />
-        <span class="pane-head-meta hits-head-meta">
-          {#if isPresetMode}
-            {effectiveWhiteTab === 'hits' ? 'Roll %' : 'Click to swap'}
-          {:else}
-            {inspectedRoll.whiteCount}W ({inspectedRoll.whiteStarTotal}★)
-          {/if}
-        </span>
-      </div>
-
-      {#if isPresetMode}
-        <div class="hits-list-body">
-          {#if effectiveWhiteTab === 'hits'}
-            {#if hitPresetRows.length > 0 || hitScenarioRows.length > 0 || hitAvoidRows.length > 0}
-              {#each hitPresetRows as row (row.id)}
-                <button
-                  type="button"
-                  class="skill-row"
-                  class:is-hit={row.bucket === 'needed'}
-                  class:is-hit-nice={row.bucket === 'nice'}
-                  title={row.bucket === 'needed'
-                    ? `Move ${row.name} to Flex`
-                    : `Promote ${row.name} to Core`}
-                  onclick={() => cycleRowBucket(row)}
-                >
-                  {#if row.icon}
-                    <span class="skill-chip-wrap">
-                      <SkillChip
-                        name={row.name}
-                        icon={row.icon}
-                        rarity={row.isGoldSource ? 'gold' : 'normal'}
-                        variant="row"
-                      />
-                    </span>
-                  {:else}
-                    <span class="skill-ico">
-                      <Icon
-                        name="star"
-                        size={11}
-                      />
-                    </span>
-                    <span class="skill-name">{row.name}</span>
-                  {/if}
-                  <span
-                    class="rw-tier"
-                    class:is-needed={row.bucket === 'needed'}
-                    class:is-nice={row.bucket === 'nice'}
-                  >
-                    {row.bucket === 'needed' ? 'Core' : 'Flex'}
-                  </span>
-                  {#if row.isGoldSource}
-                    <span class="skill-tag is-gold">Gold</span>
-                  {/if}
-                  <span class="skill-end">
-                    <span class="skill-hit">
-                      <Icon
-                        name="check"
-                        size={10}
-                      />
-                      <span>{row.rolledStars}★</span>
-                    </span>
-                    <span
-                      class="skill-pct"
-                      class:is-high={row.procPct >= 40}
-                    >
-                      {row.procPct}%
-                    </span>
-                  </span>
-                </button>
-              {/each}
-              {#each hitScenarioRows as sRow (sRow.sparkBase)}
-                <div class="skill-row is-static is-hit">
-                  <span class="skill-ico">
-                    {#if sRow.icon}
-                      <img
-                        src={sRow.icon}
-                        alt=""
-                        width="16"
-                        height="16"
-                        decoding="async"
-                      />
-                    {:else}
-                      <Icon
-                        name="star"
-                        size={11}
-                      />
-                    {/if}
-                  </span>
-                  <span class="skill-name">{sRow.name}</span>
-                  <span class="skill-tag">Scen</span>
-                  <span class="skill-end">
-                    <span class="skill-hit">
-                      <Icon
-                        name="check"
-                        size={10}
-                      />
-                      <span>{sRow.rolledStars}★</span>
-                    </span>
-                    <span class="skill-pct">{sRow.procPct}%</span>
-                  </span>
-                </div>
-              {/each}
-              {#each hitAvoidRows as row (row.id)}
-                <div class="skill-row is-static is-hit-avoid">
-                  <span class="skill-ico">
-                    {#if row.icon}
-                      <img
-                        src={row.icon}
-                        alt=""
-                        width="16"
-                        height="16"
-                        decoding="async"
-                      />
-                    {:else}
-                      <Icon
-                        name="minus"
-                        size={11}
-                      />
-                    {/if}
-                  </span>
-                  <span class="skill-name">{row.name}</span>
-                  <span class="rw-tier is-avoid">Ban</span>
-                  <span class="skill-end">
-                    <span class="skill-avoid-hit">{row.rolledStars}★ rolled</span>
-                  </span>
-                </div>
-              {/each}
-            {:else}
-              <div class="sub-empty">No list skills hit on this roll</div>
-            {/if}
-          {:else if effectiveWhiteTab === 'missed'}
-            {#if missedLearnedPresetRows.length > 0}
-              <div class="sub-bar">
-                <span>Learned, Missed ({missedLearnedPresetRows.length})</span>
-                <span>Roll %</span>
-              </div>
-              {#each missedLearnedPresetRows as row (row.id)}
-                {@render skillRowItem(
-                  row,
-                  row.bucket === 'needed'
-                    ? `Move ${row.name} to Flex`
-                    : `Promote ${row.name} to Core`
-                )}
-              {/each}
-            {/if}
-            {#if unlearnedPresetRows.length > 0}
-              <div class="sub-bar">
-                <span>Not Learned in Run ({unlearnedPresetRows.length})</span>
-                <span>List</span>
-              </div>
-              {#each unlearnedPresetRows as row (row.id)}
-                {@render skillRowItem(row, `${row.name} was not learned`)}
-              {/each}
-            {/if}
-            {#if missedLearnedPresetRows.length === 0 && unlearnedPresetRows.length === 0}
-              <div class="sub-empty">Every skill on this list hit on this roll</div>
-            {/if}
-          {:else if presetSkillBuckets.other.length > 0}
-            <div class="sub-bar">
-              <span>Outside {activePreset.name} ({presetSkillBuckets.other.length})</span>
-              <span>Click to mark Core</span>
-            </div>
-            {#each presetSkillBuckets.other as row (row.id)}
-              {@render skillRowItem(row, `Promote ${row.name} to Core`)}
-            {/each}
-          {:else}
-            <div class="sub-empty">No other learned skills or G1 races</div>
-          {/if}
-        </div>
-      {:else}
-        {@const generalList =
-          effectiveWhiteTab === 'hits' ? generalHitCandidates : generalMissedCandidates}
-        <div class="hits-list-body">
-          {#if generalList.length > 0}
-            {#each generalList as cand (`gen-${cand.key}`)}
-              {@const hitStars = candidateHitStars(cand)}
-              {@const candIcon = iconForSparkCandidate(cand, skillsCatalog)}
-              {@const gBucket = bucketForGeneralCandidate(cand)}
-              <div
-                class="skill-row is-static"
-                class:is-hit={hitStars > 0 && gBucket !== 'nice' && gBucket !== 'avoid'}
-                class:is-hit-nice={hitStars > 0 && gBucket === 'nice'}
-                class:is-hit-avoid={hitStars > 0 && gBucket === 'avoid'}
+  <div class="usefulness-pane">
+    <div class="pane-head">
+      <h3>
+        Skill lists{#if inspectedRollEntry && rollHistory.length > 1}
+          / {inspectedRollEntry.label}{/if}
+      </h3>
+      <div class="fit-head-actions">
+        <div class="popover-anchor popover-anchor--compare">
+          <InspectPopover
+            label="Choose skill lists to compare"
+            align="end"
+            onopenchange={(open) => {
+              comparePopoverOpen = open;
+            }}
+          >
+            {#snippet trigger()}
+              <span
+                class="mini-trigger mini-trigger--icon"
+                class:is-open={comparePopoverOpen}
+                title="Choose tracked skill lists"
               >
-                {#if cand.kind === 'skill' && candIcon}
-                  <span class="skill-chip-wrap">
-                    <SkillChip
-                      name={cand.name}
-                      icon={candIcon}
-                      rarity={cand.isGoldSource ? 'gold' : 'normal'}
-                      variant="row"
-                    />
-                  </span>
-                {:else}
-                  <span class="skill-ico">
-                    {#if candIcon}
-                      <img
-                        src={candIcon}
-                        alt=""
-                        width="16"
-                        height="16"
-                        decoding="async"
-                      />
-                    {:else if cand.kind === 'race'}
-                      <Icon
-                        name="trophy"
-                        size={11}
-                      />
-                    {:else}
-                      <Icon
-                        name="star"
-                        size={11}
-                      />
-                    {/if}
-                  </span>
-                  <span class="skill-name">{cand.name}</span>
-                {/if}
-                {#if gBucket === 'needed'}
-                  <span class="rw-tier is-needed">Core</span>
-                {:else if gBucket === 'nice'}
-                  <span class="rw-tier is-nice">Flex</span>
-                {:else if gBucket === 'avoid'}
-                  <span class="rw-tier is-avoid">Ban</span>
-                {/if}
-                {#if cand.isGoldSource}
-                  <span class="skill-tag is-gold">Gold</span>
-                {:else if cand.kind === 'scenario'}
-                  <span class="skill-tag">Scen</span>
-                {:else if cand.kind === 'race'}
-                  <span class="skill-tag">G1</span>
-                {/if}
-                <span class="skill-end">
-                  {#if hitStars > 0}
-                    <span class="skill-hit">
-                      <Icon
-                        name="check"
-                        size={10}
-                      />
-                      <span>{hitStars}★</span>
-                    </span>
-                  {/if}
-                  <span
-                    class="skill-pct"
-                    class:is-high={cand.procPct >= 40}
-                  >
-                    {cand.procPct}%
-                  </span>
-                </span>
+                <Icon
+                  name="tune"
+                  size={12}
+                />
+              </span>
+            {/snippet}
+
+            <div class="compare-popover">
+              <div class="pop-head">
+                <strong>Compare Lists</strong>
+                <span>Check which lists to evaluate on every roll</span>
               </div>
-            {/each}
-          {:else}
-            <div class="sub-empty">
-              {effectiveWhiteTab === 'hits' ? 'No white sparks rolled' : 'All eligible whites hit'}
+              <div class="compare-check-list">
+                {#each allComparablePresets as preset (preset.id)}
+                  <Checkbox
+                    id={`spark-compare-${preset.id}`}
+                    checked={selectedComparedIdSet.has(preset.id)}
+                    label={preset.name}
+                    onchange={() => toggleComparedPreset(preset.id)}
+                  />
+                {/each}
+              </div>
             </div>
-          {/if}
+          </InspectPopover>
         </div>
-      {/if}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="expand"
+          onclick={() => (listsDialogOpen = true)}
+        >
+          All ({crossPresetFits.length})
+        </Button>
+      </div>
     </div>
 
-    <div class="usefulness-pane usefulness-pane--fit">
-      <div class="pane-head">
-        <h3>Your Skill Lists</h3>
-        <div class="fit-head-actions">
-          <div class="popover-anchor popover-anchor--compare">
-            <InspectPopover
-              label="Choose skill lists to compare"
-              align="end"
-              onopenchange={(open) => {
-                comparePopoverOpen = open;
-              }}
+    <div class="fit-list-body">
+      {#each visibleCrossPresetFits as fit, idx (fit.preset.id)}
+        {@const isActiveList = fit.preset.id === activePreset.id}
+        {@const isBestFit = idx === 0 && fit.usefulHits > 0}
+        {@const barPct = Math.round((fit.usefulHits / maxCrossUsefulHits) * 100)}
+        {@const hitSummary = [...fit.hitNeededNames, ...fit.hitNiceNames].join(', ')}
+        <button
+          type="button"
+          class="fit-row-compact"
+          class:is-active={isActiveList}
+          class:is-useful={fit.usefulHits > 0}
+          onclick={() => selectPreset(fit.preset.id)}
+          title={hitSummary
+            ? `${fit.preset.name} hits: ${hitSummary}`
+            : `No hits for ${fit.preset.name}`}
+        >
+          <span class="fit-name-wrap">
+            <strong class="fit-name">{fit.preset.name}</strong>
+            {#if isActiveList}
+              <span class="fit-tag is-active">Active</span>
+            {:else if isBestFit}
+              <span class="fit-tag is-best">Best</span>
+            {/if}
+          </span>
+          <span class="fit-compact-end">
+            <strong
+              class="fit-need-count"
+              class:is-hit={fit.neededHits > 0}
             >
-              {#snippet trigger()}
-                <span
-                  class="mini-trigger mini-trigger--icon"
-                  class:is-open={comparePopoverOpen}
-                  title="Choose tracked skill lists"
-                >
-                  <Icon
-                    name="tune"
-                    size={12}
-                  />
-                </span>
-              {/snippet}
-
-              <div class="compare-popover">
-                <div class="pop-head">
-                  <strong>Compare Lists</strong>
-                  <span>Check which lists to evaluate on every roll</span>
-                </div>
-                <div class="compare-check-list">
-                  {#each allComparablePresets as preset (preset.id)}
-                    <Checkbox
-                      id={`spark-compare-${preset.id}`}
-                      checked={selectedComparedIdSet.has(preset.id)}
-                      label={preset.name}
-                      onchange={() => toggleComparedPreset(preset.id)}
-                    />
-                  {/each}
-                </div>
-              </div>
-            </InspectPopover>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="expand"
-            onclick={() => (listsDialogOpen = true)}
-          >
-            All ({crossPresetFits.length})
-          </Button>
-        </div>
-      </div>
-
-      <div class="fit-list-body">
-        {#each visibleCrossPresetFits as fit, idx (fit.preset.id)}
-          {@const isActiveList = fit.preset.id === activePreset.id}
-          {@const isBestFit = idx === 0 && fit.usefulHits > 0}
-          {@const barPct = Math.round((fit.usefulHits / maxCrossUsefulHits) * 100)}
-          {@const hitSummary = [...fit.hitNeededNames, ...fit.hitNiceNames].join(', ')}
-          <button
-            type="button"
-            class="fit-row-compact"
-            class:is-active={isActiveList}
-            class:is-useful={fit.usefulHits > 0}
-            onclick={() => selectPreset(fit.preset.id)}
-            title={hitSummary
-              ? `${fit.preset.name} hits: ${hitSummary}`
-              : `No hits for ${fit.preset.name}`}
-          >
-            <span class="fit-name-wrap">
-              <strong class="fit-name">{fit.preset.name}</strong>
-              {#if isActiveList}
-                <span class="fit-tag is-active">Active</span>
-              {:else if isBestFit}
-                <span class="fit-tag is-best">Best</span>
-              {/if}
+              {fit.neededHits}/{fit.neededTotal}
+            </strong>
+            <span
+              class="fit-nice-count"
+              class:is-hit={fit.niceHits > 0}
+            >
+              {fit.niceHits} good
             </span>
-            <span class="fit-compact-end">
-              <strong
-                class="fit-need-count"
-                class:is-hit={fit.neededHits > 0}
-              >
-                {fit.neededHits}/{fit.neededTotal}
-              </strong>
+            <span
+              class="fit-bar-track"
+              aria-hidden="true"
+            >
               <span
-                class="fit-nice-count"
-                class:is-hit={fit.niceHits > 0}
-              >
-                {fit.niceHits} flex
-              </span>
-              <span
-                class="fit-bar-track"
-                aria-hidden="true"
-              >
-                <span
-                  class="fit-bar-fill"
-                  class:is-strong={fit.neededHits >= 2 || fit.usefulHits >= 4}
-                  style:width={`${fit.usefulHits > 0 ? Math.max(14, barPct) : 0}%`}
-                ></span>
-              </span>
+                class="fit-bar-fill"
+                class:is-strong={fit.neededHits >= 2 || fit.usefulHits >= 4}
+                style:width={`${fit.usefulHits > 0 ? Math.max(14, barPct) : 0}%`}
+              ></span>
             </span>
-          </button>
-        {/each}
+          </span>
+        </button>
+      {/each}
 
-        {#if crossPresetFits.length > INLINE_LIST_LIMIT}
-          <button
-            type="button"
-            class="fit-more-btn"
-            onclick={() => (listsDialogOpen = true)}
-          >
-            <Icon
-              name="expand"
-              size={11}
-            />
-            <span>Show all {crossPresetFits.length} lists and hit skills</span>
-          </button>
-        {/if}
-      </div>
+      {#if crossPresetFits.length > INLINE_LIST_LIMIT}
+        <button
+          type="button"
+          class="fit-more-btn"
+          onclick={() => (listsDialogOpen = true)}
+        >
+          <Icon
+            name="expand"
+            size={11}
+          />
+          <span>Show all {crossPresetFits.length} lists and hit skills</span>
+        </button>
+      {/if}
     </div>
   </div>
 
@@ -2780,7 +2158,7 @@
                     class="fit-nice-count"
                     class:is-hit={fit.niceHits > 0}
                   >
-                    {fit.niceHits} flex
+                    {fit.niceHits} good
                   </span>
                   {#if fit.avoidHits > 0}
                     <span class="fit-avoid-count">{fit.avoidHits} banned</span>

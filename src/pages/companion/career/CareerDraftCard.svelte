@@ -258,13 +258,28 @@
       {#each draft.parent_targets as parents, index (index)}
         <ul class="career-draft__parent-targets">
           {#if parents.blue.length > 0}
-            <li><strong>Blue:</strong> {factorNames(parents.blue)}</li>
+            <li>
+              <strong>Blue:</strong>
+              {factorNames(parents.blue)}
+            </li>
           {/if}
           {#if parents.pink.length > 0}
-            <li><strong>Pink:</strong> {factorNames(parents.pink)}</li>
+            <li>
+              <strong>Pink:</strong>
+              {factorNames(parents.pink)}
+            </li>
+          {/if}
+          {#if parents.green?.length}
+            <li>
+              <strong>Green</strong>
+              {factorNames(parents.green)}
+            </li>
           {/if}
           {#if parents.white.length > 0}
-            <li><strong>White:</strong> {factorNames(parents.white)}</li>
+            <li>
+              <strong>White:</strong>
+              {factorNames(parents.white)}
+            </li>
           {/if}
           {#if parents.note}
             <li>{parents.note}</li>

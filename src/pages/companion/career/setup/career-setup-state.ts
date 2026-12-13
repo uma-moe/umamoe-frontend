@@ -1,5 +1,6 @@
 import type { RaceBadgeData, RaceGrade } from '@/components/game/race-types';
 import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
+import { scenarioStatCaps } from '@/lib/game-data/scenarios';
 import { statIcon, statIconByName } from '@/lib/game-assets/art-links';
 import {
   SCHEDULE_YEARS,
@@ -13,7 +14,6 @@ import {
   type RaceYear
 } from '@/lib/game-data/racing/races';
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
-import { DEFAULT_CHARA_GOAL_SCHEDULES } from '@/pages/training/trainee-schedules';
 import type { GameRegion } from '../../companion-live-state';
 import type { SupportRosterEntry } from '../../companion-repository';
 import type { CareerDraftRecommendation } from '../career-draft-repository';
@@ -30,7 +30,11 @@ import {
 import { computeDeckBonuses, type CareerDeckBonuses } from '../career-race';
 import type { MasterSupportCardEffects } from '../local-master';
 import type { RaceScheduleRecord } from '../race-schedule-repository';
-import { createDummySparkPresetProvider, type SparkSkillPreset } from '../spark-presets';
+import {
+  createDummySparkPresetProvider,
+  mergeSparkPresets,
+  type SparkSkillPreset
+} from '../spark-presets';
 
 export type SetupTabId = 'overview' | 'deck' | 'skills' | 'parents' | 'schedules';
 export type CareerSetupSection = SetupTabId;
@@ -47,6 +51,7 @@ export interface DraftDeckSlot {
   supportCardId: number | null;
   substitutes: number[];
   why: string | null;
+  limitBreak?: number | null;
 }
 
 export type StatTargetKey = 'min_speed' | 'min_stamina' | 'min_power' | 'min_guts' | 'min_wiz';
@@ -69,6 +74,7 @@ export interface SetupPlanDraft {
   blue: number[];
   pink: number[];
   white: number[];
+  green?: number[];
   parentNote: string;
   extraParents: CareerPlanParentsPayload[];
   dirty: SetupPlanDirty;
@@ -140,13 +146,42 @@ export const STAT_SPECS: ReadonlyArray<{
 ];
 
 export const SLOT_KIND_OPTIONS = [
-  { value: 'speed', label: 'Speed' },
-  { value: 'stamina', label: 'Stamina' },
-  { value: 'power', label: 'Power' },
-  { value: 'guts', label: 'Guts' },
-  { value: 'wiz', label: 'Wit' },
-  { value: 'friend', label: 'Friend' },
-  { value: 'group', label: 'Group' }
+  { value: 'speed', label: 'Speed', image: statIcon('speed') },
+  { value: 'stamina', label: 'Stamina', image: statIcon('stamina') },
+  { value: 'power', label: 'Power', image: statIcon('power') },
+  { value: 'guts', label: 'Guts', image: statIcon('guts') },
+  { value: 'wiz', label: 'Wit', image: statIcon('wit') },
+  { value: 'friend', label: 'Friend', image: statIcon('friend') },
+  { value: 'group', label: 'Group', image: statIcon('group') }
+];
+
+export interface StatTargetPreset {
+  id: string;
+  label: string;
+  targets: Record<StatTargetKey, number>;
+}
+
+export const STAT_TARGET_PRESETS: readonly StatTargetPreset[] = [
+  {
+    id: 'sprint',
+    label: 'Sprint',
+    targets: { min_speed: 1200, min_stamina: 500, min_power: 1100, min_guts: 600, min_wiz: 1100 }
+  },
+  {
+    id: 'mile',
+    label: 'Mile',
+    targets: { min_speed: 1200, min_stamina: 650, min_power: 1050, min_guts: 550, min_wiz: 1100 }
+  },
+  {
+    id: 'medium',
+    label: 'Medium',
+    targets: { min_speed: 1200, min_stamina: 900, min_power: 950, min_guts: 500, min_wiz: 1050 }
+  },
+  {
+    id: 'long',
+    label: 'Long',
+    targets: { min_speed: 1200, min_stamina: 1100, min_power: 850, min_guts: 500, min_wiz: 1000 }
+  }
 ];
 
 const KIND_LABELS: Record<string, string> = {
@@ -266,12 +301,7 @@ export function seedRecordFromDraft(
       }
     },
     deck,
-    parents: source.parent_targets.map((entry) => ({
-      blue: [...entry.blue],
-      pink: [...entry.pink],
-      white: [...entry.white],
-      note: entry.note
-    })),
+    parents: source.parent_targets.map(copyParentTargets),
     note: source.note,
     visibility: forCopy ? 'private' : source.share_id ? 'public' : 'private',
     share_id: forCopy ? null : source.share_id,
@@ -313,10 +343,35 @@ export function deckSlotsToPayload(slots: DraftDeckSlot[]): CareerPlanDeckSlotPa
   });
 }
 
-export function parseStatTarget(raw: string): number {
+export function scenarioPresets(scenarioId: number | null): readonly StatTargetPreset[] {
+  const caps = scenarioStatCaps(scenarioId);
+  if (!caps) return STAT_TARGET_PRESETS;
+
+  return STAT_TARGET_PRESETS.map((preset) => {
+    const targets = { ...preset.targets, min_speed: caps.speed };
+    for (const { id, key } of STAT_SPECS) {
+      targets[key] = Math.min(targets[key], caps[id]);
+    }
+
+    return { ...preset, targets };
+  });
+}
+
+export function matchingStatPreset(
+  targets: StatTargetPreset['targets'] | null,
+  presets: readonly StatTargetPreset[]
+) {
+  if (!targets) return undefined;
+
+  return presets.find((preset) =>
+    STAT_SPECS.every(({ key }) => preset.targets[key] === targets[key])
+  );
+}
+
+export function parseStatTarget(raw: string, upperLimit = 2500): number {
   const parsed = Math.round(Number(raw));
   if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return Math.min(2000, parsed);
+  return Math.min(upperLimit, parsed);
 }
 
 export function baseUpsertFromSource(params: {
@@ -358,37 +413,44 @@ export function baseUpsertFromSource(params: {
       picks: [...slot.picks],
       why: slot.why
     })),
-    parents: (seed?.parents ?? []).map((entry) => ({
-      blue: [...entry.blue],
-      pink: [...entry.pink],
-      white: [...entry.white],
-      note: entry.note
-    })),
+    parents: (seed?.parents ?? []).map(copyParentTargets),
     note: seed?.note ?? null
   };
 }
 
+function copyParentTargets({
+  blue,
+  pink,
+  white,
+  green,
+  note
+}: CareerPlanParentsPayload): CareerPlanParentsPayload {
+  const targets: CareerPlanParentsPayload = {
+    blue: [...blue],
+    pink: [...pink],
+    white: [...white],
+    note
+  };
+  if (green?.length) targets.green = [...green];
+  return targets;
+}
+
 export function normalizeParentsPayload(
-  blue: number[],
-  pink: number[],
-  white: number[],
-  note: string,
+  { blue, pink, white, green, note }: CareerPlanParentsPayload,
   extraParents: CareerPlanParentsPayload[] = []
 ): CareerPlanParentsPayload[] {
-  const trimmedNote = note.trim() || null;
+  const trimmedNote = note?.trim() || null;
   if (
     blue.length === 0 &&
     pink.length === 0 &&
     white.length === 0 &&
+    !green?.length &&
     !trimmedNote &&
     extraParents.length === 0
   ) {
     return [];
   }
-  return [
-    { blue: [...blue], pink: [...pink], white: [...white], note: trimmedNote },
-    ...extraParents
-  ];
+  return [copyParentTargets({ blue, pink, white, green, note: trimmedNote }), ...extraParents];
 }
 
 export function skillChipRarity(
@@ -504,14 +566,10 @@ export function hydratePlanDraft(
     blue: updateParents ? [...(primaryParent?.blue ?? [])] : current.blue,
     pink: updateParents ? [...(primaryParent?.pink ?? [])] : current.pink,
     white: updateParents ? [...(primaryParent?.white ?? [])] : current.white,
+    green: updateParents ? [...(primaryParent?.green ?? [])] : current.green,
     parentNote: updateParents ? (primaryParent?.note ?? '') : current.parentNote,
     extraParents: updateParents
-      ? seed.parents.slice(1).map((entry) => ({
-          blue: [...entry.blue],
-          pink: [...entry.pink],
-          white: [...entry.white],
-          note: entry.note
-        }))
+      ? seed.parents.slice(1).map(copyParentTargets)
       : current.extraParents,
     dirty: {
       deck: forceAll ? false : current.dirty.deck,
@@ -608,10 +666,17 @@ export function resolveScheduleEntryProgram(
 ): RaceProgramEntry | null {
   if (!programs) return null;
   const direct = programs.get(entry.program_id);
-  if (direct) return direct;
+  const normalizedTarget = normalizeRaceName(entry.name);
+  if (
+    direct &&
+    (normalizedTarget.length === 0 ||
+      normalizeRaceName(direct.name) === normalizedTarget ||
+      normalizeRaceName(direct.shortName ?? '') === normalizedTarget)
+  ) {
+    return direct;
+  }
   const yearOption = SCHEDULE_YEARS.find((option) => option.value === entry.year);
   const parsedTurn = parseScheduleTurnCode(entry.turn);
-  const normalizedTarget = normalizeRaceName(entry.name);
   let fallbackBySlot: RaceProgramEntry | null = null;
   for (const program of programs.values()) {
     if (yearOption && program.years.length > 0 && !program.years.includes(yearOption.id)) {
@@ -626,7 +691,7 @@ export function resolveScheduleEntryProgram(
     if (nameMatches && slotMatches) return program;
     if (nameMatches && !fallbackBySlot) fallbackBySlot = program;
   }
-  return fallbackBySlot;
+  return fallbackBySlot ?? direct ?? null;
 }
 
 export function scheduleSelectedKeys(
@@ -672,9 +737,9 @@ export function toggleCalendarScheduleEntry(
 
   const isSelectedAtSlot = entries.some((entry) => {
     if (entry.year !== yearOption.value) return false;
-    const program = programs.get(entry.program_id);
+    const program = resolveScheduleEntryProgram(entry, programs);
     return (
-      program !== undefined &&
+      program !== null &&
       program.month === month &&
       program.half === half &&
       program.raceInstanceId === raceInstanceId
@@ -684,7 +749,7 @@ export function toggleCalendarScheduleEntry(
   if (isSelectedAtSlot) {
     return entries.filter((entry) => {
       if (entry.year !== yearOption.value) return true;
-      const program = programs.get(entry.program_id);
+      const program = resolveScheduleEntryProgram(entry, programs);
       if (!program) return true;
       return !(
         program.month === month &&
@@ -787,9 +852,8 @@ export interface DeckTypeCount {
 
 export function deckTypeSummary(
   slots: readonly DraftDeckSlot[],
-  supportCards: readonly SupportCardPickerOption[]
+  cardById: ReadonlyMap<number, SupportCardPickerOption>
 ): DeckTypeCount[] {
-  const cardById = new Map(supportCards.map((card) => [Number(card.id), card]));
   const counts = new Map<string, number>();
   for (const slot of slots) {
     if (slot.supportCardId === null) continue;
@@ -811,6 +875,28 @@ export function deckTypeSummary(
   });
 }
 
+export function resolveDeckSlotLimitBreak(
+  slot: Pick<DraftDeckSlot, 'role' | 'supportCardId' | 'limitBreak'>,
+  owned: SupportRosterEntry | undefined,
+  draftPick?: { support_card_id: number; limit_break: number | null } | null
+): number {
+  if (typeof slot.limitBreak === 'number' && Number.isFinite(slot.limitBreak)) {
+    return Math.max(0, Math.min(4, Math.trunc(slot.limitBreak)));
+  }
+  if (owned) {
+    return Math.max(0, Math.min(4, Math.trunc(owned.limit_break)));
+  }
+  if (
+    draftPick &&
+    draftPick.support_card_id === slot.supportCardId &&
+    typeof draftPick.limit_break === 'number' &&
+    Number.isFinite(draftPick.limit_break)
+  ) {
+    return Math.max(0, Math.min(4, Math.trunc(draftPick.limit_break)));
+  }
+  return 4;
+}
+
 export function computeSetupDeckBonuses(params: {
   slots: readonly DraftDeckSlot[];
   roster: readonly SupportRosterEntry[];
@@ -822,20 +908,16 @@ export function computeSetupDeckBonuses(params: {
   const deckSlots = params.slots.flatMap((slot, index) => {
     if (slot.supportCardId === null) return [];
     const owned = rosterById.get(slot.supportCardId);
-    const draftPick = params.draft?.slots[index]?.pick;
-    const limitBreak = owned
-      ? owned.limit_break
-      : draftPick?.support_card_id === slot.supportCardId
-        ? draftPick.limit_break
-        : slot.role === 'friend'
-          ? 4
-          : 0;
+    const draftPick = params.draft?.slots[index]?.pick ?? null;
+    const hasExplicitLb = typeof slot.limitBreak === 'number' && Number.isFinite(slot.limitBreak);
+    const limitBreak = resolveDeckSlotLimitBreak(slot, owned, draftPick);
+    const exp = !hasExplicitLb && owned ? owned.experience : null;
     return [
       {
         slot: index,
         supportCardId: slot.supportCardId,
         limitBreak,
-        exp: null
+        exp
       }
     ];
   });
@@ -896,56 +978,9 @@ export function deckHintPoolSkills(
 
 export function loadSetupSkillPresets(): SparkSkillPreset[] {
   const provider = createDummySparkPresetProvider();
-  const builtIn = provider.getBuiltInPresets().filter((preset) => preset.skill_ids.length > 0);
-  const user = provider.loadUserPresets().filter((preset) => preset.skill_ids.length > 0);
-  return [...user, ...builtIn];
-}
-
-export interface TraineeGoalDisplay {
-  turn: number;
-  yearLabel: string;
-  whenLabel: string;
-  raceName: string;
-  grade: string;
-}
-
-const GOAL_MONTH_LABELS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec'
-] as const;
-
-export function traineeGoalRaces(cardId: number | null): TraineeGoalDisplay[] {
-  if (!cardId || cardId <= 0) return [];
-  const charaId = cardId >= 100_000 ? Math.floor(cardId / 100) : cardId;
-  const goals =
-    DEFAULT_CHARA_GOAL_SCHEDULES.get(cardId) ?? DEFAULT_CHARA_GOAL_SCHEDULES.get(charaId);
-  if (!goals) return [];
-  return goals.map((goal) => {
-    const zeroBased = Math.max(0, goal.turn - 1);
-    const yearIdx = Math.min(2, Math.floor(zeroBased / 24));
-    const turnInYear = zeroBased % 24;
-    const month = Math.floor(turnInYear / 2);
-    const half = turnInYear % 2 === 0 ? 'Early' : 'Late';
-    const yearLabel = yearIdx === 0 ? 'Junior' : yearIdx === 1 ? 'Classic' : 'Senior';
-    const monthLabel = GOAL_MONTH_LABELS[month] ?? 'Jan';
-    return {
-      turn: goal.turn,
-      yearLabel,
-      whenLabel: `${yearLabel} ${monthLabel} ${half}`,
-      raceName: goal.raceName,
-      grade: goal.grade ?? 'Goal'
-    };
-  });
+  return mergeSparkPresets(provider.getBuiltInPresets(), provider.loadUserPresets()).filter(
+    (preset) => preset.skill_ids.length > 0
+  );
 }
 
 export interface ScheduleRoutePreset {
@@ -992,6 +1027,27 @@ export const SCHEDULE_ROUTE_PRESETS: readonly ScheduleRoutePreset[] = [
       { year: 'senior', name: 'Victoria Mile' },
       { year: 'senior', name: 'Yasuda Kinen' },
       { year: 'senior', name: 'Mile Championship' }
+    ]
+  },
+  {
+    id: 'sprint-g1',
+    label: 'Sprint G1s',
+    targets: [
+      { year: 'classic', name: 'Sprinters Stakes' },
+      { year: 'senior', name: 'Takamatsunomiya Kinen' },
+      { year: 'senior', name: 'Sprinters Stakes' }
+    ]
+  },
+  {
+    id: 'dirt-g1',
+    label: 'Dirt G1s',
+    targets: [
+      { year: 'classic', name: 'Japan Dirt Derby' },
+      { year: 'classic', name: 'JBC Classic' },
+      { year: 'classic', name: 'Champions Cup' },
+      { year: 'classic', name: 'Tokyo Daishoten' },
+      { year: 'senior', name: 'February Stakes' },
+      { year: 'senior', name: 'Teio Sho' }
     ]
   }
 ];

@@ -26,6 +26,7 @@ export const pendingRoute = writable<string | null>(null);
 const loadResearchPage: PageLoader = () => import('@/pages/research-notes/ResearchPage.svelte');
 const loadClubDetailsPage: PageLoader = () => import('@/pages/clubs/ClubDetailsPage.svelte');
 const loadActivityPage: PageLoader = () => import('@/pages/activity/ActivityPage.svelte');
+const loadRunPage: PageLoader = () => import('@/pages/training/RunPage.svelte');
 const loadProfilePlaceholderPage: PageLoader = () =>
   import('@/pages/profile/ProfilePlaceholderPage.svelte');
 const loadSettingsPage: PageLoader = () => import('@/pages/settings/SettingsPage.svelte');
@@ -62,6 +63,8 @@ const pageModules = {
   '/profile/:accountId/cm': () => import('@/pages/profile/cm-logs/CmLogsPage.svelte'),
   '/profile/:accountId/achievements': loadProfilePlaceholderPage,
   '/profile/:accountId/titles': loadProfilePlaceholderPage,
+  '/training/runs/:shareId': loadRunPage,
+  '/profile/:accountId/run/:runId': loadRunPage,
   '/profile/:accountId': () => import('@/pages/profile/ProfilePage.svelte'),
   '/settings': loadSettingsPage,
   '/auth/connect': loadSettingsPage,
@@ -187,6 +190,10 @@ export const router = createRouter({
   },
   '/simulator/debug': deferredRoute(() => import('@/pages/simulator/SimulatorDebugPage.svelte')),
   '/companion': companionRoute,
+  '/companion/alpha':
+    __APP_ENVIRONMENT__ === 'production'
+      ? companionRoute
+      : deferredRoute(() => import('@/pages/companion/alpha/CompanionAlphaPage.svelte')),
   '/companion/:tab': companionRoute,
   '/career-plans/:shareId': deferredRoute(
     () => import('@/pages/companion/career/SharedCareerPlanPage.svelte')

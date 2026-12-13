@@ -77,9 +77,9 @@ test('every owner visibility pill reflects its saved state and can be restored w
   await page.goto(`/profile/${accountId}`);
   for (const [heading, section] of [
     ['Fan activity', 'fan_history'],
-    ['Rolling Gains', 'rolling_alltime'],
+    ['Rolling Gains', 'fan_history'],
     ['Current Circle', 'circle'],
-    ['Circle History', 'circle_history'],
+    ['Circle History', 'circle'],
     ['Current borrow', 'inheritance'],
     ['Veterans', 'veterans'],
     ['Team Stadium', 'team_stadium']

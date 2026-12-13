@@ -65,13 +65,20 @@
   const companionTabItems = $derived<TabItem[]>(
     navTabs.map((tab) => ({
       id: tab.id,
-      label: tab.label,
+      label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
       href: navigationLinks ? tab.href : undefined,
       badge:
         tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
           ? `T${liveTurnNumber}`
           : undefined
     }))
+  );
+
+  let headerWidth = $state(0);
+  const condensed = $derived(headerWidth > 0 && headerWidth < 890);
+  const narrow = $derived(
+    headerWidth > 0 &&
+      headerWidth < (verifiedAccounts.length || desktopStatus?.silentMode ? 555 : 465)
   );
 
   const showStatusPill = $derived(connectionState !== 'connected');
@@ -183,6 +190,9 @@
 
 <header
   class="companion-chrome-bar"
+  bind:clientWidth={headerWidth}
+  class:is-narrow={narrow}
+  class:is-condensed={condensed}
   class:is-compact={compact}
 >
   <div class="companion-chrome-left">
@@ -259,6 +269,7 @@
             ariaLabel="Window layout and game display options"
             menuLabel="Window & game display"
             icon="crop"
+            iconOnly={condensed}
             items={windowMenuItems}
             onselect={(id) => onWindowAction(id as DesktopWindowAction)}
           />

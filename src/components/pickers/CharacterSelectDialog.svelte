@@ -8,6 +8,9 @@
   interface Props {
     id?: string;
     open?: boolean;
+    placement?: 'center' | 'top';
+    roster?: boolean;
+    showSort?: boolean;
     label?: string;
     options: CharacterPickerOption[];
     loading?: boolean;
@@ -24,6 +27,9 @@
   let {
     id,
     open = $bindable(false),
+    placement,
+    roster = false,
+    showSort = true,
     label,
     options,
     loading = false,
@@ -51,7 +57,10 @@
   }
 </script>
 
-<div class="character-dialog character-dialog--{mode}">
+<div
+  class="character-dialog character-dialog--{mode}"
+  class:roster
+>
   {#snippet confirmActions()}
     <Button
       icon="check"
@@ -62,6 +71,7 @@
     </Button>
   {/snippet}
   <Dialog
+    {placement}
     mobileFill
     {id}
     bind:open
@@ -80,14 +90,17 @@
           {selected.length} selected
         </span>
       {/if}
-      <CharacterSortMenu
-        bind:value={sort}
-        hasAffinity={options.some((option) => option.affinity !== undefined)}
-      />
+      {#if showSort}
+        <CharacterSortMenu
+          bind:value={sort}
+          hasAffinity={options.some((option) => option.affinity !== undefined)}
+        />
+      {/if}
     {/snippet}
     {#if open}
       <CharacterPicker
         label={label ?? title}
+        {roster}
         {options}
         {loading}
         {error}
@@ -121,6 +134,9 @@
   }
   .character-dialog :global(.header-icon) {
     color: rgb(var(--selection-rgb));
+  }
+  .roster :global(.dialog-panel > .content) {
+    padding-block-start: 0;
   }
   .character-dialog :global(.dialog-panel > footer) {
     --color-accent: var(--selection-button);

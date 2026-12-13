@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactorMetadata } from '@/lib/game-data/factors/factors';
 import { loadFactors } from '@/lib/game-data/factors/factors';
@@ -68,8 +70,11 @@ import {
   type LoopPlanState
 } from './loop-types';
 
-const GRANDMASTER_CSV_PATH =
-  'c:/Users/lars/Downloads/Loopacord _ Independent Training Research - Grandmaster Card Data.csv';
+const GRANDMASTER_CSV_PATH = join(
+  homedir(),
+  'Downloads',
+  'Loopacord _ Independent Training Research - Grandmaster Card Data.csv'
+);
 
 function parseRfc4180Csv(text: string): string[][] {
   const rows: string[][] = [];

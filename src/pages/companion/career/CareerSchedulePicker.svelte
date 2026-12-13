@@ -32,9 +32,7 @@
   }: Props = $props();
 
   type ScheduleEditorState =
-    | { kind: 'closed' }
-    | { kind: 'new' }
-    | { kind: 'edit'; schedule: RaceScheduleRecord };
+    { kind: 'closed' } | { kind: 'new' } | { kind: 'edit'; schedule: RaceScheduleRecord };
 
   const STORAGE_KEY_PREFIX = 'uma:career-schedule-id:';
 

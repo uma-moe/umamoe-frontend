@@ -5,7 +5,8 @@ import type {
   LiveCareerPacketPayload,
   LiveTrainingTurnPayload
 } from '../companion-live-state';
-import { sparkKeyForSkill } from './career-end-planner';
+import { careerPacketLineage } from '../companion-live-state';
+import { extractParentLineageCountsFromPacket } from './career-end-planner';
 import type { MasterFactorEntry } from './local-master';
 
 export const DEMO_FINISH_SKILL_CATALOG: ReadonlyMap<number, SkillData> = new Map([
@@ -332,6 +333,26 @@ export const DEMO_FINISH_CAREER_PACKET: LiveCareerPacketPayload = {
   career_static: {
     schema: 'cygames.single_mode.static.v1',
     chara_info: {
+      succession_chara_array: [
+        {
+          position_id: 10,
+          card_id: 100201,
+          factor_id_array: [2004902, 2015901, 2016102, 2013201, 2101001, 2003302]
+        },
+        { position_id: 11, card_id: 100401, factor_id_array: [2004903, 2015901, 2101002, 2003502] },
+        { position_id: 12, card_id: 100501, factor_id_array: [2016101, 2016601, 2101002, 2000101] },
+        {
+          position_id: 20,
+          card_id: 101301,
+          factor_id_array: [2004901, 2016503, 2013202, 2101002, 2010402]
+        },
+        {
+          position_id: 21,
+          card_id: 101001,
+          factor_id_array: [2004901, 2015902, 2016501, 2101001, 2000101]
+        },
+        { position_id: 22, card_id: 100301, factor_id_array: [2016102, 2003302, 2010401, 2000102] }
+      ],
       support_card_array: [
         { position: 1, support_card_id: 30028, limit_break_count: 4 },
         { position: 2, support_card_id: 30025, limit_break_count: 4 },
@@ -368,19 +389,11 @@ export const DEMO_FINISH_CAREER_PACKET: LiveCareerPacketPayload = {
   }
 };
 
-export const DEMO_FINISH_LINEAGE_COUNTS: ReadonlyMap<string, number> = new Map([
-  [sparkKeyForSkill(200492, 'Nimble Navigator', DEMO_FINISH_SKILL_CATALOG), 4],
-  [sparkKeyForSkill(201591, 'Uma Stan', DEMO_FINISH_SKILL_CATALOG), 3],
-  [sparkKeyForSkill(210101, 'Racing Spirit: Stamina', DEMO_FINISH_SKILL_CATALOG), 5],
-  [sparkKeyForSkill(201651, 'Slipstream', DEMO_FINISH_SKILL_CATALOG), 2],
-  [sparkKeyForSkill(201611, 'Tail Held High', DEMO_FINISH_SKILL_CATALOG), 3],
-  [sparkKeyForSkill(201322, 'Pace Chaser Corners ○', DEMO_FINISH_SKILL_CATALOG), 2],
-  [sparkKeyForSkill(201661, "Playtime's Over!", DEMO_FINISH_SKILL_CATALOG), 1],
-  [sparkKeyForSkill(200332, 'Corner Adept ○', DEMO_FINISH_SKILL_CATALOG), 2],
-  [sparkKeyForSkill(200352, 'Corner Recovery ○', DEMO_FINISH_SKILL_CATALOG), 1],
-  [sparkKeyForSkill(201042, 'Mile Corners ○', DEMO_FINISH_SKILL_CATALOG), 2],
-  [sparkKeyForSkill(200012, 'Right-Handed ○', DEMO_FINISH_SKILL_CATALOG), 3]
-]);
+export const DEMO_FINISH_LINEAGE_COUNTS = extractParentLineageCountsFromPacket(
+  DEMO_FINISH_CAREER_PACKET,
+  undefined,
+  DEMO_FINISH_SKILL_CATALOG
+);
 
 export const DEMO_SPARK_FACTORS_CATALOG: ReadonlyMap<number, MasterFactorEntry> = new Map([
   [101, { id: 101, name: 'Speed', factorType: 1, rarity: 1 }],
@@ -408,6 +421,7 @@ export const DEMO_SPARK_FACTORS_CATALOG: ReadonlyMap<number, MasterFactorEntry> 
 
 export const DEMO_SPARK_FACTORS_BASE: LiveCareerFactorsPayload = {
   capture_id: 'demo-sparks-roll0',
+  lineage: careerPacketLineage(DEMO_FINISH_CAREER_PACKET),
   trained_chara_id: 99002,
   card_id: 100601,
   scenario_id: 1,

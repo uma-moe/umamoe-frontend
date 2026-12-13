@@ -18,16 +18,30 @@
     right?: GameDataEntry;
     support?: GameDataEntry;
     activeFocus?: FactorOwner;
+    showNames?: boolean;
     affinity: ReturnType<typeof inheritanceAffinity>;
     targetId?: number;
     onselect: (parent: FactorOwner) => void;
   }
 
-  let { record, main, left, right, support, activeFocus, affinity, targetId, onselect }: Props =
-    $props();
+  let {
+    record,
+    main,
+    left,
+    right,
+    support,
+    activeFocus,
+    showNames = false,
+    affinity,
+    targetId,
+    onselect
+  }: Props = $props();
 </script>
 
-<div class="character-panel">
+<div
+  class="character-panel"
+  class:named={showNames}
+>
   <div
     class="lineage-frame"
     aria-label="Veteran lineage"
@@ -40,6 +54,7 @@
         class="lineage-node"
         class:selected={activeFocus === 'main'}
         type="button"
+        aria-label={showNames && main ? 'Show sparks for ' + main.title : undefined}
         aria-pressed={activeFocus === 'main'}
         onclick={() => onselect('main')}
         title="Focus primary parent sparks. Click again to clear."
@@ -52,7 +67,12 @@
         />
       </button>
       {@render affinityBadge('main', 'Main parent')}
-      <span class="lineage-role">Main</span>
+      <span
+        class="lineage-role"
+        title={main?.title}
+      >
+        {showNames ? (main?.title ?? '-') : 'Main'}
+      </span>
     </div>
     <svg
       class="lineage-bracket"
@@ -73,7 +93,9 @@
         <button
           class="lineage-node"
           class:selected={activeFocus === 'left'}
+          disabled={showNames && !record.leftParentId}
           type="button"
+          aria-label={showNames && left ? 'Show sparks for ' + left.title : undefined}
           aria-pressed={activeFocus === 'left'}
           onclick={() => onselect('left')}
           title="Focus Legacy 1 sparks. Click again to clear."
@@ -86,7 +108,12 @@
           />
         </button>
         {@render affinityBadge('left', 'Legacy 1')}
-        <span class="lineage-role">Legacy 1</span>
+        <span
+          class="lineage-role"
+          title={left?.title}
+        >
+          {showNames ? (left?.title ?? 'No record') : 'Legacy 1'}
+        </span>
       </div>
       <div
         class="lineage-person lineage-grandparent"
@@ -95,7 +122,9 @@
         <button
           class="lineage-node"
           class:selected={activeFocus === 'right'}
+          disabled={showNames && !record.rightParentId}
           type="button"
+          aria-label={showNames && right ? 'Show sparks for ' + right.title : undefined}
           aria-pressed={activeFocus === 'right'}
           onclick={() => onselect('right')}
           title="Focus Legacy 2 sparks. Click again to clear."
@@ -108,7 +137,12 @@
           />
         </button>
         {@render affinityBadge('right', 'Legacy 2')}
-        <span class="lineage-role">Legacy 2</span>
+        <span
+          class="lineage-role"
+          title={right?.title}
+        >
+          {showNames ? (right?.title ?? 'No record') : 'Legacy 2'}
+        </span>
       </div>
     </div>
   </div>

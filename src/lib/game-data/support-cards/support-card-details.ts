@@ -73,6 +73,8 @@ export function supportTypeName(type: string): SupportTypeName {
     case 'guts':
       return 'Guts';
     case 'wisdom':
+    case 'wiz':
+    case 'wit':
     case 'intelligence':
       return 'Wit';
     case 'friend':

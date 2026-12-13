@@ -597,6 +597,9 @@ describe('CompanionBridgeSession', () => {
         career_static: {},
         data: {
           chara_info: {
+            succession_chara_array: [
+              { position_id: 10, card_id: 100201, factor_id_array: [2003301] }
+            ],
             speed: 796,
             stamina: 540,
             power: 694,
@@ -671,6 +674,9 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveFactors?.stats).toEqual([1180, 640, 1120, 480, 760]);
     expect(session.liveFactors?.factors).toEqual([401, 2201]);
     expect(session.liveFactors?.candidate_factors).toEqual([103, 3202]);
+    expect(session.liveFactors?.lineage).toEqual([
+      { positionId: 10, cardId: 100201, factors: [2003301] }
+    ]);
     expect(session.liveFactors?.rarity).toBe(4);
     expect(session.liveFactors?.max_reroll_count).toBe(1);
 

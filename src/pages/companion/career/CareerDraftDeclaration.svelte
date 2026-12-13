@@ -287,6 +287,7 @@
 </section>
 
 <CharacterSelectDialog
+  placement="top"
   bind:open={pickerOpen}
   label="Trainee"
   options={characterOptions}

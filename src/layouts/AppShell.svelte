@@ -16,6 +16,7 @@
   import { activeWorkspace, workspaces } from '@/lib/workspaces/workspace-state';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
   import Icon from '@/components/Icon.svelte';
+  import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import LogoMark from '@/components/LogoMark.svelte';
   import NavigationTree from '@/components/navigation/NavigationTree.svelte';
@@ -131,6 +132,7 @@
 
   const currentRoute = $derived(routeDefinitionForPath(router.route.pathname));
   const isCompanion = $derived(router.route.pathname.startsWith('/companion'));
+  const showCompanionRail = $derived(isCompanion || companionRailActive);
   const navigation = $derived(
     navigationForPath(router.route.pathname, searchParams.toURLSearchParams().toString())
   );
@@ -324,7 +326,7 @@
     class="app-shell"
     data-companion={isCompanion ? '' : undefined}
   >
-    {#if !isCompanion && !companionRailActive}
+    {#if !showCompanionRail}
       <header
         bind:this={utilityBar}
         class="utility-bar"
@@ -514,6 +516,19 @@
           label="Main navigation"
         />
       </div>
+      {#if showCompanionRail}
+        <div class="rail-feedback">
+          <Button
+            variant="ghost"
+            icon="send"
+            ariaLabel="Send feedback"
+            title="Send Companion feedback"
+            onclick={openFeedback}
+          >
+            Feedback
+          </Button>
+        </div>
+      {/if}
     </aside>
 
     <div
@@ -536,7 +551,7 @@
       >
         {@render children()}
       </div>
-      {#if !isCompanion && !companionRailActive}
+      {#if !showCompanionRail}
         <MoeFooter />
       {/if}
     </div>
@@ -580,12 +595,15 @@
 {/if}
 <ServiceNotices />
 {#if SuggestionDialog}
-  <SuggestionDialog bind:open={feedbackOpen} />
+  <SuggestionDialog
+    bind:open={feedbackOpen}
+    companion={showCompanionRail}
+  />
 {/if}
 {#if FindLoadedResults}
   <FindLoadedResults />
 {/if}
-{#if StickyFooterAd && !isCompanion && !companionRailActive}
+{#if StickyFooterAd && !showCompanionRail}
   <StickyFooterAd />
 {/if}
 {#if tourLoadError && TourErrorDialog}

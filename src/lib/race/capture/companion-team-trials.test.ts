@@ -76,24 +76,25 @@ describe('companion Team Trials client', () => {
   });
 
   it('lists archived matches and filters out invalid file names', async () => {
-    const fetcher = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          matches: [
-            {
-              fileName: 'TT-20261209_104334_531.json',
-              sizeBytes: 220737,
-              modifiedAtMs: 1796813014531
-            },
-            {
-              fileName: '../escape.json',
-              sizeBytes: 10,
-              modifiedAtMs: 1
-            }
-          ]
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            matches: [
+              {
+                fileName: 'TT-20261209_104334_531.json',
+                sizeBytes: 220737,
+                modifiedAtMs: 1796813014531
+              },
+              {
+                fileName: '../escape.json',
+                sizeBytes: 10,
+                modifiedAtMs: 1
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
     ) as unknown as typeof fetch;
 
     const list = await listCompanionTeamTrials('http://127.0.0.1:42420', { fetcher });
@@ -111,7 +112,9 @@ describe('companion Team Trials client', () => {
       throw new TypeError('Failed to fetch');
     }) as unknown as typeof fetch;
 
-    await expect(listCompanionTeamTrials('http://127.0.0.1:42420', { fetcher })).resolves.toBeNull();
+    await expect(
+      listCompanionTeamTrials('http://127.0.0.1:42420', { fetcher })
+    ).resolves.toBeNull();
   });
 
   it('fetches and parses plain JSON and gzipped Team Trials replays', async () => {

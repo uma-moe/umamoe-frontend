@@ -94,7 +94,8 @@
     {
       key: 'allow_anon_aggregates',
       label: 'Anonymous community aggregates',
-      description: 'Allow anonymized stat contribution outside personal sharing controls.'
+      description:
+        'Include your data in anonymous ownership rates, pull results and spark statistics.'
     }
   ];
 
@@ -253,6 +254,22 @@
   />
 {:else}
   <div class="sync-stack">
+    <Banner
+      title="Your trainer profile"
+      tone="info"
+    >
+      Results, awards and training totals are public by default. Rankings stay anonymous until you
+      verify your profile. Your collection and pull history stay private. You choose which runs and
+      replays to share.
+      <Button
+        href={`/profile/${accountId}?visibility=1`}
+        icon="shield"
+        size="sm"
+        variant="secondary"
+      >
+        Manage visibility
+      </Button>
+    </Banner>
     {#if error}
       <Banner
         title={error}

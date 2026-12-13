@@ -1,0 +1,173 @@
+section {
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: 3px;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+strong {
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+header :global(.ui-button) {
+  margin-left: auto;
+  --control-height: 24px;
+}
+
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 3px;
+  align-items: center;
+  min-width: 0;
+}
+
+.entry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.editable {
+  --remove-size: 24px;
+}
+
+.editable :global(.skill-chip.removable) {
+  width: auto;
+}
+
+.editable :global(.skill-chip.removable .icon-button) {
+  width: var(--remove-size);
+  height: var(--remove-size);
+  margin-block: -1px;
+}
+
+/* Keep inspect and remove as sibling actions so keyboard users can reach both. */
+.entry > :global(.inspect) {
+  position: absolute;
+  inset: 0 var(--remove-size, 0px) 0 0;
+}
+
+.entry > :global(.inspect > .trigger) {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.skills :global(.skill-chip.compact) {
+  min-height: 22px;
+  font-size: var(--font-xs);
+}
+
+.skills :global(.skill-chip img) {
+  width: 22px;
+  height: 22px;
+}
+
+.skills :global(.skill-chip .skill-body) {
+  min-height: 22px;
+  padding: 0 5px;
+  align-items: center;
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+.editable :global(.skill-chip.removable .skill-body) {
+  min-height: var(--remove-size);
+  padding-right: 0;
+  gap: 1px;
+}
+
+.editable :global(.skill-chip.removable img) {
+  width: var(--remove-size);
+  height: var(--remove-size);
+}
+
+.entry:has(> :global(.inspect > .trigger:is(:hover, :focus-visible))) :global(.skill-name) {
+  text-decoration: underline;
+}
+
+.plain {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.plain header {
+  flex-wrap: wrap;
+  align-self: start;
+  min-height: 22px;
+  margin: 0;
+}
+
+header strong::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+}
+
+.core strong::before {
+  background: var(--accent-secondary);
+}
+
+.good strong::before {
+  background: var(--accent-primary);
+}
+
+.skip strong::before {
+  background: var(--accent-error);
+}
+
+.plain strong {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+section:has(.editable) {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+section:has(.editable) header {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 2px var(--space-1);
+  margin: 0;
+  padding-top: 2px;
+}
+section:has(.editable) header :global(.skill-points) {
+  grid-column: 1 / -1;
+  padding-left: 10px;
+}
+@container setup-editor (width < 400px) {
+  section:has(.editable) {
+    grid-template-columns: 55px minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  section:has(.editable) header :global(.skill-points) {
+    padding-left: 0;
+  }
+}
+@media (max-width: 570px) {
+  .plain {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

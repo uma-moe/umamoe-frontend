@@ -1,0 +1,191 @@
+.suggestions {
+  container: suggestions / inline-size;
+  --control-height: 28px;
+  --segmented-compact-height: var(--control-height);
+  min-width: 0;
+  margin-top: var(--space-1);
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
+header,
+.card-name,
+.preview,
+.target {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+header {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-1);
+}
+header :global(.inspect) {
+  margin-right: auto;
+}
+header :global(.ui-button) {
+  min-height: var(--control-height);
+  font-size: var(--font-xs);
+  padding-inline: var(--space-2);
+}
+header :global(.segments button.selected) {
+  border-color: transparent;
+}
+h4 {
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  margin: 0;
+}
+ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: 3px;
+  border-top: 1px solid var(--border-subtle);
+}
+li > :global(.inspect),
+li > :global(.inspect > .trigger) {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+}
+li :global(.menu > .trigger),
+li :global(.ui-button) {
+  width: 100%;
+  justify-content: center;
+  padding-inline: var(--space-1);
+}
+.card {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 0.9fr) minmax(0, 1.1fr) 44px 56px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-2);
+  text-align: left;
+  white-space: nowrap;
+  font-size: var(--font-xs);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+.thumb {
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+}
+.card-name img {
+  flex: none;
+  object-fit: contain;
+}
+.identity,
+.metric {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+.card-name strong,
+.meta,
+.preview span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-name strong,
+.metric strong {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.metric {
+  justify-items: end;
+}
+.primary strong,
+.card:hover .card-name strong {
+  color: var(--color-accent);
+}
+.preview {
+  padding-left: var(--space-1);
+}
+.explanation,
+.detail {
+  display: grid;
+  gap: var(--space-1);
+  line-height: 1.4;
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+  white-space: normal;
+}
+.explanation p {
+  margin: 0;
+}
+.detail {
+  min-width: min(226px, 70vw);
+}
+.detail strong,
+.detail h4 {
+  color: var(--text-primary);
+}
+.detail h4 {
+  margin-top: var(--space-1);
+}
+.target {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.target span:last-child {
+  white-space: nowrap;
+}
+@container suggestions (width < 490px) {
+  .card {
+    grid-template-columns: 32px minmax(0, 1fr) 42px 52px;
+  }
+  .preview {
+    display: none;
+  }
+}
+@container suggestions (width < 400px) {
+  li {
+    grid-template-columns: minmax(0, 1fr) var(--control-height);
+    gap: var(--space-1);
+  }
+  li :global(.ui-button) {
+    gap: 0;
+  }
+  li :global(.ui-button > span) {
+    display: none;
+  }
+  .card {
+    grid-template-columns: 28px minmax(0, 1fr) 32px 42px;
+    gap: var(--space-1);
+  }
+  .thumb {
+    width: 28px;
+    height: 28px;
+  }
+  header :global(.segments button) {
+    padding-inline: var(--space-1);
+    font-size: var(--font-xs);
+  }
+}
+@container suggestions (width < 365px) {
+  header :global(.segments) {
+    order: 1;
+    width: 100%;
+  }
+  header :global(.segments button) {
+    flex: 1;
+  }
+  header :global(.ui-button) {
+    margin-left: auto;
+  }
+}
+@container suggestions (width < 290px) {
+  h4,
+  .card-name strong {
+    font-size: var(--font-xs);
+  }
+}

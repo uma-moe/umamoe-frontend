@@ -5,6 +5,10 @@
   min-width: 0;
 }
 
+.career-workspace.is-spark-fullscreen:has(.spark-demo) {
+  container-type: inline-size;
+}
+
 .career-workspace.is-spark-fullscreen {
   flex: 1 1 auto;
   min-height: 0;
@@ -52,6 +56,42 @@
 .sample-mode-swap {
   display: inline-flex;
   align-items: center;
+}
+
+@container (max-width: 565px) {
+  .spark-demo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .spark-demo .career-sample-actions {
+    display: contents;
+  }
+
+  .spark-demo .sample-mode-swap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .spark-demo .sample-mode-swap + .sample-mode-swap {
+    grid-row: 2;
+  }
+
+  .spark-demo > span {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  .spark-demo :global(.segments) {
+    width: 100%;
+    justify-content: space-evenly;
+  }
+
+  .spark-demo :global(.segments button) {
+    padding-inline: 3px;
+  }
 }
 
 .career-cockpit-frame {

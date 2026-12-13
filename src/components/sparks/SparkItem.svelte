@@ -11,7 +11,7 @@
     highlightMain?: boolean;
     portrait?: { image: string; title: string };
     name: string;
-    level: number;
+    level: number | null;
     tone?: SparkTone;
     chance?: string;
     source?: SparkSource;
@@ -49,6 +49,18 @@
   };
 
   const sourceLabel = $derived(source === undefined ? undefined : sourceLabels[source]);
+  const accessibleName = $derived.by(() => {
+    const unit = countMode === 'stars' ? 'star' : 'occurrences of';
+    const parts = [level === null ? name : `${level} ${unit} ${name}`];
+
+    if (chance) parts.push(chance);
+    if (sourceLabel) parts.push(sourceLabel);
+    if (mainStars) parts.push(`main parent contribution ${mainStars} stars`);
+    if (p2Stars) parts.push(`P2 contribution ${p2Stars} stars`);
+    if (matched) parts.push('matched');
+
+    return parts.join(', ');
+  });
 </script>
 
 <span
@@ -59,7 +71,7 @@
   class:removable={Boolean(onremove)}
   title={title ?? (sourceLabel ? `${name}, ${sourceLabel}` : name)}
   data-source={source}
-  aria-label={`${level} ${countMode === 'stars' ? 'star' : 'occurrences of'} ${name}${chance ? `, ${chance}` : ''}${sourceLabel ? `, ${sourceLabel}` : ''}${mainStars ? `, main parent contribution ${mainStars} stars` : ''}${p2Stars ? `, P2 contribution ${p2Stars} stars` : ''}`}
+  aria-label={accessibleName}
 >
   {#if portrait}
     <img
@@ -70,13 +82,15 @@
       loading="lazy"
     />
   {/if}
-  <span class="level">{level}</span>
-  <span
-    class="star"
-    aria-hidden="true"
-  >
-    {countMode === 'stars' ? '★' : '×'}
-  </span>
+  {#if level !== null}
+    <span class="level">{level}</span>
+    <span
+      class="star"
+      aria-hidden="true"
+    >
+      {countMode === 'stars' ? '★' : '×'}
+    </span>
+  {/if}
   <span class="name">{name}</span>
   {#if chance}
     <span class="chance">{chance}</span>
@@ -155,14 +169,12 @@
     --spark-rgb: 76 175 80;
     --spark-color: var(--accent-secondary);
   }
-  /* A doubled gold ring over the tone's own tint, so a match stands out among blue, pink and green sparks. */
   .spark.matched {
-    --spark-border-color: var(--color-gold);
-    box-shadow:
-      inset 0 0 0 1px var(--color-gold),
-      0 0 8px rgb(255 215 0 / 0.4);
-    background:
-      linear-gradient(rgb(255 215 0 / 0.16), rgb(255 215 0 / 0.16)), rgb(var(--spark-rgb) / 0.15);
+    --spark-border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--color-gold) 16%, rgb(var(--spark-rgb) / 0.15));
+  }
+  .spark.matched .star {
+    color: var(--color-gold);
   }
   .level {
     flex: 0 0 auto;

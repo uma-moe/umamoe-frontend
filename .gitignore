@@ -3,6 +3,7 @@
 
 # ===== COMPILED OUTPUT =====
 /dist
+/downloads/umapyon-alpha.zip
 /.tmp
 /.tmp-*/
 /.codex-worktrees/
@@ -103,6 +104,8 @@ scripts/*
 !scripts/modern-polyfill-scan.test.ts
 !scripts/build-skill-explorer-umas.ts
 !scripts/build-potential-skills.ts
+!scripts/build-career-supports.ts
+!scripts/build-career-goals.ts
 !scripts/fit-cm-statlines.ts
 !scripts/local-stack.mjs
 

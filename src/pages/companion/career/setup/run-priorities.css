@@ -1,0 +1,214 @@
+.priorities {
+  --radio-columns: 2;
+  display: grid;
+  padding: var(--plan-padding);
+  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.goals {
+  grid-column: 1 / -1;
+}
+
+.goals :global(.cards legend) {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.goals :global(.cards .options) {
+  gap: var(--space-3);
+}
+
+.goals :global(.cards label) {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--plan-padding);
+  background: var(--factor-field-bg);
+}
+
+.goals :global(.cards label.selected) {
+  border-color: var(--border-primary);
+  background: var(--color-accent-soft);
+}
+
+.goals :global(.cards label.selected strong) {
+  color: var(--color-accent);
+}
+
+.goals :global(.cards .radio) {
+  display: grid;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.goals :global(.cards strong) {
+  font-size: var(--font-md);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.goals :global(.cards small) {
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.overview {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--plan-gap);
+}
+
+.run-type,
+.running-style,
+.priorities-row {
+  min-width: 0;
+}
+
+.field-title {
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  line-height: 1.2;
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.priorities :global(.segments) {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  width: 100%;
+}
+
+.priorities :global(.segments button) {
+  font-size: var(--font-sm);
+  padding-inline: 2px;
+}
+
+.priorities :global(.segments button.selected) {
+  border-color: transparent;
+}
+
+.list-picker :global(.select-control .rich-copy) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow: hidden;
+}
+
+.list-picker :global(.select-control .rich-copy small) {
+  flex: none;
+}
+
+.overview .running-style :global(.menu) {
+  display: block;
+  width: 100%;
+}
+
+.overview .running-style :global(.menu > .trigger),
+.skill-list-summary :global(.ui-button) {
+  width: 100%;
+  justify-content: space-between;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--factor-field-bg);
+  border-color: var(--factor-field-border);
+  font-size: var(--font-sm);
+  font-weight: 500;
+}
+
+.overview .running-style :global(.menu > .trigger > span),
+.skill-list-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-list-summary :global(.ui-button:hover) {
+  background: var(--surface-overlay);
+  border-color: var(--border-secondary);
+}
+
+.skill-list-summary :global(.ui-button > span) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  text-align: left;
+}
+
+.skill-list-summary :global(svg) {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.skill-list-name {
+  flex: 1;
+}
+
+.skill-list-count {
+  flex: none;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container career-start (width < 1000px) {
+  .running-style :global(.label-full) {
+    display: none;
+  }
+
+  .running-style :global(.label-short) {
+    display: inline;
+  }
+}
+
+@container career-start (width < 525px) {
+  .priorities {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .goals :global(.cards label) {
+    gap: var(--space-2);
+  }
+
+  .goals :global(.cards small) {
+    font-size: var(--font-xs);
+  }
+}
+
+@container career-setup (width < 675px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+
+  .overview .run-type,
+  .overview .running-style,
+  .overview .priorities-row {
+    display: grid;
+    grid-template-columns: var(--plan-label-width) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .overview .field-title {
+    margin-bottom: 0;
+  }
+}
+
+@container career-setup (max-width: 365px) {
+  .overview .run-type :global(.segments button) {
+    font-size: var(--font-xs);
+    padding-inline: 0;
+  }
+
+  .skill-list-count {
+    display: none;
+  }
+}

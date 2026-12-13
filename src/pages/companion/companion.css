@@ -7,7 +7,7 @@
   align-items: center;
   padding: 4px 6px;
   box-sizing: border-box;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .companion-viewport--fit {
@@ -65,6 +65,96 @@
   --bond-rainbow-grad: linear-gradient(90deg, #ea580c, #d97706, #15803d, #0284c7);
 }
 
+.companion-shell--planning {
+  --control-height: 26px;
+  --touch-target: var(--control-height);
+  --font-sm: inherit;
+  --font-md: inherit;
+  --segmented-compact-height: var(--control-height);
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --plan-padding: 10px;
+  --plan-label-width: 82px;
+  --plan-columns: repeat(6, minmax(0, 1fr));
+  --select-description-size: 0.6875rem;
+  --select-description-color: var(--text-secondary);
+  max-width: var(--page-content-normal);
+  gap: var(--space-2);
+}
+
+.companion-shell--planning :global(.ui-button--sm),
+.companion-shell--planning :global(.menu > .trigger) {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-size: var(--font-sm);
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.companion-shell--planning :global(.ui-button--sm > svg),
+.companion-shell--planning :global(.menu > .trigger > svg) {
+  width: 14px;
+  height: 14px;
+}
+
+.companion-shell--planning :global(.field) {
+  gap: 2px;
+}
+
+.companion-shell--planning :global(.field input),
+.companion-shell--planning :global(.field .select-control) {
+  font-size: var(--font-sm);
+}
+
+.companion-shell--planning :global(.field .select-control) {
+  padding-inline: var(--space-2);
+  gap: var(--space-1);
+}
+
+.companion-shell--planning :global(.field input:not(.has-prefix, .with-image)) {
+  padding-left: var(--space-2);
+}
+
+.companion-shell--planning :global(.field .prefix-icon) {
+  left: var(--space-2);
+}
+
+.companion-shell--planning :global(.field .prefix-icon),
+.companion-shell--planning :global(.field .prefix-icon svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.companion-shell--planning :global(.field input.has-prefix) {
+  padding-left: 26px;
+}
+
+.companion-shell--planning :global(details > summary) {
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+}
+
+@media (max-width: 760px) {
+  .companion-shell--planning {
+    --plan-padding: var(--space-3);
+  }
+}
+
+@media (max-width: 360px) {
+  .companion-shell--planning {
+    --plan-padding: var(--space-2);
+  }
+}
+
+@media (pointer: coarse) {
+  .companion-shell--planning {
+    --control-height: 30px;
+  }
+}
+
 .companion-shell :global(.tabs.navigation .tab.active) {
   border-color: transparent;
 }
@@ -79,7 +169,6 @@
 
 .companion-shell :global(dialog),
 .companion-shell :global(dialog.compact) {
-  --dialog-height-limit: min(540px, 76dvh);
   --dialog-header-min-height: 38px;
   --dialog-header-align: center;
   --dialog-header-padding: 6px 10px 6px 12px;
@@ -95,8 +184,12 @@
   --touch-target: 26px;
   width: min(92vw, 500px);
   max-width: calc(100% - 16px);
-  max-height: min(540px, 76dvh);
+  max-height: var(--dialog-height-limit);
   height: fit-content;
+}
+
+.companion-shell :global(dialog:not(.top)) {
+  --dialog-height-limit: min(540px, 76dvh);
 }
 
 .companion-shell :global(dialog.fixed-height),
@@ -105,7 +198,7 @@
 }
 
 .companion-shell :global(dialog > .dialog-panel) {
-  max-height: min(540px, 76dvh);
+  max-height: var(--dialog-height-limit);
 }
 
 .companion-shell :global(dialog > .dialog-panel > header) {
@@ -191,7 +284,13 @@
   color: var(--color-text);
 }
 
+.companion-live-bar span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .companion-live-bar :global(.ui-button--sm) {
+  flex: none;
   min-height: 26px;
   height: 26px;
 }

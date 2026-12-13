@@ -91,7 +91,12 @@
     const currentDraft = draft;
     const currentAccount = accountId;
     const currentRegion = region;
-    if (!currentDraft || currentDraft.source !== 'own' || !currentDraft.plan_id || !currentAccount) {
+    if (
+      !currentDraft ||
+      currentDraft.source !== 'own' ||
+      !currentDraft.plan_id ||
+      !currentAccount
+    ) {
       return;
     }
     if (plan?.plan_id === currentDraft.plan_id) return;

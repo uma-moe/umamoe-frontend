@@ -16,6 +16,9 @@
     browseLabel?: string;
     selectedFactorIds?: number[];
     mode?: 'add' | 'hide' | 'browse';
+    showPriority?: boolean;
+    defaultExpanded?: boolean;
+    allowDeselect?: boolean;
     onadd?: (factorIds: number[], priority: number) => void;
     onremove?: (factorId: number) => void;
   }
@@ -25,6 +28,9 @@
     browseLabel = 'Find white factors',
     selectedFactorIds = [],
     mode = 'add',
+    showPriority = true,
+    defaultExpanded = false,
+    allowDeselect = false,
     onadd,
     onremove
   }: Props = $props();
@@ -33,6 +39,9 @@
     upgradedRange = $state<VirtualRange>({ start: 0, end: 0 });
 
   let expanded = $state(false);
+  $effect(() => {
+    if (defaultExpanded) expanded = true;
+  });
   let searchTerm = $state('');
   let priority = $state(0);
   let selectedCategoryKeys = $state<string[]>([]);
@@ -100,7 +109,7 @@
 
   function addFactor(factor: BrowseableFactor): void {
     if (!selectedFactorIds.includes(factor.id)) onadd?.([factor.id], priority);
-    else if (hiding) onremove?.(factor.id);
+    else if (hiding || allowDeselect) onremove?.(factor.id);
   }
 </script>
 
@@ -111,15 +120,17 @@
     type="button"
     class="factor-result"
     class:selected
-    disabled={selected && !hiding}
-    aria-pressed={hiding ? selected : undefined}
+    disabled={selected && !hiding && !allowDeselect}
+    aria-pressed={hiding || allowDeselect ? selected : undefined}
     title={selected
       ? hiding
         ? 'Show this spark again'
-        : 'Already selected'
+        : allowDeselect
+          ? 'Remove spark'
+          : 'Already selected'
       : hiding
         ? 'Hide'
-        : browsing
+        : browsing || !showPriority
           ? 'Add spark'
           : `Add to P${priority}`}
     onclick={() => addFactor(factor)}
@@ -150,7 +161,7 @@
   class:hide-mode={hiding}
   class:browse-mode={browsing}
 >
-  {#if !hiding && !browsing}
+  {#if !hiding && !browsing && !defaultExpanded}
     <button
       class="browser-toggle"
       type="button"
@@ -254,7 +265,7 @@
               aria-label="Search white factors"
             />
           </label>
-          {#if !hiding}
+          {#if !hiding && showPriority}
             <label
               class="browser-priority"
               title="New factors are added to this priority group. P0 sorts first."

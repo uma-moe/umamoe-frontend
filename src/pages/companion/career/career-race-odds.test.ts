@@ -139,28 +139,37 @@ describe('career-race-odds', () => {
 
   it('applies career goal protection rerolls (up to 2 attempts) on goal races and saves SP when protected', async () => {
     const preview = buildSampleCareerRacePreview();
-    const attempt0Places = [
-      ...new Array<number>(75).fill(1),
-      ...new Array<number>(25).fill(5)
-    ];
-    const attempt1Places = [
-      ...new Array<number>(20).fill(2),
-      ...new Array<number>(5).fill(6)
-    ];
+    const attempt0Places = [...new Array<number>(75).fill(1), ...new Array<number>(25).fill(5)];
+    const attempt1Places = [...new Array<number>(20).fill(2), ...new Array<number>(5).fill(6)];
     const attempt2Places = [1, 2, 3, 2, 5];
 
     const mcSpy = vi
       .fn()
       .mockResolvedValueOnce({
-        result: makeMonteCarloResult(100, preview.runners.length, preview.player_index, attempt0Places),
+        result: makeMonteCarloResult(
+          100,
+          preview.runners.length,
+          preview.player_index,
+          attempt0Places
+        ),
         raw: ''
       })
       .mockResolvedValueOnce({
-        result: makeMonteCarloResult(25, preview.runners.length, preview.player_index, attempt1Places),
+        result: makeMonteCarloResult(
+          25,
+          preview.runners.length,
+          preview.player_index,
+          attempt1Places
+        ),
         raw: ''
       })
       .mockResolvedValueOnce({
-        result: makeMonteCarloResult(5, preview.runners.length, preview.player_index, attempt2Places),
+        result: makeMonteCarloResult(
+          5,
+          preview.runners.length,
+          preview.player_index,
+          attempt2Places
+        ),
         raw: ''
       });
     const compareSpy = vi.fn();
@@ -210,11 +219,21 @@ describe('career-race-odds', () => {
     const mcSpy = vi
       .fn()
       .mockResolvedValueOnce({
-        result: makeMonteCarloResult(100, preview.runners.length, preview.player_index, attempt0Places),
+        result: makeMonteCarloResult(
+          100,
+          preview.runners.length,
+          preview.player_index,
+          attempt0Places
+        ),
         raw: ''
       })
       .mockResolvedValueOnce({
-        result: makeMonteCarloResult(10, preview.runners.length, preview.player_index, attempt1Places),
+        result: makeMonteCarloResult(
+          10,
+          preview.runners.length,
+          preview.player_index,
+          attempt1Places
+        ),
         raw: ''
       });
 
@@ -223,7 +242,11 @@ describe('career-race-odds', () => {
       simulator: {
         monteCarlo: mcSpy,
         comparison: vi.fn(async () => ({
-          result: { version: 1 as const, source_input_index: preview.player_index, alternatives: [] },
+          result: {
+            version: 1 as const,
+            source_input_index: preview.player_index,
+            alternatives: []
+          },
           raw: ''
         }))
       },
@@ -253,7 +276,13 @@ describe('career-race-odds', () => {
       ...new Array<number>(10).fill(6)
     ];
     const spurt = Array.from({ length: 100 }, (_, i) => i < 70);
-    const mc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, places, spurt);
+    const mc = makeMonteCarloResult(
+      100,
+      preview.runners.length,
+      preview.player_index,
+      places,
+      spurt
+    );
 
     const winGoal = summarizeCareerRaceOdds(preview, mc, { targetRank: 1 });
     expect(winGoal.winPct).toBe(55);
@@ -372,31 +401,29 @@ describe('career-race-odds', () => {
       [...new Array<number>(55).fill(1), ...new Array<number>(45).fill(2)],
       Array.from({ length: 100 }, (_, i) => i < 65)
     );
-    const cheapSafeMc = makeMonteCarloResult(
-      100,
-      preview.runners.length,
-      preview.player_index,
-      [...new Array<number>(88).fill(1), ...new Array<number>(12).fill(2)]
-    );
+    const cheapSafeMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+      ...new Array<number>(88).fill(1),
+      ...new Array<number>(12).fill(2)
+    ]);
     const expensiveSafeMc = makeMonteCarloResult(
       100,
       preview.runners.length,
       preview.player_index,
       [...new Array<number>(94).fill(1), ...new Array<number>(6).fill(2)]
     );
-    const weakMc = makeMonteCarloResult(
-      100,
-      preview.runners.length,
-      preview.player_index,
-      [...new Array<number>(64).fill(1), ...new Array<number>(36).fill(2)]
-    );
+    const weakMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+      ...new Array<number>(64).fill(1),
+      ...new Array<number>(36).fill(2)
+    ]);
 
     const simulator: PreRaceSimulatorClient = {
       monteCarlo: vi.fn(async () => ({ result: baselineMc, raw: '' })),
       comparison: vi.fn(async ({ body }) => {
         const alts = (body.alternatives as Array<{ name: string }>).map((alt) => {
-          if (alt.name === 'skill:200132') return [alt.name, cheapSafeMc] as [string, MonteCarloResult];
-          if (alt.name === 'skill:200131') return [alt.name, expensiveSafeMc] as [string, MonteCarloResult];
+          if (alt.name === 'skill:200132')
+            return [alt.name, cheapSafeMc] as [string, MonteCarloResult];
+          if (alt.name === 'skill:200131')
+            return [alt.name, expensiveSafeMc] as [string, MonteCarloResult];
           return [alt.name, weakMc] as [string, MonteCarloResult];
         });
         return {
@@ -431,12 +458,10 @@ describe('career-race-odds', () => {
 
   it('skips spending SP when baseline is already safe', async () => {
     const preview = buildSampleCareerRacePreview();
-    const safeMc = makeMonteCarloResult(
-      100,
-      preview.runners.length,
-      preview.player_index,
-      [...new Array<number>(91).fill(1), ...new Array<number>(9).fill(2)]
-    );
+    const safeMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+      ...new Array<number>(91).fill(1),
+      ...new Array<number>(9).fill(2)
+    ]);
     const compareSpy = vi.fn();
     const analysis = await runPreRaceAnalysis({
       preview,
@@ -459,12 +484,10 @@ describe('career-race-odds', () => {
 
   it('prefers a free running style switch (0 SP) over buying skills', async () => {
     const preview = buildSampleCareerRacePreview();
-    const baselineMc = makeMonteCarloResult(
-      100,
-      preview.runners.length,
-      preview.player_index,
-      [...new Array<number>(60).fill(1), ...new Array<number>(40).fill(2)]
-    );
+    const baselineMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+      ...new Array<number>(60).fill(1),
+      ...new Array<number>(40).fill(2)
+    ]);
     const freeStyleSafeMc = makeMonteCarloResult(
       100,
       preview.runners.length,

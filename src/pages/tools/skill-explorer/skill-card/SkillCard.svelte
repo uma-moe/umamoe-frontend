@@ -17,6 +17,7 @@
   import PickupImages from '@/components/cards/PickupImages.svelte';
   import SkillPoints from '@/components/game/SkillPoints.svelte';
   import SkillChipList, { type RelatedSkill } from '../SkillChipList.svelte';
+  import SkillFacts from './SkillFacts.svelte';
   import ValueHelp from './ValueHelp.svelte';
 
   export interface TerrainSegment {
@@ -118,7 +119,6 @@
   ];
   const WIDTH = 276;
   const spurt = finalSpurtSection(1);
-  const NUMBER = /([+−-]?\d+(?:\.\d+)?%?)/;
 
   let hoveredSection = $state<number>();
 
@@ -174,17 +174,6 @@
       ? activeWorth * (100 / spCost.total)
       : undefined
   );
-  const spCostNote = $derived.by(() => {
-    if (spCost === undefined) return undefined;
-    if (spCost.prerequisite > 0) {
-      const origin = spCost.fromBase ? ' via base skill' : '';
-      return `${spCost.total} SP total${origin} (${spCost.direct} + ${spCost.prerequisite} prereq), before hint discounts`;
-    }
-    if (spCost.fromBase) {
-      return `${spCost.total} SP via base skill, before hint discounts`;
-    }
-    return 'Base cost before hint discounts';
-  });
   const shownCi95 = $derived(
     point.ci95 !== undefined && point.ci95 > 0
       ? procScaled
@@ -250,200 +239,151 @@
 </script>
 
 <article class="skill-card">
-  <header>
-    {#if image}
-      <span
-        class="portrait"
-        class:character={badge !== undefined}
-      >
-        <img
-          src={image}
-          alt=""
-        />
-        {#if badge}
-          <img
-            class="badge"
-            src={badge}
-            alt=""
-          />
-        {/if}
-      </span>
-    {/if}
-    <div>
-      <h3>{name}</h3>
-      {#if description}
-        <p>{@render numberText(description)}</p>
-      {/if}
-    </div>
-  </header>
-
-  <dl
-    class="worth"
-    class:gated={gated !== undefined}
+  <SkillFacts
+    {name}
+    {image}
+    {badge}
+    {description}
+    {effects}
+    {spCost}
+    {requirements}
   >
-    <div class:shown={mode === 'value' || (mode === 'forced' && !gated)}>
-      <dt>
-        {worthLabel}<ValueHelp
-          label={worthLabel}
-          help={VALUE_HELP[worthLabel]}
-        />
-      </dt>
-      {#if gated && neverFires}
-        <dd>
-          N/A
-          <small>can't be set up</small>
-        </dd>
-      {:else}
-        <dd
-          class:positive={shownInBuild > 0}
-          class:negative={shownInBuild < 0}
-        >
-          <span class="value-line">
-            <span>{formatWinPoints(shownInBuild)}</span>
-            {#if shownCi95 !== undefined}
-              <span
-                class="ci"
-                class:model={!point.raced}
-                title={ciTooltip}
-              >
-                ±{shownCi95.toFixed(1)}%
-              </span>
-            {/if}
-          </span>
-          <small>
-            {#if setUpPoint}
-              from {placeLabel(setUpPoint.at)}
-            {:else if gated?.setup}
-              mean {placeLabel(point.mean)}
-            {:else if showAltScale}
-              {procScaled
-                ? `${formatWinPoints(point.win)} per proc`
-                : `${formatWinPoints(point.expected)} normalized`}
-            {:else}
-              {procScaled ? 'proc-normalized' : 'per proc'}
-            {/if}
-          </small>
-        </dd>
-      {/if}
-    </div>
-    {#if gated && shownOptimal !== undefined}
-      <div class:shown={mode === 'forced'}>
-        <dt>
-          Optimal<ValueHelp
-            label="Optimal"
-            help={VALUE_HELP.Optimal}
-          />
-        </dt>
-        <dd
-          class:positive={shownOptimal > 0}
-          class:negative={shownOptimal < 0}
-        >
-          {formatWinPoints(shownOptimal)}
-          <small>
-            {bestPoint
-              ? `from ${placeLabel(bestPoint.at)}`
-              : `mean ${placeLabel(gated.forced.mean)}`}
-          </small>
-        </dd>
-      </div>
-    {/if}
-    <div class:shown={mode === 'alone'}>
-      <dt>
-        Alone<ValueHelp
-          label="Alone"
-          help={VALUE_HELP.Alone}
-        />
-      </dt>
-      <dd
-        class:positive={shownAlone > 0}
-        class:negative={shownAlone < 0}
+    {#snippet metrics()}
+      <dl
+        class="worth"
+        class:gated={gated !== undefined}
       >
-        {formatWinPoints(shownAlone)}
-        <small>{procScaled ? 'normalized' : 'per proc'}</small>
-      </dd>
-    </div>
-    <div>
-      <dt>
-        Activates<ValueHelp
-          label="Activates"
-          help={VALUE_HELP.Activates}
-        />
-      </dt>
-      <dd>
-        {#if fromGate}
-          {point.rate >= 0.995 ? 'Always' : `${Math.round(point.rate * 100)}%`}
-          <small>from the gate</small>
-        {:else if neverFires}
-          {Math.round(point.rate * 100)}%
-          <small>{gated ? 'optimal' : 'if forced'}, mean {meanLabel}</small>
-        {:else}
-          {Math.round(point.rate * 100)}%
-          <small>mean {meanLabel}</small>
-        {/if}
-      </dd>
-    </div>
-  </dl>
-
-  <section class="effects">
-    <div class="effect-heading">
-      <h4>Base effect</h4>
-      {#if spCost !== undefined}
-        <span class="sp-meta">
-          <span class="sp-cost">
-            <SkillPoints
-              value={spCost.total}
-              note={spCostNote}
+        <div class:shown={mode === 'value' || (mode === 'forced' && !gated)}>
+          <dt>
+            {worthLabel}<ValueHelp
+              label={worthLabel}
+              help={VALUE_HELP[worthLabel]}
             />
-          </span>
-          {#if wrPer100Sp !== undefined}
-            <span
-              class="sp-efficiency"
-              class:positive={wrPer100Sp > 0}
-              class:negative={wrPer100Sp < 0}
-              title={`Win rate per 100 SP (${procScaled ? 'proc-normalized' : 'per proc'}, before hint discounts)`}
+          </dt>
+          {#if gated && neverFires}
+            <dd>
+              N/A
+              <small>can't be set up</small>
+            </dd>
+          {:else}
+            <dd
+              class:positive={shownInBuild > 0}
+              class:negative={shownInBuild < 0}
             >
-              {formatWinPoints(wrPer100Sp)} / 100 SP
-            </span>
+              <span class="value-line">
+                <span>{formatWinPoints(shownInBuild)}</span>
+                {#if shownCi95 !== undefined}
+                  <span
+                    class="ci"
+                    class:model={!point.raced}
+                    title={ciTooltip}
+                  >
+                    ±{shownCi95.toFixed(1)}%
+                  </span>
+                {/if}
+              </span>
+              <small>
+                {#if setUpPoint}
+                  from {placeLabel(setUpPoint.at)}
+                {:else if gated?.setup}
+                  mean {placeLabel(point.mean)}
+                {:else if showAltScale}
+                  {procScaled
+                    ? `${formatWinPoints(point.win)} per proc`
+                    : `${formatWinPoints(point.expected)} normalized`}
+                {:else}
+                  {procScaled ? 'proc-normalized' : 'per proc'}
+                {/if}
+              </small>
+            </dd>
           {/if}
+        </div>
+        {#if gated && shownOptimal !== undefined}
+          <div class:shown={mode === 'forced'}>
+            <dt>
+              Optimal<ValueHelp
+                label="Optimal"
+                help={VALUE_HELP.Optimal}
+              />
+            </dt>
+            <dd
+              class:positive={shownOptimal > 0}
+              class:negative={shownOptimal < 0}
+            >
+              {formatWinPoints(shownOptimal)}
+              <small>
+                {bestPoint
+                  ? `from ${placeLabel(bestPoint.at)}`
+                  : `mean ${placeLabel(gated.forced.mean)}`}
+              </small>
+            </dd>
+          </div>
+        {/if}
+        <div class:shown={mode === 'alone'}>
+          <dt>
+            Alone<ValueHelp
+              label="Alone"
+              help={VALUE_HELP.Alone}
+            />
+          </dt>
+          <dd
+            class:positive={shownAlone > 0}
+            class:negative={shownAlone < 0}
+          >
+            {formatWinPoints(shownAlone)}
+            <small>{procScaled ? 'normalized' : 'per proc'}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>
+            Activates<ValueHelp
+              label="Activates"
+              help={VALUE_HELP.Activates}
+            />
+          </dt>
+          <dd>
+            {#if fromGate}
+              {point.rate >= 0.995 ? 'Always' : `${Math.round(point.rate * 100)}%`}
+              <small>from the gate</small>
+            {:else if neverFires}
+              {Math.round(point.rate * 100)}%
+              <small>{gated ? 'optimal' : 'if forced'}, mean {meanLabel}</small>
+            {:else}
+              {Math.round(point.rate * 100)}%
+              <small>mean {meanLabel}</small>
+            {/if}
+          </dd>
+        </div>
+      </dl>
+    {/snippet}
+    {#snippet efficiency()}
+      {#if wrPer100Sp !== undefined}
+        <span
+          class="sp-efficiency"
+          class:positive={wrPer100Sp > 0}
+          class:negative={wrPer100Sp < 0}
+          title={`Win rate per 100 SP (${procScaled ? 'proc-normalized' : 'per proc'}, before hint discounts)`}
+        >
+          {formatWinPoints(wrPer100Sp)} / 100 SP
         </span>
       {/if}
-    </div>
-    {#each effects as alternative, index (alternative.effects.join('|') + alternative.duration)}
-      {#if index > 0}
-        <span class="or">or</span>
+    {/snippet}
+    {#snippet notes()}
+      {#if point.forced > 0 && gated}
+        <p class="forced">
+          {point.courses > 1
+            ? `Can't be set up on ${point.forced} of ${point.courses} courses, so those count its optimal timing.`
+            : "Four cheap skills can't open its gate here, so only its optimal timing has a value."}
+        </p>
+      {:else if point.forced > 0}
+        <p class="forced">
+          Needs a different ground, weather or season{point.courses > 1
+            ? ` on ${point.forced} of ${point.courses} courses`
+            : ''}, so it is valued as if the race day had it.
+        </p>
       {/if}
-      <p>{@render numberText(alternative.effects.join(', '))}</p>
-      <small>{@render numberText(alternative.duration)}</small>
-    {:else}
-      <p class="unavailable">No effect data.</p>
-    {/each}
-  </section>
-
-  {#if point.forced > 0 && gated}
-    <p class="forced">
-      {point.courses > 1
-        ? `Can't be set up on ${point.forced} of ${point.courses} courses, so those count its optimal timing.`
-        : "Four cheap skills can't open its gate here, so only its optimal timing has a value."}
-    </p>
-  {:else if point.forced > 0}
-    <p class="forced">
-      Needs a different ground, weather or season{point.courses > 1
-        ? ` on ${point.forced} of ${point.courses} courses`
-        : ''}, so it is valued as if the race day had it.
-    </p>
-  {/if}
-
-  {#if requirements.length > 0}
-    <section class="needs">
-      <h4>Needs</h4>
-      {#each requirements as alternative, index (alternative.join('|'))}
-        {#if index > 0}
-          <span class="or">or</span>
-        {/if}
-        <p>{@render numberText(alternative.join(', '))}</p>
-      {/each}
-    </section>
-  {/if}
+    {/snippet}
+  </SkillFacts>
 
   {#if !fromGate}
     {@render procChart()}
@@ -548,12 +488,6 @@
     </ul>
   {/if}
 </article>
-
-{#snippet numberText(value: string)}
-  {#each value.split(NUMBER) as part, index}
-    <span class:number={index % 2 === 1}>{part}</span>
-  {/each}
-{/snippet}
 
 {#snippet providerList(sources: SkillProvider[], kind: 'uma' | 'support')}
   <PickupImages

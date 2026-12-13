@@ -1,6 +1,7 @@
 <script lang="ts">
   import './training.css';
-  import { onMount } from 'svelte';
+  import { ownerRunPath, sharedRunPath } from './run-links';
+  import { onMount, onDestroy } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -43,6 +44,7 @@
     supportCards?: ReadonlyMap<number, SupportCardData>;
     skills?: ReadonlyMap<number, SkillData>;
     syncHash?: boolean;
+    sharedView?: boolean;
     onClose?: () => void;
   }
 
@@ -53,6 +55,7 @@
     supportCards = new Map(),
     skills = new Map(),
     syncHash = true,
+    sharedView = false,
     onClose
   }: Props = $props();
 
@@ -88,10 +91,14 @@
   let metric = $state<TrajectoryMetric>('stat_sum');
   let turnActionFilter = $state<TurnFilterKey>('all');
   let selectedTurnNum = $state<number | null>(null);
+  let turnHeading = $state<HTMLElement>();
   let phaseFilter = $state<'all' | 'Junior' | 'Classic' | 'Senior' | 'Finals'>('all');
   let onlyHighlights = $state(false);
   let hintSearch = $state('');
-  let copiedLink = $state(false);
+  let copyStatus = $state('');
+  let resetCopy: ReturnType<typeof setTimeout> | undefined;
+  const hasShare = $derived(run.visibility !== 'private' && Boolean(run.share_id));
+  const copyLabel = $derived(hasShare ? 'Copy shared link' : 'Copy private link');
 
   const cardTypeMap = $derived.by(() => {
     const map = new Map<number, number>();
@@ -112,16 +119,16 @@
     () => {
       const tabs: Array<{ id: RunSectionTab; label: string; count?: number }> = [];
       if (hasTurnLog) {
-        tabs.push({ id: 'timeline', label: 'Timeline & Inspector', count: report.turns.length });
+        tabs.push({ id: 'timeline', label: 'Timeline', count: report.turns.length });
       }
-      tabs.push({ id: 'deck', label: 'Deck & Luck', count: report.cards.length || undefined });
+      tabs.push({ id: 'deck', label: 'Deck', count: report.cards.length || undefined });
       tabs.push({
         id: 'build',
-        label: 'Races & Build',
+        label: 'Build',
         count: report.races.length || report.racesRun || undefined
       });
       if (hasTurnLog) {
-        tabs.push({ id: 'audit', label: 'Turn Audit', count: report.turns.length });
+        tabs.push({ id: 'audit', label: 'Turn log', count: report.turns.length });
       }
       return tabs;
     }
@@ -152,7 +159,7 @@
   const metricOptions = $derived(
     hasTurnLog
       ? [
-          { value: 'stat_sum', label: '5-Stat vs Bench' },
+          { value: 'stat_sum', label: benchmark ? 'Stats vs average' : 'Stat total' },
           { value: 'five_stats', label: 'Five Stats' },
           { value: 'turn_gain', label: 'Turn Gain' },
           { value: 'energy', label: 'Energy' },
@@ -272,15 +279,22 @@
     });
   });
 
+  onDestroy(() => clearTimeout(resetCopy));
+
   onMount(() => {
     if (!syncHash || typeof window === 'undefined') return;
     const match = window.location.hash.match(/^#t=(\d+)$/);
     if (match) {
       const target = Number(match[1]);
-      if (Number.isInteger(target) && target > 0) {
+      if (turnByNumber.has(target)) {
         selectedTurnNum = target;
       }
     }
+  });
+
+  $effect(() => {
+    if (selectedTurnNum === null || !turnHeading) return;
+    turnHeading.scrollIntoView({ block: 'nearest' });
   });
 
   function selectTurn(turnNum: number, jumpToTimeline = false): void {
@@ -291,7 +305,7 @@
     }
     if (syncHash && typeof window !== 'undefined') {
       const base = `${window.location.pathname}${window.location.search}`;
-      window.history.replaceState(null, '', `${base}#t=${turnNum}`);
+      window.history.replaceState(window.history.state, '', `${base}#t=${turnNum}`);
     }
   }
 
@@ -413,15 +427,18 @@
 
   async function handleCopyShareLink(): Promise<void> {
     if (typeof window === 'undefined') return;
-    const hash = effectiveSelectedTurnNum ? `#t=${effectiveSelectedTurnNum}` : '';
-    const url = `${window.location.origin}/training/runs/${encodeURIComponent(report.runId)}${hash}`;
-    const ok = await copyText(url);
-    if (ok) {
-      copiedLink = true;
-      setTimeout(() => {
-        copiedLink = false;
-      }, 2000);
-    }
+    const includeTurn = !hasShare || run.share_scope === 'full_replay';
+    const hash = includeTurn && effectiveSelectedTurnNum ? `#t=${effectiveSelectedTurnNum}` : '';
+    const path =
+      hasShare && run.share_id
+        ? sharedRunPath(run.share_id)
+        : ownerRunPath(run.account_id, run.run_id);
+    const ok = await copyText(window.location.origin + path + hash);
+    copyStatus = ok ? 'Link copied' : 'Copy failed';
+    clearTimeout(resetCopy);
+    resetCopy = setTimeout(() => {
+      copyStatus = '';
+    }, 2000);
   }
 </script>
 
@@ -455,7 +472,7 @@
             {#if report.turnCount > 0}
               <Badge tone="neutral">{report.turnCount} turns</Badge>
             {/if}
-            {#if report.playerLabel}
+            {#if report.playerLabel && !(sharedView && run.redact_trainer)}
               <span class="run-meta-note">by {report.playerLabel}</span>
             {/if}
             {#if formatDate(report.completedAt)}
@@ -472,7 +489,7 @@
           icon="copy"
           onclick={() => void handleCopyShareLink()}
         >
-          {copiedLink ? 'Link Copied' : 'Copy Link'}
+          {copyStatus || copyLabel}
         </Button>
         {#if onClose}
           <Button
@@ -486,45 +503,64 @@
       </div>
     </div>
 
+    {#if !hasTurnLog}
+      <p class="training-muted">
+        {sharedView && run.share_scope === 'summary_only'
+          ? 'The trainer shared the summary only.'
+          : 'No turn log is available for this run.'}
+      </p>
+    {:else if report.turns.length < run.turn_count}
+      <p class="training-muted">
+        Showing {report.turns.length} of {run.turn_count} recorded turns.
+      </p>
+    {/if}
     <div class="run-score-band">
-      <div
-        class="run-parse-callout"
-        style:--parse-accent={report.parseTier.color}
-        style:--parse-surface={report.parseTier.bg}
-        title="Percentile finish within this scenario benchmark"
-      >
-        <div class="run-parse-ring">
-          <strong>P{Math.round(report.parsePct)}</strong>
-          <small>{report.parseTier.label}</small>
-        </div>
-        <div class="run-parse-copy">
-          <div class="run-parse-headline-row">
-            <strong>{report.luck.parseHeadline}</strong>
-            <span class="run-luck-verdict">{report.luck.verdict}</span>
+      {#if benchmark}
+        <div
+          class="run-parse-callout"
+          style:--parse-accent={report.parseTier.color}
+          style:--parse-surface={report.parseTier.bg}
+          title="Percentile finish within this scenario benchmark"
+        >
+          <div class="run-parse-ring">
+            <strong>P{Math.round(report.parsePct)}</strong>
+            <small>{report.parseTier.label}</small>
           </div>
-          <div class="run-parse-signals">
-            {#if report.deltaVsP50Score !== null}
-              <span class={report.deltaVsP50Score >= 0 ? 'lift-pos' : 'lift-neg'}>
-                {formatSigned(report.deltaVsP50Score)} vs P50
-              </span>
-            {/if}
-            {#if report.deltaVsP90Score !== null}
-              <span class={report.deltaVsP90Score >= 0 ? 'lift-pos' : 'lift-neg'}>
-                {formatSigned(report.deltaVsP90Score)} vs P90
-              </span>
-            {/if}
-            {#if hasTurnLog}
-              <span>{report.totalRainbows} rainbows ({report.luck.rainbowRatePct}%)</span>
-              <span>{report.totalFailures} fails</span>
-              {#if report.luck.medianOrangeTurn !== null}
-                <span>Orange @ T{report.luck.medianOrangeTurn}</span>
+          <div class="run-parse-copy">
+            <div class="run-parse-headline-row">
+              <strong>{report.luck.parseHeadline}</strong>
+              <span class="run-luck-verdict">{report.luck.verdict}</span>
+            </div>
+            <div class="run-parse-signals">
+              {#if report.deltaVsP50Score !== null}
+                <span class={report.deltaVsP50Score >= 0 ? 'lift-pos' : 'lift-neg'}>
+                  {formatSigned(report.deltaVsP50Score)} vs P50
+                </span>
               {/if}
-            {:else if report.luck.luckScore !== null}
-              <span>Spark Luck {report.luck.luckScore.toFixed(1)}</span>
-            {/if}
+              {#if report.deltaVsP90Score !== null}
+                <span class={report.deltaVsP90Score >= 0 ? 'lift-pos' : 'lift-neg'}>
+                  {formatSigned(report.deltaVsP90Score)} vs P90
+                </span>
+              {/if}
+              {#if hasTurnLog}
+                <span>{report.totalRainbows} rainbows ({report.luck.rainbowRatePct}%)</span>
+                <span>{report.totalFailures} fails</span>
+                {#if report.luck.medianOrangeTurn !== null}
+                  <span>Orange @ T{report.luck.medianOrangeTurn}</span>
+                {/if}
+              {:else if report.luck.luckScore !== null}
+                <span>Spark Luck {report.luck.luckScore.toFixed(1)}</span>
+              {/if}
+            </div>
           </div>
         </div>
-      </div>
+      {:else if hasTurnLog}
+        <div class="run-signals">
+          <strong>Training outcomes</strong>
+          <span>{report.totalRainbows} rainbows / {report.luck.trainingTurns} training turns</span>
+          <span>{report.totalFailures} failed trainings</span>
+        </div>
+      {/if}
 
       <div class="run-kpi-strip">
         <div class="run-kpi-box">
@@ -663,47 +699,15 @@
   </nav>
 
   {#if resolvedSection === 'timeline' && hasTurnLog}
-    <div class="two-col-grid">
-      <section class="training-card">
-        <div class="training-card-head">
-          <h3>Turn Trajectory &amp; Tempo</h3>
-          <SegmentedControl
-            label="Trajectory metric"
-            compact
-            options={metricOptions}
-            value={activeMetric}
-            onchange={(v) => (metric = v as TrajectoryMetric)}
-          />
-        </div>
-        <LazyEChartsSurface
-          option={trajectoryOption}
-          label="Turn by turn career stat trajectory"
-          height={290}
-        />
-      </section>
-
-      <section class="training-card">
-        <div class="training-card-head">
-          <h3>Phase Action Mix &amp; Rainbows</h3>
-          <span class="training-muted">Junior / Classic / Senior / Finals</span>
-        </div>
-        <LazyEChartsSurface
-          option={phaseOption}
-          label="Phase action breakdown chart"
-          height={290}
-        />
-      </section>
-    </div>
-
     <section
       class="training-card"
       aria-label="Interactive turn timeline and turn inspector"
     >
       <div class="training-card-head">
         <div>
-          <h3>Turn-by-Turn Timeline</h3>
+          <h3>Turn history</h3>
           <p class="training-muted">
-            Click any turn to inspect offered facilities, partner bonds, and resulting deltas
+            Select a turn to see available training, bonds and stat changes.
           </p>
         </div>
       </div>
@@ -821,7 +825,10 @@
           class="turn-inspector"
           aria-label={`Turn ${selectedTurn.turn} inspector`}
         >
-          <header class="turn-inspector-head">
+          <header
+            class="turn-inspector-head"
+            bind:this={turnHeading}
+          >
             <div class="turn-inspector-title">
               <strong>Turn {selectedTurn.turn} / {report.maxTurns}</strong>
               <span class="turn-inspector-cal">{selectedTurn.calendarLabel}</span>
@@ -1067,6 +1074,37 @@
         </div>
       {/if}
     </section>
+    <div class="two-col-grid">
+      <section class="training-card">
+        <div class="training-card-head">
+          <h3>Stat progression</h3>
+          <SegmentedControl
+            label="Trajectory metric"
+            compact
+            options={metricOptions}
+            value={activeMetric}
+            onchange={(v) => (metric = v as TrajectoryMetric)}
+          />
+        </div>
+        <LazyEChartsSurface
+          option={trajectoryOption}
+          label="Turn by turn career stat trajectory"
+          height={290}
+        />
+      </section>
+
+      <section class="training-card">
+        <div class="training-card-head">
+          <h3>Actions by year</h3>
+          <span class="training-muted">Junior / Classic / Senior / Finals</span>
+        </div>
+        <LazyEChartsSurface
+          option={phaseOption}
+          label="Phase action breakdown chart"
+          height={290}
+        />
+      </section>
+    </div>
   {:else if resolvedSection === 'deck'}
     {#if !hasTurnLog && benchmark?.turn_curves.length}
       <section class="training-card">
@@ -1088,7 +1126,7 @@
       </section>
     {/if}
 
-    {#if report.insights.length > 0}
+    {#if hasTurnLog && report.insights.length > 0}
       <section
         class="training-card"
         aria-label="Run luck and coaching diagnostics"
@@ -1497,3 +1535,7 @@
     </section>
   {/if}
 </div>
+
+<style>
+  @import './run-responsive.css';
+</style>

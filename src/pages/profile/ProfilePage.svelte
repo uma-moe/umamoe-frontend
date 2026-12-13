@@ -70,9 +70,7 @@
 
     {#snippet fanActivity()}
       {@const showHistory = context.sectionVisible('fan_history')}
-      {@const rolling = context.sectionVisible('rolling_alltime')
-        ? profile.fan_history.rolling
-        : null}
+      {@const rolling = context.sectionVisible('fan_history') ? profile.fan_history.rolling : null}
       {#if (showHistory && profile.fan_history.monthly.length) || rolling}
         <div class="activity-section">
           <div
@@ -100,7 +98,7 @@
                     size={20}
                   />
                   <h2 id="rolling-gains-title">Rolling Gains</h2>
-                  {@render visibilityControl('rolling_alltime')}
+                  {@render visibilityControl('fan_history')}
                 </header>
                 <div class="rolling-stack">
                   <StatTile
@@ -138,7 +136,7 @@
     {/snippet}
 
     {#snippet allTime()}
-      {#if context.sectionVisible('rolling_alltime') && profile.fan_history.alltime}
+      {#if context.sectionVisible('fan_history') && profile.fan_history.alltime}
         {@const all = profile.fan_history.alltime}
         <section
           class="stats-section"
@@ -151,7 +149,7 @@
             />
             <h2 id="all-time-title">All-Time Stats</h2>
             {#if !profile.fan_history.rolling}
-              {@render visibilityControl('rolling_alltime')}
+              {@render visibilityControl('fan_history')}
             {/if}
           </header>
           <div class="stat-grid all-time-grid">
@@ -265,7 +263,7 @@
     {/snippet}
 
     {#snippet circleHistory()}
-      {#if profile.circle_history.length > 0 && context.sectionVisible('circle_history')}
+      {#if profile.circle_history.length > 0 && context.sectionVisible('circle')}
         <section
           class="history-section"
           aria-labelledby="circle-history-title"
@@ -276,7 +274,7 @@
               size={18}
             />
             <h2 id="circle-history-title">Circle History</h2>
-            {@render visibilityControl('circle_history')}
+            {@render visibilityControl('circle')}
           </header>
           <div class="card-content">
             <DataTable

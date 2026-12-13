@@ -15,12 +15,24 @@ const COMPANION_COMPONENTS = [
   'src/pages/companion/CompanionRunsPanel.svelte',
   'src/pages/companion/CompanionIntegrationsBar.svelte',
   'src/pages/companion/career/CareerHelperPanel.svelte',
+  'src/pages/companion/career/PreCareerPrepPanel.svelte',
+  'src/pages/companion/career/PreCareerParentPicker.svelte',
+  'src/pages/companion/career/parents/ParentSlots.svelte',
+  'src/pages/companion/career/parents/ParentSummary.svelte',
+  'src/pages/companion/career/parents/ParentResults.svelte',
+  'src/pages/companion/career/parents/ParentDetails.svelte',
+  'src/pages/companion/career/PreCareerDeckCheck.svelte',
   'src/pages/companion/career/setup/CareerSetupShell.svelte',
-  'src/pages/companion/career/setup/SetupUmaSheet.svelte',
+  'src/pages/companion/career/setup/RunPriorities.svelte',
+  'src/pages/companion/career/setup/SetupScenarioStep.svelte',
+  'src/pages/companion/career/setup/SetupTraineeStep.svelte',
+  'src/pages/companion/career/setup/SetupTraineeField.svelte',
   'src/pages/companion/career/setup/SetupDeckEditor.svelte',
+  'src/pages/companion/career/setup/coverage/DeckSuggestions.svelte',
   'src/pages/companion/career/setup/SetupSkillsEditor.svelte',
-  'src/pages/companion/career/setup/SetupParentsEditor.svelte',
-  'src/pages/companion/career/setup/SetupSchedulesEditor.svelte',
+  'src/pages/companion/career/setup/SetupSparkTargetsEditor.svelte',
+  'src/pages/companion/career/setup/schedule/CareerRaceRow.svelte',
+  'src/pages/companion/career/setup/schedule/SetupSchedulesEditor.svelte',
   'src/components/game/EnergyBar.svelte',
   'src/components/game/MoodBadge.svelte',
   'src/components/game/BondMeter.svelte',
@@ -30,6 +42,7 @@ const COMPANION_COMPONENTS = [
   'src/components/game/CareerSpPlannerCard.svelte',
   'src/components/game/CareerEventCard.svelte',
   'src/components/game/CareerSparkRerollCard.svelte',
+  'src/components/game/SparkRollTable.svelte',
   'src/components/game/CareerTimelineStrip.svelte',
   'src/components/game/ScheduleCountdown.svelte',
   'src/components/game/ScenarioAtlasIcon.svelte',
@@ -137,8 +150,8 @@ describe('Companion R2 navigation, route, and label renames', () => {
       path.resolve('src/pages/companion/career/CareerPlannerPanel.svelte'),
       'utf8'
     );
-    const helperSource = readFileSync(
-      path.resolve('src/pages/companion/career/CareerHelperPanel.svelte'),
+    const preCareerSource = readFileSync(
+      path.resolve('src/pages/companion/career/PreCareerPrepPanel.svelte'),
       'utf8'
     );
 
@@ -157,7 +170,7 @@ describe('Companion R2 navigation, route, and label renames', () => {
     expect(plannerSource).toContain('Open Settings');
     expect(plannerSource).not.toContain('Open Setup');
 
-    expect(helperSource).toContain('Open Settings');
+    expect(preCareerSource).toContain('Open Settings');
   });
 
   it('updates shared plan and race schedule pages to link to /companion/setup with Setup labels', () => {

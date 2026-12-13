@@ -391,7 +391,7 @@ export function buildPhaseMixChart(
       textStyle: style.text
     },
     legend: { bottom: 2, textStyle: style.text },
-    grid: { left: 46, right: 16, top: 20, bottom: 54 },
+    grid: { left: 46, right: 16, top: 20, bottom: 76 },
     xAxis: {
       type: 'category',
       data: phases.map((p) => p.phase),

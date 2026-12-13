@@ -19,6 +19,7 @@
     actions?: Snippet;
     mobileActionsStack?: boolean;
     mobileFill?: boolean;
+    placement?: 'center' | 'top';
     /** The simulator forms' dense chrome: a one-line header, and on a phone tighter padding and smaller type. */
     compact?: boolean;
     maxWidth?: string;
@@ -47,6 +48,7 @@
     actions,
     mobileActionsStack = false,
     mobileFill = false,
+    placement = 'center',
     compact = false,
     maxWidth = '540px',
     maxHeight = '80dvh',
@@ -122,6 +124,7 @@
   bind:this={element}
   class:mobile-actions-stack={mobileActionsStack}
   class:mobile-fill={mobileFill}
+  class:top={placement === 'top'}
   class:compact
   class:fixed-height={Boolean(height) && stretchContent}
   aria-labelledby="{id}-title"
@@ -175,6 +178,11 @@
     background: transparent;
     color: var(--color-text);
   }
+  dialog.top {
+    --dialog-top: max(env(safe-area-inset-top), clamp(8px, 3dvh, 28px));
+    margin-block-start: var(--dialog-top);
+    --dialog-height-limit: min(var(--dialog-max-height), 100dvh - var(--dialog-top) - 8px);
+  }
   dialog > :global(.dialog-panel) {
     max-height: var(--dialog-height-limit);
   }
@@ -196,6 +204,10 @@
     background: rgb(0 0 0 / 0.68);
   }
   @media (max-width: 767px) {
+    dialog.top {
+      --dialog-top: max(env(safe-area-inset-top), 10px);
+      --dialog-height-limit: min(var(--dialog-mobile-max-height), 100dvh - var(--dialog-top) - 8px);
+    }
     dialog {
       --dialog-height-limit: var(--dialog-mobile-max-height, var(--dialog-max-height));
       width: calc(100% - var(--dialog-mobile-inset));

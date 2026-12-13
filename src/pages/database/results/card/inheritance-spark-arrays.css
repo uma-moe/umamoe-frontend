@@ -4,6 +4,18 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.spark-modes.compact {
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--space-2);
+}
+.spark-modes.compact :global(.checkbox) {
+  margin-left: auto;
+  font-size: var(--font-xs);
+}
+.spark-modes.compact:empty {
+  display: none;
+}
 .spark-modes .count-mode {
   min-height: 28px;
   padding: 5px 10px;

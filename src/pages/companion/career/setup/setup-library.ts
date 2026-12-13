@@ -26,6 +26,7 @@ import {
   createDummySparkPresetProvider,
   decodeSparkPresetCode,
   encodeSparkPresetCode,
+  GENERAL_SPARK_PRESET,
   type SparkSkillPreset
 } from '../spark-presets';
 import {
@@ -40,8 +41,23 @@ import {
 } from './career-setup-state';
 
 export type SetupCategory = 'umas' | 'decks' | 'skills' | 'parents' | 'schedules';
+export type SetupStepId = 'goal' | 'targets' | 'sparks' | 'legacies' | 'deck' | 'schedule';
 export type SetupDistance = 'sprint' | 'mile' | 'medium' | 'long';
 export type SetupStyle = 'front' | 'pace' | 'late' | 'end';
+export type SetupRunGoal = 'run' | 'loop';
+
+export const SETUP_SECTIONS: ReadonlyArray<{
+  id: SetupStepId;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'goal', label: 'Run plan', shortLabel: 'Plan' },
+  { id: 'targets', label: 'Skills', shortLabel: 'Skills' },
+  { id: 'sparks', label: 'Sparks', shortLabel: 'Sparks' },
+  { id: 'legacies', label: 'Parents', shortLabel: 'Parents' },
+  { id: 'deck', label: 'Support deck', shortLabel: 'Deck' },
+  { id: 'schedule', label: 'Schedule', shortLabel: 'Races' }
+];
 
 export const SETUP_DISTANCES: ReadonlyArray<{
   id: SetupDistance;
@@ -98,7 +114,9 @@ export const SETUP_STYLES: ReadonlyArray<{
   }
 ];
 
-export function planStyleToSetupStyle(style: CareerPlanStyle | null | undefined): SetupStyle | null {
+export function planStyleToSetupStyle(
+  style: CareerPlanStyle | null | undefined
+): SetupStyle | null {
   if (!style) return null;
   return SETUP_STYLES.find((entry) => entry.planStyle === style)?.id ?? null;
 }
@@ -126,12 +144,14 @@ export interface SetupSkillListRecord extends SetupSkillListData {
   id: string;
   name: string;
   builtIn: boolean;
+  customized?: boolean;
   updatedAt: string;
 }
 
 export interface SetupParentData {
   blue: number[];
   pink: number[];
+  green?: number[];
   white: number[];
   priority: SparkPriorityMode;
   note: string;
@@ -182,6 +202,7 @@ export interface SetupUmaRecord {
   cardId: number | null;
   scenarioId: number | null;
   style: CareerPlanStyle | null;
+  runGoal: SetupRunGoal;
   region: GameRegion;
   deck: SetupSlotRef<SetupDeckData> | null;
   skills: SetupSlotRef<SetupSkillListData> | null;
@@ -190,6 +211,7 @@ export interface SetupUmaRecord {
   statTargets: SetupStatTargets | null;
   note: string;
   remotePlanId?: string | null;
+  remoteAccountId?: string;
   visibility?: CareerPlanVisibility;
   shareId?: string | null;
   sharePath?: string | null;
@@ -218,6 +240,7 @@ export interface ActiveCareerSetupSnapshot {
   cardId: number | null;
   scenarioId: number | null;
   style: CareerPlanStyle | null;
+  runGoal: SetupRunGoal;
   deckId: string | null;
   deckCardIds: number[];
   deckLabel: string | null;
@@ -232,10 +255,64 @@ export interface ActiveCareerSetupSnapshot {
   updatedAt: string;
 }
 
+export interface PreCareerPinMember {
+  cardId: number | null;
+  label: string;
+  blueName?: string | null;
+  blueStars?: number | null;
+  pinkName?: string | null;
+  pinkStars?: number | null;
+  whiteCount?: number | null;
+}
+
+export interface PreCareerPinSlot {
+  pickerId: string;
+  trainedCharaId: number | null;
+  viewerId: string | null;
+  cardId: number | null;
+  label: string;
+  isFriend: boolean;
+  isFollowed: boolean;
+  trainerName?: string;
+  trainerId?: string;
+  rankScore?: number | null;
+  favoriteIconType?: number | null;
+  memo?: string | null;
+  createdAt?: string | null;
+  ownBlueLabel?: string | null;
+  ownPinkLabel?: string | null;
+  ownBlueName?: string | null;
+  ownBlueStars?: number | null;
+  ownPinkName?: string | null;
+  ownPinkStars?: number | null;
+  ownWhiteCount?: number | null;
+  gp1?: PreCareerPinMember | null;
+  gp2?: PreCareerPinMember | null;
+  totalBlueStars?: number | null;
+  totalPinkStars?: number | null;
+  totalWhiteCount?: number | null;
+  winSaddleIds?: number[];
+  ancestorWhiteFactorIds?: number[];
+  ownGreenFactorIds?: number[];
+  ancestorGreenFactorIds?: number[];
+}
+
+export interface PreCareerPinState {
+  umaId: string | null;
+  traineeCardId: number | null;
+  slot1: PreCareerPinSlot | null;
+  slot2: PreCareerPinSlot | null;
+  highlightEnabled: boolean;
+  updatedAt: string;
+}
+
 export const SETUP_LIBRARY_STORAGE_KEY = 'uma:companion-setup-library-v2';
+export const SETUP_LIBRARY_UPDATED_EVENT = 'uma:companion-setup-library-updated';
 export const SETUP_SKILL_META_STORAGE_KEY = 'uma:companion-setup-skill-meta-v2';
 export const ACTIVE_CAREER_SETUP_STORAGE_KEY = 'uma:companion-active-setup-v1';
 export const ACTIVE_CAREER_SETUP_UPDATED_EVENT = 'uma:active-career-setup-updated';
+export const PRE_CAREER_PIN_STORAGE_KEY = 'uma:companion-pre-career-pins-v1';
+export const PRE_CAREER_PIN_UPDATED_EVENT = 'uma:companion-pre-career-pins-updated';
 
 interface StoredSkillMeta {
   distances: SetupDistance[];
@@ -295,6 +372,10 @@ export function createDefaultStatTargets(): SetupStatTargets {
   };
 }
 
+export function normalizeRunGoal(raw: unknown): SetupRunGoal {
+  return raw === 'loop' ? 'loop' : 'run';
+}
+
 export function createEmptyUmaRecord(
   region: GameRegion,
   overrides: Partial<SetupUmaRecord> = {}
@@ -306,6 +387,7 @@ export function createEmptyUmaRecord(
     cardId: null,
     scenarioId: null,
     style: null,
+    runGoal: 'run',
     region,
     deck: null,
     skills: null,
@@ -346,6 +428,7 @@ export function cloneParentData(data: SetupParentData): SetupParentData {
   return {
     blue: [...data.blue],
     pink: [...data.pink],
+    ...(data.green?.length ? { green: [...data.green] } : {}),
     white: [...data.white],
     priority: data.priority,
     note: data.note
@@ -408,33 +491,38 @@ function saveSkillMetaMap(meta: Record<string, StoredSkillMeta>): void {
 export function loadSkillListLibrary(): SetupSkillListRecord[] {
   const provider = createDummySparkPresetProvider();
   const metaMap = loadSkillMetaMap();
-  const builtIns = provider
-    .getBuiltInPresets()
-    .filter((preset) => preset.id !== 'general')
-    .map((preset): SetupSkillListRecord => {
-      const meta = metaMap[preset.id];
-      return {
-        id: preset.id,
-        name: preset.name,
-        builtIn: true,
-        core: [...preset.skill_ids],
-        bonus: [...preset.nice_skill_ids],
-        block: [...preset.avoid_skill_ids],
-        distances: meta ? sanitizeDistances(meta.distances) : [],
-        styles: meta ? sanitizeStyles(meta.styles) : inferStyleFromPresetName(preset.name),
-        updatedAt: meta?.updatedAt ?? '2026-01-01T00:00:00.000Z'
-      };
-    });
+  const rawUser = provider.loadUserPresets();
+  const userById = new Map(rawUser.map((preset) => [preset.id, preset]));
+  const builtInSource = provider.getBuiltInPresets().filter((preset) => preset.id !== 'general');
+  const builtInIds = new Set(builtInSource.map((preset) => preset.id));
 
-  const userLists = provider
-    .loadUserPresets()
-    .filter((preset) => !preset.id.startsWith('uma-override-'))
+  const builtIns = builtInSource.map((preset): SetupSkillListRecord => {
+    const override = userById.get(preset.id);
+    const active = override ?? preset;
+    const meta = metaMap[preset.id];
+    return {
+      id: preset.id,
+      name: active.name,
+      builtIn: true,
+      customized: Boolean(override),
+      core: [...active.skill_ids],
+      bonus: [...active.nice_skill_ids],
+      block: [...active.avoid_skill_ids],
+      distances: meta ? sanitizeDistances(meta.distances) : [],
+      styles: meta ? sanitizeStyles(meta.styles) : inferStyleFromPresetName(active.name),
+      updatedAt: meta?.updatedAt ?? '2026-01-01T00:00:00.000Z'
+    };
+  });
+
+  const userLists = rawUser
+    .filter((preset) => !builtInIds.has(preset.id) && !preset.id.startsWith('uma-override-'))
     .map((preset): SetupSkillListRecord => {
       const meta = metaMap[preset.id];
       return {
         id: preset.id,
         name: preset.name,
         builtIn: false,
+        customized: false,
         core: [...preset.skill_ids],
         bonus: [...preset.nice_skill_ids],
         block: [...preset.avoid_skill_ids],
@@ -449,14 +537,15 @@ export function loadSkillListLibrary(): SetupSkillListRecord[] {
 
 export function saveUserSkillList(record: SetupSkillListRecord): SetupSkillListRecord {
   const provider = createDummySparkPresetProvider();
+  const builtInMatch = provider.getBuiltInPresets().find((preset) => preset.id === record.id);
   const existing = provider.loadUserPresets();
   const nextPreset: SparkSkillPreset = {
     id: record.id,
-    name: record.name.trim() || 'Untitled Skill List',
-    group: 'imported',
-    use_loop: true,
-    use_sp: true,
-    spark_bases: [],
+    name: record.name.trim() || builtInMatch?.name || 'Untitled Skill List',
+    group: builtInMatch?.group ?? 'imported',
+    use_loop: builtInMatch?.use_loop ?? true,
+    use_sp: builtInMatch?.use_sp ?? true,
+    spark_bases: builtInMatch ? [...builtInMatch.spark_bases] : [],
     skill_ids: [...new Set(record.core)],
     nice_skill_ids: [...new Set(record.bonus.filter((id) => !record.core.includes(id)))],
     avoid_skill_ids: [
@@ -483,7 +572,8 @@ export function saveUserSkillList(record: SetupSkillListRecord): SetupSkillListR
     ...record,
     id: nextPreset.id,
     name: nextPreset.name,
-    builtIn: false,
+    builtIn: Boolean(builtInMatch),
+    customized: Boolean(builtInMatch),
     core: nextPreset.skill_ids,
     bonus: nextPreset.nice_skill_ids,
     block: nextPreset.avoid_skill_ids,
@@ -491,6 +581,17 @@ export function saveUserSkillList(record: SetupSkillListRecord): SetupSkillListR
     styles: meta[nextPreset.id]!.styles,
     updatedAt
   };
+}
+
+export function resetBuiltInSkillList(skillListId: string): void {
+  const provider = createDummySparkPresetProvider();
+  const existing = provider.loadUserPresets();
+  provider.saveUserPresets(existing.filter((item) => item.id !== skillListId));
+  const meta = loadSkillMetaMap();
+  if (skillListId in meta) {
+    delete meta[skillListId];
+    saveSkillMetaMap(meta);
+  }
 }
 
 export function deleteUserSkillList(skillListId: string): void {
@@ -526,9 +627,9 @@ export function exportSkillListShareCode(record: {
   });
 }
 
-export function importSkillListShareCode(rawCode: string): SetupSkillListRecord {
+export function decodeSkillListShareCode(rawCode: string): SetupSkillListRecord {
   const decoded = decodeSparkPresetCode(rawCode);
-  return saveUserSkillList({
+  return {
     id: decoded.id,
     name: decoded.name,
     builtIn: false,
@@ -538,7 +639,7 @@ export function importSkillListShareCode(rawCode: string): SetupSkillListRecord 
     distances: [],
     styles: inferStyleFromPresetName(decoded.name),
     updatedAt: new Date().toISOString()
-  });
+  };
 }
 
 export function loadSetupLibrary(): SetupLibraryState {
@@ -549,8 +650,12 @@ export function loadSetupLibrary(): SetupLibraryState {
     const raw = window.localStorage.getItem(SETUP_LIBRARY_STORAGE_KEY);
     if (!raw) return { umas: [], decks: [], parents: [], schedules: [] };
     const parsed = JSON.parse(raw) as Partial<SetupLibraryState>;
+    const rawUmas = Array.isArray(parsed.umas) ? parsed.umas : [];
     return {
-      umas: Array.isArray(parsed.umas) ? parsed.umas : [],
+      umas: rawUmas.map((uma) => ({
+        ...uma,
+        runGoal: normalizeRunGoal((uma as Partial<SetupUmaRecord>).runGoal)
+      })),
       decks: Array.isArray(parsed.decks) ? parsed.decks : [],
       parents: Array.isArray(parsed.parents) ? parsed.parents : [],
       schedules: Array.isArray(parsed.schedules) ? parsed.schedules : []
@@ -564,6 +669,7 @@ export function saveSetupLibrary(state: SetupLibraryState): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(SETUP_LIBRARY_STORAGE_KEY, JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent(SETUP_LIBRARY_UPDATED_EVENT, { detail: state }));
   } catch {
     return;
   }
@@ -602,18 +708,57 @@ export function mergeRemoteSchedules(
   return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+type CareerPlanKey = Pick<SetupUmaRecord, 'region' | 'cardId' | 'scenarioId' | 'style' | 'name'>;
+
+// Complete plans are upserted by this key before the server assigns a plan ID.
+export function matchesCareerPlanKey(item: SetupUmaRecord, key: CareerPlanKey) {
+  if (key.cardId == null || key.scenarioId == null || !key.style) return false;
+  return (
+    item.region === key.region &&
+    item.cardId === key.cardId &&
+    item.scenarioId === key.scenarioId &&
+    item.style === key.style &&
+    item.name === key.name
+  );
+}
+
 export function importRemoteCareerPlansIntoLibrary(
   state: SetupLibraryState,
   remotePlans: readonly CareerPlanRecord[],
   characterName: (cardId: number) => string
 ): SetupLibraryState {
   if (remotePlans.length === 0) return state;
-  let umas = [...state.umas];
+  const umas = [...state.umas];
   let changed = false;
 
   for (const plan of remotePlans) {
-    const existingIdx = umas.findIndex((item) => item.remotePlanId === plan.plan_id);
-    if (existingIdx >= 0) continue;
+    if (umas.some((item) => item.remotePlanId === plan.plan_id)) continue;
+
+    const key = {
+      region: plan.region,
+      cardId: plan.card_id,
+      scenarioId: plan.scenario_id,
+      style: plan.style,
+      name: plan.name
+    };
+    const syncedIndex = umas.findIndex(
+      (item) =>
+        item.remotePlanId == null &&
+        item.remoteAccountId === plan.account_id &&
+        matchesCareerPlanKey(item, key)
+    );
+    const synced = umas[syncedIndex];
+    if (synced) {
+      umas[syncedIndex] = {
+        ...synced,
+        remotePlanId: plan.plan_id,
+        visibility: plan.visibility,
+        shareId: plan.share_id,
+        sharePath: plan.share_path
+      };
+      changed = true;
+      continue;
+    }
 
     const hasDeck = plan.deck.some((slot) => slot.picks.length > 0);
     const hasSkills =
@@ -623,10 +768,11 @@ export function importRemoteCareerPlansIntoLibrary(
     const primaryParent = plan.parents[0];
     const hasParents = Boolean(
       primaryParent &&
-        (primaryParent.blue.length > 0 ||
-          primaryParent.pink.length > 0 ||
-          primaryParent.white.length > 0 ||
-          primaryParent.note)
+      (primaryParent.blue.length > 0 ||
+        primaryParent.pink.length > 0 ||
+        primaryParent.green?.length ||
+        primaryParent.white.length > 0 ||
+        primaryParent.note)
     );
     const hasStats =
       plan.targets.min_speed > 0 ||
@@ -636,9 +782,7 @@ export function importRemoteCareerPlansIntoLibrary(
       plan.targets.min_wiz > 0;
 
     const displayName =
-      plan.name && plan.name !== 'default'
-        ? plan.name
-        : `${characterName(plan.card_id)} Setup`;
+      plan.name && plan.name !== 'default' ? plan.name : `${characterName(plan.card_id)} Setup`;
 
     umas.push({
       id: createSetupId('uma'),
@@ -646,6 +790,7 @@ export function importRemoteCareerPlansIntoLibrary(
       cardId: plan.card_id,
       scenarioId: plan.scenario_id,
       style: plan.style,
+      runGoal: 'run',
       region: plan.region,
       deck: hasDeck
         ? {
@@ -667,19 +812,21 @@ export function importRemoteCareerPlansIntoLibrary(
             }
           }
         : null,
-      parents: hasParents && primaryParent
-        ? {
-            mode: 'override',
-            label: `${displayName} Parents`,
-            data: {
-              blue: [...primaryParent.blue],
-              pink: [...primaryParent.pink],
-              white: [...primaryParent.white],
-              priority: 'balanced',
-              note: primaryParent.note ?? ''
+      parents:
+        hasParents && primaryParent
+          ? {
+              mode: 'override',
+              label: `${displayName} Parents`,
+              data: {
+                blue: [...primaryParent.blue],
+                pink: [...primaryParent.pink],
+                green: [...(primaryParent.green ?? [])],
+                white: [...primaryParent.white],
+                priority: 'balanced',
+                note: primaryParent.note ?? ''
+              }
             }
-          }
-        : null,
+          : null,
       schedule: null,
       statTargets: hasStats
         ? {
@@ -692,6 +839,7 @@ export function importRemoteCareerPlansIntoLibrary(
         : null,
       note: plan.note ?? '',
       remotePlanId: plan.plan_id,
+      remoteAccountId: plan.account_id,
       visibility: plan.visibility,
       shareId: plan.share_id,
       sharePath: plan.share_path,
@@ -845,10 +993,20 @@ export function parentDataToSparkTargets(
   };
 }
 
-export function loadActiveCareerSetup(): ActiveCareerSetupSnapshot | null {
+export function activeCareerKey(accountId: string): string {
+  return accountId
+    ? `${ACTIVE_CAREER_SETUP_STORAGE_KEY}:${accountId}`
+    : ACTIVE_CAREER_SETUP_STORAGE_KEY;
+}
+
+export function parentPinsKey(accountId: string): string {
+  return accountId ? `${PRE_CAREER_PIN_STORAGE_KEY}:${accountId}` : PRE_CAREER_PIN_STORAGE_KEY;
+}
+
+export function loadActiveCareerSetup(accountId = ''): ActiveCareerSetupSnapshot | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(ACTIVE_CAREER_SETUP_STORAGE_KEY);
+    const raw = window.localStorage.getItem(activeCareerKey(accountId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ActiveCareerSetupSnapshot>;
     if (!parsed || typeof parsed !== 'object' || typeof parsed.name !== 'string') return null;
@@ -858,6 +1016,7 @@ export function loadActiveCareerSetup(): ActiveCareerSetupSnapshot | null {
       cardId: typeof parsed.cardId === 'number' ? parsed.cardId : null,
       scenarioId: typeof parsed.scenarioId === 'number' ? parsed.scenarioId : null,
       style: parsed.style ?? null,
+      runGoal: normalizeRunGoal(parsed.runGoal),
       deckId: parsed.deckId ?? null,
       deckCardIds: Array.isArray(parsed.deckCardIds) ? parsed.deckCardIds : [],
       deckLabel: parsed.deckLabel ?? null,
@@ -876,23 +1035,79 @@ export function loadActiveCareerSetup(): ActiveCareerSetupSnapshot | null {
   }
 }
 
-export function saveActiveCareerSetup(snapshot: ActiveCareerSetupSnapshot | null): void {
+export function saveActiveCareerSetup(
+  snapshot: ActiveCareerSetupSnapshot | null,
+  accountId = ''
+): void {
   if (typeof window === 'undefined') return;
   try {
     if (snapshot) {
-      window.localStorage.setItem(ACTIVE_CAREER_SETUP_STORAGE_KEY, JSON.stringify(snapshot));
+      window.localStorage.setItem(activeCareerKey(accountId), JSON.stringify(snapshot));
     } else {
-      window.localStorage.removeItem(ACTIVE_CAREER_SETUP_STORAGE_KEY);
+      window.localStorage.removeItem(activeCareerKey(accountId));
     }
     window.dispatchEvent(
-      new CustomEvent(ACTIVE_CAREER_SETUP_UPDATED_EVENT, { detail: snapshot })
+      new CustomEvent(ACTIVE_CAREER_SETUP_UPDATED_EVENT, { detail: { accountId, snapshot } })
     );
   } catch {
     return;
   }
 }
 
+export function loadPreCareerPinState(accountId = ''): PreCareerPinState {
+  const empty: PreCareerPinState = {
+    umaId: null,
+    traineeCardId: null,
+    slot1: null,
+    slot2: null,
+    highlightEnabled: true,
+    updatedAt: ''
+  };
+  if (typeof window === 'undefined') return empty;
+  try {
+    const raw = window.localStorage.getItem(parentPinsKey(accountId));
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<PreCareerPinState>;
+    if (!parsed || typeof parsed !== 'object') return empty;
+    return {
+      umaId: typeof parsed.umaId === 'string' ? parsed.umaId : null,
+      traineeCardId: typeof parsed.traineeCardId === 'number' ? parsed.traineeCardId : null,
+      slot1: parsed.slot1 && typeof parsed.slot1 === 'object' ? parsed.slot1 : null,
+      slot2: parsed.slot2 && typeof parsed.slot2 === 'object' ? parsed.slot2 : null,
+      highlightEnabled: parsed.highlightEnabled !== false,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : ''
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function savePreCareerPinState(state: PreCareerPinState, accountId = ''): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(parentPinsKey(accountId), JSON.stringify(state));
+    window.dispatchEvent(
+      new CustomEvent(PRE_CAREER_PIN_UPDATED_EVENT, { detail: { accountId, state } })
+    );
+  } catch {
+    return;
+  }
+}
+
+export function updateActiveRunGoal(runGoal: SetupRunGoal): ActiveCareerSetupSnapshot | null {
+  const current = loadActiveCareerSetup();
+  if (!current) return null;
+  const next: ActiveCareerSetupSnapshot = {
+    ...current,
+    runGoal,
+    updatedAt: new Date().toISOString()
+  };
+  saveActiveCareerSetup(next);
+  return next;
+}
+
 export function armUmaSetupForCareerHelper(params: {
+  accountId?: string;
   uma: SetupUmaRecord;
   decks: readonly SetupDeckRecord[];
   skillLists: readonly SetupSkillListRecord[];
@@ -906,39 +1121,37 @@ export function armUmaSetupForCareerHelper(params: {
   const resolvedSchedule = resolveSlot(uma.schedule, schedules);
 
   const provider = createDummySparkPresetProvider();
-  let skillsPresetId: string | null = null;
+  let skillsPresetId = resolvedSkills?.data ? resolvedSkills.refId : null;
 
-  if (resolvedSkills?.data) {
-    if (resolvedSkills.mode === 'linked' && resolvedSkills.refId) {
-      skillsPresetId = resolvedSkills.refId;
-      provider.saveActivePresetId(resolvedSkills.refId);
-    } else {
-      const overrideId = `uma-override-${uma.id}`;
-      const existingUsers = provider.loadUserPresets();
-      const customPreset: SparkSkillPreset = {
-        id: overrideId,
-        name: `${uma.name} (Skills)`,
-        group: 'imported',
-        use_loop: true,
-        use_sp: true,
-        spark_bases: [],
-        skill_ids: [...resolvedSkills.data.core],
-        nice_skill_ids: [...resolvedSkills.data.bonus],
-        avoid_skill_ids: [...resolvedSkills.data.block]
-      };
-      const nextUsers = existingUsers.some((p) => p.id === overrideId)
-        ? existingUsers.map((p) => (p.id === overrideId ? customPreset : p))
-        : [customPreset, ...existingUsers];
-      provider.saveUserPresets(nextUsers);
-      provider.saveActivePresetId(overrideId);
-      skillsPresetId = overrideId;
-    }
+  if (resolvedSkills?.mode === 'override' && resolvedSkills.data) {
+    const overrideId = `uma-override-${uma.id}`;
+    const existingUsers = provider.loadUserPresets();
+    const customPreset: SparkSkillPreset = {
+      id: overrideId,
+      name: `${uma.name} (Skills)`,
+      group: 'imported',
+      use_loop: true,
+      use_sp: true,
+      spark_bases: [],
+      skill_ids: [...resolvedSkills.data.core],
+      nice_skill_ids: [...resolvedSkills.data.bonus],
+      avoid_skill_ids: [...resolvedSkills.data.block]
+    };
+    const nextUsers = existingUsers.some((preset) => preset.id === overrideId)
+      ? existingUsers.map((preset) => (preset.id === overrideId ? customPreset : preset))
+      : [customPreset, ...existingUsers];
+
+    provider.saveUserPresets(nextUsers);
+    skillsPresetId = overrideId;
   }
 
-  if (resolvedParents?.data) {
-    const nextTargets = parentDataToSparkTargets(resolvedParents.data, loadStoredSparkTargets());
-    saveStoredSparkTargets(nextTargets);
-  }
+  // The provider defaults to a Pace loop when no active preset is stored.
+  provider.saveActivePresetId(skillsPresetId ?? GENERAL_SPARK_PRESET.id);
+
+  const nextTargets = resolvedParents?.data
+    ? parentDataToSparkTargets(resolvedParents.data, loadStoredSparkTargets())
+    : defaultStoredSparkTargets();
+  saveStoredSparkTargets(nextTargets);
 
   const deckCardIds = resolvedDeck?.data
     ? resolvedDeck.data.slots
@@ -952,12 +1165,13 @@ export function armUmaSetupForCareerHelper(params: {
     cardId: uma.cardId,
     scenarioId: uma.scenarioId,
     style: uma.style,
+    runGoal: normalizeRunGoal(uma.runGoal),
     deckId: resolvedDeck?.refId ?? null,
     deckCardIds,
     deckLabel: resolvedDeck?.data ? resolvedDeck.label : null,
     skillsPresetId,
     skillsLabel: resolvedSkills?.data ? resolvedSkills.label : null,
-    parentsId: resolvedParents?.refId ?? null,
+    parentsId: resolvedParents?.data ? resolvedParents.refId : null,
     parentsLabel: resolvedParents?.data ? resolvedParents.label : null,
     scheduleId: resolvedSchedule?.refId ?? null,
     scheduleLabel: resolvedSchedule?.data ? resolvedSchedule.label : null,
@@ -966,7 +1180,7 @@ export function armUmaSetupForCareerHelper(params: {
     updatedAt: new Date().toISOString()
   };
 
-  saveActiveCareerSetup(snapshot);
+  saveActiveCareerSetup(snapshot, params.accountId);
   return snapshot;
 }
 
@@ -980,6 +1194,7 @@ export function armStandaloneSkillList(record: SetupSkillListRecord): ActiveCare
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    runGoal: current?.runGoal ?? 'run',
     deckId: current?.deckId ?? null,
     deckCardIds: current?.deckCardIds ?? [],
     deckLabel: current?.deckLabel ?? null,
@@ -1007,6 +1222,7 @@ export function armStandaloneParents(record: SetupParentRecord): ActiveCareerSet
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    runGoal: current?.runGoal ?? 'run',
     deckId: current?.deckId ?? null,
     deckCardIds: current?.deckCardIds ?? [],
     deckLabel: current?.deckLabel ?? null,
@@ -1032,6 +1248,7 @@ export function armStandaloneSchedule(record: SetupScheduleRecord): ActiveCareer
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    runGoal: current?.runGoal ?? 'run',
     deckId: current?.deckId ?? null,
     deckCardIds: current?.deckCardIds ?? [],
     deckLabel: current?.deckLabel ?? null,
@@ -1060,6 +1277,7 @@ export function armStandaloneDeck(record: SetupDeckRecord): ActiveCareerSetupSna
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    runGoal: current?.runGoal ?? 'run',
     deckId: record.id,
     deckCardIds,
     deckLabel: record.name,
@@ -1124,14 +1342,7 @@ export function umaToCareerPlanUpsert(params: {
       }
     },
     deck: resolvedDeck?.data ? deckSlotsToPayload(resolvedDeck.data.slots) : [],
-    parents: resolvedParents?.data
-      ? normalizeParentsPayload(
-          resolvedParents.data.blue,
-          resolvedParents.data.pink,
-          resolvedParents.data.white,
-          resolvedParents.data.note
-        )
-      : [],
+    parents: resolvedParents?.data ? normalizeParentsPayload(resolvedParents.data) : [],
     note: uma.note.trim() || null
   };
 }
@@ -1195,7 +1406,8 @@ export function mergePlannedScheduleRaces(params: {
     const parsedTurn = parsePlannedTurnParts(entry.turn);
     const month = program?.month ?? parsedTurn?.month ?? null;
     const half = program?.half ?? parsedTurn?.half ?? null;
-    const raceTurn = month !== null && half !== null ? yearIndex * 24 + (month - 1) * 2 + half : null;
+    const raceTurn =
+      month !== null && half !== null ? yearIndex * 24 + (month - 1) * 2 + half : null;
     const turnsUntil = raceTurn !== null ? raceTurn - currentTurn : null;
     if (turnsUntil !== null && turnsUntil < 0) continue;
 

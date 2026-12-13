@@ -1,0 +1,114 @@
+.run-breakdown {
+  container-type: inline-size;
+  min-width: 0;
+}
+.run-signals {
+  display: grid;
+  align-content: center;
+  gap: var(--space-1);
+  font-size: var(--font-sm);
+}
+.run-kpi-strip:only-child {
+  grid-column: 1 / -1;
+}
+.turn-inspector-head {
+  scroll-margin-block: 5rem min(35vh, 15rem);
+}
+.training-stack .run-kpi-rating {
+  flex-wrap: wrap;
+}
+@container (min-width: 930px) {
+  .training-stack .run-score-band:has(.run-signals) {
+    grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+  }
+}
+.training-stack .turn-cell-grid {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+@container (max-width:680px) {
+  .training-stack .turn-cell-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .training-stack .run-section-nav {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    column-gap: 2px;
+    padding: 3px;
+  }
+  .training-stack .run-section-tab {
+    padding: 7px 2px;
+    justify-content: center;
+    font-size: var(--font-xs);
+    white-space: nowrap;
+  }
+  .training-stack .run-section-count {
+    display: none;
+  }
+  .training-stack .run-hero-card {
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+  .training-stack .run-score-band {
+    gap: var(--space-2);
+  }
+  .training-stack .run-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .training-stack .run-kpi-box {
+    border: 0;
+    padding: var(--space-1);
+    background: none;
+  }
+  .training-stack .run-kpi-box strong {
+    font-size: var(--font-sm);
+  }
+  .training-stack .run-stat-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .training-stack .run-stat-card {
+    border: 0;
+    background: none;
+    padding: 2px;
+  }
+  .training-stack .run-stat-name span,
+  .training-stack .run-deck-label,
+  .training-stack .run-deck-card-meta {
+    display: none;
+  }
+  .training-stack .run-stat-nums {
+    display: grid;
+  }
+  .training-stack .run-stat-nums strong {
+    font-size: var(--font-sm);
+  }
+  .training-stack .run-stat-nums small {
+    font-size: 10px;
+  }
+  .training-stack .run-deck-cards {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .training-stack .run-deck-card {
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    background: none;
+  }
+  .training-stack .run-deck-card img {
+    width: min(100%, 48px);
+    height: auto;
+    aspect-ratio: 1/1;
+  }
+  .run-signals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    font-size: var(--font-xs);
+  }
+  .run-signals strong {
+    display: none;
+  }
+}

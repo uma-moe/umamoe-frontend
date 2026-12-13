@@ -53,6 +53,7 @@
     GENERAL_SPARK_PRESET,
     SPARK_PRESETS_STORAGE_KEY,
     USER_SPARK_PRESETS_UPDATED_EVENT,
+    mergeSparkPresets,
     type SparkPresetProvider,
     type SparkSkillPreset
   } from '@/pages/companion/career/spark-presets';
@@ -341,7 +342,10 @@
     saveSimulatorCourse();
   });
 
-  const allPresets = $derived<SparkSkillPreset[]>([...builtInPresets, ...userPresets]);
+  const allPresets = $derived<SparkSkillPreset[]>(mergeSparkPresets(builtInPresets, userPresets));
+  const builtInIdSet = $derived(new Set(builtInPresets.map((p) => p.id)));
+  const effectiveBuiltInPresets = $derived(allPresets.filter((p) => builtInIdSet.has(p.id)));
+  const customUserPresets = $derived(allPresets.filter((p) => !builtInIdSet.has(p.id)));
   const activePreset = $derived<SparkSkillPreset>(
     allPresets.find((p) => p.id === activePresetId) ??
       builtInPresets.find((p) => p.id === 'loop-pace') ??
@@ -1316,8 +1320,8 @@
 
       {#if purpose === 'parent'}
         <LoopPresetPicker
-          {builtInPresets}
-          {userPresets}
+          builtInPresets={effectiveBuiltInPresets}
+          userPresets={customUserPresets}
           {activePreset}
           showGeneral={false}
           onselect={selectPreset}

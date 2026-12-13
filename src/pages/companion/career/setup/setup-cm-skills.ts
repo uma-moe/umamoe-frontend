@@ -1,10 +1,6 @@
 import { parseConditions } from '@/lib/game-data/skills/skill-conditions';
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import {
-  cmGet,
-  loadCmManifest,
-  snapshotPath
-} from '@/pages/competitive/champions-meeting/cm-data';
+import { cmGet, snapshotPath } from '@/pages/competitive/champions-meeting/cm-data';
 import {
   skillStyles,
   type SkillOverview
@@ -14,6 +10,8 @@ import {
   type SkillPoint,
   type StyleKey
 } from '@/pages/tools/skill-explorer/skill-explorer-data';
+import { readCachedCmJson, writeCachedCmJson } from './setup-cm-cache';
+import { clearCmDeckCache, loadSetupCmSnapshots } from './setup-cm-decks';
 import {
   SETUP_DISTANCES,
   SETUP_STYLES,
@@ -37,36 +35,47 @@ export interface SetupCmSkillDataset {
   snapshotCount: number;
 }
 
+const SNAPSHOT_TTL_MS = 7 * 24 * 60 * 60_000;
 const overviewCache = new Map<string, Promise<SkillOverview | null>>();
 
 function fetchSnapshotOverview(snapshotId: string): Promise<SkillOverview | null> {
   const cached = overviewCache.get(snapshotId);
   if (cached) return cached;
-  const req = cmGet<SkillOverview>(
-    snapshotPath(snapshotId, 'skills/overview'),
-    undefined,
-    snapshotId
-  ).catch(() => null);
+
+  const cacheKey = `skill-overview-v1:${snapshotId}`;
+  const req = (async (): Promise<SkillOverview | null> => {
+    const persisted = await readCachedCmJson<SkillOverview>(cacheKey, SNAPSHOT_TTL_MS);
+    if (persisted && Array.isArray(persisted.rows) && persisted.rows.length > 0) {
+      return persisted;
+    }
+
+    const fresh = await cmGet<SkillOverview>(
+      snapshotPath(snapshotId, 'skills/overview'),
+      undefined,
+      snapshotId
+    ).catch(() => null);
+
+    if (!fresh || !Array.isArray(fresh.rows) || fresh.rows.length === 0) {
+      overviewCache.delete(snapshotId);
+      return null;
+    }
+
+    void writeCachedCmJson(cacheKey, fresh);
+    return fresh;
+  })();
+
   overviewCache.set(snapshotId, req);
   return req;
 }
 
 export function clearCmSkillCache(): void {
   overviewCache.clear();
+  clearCmDeckCache();
 }
 
-function inferDistanceFromCourse(
-  course: string | undefined
-): 'Sprint' | 'Mile' | 'Medium' | 'Long' | undefined {
-  if (!course) return undefined;
-  const match = course.match(/(\d{3,4})\s*m/i);
-  if (!match) return undefined;
-  const meters = Number(match[1]);
-  if (!Number.isFinite(meters)) return undefined;
-  if (meters <= 1400) return 'Sprint';
-  if (meters <= 1800) return 'Mile';
-  if (meters <= 2400) return 'Medium';
-  return 'Long';
+export function prewarmSetupCmSkills(): void {
+  if (typeof fetch === 'undefined') return;
+  void loadSetupCmSkills([], [], 'all');
 }
 
 export function skillMatchesFilters(
@@ -276,36 +285,46 @@ async function loadExplorerFallback(
 
 export async function loadSetupCmSkills(
   distances: readonly SetupDistance[],
-  styles: readonly SetupStyle[]
+  styles: readonly SetupStyle[],
+  snapshotId = 'all'
 ): Promise<SetupCmSkillDataset> {
   if (typeof fetch === 'undefined') {
     return { metrics: new Map(), sourceLabel: 'Catalog order', source: 'none', snapshotCount: 0 };
   }
 
   try {
-    const manifest = await loadCmManifest();
-    const wantedCourses = new Set(
-      distances.map((d) => SETUP_DISTANCES.find((e) => e.id === d)?.cmCourseDistance)
-    );
+    const snapshots = await loadSetupCmSnapshots();
+    const chosenSnapshots: typeof snapshots = [];
+    let selectedSnapLabel: string | null = null;
 
-    const chosenSnapshots: typeof manifest.snapshots = [];
-    const seenCourseDistances = new Set<string>();
-    for (const snapshot of manifest.snapshots) {
-      if (!snapshot.skillAnalysis) continue;
-      const courseDist = snapshot.meta?.courseDistance ?? inferDistanceFromCourse(snapshot.meta?.course);
-      if (distances.length > 0 && (!courseDist || !wantedCourses.has(courseDist))) {
-        continue;
+    if (snapshotId && snapshotId !== 'all') {
+      const match = snapshots.find((snap) => snap.id === snapshotId && snap.hasSkillAnalysis);
+      if (match) {
+        chosenSnapshots.push(match);
+        selectedSnapLabel = match.label;
       }
-      const bucketKey = courseDist ?? snapshot.snapshotId;
-      if (seenCourseDistances.has(bucketKey)) continue;
-      seenCourseDistances.add(bucketKey);
-      chosenSnapshots.push(snapshot);
-      if (distances.length === 0 && chosenSnapshots.length >= 4) break;
+    } else {
+      const wantedDistances = new Set(distances);
+      const seenDistances = new Set<string>();
+      for (const snapshot of snapshots) {
+        if (!snapshot.hasSkillAnalysis) continue;
+        if (
+          distances.length > 0 &&
+          (!snapshot.distance || !wantedDistances.has(snapshot.distance))
+        ) {
+          continue;
+        }
+        const bucketKey = snapshot.distance ?? snapshot.id;
+        if (seenDistances.has(bucketKey)) continue;
+        seenDistances.add(bucketKey);
+        chosenSnapshots.push(snapshot);
+        if (distances.length === 0 && chosenSnapshots.length >= 4) break;
+      }
     }
 
     if (chosenSnapshots.length > 0) {
       const overviews = (
-        await Promise.all(chosenSnapshots.map((snap) => fetchSnapshotOverview(snap.snapshotId)))
+        await Promise.all(chosenSnapshots.map((snap) => fetchSnapshotOverview(snap.id)))
       ).filter((item): item is SkillOverview => item !== null && item.rows.length > 0);
 
       if (overviews.length > 0) {
@@ -313,23 +332,23 @@ export async function loadSetupCmSkills(
         const distPart =
           distances.length === 0
             ? 'All distances'
-            : distances
-                .map((d) => SETUP_DISTANCES.find((e) => e.id === d)?.short ?? d)
-                .join(' / ');
+            : distances.map((d) => SETUP_DISTANCES.find((e) => e.id === d)?.short ?? d).join(' / ');
         const stylePart =
           styles.length === 0
             ? 'All styles'
             : styles.map((s) => SETUP_STYLES.find((e) => e.id === s)?.short ?? s).join(' / ');
         return {
           metrics,
-          sourceLabel: `CM data (${distPart}, ${stylePart})`,
+          sourceLabel: selectedSnapLabel
+            ? `${selectedSnapLabel} (${stylePart})`
+            : `CM data (${distPart}, ${stylePart})`,
           source: 'cm',
           snapshotCount: overviews.length
         };
       }
     }
   } catch {
-    // Fall through to Skill Explorer model
+    return loadExplorerFallback(distances, styles);
   }
 
   return loadExplorerFallback(distances, styles);

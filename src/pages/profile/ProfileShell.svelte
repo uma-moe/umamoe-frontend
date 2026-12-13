@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte';
+  import { router } from '@/routes/router';
+  import ProfileVisibilityDialog from './ProfileVisibilityDialog.svelte';
   import { watchFactors } from '@/lib/game-data/factors/factors';
   import { umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
@@ -67,6 +69,8 @@
   let error = $state('');
   let hidden = $state(false);
   let isOwner = $state(false);
+  let ownershipFailed = $state(false);
+  let visibilityOpen = $state(false);
   let visibility = $state<ProfileVisibility>({ profile_hidden: false, hidden_sections: [] });
   let savingVisibility = $state(false);
   let visibilityReady = $state(false);
@@ -152,11 +156,25 @@
     }
   }
 
-  async function loadOwnership(request: ProfileSession): Promise<void> {
-    if (!request.userId) return;
-    const accounts = await authRepository.linkedAccounts().catch(() => []);
-    if (!isCurrent(request)) return;
-    isOwner = accounts.some((item) => item.account_id === request.accountId);
+  async function loadOwnership(request = session): Promise<void> {
+    if (!request || !isCurrent(request)) return;
+    ownershipFailed = false;
+    if (!request.userId) {
+      return;
+    }
+
+    try {
+      const accounts = await authRepository.linkedAccounts();
+      if (!isCurrent(request)) return;
+
+      isOwner = accounts.some(
+        (item) => item.account_id === request.accountId && item.verification_status === 'verified'
+      );
+    } catch {
+      if (isCurrent(request)) ownershipFailed = true;
+      return;
+    }
+
     if (isOwner) await loadVisibility(request);
   }
 
@@ -219,6 +237,8 @@
       hidden = false;
       profile = undefined;
       isOwner = false;
+      ownershipFailed = false;
+      visibilityOpen = String(router.route.search.visibility) === '1';
       visibility = { profile_hidden: false, hidden_sections: [] };
 
       visibilityReady = false;
@@ -420,13 +440,38 @@
                           })}
                       >
                         {visibility.profile_hidden ? 'Entire Profile Hidden' : 'Profile Visible'}
-                      </Button>{#if savingVisibility}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="shield"
+                        ariaLabel="Manage visibility"
+                        disabled={!visibilityReady}
+                        onclick={() => (visibilityOpen = true)}
+                      >
+                        Manage visibility
+                      </Button>
+                      {#if savingVisibility}
                         <Spinner size={14} />
                       {/if}
                     </div>
                   {/if}
                 </div>
               </header>
+              {#if ownershipFailed}
+                <Banner
+                  tone="danger"
+                  title="Could not check linked accounts"
+                >
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onclick={() => void loadOwnership()}
+                  >
+                    Retry account check
+                  </Button>
+                </Banner>
+              {/if}
               {#if visibilityError}
                 <div class="visibility-error">
                   <Banner
@@ -447,6 +492,15 @@
               {/if}
             </div>
           </Card>
+          {#if isOwner && visibilityReady && visibilityOpen}
+            <ProfileVisibilityDialog
+              {visibility}
+              {savingVisibility}
+              {visibilityError}
+              {toggleSection}
+              onclose={() => (visibilityOpen = false)}
+            />
+          {/if}
           <div class="profile-main">
             <div
               class="profile-tabs"

@@ -348,6 +348,12 @@
                     {factorNames(parents.pink)}
                   </li>
                 {/if}
+                {#if parents.green?.length}
+                  <li>
+                    <strong>Green</strong>
+                    {factorNames(parents.green)}
+                  </li>
+                {/if}
                 {#if parents.white.length > 0}
                   <li>
                     <strong>White:</strong>

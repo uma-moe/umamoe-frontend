@@ -23,6 +23,7 @@ import type {
   LiveAptitudesPayload,
   LiveCareerFactorsPayload,
   LiveCareerInspirationPayload,
+  SparkAncestor,
   LiveSkillTipPayload
 } from '../companion-live-state';
 import { discountedSkillCost, type RawAptitudeValues } from './career-planner';
@@ -386,6 +387,7 @@ export interface SparkRerollOddsResult {
   whiteCountBuckets: SparkWhiteCountBucket[];
   whiteStarBuckets: SparkWhiteCountBucket[];
   neededTargetBuckets: SparkWhiteCountBucket[];
+  lineage: ReturnType<typeof sparkLineage>;
   expectedNeededHits: number;
   moreNeededOneRollPct: number;
   moreNeededRemainingPct: number;
@@ -795,42 +797,95 @@ export function extractEligiblePinkKeys(
   return out.length > 0 ? out : ['turf'];
 }
 
+export function sparkLineage({
+  members = [],
+  catalog,
+  skills,
+  keyForSkill = whiteCandidateKeyForFactor
+}: {
+  members?: readonly SparkAncestor[];
+  catalog?: ReadonlyMap<number, MasterFactorEntry>;
+  skills?: ReadonlyMap<number, SkillData>;
+  keyForSkill?: (spark: DecodedSparkFactor) => string;
+}) {
+  const counts = new Map<string, number>();
+  const parents: { positionId: number; cardId: number; stars: Map<string, number> }[] = [];
+
+  for (const member of members) {
+    const stars = new Map<string, number>();
+
+    for (const id of member.factors) {
+      const spark = decodeFactorId(id, catalog, skills);
+      if (spark.color !== 'white' || spark.whiteKind !== 'skill') continue;
+
+      const key = keyForSkill(spark);
+      stars.set(key, Math.max(stars.get(key) ?? 0, spark.stars));
+    }
+
+    for (const key of stars.keys()) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+
+    if (member.positionId === 10 || member.positionId === 20) {
+      parents.push({ positionId: member.positionId, cardId: member.cardId, stars });
+    }
+  }
+
+  return {
+    counts,
+    memberCount: members.length,
+    parents: parents.sort((a, b) => a.positionId - b.positionId)
+  };
+}
+
+function skillSparkPool(
+  ids: readonly number[],
+  catalog?: ReadonlyMap<number, SkillData>,
+  lineageCounts?: ReadonlyMap<string, number>
+) {
+  const pool = [];
+  for (const id of new Set(ids)) {
+    if (id <= 0 || id >= 900000 || (id >= 100000 && id < 200000)) continue;
+
+    const sk = catalog?.get(id);
+    if (sk?.unique || sk?.inherited || (sk?.gradeValue ?? 0) < 0 || sk?.name.endsWith('×'))
+      continue;
+
+    const key = `skill:${Math.floor(id / 10)}`;
+    const isGold = sk?.rarity === 2 || sk?.rarity === 6;
+    let tier: LoopSkillRarity = 'white';
+    if (isGold) tier = 'gold';
+    else if (sk?.name.endsWith('◎')) tier = 'double-circle';
+
+    const procPct = generationChancePct(tier, lineageCounts?.get(key) ?? 0);
+    pool.push({ id, sk, key, isGold, procPct });
+  }
+
+  return pool;
+}
+
 export function collectWhiteCandidateProbs(params: {
   skillIds: readonly number[];
   skillsCatalog?: ReadonlyMap<number, SkillData>;
   g1WinCount: number;
   includeScenario?: boolean;
 }): number[] {
-  const probs: number[] = [];
-  const seenSkills = new Set<number>();
+  const skills = skillSparkPool(params.skillIds, params.skillsCatalog);
+  return whitePoolProbs(skills, params.g1WinCount, params.includeScenario);
+}
 
-  for (const id of params.skillIds) {
-    if (id <= 0 || seenSkills.has(id)) continue;
-    seenSkills.add(id);
-    if (id >= 900000 || (id >= 100000 && id < 200000)) continue;
-    const sk = params.skillsCatalog?.get(id);
-    if (sk) {
-      if (sk.unique || sk.inherited) continue;
-      if (sk.gradeValue !== undefined && sk.gradeValue < 0) continue;
-      if (sk.name.endsWith('×')) continue;
-      if (sk.rarity === 2 || sk.rarity === 6) {
-        probs.push(0.4);
-      } else if (sk.name.endsWith('◎')) {
-        probs.push(0.25);
-      } else {
-        probs.push(0.2);
-      }
-    } else {
-      probs.push(0.2);
-    }
-  }
-
-  const safeG1 = Math.max(0, Math.min(25, Math.trunc(params.g1WinCount)));
+function whitePoolProbs(
+  skills: ReturnType<typeof skillSparkPool>,
+  g1Wins: number,
+  includeScenario = true
+) {
+  const probs = skills.map((skill) => skill.procPct / 100);
+  const safeG1 = Math.max(0, Math.min(25, Math.trunc(g1Wins)));
   for (let i = 0; i < safeG1; i += 1) {
     probs.push(0.2);
   }
 
-  if (params.includeScenario !== false) {
+  if (includeScenario) {
     probs.push(0.2);
   }
 
@@ -2037,12 +2092,13 @@ export function computeSparkRerollOdds(params: {
   );
   const raceCandidateCount = distinctRaceEntries.length;
 
-  const whiteProbs = collectWhiteCandidateProbs({
-    skillIds: factors.skill_ids,
-    skillsCatalog: params.skillsCatalog,
-    g1WinCount: raceCandidateCount,
-    includeScenario: true
+  const lineage = sparkLineage({
+    members: factors.lineage,
+    catalog: params.factorsCatalog,
+    skills: params.skillsCatalog
   });
+  const skillPool = skillSparkPool(factors.skill_ids, params.skillsCatalog, lineage.counts);
+  const whiteProbs = whitePoolProbs(skillPool, raceCandidateCount);
   const countDist = whiteCountDistribution(whiteProbs);
   const starTotalDist = whiteStarTotalDistribution(whiteProbs, starDist);
 
@@ -2086,26 +2142,9 @@ export function computeSparkRerollOdds(params: {
   const wWeight = whiteStarWeight(targets.priority);
 
   const whiteDpItems: WhitePoolDpItem[] = [];
-  const seenSkillIds = new Set<number>();
-  for (const id of factors.skill_ids) {
-    if (id <= 0 || seenSkillIds.has(id)) continue;
-    seenSkillIds.add(id);
-    if (id >= 900000 || (id >= 100000 && id < 200000)) continue;
-    const sk = params.skillsCatalog?.get(id);
-    if (sk) {
-      if (sk.unique || sk.inherited) continue;
-      if (sk.gradeValue !== undefined && sk.gradeValue < 0) continue;
-      if (sk.name.endsWith('×')) continue;
-    }
-    const prob = sk
-      ? sk.rarity === 2 || sk.rarity === 6
-        ? 0.4
-        : sk.name.endsWith('◎')
-          ? 0.25
-          : 0.2
-      : 0.2;
+  for (const { id, sk, key, procPct } of skillPool) {
+    const prob = procPct / 100;
     const base = Math.floor(id / 10);
-    const key = `skill:${base}`;
     const factorFallback =
       params.factorsCatalog?.get(base * 100 + 2)?.name ??
       params.factorsCatalog?.get(base * 100 + 1)?.name;
@@ -2752,29 +2791,8 @@ export function computeSparkRerollOdds(params: {
       };
     };
 
-    const seenSkills = new Set<number>();
-    for (const id of factors.skill_ids) {
-      if (id <= 0 || seenSkills.has(id)) continue;
-      seenSkills.add(id);
-      if (id >= 900000 || (id >= 100000 && id < 200000)) continue;
-      const sk = params.skillsCatalog?.get(id);
-      if (sk) {
-        if (sk.unique || sk.inherited) continue;
-        if (sk.gradeValue !== undefined && sk.gradeValue < 0) continue;
-        if (sk.name.endsWith('×')) continue;
-      }
+    for (const { id, sk, key, isGold, procPct } of skillPool) {
       const base = Math.floor(id / 10);
-      const key = `skill:${base}`;
-      const isGold = sk ? sk.rarity === 2 || sk.rarity === 6 : id % 10 === 1;
-      const procPct = sk
-        ? isGold
-          ? 40
-          : sk.name.endsWith('◎')
-            ? 25
-            : 20
-        : id % 10 === 1
-          ? 40
-          : 20;
       const factorFallback =
         params.factorsCatalog?.get(base * 100 + 2)?.name ??
         params.factorsCatalog?.get(base * 100 + 1)?.name;
@@ -2924,7 +2942,7 @@ export function computeSparkRerollOdds(params: {
             kind: 'skill',
             id: w.id,
             name: w.name,
-            procPct: 20,
+            procPct: generationChancePct('white', lineage.counts.get(key) ?? 0),
             rolledStars: rolledByKey.get(key) ?? 0,
             candidateStars: candByKey.get(key) ?? 0
           },
@@ -2944,13 +2962,8 @@ export function computeSparkRerollOdds(params: {
     );
   })();
 
-  const rerollsUsed = Math.max(0, Math.trunc(factors.reroll_count || 0));
-  const maxRerolls = Math.max(
-    rerollsUsed,
-    factors.max_reroll_count && factors.max_reroll_count > 0
-      ? Math.trunc(factors.max_reroll_count)
-      : 1
-  );
+  const rerollsUsed = Math.max(candidateRoll ? 1 : 0, Math.trunc(factors.reroll_count));
+  const maxRerolls = Math.max(rerollsUsed, Math.trunc(factors.max_reroll_count ?? 1));
   const rerollsRemaining = Math.max(0, maxRerolls - rerollsUsed);
 
   const preset = getSparkLoopPreset(loopRole);
@@ -3319,6 +3332,7 @@ export function computeSparkRerollOdds(params: {
     whiteCountBuckets,
     whiteStarBuckets,
     neededTargetBuckets,
+    lineage,
     expectedNeededHits,
     moreNeededOneRollPct,
     moreNeededRemainingPct,

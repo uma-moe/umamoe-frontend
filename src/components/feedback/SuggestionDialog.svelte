@@ -7,14 +7,14 @@
   import { HttpError } from '@/services/http/http-client';
   import { buildVersion } from '@/services/site/site-services';
   import { DISCORD_SUPPORT_URL } from '@/services/site/site-links';
-  import { router } from '@/routes/router';
   import { CONTACT_MAX_LENGTH, readSavedContact, saveContact } from './feedback-contact';
 
   interface Props {
     open?: boolean;
+    companion?: boolean;
   }
 
-  let { open = $bindable(false) }: Props = $props();
+  let { open = $bindable(false), companion = false }: Props = $props();
 
   /** Discord rejects longer embed descriptions. */
   const MESSAGE_MAX = 2000;
@@ -35,6 +35,12 @@
 
   const remaining = $derived(MESSAGE_MAX - message.length);
   const canSubmit = $derived(message.trim().length > 0 && remaining >= 0 && !submitting);
+  const messagePrompt = $derived.by(() => {
+    if (!companion) return 'What would make uma.moe better?';
+    if (category !== 'bug') return 'What would make Companion better?';
+
+    return 'What were you doing in Companion? What did you expect, and what happened instead?';
+  });
 
   function reset() {
     sent = false;
@@ -60,11 +66,12 @@
       const handle = contact.trim();
       await appHttp.request('/api/suggestions', {
         method: 'POST',
+        referrerPolicy: 'origin',
         body: {
           category,
           message: message.trim(),
           contact: handle,
-          route: router.route.pathname,
+          route: location.pathname,
           version: buildVersion()
         }
       });
@@ -85,7 +92,9 @@
 <Dialog
   bind:open
   title="Send feedback"
-  description="Bugs, ideas, anything else. Only the team sees it."
+  description={companion
+    ? 'Only the team sees this. Leave out trainer IDs, pairing codes and upload keys.'
+    : 'Bugs, ideas, anything else. Only the team sees it.'}
   icon="send"
   onclose={reset}
 >
@@ -134,7 +143,7 @@
           bind:value={message}
           rows="5"
           maxlength={MESSAGE_MAX}
-          placeholder="What would make uma.moe better?"
+          placeholder={messagePrompt}
           required></textarea>
         <small>{remaining} characters left</small>
       </div>

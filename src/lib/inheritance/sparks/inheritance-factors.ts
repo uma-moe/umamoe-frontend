@@ -13,6 +13,7 @@ import {
   type InheritanceSearchFilters
 } from '../search/inheritance-search';
 import type { UqlSparkHighlight } from '../uql/uql-spark-highlight';
+import { sparkMetrics } from './spark-probability';
 
 export type FactorOwner = 'main' | 'left' | 'right';
 export type SparkOrder = 'main' | 'stars' | 'occurrences' | 'alphabetical';
@@ -28,6 +29,19 @@ export interface InheritanceFactor extends DecodedFactor {
   copies: number;
   mainStars: number;
   sources: FactorContribution[];
+}
+
+export function inheritanceFactorMetrics(
+  factor: InheritanceFactor,
+  sourceAffinity: (source: FactorContribution) => number,
+  perRun: boolean
+) {
+  const sources = factor.sources.map((source) => ({
+    spark: { type: factor.type, level: source.level },
+    affinity: sourceAffinity(source)
+  }));
+
+  return sparkMetrics(sources, perRun);
 }
 
 /** Angular highlights selected requirements, not every spark in a matching record. */
@@ -126,7 +140,7 @@ function orderFactors(factors: InheritanceFactor[], order: SparkOrder): Inherita
 }
 
 export function inheritanceFactors(
-  record: InheritanceRecord,
+  record: InheritanceRecord | VeteranRecord,
   split = false,
   focus?: FactorOwner,
   partner?: VeteranRecord,
@@ -151,22 +165,33 @@ export function inheritanceFactors(
     });
   };
 
-  for (const owner of ['main', 'left', 'right'] as const) {
-    if (focus && focus !== owner) continue;
-    add(record[`${owner}Blue`], owner, 'p1', 0);
-    add(record[`${owner}Pink`], owner, 'p1', 1);
-    add(record[`${owner}Green`], owner, 'p1', 5);
-    for (const encoded of record[`${owner}White`]) add(encoded, owner, 'p1', 3);
-  }
+  function addVeteran(veteran: VeteranRecord, side: 'p1' | 'p2') {
+    if (!focus || focus === 'main') {
+      for (const factor of veteran.factors) add(factor.id * 10 + factor.level, 'main', side);
+    }
 
-  if (partner && !focus) {
-    for (const factor of partner.factors) add(factor.id * 10 + factor.level, 'main', 'p2');
-    for (const parent of partner.parents) {
+    for (const parent of veteran.parents) {
       if (parent.positionId !== 10 && parent.positionId !== 20) continue;
-      for (const factor of parent.factors)
-        add(factor.id * 10 + factor.level, parent.positionId === 10 ? 'left' : 'right', 'p2');
+      const owner = parent.positionId === 10 ? 'left' : 'right';
+      if (focus && focus !== owner) continue;
+
+      for (const factor of parent.factors) add(factor.id * 10 + factor.level, owner, side);
     }
   }
+
+  if ('schemaVersion' in record) {
+    addVeteran(record, 'p1');
+  } else {
+    for (const owner of ['main', 'left', 'right'] as const) {
+      if (focus && focus !== owner) continue;
+      add(record[`${owner}Blue`], owner, 'p1', 0);
+      add(record[`${owner}Pink`], owner, 'p1', 1);
+      add(record[`${owner}Green`], owner, 'p1', 5);
+      for (const encoded of record[`${owner}White`]) add(encoded, owner, 'p1', 3);
+    }
+  }
+
+  if (partner && !focus) addVeteran(partner, 'p2');
 
   if (split || focus) return orderFactors(sources, order);
   const merged = new Map<number, InheritanceFactor>();
@@ -179,6 +204,8 @@ export function inheritanceFactors(
       current.sources.push(...factor.sources);
     } else merged.set(factor.id, { ...factor, sources: [...factor.sources], owner: undefined });
   }
+
+  if ('schemaVersion' in record) return orderFactors([...merged.values()], order);
 
   // Older records expose only combined arrays. Never count totals a second time.
   for (const [group, values] of [

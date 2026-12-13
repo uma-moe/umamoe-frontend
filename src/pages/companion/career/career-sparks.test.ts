@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import type { LiveCareerPacketPayload } from '../companion-live-state';
+import { careerPacketLineage, type LiveCareerPacketPayload } from '../companion-live-state';
 import { extractPacketWinSaddleIds } from './career-helper';
 import type { MasterFactorEntry } from './local-master';
 import {
@@ -204,6 +204,83 @@ describe('career-sparks decoding and probabilities', () => {
 });
 
 describe('career-sparks scoring, readiness, reroll odds, and comparison', () => {
+  it('uses each veteran once for a skill and preserves each direct parent’s best stars', () => {
+    const lineage = careerPacketLineage({
+      capture_id: 'test',
+      turn: 78,
+      card_id: 100601,
+      scenario_id: 1,
+      fans: 0,
+      deck_ids: [],
+      kind: 'home',
+      career_static: {},
+      data: {
+        single_mode_load_common: {
+          chara_info: {
+            succession_chara_array: [
+              { position_id: 20, card_id: 100401, factor_id_array: [2003301, 2003303] },
+              {
+                position_id: 10,
+                card_id: 100301,
+                factor_info_array: [{ factor_id: 200330, level: 2 }]
+              },
+              { position_id: 11, card_id: 100201, factor_id_array: [2003301] },
+              { position_id: 11, card_id: 100201, factor_id_array: [2003301] },
+              { position_id: 111, card_id: 100901, factor_id_array: [2003302] },
+              null
+            ]
+          }
+        }
+      }
+    });
+    const targets = {
+      priority: 'whites' as const,
+      wantedBlueStats: new Set<number>(),
+      wantedPinkKeys: new Set<PinkAptitudeKey>(),
+      wantedWhiteKeys: new Set(['skill:20033'])
+    };
+    const factors = {
+      ...SAMPLE_CAREER_FACTORS,
+      factors: [103],
+      skill_ids: [200331],
+      win_saddle_ids: [],
+      lineage
+    };
+
+    const odds = computeSparkRerollOdds({
+      factors,
+      targets,
+      factorsCatalog: SAMPLE_FACTORS_CATALOG,
+      skillsCatalog: makeSkillsCatalog()
+    });
+
+    const key = 'skill:20033';
+    expect(odds.lineage.memberCount).toBe(3);
+    expect(odds.lineage.counts.get(key)).toBe(3);
+    const starsByParent = odds.lineage.parents.map((parent) => [
+      parent.cardId,
+      parent.stars.get(key)
+    ]);
+    expect(starsByParent).toEqual([
+      [100301, 2],
+      [100401, 3]
+    ]);
+    expect(odds.whiteCandidates.find((skill) => skill.key === key)?.procPct).toBe(53.2);
+    expect(odds.moreNeededOneRollPct).toBe(53.2);
+    expect(odds.expectedWhites).toBe(0.7);
+  });
+
+  it('respects a zero reroll budget and omits unavailable parent columns', () => {
+    const odds = computeSparkRerollOdds({
+      factors: { ...SAMPLE_CAREER_FACTORS, max_reroll_count: 0 },
+      targets: { priority: 'balanced', wantedBlueStats: new Set(), wantedPinkKeys: new Set() }
+    });
+
+    expect(odds.rerollsRemaining).toBe(0);
+    expect(odds.moreNeededRemainingPct).toBe(0);
+    expect(odds.lineage.parents).toEqual([]);
+  });
+
   it('computes live spark readiness and closest stat threshold nudge', () => {
     const readiness = computeLiveSparkReadiness({
       stats: [1150, 540, 1085, 450, 720],

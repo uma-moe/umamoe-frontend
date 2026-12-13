@@ -100,6 +100,7 @@ import type {
   LiveTrainingTurnPayload
 } from '../companion-live-state';
 import type { TurnHistoryEntry } from '../companion-bridge.svelte';
+import { careerRaceReservations } from './live-race-reservations';
 import type { AnalyticsRollupEntry } from '../companion-repository';
 import {
   buildStatBars,
@@ -113,7 +114,7 @@ import {
   type CareerEndingBonusEstimate,
   type CareerStatBarData
 } from './career-planner';
-import type { ScenarioBenchmarks } from '@/pages/training/training-types';
+import type { PaceScenario } from '@/pages/training/turn-pace';
 
 export interface CareerGameCatalog {
   characters: ReadonlyMap<number, CharacterData>;
@@ -690,7 +691,6 @@ interface PacketOverlay {
   evaluationMap: Map<number, number>;
   storyStepMap: Map<number, number>;
   groupOutingStepsMap: Map<number, number[]>;
-  reservedRaces: Array<{ year: number; program_id: number }>;
   aptitudes: LiveTrainingTurnPayload['aptitudes'];
   selectedRunningStyle: number | null;
   activeGoddessIds: Set<number>;
@@ -1031,32 +1031,6 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     }
   }
 
-  const reservedRaces: Array<{ year: number; program_id: number }> = [];
-  const rawReserved = Array.isArray(data.reserved_race_array)
-    ? data.reserved_race_array
-    : Array.isArray(common?.reserved_race_array)
-      ? common.reserved_race_array
-      : [];
-  for (const entry of rawReserved) {
-    if (!isRecord(entry)) continue;
-    if (Array.isArray(entry.race_array)) {
-      const deckNum = asOptionalInt(entry.deck_num);
-      if (deckNum !== null && deckNum !== 0) continue;
-      for (const raceItem of entry.race_array) {
-        if (!isRecord(raceItem)) continue;
-        const programId = asInt(raceItem.program_id);
-        if (programId > 0) {
-          reservedRaces.push({ year: asInt(raceItem.year, 1), program_id: programId });
-        }
-      }
-    } else {
-      const programId = asInt(entry.program_id);
-      if (programId > 0) {
-        reservedRaces.push({ year: asInt(entry.year, 1), program_id: programId });
-      }
-    }
-  }
-
   const activeGoddessIds = new Set<number>();
   const venusSet = getScenarioDataset(data, common, 'venus_data_set');
   if (Array.isArray(venusSet?.venus_spirit_active_effect_info_array)) {
@@ -1088,7 +1062,6 @@ function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOve
     evaluationMap,
     storyStepMap,
     groupOutingStepsMap,
-    reservedRaces,
     aptitudes: extractPacketAptitudes(charaInfo),
     selectedRunningStyle,
     activeGoddessIds,
@@ -2783,7 +2756,7 @@ export function buildLiveCareerViewModel(params: {
   packet: LiveCareerPacketPayload | null;
   catalog: CareerGameCatalog;
   benchmarks?: readonly AnalyticsRollupEntry[];
-  scenarioBenchmark?: ScenarioBenchmarks | null;
+  scenarioBenchmark?: PaceScenario | null;
   turnHistory?: readonly TurnHistoryEntry[];
   skillShopOverlay?: LiveSkillShopOverlay | null;
   sparkTargets?: SparkRerollTargets;
@@ -3665,8 +3638,7 @@ export function buildLiveCareerViewModel(params: {
     }
   }
 
-  const rawReservedRaces =
-    turn && turn.reserved_races.length > 0 ? turn.reserved_races : (overlay?.reservedRaces ?? []);
+  const rawReservedRaces = careerRaceReservations(turn, sameTurnPacket);
 
   const routeGoals = resolveTraineeRouteGoals(cardId, scenarioId, maxTurns, catalog);
 
@@ -4169,7 +4141,6 @@ export function buildLiveCareerViewModel(params: {
   const spPerTurn = Math.round((skillPoints / Math.max(1, turnNumber)) * 10) / 10;
   const livePaceJudge = judgeLiveRunPace({
     turn: turnNumber,
-    maxTurns,
     totalStats,
     scenarioId,
     scenarioBenchmark

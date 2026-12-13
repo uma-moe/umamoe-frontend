@@ -1,0 +1,327 @@
+.deck-header {
+  gap: var(--space-2) var(--space-3);
+}
+.deck-header .setup-form-head__title {
+  flex: 1 1 auto;
+  column-gap: var(--space-4);
+}
+.composition,
+.bonuses {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.composition {
+  flex-wrap: wrap;
+}
+.bonuses {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+.bonuses strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.deck-full-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.deck-full-row:not(.empty-deck) .deck-full-slot {
+  container: support-slot / inline-size;
+  aspect-ratio: auto;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  --control-height: 26px;
+  --menu-width: 100%;
+  --inspect-popover-width: 340px;
+  --inspect-popover-padding: 12px;
+}
+.card-art {
+  position: relative;
+}
+.card-options {
+  position: absolute;
+  bottom: 6%;
+  right: 6%;
+  z-index: 1;
+  --control-height: 24px;
+}
+.card-options :global(.trigger.icon-only) {
+  background: rgb(0 0 0 / 78%);
+  color: white;
+  border: 0;
+  border-radius: 50%;
+}
+.card-options :global(.trigger svg) {
+  color: inherit;
+  flex: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card-art:not(:hover, :focus-within) .card-options:not(:has(:global([aria-expanded='true']))) {
+    opacity: 0;
+  }
+}
+.card-options :global(.trigger.icon-only:is(:hover, [aria-expanded='true'])) {
+  background: var(--color-accent);
+  color: var(--button-primary-text);
+}
+.card-state {
+  position: absolute;
+  inset: auto auto 7% 6%;
+  color: white;
+  background: rgb(0 0 0 / 80%);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  display: grid;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+}
+.live {
+  display: inline-flex;
+  color: var(--accent-secondary);
+}
+.deck-full-slot .deck-card-surface {
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  width: 100%;
+  height: auto;
+  max-height: 142px;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+}
+.deck-full-row .deck-card-art {
+  object-position: center 22%;
+}
+.swap-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  font-size: var(--font-sm);
+  font-weight: 700;
+  color: white;
+  background: rgb(0 0 0 / 65%);
+  opacity: 0;
+}
+.deck-card-surface:is(:focus-visible, :hover) .swap-label {
+  opacity: 1;
+}
+.deck-full-slot > :global(.inspect),
+.deck-full-slot > :global(.inspect > .trigger) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+.card-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  font-size: var(--font-xs);
+  line-height: 1.3;
+  color: var(--text-secondary);
+  padding-top: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+.card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  white-space: nowrap;
+}
+.card-title strong {
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-title :global(svg) {
+  flex: none;
+}
+.card-summary:hover .card-title,
+.deck-full-slot:has(:global(.inspect.open)) .card-title,
+.card-metrics .matched strong {
+  color: var(--color-accent);
+}
+.card-level {
+  --menu-width: 100%;
+  min-width: 0;
+  margin-block: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.card-level :global(.menu > .trigger) {
+  justify-content: space-between;
+  gap: 1px;
+  padding-inline: var(--space-1);
+  white-space: nowrap;
+  font-size: var(--font-xs);
+}
+.card-level :global(.menu > .trigger:hover) {
+  background: var(--bg-tertiary);
+}
+.card-level :global(.lb-diamonds) {
+  gap: 0;
+}
+.deck-picker-dialog__mode .card-level {
+  min-width: 105px;
+}
+.card-metrics {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+.card-metrics > span {
+  display: grid;
+  gap: 1px;
+  justify-items: center;
+}
+.card-metrics strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: var(--font-sm);
+}
+.slot-details {
+  min-width: 0;
+  font-size: var(--font-sm);
+}
+.slot-details .setup-inspect-card__head {
+  padding-right: 22px;
+}
+.slot-details .setup-inspect-stat {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+@container support-slot (width < 117px) {
+  .card-title strong,
+  .card-level :global(.lb-diamonds) {
+    font-size: var(--font-xs);
+  }
+  .card-title {
+    line-height: 1.15;
+    height: 2lh;
+  }
+  .card-title strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+  }
+  .card-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+  .card-metrics > span {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .card-metrics strong {
+    font-size: inherit;
+  }
+}
+@container support-slot (width < 106px) {
+  .card-level :global(.lb-diamonds svg) {
+    width: 8px;
+  }
+  .card-level :global(.menu > .trigger) {
+    padding-inline: 2px;
+  }
+  .card-options {
+    --control-height: 21px;
+  }
+  .card-state {
+    font-size: 10px;
+  }
+}
+@container support-slot (width < 88px) {
+  .card-level :global(.trigger > svg) {
+    display: none;
+  }
+}
+@container setup-editor (width < 540px) {
+  .deck-full-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .deck-full-slot .deck-card-surface {
+    max-height: 105px;
+  }
+}
+.deck-icon,
+.compact-totals {
+  display: none;
+}
+.deck-header.editing,
+.deck-header.editing .setup-form-head__title,
+.deck-header.editing .composition,
+.deck-header.editing .setup-type-strip,
+.deck-header.editing .setup-form-head__actions {
+  flex-wrap: nowrap;
+}
+.deck-header.editing .setup-form-head__title {
+  flex: none;
+}
+.deck-header.editing .setup-form-head__actions {
+  flex: 1;
+}
+.deck-header.editing .setup-form-head__actions .cw-inline-preset {
+  min-width: 0;
+  width: auto;
+}
+@container setup-editor (width < 820px) {
+  .deck-header.editing,
+  .deck-header.editing .setup-form-head__title {
+    gap: var(--space-2);
+  }
+  .deck-header.editing .deck-text,
+  .deck-header.editing .composition:has(.setup-type-strip) h3 {
+    display: none;
+  }
+  .deck-header.editing .deck-icon {
+    display: flex;
+  }
+  .deck-header.editing .setup-form-head__actions :global(.ui-button) {
+    width: var(--control-height);
+    padding: 0;
+  }
+  .deck-header.editing .bonuses {
+    gap: var(--space-2);
+  }
+}
+@container setup-editor (width < 650px) {
+  .deck-header.editing .setup-type-strip:has(> :nth-child(5)) {
+    display: none;
+  }
+}
+@container setup-editor (width < 540px) {
+  .deck-header.editing .deck-totals {
+    display: none;
+  }
+  .compact-totals {
+    display: flex;
+    color: var(--text-secondary);
+  }
+}
+@container setup-editor (width < 445px) {
+  .deck-header.editing .setup-type-strip {
+    display: none;
+  }
+  .deck-header.editing .setup-form-head__title {
+    gap: var(--space-1);
+  }
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import Icon from '@/components/Icon.svelte';
   import type { IconName } from '@/components/icon-types';
 
@@ -141,74 +142,55 @@
   ]);
 </script>
 
-<section
-  class="integrations-card"
-  class:compact
-  aria-label="uma.moe integrations"
+<Disclosure
+  id="companion-tools"
+  title="More uma.moe tools"
+  icon="grid"
 >
-  <header class="integrations-head">
-    <h3>uma.moe Integrations</h3>
-    <Button
-      variant="ghost"
-      size="sm"
-      href={accountId ? `/profile/${accountId}` : '/settings'}
-    >
-      {accountId ? 'Open Profile' : 'Account Settings'}
-    </Button>
-  </header>
-
-  <div class="integrations-grid">
-    {#each links as item (item.id)}
-      <a
-        class="integration-tile"
-        href={item.href}
-        data-preload="hover"
+  <section
+    class="integrations-card"
+    class:compact
+    aria-label="uma.moe integrations"
+  >
+    <div class="integrations-grid">
+      {#each links as item (item.id)}
+        <a
+          class="integration-tile"
+          href={item.href}
+          data-preload="hover"
+        >
+          <Icon
+            name={item.icon}
+            size={15}
+          />
+          <span class="label-full">{item.label}</span>
+          <span class="label-short">{item.shortLabel}</span>
+        </a>
+      {/each}
+      <Button
+        variant="ghost"
+        size="sm"
+        href={accountId ? `/profile/${accountId}` : '/settings'}
       >
-        <Icon
-          name={item.icon}
-          size={15}
-        />
-        <span class="label-full">{item.label}</span>
-        <span class="label-short">{item.shortLabel}</span>
-      </a>
-    {/each}
-  </div>
-</section>
+        {accountId ? 'Open Profile' : 'Account Settings'}
+      </Button>
+    </div>
+  </section>
+</Disclosure>
 
 <style>
   .integrations-card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--card-surface-border);
-    border-radius: var(--radius-lg);
-    background: var(--card-surface-bg);
-    box-shadow: var(--card-surface-shadow);
     container-type: inline-size;
-  }
-
-  .integrations-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .integrations-head h3 {
-    margin: 0;
-    font-size: var(--font-md);
-    white-space: nowrap;
   }
 
   .integrations-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-2);
   }
 
   .compact .integrations-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .integration-tile {
@@ -253,13 +235,9 @@
   }
 
   @container (max-width: 680px) {
-    .integrations-card {
-      padding: var(--space-3);
-    }
-
     .integrations-grid,
     .compact .integrations-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .label-full {

@@ -9,8 +9,8 @@ import {
   isAncestorsDeckPartner,
   planGrandMastersStrategy
 } from './career-gm';
-import { getParseTier, interpolatePercentile } from '@/pages/training/training-analysis';
-import type { PercentileBand, ScenarioBenchmarks } from '@/pages/training/training-types';
+import { getParseTier } from '@/pages/training/training-analysis';
+import { parseRank, type PaceScenario } from '@/pages/training/turn-pace';
 import { parseConditions } from '@/lib/game-data/skills/skill-conditions';
 import { getRankInfo, getRankInfoFromScore, getStatRankInfo, type RankInfo } from '@/lib/rank';
 import type { SkillData } from '@/lib/game-data/skills/skills';
@@ -942,105 +942,36 @@ export function computeScenarioAdvisories(params: {
   return out.slice(0, 3);
 }
 
-const SCENARIO_FINAL_STAT_MEDIAN: Record<number, number> = {
-  1: 3350,
-  2: 3600,
-  3: 4350,
-  4: 4150,
-  5: 4650,
-  6: 4700,
-  7: 5100
-};
-
-function syntheticTurnStatBand(turn: number, maxTurns: number, scenarioId: number): PercentileBand {
-  const safeMax = Math.max(1, maxTurns);
-  const progress = Math.max(0, Math.min(1, (turn - 1) / Math.max(1, safeMax - 1)));
-  const finalMedian = SCENARIO_FINAL_STAT_MEDIAN[scenarioId] ?? 3700;
-  // Realistic Turn 1 total including base 3-star trainee (~480-520) plus legacy parent stats (~200-240).
-  const startStats = 740;
-  // Junior year trains steadily before races; Classic/Senior accelerate as rainbows unlock.
-  const curve = 0.62 * progress + 0.38 * Math.pow(progress, 1.65);
-  const p50 = Math.round(startStats + (finalMedian - startStats) * curve);
-  const spread = 0.12 + 0.06 * Math.sqrt(progress);
-  return {
-    p10: Math.round(p50 * (1 - spread * 1.45)),
-    p25: Math.round(p50 * (1 - spread * 0.72)),
-    p50,
-    p75: Math.round(p50 * (1 + spread * 0.68)),
-    p90: Math.round(p50 * (1 + spread * 1.32)),
-    p95: Math.round(p50 * (1 + spread * 1.65)),
-    p99: Math.round(p50 * (1 + spread * 2.1))
-  };
-}
-
-/**
- * Evaluates live mid-run luck/pace against empirical scenario turn percentiles (or a scenario-calibrated
- * baseline when live R2 curves are not yet published for the scenario), producing an FFLogs-style
- * "Better than X% of runs at Turn T" verdict.
- */
 export function judgeLiveRunPace(params: {
   turn: number;
-  maxTurns: number;
   totalStats: number;
   scenarioId: number;
-  scenarioBenchmark?: ScenarioBenchmarks | null;
+  scenarioBenchmark?: PaceScenario | null;
 }): CareerLivePaceJudge | null {
-  if (params.turn < 1 || params.totalStats <= 0) return null;
+  const { turn, totalStats, scenarioId, scenarioBenchmark } = params;
+  if (scenarioBenchmark?.id !== scenarioId || totalStats <= 0) return null;
 
-  const curves = params.scenarioBenchmark?.turn_curves ?? [];
-  let band: PercentileBand | null = null;
-  let sampleRuns = 0;
+  const point = scenarioBenchmark.turns.get(turn);
+  if (!point) return null;
 
-  if (curves.length > 0) {
-    let best = curves[0]!;
-    let bestDist = Math.abs(best.turn - params.turn);
-    for (const pt of curves) {
-      const dist = Math.abs(pt.turn - params.turn);
-      if (dist < bestDist) {
-        best = pt;
-        bestDist = dist;
-      }
-    }
-    if (bestDist <= 3 && best.stat_sum.p50 > 0) {
-      band = best.stat_sum;
-      sampleRuns = best.sample_count || params.scenarioBenchmark?.sample_runs || 0;
-    }
-  }
+  const parsePct = parseRank(totalStats, point.stats);
+  if (parsePct === null) return null;
 
-  if (!band) {
-    band = syntheticTurnStatBand(params.turn, params.maxTurns, params.scenarioId);
-  }
-
-  const rawPct = interpolatePercentile(params.totalStats, band);
-  const parsePct = Math.max(1, Math.min(99, Math.round(rawPct)));
-  const tierInfo = getParseTier(parsePct);
-  const verdict =
-    parsePct >= 99
-      ? 'God Roll'
-      : parsePct >= 90
-        ? 'Highroll'
-        : parsePct >= 75
-          ? 'Strong Pace'
-          : parsePct >= 45
-            ? 'On Pace'
-            : parsePct >= 25
-              ? 'Behind'
-              : 'Lowroll';
-
-  const medianStatsAtTurn = Math.round(band.p50);
-  const p90StatsAtTurn = Math.round(band.p90);
-  const deltaVsMedian = Math.round(params.totalStats - medianStatsAtTurn);
-  const signedDelta = deltaVsMedian >= 0 ? `+${deltaVsMedian}` : `${deltaVsMedian}`;
-  const detail = `Turn ${params.turn}: ${params.totalStats.toLocaleString('en-US')} total stats (${signedDelta} vs ${medianStatsAtTurn.toLocaleString('en-US')} median, Top 10%: ${p90StatsAtTurn.toLocaleString('en-US')}), better than ${parsePct}% of runs at this turn.`;
+  const tier = getParseTier(parsePct).tier;
+  const verdict = parsePct >= 90 ? 'Top 10%' : 'Stat pace';
+  const medianStatsAtTurn = Math.round(point.median);
+  const deltaVsMedian = totalStats - medianStatsAtTurn;
+  const gap = deltaVsMedian > 0 ? '+' + deltaVsMedian : String(deltaVsMedian);
+  const detail = `T${turn} starting stats, P${parsePct} across ${point.runs.toLocaleString('en-US')} runs in this scenario. ${totalStats.toLocaleString('en-US')} stats (${gap} vs median). Top 10% starts at ${Math.round(point.topTen).toLocaleString('en-US')}.`;
 
   return {
     parsePct,
-    tier: tierInfo.tier,
+    tier,
     verdict,
     detail,
     medianStatsAtTurn,
-    p90StatsAtTurn,
+    p90StatsAtTurn: Math.round(point.topTen),
     deltaVsMedian,
-    sampleRuns
+    sampleRuns: point.runs
   };
 }

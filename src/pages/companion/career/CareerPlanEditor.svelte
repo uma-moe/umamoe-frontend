@@ -14,6 +14,7 @@
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import type { GameRegion } from '../companion-live-state';
   import type { SupportRosterEntry } from '../companion-repository';
+  import { normalizeParentsPayload } from './setup/career-setup-state';
   import CareerPlanSkillPicker from './CareerPlanSkillPicker.svelte';
   import {
     BLUE_FACTOR_TEXT,
@@ -26,7 +27,6 @@
     CAREER_PLAN_NAME_MAX_LENGTH,
     CAREER_PLAN_STYLE_OPTIONS,
     careerPlanRepository,
-    type CareerPlanParentsPayload,
     type CareerPlanRecord,
     type CareerPlanSkillTargets,
     type CareerPlanStyle,
@@ -130,6 +130,7 @@
     slots: initialSlots(),
     blue: initialPlan?.parents?.[0]?.blue ?? [],
     pink: initialPlan?.parents?.[0]?.pink ?? [],
+    green: initialPlan?.parents?.[0]?.green ?? [],
     white: initialPlan?.parents?.[0]?.white ?? [],
     parentNote: initialPlan?.parents?.[0]?.note ?? '',
     visibility: initialPlan?.visibility ?? 'private'
@@ -143,6 +144,7 @@
   let slots = $state<DraftSlot[]>(seed.slots);
   let blue = $state<number[]>(seed.blue);
   let pink = $state<number[]>(seed.pink);
+  let green = $state<number[]>(seed.green);
   let white = $state<number[]>(seed.white);
   let whiteQuery = $state('');
   const whiteResults = $derived(searchWhiteFactors(factorOptions(), whiteQuery, white));
@@ -160,7 +162,7 @@
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   }
 
-  function whiteName(factorId: number): string {
+  function factorName(factorId: number): string {
     return factorMetadata(factorId)?.text ?? `Factor ${factorId}`;
   }
 
@@ -200,19 +202,9 @@
 
   const extraParents = initialPlan?.parents?.slice(1) ?? [];
 
-  const parentsPayload = $derived.by<CareerPlanParentsPayload[]>(() => {
-    const trimmedNote = parentNote.trim() || null;
-    if (
-      blue.length === 0 &&
-      pink.length === 0 &&
-      white.length === 0 &&
-      !trimmedNote &&
-      extraParents.length === 0
-    ) {
-      return [];
-    }
-    return [{ blue, pink, white, note: trimmedNote }, ...extraParents];
-  });
+  const parentsPayload = $derived(
+    normalizeParentsPayload({ blue, pink, green, white, note: parentNote }, extraParents)
+  );
 
   const deckPayload = $derived(
     slots.flatMap((slot) => {
@@ -457,9 +449,17 @@
 
       <div class="career-plan-editor__whites">
         <div class="career-plan-editor__chips">
+          {#each green as factorId (factorId)}
+            <FilterChip
+              label={factorName(factorId)}
+              selected
+              removable
+              onremove={() => (green = green.filter((id) => id !== factorId))}
+            />
+          {/each}
           {#each white as factorId (factorId)}
             <FilterChip
-              label={whiteName(factorId)}
+              label={factorName(factorId)}
               selected
               removable
               onremove={() => (white = white.filter((id) => id !== factorId))}
@@ -548,6 +548,7 @@
 {#if pickingFor !== null}
   <Dialog
     open={true}
+    placement="top"
     title={`Slot ${pickingFor + 1}: pick a support card`}
     compact
     maxWidth="820px"

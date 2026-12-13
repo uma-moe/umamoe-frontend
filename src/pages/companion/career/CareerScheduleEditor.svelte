@@ -341,8 +341,7 @@
       <textarea
         rows="3"
         placeholder={'[{ "raceName": "Asahi Hai Futurity Stakes", "year": "Junior Year", "turn": "12_01" }]'}
-        bind:value={historyText}
-      ></textarea>
+        bind:value={historyText}></textarea>
     </label>
     <div class="career-schedule-editor__actions">
       <Button

@@ -8,6 +8,12 @@ export interface RaceBadgeData {
   placement?: number;
   affinityGain?: number;
   selected?: boolean;
+  distance?: number;
+  surface?: 'Turf' | 'Dirt';
+  fans?: number;
+  needFans?: number;
+  fillyOnly?: boolean;
+  hasG1Spark?: boolean;
 }
 
 export interface RaceScheduleSlot {

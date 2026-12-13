@@ -34,17 +34,22 @@ import {
   isClearedCareerRacePreview,
   parseCareerFactorsFromVeteransDelta,
   parseDesktopCompanionStatus,
+  parseFollowedFriendRentalList,
   parseLiveCareerEvent,
+  careerPacketLineage,
   parseLiveCareerFactors,
   parseLiveCareerInspiration,
   parseLiveCareerPacket,
   parseLiveCareerPhase,
   parseLiveCareerRacePreview,
   parseLiveEventEffects,
+  parseLiveFollowedFriendRentals,
+  parseLivePreCareerState,
   parseLiveRaceResult,
   parseLiveTeamTrialMatch,
   parseLiveTrainingSelect,
   parseLiveTrainingTurn,
+  parseScreenshotRenderRequest,
   shouldAcceptCareerPacket,
   toDesktopWireWindowAction,
   toDesktopWireWindowLayout,
@@ -60,13 +65,19 @@ import {
   type LiveCareerPhasePayload,
   type LiveCareerRacePreviewPayload,
   type LiveEventEffectsPayload,
+  type LiveFollowedFriendRentalPayload,
+  type LivePreCareerStatePayload,
   type LiveRaceResultPayload,
   type LiveSkillShopOverlay,
   type LiveSkillTipPayload,
   type LiveTeamTrialMatchPayload,
   type LiveTrainingSelectPayload,
-  type LiveTrainingTurnPayload
+  type LiveTrainingTurnPayload,
+  type PreCareerHighlightCommandPayload,
+  type ScreenshotHotkey,
+  type ScreenshotLayout
 } from './companion-live-state';
+import { handleCompanionScreenshotRequest } from './screenshot-worker';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './companion-worker';
 
 const PAIRING_STORAGE_KEY = 'uma:companion-pairing';
@@ -95,6 +106,10 @@ export interface DesktopSettingsPatch {
   windowLayout?: DesktopWindowLayout;
   companionBrowser?: string;
   discordRpc?: boolean;
+  screenshotLayout?: ScreenshotLayout;
+  screenshotAutoSave?: boolean;
+  screenshotShowLooped?: boolean;
+  screenshotHotkey?: ScreenshotHotkey;
   closeWindow?: boolean;
   relaunchWindow?: boolean;
 }
@@ -153,6 +168,8 @@ interface MirroredBridgeState {
   lastRaceResult: LiveRaceResultPayload | null;
   inspirationEvents: Array<[number, LiveCareerInspirationPayload]>;
   livePhase: LiveCareerPhasePayload | null;
+  livePreCareer: LivePreCareerStatePayload | null;
+  followedFriendRentals: LiveFollowedFriendRentalPayload[];
   liveSkillShopOverlay: LiveSkillShopOverlay | null;
   liveTeamTrial: LiveTeamTrialMatchPayload | null;
   teamTrialArchiveCount: number;
@@ -202,6 +219,8 @@ export class CompanionBridgeSession {
     new Map()
   );
   livePhase = $state.raw<LiveCareerPhasePayload | null>(null);
+  livePreCareer = $state.raw<LivePreCareerStatePayload | null>(null);
+  followedFriendRentals = $state.raw<LiveFollowedFriendRentalPayload[]>([]);
   liveSkillShopOverlay = $state.raw<LiveSkillShopOverlay | null>(null);
   liveTeamTrial = $state.raw<LiveTeamTrialMatchPayload | null>(null);
   teamTrialArchiveCount = $state(0);
@@ -339,6 +358,14 @@ export class CompanionBridgeSession {
     }
     if (patch.companionBrowser !== undefined) command.companionBrowser = patch.companionBrowser;
     if (patch.discordRpc !== undefined) command.discordRpc = patch.discordRpc;
+    if (patch.screenshotLayout !== undefined) command.screenshotLayout = patch.screenshotLayout;
+    if (patch.screenshotAutoSave !== undefined) {
+      command.screenshotAutoSave = patch.screenshotAutoSave;
+    }
+    if (patch.screenshotShowLooped !== undefined) {
+      command.screenshotShowLooped = patch.screenshotShowLooped;
+    }
+    if (patch.screenshotHotkey !== undefined) command.screenshotHotkey = patch.screenshotHotkey;
     if (patch.closeWindow !== undefined) command.closeWindow = patch.closeWindow;
     if (patch.relaunchWindow !== undefined) command.relaunchWindow = patch.relaunchWindow;
 
@@ -350,11 +377,33 @@ export class CompanionBridgeSession {
         openOnGameStart: patch.openOnGameStart ?? this.desktopStatus.openOnGameStart,
         windowLayout: patch.windowLayout ?? this.desktopStatus.windowLayout,
         companionBrowser: patch.companionBrowser ?? this.desktopStatus.companionBrowser,
-        discordRpc: patch.discordRpc ?? this.desktopStatus.discordRpc
+        discordRpc: patch.discordRpc ?? this.desktopStatus.discordRpc,
+        screenshotLayout: patch.screenshotLayout ?? this.desktopStatus.screenshotLayout,
+        screenshotAutoSave: patch.screenshotAutoSave ?? this.desktopStatus.screenshotAutoSave,
+        screenshotShowLooped: patch.screenshotShowLooped ?? this.desktopStatus.screenshotShowLooped,
+        screenshotHotkey: patch.screenshotHotkey ?? this.desktopStatus.screenshotHotkey
       };
     }
 
     return this.#sendCommand(command);
+  }
+
+  async triggerScreenshotCopy(): Promise<{ ok: boolean; error?: string }> {
+    if (this.connectionState !== 'connected' || !this.companionHttpOrigin) {
+      return { ok: false, error: 'Desktop companion is not connected.' };
+    }
+    try {
+      const response = await this.#fetcher(`${this.companionHttpOrigin}/api/screenshot/trigger`, {
+        method: 'POST'
+      });
+      if (!response.ok) {
+        const text = (await response.text()).trim();
+        return { ok: false, error: text || `Screenshot trigger failed (${response.status}).` };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not reach desktop companion.' };
+    }
   }
 
   sendWindowAction(action: DesktopWindowAction): boolean {
@@ -389,6 +438,16 @@ export class CompanionBridgeSession {
     return this.#sendCommand({
       type: 'companion.window',
       action: toDesktopWireWindowAction(action)
+    });
+  }
+
+  sendPreCareerHighlight(payload: PreCareerHighlightCommandPayload): boolean {
+    if (this.connectionState !== 'connected') return false;
+    return this.#sendCommand({
+      type: 'companion.pre_career_highlight',
+      active: payload.active,
+      slot1: payload.slot1,
+      slot2: payload.slot2
     });
   }
 
@@ -436,6 +495,8 @@ export class CompanionBridgeSession {
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
     this.livePhase = null;
+    this.livePreCareer = null;
+    this.followedFriendRentals = [];
     this.liveSkillShopOverlay = null;
     this.liveTeamTrial = null;
     this.teamTrialArchiveCount = 0;
@@ -498,6 +559,7 @@ export class CompanionBridgeSession {
           if (value === 'connected') {
             this.#maybeHandoffTokenDirect();
             void this.#refreshTeamTrialArchiveCount();
+            void this.#refreshFollowedFriendRentals();
           } else {
             this.#handedOffToken = null;
           }
@@ -566,10 +628,29 @@ export class CompanionBridgeSession {
             if (parsedPhase) {
               this.#applyLivePhase(parsedPhase);
             }
+          } else if (envelope.type === 'career.pre_career') {
+            const parsedPreCareer = parseLivePreCareerState(envelope);
+            if (parsedPreCareer) {
+              this.livePreCareer = parsedPreCareer;
+            }
+          } else if (envelope.type === 'friends.rentals_snapshot') {
+            const parsedRentals = parseLiveFollowedFriendRentals(envelope);
+            if (parsedRentals) {
+              this.followedFriendRentals = parsedRentals;
+            }
           } else if (envelope.type === 'team_trials.match') {
             const parsedMatch = parseLiveTeamTrialMatch(envelope);
             if (parsedMatch) {
               this.#applyLiveTeamTrial(parsedMatch);
+            }
+          } else if (envelope.type === 'screenshot.request') {
+            const parsedReq = parseScreenshotRenderRequest(envelope);
+            if (parsedReq) {
+              void handleCompanionScreenshotRequest(
+                this.companionHttpOrigin,
+                parsedReq,
+                this.#fetcher
+              );
             }
           } else if (envelope.type === 'veterans.delta') {
             const activeCard = this.livePacket?.card_id ?? this.liveTurn?.card_id ?? null;
@@ -781,6 +862,8 @@ export class CompanionBridgeSession {
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
     this.livePhase = null;
+    this.livePreCareer = null;
+    this.followedFriendRentals = [];
     this.liveSkillShopOverlay = null;
     this.liveTeamTrial = null;
     this.teamTrialArchiveCount = 0;
@@ -1102,6 +1185,10 @@ export class CompanionBridgeSession {
         factors.trained_chara_id > 0 &&
         this.liveFactors.trained_chara_id === factors.trained_chara_id
       ) {
+        if (factors.lineage && !this.liveFactors.lineage) {
+          this.liveFactors = { ...this.liveFactors, lineage: factors.lineage };
+        }
+
         return;
       }
       if (this.liveFactors.card_id === factors.card_id) {
@@ -1132,6 +1219,7 @@ export class CompanionBridgeSession {
         aptitudes: factors.aptitudes ?? prev.aptitudes,
         factors: factors.factors.length > 0 ? factors.factors : prev.factors,
         candidate_factors: factors.candidate_factors,
+        lineage: factors.lineage ?? prev.lineage,
         reroll_count: Math.max(factors.reroll_count, prev.reroll_count),
         max_reroll_count: factors.max_reroll_count ?? prev.max_reroll_count,
         skill_ids: factors.skill_ids.length > 0 ? factors.skill_ids : prev.skill_ids,
@@ -1161,6 +1249,15 @@ export class CompanionBridgeSession {
               : this.liveTurn.skills.map((s) => s.skill_id)
         };
       }
+    }
+
+    const packet = this.livePacket;
+    if (
+      !merged.lineage &&
+      packet?.card_id === merged.card_id &&
+      packet.scenario_id === merged.scenario_id
+    ) {
+      merged = { ...merged, lineage: careerPacketLineage(packet) };
     }
 
     this.liveFactors = merged;
@@ -1293,6 +1390,26 @@ export class CompanionBridgeSession {
     if (!this.active || entries === null) return;
     this.teamTrialArchiveCount = Math.max(entries.length, this.liveTeamTrial ? 1 : 0);
     this.#scheduleStateBroadcast();
+  }
+
+  async #refreshFollowedFriendRentals(): Promise<void> {
+    if (!this.active || !this.companionHttpOrigin) return;
+    try {
+      const response = await this.#fetcher(`${this.companionHttpOrigin}/api/friends/rentals`, {
+        cache: 'no-store'
+      });
+      if (!response.ok || !this.active) return;
+      const body = (await response.json()) as { rentals?: unknown } | unknown[];
+      const list = Array.isArray(body) ? body : body?.rentals;
+      const parsed = parseFollowedFriendRentalList(list);
+      if (!this.active) return;
+      if (parsed.length > 0 || this.followedFriendRentals.length === 0) {
+        this.followedFriendRentals = parsed;
+        this.#scheduleStateBroadcast();
+      }
+    } catch {
+      return;
+    }
   }
 
   #recordHistoryEntry(entry: TurnHistoryEntry): void {
@@ -1436,6 +1553,8 @@ export class CompanionBridgeSession {
       lastRaceResult: this.lastRaceResult,
       inspirationEvents: Array.from(this.inspirationEventsByTurn.entries()),
       livePhase: this.livePhase,
+      livePreCareer: this.livePreCareer,
+      followedFriendRentals: this.followedFriendRentals,
       liveSkillShopOverlay: this.liveSkillShopOverlay,
       liveTeamTrial: this.liveTeamTrial,
       teamTrialArchiveCount: this.teamTrialArchiveCount,
@@ -1486,6 +1605,8 @@ export class CompanionBridgeSession {
     this.lastRaceResult = state.lastRaceResult;
     this.inspirationEventsByTurn = new Map(state.inspirationEvents);
     this.livePhase = state.livePhase;
+    this.livePreCareer = state.livePreCareer;
+    this.followedFriendRentals = state.followedFriendRentals;
     this.liveSkillShopOverlay = state.liveSkillShopOverlay;
     this.liveTeamTrial = state.liveTeamTrial;
     this.teamTrialArchiveCount = state.teamTrialArchiveCount;
@@ -1635,17 +1756,20 @@ export class CompanionBridgeSession {
     worker.onmessage = (event: MessageEvent<WorkerOutboundMessage>) => {
       const msg = event.data;
       switch (msg.type) {
-        case 'connection':
+        case 'connection': {
+          const becameConnected = msg.state === 'connected' && this.connectionState !== 'connected';
           this.#setConnectionState(msg.state);
           if (msg.timestamp) {
             this.lastEventAt = msg.timestamp;
             clientLastEvent.set(msg.timestamp);
           }
-          if (msg.state === 'connected') {
+          if (becameConnected) {
             void this.#refreshTeamTrialArchiveCount();
+            void this.#refreshFollowedFriendRentals();
           }
           this.#scheduleStateBroadcast();
           break;
+        }
         case 'envelope-summary':
           this.#recordEnvelopeSummary(msg.summary);
           this.lastEventAt = msg.summary.timestamp;
@@ -1706,9 +1830,24 @@ export class CompanionBridgeSession {
           this.#applyLivePhase(msg.phase);
           this.#scheduleStateBroadcast();
           break;
+        case 'career-pre-career':
+          this.livePreCareer = msg.state;
+          this.#scheduleStateBroadcast();
+          break;
+        case 'friends-rentals':
+          this.followedFriendRentals = msg.rentals;
+          this.#scheduleStateBroadcast();
+          break;
         case 'team-trials-match':
           this.#applyLiveTeamTrial(msg.match);
           this.#scheduleStateBroadcast();
+          break;
+        case 'screenshot-request':
+          void handleCompanionScreenshotRequest(
+            this.companionHttpOrigin,
+            msg.request,
+            this.#fetcher
+          );
           break;
         case 'sync-snapshot':
           this.#applyForwarderSnapshot(msg.snapshot);

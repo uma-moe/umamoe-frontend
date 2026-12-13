@@ -1,0 +1,240 @@
+.pre-career {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+}
+
+.plan,
+.live-plan {
+  background: var(--card-surface-bg);
+  border: 1px solid var(--card-surface-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-surface-shadow);
+}
+
+header,
+.plan-heading,
+.connection,
+.identity,
+.pin-actions,
+.parent {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+header,
+.plan-heading,
+.connection {
+  justify-content: space-between;
+}
+
+h2,
+h3,
+.selection span,
+small {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+h2,
+h3 {
+  font-size: var(--font-lg);
+}
+header h2 {
+  margin-right: auto;
+}
+
+.plan-heading,
+.identity,
+.live-plan h3 {
+  padding: var(--space-1) var(--plan-padding);
+}
+
+.core {
+  padding: var(--plan-padding);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.plan-heading {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.plan-heading h2 {
+  margin-right: auto;
+}
+
+.identity {
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.identity img {
+  object-fit: contain;
+}
+
+.identity > :global(svg) {
+  color: var(--color-accent);
+}
+
+.links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.plan-row .selection {
+  align-self: stretch;
+  align-content: start;
+}
+
+.plan-row {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-2) var(--plan-padding);
+}
+
+.plan-row:nth-child(even) {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.plan-row :global(.ui-button) {
+  position: static;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  min-width: 20px;
+}
+
+.plan-row :global(.ui-button)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.plan-row:has(:global(.ui-button:hover)) {
+  background: var(--bg-tertiary);
+}
+
+.plan-row > :global(svg),
+.plan-row :global(.ui-button svg) {
+  color: var(--text-secondary);
+}
+
+.selection {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.selection span,
+small,
+.connection {
+  color: var(--text-secondary);
+}
+.connection {
+  padding-inline: var(--space-1);
+  font-size: var(--font-sm);
+}
+.connection span {
+  flex: 1;
+}
+.connection :global(svg) {
+  color: var(--color-success);
+}
+
+.parent-heading {
+  padding-right: var(--plan-padding);
+  margin-block: var(--space-1);
+}
+.parent-heading > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding-left: var(--plan-padding);
+  column-gap: var(--space-3);
+}
+.parent-heading h3 {
+  padding-inline: 0;
+}
+.parent-heading span {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  text-wrap: balance;
+}
+
+.parents {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0 var(--plan-padding);
+}
+
+.parent > :global(.ui-button) {
+  flex: none;
+}
+
+.pin-actions {
+  padding: var(--space-2) var(--plan-padding);
+  justify-content: flex-end;
+}
+
+.run-note {
+  margin: 0;
+  padding: var(--space-2) var(--plan-padding);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.run-note strong {
+  margin-right: var(--space-2);
+}
+
+@media (min-width: 960px) {
+  .links {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .plan-row + .plan-row {
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+@media (max-width: 767px) {
+  .parents {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .identity {
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 540px) {
+  .links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-row {
+    padding-block: var(--space-2);
+  }
+  .plan-row:nth-child(even) {
+    border-left: none;
+  }
+  .identity img,
+  .identity > :global(svg) {
+    display: none;
+  }
+  .selection span {
+    font-size: var(--font-sm);
+  }
+}

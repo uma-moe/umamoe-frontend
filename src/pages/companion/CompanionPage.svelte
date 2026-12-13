@@ -9,6 +9,8 @@
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
+  import { connectCareerSelection, type SelectionStatus } from './career/sync/selection-sync';
+  import type { SetupStepId, SetupUmaRecord } from './career/setup/setup-library';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
   import type { DesktopWindowAction } from './companion-live-state';
   import {
@@ -30,6 +32,7 @@
   import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
+  import { runOneShotHeadlessScreenshot } from './screenshot-worker';
 
   function initialTabFromUrl(
     pathname: string,
@@ -55,11 +58,15 @@
       : { tab: 'settings' as CompanionTab, explicit: false };
 
   let activeTab = $state<CompanionTab>(initialRoute.tab);
+  let setupDraft = $state.raw<SetupUmaRecord | null>(null);
+  let setupStep = $state<SetupStepId | null>(null);
   let userSelectedTab = $state(initialRoute.explicit);
   let autoJumpedToCareer = $state(false);
   let verifiedAccounts = $state<LinkedAccount[]>([]);
   let selectedAccountId = $state('');
   let accountsError = $state('');
+  let careerSync = $state.raw<ReturnType<typeof connectCareerSelection>>();
+  let selectionStatus = $state<SelectionStatus>({ kind: 'ready' });
   let companionToken = $state<string | null>(readStoredCompanionSession()?.token ?? null);
 
   let initialEndpoint = $state(DEFAULT_COMPANION_WS_ENDPOINT);
@@ -72,7 +79,7 @@
   let availHeight = $state(1000);
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
-  let sparkFullscreenActive = $state(false);
+  let careerEndView = $state<'reroll' | 'finish' | null>(null);
 
   const session = new CompanionBridgeSession();
 
@@ -89,7 +96,7 @@
       : (session.liveTurn?.turn ?? null)
   );
   const fitViewportHeight = $derived(
-    activeTab === 'career' && (hasLiveCareer || careerCockpitActive)
+    activeTab === 'career' && careerEndView !== 'reroll' && (hasLiveCareer || careerCockpitActive)
   );
   const stageLayout = $derived(
     chooseCompanionStageLayout(availWidth, availHeight, fitViewportHeight)
@@ -107,7 +114,7 @@
       designWidth: stageMinDesignWidth
     })
   );
-  const useFixedStage = $derived(activeTab !== 'setup');
+  const useFixedStage = $derived(activeTab === 'runs' || activeTab === 'sync' || fitViewportHeight);
   const stageScale = $derived(useFixedStage ? stageGeometry.scale : 1);
   const stageWidth = $derived(stageGeometry.stageWidth);
 
@@ -169,7 +176,7 @@
       }
       const next = Math.max(480, stageEl.offsetHeight - overlayHeight);
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const contextKey = `${currentWindowKey()}|${stageLayout}|${activeTab}|${fitViewportHeight ? 1 : 0}|${sparkFullscreenActive ? 1 : 0}`;
+      const contextKey = `${currentWindowKey()}|${stageLayout}|${activeTab}|${fitViewportHeight ? 1 : 0}|${careerEndView ?? 'turn'}`;
       const stabilized = heightStabilizer.reconcile(next, now, contextKey);
       if (stabilized !== stageNaturalHeight) {
         stageNaturalHeight = stabilized;
@@ -179,6 +186,7 @@
 
   onMount(() => {
     const search = typeof window !== 'undefined' ? window.location.search : '';
+    void runOneShotHeadlessScreenshot(search);
     const initialPairing = session.activate(search);
     if (initialPairing) {
       initialEndpoint = initialPairing.endpoint;
@@ -218,7 +226,7 @@
 
   $effect(() => {
     stageLayout;
-    sparkFullscreenActive;
+    careerEndView;
     if (typeof requestAnimationFrame === 'undefined') return;
     const raf = requestAnimationFrame(() => measureStage());
     return () => cancelAnimationFrame(raf);
@@ -236,6 +244,20 @@
 
   $effect(() => {
     session.setAccountId(selectedAccountId);
+  });
+
+  $effect(() => {
+    const account = selectedAccountId;
+    if (!account || !$authUser) {
+      selectionStatus = { kind: 'ready' };
+      careerSync = undefined;
+      return;
+    }
+
+    selectionStatus = { kind: 'loading' };
+    const sync = connectCareerSelection(account, (status) => (selectionStatus = status));
+    careerSync = sync;
+    return () => sync.dispose();
   });
 
   $effect(() => {
@@ -331,9 +353,22 @@
     };
   });
 
+  function openCareerSetup(step?: SetupStepId, draft?: SetupUmaRecord): void {
+    setupDraft = draft ?? null;
+    setupStep = step ?? null;
+    selectTab('setup');
+  }
+
   function selectTab(next: CompanionTab): void {
+    if (next !== 'setup') {
+      setupStep = null;
+      setupDraft = null;
+    }
+
     userSelectedTab = true;
     activeTab = next;
+    viewportEl?.scrollTo({ top: 0 });
+
     if (typeof window === 'undefined') return;
     const nextPath =
       next === 'career'
@@ -375,6 +410,7 @@
     <main
       bind:this={stageEl}
       class="companion-shell"
+      class:companion-shell--planning={!useFixedStage}
       data-companion-stage
       data-stage-layout={stageLayout}
       data-scale={stageScale}
@@ -404,6 +440,38 @@
         >
           {accountsError}
         </Banner>
+      {/if}
+
+      {#if activeTab === 'career' || activeTab === 'setup'}
+        {#if selectionStatus.kind === 'error'}
+          <div
+            class="companion-live-bar"
+            role="status"
+          >
+            <span>Career sync unavailable. Changes are saved on this device.</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onclick={() => careerSync?.refresh()}
+            >
+              Retry
+            </Button>
+          </div>
+        {:else if selectionStatus.kind === 'local'}
+          <div
+            class="companion-live-bar"
+            role="status"
+          >
+            <span>Use “{selectionStatus.name}” on all devices?</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onclick={() => careerSync?.useLocal()}
+            >
+              Sync to account
+            </Button>
+          </div>
+        {/if}
       {/if}
 
       {#if hasLiveCareer && activeTab !== 'career'}
@@ -440,7 +508,10 @@
         <CareerPlannerPanel
           accountId={selectedAccountId}
           isSignedIn={Boolean($authUser)}
+          initialStep={setupStep}
+          initialDraft={setupDraft}
           onOpenSetup={() => selectTab('settings')}
+          onOpenCareerHelper={() => selectTab('career')}
           {session}
         />
       {:else if activeTab === 'career'}
@@ -449,9 +520,9 @@
           accountId={selectedAccountId}
           {stageLayout}
           onOpenSetup={() => selectTab('settings')}
-          onOpenCareerSetup={() => selectTab('setup')}
+          onOpenCareerSetup={openCareerSetup}
           onCockpitActiveChange={(active) => (careerCockpitActive = active)}
-          onSparkFullscreenChange={(active) => (sparkFullscreenActive = active)}
+          onCareerEndViewChange={(view) => (careerEndView = view)}
         />
       {:else if activeTab === 'runs'}
         <CompanionRunsPanel

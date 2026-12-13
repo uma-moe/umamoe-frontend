@@ -9,6 +9,32 @@ export interface Scenario {
   image: string;
 }
 
+// card_rarity_data base stats plus single_mode_scenario.max_* in the Global and JP masters.
+// The scenario caps can be raised by inheritance, up to the game's upper limit.
+const baseCaps: Readonly<Record<number, readonly [number, number, number, number, number]>> = {
+  1: [1400, 1400, 1400, 1400, 1400],
+  2: [1300, 1300, 1300, 1300, 1800],
+  3: [1600, 1300, 1300, 1500, 1300],
+  4: [1200, 1900, 1200, 1200, 1500],
+  5: [1500, 1400, 1500, 1300, 1300],
+  6: [1600, 1600, 1500, 1500, 1300],
+  7: [1700, 1500, 1500, 1500, 1300],
+  8: [1750, 1000, 1700, 1700, 1350],
+  9: [1750, 1700, 1500, 1300, 1300],
+  10: [1850, 1600, 1600, 1500, 1450],
+  11: [1850, 1700, 1700, 1600, 1300],
+  12: [1900, 1800, 1700, 1700, 1400],
+  13: [2100, 1700, 1700, 1700, 1800]
+};
+
+export function scenarioStatCaps(id: number | null) {
+  const values = id === null ? undefined : baseCaps[id];
+  if (!values) return null;
+
+  const [speed, stamina, power, guts, wit] = values;
+  return { speed, stamina, power, guts, wit, upperLimit: id === 13 ? 2500 : 2000 };
+}
+
 export const scenarios: Scenario[] = [
   {
     id: 1,

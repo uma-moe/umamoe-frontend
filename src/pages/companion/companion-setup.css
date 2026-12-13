@@ -1,21 +1,14 @@
 .setup-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-}
-
-.setup-stack :global(.ui-button--sm) {
-  min-height: 32px;
-  height: 32px;
-  padding-block: 0;
-  white-space: nowrap;
+  gap: var(--space-2);
 }
 
 .setup-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-2);
+  padding: var(--plan-padding);
   border: 1px solid var(--card-surface-border);
   border-radius: var(--radius-lg);
   background: var(--card-surface-bg);
@@ -45,7 +38,7 @@
 
 .setup-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -54,29 +47,28 @@
 
 .setup-step {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 14px 2px;
-  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
 }
 
-.setup-step:first-child {
-  padding-left: 0;
+.setup-step > div {
+  flex: 1;
 }
 
 .setup-step:last-child {
-  padding-right: 0;
+  padding-bottom: 0;
 }
 
 .setup-step + .setup-step {
-  border-left: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .setup-step-head {
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 22px;
+  min-height: 18px;
 }
 
 .setup-step-head strong {
@@ -85,10 +77,9 @@
 }
 
 .step-status {
-  margin-left: auto;
   font-size: var(--font-xs);
   font-weight: 600;
-  color: var(--color-text-subtle);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -103,43 +94,28 @@
 .setup-step p {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
   line-height: 1.4;
-}
-
-.step-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--color-text-subtle);
-}
-
-.step-dot--ready {
-  background: var(--color-success);
-}
-
-.step-dot--pending {
-  background: var(--color-warning);
 }
 
 .mode-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .mode-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--card-surface-border);
-  border-radius: var(--radius-lg);
-  background: var(--card-surface-bg);
-  box-shadow: var(--card-surface-shadow);
+  gap: var(--space-2);
+  padding: var(--plan-padding);
   min-width: 0;
+}
+
+.mode-card + .mode-card {
+  border-left: 1px solid var(--border-subtle);
 }
 
 .mode-card--active {
@@ -171,9 +147,7 @@
 }
 
 .layout-bar {
-  --segmented-compact-height: 30px;
   gap: 0;
-  padding: var(--space-3) var(--space-4);
 }
 
 .layout-bar-row {
@@ -185,14 +159,27 @@
 }
 
 .layout-bar-row--divider {
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
   border-top: 1px solid var(--border-subtle);
+}
+
+.shot-settings-checks {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.shot-settings-note {
+  grid-column: 1 / -1;
 }
 
 .browser-control-group {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   flex: 1 1 240px;
@@ -201,8 +188,8 @@
 }
 
 .browser-select-wrap {
-  flex: 0 1 280px;
-  min-width: 180px;
+  flex: 0 1 208px;
+  min-width: 0;
 }
 
 .layout-bar-title {
@@ -332,10 +319,6 @@
   flex-wrap: wrap;
 }
 
-.discord-rpc-title :global(svg) {
-  color: #5865f2;
-}
-
 .discord-rpc-grid {
   display: grid;
   grid-template-columns: minmax(300px, 376px) minmax(0, 1fr);
@@ -344,11 +327,12 @@
 }
 
 .discord-embed-preview {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 11px;
   padding: 13px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: #1e1f22;
   border: 1px solid #2b2d31;
   color: #dbdee1;
@@ -401,7 +385,7 @@
 .discord-embed-art > img:first-child {
   width: 64px;
   height: 64px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   object-fit: cover;
   background: #111214;
   display: block;
@@ -530,24 +514,51 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 720px) {
+@media (min-width: 960px) {
   .setup-steps {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-top: var(--plan-padding);
   }
 
   .setup-step {
-    padding: 8px 0;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0 var(--space-3);
+  }
+
+  .setup-step:first-child {
+    padding-left: 0;
   }
 
   .setup-step + .setup-step {
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
+    border-top: 0;
+    border-left: 1px solid var(--border-subtle);
   }
 
-  .mode-grid {
+  .layout-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .layout-bar-row {
+    padding-right: var(--plan-padding);
+  }
+
+  .layout-bar-row--divider {
+    margin: 0;
+    padding: 0 0 0 var(--plan-padding);
+    border-top: 0;
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+@media (max-width: 960px) {
+  .silent-confirm-actions--three {
     grid-template-columns: 1fr;
   }
+}
 
+@media (max-width: 720px) {
   .status-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -557,6 +568,41 @@
   }
 
   .discord-rpc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .silent-confirm-actions {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 540px) {
+  .setup-step {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .setup-step > div {
+    flex-basis: 160px;
+  }
+  .mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mode-card + .mode-card {
+    border-left: 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .mode-footer :global(.ui-button) {
+    width: 100%;
+  }
+  .layout-bar-row {
+    gap: var(--space-1);
+  }
+  .layout-bar-row :global(.segments) {
+    width: 100%;
+  }
+  .layout-bar-row :global(.segments button) {
+    flex: 1;
+  }
+  .browser-select-wrap {
+    flex: 1;
   }
 }

@@ -26,10 +26,13 @@ import {
   parseLiveCareerPhase,
   parseLiveCareerRacePreview,
   parseLiveEventEffects,
+  parseLiveFollowedFriendRentals,
+  parseLivePreCareerState,
   parseLiveRaceResult,
   parseLiveTeamTrialMatch,
   parseLiveTrainingSelect,
   parseLiveTrainingTurn,
+  parseScreenshotRenderRequest,
   shouldAcceptCareerPacket,
   type DesktopCompanionStatus,
   type LiveCareerEventPayload,
@@ -39,10 +42,13 @@ import {
   type LiveCareerPhasePayload,
   type LiveCareerRacePreviewPayload,
   type LiveEventEffectsPayload,
+  type LiveFollowedFriendRentalPayload,
+  type LivePreCareerStatePayload,
   type LiveRaceResultPayload,
   type LiveTeamTrialMatchPayload,
   type LiveTrainingSelectPayload,
-  type LiveTrainingTurnPayload
+  type LiveTrainingTurnPayload,
+  type ScreenshotRenderRequestPayload
 } from './companion-live-state';
 
 export type WorkerInboundMessage =
@@ -83,7 +89,14 @@ export type WorkerOutboundMessage =
   | { type: 'career-race-result'; result: LiveRaceResultPayload; timestamp: string }
   | { type: 'career-inspiration'; inspiration: LiveCareerInspirationPayload; timestamp: string }
   | { type: 'career-phase'; phase: LiveCareerPhasePayload; timestamp: string }
+  | { type: 'career-pre-career'; state: LivePreCareerStatePayload; timestamp: string }
+  | {
+      type: 'friends-rentals';
+      rentals: LiveFollowedFriendRentalPayload[];
+      timestamp: string;
+    }
   | { type: 'team-trials-match'; match: LiveTeamTrialMatchPayload; timestamp: string }
+  | { type: 'screenshot-request'; request: ScreenshotRenderRequestPayload }
   | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
   | { type: 'session-unauthorized' }
   | { type: 'pairing-rejected'; endpoint: string }
@@ -211,10 +224,25 @@ transport.subscribe((envelope) => {
     if (parsedPhase) {
       post({ type: 'career-phase', phase: parsedPhase, timestamp: envelope.timestamp });
     }
+  } else if (envelope.type === 'career.pre_career') {
+    const parsedPreCareer = parseLivePreCareerState(envelope);
+    if (parsedPreCareer) {
+      post({ type: 'career-pre-career', state: parsedPreCareer, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'friends.rentals_snapshot') {
+    const parsedRentals = parseLiveFollowedFriendRentals(envelope);
+    if (parsedRentals) {
+      post({ type: 'friends-rentals', rentals: parsedRentals, timestamp: envelope.timestamp });
+    }
   } else if (envelope.type === 'team_trials.match') {
     const parsedMatch = parseLiveTeamTrialMatch(envelope);
     if (parsedMatch) {
       post({ type: 'team-trials-match', match: parsedMatch, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'screenshot.request') {
+    const parsedReq = parseScreenshotRenderRequest(envelope);
+    if (parsedReq) {
+      post({ type: 'screenshot-request', request: parsedReq });
     }
   } else if (envelope.type === 'veterans.delta') {
     const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(

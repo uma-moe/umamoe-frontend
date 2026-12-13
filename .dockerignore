@@ -5,6 +5,7 @@
 .claude/
 coverage/
 dist/
+downloads/
 node_modules/
 .sentryclirc
 .env.sentry-build-plugin

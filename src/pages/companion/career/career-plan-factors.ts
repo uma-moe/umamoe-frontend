@@ -1,4 +1,4 @@
-import type { FactorMetadata } from '@/lib/game-data/factors/factors';
+import { factorMetadata, type FactorMetadata } from '@/lib/game-data/factors/factors';
 
 export const BLUE_FACTOR_TEXT = {
   speed: 'Speed',
@@ -20,6 +20,41 @@ export const PINK_FACTOR_TEXT = {
   sashi: 'Late Surger',
   oikomi: 'End Closer'
 } as const;
+
+const CANONICAL_FACTOR_LABELS: ReadonlyMap<number, string> = new Map([
+  [10, BLUE_FACTOR_TEXT.speed],
+  [20, BLUE_FACTOR_TEXT.stamina],
+  [30, BLUE_FACTOR_TEXT.power],
+  [40, BLUE_FACTOR_TEXT.guts],
+  [50, BLUE_FACTOR_TEXT.wiz],
+  [110, PINK_FACTOR_TEXT.turf],
+  [120, PINK_FACTOR_TEXT.dirt],
+  [210, PINK_FACTOR_TEXT.nige],
+  [220, PINK_FACTOR_TEXT.senko],
+  [230, PINK_FACTOR_TEXT.sashi],
+  [240, PINK_FACTOR_TEXT.oikomi],
+  [310, PINK_FACTOR_TEXT.short],
+  [320, PINK_FACTOR_TEXT.mile],
+  [330, PINK_FACTOR_TEXT.middle],
+  [340, PINK_FACTOR_TEXT.long]
+]);
+
+export function resolveFactorLabel(
+  id: number,
+  skillCatalog?: ReadonlyMap<number, { name: string }> | null
+): string {
+  const direct = factorMetadata(id)?.text;
+  if (direct) return direct;
+  if (id % 10 !== 0) {
+    const base = factorMetadata(Math.floor(id / 10) * 10)?.text;
+    if (base) return base;
+  }
+  const canonical = CANONICAL_FACTOR_LABELS.get(id);
+  if (canonical) return canonical;
+  const skillName = skillCatalog?.get(id)?.name;
+  if (skillName) return skillName;
+  return `Factor ${id}`;
+}
 
 function normalizeFactorText(text: string): string {
   return text.normalize('NFKC').trim().toLowerCase();

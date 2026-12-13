@@ -1,0 +1,438 @@
+:global(dialog#career-parent-details) {
+  width: min(800px, 100vw - 20px);
+}
+.details {
+  container: parent-detail / inline-size;
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+h3,
+p {
+  margin: 0;
+}
+h3,
+header,
+.unique,
+.owner,
+.chips,
+.summary button > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+h3 {
+  font-size: var(--font-md);
+  overflow-wrap: anywhere;
+}
+p,
+.owner,
+.unique > span,
+.summary > div > span,
+.summary button > span {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+p {
+  line-height: 1.45;
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr 1fr;
+  align-items: center;
+  row-gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-primary);
+}
+.summary > div,
+.summary button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  line-height: 1.3;
+}
+.summary h3 {
+  justify-content: center;
+}
+.summary > * + * {
+  border-inline-start: 1px solid var(--border-subtle);
+}
+.summary button {
+  appearance: none;
+  cursor: pointer;
+  border: none;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-weight: 400;
+  width: 100%;
+}
+.summary button > span {
+  gap: var(--space-1);
+}
+.summary button:hover,
+.summary button[aria-expanded='true'] {
+  background: var(--bg-tertiary);
+}
+.summary button[aria-expanded='true'] > span :global(svg) {
+  transform: rotate(180deg);
+}
+.summary button :global(.affinity--total) {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.summary strong,
+.summary button :global(.affinity--total b) {
+  font-family: inherit;
+  font-size: var(--font-lg);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.match {
+  color: var(--color-success);
+}
+.fit {
+  color: var(--color-accent);
+}
+.fit small {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 500;
+}
+.parts p {
+  grid-column: 1 / -1;
+}
+.target-sparks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+.target-sparks .chips {
+  min-width: 0;
+}
+.target-sparks .missing {
+  color: var(--accent-warning);
+}
+.parts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-xs);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.parts strong {
+  text-align: end;
+}
+.lineages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lineages.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lineage,
+.sparks {
+  container: inheritance-card / inline-size;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-3);
+}
+.lineage + .lineage {
+  border-inline-start: 1px solid var(--border-primary);
+}
+.sparks {
+  border-top: 1px solid var(--border-primary);
+}
+.lineage header,
+.unique,
+.owner {
+  justify-content: space-between;
+  min-height: 24px;
+}
+.lineage h3 span {
+  color: var(--color-accent);
+  font-size: var(--font-xs);
+}
+.lineage h3,
+.lineage h3 b {
+  min-width: 0;
+}
+.lineage h3 b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.unique :global(.spark),
+.owner span {
+  min-width: 0;
+}
+.unique :global(.ui-button),
+.owner :global(.ui-button) {
+  flex: none;
+}
+.owner span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sparks header,
+.chips {
+  flex-wrap: wrap;
+}
+.layout,
+.reset-focus {
+  margin-left: auto;
+}
+.spark-tabs :global(.segments) {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sources {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--font-xs);
+  text-align: center;
+}
+.sources thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--dialog-surface-bg);
+}
+.sources th,
+.sources td {
+  padding: var(--space-1) 0;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.sources th[scope='row'],
+.sources th[rowspan]:first-child {
+  text-align: start;
+  padding-right: var(--space-1);
+}
+.sources thead,
+.sources .count,
+.sources th > span {
+  color: var(--text-secondary);
+}
+.sources strong {
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+.sources th > span {
+  display: block;
+}
+.sources thead tr:first-child .parent {
+  width: 8%;
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.sources .grandparents {
+  width: 17%;
+}
+.sources .grandparents abbr {
+  display: none;
+  text-decoration: none;
+}
+.sources :global(.spark--white .name) {
+  line-height: 1.2;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.sources thead tr:first-child th {
+  padding-bottom: 0;
+  font-weight: 600;
+}
+.sources th[rowspan]:nth-child(2) {
+  width: 64px;
+}
+.sources .parent {
+  border-inline-start: 1px solid var(--border-primary);
+  background: var(--color-accent-soft);
+}
+.sources :global(.art) {
+  width: 28px;
+  height: 28px;
+  margin: auto;
+}
+.sources tbody tr {
+  border-top: 1px solid var(--border-subtle);
+}
+.sources tbody tr:hover {
+  background: var(--bg-tertiary);
+}
+.sources .absent {
+  color: var(--text-muted);
+}
+.chips {
+  gap: 3px;
+}
+.details :global(.spark) {
+  min-height: 22px;
+}
+.sparks :global(.spark-list) {
+  gap: 3px;
+}
+.sparks :global(.white-section summary) {
+  letter-spacing: 0;
+  font-size: var(--font-xs);
+  text-transform: none;
+  color: var(--text-secondary);
+  min-height: 24px;
+}
+.keep {
+  display: flex;
+  gap: var(--space-1);
+  margin-right: auto;
+}
+@container parent-detail (max-width: 489px) {
+  .target-sparks,
+  .lineage,
+  .sparks {
+    padding: var(--space-2);
+  }
+  .pair .lineage,
+  .pair .lineage header,
+  .pair .lineage h3,
+  .pair .unique {
+    gap: var(--space-1);
+  }
+  .pair .lineage h3 {
+    font-size: var(--font-sm);
+  }
+  .pair .unique :global(.ui-button) {
+    width: 26px;
+    padding: 0;
+    gap: 0;
+  }
+  .pair .unique :global(.ui-button > span) {
+    display: none;
+  }
+  .pair .owner {
+    flex-wrap: wrap;
+  }
+}
+@container parent-detail (max-width: 560px) {
+  .sources .grandparents .full-label {
+    display: none;
+  }
+  .sources .grandparents abbr {
+    display: inline;
+  }
+  .sources th[rowspan]:nth-child(2) {
+    width: 50px;
+  }
+  .sources :global(.art) {
+    width: 24px;
+    height: 24px;
+  }
+}
+@container parent-detail (max-width: 400px) {
+  .summary {
+    padding-inline: var(--space-1);
+  }
+  .summary button {
+    padding-inline: 0;
+  }
+  .pair .lineage h3 {
+    font-size: var(--font-xs);
+  }
+  .sources thead tr:first-child .parent {
+    width: 26px;
+  }
+  .sources .grandparents {
+    width: 52px;
+  }
+  .sources :global(.art) {
+    width: 23px;
+    height: 23px;
+  }
+}
+@container parent-detail (max-width: 340px) {
+  .sources,
+  .sources thead,
+  .sources tbody {
+    display: block;
+  }
+  .sources tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .sources.single tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .sources tbody tr {
+    padding-block: 2px;
+  }
+  .sources tbody tr th,
+  .sources tbody tr td {
+    padding-block: 1px;
+  }
+  .sources th,
+  .sources td {
+    align-content: center;
+  }
+  .sources th[scope='row'],
+  .sources th[rowspan]:first-child {
+    min-width: 0;
+    grid-column: 1 / -2;
+  }
+  .sources thead tr:first-child .parent {
+    width: auto;
+  }
+  .sources th[rowspan]:nth-child(2),
+  .sources .count {
+    text-align: right;
+    width: auto;
+  }
+  .sources tbody td.parent {
+    background: transparent;
+    border: 0;
+  }
+  .sources tbody td.parent:not(.absent) {
+    color: var(--color-accent);
+  }
+  .sources .grandparents {
+    grid-column: span 2;
+    width: auto;
+  }
+  .sources .grandparents .full-label {
+    display: inline;
+  }
+  .sources .grandparents abbr,
+  .sources th[rowspan]:first-child span {
+    display: none;
+  }
+  .sources :global(.art) {
+    width: 30px;
+    height: 30px;
+  }
+}
+@container parent-detail (max-width: 420px) {
+  .sparks header {
+    gap: var(--space-1);
+  }
+  .sparks :global(.segments button) {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: var(--font-xs);
+  }
+}
+@media (max-width: 450px) {
+  .planner {
+    display: none;
+  }
+}

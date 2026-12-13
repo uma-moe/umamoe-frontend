@@ -313,3 +313,151 @@
     gap: 1px;
   }
 }
+
+.character-panel.named {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+.named .lineage-frame {
+  display: grid;
+  padding: 0;
+  grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: 12px;
+}
+.named .lineage-frame::before {
+  top: 50%;
+  left: 64px;
+  width: 12px;
+  height: 1px;
+  background: var(--border-strong);
+}
+.named .lineage-main {
+  display: flex;
+  justify-content: center;
+}
+.named .lineage-main::before,
+.named .lineage-main .lineage-role,
+.named .lineage-bracket {
+  display: none;
+}
+.named .lineage-node {
+  align-self: center;
+  padding: 1px;
+}
+.named .lineage-node.selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: none;
+}
+.named .lineage-main :global(.art) {
+  width: 54px;
+  height: 54px;
+}
+.named .grandparents {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.named .lineage-grandparent {
+  display: grid;
+  grid-area: auto;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  align-items: center;
+  justify-items: start;
+  min-height: 44px;
+  padding-left: 12px;
+  gap: var(--space-1);
+}
+.named .lineage-grandparent::before {
+  inset: auto auto 0 0;
+  width: 10px;
+  height: 50%;
+  border-left: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-strong);
+  transform: none;
+  background: none;
+}
+.named .lineage-grandparent:last-child::before {
+  inset-block: 0 auto;
+  border-top: 0;
+  border-bottom: 1px solid var(--border-strong);
+}
+.named .lineage-grandparent :global(.art) {
+  width: 32px;
+  height: 32px;
+}
+.named .lineage-role {
+  display: block;
+  grid-area: 1 / 2;
+  color: var(--text-primary);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.named .lineage-node:disabled {
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--border-secondary);
+  justify-content: center;
+  cursor: default;
+}
+.named .lineage-node:disabled :global(.art) {
+  display: none;
+}
+.named .lineage-node:disabled::before {
+  content: '-';
+  color: var(--text-secondary);
+}
+.named .lineage-person:has(.lineage-node:disabled) .lineage-role {
+  color: var(--text-secondary);
+}
+.named .source-affinity {
+  font-size: var(--font-xs);
+  padding: 2px 4px;
+}
+@container inheritance-card (max-width: 230px) {
+  .named .lineage-frame {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 0;
+  }
+  .named .lineage-frame::before,
+  .named .lineage-grandparent::before,
+  .named .lineage-role {
+    display: none;
+  }
+  .named .grandparents {
+    display: contents;
+  }
+  .named .lineage-person {
+    display: grid;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 42px auto;
+    justify-items: center;
+    padding: 0;
+    gap: 0;
+  }
+  .named .lineage-node {
+    border-width: 1px;
+  }
+  .named .lineage-main :global(.art) {
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--color-accent);
+  }
+  .named .lineage-grandparent :global(.art) {
+    width: 32px;
+    height: 32px;
+  }
+  .named .source-affinity {
+    padding: 2px;
+    gap: 2px;
+  }
+}

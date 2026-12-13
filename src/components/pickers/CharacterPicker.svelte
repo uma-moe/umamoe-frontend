@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import AffinityStat from '../game/AffinityStat.svelte';
   import Banner from '../feedback/Banner.svelte';
   import Button from '../controls/Button.svelte';
@@ -15,6 +16,7 @@
 
   interface Props {
     label?: string;
+    roster?: boolean;
     options: CharacterPickerOption[];
     loading?: boolean;
     error?: string;
@@ -33,6 +35,7 @@
 
   let {
     label = 'Select character',
+    roster = false,
     options,
     loading = false,
     error = '',
@@ -45,16 +48,20 @@
     sort = $bindable<CharacterPickerSort>('default'),
     showSort = true,
     showSelectionCount = true,
-    searchPlaceholder = 'Search by name...',
+    searchPlaceholder,
     onselect
   }: Props = $props();
 
-  let query = $state('');
-
   const id = $props.id();
 
+  let query = $state('');
+  let searchInput: HTMLInputElement;
+  let grid: HTMLDivElement;
   let virtualRange = $state<VirtualRange>({ start: 0, end: 0 });
 
+  const placeholder = $derived(
+    searchPlaceholder ?? (roster ? 'Search by name or outfit' : 'Search by name...')
+  );
   const filtered = $derived.by(() => {
     const needle = query.trim().toLocaleLowerCase();
     const matches = options.filter(
@@ -69,6 +76,15 @@
   });
 
   const visible = $derived(filtered.slice(virtualRange.start, virtualRange.end));
+  const initialRow = $derived.by(() => {
+    if (!roster) return;
+    if (query || !selected.length) return 0;
+
+    return Math.max(
+      0,
+      filtered.findIndex((option) => option.id === selected[0])
+    );
+  });
 
   function toggle(id: string) {
     if (multiple)
@@ -76,10 +92,34 @@
     else selected = [id];
     onselect?.(selected);
   }
+
+  function navigateResults(event: KeyboardEvent) {
+    if (!roster || event.isComposing || loading || error) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      grid.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+      return;
+    }
+
+    const [match] = filtered;
+    if (event.key !== 'Enter' || filtered.length !== 1 || !match || match.disabled) return;
+
+    event.preventDefault();
+    toggle(match.id);
+  }
+
+  onMount(() => {
+    if (!roster || window.matchMedia('(pointer: coarse)').matches) return;
+
+    const frame = requestAnimationFrame(() => searchInput.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  });
 </script>
 
 <section
   class="picker picker--{mode}"
+  class:roster
   aria-label={label}
 >
   <div class="picker-tools">
@@ -92,9 +132,20 @@
         type="text"
         role="searchbox"
         aria-label="Search characters"
+        bind:this={searchInput}
         bind:value={query}
-        placeholder={searchPlaceholder}
+        {placeholder}
+        onkeydown={navigateResults}
       />
+      {#if roster && !loading && !error}
+        <span
+          class="matches"
+          aria-live="polite"
+        >
+          {filtered.length}
+          {filtered.length === 1 ? 'outfit' : 'outfits'}
+        </span>
+      {/if}
       {#if query}
         <button
           type="button"
@@ -102,6 +153,7 @@
           aria-label="Clear character search"
           onclick={() => {
             query = '';
+            if (roster) searchInput.focus({ preventScroll: true });
           }}
         >
           <Icon
@@ -148,13 +200,15 @@
   {/if}
   <div
     class="character-grid"
+    bind:this={grid}
     role={multiple ? 'group' : 'radiogroup'}
     aria-label={label}
     use:virtualScroll={{
       items: filtered,
       key: (option) => option.id,
       root: 'closest',
-      estimate: 116,
+      estimate: roster ? 52 : 116,
+      navigateTo: initialRow,
       onrange: (range) => (virtualRange = range)
     }}
   >
@@ -165,6 +219,7 @@
         type="button"
         class:selected={isSelected}
         aria-label={option.name}
+        title={roster && option.subtitle ? `${option.name}, ${option.subtitle}` : undefined}
         aria-describedby={`${id}-${option.id}-description`}
         aria-pressed={multiple ? isSelected : undefined}
         role={multiple ? undefined : 'radio'}
@@ -176,7 +231,9 @@
           class="sr-only"
           id={`${id}-${option.id}-description`}
         >
-          Outfit {option.id}{option.affinity !== undefined ? `, affinity ${option.affinity}` : ''}
+          Outfit {roster ? (option.subtitle ?? option.id) : option.id}{option.affinity !== undefined
+            ? `, affinity ${option.affinity}`
+            : ''}
         </span>
         <span class="avatar">
           <Artwork
@@ -214,6 +271,12 @@
             <small>{option.subtitle}</small>
           {/if}
         </span>
+        {#if roster && isSelected && !multiple}
+          <Icon
+            name="check"
+            size={16}
+          />
+        {/if}
       </button>
     {:else}
       {#if !loading && !error}

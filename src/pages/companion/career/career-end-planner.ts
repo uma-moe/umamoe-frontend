@@ -3,10 +3,10 @@ import type { SkillData } from '@/lib/game-data/skills/skills';
 import { generationChancePct } from '@/lib/lineage/loop/loop-guide-data';
 import { normalizeLoopSkillName } from '@/lib/lineage/loop/loop-skills-data';
 import type { LoopSkillRarity } from '@/lib/lineage/loop/loop-types';
-import type { LiveCareerPacketPayload } from '../companion-live-state';
+import { careerPacketLineage, type LiveCareerPacketPayload } from '../companion-live-state';
 import type { CareerSkillBadgeData, CareerSkillHintData } from './career-helper';
 import { discountedSkillCost } from './career-planner';
-import { decodeFactorId, stripPlusSuffix } from './career-sparks';
+import { sparkLineage, stripPlusSuffix } from './career-sparks';
 import type { MasterFactorEntry } from './local-master';
 import {
   PRESET_SKILL_META_BY_ID,
@@ -85,10 +85,6 @@ export interface ParentBuyPlanResult {
   totalPresetNeededCount: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 export function normalizeSparkFamilyName(name: string): string {
   return normalizeLoopSkillName(
     stripPlusSuffix(name)
@@ -160,44 +156,12 @@ export function extractParentLineageCountsFromPacket(
   factorsCatalog?: ReadonlyMap<number, MasterFactorEntry>,
   skillsCatalog?: ReadonlyMap<number, SkillData>
 ): Map<string, number> {
-  const counts = new Map<string, number>();
-  if (!packet) return counts;
-
-  const charaStatic = isRecord(packet.career_static?.chara_info)
-    ? packet.career_static.chara_info
-    : null;
-  const dataChara = isRecord(packet.data?.chara_info) ? packet.data.chara_info : null;
-  const rawSuccession =
-    (charaStatic && Array.isArray(charaStatic.succession_chara_array)
-      ? charaStatic.succession_chara_array
-      : null) ??
-    (dataChara && Array.isArray(dataChara.succession_chara_array)
-      ? dataChara.succession_chara_array
-      : null);
-
-  if (!rawSuccession) return counts;
-
-  for (const entry of rawSuccession) {
-    if (!isRecord(entry)) continue;
-    const rawFactors = Array.isArray(entry.factor_id_array)
-      ? entry.factor_id_array
-      : Array.isArray(entry.factor_info_array)
-        ? entry.factor_info_array.map((f) => (isRecord(f) ? f.factor_id : f))
-        : [];
-    const seenInMember = new Set<string>();
-    for (const rawId of rawFactors) {
-      const id = typeof rawId === 'number' ? Math.trunc(rawId) : Number(rawId);
-      if (!Number.isFinite(id) || id <= 0) continue;
-      const decoded = decodeFactorId(id, factorsCatalog, skillsCatalog);
-      if (decoded.color !== 'white' || decoded.whiteKind !== 'skill') continue;
-      const key = sparkKeyForSkill(Math.floor(id / 10), decoded.name, skillsCatalog);
-      if (seenInMember.has(key)) continue;
-      seenInMember.add(key);
-      counts.set(key, Math.min(6, (counts.get(key) ?? 0) + 1));
-    }
-  }
-
-  return counts;
+  return sparkLineage({
+    members: careerPacketLineage(packet),
+    catalog: factorsCatalog,
+    skills: skillsCatalog,
+    keyForSkill: (spark) => sparkKeyForSkill(Math.floor(spark.id / 10), spark.name, skillsCatalog)
+  }).counts;
 }
 
 function defaultBaseCostForTier(tier: ParentBuyTier, skillData?: SkillData): number {

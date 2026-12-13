@@ -29,7 +29,7 @@ export function metadataForPath(path: string): SeoPage {
       description: defaultDescription(path),
       index:
         !/^\/(signin|settings|login|veterans|ui|ui-lab|activity)(\/|$)/.test(path) &&
-        !/^\/profile\/[^/]+\/(achievements|titles|cm)$/.test(path) &&
+        !/^\/profile\/[^/]+\/(achievements|titles|cm|run\/[^/]+)$/.test(path) &&
         Boolean(route)
     }
   );

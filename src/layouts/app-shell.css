@@ -506,6 +506,22 @@
   color: var(--color-text);
 }
 
+.rail-feedback {
+  flex: none;
+  padding: var(--space-1) 1px 0;
+}
+
+.rail-feedback :global(.ui-button) {
+  flex-direction: column;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  gap: var(--space-1);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
 .rail-companion-link[aria-current='page'] {
   border-color: color-mix(in srgb, var(--stat-speed) 42%, var(--border-primary));
   background: color-mix(in srgb, var(--stat-speed) 16%, var(--surface-2));

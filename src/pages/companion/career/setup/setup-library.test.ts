@@ -2,16 +2,18 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CareerScheduledRace } from '@/components/game/career-types';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { CareerPlanRecord } from '../career-plan-repository';
-import { loadStoredSparkTargets } from '../career-sparks';
-import { createDummySparkPresetProvider } from '../spark-presets';
+import { defaultStoredSparkTargets, loadStoredSparkTargets } from '../career-sparks';
+import { createDummySparkPresetProvider, GENERAL_SPARK_PRESET } from '../spark-presets';
 import {
   armStandaloneParents,
   armStandaloneSchedule,
+  armStandaloneSkillList,
   armUmaSetupForCareerHelper,
   countSlotUsage,
   createEmptyDeckData,
   createEmptyParentData,
   createEmptyScheduleData,
+  createEmptySkillListData,
   createEmptyUmaRecord,
   importRemoteCareerPlansIntoLibrary,
   loadActiveCareerSetup,
@@ -23,6 +25,7 @@ import {
   saveSetupLibrary,
   saveUserSkillList,
   summarizeActiveSetupTargets,
+  umaToCareerPlanUpsert,
   type SetupDeckRecord,
   type SetupLibraryState,
   type SetupParentRecord,
@@ -59,9 +62,7 @@ describe('setup-library', () => {
       id: 'sched-1',
       name: 'Spring G1 Route',
       region: 'global',
-      entries: [
-        { year: 2, program_id: 2005, turn: '04-1', name: 'Oka Sho', grade: 'G1' }
-      ],
+      entries: [{ year: 2, program_id: 2005, turn: '04-1', name: 'Oka Sho', grade: 'G1' }],
       cardId: null,
       scenarioId: null,
       style: null,
@@ -169,9 +170,7 @@ describe('setup-library', () => {
       id: 'sched-mile',
       name: 'Mile G1s',
       region: 'global',
-      entries: [
-        { year: 2, program_id: 2005, turn: '04-1', name: 'Oka Sho', grade: 'G1' }
-      ],
+      entries: [{ year: 2, program_id: 2005, turn: '04-1', name: 'Oka Sho', grade: 'G1' }],
       cardId: null,
       scenarioId: null,
       style: null,
@@ -220,6 +219,94 @@ describe('setup-library', () => {
     expect(storedTargets.wantedPinkKeys).toContain('mile');
     expect(storedTargets.wantedWhiteKeys.length).toBeGreaterThan(0);
     expect(loadActiveCareerSetup()?.name).toBe('Oguri Mile');
+  });
+
+  it.each(['empty', 'missing'] as const)(
+    'clears the previous loop priorities when an ace has %s skill and spark slots',
+    (state) => {
+      const provider = createDummySparkPresetProvider();
+      const library = { decks: [], skillLists: loadSkillListLibrary(), parents: [], schedules: [] };
+      const loop = createEmptyUmaRecord('global', {
+        runGoal: 'loop',
+        skills: { mode: 'linked', refId: 'loop-front' },
+        parents: {
+          mode: 'override',
+          label: 'Front sparks',
+          data: { blue: [10], pink: [210], white: [201600], priority: 'whites', note: '' }
+        }
+      });
+      const ace = createEmptyUmaRecord('global');
+      if (state === 'missing') {
+        ace.skills = { mode: 'linked', refId: 'missing-skills' };
+        ace.parents = { mode: 'linked', refId: 'missing-sparks' };
+      }
+
+      armUmaSetupForCareerHelper({ ...library, uma: loop });
+      expect(provider.loadActivePresetId()).toBe('loop-front');
+      expect(loadStoredSparkTargets().priority).toBe('whites');
+
+      const active = armUmaSetupForCareerHelper({ ...library, uma: ace });
+
+      expect(active.skillsPresetId).toBeNull();
+      expect(active.parentsId).toBeNull();
+      expect(provider.loadActivePresetId()).toBe(GENERAL_SPARK_PRESET.id);
+      expect(loadStoredSparkTargets()).toEqual(defaultStoredSparkTargets());
+    }
+  );
+
+  it('keeps saved skill lists and comparison preferences when clearing career priorities', () => {
+    const provider = createDummySparkPresetProvider();
+    const saved = saveUserSkillList({
+      ...createEmptySkillListData(),
+      id: 'my-list',
+      name: 'My list',
+      core: [201601],
+      builtIn: false,
+      updatedAt: '2026-12-10T00:00:00Z'
+    });
+    armStandaloneSkillList(saved);
+    provider.saveComparedPresetIds?.([saved.id, 'loop-front']);
+
+    armUmaSetupForCareerHelper({
+      uma: createEmptyUmaRecord('global'),
+      decks: [],
+      skillLists: loadSkillListLibrary(),
+      parents: [],
+      schedules: []
+    });
+
+    expect(loadSkillListLibrary()).toContainEqual(saved);
+    expect(provider.loadComparedPresetIds?.()).toEqual([saved.id, 'loop-front']);
+  });
+
+  it('uses the career copy of a customized loop list without changing the source preset', () => {
+    const provider = createDummySparkPresetProvider();
+    const skillLists = loadSkillListLibrary();
+    const custom = createEmptyUmaRecord('global', {
+      runGoal: 'loop',
+      skills: {
+        mode: 'override',
+        sourceRefId: 'loop-front',
+        label: 'Custom list',
+        data: { ...createEmptySkillListData(), core: [201601], bonus: [201611] }
+      }
+    });
+
+    const active = armUmaSetupForCareerHelper({
+      uma: custom,
+      decks: [],
+      skillLists,
+      parents: [],
+      schedules: []
+    });
+    const selected = provider
+      .loadUserPresets()
+      .find((preset) => preset.id === active.skillsPresetId);
+
+    expect(selected?.skill_ids).toEqual([201601]);
+    expect(selected?.nice_skill_ids).toEqual([201611]);
+    expect(provider.loadActivePresetId()).toBe(active.skillsPresetId);
+    expect(loadSkillListLibrary()).toEqual(skillLists);
   });
 
   it('arms standalone parents and schedules without clearing unrelated active setup fields', () => {
@@ -342,6 +429,7 @@ describe('setup-library', () => {
         cardId: 100602,
         scenarioId: 4,
         style: 'senko',
+        runGoal: 'run',
         deckId: null,
         deckCardIds: [],
         deckLabel: null,
@@ -372,6 +460,36 @@ describe('setup-library', () => {
       ['STA', true],
       ['WIT', true]
     ]);
+  });
+
+  it('retains a green-only parent target when saving and importing a career plan', () => {
+    const data = { ...createEmptyParentData(), green: [1002010, 1003020] };
+    const uma = createEmptyUmaRecord('global', {
+      cardId: 100101,
+      scenarioId: 1,
+      style: 'nige',
+      parents: { mode: 'override', label: 'Uniques', data }
+    });
+    const payload = umaToCareerPlanUpsert({ uma, decks: [], parents: [], skillLists: [] });
+    if (!payload) throw new Error('Expected a complete career plan.');
+
+    const remote: CareerPlanRecord = {
+      ...payload,
+      account_id: '900000000001',
+      plan_id: 'green-only',
+      visibility: 'private',
+      share_id: null,
+      share_path: null,
+      created_at: '',
+      updated_at: ''
+    };
+    const imported = importRemoteCareerPlansIntoLibrary(loadSetupLibrary(), [remote], String);
+    saveSetupLibrary(imported);
+
+    expect(payload.parents).toEqual([
+      { blue: [], pink: [], white: [], green: [1002010, 1003020], note: null }
+    ]);
+    expect(loadSetupLibrary().umas[0]?.parents).toMatchObject({ mode: 'override', data });
   });
 
   it('imports remote career plans into modular library records without duplicating', () => {

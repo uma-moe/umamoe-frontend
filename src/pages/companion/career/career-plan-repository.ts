@@ -38,6 +38,7 @@ export interface CareerPlanDeckSlotPayload {
 export interface CareerPlanParentsPayload {
   blue: number[];
   pink: number[];
+  green?: number[];
   white: number[];
   note: string | null;
 }

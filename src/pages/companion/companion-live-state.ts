@@ -5,6 +5,18 @@ export type DesktopWindowLayout =
 
 export type GameDisplayMode = 'windowed' | 'bordered-full' | 'borderless';
 
+export type ScreenshotLayout = 'vertical' | 'compact';
+
+export type ScreenshotHotkey = 'F9' | 'F10' | 'Ctrl+Shift+C' | 'off';
+
+export interface ScreenshotRenderRequestPayload {
+  requestId: string;
+  veteran: Record<string, unknown>;
+  layout: ScreenshotLayout;
+  showLooped: boolean;
+  trainerName: string;
+}
+
 export type DesktopWindowAction =
   | DesktopWindowLayout
   | 'game-windowed'
@@ -69,6 +81,10 @@ export interface DesktopCompanionStatus {
   gameEdition: string | null;
   hookLabel: string;
   uploadLabel: string;
+  screenshotLayout: ScreenshotLayout;
+  screenshotAutoSave: boolean;
+  screenshotShowLooped: boolean;
+  screenshotHotkey: ScreenshotHotkey;
   capabilities: DesktopCompanionCapabilities;
 }
 
@@ -125,7 +141,14 @@ export interface LiveEventEffectsPayload {
   choices: ChoiceRewardOptionPayload[];
 }
 
+export interface SparkAncestor {
+  positionId: number;
+  cardId: number;
+  factors: number[];
+}
+
 export interface LiveCareerFactorsPayload {
+  lineage?: SparkAncestor[];
   capture_id: string;
   trained_chara_id: number;
   card_id: number;
@@ -580,6 +603,13 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
     gameEdition: edition,
     hookLabel: asString(payload.hook_label),
     uploadLabel: asString(payload.upload_label),
+    screenshotLayout:
+      asString(payload.screenshot_layout).trim().toLowerCase() === 'compact'
+        ? 'compact'
+        : 'vertical',
+    screenshotAutoSave: asBool(payload.screenshot_auto_save),
+    screenshotShowLooped: asBool(payload.screenshot_show_looped),
+    screenshotHotkey: parseScreenshotHotkey(payload.screenshot_hotkey),
     capabilities: {
       localAutomation: asBool(caps.local_automation),
       windowDocking: asBool(caps.window_docking, true),
@@ -913,11 +943,72 @@ function parseAptitudesField(raw: unknown): LiveAptitudesPayload | null {
   };
 }
 
+function parseSparkLineage(raw: unknown): SparkAncestor[] | undefined {
+  if (!Array.isArray(raw)) return;
+
+  const members: SparkAncestor[] = [];
+  const positions = new Set<number>();
+
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+
+    const positionId = asInt(item.position_id ?? item.positionId);
+    if (positionId && ![10, 11, 12, 20, 21, 22].includes(positionId)) continue;
+    if (positionId && positions.has(positionId)) continue;
+
+    const ids = parseIntList(item.factor_id_array);
+    const factors = ids.length ? ids : parseFactorEntries(item.factor_info_array ?? item.factors);
+    if (!factors.length) continue;
+
+    positions.add(positionId);
+    members.push({ positionId, cardId: asInt(item.card_id ?? item.cardId), factors });
+    if (members.length === 6) break;
+  }
+
+  return members.length ? members : undefined;
+}
+
+function parseFactorEntries(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+
+  const ids: number[] = [];
+  for (const entry of raw) {
+    const id = isRecord(entry) ? asInt(entry.factor_id ?? entry.id) : asInt(entry);
+    if (id <= 0) continue;
+
+    const level = isRecord(entry) ? asInt(entry.level) : 0;
+    // Some captures split the base factor ID and its final star digit.
+    ids.push(id % 10 === 0 && level >= 1 && level <= 3 ? id * 10 + level : id);
+  }
+
+  return ids;
+}
+
+export function careerPacketLineage(packet: LiveCareerPacketPayload | null | undefined) {
+  if (!packet) return;
+
+  const common = packet.data?.single_mode_load_common;
+  const sources = [
+    packet.career_static?.chara_info,
+    packet.data?.chara_info,
+    isRecord(common) ? common.chara_info : null
+  ];
+
+  for (const source of sources) {
+    if (!isRecord(source)) continue;
+
+    const members = parseSparkLineage(source.succession_chara_array);
+    if (members) return members;
+  }
+
+  return undefined;
+}
+
 export function parseLiveCareerFactors(envelope: ClientEnvelope): LiveCareerFactorsPayload | null {
   if (envelope.type !== 'career.factors' || !isRecord(envelope.payload)) return null;
   const p = envelope.payload;
-  const factors = parseIntList(p.factors);
-  const candidateFactors = parseIntList(p.candidate_factors);
+  const factors = parseFactorEntries(p.factors);
+  const candidateFactors = parseFactorEntries(p.candidate_factors);
   if (factors.length === 0 && candidateFactors.length === 0) return null;
   const stage = p.stage === 'reroll' ? 'reroll' : p.stage === 'resume' ? 'resume' : 'finish';
   return {
@@ -931,6 +1022,7 @@ export function parseLiveCareerFactors(envelope: ClientEnvelope): LiveCareerFact
     aptitudes: parseAptitudesField(p.aptitudes),
     factors,
     candidate_factors: candidateFactors,
+    lineage: parseSparkLineage(p.succession_chara_array),
     reroll_count: Math.max(0, asInt(p.reroll_count)),
     max_reroll_count: asOptionalInt(p.max_reroll_count),
     skill_ids: Array.isArray(p.skill_ids)
@@ -973,7 +1065,7 @@ export function parseCareerFactorsFromVeteransDelta(
       : undefined) ?? (list.length === 1 ? list[0] : undefined);
   if (!matched) return null;
 
-  const factors = parseIntList(matched.factor_info_array ?? matched.factors);
+  const factors = parseFactorEntries(matched.factor_info_array ?? matched.factors);
   if (factors.length === 0) return null;
 
   const stats: [number, number, number, number, number] = isRecord(matched.stats)
@@ -1007,6 +1099,7 @@ export function parseCareerFactorsFromVeteransDelta(
 
   return {
     capture_id: envelope.messageId,
+    lineage: parseSparkLineage(matched.succession_chara_array ?? matched.parents),
     trained_chara_id: asInt(matched.trained_chara_id, asInt(matched.trainedCharaId)),
     card_id: asInt(matched.card_id, asInt(matched.cardId)),
     scenario_id: asInt(matched.scenario_id, asInt(matched.scenarioId, 1)),
@@ -1288,4 +1381,199 @@ export function parseLiveCharacters(envelope: ClientEnvelope): LiveCharacterEntr
   }
   const characters = Array.from(byId.values());
   return characters.length > 0 ? characters : null;
+}
+
+export interface LiveFollowedFriendGrandparentPayload {
+  positionId: number;
+  cardId: number;
+  factors: number[];
+  winSaddleIds: number[];
+}
+
+export interface LiveFollowedFriendRentalPayload {
+  trainerViewerId: string;
+  trainerName: string;
+  isFollowed: boolean;
+  supportCardId: number | null;
+  supportCardLb: number | null;
+  followerCount: number | null;
+  lastLoginTime: string | null;
+  capturedAtMs: number | null;
+  trainedCharaId: number | null;
+  cardId: number;
+  rankScore: number | null;
+  rarity: number | null;
+  scenarioId: number | null;
+  factors: number[];
+  winSaddleIds: number[];
+  grandparents: LiveFollowedFriendGrandparentPayload[];
+}
+
+export type LivePreCareerScreen = 'scenario' | 'chara' | 'legacy' | 'support' | 'unknown';
+
+export interface LivePreCareerStatePayload {
+  viewId: number;
+  screen: LivePreCareerScreen;
+  selectedCardId: number | null;
+  selectedP1TrainedCharaId: number | null;
+  selectedP2TrainedCharaId: number | null;
+  selectedP2ViewerId: string | null;
+  selectedSupportCardIds: number[];
+  visibleItemCount: number;
+}
+
+export interface PreCareerHighlightTargetCommand {
+  trainedCharaId: number | null;
+  viewerId: string | null;
+  cardId: number | null;
+  label: string;
+  isFriend: boolean;
+}
+
+export interface PreCareerHighlightCommandPayload {
+  active: boolean;
+  slot1: PreCareerHighlightTargetCommand | null;
+  slot2: PreCareerHighlightTargetCommand | null;
+}
+
+function parseFollowedFriendGrandparents(raw: unknown): LiveFollowedFriendGrandparentPayload[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LiveFollowedFriendGrandparentPayload[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const positionId = asInt(item.positionId ?? item.position_id);
+    const cardId = asInt(item.cardId ?? item.card_id);
+    if ((positionId !== 10 && positionId !== 20) || cardId <= 0) continue;
+    out.push({
+      positionId,
+      cardId,
+      factors: parseIntList(item.factors ?? item.factor_id_array ?? item.factor_info_array),
+      winSaddleIds: parseIntList(item.winSaddleIds ?? item.win_saddle_id_array)
+    });
+  }
+  return out;
+}
+
+export function parseFollowedFriendRentalList(raw: unknown): LiveFollowedFriendRentalPayload[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LiveFollowedFriendRentalPayload[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const rawViewer = item.trainerViewerId ?? item.trainer_viewer_id ?? item.viewer_id;
+    const trainerViewerId =
+      typeof rawViewer === 'string'
+        ? rawViewer.trim()
+        : typeof rawViewer === 'number' && Number.isFinite(rawViewer)
+          ? String(Math.trunc(rawViewer))
+          : '';
+    const cardId = asInt(item.cardId ?? item.card_id);
+    if (!trainerViewerId || cardId <= 0) continue;
+    const factors = parseIntList(item.factors ?? item.factor_id_array ?? item.factor_info_array);
+    const trainedCharaId = asOptionalInt(item.trainedCharaId ?? item.trained_chara_id);
+    const supportCardId = asOptionalInt(item.supportCardId ?? item.support_card_id);
+    const supportCardLb = asOptionalInt(item.supportCardLb ?? item.support_card_lb);
+    const followerCount = asOptionalInt(item.followerCount ?? item.follower_count);
+    const rankScore = asOptionalInt(item.rankScore ?? item.rank_score);
+    const rarity = asOptionalInt(item.rarity);
+    const scenarioId = asOptionalInt(item.scenarioId ?? item.scenario_id);
+    const capturedAtMs = asOptionalInt(item.capturedAtMs ?? item.captured_at_ms);
+    const lastLoginRaw = item.lastLoginTime ?? item.last_login_time;
+    const lastLoginTime =
+      typeof lastLoginRaw === 'string' && lastLoginRaw.trim() ? lastLoginRaw.trim() : null;
+    out.push({
+      trainerViewerId,
+      trainerName: asString(item.trainerName ?? item.trainer_name, `Trainer ${trainerViewerId}`),
+      isFollowed: item.isFollowed !== false && item.is_followed !== false,
+      supportCardId: supportCardId && supportCardId > 0 ? supportCardId : null,
+      supportCardLb: supportCardLb !== null && supportCardLb >= 0 ? supportCardLb : null,
+      followerCount: followerCount !== null && followerCount >= 0 ? followerCount : null,
+      lastLoginTime,
+      capturedAtMs: capturedAtMs && capturedAtMs > 0 ? capturedAtMs : null,
+      trainedCharaId: trainedCharaId && trainedCharaId > 0 ? trainedCharaId : null,
+      cardId,
+      rankScore: rankScore && rankScore > 0 ? rankScore : null,
+      rarity: rarity && rarity > 0 ? rarity : null,
+      scenarioId: scenarioId && scenarioId > 0 ? scenarioId : null,
+      factors,
+      winSaddleIds: parseIntList(item.winSaddleIds ?? item.win_saddle_id_array),
+      grandparents: parseFollowedFriendGrandparents(
+        item.grandparents ?? item.succession_chara_array
+      )
+    });
+  }
+  return out;
+}
+
+export function parseLiveFollowedFriendRentals(
+  envelope: ClientEnvelope
+): LiveFollowedFriendRentalPayload[] | null {
+  if (envelope.type !== 'friends.rentals_snapshot') return null;
+  if (Array.isArray(envelope.payload)) {
+    return parseFollowedFriendRentalList(envelope.payload);
+  }
+  if (isRecord(envelope.payload) && Array.isArray(envelope.payload.rentals)) {
+    return parseFollowedFriendRentalList(envelope.payload.rentals);
+  }
+  return null;
+}
+
+export function parseLivePreCareerState(
+  envelope: ClientEnvelope
+): LivePreCareerStatePayload | null {
+  if (envelope.type !== 'career.pre_career' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const rawScreen = asString(p.screen, 'unknown');
+  const screen: LivePreCareerScreen =
+    rawScreen === 'scenario' ||
+    rawScreen === 'chara' ||
+    rawScreen === 'legacy' ||
+    rawScreen === 'support'
+      ? rawScreen
+      : 'unknown';
+  const selectedCardId = asOptionalInt(p.selectedCardId ?? p.selected_card_id);
+  const selectedP1 = asOptionalInt(p.selectedP1TrainedCharaId ?? p.selected_p1_trained_chara_id);
+  const selectedP2 = asOptionalInt(p.selectedP2TrainedCharaId ?? p.selected_p2_trained_chara_id);
+  const rawP2Viewer = p.selectedP2ViewerId ?? p.selected_p2_viewer_id;
+  const selectedP2ViewerId =
+    typeof rawP2Viewer === 'string' && rawP2Viewer.trim() && rawP2Viewer.trim() !== '0'
+      ? rawP2Viewer.trim()
+      : typeof rawP2Viewer === 'number' && Number.isFinite(rawP2Viewer) && rawP2Viewer > 0
+        ? String(Math.trunc(rawP2Viewer))
+        : null;
+  return {
+    viewId: asInt(p.viewId ?? p.view_id),
+    screen,
+    selectedCardId: selectedCardId && selectedCardId > 0 ? selectedCardId : null,
+    selectedP1TrainedCharaId: selectedP1 && selectedP1 > 0 ? selectedP1 : null,
+    selectedP2TrainedCharaId: selectedP2 && selectedP2 > 0 ? selectedP2 : null,
+    selectedP2ViewerId,
+    selectedSupportCardIds: parseIntList(p.selectedSupportCardIds ?? p.selected_support_card_ids),
+    visibleItemCount: Math.max(0, asInt(p.visibleItemCount ?? p.visible_item_count))
+  };
+}
+
+function parseScreenshotHotkey(raw: unknown): ScreenshotHotkey {
+  const normalized = asString(raw, 'F9').trim();
+  if (normalized === 'F10' || normalized === 'Ctrl+Shift+C' || normalized === 'off') {
+    return normalized;
+  }
+  return 'F9';
+}
+
+export function parseScreenshotRenderRequest(
+  envelope: ClientEnvelope
+): ScreenshotRenderRequestPayload | null {
+  if (envelope.type !== 'screenshot.request' || !isRecord(envelope.payload)) return null;
+  const p = envelope.payload;
+  const requestId = asString(p.requestId ?? p.request_id).trim();
+  const veteran = p.veteran;
+  if (!requestId || !isRecord(veteran)) return null;
+  const rawLayout = asString(p.layout, 'vertical').trim().toLowerCase();
+  return {
+    requestId,
+    veteran,
+    layout: rawLayout === 'compact' ? 'compact' : 'vertical',
+    showLooped: asBool(p.showLooped ?? p.show_looped),
+    trainerName: asString(p.trainerName ?? p.trainer_name).trim()
+  };
 }

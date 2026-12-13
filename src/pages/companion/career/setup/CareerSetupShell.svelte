@@ -1,46 +1,53 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import Icon from '@/components/Icon.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
+  import Tabs from '@/components/navigation/Tabs.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
-  import EmptyState from '@/components/feedback/EmptyState.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
+  import Banner from '@/components/feedback/Banner.svelte';
   import type { RaceScheduleYear } from '@/components/game/race-types';
-  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
-  import CharacterSelectDialog from '@/components/pickers/CharacterSelectDialog.svelte';
+  import type { IconName } from '@/components/icon-types';
+  import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import Dialog from '@/components/overlays/Dialog.svelte';
   import type {
     CharacterPickerOption,
     SupportCardPickerOption
   } from '@/components/pickers/picker-types';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { scenarioLogo, umaPortrait } from '@/lib/game-assets/art-links';
   import { watchFactors } from '@/lib/game-data/factors/factors';
   import {
+    loadOptimalRaceRecommendations,
     loadRaceProgramLookup,
     loadRaceSchedule,
+    type OptimalRaceRecommendation,
     type RaceProgramEntry
   } from '@/lib/game-data/racing/races';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
+  import type { CompanionBridgeSession } from '../../companion-bridge.svelte';
   import { normalizeRegion, type GameRegion } from '../../companion-live-state';
   import type { SupportRosterEntry } from '../../companion-repository';
   import { buildDraftOptimizerPath } from '../career-draft-pricing';
   import {
+    CAREER_PLAN_NAME_MAX_LENGTH,
     careerPlanRepository,
     type CareerPlanVisibility
   } from '../career-plan-repository';
-  import type { MasterSupportCardEffects } from '../local-master';
+  import type { MasterRouteGoal, MasterSupportCardEffects } from '../local-master';
+  import { liveRaceSchedules } from '../live-race-reservations';
   import { raceScheduleRepository } from '../race-schedule-repository';
   import { USER_SPARK_PRESETS_UPDATED_EVENT } from '../spark-presets';
+  import PreCareerParentPicker from '../PreCareerParentPicker.svelte';
   import {
     ACTIVE_CAREER_SETUP_UPDATED_EVENT,
-    armStandaloneDeck,
-    armStandaloneParents,
-    armStandaloneSchedule,
-    armStandaloneSkillList,
+    PRE_CAREER_PIN_UPDATED_EVENT,
+    SETUP_SECTIONS,
+    SETUP_LIBRARY_UPDATED_EVENT,
     armUmaSetupForCareerHelper,
     cloneDeckData,
     cloneParentData,
     cloneScheduleData,
     cloneSkillListData,
-    countSlotUsage,
     createEmptyDeckData,
     createEmptyParentData,
     createEmptyScheduleData,
@@ -49,40 +56,74 @@
     createSetupId,
     deleteUserSkillList,
     importRemoteCareerPlansIntoLibrary,
-    importSkillListShareCode,
+    decodeSkillListShareCode,
     loadActiveCareerSetup,
+    loadPreCareerPinState,
     loadSetupLibrary,
     loadSkillListLibrary,
     mergeRemoteSchedules,
+    planStyleToSetupStyle,
     resolveSlot,
+    saveActiveCareerSetup,
+    savePreCareerPinState,
     saveSetupLibrary,
     saveUserSkillList,
     umaToCareerPlanUpsert,
     type ActiveCareerSetupSnapshot,
+    type PreCareerPinState,
     type SetupCategory,
     type SetupDeckData,
-    type SetupDeckRecord,
     type SetupLibraryState,
     type SetupParentData,
-    type SetupParentRecord,
     type SetupScheduleData,
     type SetupScheduleRecord,
     type SetupSkillListData,
     type SetupSkillListRecord,
-    type SetupSlotKind,
+    type SetupStepId,
     type SetupUmaRecord
   } from './setup-library';
+  import { careerStyleLabel, matchingStatPreset, scenarioPresets } from './career-setup-state';
+  import { traineeGoals } from './trainee-goals';
+  import { loadSetupCmSnapshots, prewarmSetupCmDecks } from './setup-cm-decks';
+  import { prewarmSetupCmSkills } from './setup-cm-skills';
+  import { annotateScheduleWithParentG1s, planSkillSources } from './setup-coverage';
+  import SetupLibrary from './library/SetupLibrary.svelte';
+  import PresetEditor from './library/PresetEditor.svelte';
+  import SetupPresetField from './library/SetupPresetField.svelte';
+  import CareerStart from './CareerStart.svelte';
+  import SkillSources from './coverage/SkillSources.svelte';
+  import {
+    availableRunName,
+    singleListStyle,
+    skillListLabel,
+    type RunPriorities as Priorities
+  } from './run-priorities';
+  import {
+    categories,
+    detachPreset,
+    usesPreset,
+    itemName,
+    linkPreset,
+    linkedCareers,
+    newPreset,
+    replaceRecord,
+    type LibraryItem,
+    type PresetItem
+  } from './library/library-items';
+  import RunPriorities from './RunPriorities.svelte';
   import SetupDeckEditor from './SetupDeckEditor.svelte';
-  import SetupParentsEditor from './SetupParentsEditor.svelte';
-  import SetupSchedulesEditor from './SetupSchedulesEditor.svelte';
+  import SetupScenarioStep from './SetupScenarioStep.svelte';
+  import SetupSchedulesEditor from './schedule/SetupSchedulesEditor.svelte';
   import SetupSkillsEditor from './SetupSkillsEditor.svelte';
-  import SetupUmaSheet from './SetupUmaSheet.svelte';
+  import SetupSparkTargetsEditor from './SetupSparkTargetsEditor.svelte';
+  import SetupTraineeField from './SetupTraineeField.svelte';
+  import SetupTraineeStep from './SetupTraineeStep.svelte';
   import './career-setup-binder.css';
 
   interface Props {
     accountId: string;
     region: GameRegion;
-    scenarios: ReadonlyArray<{ id: number; label: string }>;
+    scenarios: ReadonlyArray<{ id: number; label: string; image?: string }>;
     characterOptions: CharacterPickerOption[];
     characterOptionsLoading?: boolean;
     characterName: (cardId: number) => string;
@@ -91,10 +132,15 @@
     roster: SupportRosterEntry[];
     localSkills?: ReadonlyMap<number, SkillData> | null;
     localPrograms?: ReadonlyMap<number, RaceProgramEntry> | null;
+    localRoutes?: ReadonlyMap<number, MasterRouteGoal[]>;
     localSupportEffects?: ReadonlyMap<number, MasterSupportCardEffects> | null;
     localSupportHints?: ReadonlyMap<number, number[]> | null;
     localSupportLevels?: ReadonlyMap<number, number[]> | null;
+    session?: CompanionBridgeSession | null;
+    initialStep?: SetupStepId | null;
+    initialDraft?: SetupUmaRecord | null;
     onRegionChange?: (region: GameRegion) => void;
+    onOpenCareerHelper?: () => void;
   }
 
   let {
@@ -109,777 +155,750 @@
     roster,
     localSkills = null,
     localPrograms = null,
+    localRoutes,
     localSupportEffects = null,
     localSupportHints = null,
     localSupportLevels = null,
-    onRegionChange
+    session = null,
+    initialStep = null,
+    initialDraft = null,
+    onRegionChange,
+    onOpenCareerHelper
   }: Props = $props();
 
-  const REGION_OPTIONS = [
-    { value: 'global', label: 'Global' },
-    { value: 'jp', label: 'JP' }
-  ];
-
-  interface UmaEditReturn {
-    umaId: string;
-    umaName: string;
-    slot: SetupSlotKind;
-    mode: 'linked' | 'override';
-  }
+  const stepIcons: Record<SetupStepId, IconName> = {
+    goal: 'clipboard',
+    targets: 'book',
+    sparks: 'star',
+    legacies: 'lineage',
+    deck: 'cards',
+    schedule: 'calendar'
+  };
 
   const initialLibrary = loadSetupLibrary();
   const initialSkills = loadSkillListLibrary();
+  const initialActive = untrack(() => loadActiveCareerSetup(accountId));
 
   let library = $state<SetupLibraryState>(initialLibrary);
   let skillLists = $state<SetupSkillListRecord[]>(initialSkills);
-  let activeCategory = $state<SetupCategory>('umas');
+  let activeSetup = $derived<ActiveCareerSetupSnapshot | null>(loadActiveCareerSetup(accountId));
+  let pinState = $derived<PreCareerPinState>(loadPreCareerPinState(accountId));
 
-  let selectedUmaId = $state<string | null>(initialLibrary.umas[0]?.id ?? null);
-  let selectedDeckId = $state<string | null>(initialLibrary.decks[0]?.id ?? null);
-  let selectedSkillListId = $state<string | null>(initialSkills[0]?.id ?? null);
-  let selectedParentId = $state<string | null>(initialLibrary.parents[0]?.id ?? null);
-  let selectedScheduleId = $state<string | null>(initialLibrary.schedules[0]?.id ?? null);
-
-  let editReturn = $state<UmaEditReturn | null>(null);
-  let traineePickerOpen = $state(false);
-  let activeSetup = $state<ActiveCareerSetupSnapshot | null>(loadActiveCareerSetup());
-
+  const draft = untrack(() => initialDraft);
+  const initialPlan = draft ?? initialLibrary.umas.find((item) => item.id === initialActive?.umaId);
+  let view = $state<'library' | 'career' | PresetItem>(
+    untrack(() => initialStep) ? 'career' : 'library'
+  );
+  let category = $state<SetupCategory>('umas');
+  let workingUma = $state<SetupUmaRecord>(
+    initialPlan ??
+      createEmptyUmaRecord(
+        untrack(() => region),
+        { name: 'Career Setup 1' }
+      )
+  );
+  let dirty = $state(Boolean(draft));
+  let automaticName = $state(!initialPlan || Boolean(draft));
+  let pendingPreset = $state<PresetItem | null>(null);
+  let deleting = $state<LibraryItem | null>(null);
+  let discardOpen = $state(false);
+  let notesOpen = $state(false);
+  let noteField = $state<HTMLTextAreaElement>();
+  let noteToggle = $state<HTMLDivElement>();
+  let activeStep = $state<SetupStepId>(
+    untrack(() => {
+      if (initialStep === 'sparks' && workingUma.runGoal !== 'loop') return 'legacies';
+      return initialStep ?? 'goal';
+    })
+  );
+  let setupWidth = $state(0);
+  let setupHeader = $state<HTMLElement>();
+  let followGame = $state(true);
+  let skillRequest = $state(0);
   let baseSkills = $state.raw<ReadonlyMap<number, SkillData> | null>(null);
   let basePrograms = $state.raw<ReadonlyMap<number, RaceProgramEntry> | null>(null);
   let scheduleYears = $state.raw<RaceScheduleYear[]>([]);
   let raceCatalogError = $state('');
+  let parentG1Recs = $state.raw<OptimalRaceRecommendation[]>([]);
 
   let umaError = $state('');
   let umaNotice = $state('');
   let pricingBusy = $state(false);
   let syncBusy = $state(false);
   let planCopied = $state(false);
-  let scheduleShareBusy = $state(false);
-  let scheduleCopied = $state(false);
-
   let hydratedRemoteKey = '';
+  let lastFollowedScreen = untrack(() =>
+    initialStep ? (session?.livePreCareer?.screen ?? '') : ''
+  );
 
-  const skillCatalog = $derived(localSkills && localSkills.size > 0 ? localSkills : baseSkills);
+  const compact = $derived(setupWidth < 480);
+  const hasNotes = $derived(Boolean(workingUma.note.trim()));
+
+  const skillCatalog = $derived.by<ReadonlyMap<number, SkillData> | null>(() => {
+    if (!localSkills || localSkills.size === 0) return baseSkills;
+    if (!baseSkills || baseSkills.size === 0) return localSkills;
+    const merged = new Map<number, SkillData>(baseSkills);
+    for (const [id, local] of localSkills.entries()) {
+      const base = baseSkills.get(id);
+      if (!base) {
+        merged.set(id, local);
+        continue;
+      }
+      const localHasExpr = Boolean(local.conditions && /[=<>!]/.test(local.conditions));
+      merged.set(id, {
+        ...base,
+        ...local,
+        description: local.description || base.description,
+        effect: local.effect || base.effect,
+        conditions: localHasExpr ? local.conditions : base.conditions || local.conditions
+      });
+    }
+    return merged;
+  });
+
   const programs = $derived(localPrograms && localPrograms.size > 0 ? localPrograms : basePrograms);
 
-  const selectedUma = $derived(
-    library.umas.find((item) => item.id === selectedUmaId) ?? library.umas[0] ?? null
-  );
-  const selectedDeck = $derived(
-    library.decks.find((item) => item.id === selectedDeckId) ?? library.decks[0] ?? null
-  );
-  const selectedSkillList = $derived(
-    skillLists.find((item) => item.id === selectedSkillListId) ?? skillLists[0] ?? null
-  );
-  const selectedParent = $derived(
-    library.parents.find((item) => item.id === selectedParentId) ?? library.parents[0] ?? null
-  );
-  const selectedSchedule = $derived(
-    library.schedules.find((item) => item.id === selectedScheduleId) ?? library.schedules[0] ?? null
+  const selectedUma = $derived(library.umas.find((item) => item.id === workingUma.id));
+  const pendingUses = $derived(
+    deleting && deleting.kind !== 'umas' ? linkedCareers(deleting, library) : 0
   );
 
-  const returnUma = $derived(
-    editReturn ? (library.umas.find((item) => item.id === editReturn?.umaId) ?? null) : null
+  const resolvedDeck = $derived(resolveSlot(workingUma.deck, library.decks));
+  const resolvedSkills = $derived(resolveSlot(workingUma.skills, skillLists));
+  const resolvedParents = $derived(resolveSlot(workingUma.parents, library.parents));
+  const resolvedSchedule = $derived(resolveSlot(workingUma.schedule, library.schedules));
+  const effectiveDeckData = $derived<SetupDeckData>(resolvedDeck?.data ?? createEmptyDeckData());
+  const effectiveSkillsData = $derived<SetupSkillListData>(
+    resolvedSkills?.data ?? createEmptySkillListData()
+  );
+  const effectiveParentsData = $derived<SetupParentData>(
+    resolvedParents?.data ?? createEmptyParentData()
+  );
+  const effectiveScheduleData = $derived<SetupScheduleData>(
+    resolvedSchedule?.data ?? createEmptyScheduleData(workingUma.cardId)
   );
 
-  const returnUmaDeckSlots = $derived.by(() => {
-    if (!returnUma) return null;
-    return resolveSlot(returnUma.deck, library.decks)?.data?.slots ?? null;
+  const parentSkillListOptions = $derived.by(() => {
+    const out: Array<{ id: string; name: string; skillIds: number[] }> = [];
+    if (workingUma.skills?.mode === 'override') {
+      const ov = workingUma.skills;
+      out.push({
+        id: `override:${workingUma.id}`,
+        name: ov.label.trim() || `${workingUma.name} skills`,
+        skillIds: [...ov.data.core, ...ov.data.bonus]
+      });
+    }
+    for (const item of skillLists) {
+      out.push({
+        id: item.id,
+        name: skillListLabel(item),
+        skillIds: [...item.core, ...item.bonus]
+      });
+    }
+    return out;
   });
 
-  const returnUmaSkillIds = $derived.by(() => {
-    if (!returnUma) return [];
-    const sk = resolveSlot(returnUma.skills, skillLists)?.data;
-    return sk ? [...sk.core, ...sk.bonus] : [];
+  const defaultParentSkillListId = $derived.by<string | null>(() => {
+    if (workingUma.skills?.mode === 'override') return `override:${workingUma.id}`;
+    if (workingUma.skills?.mode === 'linked') return workingUma.skills.refId;
+    return null;
   });
 
-  const tabs = $derived<TabItem[]>([
+  const targetCoverage = $derived(
+    planSkillSources({
+      skills: effectiveSkillsData,
+      parents: effectiveParentsData,
+      deck: effectiveDeckData,
+      pins: pinState,
+      hints: localSupportHints,
+      catalog: skillCatalog
+    })
+  );
+
+  const careerGoals = $derived(
+    traineeGoals({
+      cardId: workingUma.cardId,
+      scenarioId: workingUma.scenarioId,
+      region,
+      programs,
+      localRoutes
+    })
+  );
+
+  const parentG1Summary = $derived(
+    annotateScheduleWithParentG1s({
+      scheduleYears,
+      recommendations: parentG1Recs,
+      entries: effectiveScheduleData.entries,
+      goalRaces: careerGoals.fixedRaces,
+      programs
+    })
+  );
+
+  const scenarioName = $derived(
+    workingUma.scenarioId
+      ? (scenarios.find((s) => s.id === workingUma.scenarioId)?.label ??
+          `Scenario ${workingUma.scenarioId}`)
+      : null
+  );
+
+  const filledDeckCount = $derived(
+    effectiveDeckData.slots.filter((slot) => slot.supportCardId !== null).length
+  );
+
+  const totalSkillCount = $derived(
+    effectiveSkillsData.core.length + effectiveSkillsData.bonus.length
+  );
+
+  const pinnedCount = $derived(Number(Boolean(pinState.slot1)) + Number(Boolean(pinState.slot2)));
+
+  const activeSetupMenuItems = $derived<MenuItem[]>([
+    ...(session?.connectionState === 'connected'
+      ? [{ id: 'follow', label: 'Follow game screens', checked: followGame, toggle: true }]
+      : []),
+    { id: 'duplicate', label: 'Duplicate setup', icon: 'copy', disabled: !selectedUma },
     {
-      id: 'umas',
-      label: 'Umas',
-      icon: 'user',
-      badge: library.umas.length > 0 ? String(library.umas.length) : undefined
+      id: 'price',
+      label: pricingBusy ? 'Opening simulator...' : 'Price in simulator',
+      icon: 'chart',
+      disabled: !workingUma.cardId || !workingUma.statTargets || pricingBusy
     },
+    ...(selectedUma?.remotePlanId && accountId
+      ? selectedUma.shareId
+        ? [
+            {
+              id: 'copy-share',
+              label: planCopied ? 'Copied link' : 'Copy share link',
+              icon: 'copy' as const
+            },
+            { id: 'unshare', label: 'Stop sharing', icon: 'eye-off' as const }
+          ]
+        : [{ id: 'share', label: 'Share setup link', icon: 'share' as const }]
+      : []),
     {
-      id: 'decks',
-      label: 'Decks',
-      icon: 'cards',
-      badge: library.decks.length > 0 ? String(library.decks.length) : undefined
-    },
-    {
-      id: 'skills',
-      label: 'Skills',
-      icon: 'tune',
-      badge: skillLists.length > 0 ? String(skillLists.length) : undefined
-    },
-    {
-      id: 'parents',
-      label: 'Parents',
-      icon: 'lineage',
-      badge: library.parents.length > 0 ? String(library.parents.length) : undefined
-    },
-    {
-      id: 'schedules',
-      label: 'Schedules',
-      icon: 'calendar',
-      badge: library.schedules.length > 0 ? String(library.schedules.length) : undefined
+      id: 'delete',
+      label: 'Delete setup',
+      icon: 'trash',
+      danger: true,
+      separator: true,
+      disabled: !selectedUma
     }
   ]);
 
-  function commitLibrary(next: SetupLibraryState): void {
-    library = next;
-    saveSetupLibrary(next);
-    refreshArmedIfAffected(next, skillLists);
+  const totalSparkTargetCount = $derived(
+    effectiveParentsData.blue.length +
+      effectiveParentsData.pink.length +
+      (effectiveParentsData.green?.length ?? 0) +
+      effectiveParentsData.white.length
+  );
+
+  const showSparkPresets = $derived(activeStep === 'sparks' && library.parents.length > 0);
+  const sparkPresetOptions = $derived(
+    library.parents.map((item) => ({ value: item.id, label: item.name }))
+  );
+
+  const runLabel = $derived(workingUma.runGoal === 'loop' ? 'Parent loop' : 'Ace run');
+  const stepSummaries = $derived<Record<SetupStepId, string>>({
+    goal: workingUma.runGoal === 'loop' ? 'Loop' : 'Ace',
+    targets: String(totalSkillCount),
+    sparks: String(totalSparkTargetCount),
+    legacies: `${pinnedCount}/2`,
+    deck: `${filledDeckCount}/6`,
+    schedule: String(effectiveScheduleData.entries.length)
+  });
+
+  const sections = $derived(
+    workingUma.runGoal === 'loop'
+      ? SETUP_SECTIONS
+      : SETUP_SECTIONS.filter((step) => step.id !== 'sparks')
+  );
+  const stepTabs = $derived(
+    sections.map((step) => ({
+      id: step.id,
+      label: setupWidth >= 740 ? step.label : step.shortLabel,
+      icon: setupWidth >= 890 ? stepIcons[step.id] : undefined,
+      description: stepSummaries[step.id]
+    }))
+  );
+
+  const currentSection = $derived(sections.findIndex((section) => section.id === activeStep));
+  const nextSection = $derived(sections[currentSection + 1]);
+  const nextLabel = $derived(nextSection?.shortLabel);
+
+  function armUmaNow(uma: SetupUmaRecord) {
+    activeSetup = armUmaSetupForCareerHelper({
+      accountId,
+      uma,
+      decks: library.decks,
+      skillLists,
+      parents: library.parents,
+      schedules: library.schedules
+    });
   }
 
-  function refreshArmedIfAffected(
-    nextLib: SetupLibraryState,
-    nextSkills: readonly SetupSkillListRecord[]
-  ): void {
-    const currentArmed = activeSetup;
-    if (!currentArmed) return;
-    if (currentArmed.umaId) {
-      const armedUma = nextLib.umas.find((u) => u.id === currentArmed.umaId);
-      if (armedUma) {
-        activeSetup = armUmaSetupForCareerHelper({
-          uma: armedUma,
-          decks: nextLib.decks,
-          skillLists: nextSkills,
-          parents: nextLib.parents,
-          schedules: nextLib.schedules
+  function updatePlan(update: (plan: SetupUmaRecord) => SetupUmaRecord) {
+    workingUma = update(workingUma);
+    dirty = true;
+  }
+
+  async function toggleNotes() {
+    notesOpen = !notesOpen;
+    await tick();
+
+    if (notesOpen) noteField?.focus();
+    else noteToggle?.querySelector('button')?.focus();
+  }
+
+  function showLibrary() {
+    view = 'library';
+    dirty = false;
+    umaError = '';
+    umaNotice = '';
+  }
+
+  function openEditor(plan: SetupUmaRecord) {
+    workingUma = $state.snapshot(plan);
+    notesOpen = false;
+    automaticName = false;
+    region = plan.region;
+    activeStep = 'goal';
+    view = 'career';
+    dirty = false;
+    umaNotice = '';
+    umaError = '';
+    lastFollowedScreen = session?.livePreCareer?.screen ?? '';
+  }
+
+  function startDraft(plan: SetupUmaRecord, step: SetupStepId = 'goal') {
+    openEditor(plan);
+    const hasPreset = Boolean(plan.skills || plan.parents || plan.deck || plan.schedule);
+    dirty = hasPreset || plan.runGoal === 'loop' || plan.scenarioId !== null || plan.style !== null;
+    changeStep(step);
+    automaticName = true;
+    category = 'umas';
+  }
+
+  function createCareer(preset: PresetItem) {
+    const plan = createEmptyUmaRecord(region, linkPreset(preset));
+
+    if (preset.kind === 'parents') plan.runGoal = 'loop';
+    if (preset.kind === 'skills') {
+      plan.style = singleListStyle(preset.record);
+      if (preset.record.id.startsWith('loop-')) plan.runGoal = 'loop';
+    }
+    if (preset.kind === 'schedules') {
+      plan.cardId = preset.record.cardId;
+      plan.scenarioId = preset.record.scenarioId;
+      plan.style = preset.record.style;
+      plan.region = preset.record.region;
+    }
+
+    plan.name = availableRunName(plan, library.umas, characterName);
+    startDraft(plan);
+  }
+
+  function editItem(item: LibraryItem) {
+    if (item.kind === 'umas') openEditor(item.record);
+    else view = item;
+  }
+
+  function useCareer(plan: SetupUmaRecord) {
+    armUmaNow(plan);
+    onOpenCareerHelper?.();
+  }
+
+  function saveCareer(destination: 'library' | 'helper') {
+    const use = destination === 'helper';
+    if (!workingUma.name.trim()) return;
+
+    const record: SetupUmaRecord = {
+      ...workingUma,
+      remotePlanId: selectedUma?.remotePlanId,
+      visibility: selectedUma?.visibility ?? 'private',
+      shareId: selectedUma?.shareId,
+      sharePath: selectedUma?.sharePath,
+      name: workingUma.name.trim(),
+      updatedAt: new Date().toISOString()
+    };
+    if (dirty || !selectedUma) {
+      if (accountId) record.remoteAccountId = accountId;
+      library = { ...library, umas: replaceRecord(library.umas, record) };
+      saveSetupLibrary(library);
+      syncUmaToRemote(record);
+    }
+
+    if (use || activeSetup?.umaId === record.id) armUmaNow(record);
+    showLibrary();
+    if (use) onOpenCareerHelper?.();
+  }
+
+  function updatePlanSharing(
+    id: string,
+    sharing: Pick<SetupUmaRecord, 'remotePlanId' | 'shareId' | 'sharePath' | 'visibility'>
+  ) {
+    // A save can finish after the editor closes or another career has been added.
+    const latest = loadSetupLibrary();
+    const plan = latest.umas.find((row) => row.id === id);
+    if (!plan) return;
+
+    Object.assign(plan, sharing);
+    saveSetupLibrary(latest);
+  }
+
+  function syncUmaToRemote(uma: SetupUmaRecord): void {
+    if (!accountId) return;
+    const payload = umaToCareerPlanUpsert({
+      uma,
+      decks: library.decks,
+      skillLists,
+      parents: library.parents
+    });
+    if (!payload) return;
+    void careerPlanRepository
+      .save(accountId, payload)
+      .then((saved) => {
+        updatePlanSharing(uma.id, {
+          remotePlanId: saved.plan_id,
+          visibility: saved.visibility,
+          shareId: saved.share_id,
+          sharePath: saved.share_path
         });
-      }
-      return;
-    }
-    if (currentArmed.deckId) {
-      const armedDeck = nextLib.decks.find((d) => d.id === currentArmed.deckId);
-      if (armedDeck) activeSetup = armStandaloneDeck(armedDeck);
-    }
-    if (currentArmed.parentsId) {
-      const armedParents = nextLib.parents.find((p) => p.id === currentArmed.parentsId);
-      if (armedParents) activeSetup = armStandaloneParents(armedParents);
-    }
-    if (currentArmed.scheduleId) {
-      const armedSchedule = nextLib.schedules.find((s) => s.id === currentArmed.scheduleId);
-      if (armedSchedule) activeSetup = armStandaloneSchedule(armedSchedule);
-    }
+      })
+      .catch(() => {
+        umaError = 'Career saved on this device. Account sync failed.';
+      });
   }
 
-  function switchCategory(next: SetupCategory): void {
-    activeCategory = next;
-    if (next === 'umas') editReturn = null;
+  function syncSchedulePresetToRemote(record: SetupScheduleRecord): void {
+    if (!accountId) return;
+    void raceScheduleRepository
+      .save(accountId, {
+        region: record.region,
+        name: record.name.trim() || 'Race Schedule',
+        card_id: record.cardId,
+        scenario_id: record.scenarioId,
+        style: record.style,
+        entries: record.entries,
+        note: record.note.trim() || null
+      })
+      .then((saved) => {
+        const latest = loadSetupLibrary();
+        const schedule = latest.schedules.find((row) => row.id === record.id);
+        if (!schedule) return;
+
+        schedule.remoteScheduleId = saved.schedule_id;
+        schedule.visibility = saved.visibility;
+        schedule.shareId = saved.share_id;
+        schedule.sharePath = saved.share_path;
+        saveSetupLibrary(latest);
+      })
+      .catch(() => {
+        umaError = 'Schedule saved on this device. Account sync failed.';
+      });
   }
 
   function handleRegionChange(nextValue: string): void {
     const nextRegion = normalizeRegion(nextValue);
     region = nextRegion;
     onRegionChange?.(nextRegion);
+    updatePlan((current) => ({ ...current, region: nextRegion }));
   }
 
-  function createNewUma(cardId: number | null = null): void {
-    const name = cardId ? `${characterName(cardId)} Setup` : `Uma Setup ${library.umas.length + 1}`;
-    const created = createEmptyUmaRecord(region, { name, cardId });
-    commitLibrary({ ...library, umas: [created, ...library.umas] });
-    selectedUmaId = created.id;
-    activeCategory = 'umas';
-    editReturn = null;
-    umaError = '';
-    umaNotice = '';
-  }
-
-  function updateSelectedUma(updater: (current: SetupUmaRecord) => SetupUmaRecord): void {
-    if (!selectedUma) return;
-    const targetId = selectedUma.id;
-    const now = new Date().toISOString();
-    const nextUmas = library.umas.map((item) =>
-      item.id === targetId ? { ...updater(item), updatedAt: now } : item
-    );
-    commitLibrary({ ...library, umas: nextUmas });
-    umaError = '';
-    umaNotice = '';
-    const updated = nextUmas.find((u) => u.id === targetId);
-    if (updated) void syncUmaToRemote(updated);
-  }
-
-  function updateUmaById(umaId: string, updater: (current: SetupUmaRecord) => SetupUmaRecord): void {
-    const now = new Date().toISOString();
-    const nextUmas = library.umas.map((item) =>
-      item.id === umaId ? { ...updater(item), updatedAt: now } : item
-    );
-    commitLibrary({ ...library, umas: nextUmas });
-    const updated = nextUmas.find((u) => u.id === umaId);
-    if (updated) void syncUmaToRemote(updated);
-  }
-
-  let remoteSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  function syncUmaToRemote(uma: SetupUmaRecord): void {
-    if (!accountId) return;
-    const prev = remoteSyncTimers.get(uma.id);
-    if (prev) clearTimeout(prev);
-    const timer = setTimeout(() => {
-      remoteSyncTimers.delete(uma.id);
-      const payload = umaToCareerPlanUpsert({
-        uma,
-        decks: library.decks,
-        skillLists,
-        parents: library.parents
-      });
-      if (!payload) return;
-      void careerPlanRepository
-        .save(accountId, payload)
-        .then((saved) => {
-          library = {
-            ...library,
-            umas: library.umas.map((u) =>
-              u.id === uma.id
-                ? {
-                    ...u,
-                    remotePlanId: saved.plan_id,
-                    visibility: saved.visibility,
-                    shareId: saved.share_id,
-                    sharePath: saved.share_path
-                  }
-                : u
-            )
-          };
-          saveSetupLibrary(library);
-        })
-        .catch(() => undefined);
-    }, 800);
-    remoteSyncTimers.set(uma.id, timer);
-  }
-
-  function duplicateSelectedUma(): void {
-    if (!selectedUma) return;
-    const now = new Date().toISOString();
-    const copy: SetupUmaRecord = {
-      ...selectedUma,
+  function duplicateCurrentSetup(): void {
+    const copy = createEmptyUmaRecord(region, {
+      ...$state.snapshot(workingUma),
       id: createSetupId('uma'),
-      name: `${selectedUma.name} (Copy)`,
-      deck:
-        selectedUma.deck?.mode === 'override'
-          ? { ...selectedUma.deck, data: cloneDeckData(selectedUma.deck.data) }
-          : selectedUma.deck,
-      skills:
-        selectedUma.skills?.mode === 'override'
-          ? { ...selectedUma.skills, data: cloneSkillListData(selectedUma.skills.data) }
-          : selectedUma.skills,
-      parents:
-        selectedUma.parents?.mode === 'override'
-          ? { ...selectedUma.parents, data: cloneParentData(selectedUma.parents.data) }
-          : selectedUma.parents,
-      schedule:
-        selectedUma.schedule?.mode === 'override'
-          ? { ...selectedUma.schedule, data: cloneScheduleData(selectedUma.schedule.data) }
-          : selectedUma.schedule,
-      statTargets: selectedUma.statTargets ? { ...selectedUma.statTargets } : null,
+      name: (workingUma.name + ' (Copy)').slice(0, CAREER_PLAN_NAME_MAX_LENGTH),
       remotePlanId: null,
       visibility: 'private',
       shareId: null,
-      sharePath: null,
-      updatedAt: now
-    };
-    commitLibrary({ ...library, umas: [copy, ...library.umas] });
-    selectedUmaId = copy.id;
-  }
-
-  function deleteSelectedUma(): void {
-    if (!selectedUma) return;
-    const target = selectedUma;
-    const nextUmas = library.umas.filter((item) => item.id !== target.id);
-    commitLibrary({ ...library, umas: nextUmas });
-    selectedUmaId = nextUmas[0]?.id ?? null;
-    if (accountId && target.remotePlanId) {
-      void careerPlanRepository.remove(accountId, target.remotePlanId).catch(() => undefined);
-    }
-  }
-
-  function createNewDeck(initialName?: string): SetupDeckRecord {
-    const record: SetupDeckRecord = {
-      id: createSetupId('deck'),
-      name: initialName ?? `Deck ${library.decks.length + 1}`,
-      ...createEmptyDeckData(),
-      updatedAt: new Date().toISOString()
-    };
-    commitLibrary({ ...library, decks: [record, ...library.decks] });
-    selectedDeckId = record.id;
-    return record;
-  }
-
-  function updateDeck(deckId: string, updater: (current: SetupDeckRecord) => SetupDeckRecord): void {
-    const now = new Date().toISOString();
-    commitLibrary({
-      ...library,
-      decks: library.decks.map((item) =>
-        item.id === deckId ? { ...updater(item), updatedAt: now } : item
-      )
+      sharePath: null
     });
+    openEditor(copy);
+    dirty = true;
   }
 
-  function duplicateDeck(deck: SetupDeckRecord): void {
-    const copy: SetupDeckRecord = {
-      ...cloneDeckData(deck),
-      id: createSetupId('deck'),
-      name: `${deck.name} (Copy)`,
-      updatedAt: new Date().toISOString()
-    };
-    commitLibrary({ ...library, decks: [copy, ...library.decks] });
-    selectedDeckId = copy.id;
-  }
+  function deleteCareer(plan: SetupUmaRecord) {
+    library = { ...library, umas: library.umas.filter((item) => item.id !== plan.id) };
+    saveSetupLibrary(library);
 
-  function deleteDeck(deckId: string): void {
-    const nextDecks = library.decks.filter((item) => item.id !== deckId);
-    const nextUmas = library.umas.map((uma) =>
-      uma.deck?.mode === 'linked' && uma.deck.refId === deckId ? { ...uma, deck: null } : uma
-    );
-    commitLibrary({ ...library, decks: nextDecks, umas: nextUmas });
-    selectedDeckId = nextDecks[0]?.id ?? null;
-  }
-
-  function createNewSkillList(initialName?: string): SetupSkillListRecord {
-    const saved = saveUserSkillList({
-      id: createSetupId('skills'),
-      name: initialName ?? `Skill List ${skillLists.filter((s) => !s.builtIn).length + 1}`,
-      builtIn: false,
-      ...createEmptySkillListData(),
-      updatedAt: new Date().toISOString()
-    });
-    skillLists = loadSkillListLibrary();
-    selectedSkillListId = saved.id;
-    return saved;
-  }
-
-  function updateSkillList(
-    skillListId: string,
-    updater: (current: SetupSkillListRecord) => SetupSkillListRecord
-  ): void {
-    const target = skillLists.find((item) => item.id === skillListId);
-    if (!target || target.builtIn) return;
-    const next = updater(target);
-    saveUserSkillList(next);
-    skillLists = loadSkillListLibrary();
-    refreshArmedIfAffected(library, skillLists);
-  }
-
-  function duplicateSkillList(record: SetupSkillListRecord): SetupSkillListRecord {
-    const saved = saveUserSkillList({
-      ...cloneSkillListData(record),
-      id: createSetupId('skills'),
-      name: `${record.name} (Copy)`,
-      builtIn: false,
-      updatedAt: new Date().toISOString()
-    });
-    skillLists = loadSkillListLibrary();
-    selectedSkillListId = saved.id;
-    return saved;
-  }
-
-  function deleteSkillList(skillListId: string): void {
-    deleteUserSkillList(skillListId);
-    skillLists = loadSkillListLibrary();
-    const nextUmas = library.umas.map((uma) =>
-      uma.skills?.mode === 'linked' && uma.skills.refId === skillListId
-        ? { ...uma, skills: null }
-        : uma
-    );
-    commitLibrary({ ...library, umas: nextUmas });
-    selectedSkillListId = skillLists[0]?.id ?? null;
-  }
-
-  function handleImportSkillCode(rawCode: string): void {
-    const imported = importSkillListShareCode(rawCode);
-    skillLists = loadSkillListLibrary();
-    selectedSkillListId = imported.id;
-  }
-
-  function createNewParent(initialName?: string): SetupParentRecord {
-    const record: SetupParentRecord = {
-      id: createSetupId('parents'),
-      name: initialName ?? `Parents ${library.parents.length + 1}`,
-      ...createEmptyParentData(),
-      updatedAt: new Date().toISOString()
-    };
-    commitLibrary({ ...library, parents: [record, ...library.parents] });
-    selectedParentId = record.id;
-    return record;
-  }
-
-  function updateParent(
-    parentId: string,
-    updater: (current: SetupParentRecord) => SetupParentRecord
-  ): void {
-    const now = new Date().toISOString();
-    commitLibrary({
-      ...library,
-      parents: library.parents.map((item) =>
-        item.id === parentId ? { ...updater(item), updatedAt: now } : item
-      )
-    });
-  }
-
-  function duplicateParent(record: SetupParentRecord): void {
-    const copy: SetupParentRecord = {
-      ...cloneParentData(record),
-      id: createSetupId('parents'),
-      name: `${record.name} (Copy)`,
-      updatedAt: new Date().toISOString()
-    };
-    commitLibrary({ ...library, parents: [copy, ...library.parents] });
-    selectedParentId = copy.id;
-  }
-
-  function deleteParent(parentId: string): void {
-    const nextParents = library.parents.filter((item) => item.id !== parentId);
-    const nextUmas = library.umas.map((uma) =>
-      uma.parents?.mode === 'linked' && uma.parents.refId === parentId
-        ? { ...uma, parents: null }
-        : uma
-    );
-    commitLibrary({ ...library, parents: nextParents, umas: nextUmas });
-    selectedParentId = nextParents[0]?.id ?? null;
-  }
-
-  function createNewSchedule(initialName?: string, cardId: number | null = null): SetupScheduleRecord {
-    const record: SetupScheduleRecord = {
-      id: createSetupId('schedule'),
-      name: initialName ?? `Schedule ${library.schedules.length + 1}`,
-      region,
-      ...createEmptyScheduleData(cardId),
-      remoteScheduleId: null,
-      visibility: 'private',
-      shareId: null,
-      sharePath: null,
-      updatedAt: new Date().toISOString()
-    };
-    commitLibrary({ ...library, schedules: [record, ...library.schedules] });
-    selectedScheduleId = record.id;
-    return record;
-  }
-
-  let scheduleSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  function syncScheduleToRemote(record: SetupScheduleRecord): void {
-    if (!accountId || !record.name.trim()) return;
-    const prev = scheduleSyncTimers.get(record.id);
-    if (prev) clearTimeout(prev);
-    const timer = setTimeout(() => {
-      scheduleSyncTimers.delete(record.id);
-      void raceScheduleRepository
-        .save(accountId, {
-          region: record.region,
-          name: record.name.trim(),
-          card_id: record.cardId,
-          scenario_id: record.scenarioId,
-          style: record.style,
-          entries: record.entries,
-          note: record.note.trim() || null
-        })
-        .then((saved) => {
-          library = {
-            ...library,
-            schedules: library.schedules.map((s) =>
-              s.id === record.id
-                ? {
-                    ...s,
-                    remoteScheduleId: saved.schedule_id,
-                    visibility: saved.visibility,
-                    shareId: saved.share_id,
-                    sharePath: saved.share_path
-                  }
-                : s
-            )
-          };
-          saveSetupLibrary(library);
-        })
-        .catch(() => undefined);
-    }, 900);
-    scheduleSyncTimers.set(record.id, timer);
-  }
-
-  function updateSchedule(
-    scheduleId: string,
-    updater: (current: SetupScheduleRecord) => SetupScheduleRecord
-  ): void {
-    const now = new Date().toISOString();
-    const nextSchedules = library.schedules.map((item) =>
-      item.id === scheduleId ? { ...updater(item), updatedAt: now } : item
-    );
-    commitLibrary({ ...library, schedules: nextSchedules });
-    const updated = nextSchedules.find((s) => s.id === scheduleId);
-    if (updated) syncScheduleToRemote(updated);
-  }
-
-  function duplicateSchedule(record: SetupScheduleRecord): void {
-    const copy: SetupScheduleRecord = {
-      ...cloneScheduleData(record),
-      id: createSetupId('schedule'),
-      name: `${record.name} (Copy)`,
-      region: record.region,
-      remoteScheduleId: null,
-      visibility: 'private',
-      shareId: null,
-      sharePath: null,
-      updatedAt: new Date().toISOString()
-    };
-    commitLibrary({ ...library, schedules: [copy, ...library.schedules] });
-    selectedScheduleId = copy.id;
-  }
-
-  function deleteSchedule(scheduleId: string): void {
-    const target = library.schedules.find((s) => s.id === scheduleId);
-    const nextSchedules = library.schedules.filter((item) => item.id !== scheduleId);
-    const nextUmas = library.umas.map((uma) =>
-      uma.schedule?.mode === 'linked' && uma.schedule.refId === scheduleId
-        ? { ...uma, schedule: null }
-        : uma
-    );
-    commitLibrary({ ...library, schedules: nextSchedules, umas: nextUmas });
-    selectedScheduleId = nextSchedules[0]?.id ?? null;
-    if (accountId && target?.remoteScheduleId) {
-      void raceScheduleRepository.remove(accountId, target.remoteScheduleId).catch(() => undefined);
-    }
-  }
-
-  function linkSlotOnSelectedUma(kind: SetupSlotKind, refId: string): void {
-    updateSelectedUma((current) => ({ ...current, [kind]: { mode: 'linked', refId } }));
-  }
-
-  function clearSlotOnSelectedUma(kind: SetupSlotKind): void {
-    updateSelectedUma((current) => ({ ...current, [kind]: null }));
-  }
-
-  function createAndLinkSlotForSelectedUma(kind: SetupSlotKind): void {
-    if (!selectedUma) return;
-    const uma = selectedUma;
-    if (kind === 'deck') {
-      const created = createNewDeck(`${uma.name} Deck`);
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        deck: { mode: 'linked', refId: created.id }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'deck', mode: 'linked' };
-      activeCategory = 'decks';
-    } else if (kind === 'skills') {
-      const created = createNewSkillList(`${uma.name} Skills`);
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        skills: { mode: 'linked', refId: created.id }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'skills', mode: 'linked' };
-      activeCategory = 'skills';
-    } else if (kind === 'parents') {
-      const created = createNewParent(`${uma.name} Parents`);
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        parents: { mode: 'linked', refId: created.id }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'parents', mode: 'linked' };
-      activeCategory = 'parents';
-    } else {
-      const created = createNewSchedule(`${uma.name} Schedule`, uma.cardId);
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        schedule: { mode: 'linked', refId: created.id }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'schedule', mode: 'linked' };
-      activeCategory = 'schedules';
-    }
-  }
-
-  function editSlotForSelectedUma(kind: SetupSlotKind): void {
-    if (!selectedUma) return;
-    const uma = selectedUma;
-    const slot = uma[kind];
-    if (!slot) return;
-    const categoryForKind: Record<SetupSlotKind, SetupCategory> = {
-      deck: 'decks',
-      skills: 'skills',
-      parents: 'parents',
-      schedule: 'schedules'
-    };
-    if (slot.mode === 'linked') {
-      if (kind === 'deck') selectedDeckId = slot.refId;
-      if (kind === 'skills') selectedSkillListId = slot.refId;
-      if (kind === 'parents') selectedParentId = slot.refId;
-      if (kind === 'schedule') selectedScheduleId = slot.refId;
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: kind, mode: 'linked' };
-      activeCategory = categoryForKind[kind];
-    } else {
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: kind, mode: 'override' };
-      activeCategory = categoryForKind[kind];
-    }
-  }
-
-  function detachSlotOnSelectedUma(kind: SetupSlotKind): void {
-    if (!selectedUma) return;
-    const uma = selectedUma;
-    if (kind === 'deck') {
-      const resolved = resolveSlot(uma.deck, library.decks);
-      if (!resolved?.data) return;
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        deck: {
-          mode: 'override',
-          label: `${resolved.label} (Custom)`,
-          sourceRefId: resolved.refId,
-          data: cloneDeckData(resolved.data!)
-        }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'deck', mode: 'override' };
-      activeCategory = 'decks';
-    } else if (kind === 'skills') {
-      const resolved = resolveSlot(uma.skills, skillLists);
-      if (!resolved?.data) return;
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        skills: {
-          mode: 'override',
-          label: `${resolved.label} (Custom)`,
-          sourceRefId: resolved.refId,
-          data: cloneSkillListData(resolved.data!)
-        }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'skills', mode: 'override' };
-      activeCategory = 'skills';
-    } else if (kind === 'parents') {
-      const resolved = resolveSlot(uma.parents, library.parents);
-      if (!resolved?.data) return;
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        parents: {
-          mode: 'override',
-          label: `${resolved.label} (Custom)`,
-          sourceRefId: resolved.refId,
-          data: cloneParentData(resolved.data!)
-        }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'parents', mode: 'override' };
-      activeCategory = 'parents';
-    } else {
-      const resolved = resolveSlot(uma.schedule, library.schedules);
-      if (!resolved?.data) return;
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        schedule: {
-          mode: 'override',
-          label: `${resolved.label} (Custom)`,
-          sourceRefId: resolved.refId,
-          data: cloneScheduleData(resolved.data!)
-        }
-      }));
-      editReturn = { umaId: uma.id, umaName: uma.name, slot: 'schedule', mode: 'override' };
-      activeCategory = 'schedules';
-    }
-  }
-
-  function promoteOverrideForUma(uma: SetupUmaRecord, kind: SetupSlotKind): void {
-    const slot = uma[kind];
-    if (!slot || slot.mode !== 'override') return;
-    if (kind === 'deck' && uma.deck?.mode === 'override') {
-      const created: SetupDeckRecord = {
-        ...cloneDeckData(uma.deck.data),
-        id: createSetupId('deck'),
-        name: uma.deck.label.replace(/\s*\(Custom\)$/, '').trim() || `${uma.name} Deck`,
-        updatedAt: new Date().toISOString()
-      };
-      commitLibrary({
-        ...library,
-        decks: [created, ...library.decks],
-        umas: library.umas.map((item) =>
-          item.id === uma.id ? { ...item, deck: { mode: 'linked', refId: created.id } } : item
-        )
+    if (activeSetup?.umaId === plan.id) saveActiveCareerSetup(null, accountId);
+    if (accountId && plan.remotePlanId) {
+      void careerPlanRepository.remove(accountId, plan.remotePlanId).catch(() => {
+        umaError = 'Career removed locally. Account deletion failed.';
       });
-      selectedDeckId = created.id;
-    } else if (kind === 'skills' && uma.skills?.mode === 'override') {
-      const saved = saveUserSkillList({
-        ...cloneSkillListData(uma.skills.data),
+    }
+  }
+
+  function handleSelectScenario(scenarioId: number | null): void {
+    updatePlan((current) => {
+      const preset = matchingStatPreset(current.statTargets, scenarioPresets(current.scenarioId));
+      if (!preset) return { ...current, scenarioId };
+
+      const next = scenarioPresets(scenarioId).find((item) => item.id === preset.id);
+      return {
+        ...current,
+        scenarioId,
+        statTargets: next ? { ...next.targets } : current.statTargets
+      };
+    });
+  }
+
+  function setRunDetails(changes: Partial<Priorities> | { cardId: number | null }): void {
+    updatePlan((current) => {
+      const next = { ...current, ...changes };
+      if (automaticName) {
+        next.name = availableRunName(next, library.umas, characterName);
+      }
+
+      return next;
+    });
+  }
+
+  function handleSelectTrainee(cardId: number | null): void {
+    setRunDetails({ cardId });
+  }
+
+  function handleUpdatePins(updater: (current: PreCareerPinState) => PreCareerPinState): void {
+    const next = updater(pinState);
+    pinState = next;
+    savePreCareerPinState(next, accountId);
+  }
+
+  function handleUpdateSparkTargets(update: (current: SetupParentData) => SetupParentData) {
+    updatePlan((plan) => ({
+      ...plan,
+      parents: {
+        mode: 'override',
+        label: 'Custom sparks',
+        data: update(cloneParentData(effectiveParentsData))
+      }
+    }));
+  }
+
+  function handleUpdateDeck(update: (current: SetupDeckData) => SetupDeckData) {
+    updatePlan((plan) => ({
+      ...plan,
+      deck: {
+        mode: 'override',
+        label: 'Custom deck',
+        data: update(cloneDeckData(effectiveDeckData))
+      }
+    }));
+  }
+
+  function handleUpdateSkills(update: (current: SetupSkillListData) => SetupSkillListData) {
+    updatePlan((plan) => ({
+      ...plan,
+      skills: {
+        mode: 'override',
+        label: 'Custom list',
+        sourceRefId: resolvedSkills?.sourceRefId,
+        data: update(cloneSkillListData(effectiveSkillsData))
+      }
+    }));
+  }
+
+  function handleUpdateSchedule(update: (current: SetupScheduleData) => SetupScheduleData) {
+    updatePlan((plan) => ({
+      ...plan,
+      schedule: {
+        mode: 'override',
+        label: 'Custom schedule',
+        data: update(cloneScheduleData(effectiveScheduleData))
+      }
+    }));
+  }
+
+  function handleSelectSkillPreset(id: string | null) {
+    if (id === null) {
+      updatePlan((plan) => ({ ...plan, skills: null }));
+      return;
+    }
+
+    const list = skillLists.find((item) => item.id === id);
+    if (!list) return;
+
+    setRunDetails({
+      style: workingUma.style ?? singleListStyle(list),
+      skills: { mode: 'linked', refId: id }
+    });
+  }
+
+  function handleSelectSparkPreset(id: string | null) {
+    updatePlan((plan) => ({
+      ...plan,
+      parents: id === null ? null : { mode: 'linked', refId: id }
+    }));
+  }
+
+  function handleSaveSparkPreset() {
+    pendingPreset = {
+      kind: 'parents',
+      record: {
+        ...cloneParentData(effectiveParentsData),
+        id: createSetupId('parents'),
+        name: workingUma.name + ' Sparks',
+        updatedAt: new Date().toISOString()
+      }
+    };
+  }
+
+  function handleSaveDeckPreset() {
+    pendingPreset = {
+      kind: 'decks',
+      record: {
+        ...cloneDeckData(effectiveDeckData),
+        id: createSetupId('deck'),
+        name: workingUma.name + ' Deck',
+        updatedAt: new Date().toISOString()
+      }
+    };
+  }
+
+  function handleSaveSkillPreset() {
+    pendingPreset = {
+      kind: 'skills',
+      record: {
+        ...cloneSkillListData(effectiveSkillsData),
         id: createSetupId('skills'),
-        name: uma.skills.label.replace(/\s*\(Custom\)$/, '').trim() || `${uma.name} Skills`,
+        name: workingUma.name + ' Skills',
         builtIn: false,
         updatedAt: new Date().toISOString()
-      });
-      skillLists = loadSkillListLibrary();
-      updateUmaById(uma.id, (current) => ({
-        ...current,
-        skills: { mode: 'linked', refId: saved.id }
-      }));
-      selectedSkillListId = saved.id;
-    } else if (kind === 'parents' && uma.parents?.mode === 'override') {
-      const created: SetupParentRecord = {
-        ...cloneParentData(uma.parents.data),
-        id: createSetupId('parents'),
-        name: uma.parents.label.replace(/\s*\(Custom\)$/, '').trim() || `${uma.name} Parents`,
-        updatedAt: new Date().toISOString()
-      };
-      commitLibrary({
-        ...library,
-        parents: [created, ...library.parents],
-        umas: library.umas.map((item) =>
-          item.id === uma.id ? { ...item, parents: { mode: 'linked', refId: created.id } } : item
-        )
-      });
-      selectedParentId = created.id;
-    } else if (kind === 'schedule' && uma.schedule?.mode === 'override') {
-      const created: SetupScheduleRecord = {
-        ...cloneScheduleData(uma.schedule.data),
-        id: createSetupId('schedule'),
-        name: uma.schedule.label.replace(/\s*\(Custom\)$/, '').trim() || `${uma.name} Schedule`,
-        region: uma.region,
-        remoteScheduleId: null,
-        visibility: 'private',
-        shareId: null,
-        sharePath: null,
-        updatedAt: new Date().toISOString()
-      };
-      commitLibrary({
-        ...library,
-        schedules: [created, ...library.schedules],
-        umas: library.umas.map((item) =>
-          item.id === uma.id ? { ...item, schedule: { mode: 'linked', refId: created.id } } : item
-        )
-      });
-      selectedScheduleId = created.id;
-    }
-    if (editReturn && editReturn.umaId === uma.id && editReturn.slot === kind) {
-      editReturn = { ...editReturn, mode: 'linked' };
-    }
+      }
+    };
   }
 
-  function handleArmUma(): void {
-    if (!selectedUma) return;
-    activeSetup = armUmaSetupForCareerHelper({
-      uma: selectedUma,
-      decks: library.decks,
-      skillLists,
-      parents: library.parents,
-      schedules: library.schedules
-    });
-    umaNotice = 'Active in Career Helper.';
+  function handleSaveSchedulePreset() {
+    pendingPreset = {
+      kind: 'schedules',
+      record: {
+        ...cloneScheduleData(effectiveScheduleData),
+        id: createSetupId('schedule'),
+        name: workingUma.name + ' Schedule',
+        region,
+        visibility: 'private',
+        updatedAt: new Date().toISOString()
+      }
+    };
+  }
+
+  function confirmPresetSave() {
+    if (!pendingPreset?.record.name.trim()) return;
+
+    pendingPreset.record.name = pendingPreset.record.name.trim();
+    savePreset(pendingPreset);
+  }
+
+  function savePreset(item: PresetItem) {
+    switch (item.kind) {
+      case 'skills':
+        saveUserSkillList(item.record);
+        skillLists = loadSkillListLibrary();
+        break;
+      case 'decks':
+        library = { ...library, decks: replaceRecord(library.decks, item.record) };
+        break;
+      case 'parents':
+        library = { ...library, parents: replaceRecord(library.parents, item.record) };
+        break;
+      case 'schedules':
+        library = { ...library, schedules: replaceRecord(library.schedules, item.record) };
+        syncSchedulePresetToRemote(item.record);
+        break;
+    }
+
+    if (item.kind !== 'skills') saveSetupLibrary(library);
+
+    if (pendingPreset) {
+      updatePlan((plan) => ({ ...plan, ...linkPreset(item) }));
+      pendingPreset = null;
+      umaNotice = 'Saved ' + item.record.name + ' to the library.';
+      return;
+    }
+
+    const active = library.umas.find((plan) => plan.id === activeSetup?.umaId);
+    if (active && usesPreset(active, item)) armUmaNow(active);
+
+    showLibrary();
+  }
+
+  function handleImportSkillCode(code: string) {
+    const imported = decodeSkillListShareCode(code);
+    handleUpdateSkills(() => cloneSkillListData(imported));
+  }
+
+  function confirmDelete() {
+    if (!deleting) return;
+
+    const item = deleting;
+    deleting = null;
+    showLibrary();
+    if (item.kind === 'umas') {
+      deleteCareer(item.record);
+      return;
+    }
+    if (item.kind === 'skills' && item.record.builtIn) return;
+
+    const active = library.umas.find((plan) => plan.id === activeSetup?.umaId);
+    library = { ...library, umas: library.umas.map((plan) => detachPreset(plan, item)) };
+
+    switch (item.kind) {
+      case 'skills':
+        deleteUserSkillList(item.record.id);
+        skillLists = loadSkillListLibrary();
+        break;
+      case 'decks':
+        library = { ...library, decks: library.decks.filter((row) => row.id !== item.record.id) };
+        break;
+      case 'parents':
+        library = {
+          ...library,
+          parents: library.parents.filter((row) => row.id !== item.record.id)
+        };
+        break;
+      case 'schedules':
+        library = {
+          ...library,
+          schedules: library.schedules.filter((row) => row.id !== item.record.id)
+        };
+        if (item.record.remoteScheduleId && accountId) {
+          void raceScheduleRepository.remove(accountId, item.record.remoteScheduleId).catch(() => {
+            umaError = 'Schedule removed locally. Account deletion failed.';
+          });
+        }
+        break;
+    }
+
+    saveSetupLibrary(library);
+
+    if (active && usesPreset(active, item)) {
+      const updated = library.umas.find((plan) => plan.id === active.id);
+      if (updated) armUmaNow(updated);
+    }
   }
 
   async function handlePriceInSimulator(): Promise<void> {
-    if (!selectedUma || !selectedUma.cardId || !selectedUma.statTargets || pricingBusy) return;
+    if (!workingUma.cardId || !workingUma.statTargets || pricingBusy) return;
     pricingBusy = true;
     umaError = '';
-    const resolvedSkills = resolveSlot(selectedUma.skills, skillLists)?.data;
     const tab = window.open('', '_blank');
     try {
       const path = await buildDraftOptimizerPath({
-        cardId: selectedUma.cardId,
-        style: selectedUma.style ?? 'senko',
+        cardId: workingUma.cardId,
+        style: workingUma.style ?? 'senko',
         targets: {
-          ...selectedUma.statTargets,
+          ...workingUma.statTargets,
           skills: {
-            needed: resolvedSkills?.core ?? [],
-            nice: resolvedSkills?.bonus ?? [],
-            avoid: resolvedSkills?.block ?? []
+            needed: effectiveSkillsData.core,
+            nice: effectiveSkillsData.bonus,
+            avoid: effectiveSkillsData.block
           }
         }
       });
       if (!path) {
         tab?.close();
-        umaError = 'Set minimum stat targets before pricing in the simulator.';
+        umaError = 'Set minimum stat targets in Run plan before pricing in the simulator.';
         return;
       }
       const url = new URL(path, window.location.origin).href;
@@ -894,21 +913,22 @@
   }
 
   async function handleToggleUmaShare(visibility: CareerPlanVisibility): Promise<void> {
-    if (!accountId || !selectedUma?.remotePlanId || syncBusy) return;
+    const selected = selectedUma;
+    if (!accountId || !selected?.remotePlanId || syncBusy) return;
     syncBusy = true;
     umaError = '';
     try {
       const updated = await careerPlanRepository.setVisibility(
         accountId,
-        selectedUma.remotePlanId,
+        selected.remotePlanId,
         visibility
       );
-      updateSelectedUma((current) => ({
-        ...current,
+      updatePlanSharing(selected.id, {
+        remotePlanId: selected.remotePlanId,
         visibility: updated.visibility,
         shareId: updated.share_id,
         sharePath: updated.share_path
-      }));
+      });
     } catch (reason: unknown) {
       umaError = reason instanceof Error ? reason.message : 'Could not update share visibility.';
     } finally {
@@ -931,61 +951,67 @@
       .catch(() => undefined);
   }
 
-  async function handleToggleScheduleShare(
-    record: SetupScheduleRecord,
-    visibility: CareerPlanVisibility
-  ): Promise<void> {
-    if (!accountId || !record.remoteScheduleId || scheduleShareBusy) return;
-    scheduleShareBusy = true;
-    try {
-      const updated = await raceScheduleRepository.setVisibility(
-        accountId,
-        record.remoteScheduleId,
-        visibility
-      );
-      updateSchedule(record.id, (current) => ({
-        ...current,
-        visibility: updated.visibility,
-        shareId: updated.share_id,
-        sharePath: updated.share_path
-      }));
-    } finally {
-      scheduleShareBusy = false;
-    }
-  }
-
-  function handleCopyScheduleShareLink(record: SetupScheduleRecord): void {
-    if (!record.shareId) return;
-    const path = record.sharePath ?? `/race-schedules/${record.shareId}`;
-    const url = new URL(path, window.location.origin).href;
-    void navigator.clipboard
-      ?.writeText(url)
-      .then(() => {
-        scheduleCopied = true;
-        setTimeout(() => {
-          scheduleCopied = false;
-        }, 1800);
-      })
-      .catch(() => undefined);
-  }
-
-  function handleTraineePick(values: string[]): void {
-    traineePickerOpen = false;
-    const cardId = Number(values[0]);
-    if (!Number.isFinite(cardId) || cardId <= 0) return;
-    if (!selectedUma) {
-      createNewUma(cardId);
+  function handleSetupMenuAction(id: string): void {
+    if (id === 'follow') {
+      followGame = !followGame;
+      lastFollowedScreen = '';
       return;
     }
-    updateSelectedUma((current) => ({
-      ...current,
-      cardId,
-      name:
-        current.name.startsWith('Uma Setup') || current.name === 'New Uma Setup'
-          ? `${characterName(cardId)} Setup`
-          : current.name
-    }));
+
+    if (id === 'duplicate') duplicateCurrentSetup();
+    else if (id === 'delete' && selectedUma) deleting = { kind: 'umas', record: selectedUma };
+    else if (id === 'price') void handlePriceInSimulator();
+    else if (id === 'share') void handleToggleUmaShare('unlisted');
+    else if (id === 'unshare') void handleToggleUmaShare('private');
+    else if (id === 'copy-share') handleCopyUmaShareLink();
   }
+
+  function changeStep(id: string): void {
+    const step = sections.find((item) => item.id === id);
+    if (!step) return;
+
+    activeStep = step.id;
+    void tick().then(() => {
+      if (setupHeader && setupHeader.getBoundingClientRect().top < 0) {
+        setupHeader.scrollIntoView({ block: 'start' });
+      }
+    });
+  }
+
+  function moveStep(direction: 'next' | 'back') {
+    const destination = direction === 'back' ? sections[currentSection - 1] : nextSection;
+    if (destination) changeStep(destination.id);
+  }
+
+  $effect(() => {
+    const p1Wins = pinState.slot1?.winSaddleIds ?? [];
+    const p2Wins = pinState.slot2?.winSaddleIds ?? [];
+    if (p1Wins.length === 0 && p2Wins.length === 0) {
+      parentG1Recs = [];
+      return;
+    }
+    let cancelled = false;
+    void loadOptimalRaceRecommendations(p1Wins, p2Wins)
+      .then((recs) => {
+        if (!cancelled) parentG1Recs = recs;
+      })
+      .catch(() => {
+        if (!cancelled) parentG1Recs = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    if (!followGame || view !== 'career') return;
+    const screen = session?.livePreCareer?.screen ?? '';
+    if (!screen || screen === lastFollowedScreen) return;
+    lastFollowedScreen = screen;
+    if (screen === 'scenario' || screen === 'chara') changeStep('goal');
+    else if (screen === 'legacy') changeStep('legacies');
+    else if (screen === 'support') changeStep('deck');
+  });
 
   $effect(() => {
     const account = accountId;
@@ -1013,10 +1039,24 @@
       if (next !== library) {
         library = next;
         saveSetupLibrary(next);
-        if (!selectedUmaId && next.umas[0]) selectedUmaId = next.umas[0].id;
-        if (!selectedScheduleId && next.schedules[0]) selectedScheduleId = next.schedules[0].id;
       }
     });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    const attempt = skillRequest;
+    let cancelled = false;
+    baseSkills = null;
+    void loadSkills()
+      .then((loaded) => {
+        if (!cancelled) baseSkills = loaded;
+      })
+      .catch(() => {
+        if (!cancelled && attempt === skillRequest) baseSkills = new Map();
+      });
 
     return () => {
       cancelled = true;
@@ -1026,21 +1066,32 @@
   onMount(() => {
     let active = true;
     const stopWatchingFactors = watchFactors();
+    if (view === 'career') region = workingUma.region;
 
+    const syncLibrary = () => {
+      library = loadSetupLibrary();
+    };
     const syncExternalPresets = () => {
       skillLists = loadSkillListLibrary();
     };
     const syncExternalActiveSetup = () => {
-      activeSetup = loadActiveCareerSetup();
+      activeSetup = loadActiveCareerSetup(accountId);
+      if (dirty || view !== 'career' || workingUma.id !== activeSetup?.umaId) return;
+
+      const current = library.umas.find((item) => item.id === workingUma.id);
+      if (current) workingUma = $state.snapshot(current);
     };
+    const syncExternalPins = () => {
+      pinState = loadPreCareerPinState(accountId);
+    };
+    window.addEventListener(SETUP_LIBRARY_UPDATED_EVENT, syncLibrary);
     window.addEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, syncExternalPresets);
     window.addEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, syncExternalActiveSetup);
+    window.addEventListener(PRE_CAREER_PIN_UPDATED_EVENT, syncExternalPins);
 
-    void loadSkills()
-      .then((loaded) => {
-        if (active) baseSkills = loaded;
-      })
-      .catch(() => undefined);
+    void loadSetupCmSnapshots();
+    prewarmSetupCmSkills();
+    prewarmSetupCmDecks();
     void Promise.all([loadRaceProgramLookup(), loadRaceSchedule()])
       .then(([loadedPrograms, loadedYears]) => {
         if (!active) return;
@@ -1057,720 +1108,581 @@
     return () => {
       active = false;
       stopWatchingFactors();
+      window.removeEventListener(SETUP_LIBRARY_UPDATED_EVENT, syncLibrary);
       window.removeEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, syncExternalPresets);
       window.removeEventListener(ACTIVE_CAREER_SETUP_UPDATED_EVENT, syncExternalActiveSetup);
-      for (const timer of remoteSyncTimers.values()) clearTimeout(timer);
-      for (const timer of scheduleSyncTimers.values()) clearTimeout(timer);
+      window.removeEventListener(PRE_CAREER_PIN_UPDATED_EVENT, syncExternalPins);
     };
-  });
-
-  const isEditingOverride = $derived(
-    Boolean(
-      editReturn &&
-        editReturn.mode === 'override' &&
-        returnUma &&
-        ((activeCategory === 'decks' && editReturn.slot === 'deck') ||
-          (activeCategory === 'skills' && editReturn.slot === 'skills') ||
-          (activeCategory === 'parents' && editReturn.slot === 'parents') ||
-          (activeCategory === 'schedules' && editReturn.slot === 'schedule'))
-    )
-  );
-
-  const mobileCatalogOptions = $derived.by(() => {
-    if (activeCategory === 'umas') {
-      return library.umas.map((u) => ({ value: u.id, label: u.name }));
-    }
-    if (activeCategory === 'decks') {
-      return library.decks.map((d) => ({ value: d.id, label: d.name }));
-    }
-    if (activeCategory === 'skills') {
-      return skillLists.map((s) => ({ value: s.id, label: s.name }));
-    }
-    if (activeCategory === 'parents') {
-      return library.parents.map((p) => ({ value: p.id, label: p.name }));
-    }
-    return library.schedules.map((s) => ({ value: s.id, label: s.name }));
-  });
-
-  const mobileSelectedValue = $derived.by(() => {
-    if (activeCategory === 'umas') return selectedUma?.id ?? '';
-    if (activeCategory === 'decks') return selectedDeck?.id ?? '';
-    if (activeCategory === 'skills') return selectedSkillList?.id ?? '';
-    if (activeCategory === 'parents') return selectedParent?.id ?? '';
-    return selectedSchedule?.id ?? '';
-  });
-
-  function selectMobileItem(id: string): void {
-    editReturn = null;
-    if (activeCategory === 'umas') selectedUmaId = id;
-    else if (activeCategory === 'decks') selectedDeckId = id;
-    else if (activeCategory === 'skills') selectedSkillListId = id;
-    else if (activeCategory === 'parents') selectedParentId = id;
-    else selectedScheduleId = id;
-  }
-
-  function createInActiveCategory(): void {
-    editReturn = null;
-    if (activeCategory === 'umas') createNewUma();
-    else if (activeCategory === 'decks') createNewDeck();
-    else if (activeCategory === 'skills') createNewSkillList();
-    else if (activeCategory === 'parents') createNewParent();
-    else createNewSchedule();
-  }
-
-  const catalogHeading = $derived.by(() => {
-    switch (activeCategory) {
-      case 'umas':
-        return 'Uma Setups';
-      case 'decks':
-        return 'Decks';
-      case 'skills':
-        return 'Skill Lists';
-      case 'parents':
-        return 'Parents';
-      case 'schedules':
-        return 'Schedules';
-    }
   });
 </script>
 
-<div class="setup-binder">
-  <header class="setup-binder__topbar">
-    <Tabs
-      items={tabs}
-      value={activeCategory}
-      variant="pills"
+{#snippet sparkEditor()}
+  <div class="sparks-editor">
+    {#if showSparkPresets}
+      {@render sparkPresets()}
+    {/if}
+    <SetupSparkTargetsEditor
+      runGoal={workingUma.runGoal}
       compact
-      label="Setup libraries"
-      onchange={(next) => switchCategory(next as SetupCategory)}
+      name={resolvedParents?.label ?? workingUma.name + ' Sparks'}
+      data={effectiveParentsData}
+      {characterOptions}
+      {skillCatalog}
+      skillListOptions={parentSkillListOptions}
+      defaultSkillListId={defaultParentSkillListId}
+      onChange={handleUpdateSparkTargets}
     />
+    {#if !showSparkPresets && workingUma.parents}
+      {@render sparkPresets()}
+    {/if}
+  </div>
+{/snippet}
 
-    <div class="setup-binder__topbar-right">
-      <SegmentedControl
-        label="Game server"
-        compact
-        options={REGION_OPTIONS}
-        value={region}
-        onchange={handleRegionChange}
-      />
-    </div>
-  </header>
-
-  {#if editReturn && returnUma}
-    <div class="setup-binder__return">
-      <span class="setup-binder__return-text">
-        Editing {editReturn.mode === 'override' ? 'custom' : 'linked'} {editReturn.slot} for
-        <strong>{returnUma.name}</strong>
-      </span>
+{#snippet sparkPresets()}
+  <div class="spark-presets">
+    {#if showSparkPresets}
+      <div class="cw-inline-preset">
+        <SetupPresetField
+          id="cw-step3-spark-preset"
+          label="Spark targets preset"
+          emptyLabel="Load spark preset..."
+          custom={workingUma.parents?.mode === 'override'}
+          presetId={resolvedParents?.refId ?? null}
+          options={sparkPresetOptions}
+          onselect={handleSelectSparkPreset}
+        />
+      </div>
+    {:else}
       <Button
-        variant="secondary"
+        variant="ghost"
         size="sm"
+        ariaLabel="Clear spark targets"
+        onclick={() => handleSelectSparkPreset(null)}
+      >
+        Clear targets
+      </Button>
+    {/if}
+    {#if totalSparkTargetCount > 0}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={handleSaveSparkPreset}
+      >
+        Save spark preset
+      </Button>
+    {/if}
+  </div>
+{/snippet}
+
+{#if skillCatalog?.size === 0}
+  <Banner
+    title="Could not load the skill catalog."
+    tone="warning"
+  >
+    <Button
+      size="sm"
+      variant="secondary"
+      onclick={() => skillRequest++}
+    >
+      Retry skills
+    </Button>
+  </Banner>
+{/if}
+{#if umaError}
+  <Banner
+    title={umaError}
+    tone="danger"
+    reportable={false}
+  />
+{/if}
+{#if view === 'library'}
+  <div hidden={category !== 'umas'}>
+    <CareerStart
+      {pinState}
+      {supportCardName}
+      {localSupportHints}
+      {region}
+      {scenarios}
+      {library}
+      lists={skillLists}
+      catalog={skillCatalog}
+      liveCardId={session?.livePreCareer?.selectedCardId}
+      liveScenarioId={session?.liveTurn?.scenario_id}
+      onCustomize={startDraft}
+    />
+  </div>
+  <SetupLibrary
+    {library}
+    lists={skillLists}
+    catalog={skillCatalog}
+    bind:category
+    activeId={activeSetup?.umaId}
+    {scenarios}
+    {characterName}
+    deckOptions={{
+      supportCards,
+      roster,
+      supportCardName,
+      supportCardEffects: localSupportEffects,
+      supportCardLevels: localSupportLevels
+    }}
+    onNew={(kind) => (view = newPreset(kind, region))}
+    onEdit={editItem}
+    onUse={useCareer}
+    onStart={createCareer}
+    onDelete={(item) => (deleting = item)}
+  />
+{:else if view !== 'career'}
+  <PresetEditor
+    item={view}
+    uses={linkedCareers(view, library)}
+    {skillLists}
+    deckOptions={{
+      supportCards,
+      roster,
+      skillCatalog,
+      supportCardEffects: localSupportEffects,
+      supportCardHintSkills: localSupportHints,
+      supportCardLevels: localSupportLevels
+    }}
+    raceOptions={{
+      options: characterOptions,
+      loading: characterOptionsLoading,
+      gameSchedules:
+        view.kind === 'schedules' ? liveRaceSchedules(session, view.record.region) : [],
+      characterName,
+      scenarios,
+      programs,
+      scheduleYears,
+      catalogError: raceCatalogError
+    }}
+    onCancel={showLibrary}
+    onSave={savePreset}
+  />
+{:else}
+  <section
+    class="setup-shell"
+    class:compact
+    bind:clientWidth={setupWidth}
+    aria-label="Career setup flow"
+  >
+    <header
+      class="setup-toolbar"
+      bind:this={setupHeader}
+    >
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="arrow-left"
+        ariaLabel="Back to setup library"
         onclick={() => {
-          selectedUmaId = returnUma.id;
-          activeCategory = 'umas';
-          editReturn = null;
+          if (dirty) discardOpen = true;
+          else showLibrary();
         }}
       >
-        Back to {returnUma.name}
+        {compact ? '' : 'Library'}
       </Button>
-    </div>
-  {/if}
-
-  <div class="setup-binder__workspace">
-    {#if mobileCatalogOptions.length > 0 && !isEditingOverride}
-      <div class="setup-binder__catalog-mobile">
-        <div class="setup-binder__catalog-select">
-          <SelectField
-            id="setup-mobile-catalog"
-            label={catalogHeading}
-            hideLabel
-            options={mobileCatalogOptions}
-            value={mobileSelectedValue}
-            onchange={selectMobileItem}
-          />
-        </div>
+      <div class="setup-name">
+        <TextField
+          id="cw-setup-name"
+          label="Setup name"
+          hideLabel
+          prefixIcon={compact ? undefined : 'edit'}
+          maxlength={CAREER_PLAN_NAME_MAX_LENGTH}
+          placeholder="Setup name"
+          value={workingUma.name}
+          oninput={(event) => {
+            if (!(event.currentTarget instanceof HTMLInputElement)) return;
+            const name = event.currentTarget.value;
+            automaticName = false;
+            updatePlan((current) => ({ ...current, name }));
+          }}
+        />
+      </div>
+      <div
+        class="note-toggle"
+        class:has-notes={hasNotes}
+        bind:this={noteToggle}
+      >
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          icon="add"
-          onclick={createInActiveCategory}
+          icon="clipboard"
+          ariaLabel="Run notes"
+          ariaControls="cw-run-note"
+          ariaExpanded={notesOpen}
+          title={hasNotes ? 'Edit run notes' : 'Add run notes'}
+          onclick={toggleNotes}
         >
-          New
+          {setupWidth < 540 ? '' : 'Notes'}
         </Button>
+      </div>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!workingUma.name.trim() || (!dirty && Boolean(selectedUma))}
+        onclick={() => saveCareer('library')}
+      >
+        Save
+      </Button>
+      <Menu
+        label="More"
+        icon="more"
+        iconOnly
+        ariaLabel="Setup actions"
+        menuLabel="Setup actions"
+        items={activeSetupMenuItems}
+        onselect={handleSetupMenuAction}
+      />
+    </header>
+    <div
+      class="run-notes"
+      hidden={!notesOpen}
+    >
+      <label for="cw-run-note">Run note</label>
+      <textarea
+        id="cw-run-note"
+        bind:this={noteField}
+        value={workingUma.note}
+        rows="3"
+        placeholder="Add a reminder for this run"
+        oninput={(event) => {
+          const note = event.currentTarget.value;
+          updatePlan((current) => ({ ...current, note }));
+        }}
+        onkeydown={(event) => {
+          if (event.key === 'Escape' && !event.isComposing) void toggleNotes();
+        }}></textarea>
+    </div>
+    <nav
+      class="step-navigation"
+      aria-label="Career setup"
+    >
+      <Tabs
+        id="career-step"
+        label="Setup sections"
+        items={stepTabs}
+        value={activeStep}
+        controls="setup-editor"
+        onchange={changeStep}
+      />
+    </nav>
+    {#if targetCoverage.totalCount > 0}
+      {#key activeStep}
+        <SkillSources
+          coverage={targetCoverage}
+          catalog={skillCatalog}
+          {supportCardName}
+          onNavigate={changeStep}
+        />
+      {/key}
+    {/if}
+    {#if umaNotice}
+      <div
+        class="cw-notice-bar"
+        role="status"
+      >
+        <span>{umaNotice}</span>
+        <IconButton
+          icon="close"
+          label="Dismiss notice"
+          size="sm"
+          onclick={() => (umaNotice = '')}
+        />
       </div>
     {/if}
-
-    <aside
-      class="setup-binder__catalog-desktop"
-      aria-label={catalogHeading}
+    <div
+      id="setup-editor"
+      role="tabpanel"
+      aria-labelledby={'career-step-' + activeStep}
     >
-      <div class="setup-binder__catalog-head">
-        <h2 class="setup-binder__catalog-title">{catalogHeading}</h2>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon="add"
-          onclick={createInActiveCategory}
-        >
-          New
-        </Button>
-      </div>
-
-      {#if activeCategory === 'umas'}
-        {#if library.umas.length > 0}
-          <table class="setup-binder__catalog-table">
-            <tbody>
-              {#each library.umas as item (item.id)}
-                {@const modules = [item.deck, item.skills, item.parents, item.schedule].filter(Boolean).length}
-                <tr
-                  class="setup-binder__catalog-row"
-                  class:is-selected={selectedUma?.id === item.id}
-                >
-                  <td class="setup-binder__catalog-cell">
-                    <button
-                      type="button"
-                      class="setup-binder__catalog-btn"
-                      onclick={() => {
-                        selectedUmaId = item.id;
-                        editReturn = null;
-                      }}
-                    >
-                      {#if item.cardId}
-                        <img
-                          class="setup-binder__catalog-avatar"
-                          src={umaPortrait(item.cardId)}
-                          alt=""
-                          width="24"
-                          height="24"
-                        />
-                      {/if}
-                      <span class="setup-binder__catalog-info">
-                        <span class="setup-binder__catalog-name">{item.name}</span>
-                        <span class="setup-binder__catalog-sub">
-                          {modules}/4 modules
-                        </span>
-                      </span>
-                      {#if activeSetup?.umaId === item.id}
-                        <span
-                          class="setup-binder__active-dot"
-                          title="Active in Career Helper"
-                        ></span>
-                      {/if}
-                    </button>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <p class="setup-binder__catalog-empty">No Uma setups yet.</p>
-        {/if}
-      {:else if activeCategory === 'decks'}
-        {#if library.decks.length > 0}
-          <table class="setup-binder__catalog-table">
-            <tbody>
-              {#each library.decks as item (item.id)}
-                {@const used = countSlotUsage(library.umas, 'deck', item.id)}
-                {@const filled = item.slots.filter((s) => s.supportCardId !== null).length}
-                <tr
-                  class="setup-binder__catalog-row"
-                  class:is-selected={!isEditingOverride && selectedDeck?.id === item.id}
-                >
-                  <td class="setup-binder__catalog-cell">
-                    <button
-                      type="button"
-                      class="setup-binder__catalog-btn"
-                      onclick={() => {
-                        selectedDeckId = item.id;
-                        editReturn = null;
-                      }}
-                    >
-                      <span class="setup-binder__catalog-info">
-                        <span class="setup-binder__catalog-name">{item.name}</span>
-                        <span class="setup-binder__catalog-sub">
-                          {filled}/6{used > 0 ? `, ${used} ${used === 1 ? 'Uma' : 'Umas'}` : ''}
-                        </span>
-                      </span>
-                      {#if activeSetup?.deckId === item.id}
-                        <span
-                          class="setup-binder__active-dot"
-                          title="Active in Career"
-                        ></span>
-                      {/if}
-                    </button>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <p class="setup-binder__catalog-empty">No decks saved yet.</p>
-        {/if}
-      {:else if activeCategory === 'skills'}
-        <table class="setup-binder__catalog-table">
-          <tbody>
-            {#each skillLists as item (item.id)}
-              {@const used = countSlotUsage(library.umas, 'skills', item.id)}
-              <tr
-                class="setup-binder__catalog-row"
-                class:is-selected={!isEditingOverride && selectedSkillList?.id === item.id}
-              >
-                <td class="setup-binder__catalog-cell">
-                  <button
-                    type="button"
-                    class="setup-binder__catalog-btn"
-                    onclick={() => {
-                      selectedSkillListId = item.id;
-                      editReturn = null;
-                    }}
-                  >
-                    <span class="setup-binder__catalog-info">
-                      <span class="setup-binder__catalog-name">{item.name}</span>
-                      <span class="setup-binder__catalog-sub">
-                        {item.core.length}C / {item.bonus.length}B{used > 0
-                          ? `, ${used} ${used === 1 ? 'Uma' : 'Umas'}`
-                          : item.builtIn
-                            ? ', Built-in'
-                            : ''}
-                      </span>
-                    </span>
-                    {#if activeSetup?.skillsPresetId === item.id}
-                      <span
-                        class="setup-binder__active-dot"
-                        title="Active in Career Helper"
-                      ></span>
-                    {/if}
-                  </button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else if activeCategory === 'parents'}
-        {#if library.parents.length > 0}
-          <table class="setup-binder__catalog-table">
-            <tbody>
-              {#each library.parents as item (item.id)}
-                {@const used = countSlotUsage(library.umas, 'parents', item.id)}
-                <tr
-                  class="setup-binder__catalog-row"
-                  class:is-selected={!isEditingOverride && selectedParent?.id === item.id}
-                >
-                  <td class="setup-binder__catalog-cell">
-                    <button
-                      type="button"
-                      class="setup-binder__catalog-btn"
-                      onclick={() => {
-                        selectedParentId = item.id;
-                        editReturn = null;
-                      }}
-                    >
-                      <span class="setup-binder__catalog-info">
-                        <span class="setup-binder__catalog-name">{item.name}</span>
-                        <span class="setup-binder__catalog-sub">
-                          {item.blue.length}B / {item.pink.length}P / {item.white.length}W{used > 0
-                            ? `, ${used} ${used === 1 ? 'Uma' : 'Umas'}`
-                            : ''}
-                        </span>
-                      </span>
-                      {#if activeSetup?.parentsId === item.id}
-                        <span
-                          class="setup-binder__active-dot"
-                          title="Active in Career Helper"
-                        ></span>
-                      {/if}
-                    </button>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <p class="setup-binder__catalog-empty">No parent setups yet.</p>
-        {/if}
-      {:else if library.schedules.length > 0}
-        <table class="setup-binder__catalog-table">
-          <tbody>
-            {#each library.schedules as item (item.id)}
-              {@const used = countSlotUsage(library.umas, 'schedule', item.id)}
-              <tr
-                class="setup-binder__catalog-row"
-                class:is-selected={!isEditingOverride && selectedSchedule?.id === item.id}
-              >
-                <td class="setup-binder__catalog-cell">
-                  <button
-                    type="button"
-                    class="setup-binder__catalog-btn"
-                    onclick={() => {
-                      selectedScheduleId = item.id;
-                      editReturn = null;
-                    }}
-                  >
-                    <span class="setup-binder__catalog-info">
-                      <span class="setup-binder__catalog-name">{item.name}</span>
-                      <span class="setup-binder__catalog-sub">
-                        {item.entries.length}
-                        {item.entries.length === 1 ? 'race' : 'races'}{used > 0
-                          ? `, ${used} ${used === 1 ? 'Uma' : 'Umas'}`
-                          : ''}
-                      </span>
-                    </span>
-                    {#if activeSetup?.scheduleId === item.id}
-                      <span
-                        class="setup-binder__active-dot"
-                        title="Active in Career Helper"
-                      ></span>
-                    {/if}
-                  </button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else}
-        <p class="setup-binder__catalog-empty">No schedules yet.</p>
-      {/if}
-    </aside>
-
-    <div class="setup-binder__main">
-      {#if activeCategory === 'umas'}
-        {#if selectedUma}
-          <SetupUmaSheet
-            uma={selectedUma}
-            decks={library.decks}
-            {skillLists}
-            parents={library.parents}
-            schedules={library.schedules}
+      {#if activeStep === 'goal'}
+        <div class="run-plan">
+          <SetupTraineeStep
+            cardId={workingUma.cardId}
+            goals={careerGoals}
+            scenarioId={workingUma.scenarioId}
+            statTargets={workingUma.statTargets}
+            {characterOptions}
+            {characterOptionsLoading}
+            {characterName}
+            liveCardId={session?.livePreCareer?.selectedCardId}
+            onSelectCard={handleSelectTrainee}
+            onChangeStatTargets={(statTargets) =>
+              updatePlan((current) => ({ ...current, statTargets }))}
+          />
+          <RunPriorities
+            plan={workingUma}
+            lists={skillLists}
+            catalog={skillCatalog}
+            onChange={setRunDetails}
+            onEdit={() => changeStep('targets')}
+          />
+          <SetupScenarioStep
+            {region}
             {scenarios}
-            {supportCards}
-            {roster}
-            {skillCatalog}
-            {programs}
-            supportCardEffects={localSupportEffects}
-            supportCardHintSkills={localSupportHints}
-            supportCardLevels={localSupportLevels}
-            {characterName}
-            {supportCardName}
-            isArmed={activeSetup?.umaId === selectedUma.id}
-            canSyncRemote={Boolean(accountId)}
-            {syncBusy}
-            {pricingBusy}
-            copied={planCopied}
-            error={umaError}
-            notice={umaNotice}
-            onOpenTraineePicker={() => (traineePickerOpen = true)}
-            onUpdateUma={updateSelectedUma}
-            onLinkSlot={linkSlotOnSelectedUma}
-            onCreateSlotSetup={createAndLinkSlotForSelectedUma}
-            onEditSlot={editSlotForSelectedUma}
-            onDetachSlot={detachSlotOnSelectedUma}
-            onPromoteSlot={(kind) => promoteOverrideForUma(selectedUma, kind)}
-            onClearSlot={clearSlotOnSelectedUma}
-            onArmForCareer={handleArmUma}
-            onPriceInSimulator={() => void handlePriceInSimulator()}
-            onToggleShare={(vis) => void handleToggleUmaShare(vis)}
-            onCopyShareLink={handleCopyUmaShareLink}
-            onDuplicateUma={duplicateSelectedUma}
-            onDeleteUma={deleteSelectedUma}
+            scenarioId={workingUma.scenarioId}
+            liveScenarioId={session?.liveTurn?.scenario_id}
+            onRegionChange={handleRegionChange}
+            onSelectScenario={handleSelectScenario}
           />
-        {:else}
-          <EmptyState
-            icon="user"
-            title="No Uma setups yet"
-            description="Combine any saved Deck, Skill List, Parents, or Race Schedule into an Uma setup, or build standalone setups in the tabs above."
-          >
-            {#snippet actions()}
-              <Button
-                variant="primary"
-                size="sm"
-                icon="add"
-                onclick={() => createNewUma()}
-              >
-                New Uma setup
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onclick={() => (traineePickerOpen = true)}
-              >
-                Pick trainee first
-              </Button>
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {:else if activeCategory === 'decks'}
-        {#if isEditingOverride && returnUma && returnUma.deck?.mode === 'override'}
-          {@const overrideDeck = returnUma.deck}
-          <SetupDeckEditor
-            name={overrideDeck.label}
-            data={overrideDeck.data}
-            {supportCards}
-            {roster}
-            supportCardEffects={localSupportEffects}
-            supportCardLevels={localSupportLevels}
-            isCustomOverride
-            onRename={(nextName) =>
-              updateUmaById(returnUma.id, (current) =>
-                current.deck?.mode === 'override'
-                  ? { ...current, deck: { ...current.deck, label: nextName } }
-                  : current
-              )}
-            onChange={(updater: (c: SetupDeckData) => SetupDeckData) =>
-              updateUmaById(returnUma.id, (current) =>
-                current.deck?.mode === 'override'
-                  ? { ...current, deck: { ...current.deck, data: updater(current.deck.data) } }
-                  : current
-              )}
-            onPromoteToReusable={() => promoteOverrideForUma(returnUma, 'deck')}
-          />
-        {:else if selectedDeck}
-          <SetupDeckEditor
-            name={selectedDeck.name}
-            data={selectedDeck}
-            {supportCards}
-            {roster}
-            supportCardEffects={localSupportEffects}
-            supportCardLevels={localSupportLevels}
-            usageCount={countSlotUsage(library.umas, 'deck', selectedDeck.id)}
-            isArmed={activeSetup?.deckId === selectedDeck.id}
-            onRename={(nextName) =>
-              updateDeck(selectedDeck.id, (current) => ({ ...current, name: nextName }))}
-            onChange={(updater) =>
-              updateDeck(selectedDeck.id, (current) => ({ ...current, ...updater(current) }))}
-            onArmForCareer={() => {
-              activeSetup = armStandaloneDeck(selectedDeck);
-            }}
-            onDuplicate={() => duplicateDeck(selectedDeck)}
-            onDelete={() => deleteDeck(selectedDeck.id)}
-          />
-        {:else}
-          <EmptyState
-            icon="cards"
-            title="No decks yet"
-            description="Create a reusable support card deck to share across Umas."
-          >
-            {#snippet actions()}
-              <Button
-                variant="primary"
-                size="sm"
-                icon="add"
-                onclick={() => createNewDeck()}
-              >
-                New deck
-              </Button>
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {:else if activeCategory === 'skills'}
-        {#if isEditingOverride && returnUma && returnUma.skills?.mode === 'override'}
-          {@const overrideSkills = returnUma.skills}
-          <SetupSkillsEditor
-            name={overrideSkills.label}
-            data={overrideSkills.data}
-            {skillCatalog}
-            deckSlots={returnUmaDeckSlots}
-            supportCardHintSkills={localSupportHints}
-            {supportCardName}
-            isCustomOverride
-            onRename={(nextName) =>
-              updateUmaById(returnUma.id, (current) =>
-                current.skills?.mode === 'override'
-                  ? { ...current, skills: { ...current.skills, label: nextName } }
-                  : current
-              )}
-            onChange={(updater: (c: SetupSkillListData) => SetupSkillListData) =>
-              updateUmaById(returnUma.id, (current) =>
-                current.skills?.mode === 'override'
-                  ? { ...current, skills: { ...current.skills, data: updater(current.skills.data) } }
-                  : current
-              )}
-            onPromoteToReusable={() => promoteOverrideForUma(returnUma, 'skills')}
-            onImportCode={handleImportSkillCode}
-          />
-        {:else if selectedSkillList}
-          <SetupSkillsEditor
-            name={selectedSkillList.name}
-            data={selectedSkillList}
-            builtIn={selectedSkillList.builtIn}
-            {skillCatalog}
-            deckSlots={returnUmaDeckSlots}
-            supportCardHintSkills={localSupportHints}
-            {supportCardName}
-            usageCount={countSlotUsage(library.umas, 'skills', selectedSkillList.id)}
-            isArmed={activeSetup?.skillsPresetId === selectedSkillList.id}
-            onRename={(nextName) =>
-              updateSkillList(selectedSkillList.id, (current) => ({ ...current, name: nextName }))}
-            onChange={(updater) =>
-              updateSkillList(selectedSkillList.id, (current) => ({
-                ...current,
-                ...updater(current)
-              }))}
-            onArmForCareer={() => {
-              activeSetup = armStandaloneSkillList(selectedSkillList);
-            }}
-            onDuplicate={() => duplicateSkillList(selectedSkillList)}
-            onDelete={() => deleteSkillList(selectedSkillList.id)}
-            onImportCode={handleImportSkillCode}
-          />
-        {/if}
-      {:else if activeCategory === 'parents'}
-        {#if isEditingOverride && returnUma && returnUma.parents?.mode === 'override'}
-          {@const overrideParents = returnUma.parents}
-          <SetupParentsEditor
-            name={overrideParents.label}
-            data={overrideParents.data}
-            {accountId}
-            defaultTraineeCardId={returnUma.cardId}
-            {characterOptions}
-            {characterName}
-            {skillCatalog}
-            linkedSkillIds={returnUmaSkillIds}
-            isCustomOverride
-            onRename={(nextName) =>
-              updateUmaById(returnUma.id, (current) =>
-                current.parents?.mode === 'override'
-                  ? { ...current, parents: { ...current.parents, label: nextName } }
-                  : current
-              )}
-            onChange={(updater: (c: SetupParentData) => SetupParentData) =>
-              updateUmaById(returnUma.id, (current) =>
-                current.parents?.mode === 'override'
-                  ? {
-                      ...current,
-                      parents: { ...current.parents, data: updater(current.parents.data) }
-                    }
-                  : current
-              )}
-            onPromoteToReusable={() => promoteOverrideForUma(returnUma, 'parents')}
-          />
-        {:else if selectedParent}
-          <SetupParentsEditor
-            name={selectedParent.name}
-            data={selectedParent}
-            {accountId}
-            defaultTraineeCardId={returnUma?.cardId ?? selectedUma?.cardId ?? null}
-            {characterOptions}
-            {characterName}
-            {skillCatalog}
-            linkedSkillIds={returnUmaSkillIds}
-            usageCount={countSlotUsage(library.umas, 'parents', selectedParent.id)}
-            isArmed={activeSetup?.parentsId === selectedParent.id}
-            onRename={(nextName) =>
-              updateParent(selectedParent.id, (current) => ({ ...current, name: nextName }))}
-            onChange={(updater) =>
-              updateParent(selectedParent.id, (current) => ({ ...current, ...updater(current) }))}
-            onArmForCareer={() => {
-              activeSetup = armStandaloneParents(selectedParent);
-            }}
-            onDuplicate={() => duplicateParent(selectedParent)}
-            onDelete={() => deleteParent(selectedParent.id)}
-          />
-        {:else}
-          <EmptyState
-            icon="lineage"
-            title="No parent setups yet"
-            description="Save reusable Blue, Pink, and White spark targets for Career Helper spark rerolls and Uma loadouts."
-          >
-            {#snippet actions()}
-              <Button
-                variant="primary"
-                size="sm"
-                icon="add"
-                onclick={() => createNewParent()}
-              >
-                New parents setup
-              </Button>
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {:else if isEditingOverride && returnUma && returnUma.schedule?.mode === 'override'}
-        {@const overrideSchedule = returnUma.schedule}
-        <SetupSchedulesEditor
-          name={overrideSchedule.label}
-          data={overrideSchedule.data}
-          traineeCardId={returnUma.cardId}
-          {characterOptions}
-          {scenarios}
-          {programs}
-          {scheduleYears}
-          catalogError={raceCatalogError}
-          isCustomOverride
-          onRename={(nextName) =>
-            updateUmaById(returnUma.id, (current) =>
-              current.schedule?.mode === 'override'
-                ? { ...current, schedule: { ...current.schedule, label: nextName } }
-                : current
-            )}
-          onChange={(updater: (c: SetupScheduleData) => SetupScheduleData) =>
-            updateUmaById(returnUma.id, (current) =>
-              current.schedule?.mode === 'override'
-                ? {
-                    ...current,
-                    schedule: { ...current.schedule, data: updater(current.schedule.data) }
-                  }
-                : current
-            )}
-          onPromoteToReusable={() => promoteOverrideForUma(returnUma, 'schedule')}
+        </div>
+      {:else if activeStep === 'targets'}
+        <SetupSkillsEditor
+          name={resolvedSkills?.label ?? workingUma.name + ' Skills'}
+          data={effectiveSkillsData}
+          {skillCatalog}
+          deckSlots={effectiveDeckData.slots}
+          supportCardHintSkills={localSupportHints}
+          {supportCardName}
+          skillPresets={skillLists}
+          activeSkillPresetId={resolvedSkills?.refId ?? null}
+          isCustomOverride={workingUma.skills?.mode === 'override'}
+          onSelectSkillPreset={handleSelectSkillPreset}
+          onSaveSkillPreset={handleSaveSkillPreset}
+          onChange={handleUpdateSkills}
+          onImportCode={handleImportSkillCode}
         />
-      {:else if selectedSchedule}
-        <SetupSchedulesEditor
-          name={selectedSchedule.name}
-          data={selectedSchedule}
-          traineeCardId={editReturn ? (returnUma?.cardId ?? null) : null}
-          {characterOptions}
-          {scenarios}
-          {programs}
-          {scheduleYears}
-          catalogError={raceCatalogError}
-          usageCount={countSlotUsage(library.umas, 'schedule', selectedSchedule.id)}
-          isArmed={activeSetup?.scheduleId === selectedSchedule.id}
-          canShareRemote={Boolean(accountId && selectedSchedule.remoteScheduleId)}
-          isShared={selectedSchedule.visibility !== 'private' && Boolean(selectedSchedule.shareId)}
-          shareBusy={scheduleShareBusy}
-          copied={scheduleCopied}
-          onRename={(nextName) =>
-            updateSchedule(selectedSchedule.id, (current) => ({ ...current, name: nextName }))}
-          onChange={(updater) =>
-            updateSchedule(selectedSchedule.id, (current) => ({
-              ...current,
-              ...updater(current)
+      {:else if activeStep === 'sparks'}
+        {@render sparkEditor()}
+      {:else if activeStep === 'legacies'}
+        <PreCareerParentPicker
+          {accountId}
+          companionHttpOrigin={session?.companionHttpOrigin ?? ''}
+          isCompanionConnected={session?.connectionState === 'connected'}
+          traineeCardId={workingUma.cardId}
+          traineeName={workingUma.cardId ? characterName(workingUma.cardId) : ''}
+          goal={workingUma.runGoal}
+          sparkPresets={library.parents}
+          sparkSelection={resolvedParents}
+          onSelectSparkPreset={handleSelectSparkPreset}
+          coverage={targetCoverage}
+          {sparkEditor}
+          {skillCatalog}
+          skillIds={[...effectiveSkillsData.core, ...effectiveSkillsData.bonus]}
+          followedFriendRentals={session?.followedFriendRentals ?? []}
+          livePreCareer={session?.livePreCareer ?? null}
+          {pinState}
+          onUpdatePinState={handleUpdatePins}
+          onUpdateAdHocTargets={handleUpdateSparkTargets}
+          onSendHighlight={(payload) => session?.sendPreCareerHighlight(payload)}
+        >
+          {#snippet traineePicker()}
+            <SetupTraineeField
+              label="Trainee"
+              hideLabel
+              cardId={workingUma.cardId}
+              options={characterOptions}
+              {characterName}
+              loading={characterOptionsLoading}
+              onchange={handleSelectTrainee}
+            />
+          {/snippet}
+        </PreCareerParentPicker>
+      {:else if activeStep === 'deck'}
+        <SetupDeckEditor
+          stepMode
+          name={resolvedDeck?.label ?? workingUma.name + ' Deck'}
+          data={effectiveDeckData}
+          {supportCards}
+          {roster}
+          {skillCatalog}
+          linkedSkillIds={[...effectiveSkillsData.core, ...effectiveSkillsData.bonus]}
+          defaultStyle={planStyleToSetupStyle(workingUma.style)}
+          supportCardEffects={localSupportEffects}
+          supportCardHintSkills={localSupportHints}
+          supportCardLevels={localSupportLevels}
+          deckPresets={library.decks}
+          activeDeckPresetId={resolvedDeck?.refId ?? null}
+          isCustomOverride={workingUma.deck?.mode === 'override'}
+          liveSupportCardIds={session?.livePreCareer?.selectedSupportCardIds ?? []}
+          coverage={targetCoverage}
+          onSelectDeckPreset={(id) =>
+            updatePlan((plan) => ({
+              ...plan,
+              deck: id === null ? null : { mode: 'linked', refId: id }
             }))}
-          onArmForCareer={() => {
-            activeSetup = armStandaloneSchedule(selectedSchedule);
-          }}
-          onToggleShare={(vis) => void handleToggleScheduleShare(selectedSchedule, vis)}
-          onCopyShareLink={() => handleCopyScheduleShareLink(selectedSchedule)}
-          onDuplicate={() => duplicateSchedule(selectedSchedule)}
-          onDelete={() => deleteSchedule(selectedSchedule.id)}
+          onSaveDeckPreset={handleSaveDeckPreset}
+          onChange={handleUpdateDeck}
         />
       {:else}
-        <EmptyState
-          icon="calendar"
-          title="No race schedules yet"
-          description="Create a reusable optional race schedule to track upcoming planned races in Career Helper."
-        >
-          {#snippet actions()}
-            <Button
-              variant="primary"
-              size="sm"
-              icon="add"
-              onclick={() => createNewSchedule()}
-            >
-              New schedule
-            </Button>
-          {/snippet}
-        </EmptyState>
+        <SetupSchedulesEditor
+          name={resolvedSchedule?.label ?? workingUma.name + ' Schedule'}
+          data={effectiveScheduleData}
+          goals={careerGoals}
+          gameSchedules={liveRaceSchedules(session, region)}
+          {scenarios}
+          {programs}
+          {scheduleYears}
+          catalogError={raceCatalogError}
+          schedulePresets={library.schedules}
+          activeSchedulePresetId={resolvedSchedule?.refId ?? null}
+          isCustomOverride={workingUma.schedule?.mode === 'override'}
+          {parentG1Summary}
+          onSelectSchedulePreset={(id) =>
+            updatePlan((plan) => ({
+              ...plan,
+              schedule: id === null ? null : { mode: 'linked', refId: id }
+            }))}
+          onSaveSchedulePreset={handleSaveSchedulePreset}
+          onChange={handleUpdateSchedule}
+        />
       {/if}
     </div>
-  </div>
-</div>
+    <footer class="step-actions">
+      {#if currentSection > 0}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="arrow-left"
+          ariaLabel="Previous step"
+          onclick={() => moveStep('back')}
+        >
+          {compact ? '' : 'Back'}
+        </Button>
+      {/if}
+      <div class="plan-summary">
+        {#if workingUma.cardId || workingUma.scenarioId}
+          <img
+            alt=""
+            src={workingUma.cardId
+              ? umaPortrait(workingUma.cardId)
+              : scenarioLogo(workingUma.scenarioId ?? 0)}
+          />
+        {/if}
+        <div>
+          <strong>{workingUma.cardId ? characterName(workingUma.cardId) : runLabel}</strong>
+          <span>
+            {[
+              workingUma.cardId ? runLabel : null,
+              workingUma.style ? careerStyleLabel(workingUma.style) : null,
+              scenarioName
+            ]
+              .filter(Boolean)
+              .join(' / ')}
+          </span>
+        </div>
+      </div>
+      {#if onOpenCareerHelper}
+        <Button
+          size="sm"
+          variant={nextLabel ? 'secondary' : 'primary'}
+          icon="gamepad"
+          ariaLabel={dirty || !selectedUma ? 'Save and use career' : 'Open Career Helper'}
+          disabled={!workingUma.name.trim()}
+          onclick={() => saveCareer('helper')}
+        >
+          {#if dirty || !selectedUma}Save & use{:else}{compact ? 'Open' : 'Open Career Helper'}{/if}
+        </Button>
+      {/if}
+      {#if nextLabel}
+        <Button
+          size="sm"
+          variant="primary"
+          ariaLabel={'Next step, ' + nextLabel}
+          onclick={() => moveStep('next')}
+        >
+          {nextLabel}<Icon
+            name="arrow-right"
+            size={14}
+          />
+        </Button>
+      {/if}
+    </footer>
+  </section>
+{/if}
+{#if pendingPreset}
+  {@const preset = pendingPreset}
+  <Dialog
+    open
+    title={'Save ' + categories.find((tab) => tab.id === preset.kind)?.singular}
+    onclose={() => (pendingPreset = null)}
+  >
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        confirmPresetSave();
+      }}
+    >
+      <TextField
+        id="saved-preset-name"
+        label="Preset name"
+        maxlength={CAREER_PLAN_NAME_MAX_LENGTH}
+        bind:value={preset.record.name}
+      />
+    </form>
+    {#snippet actions()}
+      <Button
+        variant="secondary"
+        onclick={() => (pendingPreset = null)}
+      >
+        Cancel
+      </Button>
+      <Button
+        variant="primary"
+        disabled={!preset.record.name.trim()}
+        onclick={confirmPresetSave}
+      >
+        Save to library
+      </Button>
+    {/snippet}
+  </Dialog>
+{/if}
+{#if deleting}
+  <Dialog
+    open
+    title={'Delete ' + itemName(deleting) + '?'}
+    onclose={() => (deleting = null)}
+  >
+    {#if pendingUses}
+      {pendingUses} linked {pendingUses === 1
+        ? 'career will keep a copy'
+        : 'careers will keep their own copies'} of this preset.
+    {:else}
+      This removes the saved {categories
+        .find((tab) => tab.id === deleting?.kind)
+        ?.singular.toLowerCase()} from your library.
+    {/if}
+    {#snippet actions()}
+      <Button
+        variant="secondary"
+        onclick={() => (deleting = null)}
+      >
+        Cancel
+      </Button>
+      <Button
+        variant="danger"
+        onclick={confirmDelete}
+      >
+        Delete
+      </Button>
+    {/snippet}
+  </Dialog>
+{/if}
+<Dialog
+  bind:open={discardOpen}
+  title="Discard unsaved career changes?"
+>
+  Your changes to this career will be lost.
+  {#snippet actions()}
+    <Button
+      variant="secondary"
+      onclick={() => (discardOpen = false)}
+    >
+      Keep editing
+    </Button>
+    <Button
+      variant="danger"
+      onclick={() => {
+        discardOpen = false;
+        showLibrary();
+      }}
+    >
+      Discard
+    </Button>
+  {/snippet}
+</Dialog>
 
-<CharacterSelectDialog
-  bind:open={traineePickerOpen}
-  label="Trainee"
-  options={characterOptions}
-  loading={characterOptionsLoading}
-  selected={selectedUma?.cardId ? [String(selectedUma.cardId)] : []}
-  multiple={false}
-  onselect={handleTraineePick}
-/>
+<style>
+  @import './career-setup-shell.css';
+</style>

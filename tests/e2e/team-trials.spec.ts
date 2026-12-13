@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { expect, test, type Page } from './fixtures/test';
 import { mockOwnerProfile } from './fixtures/api';
@@ -21,8 +23,9 @@ const DEFEAT_TYPE_NAMES: Readonly<Record<number, string>> = {
   14: 'Motivation'
 };
 
-const REAL_TT_PATH = 'C:/Users/lars/Documents/uma-moe/team-trials/TT-20261209_104334_531.json';
-const REAL_VETERANS_PATH = 'C:/Users/lars/Documents/uma-moe/veterans/veterans.json';
+const archive = join(homedir(), 'Documents', 'uma-moe');
+const REAL_TT_PATH = join(archive, 'team-trials', 'TT-20261209_104334_531.json');
+const REAL_VETERANS_PATH = join(archive, 'veterans', 'veterans.json');
 const realTtBuffer = readFileSync(REAL_TT_PATH);
 const realVeteransEnvelope = JSON.parse(readFileSync(REAL_VETERANS_PATH, 'utf8')) as {
   payload?: { veterans?: unknown[] };

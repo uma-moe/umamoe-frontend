@@ -123,6 +123,8 @@ describe('support-card type labels', () => {
   it.each([
     { type: 'intelligence', label: 'Wit' },
     { type: 'wisdom', label: 'Wit' },
+    { type: 'wiz', label: 'Wit' },
+    { type: 'Wit', label: 'Wit' },
     { type: 'group', label: 'Group' },
     { type: 'unknown', label: 'Speed' }
   ])('displays $type as $label', ({ type, label }) => {

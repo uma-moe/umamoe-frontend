@@ -35,6 +35,8 @@ export interface ClientEnvelope {
     | "career.race_result"
     | "career.inspiration"
     | "career.phase"
+    | "career.pre_career"
+    | "friends.rentals_snapshot"
     | "gacha.pull"
     | "profile.sync"
     | "support_roster.snapshot"
@@ -42,6 +44,7 @@ export interface ClientEnvelope {
     | "cm.result"
     | "cm.race_history"
     | "team_trials.match"
+    | "screenshot.request"
     | "achievements.snapshot"
     | "titles.snapshot";
   mode: "snapshot" | "delta" | "event";

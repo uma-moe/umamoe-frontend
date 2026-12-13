@@ -31,7 +31,7 @@ export const SCHEDULE_YEARS = [
   shortLabel: string;
 }>;
 
-const MONTH_LABELS = [
+export const MONTH_LABELS = [
   'Jan',
   'Feb',
   'Mar',
