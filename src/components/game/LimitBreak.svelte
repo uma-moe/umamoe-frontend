@@ -1,6 +1,9 @@
 <script lang="ts">
-  let { value }: { value: number | null } = $props();
-  const label = $derived(value === null ? 'Limit break not recorded' : `Limit break ${value} of 4`);
+  // `label` replaces the default reading when the crystals stand for something else, such as an average.
+  let { value, label: customLabel }: { value: number | null; label?: string } = $props();
+  const label = $derived(
+    customLabel ?? (value === null ? 'Limit break not recorded' : `Limit break ${value} of 4`)
+  );
 </script>
 
 <span

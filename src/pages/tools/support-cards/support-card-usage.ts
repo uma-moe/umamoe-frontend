@@ -1,4 +1,4 @@
-import type { Interval } from '@/pages/competitive/hakuraku-types';
+import type { Interval, Style } from '@/pages/competitive/hakuraku-types';
 import {
   supportCardDisplay,
   supportTypeName,
@@ -17,6 +17,13 @@ export interface SupportCardUsageTotals {
   topOwners: number;
 }
 
+/** Finishes in places 1-3; only simulations that keep full finishing orders publish it. */
+export interface TopThreeFinishes {
+  finishes: number;
+  exposures: number;
+  ci: Interval;
+}
+
 export interface SupportCardUsageRecord {
   id: number;
   owners: number;
@@ -27,12 +34,20 @@ export interface SupportCardUsageRecord {
   teamExposures: number;
   teamWins: number;
   teamCI: Interval;
+  runnerExposures: number;
+  individualWins: number;
+  topThree: TopThreeFinishes | undefined;
 }
 
-export interface SupportCardUsage {
-  snapshotId: string;
+/** Usage counted over one population of runners: all of them, or one running style. */
+export interface SupportCardUsageSlice {
   totals: SupportCardUsageTotals;
   cards: SupportCardUsageRecord[];
+}
+
+export interface SupportCardUsage extends SupportCardUsageSlice {
+  snapshotId: string;
+  styles: Partial<Record<Style, SupportCardUsageSlice>>;
 }
 
 export interface SupportCardUsageRow {
@@ -47,9 +62,17 @@ export interface SupportCardUsageRow {
   /** How much more often top teams bring the card than the whole field; 1 means equally often. */
   topLift: number;
   maxLimitBreakShare: number;
+  averageLimitBreak: number;
   limitBreaks: LimitBreakCounts;
   teamWinRate: number;
   teamWinRateCI: Interval;
+  /**
+   * Share of its team's wins one runner with this card takes. Measured per runner, because a team
+   * often carries the same card on several runners; 1/3 is an even split.
+   */
+  carryShare: number;
+  topThreeRate: number | undefined;
+  topThreeRateCI: Interval | undefined;
 }
 
 // Cards this few players bring are mostly old R and SR cards, so the table hides them by default.
@@ -94,11 +117,39 @@ function interval(value: unknown): Interval {
   return [value[0], value[1]];
 }
 
-function parseCard(value: unknown): SupportCardUsageRecord {
+export function isStyle(value: number): value is Style {
+  return Number.isInteger(value) && value >= 1 && value <= 6;
+}
+
+function parseTotals(value: unknown): SupportCardUsageTotals {
+  if (!isRecord(value)) throw new Error('Support card usage has invalid totals.');
+
+  return {
+    owners: count(value, 'owners'),
+    teams: count(value, 'teams'),
+    runners: count(value, 'runners'),
+    runnersWithDeck: count(value, 'runnersWithDeck'),
+    topTeams: count(value, 'topTeams'),
+    topOwners: count(value, 'topOwners')
+  };
+}
+
+function parseTopThree(value: JsonRecord): TopThreeFinishes | undefined {
+  if (value.runnerTop3 === undefined) return undefined;
+
+  return {
+    finishes: count(value, 'runnerTop3'),
+    exposures: count(value, 'runnerExposures'),
+    ci: interval(value.runnerTop3CI)
+  };
+}
+
+/** Reads one card's counts; per-style counts carry no id, so it comes from the card. */
+function parseCard(value: unknown, id: number): SupportCardUsageRecord {
   if (!isRecord(value)) throw new Error('Support card usage has an invalid card.');
 
   return {
-    id: count(value, 'id'),
+    id,
     owners: count(value, 'owners'),
     teams: count(value, 'teams'),
     runners: count(value, 'runners'),
@@ -106,29 +157,56 @@ function parseCard(value: unknown): SupportCardUsageRecord {
     topOwners: count(value, 'topOwners'),
     teamExposures: count(value, 'teamExposures'),
     teamWins: count(value, 'teamWins'),
-    teamCI: interval(value.teamCI)
+    teamCI: interval(value.teamCI),
+    runnerExposures: count(value, 'runnerExposures'),
+    individualWins: count(value, 'individualWins'),
+    topThree: parseTopThree(value)
   };
+}
+
+function parseStyleSlices(
+  styleTotals: unknown,
+  rawCards: JsonRecord[]
+): Partial<Record<Style, SupportCardUsageSlice>> {
+  if (!isRecord(styleTotals)) throw new Error('Support card usage has invalid style totals.');
+
+  const slices: Partial<Record<Style, SupportCardUsageSlice>> = {};
+
+  for (const [key, totals] of Object.entries(styleTotals)) {
+    const style = Number(key);
+    if (!isStyle(style)) throw new Error('Support card usage has an unknown running style.');
+
+    const cards = rawCards.flatMap((card) => {
+      const styleCounts = isRecord(card.styles) ? card.styles[key] : undefined;
+
+      return styleCounts === undefined ? [] : [parseCard(styleCounts, count(card, 'id'))];
+    });
+
+    slices[style] = { totals: parseTotals(totals), cards };
+  }
+
+  return slices;
 }
 
 /** Validates the per-snapshot support card aggregate published with each CM dataset. */
 export function parseSupportCardUsage(value: unknown, snapshotId: string): SupportCardUsage {
-  if (!isRecord(value) || !isRecord(value.totals) || !Array.isArray(value.cards))
+  if (!isRecord(value) || !Array.isArray(value.cards))
     throw new Error('Support card usage is unavailable for this dataset.');
 
   if (value.snapshotId !== snapshotId)
     throw new Error('The results do not match this dataset. Reload to try again.');
 
+  const rawCards = value.cards.map((card) => {
+    if (!isRecord(card)) throw new Error('Support card usage has an invalid card.');
+
+    return card;
+  });
+
   return {
     snapshotId,
-    totals: {
-      owners: count(value.totals, 'owners'),
-      teams: count(value.totals, 'teams'),
-      runners: count(value.totals, 'runners'),
-      runnersWithDeck: count(value.totals, 'runnersWithDeck'),
-      topTeams: count(value.totals, 'topTeams'),
-      topOwners: count(value.totals, 'topOwners')
-    },
-    cards: value.cards.map(parseCard)
+    totals: parseTotals(value.totals),
+    cards: rawCards.map((card) => parseCard(card, count(card, 'id'))),
+    styles: parseStyleSlices(value.styleTotals, rawCards)
   };
 }
 
@@ -136,9 +214,16 @@ function share(part: number, whole: number): number {
   return whole > 0 ? part / whole : 0;
 }
 
+function averageLimitBreak(limitBreaks: LimitBreakCounts): number {
+  const runners = limitBreaks.reduce((total, count) => total + count, 0);
+  const limitBreakSum = limitBreaks.reduce((total, count, level) => total + count * level, 0);
+
+  return share(limitBreakSum, runners);
+}
+
 /** Joins usage with card names, keeping cards the catalog does not know yet under their id. */
 export function supportCardUsageRows(
-  usage: SupportCardUsage,
+  usage: SupportCardUsageSlice,
   catalog: ReadonlyMap<number, SupportCardData>
 ): SupportCardUsageRow[] {
   return usage.cards.map((card) => {
@@ -159,11 +244,22 @@ export function supportCardUsageRows(
       topShare,
       topLift: share(topShare, ownerShare),
       maxLimitBreakShare: share(card.limitBreaks[4], card.runners),
+      averageLimitBreak: averageLimitBreak(card.limitBreaks),
       limitBreaks: card.limitBreaks,
       teamWinRate: share(card.teamWins, card.teamExposures),
-      teamWinRateCI: card.teamCI
+      teamWinRateCI: card.teamCI,
+      carryShare: share(
+        share(card.individualWins, card.runnerExposures),
+        share(card.teamWins, card.teamExposures)
+      ),
+      topThreeRate: card.topThree && share(card.topThree.finishes, card.topThree.exposures),
+      topThreeRateCI: card.topThree?.ci
     };
   });
+}
+
+export function hasTopThree(usage: SupportCardUsageSlice): boolean {
+  return usage.cards.some((card) => card.topThree !== undefined);
 }
 
 export function isRareCard(row: Pick<SupportCardUsageRow, 'ownerShare'>): boolean {

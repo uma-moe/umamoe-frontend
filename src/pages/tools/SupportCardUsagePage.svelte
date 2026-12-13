@@ -4,6 +4,7 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
+  import LimitBreak from '@/components/game/LimitBreak.svelte';
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -13,17 +14,25 @@
     loadSupportCards,
     type SupportCardData
   } from '@/lib/game-data/support-cards/support-cards';
-  import { loadCmManifest, pct } from '@/pages/competitive/champions-meeting/cm-data';
-  import type { Snapshot } from '@/pages/competitive/hakuraku-types';
+  import {
+    loadCmManifest,
+    pct,
+    styleNames,
+    styleOrder
+  } from '@/pages/competitive/champions-meeting/cm-data';
+  import type { Snapshot, Style } from '@/pages/competitive/hakuraku-types';
   import { supportCardUsageRepository } from './support-cards/support-card-usage-repository';
   import {
+    hasTopThree,
     isRareCard,
+    isStyle,
     supportCardUsageRows,
     type SupportCardUsage,
     type SupportCardUsageRow
   } from './support-cards/support-card-usage';
 
   type TypeFilter = 'all' | SupportTypeName;
+  type StyleFilter = 'all' | Style;
 
   type UsageState =
     | { status: 'loading' }
@@ -32,13 +41,21 @@
 
   const typeFilters: TypeFilter[] = ['Speed', 'Stamina', 'Power', 'Guts', 'Wit', 'Friend', 'Group'];
 
-  const columns: TableColumn[] = [
+  const topThreeColumn: TableColumn = {
+    key: 'topThreeRate',
+    label: 'Top 3',
+    numeric: true,
+    sortable: true
+  };
+
+  const baseColumns: TableColumn[] = [
     { key: 'card', label: 'Card' },
     { key: 'ownerShare', label: 'Players', short: 'Use', numeric: true, sortable: true },
     { key: 'topShare', label: 'Top teams', short: 'Top', numeric: true, sortable: true },
     { key: 'topLift', label: 'Top vs all', short: 'Lift', numeric: true, sortable: true },
-    { key: 'maxLimitBreakShare', label: 'MLB', numeric: true, sortable: true },
-    { key: 'teamWinRate', label: 'Team win rate', short: 'Win', numeric: true, sortable: true }
+    { key: 'averageLimitBreak', label: 'Avg LB', short: 'LB', numeric: true, sortable: true },
+    { key: 'teamWinRate', label: 'Team win rate', short: 'Win', numeric: true, sortable: true },
+    { key: 'carryShare', label: 'Carry share', short: 'Carry', numeric: true, sortable: true }
   ];
 
   const columnHelp: Record<string, string> = {
@@ -48,9 +65,14 @@
       'Share of players in the top 10% of teams by win rate (95% lower bound) who bring this card.',
     'Top vs all':
       'How much more often top teams bring this card than the whole field. Above 1x means top teams favour it.',
-    MLB: 'Share of runners carrying this card at max limit break.',
+    'Avg LB':
+      'Average limit break of the runners carrying this card, from 0 to 4. The crystals show it rounded. Hover them for the share at max limit break.',
     'Team win rate':
-      'Win rate of teams with this card on any runner, with a 95% interval. It counts the whole team, so debuffer cards are not penalised for not winning themselves. It also reflects how strong the teams that can afford the card are, so read it next to usage.'
+      'Win rate of teams with this card on any runner, with a 95% interval. It counts the whole team, so debuffer cards are not penalised for not winning themselves. It also reflects how strong the teams that can afford the card are, so read it next to usage.',
+    'Carry share':
+      "Share of its team's wins one runner with this card takes. 33% is an even split between three runners. Debuffer cards sit near 0% because their runner helps the team win rather than winning itself.",
+    'Top 3':
+      'How often the runner carrying this card finishes first, second or third, with a 95% interval. A steadier signal than wins alone.'
   };
 
   const params = new URLSearchParams(location.search);
@@ -60,6 +82,7 @@
   let snapshotId = $state(params.get('snapshot') ?? '');
   let typeFilter = $state<TypeFilter>(parseTypeFilter(params.get('type')));
   let showRareCards = $state(params.get('rare') === 'shown');
+  let styleFilter = $state<StyleFilter>(parseStyleFilter(params.get('style')));
   let catalog = $state<ReadonlyMap<number, SupportCardData>>(new Map());
   let manifestError = $state('');
   let usageState = $state<UsageState>({ status: 'loading' });
@@ -76,9 +99,28 @@
     ...typeFilters.map((type) => ({ value: type, label: type, image: statIconByName(type) }))
   ];
 
-  const usageRows = $derived(
-    usageState.status === 'ready' ? supportCardUsageRows(usageState.usage, catalog) : []
-  );
+  const availableStyles = $derived.by(() => {
+    if (usageState.status !== 'ready') return [];
+
+    const { styles } = usageState.usage;
+
+    return styleOrder.filter((style): style is Style => isStyle(style) && style in styles);
+  });
+
+  const styleOptions = $derived([
+    { value: 'all', label: 'All styles' },
+    ...availableStyles.map((style) => ({ value: String(style), label: styleNames[style] ?? '' }))
+  ]);
+
+  // A style missing from this dataset falls back to every runner rather than an empty table.
+  const usageSlice = $derived.by(() => {
+    if (usageState.status !== 'ready') return undefined;
+    if (styleFilter === 'all') return usageState.usage;
+
+    return usageState.usage.styles[styleFilter] ?? usageState.usage;
+  });
+
+  const usageRows = $derived(usageSlice ? supportCardUsageRows(usageSlice, catalog) : []);
 
   const visibleRows = $derived(
     usageRows.filter((row) => {
@@ -97,19 +139,33 @@
       ownerShare: row.ownerShare,
       topShare: row.topShare,
       topLift: row.topLift,
-      maxLimitBreakShare: row.maxLimitBreakShare,
-      teamWinRate: row.teamWinRate
+      averageLimitBreak: row.averageLimitBreak,
+      teamWinRate: row.teamWinRate,
+      carryShare: row.carryShare,
+      // Sorts cards without top-three counts below every real rate; the cell shows a dash.
+      topThreeRate: row.topThreeRate ?? -1
     }))
   );
 
-  const metadata = $derived.by(() => {
-    if (usageState.status !== 'ready') return undefined;
+  // Only simulations that keep full finishing orders publish top-three counts.
+  const columns = $derived(
+    usageSlice && hasTopThree(usageSlice) ? [...baseColumns, topThreeColumn] : baseColumns
+  );
 
-    const { owners, teams, runners, runnersWithDeck } = usageState.usage.totals;
+  const metadata = $derived.by(() => {
+    if (!usageSlice) return undefined;
+
+    const { owners, teams, runners, runnersWithDeck } = usageSlice.totals;
     const deckCoverage = runners > 0 ? runnersWithDeck / runners : 0;
 
     return `${owners.toLocaleString()} players, ${teams.toLocaleString()} teams, ${pct(deckCoverage, 0)} of runners with a known deck`;
   });
+
+  function parseStyleFilter(value: string | null): StyleFilter {
+    const style = Number(value);
+
+    return isStyle(style) ? style : 'all';
+  }
 
   function parseTypeFilter(value: string | null): TypeFilter {
     return typeFilters.find((type) => type === value) ?? 'all';
@@ -183,6 +239,8 @@
     if (snapshotId) url.searchParams.set('snapshot', snapshotId);
     if (typeFilter === 'all') url.searchParams.delete('type');
     else url.searchParams.set('type', typeFilter);
+    if (styleFilter === 'all') url.searchParams.delete('style');
+    else url.searchParams.set('style', String(styleFilter));
     if (showRareCards) url.searchParams.set('rare', 'shown');
     else url.searchParams.delete('rare');
 
@@ -226,14 +284,28 @@
 >
   {#snippet actions()}
     {#if snapshots.length}
-      <div class="dataset-picker">
-        <SelectField
-          id="support-usage-snapshot"
-          label="Dataset"
-          hideLabel
-          options={snapshotOptions}
-          bind:value={snapshotId}
-        />
+      <div class="header-controls">
+        <div class="dataset-picker">
+          <SelectField
+            id="support-usage-snapshot"
+            label="Dataset"
+            hideLabel
+            options={snapshotOptions}
+            bind:value={snapshotId}
+          />
+        </div>
+        {#if availableStyles.length}
+          <div class="style-picker">
+            <SelectField
+              id="support-usage-style"
+              label="Running style"
+              hideLabel
+              options={styleOptions}
+              value={String(styleFilter)}
+              onchange={(value) => (styleFilter = parseStyleFilter(value))}
+            />
+          </div>
+        {/if}
       </div>
     {/if}
   {/snippet}
@@ -308,6 +380,26 @@
             {@render cardCell(row)}
           {:else if column.key === 'topLift'}
             {row.topLift.toFixed(1)}x
+          {:else if column.key === 'averageLimitBreak'}
+            <span class="average-limit-break">
+              <LimitBreak
+                value={Math.round(row.averageLimitBreak)}
+                label="Average limit break {row.averageLimitBreak.toFixed(1)}, {pct(
+                  row.maxLimitBreakShare
+                )} at max limit break"
+              />
+              {row.averageLimitBreak.toFixed(1)}
+            </span>
+          {:else if column.key === 'topThreeRate'}
+            {#if row.topThreeRate !== undefined && row.topThreeRateCI}
+              <span
+                title="95% interval {pct(row.topThreeRateCI[0])} to {pct(row.topThreeRateCI[1])}"
+              >
+                {pct(row.topThreeRate)}
+              </span>
+            {:else}
+              -
+            {/if}
           {:else if column.key === 'teamWinRate'}
             <span title="95% interval {pct(row.teamWinRateCI[0])} to {pct(row.teamWinRateCI[1])}">
               {pct(row.teamWinRate)}
@@ -334,12 +426,35 @@
     gap: 8px;
   }
 
+  .average-limit-break {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .average-limit-break :global(.lb-diamonds) {
+    gap: 1px;
+    font-size: 0.85em;
+  }
+
   .rare-toggle {
     flex: none;
   }
 
+  .header-controls {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+  }
+
   .dataset-picker {
-    min-width: 200px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .style-picker {
+    flex: none;
+    width: 150px;
   }
 
   .card-identity {
