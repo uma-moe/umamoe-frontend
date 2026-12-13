@@ -18,6 +18,35 @@
   justify-content: flex-start;
 }
 
+.companion-viewport--preview {
+  --visibility-width: 416px;
+  padding-right: calc(var(--visibility-width) + 16px);
+  overflow: hidden;
+}
+
+.companion-viewport--preview > :global(dialog) {
+  width: var(--visibility-width);
+  margin-right: 8px;
+}
+
+.companion-viewport--preview > :global(dialog)::backdrop {
+  background: rgb(0 0 0 / 0.18);
+}
+
+@media (max-width: 899px), (orientation: portrait) {
+  .companion-viewport--preview {
+    --visibility-height: max(210px, 42dvh);
+    padding-right: 6px;
+    padding-bottom: calc(var(--visibility-height) + 12px);
+  }
+
+  .companion-viewport--preview > :global(dialog) {
+    --dialog-height-limit: var(--visibility-height);
+    width: min(600px, 100% - 8px);
+    margin: auto auto 4px;
+  }
+}
+
 .companion-shell {
   --accent-primary: var(--stat-speed);
   --accent-primary-rgb: 100 181 246;

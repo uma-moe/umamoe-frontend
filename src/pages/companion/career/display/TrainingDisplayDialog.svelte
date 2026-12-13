@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import Tabs from '@/components/navigation/Tabs.svelte';
@@ -8,13 +7,13 @@
   import { OFFER_DETAILS, readTrainingDisplay, type TrainingDisplay } from './training-display';
 
   interface Props {
-    display: TrainingDisplay;
+    draft: TrainingDisplay;
     visibilityOnly?: boolean;
     onapply: (next: TrainingDisplay) => void;
     onclose: () => void;
   }
 
-  let { display, visibilityOnly = false, onapply, onclose }: Props = $props();
+  let { draft = $bindable(), visibilityOnly = false, onapply, onclose }: Props = $props();
 
   function options<Key extends string>(labels: Record<Key, string>) {
     const items: { key: Key; label: string }[] = [];
@@ -79,7 +78,6 @@
   ];
 
   let tab = $state('visibility');
-  let draft = $state(untrack(() => readTrainingDisplay(display)));
   const selectedDetails = $derived(OFFER_DETAILS.filter((key) => draft.rows[key]));
 </script>
 
@@ -87,7 +85,7 @@
   open
   compact
   title="Customize training"
-  description={visibilityOnly ? 'Select Done on the turn to save' : 'Saved in this browser'}
+  description={visibilityOnly ? 'Apply, then Done to save' : 'Saved in this browser'}
   maxWidth="600px"
   maxHeight="92dvh"
   {onclose}

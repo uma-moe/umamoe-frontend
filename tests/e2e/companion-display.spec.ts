@@ -104,6 +104,62 @@ test('Edit layout beside Tools previews hidden panels until Done or Cancel', asy
   await expect(timeline).toBeHidden();
 });
 
+test('Visibility previews panels and metrics live and Cancel keeps the last applied choices', async ({
+  page
+}) => {
+  await page.goto(sampleTurn);
+  const dialog = await openVisibility(page);
+  const showTimeline = dialog.getByRole('checkbox', { name: 'Timeline' });
+  const showScore = dialog.getByRole('checkbox', { name: 'EV score' });
+  const timeline = page.locator('[data-training-block="timeline"]');
+  const training = page.locator('[data-training-block="training"]');
+  const score = training.locator('.matrix-ev-row');
+  await expect(timeline).toBeVisible();
+  await expect(score).toBeVisible();
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        const preview = document.querySelector('[data-companion-stage]')?.getBoundingClientRect();
+        if (!preview) return false;
+
+        const controls = element.getBoundingClientRect();
+        return preview.right <= controls.left || preview.bottom <= controls.top;
+      })
+    )
+    .toBe(true);
+
+  await showTimeline.uncheck();
+  await expect(timeline).toBeHidden();
+  await showScore.uncheck();
+  await expect(score).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Visibility', exact: true }).click();
+  await expect(showTimeline).not.toBeChecked();
+  await expect(showScore).not.toBeChecked();
+  await showTimeline.check();
+  await expect(timeline).toBeVisible();
+  await showScore.check();
+  await expect(score).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(timeline).toBeHidden();
+  await expect(score).toBeHidden();
+  const saved = await page.evaluate(() =>
+    localStorage.getItem('uma:companion-training-display-v1')
+  );
+  expect(saved).toBeNull();
+
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.reload();
+  await expect(training.getByRole('table')).toBeVisible({ timeout: 15_000 });
+  await expect(timeline).toBeHidden();
+  await expect(score).toBeHidden();
+});
+
 test('Matrix and Cards share the EV score and energy change choices', async ({ page }) => {
   await page.goto(sampleTurn);
   const offers = page.getByRole('region', { name: 'Training offers' });
@@ -155,9 +211,13 @@ test('Escape closes Visibility before it discards a pending keyboard move', asyn
   await visibility.click();
   const dialog = page.getByRole('dialog', { name: 'Customize training' });
   await expect(dialog).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'Timeline' }).uncheck();
+  await expect(timeline).toBeHidden();
+
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(visibility).toBeVisible();
+  await expect(timeline).toBeVisible();
   expect(await gridBox(timeline)).toEqual(moved);
 
   await page.keyboard.press('Escape');

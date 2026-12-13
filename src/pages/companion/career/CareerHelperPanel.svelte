@@ -161,7 +161,7 @@
 
   interface Props {
     session: CompanionBridgeSession;
-    savedDisplay: TrainingDisplay;
+    display: TrainingDisplay;
     layoutDraft: TrainingDisplay | null;
     onSaveDisplay: (next: TrainingDisplay) => void;
     onCustomizeTraining: () => void;
@@ -175,7 +175,7 @@
 
   let {
     session,
-    savedDisplay,
+    display,
     layoutDraft = $bindable(),
     onSaveDisplay,
     onCustomizeTraining,
@@ -289,7 +289,6 @@
   let selectedEventChoice = $state<AnalyzedEventChoice | null>(null);
   let gainMode = $state<GainDisplayMode>(loadStoredGainMode());
   const editingLayout = $derived(layoutDraft !== null);
-  const display = $derived(layoutDraft ?? savedDisplay);
   const panels = $derived(display.panels);
   let hideMaxed = $state(loadStoredHideMaxed());
   let spStrategy = $state<SpPlannerStrategy>('rating');
@@ -2197,7 +2196,7 @@
       return;
     }
 
-    layoutDraft = savedDisplay;
+    layoutDraft = display;
   }
 
   function handleToolSelect(id: string): void {

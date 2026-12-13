@@ -12,6 +12,7 @@
   import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
   import {
     loadTrainingDisplay,
+    readTrainingDisplay,
     saveTrainingDisplay,
     type TrainingDisplay
   } from './career/display/training-display';
@@ -81,13 +82,15 @@
 
   let viewportEl = $state<HTMLDivElement>();
   let stageEl = $state<HTMLElement>();
+  let viewportBox = $state<DOMRectReadOnly>();
+  let stageHeight = $state(0);
   let availWidth = $state(COMPANION_DESIGN_WIDTH);
   let availHeight = $state(1000);
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
   let layoutDraft = $state.raw<TrainingDisplay | null>(null);
-  let customizeTraining = $state(false);
+  let displayDraft = $state<TrainingDisplay | null>(null);
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
 
@@ -99,11 +102,15 @@
     layoutDraft = null;
   }
 
+  function customizeTraining() {
+    displayDraft = readTrainingDisplay(layoutDraft ?? trainingDisplay);
+  }
+
   function applyTrainingDisplay(next: TrainingDisplay) {
     if (layoutDraft) layoutDraft = next;
     else saveDisplay(next);
 
-    customizeTraining = false;
+    displayDraft = null;
   }
 
   $effect(() => {
@@ -111,7 +118,7 @@
     if (activeTab === 'career' && careerCockpitActive && careerEndView === null) return;
 
     layoutDraft = null;
-    customizeTraining = false;
+    displayDraft = null;
   });
 
   const hasLiveCareer = $derived(
@@ -146,8 +153,19 @@
     })
   );
   const useFixedStage = $derived(activeTab === 'runs' || activeTab === 'sync' || fitViewportHeight);
-  const stageScale = $derived(useFixedStage ? stageGeometry.scale : 1);
+  const previewingVisibility = $derived(layoutDraft !== null && displayDraft !== null);
   const stageWidth = $derived(stageGeometry.stageWidth);
+  const stageScale = $derived.by(() => {
+    if (!useFixedStage) return 1;
+    if (!previewingVisibility || !viewportBox || !stageHeight) return stageGeometry.scale;
+
+    // Fit the existing grid beside the dialog without switching layouts or moving panels.
+    return Math.min(
+      stageGeometry.scale,
+      viewportBox.width / stageWidth,
+      viewportBox.height / stageHeight
+    );
+  });
 
   const pageTitle = $derived.by(() => {
     switch (activeTab) {
@@ -442,11 +460,14 @@
 >
   <div
     bind:this={viewportEl}
+    bind:contentRect={viewportBox}
     class="companion-viewport"
     class:companion-viewport--fit={fitViewportHeight}
+    class:companion-viewport--preview={previewingVisibility}
   >
     <main
       bind:this={stageEl}
+      bind:offsetHeight={stageHeight}
       class="companion-shell"
       class:companion-shell--planning={!useFixedStage}
       data-companion-stage
@@ -541,7 +562,7 @@
       {#if activeTab === 'settings'}
         <CompanionBridgePanel
           {session}
-          onCustomizeTraining={() => (customizeTraining = true)}
+          onCustomizeTraining={customizeTraining}
           accountId={selectedAccountId}
           isSignedIn={Boolean($authUser)}
           {companionToken}
@@ -566,10 +587,10 @@
       {:else if activeTab === 'career'}
         <CareerHelperPanel
           {session}
-          savedDisplay={trainingDisplay}
+          display={displayDraft ?? layoutDraft ?? trainingDisplay}
           bind:layoutDraft
           onSaveDisplay={saveDisplay}
-          onCustomizeTraining={() => (customizeTraining = true)}
+          onCustomizeTraining={customizeTraining}
           accountId={selectedAccountId}
           {stageLayout}
           onOpenSetup={() => selectTab('settings')}
@@ -591,17 +612,17 @@
         />
       {/if}
     </main>
+
+    {#if displayDraft}
+      <TrainingDisplayDialog
+        bind:draft={displayDraft}
+        visibilityOnly={previewingVisibility}
+        onapply={applyTrainingDisplay}
+        onclose={() => (displayDraft = null)}
+      />
+    {/if}
   </div>
 </PageFrame>
-
-{#if customizeTraining}
-  <TrainingDisplayDialog
-    display={layoutDraft ?? trainingDisplay}
-    visibilityOnly={layoutDraft !== null}
-    onapply={applyTrainingDisplay}
-    onclose={() => (customizeTraining = false)}
-  />
-{/if}
 
 <style>
   @import './companion.css';
