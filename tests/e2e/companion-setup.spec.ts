@@ -594,6 +594,8 @@ test('inspects a standalone skill list and combines it with a saved deck', async
   await library.getByRole('tab', { name: /Skills|Skill lists/ }).click();
   await button('New skill list').click();
   await page.getByLabel('Preset name').fill('Early start');
+  await page.getByRole('searchbox', { name: 'Search skills' }).fill('Groundwork');
+
   const groundwork = page.getByRole('group', { name: 'Priority for Groundwork' });
   await groundwork.getByRole('button', { name: 'Core' }).click();
   await button('Inspect Groundwork').click();

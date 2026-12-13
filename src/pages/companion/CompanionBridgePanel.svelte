@@ -37,6 +37,7 @@
     onTokenChanged?: (token: string | null) => void;
     onAccountVerified?: (accountId: string) => Promise<void> | void;
     onOpenCareerHelper?: () => void;
+    onCustomizeTraining: () => void;
     initialEndpoint?: string;
     initialToken?: string;
     initialTtlMinutes?: number;
@@ -51,6 +52,7 @@
     onTokenChanged,
     onAccountVerified,
     onOpenCareerHelper,
+    onCustomizeTraining,
     initialEndpoint = DEFAULT_COMPANION_WS_ENDPOINT,
     initialToken = '',
     initialTtlMinutes = 15
@@ -974,6 +976,22 @@
     aria-label="Companion window settings"
   >
     <div class="layout-bar-row">
+      <div class="layout-bar-title">
+        <Icon
+          name="tune"
+          size={16}
+        />
+        <strong>Career Helper</strong>
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={onCustomizeTraining}
+      >
+        Customize training
+      </Button>
+    </div>
+    <div class="layout-bar-row layout-bar-row--divider">
       <div class="layout-bar-title">
         <Icon
           name="crop"

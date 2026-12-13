@@ -9,6 +9,12 @@
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
+  import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
+  import {
+    loadTrainingDisplay,
+    saveTrainingDisplay,
+    type TrainingDisplay
+  } from './career/display/training-display';
   import { connectCareerSelection, type SelectionStatus } from './career/sync/selection-sync';
   import type { SetupStepId, SetupUmaRecord } from './career/setup/setup-library';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
@@ -79,9 +85,18 @@
   let availHeight = $state(1000);
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
+  let trainingDisplay = $state.raw(loadTrainingDisplay());
+  let customizeTraining = $state(false);
+  let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
 
   const session = new CompanionBridgeSession();
+
+  function applyTrainingDisplay(next: TrainingDisplay) {
+    trainingDisplay = next;
+    displaySaveFailed = !saveTrainingDisplay(next);
+    customizeTraining = false;
+  }
 
   const hasLiveCareer = $derived(
     Boolean(
@@ -490,9 +505,20 @@
         </div>
       {/if}
 
+      {#if displaySaveFailed && (activeTab === 'settings' || activeTab === 'career')}
+        <Banner
+          title="Training display"
+          tone="warning"
+          reportable={false}
+        >
+          Your changes apply to this tab. The browser could not save them for next time.
+        </Banner>
+      {/if}
+
       {#if activeTab === 'settings'}
         <CompanionBridgePanel
           {session}
+          onCustomizeTraining={() => (customizeTraining = true)}
           accountId={selectedAccountId}
           isSignedIn={Boolean($authUser)}
           {companionToken}
@@ -517,6 +543,8 @@
       {:else if activeTab === 'career'}
         <CareerHelperPanel
           {session}
+          display={trainingDisplay}
+          onCustomizeTraining={() => (customizeTraining = true)}
           accountId={selectedAccountId}
           {stageLayout}
           onOpenSetup={() => selectTab('settings')}
@@ -540,6 +568,14 @@
     </main>
   </div>
 </PageFrame>
+
+{#if customizeTraining}
+  <TrainingDisplayDialog
+    display={trainingDisplay}
+    onapply={applyTrainingDisplay}
+    onclose={() => (customizeTraining = false)}
+  />
+{/if}
 
 <style>
   @import './companion.css';

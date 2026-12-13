@@ -1,0 +1,61 @@
+.training-row {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+}
+
+.training-row + .training-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+[data-training-block] {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+[data-training-block] + [data-training-block] {
+  border-left: 1px solid var(--border-subtle);
+}
+
+[data-training-block='training'] {
+  min-width: 492px;
+}
+
+[data-training-block='skills'] {
+  min-height: 260px;
+}
+
+[data-training-block='details'] {
+  min-height: 270px;
+}
+
+.training-row:not(.docked) [data-training-block='skills'] {
+  flex-grow: 1.2;
+}
+
+.training-row:not(.docked) [data-training-block='details'] {
+  flex-grow: 1.15;
+}
+
+.stacked {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(180px, 1fr);
+  min-height: 360px;
+}
+
+.stacked [data-training-block='details'] {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-left: 0;
+}
+
+.stacked [data-training-block='skills'] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}

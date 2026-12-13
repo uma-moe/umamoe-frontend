@@ -46,6 +46,16 @@
         Explore a sample turn, then open <a href="/companion/setup">Setup</a>
         to choose a trainee, build a support deck and plan races. No sign-in or installation needed.
       </p>
+      <p>
+        Select <strong>Customize</strong>
+        beside Training to choose which panels and numbers you see. Drag panels in
+        <strong>Layout</strong>
+        to reorder them. You can also change them in
+        <a href="/companion/settings">Settings</a>
+        under
+        <strong>Customize training</strong>
+        .
+      </p>
     </section>
 
     <Card>

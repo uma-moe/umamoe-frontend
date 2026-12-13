@@ -1,0 +1,182 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import Checkbox from '@/components/controls/Checkbox.svelte';
+  import Tabs from '@/components/navigation/Tabs.svelte';
+  import Dialog from '@/components/overlays/Dialog.svelte';
+  import TrainingLayoutEditor from './TrainingLayoutEditor.svelte';
+  import { OFFER_DETAILS, readTrainingDisplay, type TrainingDisplay } from './training-display';
+
+  interface Props {
+    display: TrainingDisplay;
+    onapply: (next: TrainingDisplay) => void;
+    onclose: () => void;
+  }
+
+  let { display, onapply, onclose }: Props = $props();
+
+  function options<Key extends string>(labels: Record<Key, string>) {
+    const items: { key: Key; label: string }[] = [];
+    for (const key in labels) items.push({ key, label: labels[key] });
+
+    return items;
+  }
+
+  const panels = options<keyof TrainingDisplay['panels']>({
+    training: 'Training offers',
+    skills: 'Skill planner',
+    deck: 'Support deck',
+    timeline: 'Timeline',
+    setup: 'Active setup',
+    scenario: 'Scenario',
+    goals: 'Goals and races',
+    pace: 'Run pace',
+    events: 'Event choices',
+    preRace: 'Pre-race preview',
+    inspiration: 'Inspiration results',
+    projections: 'Hover previews'
+  });
+
+  const header = options<keyof TrainingDisplay['header']>({
+    mood: 'Mood',
+    conditions: 'Conditions',
+    energy: 'Energy',
+    skillPoints: 'Skill points',
+    fans: 'Fans',
+    rating: 'Rating',
+    stats: 'Stats',
+    endingBonus: 'Ending bonus',
+    paceBadge: 'Pace badge',
+    advisory: 'Training advice'
+  });
+
+  const rows = options<keyof TrainingDisplay['rows']>({
+    evScore: 'EV score',
+    recommendation: 'Best offer',
+    totalGain: 'Total gain',
+    statBreakdown: 'Stat split',
+    skillPoints: 'Skill point gain',
+    energy: 'Energy change',
+    failRate: 'Failure rate',
+    rainbows: 'Bonuses and shards',
+    partners: 'Partners',
+    levels: 'Facility levels',
+    raceCallout: 'Race shortcut',
+    actions: 'Other actions'
+  });
+
+  const footer = options<keyof TrainingDisplay['footer']>({
+    counters: 'Run counters',
+    levels: 'Level progress',
+    fans: 'Fan warnings',
+    inspiration: 'Inspiration timer'
+  });
+
+  const tabs = [
+    { id: 'visibility', label: 'Visibility' },
+    { id: 'layout', label: 'Layout' }
+  ];
+
+  let tab = $state('visibility');
+  let draft = $state(untrack(() => readTrainingDisplay(display)));
+  const selectedDetails = $derived(OFFER_DETAILS.filter((key) => draft.rows[key]));
+</script>
+
+<Dialog
+  open
+  compact
+  title="Customize training"
+  description="Saved in this browser"
+  maxWidth="600px"
+  maxHeight="92dvh"
+  {onclose}
+>
+  <div class="display-tabs">
+    <Tabs
+      label="Training display"
+      items={tabs}
+      value={tab}
+      variant="pills"
+      compact
+      onchange={(next) => (tab = next)}
+    />
+  </div>
+  {#if tab === 'layout'}
+    <TrainingLayoutEditor
+      order={draft.order}
+      onchange={(order) => (draft.order = order)}
+    />
+  {:else}
+    <div class="display-options">
+      <fieldset>
+        <legend>Career Helper</legend>
+        {#each panels as item (item.key)}
+          <Checkbox
+            id={`training-panel-${item.key}`}
+            label={item.label}
+            bind:checked={draft.panels[item.key]}
+          />
+        {/each}
+      </fieldset>
+      <fieldset>
+        <legend>Training offers (Matrix and Cards)</legend>
+        {#each rows as item (item.key)}
+          <Checkbox
+            id={`training-row-${item.key}`}
+            label={item.label}
+            bind:checked={draft.rows[item.key]}
+            disabled={selectedDetails.length === 1 && selectedDetails[0] === item.key}
+          />
+        {/each}
+      </fieldset>
+      <fieldset>
+        <legend>Turn header</legend>
+        {#each header as item (item.key)}
+          <Checkbox
+            id={`training-header-${item.key}`}
+            label={item.label}
+            bind:checked={draft.header[item.key]}
+          />
+        {/each}
+      </fieldset>
+      <fieldset>
+        <legend>Footer</legend>
+        {#each footer as item (item.key)}
+          <Checkbox
+            id={`training-footer-${item.key}`}
+            label={item.label}
+            bind:checked={draft.footer[item.key]}
+          />
+        {/each}
+      </fieldset>
+    </div>
+  {/if}
+
+  {#snippet actions()}
+    <Button
+      variant="ghost"
+      size="sm"
+      onclick={() => (draft = readTrainingDisplay(null))}
+    >
+      Reset defaults
+    </Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      onclick={onclose}
+    >
+      Cancel
+    </Button>
+    <Button
+      variant="primary"
+      size="sm"
+      onclick={() => onapply($state.snapshot(draft))}
+    >
+      Apply
+    </Button>
+  {/snippet}
+</Dialog>
+
+<style>
+  @import './training-display.css';
+</style>

@@ -1,0 +1,127 @@
+import { readTrainingOrder } from './training-layout';
+
+const DISPLAY_KEY = 'uma:companion-training-display-v1';
+const LEGACY_ROWS_KEY = 'uma:companion-table-rows-v2';
+
+export const DEFAULT_FACILITY_ROW_PREFS = {
+  evScore: true,
+  totalGain: true,
+  statBreakdown: true,
+  skillPoints: true,
+  energy: true,
+  failRate: true,
+  rainbows: true,
+  partners: true,
+  recommendation: true,
+  levels: true,
+  raceCallout: true,
+  actions: true
+};
+
+export const DEFAULT_TURN_HEADER_DISPLAY = {
+  mood: true,
+  conditions: true,
+  endingBonus: true,
+  paceBadge: true,
+  energy: true,
+  skillPoints: true,
+  fans: true,
+  rating: true,
+  stats: true,
+  advisory: true
+};
+
+export const DEFAULT_TRAINING_DISPLAY = {
+  order: readTrainingOrder(null),
+  panels: {
+    training: true,
+    skills: true,
+    deck: true,
+    timeline: true,
+    setup: true,
+    scenario: true,
+    goals: true,
+    pace: true,
+    events: true,
+    preRace: true,
+    inspiration: true,
+    projections: true
+  },
+  header: DEFAULT_TURN_HEADER_DISPLAY,
+  rows: DEFAULT_FACILITY_ROW_PREFS,
+  footer: {
+    counters: true,
+    levels: true,
+    fans: true,
+    inspiration: true
+  }
+};
+
+export type TrainingDisplay = typeof DEFAULT_TRAINING_DISPLAY;
+export type TurnHeaderDisplay = TrainingDisplay['header'];
+export type FacilityTableRowPrefs = TrainingDisplay['rows'];
+
+export const OFFER_DETAILS = [
+  'evScore',
+  'totalGain',
+  'statBreakdown',
+  'skillPoints',
+  'energy',
+  'failRate',
+  'rainbows',
+  'partners'
+] as const satisfies readonly (keyof FacilityTableRowPrefs)[];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readFlags<Key extends string>(defaults: Record<Key, boolean>, value: unknown) {
+  const result = { ...defaults };
+  if (!isRecord(value)) return result;
+
+  for (const key in defaults) {
+    const saved = value[key];
+    if (typeof saved === 'boolean') result[key] = saved;
+  }
+
+  return result;
+}
+
+export function readTrainingDisplay(value: unknown): TrainingDisplay {
+  const saved = isRecord(value) ? value : {};
+  const defaults = DEFAULT_TRAINING_DISPLAY;
+  const rows = readFlags(defaults.rows, saved.rows);
+  if (!OFFER_DETAILS.some((key) => rows[key])) Object.assign(rows, defaults.rows);
+
+  return {
+    order: readTrainingOrder(saved.order),
+    panels: readFlags(defaults.panels, saved.panels),
+    header: readFlags(defaults.header, saved.header),
+    rows,
+    footer: readFlags(defaults.footer, saved.footer)
+  };
+}
+
+export function loadTrainingDisplay(): TrainingDisplay {
+  try {
+    const saved = localStorage.getItem(DISPLAY_KEY);
+    if (saved !== null) return readTrainingDisplay(JSON.parse(saved));
+
+    const legacy = localStorage.getItem(LEGACY_ROWS_KEY);
+    if (legacy !== null) return readTrainingDisplay({ rows: JSON.parse(legacy) });
+  } catch {
+    return readTrainingDisplay(null);
+  }
+
+  return readTrainingDisplay(null);
+}
+
+export function saveTrainingDisplay(display: TrainingDisplay): boolean {
+  try {
+    localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
+    return true;
+  } catch {
+    return false;
+  }
+}

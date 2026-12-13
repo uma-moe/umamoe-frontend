@@ -3,49 +3,28 @@
   module
 >
   export type GainDisplayMode = 'raw' | 'compensated' | 'both';
-
-  export interface FacilityTableRowPrefs {
-    currentStats: boolean;
-    totalGain: boolean;
-    statBreakdown: boolean;
-    skillPoints: boolean;
-    energy: boolean;
-    failRate: boolean;
-    rainbows: boolean;
-    usefulBond?: boolean;
-    evScore: boolean;
-    partners: boolean;
-  }
-
-  export const DEFAULT_FACILITY_ROW_PREFS: FacilityTableRowPrefs = {
-    currentStats: true,
-    totalGain: true,
-    statBreakdown: true,
-    skillPoints: true,
-    energy: true,
-    failRate: true,
-    rainbows: true,
-    evScore: true,
-    partners: true
-  };
 </script>
 
 <script lang="ts">
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import Checkbox from '@/components/controls/Checkbox.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
-  import { SKILL_POINTS_ICON, statIcon } from '@/lib/game-assets/art-links';
+  import { statIcon } from '@/lib/game-assets/art-links';
   import type {
     CareerDeckBonuses,
     CareerOptionalRaceToday
   } from '@/pages/companion/career/career-race';
+  import {
+    DEFAULT_FACILITY_ROW_PREFS,
+    OFFER_DETAILS,
+    type FacilityTableRowPrefs
+  } from '@/pages/companion/career/display/training-display';
   import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
   import SkillPoints from './SkillPoints.svelte';
   import {
     CAREER_STAT_KEYS,
     type CareerFacilityColumn,
+    type CareerPartnerPresence,
     type CareerScheduledRace,
     type GrandMastersActionHint,
     type GrandMastersActionShard,
@@ -79,14 +58,14 @@
     onselectfacility?: (facilityIndex: number | null) => void;
     onhoverfacility?: (facilityIndex: number | null) => void;
     ongainmodechange?: (mode: GainDisplayMode) => void;
-    onrowschange?: (next: FacilityTableRowPrefs) => void;
+    oncustomize?: () => void;
     onopenraces?: () => void;
   }
 
   let {
     columns,
     gainMode = $bindable<GainDisplayMode>('compensated'),
-    rows = $bindable<FacilityTableRowPrefs>({ ...DEFAULT_FACILITY_ROW_PREFS }),
+    rows = DEFAULT_FACILITY_ROW_PREFS,
     selectedFacility = null,
     liveSelectedFacility = null,
     hoveredFacility = null,
@@ -103,41 +82,54 @@
     onselectfacility,
     onhoverfacility,
     ongainmodechange,
-    onrowschange,
+    oncustomize,
     onopenraces
   }: Props = $props();
 
   const VIEW_STORAGE_KEY = 'uma:companion-training-view-v1';
 
-  function loadStoredViewMode(): 'matrix' | 'tiles' {
-    if (typeof localStorage === 'undefined') return 'matrix';
-    try {
-      const raw = localStorage.getItem(VIEW_STORAGE_KEY);
-      if (raw === 'matrix' || raw === 'tiles') return raw;
-    } catch {
-      return 'matrix';
-    }
-    return 'matrix';
-  }
+  const gainModeOptions = [
+    { value: 'compensated', label: 'Overcap' },
+    { value: 'raw', label: 'Raw' }
+  ];
 
-  function findActionShard(key: 'rest' | 'rec' | 'race'): GrandMastersActionShard | null {
-    for (const shard of gmActionShards) {
-      const lower = shard.label.toLowerCase();
-      if (key === 'rest' && lower.includes('rest')) return shard;
-      if (key === 'rec' && (lower.includes('rec') || lower.includes('infirm'))) return shard;
-      if (key === 'race' && lower.includes('race')) return shard;
-    }
-    return null;
-  }
+  const viewModeOptions = [
+    { value: 'matrix', label: 'Matrix' },
+    { value: 'tiles', label: 'Cards' }
+  ];
+
+  const metricLabels = {
+    evScore: 'EV',
+    totalGain: 'Total',
+    statBreakdown: 'Stats',
+    skillPoints: 'SP',
+    energy: 'Energy',
+    failRate: 'Fail %',
+    rainbows: 'Bonus',
+    partners: 'Partners'
+  } satisfies Record<(typeof OFFER_DETAILS)[number], string>;
+
+  let displayMode = $state<'matrix' | 'tiles'>(loadStoredViewMode());
+  let failedImages = $state.raw<Set<string>>(new Set());
+  let refreshPhase = $state<0 | 1 | 2>(0);
+  let initializedOfferMotion = false;
+  let nextRefreshPhase: 1 | 2 = 1;
+  let prevTurnKey: number | undefined;
+  let prevSelectedFacility: number | null = null;
+  let prevLiveSelectedFacility: number | null = null;
+
+  const visibleMetrics = $derived(OFFER_DETAILS.filter((key) => rows[key]));
+  const maxEvScore = $derived(Math.max(1, ...columns.map((c) => Math.max(0, c.evScore))));
 
   const footerActions = $derived.by(() => {
     const restShard = findActionShard('rest');
     const recShard = findActionShard('rec');
     const raceShard = findActionShard('race');
 
-    const restHint = gmActionHints?.rest ?? null;
-    const recHint = gmActionHints?.rec ?? null;
-    const raceHint = gmActionHints?.race ?? null;
+    const hints = rows.recommendation && rows.rainbows ? gmActionHints : null;
+    const restHint = hints?.rest;
+    const recHint = hints?.rec;
+    const raceHint = hints?.race;
 
     const headroomNote =
       energy !== null && maxEnergy !== null
@@ -221,15 +213,149 @@
     ];
   });
 
-  let displayMode = $state<'matrix' | 'tiles'>(loadStoredViewMode());
-  let rowsPopoverOpen = $state(false);
-  let failedImages = $state.raw<Set<string>>(new Set());
-  let refreshPhase = $state<0 | 1 | 2>(0);
-  let initializedOfferMotion = false;
-  let nextRefreshPhase: 1 | 2 = 1;
-  let prevTurnKey: number | undefined;
-  let prevSelectedFacility: number | null = null;
-  let prevLiveSelectedFacility: number | null = null;
+  function loadStoredViewMode(): 'matrix' | 'tiles' {
+    if (typeof localStorage === 'undefined') return 'matrix';
+    try {
+      const raw = localStorage.getItem(VIEW_STORAGE_KEY);
+      if (raw === 'matrix' || raw === 'tiles') return raw;
+    } catch {
+      return 'matrix';
+    }
+    return 'matrix';
+  }
+
+  function findActionShard(key: 'rest' | 'rec' | 'race'): GrandMastersActionShard | null {
+    if (!rows.rainbows) return null;
+
+    for (const shard of gmActionShards) {
+      const lower = shard.label.toLowerCase();
+      if (key === 'rest' && lower.includes('rest')) return shard;
+      if (key === 'rec' && (lower.includes('rec') || lower.includes('infirm'))) return shard;
+      if (key === 'race' && lower.includes('race')) return shard;
+    }
+    return null;
+  }
+
+  function changeGainMode(value: string) {
+    if (value !== 'raw' && value !== 'compensated') return;
+
+    gainMode = value;
+    ongainmodechange?.(value);
+  }
+
+  function saveDisplayMode(next: string): void {
+    if (next !== 'matrix' && next !== 'tiles') return;
+
+    displayMode = next;
+
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      return;
+    }
+  }
+
+  function evTier(col: CareerFacilityColumn) {
+    if (!rows.recommendation) return 'neutral';
+    if (col.isRecommended) return 'best';
+    const ratio = maxEvScore > 0 ? Math.max(0, col.evScore) / maxEvScore : 0;
+    if (ratio >= 0.92) return 'best';
+    if (ratio >= 0.72) return 'high';
+    if (ratio >= 0.45) return 'mid';
+    return 'low';
+  }
+
+  function evBarPct(col: CareerFacilityColumn): number {
+    if (col.evScore <= 0) return 0;
+    return Math.max(6, Math.min(100, Math.round((col.evScore / maxEvScore) * 100)));
+  }
+
+  function statColorVar(col: CareerFacilityColumn): string {
+    return col.statKey === 'ss' ? 'var(--color-accent)' : `var(--stat-${col.statKey})`;
+  }
+
+  function handleSelectColumn(facilityIndex: number): void {
+    const next = selectedFacility === facilityIndex ? null : facilityIndex;
+    onselectfacility?.(next);
+  }
+
+  function markImageFailed(src: string): void {
+    if (failedImages.has(src)) return;
+    const next = new Set(failedImages);
+    next.add(src);
+    failedImages = next;
+  }
+
+  function activeGains(
+    col: CareerFacilityColumn
+  ): readonly [number, number, number, number, number] {
+    return gainMode === 'raw' ? col.rawGains : col.compensatedGains;
+  }
+
+  function activeTotalGain(col: CareerFacilityColumn): number {
+    return gainMode === 'raw' ? col.totalRawGain : col.totalCompensatedGain;
+  }
+
+  function signedGain(amount: number | null): string {
+    if (amount === null) return '-';
+
+    return amount > 0 ? `+${amount}` : String(amount);
+  }
+
+  function offerTitle(col: CareerFacilityColumn): string {
+    const details = [col.label];
+    if (rows.levels && col.level !== null) details.push(`Level ${col.level}`);
+    if (rows.totalGain) details.push(`${signedGain(activeTotalGain(col))} total stats`);
+    if (rows.evScore) details.push(`EV ${Math.round(col.evScore)}`);
+    if (rows.recommendation && col.isRecommended) details.push('Best');
+    if (rows.partners && col.usefulBondGain > 0) details.push(`+${col.usefulBondGain} useful bond`);
+    if (rows.rainbows && rows.recommendation && col.gmTooltipDetail) {
+      details.push(col.gmTooltipDetail);
+    }
+
+    if (liveSelectedFacility === col.facilityIndex) details.push('Selected in game');
+
+    return details.join(', ');
+  }
+
+  function partnerTitle(partner: CareerPartnerPresence): string {
+    let title = `${partner.name}: Bond ${partner.bond}`;
+    if (partner.bondGain > 0) title += ` (+${partner.bondGain})`;
+    if (partner.hasHint) title += partner.allHintsMaxed ? ' (All hints maxed)' : ' (Skill Hint)';
+    if (rows.rainbows && partner.isRainbow) title += ' (Rainbow)';
+
+    return title;
+  }
+
+  function formatCompactFans(fans: number): string {
+    if (fans >= 1000) return `+${(fans / 1000).toFixed(1)}k`;
+    return `+${fans}`;
+  }
+
+  function failClass(rate: number | null): string {
+    if (rate === null || rate <= 0) return 'is-safe';
+    if (rate >= 15) return 'is-danger';
+    return 'is-warn';
+  }
+
+  function goddessName(color: GrandMastersColor): string {
+    if (color === 'red') return 'Darley';
+    if (color === 'blue') return 'Godolphin';
+    return 'Byerley';
+  }
+
+  function hasBonus(col: CareerFacilityColumn): boolean {
+    return Boolean(
+      col.rainbowCount > 0 ||
+      col.gmShardColor ||
+      (rows.recommendation && col.gmVerdictTag) ||
+      (col.glTokens && col.glTokens.length > 0) ||
+      col.uafSport ||
+      col.aoharuBurstCount ||
+      col.aoharuSpiritCount ||
+      col.scenarioNote
+    );
+  }
 
   $effect(() => {
     const currentTurn = turnKey;
@@ -255,147 +381,217 @@
       refreshPhase = phase;
     }
   });
-
-  const gainModeOptions = [
-    { value: 'compensated', label: 'Overcap' },
-    { value: 'raw', label: 'Raw' }
-  ];
-
-  const viewModeOptions = [
-    { value: 'matrix', label: 'Matrix' },
-    { value: 'tiles', label: 'Cards' }
-  ];
-
-  type MatrixRowKey = Exclude<keyof FacilityTableRowPrefs, 'usefulBond'>;
-
-  const rowToggles: Array<{ key: MatrixRowKey; label: string }> = [
-    { key: 'evScore', label: 'EV score' },
-    { key: 'totalGain', label: 'Total gain' },
-    { key: 'statBreakdown', label: 'Stat split' },
-    { key: 'skillPoints', label: 'Skill points' },
-    { key: 'energy', label: 'Energy delta' },
-    { key: 'failRate', label: 'Fail %' },
-    { key: 'rainbows', label: 'Bonus / Shard' },
-    { key: 'partners', label: 'Partners' }
-  ];
-
-  const visibleRowCount = $derived(rowToggles.filter((item) => rows[item.key]).length);
-
-  const maxEvScore = $derived(Math.max(1, ...columns.map((c) => Math.max(0, c.evScore))));
-
-  function saveDisplayMode(next: 'matrix' | 'tiles'): void {
-    displayMode = next;
-    if (next !== 'matrix') rowsPopoverOpen = false;
-    try {
-      localStorage.setItem(VIEW_STORAGE_KEY, next);
-    } catch {
-      return;
-    }
-  }
-
-  function evTier(col: CareerFacilityColumn): 'best' | 'high' | 'mid' | 'low' {
-    if (col.isRecommended) return 'best';
-    const ratio = maxEvScore > 0 ? Math.max(0, col.evScore) / maxEvScore : 0;
-    if (ratio >= 0.92) return 'best';
-    if (ratio >= 0.72) return 'high';
-    if (ratio >= 0.45) return 'mid';
-    return 'low';
-  }
-
-  function evBarPct(col: CareerFacilityColumn): number {
-    if (col.evScore <= 0) return 0;
-    return Math.max(6, Math.min(100, Math.round((col.evScore / maxEvScore) * 100)));
-  }
-
-  function statColorVar(col: CareerFacilityColumn): string {
-    return col.statKey === 'ss' ? 'var(--color-accent)' : `var(--stat-${col.statKey})`;
-  }
-
-  function toggleRow(key: MatrixRowKey, checked: boolean): void {
-    if (!checked && visibleRowCount <= 1) return;
-    rows = { ...rows, [key]: checked };
-    onrowschange?.(rows);
-  }
-
-  function resetRows(): void {
-    rows = { ...DEFAULT_FACILITY_ROW_PREFS };
-    onrowschange?.(rows);
-  }
-
-  function handleSelectColumn(facilityIndex: number): void {
-    const next = selectedFacility === facilityIndex ? null : facilityIndex;
-    onselectfacility?.(next);
-  }
-
-  function markImageFailed(src: string): void {
-    if (failedImages.has(src)) return;
-    const next = new Set(failedImages);
-    next.add(src);
-    failedImages = next;
-  }
-
-  function activeGains(
-    col: CareerFacilityColumn
-  ): readonly [number, number, number, number, number] {
-    return gainMode === 'raw' ? col.rawGains : col.compensatedGains;
-  }
-
-  function activeTotalGain(col: CareerFacilityColumn): number {
-    return gainMode === 'raw' ? col.totalRawGain : col.totalCompensatedGain;
-  }
-
-  function primaryStatGain(col: CareerFacilityColumn): number {
-    const gains = activeGains(col);
-    if (col.facilityIndex >= 0 && col.facilityIndex < 5) {
-      return gains[col.facilityIndex] ?? 0;
-    }
-    return activeTotalGain(col);
-  }
-
-  function secondaryGains(
-    col: CareerFacilityColumn
-  ): Array<{ key: (typeof CAREER_STAT_KEYS)[number]; val: number }> {
-    const gains = activeGains(col);
-    const out: Array<{ key: (typeof CAREER_STAT_KEYS)[number]; val: number }> = [];
-    for (let i = 0; i < 5; i += 1) {
-      if (col.facilityIndex === i) continue;
-      const val = gains[i] ?? 0;
-      if (val !== 0) {
-        out.push({ key: CAREER_STAT_KEYS[i]!, val });
-      }
-    }
-    return out;
-  }
-
-  function formatCompactFans(fans: number): string {
-    if (fans >= 1000) return `+${(fans / 1000).toFixed(1)}k`;
-    return `+${fans}`;
-  }
-
-  function failClass(rate: number | null): string {
-    if (rate === null || rate <= 0) return 'is-safe';
-    if (rate >= 15) return 'is-danger';
-    return 'is-warn';
-  }
-
-  function goddessName(color: GrandMastersColor): string {
-    if (color === 'red') return 'Darley';
-    if (color === 'blue') return 'Godolphin';
-    return 'Byerley';
-  }
-
-  function hasScenarioVisual(col: CareerFacilityColumn): boolean {
-    return Boolean(
-      col.gmShardColor ||
-      col.gmVerdictTag ||
-      (col.glTokens && col.glTokens.length > 0) ||
-      col.uafSport ||
-      col.aoharuBurstCount ||
-      col.aoharuSpiritCount ||
-      col.scenarioNote
-    );
-  }
 </script>
+
+{#snippet evScore(col: CareerFacilityColumn)}
+  {@const tier = evTier(col)}
+  <div
+    class:matrix-ev-top={displayMode === 'matrix'}
+    class:tile-ev-head={displayMode === 'tiles'}
+    title={rows.recommendation ? `${evBarPct(col)}% of best offer this turn` : undefined}
+  >
+    {#if displayMode === 'tiles'}
+      <span class="tile-ev-label">EV</span>
+    {/if}
+    <strong class={`ev-val ev-val--${tier}`}>{Math.round(col.evScore)}</strong>
+    {#if rows.recommendation && col.isRecommended}
+      <span class="ev-best-tag">Best</span>
+    {/if}
+  </div>
+  {#if rows.recommendation}
+    <div class="ev-bar-track">
+      <span
+        class={`ev-bar-fill ev-bar-fill--${tier}`}
+        style:width={`${evBarPct(col)}%`}
+      ></span>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet stats(col: CareerFacilityColumn)}
+  {@const gains = activeGains(col)}
+  {#if gains.some((gain) => gain !== 0)}
+    {#each CAREER_STAT_KEYS as key, index (key)}
+      {@const gain = gains[index] ?? 0}
+      {#if gain !== 0}
+        <span class="matrix-stat-chip">
+          <img
+            src={statIcon(key)}
+            alt={key}
+            width="12"
+            height="12"
+            decoding="async"
+          />
+          <span>{displayMode === 'tiles' ? signedGain(gain) : gain}</span>
+        </span>
+      {/if}
+    {/each}
+  {:else}
+    <span class="matrix-dash">-</span>
+  {/if}
+{/snippet}
+
+{#snippet skillPoints(col: CareerFacilityColumn)}
+  {@const bonus = col.gmBonusSp ?? 0}
+  {@const showBonus = rows.rainbows && bonus > 0}
+  {@const total = col.skillPointGain === null && !bonus ? null : (col.skillPointGain ?? 0) + bonus}
+  <span class="matrix-sp-wrap">
+    <SkillPoints
+      value={total}
+      note={showBonus ? `+${col.skillPointGain ?? 0} base SP, +${bonus} Blue Burst SP` : undefined}
+    />
+    {#if showBonus && displayMode === 'matrix'}
+      <span class="gm-bonus-sp">+{bonus}</span>
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet bonuses(col: CareerFacilityColumn)}
+  {#if col.gmShardColor}
+    <span
+      class="tile-shard-tag"
+      title={col.scenarioNote ?? 'Grandmasters fragment'}
+    >
+      <ScenarioAtlasIcon
+        kind="gm-fragment"
+        src={col.gmShardImage}
+        color={col.gmShardColor}
+        spiritId={col.gmShardSpiritId}
+        size={displayMode === 'tiles' ? 16 : 19}
+      />
+      {#if col.gmShardDoubled}
+        <span class="shard-x2">x2</span>
+      {/if}
+    </span>
+  {:else if col.glTokens && col.glTokens.length > 0}
+    <span class="tile-shard-tag">
+      {#each col.glTokens as tk (tk.key)}
+        <ScenarioAtlasIcon
+          kind="gl-token"
+          tokenKey={tk.key}
+          size={15}
+        />
+        <span>+{tk.delta}</span>
+      {/each}
+    </span>
+  {:else if col.uafSport}
+    <span
+      class="tile-shard-tag"
+      title={col.scenarioNote}
+    >
+      <ScenarioAtlasIcon
+        kind="uaf-genre"
+        color={col.uafSport.color}
+        uafCommandId={col.uafSport.commandId}
+        size={17}
+      />
+      {#if col.uafSport.rank !== undefined}
+        <span>{col.uafSport.rank}</span>
+      {/if}
+    </span>
+  {:else if col.aoharuBurstCount || col.aoharuSpiritCount}
+    <span
+      class="tile-shard-tag"
+      title={col.scenarioNote}
+    >
+      <ScenarioAtlasIcon
+        kind="aoharu"
+        aoharuKind={col.aoharuBurstCount ? 'burst' : 'spirit'}
+        size={15}
+      />
+      <span>{col.aoharuBurstCount || col.aoharuSpiritCount}</span>
+    </span>
+  {:else if col.scenarioNote}
+    <span class="tile-scenario-tag">{col.scenarioNote}</span>
+  {/if}
+  {#if col.rainbowCount > 0}
+    <span
+      class="tile-rainbow-pill"
+      title={col.rainbowCount > 1 ? `${col.rainbowCount}x Rainbow training` : 'Rainbow training'}
+    >
+      <Icon
+        name="star"
+        size={9}
+      />
+      <span>x{col.rainbowCount}</span>
+    </span>
+  {/if}
+  {#if rows.recommendation && col.gmVerdictTag}
+    <span
+      class={`gm-verdict-tag gm-verdict-tag--${col.gmVerdictTone ?? 'neutral'}`}
+      title={col.gmTooltipDetail ?? col.gmVerdictTag}
+    >
+      {col.gmVerdictTag}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet partners(col: CareerFacilityColumn)}
+  {#each col.partners as partner (`p-${col.id}-${partner.id}`)}
+    {@const image = partner.image}
+    {@const rainbow = rows.rainbows && partner.isRainbow}
+    {@const crossesOrange = partner.bond < 80 && partner.bond + partner.bondGain >= 80}
+    <span
+      class:tile-partner={displayMode === 'tiles'}
+      class:matrix-partner={displayMode === 'matrix'}
+      class:is-rainbow={rainbow}
+      title={partnerTitle(partner)}
+    >
+      <span class="partner-art-frame">
+        {#if image && !failedImages.has(image)}
+          <img
+            class:is-npc-art={partner.isSpecialNpc}
+            src={image}
+            alt={partner.name}
+            width={displayMode === 'tiles' ? 30 : 36}
+            height={displayMode === 'tiles' ? 32 : 38}
+            decoding="async"
+            onerror={() => markImageFailed(image)}
+          />
+        {:else}
+          <span class="tile-partner-init">
+            {partner.initials ?? partner.name.slice(0, 2).toUpperCase()}
+          </span>
+        {/if}
+      </span>
+      <span class="partner-meta-line">
+        <span
+          class="partner-bond-val"
+          class:is-useful={partner.bond < 80 && partner.bondGain > 0}
+          class:is-orange={crossesOrange}
+          class:is-max={partner.bond >= 100}
+        >
+          {#if partner.bond >= 100}
+            MAX
+          {:else if partner.bondGain > 0}
+            +{partner.bondGain}
+          {:else}
+            {partner.bond}
+          {/if}
+        </span>
+        {#if partner.hasHint}
+          <span
+            class="partner-hint-pill"
+            class:is-maxed={partner.allHintsMaxed}
+          >
+            !
+          </span>
+        {/if}
+        {#if rainbow}
+          <span
+            class="partner-rainbow-star"
+            aria-hidden="true"
+          >
+            <Icon
+              name="star"
+              size={8}
+            />
+          </span>
+        {/if}
+      </span>
+    </span>
+  {/each}
+{/snippet}
 
 <section
   class="training-band"
@@ -404,7 +600,8 @@
   <header class="training-head">
     <div class="training-head-left">
       <h3>Training</h3>
-      {#if goalRaceToday}
+      {#if rows.raceCallout && goalRaceToday}
+        {@const image = goalRaceToday.badge.image}
         <div class="training-callout-btn">
           <Button
             variant="secondary"
@@ -413,22 +610,23 @@
             onclick={() => onopenraces?.()}
           >
             <span class="callout-race-inner">
-              {#if goalRaceToday.badge.image && !failedImages.has(goalRaceToday.badge.image)}
+              {#if image && !failedImages.has(image)}
                 <img
                   class="callout-race-banner"
-                  src={goalRaceToday.badge.image}
+                  src={image}
                   alt=""
                   width="24"
                   height="12"
                   decoding="async"
-                  onerror={() => markImageFailed(goalRaceToday.badge.image!)}
+                  onerror={() => markImageFailed(image)}
                 />
               {/if}
               <span>Goal: {goalRaceToday.badge.shortName || goalRaceToday.badge.name}</span>
             </span>
           </Button>
         </div>
-      {:else if bestRaceToday}
+      {:else if rows.raceCallout && bestRaceToday}
+        {@const image = bestRaceToday.image}
         {@const rw = bestRaceToday.reward}
         <div class="training-callout-btn">
           <Button
@@ -438,15 +636,15 @@
             onclick={() => onopenraces?.()}
           >
             <span class="callout-race-inner">
-              {#if bestRaceToday.image && !failedImages.has(bestRaceToday.image)}
+              {#if image && !failedImages.has(image)}
                 <img
                   class="callout-race-banner"
-                  src={bestRaceToday.image}
+                  src={image}
                   alt=""
                   width="24"
                   height="12"
                   decoding="async"
-                  onerror={() => markImageFailed(bestRaceToday.image!)}
+                  onerror={() => markImageFailed(image)}
                 />
               {/if}
               <span>
@@ -475,56 +673,33 @@
     </div>
 
     <div class="training-controls">
-      <SegmentedControl
-        options={gainModeOptions}
-        value={gainMode === 'raw' ? 'raw' : 'compensated'}
-        compact
-        label="Stat gain display mode"
-        onchange={(value) => {
-          const next = value as GainDisplayMode;
-          gainMode = next;
-          ongainmodechange?.(next);
-        }}
-      />
+      {#if rows.totalGain || rows.statBreakdown}
+        <SegmentedControl
+          options={gainModeOptions}
+          value={gainMode === 'raw' ? 'raw' : 'compensated'}
+          compact
+          label="Stat gain display mode"
+          onchange={changeGainMode}
+        />
+      {/if}
       <SegmentedControl
         options={viewModeOptions}
         value={displayMode}
         compact
         label="Training view layout"
-        onchange={(value) => saveDisplayMode(value as 'matrix' | 'tiles')}
+        onchange={saveDisplayMode}
       />
-      {#if displayMode === 'matrix'}
-        <InspectPopover
-          label="Visible matrix rows"
-          align="end"
-          onopenchange={(open) => {
-            rowsPopoverOpen = open;
-          }}
+      {#if oncustomize}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="tune"
+          title="Customize training"
+          ariaLabel="Customize training"
+          onclick={oncustomize}
         >
-          {#snippet trigger()}
-            <span
-              class="rows-trigger"
-              class:is-open={rowsPopoverOpen}
-            >
-              <Icon
-                name="tune"
-                size={12}
-              />
-              <span>Rows</span>
-            </span>
-          {/snippet}
-          <div class="row-prefs-list">
-            {#each rowToggles as item (item.key)}
-              <Checkbox
-                id={`matrix-row-${item.key}`}
-                checked={rows[item.key]}
-                disabled={rows[item.key] && visibleRowCount <= 1}
-                label={item.label}
-                onchange={(checked) => toggleRow(item.key, checked)}
-              />
-            {/each}
-          </div>
-        </InspectPopover>
+          Customize
+        </Button>
       {/if}
     </div>
   </header>
@@ -542,24 +717,21 @@
         onmouseleave={() => onhoverfacility?.(null)}
       >
         {#each columns as col (col.id)}
-          {@const primary = primaryStatGain(col)}
-          {@const secondaries = secondaryGains(col)}
           {@const isHovered = hoveredFacility === col.facilityIndex}
           {@const isSelected = selectedFacility === col.facilityIndex}
           {@const isLive = liveSelectedFacility === col.facilityIndex}
           {@const statVar = statColorVar(col)}
-          {@const tier = evTier(col)}
           <button
             type="button"
             class="offer-col"
-            class:is-best={col.isRecommended}
-            class:is-rainbow={col.rainbowCount > 0}
+            class:is-best={rows.recommendation && col.isRecommended}
+            class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
             class:is-active={isHovered || isSelected}
             class:is-hovered={isHovered}
             class:is-live={isLive}
             style:--tile-stat={statVar}
             aria-pressed={isSelected}
-            title={`${col.label} Level ${col.level ?? '-'}: +${activeTotalGain(col)} total stats, EV ${Math.round(col.evScore)}${col.usefulBondGain > 0 ? `, +${col.usefulBondGain} useful bond` : ''}${col.gmTooltipDetail ? `. ${col.gmTooltipDetail}` : ''}`}
+            title={offerTitle(col)}
             onclick={() => handleSelectColumn(col.facilityIndex)}
             onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
             onfocus={() => onhoverfacility?.(col.facilityIndex)}
@@ -576,9 +748,7 @@
                     decoding="async"
                   />
                 {/if}
-                <strong class="tile-primary-val">
-                  {primary > 0 ? `+${primary}` : primary}
-                </strong>
+                <strong class="tile-primary-val">{col.shortLabel}</strong>
                 {#if isLive}
                   <span
                     class="live-dot"
@@ -587,225 +757,71 @@
                 {/if}
               </div>
 
-              {#if col.level !== null}
+              {#if rows.levels && col.level !== null}
                 <span class="tile-lv">Level {col.level}</span>
               {/if}
             </div>
+            {#if rows.evScore}
+              <div class={`tile-ev-block ev-tier--${evTier(col)}`}>
+                {@render evScore(col)}
+              </div>
+            {:else if rows.recommendation && col.isRecommended}
+              <span class="ev-best-tag">Best</span>
+            {/if}
 
-            <div class={`tile-ev-block ev-tier--${tier}`}>
-              <div class="tile-ev-head">
-                <span class="tile-ev-label">EV</span>
-                <strong class={`ev-val ev-val--${tier}`}>
-                  {Math.round(col.evScore)}
-                </strong>
-                {#if col.isRecommended}
-                  <span class="ev-best-tag">Best</span>
+            {#if rows.totalGain}
+              <div class="tile-total">
+                Total
+                <strong>{signedGain(activeTotalGain(col))}</strong>
+              </div>
+            {/if}
+
+            {#if rows.rainbows && hasBonus(col)}
+              <div class="tile-badges">
+                {@render bonuses(col)}
+              </div>
+            {:else if rows.rainbows && visibleMetrics.length === 1}
+              <span class="tile-empty">No bonus</span>
+            {/if}
+
+            {#if rows.statBreakdown || rows.skillPoints}
+              <div class="tile-secondary">
+                {#if rows.statBreakdown}
+                  {@render stats(col)}
+                {/if}
+                {#if rows.skillPoints}
+                  {@render skillPoints(col)}
                 {/if}
               </div>
-              <div class="ev-bar-track">
-                <span
-                  class={`ev-bar-fill ev-bar-fill--${tier}`}
-                  style:width={`${evBarPct(col)}%`}
-                ></span>
-              </div>
-            </div>
+            {/if}
 
-            <div class="tile-badges">
-              {#if col.gmShardColor}
-                <span
-                  class="tile-shard-tag"
-                  title={col.scenarioNote ?? 'Grandmasters fragment'}
-                >
-                  <ScenarioAtlasIcon
-                    kind="gm-fragment"
-                    src={col.gmShardImage}
-                    color={col.gmShardColor}
-                    spiritId={col.gmShardSpiritId}
-                    size={16}
-                  />
-                  {#if col.gmShardDoubled}
-                    <span class="shard-x2">x2</span>
-                  {/if}
-                </span>
-              {:else if col.glTokens && col.glTokens.length > 0}
-                <span class="tile-shard-tag">
-                  {#each col.glTokens as tk (tk.key)}
-                    <ScenarioAtlasIcon
-                      kind="gl-token"
-                      tokenKey={tk.key}
-                      size={14}
-                    />
-                  {/each}
-                </span>
-              {:else if col.uafSport}
-                <span
-                  class="tile-shard-tag"
-                  title={col.scenarioNote}
-                >
-                  <ScenarioAtlasIcon
-                    kind="uaf-genre"
-                    color={col.uafSport.color}
-                    uafCommandId={col.uafSport.commandId}
-                    size={16}
-                  />
-                  {#if col.uafSport.rank !== undefined}
-                    <span>{col.uafSport.rank}</span>
-                  {/if}
-                </span>
-              {:else if col.aoharuBurstCount || col.aoharuSpiritCount}
-                <span
-                  class="tile-shard-tag"
-                  title={col.scenarioNote}
-                >
-                  <ScenarioAtlasIcon
-                    kind="aoharu"
-                    aoharuKind={col.aoharuBurstCount ? 'burst' : 'spirit'}
-                    size={14}
-                  />
-                  <span>{col.aoharuBurstCount || col.aoharuSpiritCount}</span>
-                </span>
-              {:else if col.scenarioNote}
-                <span class="tile-scenario-tag">{col.scenarioNote}</span>
-              {/if}
-              {#if col.rainbowCount > 0}
-                <span
-                  class="tile-rainbow-pill"
-                  title={col.rainbowCount > 1
-                    ? `${col.rainbowCount}x Rainbow training`
-                    : 'Rainbow training'}
-                >
-                  <Icon
-                    name="star"
-                    size={9}
-                  />
-                  <span>x{col.rainbowCount}</span>
-                </span>
-              {/if}
-              {#if col.gmVerdictTag}
-                <span
-                  class={`gm-verdict-tag gm-verdict-tag--${col.gmVerdictTone ?? 'neutral'}`}
-                  title={col.gmTooltipDetail ?? col.gmVerdictTag}
-                >
-                  {col.gmVerdictTag}
-                </span>
-              {/if}
-            </div>
-
-            <div class="tile-secondary">
-              {#each secondaries as sec (sec.key)}
-                <span class="tile-sec-item">
-                  <img
-                    src={statIcon(sec.key)}
-                    alt=""
-                    width="12"
-                    height="12"
-                    decoding="async"
-                  />
-                  <span>{sec.val > 0 ? `+${sec.val}` : sec.val}</span>
-                </span>
-              {/each}
-              {#if (col.skillPointGain !== null && col.skillPointGain > 0) || col.gmBonusSp}
-                <span
-                  class="tile-sp"
-                  title={col.gmBonusSp
-                    ? `+${col.skillPointGain ?? 0} base SP, +${col.gmBonusSp} Blue Burst SP`
-                    : `+${col.skillPointGain} Skill Points`}
-                >
-                  <img
-                    src={SKILL_POINTS_ICON}
-                    alt=""
-                    width="12"
-                    height="12"
-                    decoding="async"
-                  />
-                  <span>+{(col.skillPointGain ?? 0) + (col.gmBonusSp ?? 0)}</span>
-                </span>
-              {/if}
-            </div>
-
-            <div class="tile-partners">
-              {#if col.partners.length > 0}
-                {#each col.partners as partner (`p-${col.id}-${partner.id}`)}
-                  {@const showImg = Boolean(partner.image && !failedImages.has(partner.image))}
-                  {@const crossesOrange =
-                    partner.bond < 80 && partner.bond + partner.bondGain >= 80}
-                  <span
-                    class="tile-partner"
-                    class:is-rainbow={partner.isRainbow}
-                    title={`${partner.name}: Bond ${partner.bond}${partner.bondGain > 0 ? ` (+${partner.bondGain})` : ''}${partner.hasHint ? (partner.allHintsMaxed ? ' (All hints maxed)' : ' (Skill Hint)') : ''}${partner.isRainbow ? ' (Rainbow)' : ''}`}
-                  >
-                    <span class="partner-art-frame">
-                      {#if showImg && partner.image}
-                        <img
-                          class:is-npc-art={partner.isSpecialNpc}
-                          src={partner.image}
-                          alt={partner.name}
-                          width="30"
-                          height="32"
-                          decoding="async"
-                          onerror={() => markImageFailed(partner.image!)}
-                        />
-                      {:else}
-                        <span class="tile-partner-init">
-                          {partner.initials ?? partner.name.slice(0, 2).toUpperCase()}
-                        </span>
-                      {/if}
-                    </span>
-                    <span class="partner-meta-line">
-                      <span
-                        class="partner-bond-val"
-                        class:is-useful={partner.bond < 80 && partner.bondGain > 0}
-                        class:is-orange={crossesOrange}
-                        class:is-max={partner.bond >= 100}
-                      >
-                        {partner.bond >= 100
-                          ? 'MAX'
-                          : partner.bondGain > 0
-                            ? `+${partner.bondGain}`
-                            : partner.bond}
-                      </span>
-                      {#if partner.hasHint}
-                        <span
-                          class="partner-hint-pill"
-                          class:is-maxed={partner.allHintsMaxed}
-                        >
-                          !
-                        </span>
-                      {/if}
-                      {#if partner.isRainbow}
-                        <span
-                          class="partner-rainbow-star"
-                          aria-hidden="true"
-                        >
-                          <Icon
-                            name="star"
-                            size={8}
-                          />
-                        </span>
-                      {/if}
-                    </span>
-                  </span>
-                {/each}
+            {#if rows.partners}
+              {#if col.partners.length}
+                <div class="tile-partners">
+                  {@render partners(col)}
+                </div>
               {:else}
-                <span class="tile-no-partners">Solo</span>
+                <span class="tile-empty">Solo</span>
               {/if}
-            </div>
+            {/if}
 
-            <div class="tile-foot">
-              <span
-                class="tile-energy"
-                class:is-gain={(col.energyDelta ?? 0) > 0}
-              >
-                {#if col.energyDelta !== null}
-                  {col.energyDelta > 0 ? `+${col.energyDelta}` : col.energyDelta} EN
-                {:else}
-                  -
+            {#if rows.energy || rows.failRate}
+              <div class="tile-foot">
+                {#if rows.energy}
+                  <span
+                    class="tile-energy"
+                    class:is-gain={(col.energyDelta ?? 0) > 0}
+                  >
+                    {signedGain(col.energyDelta)} EN
+                  </span>
                 {/if}
-              </span>
-              <span class={`tile-fail ${failClass(col.failRate)}`}>
-                {col.failRate ?? 0}% fail
-              </span>
-            </div>
+                {#if rows.failRate}
+                  <span class={`tile-fail ${failClass(col.failRate)}`}>
+                    {col.failRate === null ? '-' : `${col.failRate}%`} fail
+                  </span>
+                {/if}
+              </div>
+            {/if}
           </button>
         {/each}
       </div>
@@ -834,8 +850,8 @@
               <th
                 scope="col"
                 style:--col-stat={statVar}
-                class:is-best={col.isRecommended}
-                class:is-rainbow={col.rainbowCount > 0}
+                class:is-best={rows.recommendation && col.isRecommended}
+                class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
                 class:is-active={isHovered || isSelected}
                 class:is-hovered={isHovered}
                 class:is-live={isLive}
@@ -844,7 +860,7 @@
                   type="button"
                   class="matrix-col-btn"
                   aria-pressed={isSelected}
-                  title={`${col.label} Level ${col.level ?? '-'}: +${activeTotalGain(col)} total stats, EV ${Math.round(col.evScore)}${col.gmTooltipDetail ? `. ${col.gmTooltipDetail}` : ''}${isLive ? ' (Selected in game)' : ''}`}
+                  title={offerTitle(col)}
                   onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
                   onfocus={() => onhoverfacility?.(col.facilityIndex)}
                   onblur={() => onhoverfacility?.(null)}
@@ -861,7 +877,7 @@
                       />
                     {/if}
                     <span class="matrix-col-label">{col.shortLabel}</span>
-                    {#if col.level !== null}
+                    {#if rows.levels && col.level !== null}
                       <small class="col-level">Level {col.level}</small>
                     {/if}
                     {#if isLive}
@@ -872,429 +888,63 @@
                       ></span>
                     {/if}
                   </span>
+                  {#if !rows.evScore && rows.recommendation && col.isRecommended}
+                    <span class="ev-best-tag">Best</span>
+                  {/if}
                 </button>
               </th>
             {/each}
           </tr>
         </thead>
         <tbody>
-          {#if visibleRowCount === 0}
-            <tr class="matrix-empty-row">
-              <td colspan={columns.length + 1}>
-                <div class="matrix-empty-body">
-                  <span>All rows hidden.</span>
-                  <div class="matrix-reset-btn">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onclick={resetRows}
-                    >
-                      Reset rows
-                    </Button>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          {/if}
-          {#if rows.evScore}
-            <tr class="matrix-ev-row">
+          {#each visibleMetrics as metric (metric)}
+            <tr class:matrix-ev-row={metric === 'evScore'}>
               <th
                 scope="row"
                 onmouseenter={() => onhoverfacility?.(null)}
               >
-                EV
+                {metricLabels[metric]}
               </th>
               {#each columns as col (col.id)}
-                {@const tier = evTier(col)}
                 <td
                   style:--col-stat={statColorVar(col)}
-                  class={`ev-cell ev-cell--${tier}`}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
+                  class={metric === 'evScore' ? `ev-cell ev-cell--${evTier(col)}` : undefined}
+                  class:is-best={rows.recommendation && col.isRecommended}
+                  class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
                   class:is-active={hoveredFacility === col.facilityIndex ||
                     selectedFacility === col.facilityIndex}
                   class:is-hovered={hoveredFacility === col.facilityIndex}
                   class:is-live={liveSelectedFacility === col.facilityIndex}
-                  title={`${col.label}: EV ${Math.round(col.evScore)} (${evBarPct(col)}% of best offer this turn)${col.gmTooltipDetail ? `. ${col.gmTooltipDetail}` : ''}`}
+                  class:is-gain={metric === 'energy' && (col.energyDelta ?? 0) > 0}
                   onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
                   onclick={() => handleSelectColumn(col.facilityIndex)}
                 >
-                  <div class="matrix-ev-cell">
-                    <div class="matrix-ev-top">
-                      <strong class={`ev-val ev-val--${tier}`}>
-                        {Math.round(col.evScore)}
-                      </strong>
-                      {#if col.isRecommended}
-                        <span class="ev-best-tag">Best</span>
-                      {/if}
+                  {#if metric === 'evScore'}
+                    <div class="matrix-ev-cell">
+                      {@render evScore(col)}
                     </div>
-                    <div class="ev-bar-track">
-                      <span
-                        class={`ev-bar-fill ev-bar-fill--${tier}`}
-                        style:width={`${evBarPct(col)}%`}
-                      ></span>
-                    </div>
-                  </div>
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.totalGain}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                Total
-              </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  <strong class="matrix-total-val">+{activeTotalGain(col)}</strong>
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.statBreakdown}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                Stats
-              </th>
-              {#each columns as col (col.id)}
-                {@const gains = activeGains(col)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  <span class="matrix-stat-list">
-                    {#each CAREER_STAT_KEYS as k, idx (k)}
-                      {#if (gains[idx] ?? 0) !== 0}
-                        <span class="matrix-stat-chip">
-                          <img
-                            src={statIcon(k)}
-                            alt=""
-                            width="12"
-                            height="12"
-                            decoding="async"
-                          />
-                          <span>{gains[idx]}</span>
-                        </span>
-                      {/if}
-                    {/each}
-                  </span>
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.skillPoints}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                SP
-              </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  {#if col.skillPointGain || col.gmBonusSp}
-                    <span
-                      class="matrix-sp-wrap"
-                      title={col.gmBonusSp
-                        ? `+${col.skillPointGain ?? 0} base SP, +${col.gmBonusSp} Blue Burst SP`
-                        : undefined}
-                    >
-                      <SkillPoints value={(col.skillPointGain ?? 0) + (col.gmBonusSp ?? 0)} />
-                      {#if col.gmBonusSp}
-                        <span class="gm-bonus-sp">+{col.gmBonusSp}</span>
-                      {/if}
+                  {:else if metric === 'totalGain'}
+                    <strong class="matrix-total-val">{signedGain(activeTotalGain(col))}</strong>
+                  {:else if metric === 'statBreakdown'}
+                    <span class="matrix-stat-list">
+                      {@render stats(col)}
                     </span>
-                  {:else}
-                    <span class="matrix-dash">-</span>
-                  {/if}
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.energy}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                Energy
-              </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  class:is-gain={(col.energyDelta ?? 0) > 0}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  {col.energyDelta !== null
-                    ? col.energyDelta > 0
-                      ? `+${col.energyDelta}`
-                      : col.energyDelta
-                    : '-'}
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.failRate}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                Fail %
-              </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class={`matrix-fail ${failClass(col.failRate)}`}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  {col.failRate ?? 0}%
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.rainbows}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                Bonus
-              </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  {#if col.rainbowCount > 0 || hasScenarioVisual(col)}
+                  {:else if metric === 'skillPoints'}
+                    {@render skillPoints(col)}
+                  {:else if metric === 'energy'}
+                    {signedGain(col.energyDelta)}
+                  {:else if metric === 'failRate'}
+                    <span class={`matrix-fail ${failClass(col.failRate)}`}>
+                      {col.failRate === null ? '-' : `${col.failRate}%`}
+                    </span>
+                  {:else if metric === 'rainbows' && hasBonus(col)}
                     <span class="matrix-bonus-cell">
-                      {#if col.gmShardColor}
-                        <span
-                          class="tile-shard-tag"
-                          title={col.scenarioNote ?? 'Grandmasters fragment'}
-                        >
-                          <ScenarioAtlasIcon
-                            kind="gm-fragment"
-                            src={col.gmShardImage}
-                            color={col.gmShardColor}
-                            spiritId={col.gmShardSpiritId}
-                            size={19}
-                          />
-                          {#if col.gmShardDoubled}
-                            <span class="shard-x2">x2</span>
-                          {/if}
-                        </span>
-                      {:else if col.glTokens && col.glTokens.length > 0}
-                        <span class="tile-shard-tag">
-                          {#each col.glTokens as tk (tk.key)}
-                            <ScenarioAtlasIcon
-                              kind="gl-token"
-                              tokenKey={tk.key}
-                              size={15}
-                            />
-                            <span>+{tk.delta}</span>
-                          {/each}
-                        </span>
-                      {:else if col.uafSport}
-                        <span
-                          class="tile-shard-tag"
-                          title={col.scenarioNote}
-                        >
-                          <ScenarioAtlasIcon
-                            kind="uaf-genre"
-                            color={col.uafSport.color}
-                            uafCommandId={col.uafSport.commandId}
-                            size={17}
-                          />
-                          {#if col.uafSport.rank !== undefined}
-                            <span>{col.uafSport.rank}</span>
-                          {/if}
-                        </span>
-                      {:else if col.aoharuBurstCount || col.aoharuSpiritCount}
-                        <span
-                          class="tile-shard-tag"
-                          title={col.scenarioNote}
-                        >
-                          <ScenarioAtlasIcon
-                            kind="aoharu"
-                            aoharuKind={col.aoharuBurstCount ? 'burst' : 'spirit'}
-                            size={15}
-                          />
-                          <span>{col.aoharuBurstCount || col.aoharuSpiritCount}</span>
-                        </span>
-                      {:else if col.scenarioNote}
-                        <span class="tile-scenario-tag">{col.scenarioNote}</span>
-                      {/if}
-                      {#if col.rainbowCount > 0}
-                        <span
-                          class="tile-rainbow-pill"
-                          title={col.rainbowCount > 1
-                            ? `${col.rainbowCount}x Rainbow training`
-                            : 'Rainbow training'}
-                        >
-                          <Icon
-                            name="star"
-                            size={9}
-                          />
-                          <span>x{col.rainbowCount}</span>
-                        </span>
-                      {/if}
-                      {#if col.gmVerdictTag}
-                        <span
-                          class={`gm-verdict-tag gm-verdict-tag--${col.gmVerdictTone ?? 'neutral'}`}
-                          title={col.gmTooltipDetail ?? col.gmVerdictTag}
-                        >
-                          {col.gmVerdictTag}
-                        </span>
-                      {/if}
+                      {@render bonuses(col)}
                     </span>
-                  {:else}
-                    <span class="matrix-dash">-</span>
-                  {/if}
-                </td>
-              {/each}
-            </tr>
-          {/if}
-          {#if rows.partners}
-            <tr>
-              <th
-                scope="row"
-                onmouseenter={() => onhoverfacility?.(null)}
-              >
-                Partners
-              </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:is-best={col.isRecommended}
-                  class:is-rainbow={col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  {#if col.partners.length > 0}
+                  {:else if metric === 'partners' && col.partners.length}
                     <div class="matrix-partners-cell">
                       <span class="matrix-partners">
-                        {#each col.partners as partner (`mp-${col.id}-${partner.id}`)}
-                          {@const showImg = Boolean(
-                            partner.image && !failedImages.has(partner.image)
-                          )}
-                          {@const crossesOrange =
-                            partner.bond < 80 && partner.bond + partner.bondGain >= 80}
-                          <span
-                            class="matrix-partner"
-                            class:is-rainbow={partner.isRainbow}
-                            title={`${partner.name}: Bond ${partner.bond}${partner.bondGain > 0 ? ` (+${partner.bondGain})` : ''}${partner.hasHint ? (partner.allHintsMaxed ? ' (All hints maxed)' : ' (Hint)') : ''}${partner.isRainbow ? ' (Rainbow)' : ''}`}
-                          >
-                            <span class="partner-art-frame">
-                              {#if showImg && partner.image}
-                                <img
-                                  class:is-npc-art={partner.isSpecialNpc}
-                                  src={partner.image}
-                                  alt={partner.name}
-                                  width="36"
-                                  height="38"
-                                  decoding="async"
-                                  onerror={() => markImageFailed(partner.image!)}
-                                />
-                              {:else}
-                                <span class="tile-partner-init">
-                                  {partner.initials ?? partner.name.slice(0, 2).toUpperCase()}
-                                </span>
-                              {/if}
-                            </span>
-                            <span class="partner-meta-line">
-                              <span
-                                class="partner-bond-val"
-                                class:is-useful={partner.bond < 80 && partner.bondGain > 0}
-                                class:is-orange={crossesOrange}
-                                class:is-max={partner.bond >= 100}
-                              >
-                                {partner.bond >= 100
-                                  ? 'MAX'
-                                  : partner.bondGain > 0
-                                    ? `+${partner.bondGain}`
-                                    : partner.bond}
-                              </span>
-                              {#if partner.hasHint}
-                                <span
-                                  class="partner-hint-pill"
-                                  class:is-maxed={partner.allHintsMaxed}
-                                >
-                                  !
-                                </span>
-                              {/if}
-                              {#if partner.isRainbow}
-                                <span
-                                  class="partner-rainbow-star"
-                                  aria-hidden="true"
-                                >
-                                  <Icon
-                                    name="star"
-                                    size={8}
-                                  />
-                                </span>
-                              {/if}
-                            </span>
-                          </span>
-                        {/each}
+                        {@render partners(col)}
                       </span>
                     </div>
                   {:else}
@@ -1303,25 +953,20 @@
                 </td>
               {/each}
             </tr>
-          {/if}
+          {/each}
         </tbody>
       </table>
     </div>
   {/if}
 
-  <footer
-    class="training-action-shards"
-    aria-label="Rest, Recreation, and Race actions"
-  >
-    <div class="action-shards-list">
-      {#each footerActions as act (act.key)}
-        {#if act.clickable}
-          <button
-            type="button"
-            class="action-shard-item is-clickable"
-            title={act.tooltip}
-            onclick={() => onopenraces?.()}
-          >
+  {#if rows.actions}
+    <footer
+      class="training-action-shards"
+      aria-label="Rest, Recreation, and Race actions"
+    >
+      <div class="action-shards-list">
+        {#each footerActions as act (act.key)}
+          {#snippet actionContent()}
             <span class="action-shard-top">
               <span class="action-shard-name">{act.label}</span>
               {#if act.badge}
@@ -1343,38 +988,28 @@
               {/if}
             </span>
             <span class="action-shard-outcome">{act.outcome}</span>
-          </button>
-        {:else}
-          <div
-            class="action-shard-item"
-            title={act.tooltip}
-          >
-            <span class="action-shard-top">
-              <span class="action-shard-name">{act.label}</span>
-              {#if act.badge}
-                <span class={`action-goal-tag action-goal-tag--${act.badgeTone}`}>
-                  {act.badge}
-                </span>
-              {/if}
-              {#if act.shard}
-                <ScenarioAtlasIcon
-                  kind="gm-fragment"
-                  src={act.shard.image}
-                  color={act.shard.color}
-                  spiritId={act.shard.spiritId}
-                  size={14}
-                />
-                {#if act.shard.doubled}
-                  <span class="shard-x2">x2</span>
-                {/if}
-              {/if}
-            </span>
-            <span class="action-shard-outcome">{act.outcome}</span>
-          </div>
-        {/if}
-      {/each}
-    </div>
-  </footer>
+          {/snippet}
+          {#if act.clickable}
+            <button
+              type="button"
+              class="action-shard-item is-clickable"
+              title={act.tooltip}
+              onclick={() => onopenraces?.()}
+            >
+              {@render actionContent()}
+            </button>
+          {:else}
+            <div
+              class="action-shard-item"
+              title={act.tooltip}
+            >
+              {@render actionContent()}
+            </div>
+          {/if}
+        {/each}
+      </div>
+    </footer>
+  {/if}
 </section>
 
 <style>

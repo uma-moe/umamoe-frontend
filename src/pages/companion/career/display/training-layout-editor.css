@@ -1,0 +1,108 @@
+.instructions {
+  margin: 0 0 var(--space-2);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+ol {
+  display: grid;
+  min-width: 0;
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-anchor: none;
+}
+
+li {
+  display: grid;
+  grid-template-columns: auto 2ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: 3px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.handle,
+.moves :global(.ui-button) {
+  box-sizing: border-box;
+  width: 34px;
+  min-height: 32px;
+  padding: 0;
+}
+
+.handle {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.handle:hover,
+.handle:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.position {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.panel-name {
+  min-width: 0;
+}
+
+.moves {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.moves :global(.ui-button:first-child svg) {
+  transform: rotate(180deg);
+}
+
+.dragging,
+.dragging .handle {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.moving {
+  background: var(--color-accent-soft);
+}
+
+.moving .position,
+.moving .handle,
+.moving .panel-name {
+  color: var(--accent-primary);
+}
+
+@media (pointer: coarse) {
+  .handle,
+  .moves :global(.ui-button) {
+    width: 40px;
+    min-height: 40px;
+  }
+}
+
+@container (max-width: 320px) {
+  li {
+    gap: var(--space-1);
+    font-size: 0.75rem;
+  }
+
+  .handle,
+  .moves :global(.ui-button) {
+    width: 36px;
+  }
+}
