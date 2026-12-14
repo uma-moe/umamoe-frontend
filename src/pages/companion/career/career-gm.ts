@@ -186,8 +186,16 @@ export interface GmStrategyPlan {
   summary: GrandMastersStrategySummary;
 }
 
+export type GmEvParts = {
+  blueBurst: number;
+  doubleShard: number;
+  wisdomTarget: number;
+  ancestors: number;
+};
+
 export interface GmFacilityEvaluation {
   evDelta: number;
+  evParts: GmEvParts;
   blueBonus: GmBlueBurstBonus | null;
   yellowOffTypeCount: number;
   verdictTag: string | null;
@@ -1107,6 +1115,16 @@ function compensateBlueExtra(
   return effective;
 }
 
+const WISDOM_TARGET_EV = {
+  guarantee: { critical: 26, recommended: 10, flexible: 5 },
+  secureAnchor: { critical: 24, recommended: 9, flexible: 4 },
+  eliminatedAtAnchor: { critical: -28, recommended: -8, flexible: -2 },
+  eliminatedByCount: { critical: -26, recommended: -8, flexible: -2 },
+  breakTie: { critical: 22, recommended: 9, flexible: 5 },
+  loseLead: { critical: -22, recommended: -7, flexible: -2 },
+  matchingShard: { critical: 12, recommended: 5, flexible: 2 }
+};
+
 export function evaluateGmFacilityDecision(params: {
   column: CareerFacilityColumn;
   strategy: GmStrategyPlan;
@@ -1119,7 +1137,7 @@ export function evaluateGmFacilityDecision(params: {
   const { column, strategy, fragments, readyToAbsorb, deckPartners, stats, statCaps } = params;
   const failScale = column.failRate !== null ? Math.max(0.15, 1 - column.failRate / 100) : 1;
 
-  let evDelta = 0;
+  const evParts: GmEvParts = { blueBurst: 0, doubleShard: 0, wisdomTarget: 0, ancestors: 0 };
   let blueBonus: GmBlueBurstBonus | null = null;
   let verdictTag: string | null = null;
   let verdictTone: GmFacilityEvaluation['verdictTone'] = 'neutral';
@@ -1133,38 +1151,47 @@ export function evaluateGmFacilityDecision(params: {
     deckPartners
   );
 
-  if (strategy.activeColor === 'blue') {
-    if (computedBlue.hintCardCount > 0 || computedBlue.guaranteesAncestors) {
-      blueBonus = computedBlue;
+  const blueActive = strategy.activeColor === 'blue';
+  const blueReady = strategy.readyColor === 'blue' && readyToAbsorb;
+  const hasBlueBonus = computedBlue.hintCardCount > 0 || computedBlue.guaranteesAncestors;
+
+  if ((blueActive || blueReady) && hasBlueBonus) {
+    blueBonus = computedBlue;
+
+    if (computedBlue.hintCardCount > 0) {
+      const cards =
+        computedBlue.hintCardCount === 1 ? '1 card' : `${computedBlue.hintCardCount} cards`;
+      const action = blueActive ? 'Blue Burst adds' : 'Blue Burst would add';
+      notes.push(
+        `${action} ${computedBlue.totalExtraStats} stats and ${computedBlue.extraSp} SP from ${cards}`
+      );
+    }
+
+    if (computedBlue.guaranteesAncestors) {
+      const action = blueActive ? 'guarantees' : 'would guarantee';
+      notes.push(`Blue Burst ${action} the Ancestors event (+1 chosen fragment)`);
+    }
+
+    if (blueActive) {
       const compExtraStats = compensateBlueExtra(
         stats,
         statCaps,
         column.rawGains,
         computedBlue.extraStats
       );
-      const blueEv =
-        (compExtraStats * 1.0 +
+      evParts.blueBurst =
+        (compExtraStats +
           computedBlue.extraSp * 0.85 +
           computedBlue.hintCardCount * 4 +
           (computedBlue.guaranteesAncestors ? 28 : 0)) *
         failScale;
-      evDelta += blueEv;
-      verdictTag = computedBlue.guaranteesAncestors
-        ? computedBlue.extraSp > 0
-          ? `Blue +${computedBlue.extraSp} SP, Ancestors`
-          : 'Ancestors proc'
-        : `Blue +${computedBlue.extraSp} SP`;
+
+      verdictTag = `Blue +${computedBlue.extraSp} SP`;
+      if (computedBlue.guaranteesAncestors) {
+        verdictTag = computedBlue.extraSp > 0 ? `${verdictTag}, Ancestors` : 'Ancestors proc';
+      }
+
       verdictTone = 'accent';
-      notes.push(
-        `Blue Burst adds +${computedBlue.totalExtraStats} stats and +${computedBlue.extraSp} SP (${computedBlue.hintCardCount} card${computedBlue.hintCardCount === 1 ? '' : 's'})${computedBlue.guaranteesAncestors ? ', guarantees Ancestors event (+1 chosen fragment)' : ''}`
-      );
-    }
-  } else if (strategy.readyColor === 'blue' && readyToAbsorb) {
-    if (computedBlue.hintCardCount > 0 || computedBlue.guaranteesAncestors) {
-      blueBonus = computedBlue;
-      notes.push(
-        `If bursting Blue here: +${computedBlue.totalExtraStats} stats, +${computedBlue.extraSp} SP${computedBlue.guaranteesAncestors ? ', guarantees Ancestors (+1 fragment)' : ''}`
-      );
     }
   }
 
@@ -1185,14 +1212,16 @@ export function evaluateGmFacilityDecision(params: {
       : [column.gmShardColor];
     const sim = simulateGmFragmentAddition(baseColors, addedColors);
     const target = strategy.targetColor;
-    const isCritical = strategy.targetUrgency === 'critical';
-    const isRecommended = strategy.targetUrgency === 'recommended';
+    const urgency = strategy.targetUrgency;
+    const isCritical = urgency === 'critical';
+    const isRecommended = urgency === 'recommended';
     const targetName = GM_GODDESS_NAME[target];
     const targetShort = GM_COLOR_LABEL[target];
     const shardName = GM_GODDESS_NAME[column.gmShardColor];
 
     if (sim.addedCount === 2) {
-      evDelta += 9 * failScale;
+      evParts.doubleShard = 9 * failScale;
+      notes.push(`Adds 2 ${shardName} shards to the tablet`);
     } else if (sim.overflowedCount > 0) {
       notes.push('Second shard overflows 8-slot tablet');
     }
@@ -1205,7 +1234,7 @@ export function evaluateGmFacilityDecision(params: {
     const nowTargetEliminated = sim.after.goddessNotes[target].eliminated;
 
     if (!wasTargetEliminated && nowGuaranteedTarget && !wasGuaranteedTarget) {
-      evDelta += (isCritical ? 26 : isRecommended ? 10 : 5) * failScale;
+      evParts.wisdomTarget = WISDOM_TARGET_EV.guarantee[urgency] * failScale;
       duelFit = 'target';
       if (!verdictTag) {
         verdictTag = `Locks ${targetShort}`;
@@ -1215,7 +1244,7 @@ export function evaluateGmFacilityDecision(params: {
     } else if (hitSlot1 || hitSlot5) {
       const anchorSlot = hitSlot1 ? 1 : 5;
       if (column.gmShardColor === target) {
-        evDelta += (isCritical ? 24 : isRecommended ? 9 : 4) * failScale;
+        evParts.wisdomTarget = WISDOM_TARGET_EV.secureAnchor[urgency] * failScale;
         duelFit = 'target';
         if (!verdictTag) {
           verdictTag = `Locks ${targetShort}`;
@@ -1223,7 +1252,7 @@ export function evaluateGmFacilityDecision(params: {
         }
         notes.push(`Locks ${targetName} into Slot ${anchorSlot}`);
       } else if (nowTargetEliminated) {
-        evDelta -= (isCritical ? 28 : isRecommended ? 8 : 2) * failScale;
+        evParts.wisdomTarget = WISDOM_TARGET_EV.eliminatedAtAnchor[urgency] * failScale;
         duelFit = 'risk';
         if (!verdictTag && (isCritical || isRecommended)) {
           verdictTag = `Loses ${targetShort}`;
@@ -1231,7 +1260,7 @@ export function evaluateGmFacilityDecision(params: {
         }
         notes.push(`Putting ${shardName} in Slot ${anchorSlot} eliminates ${targetName}`);
       } else if (isCritical) {
-        evDelta -= (hitSlot1 ? 24 : 14) * failScale;
+        evParts.wisdomTarget = -(hitSlot1 ? 24 : 14) * failScale;
         duelFit = 'risk';
         if (!verdictTag) {
           verdictTag = `Risks ${targetShort}`;
@@ -1240,7 +1269,7 @@ export function evaluateGmFacilityDecision(params: {
         notes.push(`Slot ${anchorSlot} takes ${shardName} while ${targetName} is critical`);
       }
     } else if (!wasTargetEliminated && nowTargetEliminated) {
-      evDelta -= (isCritical ? 26 : isRecommended ? 8 : 2) * failScale;
+      evParts.wisdomTarget = WISDOM_TARGET_EV.eliminatedByCount[urgency] * failScale;
       duelFit = 'risk';
       if (!verdictTag && (isCritical || isRecommended)) {
         verdictTag = `Loses ${targetShort}`;
@@ -1252,7 +1281,7 @@ export function evaluateGmFacilityDecision(params: {
       sim.after.winner === target &&
       sim.after.status !== 'coin_flip'
     ) {
-      evDelta += (isCritical ? 22 : isRecommended ? 9 : 5) * failScale;
+      evParts.wisdomTarget = WISDOM_TARGET_EV.breakTie[urgency] * failScale;
       duelFit = 'target';
       if (!verdictTag) {
         verdictTag = 'Fixes 50/50';
@@ -1264,7 +1293,7 @@ export function evaluateGmFacilityDecision(params: {
       sim.before.status === 'leading' &&
       (sim.after.status === 'coin_flip' || sim.after.winner !== target)
     ) {
-      evDelta -= (isCritical ? 22 : isRecommended ? 7 : 2) * failScale;
+      evParts.wisdomTarget = WISDOM_TARGET_EV.loseLead[urgency] * failScale;
       duelFit = 'risk';
       if (!verdictTag && (isCritical || isRecommended)) {
         verdictTag = sim.after.status === 'coin_flip' ? 'Risks 50/50' : `Loses ${targetShort}`;
@@ -1276,35 +1305,37 @@ export function evaluateGmFacilityDecision(params: {
           : `Gives lead away from ${targetName}`
       );
     } else if (column.gmShardColor === target && !wasTargetEliminated) {
-      evDelta += (isCritical ? 12 : isRecommended ? 5 : 2) * sim.addedCount * failScale;
+      evParts.wisdomTarget = WISDOM_TARGET_EV.matchingShard[urgency] * sim.addedCount * failScale;
       duelFit = 'target';
+      notes.push(`${targetName} is the current Wisdom target`);
+
       if (!verdictTag && sim.addedCount === 2) {
         verdictTag = `Target x2`;
         verdictTone = 'success';
       }
     } else if (wasTargetEliminated && sim.addedCount === 2 && isCritical) {
-      evDelta += 6 * failScale;
+      evParts.wisdomTarget = 6 * failScale;
       notes.push(`Fills 2 slots fast to cycle into next tablet for ${targetName}`);
     }
   }
 
-  if (
-    strategy.activeColor !== 'blue' &&
-    computedBlue.guaranteesAncestors &&
-    column.rainbowCount === 0
-  ) {
-    evDelta += 8 * failScale;
+  if (!blueActive && computedBlue.guaranteesAncestors && column.rainbowCount === 0) {
+    evParts.ancestors = 8 * failScale;
     if (!verdictTag) {
       verdictTag = 'Ancestors proc';
       verdictTone = 'accent';
     }
     notes.push(
-      'Ancestors present: chance to trigger post-training event (+1 chosen fragment, Passion)'
+      'Training with Ancestors can trigger a post-training event (+1 chosen fragment, Passion)'
     );
   }
 
+  const evDelta =
+    evParts.blueBurst + evParts.doubleShard + evParts.wisdomTarget + evParts.ancestors;
+
   return {
     evDelta: Math.round(evDelta * 10) / 10,
+    evParts,
     blueBonus,
     yellowOffTypeCount: yellowAnalysis.offTypeRainbowCount,
     verdictTag,

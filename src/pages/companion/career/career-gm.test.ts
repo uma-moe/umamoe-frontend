@@ -17,6 +17,7 @@ import {
 } from './career-gm';
 import { analyzeEventChoicesForCareer, type EventSlotInCareerContext } from './career-events';
 import { formatCareerCalendar } from './career-helper';
+import { scoreFacilityEv, type TrainingEv } from './training-ev';
 
 function makeSlots(colors: ReadonlyArray<GrandMastersColor | 'empty'>): GrandMastersFragmentSlot[] {
   return Array.from({ length: 8 }, (_, index) => ({
@@ -48,8 +49,22 @@ function makeDeckPartner(overrides: Partial<CareerDeckPartner> = {}): CareerDeck
   };
 }
 
-function makeFacility(overrides: Partial<CareerFacilityColumn> = {}): CareerFacilityColumn {
-  return {
+function makeAncestorsCard(): CareerDeckPartner {
+  return makeDeckPartner({
+    slot: 6,
+    supportCardId: 30137,
+    charaId: 9040,
+    name: 'Ancestors & Guides',
+    type: 'group',
+    isFriendOrGroup: true,
+    groupOutingSteps: [1, 0, 0]
+  });
+}
+
+type FacilityInput = Omit<CareerFacilityColumn, keyof TrainingEv>;
+
+function makeFacility(overrides: Partial<FacilityInput> = {}): CareerFacilityColumn {
+  const facility: FacilityInput = {
     id: 'speed',
     facilityIndex: 0,
     statKey: 'speed',
@@ -71,11 +86,54 @@ function makeFacility(overrides: Partial<CareerFacilityColumn> = {}): CareerFaci
     hintCount: 0,
     totalBondGain: 14,
     usefulBondGain: 0,
-    evScore: 40,
     isRecommended: false,
     partners: [],
     ...overrides
   };
+
+  return {
+    ...facility,
+    ...scoreFacilityEv({
+      ...facility,
+      skillPointGain: facility.skillPointGain ?? 0,
+      breakpoints: 0,
+      turn: 1
+    })
+  };
+}
+
+function evaluateOpeningOffer({
+  column,
+  fragments = makeSlots(['blue']),
+  deckPartners = [],
+  activeColor = null
+}: {
+  column: CareerFacilityColumn;
+  fragments?: GrandMastersFragmentSlot[];
+  deckPartners?: CareerDeckPartner[];
+  activeColor?: GrandMastersColor | null;
+}) {
+  const strategy = planGrandMastersStrategy({
+    turn: 5,
+    energy: 80,
+    maxEnergy: 100,
+    mood: 4,
+    goddessLevels: { red: 0, blue: 0, yellow: 0 },
+    fragments,
+    readyToAbsorb: false,
+    activeGoddessColor: activeColor,
+    raceBonusPct: 40
+  });
+
+  return evaluateGmFacilityDecision({
+    column,
+    strategy,
+    fragments,
+    readyToAbsorb: false,
+    deckPartners,
+    stats: [700, 500, 600, 400, 500],
+    statCaps: [1500, 1400, 1500, 1300, 1300]
+  });
 }
 
 function makeEventCareer(
@@ -197,15 +255,7 @@ describe('Grand Masters decision engine', () => {
   });
 
   it('computes exact Blue Burst stats/SP + Ancestors guarantee and Yellow Burst off-type rainbows', () => {
-    const ancestors = makeDeckPartner({
-      slot: 6,
-      supportCardId: 30137,
-      charaId: 9040,
-      name: 'Ancestors & Guides',
-      type: 'group',
-      isFriendOrGroup: true,
-      groupOutingSteps: [1, 0, 0]
-    });
+    const ancestors = makeAncestorsCard();
     const speedCard = makeDeckPartner({ slot: 1, charaId: 1068, type: 'speed', bond: 85 });
     const powerCard = makeDeckPartner({ slot: 2, charaId: 1045, type: 'power', bond: 90 });
     const witCard = makeDeckPartner({ slot: 3, charaId: 1052, type: 'wit', bond: 85 });
@@ -452,8 +502,75 @@ describe('Grand Masters decision engine', () => {
       statCaps: [1500, 1400, 1500, 1300, 1300]
     });
     expect(evalRes.blueBonus?.extraSp).toBe(50);
-    expect(evalRes.evDelta).toBeGreaterThan(55);
+    expect(evalRes.evParts.blueBurst).toBe(62.5);
+    expect(evalRes.evDelta).toBe(62.5);
     expect(evalRes.verdictTag).toBe('Blue +50 SP');
+  });
+
+  it('scores both accepted shards and progress toward the target before rounding', () => {
+    const column = makeFacility({ gmShardColor: 'blue', gmShardDoubled: true, failRate: 17 });
+    const result = evaluateOpeningOffer({ column });
+
+    expect(result.evParts.doubleShard).toBeCloseTo(7.47);
+    expect(result.evParts.wisdomTarget).toBeCloseTo(8.3);
+    expect(result.evDelta).toBe(15.8);
+    expect(result.verdictTag).toBe('Target x2');
+    expect(result.tooltipDetail).toContain('2 Godolphin shards');
+    expect(result.tooltipDetail).toContain('Wisdom target');
+  });
+
+  it('keeps the double shard bonus when the second anchor eliminates the target', () => {
+    const result = evaluateOpeningOffer({
+      column: makeFacility({ gmShardColor: 'yellow', gmShardDoubled: true }),
+      fragments: makeSlots(['red', 'yellow', 'red', 'yellow'])
+    });
+
+    expect(result.evParts.doubleShard).toBe(9);
+    expect(result.evParts.wisdomTarget).toBe(-8);
+    expect(result.evDelta).toBe(1);
+    expect(result.verdictTag).toBe('Loses Blue');
+  });
+
+  it('only credits the first shard when the tablet has one slot left', () => {
+    const result = evaluateOpeningOffer({
+      column: makeFacility({ gmShardColor: 'blue', gmShardDoubled: true }),
+      fragments: makeSlots(['blue', 'blue', 'blue', 'blue', 'blue', 'red', 'red'])
+    });
+
+    expect(result.evParts.doubleShard).toBe(0);
+    expect(result.evParts.wisdomTarget).toBe(5);
+    expect(result.evDelta).toBe(5);
+    expect(result.tooltipDetail).toContain('overflows');
+  });
+
+  it('credits the Ancestors chance only outside the guaranteed Blue Burst event', () => {
+    const ancestors = makeAncestorsCard();
+    const column = makeFacility({
+      partners: [
+        {
+          id: ancestors.charaId,
+          name: ancestors.name,
+          bond: 65,
+          bondGain: 4,
+          usefulBondGain: 0,
+          reachesCutoff: false,
+          isRainbow: false,
+          hasHint: false,
+          isSpecialNpc: false
+        }
+      ]
+    });
+    const offer = { column, deckPartners: [ancestors] };
+
+    const chance = evaluateOpeningOffer(offer);
+    const guaranteed = evaluateOpeningOffer({ ...offer, activeColor: 'blue' });
+
+    expect(chance.evParts.ancestors).toBe(8);
+    expect(chance.evParts.blueBurst).toBe(0);
+    expect(chance.evDelta).toBe(8);
+    expect(guaranteed.evParts.ancestors).toBe(0);
+    expect(guaranteed.evParts.blueBurst).toBe(28);
+    expect(guaranteed.evDelta).toBe(28);
   });
 
   it('formats Grand Masters T73-T77 as Finals Training and T78 as GM Finals', () => {

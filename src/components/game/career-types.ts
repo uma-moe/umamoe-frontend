@@ -1,5 +1,6 @@
 import type { StatIcon, SupportRarity } from '@/lib/game-assets/art-links';
 import type { CareerRaceRewardEstimate } from '@/pages/companion/career/career-race';
+import type { TrainingEv } from '@/pages/companion/career/training-ev';
 import type { RaceBadgeData } from './race-types';
 
 export type CareerStatKey = 'speed' | 'stamina' | 'power' | 'guts' | 'wit';
@@ -45,7 +46,7 @@ export interface CareerPartnerPresence {
   isSpecialNpc: boolean;
 }
 
-export interface CareerFacilityColumn {
+export interface CareerFacilityColumn extends TrainingEv {
   id: string;
   facilityIndex: number;
   statKey: CareerStatKey | 'ss';
@@ -69,7 +70,6 @@ export interface CareerFacilityColumn {
   hintCount: number;
   totalBondGain: number;
   usefulBondGain: number;
-  evScore: number;
   isRecommended: boolean;
   partners: CareerPartnerPresence[];
   scenarioNote?: string;

@@ -62,6 +62,19 @@ function topPanelAtCenter(panel: Locator) {
   });
 }
 
+function stageGeometry(stage: Locator) {
+  return stage.evaluate(async (element) => {
+    if (!(element instanceof HTMLElement)) throw new Error('Missing companion stage');
+
+    // Let the stage resize observer update the fluid width and zoom before comparing them.
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+
+    return { scale: Number(element.dataset.scale), width: element.offsetWidth };
+  });
+}
+
 test.beforeEach(async ({ page }) => {
   await mockAdvertising(page);
   await mockGameArt(page);
@@ -103,6 +116,54 @@ test('Edit layout beside Tools previews hidden panels until Done or Cancel', asy
   await expect(planner).toBeVisible();
   await expect(timeline).toBeHidden();
 });
+
+for (const viewport of [
+  { width: 960, height: 1008 },
+  { width: 1440, height: 900 }
+]) {
+  test(`Cancel and Escape restore the Career Helper scale at ${viewport.width}x${viewport.height}`, async ({
+    page
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(sampleTurn);
+    const stage = page.locator('[data-companion-stage]');
+    const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+    const moveFooter = page.getByRole('button', { name: 'Move Footer', exact: true });
+    await expect(edit).toBeVisible({ timeout: 15_000 });
+    const automatic = await stageGeometry(stage);
+
+    for (const exit of ['Cancel', 'Cancel', 'Escape']) {
+      await edit.click();
+      await expect(cancel).toBeVisible();
+      if (exit === 'Escape') await page.keyboard.press('Escape');
+      else await cancel.click();
+
+      await expect(edit).toBeVisible();
+      await expect.poll(() => stageGeometry(stage)).toEqual(automatic);
+    }
+
+    await edit.click();
+    const editing = await stageGeometry(stage);
+    for (let step = 0; step < 16; step++) await moveFooter.press('Shift+ArrowDown');
+    expect(await stageGeometry(stage)).toEqual(editing);
+
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect.poll(async () => (await stageGeometry(stage)).scale).toBeLessThan(automatic.scale);
+    const saved = await stageGeometry(stage);
+
+    await edit.click();
+    await moveFooter.press('Shift+ArrowUp');
+    await cancel.click();
+    await expect.poll(() => stageGeometry(stage)).toEqual(saved);
+
+    await edit.click();
+    await moveFooter.press('Shift+ArrowDown');
+    await page.keyboard.press('Escape');
+    await expect(edit).toBeVisible();
+    await expect.poll(() => stageGeometry(stage)).toEqual(saved);
+  });
+}
 
 test('Visibility previews panels and metrics live and Cancel keeps the last applied choices', async ({
   page
@@ -745,3 +806,67 @@ test('enlarging Training offers scales its content while edit controls keep thei
   expect(await gridBox(training)).toEqual(enlarged);
   await expectLargerContent();
 });
+
+for (const { viewport, view, facility, factor } of [
+  {
+    viewport: { width: 1440, height: 900 },
+    view: 'Matrix',
+    facility: 'Power',
+    factor: 'Useful bond'
+  },
+  {
+    viewport: { width: 390, height: 844 },
+    view: 'Cards',
+    facility: 'Guts',
+    factor: 'Failure risk'
+  }
+]) {
+  test(`${view} explains ${facility} EV without selecting a training facility`, async ({
+    page
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(sampleTurn);
+    const offers = page.getByRole('region', { name: 'Training offers' });
+    const mode = offers.getByRole('radio', { name: view });
+    await expect(mode).toBeVisible({ timeout: 15_000 });
+    await mode.click();
+    const selected = offers.getByRole('button', { pressed: true });
+    await expect(selected).toHaveCount(0);
+
+    await offers.getByRole('button', { name: `Explain ${facility} EV`, exact: true }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Training EV' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Stats', { exact: true })).toBeVisible();
+    await expect(dialog).toContainText(factor);
+    await expect(dialog.getByText('EV score', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(selected).toHaveCount(0);
+  });
+
+  test(`the optional race shortcut opens Goals at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(sampleTurn);
+    const details = page.getByRole('region', { name: 'Career details' });
+    const pace = details.getByRole('tab', { name: 'Pace' });
+    await expect(pace).toBeVisible({ timeout: 15_000 });
+    await pace.click();
+    await expect(pace).toHaveAttribute('aria-selected', 'true');
+
+    const offers = page.getByRole('region', { name: 'Training offers' });
+    const shortcut = offers.getByRole('button', { name: /Optional\s+G1/i });
+    await expect(shortcut).toContainText(/Takarazuka/i);
+    await expect(shortcut).toContainText(/\+30\.8k fans/i);
+    await shortcut.click();
+
+    await expect(details.getByRole('tab', { name: /^Goals/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(details.getByLabel('Optional races available this turn')).toContainText(
+      /Takarazuka/i
+    );
+    await expect(page.getByRole('region', { name: /Pre-race win odds/ })).toBeHidden();
+  });
+}

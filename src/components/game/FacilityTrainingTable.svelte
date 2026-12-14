@@ -10,6 +10,7 @@
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { statIcon } from '@/lib/game-assets/art-links';
+  import TrainingEvDialog from '@/pages/companion/career/display/TrainingEvDialog.svelte';
   import type {
     CareerDeckBonuses,
     CareerOptionalRaceToday
@@ -108,6 +109,8 @@
   } satisfies Record<(typeof OFFER_DETAILS)[number], string>;
 
   let displayMode = $state<'matrix' | 'tiles'>(loadStoredViewMode());
+  let explainedId = $state<string | null>(null);
+  const explained = $derived(columns.find((column) => column.id === explainedId));
   let failedImages = $state.raw<Set<string>>(new Set());
   let refreshPhase = $state<0 | 1 | 2>(0);
   let initializedOfferMotion = false;
@@ -277,6 +280,11 @@
     onselectfacility?.(next);
   }
 
+  function explainEv(event: MouseEvent, col: CareerFacilityColumn) {
+    event.stopPropagation();
+    explainedId = col.id;
+  }
+
   function markImageFailed(src: string): void {
     if (failedImages.has(src)) return;
     const next = new Set(failedImages);
@@ -317,8 +325,9 @@
   }
 
   function partnerTitle(partner: CareerPartnerPresence): string {
-    let title = `${partner.name}: Bond ${partner.bond}`;
+    let title = `${partner.name}, bond ${partner.bond}`;
     if (partner.bondGain > 0) title += ` (+${partner.bondGain})`;
+    if (partner.reachesCutoff) title += `, reaches ${partner.bond + partner.usefulBondGain} bond`;
     if (partner.hasHint) title += partner.allHintsMaxed ? ' (All hints maxed)' : ' (Skill Hint)';
     if (rows.rainbows && partner.isRainbow) title += ' (Rainbow)';
 
@@ -328,6 +337,20 @@
   function formatCompactFans(fans: number): string {
     if (fans >= 1000) return `+${(fans / 1000).toFixed(1)}k`;
     return `+${fans}`;
+  }
+
+  function optionalRaceTitle(race: CareerOptionalRaceToday) {
+    const { reward } = race;
+    const gains = [
+      reward.statLabel,
+      `+${reward.spGain} SP`,
+      `${signedGain(reward.energyDelta)} energy`
+    ];
+    if (reward.fanGain !== null) gains.push(`${formatCompactFans(reward.fanGain)} fans`);
+
+    const warning =
+      consecutiveRaces >= 2 ? ` Fatigue risk after ${consecutiveRaces + 1} consecutive races.` : '';
+    return `Optional ${race.grade} ${race.name}. A win is worth about ${gains.join(', ')}.${warning} Open Schedule to see all races this turn.`;
   }
 
   function failClass(rate: number | null): string {
@@ -357,6 +380,7 @@
 
   $effect(() => {
     const currentTurn = turnKey;
+    if (currentTurn !== prevTurnKey) explainedId = null;
     const currentSelected = selectedFacility;
     const currentLive = liveSelectedFacility;
     if (!initializedOfferMotion) {
@@ -383,27 +407,35 @@
 
 {#snippet evScore(col: CareerFacilityColumn)}
   {@const tier = evTier(col)}
-  <div
-    class:matrix-ev-top={displayMode === 'matrix'}
-    class:tile-ev-head={displayMode === 'tiles'}
-    title={rows.recommendation ? `${evBarPct(col)}% of best offer this turn` : undefined}
+  <button
+    type="button"
+    class="ev-trigger"
+    aria-label={`Explain ${col.label} EV`}
+    aria-haspopup="dialog"
+    title={`${col.label} EV ${Math.round(col.evScore)}. Show the score breakdown${rows.recommendation ? ' and compare training options' : ''}.`}
+    onclick={(event) => explainEv(event, col)}
   >
-    {#if displayMode === 'tiles'}
-      <span class="tile-ev-label">EV</span>
+    <span
+      class:matrix-ev-top={displayMode === 'matrix'}
+      class:tile-ev-head={displayMode === 'tiles'}
+    >
+      {#if displayMode === 'tiles'}
+        <span class="tile-ev-label">EV</span>
+      {/if}
+      <strong class={`ev-val ev-val--${tier}`}>{Math.round(col.evScore)}</strong>
+      {#if rows.recommendation && col.isRecommended}
+        <span class="ev-best-tag">Best</span>
+      {/if}
+    </span>
+    {#if rows.recommendation}
+      <span class="ev-bar-track">
+        <span
+          class={`ev-bar-fill ev-bar-fill--${tier}`}
+          style:width={`${evBarPct(col)}%`}
+        ></span>
+      </span>
     {/if}
-    <strong class={`ev-val ev-val--${tier}`}>{Math.round(col.evScore)}</strong>
-    {#if rows.recommendation && col.isRecommended}
-      <span class="ev-best-tag">Best</span>
-    {/if}
-  </div>
-  {#if rows.recommendation}
-    <div class="ev-bar-track">
-      <span
-        class={`ev-bar-fill ev-bar-fill--${tier}`}
-        style:width={`${evBarPct(col)}%`}
-      ></span>
-    </div>
-  {/if}
+  </button>
 {/snippet}
 
 {#snippet stats(col: CareerFacilityColumn)}
@@ -528,7 +560,6 @@
   {#each col.partners as partner (`p-${col.id}-${partner.id}`)}
     {@const image = partner.image}
     {@const rainbow = rows.rainbows && partner.isRainbow}
-    {@const crossesOrange = partner.bond < 80 && partner.bond + partner.bondGain >= 80}
     <span
       class:tile-partner={displayMode === 'tiles'}
       class:matrix-partner={displayMode === 'matrix'}
@@ -555,8 +586,8 @@
       <span class="partner-meta-line">
         <span
           class="partner-bond-val"
-          class:is-useful={partner.bond < 80 && partner.bondGain > 0}
-          class:is-orange={crossesOrange}
+          class:is-useful={partner.usefulBondGain > 0}
+          class:is-orange={partner.reachesCutoff}
           class:is-max={partner.bond >= 100}
         >
           {#if partner.bond >= 100}
@@ -604,7 +635,7 @@
           <Button
             variant="secondary"
             size="sm"
-            title={`Goal race today: ${goalRaceToday.badge.name}`}
+            title={`Goal race today, ${goalRaceToday.badge.name}. Open Schedule.`}
             onclick={() => onopenraces?.()}
           >
             <span class="callout-race-inner">
@@ -619,18 +650,20 @@
                   onerror={() => markImageFailed(image)}
                 />
               {/if}
-              <span>Goal: {goalRaceToday.badge.shortName || goalRaceToday.badge.name}</span>
+              <span>Goal {goalRaceToday.badge.shortName || goalRaceToday.badge.name}</span>
             </span>
           </Button>
         </div>
       {:else if rows.raceCallout && bestRaceToday}
         {@const image = bestRaceToday.image}
         {@const rw = bestRaceToday.reward}
+        {@const description = optionalRaceTitle(bestRaceToday)}
         <div class="training-callout-btn">
           <Button
             variant="secondary"
             size="sm"
-            title={`${bestRaceToday.name} (${bestRaceToday.grade}) ${rw.statLabel}, +${rw.spGain} SP${rw.fanGain ? `, ${formatCompactFans(rw.fanGain)} fans` : ''}${consecutiveRaces >= 2 ? `. Fatigue warning: ${consecutiveRaces + 1} consecutive races` : ''}`}
+            title={description}
+            ariaLabel={description}
             onclick={() => onopenraces?.()}
           >
             <span class="callout-race-inner">
@@ -645,13 +678,11 @@
                   onerror={() => markImageFailed(image)}
                 />
               {/if}
-              <span>
-                {bestRaceToday.grade}
-                {bestRaceToday.shortName || bestRaceToday.name}
-                {#if rw.fanGain}
-                  ({formatCompactFans(rw.fanGain)})
-                {/if}
-              </span>
+              <span class="race-kind">Optional {bestRaceToday.grade}</span>
+              <span>{bestRaceToday.shortName || bestRaceToday.name}</span>
+              {#if rw.fanGain !== null}
+                <span class="race-fans">{formatCompactFans(rw.fanGain)} fans</span>
+              {/if}
             </span>
           </Button>
         </div>
@@ -707,8 +738,8 @@
           {@const isSelected = selectedFacility === col.facilityIndex}
           {@const isLive = liveSelectedFacility === col.facilityIndex}
           {@const statVar = statColorVar(col)}
-          <button
-            type="button"
+          <div
+            role="presentation"
             class="offer-col"
             class:is-best={rows.recommendation && col.isRecommended}
             class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
@@ -716,15 +747,19 @@
             class:is-hovered={isHovered}
             class:is-live={isLive}
             style:--tile-stat={statVar}
-            aria-pressed={isSelected}
             title={offerTitle(col)}
             onclick={() => handleSelectColumn(col.facilityIndex)}
             onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-            onfocus={() => onhoverfacility?.(col.facilityIndex)}
-            onblur={() => onhoverfacility?.(null)}
           >
-            <div class="tile-top">
-              <div class="tile-primary">
+            <button
+              type="button"
+              class="tile-top"
+              aria-label={offerTitle(col)}
+              aria-pressed={isSelected}
+              onfocus={() => onhoverfacility?.(col.facilityIndex)}
+              onblur={() => onhoverfacility?.(null)}
+            >
+              <span class="tile-primary">
                 {#if col.icon}
                   <img
                     src={statIcon(col.icon)}
@@ -741,12 +776,12 @@
                     title="Currently selected in game"
                   ></span>
                 {/if}
-              </div>
+              </span>
 
               {#if rows.levels && col.level !== null}
                 <span class="tile-lv">Level {col.level}</span>
               {/if}
-            </div>
+            </button>
             {#if rows.evScore}
               <div class={`tile-ev-block ev-tier--${evTier(col)}`}>
                 {@render evScore(col)}
@@ -808,7 +843,7 @@
                 {/if}
               </div>
             {/if}
-          </button>
+          </div>
         {/each}
       </div>
     </div>
@@ -997,6 +1032,15 @@
     </footer>
   {/if}
 </section>
+
+{#if explained && rows.evScore}
+  <TrainingEvDialog
+    selected={explained}
+    {columns}
+    compare={rows.recommendation}
+    onclose={() => (explainedId = null)}
+  />
+{/if}
 
 <style>
   @import './facility-training-table.css';

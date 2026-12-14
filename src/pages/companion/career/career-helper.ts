@@ -44,6 +44,12 @@ import {
   type GmStrategyPlan
 } from './career-gm';
 import {
+  applyGrandMastersEv,
+  preferredHintBond,
+  scoreFacilityEv,
+  type BondProgress
+} from './training-ev';
+import {
   computeDeckBonuses,
   computeRaceRewardEstimate,
   countConsecutiveRecentRaces,
@@ -584,36 +590,6 @@ export function buildGameToraEventHelperUrl(
   } catch {
     return null;
   }
-}
-
-export function scoreFacilityEv(params: {
-  totalCompensatedGain: number;
-  skillPointGain: number;
-  usefulBondGain: number;
-  rainbowCount: number;
-  hintCount: number;
-  energyDelta: number | null;
-  failRate: number | null;
-  turn: number;
-}): number {
-  const failPct = Math.max(0, Math.min(100, params.failRate ?? 0));
-  const successProb = (100 - failPct) / 100;
-  const bondWeight = params.turn <= 24 ? 1.45 : params.turn <= 48 ? 0.9 : 0.35;
-  const energyValue =
-    params.energyDelta === null
-      ? 0
-      : params.energyDelta > 0
-        ? params.energyDelta * 1.15
-        : params.energyDelta * 0.25;
-  const rawValue =
-    params.totalCompensatedGain +
-    params.skillPointGain * 0.55 +
-    params.usefulBondGain * bondWeight +
-    params.rainbowCount * 10 +
-    params.hintCount * 6 +
-    energyValue;
-  const failPenalty = (failPct / 100) * (failPct >= 20 ? 55 : 35);
-  return Math.max(0, rawValue * successProb - failPenalty);
 }
 
 function supportTypeToStatIcon(type: string | undefined): StatIcon {
@@ -3139,8 +3115,8 @@ export function buildLiveCareerViewModel(params: {
     let hintCount = 0;
     let totalBondGain = 0;
     let usefulBondGain = 0;
-    let bestHintTotalExtra = 0;
-    let bestHintUsefulExtra = 0;
+    let breakpoints = 0;
+    let bestHintExtra: BondProgress = { total: 0, useful: 0, breakpoints: 0 };
 
     for (const src of sourcePartners) {
       if (seenPartnerIds.has(src.id)) continue;
@@ -3186,6 +3162,8 @@ export function buildLiveCareerViewModel(params: {
       });
       totalBondGain += baseDelta.total;
       usefulBondGain += baseDelta.useful;
+      const reachesWithoutHint = bond < cutoff && bond + baseDelta.total >= cutoff;
+      if (reachesWithoutHint) breakpoints++;
 
       let partnerTotalGain = baseDelta.total;
       let partnerUsefulGain = baseDelta.useful;
@@ -3201,16 +3179,20 @@ export function buildLiveCareerViewModel(params: {
           hasCharming,
           hasHotTopic
         });
-        const extraTotal = Math.max(0, withHintDelta.total - baseDelta.total);
-        const extraUseful = Math.max(0, withHintDelta.useful - baseDelta.useful);
+        const extra = {
+          total: withHintDelta.total - baseDelta.total,
+          useful: withHintDelta.useful - baseDelta.useful,
+          breakpoints:
+            bond + baseDelta.total < cutoff && bond + withHintDelta.total >= cutoff ? 1 : 0
+        };
         partnerTotalGain = withHintDelta.total;
         partnerUsefulGain = withHintDelta.useful;
         if (gmBlueActive) {
-          totalBondGain += extraTotal;
-          usefulBondGain += extraUseful;
+          totalBondGain += extra.total;
+          usefulBondGain += extra.useful;
+          breakpoints += extra.breakpoints;
         } else {
-          if (extraTotal > bestHintTotalExtra) bestHintTotalExtra = extraTotal;
-          if (extraUseful > bestHintUsefulExtra) bestHintUsefulExtra = extraUseful;
+          bestHintExtra = preferredHintBond(bestHintExtra, extra, turnNumber);
         }
       }
 
@@ -3255,10 +3237,9 @@ export function buildLiveCareerViewModel(params: {
       });
     }
 
-    if (!gmBlueActive) {
-      totalBondGain += bestHintTotalExtra;
-      usefulBondGain += bestHintUsefulExtra;
-    }
+    totalBondGain += bestHintExtra.total;
+    usefulBondGain += bestHintExtra.useful;
+    breakpoints += bestHintExtra.breakpoints;
 
     const level =
       turnFac?.level ?? pktCmd?.level ?? overlay?.trainingLevelsByFacility.get(facIdx) ?? null;
@@ -3270,10 +3251,11 @@ export function buildLiveCareerViewModel(params: {
         : null;
     const skillPointGain = pktCmd?.skillPointGain ?? (totalRawGain > 0 ? 2 : null);
 
-    const evScore = scoreFacilityEv({
+    const ev = scoreFacilityEv({
       totalCompensatedGain,
       skillPointGain: skillPointGain ?? 0,
       usefulBondGain,
+      breakpoints,
       rainbowCount,
       hintCount,
       energyDelta,
@@ -3303,7 +3285,7 @@ export function buildLiveCareerViewModel(params: {
       hintCount,
       totalBondGain,
       usefulBondGain,
-      evScore,
+      ...ev,
       isRecommended: false,
       partners
     };
@@ -3360,10 +3342,11 @@ export function buildLiveCareerViewModel(params: {
       hintCount: ss.hintPositions.size,
       totalBondGain: 0,
       usefulBondGain: 0,
-      evScore: scoreFacilityEv({
+      ...scoreFacilityEv({
         totalCompensatedGain,
         skillPointGain: ss.skillPointGain ?? 0,
         usefulBondGain: 0,
+        breakpoints: 0,
         rainbowCount: 0,
         hintCount: ss.hintPositions.size,
         energyDelta: ss.energyDelta,
@@ -3373,16 +3356,6 @@ export function buildLiveCareerViewModel(params: {
       isRecommended: false,
       partners: []
     });
-  }
-
-  let bestFacility: CareerFacilityColumn | null = null;
-  for (const col of facilities) {
-    if (!bestFacility || col.evScore > bestFacility.evScore) {
-      bestFacility = col;
-    }
-  }
-  if (bestFacility && bestFacility.evScore > 0) {
-    bestFacility.isRecommended = true;
   }
 
   const rawSkills =
@@ -4038,9 +4011,7 @@ export function buildLiveCareerViewModel(params: {
         stats,
         statCaps
       });
-      if (gmEval.evDelta !== 0) {
-        col.evScore = Math.max(0, Math.round((col.evScore + gmEval.evDelta) * 10) / 10);
-      }
+      applyGrandMastersEv(col, gmEval);
       if (gmEval.blueBonus && gmStrategy.activeColor === 'blue') {
         if (gmEval.blueBonus.extraSp > 0) col.gmBonusSp = gmEval.blueBonus.extraSp;
         if (gmEval.blueBonus.totalExtraStats > 0) {
@@ -4062,20 +4033,14 @@ export function buildLiveCareerViewModel(params: {
         col.gmTooltipDetail = gmEval.tooltipDetail;
       }
     }
-
-    for (const col of facilities) {
-      col.isRecommended = false;
-    }
-    let gmBest: CareerFacilityColumn | null = null;
-    for (const col of facilities) {
-      if (!gmBest || col.evScore > gmBest.evScore) {
-        gmBest = col;
-      }
-    }
-    if (gmBest && gmBest.evScore > 0) {
-      gmBest.isRecommended = true;
-    }
   }
+
+  let bestFacility: CareerFacilityColumn | null = null;
+  for (const col of facilities) {
+    if (col.evScore > (bestFacility?.evScore ?? 0)) bestFacility = col;
+  }
+
+  if (bestFacility) bestFacility.isRecommended = true;
 
   const prevHistoryEntry = [...turnHistory]
     .reverse()

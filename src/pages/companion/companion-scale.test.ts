@@ -225,6 +225,17 @@ describe('createStageHeightStabilizer', () => {
     expect(stab.reconcile(1210, 900, ctx)).toBe(1210);
   });
 
+  it('accepts a shorter saved layout after resetting a height lock in the same window', () => {
+    const stabilizer = createStageHeightStabilizer(1280);
+    const context = '960x1008|wide|career|1|turn';
+    stabilizer.reconcile(1296, 100, context);
+    expect(stabilizer.reconcile(1280, 116, context)).toBe(1296);
+
+    stabilizer.reset();
+
+    expect(stabilizer.reconcile(1120, 132, context)).toBe(1120);
+  });
+
   it('drops stale pre-CSS spikes and old-context heights on large drops and context switches', () => {
     const stab = createStageHeightStabilizer(900);
     const ctxCockpit = '1280x900|wide|career|1|0';

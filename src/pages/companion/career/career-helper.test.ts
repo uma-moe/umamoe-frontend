@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type { CharacterData } from '@/lib/game-data/characters';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
@@ -60,7 +60,6 @@ import {
   resolveSkillTipId,
   SAMPLE_CAREER_PACKET,
   SAMPLE_CAREER_TURN,
-  scoreFacilityEv,
   usefulBondCutoff,
   type CareerGameCatalog
 } from './career-helper';
@@ -284,31 +283,6 @@ describe('career-helper pure calculations', () => {
     );
     expect(buildCareerCmMetaUrl('Trainee 100601')).toBe('/competitive/cm-data?tab=archetypes');
     expect(buildCareerCmMetaUrl('   ')).toBe('/competitive/cm-data?tab=archetypes');
-  });
-
-  it('weights failure risk and early-game bond in facility EV scoring', () => {
-    const safeScore = scoreFacilityEv({
-      totalCompensatedGain: 50,
-      skillPointGain: 6,
-      usefulBondGain: 14,
-      rainbowCount: 1,
-      hintCount: 0,
-      energyDelta: -20,
-      failRate: 0,
-      turn: 15
-    });
-    const riskyScore = scoreFacilityEv({
-      totalCompensatedGain: 50,
-      skillPointGain: 6,
-      usefulBondGain: 14,
-      rainbowCount: 1,
-      hintCount: 0,
-      energyDelta: -20,
-      failRate: 35,
-      turn: 15
-    });
-    expect(safeScore).toBeGreaterThan(riskyScore);
-    expect(riskyScore).toBeGreaterThanOrEqual(0);
   });
 
   it('merges live training turn and career packet into a complete view model and simulator handoffs', async () => {
@@ -576,8 +550,8 @@ describe('career-helper pure calculations', () => {
     });
   });
 
-  it('decodes real Grandmasters venus_data_set spirit_id fragments and Godolphin Blue multi-hint stacking', () => {
-    const gmPacket: LiveCareerPacketPayload = {
+  function makeGmHintPacket(activeWisdom: 'blue' | null): LiveCareerPacketPayload {
+    return {
       capture_id: 'gm-1',
       turn: 36,
       card_id: 100601,
@@ -598,8 +572,8 @@ describe('career-helper pure calculations', () => {
           motivation: 5,
           skill_point: 200,
           evaluation_info_array: [
-            { training_partner_id: 1, evaluation: 60 },
-            { training_partner_id: 2, evaluation: 60 }
+            { training_partner_id: 1, evaluation: 72 },
+            { training_partner_id: 2, evaluation: 68 }
           ]
         },
         home_info: {
@@ -609,7 +583,15 @@ describe('career-helper pure calculations', () => {
               command_id: 101,
               training_partner_array: [1, 2],
               tips_event_partner_array: [1, 2],
-              params_inc_dec_info_array: [{ target_type: 1, value: 30 }]
+              params_inc_dec_info_array: [
+                { target_type: 1, value: 30 },
+                { target_type: 10, value: -20 }
+              ]
+            },
+            {
+              command_type: 1,
+              command_id: 102,
+              params_inc_dec_info_array: [{ target_type: 3, value: 70 }]
             }
           ]
         },
@@ -624,14 +606,16 @@ describe('career-helper pure calculations', () => {
             { chara_id: 9041, venus_level: 2 },
             { chara_id: 9042, venus_level: 1 }
           ],
-          venus_spirit_active_effect_info_array: [{ chara_id: 9041 }]
+          venus_spirit_active_effect_info_array: activeWisdom === 'blue' ? [{ chara_id: 9041 }] : []
         }
       }
     };
+  }
 
+  it('decodes real Grandmasters venus_data_set spirit_id fragments and Godolphin Blue multi-hint stacking', () => {
     const model = buildLiveCareerViewModel({
       turn: null,
-      packet: gmPacket,
+      packet: makeGmHintPacket('blue'),
       catalog: makeTestCatalog()
     });
     expect(model?.scenarioTracker).toMatchObject({
@@ -648,6 +632,37 @@ describe('career-helper pure calculations', () => {
       ]);
     }
     expect(model?.facilities[0]?.totalBondGain).toBe(7 + 5 + 7 + 5);
+  });
+
+  it('credits one hint normally and ranks offers after Blue Wisdom grants both hints', () => {
+    const catalog = makeTestCatalog();
+    const normal = buildLiveCareerViewModel({
+      turn: null,
+      packet: makeGmHintPacket(null),
+      catalog
+    });
+    const blue = buildLiveCareerViewModel({
+      turn: null,
+      packet: makeGmHintPacket('blue'),
+      catalog
+    });
+
+    const normalSpeed = normal?.facilities[0];
+    expect(normalSpeed?.totalBondGain).toBe(19);
+    expect(normalSpeed?.usefulBondGain).toBe(19);
+    expect(normalSpeed?.evBreakdown.breakpoints).toBe(4);
+    expect(normal?.pace.recommendedFacility?.id).toBe('power');
+
+    const speed = blue?.facilities[0];
+    assert.isDefined(speed);
+    expect(speed.usefulBondGain).toBe(20);
+    expect(speed.evBreakdown.breakpoints).toBe(8);
+    expect(speed.evBreakdown.blueBurst).toBe(58);
+
+    const total = Object.values(speed.evBreakdown).reduce((sum, part) => sum + part, 0);
+    expect(speed.evScore).toBeCloseTo(total);
+    expect(blue?.facilities.filter((offer) => offer.isRecommended)).toEqual([speed]);
+    expect(blue?.pace.recommendedFacility).toBe(speed);
   });
 
   it('does not fall back to stale pending_slots when authoritative GM packet or memory tablet slots are empty', () => {
@@ -1638,6 +1653,15 @@ describe('career-planner UmaLadder calculations', () => {
     expect(kitasanPartner?.reachesCutoff).toBe(true);
     expect(kitasanPartner?.unlocksRainbow).toBe(true);
     expect(kitasanPartner?.isRainbowReady).toBe(false);
+
+    const alreadyReady = speedCol?.partners.find((partner) => partner.id === 30025);
+    expect(alreadyReady).toMatchObject({
+      usefulBondGain: 0,
+      reachesCutoff: false,
+      isRainbowReady: true
+    });
+    expect(speedCol?.usefulBondGain).toBe(11);
+    expect(speedCol?.evBreakdown.breakpoints).toBe(8);
 
     const kitasanDeck = model!.deckPartners.find((p) => p.name === 'Kitasan Black');
     expect(kitasanDeck?.trainingBondGain).toBe(9);

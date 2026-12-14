@@ -95,8 +95,14 @@
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
 
   const session = new CompanionBridgeSession();
+  const heightStabilizer = createStageHeightStabilizer(900);
+  const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
 
   function saveDisplay(next: TrainingDisplay) {
+    if (next !== trainingDisplay) {
+      heightStabilizer.reset();
+    }
+
     trainingDisplay = next;
     displaySaveFailed = !saveTrainingDisplay(next);
     layoutDraft = null;
@@ -153,7 +159,8 @@
     })
   );
   const useFixedStage = $derived(activeTab === 'runs' || activeTab === 'sync' || fitViewportHeight);
-  const previewingVisibility = $derived(layoutDraft !== null && displayDraft !== null);
+  const editingLayout = $derived(layoutDraft !== null);
+  const previewingVisibility = $derived(editingLayout && displayDraft !== null);
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived.by(() => {
     if (!useFixedStage) return 1;
@@ -182,9 +189,6 @@
     }
   });
 
-  const heightStabilizer = createStageHeightStabilizer(900);
-  const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
-
   function currentWindowKey(): string {
     if (typeof window === 'undefined') return '0x0';
     return `${window.innerWidth}x${window.innerHeight}`;
@@ -193,7 +197,7 @@
   function measureViewport(): void {
     const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
     const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
-    const winKey = `${winW}x${winH}`;
+    const winKey = `${winW}x${winH}|${editingLayout ? 'edit' : 'view'}`;
     const rawW =
       viewportEl && viewportEl.clientWidth > 0
         ? viewportEl.clientWidth
@@ -216,27 +220,22 @@
     }
   }
 
-  let editorViewport = '';
-
   function measureStage(): void {
-    if (stageEl && stageEl.offsetHeight > 0) {
-      // Keep the grid scale steady as panels move. Taller drafts can scroll until Done.
-      const viewport = layoutDraft ? `${currentWindowKey()}|${stageLayout}` : '';
-      if (viewport && editorViewport === viewport) return;
+    // Let taller handles and draft panels scroll without changing the saved layout's zoom.
+    if (editingLayout || !stageEl || stageEl.offsetHeight <= 0) return;
 
-      editorViewport = viewport;
-      let overlayHeight = 0;
-      const overlays = stageEl.querySelectorAll<HTMLElement>('[data-companion-overlay]');
-      for (const overlay of overlays) {
-        overlayHeight += overlay.offsetHeight + 6;
-      }
-      const next = Math.max(480, stageEl.offsetHeight - overlayHeight);
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const contextKey = `${currentWindowKey()}|${stageLayout}|${activeTab}|${fitViewportHeight ? 1 : 0}|${careerEndView ?? 'turn'}`;
-      const stabilized = heightStabilizer.reconcile(next, now, contextKey);
-      if (stabilized !== stageNaturalHeight) {
-        stageNaturalHeight = stabilized;
-      }
+    let overlayHeight = 0;
+    const overlays = stageEl.querySelectorAll<HTMLElement>('[data-companion-overlay]');
+    for (const overlay of overlays) {
+      overlayHeight += overlay.offsetHeight + 6;
+    }
+
+    const next = Math.max(480, stageEl.offsetHeight - overlayHeight);
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const contextKey = `${currentWindowKey()}|${stageLayout}|${activeTab}|${fitViewportHeight ? 1 : 0}|${careerEndView ?? 'turn'}`;
+    const stabilized = heightStabilizer.reconcile(next, now, contextKey);
+    if (stabilized !== stageNaturalHeight) {
+      stageNaturalHeight = stabilized;
     }
   }
 
@@ -283,8 +282,14 @@
   $effect(() => {
     stageLayout;
     careerEndView;
+    editingLayout;
     if (typeof requestAnimationFrame === 'undefined') return;
-    const raf = requestAnimationFrame(() => measureStage());
+
+    const raf = requestAnimationFrame(() => {
+      measureViewport();
+      measureStage();
+    });
+
     return () => cancelAnimationFrame(raf);
   });
 
