@@ -45,6 +45,11 @@ fieldset :global(.checkbox strong) {
   white-space: nowrap;
 }
 
+.widgets :global(.checkbox strong) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 @container (min-width: 490px) {
   fieldset:nth-child(-n + 2) {
     grid-template-columns: repeat(3, minmax(0, 1fr));

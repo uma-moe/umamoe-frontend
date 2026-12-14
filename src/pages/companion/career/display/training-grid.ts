@@ -1,5 +1,6 @@
 import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
 import type { CompanionStageLayout } from '../../companion-scale';
+import { WIDGET_IDS, type WidgetId } from '../widgets/widget';
 import {
   DEFAULT_TRAINING_ORDER,
   TRAINING_BLOCKS,
@@ -98,16 +99,15 @@ function fitRows(rows: TrainingSection[][], layout: CompanionStageLayout) {
   return fitted;
 }
 
-interface MissingBlock {
+interface FreeSlot {
   preferred: GridRect;
   placed: GridRect[];
-  block: TrainingSection;
   layout: CompanionStageLayout;
+  minWidth: number;
 }
 
-function slotAtRow({ preferred, placed, layout, block }: MissingBlock) {
+function slotAtRow({ preferred, placed, layout, minWidth }: FreeSlot) {
   const columns = gridColumns(layout);
-  const minWidth = minimumAutoWidth(block, layout);
   const occupied = placed
     .filter((rect) => preferred.y < rect.y + rect.h && rect.y < preferred.y + preferred.h)
     .sort((a, b) => a.x - b.x);
@@ -147,7 +147,7 @@ function largestGap(preferred: GridRect, placed: GridRect[]) {
   return best.h < MIN_PANEL_HEIGHT ? preferred : { ...best, h: Math.min(best.h, preferred.h) };
 }
 
-function placeMissingBlock({ preferred, placed, block, layout }: MissingBlock): GridRect {
+function placeMissingBlock({ preferred, placed, minWidth, layout }: FreeSlot): GridRect {
   if (!placed.some((other) => overlaps(preferred, other))) return preferred;
 
   const nearby = new Set([preferred.y]);
@@ -166,7 +166,7 @@ function placeMissingBlock({ preferred, placed, block, layout }: MissingBlock): 
   for (const y of byDistance) {
     if (y + preferred.h > MAX_GRID_ROWS) continue;
 
-    const slot = slotAtRow({ preferred: { ...preferred, y }, placed, layout, block });
+    const slot = slotAtRow({ preferred: { ...preferred, y }, placed, layout, minWidth });
     if (slot) return slot;
   }
 
@@ -175,20 +175,41 @@ function placeMissingBlock({ preferred, placed, block, layout }: MissingBlock): 
   return largestGap(preferred, placed);
 }
 
+function findWidgetSlot(placed: GridRect[], layout: CompanionStageLayout): GridRect {
+  const preferred = { x: 0, y: 0, w: 6 * GRID_COLUMN_STEPS, h: 6 * GRID_ROW_STEPS };
+  // A new horizontal opening can only start at the top or the bottom edge of another panel.
+  const edges = new Set(placed.map((rect) => rect.y + rect.h));
+  for (const y of [0, ...edges].sort((a, b) => a - b)) {
+    if (y + preferred.h > MAX_GRID_ROWS) break;
+
+    const slot = slotAtRow({
+      preferred: { ...preferred, y },
+      placed,
+      layout,
+      minWidth: preferred.w
+    });
+    if (slot) return slot;
+  }
+
+  return largestGap(preferred, placed);
+}
+
 export function populateTrainingGrid({
   rows,
   layout,
   grid,
-  stats = []
+  stats = [],
+  widgets = []
 }: {
   rows: TrainingSection[][];
   layout: CompanionStageLayout;
   grid: TrainingGrid | undefined;
   stats?: CareerStatKey[];
+  widgets?: WidgetId[];
 }): TrainingGrid {
   const result: TrainingGrid = {};
   const placed: GridRect[] = [];
-  for (const block of [...rows.flat(), ...stats]) {
+  for (const block of [...rows.flat(), ...stats, ...widgets]) {
     const saved = grid?.[block];
     if (!saved) continue;
 
@@ -212,13 +233,34 @@ export function populateTrainingGrid({
         w: width,
         h: rowHeight
       };
-      const rect = placeMissingBlock({ preferred, placed, block, layout });
+      const rect = placeMissingBlock({
+        preferred,
+        placed,
+        minWidth: minimumAutoWidth(block, layout),
+        layout
+      });
       result[block] = rect;
       placed.push(rect);
       rowY ??= rect.y;
     }
 
     y += rowHeight;
+  }
+
+  if (!widgets.some((id) => !result[id])) return result;
+
+  // Keep saved space for hidden panels when choosing the initial position of a widget.
+  for (const block of TRAINING_BLOCKS) {
+    const saved = grid?.[block];
+    if (saved && !result[block]) placed.push(saved);
+  }
+
+  for (const widget of widgets) {
+    if (result[widget]) continue;
+
+    const rect = findWidgetSlot(placed, layout);
+    result[widget] = rect;
+    placed.push(rect);
   }
 
   return result;
@@ -245,15 +287,28 @@ export function overlappingBlocks(grid: TrainingGrid): TrainingBlock[] {
 
 function assignLayers(grid: TrainingGrid, order: TrainingBlock[]): TrainingGrid {
   const result = { ...grid };
-  if (order.length < 2) return result;
 
   for (const [index, block] of order.entries()) {
     const rect = grid[block];
+    if (!rect || (order.length === 1 && rect.layer === undefined)) continue;
+
     const layer = index + 1;
-    if (rect && rect.layer !== layer) result[block] = { ...rect, layer };
+    if (rect.layer !== layer) result[block] = { ...rect, layer };
   }
 
   return result;
+}
+
+export function removeGridWidget(
+  grid: TrainingGrid | undefined,
+  id: WidgetId
+): TrainingGrid | undefined {
+  if (!grid?.[id]) return grid;
+
+  const remaining = { ...grid };
+  delete remaining[id];
+  const order = backToFront(remaining);
+  return order.length ? assignLayers(remaining, order) : undefined;
 }
 
 export function bringPanelToFront(grid: TrainingGrid, block: TrainingBlock): TrainingGrid {
@@ -313,7 +368,7 @@ export function splitStats(grid: TrainingGrid, layout: CompanionStageLayout): Tr
         h: STAT_ROWS
       },
       placed: Object.values(grid),
-      block: 'header',
+      minWidth: minimumAutoWidth('header', layout),
       layout
     });
   }
@@ -363,7 +418,9 @@ function parseTrainingGrid(
   const grid: TrainingGrid = {};
   const allowed = format === 'legacy' ? DEFAULT_TRAINING_ORDER : TRAINING_BLOCKS;
   const hasStats = CAREER_STAT_KEYS.some((key) => Object.hasOwn(value, key));
-  const maxLayer = hasStats ? TRAINING_BLOCKS.length : DEFAULT_TRAINING_ORDER.length;
+  const widgetCount = WIDGET_IDS.filter((id) => Object.hasOwn(value, id)).length;
+  const maxLayer =
+    DEFAULT_TRAINING_ORDER.length + (hasStats ? CAREER_STAT_KEYS.length : 0) + widgetCount;
   for (const [id, rect] of Object.entries(value)) {
     const block = allowed.find((item) => item === id);
     if (!block || !isRecord(rect)) return;

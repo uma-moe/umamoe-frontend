@@ -27,6 +27,18 @@
   }
 }
 
+@container (max-width: 760px) {
+  .layout-toolbar {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .layout-toolbar > :global(.ui-button) {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+
 .panel-grid {
   display: grid;
   position: relative;
@@ -70,7 +82,7 @@
 
 [data-training-block].revealed,
 [data-training-block]:has(:focus-visible) {
-  z-index: 16;
+  z-index: calc(var(--panel-count) + 1);
 }
 
 .editing [data-training-block]:hover,
@@ -80,8 +92,18 @@
 }
 
 [data-training-block].moving {
-  z-index: 18;
+  z-index: calc(var(--panel-count) + 3);
   box-shadow: var(--shadow-dropdown);
+}
+
+.widget-viewport {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.widget-viewport[inert] {
+  pointer-events: none;
 }
 
 .lifted {

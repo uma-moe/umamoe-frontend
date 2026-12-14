@@ -1,0 +1,147 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
+
+function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true });
+}
+
+async function editWidgets(page: Page) {
+  await button(page, 'Widgets').click();
+
+  const dialog = page.getByRole('dialog', { name: 'Custom widgets' });
+  await expect(dialog).toBeVisible();
+
+  return dialog;
+}
+
+test.beforeEach(async ({ page }) => {
+  await mockAdvertising(page);
+  await mockGameArt(page);
+  await mockResources(page);
+  await page.route('http://127.0.0.1:42420/**', (route) => route.abort());
+  await page.goto('/companion/career?sample=1');
+  await button(page, 'Edit layout').click({ timeout: 15000 });
+});
+
+test('a typed widget follows HUD updates, keeps its own CSS and saves its position', async ({
+  page
+}) => {
+  const dialog = await editWidgets(page);
+  const preview = dialog.frameLocator('iframe').locator('body');
+  await expect(preview).toContainText('64 / 100');
+
+  await dialog.getByLabel('Widget name').fill('Training focus');
+  await dialog.getByRole('tab', { name: 'Live data' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Live data' })).toHaveValue(/"speed": 782/);
+  await dialog.getByRole('tab', { name: 'TypeScript' }).click();
+  await dialog.getByRole('textbox', { name: 'TypeScript' }).fill(`
+    function render(data: WidgetData): string {
+      const index: number = data.previewFacility ?? -1
+      return '<b>Speed ' + data.stats.speed + ', focus ' + index + '</b>'
+    }
+  `);
+  await expect(preview).toContainText('Speed 782');
+
+  await dialog.getByRole('tab', { name: 'CSS' }).click();
+  await dialog.getByRole('textbox', { name: 'CSS' }).fill('b { color: rgb(1, 200, 3) }');
+  await expect(dialog.frameLocator('iframe').locator('b')).toHaveCSS('color', 'rgb(1, 200, 3)');
+  await button(page, 'Add widget').click();
+
+  const tile = page.locator('[data-training-block="widget1"]');
+  const currentY = Number(await tile.getAttribute('data-grid-y'));
+  const currentWidth = Number(await tile.getAttribute('data-grid-w'));
+  await button(page, 'Move Training focus').press('ArrowDown');
+  await button(page, 'Resize Training focus').press('ArrowRight');
+  await button(page, 'Done').click();
+  await page.reload();
+
+  await expect(tile).toHaveAttribute('data-grid-y', String(currentY + 1));
+  await expect(tile).toHaveAttribute('data-grid-w', String(currentWidth + 1));
+  const result = tile.frameLocator('iframe').locator('b');
+  await expect(result).toHaveCSS('color', 'rgb(1, 200, 3)');
+  const facilities = page.locator('.matrix-col-btn');
+  await facilities.nth(2).focus();
+  await expect(result).toHaveText('Speed 782, focus 2');
+  await facilities.first().focus();
+  await expect(result).toHaveText('Speed 782, focus 0');
+});
+
+test('hiding, editing and deleting widgets respect layout cancellation', async ({ page }) => {
+  const tile = page.locator('[data-training-block="widget1"]');
+  await editWidgets(page);
+  await button(page, 'Add widget').click();
+  await button(page, 'Done').click();
+
+  await button(page, 'Edit layout').click();
+  await button(page, 'Hide Energy gauge').click();
+  await expect(tile).toBeHidden();
+  await button(page, 'Visibility').click();
+  await page.getByRole('checkbox', { name: 'Energy gauge' }).check();
+  await expect(tile).toBeVisible();
+  await button(page, 'Apply').click();
+
+  const editor = await editWidgets(page);
+  await editor.getByLabel('Widget name').fill('Energy left');
+  await button(page, 'Apply changes').click();
+  await expect(button(page, 'Move Energy left')).toBeVisible();
+  await editWidgets(page);
+  await button(page, 'Delete widget').click();
+  await button(page, 'Remove').click();
+  await expect(tile).toBeHidden();
+  await button(page, 'Cancel').click();
+
+  await expect(tile.locator('iframe')).toHaveAttribute('title', 'Energy gauge');
+  await button(page, 'Edit layout').click();
+  await editWidgets(page);
+  await button(page, 'New widget').click();
+  await button(page, 'Add widget').click();
+  await expect(page.locator('[data-training-block="widget2"]')).toBeVisible();
+  await button(page, 'Cancel').click();
+  await expect(page.locator('[data-training-block="widget2"]')).toBeHidden();
+});
+
+test('widgets cannot see session storage, access browser APIs or load remote resources', async ({
+  page
+}) => {
+  const requests: string[] = [];
+  await page.route('https://widget.invalid/**', (route) => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  await page.evaluate(() => sessionStorage.setItem('test-secret', 'private-sentinel'));
+
+  const dialog = await editWidgets(page);
+  const source = dialog.getByRole('textbox', { name: 'TypeScript' });
+  await source.fill(`
+    function render(data: WidgetData) {
+      const keys = ["sessionStorage","localStorage","window","document","parent","fetch","WebSocket","postMessage"]
+      const available = keys.filter(name => name in globalThis)
+      return JSON.stringify([available, JSON.stringify(data).includes("private-sentinel")])
+    }
+  `);
+  const preview = dialog.frameLocator('iframe').locator('body');
+  await expect(preview).toHaveText('[[],false]');
+  await expect(dialog.locator('iframe')).toHaveAttribute('sandbox', '');
+  expect(
+    await dialog
+      .locator('iframe')
+      .evaluate((frame) => frame instanceof HTMLIFrameElement && frame.contentDocument === null)
+  ).toBe(true);
+
+  await dialog.getByRole('tab', { name: 'CSS' }).click();
+  await dialog
+    .getByRole('textbox', { name: 'CSS' })
+    .fill('body { background: url(https://widget.invalid/image); color: rgb(255, 0, 0) }');
+  await expect(preview).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await dialog.getByRole('tab', { name: 'TypeScript' }).click();
+  await source.fill(`function render() { return '<img src="https://widget.invalid/image">' }`);
+  await expect(dialog.getByText(/<img> is unavailable/)).toBeVisible();
+  await expect(button(page, 'Add widget')).toBeDisabled();
+  expect(requests).toEqual([]);
+
+  await source.fill('function render() { while (true) {} }');
+  await expect(dialog.getByText(/took too long/)).toBeVisible();
+  await source.fill('function render() { return "Recovered" }');
+  await expect(preview).toHaveText('Recovered');
+  expect(await page.evaluate(() => sessionStorage.getItem('test-secret'))).toBe('private-sentinel');
+});

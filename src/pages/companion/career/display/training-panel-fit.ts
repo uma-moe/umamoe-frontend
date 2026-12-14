@@ -1,4 +1,4 @@
-import { isStatBlock, type TrainingBlock, type TrainingSection } from './training-layout';
+import { isStatBlock, type BuiltInBlock, type TrainingSection } from './training-layout';
 
 interface PanelSize {
   width: number;
@@ -22,7 +22,7 @@ const PANEL_SIZES: Record<TrainingSection | 'status', PanelSize> = {
   footer: { width: 320, height: 38, growFrom: { width: 640, height: 56 } }
 };
 
-export function fitTrainingPanel(block: TrainingBlock | 'status', width: number, height: number) {
+export function fitTrainingPanel(block: BuiltInBlock | 'status', width: number, height: number) {
   if (block !== 'status' && isStatBlock(block)) return { compact: false, zoom: 1 };
 
   const size = PANEL_SIZES[block];

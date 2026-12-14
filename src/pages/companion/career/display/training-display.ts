@@ -1,5 +1,17 @@
 import type { CompanionStageLayout } from '../../companion-scale';
-import { readLegacyTrainingGrid, readTrainingGrid, type TrainingGrid } from './training-grid';
+import {
+  isWidgetId,
+  readWidgets,
+  WIDGET_IDS,
+  type HudWidget,
+  type WidgetId
+} from '../widgets/widget';
+import {
+  readLegacyTrainingGrid,
+  readTrainingGrid,
+  removeGridWidget,
+  type TrainingGrid
+} from './training-grid';
 import { isStatBlock, readTrainingOrder, type TrainingBlock } from './training-layout';
 
 const DISPLAY_KEY = 'uma:companion-training-display-v1';
@@ -37,10 +49,12 @@ const automaticGrids: Record<CompanionStageLayout, TrainingGrid | undefined> = {
   wide: undefined,
   tall: undefined
 };
+const defaultWidgets: HudWidget[] = [];
 
 export const DEFAULT_TRAINING_DISPLAY = {
   gridVersion: 2,
   grids: automaticGrids,
+  widgets: defaultWidgets,
   order: readTrainingOrder(null),
   panels: {
     training: true,
@@ -83,6 +97,14 @@ export const OFFER_DETAILS = [
 ] as const satisfies readonly (keyof FacilityTableRowPrefs)[];
 
 export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock): TrainingDisplay {
+  if (isWidgetId(block)) {
+    const widgets = display.widgets.map((widget) =>
+      widget.id === block ? { ...widget, visible: false } : widget
+    );
+
+    return { ...display, widgets };
+  }
+
   if (isStatBlock(block)) {
     return { ...display, stats: { ...display.stats, [block]: false } };
   }
@@ -113,6 +135,23 @@ export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock
   }
 }
 
+function withoutWidget(grids: TrainingDisplay['grids'], id: WidgetId) {
+  return {
+    wide: removeGridWidget(grids.wide, id),
+    tall: removeGridWidget(grids.tall, id)
+  };
+}
+
+export function updateWidgets(display: TrainingDisplay, widgets: HudWidget[]): TrainingDisplay {
+  let grids = display.grids;
+  for (const id of WIDGET_IDS) {
+    if (widgets.some((widget) => widget.id === id)) continue;
+    if (grids.wide?.[id] || grids.tall?.[id]) grids = withoutWidget(grids, id);
+  }
+
+  return { ...display, widgets, grids };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -137,8 +176,9 @@ export function readTrainingDisplay(value: unknown): TrainingDisplay {
   const rows = readFlags(defaults.rows, saved.rows);
   if (!OFFER_DETAILS.some((key) => rows[key])) Object.assign(rows, defaults.rows);
 
-  return {
+  const display = {
     gridVersion: defaults.gridVersion,
+    widgets: defaults.widgets,
     grids: {
       wide: readGrid(grids.wide, 'wide'),
       tall: readGrid(grids.tall, 'tall')
@@ -150,6 +190,8 @@ export function readTrainingDisplay(value: unknown): TrainingDisplay {
     rows,
     footer: readFlags(defaults.footer, saved.footer)
   };
+
+  return updateWidgets(display, readWidgets(saved.widgets));
 }
 
 export function loadTrainingDisplay(): TrainingDisplay {

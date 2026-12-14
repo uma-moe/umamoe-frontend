@@ -172,6 +172,18 @@
           />
         {/each}
       </fieldset>
+      {#if draft.widgets.length}
+        <fieldset class="widgets">
+          <legend>Custom widgets</legend>
+          {#each draft.widgets as widget (widget.id)}
+            <Checkbox
+              id={`training-${widget.id}`}
+              label={widget.name}
+              bind:checked={widget.visible}
+            />
+          {/each}
+        </fieldset>
+      {/if}
     </div>
   {/if}
 
@@ -179,7 +191,7 @@
     <Button
       variant="ghost"
       size="sm"
-      onclick={() => (draft = readTrainingDisplay(null))}
+      onclick={() => (draft = readTrainingDisplay({ widgets: draft.widgets }))}
     >
       Reset defaults
     </Button>

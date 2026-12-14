@@ -10,10 +10,13 @@
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
   import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
+  import WidgetEditor from './career/widgets/WidgetEditor.svelte';
+  import type { HudWidget } from './career/widgets/widget';
   import {
     loadTrainingDisplay,
     readTrainingDisplay,
     saveTrainingDisplay,
+    updateWidgets,
     type TrainingDisplay
   } from './career/display/training-display';
   import { connectCareerSelection, type SelectionStatus } from './career/sync/selection-sync';
@@ -91,6 +94,7 @@
   let trainingDisplay = $state.raw(loadTrainingDisplay());
   let layoutDraft = $state.raw<TrainingDisplay | null>(null);
   let displayDraft = $state<TrainingDisplay | null>(null);
+  let widgetPreview = $state.raw<(() => string) | null>(null);
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
 
@@ -119,12 +123,18 @@
     displayDraft = null;
   }
 
+  function applyWidgets(widgets: HudWidget[]) {
+    if (layoutDraft) layoutDraft = updateWidgets(layoutDraft, widgets);
+    widgetPreview = null;
+  }
+
   $effect(() => {
     if (!layoutDraft) return;
     if (activeTab === 'career' && careerCockpitActive && careerEndView === null) return;
 
     layoutDraft = null;
     displayDraft = null;
+    widgetPreview = null;
   });
 
   const hasLiveCareer = $derived(
@@ -596,6 +606,7 @@
           bind:layoutDraft
           onSaveDisplay={saveDisplay}
           onCustomizeTraining={customizeTraining}
+          onEditWidgets={(getData) => (widgetPreview = getData)}
           accountId={selectedAccountId}
           {stageLayout}
           onOpenSetup={() => selectTab('settings')}
@@ -618,6 +629,14 @@
       {/if}
     </main>
 
+    {#if layoutDraft && widgetPreview}
+      <WidgetEditor
+        widgets={layoutDraft.widgets}
+        dataJson={widgetPreview()}
+        onapply={applyWidgets}
+        onclose={() => (widgetPreview = null)}
+      />
+    {/if}
     {#if displayDraft}
       <TrainingDisplayDialog
         bind:draft={displayDraft}

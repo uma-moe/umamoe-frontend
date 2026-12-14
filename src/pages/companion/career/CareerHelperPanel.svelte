@@ -23,6 +23,9 @@
     type GainDisplayMode
   } from '@/components/game/FacilityTrainingTable.svelte';
   import TrainingLayout from './display/TrainingLayout.svelte';
+  import WidgetPanel from './widgets/WidgetPanel.svelte';
+  import { buildWidgetData } from './widgets/widget-data';
+  import type { HudWidget } from './widgets/widget';
   import { hasSplitStats, type TrainingGrid } from './display/training-grid';
   import { usesCompactTrainingLayout } from './display/training-layout';
   import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
@@ -166,6 +169,7 @@
     layoutDraft: TrainingDisplay | null;
     onSaveDisplay: (next: TrainingDisplay) => void;
     onCustomizeTraining: () => void;
+    onEditWidgets: (getData: () => string) => void;
     accountId: string;
     stageLayout?: CompanionStageLayout;
     onOpenSetup?: () => void;
@@ -180,6 +184,7 @@
     layoutDraft = $bindable(),
     onSaveDisplay,
     onCustomizeTraining,
+    onEditWidgets,
     accountId,
     stageLayout = 'wide',
     onOpenSetup,
@@ -1128,9 +1133,7 @@
       : null
   );
 
-  const activeEventView = $derived.by(() => {
-    if (!panels.events) return null;
-
+  const turnEvent = $derived.by(() => {
     const isSampleEvent = !hasLiveCareer && previewSample && previewSampleEvent;
     const fallbackFromEffects: LiveCareerEventPayload | null =
       hasLiveCareer && !session.liveEvent && session.liveEventEffects?.choices.length
@@ -1321,6 +1324,8 @@
       isSampleEvent
     };
   });
+
+  const activeEventView = $derived(panels.events ? turnEvent : null);
 
   $effect(() => {
     activeEventView?.storyId;
@@ -2115,9 +2120,27 @@
     )
   );
 
+  const widgetDataJson = $derived.by(() => {
+    if (!career) return '{}';
+
+    const data = buildWidgetData(career, {
+      phase: hasLiveCareer ? session.livePhase?.phase : undefined,
+      selectedFacility: liveSelectedFacility,
+      hoveredFacility: liveHoveredFacility,
+      previewFacility: previewFacility ?? liveHoveredFacility ?? liveSelectedFacility,
+      racePreview: activeRacePreview,
+      lastRace: hasLiveCareer ? session.lastRaceResult : null,
+      event: turnEvent,
+      hoveredChoice: hoveredEventChoice?.choiceNumber ?? liveHoveredChoiceNumber
+    });
+
+    return JSON.stringify(data);
+  });
+
   const compactLayout = $derived(
     !editingLayout &&
       !display.grids[stageLayout] &&
+      !display.widgets.some((widget) => widget.visible) &&
       usesCompactTrainingLayout(stageLayout, display.order)
   );
 
@@ -2461,6 +2484,14 @@
     <div class="career-cockpit-frame">
       {#snippet turnActions()}
         {#if editingLayout}
+          <Button
+            icon="grid"
+            size="sm"
+            variant="secondary"
+            onclick={() => onEditWidgets(() => widgetDataJson)}
+          >
+            Widgets
+          </Button>
           <Button
             icon="eye"
             size="sm"
@@ -3480,8 +3511,17 @@
         </footer>
       {/snippet}
 
+      {#snippet widgetCell(widget: HudWidget)}
+        <WidgetPanel
+          {widget}
+          dataJson={widgetDataJson}
+        />
+      {/snippet}
+
       <TrainingLayout
         layout={stageLayout}
+        widgets={display.widgets}
+        {widgetCell}
         stats={visibleStats}
         {statCell}
         actions={turnActions}

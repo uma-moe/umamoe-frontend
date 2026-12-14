@@ -2,11 +2,11 @@
   import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { TRAINING_BLOCK_LABELS, type TrainingBlock } from './training-layout';
+  import { TRAINING_BLOCK_LABELS, type BuiltInBlock } from './training-layout';
   import { fitTrainingPanel } from './training-panel-fit';
 
   interface Props {
-    block: TrainingBlock;
+    block: BuiltInBlock;
     summary?: string;
     editing: boolean;
     headerWithoutStats?: boolean;

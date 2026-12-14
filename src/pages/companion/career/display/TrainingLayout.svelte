@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import type { CareerStatKey } from '@/components/game/career-types';
   import type { CompanionStageLayout } from '../../companion-scale';
+  import type { HudWidget } from '../widgets/widget';
   import TrainingPanelGrid from './TrainingPanelGrid.svelte';
   import type { TrainingGrid } from './training-grid';
   import { trainingRows, type TrainingBlock, type TrainingSection } from './training-layout';
@@ -13,6 +14,8 @@
     blocks: Record<TrainingSection, Snippet | undefined>;
     stats: CareerStatKey[];
     statCell: Snippet<[CareerStatKey]>;
+    widgets: HudWidget[];
+    widgetCell: Snippet<[HudWidget]>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
     onedit: () => void;
     editing: boolean;
@@ -29,6 +32,8 @@
     blocks,
     stats,
     statCell,
+    widgets,
+    widgetCell,
     summaries,
     editing,
     grid,
@@ -38,7 +43,8 @@
     oncancel
   }: Props = $props();
 
-  const useGrid = $derived(editing || grid !== undefined);
+  const visibleWidgets = $derived(widgets.filter((widget) => widget.visible));
+  const useGrid = $derived(editing || grid !== undefined || visibleWidgets.length > 0);
   const rows = $derived(
     trainingRows({ layout, order, editing: useGrid, visible: (block) => Boolean(blocks[block]) })
   );
@@ -52,6 +58,8 @@
     {blocks}
     {stats}
     {statCell}
+    widgets={visibleWidgets}
+    {widgetCell}
     {summaries}
     {onedit}
     {editing}

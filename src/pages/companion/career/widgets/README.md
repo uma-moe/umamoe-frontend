@@ -1,0 +1,48 @@
+# Career Helper widgets
+
+Open **Career Helper → Edit layout → Widgets**. Try the energy gauge, or paste the example below into the TypeScript and CSS tabs. The **Live data** tab shows the exact snapshot for the current turn. Select **Add widget**, move or resize its panel, and choose **Done** to save in this browser. The demo and live career share the same layout.
+
+## Example
+
+Show the raw Speed gain of the hovered training offer. Fall back to the current Speed stat when there is no selection.
+
+```ts
+function render(data: WidgetData): string {
+  const offer = data.facilities.find((item) => item.facilityIndex === data.previewFacility);
+  const gain = offer?.gains.speed ?? 0;
+  const delta = gain > 0 ? `<b>+${gain}</b>` : '';
+  return `<span>Speed</span> ${data.stats.speed} ${delta}`;
+}
+```
+
+```css
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  font-size: clamp(12px, 8vw, 36px);
+}
+
+span {
+  color: var(--muted);
+}
+
+b {
+  color: var(--accent);
+}
+```
+
+## How updates work
+
+The helper runs a synchronous `render(data)` with a fresh copy of the current career snapshot on each change. State does not carry over between calls. Type annotations are stripped without type checking. Return a string of text or display HTML. Use `class`, `style`, `title` or `aria-label` with common layout and text tags, tables, lists, `meter` and `progress`. Escape dynamic text containing `&`, `<` or `>` before inserting it as HTML. CSS applies inside the widget, so viewport units refer to the resized panel.
+
+- `data.stats` and `data.statCaps` use the keys `speed`, `stamina`, `power`, `guts` and `wit`.
+- `data.facilities` includes gains, skill points, energy change, failure rate, EV, hints, shards and partners. `previewFacility` includes the helper's preview. `selectedFacility` and `hoveredFacility` reflect the game. A missing selection is `null`. Index zero is valid.
+- `deck`, `skills`, `hints` and `scheduledRaces` are lists. `phase`, `event`, `racePreview` and `lastRace` can be `null`. See [widget-data.ts](./widget-data.ts) for the field definitions.
+
+## Limits
+
+Up to six widgets share the layout. Each has up to 16,384 characters of TypeScript, 8,192 characters of CSS and 32,768 characters of output with at most 256 elements. A timed-out widget pauses until you edit its code.
+
+Only the host handles the WebSocket and browser storage. Widgets receive selected game values. They run in a fresh QuickJS context inside a worker without host bindings, imports or browser APIs. The result is checked against an allowlist and displayed in a sandboxed, scriptless frame. External requests, links, forms and embedded content are disabled.

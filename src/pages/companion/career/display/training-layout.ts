@@ -4,6 +4,7 @@ import {
   type CareerStatKey
 } from '@/components/game/career-types';
 import type { CompanionStageLayout } from '../../companion-scale';
+import { WIDGET_IDS, type WidgetId } from '../widgets/widget';
 
 export const DEFAULT_TRAINING_ORDER = [
   'header',
@@ -19,14 +20,15 @@ export const DEFAULT_TRAINING_ORDER = [
 ] as const;
 
 export type TrainingSection = (typeof DEFAULT_TRAINING_ORDER)[number];
-export type TrainingBlock = TrainingSection | CareerStatKey;
-export const TRAINING_BLOCKS = [...DEFAULT_TRAINING_ORDER, ...CAREER_STAT_KEYS];
+export type BuiltInBlock = TrainingSection | CareerStatKey;
+export type TrainingBlock = BuiltInBlock | WidgetId;
+export const TRAINING_BLOCKS = [...DEFAULT_TRAINING_ORDER, ...CAREER_STAT_KEYS, ...WIDGET_IDS];
 
 export function isStatBlock(block: TrainingBlock): block is CareerStatKey {
   return CAREER_STAT_KEYS.some((key) => key === block);
 }
 
-export const TRAINING_BLOCK_LABELS: Record<TrainingBlock, string> = {
+export const TRAINING_BLOCK_LABELS: Record<BuiltInBlock, string> = {
   header: 'Turn header',
   timeline: 'Timeline',
   setup: 'Active setup',

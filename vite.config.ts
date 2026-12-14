@@ -128,7 +128,7 @@ export default defineConfig(async ({ mode, command }) => {
     ],
     optimizeDeps: {
       noDiscovery: true,
-      include: ['exceljs', 'sql.js', 'tesseract.js'],
+      include: ['exceljs', 'sql.js', 'sucrase', 'tesseract.js'],
       exclude: ['svelte', 'svelte/store', 'sv-router']
     },
     define: {

@@ -5,6 +5,7 @@
   import type { CareerStatKey } from '@/components/game/career-types';
   import Menu from '@/components/navigation/Menu.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
+  import { isWidgetId, type HudWidget, type WidgetId } from '../widgets/widget';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import TrainingPlacement from './TrainingPlacement.svelte';
   import {
@@ -27,6 +28,7 @@
   import { adjustPanel, RESIZE_HANDLES, type GridHandle } from './training-grid-handles';
   import {
     TRAINING_BLOCK_LABELS,
+    TRAINING_BLOCKS,
     isStatBlock,
     type TrainingBlock,
     type TrainingSection
@@ -39,6 +41,8 @@
     blocks: Record<TrainingSection, Snippet | undefined>;
     stats: CareerStatKey[];
     statCell: Snippet<[CareerStatKey]>;
+    widgets: HudWidget[];
+    widgetCell: Snippet<[HudWidget]>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
     onedit: () => void;
     editing: boolean;
@@ -71,6 +75,8 @@
     blocks,
     stats,
     statCell,
+    widgets,
+    widgetCell,
     summaries,
     onedit,
     editing,
@@ -92,22 +98,34 @@
   let scrollFrame = 0;
   let pointerX = 0;
   let pointerY = 0;
+  let previousWidgets: WidgetId[] | undefined;
 
   const columns = $derived(gridColumns(layout));
   // Give the editing handles room without adding empty space to the saved layout.
   const rowHeight = $derived(editing ? GRID_ROW_HEIGHT + 2 / GRID_ROW_STEPS : GRID_ROW_HEIGHT);
   const split = $derived(hasSplitStats(grid));
   const detached = $derived(split ? stats : []);
-  const visible = $derived(
-    rows
+  const widgetById = $derived(new Map(widgets.map((widget) => [widget.id, widget])));
+  const widgetIds = $derived([...widgetById.keys()]);
+  const visible = $derived([
+    ...rows
       .flat()
-      .flatMap<TrainingBlock>((block) => (block === 'header' ? [block, ...detached] : [block]))
+      .flatMap<TrainingBlock>((block) => (block === 'header' ? [block, ...detached] : [block])),
+    ...widgetIds
+  ]);
+  const base = $derived(
+    populateTrainingGrid({ rows, layout, grid, stats: detached, widgets: widgetIds })
   );
-  const base = $derived(populateTrainingGrid({ rows, layout, grid, stats: detached }));
   const overlaps = $derived(overlappingBlocks(base));
-  const layerItems = $derived(overlaps.map((id) => ({ id, label: TRAINING_BLOCK_LABELS[id] })));
+  const layerItems = $derived(overlaps.map((id) => ({ id, label: panelName(id) })));
   const lifting = $derived(drag?.handle === 'move');
   const guideHeight = $derived(rowHeight * GRID_ROW_STEPS);
+
+  function panelName(block: TrainingBlock) {
+    if (isWidgetId(block)) return widgetById.get(block)?.name ?? 'Widget';
+
+    return TRAINING_BLOCK_LABELS[block];
+  }
 
   function toggleStats() {
     const current = retainHiddenBlocks(base, grid);
@@ -119,10 +137,11 @@
 
   async function hide(block: TrainingBlock) {
     const index = visible.indexOf(block);
+    const name = panelName(block);
     onhide(block);
     await tick();
 
-    announcement = `${TRAINING_BLOCK_LABELS[block]} hidden. Use Visibility to restore it.`;
+    announcement = `${name} hidden. Use Visibility to restore it.`;
     const next = visible[index] ?? 'header';
     root.querySelector<HTMLButtonElement>(`[data-training-block="${next}"] .panel-handle`)?.focus();
   }
@@ -142,7 +161,7 @@
     const control = editing ? panel?.querySelector<HTMLButtonElement>('.panel-handle') : panel;
     control?.focus({ preventScroll: true });
     control?.scrollIntoView({ block: 'nearest' });
-    announcement = `${TRAINING_BLOCK_LABELS[block]} brought to front.`;
+    announcement = `${panelName(block)} brought to front.`;
   }
 
   function commit(block: TrainingBlock, rect: GridRect) {
@@ -153,7 +172,7 @@
 
     const current = retainHiddenBlocks(base, grid);
     ongridchange(placeGridBlock({ grid: current, block, rect, layout }));
-    announcement = `${TRAINING_BLOCK_LABELS[block]}, column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} columns by ${rect.h} rows.`;
+    announcement = `${panelName(block)}, column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} columns by ${rect.h} rows.`;
   }
 
   function adjustWithKey(event: KeyboardEvent, block: TrainingBlock, handle: GridHandle) {
@@ -302,6 +321,20 @@
     if (keyboard && (!editing || !visible.includes(keyboard.block))) keyboard = null;
   });
 
+  $effect(() => {
+    const previous = previousWidgets;
+    previousWidgets = widgetIds;
+    if (!editing || !previous) return;
+
+    const added = widgetIds.find((id) => !previous.includes(id));
+    if (!added) return;
+
+    const panel = root.querySelector<HTMLElement>(`[data-training-block="${added}"]`);
+    panel?.querySelector<HTMLButtonElement>('.panel-handle')?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: 'nearest' });
+    announcement = `${panelName(added)} visible. Drag its title or use the arrow keys to move it.`;
+  });
+
   onDestroy(cancelDrag);
 </script>
 
@@ -360,6 +393,7 @@
   aria-label="Career panels"
   class:editing
   class:dragging={drag !== null}
+  style:--panel-count={TRAINING_BLOCKS.length}
   style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}
   style:grid-auto-rows={`${rowHeight}px`}
   style:height={drag ? `${drag.height}px` : undefined}
@@ -415,6 +449,7 @@
     <TrainingPlacement
       grid={base}
       block={drag.block}
+      {panelName}
       start={drag.start}
       {lifting}
       {target}
@@ -429,6 +464,7 @@
       <TrainingPlacement
         grid={base}
         block={keyboard.block}
+        {panelName}
         lifting={keyboard.handle === 'move'}
         target={rect}
         {columns}
@@ -439,7 +475,7 @@
   {#each visible as block (block)}
     {@const moving = drag?.block === block}
     {@const rect = moving && !lifting && target ? target : base[block]}
-    {@const name = TRAINING_BLOCK_LABELS[block]}
+    {@const name = panelName(block)}
     {#if rect}
       <div
         data-training-block={block}
@@ -521,19 +557,31 @@
             </button>
           {/each}
         {/if}
-        <TrainingPanelContent
-          {block}
-          headerWithoutStats={block === 'header' && (split || !stats.length)}
-          {editing}
-          {onedit}
-          summary={summaries[block]}
-        >
-          {#if isStatBlock(block)}
-            {@render statCell(block)}
-          {:else}
-            {@render blocks[block]?.()}
+        {#if isWidgetId(block)}
+          {@const widget = widgetById.get(block)}
+          {#if widget}
+            <div
+              class="widget-viewport"
+              inert={editing}
+            >
+              {@render widgetCell(widget)}
+            </div>
           {/if}
-        </TrainingPanelContent>
+        {:else}
+          <TrainingPanelContent
+            {block}
+            headerWithoutStats={block === 'header' && (split || !stats.length)}
+            {editing}
+            {onedit}
+            summary={summaries[block]}
+          >
+            {#if isStatBlock(block)}
+              {@render statCell(block)}
+            {:else}
+              {@render blocks[block]?.()}
+            {/if}
+          </TrainingPanelContent>
+        {/if}
       </div>
     {/if}
   {/each}

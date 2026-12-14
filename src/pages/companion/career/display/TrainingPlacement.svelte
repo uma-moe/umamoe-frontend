@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { GridRect, TrainingGrid } from './training-grid';
   import { placementGuides } from './training-guides';
-  import { TRAINING_BLOCK_LABELS, type TrainingBlock } from './training-layout';
+  import type { TrainingBlock } from './training-layout';
 
   interface Props {
     block: TrainingBlock;
+    panelName: (block: TrainingBlock) => string;
     start?: GridRect;
     target: GridRect;
     grid: TrainingGrid;
@@ -17,6 +18,7 @@
 
   let {
     block,
+    panelName,
     start,
     target,
     grid,
@@ -28,7 +30,7 @@
   }: Props = $props();
   let labelWidth = $state(0);
   const guides = $derived(placementGuides({ grid, block, target }));
-  const covered = $derived(guides.overlaps.map((id) => TRAINING_BLOCK_LABELS[id]).join(', '));
+  const covered = $derived(guides.overlaps.map(panelName).join(', '));
   const anchorX = $derived(
     readout ? `${readout.x}px` : `${(100 * (target.x + target.w / 2)) / columns}%`
   );
@@ -96,7 +98,7 @@
   style:top={`${anchorY + (readout ? 0 : 4)}px`}
   class:pointer={Boolean(readout)}
 >
-  <strong>{lifting ? 'Move' : 'Resize'} {TRAINING_BLOCK_LABELS[block]}</strong>
+  <strong>{lifting ? 'Move' : 'Resize'} {panelName(block)}</strong>
   <span>X {target.x + 1} Y {target.y + 1}</span>
   <span>{target.w} × {target.h}</span>
   {#if covered}

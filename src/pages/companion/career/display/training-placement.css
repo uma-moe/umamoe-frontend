@@ -9,7 +9,7 @@
 }
 
 .origin {
-  z-index: 17;
+  z-index: calc(var(--panel-count) + 2);
   display: grid;
   place-items: center;
   outline: 2px dashed var(--text-secondary);
@@ -27,7 +27,7 @@
 
 .alignment {
   position: absolute;
-  z-index: 19;
+  z-index: calc(var(--panel-count) + 4);
   background: var(--accent-primary);
   opacity: 0.85;
 }
@@ -45,18 +45,18 @@
 }
 
 .placement {
-  z-index: 20;
+  z-index: calc(var(--panel-count) + 5);
   outline: 2px solid var(--accent-primary);
   outline-offset: -2px;
 }
 
 .intersection {
-  z-index: 19;
+  z-index: calc(var(--panel-count) + 4);
   background: color-mix(in srgb, var(--accent-warning) 22%, transparent);
 }
 
 .readout {
-  z-index: 21;
+  z-index: calc(var(--panel-count) + 6);
   position: absolute;
   display: flex;
   align-items: center;
@@ -84,6 +84,8 @@
 }
 
 strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--accent-primary);
 }
 
