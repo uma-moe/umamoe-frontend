@@ -37,7 +37,6 @@
     chooseCompanionStageLayout,
     COMPANION_DESIGN_WIDTH,
     COMPANION_TALL_DESIGN_WIDTH,
-    type CompanionStageLayout,
     computeCompanionStageGeometry,
     createStageHeightStabilizer,
     createViewportWidthStabilizer
@@ -108,7 +107,7 @@
   let textSaveFailed = $state(false);
   let fontAspect = $state(0.52);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
-  let editingStage = $state<CompanionStageLayout>('wide');
+  let editingHeights = $state<TrainingDisplay['fitHeights']>({});
   let layoutDraft = $state.raw<TrainingDisplay | null>(null);
   let displayDraft = $state<TrainingDisplay | null>(null);
   let widgetPreview = $state.raw<(() => string) | null>(null);
@@ -144,16 +143,19 @@
       return;
     }
 
-    editingStage = stageLayout;
+    editingHeights = {
+      ...trainingDisplay.fitHeights,
+      [stageLayout]: layoutFitHeight ?? stageNaturalHeight
+    };
     layoutDraft = trainingDisplay;
   }
 
   function updateLayout(next: TrainingDisplay) {
-    layoutDraft = withLayoutFit(next, editingStage, stageNaturalHeight);
+    layoutDraft = withLayoutFit(next, stageLayout, layoutFitHeight ?? stageNaturalHeight);
   }
 
   function resetLayout() {
-    if (layoutDraft) layoutDraft = resetTrainingLayout(layoutDraft, editingStage);
+    if (layoutDraft) layoutDraft = resetTrainingLayout(layoutDraft, stageLayout);
   }
 
   function customizeTraining() {
@@ -197,18 +199,17 @@
     activeTab === 'career' && careerEndView !== 'reroll' && (hasLiveCareer || careerCockpitActive)
   );
   const stageLayout = $derived(
-    layoutDraft
-      ? editingStage
-      : chooseCompanionStageLayout(availWidth, windowHeight, fitViewportHeight)
+    chooseCompanionStageLayout(availWidth, windowHeight, fitViewportHeight)
   );
   const stageMinDesignWidth = $derived(
     stageLayout === 'tall' ? COMPANION_TALL_DESIGN_WIDTH : COMPANION_DESIGN_WIDTH
   );
-  const layoutFitHeight = $derived(
-    careerCockpitActive && careerEndView === null
-      ? trainingDisplay.fitHeights[stageLayout]
-      : undefined
-  );
+  const layoutFitHeight = $derived.by(() => {
+    if (!careerCockpitActive || careerEndView !== null) return undefined;
+    if (layoutDraft) return editingHeights[stageLayout];
+
+    return trainingDisplay.fitHeights[stageLayout];
+  });
 
   const stageGeometry = $derived(
     computeCompanionStageGeometry({
@@ -282,13 +283,24 @@
   }
 
   function measureStage(): void {
-    // Draft panels and the edit toolbar must never become the fit reference.
-    if (editingLayout || !stageEl || stageEl.offsetHeight <= 0) return;
+    if (!stageEl || stageEl.offsetHeight <= 0) return;
+    if (stageEl.dataset.stageLayout !== stageLayout) return;
+    if (editingLayout && editingHeights[stageLayout] !== undefined) return;
 
     let overlayHeight = 0;
     const overlays = stageEl.querySelectorAll<HTMLElement>('[data-companion-overlay]');
     for (const overlay of overlays) {
       overlayHeight += overlay.offsetHeight + 6;
+    }
+
+    // On the first switch to the other layout, measure it once before its panels move.
+    if (editingLayout) {
+      const toolbar = stageEl.querySelector<HTMLElement>('.layout-toolbar');
+      editingHeights[stageLayout] = Math.max(
+        480,
+        stageEl.offsetHeight - overlayHeight - (toolbar?.offsetHeight ?? 0)
+      );
+      return;
     }
 
     const next = Math.max(480, stageEl.offsetHeight - overlayHeight);

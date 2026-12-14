@@ -216,7 +216,7 @@ test('restoring a panel through Visibility preserves the fit even without moving
   await expect.poll(() => stageGeometry(stage)).toEqual(initial);
 });
 
-test('resizing the window keeps the current layout open until Done', async ({ page }) => {
+test('switching layouts during an edit preserves each scale after Done', async ({ page }) => {
   const wide = { width: 1440, height: 900 };
   await page.setViewportSize(wide);
   await page.goto(sampleTurn);
@@ -227,11 +227,13 @@ test('resizing the window keeps the current layout open until Done', async ({ pa
   await edit.click();
   await page.getByRole('button', { name: 'Move Footer', exact: true }).press('Shift+ArrowDown');
   await page.setViewportSize({ width: 640, height: 1008 });
-  await expect(stage).toHaveAttribute('data-stage-layout', 'wide');
+  await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
+  const tall = await stageGeometry(stage);
+  await page.getByRole('button', { name: 'Move Footer', exact: true }).press('Shift+ArrowDown');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
-  await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
-  await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
+  await expect(edit).toBeVisible();
+  await expect.poll(() => stageGeometry(stage)).toEqual(tall);
   await page.setViewportSize(wide);
   await expect(stage).toHaveAttribute('data-stage-layout', 'wide');
   await expect.poll(() => stageGeometry(stage)).toEqual(initial);
