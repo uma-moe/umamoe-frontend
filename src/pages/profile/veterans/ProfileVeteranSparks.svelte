@@ -181,7 +181,7 @@
     line-height: 1.2;
   }
   .spark-filter:hover :global(.spark) {
-    border-color: var(--spark-border-color, currentColor);
+    filter: brightness(1.13);
   }
   .white-count {
     display: inline-flex;
@@ -189,7 +189,7 @@
     align-self: center;
     gap: 3px;
     padding: 2px 4px;
-    border: 1px solid rgb(158 158 158 / 0.5);
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-xs);
     color: var(--spark-white-text);
     background: rgb(158 158 158 / 0.15);
@@ -202,7 +202,7 @@
     font-weight: 600;
   }
   button.spark-filter:hover .white-count {
-    border-color: currentColor;
+    border-color: var(--border-secondary);
   }
   button:focus-visible {
     outline: 2px solid var(--color-accent);

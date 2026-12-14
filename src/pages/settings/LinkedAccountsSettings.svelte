@@ -261,6 +261,14 @@
                   >
                     View Profile
                   </Button>
+                  <Button
+                    href={`/profile/${account.account_id}?visibility=1`}
+                    size="sm"
+                    variant="secondary"
+                    icon="shield"
+                  >
+                    Manage visibility
+                  </Button>
                 {/if}<Button
                   variant="danger"
                   size="sm"
@@ -346,6 +354,10 @@
       }}
     >
       <h3>Link a new account</h3>
+      <p class="token-note">
+        Companion beta users can see your results, awards and training totals by default. You can
+        hide them on your profile. Rankings stay anonymous until you verify your profile.
+      </p>
       <div class="form-row">
         <input
           aria-label="12-digit Account / Viewer ID"

@@ -308,6 +308,11 @@
   /* Holds the toggle's place while it loads after the first paint. */
   min-width: var(--touch-target);
 }
+@media (max-width: 375px) {
+  .utility-bar {
+    gap: 4px;
+  }
+}
 @media (max-width: 359px) {
   .utility-bar {
     gap: 2px;

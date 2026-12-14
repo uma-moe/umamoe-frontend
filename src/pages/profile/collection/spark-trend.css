@@ -1,0 +1,85 @@
+.trend {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  container-type: inline-size;
+}
+.control,
+.reading,
+.plot,
+.points {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.control {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+b {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  text-align: right;
+  padding-right: 6px;
+}
+.plot {
+  height: 84px;
+}
+.points {
+  flex: 1;
+  min-width: 0;
+  height: calc(100% - 14px);
+  border-block: 1px solid var(--border-subtle);
+  position: relative;
+}
+svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+a {
+  position: relative;
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  display: grid;
+  place-items: center;
+}
+i {
+  position: absolute;
+  background: var(--color-accent);
+  border-radius: 50%;
+  width: min(7px, 72%);
+  aspect-ratio: 1;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+a:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+}
+a:is(:hover, :focus-visible) i {
+  width: 9px;
+  background: var(--color-text);
+}
+.reading b {
+  margin-inline: auto;
+  text-align: center;
+}
+@container (max-width:350px) {
+  .control > span {
+    display: none;
+  }
+  .control :global(.segments) {
+    width: 100%;
+  }
+}

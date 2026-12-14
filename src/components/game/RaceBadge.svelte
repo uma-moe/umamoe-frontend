@@ -78,7 +78,7 @@
     display: block;
     flex: 0 0 156px;
     overflow: hidden;
-    border: 2px solid var(--race-color);
+    border: 1px solid var(--border-primary);
     border-radius: 5px;
     background: var(--surface-2);
     color: var(--color-text);
@@ -92,9 +92,14 @@
   .race--g3 {
     --race-color: var(--race-g3);
   }
-  .selected {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--race-color) 28%, transparent);
+  .race.selected {
+    background: var(--color-accent-soft);
   }
+  .race.selected .race-name strong::before {
+    content: '✓ ';
+    color: var(--color-accent);
+  }
+
   img {
     position: absolute;
     inset: 0;
@@ -193,7 +198,6 @@
     aspect-ratio: auto;
     border-width: 1px;
     border-radius: var(--radius-sm);
-    border-color: color-mix(in srgb, var(--race-color) 40%, var(--border-primary));
     background: var(--card-surface-bg);
     padding: 2px 4px;
   }

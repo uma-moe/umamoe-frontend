@@ -1,27 +1,54 @@
 .run-breakdown {
   container-type: inline-size;
+  --segmented-compact-height: var(--control-height);
   min-width: 0;
 }
-.run-signals {
-  display: grid;
-  align-content: center;
-  gap: var(--space-1);
-  font-size: var(--font-sm);
-}
-.run-kpi-strip:only-child {
-  grid-column: 1 / -1;
+.training-stack .timeline-report {
+  padding: 10px 12px;
+  gap: 8px;
 }
 .turn-inspector-head {
   scroll-margin-block: 5rem min(35vh, 15rem);
 }
-.training-stack .run-kpi-rating {
-  flex-wrap: wrap;
+.training-stack .two-col-grid .training-card {
+  padding: 10px 12px;
+  gap: 6px;
 }
-@container (min-width: 930px) {
-  .training-stack .run-score-band:has(.run-signals) {
-    grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+.training-stack .two-col-grid .training-card-head {
+  min-height: var(--control-height);
+}
+@container (max-width:420px) {
+  .training-stack .run-identity .career-mode {
+    display: none;
+  }
+  .training-stack .run-identity .run-meta-badges {
+    gap: 0;
+  }
+  .training-stack .run-meta-badges :global(.badge) {
+    padding-inline: 3px;
   }
 }
+
+@container (max-width:850px) {
+  .training-stack .run-section-count {
+    display: none;
+  }
+  .training-stack .run-section-tab {
+    font-size: var(--font-xs);
+    padding-inline: 2px;
+  }
+}
+@container (max-width:760px) {
+  .training-stack .run-deck-cards {
+    justify-items: center;
+  }
+  .training-stack .run-deck-card img {
+    width: min(100%, 40px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
 .training-stack .turn-cell-grid {
   grid-template-columns: repeat(12, minmax(0, 1fr));
 }
@@ -45,70 +72,331 @@
   .training-stack .run-section-count {
     display: none;
   }
-  .training-stack .run-hero-card {
-    padding: var(--space-2);
-    gap: var(--space-2);
-  }
-  .training-stack .run-score-band {
-    gap: var(--space-2);
-  }
-  .training-stack .run-kpi-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-1);
-  }
-  .training-stack .run-kpi-box {
-    border: 0;
-    padding: var(--space-1);
-    background: none;
-  }
-  .training-stack .run-kpi-box strong {
-    font-size: var(--font-sm);
-  }
-  .training-stack .run-stat-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-1);
-  }
-  .training-stack .run-stat-card {
-    border: 0;
-    background: none;
-    padding: 2px;
-  }
-  .training-stack .run-stat-name span,
-  .training-stack .run-deck-label,
-  .training-stack .run-deck-card-meta {
-    display: none;
-  }
-  .training-stack .run-stat-nums {
-    display: grid;
-  }
   .training-stack .run-stat-nums strong {
     font-size: var(--font-sm);
   }
+  .training-stack .run-stat-name span,
   .training-stack .run-stat-nums small {
-    font-size: 10px;
+    display: none;
   }
-  .training-stack .run-deck-cards {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--space-1);
+  .training-stack .run-identity {
+    gap: 6px;
   }
-  .training-stack .run-deck-card {
-    padding: 0;
-    justify-content: center;
-    border: 0;
-    background: none;
+  .training-stack .run-title-row h2 {
+    font-size: var(--font-md);
   }
-  .training-stack .run-deck-card img {
-    width: min(100%, 48px);
-    height: auto;
-    aspect-ratio: 1/1;
+  .training-stack .run-identity-body {
+    gap: 2px;
   }
-  .run-signals {
+  .training-stack .run-meta-badges {
+    gap: 2px;
+  }
+  .training-stack .run-stat-card {
+    gap: 4px;
+  }
+}
+
+.short-label {
+  display: none;
+}
+@container (max-width:510px) {
+  .training-stack .run-section-nav {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .training-stack .run-section-tab {
+    flex: auto;
+    min-width: 0;
+    padding-inline: 1px;
+    height: var(--control-height);
+  }
+  .short-label {
+    display: inline;
+  }
+  .full-label {
+    display: none;
+  }
+}
+
+.training-stack .offer-fac-head {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.training-stack .offer-fac-title {
+  flex-wrap: wrap;
+}
+
+.scenario-line {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+
+.training-stack .turn-cell {
+  height: 42px;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.turn-cell-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.training-stack .turn-cell-star {
+  top: auto;
+  bottom: 1px;
+  right: 1px;
+  font-size: 9px;
+}
+.turn-measure,
+.history-overview,
+.turn-bench > div,
+.history-key {
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
+.history-overview,
+.turn-bench > div,
+.history-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+}
+.history-overview .up {
+  color: var(--color-success);
+}
+.history-overview .down {
+  color: var(--color-danger);
+}
+
+.turn-bench strong,
+.turn-measure {
+  font-size: var(--font-sm);
+}
+@container (min-width: 1150px) {
+  .training-stack .turn-cell-grid {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 2px;
+  }
+}
+@container (max-width:680px) {
+  .training-stack .turn-cell-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .training-stack .turn-filter-bar {
+    gap: 4px;
+  }
+  .training-stack .turn-filter-pill {
+    font-size: var(--font-xs);
+    padding: 4px;
+  }
+  .turn-cell-meta {
+    gap: 2px;
+  }
+  .training-stack .training-card-head :global(.segments) {
+    max-width: 100%;
+  }
+}
+@container (max-width:430px) {
+  .training-stack .turn-cell-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .training-stack .turn-cell-star {
+    font-size: 7px;
+    bottom: 0;
+  }
+  .training-stack .turn-cell-code {
+    font-size: 9px;
+  }
+}
+
+.history-overview,
+.pace-jumps,
+.luck-jumps {
+  display: flex;
+  gap: var(--space-1);
+}
+.pace-jumps {
+  flex: 1 1 36%;
+}
+.luck-jumps {
+  flex: 1 1 60%;
+}
+.history-overview :global(.ui-button) {
+  flex: 1;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.history-overview :global(.ui-button > span) {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 500;
+}
+@container (max-width:950px) {
+  .pace-jumps,
+  .luck-jumps {
+    flex-basis: 100%;
+  }
+}
+@container (max-width:680px) {
+  .history-overview :global(.ui-button) {
     font-size: var(--font-xs);
   }
-  .run-signals strong {
+  .history-overview :global(.ui-button > span) {
+    gap: 3px;
+  }
+}
+@container (max-width:570px) {
+  .luck-jumps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .luck-jumps :global(.ui-button > span) {
+    width: 100%;
+    justify-content: space-between;
+    padding-inline: 4px;
+  }
+}
+.turn-bench {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 485px), 1fr));
+  gap: 4px 12px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+@container (min-width:1200px) {
+  .turn-bench:has(> div + div) {
+    grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+    gap: 16px;
+  }
+}
+.turn-offer-pane > .scenario-line {
+  padding-top: 6px;
+}
+@container (max-width:530px) {
+  .training-stack .turn-inspector-nav :global(.ui-button > span) {
     display: none;
+  }
+  .training-stack .turn-inspector-nav :global(.ui-button) {
+    padding: 4px;
+    width: 32px;
+  }
+  .training-stack .turn-inspector-nav {
+    gap: 3px;
+  }
+  .training-stack .turn-inspector-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .training-stack .turn-inspector-title strong {
+    font-size: var(--font-sm);
+  }
+  .training-stack .turn-offer-pane {
+    min-width: 0;
+  }
+}
+.training-stack .turn-offer-pane h4 {
+  font-size: var(--font-sm);
+  letter-spacing: normal;
+  color: var(--color-text);
+  text-transform: none;
+  margin: 0 0 4px;
+}
+@container (max-width:680px) {
+  .training-stack .training-card:has(.turn-inspector) {
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+  .turn-bench > div {
+    gap: var(--space-1) var(--space-2);
+  }
+  .training-stack .turn-inspector-head {
+    gap: 6px;
+  }
+  .training-stack .turn-inspector-title {
+    gap: 4px 6px;
+  }
+}
+
+.history-key :global(.disclosure-content) {
+  max-width: 65ch;
+  line-height: 1.55;
+}
+
+.run-breakdown :global(.ui-button--sm),
+.run-breakdown :global(.icon-button--sm) {
+  min-height: var(--control-height);
+  height: var(--control-height);
+}
+.run-breakdown :global(.icon-button--sm) {
+  width: var(--control-height);
+}
+.timeline-report :global(.chart-frame.plain) {
+  gap: var(--space-2);
+}
+.timeline-report :global(.chart-frame figcaption) {
+  align-items: center;
+  gap: var(--space-2);
+}
+.timeline-report :global(.plot-zoom .icon-button) {
+  background: var(--factor-field-bg);
+  border-color: var(--factor-field-border);
+}
+.timeline-report :global(.plot-zoom .icon-button:hover:not(:disabled)) {
+  background: var(--surface-3);
+}
+.timeline-report :global(.chart-frame .title-row) {
+  gap: var(--space-2);
+}
+@container (max-width:650px) {
+  .timeline-report :global(.chart-heading) {
+    flex: 1 1 100%;
+  }
+  .timeline-report :global(.chart-heading .segments) {
+    margin-left: auto;
+  }
+  .timeline-report :global(.chart-tools) {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+  .timeline-report :global(.chart-actions) {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+  .timeline-report :global(.chart-actions > .field) {
+    flex: 1;
+  }
+  .timeline-report :global(.chart-tools > .ui-button) {
+    width: var(--control-height);
+    padding: 0;
+  }
+  .timeline-report :global(.chart-tools > .ui-button > span) {
+    display: none;
+  }
+}
+
+.timeline-report :global(.chart-frame .chart-tools),
+.timeline-report :global(.chart-frame .chart-actions) {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+.timeline-report :global(.chart-actions > .segments) {
+  flex: 1;
+}
+.timeline-report :global(.chart-actions > .segments button) {
+  flex: 1 0 auto;
+}
+@container (max-width:650px) {
+  .timeline-report :global(.chart-frame .chart-tools) {
+    flex-basis: 100%;
   }
 }

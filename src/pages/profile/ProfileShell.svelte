@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte';
-  import { router } from '@/routes/router';
-  import ProfileVisibilityDialog from './ProfileVisibilityDialog.svelte';
   import { watchFactors } from '@/lib/game-data/factors/factors';
   import { umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { authRepository } from '@/services/auth/auth-repository';
-  import { authReady, authUser } from '@/services/auth/auth-state';
+  import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import { getAuthToken } from '@/services/auth/auth-token';
   import { HttpError } from '@/services/http/http-client';
   import { copyText } from '@/lib/clipboard';
@@ -27,11 +25,14 @@
     type ProfileVisibility
   } from './profile-repository';
 
-  onMount(watchFactors);
+  import { router } from '@/routes/router';
+  import { profileTabs, type ProfileTab } from './records/profile-navigation';
+  import ProfileVisibilityDialog from './ProfileVisibilityDialog.svelte';
 
   interface ProfileShellContext {
     profile: ProfileResponse;
     isOwner: boolean;
+    ownershipReady: boolean;
     visibility: ProfileVisibility;
     savingVisibility: boolean;
     visibilityReady: boolean;
@@ -42,7 +43,7 @@
 
   interface Props {
     accountId: string;
-    current: 'overview' | 'veterans' | 'cm' | 'achievements' | 'titles';
+    current: ProfileTab | 'veterans';
     children: Snippet<[ProfileShellContext]>;
   }
 
@@ -69,6 +70,7 @@
   let error = $state('');
   let hidden = $state(false);
   let isOwner = $state(false);
+  let ownershipReady = $state(false);
   let ownershipFailed = $state(false);
   let visibilityOpen = $state(false);
   let visibility = $state<ProfileVisibility>({ profile_hidden: false, hidden_sections: [] });
@@ -92,30 +94,7 @@
     );
   }
 
-  const tabs = $derived([
-    { id: 'overview', label: 'Overview', icon: 'user' as const, href: `/profile/${accountId}` },
-    {
-      id: 'cm',
-      label: 'Champions Meeting',
-      icon: 'trophy' as const,
-      href: `/profile/${accountId}/cm`,
-      badge: 'Soon'
-    },
-    {
-      id: 'achievements',
-      label: 'Achievements',
-      icon: 'trophy' as const,
-      href: `/profile/${accountId}/achievements`,
-      badge: 'Soon'
-    },
-    {
-      id: 'titles',
-      label: 'Titles',
-      icon: 'star' as const,
-      href: `/profile/${accountId}/titles`,
-      badge: 'Soon'
-    }
-  ]);
+  const tabs = $derived(profileTabs(accountId, isOwner));
 
   function teamClass(value: number | null): string {
     return value == null ? '-' : value === 7 ? 'Open' : `Class ${value}`;
@@ -160,6 +139,7 @@
     if (!request || !isCurrent(request)) return;
     ownershipFailed = false;
     if (!request.userId) {
+      ownershipReady = true;
       return;
     }
 
@@ -175,6 +155,7 @@
       return;
     }
 
+    ownershipReady = true;
     if (isOwner) await loadVisibility(request);
   }
 
@@ -225,6 +206,8 @@
     void persistVisibility({ ...visibility, hidden_sections: hiddenSections });
   }
 
+  onMount(watchFactors);
+
   $effect(() => {
     const id = accountId,
       user = $authUser,
@@ -237,6 +220,7 @@
       hidden = false;
       profile = undefined;
       isOwner = false;
+      ownershipReady = false;
       ownershipFailed = false;
       visibilityOpen = String(router.route.search.visibility) === '1';
       visibility = { profile_hidden: false, hidden_sections: [] };
@@ -271,6 +255,7 @@
 >
   <div
     class="profile-page"
+    class:records-page={current !== 'overview' && current !== 'veterans'}
     class:browser-page={current === 'veterans'}
   >
     {#if loading}
@@ -326,6 +311,7 @@
         {@render children({
           profile,
           isOwner,
+          ownershipReady,
           visibility,
           savingVisibility,
           visibilityReady,
@@ -337,7 +323,10 @@
         <div class="profile-layout">
           <Card>
             <div class="trainer-summary">
-              <header class="profile-header">
+              <header
+                class="profile-header"
+                class:compact={current !== 'overview'}
+              >
                 <div class="identity">
                   <Artwork
                     src={profile.inheritance
@@ -362,85 +351,91 @@
                         onclick={() => void copyTrainerId()}
                       />
                     </div>
-                    {#if profile.trainer.comment}
-                      <p class="comment">{profile.trainer.comment}</p>
-                    {/if}
-                    <div class="trainer-meta">
-                      {#if profile.circle && sectionVisible('circle')}
-                        <a
-                          class="trainer-club"
-                          href={'/circles/' + profile.circle.circle_id}
-                        >
-                          <Icon
-                            name="community"
-                            size={16}
-                          />
-                          <strong>{profile.circle.name}</strong>
-                          <Icon
-                            name="external"
-                            size={12}
-                          />
-                        </a>
+                    {#if current === 'overview'}
+                      {#if profile.trainer.comment}
+                        <p class="comment">{profile.trainer.comment}</p>
                       {/if}
-                      <div class="social">
-                        {#if profile.trainer.follower_num != null}
-                          <span>
-                            <b>{format(profile.trainer.follower_num)}</b>
-                            followers
-                          </span>
-                        {/if}{#if profile.trainer.own_follow_num != null}
-                          <span>
-                            <b>{format(profile.trainer.own_follow_num)}</b>
-                            following
-                          </span>
+                      <div class="trainer-meta">
+                        {#if profile.circle && sectionVisible('circle')}
+                          <a
+                            class="trainer-club"
+                            href={'/circles/' + profile.circle.circle_id}
+                          >
+                            <Icon
+                              name="community"
+                              size={16}
+                            />
+                            <strong>{profile.circle.name}</strong>
+                            <Icon
+                              name="external"
+                              size={12}
+                            />
+                          </a>
                         {/if}
+                        <div class="social">
+                          {#if profile.trainer.follower_num != null}
+                            <span>
+                              <b>{format(profile.trainer.follower_num)}</b>
+                              followers
+                            </span>
+                          {/if}{#if profile.trainer.own_follow_num != null}
+                            <span>
+                              <b>{format(profile.trainer.own_follow_num)}</b>
+                              following
+                            </span>
+                          {/if}
+                        </div>
                       </div>
-                    </div>
+                    {/if}
                   </div>
                 </div>
                 <div class="trainer-overview">
-                  <dl class="trainer-facts">
-                    {#if profile.trainer.team_evaluation_point != null}
-                      <div>
-                        <dt>Team evaluation</dt>
-                        <dd>{format(profile.trainer.team_evaluation_point)}</dd>
-                      </div>
-                    {/if}
-                    {#if profile.trainer.team_class != null}
-                      <div>
-                        <dt>Stadium class</dt>
-                        <dd>{teamClass(profile.trainer.team_class)}</dd>
-                      </div>
-                    {/if}
-                    {#if profile.trainer.best_team_class != null}
-                      <div>
-                        <dt>Best stadium class</dt>
-                        <dd>{teamClass(profile.trainer.best_team_class)}</dd>
-                      </div>
-                    {/if}
-                    {#if profile.trainer.rank_score != null}
-                      <div>
-                        <dt title="Progress toward Archive level">Archive points</dt>
-                        <dd>{format(profile.trainer.rank_score)}</dd>
-                      </div>
-                    {/if}
-                  </dl>
+                  {#if current === 'overview'}
+                    <dl class="trainer-facts">
+                      {#if profile.trainer.team_evaluation_point != null}
+                        <div>
+                          <dt>Team evaluation</dt>
+                          <dd>{format(profile.trainer.team_evaluation_point)}</dd>
+                        </div>
+                      {/if}
+                      {#if profile.trainer.team_class != null}
+                        <div>
+                          <dt>Stadium class</dt>
+                          <dd>{teamClass(profile.trainer.team_class)}</dd>
+                        </div>
+                      {/if}
+                      {#if profile.trainer.best_team_class != null}
+                        <div>
+                          <dt>Best stadium class</dt>
+                          <dd>{teamClass(profile.trainer.best_team_class)}</dd>
+                        </div>
+                      {/if}
+                      {#if profile.trainer.rank_score != null}
+                        <div>
+                          <dt title="Progress toward Archive level">Archive points</dt>
+                          <dd>{format(profile.trainer.rank_score)}</dd>
+                        </div>
+                      {/if}
+                    </dl>
+                  {/if}
                   {#if isOwner}
                     <div class="owner-controls">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={visibility.profile_hidden ? 'eye-off' : 'eye'}
-                        disabled={!visibilityReady}
-                        ariaPressed={visibility.profile_hidden}
-                        onclick={() =>
-                          persistVisibility({
-                            ...visibility,
-                            profile_hidden: !visibility.profile_hidden
-                          })}
-                      >
-                        {visibility.profile_hidden ? 'Entire Profile Hidden' : 'Profile Visible'}
-                      </Button>
+                      {#if current === 'overview'}
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={visibility.profile_hidden ? 'eye-off' : 'eye'}
+                          disabled={!visibilityReady}
+                          ariaPressed={visibility.profile_hidden}
+                          onclick={() =>
+                            persistVisibility({
+                              ...visibility,
+                              profile_hidden: !visibility.profile_hidden
+                            })}
+                        >
+                          {visibility.profile_hidden ? 'Entire Profile Hidden' : 'Profile Visible'}
+                        </Button>
+                      {/if}
                       <Button
                         size="sm"
                         variant="secondary"
@@ -449,7 +444,7 @@
                         disabled={!visibilityReady}
                         onclick={() => (visibilityOpen = true)}
                       >
-                        Manage visibility
+                        <span class="visibility-label">Manage visibility</span>
                       </Button>
                       {#if savingVisibility}
                         <Spinner size={14} />
@@ -502,26 +497,31 @@
             />
           {/if}
           <div class="profile-main">
-            <div
-              class="profile-tabs"
-              data-profile-tabs
-            >
-              <Tabs
-                items={tabs}
-                value={current}
-                label="Trainer profile sections"
-              />
-            </div>
-            {@render children({
-              profile,
-              isOwner,
-              visibility,
-              savingVisibility,
-              visibilityReady,
-              characters,
-              sectionVisible,
-              toggleSection
-            })}
+            {#if $recordsAccess}
+              <div
+                class="profile-tabs"
+                data-profile-tabs
+              >
+                <Tabs
+                  items={tabs}
+                  value={current}
+                  label="Trainer profile sections"
+                />
+              </div>
+            {/if}
+            {#if !ownershipFailed || current !== 'collection'}
+              {@render children({
+                profile,
+                isOwner,
+                ownershipReady,
+                visibility,
+                savingVisibility,
+                visibilityReady,
+                characters,
+                sectionVisible,
+                toggleSection
+              })}
+            {/if}
           </div>
         </div>
       {/if}

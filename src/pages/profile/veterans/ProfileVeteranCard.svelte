@@ -408,13 +408,9 @@
     text-align: left;
     cursor: pointer;
   }
-  /* The same gold ring as a matched spark. */
   .skill-filter.matched :global(.skill-body) {
-    border-color: var(--color-gold);
-    box-shadow:
-      inset 0 0 0 1px var(--color-gold),
-      0 0 8px rgb(255 215 0 / 0.4);
-    background: linear-gradient(rgb(255 215 0 / 0.16), rgb(255 215 0 / 0.16)), var(--skill-bg);
+    background: color-mix(in srgb, var(--color-gold) 19%, var(--skill-bg));
+    font-weight: 700;
   }
   .card-affinity {
     display: grid;

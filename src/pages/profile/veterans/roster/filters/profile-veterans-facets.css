@@ -129,7 +129,7 @@
   color: var(--color-text);
 }
 .filter-choices button.selected {
-  border-color: var(--accent-primary);
+  border-color: var(--border-primary);
   background: var(--factor-option-selected-bg);
   color: var(--factor-option-selected-text);
 }
@@ -189,7 +189,7 @@
 }
 .spark-category-grid > button:hover {
   background: var(--surface-3);
-  border-color: var(--accent-primary);
+  border-color: var(--border-primary);
 }
 .spark-category-grid > button:focus-visible {
   outline: 2px solid var(--accent-primary);
@@ -197,7 +197,7 @@
 }
 .spark-category-grid > button.selected {
   background: var(--factor-option-selected-bg);
-  border-color: var(--accent-primary);
+  border-color: var(--border-primary);
 }
 .category-count {
   margin-left: auto;

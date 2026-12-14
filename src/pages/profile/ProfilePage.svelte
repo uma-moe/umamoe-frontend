@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordsAccess } from '@/services/auth/auth-state';
   import LazyContent from '@/components/LazyContent.svelte';
   import { router } from '@/routes/router';
   import {
@@ -13,6 +14,7 @@
   import Icon from '@/components/Icon.svelte';
   import StatTile from '@/components/game/StatTile.svelte';
   import ProfileShell from './ProfileShell.svelte';
+  import ProfileHighlights from './overview/ProfileHighlights.svelte';
   import ProfileFanHistory from './overview/ProfileFanHistory.svelte';
   import ProfileFanActivity from './overview/ProfileFanActivity.svelte';
   import ProfileBorrow from './overview/ProfileBorrow.svelte';
@@ -380,13 +382,26 @@
       team_stadium: stadium,
       veterans
     }}
+    {@const highlights = $recordsAccess ? profile.highlights : undefined}
+    {@const hasHighlights =
+      highlights &&
+      (highlights.meetings.length ||
+        highlights.training ||
+        highlights.awards.length ||
+        highlights.leagues.length)}
     <div class="content-container">
+      {#if hasHighlights && highlights}
+        <ProfileHighlights
+          {accountId}
+          {highlights}
+        />
+      {/if}
       {#each sectionOrder as section, index (section)}
         {@render sections[section]()}{#if index === 1}
           <ContentAd routeId="profile" />
         {/if}
       {/each}
-      {#if !profile.fan_history.monthly.length && !profile.fan_history.rolling && !profile.circle && !profile.circle_history.length && !profile.fan_history.alltime && !profile.inheritance && !profile.support_card && !profile.team_stadium.length && !profile.veterans?.length}
+      {#if !hasHighlights && !profile.fan_history.monthly.length && !profile.fan_history.rolling && !profile.circle && !profile.circle_history.length && !profile.fan_history.alltime && !profile.inheritance && !profile.support_card && !profile.team_stadium.length && !profile.veterans?.length}
         <EmptyState
           icon="user"
           title="No profile data yet"

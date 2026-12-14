@@ -426,6 +426,7 @@ export function buildPreviewTurnLog(row: TrainingRunFeedRow): unknown[] {
     turns.push({
       turn,
       payload: {
+        race_name: goalSchedule.find((goal) => goal.turn === turn)?.raceName,
         home: {
           chara_info: {
             turn,

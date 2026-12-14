@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { recordsAccess } from '@/services/auth/auth-state';
+  import { rankingLinks } from '@/routes/ranking-links';
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { onMount } from 'svelte';
@@ -166,6 +168,13 @@
   description="Global trainer fan rankings monthly, all-time, and recent gains."
   width="wide"
 >
+  {#if $recordsAccess}
+    <Tabs
+      label="Rankings"
+      items={rankingLinks}
+      value="fans"
+    />
+  {/if}
   <div class="ranking-tabs">
     <Tabs
       label="Ranking period"

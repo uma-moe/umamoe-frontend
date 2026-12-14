@@ -1,0 +1,126 @@
+.filters,
+.summary,
+.pager,
+.identity,
+.rating {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.filters,
+.summary {
+  flex-wrap: wrap;
+}
+.filter {
+  flex: 1 1 165px;
+  max-width: 320px;
+  min-width: 0;
+}
+.summary,
+.head,
+.trainee span,
+.trainee a,
+.trainee small {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+.summary strong {
+  color: var(--color-text);
+  margin-right: auto;
+}
+.summary a,
+.identity a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+.standings {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) repeat(3, minmax(82px, 14%));
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: right;
+  font-size: var(--font-sm);
+}
+.row.head {
+  font-size: var(--font-xs);
+  font-weight: 700;
+  border-bottom-color: var(--border-primary);
+}
+.runs .row {
+  grid-template-columns: 58px minmax(0, 1fr) minmax(130px, 24%) 120px 94px;
+}
+.identity,
+.row > :nth-child(-n + 2) {
+  text-align: left;
+}
+.rating,
+.rank {
+  font-weight: 700;
+}
+.primary {
+  font-weight: 700;
+  color: var(--color-accent);
+}
+.trainee {
+  display: grid;
+  min-width: 0;
+}
+.trainee small {
+  display: none;
+}
+.trainee > *,
+.identity > a {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.identity :global(.art) {
+  flex: none;
+}
+.rating {
+  justify-content: flex-end;
+}
+.pager {
+  justify-content: center;
+}
+@container (max-width:640px) {
+  .scenario {
+    display: none;
+  }
+  .trainee small {
+    display: block;
+  }
+  .row {
+    grid-template-columns: 40px minmax(0, 1fr) 42px 54px 38px;
+    padding-inline: 0;
+    gap: 4px;
+    font-size: var(--font-xs);
+  }
+  .runs .row {
+    grid-template-columns: 38px minmax(0, 1fr) 60px 70px;
+  }
+  .rating {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .row :global(.ui-button) {
+    padding-inline: 4px;
+  }
+  .identity {
+    gap: 4px;
+  }
+}
+@container (max-width:370px) {
+  .identity :global(.art) {
+    display: none;
+  }
+}

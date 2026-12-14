@@ -87,7 +87,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border: 2px solid var(--rank-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 50%;
     background: rgb(0 0 0 / 0.3);
     color: var(--rank-color);
@@ -96,7 +96,6 @@
     letter-spacing: -0.02em;
   }
   .rank--xs .rank-fallback {
-    border-width: 1px;
     font-size: 7px;
   }
   .rank--sm .rank-fallback {
@@ -106,7 +105,7 @@
     font-size: 12px;
   }
   .rank-fallback.ultra {
-    border-color: var(--rank-ultra);
+    color: var(--rank-ultra);
   }
   .rank-fallback b {
     color: var(--rank-ultra);

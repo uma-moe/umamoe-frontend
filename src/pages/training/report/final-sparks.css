@@ -1,0 +1,59 @@
+.body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+header,
+.rank,
+.types {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+h3 {
+  font-size: var(--font-base);
+  margin: 0;
+}
+header strong,
+.rank span {
+  margin-left: auto;
+}
+.types {
+  gap: 3px;
+}
+.types:empty {
+  display: none;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.totals span,
+small,
+.rank span {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+.totals b {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--font-md);
+}
+.rank b {
+  color: var(--color-accent);
+}
+p {
+  margin: 4px 0;
+}
+@container (max-width:335px) {
+  .totals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .totals span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+}

@@ -134,10 +134,9 @@ test('UQL highlights searched sparks and keeps main-parent sparks first', async 
     'Groundwork',
     'Straightaway Adept'
   ]);
-  await expect(card.locator('.matched-filter .spark').first()).toHaveCSS(
-    'border-color',
-    'rgb(255, 215, 0)'
-  );
+  const highlighted = card.locator('.matched-filter .spark').first();
+  await expect(highlighted).toHaveCSS('font-weight', '700');
+  await expect(highlighted).toHaveCSS('box-shadow', 'none');
   await expect(card.locator('.spark--pink .name')).toHaveText(['Turf', 'Long']);
   await expect(card.locator('.spark--green').first()).toHaveAttribute('data-source', 'main');
   await page.screenshot({ path: testInfo.outputPath('uql-spark-highlights.png'), fullPage: true });

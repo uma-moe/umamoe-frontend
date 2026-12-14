@@ -74,7 +74,6 @@
     open
     {title}
     compact
-    placement="top"
     onclose={() => {
       if (!pending) open = false;
     }}

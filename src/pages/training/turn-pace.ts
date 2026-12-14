@@ -14,6 +14,9 @@ export interface PaceTurn {
   median: number;
   topTen: number;
   medianStats: number[];
+  highStats?: number[];
+  highSp?: number;
+  medianFans?: number;
   medianSp: number;
   medianBonds: number;
 }
@@ -21,6 +24,7 @@ export interface PaceTurn {
 export interface PaceScenario {
   id: number;
   runs: number;
+  phases?: ReturnType<typeof readPhases>;
   rating: Reference;
   turns: ReadonlyMap<number, PaceTurn>;
 }
@@ -62,6 +66,27 @@ function reference(band: unknown, cutoffs: unknown): Reference {
   return { anchors, percentiles };
 }
 
+function readPhases(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    if (!record(row) || typeof row.phase !== 'string') return [];
+    const percentages = [
+      row.train_pct,
+      row.rest_pct,
+      row.race_pct,
+      row.recreation_pct,
+      row.infirmary_pct,
+      row.rainbow_rate_pct
+    ];
+    const gain = row.avg_stat_gain_per_turn;
+    if (typeof gain !== 'number' || !Number.isFinite(gain)) return [];
+    if (
+      !percentages.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100)
+    )
+      return [];
+    return [{ name: row.phase, percentages, gain }];
+  });
+}
 export function readPaceScenarios(source: unknown) {
   if (!record(source) || source.schema_version !== 1 || !Array.isArray(source.scenarios))
     throw new Error('Invalid training benchmarks');
@@ -95,6 +120,15 @@ export function readPaceScenarios(source: unknown) {
         median: number(point.stat_sum.p50),
         topTen: number(point.stat_sum.p90),
         medianStats: point.stats_p50.map(number),
+        highStats:
+          Array.isArray(point.stats_p90) &&
+          point.stats_p90.length === 5 &&
+          point.stats_p90.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)
+            ? point.stats_p90
+            : undefined,
+        highSp: typeof point.sp_p90 === 'number' && point.sp_p90 >= 0 ? point.sp_p90 : undefined,
+        medianFans:
+          typeof point.fans_p50 === 'number' && point.fans_p50 >= 0 ? point.fans_p50 : undefined,
         medianSp: number(point.sp_p50),
         medianBonds: number(point.orange_bonds_p50)
       });
@@ -103,6 +137,7 @@ export function readPaceScenarios(source: unknown) {
     scenarios.set(id, {
       id,
       runs,
+      phases: readPhases(entry.phase_benchmarks),
       rating: reference(entry.score_percentiles, entry.rating_cutoffs),
       turns
     });
@@ -145,4 +180,18 @@ export function parseRank(value: number, reference: Reference) {
   const fraction = (value - low) / (high - low);
   const estimate = rank(upper - 1) + fraction * (rank(upper) - rank(upper - 1));
   return Math.max(1, Math.min(99, Math.round(estimate)));
+}
+
+export function finalStanding(
+  rating: number | null | undefined,
+  scenario: PaceScenario | undefined
+) {
+  if (rating == null || rating <= 0 || !scenario || scenario.runs < 10) return null;
+
+  const rank = parseRank(rating, scenario.rating);
+  if (rank === null) return null;
+
+  const median = scenario.rating.percentiles?.[50] ?? scenario.rating.anchors[ranks.indexOf(50)];
+  const difference = median == null ? null : rating - Math.round(median);
+  return { rank, difference, runs: scenario.runs };
 }

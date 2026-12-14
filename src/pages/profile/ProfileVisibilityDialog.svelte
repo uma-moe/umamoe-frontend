@@ -19,7 +19,7 @@
     ['cm_results', 'Champions Meeting'],
     ['loh_results', 'League of Heroes'],
     ['events', 'Event results'],
-    ['achievements', 'Trophies and titles'],
+    ['achievements', 'Trophies and titles, including missions'],
     ['companion_summary', 'Training totals'],
     ['leaderboards', 'Public rankings'],
     ['fan_history', 'Fan activity and totals'],
@@ -57,7 +57,7 @@
       {/each}
     </div>
     <p>
-      Only you can open your collection, scout history, runs and replays here. Sharing individual
+      Only you can open your collection, pull history, runs and replays here. Sharing individual
       runs or replays is separate.
     </p>
     {#if visibilityError}

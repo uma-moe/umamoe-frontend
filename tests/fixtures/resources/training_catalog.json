@@ -1,0 +1,650 @@
+{
+  "conditions": {
+    "1": "Night Owl",
+    "2": "Slacker",
+    "3": "Skin Outbreak",
+    "4": "Slow Metabolism",
+    "5": "Migraine",
+    "6": "Practice Poor",
+    "7": "Fast Learner",
+    "8": "Charming ○",
+    "9": "Hot Topic",
+    "10": "Practice Perfect ○",
+    "11": "Practice Perfect ◎",
+    "12": "Under the Weather",
+    "13": "Shining Brightly",
+    "14": "Fan Promise (Hokkaido)",
+    "15": "Fan Promise (Hokuto)",
+    "16": "Fan Promise (Nakayama)",
+    "17": "Fan Promise (Kansai)",
+    "18": "Fan Promise (Kokura)",
+    "19": "Not Ready",
+    "20": "Legs of Glass",
+    "21": "Ominous Portent",
+    "22": "Idol's Promise (Kawasaki)",
+    "23": "Hero's Brilliance",
+    "24": "Bud Longing for Spring",
+    "100": "Pure Passion: Team Sirius",
+    "101": "Pure Passion: Heirs to the Throne",
+    "102": "Pure Passion: Progenitors and Guides"
+  },
+  "global": {
+    "cards": {
+      "30004": {
+        "anchors": [],
+        "facility": 1,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30010": {
+        "anchors": [
+          [
+            15,
+            5
+          ],
+          [
+            25,
+            20
+          ],
+          [
+            30,
+            20
+          ],
+          [
+            45,
+            35
+          ]
+        ],
+        "facility": 4,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30011": {
+        "anchors": [
+          [
+            45,
+            40
+          ],
+          [
+            50,
+            80
+          ]
+        ],
+        "facility": 3,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30014": {
+        "anchors": [],
+        "facility": 0,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30016": {
+        "anchors": [
+          [
+            15,
+            5
+          ],
+          [
+            25,
+            20
+          ],
+          [
+            30,
+            20
+          ],
+          [
+            45,
+            35
+          ]
+        ],
+        "facility": 1,
+        "rarity": 3,
+        "unique": {
+          "bond": 0,
+          "level": 30,
+          "priority": 20
+        },
+        "unsupported": false
+      },
+      "30021": {
+        "anchors": [],
+        "facility": -1,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30028": {
+        "anchors": [
+          [
+            45,
+            40
+          ],
+          [
+            50,
+            80
+          ]
+        ],
+        "facility": 0,
+        "rarity": 3,
+        "unique": {
+          "bond": 0,
+          "level": 30,
+          "priority": 20
+        },
+        "unsupported": false
+      },
+      "30128": {
+        "anchors": [
+          [
+            15,
+            5
+          ],
+          [
+            25,
+            20
+          ],
+          [
+            30,
+            20
+          ],
+          [
+            45,
+            35
+          ]
+        ],
+        "facility": 4,
+        "rarity": 3,
+        "unique": {
+          "bond": 80,
+          "level": 30,
+          "priority": 40
+        },
+        "unsupported": false
+      },
+      "30137": {
+        "anchors": [],
+        "facility": -1,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      }
+    },
+    "thresholds": [
+      [
+        0,
+        5,
+        15,
+        30,
+        50,
+        80,
+        120,
+        170,
+        230,
+        310,
+        410,
+        530,
+        680,
+        860,
+        1080,
+        1340,
+        1650,
+        2010,
+        2430,
+        2910,
+        3460,
+        4090,
+        4810,
+        5630,
+        6560,
+        7610,
+        8790,
+        10110,
+        11580,
+        13210,
+        15010,
+        16990,
+        19160,
+        21530,
+        24110,
+        26910,
+        29940,
+        33210,
+        36730,
+        40510
+      ],
+      [
+        0,
+        10,
+        30,
+        60,
+        110,
+        180,
+        270,
+        390,
+        540,
+        720,
+        940,
+        1200,
+        1510,
+        1870,
+        2290,
+        2770,
+        3320,
+        3940,
+        4640,
+        5420,
+        6290,
+        7250,
+        8310,
+        9470,
+        10740,
+        12130,
+        13650,
+        15310,
+        17120,
+        19090,
+        21230,
+        23550,
+        26060,
+        28770,
+        31690,
+        34830,
+        38200,
+        41810,
+        45670,
+        49790,
+        54190,
+        58890,
+        63910,
+        69270,
+        74990
+      ],
+      [
+        0,
+        15,
+        45,
+        95,
+        165,
+        265,
+        395,
+        565,
+        775,
+        1035,
+        1345,
+        1715,
+        2145,
+        2645,
+        3215,
+        3865,
+        4595,
+        5415,
+        6325,
+        7335,
+        8445,
+        9665,
+        10995,
+        12445,
+        14015,
+        15715,
+        17545,
+        19515,
+        21625,
+        23885,
+        26305,
+        28895,
+        31665,
+        34625,
+        37785,
+        41155,
+        44745,
+        48565,
+        52625,
+        56935,
+        61515,
+        66385,
+        71565,
+        77075,
+        82935,
+        89165,
+        95785,
+        102815,
+        110275,
+        118185
+      ]
+    ]
+  },
+  "goals": [
+    {
+      "name": "Junior Make Debut",
+      "trainee": 1001,
+      "turn": 12
+    },
+    {
+      "name": "Kisaragi Sho",
+      "trainee": 1001,
+      "turn": 27
+    },
+    {
+      "name": "Tokyo Yushun (Japanese Derby)",
+      "trainee": 1001,
+      "turn": 34
+    },
+    {
+      "name": "Kikuka Sho",
+      "trainee": 1001,
+      "turn": 44
+    },
+    {
+      "name": "Tenno Sho (Spring)",
+      "trainee": 1001,
+      "turn": 56
+    },
+    {
+      "name": "Japan Cup",
+      "trainee": 1001,
+      "turn": 70
+    },
+    {
+      "name": "Arima Kinen",
+      "trainee": 1001,
+      "turn": 72
+    }
+  ],
+  "jp": {
+    "cards": {
+      "30004": {
+        "anchors": [],
+        "facility": 1,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30010": {
+        "anchors": [
+          [
+            15,
+            5
+          ],
+          [
+            25,
+            20
+          ],
+          [
+            30,
+            20
+          ],
+          [
+            45,
+            35
+          ]
+        ],
+        "facility": 4,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30011": {
+        "anchors": [
+          [
+            45,
+            40
+          ],
+          [
+            50,
+            80
+          ]
+        ],
+        "facility": 3,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30014": {
+        "anchors": [],
+        "facility": 0,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30016": {
+        "anchors": [
+          [
+            15,
+            5
+          ],
+          [
+            25,
+            20
+          ],
+          [
+            30,
+            20
+          ],
+          [
+            45,
+            35
+          ]
+        ],
+        "facility": 1,
+        "rarity": 3,
+        "unique": {
+          "bond": 0,
+          "level": 1,
+          "priority": 20
+        },
+        "unsupported": false
+      },
+      "30021": {
+        "anchors": [],
+        "facility": -1,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      },
+      "30028": {
+        "anchors": [
+          [
+            45,
+            40
+          ],
+          [
+            50,
+            80
+          ]
+        ],
+        "facility": 0,
+        "rarity": 3,
+        "unique": {
+          "bond": 0,
+          "level": 1,
+          "priority": 20
+        },
+        "unsupported": false
+      },
+      "30128": {
+        "anchors": [
+          [
+            15,
+            5
+          ],
+          [
+            25,
+            20
+          ],
+          [
+            30,
+            20
+          ],
+          [
+            45,
+            35
+          ]
+        ],
+        "facility": 4,
+        "rarity": 3,
+        "unique": {
+          "bond": 80,
+          "level": 1,
+          "priority": 40
+        },
+        "unsupported": false
+      },
+      "30137": {
+        "anchors": [],
+        "facility": -1,
+        "rarity": 3,
+        "unique": null,
+        "unsupported": false
+      }
+    },
+    "thresholds": [
+      [
+        0,
+        5,
+        15,
+        30,
+        50,
+        80,
+        120,
+        170,
+        230,
+        310,
+        410,
+        530,
+        680,
+        860,
+        1080,
+        1340,
+        1650,
+        2010,
+        2430,
+        2910,
+        3460,
+        4090,
+        4810,
+        5630,
+        6560,
+        7610,
+        8790,
+        10110,
+        11580,
+        13210,
+        15010,
+        16990,
+        19160,
+        21530,
+        24110,
+        26910,
+        29940,
+        33210,
+        36730,
+        40510
+      ],
+      [
+        0,
+        10,
+        30,
+        60,
+        110,
+        180,
+        270,
+        390,
+        540,
+        720,
+        940,
+        1200,
+        1510,
+        1870,
+        2290,
+        2770,
+        3320,
+        3940,
+        4640,
+        5420,
+        6290,
+        7250,
+        8310,
+        9470,
+        10740,
+        12130,
+        13650,
+        15310,
+        17120,
+        19090,
+        21230,
+        23550,
+        26060,
+        28770,
+        31690,
+        34830,
+        38200,
+        41810,
+        45670,
+        49790,
+        54190,
+        58890,
+        63910,
+        69270,
+        74990
+      ],
+      [
+        0,
+        15,
+        45,
+        95,
+        165,
+        265,
+        395,
+        565,
+        775,
+        1035,
+        1345,
+        1715,
+        2145,
+        2645,
+        3215,
+        3865,
+        4595,
+        5415,
+        6325,
+        7335,
+        8445,
+        9665,
+        10995,
+        12445,
+        14015,
+        15715,
+        17545,
+        19515,
+        21625,
+        23885,
+        26305,
+        28895,
+        31665,
+        34625,
+        37785,
+        41155,
+        44745,
+        48565,
+        52625,
+        56935,
+        61515,
+        66385,
+        71565,
+        77075,
+        82935,
+        89165,
+        95785,
+        102815,
+        110275,
+        118185
+      ]
+    ]
+  }
+}

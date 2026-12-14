@@ -55,7 +55,7 @@
     flex-wrap: wrap;
     gap: 5px;
     padding: 3px 6px;
-    border: 1px solid var(--color-gold);
+    background: color-mix(in srgb, var(--color-gold) 10%, var(--surface-1));
     border-radius: var(--radius-sm);
     color: var(--color-text-muted);
     font-size: 11px;

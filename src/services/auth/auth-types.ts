@@ -1,4 +1,5 @@
 export interface AuthUser {
+  records_access?: boolean;
   id: string;
   display_name: string;
   avatar_url?: string;

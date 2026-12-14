@@ -85,7 +85,7 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
-    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     background: color-mix(in srgb, currentColor 12%, var(--surface-1));
     color: var(--color-accent);
@@ -116,7 +116,7 @@
     gap: 6px;
     margin-top: var(--space-2);
     padding: 0 10px;
-    border: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
     color: inherit;
     font-size: var(--font-xs);

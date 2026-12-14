@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
+  import Button from '@/components/controls/Button.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import AppPage from '@/layouts/AppPage.svelte';
   import { router } from './router';
@@ -8,14 +10,17 @@
   import { withPageRequest } from '@/services/http/page-request';
 
   const loader = $derived(router.route.meta.loadPage!);
+  const blocked = $derived(router.route.meta.records && !$recordsAccess);
   // Query changes keep the existing page and its local state mounted.
   const page = $derived(
-    withPageRequest(() =>
-      Promise.all([loader(), afterPagePaint()]).then(([module]) => module)
-    ).catch((error) => {
-      window.dispatchEvent(new CustomEvent('umamoe:module-error', { detail: error }));
-      throw error;
-    })
+    blocked
+      ? null
+      : withPageRequest(() =>
+          Promise.all([loader(), afterPagePaint()]).then(([module]) => module)
+        ).catch((error) => {
+          window.dispatchEvent(new CustomEvent('umamoe:module-error', { detail: error }));
+          throw error;
+        })
   );
 
   const definition = $derived(routeDefinitionForPath(router.route.pathname));
@@ -50,29 +55,84 @@
   </div>
 {/snippet}
 
-{#key loader}
-  {#await page}
-    {#if pageDefinition}
-      <AppPage
-        routeId={pageDefinition.id}
-        {title}
-        description={pageDefinition.description}
-        width={pageDefinition.width ?? 'normal'}
-        adsActive={false}
+{#if blocked}
+  {#if !$authReady}
+    {@render pendingContent()}
+  {:else}
+    <AppPage
+      routeId="records-access"
+      title="Companion beta"
+      width="normal"
+      adsActive={false}
+    >
+      <section
+        class="access-message"
+        aria-label="Companion access"
       >
+        {#if $authUser}
+          <p>
+            Sync once in Companion with an active upload token for this account, then check access
+            again.
+          </p>
+          <div class="access-actions">
+            <Button href="/companion/sync">Open Companion sync</Button>
+            <Button
+              variant="secondary"
+              icon="refresh"
+              onclick={() => location.reload()}
+            >
+              Check access
+            </Button>
+          </div>
+        {:else}
+          <p>Sign in with the account you use to sync Companion to view trainer records.</p>
+          <Button href={'/login?returnTo=' + encodeURIComponent(router.route.pathname)}>
+            Sign in
+          </Button>
+        {/if}
+      </section>
+    </AppPage>
+  {/if}
+{:else}
+  {#key loader}
+    {#await page}
+      {#if pageDefinition}
+        <AppPage
+          routeId={pageDefinition.id}
+          {title}
+          description={pageDefinition.description}
+          width={pageDefinition.width ?? 'normal'}
+          adsActive={false}
+        >
+          {@render pendingContent()}
+        </AppPage>
+      {:else}
         {@render pendingContent()}
-      </AppPage>
-    {:else}
-      {@render pendingContent()}
-    {/if}
-  {:then module}
-    <module.default />
-  {:catch}
-    <RouteLoadErrorPage />
-  {/await}
-{/key}
+      {/if}
+    {:then module}
+      {#if module}
+        <module.default />
+      {/if}
+    {:catch}
+      <RouteLoadErrorPage />
+    {/await}
+  {/key}
+{/if}
 
 <style>
+  .access-message {
+    display: grid;
+    justify-items: start;
+    gap: 0.75rem;
+    max-width: 60ch;
+  }
+
+  .access-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
   .pending-content {
     min-height: 55dvh;
     display: grid;

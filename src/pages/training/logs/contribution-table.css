@@ -1,0 +1,134 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-md);
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+h2 {
+  font-size: var(--font-lg);
+  margin: 0;
+}
+p {
+  font-size: var(--font-sm);
+  margin: var(--space-2) 0;
+  color: var(--text-secondary);
+}
+.table {
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  overflow: hidden;
+}
+.row {
+  --side: var(--run-a);
+  display: grid;
+  grid-template-columns: 1.55fr 0.65fr 0.7fr repeat(5, 1fr) 2fr;
+  align-items: center;
+  text-align: center;
+  min-height: 34px;
+  font-size: var(--font-sm);
+  gap: 1px;
+}
+.pair {
+  border-top: 1px solid var(--border-primary);
+}
+.pair:hover {
+  background: var(--surface-1);
+}
+.row.b {
+  --side: var(--run-b);
+}
+.heading {
+  font-size: var(--font-xs);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+}
+.row > :first-child {
+  padding-left: 12px;
+  text-align: left;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transform: translateY(17px);
+  overflow-wrap: anywhere;
+}
+.run {
+  color: var(--side);
+}
+.stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 4px;
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+.heading .stat {
+  color: var(--tone);
+}
+.bar {
+  margin: 0 10px;
+  position: relative;
+  text-align: right;
+  padding: 3px 6px;
+  isolation: isolate;
+}
+.bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fill);
+  background: var(--side);
+  opacity: 0.28;
+  z-index: -1;
+}
+@container (max-width:850px) {
+  .stat span {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 1.7fr 0.65fr 0.75fr repeat(5, 1fr) 1.4fr;
+  }
+  .bar {
+    margin-inline: 4px;
+  }
+}
+@container (max-width:580px) {
+  .row {
+    grid-template-columns: 25px 32px repeat(5, minmax(0, 1fr)) 1.4fr;
+    font-size: var(--font-xs);
+    min-height: 29px;
+  }
+  .name:empty,
+  .heading > :first-child {
+    display: none;
+  }
+  .name {
+    grid-column: 1/-1;
+    transform: none;
+    background: var(--surface-1);
+    padding: 4px;
+  }
+  .bar {
+    margin: 0;
+    padding: 2px;
+  }
+  .heading {
+    font-size: 10px;
+  }
+  .heading > :last-child {
+    line-height: 1.05;
+  }
+  .stat {
+    letter-spacing: -0.03em;
+  }
+  .pair .row span,
+  .bar {
+    font-size: clamp(9px, 2.95cqw, 12px);
+  }
+}

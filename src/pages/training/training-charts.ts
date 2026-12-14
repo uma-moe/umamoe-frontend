@@ -1,6 +1,7 @@
 import type { EChartsCoreOption } from 'echarts/core';
 import { statisticsChartStyle } from '@/pages/statistics/statistics-charts';
 import type { AnalyzedPhaseSummary, AnalyzedTurnRow } from './training-analysis';
+import type { PaceScenario } from './turn-pace';
 import type { CardLimitBreakSlice, ScenarioBenchmarks, TrainingRunFeedRow } from './training-types';
 
 export type TrajectoryMetric =
@@ -28,27 +29,14 @@ function buildPhaseMarkings(
   markArea?: Record<string, unknown>;
   markLine?: Record<string, unknown>;
 } {
-  const indexOfNearest = (target: number): number => {
-    let best = -1;
-    let bestDist = Infinity;
-    for (let i = 0; i < xTurns.length; i += 1) {
-      const dist = Math.abs(xTurns[i]! - target);
-      if (dist <= 2 && dist < bestDist) {
-        bestDist = dist;
-        best = i;
-      }
-    }
-    return best;
-  };
-
   const areas: Array<[Record<string, unknown>, Record<string, unknown>]> = [];
   const summerRanges: ReadonlyArray<[number, number, string]> = [
     [37, 40, 'Summer 1'],
     [61, 64, 'Summer 2']
   ];
   for (const [startT, endT, name] of summerRanges) {
-    const startIdx = indexOfNearest(startT);
-    const endIdx = indexOfNearest(endT);
+    const startIdx = xTurns.indexOf(startT);
+    const endIdx = xTurns.indexOf(endT);
     if (startIdx >= 0 && endIdx > startIdx) {
       areas.push([{ name, xAxis: `T${xTurns[startIdx]}` }, { xAxis: `T${xTurns[endIdx]}` }]);
     }
@@ -61,7 +49,7 @@ function buildPhaseMarkings(
     [73, 'Finals']
   ];
   for (const [turnNum, name] of phaseSplits) {
-    const idx = indexOfNearest(turnNum);
+    const idx = xTurns.indexOf(turnNum);
     if (idx > 0) {
       lines.push({ xAxis: `T${xTurns[idx]}`, name });
     }
@@ -75,12 +63,7 @@ function buildPhaseMarkings(
             itemStyle: {
               color: isLight ? 'rgba(245, 158, 11, 0.11)' : 'rgba(245, 158, 11, 0.08)'
             },
-            label: {
-              show: true,
-              position: 'insideTop',
-              fontSize: 10,
-              color: isLight ? '#92400e' : '#fbbf24'
-            },
+            label: { show: false },
             data: areas
           }
         }
@@ -114,12 +97,14 @@ export function buildTurnTrajectoryChart(
   turns: readonly AnalyzedTurnRow[],
   benchmark: ScenarioBenchmarks | null,
   metric: TrajectoryMetric,
-  finalSummary?: RunTrajectorySummaryPoint | null
+  finalSummary?: RunTrajectorySummaryPoint | null,
+  pace?: PaceScenario
 ): EChartsCoreOption {
   const style = statisticsChartStyle(theme);
   const isLight = theme === 'light';
   const benchByTurn = new Map((benchmark?.turn_curves ?? []).map((pt) => [pt.turn, pt]));
 
+  const statReference = metric === 'stat_sum' && turns.length ? pace?.turns : undefined;
   const turnNums = new Set<number>();
   for (const t of turns) turnNums.add(t.turn);
   if (metric !== 'turn_gain' && metric !== 'energy') {
@@ -142,7 +127,7 @@ export function buildTurnTrajectoryChart(
         textStyle: style.text
       },
       legend: { bottom: 2, textStyle: style.text },
-      grid: { left: 48, right: 18, top: 26, bottom: 54 },
+      grid: { left: 48, right: 18, top: 26, bottom: 77 },
       xAxis: {
         type: 'category',
         data: xLabels,
@@ -161,7 +146,12 @@ export function buildTurnTrajectoryChart(
         barMaxWidth: 14,
         itemStyle: { color: s.color },
         ...(seriesIdx === 0 ? phaseMarks : {}),
-        data: xTurns.map((t) => Math.max(0, turnMap.get(t)?.deltas[s.idx] ?? 0))
+        data: xTurns.map((t) => {
+          const current = turnMap.get(t);
+          const next = turnMap.get(t + 1);
+          if (!current?.recorded.stats || !next?.recorded.stats) return null;
+          return (next.stats[s.idx] ?? 0) - (current.stats[s.idx] ?? 0);
+        })
       }))
     };
   }
@@ -188,7 +178,7 @@ export function buildTurnTrajectoryChart(
         textStyle: style.text
       },
       legend: { bottom: 2, textStyle: style.text },
-      grid: { left: 48, right: 18, top: 26, bottom: 54 },
+      grid: { left: 48, right: 18, top: 26, bottom: 77 },
       xAxis: {
         type: 'category',
         data: xLabels,
@@ -222,7 +212,10 @@ export function buildTurnTrajectoryChart(
             },
             data: energyMarkLines
           },
-          data: xTurns.map((t) => turnMap.get(t)?.energy ?? null)
+          data: xTurns.map((t) => {
+            const row = turnMap.get(t);
+            return row?.recorded.energy ? row.energy : null;
+          })
         }
       ]
     };
@@ -239,7 +232,7 @@ export function buildTurnTrajectoryChart(
         textStyle: style.text
       },
       legend: { bottom: 2, textStyle: style.text },
-      grid: { left: 52, right: 20, top: 26, bottom: 54 },
+      grid: { left: 52, right: 20, top: 26, bottom: 77 },
       xAxis: {
         type: 'category',
         data: xLabels,
@@ -256,24 +249,28 @@ export function buildTurnTrajectoryChart(
         type: 'line',
         smooth: true,
         showSymbol: false,
-        connectNulls: true,
+        connectNulls: false,
         lineStyle: { width: 2.2, color: s.color },
         itemStyle: { color: s.color },
         ...(seriesIdx === 0 ? phaseMarks : {}),
-        data: xTurns.map((t) => turnMap.get(t)?.stats[s.idx] ?? null)
+        data: xTurns.map((t) => {
+          const row = turnMap.get(t);
+          return row?.recorded.stats ? row.stats[s.idx] : null;
+        })
       }))
     };
   }
 
   const pickTurnVal = (t: AnalyzedTurnRow | undefined): number | null => {
     if (!t) return null;
-    if (metric === 'stat_sum') return t.statSum;
+    if (metric === 'stat_sum') return t.recorded.stats ? t.statSum : null;
     if (metric === 'score') return t.scoreEst;
-    if (metric === 'sp') return t.skillPoints;
-    return t.fans;
+    if (metric === 'sp') return t.recorded.sp ? t.skillPoints : null;
+    return t.recorded.fans ? t.fans : null;
   };
 
   const pickBenchP50 = (t: number): number | null => {
+    if (statReference) return statReference.get(t)?.median ?? null;
     const pt = benchByTurn.get(t);
     if (!pt) return null;
     if (metric === 'stat_sum') return pt.stat_sum.p50;
@@ -283,6 +280,7 @@ export function buildTurnTrajectoryChart(
   };
 
   const pickBenchP90 = (t: number): number | null => {
+    if (statReference) return statReference.get(t)?.topTen ?? null;
     const pt = benchByTurn.get(t);
     if (!pt) return null;
     if (metric === 'stat_sum') return pt.stat_sum.p90;
@@ -292,13 +290,13 @@ export function buildTurnTrajectoryChart(
   };
 
   const series: unknown[] = [];
-  if (benchmark?.turn_curves.length) {
+  if (statReference?.size || benchmark?.turn_curves.length) {
     series.push({
       name: 'Scenario P90',
       type: 'line',
       smooth: true,
       showSymbol: false,
-      connectNulls: true,
+      connectNulls: false,
       lineStyle: { width: 1.5, type: 'dashed', color: '#ff8000' },
       itemStyle: { color: '#ff8000' },
       data: xTurns.map(pickBenchP90)
@@ -308,7 +306,7 @@ export function buildTurnTrajectoryChart(
       type: 'line',
       smooth: true,
       showSymbol: false,
-      connectNulls: true,
+      connectNulls: false,
       lineStyle: { width: 1.5, type: 'dotted', color: '#8b95a5' },
       itemStyle: { color: '#8b95a5' },
       data: xTurns.map(pickBenchP50)
@@ -321,7 +319,7 @@ export function buildTurnTrajectoryChart(
       type: 'line',
       smooth: true,
       showSymbol: turns.length <= 24,
-      connectNulls: true,
+      connectNulls: false,
       lineStyle: { width: 3, color: '#3b9eff' },
       itemStyle: { color: '#3b9eff' },
       areaStyle: { color: 'rgba(59, 158, 255, 0.12)' },
@@ -359,7 +357,7 @@ export function buildTurnTrajectoryChart(
       textStyle: style.text
     },
     legend: { bottom: 2, textStyle: style.text },
-    grid: { left: 58, right: 20, top: 24, bottom: 54 },
+    grid: { left: 58, right: 20, top: 24, bottom: 77 },
     xAxis: {
       type: 'category',
       data: xLabels,

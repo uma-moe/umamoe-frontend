@@ -2,6 +2,8 @@ import { RequestCache } from '@/services/cache/request-cache';
 import { appHttp } from '@/services/http/app-http';
 import { getAuthToken } from '@/services/auth/auth-token';
 
+import { readHighlights, type ProfileHighlights } from './records/records-data';
+
 const cache = new RequestCache();
 let cacheToken: string | undefined;
 const visibilityWrites = new Map<string, Promise<ProfileVisibility>>();
@@ -168,6 +170,7 @@ export interface StadiumMember {
 }
 
 export interface ProfileResponse {
+  highlights?: ProfileHighlights;
   trainer: TrainerProfile;
   circle: ProfileCircle | null;
   circle_history: CircleHistory[];
@@ -265,8 +268,13 @@ export const profileRepository = {
     const profile = await sessionCache().get(
       `profile:${accountId}`,
       profileTtlMs,
-      () =>
-        appHttp.request<ProfileResponse>(`/api/v4/user/profile/${encodeURIComponent(accountId)}`),
+      async () => {
+        const response = await appHttp.request<ProfileResponse & Record<string, unknown>>(
+          `/api/v4/user/profile/${encodeURIComponent(accountId)}`
+        );
+
+        return { ...response, highlights: readHighlights(response) };
+      },
       refresh
     );
 

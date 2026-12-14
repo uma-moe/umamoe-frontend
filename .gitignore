@@ -89,6 +89,7 @@ scripts/*
 !scripts/build-skill-explorer-providers.test.ts
 !scripts/verify-google-analytics-build.js
 !scripts/generate-favicon.mjs
+!scripts/export-report-rewards.mjs
 !scripts/generate-ai-metadata.mjs
 !scripts/check-performance-budgets.mjs
 !scripts/build-version.mjs

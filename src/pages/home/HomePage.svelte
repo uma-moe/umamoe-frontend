@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordsAccess } from '@/services/auth/auth-state';
   import { onDestroy } from 'svelte';
   import FeatureLink from '@/components/cards/FeatureLink.svelte';
   import LandingPage from '@/layouts/LandingPage.svelte';
@@ -61,6 +62,13 @@
       description: 'Replay and Compare Races'
     },
     {
+      href: '/training',
+      icon: 'chart' as const,
+      accent: 'primary',
+      title: 'Training Logs',
+      description: 'Compare turns and final builds'
+    },
+    {
       href: '/simulator/race',
       badgeHref: '/simulator',
       icon: 'stopwatch' as const,
@@ -94,7 +102,7 @@
       icon: 'rankings' as const,
       accent: 'warning',
       title: 'Rankings',
-      description: 'Trainer Fan Rankings'
+      description: 'Fans, training runs and achievements'
     }
   ];
 </script>
@@ -146,7 +154,14 @@
     </div>
   {/snippet}
   {#each links as link}
-    <FeatureLink {...link} />
+    {#if link.href !== '/training' || $recordsAccess}
+      <FeatureLink
+        {...link}
+        description={link.href === '/rankings' && !$recordsAccess
+          ? 'Trainer fan rankings'
+          : link.description}
+      />
+    {/if}
   {/each}
 </LandingPage>
 

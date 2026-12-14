@@ -3,6 +3,39 @@
   padding: var(--space-6) var(--page-gutter-current) var(--space-8);
   color: var(--color-text);
 }
+
+.profile-header.compact {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.compact .identity :global(.art) {
+  height: 44px;
+  width: 44px;
+}
+.compact h1 {
+  font-size: var(--font-md);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 510px) {
+  .compact .visibility-label {
+    display: none;
+  }
+  .compact .trainer-id > span:first-child {
+    display: none;
+  }
+  .compact .trainer-id {
+    flex-wrap: nowrap;
+  }
+  .compact .identity {
+    gap: var(--space-2);
+  }
+  .compact .owner-controls :global(.ui-button) {
+    padding-inline: var(--space-2);
+  }
+}
 .profile-layout,
 .trainer-summary {
   min-width: 0;
@@ -13,7 +46,7 @@
   min-width: 0;
 }
 .profile-tabs {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
 }
 .profile-header {
   display: grid;
@@ -220,31 +253,35 @@ h1 {
     margin-bottom: var(--space-4);
   }
 }
+
+.records-page {
+  padding-top: var(--space-2);
+}
+.records-page .profile-layout {
+  gap: 8px;
+}
+.records-page .profile-tabs {
+  margin-bottom: 8px;
+}
+.records-page .profile-tabs :global(.tab) {
+  flex: 1;
+  justify-content: center;
+}
+.records-page .compact .identity {
+  gap: 8px;
+}
+.records-page .compact .identity-copy {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 767px) {
+  .records-page .profile-main :global(.card--sm) {
+    padding: var(--space-2);
+  }
+}
 @media (max-width: 700px) {
-  .profile-tabs :global(.tabs) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow: visible;
-  }
-  .profile-tabs :global(.tab) {
-    min-width: 0;
-    min-height: 38px;
-    justify-content: flex-start;
-    gap: 5px;
-    padding: 5px 8px;
-    white-space: normal;
-    font-size: 11px;
-  }
-  .profile-tabs :global(.tab-label) {
-    min-width: 0;
-    line-height: 1.2;
-  }
-  .profile-tabs :global(svg) {
-    flex: none;
-  }
-  .profile-tabs :global(small) {
-    flex: none;
-    margin-left: auto;
-    font-size: 9px;
+  .records-page .compact .identity-copy {
+    display: block;
   }
 }

@@ -93,11 +93,16 @@ describe('crawlable route HTML', () => {
     }
   });
 
-  it('preserves noindex on account-owned and unfinished profile pages', () => {
+  it('preserves noindex on private records and shared run links', () => {
     for (const path of [
       '/profile/123/cm',
       '/profile/123/achievements',
       '/profile/123/titles',
+      '/profile/123/collection',
+      '/profile/123/scouts',
+      '/profile/123/runs',
+      '/profile/123/run/example',
+      '/training/runs/example',
       '/veterans/123',
       '/activity/123'
     ]) {

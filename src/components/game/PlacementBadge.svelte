@@ -44,7 +44,7 @@
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
-    border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     background: color-mix(in srgb, currentColor 9%, var(--surface-1));
     color: var(--color-text-muted);

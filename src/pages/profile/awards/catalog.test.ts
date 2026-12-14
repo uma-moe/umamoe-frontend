@@ -1,0 +1,146 @@
+import profileFixture from '../../../../tests/fixtures/resources/profile_catalog.json';
+import missionFixture from '../../../../tests/fixtures/resources/missions.json';
+import { readMissionCatalog, readProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
+import { it, expect } from 'vitest';
+import {
+  catalogProgress,
+  completionRate,
+  entriesFor,
+  filterCatalog,
+  type Progress,
+  recordsByKind
+} from './catalog';
+
+const missions = readMissionCatalog(missionFixture);
+const catalog = readProfileCatalog(profileFixture);
+
+it('keeps unsynced trophies separate from missions and deduplicates out-of-catalog awards', () => {
+  const entry = { kind: 'title' as const, id: 99999999, step: null, winners: [], date: '' };
+  const records = { awards: [entry, entry], missions: new Map() };
+  const titles = entriesFor({ kind: 'title', catalog }, recordsByKind(records, 'title'));
+
+  expect(titles.entries.filter((row) => row.id === entry.id)).toHaveLength(1);
+  expect(titles.progress.size).toBe(1);
+  expect(recordsByKind(records, 'trophy').size).toBe(0);
+});
+
+it('orders unfinished missions by their recorded fraction and keeps zero progress', () => {
+  const progress = new Map([
+    [1, { complete: false, progress: 0, date: '' }],
+    [2, { complete: false, progress: 3, date: '' }],
+    [3, { complete: false, progress: 2, date: '' }],
+    [4, { complete: true, progress: 4, date: '' }]
+  ]);
+  const entries = [5, 10, 3, 4].map((goal, i) => ({
+    name: 'Mission',
+    detail: '',
+    group: 'Main',
+    id: i + 1,
+    goal
+  }));
+
+  const result = filterCatalog(
+    { entries, progress },
+    {
+      query: '',
+      group: '',
+      sort: 'closest',
+      status: 'started',
+      population: { status: 'loading' },
+      winnerName: () => ''
+    }
+  );
+
+  expect(result.map((item) => item.id)).toEqual([3, 2, 1]);
+});
+
+it('puts unfinished missions first and keeps event dailies separate from routine dailies', () => {
+  const entries = entriesFor(
+    { kind: 'mission', missions },
+    new Map([
+      [301000, { complete: true, progress: null, date: '' }],
+      [301001, { complete: false, progress: 0, date: '' }]
+    ])
+  );
+
+  const shown = filterCatalog(entries, {
+    query: '',
+    group: '',
+    sort: 'id',
+    status: 'all',
+    population: { status: 'loading' },
+    winnerName: () => ''
+  });
+
+  expect(shown.slice(0, 2).map((row) => row.id)).toEqual([301001, 301000]);
+  expect(shown.some((row) => [100000, 100010, 3000001].includes(row.id))).toBe(false);
+  expect(shown.find((row) => row.id === 2000001)?.group).toBe('Event dailies');
+  expect(shown.some((row) => row.name === 'Win 100 Daily Races')).toBe(true);
+});
+
+it('counts active completions and progress against the same set of mission windows', () => {
+  const complete = { complete: true, progress: null, date: '' };
+  const partial = { complete: false, progress: 0, date: '' };
+  const records = new Map<number, Progress>([
+    [301000, complete],
+    [301001, partial],
+    [2000001, complete],
+    [2100010, partial],
+    [99999999, complete]
+  ]);
+  const data = entriesFor({ kind: 'mission', missions }, records);
+  const now = Date.parse('2026-12-13T00:00:00Z');
+
+  const all = catalogProgress(data, 'all', now);
+  const active = catalogProgress(data, 'available', now);
+
+  expect(all.completed).toBe(3);
+  expect(all.pending).toBe(2);
+  expect(active.completed).toBe(1);
+  expect(active.pending).toBe(1);
+  expect(active.entries.length).toBeLessThan(all.entries.length);
+  expect(active.entries.some((row) => row.id === 99999999)).toBe(false);
+});
+
+it('opens and closes event dailies at Global server time including the last second', () => {
+  const data = entriesFor({ kind: 'mission', missions }, new Map());
+  const includesDaily = (timestamp: string) => {
+    const view = catalogProgress(data, 'available', Date.parse(timestamp));
+    return view.entries.some((row) => row.id === 2000001);
+  };
+
+  expect(includesDaily('2025-07-06T21:59:59Z')).toBe(false);
+  expect(includesDaily('2025-07-06T22:00:00Z')).toBe(true);
+  expect(includesDaily('2025-07-07T14:59:59.999Z')).toBe(true);
+  expect(includesDaily('2025-07-07T15:00:00Z')).toBe(false);
+});
+
+it('reserves 100% for fully completed collections even with thousands of missions', () => {
+  expect(completionRate(0, 0)).toBe('-');
+  expect(completionRate(0, 3702)).toBe('0%');
+  expect(completionRate(1, 3702)).toBe('<0.1%');
+  expect(completionRate(3701, 3702)).toBe('>99.9%');
+  expect(completionRate(3702, 3702)).toBe('100%');
+});
+
+it('rejects invalid time windows, duplicate IDs and foreign mission artwork', () => {
+  const item = missions[0];
+  if (!item) throw new Error('Empty fixture');
+
+  expect(() => readMissionCatalog([{ ...item, end: item.start }])).toThrow('schedule');
+  expect(() => readMissionCatalog([item, item])).toThrow('mission ID');
+  const reward = { ...item.reward, art: 'https://other.invalid/reward.webp' };
+  expect(() => readMissionCatalog([{ ...item, reward }])).toThrow('artwork');
+});
+
+it('recounts each category when the availability window changes', () => {
+  const data = entriesFor(
+    { kind: 'mission', missions },
+    new Map([[2000001, { complete: true, progress: null, date: '' }]])
+  );
+  const before = catalogProgress(data, 'available', Date.parse('2025-07-07T10:00:00Z'));
+  const after = catalogProgress(data, 'available', Date.parse('2025-07-07T16:00:00Z'));
+
+  expect(before.options.find((o) => o.value === 'Event dailies')?.description).toMatch(/^1 \/ /);
+  expect(after.options.some((o) => o.description.startsWith('1 /'))).toBe(false);
+});

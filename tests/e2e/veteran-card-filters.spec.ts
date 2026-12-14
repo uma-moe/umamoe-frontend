@@ -43,7 +43,9 @@ test('cards show compact affinity above combined sparks and retain inline stats 
   await expect(card.getByLabel('Main affinity: 25', { exact: true })).toBeVisible();
   await expect(card.getByLabel('P1 affinity: 10', { exact: true })).toBeVisible();
   await expect(card.getByLabel('P2 affinity: 15', { exact: true })).toBeVisible();
-  await expect(card.locator('.sp-total')).toHaveText('200 SP total');
+  const points = card.locator('footer .skill-points');
+  await expect(points).toHaveText('200 SP');
+  await expect(points).toHaveAttribute('title', /base cost of learned skills/);
   await expect(card.locator('.stat-total')).toHaveText('5,020 Total Stats');
   await expect(page.getByRole('navigation', { name: 'Browse by distance' })).toHaveCount(0);
   const name = (await card.locator('.skill-name').first().boundingBox())!;
@@ -57,20 +59,25 @@ test('cards show compact affinity above combined sparks and retain inline stats 
   expect(affinity.y + affinity.height).toBeLessThanOrEqual(
     (await card.locator('.sparks').boundingBox())!.y
   );
-  await card
-    .getByRole('button', { name: 'Filter by Speed: 6 stars (family total)', exact: true })
-    .click();
-
-  await expect(page.locator('.active-filter-chips')).toContainText(
-    'Speed total 6★+ (Veteran + parents)'
-  );
   const matchedSpark = card.getByRole('button', {
     name: 'Filter by Speed: 6 stars (family total)',
     exact: true
   });
 
+  const chip = matchedSpark.locator('.spark');
+  const initial = await chip.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { border: style.borderColor, fill: style.backgroundColor };
+  });
+
+  await matchedSpark.click();
+  await expect(page.locator('.active-filter-chips')).toContainText(
+    'Speed total 6★+ (Veteran + parents)'
+  );
   await expect(matchedSpark).toHaveCSS('outline-style', 'none');
-  await expect(matchedSpark.locator('.spark')).toHaveCSS('border-color', 'rgb(255, 215, 0)');
+  await expect(chip).toHaveCSS('border-color', initial.border);
+  await expect(chip).toHaveCSS('box-shadow', 'none');
+  await expect(chip).not.toHaveCSS('background-color', initial.fill);
   await expect(card.locator('.spark.matched')).toHaveCount(1);
   await card.screenshot({ path: testInfo.outputPath('matched-spark.png') });
   await page

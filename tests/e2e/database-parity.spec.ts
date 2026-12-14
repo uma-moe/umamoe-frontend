@@ -765,10 +765,9 @@ test('Database highlights selected factors without highlighting other parent sou
   const card = page.locator('.inheritance-card');
   await expect(card.locator('.matched-filter')).toHaveCount(1);
   await expect(card.locator('.matched-filter')).toContainText('Speed');
-  await expect(card.locator('.matched-filter .spark')).toHaveCSS(
-    'border-color',
-    'rgb(255, 215, 0)'
-  );
+  const highlighted = card.locator('.matched-filter .spark');
+  await expect(highlighted).toHaveCSS('font-weight', '700');
+  await expect(highlighted).toHaveCSS('box-shadow', 'none');
   await card.getByTitle('Focus primary parent sparks. Click again to clear.').click();
   await expect(card.locator('.matched-filter')).toHaveCount(0);
   await card.getByTitle('Focus primary parent sparks. Click again to clear.').click();

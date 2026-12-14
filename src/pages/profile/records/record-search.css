@@ -1,0 +1,14 @@
+.search {
+  flex: 1 1 190px;
+  max-width: 340px;
+  min-width: 0;
+}
+@media (max-width: 540px) {
+  .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .toolbar {
+    gap: var(--space-2);
+  }
+}

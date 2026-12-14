@@ -148,7 +148,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.25rem 0.5rem;
-    border: 1px solid var(--spark-border-color, rgb(var(--spark-rgb) / 0.5));
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     background: rgb(var(--spark-rgb) / 0.15);
     color: var(--spark-color);
@@ -170,7 +170,7 @@
     --spark-color: var(--accent-secondary);
   }
   .spark.matched {
-    --spark-border-color: var(--border-strong);
+    font-weight: 700;
     background: color-mix(in srgb, var(--color-gold) 16%, rgb(var(--spark-rgb) / 0.15));
   }
   .spark.matched .star {
@@ -276,7 +276,7 @@
     min-height: 24px;
     padding: 0;
     border: 0;
-    border-left: 1px solid rgb(var(--spark-rgb) / 0.3);
+    border-left: 1px solid var(--border-primary);
     border-radius: 0 2px 2px 0;
     color: inherit;
     background: transparent;

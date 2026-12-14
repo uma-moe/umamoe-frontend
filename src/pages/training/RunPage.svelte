@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { loadTrainingCatalog } from '@/lib/game-data/training-catalog';
+
   import { router } from '@/routes/router';
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { authRepository } from '@/services/auth/auth-repository';
@@ -12,6 +14,7 @@
   import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
   import { companionRepository } from '@/pages/companion/companion-repository';
   import { buildDetailFromShared } from './run-links';
+  import { comparisonPath, logKey } from './logs/log-repository';
   import RunSharing from './RunSharing.svelte';
   import RunAnalysisView from './RunAnalysisView.svelte';
 
@@ -45,17 +48,19 @@
       route.kind === 'owner'
         ? companionRepository.getRunDetail(route.accountId, route.runId, true)
         : companionRepository.getPublicRunShare(route.shareId, true).then(buildDetailFromShared);
-    const [run, characters, skills, cards] = await Promise.all([
+    const [run, characters, skills, cards, training] = await Promise.all([
       record,
       loadCharacters(),
       loadSkills(),
-      loadSupportCards()
+      loadSupportCards(),
+      loadTrainingCatalog()
     ]);
 
     return {
       kind: 'run' as const,
       run,
       characters,
+      training,
       skills,
       supportCards: new Map(cards.map((card) => [Number(card.id), card]))
     };
@@ -77,14 +82,27 @@
 >
   <div class="run-page">
     <header>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="arrow-left"
-        href="/companion/runs"
-      >
-        Training runs
-      </Button>
+      {#if target.kind === 'owner'}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="arrow-left"
+          href={router.route.search.from === 'companion'
+            ? '/companion/runs'
+            : '/profile/' + target.accountId + '/runs'}
+        >
+          Training runs
+        </Button>
+      {:else}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="arrow-left"
+          href="/rankings/runs"
+        >
+          Run rankings
+        </Button>
+      {/if}
       <h1>{target.kind === 'owner' ? 'Run details' : 'Shared run'}</h1>
     </header>
     {#if !request}
@@ -116,15 +134,52 @@
           </EmptyState>
         {:else}
           {#key result.run}
-            {#if target.kind === 'owner'}
-              <div class="sharing">
+            <div class="sharing">
+              <Button
+                size="sm"
+                variant="ghost"
+                href={'/training?view=statistics&region=' +
+                  encodeURIComponent(result.run.region) +
+                  '&mode=' +
+                  encodeURIComponent(result.run.run_mode) +
+                  '&scenario=' +
+                  Number(result.run.scenario_id) +
+                  '&rating=' +
+                  Number(result.run.rank_score)}
+              >
+                Global analytics
+              </Button>
+              {#if result.run.has_turn_log}
+                {@const key =
+                  target.kind === 'owner'
+                    ? logKey({ kind: 'owner', account: target.accountId, run: target.runId })
+                    : logKey({ kind: 'shared', share: target.shareId })}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  href={comparisonPath(key)}
+                  icon="chart"
+                >
+                  Compare
+                </Button>
+              {/if}
+              {#if target.kind === 'owner'}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="trophy"
+                  href="/rankings/runs"
+                >
+                  Run rankings
+                </Button>
                 <RunSharing
                   run={result.run}
                   updated={() => attempt++}
                 />
-              </div>
-            {/if}
+              {/if}
+            </div>
             <RunAnalysisView
+              training={result.training}
               run={result.run}
               characters={result.characters}
               skills={result.skills}
@@ -176,6 +231,7 @@
   }
   .sharing {
     justify-content: flex-end;
+    flex-wrap: wrap;
   }
   h1 {
     font-size: var(--font-lg);

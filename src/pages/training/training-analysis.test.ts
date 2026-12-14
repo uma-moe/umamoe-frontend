@@ -4,6 +4,7 @@ import path from 'node:path';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { compile, preprocess } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
+
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { TrainingRunDetail, TrainingRunRow } from '@/pages/companion/companion-repository';
 import {
@@ -45,8 +46,8 @@ describe('Training analytics Svelte 5 components compile cleanly with zero warni
   }
 });
 
-describe('FFLogs parse tiering & percentile interpolation', () => {
-  it('assigns FFLogs color tiers cleanly at every boundary', () => {
+describe('parse tiering & percentile interpolation', () => {
+  it('assigns color tiers cleanly at every boundary', () => {
     expect(getParseTier(100).tier).toBe('gold');
     expect(getParseTier(99).tier).toBe('pink');
     expect(getParseTier(95).tier).toBe('orange');
@@ -302,7 +303,7 @@ describe('LB-aware Decks I can build & filter parity', () => {
   });
 });
 
-describe('FFLogs-style turn-by-turn run analyzer & coaching insights', () => {
+describe('Recorded run analysis', () => {
   it('analyzes lossless turn logs, detects rainbows, failures, wasted energy, and bond tempo', () => {
     const preview = buildPreviewTrainingDataset();
     const benchmark = preview.benchmarks.scenarios.find((s) => s.scenario_id === 5) ?? null;
@@ -449,10 +450,12 @@ describe('FFLogs-style turn-by-turn run analyzer & coaching insights', () => {
     expect(report.turns).toHaveLength(3);
     expect(report.totalRainbows).toBe(1);
     expect(report.totalFailures).toBe(1);
-    expect(report.riskyClicks).toBe(1);
+    // The failed turn has no recorded choice, so the offered 30% risk is unconfirmed.
+    expect(report.turns[1]?.failRate).toBeNull();
+    expect(report.riskyClicks).toBe(0);
     expect(report.parsePct).toBeGreaterThan(90);
     expect(report.cards[0]?.turnToOrange).toBe(20);
-    expect(report.insights.some((i) => i.category === 'Risk')).toBe(true);
+    expect(report.insights.some((i) => i.category === 'Risk')).toBe(false);
     expect(report.insights.some((i) => i.category === 'Parse')).toBe(true);
   });
 
@@ -617,43 +620,10 @@ describe('FFLogs-style turn-by-turn run analyzer & coaching insights', () => {
     expect(report.turns[0]?.action).toBe('training');
     expect(report.turns[0]?.facility).toBe(0);
     expect(report.turns[0]?.isRainbow).toBe(true);
-    expect(report.turns[0]?.hintsGained).toEqual([200331]);
+    expect(report.turns[0]?.hintsGained).toMatchObject([{ skillId: 200331, gain: 2, level: 2 }]);
     expect(report.turns[1]?.action).toBe('infirmary');
     expect(report.cards[0]?.bondAtTurn24).toBe(85);
     expect(report.cards[0]?.limitBreak).toBe(2);
-  });
-});
-
-describe('6-trainee Career Schedule Comparator & Reset Timer', () => {
-  it('flags aligned turns green and conflicting turns red across real Global master.mdb schedules', () => {
-    // Verified against Global master.mdb:
-    // Mayano Top Gun (102401 -> chara 1024) has Hanshin Daishoten on Turn 54;
-    // Maruzensky (100401 -> chara 1004) has Osaka Hai on Turn 54 -> REAL Conflict!
-    // Both share Arima Kinen on Turn 48 and Tenno Sho (Autumn) on Turn 68 -> Compatible!
-    const cells = compareCareerSchedules(
-      [102401, 100401, null, null, null, null],
-      DEFAULT_TRAINEE_GOAL_SCHEDULES
-    );
-    expect(cells).toHaveLength(72);
-    expect(cells[53]?.state).toBe('conflict');
-    expect(cells[47]?.state).toBe('compatible');
-    expect(cells[67]?.state).toBe('compatible');
-    expect(cells[36]?.isSummerCamp).toBe(true);
-
-    // Outfit card_id (100602 Christmas Oguri Cap) resolves chara_id 1006 schedule seamlessly
-    const outfitCells = compareCareerSchedules(
-      [100602, null, null, null, null, null],
-      DEFAULT_TRAINEE_GOAL_SCHEDULES
-    );
-    expect(outfitCells[32]?.entries[0]?.raceName).toBe('NHK Mile Cup');
-    expect(DEFAULT_TRAINEE_GOAL_SCHEDULES.size).toBeGreaterThanOrEqual(70);
-  });
-
-  it('computes daily reset countdown cleanly across UTC rollover', () => {
-    const before = new Date('2026-12-05T13:15:00Z');
-    expect(formatCountdownHm(msUntilDailyReset(before))).toBe('1h 45m');
-    const after = new Date('2026-12-05T16:00:00Z');
-    expect(formatCountdownHm(msUntilDailyReset(after))).toBe('23h 00m');
   });
 
   it('maps support card type strings including intelligence/wisdom/wit and handles summary-only runs', () => {
@@ -703,119 +673,6 @@ describe('6-trainee Career Schedule Comparator & Reset Timer', () => {
     expect(report.statSum).toBe(0);
     expect(report.parsePct).toBe(50);
     expect(report.insights.some((i) => i.category === 'Telemetry')).toBe(true);
-  });
-
-  it('builds a rich deterministic preview turn log that parses into full FFLogs analytics', () => {
-    const preview = buildPreviewTrainingDataset();
-    const runRow = preview.runs.runs.find((r) => r.has_turn_log)!;
-    const turnLog = buildPreviewTurnLog(runRow);
-    expect(turnLog.length).toBeGreaterThanOrEqual(70);
-
-    const cardTypes = new Map<number, number>([
-      [30028, 0],
-      [30107, 0],
-      [30037, 4],
-      [30080, 2],
-      [30016, 4],
-      [30137, 6]
-    ]);
-    const bench =
-      preview.benchmarks.scenarios.find((s) => s.scenario_id === runRow.scenario_id) ?? null;
-    const report = analyzeTrainingRun(
-      {
-        run_id: runRow.run_id,
-        account_id: 'community',
-        trained_chara_id: null,
-        card_id: runRow.card_id,
-        scenario_id: runRow.scenario_id,
-        region: runRow.region,
-        run_mode: 'manual',
-        status: 'completed',
-        has_turn_log: true,
-        turn_count: runRow.turn_count,
-        last_turn: runRow.turn_count,
-        r2_key: null,
-        r2_prefix: null,
-        r2_turns_prefix: null,
-        r2_archived_key: null,
-        r2_size_bytes: null,
-        rank_score: runRow.rank_score,
-        luck_score: runRow.luck_score,
-        final_stats: {
-          speed: runRow.stats[0],
-          stamina: runRow.stats[1],
-          power: runRow.stats[2],
-          guts: runRow.stats[3],
-          wit: runRow.stats[4]
-        },
-        deck: runRow.deck_cards,
-        parents: [],
-        sparks: {},
-        summary_metrics: {
-          unspent_sp: runRow.unspent_sp,
-          races_run: runRow.races_run,
-          fans: runRow.fans
-        },
-        share_id: null,
-        visibility: 'public',
-        share_scope: 'full_replay',
-        redact_trainer: true,
-        started_at: null,
-        completed_at: runRow.completed_at,
-        created_at: runRow.completed_at,
-        updated_at: runRow.completed_at,
-        turn_log: turnLog
-      },
-      bench,
-      cardTypes
-    );
-
-    expect(report.turns.length).toBeGreaterThanOrEqual(70);
-    expect(report.totalRainbows).toBeGreaterThan(0);
-    expect(report.phases.some((p) => p.trainings > 0)).toBe(true);
-    expect(report.cards.some((c) => c.appearances > 0 && c.turnToOrange !== null)).toBe(true);
-    // Invariant: no support card can ever appear more than once per turn
-    for (const card of report.cards) {
-      expect(card.appearances).toBeLessThanOrEqual(report.turns.length);
-    }
-    // Authentic Umamusume stat pairs: Wit training must not gain Stamina, Power training must not gain Wit
-    for (let i = 0; i + 1 < report.turns.length; i += 1) {
-      const cur = report.turns[i]!;
-      const next = report.turns[i + 1]!;
-      if (cur.action === 'training' && cur.facility === 4) {
-        expect(next.deltas[1]).toBe(0);
-      }
-      if (cur.action === 'training' && cur.facility === 2) {
-        expect(next.deltas[4]).toBe(0);
-      }
-    }
-  });
-
-  it('keeps preview leaderboards strictly sorted descending and parse percentiles consistent with benchmarks', () => {
-    const preview = buildPreviewTrainingDataset();
-    const isDesc = (arr: readonly number[]) => arr.every((v, i) => i === 0 || arr[i - 1]! >= v);
-
-    expect(isDesc(preview.overview.top_runs_30d.map((r) => r.rank_score))).toBe(true);
-
-    // Every preview run's feed parse_pct matches RunAnalysisView's benchmark interpolation
-    const benchMap = new Map(preview.benchmarks.scenarios.map((s) => [s.scenario_id, s]));
-    for (const row of preview.runs.runs) {
-      const bench = benchMap.get(row.scenario_id)!;
-      expect(row.parse_pct).toBe(interpolatePercentile(row.rank_score, bench.score_percentiles));
-    }
-
-    // Summary-only trajectory chart plots a final summary marker alongside P50/P90 benchmarks
-    const gmBench = benchMap.get(5)!;
-    const summaryChart = buildTurnTrajectoryChart('dark', [], gmBench, 'stat_sum', {
-      statSum: 4120,
-      score: 19420,
-      sp: 3120,
-      fans: 589200
-    });
-    const series = (summaryChart.series ?? []) as Array<{ name: string; data: unknown[] }>;
-    const finalSeries = series.find((s) => s.name === 'This Run (Final)');
-    expect(finalSeries).toBeDefined();
-    expect(finalSeries?.data[finalSeries.data.length - 1]).toBe(4120);
   });
 
   it('attributes rainbows & failures on explicitAction turns and reads chara_info.total_races', () => {
@@ -964,6 +821,192 @@ describe('6-trainee Career Schedule Comparator & Reset Timer', () => {
     expect(raceReport.races).toHaveLength(1);
     expect(raceReport.races[0]?.turn).toBe(12);
     expect(raceReport.races[0]?.fanGain).toBe(40);
+  });
+
+  it('decodes legacy raw factors, parent factor_id_array, and final_stats.wiz cleanly', () => {
+    const legacyDetail: TrainingRunDetail = {
+      run_id: 'legacy-1',
+      account_id: '123456789012',
+      trained_chara_id: 77,
+      card_id: 103801,
+      scenario_id: 5,
+      region: 'global',
+      run_mode: 'manual',
+      status: 'completed',
+      has_turn_log: false,
+      turn_count: 78,
+      last_turn: 78,
+      r2_key: null,
+      r2_prefix: null,
+      r2_turns_prefix: null,
+      r2_archived_key: null,
+      r2_size_bytes: null,
+      rank_score: 23500,
+      luck_score: null,
+      final_stats: { speed: 1200, stamina: 800, power: 1100, guts: 600, wiz: 950 },
+      deck: [30028],
+      parents: [
+        {
+          position_id: 10,
+          card_id: 106701,
+          rank: 18500,
+          factor_id_array: [103, 1202, 2003302]
+        }
+      ],
+      sparks: {
+        factors: [
+          { factor_id: 303, level: 3 },
+          { factor_id: 3202, level: 2 },
+          { factor_id: 10060102, level: 2 },
+          { factor_id: 2003301, level: 1 }
+        ]
+      },
+      summary_metrics: { turns: 78, fans: 120000 },
+      share_id: null,
+      visibility: 'private',
+      share_scope: 'summary_only',
+      redact_trainer: false,
+      started_at: null,
+      completed_at: '2026-12-09T00:00:00Z',
+      created_at: '2026-12-09T00:00:00Z',
+      updated_at: '2026-12-09T00:00:00Z',
+      turn_log: null
+    };
+
+    const report = analyzeTrainingRun(legacyDetail, null);
+    expect(report.finalStats).toEqual([1200, 800, 1100, 600, 950]);
+    expect(report.sparks).toEqual({
+      blueStat: 'Power',
+      blueStars: 3,
+      pinkType: 'Mile',
+      pinkStars: 2,
+      greenStars: 2,
+      whiteCount: 1,
+      total3Star: 1
+    });
+    expect(report.parents).toEqual([
+      {
+        cardId: 106701,
+        blueStars: 3,
+        pinkStars: 2,
+        greenStars: 0,
+        whiteCount: 1,
+        rankScore: 18500,
+        isBorrowed: false
+      }
+    ]);
+  });
+  it('builds a rich deterministic preview turn log that parses into full FFLogs analytics', () => {
+    const preview = buildPreviewTrainingDataset();
+    const runRow = preview.runs.runs.find((r) => r.has_turn_log)!;
+    const turnLog = buildPreviewTurnLog(runRow);
+    expect(turnLog.length).toBeGreaterThanOrEqual(70);
+
+    const cardTypes = new Map<number, number>([
+      [30028, 0],
+      [30107, 0],
+      [30037, 4],
+      [30080, 2],
+      [30016, 4],
+      [30137, 6]
+    ]);
+    const bench =
+      preview.benchmarks.scenarios.find((s) => s.scenario_id === runRow.scenario_id) ?? null;
+    const report = analyzeTrainingRun(
+      {
+        run_id: runRow.run_id,
+        account_id: 'community',
+        trained_chara_id: null,
+        card_id: runRow.card_id,
+        scenario_id: runRow.scenario_id,
+        region: runRow.region,
+        run_mode: 'manual',
+        status: 'completed',
+        has_turn_log: true,
+        turn_count: runRow.turn_count,
+        last_turn: runRow.turn_count,
+        r2_key: null,
+        r2_prefix: null,
+        r2_turns_prefix: null,
+        r2_archived_key: null,
+        r2_size_bytes: null,
+        rank_score: runRow.rank_score,
+        luck_score: runRow.luck_score,
+        final_stats: {
+          speed: runRow.stats[0],
+          stamina: runRow.stats[1],
+          power: runRow.stats[2],
+          guts: runRow.stats[3],
+          wit: runRow.stats[4]
+        },
+        deck: runRow.deck_cards,
+        parents: [],
+        sparks: {},
+        summary_metrics: {
+          unspent_sp: runRow.unspent_sp,
+          races_run: runRow.races_run,
+          fans: runRow.fans
+        },
+        share_id: null,
+        visibility: 'public',
+        share_scope: 'full_replay',
+        redact_trainer: true,
+        started_at: null,
+        completed_at: runRow.completed_at,
+        created_at: runRow.completed_at,
+        updated_at: runRow.completed_at,
+        turn_log: turnLog
+      },
+      bench,
+      cardTypes
+    );
+
+    expect(report.turns.length).toBeGreaterThanOrEqual(70);
+    expect(report.totalRainbows).toBeGreaterThan(0);
+    expect(report.phases.some((p) => p.trainings > 0)).toBe(true);
+    expect(report.cards.some((c) => c.appearances > 0 && c.turnToOrange !== null)).toBe(true);
+    // Invariant: no support card can ever appear more than once per turn
+    for (const card of report.cards) {
+      expect(card.appearances).toBeLessThanOrEqual(report.turns.length);
+    }
+    // Authentic Umamusume stat pairs: Wit training must not gain Stamina, Power training must not gain Wit
+    for (let i = 0; i + 1 < report.turns.length; i += 1) {
+      const cur = report.turns[i]!;
+      const next = report.turns[i + 1]!;
+      if (cur.action === 'training' && cur.facility === 4) {
+        expect(next.deltas[1]).toBe(0);
+      }
+      if (cur.action === 'training' && cur.facility === 2) {
+        expect(next.deltas[4]).toBe(0);
+      }
+    }
+  });
+
+  it('keeps preview leaderboards strictly sorted descending and parse percentiles consistent with benchmarks', () => {
+    const preview = buildPreviewTrainingDataset();
+    const isDesc = (arr: readonly number[]) => arr.every((v, i) => i === 0 || arr[i - 1]! >= v);
+
+    expect(isDesc(preview.overview.top_runs_30d.map((r) => r.rank_score))).toBe(true);
+
+    // Every preview run's feed parse_pct matches RunAnalysisView's benchmark interpolation
+    const benchMap = new Map(preview.benchmarks.scenarios.map((s) => [s.scenario_id, s]));
+    for (const row of preview.runs.runs) {
+      const bench = benchMap.get(row.scenario_id)!;
+      expect(row.parse_pct).toBe(interpolatePercentile(row.rank_score, bench.score_percentiles));
+    }
+
+    // Summary-only trajectory chart plots a final summary marker alongside P50/P90 benchmarks
+    const gmBench = benchMap.get(5)!;
+    const summaryChart = buildTurnTrajectoryChart('dark', [], gmBench, 'stat_sum', {
+      statSum: 4120,
+      score: 19420,
+      sp: 3120,
+      fans: 589200
+    });
+    const series = (summaryChart.series ?? []) as Array<{ name: string; data: unknown[] }>;
+    const finalSeries = series.find((s) => s.name === 'This Run (Final)');
+    expect(finalSeries).toBeDefined();
+    expect(finalSeries?.data[finalSeries.data.length - 1]).toBe(4120);
   });
 
   it('extracts offered facilities, luck summary, action counts, skills, and turn_gain/energy charts for per-run breakdown', () => {
@@ -1147,5 +1190,38 @@ describe('6-trainee Career Schedule Comparator & Reset Timer', () => {
         isBorrowed: false
       }
     ]);
+  });
+});
+
+describe('6-trainee Career Schedule Comparator & Reset Timer', () => {
+  it('flags aligned turns green and conflicting turns red across real Global master.mdb schedules', () => {
+    // Verified against Global master.mdb:
+    // Mayano Top Gun (102401 -> chara 1024) has Hanshin Daishoten on Turn 54;
+    // Maruzensky (100401 -> chara 1004) has Osaka Hai on Turn 54 -> REAL Conflict!
+    // Both share Arima Kinen on Turn 48 and Tenno Sho (Autumn) on Turn 68 -> Compatible!
+    const cells = compareCareerSchedules(
+      [102401, 100401, null, null, null, null],
+      DEFAULT_TRAINEE_GOAL_SCHEDULES
+    );
+    expect(cells).toHaveLength(72);
+    expect(cells[53]?.state).toBe('conflict');
+    expect(cells[47]?.state).toBe('compatible');
+    expect(cells[67]?.state).toBe('compatible');
+    expect(cells[36]?.isSummerCamp).toBe(true);
+
+    // Outfit card_id (100602 Christmas Oguri Cap) resolves chara_id 1006 schedule seamlessly
+    const outfitCells = compareCareerSchedules(
+      [100602, null, null, null, null, null],
+      DEFAULT_TRAINEE_GOAL_SCHEDULES
+    );
+    expect(outfitCells[32]?.entries[0]?.raceName).toBe('NHK Mile Cup');
+    expect(DEFAULT_TRAINEE_GOAL_SCHEDULES.size).toBeGreaterThanOrEqual(70);
+  });
+
+  it('computes daily reset countdown cleanly across UTC rollover', () => {
+    const before = new Date('2026-12-05T13:15:00Z');
+    expect(formatCountdownHm(msUntilDailyReset(before))).toBe('1h 45m');
+    const after = new Date('2026-12-05T16:00:00Z');
+    expect(formatCountdownHm(msUntilDailyReset(after))).toBe('23h 00m');
   });
 });

@@ -1,0 +1,243 @@
+import {
+  courseLabel,
+  loadMissions,
+  loadProfileCatalog,
+  type MissionReward,
+  type ProfileCatalog
+} from '@/lib/game-data/profile/profile-catalog';
+import { percent, type Award } from '../records/records-data';
+import type { Population } from '../records/collection-progress';
+import { missionDates, missionGroup, type MissionStatus, type MissionWindow } from './missions';
+
+export type Kind = 'title' | 'trophy' | 'mission';
+export const labels = { title: 'Titles', trophy: 'Trophies', mission: 'Missions' };
+export interface Progress extends MissionStatus {
+  award?: Award;
+}
+export interface Entry {
+  reward?: MissionReward;
+  banner?: number;
+  rank?: number | null;
+  id: number;
+  name: string;
+  group: string;
+  detail: string;
+  goal?: number;
+  window?: MissionWindow;
+}
+export type MissionScope = 'all' | 'available';
+
+export interface CatalogRecords {
+  awards: Award[];
+  missions: ReadonlyMap<number, MissionStatus>;
+}
+
+export function recordsByKind(records: CatalogRecords, kind: Kind): ReadonlyMap<number, Progress> {
+  if (kind === 'mission') return records.missions;
+
+  const result = new Map<number, Progress>();
+  for (const award of records.awards) {
+    if (award.kind === kind)
+      result.set(award.id, { award, date: award.date, complete: true, progress: null });
+  }
+  return result;
+}
+
+type Source =
+  | { kind: 'mission'; missions: Awaited<ReturnType<typeof loadMissions>> }
+  | { kind: 'title' | 'trophy'; catalog: ProfileCatalog };
+
+export async function loadEntries(
+  kind: Kind,
+  progress: ReadonlyMap<number, Progress>,
+  catalog?: ProfileCatalog
+) {
+  if (kind === 'mission') return entriesFor({ kind, missions: await loadMissions() }, progress);
+
+  return entriesFor({ kind, catalog: catalog ?? (await loadProfileCatalog()) }, progress);
+}
+
+export function entriesFor(source: Source, progress: ReadonlyMap<number, Progress>) {
+  const { kind } = source;
+  const entries = catalogEntries(source);
+  const ids = new Set(entries.map((row) => row.id));
+
+  for (const id of progress.keys()) {
+    if (ids.has(id)) continue;
+
+    const name = {
+      title: 'Unlisted title',
+      trophy: 'Unlisted trophy',
+      mission: 'Unlisted mission'
+    }[kind];
+    entries.push({
+      id,
+      name,
+      detail: 'Outside the Global catalog',
+      group: 'Other'
+    });
+  }
+
+  return { entries, progress };
+}
+
+type Catalog = ReturnType<typeof entriesFor>;
+
+export function completionist(data: Catalog, trainee: number) {
+  // Hard event copies and scenario finals occupy separate trophy series.
+  const entries = data.entries.filter(
+    (entry) => entry.id > 0 && entry.id < 5000 && ['G1', 'G2', 'G3'].includes(entry.group)
+  );
+  const progress = new Map<number, Progress>();
+  for (const entry of entries) {
+    const row = data.progress.get(entry.id);
+    if (row?.complete && row.award?.winners.includes(trainee)) progress.set(entry.id, row);
+  }
+  return { entries, progress };
+}
+
+export function catalogProgress(
+  data: Catalog,
+  scope: MissionScope,
+  now: number,
+  known = data.progress.size > 0
+) {
+  const entries =
+    scope === 'all'
+      ? data.entries
+      : data.entries.filter(({ window }) => window && window.start <= now && now < window.end);
+
+  const categories = new Map<string, { total: number; completed: number }>();
+  let completed = 0;
+  let pending = 0;
+  for (const entry of entries) {
+    const category = categories.get(entry.group) ?? { total: 0, completed: 0 };
+    category.total++;
+    categories.set(entry.group, category);
+
+    const record = data.progress.get(entry.id);
+    if (!record) continue;
+
+    if (record.complete) {
+      category.completed++;
+      completed++;
+    } else pending++;
+  }
+
+  const groups = [
+    { name: '', total: entries.length, completed },
+    ...Array.from(categories, ([name, counts]) => ({ name, ...counts }))
+  ];
+  const options = groups.map(({ name, total, completed }) => {
+    const title = name || 'All categories';
+    const count = total.toLocaleString('en-US');
+    const summary = known ? completed.toLocaleString('en-US') + ' / ' + count : count;
+    return { value: name, label: title, description: summary };
+  });
+
+  return { ...data, entries, completed, pending, options };
+}
+
+export function completionRate(completed: number, total: number) {
+  if (completed > 0 && completed * 1000 < total) return '<0.1%';
+  if (completed < total && (total - completed) * 1000 < total) return '>99.9%';
+
+  return percent(completed, total);
+}
+
+interface Selection {
+  query: string;
+  group: string;
+  status: string;
+  sort: string;
+  population: Population;
+  winnerName: (id: number) => string;
+}
+
+export function filterCatalog(data: Catalog, selection: Selection) {
+  const { group, status, sort, population, winnerName } = selection;
+  const term = selection.query.toLowerCase().trim();
+  const exactId = /^#\d+$/.test(term) ? Number(term.slice(1)) : null;
+  const shown = data.entries.filter((entry) => {
+    if (group && entry.group !== group) return false;
+
+    const current = data.progress.get(entry.id);
+    if (status === 'incomplete' && current?.complete) return false;
+    if (status === 'complete' && !current?.complete) return false;
+    if (status === 'started' && (!current || current.complete)) return false;
+    if (!term) return true;
+    if (exactId !== null) return entry.id === exactId;
+
+    if (
+      [entry.name, entry.group, entry.detail, entry.reward?.name ?? '', String(entry.id)].some(
+        (s) => s.toLowerCase().includes(term)
+      )
+    )
+      return true;
+
+    return current?.award?.winners.some((id) => winnerName(id).toLowerCase().includes(term));
+  });
+
+  if (sort === 'closest') {
+    const completion = (entry: Entry) => {
+      const record = data.progress.get(entry.id);
+      if (record?.complete || record?.progress == null || !entry.goal) return -1;
+
+      return record.progress / entry.goal;
+    };
+    shown.sort((a, b) => completion(b) - completion(a));
+  }
+
+  if (sort === 'name') shown.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === 'id') {
+    const priority = (entry: Entry) => {
+      const record = data.progress.get(entry.id);
+      if (!record) return 2;
+
+      return record.complete ? 1 : 0;
+    };
+    shown.sort((a, b) => priority(a) - priority(b));
+  }
+  if (population.status === 'ready' && (sort === 'rare' || sort === 'common')) {
+    const direction = sort === 'rare' ? 1 : -1;
+    shown.sort(
+      (a, b) =>
+        direction * ((population.owners.get(a.id) ?? 0) - (population.owners.get(b.id) ?? 0)) ||
+        a.id - b.id
+    );
+  }
+
+  return shown;
+}
+
+function catalogEntries(source: Source): Entry[] {
+  if (source.kind === 'mission') {
+    return source.missions.map((m) => ({
+      id: m.id,
+      name: m.name,
+      group: missionGroup(m.type, m.name),
+      goal: m.goal,
+      window: { start: m.start, end: m.end },
+      detail: missionDates(m),
+      reward: m.reward
+    }));
+  }
+
+  if (source.kind === 'trophy') {
+    return Array.from(source.catalog.trophies, ([id, race]) => ({
+      id,
+      name: race.name,
+      group: race.grade ? 'G' + race.grade : 'Other',
+      detail: courseLabel(race),
+      banner: race.banner
+    }));
+  }
+
+  return Array.from(source.catalog.titles, ([id, title]) => ({
+    id,
+    name: title.name,
+    group: title.rank ? 'Rank ' + title.rank : 'Other',
+    detail: title.goal ?? '',
+    rank: title.rank
+  }));
+}

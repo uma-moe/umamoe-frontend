@@ -281,7 +281,7 @@ const pageDataPreloads: PageDataPreload[] = [
     }
   },
   {
-    path: /^\/profile\/(\d+)(?:\/cm)?$/,
+    path: /^\/profile\/(\d+)$/,
     ...profilePreload
   },
   {

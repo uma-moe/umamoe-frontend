@@ -72,6 +72,9 @@ test('Profile reuses browser veteran cards and shared table styling in both them
       page.getByRole('figure', { name: 'Fan activity' }).getByRole('button', { name: 'Public' })
     ).toHaveClass(/ui-button/);
 
+    await page.getByRole('heading', { name: 'Team Stadium', exact: true }).scrollIntoViewIfNeeded();
+    await expect(page.locator('.stadium-member .veteran-card').first()).toBeVisible();
+
     const panelSelectors = [
       '.trainer-summary',
       '.chart-frame',

@@ -1,0 +1,155 @@
+.selectors,
+.readings,
+.turn-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  margin-block: 8px;
+}
+.readings {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-sm);
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.readings b,
+.turn-stats b {
+  color: var(--stat-speed);
+}
+.readings strong:last-child,
+.turn-stats strong {
+  color: var(--stat-power);
+}
+.plot {
+  display: flex;
+  gap: 6px;
+  height: 168px;
+}
+.axis {
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.axis,
+small,
+.report-note,
+thead {
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+.graph {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+.graph button {
+  background: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.graph button:hover {
+  background: var(--color-accent-soft);
+}
+svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.75px;
+}
+.turn-stats {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  text-align: center;
+  gap: 6px 0;
+}
+.turn-stats div {
+  display: grid;
+  gap: 2px;
+  font-size: var(--font-sm);
+}
+.turn-stats div + div {
+  border-left: 1px solid var(--border-subtle);
+}
+small {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  white-space: nowrap;
+  font-size: var(--font-sm);
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: right;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px;
+}
+th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--bg-secondary);
+}
+h3 {
+  font-size: var(--font-md);
+  margin: 12px 0 4px;
+}
+
+.report-note {
+  margin-top: 8px;
+}
+@container (max-width:850px) {
+  .turn-stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .turn-stats div:nth-child(3n + 1) {
+    border: 0;
+  }
+  .plot {
+    height: 138px;
+  }
+  .readings {
+    font-size: var(--font-xs);
+  }
+}
+
+.timeline {
+  position: relative;
+  margin: 1px 0 4px 54px;
+  height: 16px;
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+.timeline span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.timeline span:first-child {
+  transform: none;
+}
+.timeline span:last-child {
+  transform: translateX(-100%);
+}
+
+.scrubber {
+  margin-left: 45px;
+  margin-right: -7px;
+}

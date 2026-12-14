@@ -1,0 +1,16 @@
+.stats {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+.stats strong {
+  color: var(--color-text);
+}
+.stats span {
+  white-space: nowrap;
+}

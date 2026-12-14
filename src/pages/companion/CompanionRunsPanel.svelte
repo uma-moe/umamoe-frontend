@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordsAccess } from '@/services/auth/auth-state';
   import { onMount, untrack } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -599,13 +600,15 @@
                 >
                   Quick view
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  href={ownerRunPath(accountId, run.run_id)}
-                >
-                  Full run
-                </Button>
+                {#if $recordsAccess}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    href={ownerRunPath(accountId, run.run_id) + '?from=companion'}
+                  >
+                    Full run
+                  </Button>
+                {/if}
                 <Button
                   variant="danger"
                   size="sm"

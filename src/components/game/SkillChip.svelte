@@ -84,7 +84,6 @@
     place-items: center;
   }
   .skill-chip {
-    --skill-border: rgb(255 255 255 / 0.1);
     --skill-bg: rgb(255 255 255 / 0.055);
     --skill-text: rgb(255 255 255 / 0.78);
     min-height: 27px;
@@ -126,7 +125,7 @@
     align-items: baseline;
     gap: 5px;
     padding: 4px 7px;
-    border: 1px solid var(--skill-border);
+    border: 1px solid var(--skill-border, var(--border-subtle));
     border-radius: 6px;
     background: var(--skill-bg);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035);
@@ -147,7 +146,7 @@
     flex: 0 0 auto;
     margin-left: 1px;
     padding-left: 5px;
-    border-left: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-left: 1px solid var(--border-primary);
     color: inherit;
     font-size: 0.59rem;
     font-weight: 700;
@@ -155,22 +154,18 @@
     opacity: 0.78;
   }
   .rarity-gold {
-    --skill-border: rgb(255 193 7 / 0.38);
     --skill-bg: rgb(255 170 32 / 0.13);
     --skill-text: #ffe08a;
   }
   .rarity-evolved {
-    --skill-border: rgb(244 114 182 / 0.58);
     --skill-bg: linear-gradient(135deg, rgb(236 72 153 / 0.24), rgb(244 114 182 / 0.14));
     --skill-text: #fbcfe8;
   }
   .rarity-special {
-    --skill-border: rgb(33 150 243 / 0.4);
     --skill-bg: rgb(33 150 243 / 0.13);
     --skill-text: #90caf9;
   }
   .rarity-unique-inherited {
-    --skill-border: rgb(186 104 200 / 0.42);
     --skill-bg: linear-gradient(135deg, rgb(126 87 194 / 0.26), rgb(171 71 188 / 0.2));
     --skill-text: #d7a6e3;
   }
@@ -230,7 +225,7 @@
   .row .skill-level {
     margin-left: 1px;
     padding: 0 0 0 5px;
-    border-left: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-left: 1px solid var(--border-primary);
     border-radius: 0;
     background: transparent;
     color: var(--color-text-muted);
@@ -269,7 +264,6 @@
     height: 14px;
   }
   :global([data-theme='light']) .skill-chip {
-    --skill-border: rgb(17 24 39 / 0.16);
     --skill-bg: rgb(17 24 39 / 0.045);
     --skill-text: rgb(17 24 39 / 0.78);
   }
@@ -277,17 +271,14 @@
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6);
   }
   :global([data-theme='light']) .rarity-gold {
-    --skill-border: rgb(180 83 9 / 0.36);
     --skill-bg: rgb(245 158 11 / 0.13);
     --skill-text: #92400e;
   }
   :global([data-theme='light']) .rarity-evolved {
-    --skill-border: rgb(219 39 119 / 0.44);
     --skill-bg: linear-gradient(135deg, rgb(236 72 153 / 0.14), rgb(244 114 182 / 0.08));
     --skill-text: #9d174d;
   }
   :global([data-theme='light']) .rarity-unique-inherited {
-    --skill-border: rgb(126 34 206 / 0.32);
     --skill-bg: linear-gradient(135deg, rgb(126 87 194 / 0.1), rgb(171 71 188 / 0.08));
     --skill-text: #6b21a8;
   }
@@ -297,7 +288,6 @@
     --skill-text: #713f12;
   }
   :global([data-theme='light']) .rarity-special {
-    --skill-border: rgb(37 99 235 / 0.34);
     --skill-bg: rgb(37 99 235 / 0.1);
     --skill-text: #1d4ed8;
   }

@@ -1,0 +1,137 @@
+[
+  {
+    "end": 2524626000000,
+    "goal": 1,
+    "id": 301000,
+    "name": "Complete a Career playthrough",
+    "reward": {
+      "art": "/art/items/00043.webp",
+      "category": 90,
+      "id": 43,
+      "name": "Carats",
+      "quantity": 30
+    },
+    "start": 1498870800000,
+    "type": 3
+  },
+  {
+    "end": 2524626000000,
+    "goal": 2,
+    "id": 301001,
+    "name": "Complete 2 Career playthroughs",
+    "reward": {
+      "art": "/art/items/00043.webp",
+      "category": 90,
+      "id": 43,
+      "name": "Carats",
+      "quantity": 30
+    },
+    "start": 1498870800000,
+    "type": 3
+  },
+  {
+    "end": 2524626000000,
+    "goal": 3,
+    "id": 301002,
+    "name": "Complete 3 Career playthroughs",
+    "reward": {
+      "art": "/art/items/00043.webp",
+      "category": 90,
+      "id": 43,
+      "name": "Carats",
+      "quantity": 30
+    },
+    "start": 1498870800000,
+    "type": 3
+  },
+  {
+    "end": 2524626000000,
+    "goal": 11,
+    "id": 341000,
+    "name": "Reach Bond Level 11 with Special Week",
+    "reward": {
+      "art": "/art/characters/1001/icon.webp",
+      "category": 70,
+      "id": 901001,
+      "name": "Special Week's Casual Wear",
+      "quantity": 1
+    },
+    "start": 1498870800000,
+    "type": 3
+  },
+  {
+    "end": 2524626000000,
+    "goal": 1,
+    "id": 600101,
+    "name": "Reach Team Rank D",
+    "reward": {
+      "art": "/art/items/55001.webp",
+      "category": 55,
+      "id": 100102,
+      "name": "Trusted Trainer",
+      "quantity": 1
+    },
+    "start": 1498870800000,
+    "type": 6
+  },
+  {
+    "end": 2524626000000,
+    "goal": 100,
+    "id": 600530,
+    "name": "Win 100 Daily Races",
+    "reward": {
+      "art": "/art/items/55001.webp",
+      "category": 55,
+      "id": 100530,
+      "name": "Step By Step",
+      "quantity": 1
+    },
+    "start": 1498870800000,
+    "type": 6
+  },
+  {
+    "end": 1765378800000,
+    "goal": 21,
+    "id": 1000601,
+    "name": "Half Anni Pt 2: Complete all Part 2 Celebration missions",
+    "reward": {
+      "art": "/art/support-cards/30062/half.webp",
+      "category": 51,
+      "id": 30062,
+      "name": "[Winning Dream] Silence Suzuka",
+      "quantity": 1
+    },
+    "start": 1762207200000,
+    "type": 4
+  },
+  {
+    "end": 1751900400000,
+    "goal": 1,
+    "id": 2000001,
+    "name": "Daily: Complete a Career playthrough",
+    "reward": {
+      "art": "/art/umas/101401/portrait.webp",
+      "category": 102,
+      "id": 101401,
+      "name": "El Condor Pasa Star Piece",
+      "quantity": 2
+    },
+    "start": 1751839200000,
+    "type": 5
+  },
+  {
+    "end": 1755900000000,
+    "goal": 1,
+    "id": 2100010,
+    "name": "Daily: Enter the Taurus Cup",
+    "reward": {
+      "art": "/art/items/00137.webp",
+      "category": 163,
+      "id": 137,
+      "name": "Taurus Cup Entry Ticket",
+      "quantity": 2
+    },
+    "start": 1755813600000,
+    "type": 7
+  }
+]

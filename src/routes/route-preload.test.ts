@@ -298,7 +298,7 @@ describe('page data preloads beyond the lists', () => {
   it('preloads a trainer profile with its club the way the profile page reads it', async () => {
     const { preloadRouteData } = await import('./route-preload');
 
-    preloadRouteData({ pathname: '/profile/123456/cm' });
+    preloadRouteData({ pathname: '/profile/123456' });
 
     await vi.waitFor(() => expect(profileLoad).toHaveBeenCalledWith('123456', false, true));
   });

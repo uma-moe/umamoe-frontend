@@ -2,6 +2,7 @@ import type { IconName } from '@/components/icon-types';
 import type { NavigationItem, NavigationSubItem } from '@/components/navigation/navigation-types';
 import type { PageWidth } from '@/layouts/breakpoints';
 import featureManifest from '../../contracts/features.json';
+import { rankingLinks } from './ranking-links';
 import { toolLinks } from './tool-links';
 
 export type RouteGroup = 'main' | 'community' | 'competitive' | 'research' | 'tools' | 'system';
@@ -83,6 +84,7 @@ const mainRouteIds = [
   'cm-data',
   'team-trials',
   'race-analysis',
+  'training',
   'simulator',
   'tools',
   'timeline',
@@ -109,6 +111,10 @@ function sectionPages(
     return routesByIds(simulatorPageIds).map((page) => directItem(page, pathname));
   }
 
+  if (sectionId === 'rankings') {
+    return rankingLinks.map((link) => ({ ...link, current: link.href === pathname }));
+  }
+
   if (sectionId === 'tools') {
     return toolLinks.map((tool) => {
       if (tool.id === 'carat-planner') return planner;
@@ -128,7 +134,8 @@ function sectionPages(
 
 export function navigationForPath(
   pathname: string,
-  search = ''
+  search = '',
+  recordsAccess = false
 ): { main: NavigationItem[]; mobileMore: NavigationItem[] } {
   const plannerActive =
     pathname === '/timeline' && new URLSearchParams(search).get('tab') === 'carat-planner';
@@ -142,32 +149,35 @@ export function navigationForPath(
     badge: navigationBadges[plannerHref]
   };
 
-  const main = routesByIds(mainRouteIds).map((route) => {
-    const item = directItem(route, pathname);
-    const children = sectionPages(route.id, pathname, planner);
+  const main = routesByIds(mainRouteIds)
+    .filter((route) => recordsAccess || route.id !== 'training')
+    .map((route) => {
+      const item = directItem(route, pathname);
+      const children =
+        !recordsAccess && route.id === 'rankings' ? [] : sectionPages(route.id, pathname, planner);
 
-    if (children.length > 0) {
-      item.current = pathname === route.path || children.some((child) => child.current);
-    }
+      if (children.length > 0) {
+        item.current = pathname === route.path || children.some((child) => child.current);
+      }
 
-    if (route.id === 'timeline')
-      children.push(
-        {
-          id: 'events',
-          label: 'Events',
-          href: '/timeline?tab=timeline',
-          current: item.current && !plannerActive
-        },
-        planner
-      );
+      if (route.id === 'timeline')
+        children.push(
+          {
+            id: 'events',
+            label: 'Events',
+            href: '/timeline?tab=timeline',
+            current: item.current && !plannerActive
+          },
+          planner
+        );
 
-    return {
-      ...item,
-      children,
-      groupOnly: route.id === 'simulator',
-      expanded: item.current && children.length > 0
-    };
-  });
+      return {
+        ...item,
+        children,
+        groupOnly: route.id === 'simulator',
+        expanded: item.current && children.length > 0
+      };
+    });
 
   const mobilePrimaryIds = new Set<string>(mobilePrimaryRouteIds);
   const mobileMore = main.filter((item) => !mobilePrimaryIds.has(item.id));

@@ -63,7 +63,7 @@
     align-items: center;
     gap: 4px;
     padding: 1px 4px;
-    border: 1px solid color-mix(in srgb, var(--affinity-color, var(--accent-pink)) 38%, transparent);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--affinity-color, var(--accent-pink)) 9%, transparent);
     color: var(--affinity-color, var(--accent-pink));

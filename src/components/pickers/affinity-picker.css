@@ -63,7 +63,7 @@
   place-items: center;
   width: 76px;
   height: 76px;
-  border: 2px solid rgb(var(--accent-primary-rgb) / 0.6);
+  border: 1px solid var(--border-primary);
   border-radius: 50%;
   background: rgb(var(--accent-primary-rgb) / 0.06);
   color: var(--accent-primary);

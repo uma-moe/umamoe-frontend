@@ -25,14 +25,26 @@ test('Home and Tools fill all four Angular counters through the shared statistic
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width);
-      const background = await page.locator('.hero').evaluate((element) => {
-        const body = document.querySelector('.route-view')!.getBoundingClientRect(),
-          hero = element.getBoundingClientRect();
+      // Above the rail breakpoint the content column excludes the reserved ad space.
+      const bounds = await page.locator('.hero').evaluate((element) => {
+        const route = document.querySelector('.route-view')?.getBoundingClientRect();
+        const landing = element.closest('.landing-hero')?.getBoundingClientRect();
+        const rail = document.querySelector('.landing-hero .ad-rail--right');
+        const content = rail?.getClientRects().length
+          ? element.closest('.page-body')?.getBoundingClientRect()
+          : route;
+        const hero = element.getBoundingClientRect();
+        if (!route || !landing || !content) throw new Error('Missing landing page frame');
 
-        return { left: hero.left - body.left, right: body.right - hero.right };
+        return {
+          landingLeft: landing.left - route.left,
+          landingRight: route.right - landing.right,
+          heroLeft: hero.left - content.left,
+          heroRight: content.right - hero.right
+        };
       });
 
-      expect(background).toEqual({ left: 0, right: 0 });
+      expect(bounds).toEqual({ landingLeft: 0, landingRight: 0, heroLeft: 0, heroRight: 0 });
 
       // A short list of links must still stretch the hero, so no gap opens under the footer.
       const gapUnderPage = await page

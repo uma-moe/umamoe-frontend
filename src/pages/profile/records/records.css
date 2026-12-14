@@ -1,0 +1,24 @@
+@import './record-toolbar.css';
+.name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.name strong,
+.name small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.measure {
+  text-align: right;
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.measure strong {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--font-sm);
+}

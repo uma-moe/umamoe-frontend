@@ -1,0 +1,88 @@
+{
+  "titles": [
+    {
+      "goal": "Default",
+      "id": 100101,
+      "name": "Rookie Trainer",
+      "rank": 1
+    },
+    {
+      "goal": "Reach Team Rank D",
+      "id": 100102,
+      "name": "Trusted Trainer",
+      "rank": 1
+    },
+    {
+      "goal": "Reach Team Rank B",
+      "id": 100103,
+      "name": "Veteran Trainer",
+      "rank": 2
+    }
+  ],
+  "trophies": [
+    {
+      "banner": 1001,
+      "distance": 1600,
+      "grade": 1,
+      "ground": 2,
+      "id": 1001,
+      "name": "February Stakes",
+      "venue": "Tokyo"
+    },
+    {
+      "banner": 1019,
+      "distance": 2400,
+      "grade": 1,
+      "ground": 1,
+      "id": 1019,
+      "name": "Japan Cup",
+      "venue": "Tokyo"
+    }
+  ],
+  "meetings": [
+    {
+      "distance": 2400,
+      "ground": 1,
+      "id": 1,
+      "name": "Taurus Cup",
+      "venue": "Tokyo"
+    },
+    {
+      "distance": 3200,
+      "ground": 1,
+      "id": 2,
+      "name": "Gemini Cup",
+      "venue": "Kyoto"
+    },
+    {
+      "distance": 1600,
+      "ground": 1,
+      "id": 3,
+      "name": "Cancer Cup",
+      "venue": "Tokyo"
+    },
+    {
+      "distance": 2200,
+      "ground": 1,
+      "id": 4,
+      "name": "Leo Cup",
+      "venue": "Hanshin"
+    }
+  ],
+  "routineDailies": [
+    100000,
+    100001,
+    100002,
+    100005,
+    100006,
+    100007,
+    100010,
+    100011,
+    100012,
+    100015,
+    100016,
+    100017,
+    3000001,
+    3000003
+  ]
+}

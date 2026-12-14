@@ -1,17 +1,33 @@
 <script lang="ts">
-  import './training.css';
+  import Card from '@/components/cards/Card.svelte';
+  import FinalSparks from './report/FinalSparks.svelte';
+  import RewardLog from './report/rewards/RewardLog.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import type { TrainingCatalog } from '@/lib/game-data/training-catalog';
+  import ScenarioReport from './report/scenario/ScenarioReport.svelte';
+  import Shards from './report/scenario/Shards.svelte';
+  import { insightTurn, scenarioNotes, shardName } from './report/scenario/grandmasters';
   import { ownerRunPath, sharedRunPath } from './run-links';
   import { onMount, onDestroy } from 'svelte';
+  import SkillChip from '@/components/game/SkillChip.svelte';
+  import { skillRarity } from '@/lib/game-data/skills/skills';
   import Badge from '@/components/Badge.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
+  import TurnGraph from './report/TurnGraph.svelte';
+  import SelectField from '@/components/controls/SelectField.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
-  import MoodBadge from '@/components/game/MoodBadge.svelte';
+  import EventLog from './report/EventLog.svelte';
+  import SupportLog from './report/SupportLog.svelte';
+  import RiskReport from './report/RiskReport.svelte';
+  import TurnChanges from './report/TurnChanges.svelte';
+  import { careerSteps, analyzeRisk } from './report/turns';
   import RankBadge from '@/components/game/RankBadge.svelte';
   import { copyText } from '@/lib/clipboard';
   import {
     characterIcon,
+    skillIcon,
     statIcon,
     supportCardHalf,
     umaPortrait
@@ -25,6 +41,8 @@
   import type { TrainingRunDetail } from '@/pages/companion/companion-repository';
   import { theme } from '@/stores/theme';
   import {
+    hintLabel,
+    getParseTier,
     analyzeTrainingRun,
     resolveHintSkill,
     supportCardTypeToIndex,
@@ -35,14 +53,22 @@
     buildTurnTrajectoryChart,
     type TrajectoryMetric
   } from './training-charts';
+  import { finalStanding } from './turn-pace';
+  import { loadPace } from './report/pace-resource.svelte';
+  import { paceReport } from './report/pace';
+  import { luckMoments } from './report/moments';
+  import { chanceLabel } from './report/rolls';
+  import { signed } from './logs/compare';
   import type { ScenarioBenchmarks } from './training-types';
 
   interface Props {
     run: TrainingRunDetail;
+    training?: TrainingCatalog;
     benchmark?: ScenarioBenchmarks | null;
     characters?: ReadonlyMap<number, CharacterData>;
     supportCards?: ReadonlyMap<number, SupportCardData>;
     skills?: ReadonlyMap<number, SkillData>;
+    example?: boolean;
     syncHash?: boolean;
     sharedView?: boolean;
     onClose?: () => void;
@@ -50,16 +76,18 @@
 
   let {
     run,
+    training,
     benchmark = null,
     characters = new Map(),
     supportCards = new Map(),
     skills = new Map(),
+    example = false,
     syncHash = true,
     sharedView = false,
     onClose
   }: Props = $props();
 
-  type RunSectionTab = 'timeline' | 'deck' | 'build' | 'audit';
+  type RunSectionTab = 'scenario' | 'events' | 'rng' | 'timeline' | 'deck' | 'build' | 'audit';
   type TurnFilterKey =
     | 'all'
     | 'speed'
@@ -88,17 +116,23 @@
 
   let activeSection = $state<RunSectionTab>('timeline');
   let userPickedSection = $state(false);
+  let expandedSummary = $state<boolean>();
   let metric = $state<TrajectoryMetric>('stat_sum');
   let turnActionFilter = $state<TurnFilterKey>('all');
   let selectedTurnNum = $state<number | null>(null);
   let turnHeading = $state<HTMLElement>();
   let phaseFilter = $state<'all' | 'Junior' | 'Classic' | 'Senior' | 'Finals'>('all');
   let onlyHighlights = $state(false);
+  let historyView = $state('graph');
+  let turnMetric = $state('pace');
+  const paceRequest = loadPace(() => ({ id: run.scenario_id, example }));
   let hintSearch = $state('');
   let copyStatus = $state('');
   let resetCopy: ReturnType<typeof setTimeout> | undefined;
   const hasShare = $derived(run.visibility !== 'private' && Boolean(run.share_id));
-  const copyLabel = $derived(hasShare ? 'Copy shared link' : 'Copy private link');
+  const copyLabel = $derived(
+    example ? 'Copy example link' : hasShare ? 'Copy shared link' : 'Copy private link'
+  );
 
   const cardTypeMap = $derived.by(() => {
     const map = new Map<number, number>();
@@ -109,23 +143,35 @@
     return map;
   });
 
-  const report = $derived(analyzeTrainingRun(run, benchmark, cardTypeMap));
+  const report = $derived(analyzeTrainingRun(run, benchmark, cardTypeMap, training));
+  function conditionName(id: number) {
+    return training?.conditions.get(id) ?? 'Condition #' + id;
+  }
+
   const hasTurnLog = $derived(report.turns.length > 0);
   const resolvedSection = $derived<RunSectionTab>(
     !hasTurnLog && !userPickedSection ? 'deck' : activeSection
   );
 
+  const showSummary = $derived(!hasTurnLog || (expandedSummary ?? resolvedSection === 'timeline'));
   const sectionTabs = $derived.by<Array<{ id: RunSectionTab; label: string; count?: number }>>(
     () => {
       const tabs: Array<{ id: RunSectionTab; label: string; count?: number }> = [];
       if (hasTurnLog) {
-        tabs.push({ id: 'timeline', label: 'Timeline', count: report.turns.length });
+        tabs.push(
+          { id: 'timeline', label: 'Timeline', count: report.turns.length },
+          { id: 'rng', label: 'RNG' },
+          { id: 'events', label: 'Events' }
+        );
+      }
+      if (hasTurnLog && (report.scenarioId === 5 || report.turns.some((t) => t.scenario))) {
+        tabs.push({ id: 'scenario', label: report.scenarioId === 5 ? 'Wisdoms' : 'Scenario' });
       }
       tabs.push({ id: 'deck', label: 'Deck', count: report.cards.length || undefined });
       tabs.push({
         id: 'build',
         label: 'Build',
-        count: report.races.length || report.racesRun || undefined
+        count: report.learnedSkills.length || undefined
       });
       if (hasTurnLog) {
         tabs.push({ id: 'audit', label: 'Turn log', count: report.turns.length });
@@ -159,7 +205,7 @@
   const metricOptions = $derived(
     hasTurnLog
       ? [
-          { value: 'stat_sum', label: benchmark ? 'Stats vs average' : 'Stat total' },
+          { value: 'stat_sum', label: 'Stat total' },
           { value: 'five_stats', label: 'Five Stats' },
           { value: 'turn_gain', label: 'Turn Gain' },
           { value: 'energy', label: 'Energy' },
@@ -181,25 +227,38 @@
       : metric
   );
 
+  const paceScenario = $derived(paceRequest.scenario);
   const trajectoryOption = $derived(
-    buildTurnTrajectoryChart($theme, report.turns, benchmark, activeMetric, {
-      statSum: report.statSum,
-      score: report.rankScore,
-      sp: report.unspentSp,
-      fans: report.fans
-    })
+    buildTurnTrajectoryChart(
+      $theme,
+      report.turns,
+      benchmark,
+      activeMetric,
+      {
+        statSum: report.statSum,
+        score: report.rankScore,
+        sp: report.unspentSp,
+        fans: report.fans
+      },
+      paceScenario
+    )
   );
   const phaseOption = $derived(buildPhaseMixChart($theme, report.phases));
 
   const turnByNumber = $derived(new Map(report.turns.map((row) => [row.turn, row])));
 
+  const steps = $derived(careerSteps(report.turns));
   const defaultSelectedTurn = $derived.by(() => {
-    if (report.turns.length === 0) return null;
-    const peak = report.turns.reduce(
-      (best, row) => (row.totalStatGain > best.totalStatGain ? row : best),
-      report.turns[0]!
-    );
-    return peak.turn;
+    let peak = -Infinity;
+    let turn = steps[0]?.row.turn ?? null;
+    for (const step of steps) {
+      const gain = step.gain('Stats');
+      if (gain === null || gain <= peak) continue;
+
+      peak = gain;
+      turn = step.row.turn;
+    }
+    return turn;
   });
 
   const effectiveSelectedTurnNum = $derived(
@@ -218,12 +277,23 @@
     selectedTurnIndex >= 0 ? (report.turns[selectedTurnIndex] ?? null) : null
   );
 
-  const nextAfterSelectedTurn = $derived<AnalyzedTurnRow | null>(
-    selectedTurnIndex >= 0 && selectedTurnIndex + 1 < report.turns.length
-      ? (report.turns[selectedTurnIndex + 1] ?? null)
-      : null
+  const pace = $derived(paceReport(report.turns, paceScenario));
+  const standing = $derived(finalStanding(run.rank_score, paceScenario));
+  const luck = $derived(luckMoments(steps, report.placementCards));
+  const selectedPace = $derived(selectedTurn && pace.turns.get(selectedTurn.turn));
+  const selectedBoard = $derived(selectedTurn && luck.boards.get(selectedTurn.turn));
+  const historyOptions = $derived([
+    ...(pace.turns.size ? [{ value: 'pace', label: 'Stat pace' }] : []),
+    { value: 'gain', label: 'Gains' },
+    { value: 'energy', label: 'Energy' },
+    ...(luck.boards.size ? [{ value: 'luck', label: 'Friendship luck' }] : [])
+  ]);
+  const historyMode = $derived(
+    historyOptions.some((option) => option.value === turnMetric) ? turnMetric : 'gain'
   );
-
+  const selectedStep = $derived(steps[selectedTurnIndex]);
+  const risk = $derived(analyzeRisk(steps, false));
+  const stepsByTurn = $derived(new Map(steps.map((step) => [step.row.turn, step])));
   const turnsByPhase = $derived(
     PHASES.map((phase) => ({
       phase,
@@ -249,10 +319,6 @@
     ];
     return pills.filter((p) => p.key === 'all' || p.count > 0);
   });
-
-  const maxCardStatAttr = $derived(
-    Math.max(1, ...report.cards.map((card) => card.attributedStatSum))
-  );
 
   const filteredTurns = $derived(
     report.turns.filter((t) => {
@@ -283,6 +349,12 @@
 
   onMount(() => {
     if (!syncHash || typeof window === 'undefined') return;
+    const section = sectionTabs.find((tab) => tab.id === location.hash.slice(1));
+    if (section) {
+      activeSection = section.id;
+      userPickedSection = true;
+      return;
+    }
     const match = window.location.hash.match(/^#t=(\d+)$/);
     if (match) {
       const target = Number(match[1]);
@@ -297,6 +369,20 @@
     turnHeading.scrollIntoView({ block: 'nearest' });
   });
 
+  function inspectTurn(n: number) {
+    selectTurn(n, true);
+  }
+  function showSection(id: RunSectionTab) {
+    activeSection = id;
+    userPickedSection = true;
+    if (!syncHash) return;
+    const fragment = id === 'timeline' ? 't=' + effectiveSelectedTurnNum : id;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      location.pathname + location.search + '#' + fragment
+    );
+  }
   function selectTurn(turnNum: number, jumpToTimeline = false): void {
     selectedTurnNum = turnNum;
     if (jumpToTimeline) {
@@ -336,6 +422,17 @@
     if (row.action === 'recreation') return 'DATE';
     if (row.action === 'infirmary') return 'HEAL';
     return '-';
+  }
+
+  function turnMetricValue(row: AnalyzedTurnRow) {
+    if (historyMode === 'gain') return signed(stepsByTurn.get(row.turn)?.gain('Stats') ?? null);
+    if (historyMode === 'energy') return row.recorded.energy ? String(row.energy) : '-';
+
+    const rank =
+      historyMode === 'pace'
+        ? pace.turns.get(row.turn)?.rank
+        : luck.boards.get(row.turn)?.percentile;
+    return rank == null ? '-' : 'P' + rank;
   }
 
   function turnCellTone(row: AnalyzedTurnRow): string {
@@ -433,7 +530,10 @@
       hasShare && run.share_id
         ? sharedRunPath(run.share_id)
         : ownerRunPath(run.account_id, run.run_id);
-    const ok = await copyText(window.location.origin + path + hash);
+    const section = includeTurn && resolvedSection !== 'timeline' ? '#' + resolvedSection : hash;
+    const ok = await copyText(
+      window.location.origin + (example ? location.pathname + location.search : path) + section
+    );
     copyStatus = ok ? 'Link copied' : 'Copy failed';
     clearTimeout(resetCopy);
     resetCopy = setTimeout(() => {
@@ -442,7 +542,60 @@
   }
 </script>
 
-<div class="training-stack run-breakdown">
+{#snippet finalStats()}
+  <div
+    class="run-stat-grid"
+    aria-label="Final five stats"
+  >
+    {#each STAT_META as stat, idx (stat.key)}
+      {@const val = report.finalStats[idx] ?? 0}
+      {@const cap = report.statCaps[idx] ?? 1200}
+      {@const fillPct = Math.min(100, Math.round((val / cap) * 100))}
+      {@const rank = getStatRankInfo(val)}
+      <div
+        class="run-stat-card"
+        title={stat.full + ' ' + val + ' / ' + cap}
+        style:--stat-accent={stat.colorVar}
+      >
+        <div class="run-stat-head">
+          <span class="run-stat-name">
+            <img
+              src={statIcon(stat.key)}
+              alt={stat.full}
+              decoding="async"
+            />
+            <span>{stat.full}</span>
+          </span>
+          <span
+            class="run-stat-rank"
+            style:color={rank.colorToken}
+          >
+            {rank.label}
+          </span>
+        </div>
+        <div class="run-stat-nums">
+          <strong>{val.toLocaleString('en-US')}</strong>
+          <small>/ {cap.toLocaleString('en-US')}</small>
+        </div>
+        <div class="run-stat-bar">
+          <span style:width={`${fillPct}%`}></span>
+        </div>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+{#snippet skillChip(id: number, level?: string)}
+  {@const skill = resolveHintSkill(skills, id)}
+  <SkillChip
+    compact
+    name={skillName(id)}
+    {level}
+    icon={skillIcon(skill?.icon)}
+    rarity={skillRarity(skill, false)}
+  />
+{/snippet}
+
+<div class="training-stack run-breakdown parse-colors">
   <section
     class="run-hero-card"
     aria-label="Run performance scorecard"
@@ -466,9 +619,11 @@
             <Badge tone="neutral">
               {scenarioLabel(report.scenarioId) ?? `Scenario ${report.scenarioId}`}
             </Badge>
-            <Badge tone={report.runMode === 'manual' ? 'success' : 'neutral'}>
-              {report.runMode === 'manual' ? 'Manual Career' : 'Independent'}
-            </Badge>
+            <span class:career-mode={report.runMode === 'manual'}>
+              <Badge tone={report.runMode === 'manual' ? 'success' : 'neutral'}>
+                {report.runMode === 'manual' ? 'Manual Career' : 'Independent'}
+              </Badge>
+            </span>
             {#if report.turnCount > 0}
               <Badge tone="neutral">{report.turnCount} turns</Badge>
             {/if}
@@ -482,19 +637,119 @@
         </div>
       </div>
 
+      <div
+        class="finish"
+        aria-label="Career result"
+        role="group"
+      >
+        <div
+          class="run-kpi-rating"
+          title="The log score is the percentile of the final rating among completed careers in the same scenario."
+        >
+          {#if standing}
+            {@const color = getParseTier(standing.rank).color}
+            <div
+              class="log-score"
+              style:--parse-color={color}
+            >
+              <span>Log score</span>
+              <div>
+                <strong class="rating-parse">{standing.rank}</strong>
+                <span>/ 100</span>
+              </div>
+            </div>
+            <div
+              class="comparison"
+              style:--parse-color={color}
+            >
+              <div class="standing-line">
+                <strong>
+                  {standing.rank >= 50
+                    ? 'Top ' + Math.max(1, 100 - standing.rank)
+                    : 'Bottom ' + Math.max(1, standing.rank)}%
+                </strong>
+                <span>
+                  {standing.runs.toLocaleString('en-US')}
+                  {example ? 'example runs' : 'runs'}
+                </span>
+              </div>
+              <div
+                class="percentile"
+                aria-hidden="true"
+              >
+                <span style:width={standing.rank + '%'}></span>
+              </div>
+              <div class="standing-line">
+                <span class="comparison-name">
+                  {scenarioLabel(report.scenarioId) ?? 'Scenario'}
+                </span>
+                {#if standing.difference !== null}
+                  <span>{signed(standing.difference)} vs median</span>
+                {/if}
+              </div>
+            </div>
+          {:else}
+            <div class="score-status">
+              <strong>Log score</strong>
+              {#if run.rank_score == null || run.rank_score <= 0}
+                <span>No final rating</span>
+              {:else if paceRequest.status === 'loading'}
+                <span>Comparing runs...</span>
+              {:else if paceRequest.status === 'error'}
+                <span>Comparison unavailable</span>
+              {:else}
+                <span>No comparable rating</span>
+              {/if}
+            </div>
+          {/if}
+        </div>
+        <div class="final-rating">
+          {#if report.rankScore > 0}
+            <RankBadge
+              score={report.rankScore}
+              size="lg"
+            />
+          {/if}
+          <div>
+            <span>
+              {run.rank_score == null && report.rankScore > 0 ? 'Stat estimate' : 'Final rating'}
+            </span>
+            <strong>{report.rankScore > 0 ? report.rankScore.toLocaleString('en-US') : '-'}</strong>
+          </div>
+        </div>
+      </div>
+
       <div class="run-hero-actions">
+        {#if hasTurnLog}
+          <Button
+            icon="chevron"
+            ariaExpanded={showSummary}
+            size="sm"
+            variant="ghost"
+            title={showSummary ? 'Hide summary' : 'Show summary'}
+            ariaLabel={showSummary ? 'Hide summary' : 'Show summary'}
+            onclick={() => (expandedSummary = !showSummary)}
+          >
+            Summary
+          </Button>
+        {/if}
         <Button
           variant="secondary"
           size="sm"
           icon="copy"
+          ariaLabel={copyStatus || copyLabel}
+          title={copyStatus || copyLabel}
           onclick={() => void handleCopyShareLink()}
         >
-          {copyStatus || copyLabel}
+          {copyStatus || 'Copy link'}
         </Button>
         {#if onClose}
           <Button
             variant="ghost"
             size="sm"
+            icon="arrow-left"
+            ariaLabel="Back to Runs"
+            title="Back to Runs"
             onclick={onClose}
           >
             Back to Runs
@@ -514,8 +769,8 @@
         Showing {report.turns.length} of {run.turn_count} recorded turns.
       </p>
     {/if}
-    <div class="run-score-band">
-      {#if benchmark}
+    {#if showSummary}
+      {#if benchmark && !standing}
         <div
           class="run-parse-callout"
           style:--parse-accent={report.parseTier.color}
@@ -543,7 +798,11 @@
                 </span>
               {/if}
               {#if hasTurnLog}
-                <span>{report.totalRainbows} rainbows ({report.luck.rainbowRatePct}%)</span>
+                <span>
+                  {report.totalRainbows}
+                  {report.totalRainbows === 1 ? 'rainbow' : 'rainbows'} ({report.luck
+                    .rainbowRatePct}%)
+                </span>
                 <span>{report.totalFailures} fails</span>
                 {#if report.luck.medianOrangeTurn !== null}
                   <span>Orange @ T{report.luck.medianOrangeTurn}</span>
@@ -554,123 +813,101 @@
             </div>
           </div>
         </div>
-      {:else if hasTurnLog}
-        <div class="run-signals">
-          <strong>Training outcomes</strong>
-          <span>{report.totalRainbows} rainbows / {report.luck.trainingTurns} training turns</span>
-          <span>{report.totalFailures} failed trainings</span>
-        </div>
       {/if}
-
-      <div class="run-kpi-strip">
-        <div class="run-kpi-box">
-          <small>Rating</small>
-          <div class="run-kpi-rating">
-            {#if report.rankScore > 0}
-              <RankBadge
-                score={report.rankScore}
-                size="sm"
-              />
-              <strong>{report.rankScore.toLocaleString('en-US')}</strong>
-            {:else}
-              <strong>-</strong>
-            {/if}
-          </div>
-        </div>
-        <div class="run-kpi-box">
-          <small>5-Stat Sum</small>
+      <div
+        class="run-kpi-strip"
+        class:with-training={hasTurnLog}
+      >
+        <div>
+          <span>Total stats</span>
           <strong>{report.statSum.toLocaleString('en-US')}</strong>
         </div>
-        <div class="run-kpi-box">
-          <small>Skill Pts</small>
+        <div>
+          <span>
+            <span class="sp-prefix">Unspent</span>
+            SP
+          </span>
           <strong>{report.unspentSp.toLocaleString('en-US')}</strong>
         </div>
-        <div class="run-kpi-box">
-          <small>Races</small>
-          <strong>{report.racesRun}</strong>
-        </div>
-        <div class="run-kpi-box">
-          <small>Fans</small>
+        <div>
+          <span>Fans</span>
           <strong>{report.fans.toLocaleString('en-US')}</strong>
         </div>
-        {#if report.learnedSkills.length > 0}
-          <div class="run-kpi-box">
-            <small>Skills</small>
-            <strong>{report.learnedSkills.length}</strong>
+        <div>
+          <span>Races</span>
+          <strong>{report.racesRun}</strong>
+        </div>
+        <div>
+          <span>Skills</span>
+          <strong>{report.learnedSkills.length > 0 ? report.learnedSkills.length : '-'}</strong>
+        </div>
+        {#if hasTurnLog}
+          <div>
+            <span>Training</span>
+            <strong>{report.luck.trainingTurns}</strong>
+          </div>
+          <div>
+            <span>Friendship</span>
+            <strong>{report.totalRainbows}</strong>
+          </div>
+          <div>
+            <span>{risk.estimated ? 'Est. failures' : 'Failures'}</span>
+            {#if risk.eligible.length}
+              <strong
+                title={risk.failures +
+                  ' failures in ' +
+                  risk.eligible.length +
+                  ' measured turns, ' +
+                  risk.expected.toFixed(2) +
+                  ' expected'}
+              >
+                {risk.failures}
+                <small>/ {risk.expected.toFixed(2)} exp.</small>
+              </strong>
+            {:else}
+              <strong
+                title={risk.uncertain
+                  ? risk.uncertain + ' inferred training choices'
+                  : 'No measured training rolls'}
+              >
+                -
+              </strong>
+            {/if}
           </div>
         {/if}
       </div>
-    </div>
-
-    <div
-      class="run-stat-grid"
-      aria-label="Final five stats"
-    >
-      {#each STAT_META as stat, idx (stat.key)}
-        {@const val = report.finalStats[idx] ?? 0}
-        {@const cap = Math.max(1200, report.statCaps[idx] ?? 1200)}
-        {@const fillPct = Math.min(100, Math.round((val / cap) * 100))}
-        {@const rank = getStatRankInfo(val)}
-        <div
-          class="run-stat-card"
-          style:--stat-accent={stat.colorVar}
-        >
-          <div class="run-stat-head">
-            <span class="run-stat-name">
-              <img
-                src={statIcon(stat.key)}
-                alt=""
-                decoding="async"
-              />
-              <span>{stat.full}</span>
-            </span>
-            <span
-              class="run-stat-rank"
-              style:color={rank.colorToken}
-            >
-              {rank.label}
-            </span>
-          </div>
-          <div class="run-stat-nums">
-            <strong>{val.toLocaleString('en-US')}</strong>
-            <small>/ {cap.toLocaleString('en-US')}</small>
-          </div>
-          <div class="run-stat-bar">
-            <span style:width={`${fillPct}%`}></span>
-          </div>
-        </div>
-      {/each}
-    </div>
-
-    {#if report.deck.length > 0}
-      <div
-        class="run-deck-bar"
-        aria-label="Support card deck"
-      >
-        <span class="run-deck-label">Support Deck</span>
-        <div class="run-deck-cards">
-          {#each report.deck as slot, slotIdx (`${slot.card_id}-${slot.limit_break}-${slotIdx}`)}
-            <div
-              class="run-deck-card"
-              title={`${cardName(slot.card_id)} (${slot.limit_break >= 4 ? 'MLB' : `${slot.limit_break}LB`})`}
-            >
-              <img
-                src={supportCardHalf(slot.card_id)}
-                alt={cardName(slot.card_id)}
-                loading="lazy"
-              />
-              <div class="run-deck-card-meta">
-                <span class="run-deck-card-name">{cardName(slot.card_id)}</span>
-                <span
-                  class="run-deck-lb"
-                  class:is-mlb={slot.limit_break >= 4}
+      <div class="final-build">
+        {@render finalStats()}
+        {#if report.deck.length > 0 && resolvedSection !== 'deck'}
+          <div
+            class="run-deck-bar"
+            aria-label="Support card deck"
+          >
+            <div class="run-deck-cards">
+              {#each report.deck as slot, slotIdx (`${slot.card_id}-${slot.limit_break}-${slotIdx}`)}
+                <div
+                  class="run-deck-card"
+                  title={`${cardName(slot.card_id)} (${slot.limit_break >= 4 ? 'MLB' : `${slot.limit_break}LB`})`}
                 >
-                  {slot.limit_break >= 4 ? 'MLB' : `${slot.limit_break}LB`}
-                </span>
-              </div>
+                  <img
+                    src={supportCardHalf(slot.card_id)}
+                    alt={cardName(slot.card_id)}
+                    loading="lazy"
+                  />
+                  <div class="run-deck-card-meta">
+                    <span class="run-deck-card-name">{cardName(slot.card_id)}</span>
+                    <span
+                      class="run-deck-lb"
+                      class:is-mlb={slot.limit_break >= 4}
+                    >
+                      {slot.limit_break >= 4 ? 'MLB' : `${slot.limit_break}LB`}
+                    </span>
+                  </div>
+                </div>
+              {/each}
             </div>
-          {/each}
-        </div>
+          </div>
+        {/if}
       </div>
     {/if}
   </section>
@@ -683,14 +920,28 @@
       <button
         type="button"
         class="run-section-tab"
+        aria-label={tab.label}
         class:is-active={resolvedSection === tab.id}
         aria-current={resolvedSection === tab.id ? 'page' : undefined}
         onclick={() => {
-          userPickedSection = true;
-          activeSection = tab.id;
+          showSection(tab.id);
         }}
       >
-        <span>{tab.label}</span>
+        <span class="full-label">{tab.label}</span>
+        <span
+          aria-hidden="true"
+          class="short-label"
+        >
+          {{
+            timeline: 'Turns',
+            rng: 'RNG',
+            events: 'Events',
+            scenario: report.scenarioId === 5 ? 'Tree' : 'Mode',
+            deck: 'Deck',
+            build: 'Build',
+            audit: 'Log'
+          }[tab.id]}
+        </span>
         {#if tab.count !== undefined}
           <span class="run-section-count">{tab.count}</span>
         {/if}
@@ -698,129 +949,269 @@
     {/each}
   </nav>
 
-  {#if resolvedSection === 'timeline' && hasTurnLog}
+  {#if resolvedSection === 'events' && hasTurnLog}<section class="training-card">
+      <EventLog
+        {conditionName}
+        {steps}
+        {skillName}
+        {cardName}
+        inspect={inspectTurn}
+      />
+    </section>
+  {:else if resolvedSection === 'scenario' && hasTurnLog}
+    <section>
+      <ScenarioReport
+        {steps}
+        scenarioId={report.scenarioId}
+        inspect={inspectTurn}
+      />
+    </section>
+  {:else if resolvedSection === 'rng' && hasTurnLog}<section>
+      <RiskReport
+        cards={report.placementCards}
+        supports={supportCards}
+        openDeck={() => showSection('deck')}
+        openScenario={() => showSection('scenario')}
+        turns={report.turns}
+        inspect={inspectTurn}
+      />
+    </section>
+  {:else if resolvedSection === 'timeline' && hasTurnLog}
     <section
-      class="training-card"
+      class="training-card timeline-report"
       aria-label="Interactive turn timeline and turn inspector"
     >
-      <div class="training-card-head">
-        <div>
+      {#snippet switchView()}
+        <SegmentedControl
+          compact
+          label="Timeline view"
+          options={[
+            { value: 'graph', label: 'Graph' },
+            { value: 'grid', label: 'Grid' }
+          ]}
+          value={historyView}
+          onchange={(value) => (historyView = value)}
+        />
+      {/snippet}
+      {#if historyView === 'graph'}
+        <TurnGraph
+          {steps}
+          active={selectedTurnIndex}
+          {example}
+          scenario={scenarioLabel(report.scenarioId) ?? 'this scenario'}
+          pace={pace.turns}
+          {luck}
+          {switchView}
+          select={selectTurn}
+        />
+      {:else}
+        <div class="training-card-head">
           <h3>Turn history</h3>
-          <p class="training-muted">
-            Select a turn to see available training, bonds and stat changes.
-          </p>
+          {@render switchView()}
+          <SegmentedControl
+            compact
+            label="Turn display"
+            value={historyMode}
+            options={historyOptions}
+            onchange={(value) => (turnMetric = value)}
+          />
         </div>
-      </div>
-
-      <div
-        class="turn-filter-bar"
-        role="toolbar"
-        aria-label="Highlight turn actions"
-      >
-        {#each actionFilterPills as pill (pill.key)}
-          <button
-            type="button"
-            class={`turn-filter-pill ${pill.tone ? `tone-${pill.tone}` : ''}`}
-            class:is-active={turnActionFilter === pill.key}
-            onclick={() => (turnActionFilter = pill.key)}
-          >
-            <span>{pill.label}</span>
-            <strong>{pill.count}</strong>
-          </button>
-        {/each}
-      </div>
-
-      <div class="turn-phase-groups">
-        {#each turnsByPhase as group (group.phase)}
-          <div class="turn-phase-group">
-            <span class="turn-phase-label">{group.phase}</span>
-            <div class="turn-cell-grid">
-              {#each group.rows as row (row.turn)}
-                {@const isMatch = matchesTurnFilter(row)}
-                {@const isSelected = effectiveSelectedTurnNum === row.turn}
-                <button
-                  type="button"
-                  class={`turn-cell tone-${turnCellTone(row)}`}
-                  class:is-summer={row.isSummerCamp}
-                  class:is-rainbow={row.isRainbow}
-                  class:is-failed={row.failed}
-                  class:is-dimmed={turnActionFilter !== 'all' && !isMatch}
-                  class:is-selected={isSelected}
-                  title={`T${row.turn} (${row.calendarLabel}): ${row.action === 'training' && row.facility !== null ? FACILITY_LABELS[row.facility] : formatAction(row.action)}${row.isRainbow ? ', Rainbow' : ''}${row.failed ? ', Failed' : ''}, +${row.totalStatGain} stats`}
-                  onclick={() => selectTurn(row.turn)}
+      {/if}
+      {#if (pace.turns.size && (historyView === 'graph' || historyMode === 'pace')) || luck.lucky || luck.unlucky}
+        <div class="history-overview">
+          {#if pace.turns.size && (historyView === 'graph' || historyMode === 'pace')}
+            {@const { peak, rise, drop } = pace}
+            <div class="pace-jumps">
+              {#if peak}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onclick={() => inspectTurn(peak.turn)}
                 >
-                  <span class="turn-cell-num">{row.turn}</span>
-                  <span class="turn-cell-code">{turnCellCode(row)}</span>
-                  {#if row.isRainbow}
-                    <span
-                      class="turn-cell-star"
-                      aria-hidden="true"
+                  Peak <strong style:color={getParseTier(peak.rank).color}>
+                    P{peak.rank}
+                  </strong>
+                  T{peak.turn}
+                </Button>
+              {/if}
+              {#if rise}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onclick={() => inspectTurn(rise.turn)}
+                >
+                  Rise <strong class="up">{signed(rise.change)}</strong>
+                  T{rise.turn}
+                </Button>
+              {/if}
+              {#if drop}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onclick={() => inspectTurn(drop.turn)}
+                >
+                  Drop <strong class="down">{signed(drop.change)}</strong>
+                  T{drop.turn}
+                </Button>
+              {/if}
+            </div>
+          {/if}
+          {#if luck.lucky || luck.unlucky}
+            <div class="luck-jumps">
+              {#each [luck.lucky, luck.unlucky] as moment}
+                {#if moment}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onclick={() => inspectTurn(moment.turn)}
+                  >
+                    <strong
+                      class:up={moment.lucky}
+                      class:down={!moment.lucky}
                     >
-                      ★
-                    </span>
-                  {/if}
-                </button>
+                      {moment.lucky ? 'Luckiest' : 'Unluckiest'} T{moment.turn}
+                    </strong>
+                    <span>{moment.label}</span>
+                    <b>{chanceLabel(moment.chance)}</b>
+                  </Button>
+                {/if}
               {/each}
             </div>
-          </div>
-        {/each}
-      </div>
+          {/if}
+        </div>
+      {/if}
+      {#if historyView === 'grid' || paceRequest.status === 'error' || paceRequest.status === 'loading' || !pace.turns.size}
+        <div class="history-key">
+          {#if historyView === 'grid' && historyMode === 'pace'}
+            <Disclosure
+              size="sm"
+              title={(example ? 'Example percentiles' : 'Stat percentiles') +
+                ' / ' +
+                scenarioLabel(report.scenarioId)}
+            >
+              P90 means your five starting stats combined are in the top 10% at this turn. Rise and
+              drop compare the next turn with this one. Your finish ranks by rating.
+              {#if example}The comparison uses illustrative scores.{:else}Each turn needs at least
+                10 runs in this scenario.{/if}
+            </Disclosure>
+          {:else if historyView === 'grid' && historyMode === 'luck'}
+            <Disclosure
+              size="sm"
+              title="How friendship luck works"
+              icon="info"
+            >
+              Your rank reflects how often fewer bonded cards would land on their own stat, counting
+              half of ties. It includes all offers. Forced and incomplete boards are excluded.
+            </Disclosure>
+          {:else if historyView === 'grid' && historyMode === 'gain'}
+            Net stat change by the next turn, including events.
+          {:else if historyView === 'grid'}
+            Energy before choosing an action.
+          {/if}
+          {#if paceRequest.status === 'error'}
+            <span>Stat pace unavailable.</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              onclick={paceRequest.retry}
+            >
+              Retry
+            </Button>
+          {:else if paceRequest.status === 'loading'}
+            <span>Loading stat pace...</span>
+          {:else if !pace.turns.size}
+            <span>No comparable turns recorded.</span>
+          {/if}
+        </div>
+      {/if}
+      {#if historyView === 'grid'}
+        <div
+          class="turn-filter-bar"
+          role="toolbar"
+          aria-label="Highlight turn actions"
+        >
+          {#each actionFilterPills as pill (pill.key)}
+            <button
+              type="button"
+              class={`turn-filter-pill ${pill.tone ? `tone-${pill.tone}` : ''}`}
+              class:is-active={turnActionFilter === pill.key}
+              onclick={() => (turnActionFilter = pill.key)}
+            >
+              <span>{pill.label}</span>
+              <strong>{pill.count}</strong>
+            </button>
+          {/each}
+        </div>
 
+        <div class="turn-phase-groups">
+          {#each turnsByPhase as group (group.phase)}
+            <div class="turn-phase-group">
+              <span class="turn-phase-label">{group.phase}</span>
+              <div class="turn-cell-grid">
+                {#each group.rows as row (row.turn)}
+                  {@const isMatch = matchesTurnFilter(row)}
+                  {@const rank =
+                    historyMode === 'luck'
+                      ? luck.boards.get(row.turn)?.percentile
+                      : pace.turns.get(row.turn)?.rank}
+                  {@const parsed = historyMode === 'pace' || historyMode === 'luck'}
+                  {@const measure = turnMetricValue(row)}
+                  {@const isSelected = effectiveSelectedTurnNum === row.turn}
+                  <button
+                    type="button"
+                    class={`turn-cell tone-${turnCellTone(row)}`}
+                    class:is-summer={row.isSummerCamp}
+                    aria-pressed={isSelected}
+                    aria-label={'Turn ' +
+                      row.turn +
+                      ', ' +
+                      (stepsByTurn.get(row.turn)?.action ?? 'Unknown') +
+                      ', ' +
+                      historyOptions.find((o) => o.value === historyMode)?.label +
+                      ' ' +
+                      measure}
+                    class:is-rainbow={row.isRainbow}
+                    class:is-failed={row.failed}
+                    class:is-dimmed={turnActionFilter !== 'all' && !isMatch}
+                    class:is-selected={isSelected}
+                    title={'T' +
+                      row.turn +
+                      ' / ' +
+                      row.calendarLabel +
+                      ' / ' +
+                      (stepsByTurn.get(row.turn)?.action ?? 'Unknown') +
+                      ', ' +
+                      signed(stepsByTurn.get(row.turn)?.gain('Stats') ?? null) +
+                      ' stats'}
+                    onclick={() => selectTurn(row.turn)}
+                  >
+                    <span class="turn-cell-meta">
+                      <span class="turn-cell-num">{row.turn}</span>
+                      <span class="turn-cell-code">{turnCellCode(row)}</span>
+                    </span>
+                    <strong
+                      class="turn-measure"
+                      style:color={parsed && rank != null ? getParseTier(rank).color : undefined}
+                    >
+                      {measure}
+                    </strong>
+                    {#if row.isRainbow}
+                      <span
+                        class="turn-cell-star"
+                        aria-hidden="true"
+                      >
+                        ★
+                      </span>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
       {#if selectedTurn}
-        {@const finalDeltas = [
-          (report.finalStats[0] ?? 0) - (selectedTurn.stats[0] ?? 0),
-          (report.finalStats[1] ?? 0) - (selectedTurn.stats[1] ?? 0),
-          (report.finalStats[2] ?? 0) - (selectedTurn.stats[2] ?? 0),
-          (report.finalStats[3] ?? 0) - (selectedTurn.stats[3] ?? 0),
-          (report.finalStats[4] ?? 0) - (selectedTurn.stats[4] ?? 0)
-        ] as [number, number, number, number, number]}
-        {@const finalFanDelta = Math.max(0, report.fans - selectedTurn.fans)}
-        {@const useFinalSnapshot =
-          !nextAfterSelectedTurn && (finalDeltas.some((d) => d > 0) || finalFanDelta > 0)}
-        {@const resultStats = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.stats
-          : useFinalSnapshot
-            ? report.finalStats
-            : selectedTurn.stats}
-        {@const turnResultDeltas = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.deltas
-          : useFinalSnapshot
-            ? finalDeltas
-            : selectedTurn.deltas}
-        {@const resultEnergy = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.energy
-          : selectedTurn.energy}
-        {@const resultMaxEnergy = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.maxEnergy
-          : selectedTurn.maxEnergy}
-        {@const resultMood = nextAfterSelectedTurn ? nextAfterSelectedTurn.mood : selectedTurn.mood}
-        {@const resultEnergyDelta = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.energy - selectedTurn.energy
-          : useFinalSnapshot
-            ? 0
-            : selectedTurn.energyDelta}
-        {@const resultSp = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.skillPoints
-          : useFinalSnapshot && report.unspentSp > 0
-            ? report.unspentSp
-            : selectedTurn.skillPoints}
-        {@const resultSpDelta = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.skillPoints - selectedTurn.skillPoints
-          : useFinalSnapshot && report.unspentSp > 0
-            ? report.unspentSp - selectedTurn.skillPoints
-            : useFinalSnapshot
-              ? 0
-              : selectedTurn.spDelta}
-        {@const resultFans = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.fans
-          : useFinalSnapshot
-            ? report.fans
-            : selectedTurn.fans}
-        {@const resultFanDelta = nextAfterSelectedTurn
-          ? nextAfterSelectedTurn.fans - selectedTurn.fans
-          : useFinalSnapshot
-            ? finalFanDelta
-            : selectedTurn.fanDelta}
+        {@const insight = selectedStep ? insightTurn(selectedStep) : null}
         <div
           class="turn-inspector"
           aria-label={`Turn ${selectedTurn.turn} inspector`}
@@ -840,9 +1231,8 @@
                     : 'neutral'}
               >
                 {#if selectedTurn.failed}
-                  Failed {selectedTurn.facility !== null
-                    ? FACILITY_LABELS[selectedTurn.facility]
-                    : ''}
+                  {selectedTurn.outcome === null ? 'Likely failed' : 'Failed'}
+                  {selectedTurn.facility !== null ? FACILITY_LABELS[selectedTurn.facility] : ''}
                 {:else if selectedTurn.action === 'training' && selectedTurn.facility !== null}
                   {FACILITY_LABELS[selectedTurn.facility]} Training
                   {#if selectedTurn.isRainbow}(Rainbow){/if}
@@ -858,34 +1248,94 @@
               <Button
                 variant="ghost"
                 size="sm"
+                ariaLabel="Prev Turn"
+                title="Previous turn"
+                icon="arrow-left"
                 disabled={selectedTurnIndex <= 0}
                 onclick={() => stepTurn(-1)}
               >
-                Prev Turn
+                Prev
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
+                ariaLabel="Next Turn"
+                title="Next turn"
+                icon="arrow-right"
                 disabled={selectedTurnIndex < 0 || selectedTurnIndex >= report.turns.length - 1}
                 onclick={() => stepTurn(1)}
               >
-                Next Turn
+                Next
               </Button>
             </div>
           </header>
 
+          {#if selectedPace || selectedBoard}
+            <div class="turn-bench">
+              {#if selectedPace}
+                <div>
+                  <strong style:color={selectedPace.color}>Stat pace P{selectedPace.rank}</strong>
+                  <span>
+                    {signed(selectedPace.gap)} vs median ({Math.round(
+                      selectedPace.point.median
+                    ).toLocaleString('en-US')})
+                  </span>
+                  <span>
+                    Top 10% at {Math.round(selectedPace.point.topTen).toLocaleString('en-US')}
+                  </span>
+                  <span>
+                    {selectedPace.point.runs.toLocaleString('en-US')}
+                    {example ? 'example runs' : 'runs'}
+                  </span>
+                  {#if selectedStep?.next}
+                    {@const following = pace.turns.get(selectedStep.next.turn)}
+                    {#if following}<span>
+                        Next turn <strong style:color={following.color}>P{following.rank}</strong>
+                        ({signed(following.rank - selectedPace.rank)})
+                      </span>{/if}
+                  {/if}
+                </div>
+              {/if}
+              {#if selectedBoard}
+                <div>
+                  <strong style:color={getParseTier(selectedBoard.percentile).color}>
+                    Friendship luck P{selectedBoard.percentile}
+                  </strong>
+                  <span>
+                    {selectedBoard.hits} of {selectedBoard.ready} on stat / {selectedBoard.expected.toFixed(
+                      2
+                    )} expected
+                  </span>
+                  <span>
+                    {chanceLabel(selectedBoard.tail)} chance of {selectedBoard.hits} or {selectedBoard.high
+                      ? 'more'
+                      : 'fewer'}
+                  </span>
+                </div>
+              {/if}
+            </div>
+          {/if}
           <div class="turn-inspector-grid">
             <div class="turn-offer-pane">
-              <h4>Facilities On Offer</h4>
+              <h4>Training choices</h4>
               {#if selectedTurn.offeredFacilities.length > 0}
                 <div class="offer-fac-grid">
+                  <div class="offer-columns">
+                    <span>Facility</span>
+                    <span>Gains</span>
+                    <span>SP</span>
+                    <span>Energy</span>
+                    <span>Fail</span>
+                    <span>Partners</span>
+                  </div>
                   {#each selectedTurn.offeredFacilities as fac (fac.facility)}
                     {@const statMeta = STAT_META[fac.facility]}
+                    {@const shard = insight?.offers.get(fac.facility)}
+                    {@const scenarioOffer = selectedTurn.scenario?.facilities.get(fac.facility)}
                     <article
                       class="offer-fac-card"
                       class:is-chosen={fac.isChosen}
                       class:is-rainbow={fac.isRainbow}
-                      style:--fac-accent={statMeta?.colorVar ?? 'var(--stat-speed)'}
                     >
                       <div class="offer-fac-head">
                         <span class="offer-fac-title">
@@ -895,55 +1345,59 @@
                               alt=""
                               decoding="async"
                             />
-                            <span>{statMeta.full}</span>
+                            <span>
+                              {statMeta.full}{#if fac.level != null}
+                                Lv{fac.level}{/if}
+                            </span>
                           {/if}
                         </span>
                         <span class="offer-fac-badges">
                           {#if fac.isChosen}
-                            <span class="offer-chosen-pill">Chosen</span>
-                          {/if}
-                          {#if fac.failRate !== null && fac.failRate > 0}
-                            <span
-                              class="offer-fail-pill"
-                              class:is-high={fac.failRate >= 15}
-                            >
-                              {fac.failRate}%
+                            <span class="offer-chosen-pill">
+                              {selectedTurn.inferred ? 'Estimated' : 'Chosen'}
                             </span>
                           {/if}
                         </span>
                       </div>
-
                       <div class="offer-gains">
                         {#each STAT_META as gainMeta, gIdx (gainMeta.key)}
-                          {@const gVal = fac.gains[gIdx] ?? 0}
-                          {#if gVal > 0}
+                          {@const gain = fac.gains[gIdx]}
+                          {#if gain}
                             <span class="offer-gain-row">
-                              <span>{gainMeta.short}</span>
-                              <strong>+{gVal}</strong>
+                              <img
+                                src={statIcon(gainMeta.key)}
+                                alt={gainMeta.full}
+                                width="14"
+                                height="14"
+                              />
+                              <strong>{signed(gain)}</strong>
                             </span>
                           {/if}
                         {/each}
-                        {#if fac.spGain > 0}
-                          <span class="offer-gain-row">
-                            <span>SP</span>
-                            <strong>+{fac.spGain}</strong>
-                          </span>
-                        {/if}
-                        {#if fac.energyDelta !== null && fac.energyDelta !== 0}
-                          <span class="offer-gain-row">
-                            <span>Energy</span>
-                            <strong class={fac.energyDelta > 0 ? 'lift-pos' : 'lift-neg'}>
-                              {fac.energyDelta > 0 ? `+${fac.energyDelta}` : fac.energyDelta}
-                            </strong>
-                          </span>
-                        {/if}
                       </div>
-
+                      <span class="offer-number">{signed(fac.spGain)}</span>
+                      <span class="offer-number">{signed(fac.energyDelta)}</span>
+                      <span
+                        class="offer-number"
+                        class:danger={(fac.failRate ?? 0) >= 15}
+                      >
+                        {fac.failRate != null && fac.failRate >= 0 ? fac.failRate + '%' : '-'}
+                      </span>
+                      {#if shard}<div class="scenario-line">
+                          <Shards slots={[shard]} />{shardName(shard)}{shard.doubled &&
+                          insight?.filled !== 7
+                            ? ' ×2'
+                            : ''}
+                        </div>
+                      {:else if scenarioOffer}<div class="scenario-line">{scenarioOffer}</div>{/if}
                       <div class="offer-partners">
                         {#if fac.partners.length > 0}
                           {#each fac.partners as p, pIdx (`${fac.facility}-${p.targetId}-${pIdx}`)}
                             <div
                               class="offer-partner-row"
+                              title={p.cardId
+                                ? cardName(p.cardId)
+                                : resolveTurnNpc(p.targetId)?.name}
                               class:is-rainbow={p.isRainbow}
                             >
                               {#if p.cardId}
@@ -974,7 +1428,9 @@
                             </div>
                           {/each}
                         {:else}
-                          <span class="offer-empty">No partners</span>
+                          <span class="offer-empty">
+                            {fac.partnersRecorded ? 'No partners' : '-'}
+                          </span>
                         {/if}
                       </div>
                     </article>
@@ -983,91 +1439,36 @@
               {:else}
                 <p class="training-muted">No facility offer snapshot recorded for this turn.</p>
               {/if}
+              {#if selectedStep && selectedTurn.scenario}
+                <div class="scenario-line">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onclick={() => showSection('scenario')}
+                  >
+                    {scenarioLabel(report.scenarioId)}
+                  </Button>
+                  {#if insight?.tree.slots}
+                    <Shards slots={insight.tree.slots} />
+                  {/if}
+                  {#each scenarioNotes(selectedStep) as note}
+                    <span>{note}</span>
+                  {/each}
+                </div>
+              {/if}
             </div>
 
             <div class="turn-result-pane">
-              <h4>
-                {nextAfterSelectedTurn
-                  ? 'After This Turn'
-                  : useFinalSnapshot
-                    ? 'After This Turn (Final)'
-                    : 'Turn Snapshot'}
-              </h4>
-              <div class="result-stats-list">
-                {#each STAT_META as stat, sIdx (stat.key)}
-                  {@const value = resultStats[sIdx] ?? 0}
-                  {@const delta = turnResultDeltas[sIdx] ?? 0}
-                  <div class="result-stat-row">
-                    <span class="result-stat-name">
-                      <img
-                        src={statIcon(stat.key)}
-                        alt=""
-                        decoding="async"
-                      />
-                      <span>{stat.full}</span>
-                    </span>
-                    <span class="result-stat-val">
-                      <strong>{value.toLocaleString('en-US')}</strong>
-                      {#if delta !== 0}
-                        <span class={delta > 0 ? 'lift-pos' : 'lift-neg'}>
-                          {delta > 0 ? `+${delta}` : delta}
-                        </span>
-                      {/if}
-                    </span>
-                  </div>
-                {/each}
-              </div>
-
-              <div class="result-vitals">
-                <div class="result-vital-item">
-                  <span>Energy</span>
-                  <strong>
-                    {resultEnergy}/{resultMaxEnergy}
-                    {#if resultEnergyDelta !== 0}
-                      <small class={resultEnergyDelta > 0 ? 'lift-pos' : 'lift-neg'}>
-                        ({resultEnergyDelta > 0 ? `+${resultEnergyDelta}` : resultEnergyDelta})
-                      </small>
-                    {/if}
-                  </strong>
-                </div>
-                <div class="result-vital-item">
-                  <span>Mood</span>
-                  <MoodBadge
-                    mood={resultMood}
-                    compact
-                  />
-                </div>
-                <div class="result-vital-item">
-                  <span>Skill Points</span>
-                  <strong>
-                    {resultSp.toLocaleString('en-US')}
-                    {#if resultSpDelta !== 0}
-                      <small class={resultSpDelta > 0 ? 'lift-pos' : 'lift-neg'}>
-                        ({resultSpDelta > 0 ? `+${resultSpDelta}` : resultSpDelta})
-                      </small>
-                    {/if}
-                  </strong>
-                </div>
-                <div class="result-vital-item">
-                  <span>Fans</span>
-                  <strong>
-                    {resultFans.toLocaleString('en-US')}
-                    {#if resultFanDelta > 0}
-                      <small class="lift-pos">+{resultFanDelta.toLocaleString('en-US')}</small>
-                    {/if}
-                  </strong>
-                </div>
-              </div>
-
-              {#if selectedTurn.hintsGained.length > 0}
-                <div class="result-hints">
-                  <span class="result-hints-label">Hints Gained</span>
-                  <div class="chip-row">
-                    {#each selectedTurn.hintsGained as sid, hIdx (`${sid}-${hIdx}`)}
-                      <Badge tone="success">{skillName(sid)}</Badge>
-                    {/each}
-                  </div>
-                </div>
+              {#if selectedStep}
+                <TurnChanges
+                  {conditionName}
+                  step={selectedStep}
+                  pace={selectedPace}
+                  board={selectedBoard}
+                  {skillName}
+                  {cardName}
+                  deck={report.deck}
+                />
               {/if}
             </div>
           </div>
@@ -1078,9 +1479,10 @@
       <section class="training-card">
         <div class="training-card-head">
           <h3>Stat progression</h3>
-          <SegmentedControl
+          <SelectField
+            id="trajectory"
+            hideLabel
             label="Trajectory metric"
-            compact
             options={metricOptions}
             value={activeMetric}
             onchange={(v) => (metric = v as TrajectoryMetric)}
@@ -1096,7 +1498,6 @@
       <section class="training-card">
         <div class="training-card-head">
           <h3>Actions by year</h3>
-          <span class="training-muted">Junior / Classic / Senior / Finals</span>
         </div>
         <LazyEChartsSurface
           option={phaseOption}
@@ -1126,317 +1527,241 @@
       </section>
     {/if}
 
+    {#if report.cards.length > 0}
+      <SupportLog
+        {steps}
+        cards={report.cards}
+        {cardName}
+        inspect={inspectTurn}
+      />
+    {:else}
+      <p class="training-muted">No support cards were recorded for this run.</p>
+    {/if}
     {#if hasTurnLog && report.insights.length > 0}
-      <section
-        class="training-card"
-        aria-label="Run luck and coaching diagnostics"
-      >
-        <div class="training-card-head">
-          <h3>Run Luck &amp; Coaching Diagnostics</h3>
-          <Badge tone="neutral">{report.insights.length} findings</Badge>
-        </div>
-        <div class="insight-grid">
+      <div class="benchmarks">
+        <Disclosure
+          size="sm"
+          title={'Training insights (' + report.insights.length + ')'}
+        >
           {#each report.insights as item (item.title)}
-            <div class={`insight-card tone-${item.tone}`}>
-              <span class="insight-kicker">{item.category}</span>
+            <p>
               <strong>{item.title}</strong>
-              <p>{item.detail}</p>
-            </div>
+              {item.detail}
+            </p>
           {/each}
-        </div>
-      </section>
-    {/if}
-
-    {#if report.cards.length > 0 && hasTurnLog}
-      <section class="training-card">
-        <div class="training-card-head">
-          <h3>Support Card Contribution Breakdown</h3>
-          <span class="training-muted">
-            Appearances, rainbows, bond tempo, and attributed stat gains
-          </span>
-        </div>
-        <div class="training-table-wrap">
-          <table class="training-table">
-            <thead>
-              <tr>
-                <th>Support Card</th>
-                <th class="num-cell">LB</th>
-                <th class="num-cell">Appearances</th>
-                <th class="num-cell">Rainbows</th>
-                <th class="num-cell">Bond @ T24</th>
-                <th class="num-cell">Orange Turn</th>
-                <th class="num-cell">Attributed Stats</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each report.cards as card, cardIdx (`${card.cardId}-${cardIdx}`)}
-                {@const barPct = Math.round((card.attributedStatSum / maxCardStatAttr) * 100)}
-                <tr>
-                  <td>
-                    <span class="entity-cell">
-                      <img
-                        src={supportCardHalf(card.cardId)}
-                        alt={cardName(card.cardId)}
-                        loading="lazy"
-                      />
-                      <span>{cardName(card.cardId)}</span>
-                    </span>
-                  </td>
-                  <td class="num-cell">
-                    {card.limitBreak >= 4 ? 'MLB' : `${card.limitBreak}LB`}
-                  </td>
-                  <td class="num-cell">{card.appearances}</td>
-                  <td class="num-cell">
-                    <strong class={card.rainbows > 0 ? 'lift-pos' : ''}>{card.rainbows}</strong>
-                  </td>
-                  <td class="num-cell">{card.bondAtTurn24 ?? '-'}</td>
-                  <td class="num-cell">
-                    {card.turnToOrange ? `T${card.turnToOrange}` : '-'}
-                  </td>
-                  <td class="num-cell">
-                    <div class="attr-stat-cell">
-                      <span class="attr-stat-bar">
-                        <span style:width={`${barPct}%`}></span>
-                      </span>
-                      <strong>+{card.attributedStatSum.toLocaleString('en-US')}</strong>
-                    </div>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    {/if}
-
-    {#if benchmarkTiers.length > 0}
-      <section class="training-card">
-        <div class="training-card-head">
-          <h3>Scenario Benchmark Cutoffs vs This Run</h3>
-          <span class="training-muted">
-            {benchmark?.sample_runs.toLocaleString('en-US')} runs sampled
-          </span>
-        </div>
-        <div class="training-table-wrap">
-          <table class="training-table">
-            <thead>
-              <tr>
-                <th>Tier</th>
-                <th class="num-cell">Rating Cutoff</th>
-                <th class="num-cell">Delta</th>
-                <th class="num-cell">5-Stat Cutoff</th>
-                <th class="num-cell">Delta</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each benchmarkTiers as row (row.label)}
-                {@const scoreDelta = Math.round(report.rankScore - row.score)}
-                {@const statDelta = Math.round(report.statSum - row.statSum)}
-                <tr>
-                  <td
-                    style:color={row.color}
-                    class="tier-label-cell"
-                  >
-                    {row.label}
-                  </td>
-                  <td class="num-cell">{Math.round(row.score).toLocaleString('en-US')}</td>
-                  <td class="num-cell">
-                    <span class={scoreDelta >= 0 ? 'lift-pos' : 'lift-neg'}>
-                      {formatSigned(scoreDelta)}
-                    </span>
-                  </td>
-                  <td class="num-cell">{Math.round(row.statSum).toLocaleString('en-US')}</td>
-                  <td class="num-cell">
-                    <span class={statDelta >= 0 ? 'lift-pos' : 'lift-neg'}>
-                      {formatSigned(statDelta)}
-                    </span>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </Disclosure>
+      </div>
     {/if}
   {:else if resolvedSection === 'build'}
-    <div class="two-col-grid">
-      <section class="training-card">
-        <div class="training-card-head">
-          <h3>Races Run ({report.races.length || report.racesRun})</h3>
-          {#if report.races.length > 0}
-            <span class="training-muted">Click any race to inspect that turn</span>
+    <div class="career-build">
+      {#if !showSummary}
+        <Card padding="sm">
+          <div class="build-heading">
+            <h4>Final stats</h4>
+            <span>
+              <strong>{report.statSum.toLocaleString('en-US')}</strong>
+              total /
+              <strong>{report.unspentSp.toLocaleString('en-US')}</strong>
+              SP left
+            </span>
+          </div>
+          {@render finalStats()}
+        </Card>
+      {/if}
+      <div class="build-lists">
+        <div class="build-column">
+          {#if report.sparks}<FinalSparks
+              {run}
+              summary={report.sparks}
+              personal={!example && !sharedView && Boolean(run.account_id)}
+            />{/if}
+          {#if report.learnedSkills.length > 0}
+            <Card padding="sm">
+              <div class="run-learned-box">
+                <h4>Learned skills ({report.learnedSkills.length})</h4>
+                <div class="chip-row">
+                  {#each report.learnedSkills as sk, skIdx (`${sk.skillId}-${skIdx}`)}
+                    {@render skillChip(sk.skillId, sk.level > 1 ? 'Lv' + sk.level : undefined)}
+                  {/each}
+                </div>
+              </div>
+            </Card>
+          {/if}
+
+          {#if report.parents.length}
+            <Card padding="sm">
+              <h4>Parents</h4>
+              <div class="legacy">
+                {#each report.parents as parent, i}
+                  <div class="legacy-parent">
+                    <Artwork
+                      src={umaPortrait(parent.cardId)}
+                      alt=""
+                      kind="character"
+                      size="md"
+                    />
+                    <div>
+                      <small>Parent {i + 1}{parent.isBorrowed ? ' / Borrowed' : ''}</small>
+                      <strong>{traineeName(parent.cardId)}</strong>
+                      {#if parent.blueStars || parent.pinkStars || parent.whiteCount}
+                        <div class="factors">
+                          {#if parent.blueStars}<span class="blue-spark">
+                              {parent.blueStars}★
+                            </span>{/if}
+                          {#if parent.pinkStars}<span class="pink-spark">
+                              {parent.pinkStars}★
+                            </span>{/if}
+                          {#if parent.greenStars}<span class="green-spark">
+                              {parent.greenStars}★
+                            </span>{/if}
+                          <span>{parent.whiteCount} white</span>
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            </Card>
+          {/if}
+          {#if report.allHints.length}
+            <Card padding="sm">
+              <div class="run-hints-box">
+                <div class="run-hints-head">
+                  <h4>Hints gained ({filteredHints.length})</h4>
+                  {#if report.allHints.length > 4}
+                    <input
+                      type="search"
+                      class="inline-input"
+                      aria-label="Filter hints by skill or turn"
+                      placeholder="Skill or turn"
+                      bind:value={hintSearch}
+                    />
+                  {/if}
+                </div>
+                {#if filteredHints.length > 0}
+                  <div class="run-hints-list">
+                    {#each filteredHints as entry, hIdx (`${entry.turn}-${entry.skillId}-${hIdx}`)}
+                      <button
+                        type="button"
+                        class="run-hint-item"
+                        onclick={() => inspectTurn(entry.turn)}
+                      >
+                        <strong>T{entry.turn}</strong>
+                        {@render skillChip(entry.skillId, hintLabel(entry) || undefined)}
+                        <small>{entry.calendarLabel}</small>
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <p class="training-muted">
+                    {report.allHints.length > 0
+                      ? 'No hints match that filter.'
+                      : 'No skill hints recorded.'}
+                  </p>
+                {/if}
+              </div>
+            </Card>
           {/if}
         </div>
-
-        {#if report.races.length > 0}
+        <div class="build-column">
+          <RewardLog
+            {run}
+            personal={!example && !sharedView && Boolean(run.account_id)}
+            {steps}
+            starts={report.races}
+          />
+          <Card padding="sm">
+            <h4>Races ({report.races.length || report.racesRun})</h4>
+            {#if report.races.length}
+              <div class="race-result labels">
+                <span>Turn</span>
+                <span>Race</span>
+                <span>Fan gain</span>
+                <span>Total fans</span>
+              </div>
+              {#each report.races as race (race.turn)}
+                <button
+                  type="button"
+                  class="race-result"
+                  onclick={() => inspectTurn(race.turn)}
+                >
+                  <strong>T{race.turn}</strong>
+                  <span>
+                    {race.raceName}
+                    <small>{race.calendarLabel}</small>
+                  </span>
+                  <span class="lift-pos">
+                    {race.fanGain > 0 ? '+' + race.fanGain.toLocaleString('en-US') : '-'}
+                  </span>
+                  <span>{race.totalFans.toLocaleString('en-US')}</span>
+                </button>
+              {/each}
+            {:else}
+              <p class="training-muted">
+                {report.racesRun ? 'Race turns were not recorded.' : 'No races recorded.'}
+              </p>
+            {/if}
+          </Card>
+        </div>
+      </div>
+    </div>
+    {#if benchmarkTiers.length > 0}
+      <div class="benchmarks">
+        <Disclosure
+          size="sm"
+          title="Scenario benchmarks"
+        >
+          <div class="training-card-head">
+            <span class="training-muted">
+              {benchmark?.sample_runs.toLocaleString('en-US')} runs sampled
+            </span>
+          </div>
           <div class="training-table-wrap">
             <table class="training-table">
               <thead>
                 <tr>
-                  <th>Turn</th>
-                  <th>Calendar</th>
-                  <th>Race</th>
-                  <th class="num-cell">Fan Gain</th>
-                  <th class="num-cell">Total Fans</th>
+                  <th>Tier</th>
+                  <th class="num-cell">Rating Cutoff</th>
+                  <th class="num-cell">Delta</th>
+                  <th class="num-cell">5-Stat Cutoff</th>
+                  <th class="num-cell">Delta</th>
                 </tr>
               </thead>
               <tbody>
-                {#each report.races as race (race.turn)}
-                  <tr
-                    class="is-clickable"
-                    onclick={() => selectTurn(race.turn, true)}
-                  >
-                    <td><strong>T{race.turn}</strong></td>
-                    <td>{race.calendarLabel}</td>
-                    <td>{race.raceName}</td>
-                    <td class="num-cell">
-                      {#if race.fanGain > 0}
-                        <span class="lift-pos">+{race.fanGain.toLocaleString('en-US')}</span>
-                      {:else}
-                        <span class="training-muted">-</span>
-                      {/if}
+                {#each benchmarkTiers as row (row.label)}
+                  {@const scoreDelta = Math.round(report.rankScore - row.score)}
+                  {@const statDelta = Math.round(report.statSum - row.statSum)}
+                  <tr>
+                    <td
+                      style:color={row.color}
+                      class="tier-label-cell"
+                    >
+                      {row.label}
                     </td>
-                    <td class="num-cell">{race.totalFans.toLocaleString('en-US')}</td>
+                    <td class="num-cell">{Math.round(row.score).toLocaleString('en-US')}</td>
+                    <td class="num-cell">
+                      <span class={scoreDelta >= 0 ? 'lift-pos' : 'lift-neg'}>
+                        {formatSigned(scoreDelta)}
+                      </span>
+                    </td>
+                    <td class="num-cell">{Math.round(row.statSum).toLocaleString('en-US')}</td>
+                    <td class="num-cell">
+                      <span class={statDelta >= 0 ? 'lift-pos' : 'lift-neg'}>
+                        {formatSigned(statDelta)}
+                      </span>
+                    </td>
                   </tr>
                 {/each}
               </tbody>
             </table>
           </div>
-        {:else}
-          <p class="training-muted">
-            {report.racesRun > 0
-              ? `${report.racesRun} races completed (${report.fans.toLocaleString('en-US')} total fans). Per-turn race entries require a recorded turn log.`
-              : 'No races recorded in this run log.'}
-          </p>
-        {/if}
-      </section>
-
-      <section class="training-card">
-        <div class="training-card-head">
-          <h3>Sparks, Legacy &amp; Skills</h3>
-        </div>
-
-        {#if report.sparks}
-          <div class="run-spark-strip">
-            <div class="run-spark-box">
-              <small>3-Star Sparks</small>
-              <strong>{report.sparks.total3Star}</strong>
-            </div>
-            <div class="run-spark-box">
-              <small>Blue Spark</small>
-              <strong>
-                {#if report.sparks.blueStat && report.sparks.blueStars > 0}
-                  {report.sparks.blueStat} {report.sparks.blueStars}★
-                {:else if report.sparks.blueStars > 0}
-                  {report.sparks.blueStars}★
-                {:else if report.sparks.blueStat}
-                  {report.sparks.blueStat}
-                {:else}
-                  -
-                {/if}
-              </strong>
-            </div>
-            <div class="run-spark-box">
-              <small>Pink Spark</small>
-              <strong>
-                {#if report.sparks.pinkType && report.sparks.pinkStars > 0}
-                  {report.sparks.pinkType} {report.sparks.pinkStars}★
-                {:else if report.sparks.pinkStars > 0}
-                  {report.sparks.pinkStars}★
-                {:else if report.sparks.pinkType}
-                  {report.sparks.pinkType}
-                {:else}
-                  -
-                {/if}
-              </strong>
-            </div>
-            <div class="run-spark-box">
-              <small>White Sparks</small>
-              <strong>{report.sparks.whiteCount}</strong>
-            </div>
-          </div>
-        {/if}
-
-        {#if report.parents.length > 0}
-          <div class="run-parents-list">
-            <h4>Legacy Parents</h4>
-            <div class="run-parents-grid">
-              {#each report.parents as parent, pIdx (`${parent.cardId}-${pIdx}`)}
-                <div class="run-parent-card">
-                  <Artwork
-                    src={umaPortrait(parent.cardId)}
-                    alt={traineeName(parent.cardId)}
-                    kind="character"
-                    size="xs"
-                  />
-                  <div class="run-parent-copy">
-                    <strong>{traineeName(parent.cardId)}</strong>
-                    <span>
-                      Blue {parent.blueStars}★, Pink {parent.pinkStars}★, White {parent.whiteCount}
-                    </span>
-                  </div>
-                  {#if parent.isBorrowed}
-                    <Badge tone="neutral">Borrowed</Badge>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        {#if report.learnedSkills.length > 0}
-          <div class="run-learned-box">
-            <h4>Learned Skills ({report.learnedSkills.length})</h4>
-            <div class="chip-row">
-              {#each report.learnedSkills as sk, skIdx (`${sk.skillId}-${skIdx}`)}
-                <Badge tone="neutral">
-                  {skillName(sk.skillId)}{sk.level > 1 ? ` Lv.${sk.level}` : ''}
-                </Badge>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        <div class="run-hints-box">
-          <div class="run-hints-head">
-            <h4>Hints Gained ({filteredHints.length})</h4>
-            {#if report.allHints.length > 4}
-              <input
-                type="search"
-                class="inline-input"
-                placeholder="Filter hints or turn..."
-                bind:value={hintSearch}
-              />
-            {/if}
-          </div>
-          {#if filteredHints.length > 0}
-            <div class="run-hints-list">
-              {#each filteredHints as entry, hIdx (`${entry.turn}-${entry.skillId}-${hIdx}`)}
-                <button
-                  type="button"
-                  class="run-hint-item"
-                  onclick={() => selectTurn(entry.turn, true)}
-                >
-                  <strong>T{entry.turn}</strong>
-                  <span>{skillName(entry.skillId)}</span>
-                  <small>{entry.calendarLabel}</small>
-                </button>
-              {/each}
-            </div>
-          {:else}
-            <p class="training-muted">
-              {report.allHints.length > 0
-                ? 'No hints match that filter.'
-                : 'No skill hints logged in this turn snapshot.'}
-            </p>
-          {/if}
-        </div>
-      </section>
-    </div>
+        </Disclosure>
+      </div>
+    {/if}
   {:else if resolvedSection === 'audit' && hasTurnLog}
-    <section class="training-card">
+    <section class="log-section">
       <div class="training-card-head">
-        <h3>Turn-by-Turn Audit Log ({filteredTurns.length} / {report.turns.length})</h3>
+        <h3>Turn log ({filteredTurns.length} / {report.turns.length})</h3>
         <div class="chip-row">
           <SegmentedControl
             label="Filter turns by phase"
@@ -1448,19 +1773,25 @@
           <button
             type="button"
             class="filter-pill"
+            aria-pressed={onlyHighlights}
             class:is-active={onlyHighlights}
             onclick={() => (onlyHighlights = !onlyHighlights)}
           >
-            Key Turns Only
+            Key turns
           </button>
         </div>
       </div>
 
-      <div class="training-table-wrap audit-table-scroll">
-        <table class="training-table">
+      <div class="audit-table-scroll">
+        <table class="turn-ledger">
+          <caption>
+            Values at the start of each turn, with net gains to the next turn. * Inferred action
+          </caption>
           <thead>
             <tr>
               <th>Turn</th>
+              {#if pace.turns.size}<th class="num-cell">Pace</th>{/if}
+              {#if luck.boards.size}<th class="num-cell">Friendship</th>{/if}
               <th>Calendar</th>
               <th>Action</th>
               <th class="num-cell">5-Stat</th>
@@ -1481,12 +1812,45 @@
                 class="is-clickable"
                 onclick={() => selectTurn(row.turn, true)}
               >
-                <td><strong>T{row.turn}</strong></td>
-                <td>{row.calendarLabel}</td>
                 <td>
-                  {#if row.failed}
+                  <button
+                    class="luck-link"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      inspectTurn(row.turn);
+                    }}
+                  >
+                    T{row.turn}
+                  </button>
+                </td>
+                {#if pace.turns.size}
+                  {@const current = pace.turns.get(row.turn)}
+                  <td
+                    class="num-cell"
+                    data-label="Pace"
+                  >
+                    {#if current}<strong style:color={current.color}>
+                        P{current.rank}
+                      </strong>{:else}-{/if}
+                  </td>
+                {/if}
+                {#if luck.boards.size}
+                  {@const board = luck.boards.get(row.turn)}
+                  <td
+                    class="num-cell"
+                    data-label="Friendship"
+                  >
+                    {#if board}<strong style:color={getParseTier(board.percentile).color}>
+                        P{board.percentile}
+                      </strong>{:else}-{/if}
+                  </td>
+                {/if}
+                <td class="calendar">{row.calendarLabel}</td>
+                <td class="decision">
+                  {#if row.inferred}*{/if}{#if row.failed}
                     <Badge tone="danger">
-                      Failed {row.facility !== null ? FACILITY_LABELS[row.facility] : ''}
+                      {row.outcome === null ? 'Likely failed' : 'Failed'}
+                      {row.facility !== null ? FACILITY_LABELS[row.facility] : ''}
                     </Badge>
                   {:else if row.isRainbow}
                     <Badge tone="warning">
@@ -1501,11 +1865,20 @@
                     {formatAction(row.action)}
                   {/if}
                 </td>
-                <td class="num-cell"><strong>{row.statSum.toLocaleString('en-US')}</strong></td>
+                <td
+                  class="num-cell total"
+                  data-label="Stats"
+                >
+                  <strong>{row.recorded.stats ? row.statSum.toLocaleString('en-US') : '-'}</strong>
+                </td>
                 {#each [0, 1, 2, 3, 4] as i (i)}
-                  {@const delta = row.deltas[i] ?? 0}
-                  <td class="num-cell">
-                    {row.stats[i] ?? 0}
+                  {@const delta =
+                    stepsByTurn.get(row.turn)?.gain(STAT_META[i]?.full ?? 'Stats') ?? 0}
+                  <td
+                    class="num-cell single-stat"
+                    data-label={STAT_META[i]?.full}
+                  >
+                    {row.recorded.stats ? row.stats[i] : '-'}
                     {#if delta !== 0}
                       <small class={delta > 0 ? 'lift-pos' : 'lift-neg'}>
                         {delta > 0 ? `+${delta}` : delta}
@@ -1513,14 +1886,32 @@
                     {/if}
                   </td>
                 {/each}
-                <td class="num-cell">{row.energy}/{row.maxEnergy}</td>
-                <td class="num-cell">{row.skillPoints}</td>
-                <td class="num-cell">{row.orangeBonds}</td>
-                <td>
+                <td
+                  class="num-cell"
+                  data-label="Energy"
+                >
+                  {#if row.recorded.energy}{row.energy}/{row.maxEnergy}{:else}-{/if}
+                </td>
+                <td
+                  class="num-cell"
+                  data-label="SP"
+                >
+                  {row.recorded.sp ? row.skillPoints : '-'}
+                </td>
+                <td
+                  class="num-cell"
+                  data-label="Bonds 80+"
+                >
+                  {row.orangeBonds}
+                </td>
+                <td
+                  class="log-hints"
+                  class:empty={!row.hintsGained.length}
+                >
                   {#if row.hintsGained.length > 0}
                     <div class="chip-row">
-                      {#each row.hintsGained.slice(0, 3) as sid, hIdx (`${sid}-${hIdx}`)}
-                        <Badge tone="success">{skillName(sid)}</Badge>
+                      {#each row.hintsGained as hint (hint.skillId)}
+                        {@render skillChip(hint.skillId, hintLabel(hint) || undefined)}
                       {/each}
                     </div>
                   {:else}
@@ -1528,7 +1919,15 @@
                   {/if}
                 </td>
               </tr>
-            {/each}
+            {:else}<tr>
+                <td
+                  colspan={13 +
+                    Number(Boolean(pace.turns.size)) +
+                    Number(Boolean(luck.boards.size))}
+                >
+                  No turns match these filters.
+                </td>
+              </tr>{/each}
           </tbody>
         </table>
       </div>
@@ -1537,5 +1936,9 @@
 </div>
 
 <style>
+  @import './training.css';
+  @import './report/parse-colors.css';
   @import './run-responsive.css';
+  @import './report/finish.css';
+  @import './report/sections.css';
 </style>

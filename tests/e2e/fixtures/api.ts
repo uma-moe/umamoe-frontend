@@ -672,7 +672,12 @@ export async function mockOwnerProfile(page: Page, visibilityBodies: unknown[]):
   await page.addInitScript(() => localStorage.setItem('auth_token', 'profile-parity-token'));
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({
-      json: { id: 'owner', display_name: 'Owner', created_at: '2025-01-01T00:00:00Z' }
+      json: {
+        id: 'owner',
+        display_name: 'Owner',
+        records_access: true,
+        created_at: '2025-01-01T00:00:00Z'
+      }
     })
   );
 
@@ -1343,4 +1348,19 @@ export async function mockResources(target: Page | BrowserContext): Promise<void
   for (const [name, json] of Object.entries(resourceFixtures)) {
     await target.route(`**/resources/**/${name}.json*`, (route) => route.fulfill({ json }));
   }
+}
+
+export async function mockRecordsAccess(page: Page, access = true) {
+  await page.addInitScript(() => localStorage.setItem('auth_token', 'records-test-token'));
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({
+      json: {
+        id: 'viewer',
+        display_name: 'Viewer',
+        records_access: access,
+        created_at: '2025-01-01T00:00:00Z'
+      }
+    })
+  );
+  await page.route('**/api/auth/accounts', (route) => route.fulfill({ json: [] }));
 }

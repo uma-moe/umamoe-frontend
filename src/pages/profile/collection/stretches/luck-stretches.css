@@ -1,0 +1,254 @@
+.stretches {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.stretches.pending {
+  flex: 0;
+  gap: 4px;
+}
+.stretches.pending p {
+  margin: 0;
+}
+.partial-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.partial-result :global(.ui-button) {
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: var(--font-xs);
+}
+.stretches :is(b, strong) {
+  color: var(--color-text);
+}
+.records,
+.range,
+.readout,
+.turns,
+.progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.records :global(.ui-button),
+.levels :global(.ui-button),
+.turns :global(.ui-button) {
+  min-height: 32px;
+  padding: 2px 6px;
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+.records :global(.ui-button) {
+  flex: 1;
+}
+.records small {
+  font-size: inherit;
+  font-weight: 400;
+  margin-left: 5px;
+  color: var(--color-text-muted);
+}
+.records :global(.ui-button:last-child) {
+  flex: 0 0 auto;
+}
+.records :global(.ui-button:last-child:first-child) {
+  flex: 1;
+}
+.stretches .up {
+  color: var(--color-success);
+}
+.stretches .down {
+  color: var(--color-danger);
+}
+.plot {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 5px;
+  margin: 4px 0 0;
+  min-height: 108px;
+  flex: 1;
+}
+.axis,
+.bars {
+  position: relative;
+}
+.axis span {
+  position: absolute;
+  transform: translateY(-50%);
+  right: 0;
+}
+.bars {
+  display: flex;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: pan-y;
+}
+.bars::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--color-text-muted);
+  opacity: 0.7;
+}
+.band {
+  position: absolute;
+  inset: 0 0 auto;
+  background: currentColor;
+  opacity: 0.105;
+}
+.band.down {
+  inset: auto 0 0;
+}
+.bar {
+  flex: 1;
+  position: relative;
+}
+.bar.current,
+.bar:hover {
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+.bar::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 50%;
+  height: max(2px, var(--height));
+  width: min(80%, 22px);
+  background: currentColor;
+}
+.bar.down::before {
+  bottom: auto;
+  top: 50%;
+}
+.bar.current::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-bottom-color: var(--color-text);
+}
+.range {
+  margin-left: 23px;
+}
+.range span:last-of-type {
+  text-align: right;
+}
+.range span {
+  flex: 1;
+}
+
+.readout .measure {
+  display: grid;
+  gap: 1px;
+  white-space: nowrap;
+}
+.readout .measure b,
+.readout .measure strong {
+  font-size: var(--font-sm);
+}
+.turns :global(.ui-button) {
+  min-height: 28px;
+  color: var(--color-accent);
+}
+.progress {
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+}
+.stretch-total {
+  margin-right: 6px;
+}
+.ticks {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  height: 10px;
+}
+.ticks span {
+  flex: 1;
+  background: var(--border-primary);
+  border-radius: 1px;
+}
+.ticks .filled {
+  background: var(--color-accent);
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+}
+.levels b {
+  margin-left: 4px;
+}
+.stretches p {
+  margin: 6px 0;
+}
+
+.bars:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.bars.single {
+  cursor: default;
+}
+.single .bar.current {
+  background: none;
+}
+.single .bar.current::after {
+  display: none;
+}
+
+@container (max-width:550px) {
+  .records small {
+    display: block;
+    margin-left: 0;
+  }
+  .records :global(.ui-button) {
+    line-height: 1.15;
+  }
+}
+@container (max-width:446px) {
+  .readout {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .readout .measure:nth-child(2) {
+    text-align: center;
+  }
+  .readout .measure:nth-child(3) {
+    text-align: right;
+  }
+  .turns {
+    grid-column: 1/-1;
+  }
+  .turns :global(.ui-button) {
+    flex: 1;
+  }
+  .milestones-name,
+  .stretch-total {
+    display: none;
+  }
+  .progress {
+    gap: 5px;
+  }
+}
+@container (max-width:316px) {
+  .records :global(.ui-button) {
+    padding-inline: 3px;
+  }
+  .levels :global(.ui-button) {
+    padding-inline: 2px;
+  }
+}

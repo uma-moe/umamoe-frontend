@@ -139,7 +139,7 @@
   }
   button.selected {
     background: rgb(var(--accent-primary-rgb) / 0.12);
-    border-color: rgb(var(--accent-primary-rgb) / 0.3);
+    border-color: var(--border-primary);
     color: var(--color-accent);
   }
   button:disabled {

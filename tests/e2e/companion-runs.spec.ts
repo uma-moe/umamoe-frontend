@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures/test';
-import { accountId, mockOwnerProfile } from './fixtures/api';
+import { accountId, mockRecordsAccess, mockOwnerProfile } from './fixtures/api';
 
 const trainer = '/profile/' + accountId;
 const api = '**/api/v4/companion/';
@@ -35,6 +35,10 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://127.0.0.1:42420/**', (route) => route.abort());
 });
 
+test.beforeEach(async ({ page }) => {
+  await mockRecordsAccess(page);
+});
+
 test('a verified owner can open a full run and return to Companion history', async ({ page }) => {
   await mockOwnerProfile(page, []);
   await page.route(api + 'replays/*', (route) => route.fulfill({ json: [] }));
@@ -49,9 +53,10 @@ test('a verified owner can open a full run and return to Companion history', asy
   await page.goto('/companion/runs');
   await page.getByRole('link', { name: 'Full run' }).click();
 
+  await page.getByRole('radio', { name: 'Grid', exact: true }).click();
   await expect(page.locator('.turn-cell')).toHaveCount(72);
   await page.locator('.turn-cell').nth(14).click();
-  await expect(page).toHaveURL(/\/run\/demo#t=15$/);
+  await expect(page).toHaveURL(/\/run\/demo\?from=companion#t=15$/);
 
   await page.getByRole('link', { name: 'Training runs', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Full run' })).toBeVisible();

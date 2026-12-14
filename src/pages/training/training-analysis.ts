@@ -1,4 +1,15 @@
-import { computeBaseStatRating } from '@/pages/companion/career/career-planner';
+import scenarioCaps from './report/scenario/global-caps.json';
+import { readFactors } from './report/sparks';
+import { facilityCommands } from './report/scenario/commands';
+import {
+  scenarioDatasets,
+  readScenario,
+  friendship,
+  type ScenarioSnapshot
+} from './report/scenario/snapshot';
+import type { TrainingCatalog } from '@/lib/game-data/training-catalog';
+import { statSupports, type StatSupport } from './report/placement-luck';
+import { computeBaseStatRating } from '@/lib/game-data/stat-rating';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { TrainingRunDetail } from '@/pages/companion/companion-repository';
 import { DEFAULT_CHARA_GOAL_SCHEDULES } from './trainee-schedules';
@@ -76,7 +87,6 @@ export interface ParseTierInfo {
   bg: string;
 }
 
-/** FFLogs-inspired percentile color tiers. */
 export function supportCardTypeToIndex(type: string | number): number {
   if (typeof type === 'number' && Number.isFinite(type)) return type;
   switch (String(type).trim().toLowerCase()) {
@@ -187,8 +197,6 @@ export function interpolatePercentile(value: number, band: PercentileBand | unde
   }
   return 100;
 }
-
-// ── Deck / Run / Card Filters (UmaLadder Feature Parity + Extensions) ───────
 
 export type CardFilterLogic = 'and' | 'or';
 
@@ -414,8 +422,6 @@ export function filterSupportCards(
   });
 }
 
-// ── FFLogs-Style Turn-by-Turn Run Analyzer ──────────────────────────────────
-
 export interface AnalyzedOfferedPartner {
   slotIdx: number | null;
   targetId: number;
@@ -426,17 +432,41 @@ export interface AnalyzedOfferedPartner {
 }
 
 export interface AnalyzedOfferedFacility {
+  level: number | null;
   facility: number;
   gains: [number, number, number, number, number];
   spGain: number;
   energyDelta: number | null;
   failRate: number | null;
+  partnersRecorded: boolean;
+  hintsRecorded?: boolean;
   partners: AnalyzedOfferedPartner[];
   isChosen: boolean;
   isRainbow: boolean;
 }
 
+interface RecordedFields {
+  mood: boolean;
+  fans: boolean;
+  skills: boolean;
+  conditions: boolean;
+  stats: boolean;
+  sp: boolean;
+  energy: boolean;
+}
+
 export interface AnalyzedTurnRow {
+  learned: AnalyzedLearnedSkill[];
+  conditions: number[];
+  bonds: ReadonlyMap<number, number>;
+  statCaps: number[] | null;
+  evaluation: number | null;
+  races: number | null;
+  wins: number | null;
+  outcome: boolean | null;
+  scenario: ScenarioSnapshot | null;
+  recorded: RecordedFields;
+  inferred: boolean;
   turn: number;
   phase: 'Junior' | 'Classic' | 'Senior' | 'Finals';
   calendarLabel: string;
@@ -460,7 +490,7 @@ export interface AnalyzedTurnRow {
   isRainbow: boolean;
   failRate: number | null;
   failed: boolean;
-  hintsGained: number[];
+  hintsGained: AnalyzedHintEvent[];
   offeredFacilities: AnalyzedOfferedFacility[];
   raceName: string | null;
 }
@@ -505,6 +535,8 @@ export interface AnalyzedLearnedSkill {
 }
 
 export interface AnalyzedHintEvent {
+  gain: number | null;
+  level: number | null;
   turn: number;
   calendarLabel: string;
   skillId: number;
@@ -578,6 +610,7 @@ export interface RunAnalysisReport {
   racesRun: number;
   fans: number;
   deck: DeckCardSlot[];
+  placementCards: StatSupport[];
   turns: AnalyzedTurnRow[];
   phases: AnalyzedPhaseSummary[];
   cards: AnalyzedCardSummary[];
@@ -599,53 +632,6 @@ export interface RunAnalysisReport {
   deltaVsP90StatSum: number | null;
 }
 
-const FACILITY_CMD_MAP: Record<number, number> = {
-  101: 0,
-  105: 1,
-  102: 2,
-  103: 3,
-  106: 4,
-  601: 0,
-  602: 1,
-  603: 2,
-  604: 3,
-  605: 4,
-  901: 0,
-  902: 1,
-  903: 2,
-  904: 3,
-  906: 4,
-  1101: 0,
-  1102: 1,
-  1103: 2,
-  1104: 3,
-  1105: 4,
-  2101: 0,
-  2102: 1,
-  2103: 2,
-  2104: 3,
-  2105: 4,
-  2201: 0,
-  2202: 1,
-  2203: 2,
-  2204: 3,
-  2205: 4,
-  2301: 0,
-  2302: 1,
-  2303: 2,
-  2304: 3,
-  2305: 4
-};
-
-const SCENARIO_DATASET_KEYS = [
-  'venus_data_set',
-  'sport_data_set',
-  'arc_data_set',
-  'live_data_set',
-  'team_data_set',
-  'free_data_set'
-] as const;
-
 function resolveTipSkillId(tip: Record<string, unknown>): number {
   const direct = num(tip.skill_id);
   if (direct > 0) return direct;
@@ -656,13 +642,41 @@ function resolveTipSkillId(tip: Record<string, unknown>): number {
   return rarity === 2 || groupId >= 90_000 ? groupId * 10 + 1 : groupId * 10 + 2;
 }
 
+function hintLevels(raw: unknown) {
+  if (!Array.isArray(raw)) return null;
+
+  const levels = new Map<number, number | null>();
+  for (const item of raw) {
+    const tip = asRec(item);
+    if (!tip) continue;
+
+    const id = resolveTipSkillId(tip);
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+
+    const level = tip.level;
+    if (typeof level === 'number' && Number.isSafeInteger(level) && level > 0) {
+      levels.set(id, Math.max(level, levels.get(id) ?? 0));
+    } else if (!levels.has(id)) {
+      levels.set(id, null);
+    }
+  }
+
+  return levels;
+}
+
+export function hintLabel(hint: AnalyzedHintEvent) {
+  if (hint.gain === null) return '';
+  if (hint.gain === hint.level) return '+' + hint.gain;
+  return '+' + hint.gain + ' (Lv' + hint.level + ')';
+}
+
 export function extractDeckWithLimitBreaks(
   rawDeck: unknown,
   summaryMetrics?: unknown,
   turnLog?: unknown
 ): DeckCardSlot[] {
   const base = parseDeckSlots(rawDeck);
-  const positioned: Array<{ pos: number; card_id: number; limit_break: number }> = [];
+  const positioned: Array<{ pos: number; slot: DeckCardSlot }> = [];
 
   const collectSupportArray = (container: Record<string, unknown> | null): boolean => {
     if (!container) return false;
@@ -681,15 +695,8 @@ export function extractDeckWithLimitBreaks(
     for (const item of arr) {
       const rec = asRec(item);
       if (!rec) continue;
-      const id = num(rec.support_card_id ?? rec.card_id);
-      const rawLb = rec.limit_break_count ?? rec.limit_break;
-      if (id > 0 && typeof rawLb === 'number' && Number.isFinite(rawLb)) {
-        positioned.push({
-          pos: num(rec.position ?? rec.slot, 99),
-          card_id: id,
-          limit_break: Math.max(0, Math.min(4, Math.trunc(rawLb)))
-        });
-      }
+      const slot = readDeckSlot(rec);
+      if (slot) positioned.push({ pos: num(rec.position ?? rec.slot, 99), slot });
     }
     return positioned.length > 0;
   };
@@ -704,15 +711,22 @@ export function extractDeckWithLimitBreaks(
   }
 
   if (positioned.length === 0) return base;
-  positioned.sort((a, b) => a.pos - b.pos || a.card_id - b.card_id);
-  if (base.length === 0 || positioned.length === base.length) {
-    return positioned.map(({ card_id, limit_break }) => ({ card_id, limit_break }));
-  }
-  const lbById = new Map(positioned.map((p) => [p.card_id, p.limit_break]));
-  return base.map((slot) => ({
-    card_id: slot.card_id,
-    limit_break: lbById.get(slot.card_id) ?? slot.limit_break
-  }));
+  positioned.sort((a, b) => a.pos - b.pos);
+  const ordered =
+    base.length === 0 || positioned.length === base.length
+      ? positioned.map((item) => item.slot)
+      : base;
+  return ordered.map((slot) => {
+    const stored = base.find((item) => item.card_id === slot.card_id);
+    const captured = positioned.find((item) => item.slot.card_id === slot.card_id)?.slot;
+    if (!stored || !captured) return slot;
+
+    const result = { ...stored, ...captured };
+    if (captured.assumedLimitBreak && !stored.assumedLimitBreak)
+      result.limit_break = stored.limit_break;
+    if (!captured.assumedLimitBreak || !stored.assumedLimitBreak) delete result.assumedLimitBreak;
+    return result;
+  });
 }
 
 function phaseOfTurn(turn: number): 'Junior' | 'Classic' | 'Senior' | 'Finals' {
@@ -723,19 +737,13 @@ function phaseOfTurn(turn: number): 'Junior' | 'Classic' | 'Senior' | 'Finals' {
 }
 
 function resolveTurnRaceName(
-  cardId: number,
+  goal: string | undefined,
   scenarioId: number,
   turn: number,
   explicitName: string | null
 ): string {
   if (explicitName) return explicitName;
-  if (cardId > 0) {
-    const goals =
-      DEFAULT_CHARA_GOAL_SCHEDULES.get(cardId) ??
-      DEFAULT_CHARA_GOAL_SCHEDULES.get(Math.floor(cardId / 100));
-    const goalHit = goals?.find((g) => g.turn === turn);
-    if (goalHit?.raceName) return goalHit.raceName;
-  }
+  if (goal) return goal;
   if (turn <= 12) return 'Make Debut';
   if (turn >= 73) {
     if (scenarioId === 4) return `Climax Race ${Math.ceil((turn - 72) / 2)}`;
@@ -746,7 +754,7 @@ function resolveTurnRaceName(
   return `Optional Race (T${turn})`;
 }
 
-function asRec(val: unknown): Record<string, unknown> | null {
+export function asRec(val: unknown): Record<string, unknown> | null {
   return val !== null && typeof val === 'object' && !Array.isArray(val)
     ? (val as Record<string, unknown>)
     : null;
@@ -756,28 +764,38 @@ function num(val: unknown, fallback = 0): number {
   return typeof val === 'number' && Number.isFinite(val) ? Math.trunc(val) : fallback;
 }
 
+function readDeckSlot(item: unknown): DeckCardSlot | null {
+  const rec = asRec(item);
+  const id = num(rec?.support_card_id ?? rec?.card_id ?? rec?.id ?? item);
+  if (id <= 0) return null;
+
+  const lb = num(rec?.limit_break ?? rec?.limit_break_count ?? rec?.lb, -1);
+  const known = lb >= 0 && lb <= 4;
+  const slot: DeckCardSlot = { card_id: id, limit_break: known ? lb : 4 };
+  if (!known) slot.assumedLimitBreak = true;
+  const level = num(rec?.level ?? rec?.lv);
+  const exp = num(rec?.exp, -1);
+  if (level > 0 && level <= 50) slot.level = level;
+  if (exp >= 0) slot.exp = exp;
+  return slot;
+}
+
 function parseDeckSlots(rawDeck: unknown): DeckCardSlot[] {
   if (!Array.isArray(rawDeck)) return [];
-  const out: DeckCardSlot[] = [];
-  for (const item of rawDeck) {
-    if (typeof item === 'number' && item > 0) {
-      out.push({ card_id: Math.trunc(item), limit_break: 4 });
-    } else {
-      const rec = asRec(item);
-      if (!rec) continue;
-      const id = num(rec.support_card_id ?? rec.card_id ?? rec.id);
-      if (id > 0) {
-        out.push({
-          card_id: id,
-          limit_break: Math.max(
-            0,
-            Math.min(4, num(rec.limit_break ?? rec.limit_break_count ?? rec.lb, 4))
-          )
-        });
-      }
-    }
+  return rawDeck.flatMap((item) => readDeckSlot(item) ?? []);
+}
+
+function learnedSkillsFrom(value: unknown): AnalyzedLearnedSkill[] {
+  if (!Array.isArray(value)) return [];
+
+  const skills: AnalyzedLearnedSkill[] = [];
+  for (const entry of value) {
+    const skill = asRec(entry);
+    const skillId = num(skill?.skill_id);
+    if (skillId > 0) skills.push({ skillId, level: Math.max(1, num(skill?.level, 1)) });
   }
-  return out;
+
+  return skills;
 }
 
 function parseFinalStats(raw: unknown): [number, number, number, number, number] {
@@ -789,7 +807,7 @@ function parseFinalStats(raw: unknown): [number, number, number, number, number]
   return [num(rec.speed), num(rec.stamina), num(rec.power), num(rec.guts), num(rec.wit ?? rec.wiz)];
 }
 
-function extractRawTurnList(turnLog: unknown): unknown[] {
+export function extractRawTurnList(turnLog: unknown): unknown[] {
   if (Array.isArray(turnLog)) return turnLog;
   const rec = asRec(turnLog);
   if (!rec) return [];
@@ -799,20 +817,28 @@ function extractRawTurnList(turnLog: unknown): unknown[] {
   return [];
 }
 
-/**
- * Produces a complete FFLogs-style analysis report for any stored or shared TrainingRunDetail.
- */
 export function analyzeTrainingRun(
   run: TrainingRunDetail,
   benchmark: ScenarioBenchmarks | null,
-  cardTypeByCardId?: ReadonlyMap<number, number>
+  cardTypeByCardId?: ReadonlyMap<number, number>,
+  catalog?: TrainingCatalog
 ): RunAnalysisReport {
   const deck = extractDeckWithLimitBreaks(run.deck, run.summary_metrics, run.turn_log);
+  const data = run.region === 'jp' ? catalog?.jp : catalog?.global;
+  const specialty = (id: number) => data?.cards.get(id)?.facility ?? cardTypeByCardId?.get(id);
+  const cardId = run.card_id ?? 0;
+  const goals = catalog?.goals.get(cardId) ?? catalog?.goals.get(Math.floor(cardId / 100));
   const finalStats = parseFinalStats(run.final_stats);
+  const baseCaps =
+    run.region === 'global'
+      ? scenarioCaps.find((scenario) => scenario.id === run.scenario_id)?.limits
+      : undefined;
   const summaryRec = asRec(run.summary_metrics) ?? {};
   const rawTurns = extractRawTurnList(run.turn_log);
 
   interface RawParsedTurn {
+    scenario: ScenarioSnapshot | null;
+    recorded: RecordedFields;
     turn: number;
     stats: [number, number, number, number, number];
     statCaps: [number, number, number, number, number] | null;
@@ -822,6 +848,8 @@ export function analyzeTrainingRun(
     mood: number;
     fans: number;
     totalRaces: number | null;
+    wins: number | null;
+    outcome: boolean | null;
     conditions: number[];
     evalVal: number | null;
     explicitAction: string | null;
@@ -833,10 +861,13 @@ export function analyzeTrainingRun(
       spGain: number;
       energyDelta: number | null;
       failRate: number | null;
+      partnersRecorded: boolean;
       partners: number[];
+      level?: number;
+      hintsRecorded: boolean;
       hintPartners: Set<number>;
     }>;
-    tips: number[];
+    tips: ReadonlyMap<number, number | null> | null;
     learnedSkills: AnalyzedLearnedSkill[];
   }
 
@@ -858,31 +889,16 @@ export function analyzeTrainingRun(
           const er = asRec(ev);
           if (er) {
             const targetId = num(er.target_id ?? er.training_partner_id);
-            if (targetId > 0) bonds.set(targetId, num(er.evaluation));
+            if (targetId > 0 && Number.isFinite(er.evaluation))
+              bonds.set(targetId, num(er.evaluation));
           }
         }
       }
       const conditions = Array.isArray(chara.chara_effect_id_array)
         ? chara.chara_effect_id_array.map((v) => num(v)).filter((v) => v > 0)
         : [];
-      const tips: number[] = [];
-      if (Array.isArray(chara.skill_tips_array)) {
-        for (const tip of chara.skill_tips_array) {
-          const tr = asRec(tip);
-          const id = tr ? resolveTipSkillId(tr) : 0;
-          if (id > 0) tips.push(id);
-        }
-      }
-      const learnedSkills: AnalyzedLearnedSkill[] = [];
-      if (Array.isArray(chara.skill_array)) {
-        for (const sk of chara.skill_array) {
-          const sr = asRec(sk);
-          const id = sr ? num(sr.skill_id) : 0;
-          if (id > 0) {
-            learnedSkills.push({ skillId: id, level: Math.max(1, num(sr?.level, 1)) });
-          }
-        }
-      }
+      const tips = hintLevels(chara.skill_tips_array);
+      const learnedSkills = learnedSkillsFrom(chara.skill_array);
       const maxSpd = num(chara.max_speed);
       const maxSta = num(chara.max_stamina);
       const maxPow = num(chara.max_power);
@@ -890,7 +906,7 @@ export function analyzeTrainingRun(
       const maxWit = num(chara.max_wiz ?? chara.max_wit);
       const statCaps: [number, number, number, number, number] | null =
         maxSpd > 0 || maxSta > 0 || maxPow > 0 || maxGut > 0 || maxWit > 0
-          ? [maxSpd || 1200, maxSta || 1200, maxPow || 1200, maxGut || 1200, maxWit || 1200]
+          ? [maxSpd, maxSta, maxPow, maxGut, maxWit]
           : null;
       const facMap = new Map<number, RawParsedTurn['facilities'][number]>();
       const homeInfo = asRec(home.home_info) ?? asRec(common.home_info);
@@ -898,7 +914,7 @@ export function analyzeTrainingRun(
         for (const cmd of homeInfo.command_info_array) {
           const cr = asRec(cmd);
           if (!cr) continue;
-          const fac = FACILITY_CMD_MAP[num(cr.command_id)];
+          const fac = facilityCommands[num(cr.command_id)];
           if (fac === undefined) continue;
           const gains: [number, number, number, number, number] = [0, 0, 0, 0, 0];
           let spGain = 0;
@@ -933,18 +949,20 @@ export function analyzeTrainingRun(
             spGain,
             energyDelta,
             failRate: typeof cr.failure_rate === 'number' ? Math.trunc(cr.failure_rate) : null,
+            partnersRecorded: Array.isArray(cr.training_partner_array),
+            hintsRecorded: Array.isArray(cr.tips_event_partner_array),
             partners,
             hintPartners
           });
         }
       }
-      for (const dsKey of SCENARIO_DATASET_KEYS) {
-        const ds = asRec(home[dsKey]) ?? asRec(common[dsKey]);
+      for (const dsKey of scenarioDatasets) {
+        const ds = asRec(home[dsKey]) ?? asRec(common[dsKey]) ?? asRec(payload[dsKey]);
         if (!ds || !Array.isArray(ds.command_info_array)) continue;
         for (const cmd of ds.command_info_array) {
           const cr = asRec(cmd);
           if (!cr) continue;
-          const fac = FACILITY_CMD_MAP[num(cr.command_id)];
+          const fac = facilityCommands[num(cr.command_id)];
           if (fac === undefined) continue;
           let entry = facMap.get(fac);
           if (!entry) {
@@ -954,6 +972,8 @@ export function analyzeTrainingRun(
               spGain: 0,
               energyDelta: null,
               failRate: typeof cr.failure_rate === 'number' ? Math.trunc(cr.failure_rate) : null,
+              partnersRecorded: Array.isArray(cr.training_partner_array),
+              hintsRecorded: Array.isArray(cr.tips_event_partner_array),
               partners: Array.isArray(cr.training_partner_array)
                 ? cr.training_partner_array.map((v) => num(v)).filter((v) => v > 0)
                 : [],
@@ -992,12 +1012,28 @@ export function analyzeTrainingRun(
           : null;
       parsed.push({
         turn,
+        scenario: readScenario(run.scenario_id, facilities, home, common, payload),
+        recorded: {
+          stats: [
+            chara.speed,
+            chara.stamina,
+            chara.power,
+            chara.guts,
+            chara.wiz ?? chara.wit
+          ].every(Number.isFinite),
+          sp: Number.isFinite(chara.skill_point),
+          energy: Number.isFinite(chara.vital),
+          mood: Number.isFinite(chara.motivation),
+          fans: Number.isFinite(chara.fans),
+          skills: Array.isArray(chara.skill_array),
+          conditions: Array.isArray(chara.chara_effect_id_array)
+        },
         stats: [
           num(chara.speed),
           num(chara.stamina),
           num(chara.power),
           num(chara.guts),
-          num(chara.wiz)
+          num(chara.wiz ?? chara.wit)
         ],
         statCaps,
         sp: num(chara.skill_point),
@@ -1005,11 +1041,13 @@ export function analyzeTrainingRun(
         maxEnergy: Math.max(100, num(chara.max_vital, 100)),
         mood: num(chara.motivation, 3),
         fans: num(chara.fans),
+        wins: typeof chara.win_count === 'number' ? chara.win_count : null,
+        outcome: typeof payload.training_failed === 'boolean' ? payload.training_failed : null,
         totalRaces: typeof chara.total_races === 'number' ? Math.trunc(chara.total_races) : null,
         conditions,
         evalVal:
           typeof chara.evaluation_value === 'number' ? Math.trunc(chara.evaluation_value) : null,
-        explicitAction: null,
+        explicitAction: typeof payload.action === 'string' ? payload.action : null,
         raceName,
         bonds,
         facilities,
@@ -1026,7 +1064,7 @@ export function analyzeTrainingRun(
       if (Array.isArray(payload.evaluations)) {
         for (const ev of payload.evaluations) {
           const er = asRec(ev);
-          if (er) bonds.set(num(er.chara_id), num(er.bond));
+          if (er && Number.isFinite(er.bond)) bonds.set(num(er.chara_id), num(er.bond));
         }
       }
       const facilities: RawParsedTurn['facilities'] = [];
@@ -1040,12 +1078,26 @@ export function analyzeTrainingRun(
           const partners = Array.isArray(fr.partners)
             ? fr.partners.map((p) => num(asRec(p)?.chara_id)).filter((v) => v > 0)
             : [];
+          if (Array.isArray(fr.partners))
+            for (const p of fr.partners) {
+              const partner = asRec(p);
+              if (
+                partner &&
+                typeof partner.bond === 'number' &&
+                typeof partner.chara_id === 'number' &&
+                !bonds.has(partner.chara_id)
+              )
+                bonds.set(partner.chara_id, partner.bond);
+            }
           facilities.push({
             facility: fac,
+            level: typeof fr.level === 'number' ? fr.level : undefined,
             gains,
             spGain: num(fr.sp_gain ?? fr.skill_points),
             energyDelta: typeof fr.energy_delta === 'number' ? Math.trunc(fr.energy_delta) : null,
             failRate: typeof fr.fail_rate === 'number' ? Math.trunc(fr.fail_rate) : null,
+            partnersRecorded: Array.isArray(fr.partners),
+            hintsRecorded: false,
             partners,
             hintPartners: new Set<number>()
           });
@@ -1058,15 +1110,33 @@ export function analyzeTrainingRun(
         typeof payload.race_name === 'string' && payload.race_name.trim()
           ? payload.race_name.trim()
           : null;
+      const rawStats = Array.isArray(payload.stats)
+        ? payload.stats
+        : [payload.speed, payload.stamina, payload.power, payload.guts, payload.wit ?? payload.wiz];
       parsed.push({
         turn,
+        scenario: readScenario(run.scenario_id, facilities, payload),
+        recorded: {
+          stats: rawStats.length >= 5 && rawStats.slice(0, 5).every(Number.isFinite),
+          sp: Number.isFinite(payload.skill_points),
+          energy: Number.isFinite(payload.energy),
+          mood: Number.isFinite(payload.mood),
+          fans: Number.isFinite(payload.fans),
+          skills: Array.isArray(payload.skills),
+          conditions: Array.isArray(payload.conditions)
+        },
         stats,
-        statCaps: null,
+        statCaps:
+          Array.isArray(payload.stat_caps) && payload.stat_caps.length === 5
+            ? parseFinalStats(payload.stat_caps)
+            : null,
         sp: num(payload.skill_points),
         energy: num(payload.energy, 80),
         maxEnergy: Math.max(100, num(payload.max_energy, 100)),
         mood: num(payload.mood, 3),
         fans: num(payload.fans),
+        wins: typeof payload.win_count === 'number' ? payload.win_count : null,
+        outcome: typeof payload.training_failed === 'boolean' ? payload.training_failed : null,
         totalRaces:
           typeof payload.total_races === 'number' ? Math.trunc(payload.total_races) : null,
         conditions,
@@ -1078,12 +1148,16 @@ export function analyzeTrainingRun(
         raceName,
         bonds,
         facilities,
-        tips: [],
-        learnedSkills: []
+        tips: hintLevels(payload.skill_tips_array),
+        learnedSkills: learnedSkillsFrom(payload.skills)
       });
     }
   }
 
+  // A reconnect can send the same turn again. Use its last snapshot.
+  const snapshots = new Map(parsed.map((row) => [row.turn, row]));
+  parsed.length = 0;
+  for (const row of snapshots.values()) if (Number.isSafeInteger(row.turn)) parsed.push(row);
   parsed.sort((a, b) => a.turn - b.turn);
 
   const cardTracker: AnalyzedCardSummary[] = deck.map((slot) => ({
@@ -1154,6 +1228,7 @@ export function analyzeTrainingRun(
   let totalRainbows = 0;
   let totalFailures = 0;
   let riskyClicks = 0;
+  let riskyClicksSurvived = 0;
   let wastedEnergyTurns = 0;
   const actionCounts: RunActionCounts = {
     speed: 0,
@@ -1179,8 +1254,14 @@ export function analyzeTrainingRun(
 
   for (let i = 0; i < parsed.length; i += 1) {
     const cur = parsed[i]!;
-    const prev = i > 0 ? parsed[i - 1]! : null;
-    const next = i + 1 < parsed.length ? parsed[i + 1]! : null;
+    const previous = parsed[i - 1];
+    const prev = previous?.turn === cur.turn - 1 ? previous : null;
+    const following = parsed[i + 1];
+    const next = following?.turn === cur.turn + 1 ? following : null;
+    const canMeasureStats = next && cur.recorded.stats && next.recorded.stats;
+    const finalTurn =
+      !following && run.status === 'completed' && cur.turn >= (run.last_turn ?? run.turn_count);
+
     if (cur.statCaps) latestStatCaps = cur.statCaps;
     if (cur.learnedSkills.length > 0) latestLearnedSkills = cur.learnedSkills;
 
@@ -1233,9 +1314,11 @@ export function analyzeTrainingRun(
         if (slotIdx >= 0 && slotIdx < deck.length && !seenSlots.has(slotIdx)) {
           seenSlots.add(slotIdx);
           matchedSlots.push(slotIdx);
-          const bond = cur.bonds.get(slotIdx + 1) ?? cur.bonds.get(deck[slotIdx]!.card_id) ?? 0;
-          const cType = cardTypeByCardId?.get(deck[slotIdx]!.card_id);
-          if (bond >= 80 && (cType === undefined || cType === bestFac)) {
+          const id = deck[slotIdx]?.card_id;
+          if (id == null) continue;
+
+          const bond = cur.bonds.get(slotIdx + 1) ?? cur.bonds.get(id) ?? 0;
+          if (friendship(cur, { id, bond, specialty: specialty(id), facility: bestFac })) {
             isRainbow = true;
             cardTracker[slotIdx]!.rainbows += 1;
           }
@@ -1273,7 +1356,7 @@ export function analyzeTrainingRun(
       }
 
       if (action === 'training' && facility !== null) {
-        const nd: [number, number, number, number, number] = next
+        const nd: [number, number, number, number, number] = canMeasureStats
           ? [
               next.stats[0] - cur.stats[0],
               next.stats[1] - cur.stats[1],
@@ -1286,13 +1369,13 @@ export function analyzeTrainingRun(
         const negSum = nd.reduce((acc, v) => acc + Math.max(0, -v), 0);
         const chosen = cur.facilities.find((f) => f.facility === facility);
         failRate = chosen?.failRate ?? null;
-        if (next && negSum >= 5 && posSum === 0) {
+        if (cur.outcome ?? (canMeasureStats && negSum >= 5 && posSum === 0)) {
           failed = true;
         } else {
           attributeTrainingFacility(facility, posSum);
         }
       }
-    } else if (next) {
+    } else if (canMeasureStats) {
       const nd: [number, number, number, number, number] = [
         next.stats[0] - cur.stats[0],
         next.stats[1] - cur.stats[1],
@@ -1321,12 +1404,7 @@ export function analyzeTrainingRun(
       } else if (negSum >= 5 && posSum === 0) {
         action = 'training';
         failed = true;
-        const riskiest = cur.facilities.reduce<RawParsedTurn['facilities'][number] | null>(
-          (best, f) => ((f.failRate ?? 0) > (best?.failRate ?? -1) ? f : best),
-          null
-        );
-        facility = riskiest?.facility ?? null;
-        failRate = riskiest?.failRate ?? null;
+        // A loss alone cannot identify the chosen facility or its failure odds.
       } else if (posSum > 0) {
         action = 'training';
         let bestFac = 0;
@@ -1349,13 +1427,17 @@ export function analyzeTrainingRun(
         }
         facility = bestFac;
         attributeTrainingFacility(bestFac, posSum);
-      } else if (next.energy - cur.energy >= 20 && next.mood === cur.mood) {
+      } else if (
+        cur.recorded.energy &&
+        next.recorded.energy &&
+        next.energy - cur.energy >= 20 &&
+        next.mood === cur.mood
+      ) {
         action = 'rest';
       } else if (next.mood > cur.mood) {
         action = 'recreation';
       }
-    } else {
-      // Final recorded turn: infer against completed run summary so the last turn isn't left blank.
+    } else if (finalTurn && cur.recorded.stats) {
       const finalDeltas: [number, number, number, number, number] = [
         finalStats[0] - cur.stats[0],
         finalStats[1] - cur.stats[1],
@@ -1396,7 +1478,10 @@ export function analyzeTrainingRun(
     }
 
     if (action === 'rest' && cur.energy >= cur.maxEnergy - 15) wastedEnergyTurns += 1;
-    if (action === 'training' && failRate !== null && failRate >= 20) riskyClicks += 1;
+    if (action === 'training' && failRate !== null && failRate >= 20 && failRate <= 100) {
+      riskyClicks += 1;
+      if (!failed && (canMeasureStats || cur.outcome === false)) riskyClicksSurvived++;
+    }
     if (failed) {
       totalFailures += 1;
       actionCounts.failed += 1;
@@ -1440,10 +1525,18 @@ export function analyzeTrainingRun(
     const totalStatGain = deltas.reduce((a, v) => a + Math.max(0, v), 0);
     pa.statGainSum += totalStatGain;
 
-    const curTipSet = new Set(cur.tips);
-    const hintsGained = next ? [...new Set(next.tips.filter((id) => !curTipSet.has(id)))] : [];
-    for (const sid of hintsGained) {
-      allHints.push({ turn: cur.turn, calendarLabel, skillId: sid });
+    const hintsGained: AnalyzedHintEvent[] = [];
+    if (cur.tips && next?.tips) {
+      for (const [skillId, level] of next.tips) {
+        const previous = cur.tips.get(skillId);
+        if (previous !== undefined && (level === null || previous === null || level <= previous))
+          continue;
+
+        const gain = level === null ? null : level - (previous ?? 0);
+        const event = { turn: cur.turn, calendarLabel, skillId, gain, level };
+        hintsGained.push(event);
+        allHints.push(event);
+      }
     }
 
     const spDelta = prev ? cur.sp - prev.sp : 0;
@@ -1451,26 +1544,28 @@ export function analyzeTrainingRun(
     const fanDelta = prev ? Math.max(0, cur.fans - prev.fans) : 0;
 
     if (action === 'race') {
-      const nextFanGain = next
-        ? Math.max(0, next.fans - cur.fans)
-        : summaryFans > cur.fans
-          ? summaryFans - cur.fans
-          : fanDelta;
-      const nextTotalFans = next ? next.fans : Math.max(cur.fans, summaryFans);
-      const nextStatGain = next
-        ? [0, 1, 2, 3, 4].reduce(
-            (sum, idx) => sum + Math.max(0, next.stats[idx]! - cur.stats[idx]!),
-            0
-          )
-        : [0, 1, 2, 3, 4].reduce(
-            (sum, idx) => sum + Math.max(0, finalStats[idx]! - cur.stats[idx]!),
-            0
-          ) || totalStatGain;
+      const raceFans = next?.fans ?? (finalTurn ? summaryFans : cur.fans);
+      const nextFanGain = Math.max(0, raceFans - cur.fans);
+      const nextTotalFans = cur.fans + nextFanGain;
+      let afterRace = finalTurn ? finalStats : null;
+      if (canMeasureStats) afterRace = next.stats;
+
+      const nextStatGain =
+        afterRace?.reduce(
+          (sum, value, index) => sum + Math.max(0, value - (cur.stats[index] ?? 0)),
+          0
+        ) ?? 0;
+
       races.push({
         turn: cur.turn,
         calendarLabel,
         phase,
-        raceName: resolveTurnRaceName(run.card_id ?? 0, run.scenario_id, cur.turn, cur.raceName),
+        raceName: resolveTurnRaceName(
+          goals?.get(cur.turn),
+          run.scenario_id,
+          cur.turn,
+          cur.raceName
+        ),
         fanGain: nextFanGain,
         totalFans: nextTotalFans,
         statGain: nextStatGain
@@ -1490,11 +1585,10 @@ export function analyzeTrainingRun(
             (resolvedSlot !== null ? cur.bonds.get(resolvedSlot + 1) : undefined) ??
             (cardId !== null ? cur.bonds.get(cardId) : undefined) ??
             0;
-          const cType = cardId !== null ? cardTypeByCardId?.get(cardId) : undefined;
+          const cType = cardId !== null ? specialty(cardId) : undefined;
           const partnerRainbow =
-            resolvedSlot !== null &&
-            bond >= 80 &&
-            (cType === undefined || cType === facEntry.facility);
+            cardId !== null &&
+            friendship(cur, { id: cardId, bond, specialty: cType, facility: facEntry.facility });
           if (partnerRainbow) facRainbow = true;
           return {
             slotIdx: resolvedSlot,
@@ -1502,15 +1596,20 @@ export function analyzeTrainingRun(
             cardId,
             bond,
             isRainbow: partnerRainbow,
-            hasHint: facEntry.hintPartners.has(p)
+            hasHint:
+              facEntry.hintPartners.has(p) ||
+              (cardId !== null && cur.scenario?.tree?.active === 'blue')
           };
         });
         return {
           facility: facEntry.facility,
+          level: facEntry.level ?? null,
           gains: facEntry.gains,
           spGain: facEntry.spGain,
           energyDelta: facEntry.energyDelta,
           failRate: facEntry.failRate,
+          partnersRecorded: facEntry.partnersRecorded,
+          hintsRecorded: facEntry.hintsRecorded,
           partners: offeredPartners,
           isChosen: action === 'training' && facility === facEntry.facility,
           isRainbow: facRainbow
@@ -1522,6 +1621,17 @@ export function analyzeTrainingRun(
       cur.evalVal && cur.evalVal > 0 ? cur.evalVal : computeBaseStatRating(cur.stats);
 
     turns.push({
+      scenario: cur.scenario,
+      recorded: cur.recorded,
+      learned: cur.learnedSkills,
+      conditions: cur.conditions,
+      bonds: cur.bonds,
+      statCaps: cur.statCaps,
+      evaluation: cur.evalVal,
+      races: cur.totalRaces,
+      wins: cur.wins,
+      outcome: cur.outcome,
+      inferred: !cur.explicitAction && action !== 'unknown',
       turn: cur.turn,
       phase,
       calendarLabel,
@@ -1555,12 +1665,18 @@ export function analyzeTrainingRun(
     finalStats.some((v) => v > 0) || turns.length === 0
       ? finalStats
       : turns[turns.length - 1]!.stats;
-  const statCaps: [number, number, number, number, number] = latestStatCaps ?? [
-    Math.max(1200, Math.ceil((resolvedFinalStats[0] + 1) / 100) * 100),
-    Math.max(1200, Math.ceil((resolvedFinalStats[1] + 1) / 100) * 100),
-    Math.max(1200, Math.ceil((resolvedFinalStats[2] + 1) / 100) * 100),
-    Math.max(1200, Math.ceil((resolvedFinalStats[3] + 1) / 100) * 100),
-    Math.max(1200, Math.ceil((resolvedFinalStats[4] + 1) / 100) * 100)
+  function statLimit(index: number) {
+    const recorded = latestStatCaps?.[index];
+    if (recorded != null && recorded > 0) return recorded;
+    const value = resolvedFinalStats[index] ?? 0;
+    return Math.max(baseCaps?.[index] ?? 1200, value);
+  }
+  const statCaps: [number, number, number, number, number] = [
+    statLimit(0),
+    statLimit(1),
+    statLimit(2),
+    statLimit(3),
+    statLimit(4)
   ];
   const statSum =
     resolvedFinalStats[0] +
@@ -1571,9 +1687,10 @@ export function analyzeTrainingRun(
   const rankScore = run.rank_score ?? computeBaseStatRating(resolvedFinalStats);
   const parsePct = benchmark ? interpolatePercentile(rankScore, benchmark.score_percentiles) : 50;
   const parseTier = getParseTier(parsePct);
-  const unspentSp =
-    num(summaryRec.unspent_sp ?? summaryRec.skill_points) ||
-    (turns.length > 0 ? turns[turns.length - 1]!.skillPoints : 0);
+  const unspentSp = num(
+    summaryRec.unspent_sp ?? summaryRec.skill_points,
+    turns.at(-1)?.skillPoints ?? 0
+  );
   const racesRun =
     num(summaryRec.races_run ?? summaryRec.total_races) ||
     Object.values(phaseAcc).reduce((sum, p) => sum + p.races, 0);
@@ -1597,106 +1714,18 @@ export function analyzeTrainingRun(
     .sort((a, b) => a - b);
   const medianOrangeTurn =
     orangeTurns.length > 0 ? orangeTurns[Math.floor(orangeTurns.length / 2)]! : null;
-  const riskyClicksSurvived = Math.max(0, riskyClicks - totalFailures);
+
   const luckScore =
     typeof run.luck_score === 'number' && Number.isFinite(run.luck_score) ? run.luck_score : null;
   const roundedParse = Math.max(1, Math.min(99, Math.round(parsePct)));
-  const luckVerdict =
-    parsePct >= 99
-      ? 'God Roll'
-      : parsePct >= 95
-        ? 'Highroll'
-        : parsePct >= 75
-          ? 'Strong Run'
-          : parsePct >= 50
-            ? 'Above Median'
-            : parsePct >= 25
-              ? 'Below Median'
-              : 'Lowroll';
   const luck: RunLuckSummary = {
-    verdict: luckVerdict,
+    verdict: 'Rating percentile',
     parseHeadline: `Better than ${roundedParse}% of runs`,
     rainbowRatePct,
     trainingTurns,
     medianOrangeTurn,
     riskyClicksSurvived,
     luckScore
-  };
-
-  const blueNames: Record<number, string> = {
-    1: 'Speed',
-    2: 'Stamina',
-    3: 'Power',
-    4: 'Guts',
-    5: 'Wit'
-  };
-  const pinkNames: Record<number, string> = {
-    11: 'Turf',
-    12: 'Dirt',
-    21: 'Front',
-    22: 'Pace',
-    23: 'Late',
-    24: 'End',
-    31: 'Sprint',
-    32: 'Mile',
-    33: 'Medium',
-    34: 'Long'
-  };
-  const decodeRawFactorList = (rawList: unknown) => {
-    const out = {
-      blueStat: null as string | null,
-      blueStars: 0,
-      pinkType: null as string | null,
-      pinkStars: 0,
-      greenStars: 0,
-      whiteCount: 0,
-      total3Star: 0,
-      found: false
-    };
-    if (!Array.isArray(rawList)) return out;
-    for (const entry of rawList) {
-      let factorId = 0;
-      let explicitLevel = 0;
-      if (typeof entry === 'number') {
-        factorId = num(entry);
-      } else {
-        const rec = asRec(entry);
-        if (!rec) continue;
-        factorId = num(rec.factor_id);
-        explicitLevel = num(rec.level ?? rec.rarity);
-      }
-      if (factorId <= 0) continue;
-      out.found = true;
-      const encoded =
-        factorId % 10 === 0 && explicitLevel >= 1 && explicitLevel <= 3
-          ? factorId * 10 + explicitLevel
-          : factorId;
-      const stars =
-        explicitLevel >= 1 && explicitLevel <= 3
-          ? explicitLevel
-          : Math.max(1, Math.min(3, encoded % 10 || 1));
-      if (stars === 3) out.total3Star += 1;
-      if (encoded >= 100 && encoded < 600) {
-        const label = blueNames[Math.floor(encoded / 100)];
-        if (label) {
-          out.blueStat = label;
-          out.blueStars += stars;
-          continue;
-        }
-      }
-      const pink = pinkNames[Math.floor(encoded / 100)];
-      if (pink) {
-        out.pinkType = pink;
-        out.pinkStars += stars;
-        continue;
-      }
-      if (encoded >= 10_000_000 && encoded < 20_000_000) {
-        out.greenStars += stars;
-        continue;
-      }
-      out.whiteCount += 1;
-    }
-    return out;
   };
 
   const rawParents = Array.isArray(run.parents) ? run.parents : [];
@@ -1711,9 +1740,7 @@ export function analyzeTrainingRun(
         rec.pink_stars !== undefined ||
         rec.green_stars !== undefined ||
         rec.white_count !== undefined;
-      const fallback = hasCounts
-        ? null
-        : decodeRawFactorList(rec.factor_id_array ?? rec.factor_info_array);
+      const fallback = hasCounts ? null : readFactors(rec.factor_id_array ?? rec.factor_info_array);
       const rawRank = rec.rank_score ?? rec.rank;
       return {
         cardId: cid,
@@ -1728,7 +1755,7 @@ export function analyzeTrainingRun(
     .filter((entry): entry is AnalyzedParentSummary => entry !== null);
 
   const sparksRec = asRec(run.sparks);
-  const sparksFallback = sparksRec ? decodeRawFactorList(sparksRec.factors) : null;
+  const sparksFallback = sparksRec ? readFactors(sparksRec.factors) : null;
   const hasExplicitSparks =
     sparksRec !== null &&
     (typeof sparksRec.blue_stat === 'string' ||
@@ -1814,22 +1841,6 @@ export function analyzeTrainingRun(
     }
   }
 
-  if (totalFailures > 0) {
-    insights.push({
-      tone: 'danger',
-      category: 'Risk',
-      title: `${totalFailures} training failure${totalFailures > 1 ? 's' : ''} recorded`,
-      detail: `You took ${riskyClicks} click${riskyClicks === 1 ? '' : 's'} at >=20% fail rate. Resting or clicking Wit instead typically preserves +40-70 net stats per avoided fail.`
-    });
-  } else if (turns.length >= 10) {
-    insights.push({
-      tone: 'success',
-      category: 'Consistency',
-      title: 'Zero training failures',
-      detail: `Clean risk discipline across ${turns.length} logged turns (${riskyClicks} high-risk gambles taken).`
-    });
-  }
-
   if (wastedEnergyTurns > 0) {
     insights.push({
       tone: 'warning',
@@ -1864,8 +1875,7 @@ export function analyzeTrainingRun(
       tone: 'info',
       category: 'Telemetry',
       title: 'Summary-only run (no per-turn log)',
-      detail:
-        'Manual career runs recorded with the desktop companion upload lossless per-turn logs to unlock turn-by-turn P50/P90 trajectory charts and rainbow diagnostics.'
+      detail: 'The trainer shared a summary or no turns were recorded.'
     });
   }
 
@@ -1893,6 +1903,7 @@ export function analyzeTrainingRun(
     racesRun,
     fans,
     deck,
+    placementCards: statSupports(deck, data),
     turns,
     phases,
     cards: cardTracker,
@@ -1913,24 +1924,6 @@ export function analyzeTrainingRun(
     deltaVsP50StatSum: benchmark ? Math.round(statSum - benchmark.stat_sum_percentiles.p50) : null,
     deltaVsP90StatSum: benchmark ? Math.round(statSum - benchmark.stat_sum_percentiles.p90) : null
   };
-}
-
-// ── 6-Trainee Career Schedule Comparator (Feature parity with /schedule) ────
-
-export interface TraineeGoalRace {
-  turn: number;
-  raceName: string;
-  grade?: string;
-}
-
-export interface ScheduleCellComparison {
-  turn: number;
-  year: 'Junior' | 'Classic' | 'Senior';
-  label: string;
-  isSummerCamp: boolean;
-  state: 'empty' | 'compatible' | 'conflict';
-  priorityRace: string | null;
-  entries: Array<{ slotIndex: number; cardId: number; raceName: string }>;
 }
 
 const MONTHS = [
@@ -1966,6 +1959,22 @@ export function formatTurnCalendarLabel(turn: number): {
     label: `${MONTHS[monthIdx]} ${half}`,
     isSummerCamp
   };
+}
+
+export interface TraineeGoalRace {
+  turn: number;
+  raceName: string;
+  grade?: string;
+}
+
+export interface ScheduleCellComparison {
+  turn: number;
+  year: 'Junior' | 'Classic' | 'Senior';
+  label: string;
+  isSummerCamp: boolean;
+  state: 'empty' | 'compatible' | 'conflict';
+  priorityRace: string | null;
+  entries: Array<{ slotIndex: number; cardId: number; raceName: string }>;
 }
 
 export function compareCareerSchedules(

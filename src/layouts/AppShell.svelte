@@ -12,7 +12,7 @@
   import { router, pendingRoute } from '@/routes/router';
   import { navigationForPath, routeDefinitionForPath } from '@/routes/route-manifest';
   import { theme, toggleTheme } from '@/stores/theme';
-  import { authUser, authReady, logout } from '@/services/auth/auth-state';
+  import { authUser, authReady, recordsAccess, logout } from '@/services/auth/auth-state';
   import { activeWorkspace, workspaces } from '@/lib/workspaces/workspace-state';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -135,7 +135,11 @@
   const isCompanion = $derived(router.route.pathname.startsWith('/companion'));
   const showCompanionRail = $derived(isCompanion || companionRailActive);
   const navigation = $derived(
-    navigationForPath(router.route.pathname, searchParams.toURLSearchParams().toString())
+    navigationForPath(
+      router.route.pathname,
+      searchParams.toURLSearchParams().toString(),
+      $recordsAccess
+    )
   );
 
   const profiles = $derived($workspaces.filter((workspace) => workspace.kind === 'account'));

@@ -1,0 +1,25 @@
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  gap: 0 var(--space-5);
+  align-items: stretch;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  border-top: 1px solid var(--border-primary);
+  padding-block: var(--space-2);
+  min-width: 0;
+}
+.line :global(.art) {
+  flex: none;
+}
+.more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}

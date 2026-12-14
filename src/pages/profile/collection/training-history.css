@@ -1,0 +1,255 @@
+.career-history {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.analysis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.measures,
+.chart {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.head,
+.caption,
+.extremes,
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.head,
+.caption {
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+h3 {
+  margin: 0;
+  font-size: var(--font-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.head :global(.field) {
+  width: 46%;
+  max-width: 168px;
+  margin-left: auto;
+}
+.head :global(.select-control),
+.head :global(.segments),
+.caption :global(.segments),
+.extremes :global(.ui-button) {
+  min-height: 32px;
+  height: 32px;
+}
+.caption h3 {
+  color: var(--color-text);
+}
+.caption :global(.inspect) {
+  --inspect-popover-width: 380px;
+  margin-right: auto;
+}
+.caption :global(.segments) {
+  flex: none;
+}
+.caption,
+.extremes,
+.status,
+.chart p,
+.heading {
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+.explanation {
+  font-size: var(--font-sm);
+  line-height: 1.45;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 0.52fr 1.15fr 1fr 1fr;
+  gap: 6px;
+  text-align: right;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.short-name {
+  display: none;
+}
+@container (max-width:365px) {
+  .short-name {
+    display: inline;
+  }
+  .long-name {
+    display: none;
+  }
+}
+.row > :first-child {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.row {
+  flex: 1;
+  min-height: 30px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+button.row:hover {
+  background: var(--surface-2);
+}
+button.row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-accent) 11%, transparent);
+}
+button[aria-pressed='true'] strong {
+  color: var(--color-accent);
+}
+.up {
+  color: var(--color-success);
+}
+.down {
+  color: var(--color-danger);
+}
+.status {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.measures .status {
+  padding: 7px 6px 0;
+}
+.status p {
+  margin: 0;
+}
+.bars {
+  display: flex;
+  gap: 2px;
+  position: relative;
+  margin: 6px 0;
+}
+.bars:not(.actual)::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid var(--border-primary);
+}
+.bars a {
+  flex: 1;
+  position: relative;
+}
+.bars a:hover,
+.bars a:focus-visible {
+  background: var(--surface-3);
+}
+.bars a::after {
+  content: '';
+  position: absolute;
+  bottom: 50%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 36px);
+  height: var(--height);
+  background: var(--color-success);
+}
+.bars a.low::after {
+  top: 50%;
+  bottom: auto;
+  background: var(--color-danger);
+}
+.actual a::after {
+  bottom: 0;
+  background: var(--color-accent);
+}
+
+.plot {
+  display: flex;
+  flex: 1;
+  min-height: 116px;
+  gap: 8px;
+  margin: 7px 0;
+}
+.run-dates {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px 34px;
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+.plot .bars {
+  flex: 1;
+  min-width: 0;
+}
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+.extremes :global(.ui-button) {
+  flex: 1;
+  padding-inline: 4px;
+  white-space: nowrap;
+  font-size: var(--font-xs);
+}
+.chart p {
+  margin: 6px 0 0;
+}
+.chart p b {
+  color: var(--color-text);
+}
+@container (min-width:861px) {
+  .analysis.short {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:860px) {
+  .analysis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:510px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) max(25%, 70px) max(19%, 54px) max(17%, 48px);
+    gap: 3px;
+    padding-inline: 2px;
+    font-size: var(--font-xs);
+  }
+  button.row {
+    font-size: var(--font-xs);
+    min-height: 29px;
+  }
+  .row > :nth-child(2) {
+    display: none;
+  }
+  .heading span:last-child {
+    font-size: 0;
+  }
+  .heading span:last-child::after {
+    content: 'Diff / %';
+    font-size: var(--font-xs);
+  }
+  .measures .status {
+    padding-inline: 2px;
+  }
+  .head :global(.select-control) {
+    font-size: var(--font-xs);
+    padding-inline: 5px;
+  }
+  .head :global(.segments button),
+  .caption :global(.segments button) {
+    padding-inline: 6px;
+  }
+  h3 {
+    font-size: var(--font-sm);
+  }
+}

@@ -306,7 +306,7 @@
   .navigation .tab.active {
     color: var(--accent-primary);
     background: rgb(var(--accent-primary-rgb) / 0.12);
-    border-color: rgb(var(--accent-primary-rgb) / 0.3);
+    border-color: var(--border-primary);
   }
   .navigation small {
     display: inline-grid;
@@ -327,7 +327,7 @@
   .navigation .active small {
     color: var(--accent-primary);
     background: rgb(var(--accent-primary-rgb) / 0.12);
-    border-color: rgb(var(--accent-primary-rgb) / 0.32);
+    border-color: var(--border-primary);
   }
   .detailed {
     overflow: hidden;

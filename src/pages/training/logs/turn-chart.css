@@ -1,0 +1,168 @@
+.nearby {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  margin-top: 6px;
+}
+.nearby button,
+.labels {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  line-height: 17px;
+  font-size: 11px;
+  padding: 3px 0;
+}
+.labels {
+  padding-inline: 4px;
+  padding-bottom: 4px;
+}
+.nearby button {
+  flex: 1;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.nearby button:hover {
+  background: var(--surface-3);
+}
+.nearby button[aria-pressed='true'] {
+  color: var(--text-primary);
+  border-color: var(--border-primary);
+  background: var(--color-accent-soft);
+}
+
+section {
+  padding: var(--space-2);
+  border: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  margin: var(--space-2) 0;
+}
+.numbers strong span {
+  font-weight: 500;
+}
+text.code {
+  fill: var(--bg-primary);
+  font-weight: 700;
+  font-size: 10px;
+}
+text.a,
+text.b {
+  fill: currentColor;
+  font-weight: 700;
+}
+rect.mark {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+  opacity: 1;
+}
+
+.controls,
+.numbers {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.numbers {
+  flex: 1 1 370px;
+  justify-content: space-between;
+  font-size: var(--font-sm);
+  color: var(--color-text-muted);
+}
+.controls :global(.field) {
+  min-width: 105px;
+}
+.plot {
+  position: relative;
+  margin-top: var(--space-2);
+}
+.tooltip {
+  position: absolute;
+  display: grid;
+  gap: 3px;
+  top: 3px;
+  pointer-events: none;
+  background: var(--surface-overlay);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-secondary);
+  font-size: 12px;
+  width: 196px;
+  padding: 8px;
+}
+.tooltip span {
+  display: flex;
+  justify-content: space-between;
+}
+svg {
+  display: block;
+}
+text {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+}
+line {
+  stroke: var(--border-subtle);
+}
+.baseline,
+.cursor {
+  stroke: var(--color-text-muted);
+}
+.cursor {
+  stroke-dasharray: 3 2;
+}
+rect {
+  fill: currentColor;
+  opacity: 0.76;
+}
+rect.active {
+  opacity: 1;
+}
+.a {
+  color: var(--run-a);
+}
+.b {
+  color: var(--run-b);
+}
+path {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+circle {
+  fill: currentColor;
+  stroke: var(--surface-1);
+  stroke-width: 1.5;
+}
+input {
+  position: absolute;
+  inset: 0 0 0 38px;
+  width: calc(100% - 42px);
+  height: 100%;
+  margin: 0;
+  cursor: crosshair;
+  opacity: 0;
+}
+.plot:focus-within {
+  outline: 2px solid var(--color-text);
+}
+@container (max-width:600px) {
+  section {
+    padding: 6px;
+  }
+  .numbers strong span {
+    display: none;
+  }
+  .controls,
+  .numbers {
+    gap: var(--space-2);
+  }
+  .numbers {
+    font-size: var(--font-xs);
+  }
+}

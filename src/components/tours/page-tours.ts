@@ -201,7 +201,7 @@ export const tourSteps: TourStep[] = [
     anchorId: 'home-rankings-link',
     title: 'Rankings',
     content:
-      'Rankings tracks trainers by monthly fans, all-time fans, and recent gains. Activity reports live nearby in the navigation for deeper movement checks.',
+      'Compare monthly fans, all-time totals and recent gains. Select a trainer to see their profile.',
     placement: { xPosition: 'after', yPosition: 'above' },
     asyncStepTimeout: 5000,
     isOptional: true,

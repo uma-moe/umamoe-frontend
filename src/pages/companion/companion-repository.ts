@@ -8,6 +8,7 @@ import {
   type DirectBatchOptions
 } from './companion-batch-client';
 import type { GameRegion } from './companion-live-state';
+export type { GameRegion } from './companion-live-state';
 
 export type { BatchIngestItem, BatchIngestItemResult, BatchIngestResponse, DirectBatchOptions };
 

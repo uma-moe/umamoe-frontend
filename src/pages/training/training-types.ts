@@ -9,10 +9,8 @@ export interface TrainingManifest {
   files?: string[];
 }
 
-export interface DeckCardSlot {
-  card_id: number;
-  limit_break: number;
-}
+import type { SupportLevelState as DeckCardSlot } from '@/lib/game-data/support-cards/specialty';
+export type { DeckCardSlot };
 
 export interface PercentileBand {
   p10: number;

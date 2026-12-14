@@ -11,6 +11,7 @@ type PageLoader = () => Promise<{ default: Component }>;
 declare module 'sv-router' {
   interface RouteMeta {
     loadPage?: PageLoader;
+    records?: boolean;
   }
 }
 
@@ -26,11 +27,19 @@ export const pendingRoute = writable<string | null>(null);
 const loadResearchPage: PageLoader = () => import('@/pages/research-notes/ResearchPage.svelte');
 const loadClubDetailsPage: PageLoader = () => import('@/pages/clubs/ClubDetailsPage.svelte');
 const loadActivityPage: PageLoader = () => import('@/pages/activity/ActivityPage.svelte');
+const loadBoardPage: PageLoader = () => import('@/pages/rankings/records/RecordsPage.svelte');
 const loadRunPage: PageLoader = () => import('@/pages/training/RunPage.svelte');
-const loadProfilePlaceholderPage: PageLoader = () =>
-  import('@/pages/profile/ProfilePlaceholderPage.svelte');
+const loadRecordsPage: PageLoader = () => import('@/pages/profile/ProfileRecordsPage.svelte');
 const loadSettingsPage: PageLoader = () => import('@/pages/settings/SettingsPage.svelte');
 const loadLegacyRedirectPage: PageLoader = () => import('./LegacyRedirectPage.svelte');
+
+const loadTrainingPage: PageLoader = () => import('@/pages/training/logs/TrainingLogsPage.svelte');
+const recordsPages = new Set<PageLoader>([
+  loadTrainingPage,
+  loadBoardPage,
+  loadRunPage,
+  loadRecordsPage
+]);
 
 const pageModules = {
   '/': () => import('@/pages/home/HomePage.svelte'),
@@ -48,6 +57,8 @@ const pageModules = {
   '/circles': () => import('@/pages/clubs/ClubsPage.svelte'),
   '/circles/:id/:exportFormat': loadClubDetailsPage,
   '/circles/:id': loadClubDetailsPage,
+  '/rankings/runs': loadBoardPage,
+  '/rankings/achievements': loadBoardPage,
   '/rankings': () => import('@/pages/rankings/RankingsPage.svelte'),
   '/activity/:viewerId': loadActivityPage,
   '/activity': loadActivityPage,
@@ -60,11 +71,20 @@ const pageModules = {
   '/veterans': () => import('@/pages/veterans/VeteransBrowserPage.svelte'),
   '/veterans/:accountId': () => import('@/pages/veterans/ProfileVeteransPage.svelte'),
   '/profile/:accountId/veterans': loadLegacyRedirectPage,
-  '/profile/:accountId/cm': () => import('@/pages/profile/cm-logs/CmLogsPage.svelte'),
-  '/profile/:accountId/achievements': loadProfilePlaceholderPage,
-  '/profile/:accountId/titles': loadProfilePlaceholderPage,
+  '/profile/:accountId/cm': loadRecordsPage,
+  '/profile/:accountId/loh': loadRecordsPage,
+  '/profile/:accountId/events': loadRecordsPage,
+  '/profile/:accountId/achievements': loadRecordsPage,
+  '/profile/:accountId/missions': loadRecordsPage,
+  '/profile/:accountId/titles': loadRecordsPage,
+  '/profile/:accountId/collection': loadRecordsPage,
+  '/profile/:accountId/supports': loadRecordsPage,
+  '/profile/:accountId/scouts': loadRecordsPage,
   '/training/runs/:shareId': loadRunPage,
+  '/training': loadTrainingPage,
   '/profile/:accountId/run/:runId': loadRunPage,
+  '/profile/:accountId/runs': loadRecordsPage,
+  '/profile/:accountId/replays': loadRecordsPage,
   '/profile/:accountId': () => import('@/pages/profile/ProfilePage.svelte'),
   '/settings': loadSettingsPage,
   '/auth/connect': loadSettingsPage,
@@ -90,7 +110,7 @@ function warmPageModules(): void {
 
   let everyPageLoaded = true;
   const pages: Array<() => Promise<unknown>> = [
-    ...new Set(Object.values(pageModules)),
+    ...new Set(Object.values(pageModules).filter((loader) => !recordsPages.has(loader))),
     () => import('@/pages/timeline/TimelineContent.svelte'),
     () => import('@/components/charts/EChartsSurface.svelte')
   ];
@@ -134,12 +154,15 @@ function warmPageModules(): void {
 }
 
 const deferredRoute = (loadPage: PageLoader) =>
-  ({ meta: { loadPage }, '/': DeferredPage }) as const;
+  ({ meta: { loadPage, records: recordsPages.has(loadPage) }, '/': DeferredPage }) as const;
 
 const pageRoutes = Object.fromEntries(
   Object.entries(pageModules).map(([path, loadPage]) => [path, deferredRoute(loadPage)])
 ) as {
-  [Path in keyof typeof pageModules]: { meta: { loadPage: PageLoader }; '/': typeof DeferredPage };
+  [Path in keyof typeof pageModules]: {
+    meta: { loadPage: PageLoader; records: boolean };
+    '/': typeof DeferredPage;
+  };
 };
 
 const TimelineRoute: typeof TimelinePage = (anchor, props) => TimelinePage(anchor, props);
@@ -165,7 +188,9 @@ const productRoutes = {
     onError: () => {
       pendingRoute.set(null);
     },
-    onPreload: (context: { meta: { loadPage?: PageLoader } }) => {
+    onPreload: (context: { meta: { loadPage?: PageLoader; records?: boolean } }) => {
+      if (context.meta.records) return;
+
       void context.meta.loadPage?.().catch(() => {});
     }
   },

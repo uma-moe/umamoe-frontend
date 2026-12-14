@@ -1,0 +1,32 @@
+.parse-colors {
+  --parse-gold: #e5cc80;
+  --parse-gold-bg: rgba(229, 204, 128, 0.16);
+  --parse-pink: #f472b6;
+  --parse-pink-bg: rgba(244, 114, 182, 0.16);
+  --parse-orange: #ff8c1a;
+  --parse-orange-bg: rgba(255, 140, 26, 0.16);
+  --parse-purple: #be78ff;
+  --parse-purple-bg: rgba(190, 120, 255, 0.16);
+  --parse-blue: #3b9eff;
+  --parse-blue-bg: rgba(59, 158, 255, 0.16);
+  --parse-green: #22c55e;
+  --parse-green-bg: rgba(34, 197, 94, 0.16);
+  --parse-gray: #9ca3af;
+  --parse-gray-bg: rgba(156, 163, 175, 0.15);
+}
+:global(:root[data-theme='light']) .parse-colors {
+  --parse-gold: #8a6500;
+  --parse-gold-bg: rgba(138, 101, 0, 0.12);
+  --parse-pink: #be185d;
+  --parse-pink-bg: rgba(190, 24, 93, 0.12);
+  --parse-orange: #c2410c;
+  --parse-orange-bg: rgba(194, 65, 12, 0.12);
+  --parse-purple: #7e22ce;
+  --parse-purple-bg: rgba(126, 34, 206, 0.12);
+  --parse-blue: #1d4ed8;
+  --parse-blue-bg: rgba(29, 78, 216, 0.12);
+  --parse-green: #15803d;
+  --parse-green-bg: rgba(21, 128, 61, 0.12);
+  --parse-gray: #4b5563;
+  --parse-gray-bg: rgba(75, 85, 99, 0.12);
+}

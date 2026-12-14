@@ -3,17 +3,20 @@
   import Icon from '../Icon.svelte';
   import type { IconName } from '../icon-types';
 
+  const generatedId = $props.id();
   let {
-    id,
+    id = generatedId,
     title,
     description,
     icon,
+    size = 'md',
     compact = false,
     open = $bindable(false),
     heading,
     children
   }: {
-    id: string;
+    id?: string;
+    size?: 'sm' | 'md';
     title: string;
     description?: string;
     icon?: IconName;
@@ -27,6 +30,7 @@
 <details
   bind:open
   class:compact
+  class:small={size === 'sm'}
 >
   <!-- svelte-ignore a11y_no_redundant_roles (Explicit role keeps disclosure controls consistent across browser accessibility trees.) -->
   <summary
@@ -109,6 +113,27 @@
   details[open] > .disclosure-content {
     margin-top: var(--space-3);
   }
+
+  .small summary {
+    min-height: 32px;
+    padding: 4px 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    background: var(--factor-field-bg);
+    border-color: var(--factor-field-border);
+  }
+  .small summary:hover {
+    border-color: var(--border-secondary);
+  }
+  .small summary .chevron {
+    flex: none;
+  }
+  .small[open] > .disclosure-content {
+    margin-top: var(--space-2);
+  }
+  :global(details.small) + .small {
+    margin-top: 4px;
+  }
   .compact summary {
     min-height: var(--disclosure-compact-summary-height, 36px);
     padding: var(--disclosure-compact-summary-padding, 4px 0);
@@ -126,16 +151,17 @@
     margin-top: var(--disclosure-compact-content-gap, 8px);
   }
   @media (max-width: 480px) {
-    summary {
+    details:not(.small) > summary {
       flex-wrap: wrap;
+    }
+    .small summary strong {
+      font-size: var(--font-xs);
     }
     .description {
       order: 1;
       flex-basis: 100%;
       padding-left: 26px;
     }
-  }
-  @media (max-width: 480px) {
     .compact summary {
       flex-wrap: nowrap;
     }

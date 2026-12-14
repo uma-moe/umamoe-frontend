@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recordsAccess } from '@/services/auth/auth-state';
   import Button from '@/components/controls/Button.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -45,7 +46,7 @@
       id: 'cm-logs',
       label: 'CM Logs',
       shortLabel: 'CM Logs',
-      href: accountId ? `/profile/${accountId}/cm` : '/competitive/cm-data',
+      href: $recordsAccess && accountId ? `/profile/${accountId}/cm` : '/competitive/cm-data',
       icon: 'trophy'
     },
     {

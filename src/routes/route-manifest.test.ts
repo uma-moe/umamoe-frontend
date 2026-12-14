@@ -11,13 +11,14 @@ describe('Application route manifest', () => {
   });
 
   it('exposes the standalone Veterans destination alongside existing product navigation', () => {
-    const navigation = navigationForPath('/database');
+    const navigation = navigationForPath('/database', '', true);
     expect(navigation.main.map((item) => item.id)).toEqual([
       'database',
       'veterans',
       'cm-data',
       'team-trials',
       'race-analysis',
+      'training',
       'simulator',
       'tools',
       'timeline',
@@ -31,6 +32,7 @@ describe('Application route manifest', () => {
       'cm-data',
       'team-trials',
       'race-analysis',
+      'training',
       'simulator',
       'tools',
       'timeline',
@@ -42,6 +44,28 @@ describe('Application route manifest', () => {
     expect(
       appRoutes.filter((route) => route.source === 'hakuraku').map((route) => route.id)
     ).toEqual(['race-analysis', 'cm-data', 'master-data', 'research']);
+  });
+
+  it('keeps records out of navigation until the server confirms access', () => {
+    const { main, mobileMore } = navigationForPath('/rankings');
+    expect(main.some((item) => item.id === 'training')).toBe(false);
+    expect(mobileMore.some((item) => item.id === 'training')).toBe(false);
+    expect(main.find((item) => item.id === 'rankings')?.children).toEqual([]);
+  });
+
+  it('lists public rankings in the website navigation and marks only the active board', () => {
+    const rankings = navigationForPath('/rankings/runs', '', true).main.find(
+      (item) => item.id === 'rankings'
+    );
+    expect(rankings?.expanded).toBe(true);
+    expect(rankings?.children?.map((link) => link.href)).toEqual([
+      '/rankings',
+      '/rankings/runs',
+      '/rankings/achievements'
+    ]);
+    expect(rankings?.children?.filter((link) => link.current).map((link) => link.id)).toEqual([
+      'runs'
+    ]);
   });
 
   it('assigns only the two approved page widths', () => {

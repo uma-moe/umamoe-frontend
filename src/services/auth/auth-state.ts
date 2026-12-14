@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { derived, writable } from 'svelte/store';
 import { authRepository } from './auth-repository';
 import { clearAuthToken, getAuthToken, setAuthToken } from './auth-token';
 import type { AuthUser } from './auth-types';
@@ -7,6 +7,10 @@ import { HttpError } from '@/services/http/http-client';
 
 export const authUser = writable<AuthUser | null>(null);
 export const authReady = writable(false);
+export const recordsAccess = derived(
+  [authReady, authUser],
+  ([ready, user]) => ready && user?.records_access === true
+);
 
 export async function initializeAuth(): Promise<void> {
   if (!getAuthToken()) {
@@ -37,6 +41,9 @@ export async function initializeAuth(): Promise<void> {
 }
 
 const SAFE_RETURN_PATHS = new Set([
+  '/training',
+  '/rankings/runs',
+  '/rankings/achievements',
   '/veterans',
   '/companion',
   '/companion/career',
@@ -49,6 +56,14 @@ const SAFE_RETURN_PATHS = new Set([
 
 export function safeAuthReturnTo(raw: string | null): string | null {
   if (!raw) return null;
+  if (
+    /^\/profile\/\d+\/(?:cm|loh|events|achievements|titles|missions|collection|supports|scouts|runs|replays|run\/[\w.-]+)$/.test(
+      raw
+    )
+  )
+    return raw;
+  if (/^\/training\/runs\/[\w-]+$/.test(raw)) return raw;
+
   return SAFE_RETURN_PATHS.has(raw) ? raw : null;
 }
 

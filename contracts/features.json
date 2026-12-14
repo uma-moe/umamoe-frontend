@@ -63,6 +63,21 @@
       "source": "moe"
     },
     {
+      "id": "training",
+      "title": "Training Logs",
+      "description": "Compare two Umamusume careers by turn, training gains and final build.",
+      "path": "/training",
+      "group": "community",
+      "icon": "chart",
+      "status": "migration",
+      "dataOwnership": "public",
+      "indexable": false,
+      "adSurface": null,
+      "width": "wide",
+      "navigation": "primary",
+      "source": "moe"
+    },
+    {
       "id": "rankings",
       "title": "Rankings",
       "description": "Global trainer fan rankings.",
