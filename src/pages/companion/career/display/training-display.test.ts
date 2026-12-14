@@ -7,6 +7,7 @@ import {
   readTrainingDisplay,
   saveTrainingDisplay
 } from './training-display';
+import { splitStats } from './training-grid';
 
 describe('Hiding Career Helper blocks', () => {
   it('keeps the turn header available', () => {
@@ -81,16 +82,44 @@ describe('Career Helper display', () => {
     expect(loadTrainingDisplay()).toEqual(next);
   });
 
+  it('saves individual visibility without hiding the header stats or losing split positions', () => {
+    const wide = splitStats({ header: { x: 8, y: 4, w: 170, h: 48 } }, 'wide');
+    const tall = { header: { x: 0, y: 0, w: 96, h: 56 } };
+    const saved = readTrainingDisplay({
+      gridVersion: 2,
+      grids: { wide, tall },
+      stats: { stamina: false }
+    });
+
+    const hidden = hideTrainingBlock(saved, 'power');
+
+    expect(saved.stats.power).toBe(true);
+    expect(hidden.stats).toEqual({
+      ...DEFAULT_TRAINING_DISPLAY.stats,
+      stamina: false,
+      power: false
+    });
+    expect(hidden.header.stats).toBe(true);
+    expect(hidden.rows.statBreakdown).toBe(true);
+    expect(saveTrainingDisplay(hidden)).toBe(true);
+
+    const restored = loadTrainingDisplay();
+    expect(restored.grids).toEqual({ wide, tall });
+    expect(restored.stats).toEqual(hidden.stats);
+  });
+
   it('keeps valid choices and ignores unknown or non-boolean values', () => {
     const display = readTrainingDisplay({
       panels: { training: 'false', skills: false, other: true },
       header: ['mood'],
+      stats: { speed: 0, guts: false, unknown: true },
       rows: { failRate: 0 },
       footer: { fans: false }
     });
 
     expect(display.panels).toEqual({ ...DEFAULT_TRAINING_DISPLAY.panels, skills: false });
     expect(display.header).toEqual(DEFAULT_TRAINING_DISPLAY.header);
+    expect(display.stats).toEqual({ ...DEFAULT_TRAINING_DISPLAY.stats, guts: false });
     expect(display.rows.failRate).toBe(true);
     expect(display.footer.fans).toBe(false);
   });

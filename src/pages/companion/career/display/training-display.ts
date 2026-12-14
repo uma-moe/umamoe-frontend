@@ -1,6 +1,6 @@
 import type { CompanionStageLayout } from '../../companion-scale';
 import { readLegacyTrainingGrid, readTrainingGrid, type TrainingGrid } from './training-grid';
-import { readTrainingOrder, type TrainingBlock } from './training-layout';
+import { isStatBlock, readTrainingOrder, type TrainingBlock } from './training-layout';
 
 const DISPLAY_KEY = 'uma:companion-training-display-v1';
 const LEGACY_ROWS_KEY = 'uma:companion-table-rows-v2';
@@ -57,6 +57,7 @@ export const DEFAULT_TRAINING_DISPLAY = {
     projections: true
   },
   header: DEFAULT_TURN_HEADER_DISPLAY,
+  stats: { speed: true, stamina: true, power: true, guts: true, wit: true },
   rows: DEFAULT_FACILITY_ROW_PREFS,
   footer: {
     counters: true,
@@ -82,6 +83,10 @@ export const OFFER_DETAILS = [
 ] as const satisfies readonly (keyof FacilityTableRowPrefs)[];
 
 export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock): TrainingDisplay {
+  if (isStatBlock(block)) {
+    return { ...display, stats: { ...display.stats, [block]: false } };
+  }
+
   switch (block) {
     case 'header':
       return display;
@@ -141,6 +146,7 @@ export function readTrainingDisplay(value: unknown): TrainingDisplay {
     order: readTrainingOrder(saved.order),
     panels: readFlags(defaults.panels, saved.panels),
     header: readFlags(defaults.header, saved.header),
+    stats: readFlags(defaults.stats, saved.stats),
     rows,
     footer: readFlags(defaults.footer, saved.footer)
   };

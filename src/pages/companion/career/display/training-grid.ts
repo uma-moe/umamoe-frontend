@@ -1,8 +1,17 @@
+import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
 import type { CompanionStageLayout } from '../../companion-scale';
-import { DEFAULT_TRAINING_ORDER, type TrainingBlock } from './training-layout';
+import {
+  DEFAULT_TRAINING_ORDER,
+  TRAINING_BLOCKS,
+  type TrainingBlock,
+  type TrainingSection
+} from './training-layout';
 
 export type GridRect = { x: number; y: number; w: number; h: number };
-export type TrainingGrid = Partial<Record<TrainingBlock, GridRect & { layer?: number }>>;
+type PanelRect = GridRect & { layer?: number };
+export type TrainingGrid = Partial<Record<TrainingBlock, PanelRect>> & {
+  header?: PanelRect & { reservedStatRows?: number };
+};
 
 export const GRID_COLUMN_STEPS = 8;
 export const GRID_ROW_STEPS = 4;
@@ -11,7 +20,8 @@ export const MAX_GRID_ROWS = 512 * GRID_ROW_STEPS;
 const MIN_PANEL_WIDTH = 2 * GRID_COLUMN_STEPS;
 const MIN_PANEL_HEIGHT = 2 * GRID_ROW_STEPS;
 const MAX_PANEL_ROWS = 48 * GRID_ROW_STEPS;
-const DEFAULT_HEIGHT_UNITS: Record<TrainingBlock, number> = {
+const STAT_ROWS = 16;
+const DEFAULT_HEIGHT_UNITS: Record<TrainingSection, number> = {
   header: 12,
   timeline: 7,
   setup: 4,
@@ -28,7 +38,7 @@ export function gridColumns(layout: CompanionStageLayout): number {
   return (layout === 'wide' ? 24 : 12) * GRID_COLUMN_STEPS;
 }
 
-function minimumAutoWidth(block: TrainingBlock, layout: CompanionStageLayout) {
+function minimumAutoWidth(block: TrainingSection, layout: CompanionStageLayout) {
   if (block === 'header') return (layout === 'wide' ? 15 : 12) * GRID_COLUMN_STEPS;
   if (block === 'training') return (layout === 'wide' ? 12 : 10) * GRID_COLUMN_STEPS;
   if (layout === 'tall') return 6 * GRID_COLUMN_STEPS;
@@ -59,15 +69,15 @@ export function clampGridRect(
   };
 }
 
-function overlaps(a: GridRect, b: GridRect) {
+export function overlaps(a: GridRect, b: GridRect) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-function fitRows(rows: TrainingBlock[][], layout: CompanionStageLayout) {
+function fitRows(rows: TrainingSection[][], layout: CompanionStageLayout) {
   const columns = gridColumns(layout);
-  const fitted: TrainingBlock[][] = [];
+  const fitted: TrainingSection[][] = [];
   for (const row of rows) {
-    let group: TrainingBlock[] = [];
+    let group: TrainingSection[] = [];
     for (const block of row) {
       const width = columns / (group.length + 1);
       if (
@@ -91,7 +101,7 @@ function fitRows(rows: TrainingBlock[][], layout: CompanionStageLayout) {
 interface MissingBlock {
   preferred: GridRect;
   placed: GridRect[];
-  block: TrainingBlock;
+  block: TrainingSection;
   layout: CompanionStageLayout;
 }
 
@@ -121,7 +131,6 @@ function slotAtRow({ preferred, placed, layout, block }: MissingBlock) {
 }
 
 function largestGap(preferred: GridRect, placed: GridRect[]) {
-  // Nine other panels can cover at most 1,728 rows, leaving a gap of at least 32.
   let start = 0;
   let best = { ...preferred, y: 0, h: 0 };
   for (const rect of [...placed].sort((a, b) => a.y - b.y)) {
@@ -134,7 +143,8 @@ function largestGap(preferred: GridRect, placed: GridRect[]) {
   const remaining = MAX_GRID_ROWS - start;
   if (remaining > best.h) best = { ...preferred, y: start, h: remaining };
 
-  return { ...best, h: Math.min(best.h, preferred.h) };
+  // A full canvas can still accept an overlapping panel without displacing its neighbors.
+  return best.h < MIN_PANEL_HEIGHT ? preferred : { ...best, h: Math.min(best.h, preferred.h) };
 }
 
 function placeMissingBlock({ preferred, placed, block, layout }: MissingBlock): GridRect {
@@ -168,15 +178,17 @@ function placeMissingBlock({ preferred, placed, block, layout }: MissingBlock): 
 export function populateTrainingGrid({
   rows,
   layout,
-  grid
+  grid,
+  stats = []
 }: {
-  rows: TrainingBlock[][];
+  rows: TrainingSection[][];
   layout: CompanionStageLayout;
   grid: TrainingGrid | undefined;
+  stats?: CareerStatKey[];
 }): TrainingGrid {
   const result: TrainingGrid = {};
   const placed: GridRect[] = [];
-  for (const block of rows.flat()) {
+  for (const block of [...rows.flat(), ...stats]) {
     const saved = grid?.[block];
     if (!saved) continue;
 
@@ -213,7 +225,7 @@ export function populateTrainingGrid({
 }
 
 function backToFront(grid: TrainingGrid): TrainingBlock[] {
-  return DEFAULT_TRAINING_ORDER.filter((block) => grid[block]).sort(
+  return TRAINING_BLOCKS.filter((block) => grid[block]).sort(
     (a, b) => (grid[a]?.layer ?? 0) - (grid[b]?.layer ?? 0)
   );
 }
@@ -272,7 +284,62 @@ export function placeGridBlock({
   layout: CompanionStageLayout;
 }): TrainingGrid {
   const target = clampGridRect(block, rect, layout);
-  return bringPanelToFront({ ...grid, [block]: target }, block);
+  return bringPanelToFront({ ...grid, [block]: { ...grid[block], ...target } }, block);
+}
+
+export function hasSplitStats(grid: TrainingGrid | undefined): boolean {
+  return grid !== undefined && CAREER_STAT_KEYS.every((key) => grid[key] !== undefined);
+}
+
+export function splitStats(grid: TrainingGrid, layout: CompanionStageLayout): TrainingGrid {
+  const header = grid.header;
+  if (!header || hasSplitStats(grid)) return grid;
+
+  const result = { ...grid };
+  const count = CAREER_STAT_KEYS.length;
+  const fits = header.h >= STAT_ROWS + MIN_PANEL_HEIGHT && header.w >= count * MIN_PANEL_WIDTH;
+  let strip: GridRect;
+  if (fits) {
+    const h = header.h - STAT_ROWS;
+    result.header = { ...header, h, reservedStatRows: STAT_ROWS };
+    strip = { x: header.x, y: header.y + h, w: header.w, h: STAT_ROWS };
+  } else {
+    // A compact header has no room to spare. Keep it intact and find a free row.
+    strip = placeMissingBlock({
+      preferred: {
+        x: 0,
+        y: Math.min(header.y + header.h, MAX_GRID_ROWS - STAT_ROWS),
+        w: gridColumns(layout),
+        h: STAT_ROWS
+      },
+      placed: Object.values(grid),
+      block: 'header',
+      layout
+    });
+  }
+
+  for (const [index, key] of CAREER_STAT_KEYS.entries()) {
+    const left = Math.round((strip.w * index) / count);
+    const right = Math.round((strip.w * (index + 1)) / count);
+    result[key] = { x: strip.x + left, y: strip.y, w: right - left, h: strip.h };
+  }
+
+  return assignLayers(result, [...backToFront(grid), ...CAREER_STAT_KEYS]);
+}
+
+export function groupStats(grid: TrainingGrid): TrainingGrid {
+  if (!hasSplitStats(grid)) return grid;
+
+  const result = { ...grid };
+  for (const key of CAREER_STAT_KEYS) delete result[key];
+
+  if (grid.header?.reservedStatRows) {
+    const { reservedStatRows, ...header } = grid.header;
+    header.h = Math.min(header.h + reservedStatRows, MAX_GRID_ROWS - header.y, MAX_PANEL_ROWS);
+    result.header = header;
+  }
+
+  return assignLayers(result, backToFront(result));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -294,12 +361,18 @@ function parseTrainingGrid(
   if (!isRecord(value)) return;
 
   const grid: TrainingGrid = {};
+  const allowed = format === 'legacy' ? DEFAULT_TRAINING_ORDER : TRAINING_BLOCKS;
+  const hasStats = CAREER_STAT_KEYS.some((key) => Object.hasOwn(value, key));
+  const maxLayer = hasStats ? TRAINING_BLOCKS.length : DEFAULT_TRAINING_ORDER.length;
   for (const [id, rect] of Object.entries(value)) {
-    const block = DEFAULT_TRAINING_ORDER.find((item) => item === id);
+    const block = allowed.find((item) => item === id);
     if (!block || !isRecord(rect)) return;
 
     const hasLayer = Object.hasOwn(rect, 'layer');
-    if (Object.keys(rect).length !== (hasLayer ? 5 : 4)) return;
+    const reserved = Object.hasOwn(rect, 'reservedStatRows');
+    if (reserved && (block !== 'header' || !hasStats || rect.reservedStatRows !== STAT_ROWS))
+      return;
+    if (Object.keys(rect).length !== 4 + Number(hasLayer) + Number(reserved)) return;
 
     const { x, y, w, h, layer } = rect;
     if (!isInteger(x) || !isInteger(y) || !isInteger(w) || !isInteger(h)) return;
@@ -318,15 +391,18 @@ function parseTrainingGrid(
     if (scaled.w !== valid.w || scaled.h !== valid.h) return;
 
     if (hasLayer) {
-      if (!isInteger(layer) || layer < 0 || layer > DEFAULT_TRAINING_ORDER.length) return;
+      if (!isInteger(layer) || layer < 0 || layer > maxLayer) return;
 
       grid[block] = { ...valid, layer };
     } else {
       grid[block] = valid;
     }
+
+    if (reserved && grid.header) grid.header.reservedStatRows = STAT_ROWS;
   }
 
   if (!Object.keys(grid).length) return;
+  if (hasStats && (!grid.header || !hasSplitStats(grid))) return;
 
   const layers = overlappingBlocks(grid).map((block) => grid[block]?.layer ?? 0);
   if (new Set(layers).size !== layers.length) return assignLayers(grid, backToFront(grid));

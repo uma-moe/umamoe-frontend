@@ -2,13 +2,11 @@
   import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import type { IconName } from '@/components/icon-types';
-  import { SKILL_POINTS_ICON, statIcon, statusRankIcon } from '@/lib/game-assets/art-links';
+  import { SKILL_POINTS_ICON } from '@/lib/game-assets/art-links';
   import {
-    computeEndingOvercapWaste,
     nextRankProgress,
     type CareerAdvisory,
     type CareerEndingBonusEstimate,
-    type CareerStatBarData,
     type SpPlannerResult
   } from '@/pages/companion/career/career-planner';
   import {
@@ -18,7 +16,7 @@
   import EnergyBar from './EnergyBar.svelte';
   import MoodBadge from './MoodBadge.svelte';
   import RankBadge from './RankBadge.svelte';
-  import type { CareerConditionBadge, CareerLivePaceJudge } from './career-types';
+  import type { CareerConditionBadge, CareerLivePaceJudge, CareerStatKey } from './career-types';
 
   interface Props {
     traineeName: string;
@@ -34,15 +32,15 @@
     maxEnergy: number;
     projectedEnergyDelta?: number | null;
     projectedSpDelta?: number | null;
-    projectedStatDeltas?: readonly [number, number, number, number, number] | null;
-    projectedRawStatDeltas?: readonly [number, number, number, number, number] | null;
     skillPoints: number;
     fans: number;
     wins: number;
     races: number;
     evaluationValue?: number | null;
     conditions?: CareerConditionBadge[];
-    statBars?: CareerStatBarData[];
+    stats: CareerStatKey[];
+    statCell: Snippet<[CareerStatKey]>;
+    endingBreakdownSummary: string;
     endingBonus?: CareerEndingBonusEstimate | null;
     spPlan?: SpPlannerResult | null;
     baseRatingFloor?: number | null;
@@ -65,15 +63,15 @@
     maxEnergy,
     projectedEnergyDelta = null,
     projectedSpDelta = null,
-    projectedStatDeltas = null,
-    projectedRawStatDeltas = null,
     skillPoints,
     fans,
     wins,
     races,
     evaluationValue = null,
     conditions = [],
-    statBars = [],
+    stats,
+    statCell,
+    endingBreakdownSummary,
     endingBonus = null,
     spPlan = null,
     baseRatingFloor = null,
@@ -85,6 +83,7 @@
   }: Props = $props();
 
   const showVitalBars = $derived(display.energy || display.rating);
+  const showStats = $derived(stats.length > 0);
 
   const topAdvisory = $derived.by(() => {
     const warn = advisories.find((a) => a.tone === 'warning');
@@ -93,15 +92,6 @@
     if (activeSuccess) return activeSuccess;
     return null;
   });
-
-  let failedRankIcons = $state.raw<Set<string>>(new Set());
-
-  function markRankIconFailed(src: string): void {
-    if (failedRankIcons.has(src)) return;
-    const next = new Set(failedRankIcons);
-    next.add(src);
-    failedRankIcons = next;
-  }
 
   interface ConditionPresentation {
     kind:
@@ -294,70 +284,11 @@
     return parts.join(', ');
   });
   const cleanCalendar = $derived(calendarLabel.replace(' (Pre-Debut)', ''));
-
-  const endingBreakdownSummary = $derived(
-    endingBonus && endingBonus.breakdown.length > 0
-      ? endingBonus.breakdown.map((b) => `${b.label} +${b.rawGain}`).join(', ')
-      : ''
-  );
-
-  function statCellMetrics(
-    bar: CareerStatBarData,
-    idx: number
-  ): {
-    projDelta: number;
-    previewVal: number;
-    previewFillPct: number;
-    projectedWaste: number;
-    overSafeCap: boolean;
-    nearSafeCap: boolean;
-    tooltip: string;
-  } {
-    const rawDelta = projectedRawStatDeltas?.[idx] ?? projectedStatDeltas?.[idx] ?? 0;
-    const projDelta = rawDelta;
-    const previewVal =
-      rawDelta !== 0 ? Math.min(bar.cap, Math.max(0, bar.value + rawDelta)) : bar.value;
-    const previewFillPct = Math.min(100, Math.round((previewVal / bar.cap) * 100));
-    const showEndingBonus = display.endingBonus && bar.endingBonusRaw > 0;
-    const projectedWaste = showEndingBonus
-      ? computeEndingOvercapWaste(previewVal, bar.cap, bar.endingBonusRaw)
-      : 0;
-    const overSafeCap = projectedWaste > 0;
-    const nearSafeCap =
-      !overSafeCap &&
-      showEndingBonus &&
-      (rawDelta !== 0 ? previewVal >= bar.safeCap - 25 : bar.nearOvercap);
-
-    const parts = [
-      `${bar.shortLabel}: ${bar.value.toLocaleString('en-US')} / ${bar.cap.toLocaleString('en-US')} (${bar.rank.label}, ${bar.ratingPoints} pts)`
-    ];
-    if (projDelta !== 0) {
-      parts.push(`Preview ${projDelta > 0 ? `+${projDelta}` : projDelta}`);
-    }
-    if (showEndingBonus) {
-      const endLine = endingBreakdownSummary
-        ? `Safe ceiling ${bar.safeCap.toLocaleString('en-US')} before ~+${bar.endingBonusEffective} end bonus (${endingBreakdownSummary})`
-        : `Safe ceiling ${bar.safeCap.toLocaleString('en-US')} before ~+${bar.endingBonusEffective} end-of-career bonus`;
-      parts.push(endLine);
-      if (projectedWaste > 0) {
-        parts.push(`Overcaps by ${projectedWaste} after career ending`);
-      }
-    }
-    return {
-      projDelta,
-      previewVal,
-      previewFillPct,
-      projectedWaste,
-      overSafeCap,
-      nearSafeCap,
-      tooltip: parts.join('\n')
-    };
-  }
 </script>
 
 <section
   class="cockpit-hero"
-  aria-label={display.stats ? 'Live career status and stats' : 'Live career status'}
+  aria-label={showStats ? 'Live career status and stats' : 'Live career status'}
 >
   <div class="hero-status-bar">
     <div class="hero-status-left">
@@ -569,104 +500,16 @@
     </div>
   {/if}
 
-  {#if display.stats && statBars.length > 0}
+  {#if showStats}
     <div
       class="stats-strip"
+      role="group"
       aria-label={display.endingBonus
         ? 'Current trainee stats and career ending cap buffer'
         : 'Current trainee stats'}
     >
-      {#each statBars as bar, idx (bar.key)}
-        {@const m = statCellMetrics(bar, idx)}
-        {@const rankSrc = statusRankIcon(bar.rank.iconIndex)}
-        {@const showRankImg = !failedRankIcons.has(rankSrc)}
-        {@const reserveWidthPct = Math.max(0, 100 - bar.safeCapPct)}
-        <div
-          class="stat-cell"
-          class:is-previewing={m.projDelta !== 0}
-          class:is-overcap-warn={m.nearSafeCap}
-          class:is-overcap-danger={m.overSafeCap}
-          style:--bar-color={`var(--stat-${bar.key})`}
-          title={m.tooltip}
-        >
-          <div class="stat-cell-row">
-            <span class="stat-cell-left">
-              <img
-                class="stat-icon-img"
-                src={statIcon(bar.key)}
-                alt=""
-                width="16"
-                height="16"
-                decoding="async"
-              />
-              <strong class="stat-val">{bar.value}</strong>
-              {#if m.projDelta !== 0}
-                <span
-                  class="stat-preview"
-                  class:is-down={m.projDelta < 0}
-                  class:is-waste={m.overSafeCap && m.projDelta > 0}
-                >
-                  {m.projDelta > 0 ? `+${m.projDelta}` : m.projDelta}
-                </span>
-              {/if}
-            </span>
-
-            <span class="stat-cell-right">
-              {#if showRankImg}
-                <img
-                  class="stat-rank-img"
-                  src={rankSrc}
-                  alt={bar.rank.label}
-                  width="18"
-                  height="18"
-                  decoding="async"
-                  onerror={() => markRankIconFailed(rankSrc)}
-                />
-              {:else}
-                <span
-                  class="stat-rank"
-                  style:color={bar.rank.colorToken}
-                >
-                  {bar.rank.label}
-                </span>
-              {/if}
-            </span>
-          </div>
-
-          <div class="stat-track">
-            {#if m.previewFillPct > bar.fillPct}
-              <span
-                class="stat-track-preview"
-                class:is-waste={m.overSafeCap}
-                style:left={`${bar.fillPct}%`}
-                style:width={`${m.previewFillPct - bar.fillPct}%`}
-              ></span>
-            {/if}
-            <span
-              class="stat-track-fill"
-              style:width={`${bar.fillPct}%`}
-            ></span>
-            {#if display.endingBonus && reserveWidthPct > 0}
-              <span
-                class="stat-ending-reserve"
-                class:is-warn={m.nearSafeCap}
-                class:is-danger={m.overSafeCap}
-                style:width={`max(5px, ${reserveWidthPct}%)`}
-              ></span>
-            {/if}
-          </div>
-
-          <div class="stat-cell-foot">
-            {#if m.overSafeCap}
-              <span class="stat-overcap-tag">-{m.projectedWaste} overcap</span>
-            {:else if m.nearSafeCap}
-              <span class="stat-safe-tag">≤{bar.safeCap}</span>
-            {:else}
-              <span class="stat-short-label">{bar.shortLabel}</span>
-            {/if}
-            <span class="stat-cap-inline">/{bar.cap}</span>
-          </div>
-        </div>
+      {#each stats as key (key)}
+        {@render statCell(key)}
       {/each}
     </div>
   {/if}

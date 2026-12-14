@@ -15,6 +15,7 @@
   import CareerPreRaceCard from '@/components/game/CareerPreRaceCard.svelte';
   import CareerSparkRerollCard from '@/components/game/CareerSparkRerollCard.svelte';
   import CareerSpPlannerCard from '@/components/game/CareerSpPlannerCard.svelte';
+  import CareerStatCell from '@/components/game/CareerStatCell.svelte';
   import CareerTimelineStrip from '@/components/game/CareerTimelineStrip.svelte';
   import CareerTurnHeader from '@/components/game/CareerTurnHeader.svelte';
   import LoopPresetPicker from '@/components/game/LoopPresetPicker.svelte';
@@ -22,7 +23,7 @@
     type GainDisplayMode
   } from '@/components/game/FacilityTrainingTable.svelte';
   import TrainingLayout from './display/TrainingLayout.svelte';
-  import type { TrainingGrid } from './display/training-grid';
+  import { hasSplitStats, type TrainingGrid } from './display/training-grid';
   import { usesCompactTrainingLayout } from './display/training-layout';
   import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
   import ScenarioTrackerPanel from '@/components/game/ScenarioTrackerPanel.svelte';
@@ -30,7 +31,7 @@
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
   import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import { copyText } from '@/lib/clipboard';
-  import { CAREER_STAT_KEYS } from '@/components/game/career-types';
+  import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
   import { statIcon, supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import {
@@ -289,6 +290,10 @@
   let selectedEventChoice = $state<AnalyzedEventChoice | null>(null);
   let gainMode = $state<GainDisplayMode>(loadStoredGainMode());
   const editingLayout = $derived(layoutDraft !== null);
+  const visibleStats = $derived(
+    CAREER_STAT_KEYS.filter((key) => display.header.stats && display.stats[key])
+  );
+  const statsDetached = $derived(hasSplitStats(display.grids[stageLayout]));
   const panels = $derived(display.panels);
   let hideMaxed = $state(loadStoredHideMaxed());
   let spStrategy = $state<SpPlannerStrategy>('rating');
@@ -1420,6 +1425,10 @@
     return null;
   });
 
+  const endingBreakdownSummary = $derived(
+    career?.endingBonus?.breakdown.map((bonus) => `${bonus.label} +${bonus.rawGain}`).join(', ') ??
+      ''
+  );
   const projectedStatDeltas = $derived.by<readonly [number, number, number, number, number] | null>(
     () => {
       if (activeEventChoicePreview) return activeEventChoicePreview.statDeltas;
@@ -2503,9 +2512,27 @@
         />
       {/snippet}
 
+      {#snippet statCell(key: CareerStatKey)}
+        {@const index = CAREER_STAT_KEYS.indexOf(key)}
+        {@const bar = career.statBars[index]}
+        {#if bar}
+          <CareerStatCell
+            standalone={statsDetached}
+            {bar}
+            {endingBreakdownSummary}
+            projectedDelta={projectedStatDeltas?.[index]}
+            projectedRawDelta={projectedRawStatDeltas?.[index]}
+            endingBonus={display.header.endingBonus}
+          />
+        {/if}
+      {/snippet}
+
       {#snippet turnHeader()}
         <CareerTurnHeader
           display={display.header}
+          stats={statsDetached ? [] : visibleStats}
+          {statCell}
+          {endingBreakdownSummary}
           traineeName={career.traineeName}
           traineeSubtitle={career.traineeSubtitle}
           traineeImage={career.traineeImage}
@@ -2519,15 +2546,12 @@
           maxEnergy={career.maxEnergy}
           {projectedEnergyDelta}
           {projectedSpDelta}
-          {projectedStatDeltas}
-          {projectedRawStatDeltas}
           skillPoints={career.skillPoints}
           fans={career.fans}
           wins={career.wins}
           races={career.races}
           evaluationValue={career.evaluationValue}
           conditions={career.conditions}
-          statBars={career.statBars}
           endingBonus={career.endingBonus}
           spPlan={effectiveSpPlan ?? spPlan}
           baseRatingFloor={spPlan.floorScore}
@@ -3458,6 +3482,8 @@
 
       <TrainingLayout
         layout={stageLayout}
+        stats={visibleStats}
+        {statCell}
         actions={turnActions}
         order={display.order}
         editing={editingLayout}

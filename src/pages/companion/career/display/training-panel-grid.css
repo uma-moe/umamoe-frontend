@@ -64,29 +64,23 @@
 }
 
 .editing [data-training-block].overlapping {
-  outline-color: var(--accent-warning);
+  outline-style: dashed;
+  outline-color: var(--border-strong);
 }
 
 [data-training-block].revealed,
 [data-training-block]:has(:focus-visible) {
-  z-index: 11;
+  z-index: 16;
 }
 
 .editing [data-training-block]:hover,
 .editing [data-training-block]:focus-within,
 .editing [data-training-block].moving {
-  outline: 2px solid var(--accent-primary);
-}
-
-[data-grid-drop] {
-  pointer-events: none;
-  z-index: 12;
-  border: 2px dashed var(--accent-primary);
-  background: var(--color-accent-soft);
+  outline: 2px solid var(--border-strong);
 }
 
 [data-training-block].moving {
-  z-index: 13;
+  z-index: 18;
   box-shadow: var(--shadow-dropdown);
 }
 
@@ -94,7 +88,7 @@
   transform-origin: 50% 0;
   transform: translate3d(var(--move-x), var(--move-y), 0) perspective(1200px) rotateX(2deg)
     rotateY(-0.9deg);
-  opacity: 0.94;
+  opacity: 0.82;
   box-shadow: var(--dialog-shadow);
 }
 
@@ -116,6 +110,8 @@
 }
 
 .panel-tools :global(.ui-button) {
+  position: relative;
+  z-index: 3;
   height: var(--control-height);
   min-height: var(--control-height);
   padding: 0 6px;
@@ -199,7 +195,26 @@
 }
 
 .moving .panel-tools {
-  background: var(--color-accent-soft);
+  background: var(--accent-primary);
+}
+
+.moving .panel-tools .panel-handle,
+.moving .panel-tools .size {
+  color: var(--button-primary-text);
+}
+
+.stat-panel .panel-tools {
+  --control-height: 22px;
+  padding-block: 1px;
+  padding-right: 12px;
+}
+
+.stat-panel .panel-handle {
+  padding-inline: 3px;
+}
+
+.stat-panel .panel-tools :global(.ui-button) {
+  padding-inline: 4px;
 }
 
 .moving .panel-handle {
@@ -260,6 +275,20 @@
   cursor: nesw-resize;
 }
 
+.stat-panel [data-resize='ne'],
+.stat-panel [data-resize='nw'] {
+  width: 14px;
+  height: 14px;
+}
+
+.stat-panel [data-resize='n'] {
+  height: 6px;
+}
+
+.editing .stat-panel :global(.panel-content) {
+  padding-right: 14px;
+}
+
 [data-resize='se'] {
   display: flex;
   align-items: flex-end;
@@ -280,7 +309,8 @@
 }
 
 @container (max-height: 60px) {
-  .panel-tools {
+  .panel-tools,
+  .stat-panel .panel-tools {
     height: 100%;
     padding: 0 20px 0 6px;
     box-sizing: border-box;

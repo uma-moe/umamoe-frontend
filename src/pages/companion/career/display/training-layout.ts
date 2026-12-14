@@ -1,3 +1,8 @@
+import {
+  CAREER_STAT_KEYS,
+  CAREER_STAT_LABELS,
+  type CareerStatKey
+} from '@/components/game/career-types';
 import type { CompanionStageLayout } from '../../companion-scale';
 
 export const DEFAULT_TRAINING_ORDER = [
@@ -13,7 +18,13 @@ export const DEFAULT_TRAINING_ORDER = [
   'footer'
 ] as const;
 
-export type TrainingBlock = (typeof DEFAULT_TRAINING_ORDER)[number];
+export type TrainingSection = (typeof DEFAULT_TRAINING_ORDER)[number];
+export type TrainingBlock = TrainingSection | CareerStatKey;
+export const TRAINING_BLOCKS = [...DEFAULT_TRAINING_ORDER, ...CAREER_STAT_KEYS];
+
+export function isStatBlock(block: TrainingBlock): block is CareerStatKey {
+  return CAREER_STAT_KEYS.some((key) => key === block);
+}
 
 export const TRAINING_BLOCK_LABELS: Record<TrainingBlock, string> = {
   header: 'Turn header',
@@ -25,15 +36,20 @@ export const TRAINING_BLOCK_LABELS: Record<TrainingBlock, string> = {
   deck: 'Support deck',
   scenario: 'Scenario',
   details: 'Goals and pace',
-  footer: 'Footer'
+  footer: 'Footer',
+  speed: CAREER_STAT_LABELS.speed.full,
+  stamina: CAREER_STAT_LABELS.stamina.full,
+  power: CAREER_STAT_LABELS.power.full,
+  guts: CAREER_STAT_LABELS.guts.full,
+  wit: CAREER_STAT_LABELS.wit.full
 };
 
-export function readTrainingOrder(value: unknown): TrainingBlock[] {
+export function readTrainingOrder(value: unknown): TrainingSection[] {
   if (!Array.isArray(value) || value.length !== DEFAULT_TRAINING_ORDER.length) {
     return [...DEFAULT_TRAINING_ORDER];
   }
 
-  const order: TrainingBlock[] = [];
+  const order: TrainingSection[] = [];
   for (const id of value) {
     const block = DEFAULT_TRAINING_ORDER.find((item) => item === id);
     if (!block || order.includes(block)) return [...DEFAULT_TRAINING_ORDER];
@@ -44,7 +60,11 @@ export function readTrainingOrder(value: unknown): TrainingBlock[] {
   return order;
 }
 
-export function moveTrainingBlock(order: TrainingBlock[], from: TrainingBlock, to: TrainingBlock) {
+export function moveTrainingBlock(
+  order: TrainingSection[],
+  from: TrainingSection,
+  to: TrainingSection
+) {
   if (from === to) return order;
 
   const result = order.filter((block) => block !== from);
@@ -52,11 +72,11 @@ export function moveTrainingBlock(order: TrainingBlock[], from: TrainingBlock, t
   return result;
 }
 
-export function usesCompactTrainingLayout(layout: CompanionStageLayout, order: TrainingBlock[]) {
+export function usesCompactTrainingLayout(layout: CompanionStageLayout, order: TrainingSection[]) {
   return layout === 'tall' && order.every((item, index) => item === DEFAULT_TRAINING_ORDER[index]);
 }
 
-function isFullWidth(block: TrainingBlock, layout: CompanionStageLayout) {
+function isFullWidth(block: TrainingSection, layout: CompanionStageLayout) {
   switch (block) {
     case 'training':
       return layout === 'tall';
@@ -76,14 +96,14 @@ export function trainingRows({
   editing = false,
   visible
 }: {
-  order: TrainingBlock[];
+  order: TrainingSection[];
   layout: CompanionStageLayout;
   editing?: boolean;
-  visible: (block: TrainingBlock) => boolean;
-}): TrainingBlock[][] {
+  visible: (block: TrainingSection) => boolean;
+}): TrainingSection[][] {
   // The original docked layout stacks the deck and detail tabs beside the skill planner.
   if (!editing && usesCompactTrainingLayout(layout, order)) {
-    const rows: TrainingBlock[][] = [
+    const rows: TrainingSection[][] = [
       ['header'],
       ['timeline'],
       ['setup'],
@@ -96,8 +116,8 @@ export function trainingRows({
     return rows.map((row) => row.filter(visible)).filter((row) => row.length > 0);
   }
 
-  const rows: TrainingBlock[][] = [];
-  let row: TrainingBlock[] = [];
+  const rows: TrainingSection[][] = [];
+  let row: TrainingSection[] = [];
   for (const block of order) {
     if (!visible(block)) continue;
 

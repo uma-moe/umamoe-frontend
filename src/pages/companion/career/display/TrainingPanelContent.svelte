@@ -9,11 +9,12 @@
     block: TrainingBlock;
     summary?: string;
     editing: boolean;
+    headerWithoutStats?: boolean;
     onedit: () => void;
     children: Snippet;
   }
 
-  let { block, summary, editing, onedit, children }: Props = $props();
+  let { block, summary, editing, headerWithoutStats, onedit, children }: Props = $props();
 
   const id = $props.id();
   let viewport: HTMLDivElement;
@@ -25,7 +26,7 @@
   let expandedHeight = $state(0);
 
   const name = $derived(TRAINING_BLOCK_LABELS[block]);
-  const fit = $derived(fitTrainingPanel(block, width, height));
+  const fit = $derived(fitTrainingPanel(headerWithoutStats ? 'status' : block, width, height));
 
   function sizeOverlay() {
     const stageZoom = viewport.getBoundingClientRect().width / viewport.offsetWidth;

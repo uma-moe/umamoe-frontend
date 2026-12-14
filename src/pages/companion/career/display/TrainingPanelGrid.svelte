@@ -2,9 +2,11 @@
   import { onDestroy, tick, type Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import type { CareerStatKey } from '@/components/game/career-types';
   import Menu from '@/components/navigation/Menu.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
+  import TrainingPlacement from './TrainingPlacement.svelte';
   import {
     GRID_COLUMN_STEPS,
     GRID_ROW_STEPS,
@@ -12,21 +14,31 @@
     MAX_GRID_ROWS,
     bringPanelToFront,
     gridColumns,
+    groupStats,
+    hasSplitStats,
     overlappingBlocks,
     placeGridBlock,
     populateTrainingGrid,
     retainHiddenBlocks,
+    splitStats,
     type GridRect,
     type TrainingGrid
   } from './training-grid';
   import { adjustPanel, RESIZE_HANDLES, type GridHandle } from './training-grid-handles';
-  import { TRAINING_BLOCK_LABELS, type TrainingBlock } from './training-layout';
+  import {
+    TRAINING_BLOCK_LABELS,
+    isStatBlock,
+    type TrainingBlock,
+    type TrainingSection
+  } from './training-layout';
 
   interface Props {
     layout: CompanionStageLayout;
     actions: Snippet;
-    rows: TrainingBlock[][];
-    blocks: Record<TrainingBlock, Snippet | undefined>;
+    rows: TrainingSection[][];
+    blocks: Record<TrainingSection, Snippet | undefined>;
+    stats: CareerStatKey[];
+    statCell: Snippet<[CareerStatKey]>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
     onedit: () => void;
     editing: boolean;
@@ -57,6 +69,8 @@
     actions,
     rows,
     blocks,
+    stats,
+    statCell,
     summaries,
     onedit,
     editing,
@@ -70,8 +84,10 @@
   let root: HTMLDivElement;
   let drag = $state.raw<Drag | null>(null);
   let target = $state.raw<GridRect | null>(null);
+  let keyboard = $state.raw<{ block: TrainingBlock; handle: GridHandle } | null>(null);
   let revealed = $state<TrainingBlock | null>(null);
   let translation = $state({ x: 0, y: 0 });
+  let readout = $state({ x: 0, y: 0, above: true });
   let announcement = $state('');
   let scrollFrame = 0;
   let pointerX = 0;
@@ -80,12 +96,26 @@
   const columns = $derived(gridColumns(layout));
   // Give the editing handles room without adding empty space to the saved layout.
   const rowHeight = $derived(editing ? GRID_ROW_HEIGHT + 2 / GRID_ROW_STEPS : GRID_ROW_HEIGHT);
-  const visible = $derived(rows.flat());
-  const base = $derived(populateTrainingGrid({ rows, layout, grid }));
+  const split = $derived(hasSplitStats(grid));
+  const detached = $derived(split ? stats : []);
+  const visible = $derived(
+    rows
+      .flat()
+      .flatMap<TrainingBlock>((block) => (block === 'header' ? [block, ...detached] : [block]))
+  );
+  const base = $derived(populateTrainingGrid({ rows, layout, grid, stats: detached }));
   const overlaps = $derived(overlappingBlocks(base));
   const layerItems = $derived(overlaps.map((id) => ({ id, label: TRAINING_BLOCK_LABELS[id] })));
   const lifting = $derived(drag?.handle === 'move');
   const guideHeight = $derived(rowHeight * GRID_ROW_STEPS);
+
+  function toggleStats() {
+    const current = retainHiddenBlocks(base, grid);
+    announcement = split
+      ? 'Stats moved back into the turn header.'
+      : 'Stats can now be moved individually.';
+    ongridchange(split ? groupStats(current) : splitStats(current, layout));
+  }
 
   async function hide(block: TrainingBlock) {
     const index = visible.indexOf(block);
@@ -135,6 +165,7 @@
     if (!dx && !dy) return;
 
     event.preventDefault();
+    keyboard = { block, handle };
     const rect = adjustPanel({
       block,
       handle,
@@ -156,6 +187,7 @@
 
     const bounds = root.getBoundingClientRect();
     const zoom = bounds.width / root.offsetWidth;
+    keyboard = null;
     const rowCount = Math.max(...Object.values(base).map((rect) => rect.y + rect.h));
     event.currentTarget.setPointerCapture(event.pointerId);
     drag = {
@@ -181,6 +213,10 @@
     const bounds = root.getBoundingClientRect();
     const dx = (pointerX - bounds.left - drag.originX) / drag.cellWidth;
     const dy = (pointerY - bounds.top - drag.originY) / drag.cellHeight;
+    const viewportTop = drag.viewport?.getBoundingClientRect().top ?? 0;
+    readout.x = (pointerX - bounds.left) / drag.zoom;
+    readout.y = (pointerY - bounds.top) / drag.zoom;
+    readout.above = pointerY - viewportTop > 120 * drag.zoom;
     if (drag.handle === 'move') {
       const { x, y, w, h } = drag.start;
       const moveX = Math.max(-x, Math.min(dx, columns - x - w));
@@ -262,6 +298,10 @@
     if (!editing || drag.layout !== layout || !visible.includes(drag.block)) cancelDrag();
   });
 
+  $effect(() => {
+    if (keyboard && (!editing || !visible.includes(keyboard.block))) keyboard = null;
+  });
+
   onDestroy(cancelDrag);
 </script>
 
@@ -288,6 +328,17 @@
       <span>Drag a title to move its panel or an edge to resize it.</span>
     {/if}
     {#if editing}
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={!split && !stats.length}
+        title={split
+          ? 'Return the five stats to the turn header'
+          : 'Move and resize each stat independently'}
+        onclick={toggleStats}
+      >
+        {split ? 'Group stats' : 'Split stats'}
+      </Button>
       <Button
         variant="ghost"
         size="sm"
@@ -360,13 +411,30 @@
       />
     </svg>
   {/if}
-  {#if lifting && target}
-    <div
-      data-grid-drop
-      aria-hidden="true"
-      style:grid-column={`${target.x + 1} / span ${target.w}`}
-      style:grid-row={`${target.y + 1} / span ${target.h}`}
-    ></div>
+  {#if drag && target}
+    <TrainingPlacement
+      grid={base}
+      block={drag.block}
+      start={drag.start}
+      {lifting}
+      {target}
+      {readout}
+      zoom={drag.zoom}
+      {columns}
+      {rowHeight}
+    />
+  {:else if keyboard}
+    {@const rect = base[keyboard.block]}
+    {#if rect}
+      <TrainingPlacement
+        grid={base}
+        block={keyboard.block}
+        lifting={keyboard.handle === 'move'}
+        target={rect}
+        {columns}
+        {rowHeight}
+      />
+    {/if}
   {/if}
   {#each visible as block (block)}
     {@const moving = drag?.block === block}
@@ -384,6 +452,7 @@
         style:grid-row={`${rect.y + 1} / span ${rect.h}`}
         style:--panel-layer={base[block]?.layer ?? 0}
         class:overlapping={overlaps.includes(block)}
+        class:stat-panel={isStatBlock(block)}
         class:revealed={revealed === block}
         class:moving
         class:lifted={moving && lifting}
@@ -400,6 +469,7 @@
               title={`Drag to move ${name} or use the arrow keys. Hold Shift for larger steps.`}
               onpointerdown={(event) => startDrag(event, block, 'move')}
               onkeydown={(event) => adjustWithKey(event, block, 'move')}
+              onblur={() => (keyboard = null)}
             >
               <Icon
                 name="menu"
@@ -432,6 +502,7 @@
               tabindex={side === 'se' ? 0 : -1}
               onpointerdown={(event) => startDrag(event, block, side)}
               onkeydown={(event) => adjustWithKey(event, block, side)}
+              onblur={() => (keyboard = null)}
             >
               {#if side === 'se'}
                 <svg
@@ -452,11 +523,16 @@
         {/if}
         <TrainingPanelContent
           {block}
+          headerWithoutStats={block === 'header' && (split || !stats.length)}
           {editing}
           {onedit}
           summary={summaries[block]}
         >
-          {@render blocks[block]?.()}
+          {#if isStatBlock(block)}
+            {@render statCell(block)}
+          {:else}
+            {@render blocks[block]?.()}
+          {/if}
         </TrainingPanelContent>
       </div>
     {/if}

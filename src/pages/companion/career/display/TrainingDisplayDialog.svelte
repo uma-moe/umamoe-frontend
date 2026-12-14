@@ -2,6 +2,7 @@
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import Tabs from '@/components/navigation/Tabs.svelte';
+  import { CAREER_STAT_KEYS, CAREER_STAT_LABELS } from '@/components/game/career-types';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import TrainingLayoutEditor from './TrainingLayoutEditor.svelte';
   import { OFFER_DETAILS, readTrainingDisplay, type TrainingDisplay } from './training-display';
@@ -148,6 +149,16 @@
             id={`training-header-${item.key}`}
             label={item.label}
             bind:checked={draft.header[item.key]}
+          />
+        {/each}
+      </fieldset>
+      <fieldset disabled={!draft.header.stats}>
+        <legend>Individual stats</legend>
+        {#each CAREER_STAT_KEYS as key (key)}
+          <Checkbox
+            id={`training-stat-${key}`}
+            label={CAREER_STAT_LABELS[key].full}
+            bind:checked={draft.stats[key]}
           />
         {/each}
       </fieldset>

@@ -870,3 +870,124 @@ for (const { viewport, view, facility, factor } of [
     await expect(page.getByRole('region', { name: /Pre-race win odds/ })).toBeHidden();
   });
 }
+
+test('dragging a split stat previews its position and saves only that move', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(sampleTurn);
+  const headerStats = page.locator('[data-training-block="header"] .stat-cell');
+  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  await expect(headerStats).toHaveCount(5, { timeout: 15_000 });
+
+  await edit.click();
+  await page.getByRole('button', { name: 'Split stats', exact: true }).click();
+  await expect(headerStats).toHaveCount(0);
+  for (const stat of ['speed', 'stamina', 'power', 'guts', 'wit']) {
+    await expect(page.locator(`[data-training-block="${stat}"] .stat-cell`)).toHaveCount(1);
+  }
+
+  const speed = page.locator('[data-training-block="speed"]');
+  const move = speed.getByRole('button', { name: 'Move Speed', exact: true });
+  const original = await gridBox(speed);
+  const neighbors = await neighboringBoxes(page, 'speed');
+  const origin = page.locator('[data-grid-origin]');
+  const drop = page.locator('[data-grid-drop]');
+  const readout = page.locator('[data-grid-readout]');
+  const position = ({ x, y }: { x: number; y: number }) =>
+    new RegExp(`X\\s*${x + 1}\\s*Y\\s*${y + 1}`);
+
+  await move.scrollIntoViewIfNeeded();
+  const start = await move.evaluate((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, start.y + 24, { steps: 4 });
+  await expect(origin).toBeVisible();
+  await expect(drop).toBeVisible();
+  await expect(readout).toBeVisible();
+  await expect(readout).toContainText('Speed');
+  const first = await gridBox(drop);
+  await expect(readout).toContainText(position(first));
+
+  await page.mouse.move(start.x, start.y + 56, { steps: 4 });
+  await expect.poll(async () => (await gridBox(drop)).y).toBeGreaterThan(first.y);
+  const target = await gridBox(drop);
+  expect(target).toEqual({ ...original, y: target.y });
+  await expect(readout).toContainText('Overlaps Timeline');
+  await expect(page.locator('.alignment.vertical').first()).toBeVisible();
+  await expect(readout).toContainText(position(target));
+  await expect(readout).toContainText(new RegExp(`${target.width}\\s*×\\s*${target.height}`));
+  expect(await neighboringBoxes(page, 'speed')).toEqual(neighbors);
+
+  await page.mouse.up();
+  await expect(drop).toBeHidden();
+  await expect(origin).toBeHidden();
+  await expect(readout).toBeHidden();
+  expect(await gridBox(speed)).toEqual(target);
+  expect(await neighboringBoxes(page, 'speed')).toEqual(neighbors);
+  await done.click();
+  await page.reload();
+  await expect(speed).toBeVisible({ timeout: 15_000 });
+  expect(await gridBox(speed)).toEqual(target);
+  await expect(page.locator('.stat-cell')).toHaveCount(5);
+
+  await edit.click();
+  await page.getByRole('button', { name: 'Group stats', exact: true }).click();
+  await done.click();
+  await expect(headerStats).toHaveCount(5);
+  await expect(page.locator('.stat-cell')).toHaveCount(5);
+});
+
+test('docked stat tiles support keyboard edits, individual visibility, Cancel and reset', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 640, height: 850 });
+  await page.goto(sampleTurn);
+  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+  const power = page.locator('[data-training-block="power"]');
+  const speed = page.locator('[data-training-block="speed"]');
+  const move = power.getByRole('button', { name: 'Move Power', exact: true });
+  const resize = power.getByRole('button', { name: 'Resize Power', exact: true });
+  await expect(page.locator('[data-stage-layout]')).toHaveAttribute('data-stage-layout', 'tall', {
+    timeout: 15_000
+  });
+  await edit.click();
+  await page.getByRole('button', { name: 'Split stats', exact: true }).click();
+  const initial = await gridBox(power);
+  const neighbors = await neighboringBoxes(page, 'power');
+
+  await move.press('ArrowDown');
+  await resize.press('ArrowDown');
+  const adjusted = { ...initial, y: initial.y + 1, height: initial.height + 1 };
+  await expect(page.locator('[data-grid-readout]')).toContainText('Resize Power');
+  expect(await gridBox(power)).toEqual(adjusted);
+  expect(await neighboringBoxes(page, 'power')).toEqual(neighbors);
+
+  await speed.getByRole('button', { name: 'Hide Speed', exact: true }).click();
+  await expect(speed).toBeHidden();
+  await expect(page.locator('.stat-cell')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Visibility', exact: true }).click();
+  const stats = page.getByRole('group', { name: 'Individual stats' });
+  const showSpeed = stats.getByRole('checkbox', { name: 'Speed', exact: true });
+  await expect(showSpeed).not.toBeChecked();
+  await showSpeed.check();
+  await expect(speed.locator('.stat-cell')).toBeVisible();
+  await saveVisibility(page);
+  await expect(speed.locator('.stat-cell')).toBeVisible();
+  expect(await gridBox(power)).toEqual(adjusted);
+
+  await edit.click();
+  await move.press('ArrowDown');
+  await expect(power).toHaveAttribute('data-grid-y', String(adjusted.y + 1));
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await gridBox(power)).toEqual(adjusted);
+
+  await edit.click();
+  await page.getByRole('button', { name: 'Reset layout', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.locator('[data-training-block="header"] .stat-cell')).toHaveCount(5);
+  await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
+});

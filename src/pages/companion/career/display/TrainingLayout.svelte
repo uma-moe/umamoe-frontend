@@ -1,15 +1,18 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { CareerStatKey } from '@/components/game/career-types';
   import type { CompanionStageLayout } from '../../companion-scale';
   import TrainingPanelGrid from './TrainingPanelGrid.svelte';
   import type { TrainingGrid } from './training-grid';
-  import { trainingRows, type TrainingBlock } from './training-layout';
+  import { trainingRows, type TrainingBlock, type TrainingSection } from './training-layout';
 
   interface Props {
     layout: CompanionStageLayout;
     actions: Snippet;
-    order: TrainingBlock[];
-    blocks: Record<TrainingBlock, Snippet | undefined>;
+    order: TrainingSection[];
+    blocks: Record<TrainingSection, Snippet | undefined>;
+    stats: CareerStatKey[];
+    statCell: Snippet<[CareerStatKey]>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
     onedit: () => void;
     editing: boolean;
@@ -24,6 +27,8 @@
     actions,
     order,
     blocks,
+    stats,
+    statCell,
     summaries,
     editing,
     grid,
@@ -45,6 +50,8 @@
     {actions}
     {rows}
     {blocks}
+    {stats}
+    {statCell}
     {summaries}
     {onedit}
     {editing}

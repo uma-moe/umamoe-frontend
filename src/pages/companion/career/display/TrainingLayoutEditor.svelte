@@ -2,15 +2,19 @@
   import { onDestroy, tick } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { TRAINING_BLOCK_LABELS, moveTrainingBlock, type TrainingBlock } from './training-layout';
+  import {
+    TRAINING_BLOCK_LABELS,
+    moveTrainingBlock,
+    type TrainingSection
+  } from './training-layout';
 
   interface Props {
-    order: TrainingBlock[];
-    onchange: (next: TrainingBlock[]) => void;
+    order: TrainingSection[];
+    onchange: (next: TrainingSection[]) => void;
   }
 
   interface Drag {
-    source: TrainingBlock;
+    source: TrainingSection;
     pointerId: number;
     startY: number;
     viewport: HTMLElement | null;
@@ -21,14 +25,14 @@
 
   let list: HTMLOListElement;
   let drag = $state.raw<Drag | null>(null);
-  let target = $state<TrainingBlock | null>(null);
+  let target = $state<TrainingSection | null>(null);
   let announcement = $state('');
   let pointerY = 0;
   let frame: number | undefined;
 
   const preview = $derived(drag && target ? moveTrainingBlock(order, drag.source, target) : order);
 
-  async function move(source: TrainingBlock, destination: TrainingBlock | undefined) {
+  async function move(source: TrainingSection, destination: TrainingSection | undefined) {
     if (!destination || destination === source) return;
 
     const next = moveTrainingBlock(order, source, destination);
@@ -42,7 +46,7 @@
     row?.scrollIntoView({ block: 'nearest' });
   }
 
-  function moveWithKey(event: KeyboardEvent, source: TrainingBlock, index: number) {
+  function moveWithKey(event: KeyboardEvent, source: TrainingSection, index: number) {
     if (drag || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
 
     event.preventDefault();
@@ -50,7 +54,7 @@
     void move(source, order[index + step]);
   }
 
-  function beginDrag(event: PointerEvent, source: TrainingBlock) {
+  function beginDrag(event: PointerEvent, source: TrainingSection) {
     if (drag || event.button !== 0 || !event.isPrimary) return;
 
     event.preventDefault();

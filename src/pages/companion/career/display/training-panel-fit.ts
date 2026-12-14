@@ -1,4 +1,4 @@
-import type { TrainingBlock } from './training-layout';
+import { isStatBlock, type TrainingBlock, type TrainingSection } from './training-layout';
 
 interface PanelSize {
   width: number;
@@ -8,8 +8,9 @@ interface PanelSize {
 }
 
 // Start shrinking at the compact layout's dimensions. Grow only once full rows and controls fit.
-const PANEL_SIZES: Record<TrainingBlock, PanelSize> = {
+const PANEL_SIZES: Record<TrainingSection | 'status', PanelSize> = {
   header: { width: 640, height: 170, scrollHeight: 95, growFrom: { width: 680, height: 184 } },
+  status: { width: 640, height: 110, scrollHeight: 72, growFrom: { width: 680, height: 124 } },
   timeline: { width: 430, height: 84, growFrom: { width: 560, height: 96 } },
   setup: { width: 380, height: 48, growFrom: { width: 640, height: 64 } },
   training: { width: 500, height: 340, scrollHeight: 160, growFrom: { width: 624, height: 400 } },
@@ -21,7 +22,9 @@ const PANEL_SIZES: Record<TrainingBlock, PanelSize> = {
   footer: { width: 320, height: 38, growFrom: { width: 640, height: 56 } }
 };
 
-export function fitTrainingPanel(block: TrainingBlock, width: number, height: number) {
+export function fitTrainingPanel(block: TrainingBlock | 'status', width: number, height: number) {
+  if (block !== 'status' && isStatBlock(block)) return { compact: false, zoom: 1 };
+
   const size = PANEL_SIZES[block];
   const minZoom = 0.72;
   const maxZoom = 2;
