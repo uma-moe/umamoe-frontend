@@ -166,8 +166,11 @@
   interface Props {
     session: CompanionBridgeSession;
     display: TrainingDisplay;
-    layoutDraft: TrainingDisplay | null;
-    onSaveDisplay: (next: TrainingDisplay) => void;
+    editingLayout: boolean;
+    onToggleLayout: () => void;
+    onChangeLayout: (next: TrainingDisplay) => void;
+    onResetLayout: () => void;
+    onCancelLayout: () => void;
     onCustomizeTraining: () => void;
     onEditWidgets: (getData: () => string) => void;
     accountId: string;
@@ -181,8 +184,11 @@
   let {
     session,
     display,
-    layoutDraft = $bindable(),
-    onSaveDisplay,
+    editingLayout,
+    onToggleLayout,
+    onChangeLayout,
+    onResetLayout,
+    onCancelLayout,
     onCustomizeTraining,
     onEditWidgets,
     accountId,
@@ -294,7 +300,6 @@
   let hoveredEventPreview = $state<EventChoiceHoverPreview | null>(null);
   let selectedEventChoice = $state<AnalyzedEventChoice | null>(null);
   let gainMode = $state<GainDisplayMode>(loadStoredGainMode());
-  const editingLayout = $derived(layoutDraft !== null);
   const visibleStats = $derived(
     CAREER_STAT_KEYS.filter((key) => display.header.stats && display.stats[key])
   );
@@ -2218,17 +2223,8 @@
     display.footer.counters || display.footer.levels || showFanWarning || showInspirationTimer
   );
 
-  function changeGrid(grid: TrainingGrid | undefined) {
-    layoutDraft = { ...display, grids: { ...display.grids, [stageLayout]: grid } };
-  }
-
-  function toggleLayoutEditing() {
-    if (layoutDraft) {
-      onSaveDisplay(layoutDraft);
-      return;
-    }
-
-    layoutDraft = display;
+  function changeGrid(grid: TrainingGrid) {
+    onChangeLayout({ ...display, grids: { ...display.grids, [stageLayout]: grid } });
   }
 
   function handleToolSelect(id: string): void {
@@ -2503,7 +2499,7 @@
           <Button
             size="sm"
             variant="ghost"
-            onclick={() => (layoutDraft = null)}
+            onclick={onCancelLayout}
           >
             Cancel
           </Button>
@@ -2529,7 +2525,7 @@
           variant={editingLayout ? 'primary' : 'secondary'}
           size="sm"
           ariaPressed={editingLayout}
-          onclick={toggleLayoutEditing}
+          onclick={onToggleLayout}
         >
           {editingLayout ? 'Done' : 'Edit layout'}
         </Button>
@@ -3528,7 +3524,10 @@
         order={display.order}
         editing={editingLayout}
         grid={display.grids[stageLayout]}
-        onedit={toggleLayoutEditing}
+        onedit={onToggleLayout}
+        onreset={display.grids[stageLayout] || display.fitHeights[stageLayout] !== undefined
+          ? onResetLayout
+          : undefined}
         summaries={{
           header: `T${career.turn}/${career.maxTurns}`,
           timeline: career.calendarLabel,
@@ -3544,8 +3543,8 @@
           footer: display.footer.counters ? `${career.runCounters.races} races` : undefined
         }}
         ongridchange={changeGrid}
-        onhide={(block) => (layoutDraft = hideTrainingBlock(display, block))}
-        oncancel={() => (layoutDraft = null)}
+        onhide={(block) => onChangeLayout(hideTrainingBlock(display, block))}
+        oncancel={onCancelLayout}
         blocks={{
           header: turnHeader,
           timeline: panels.timeline ? timeline : undefined,

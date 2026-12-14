@@ -119,9 +119,10 @@ test('Edit layout beside Tools previews hidden panels until Done or Cancel', asy
 
 for (const viewport of [
   { width: 960, height: 1008 },
+  { width: 640, height: 1008 },
   { width: 1440, height: 900 }
 ]) {
-  test(`Cancel and Escape restore the Career Helper scale at ${viewport.width}x${viewport.height}`, async ({
+  test(`Done, Cancel and Escape preserve the Career Helper scale at ${viewport.width}x${viewport.height}`, async ({
     page
   }) => {
     await page.setViewportSize(viewport);
@@ -145,25 +146,96 @@ for (const viewport of [
 
     await edit.click();
     const editing = await stageGeometry(stage);
+    expect(editing).toEqual(automatic);
+    const training = page.locator('[data-training-block="training"]');
+    const panelSize = () =>
+      training.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return { width: Math.round(width), height: Math.round(height) };
+      });
+    const originalSize = await panelSize();
     for (let step = 0; step < 16; step++) await moveFooter.press('Shift+ArrowDown');
     expect(await stageGeometry(stage)).toEqual(editing);
 
     await page.getByRole('button', { name: 'Done', exact: true }).click();
-    await expect.poll(async () => (await stageGeometry(stage)).scale).toBeLessThan(automatic.scale);
-    const saved = await stageGeometry(stage);
+    await expect(edit).toBeVisible();
+    await expect.poll(() => stageGeometry(stage)).toEqual(editing);
+    expect(await panelSize()).toEqual(originalSize);
+    const viewportEl = page.locator('.companion-viewport');
+    await expect
+      .poll(() => viewportEl.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(0);
+
+    await page.reload();
+    await expect(edit).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => stageGeometry(stage)).toEqual(editing);
+    expect(await panelSize()).toEqual(originalSize);
 
     await edit.click();
     await moveFooter.press('Shift+ArrowUp');
     await cancel.click();
-    await expect.poll(() => stageGeometry(stage)).toEqual(saved);
+    await expect.poll(() => stageGeometry(stage)).toEqual(editing);
 
     await edit.click();
     await moveFooter.press('Shift+ArrowDown');
     await page.keyboard.press('Escape');
     await expect(edit).toBeVisible();
-    await expect.poll(() => stageGeometry(stage)).toEqual(saved);
+    await expect.poll(() => stageGeometry(stage)).toEqual(editing);
+
+    await edit.click();
+    await page.getByRole('button', { name: 'Reset layout', exact: true }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(edit).toBeVisible();
+    await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
+    await expect
+      .poll(() => viewportEl.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeLessThanOrEqual(2);
   });
 }
+
+test('restoring a panel through Visibility preserves the fit even without moving anything', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1440, height: 840 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'uma:companion-training-display-v1',
+      JSON.stringify({ panels: { timeline: false } })
+    );
+  });
+  await page.goto(sampleTurn);
+  const stage = page.locator('[data-companion-stage]');
+  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+  await expect(edit).toBeVisible({ timeout: 15_000 });
+  const initial = await stageGeometry(stage);
+  const dialog = await openVisibility(page);
+  await dialog.getByRole('checkbox', { name: 'Timeline' }).check();
+  await saveVisibility(page);
+
+  await expect(page.locator('[data-training-block="timeline"]')).toBeVisible();
+  await expect.poll(() => stageGeometry(stage)).toEqual(initial);
+});
+
+test('resizing the window keeps the current layout open until Done', async ({ page }) => {
+  const wide = { width: 1440, height: 900 };
+  await page.setViewportSize(wide);
+  await page.goto(sampleTurn);
+  const stage = page.locator('[data-companion-stage]');
+  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
+  await expect(edit).toBeVisible({ timeout: 15_000 });
+  const initial = await stageGeometry(stage);
+  await edit.click();
+  await page.getByRole('button', { name: 'Move Footer', exact: true }).press('Shift+ArrowDown');
+  await page.setViewportSize({ width: 640, height: 1008 });
+  await expect(stage).toHaveAttribute('data-stage-layout', 'wide');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+
+  await expect(stage).toHaveAttribute('data-stage-layout', 'tall');
+  await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
+  await page.setViewportSize(wide);
+  await expect(stage).toHaveAttribute('data-stage-layout', 'wide');
+  await expect.poll(() => stageGeometry(stage)).toEqual(initial);
+});
 
 test('Visibility previews panels and metrics live and Cancel keeps the last applied choices', async ({
   page

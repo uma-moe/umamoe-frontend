@@ -10,6 +10,7 @@ import type {
   ClientTransport
 } from '@/services/client/client-types';
 import { LoopbackWebSocketTransport } from '@/services/client/websocket-transport';
+import { isWindowOpacity } from './appearance/appearance';
 import {
   broadcastCompanionTeamTrialMatch,
   listCompanionTeamTrials,
@@ -103,6 +104,7 @@ export interface DesktopSettingsPatch {
   silentMode?: boolean;
   setupCompleted?: boolean;
   openOnGameStart?: boolean;
+  windowOpacity?: number;
   windowLayout?: DesktopWindowLayout;
   companionBrowser?: string;
   discordRpc?: boolean;
@@ -350,6 +352,16 @@ export class CompanionBridgeSession {
   updateDesktopSettings(patch: DesktopSettingsPatch): boolean {
     if (this.connectionState !== 'connected') return false;
     const command: Record<string, unknown> = { type: 'companion.settings' };
+    if (patch.windowOpacity !== undefined) {
+      if (
+        !isWindowOpacity(this.desktopStatus?.windowOpacity) ||
+        !isWindowOpacity(patch.windowOpacity)
+      )
+        return false;
+
+      command.windowOpacity = patch.windowOpacity;
+    }
+
     if (patch.silentMode !== undefined) command.silentMode = patch.silentMode;
     if (patch.setupCompleted !== undefined) command.setupCompleted = patch.setupCompleted;
     if (patch.openOnGameStart !== undefined) command.openOnGameStart = patch.openOnGameStart;

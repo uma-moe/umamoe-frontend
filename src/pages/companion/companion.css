@@ -1,21 +1,32 @@
+.companion-window {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+}
+
+.companion-window > :global(.companion-chrome-bar) {
+  flex: none;
+  margin: 4px 6px 0;
+}
+
 .companion-viewport {
   width: 100%;
   min-width: 0;
-  flex: 1 1 auto;
+  min-height: 0;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 4px 6px;
   box-sizing: border-box;
-  overflow-x: clip;
-}
-
-.companion-viewport--fit {
-  height: 100dvh;
-  max-height: 100dvh;
   overflow-y: auto;
   overflow-x: hidden;
   justify-content: flex-start;
+}
+
+.companion-viewport--cockpit {
+  scrollbar-gutter: stable;
 }
 
 .companion-viewport--preview {

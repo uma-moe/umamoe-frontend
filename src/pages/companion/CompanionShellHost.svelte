@@ -12,6 +12,13 @@
     type CompanionChromeBridgeController
   } from './companion-rail-sync';
 
+  interface Props {
+    connect?: boolean;
+    height?: number;
+  }
+
+  let { connect = true, height = $bindable(0) }: Props = $props();
+
   let connectionState = $state<ClientConnectionState>('connected');
   let desktopStatus = $state<DesktopCompanionStatus | null>(null);
   let liveTurnNumber = $state<number | null>(null);
@@ -20,6 +27,8 @@
   let bridgeController: CompanionChromeBridgeController | null = null;
 
   onMount(() => {
+    if (!connect) return;
+
     bridgeController = createCompanionChromeBridge({
       onState: (next) => {
         connectionState = next.connectionState;
@@ -63,6 +72,7 @@
 </script>
 
 <div
+  bind:offsetHeight={height}
   class="companion-shell-header-wrap"
   data-companion-shell-header
 >
@@ -84,6 +94,7 @@
   .companion-shell-header-wrap {
     position: sticky;
     top: 0;
+    flex: none;
     z-index: var(--z-header);
     padding: 4px 6px;
     background: var(--page-backdrop);

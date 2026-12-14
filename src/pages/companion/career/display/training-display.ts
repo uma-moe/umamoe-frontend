@@ -7,6 +7,8 @@ import {
   type WidgetId
 } from '../widgets/widget';
 import {
+  GRID_ROW_HEIGHT,
+  MAX_GRID_ROWS,
   readLegacyTrainingGrid,
   readTrainingGrid,
   removeGridWidget,
@@ -50,10 +52,13 @@ const automaticGrids: Record<CompanionStageLayout, TrainingGrid | undefined> = {
   tall: undefined
 };
 const defaultWidgets: HudWidget[] = [];
+type FitHeights = Partial<Record<CompanionStageLayout, number>>;
+const automaticHeights: FitHeights = {};
 
 export const DEFAULT_TRAINING_DISPLAY = {
   gridVersion: 2,
   grids: automaticGrids,
+  fitHeights: automaticHeights,
   widgets: defaultWidgets,
   order: readTrainingOrder(null),
   panels: {
@@ -84,6 +89,37 @@ export const DEFAULT_TRAINING_DISPLAY = {
 export type TrainingDisplay = typeof DEFAULT_TRAINING_DISPLAY;
 export type TurnHeaderDisplay = TrainingDisplay['header'];
 export type FacilityTableRowPrefs = TrainingDisplay['rows'];
+
+function readFitHeights(value: unknown): FitHeights {
+  const heights: FitHeights = {};
+  if (!isRecord(value)) return heights;
+
+  for (const layout of ['wide', 'tall'] as const) {
+    const height = value[layout];
+    if (typeof height !== 'number' || !Number.isInteger(height)) continue;
+    if (height >= 480 && height <= MAX_GRID_ROWS * GRID_ROW_HEIGHT) heights[layout] = height;
+  }
+
+  return heights;
+}
+
+// Keep the pre-edit fit when a custom canvas grows beyond the window.
+export function withLayoutFit(
+  display: TrainingDisplay,
+  layout: CompanionStageLayout,
+  height: number
+) {
+  if (display.fitHeights[layout] !== undefined) return display;
+
+  return { ...display, fitHeights: { ...display.fitHeights, [layout]: height } };
+}
+
+export function resetTrainingLayout(display: TrainingDisplay, layout: CompanionStageLayout) {
+  const fitHeights = { ...display.fitHeights };
+  delete fitHeights[layout];
+
+  return { ...display, fitHeights, grids: { ...display.grids, [layout]: undefined } };
+}
 
 export const OFFER_DETAILS = [
   'evScore',
@@ -178,6 +214,7 @@ export function readTrainingDisplay(value: unknown): TrainingDisplay {
 
   const display = {
     gridVersion: defaults.gridVersion,
+    fitHeights: readFitHeights(saved.fitHeights),
     widgets: defaults.widgets,
     grids: {
       wide: readGrid(grids.wide, 'wide'),

@@ -1,4 +1,5 @@
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
+import { isWindowOpacity } from './appearance/appearance';
 
 export type DesktopWindowLayout =
   'right-half' | 'right-third' | 'full' | 'beside-game' | 'career-slot' | 'pop-out';
@@ -57,6 +58,7 @@ export interface DesktopCompanionStatus {
   silentMode: boolean;
   setupCompleted: boolean;
   openOnGameStart: boolean;
+  windowOpacity: number | null;
   windowLayout: DesktopWindowLayout;
   gameDisplayMode: GameDisplayMode;
   companionBrowser: string;
@@ -579,6 +581,7 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
     silentMode: asBool(payload.silent_mode),
     setupCompleted: asBool(payload.setup_completed),
     openOnGameStart: asBool(payload.open_on_game_start, true),
+    windowOpacity: isWindowOpacity(payload.window_opacity) ? payload.window_opacity : null,
     windowLayout: parseWindowLayout(payload.window_layout),
     gameDisplayMode: parseGameDisplayMode(payload.game_display_mode),
     companionBrowser: asString(payload.companion_browser, 'auto').trim().toLowerCase() || 'auto',

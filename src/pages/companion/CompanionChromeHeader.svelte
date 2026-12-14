@@ -32,6 +32,7 @@
     compact?: boolean;
     navigationLinks?: boolean;
     onSelectTab?: (tab: CompanionTab) => void;
+    onAppearance?: () => void;
     onWindowAction?: (action: DesktopWindowAction) => void;
     onAccountChange?: (accountId: string) => void;
   }
@@ -50,6 +51,7 @@
     compact = false,
     navigationLinks = false,
     onSelectTab,
+    onAppearance,
     onWindowAction,
     onAccountChange
   }: Props = $props();
@@ -61,6 +63,8 @@
     { id: 'runs', label: 'Runs', href: '/companion/runs' },
     { id: 'sync', label: 'Sync', href: '/companion/sync' }
   ];
+
+  let headerWidth = $state(0);
 
   const companionTabItems = $derived<TabItem[]>(
     navTabs.map((tab) => ({
@@ -74,12 +78,9 @@
     }))
   );
 
-  let headerWidth = $state(0);
   const condensed = $derived(headerWidth > 0 && headerWidth < 890);
-  const narrow = $derived(
-    headerWidth > 0 &&
-      headerWidth < (verifiedAccounts.length || desktopStatus?.silentMode ? 555 : 465)
-  );
+  const singleRowWidth = $derived(verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555);
+  const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
 
   const showStatusPill = $derived(connectionState !== 'connected');
 
@@ -310,6 +311,15 @@
         </Button>
       {/if}
 
+      {#if onAppearance}
+        <IconButton
+          icon="tune"
+          size="sm"
+          label="Appearance"
+          title="Appearance"
+          onclick={onAppearance}
+        />
+      {/if}
       <IconButton
         icon={$theme === 'dark' ? 'sun' : 'moon'}
         size="sm"

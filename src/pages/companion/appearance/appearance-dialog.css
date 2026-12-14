@@ -1,0 +1,48 @@
+.preferences {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.preview {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  background: var(--bg-secondary);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview strong {
+  font-size: 1.125rem;
+}
+
+.gain {
+  color: var(--accent-success);
+}
+
+.energy {
+  margin-left: auto;
+}
+
+.weight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+}
+
+.opacity {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+p {
+  margin: 0;
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}

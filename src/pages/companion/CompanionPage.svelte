@@ -9,12 +9,22 @@
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
+  import AppearanceDialog from './appearance/AppearanceDialog.svelte';
+  import {
+    loadCompanionText,
+    measureTextAspect,
+    saveCompanionText,
+    textStyle,
+    type CompanionText
+  } from './appearance/appearance';
   import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
   import WidgetEditor from './career/widgets/WidgetEditor.svelte';
   import type { HudWidget } from './career/widgets/widget';
   import {
     loadTrainingDisplay,
     readTrainingDisplay,
+    resetTrainingLayout,
+    withLayoutFit,
     saveTrainingDisplay,
     updateWidgets,
     type TrainingDisplay
@@ -27,6 +37,7 @@
     chooseCompanionStageLayout,
     COMPANION_DESIGN_WIDTH,
     COMPANION_TALL_DESIGN_WIDTH,
+    type CompanionStageLayout,
     computeCompanionStageGeometry,
     createStageHeightStabilizer,
     createViewportWidthStabilizer
@@ -87,11 +98,17 @@
   let stageEl = $state<HTMLElement>();
   let viewportBox = $state<DOMRectReadOnly>();
   let stageHeight = $state(0);
+  let windowHeight = $state(1000);
   let availWidth = $state(COMPANION_DESIGN_WIDTH);
   let availHeight = $state(1000);
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
+  let appearanceOpen = $state(false);
+  let companionText = $state.raw(loadCompanionText());
+  let textSaveFailed = $state(false);
+  let fontAspect = $state(0.52);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
+  let editingStage = $state<CompanionStageLayout>('wide');
   let layoutDraft = $state.raw<TrainingDisplay | null>(null);
   let displayDraft = $state<TrainingDisplay | null>(null);
   let widgetPreview = $state.raw<(() => string) | null>(null);
@@ -101,6 +118,15 @@
   const session = new CompanionBridgeSession();
   const heightStabilizer = createStageHeightStabilizer(900);
   const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
+  const readingStyle = $derived(textStyle(companionText, fontAspect));
+  const windowOpacity = $derived(
+    session.connectionState === 'connected' ? (session.desktopStatus?.windowOpacity ?? null) : null
+  );
+
+  function changeText(next: CompanionText) {
+    companionText = next;
+    textSaveFailed = !saveCompanionText(next);
+  }
 
   function saveDisplay(next: TrainingDisplay) {
     if (next !== trainingDisplay) {
@@ -112,19 +138,37 @@
     layoutDraft = null;
   }
 
+  function toggleLayoutEditing() {
+    if (layoutDraft) {
+      saveDisplay(layoutDraft);
+      return;
+    }
+
+    editingStage = stageLayout;
+    layoutDraft = trainingDisplay;
+  }
+
+  function updateLayout(next: TrainingDisplay) {
+    layoutDraft = withLayoutFit(next, editingStage, stageNaturalHeight);
+  }
+
+  function resetLayout() {
+    if (layoutDraft) layoutDraft = resetTrainingLayout(layoutDraft, editingStage);
+  }
+
   function customizeTraining() {
     displayDraft = readTrainingDisplay(layoutDraft ?? trainingDisplay);
   }
 
   function applyTrainingDisplay(next: TrainingDisplay) {
-    if (layoutDraft) layoutDraft = next;
+    if (layoutDraft) updateLayout(next);
     else saveDisplay(next);
 
     displayDraft = null;
   }
 
   function applyWidgets(widgets: HudWidget[]) {
-    if (layoutDraft) layoutDraft = updateWidgets(layoutDraft, widgets);
+    if (layoutDraft) updateLayout(updateWidgets(layoutDraft, widgets));
     widgetPreview = null;
   }
 
@@ -153,17 +197,24 @@
     activeTab === 'career' && careerEndView !== 'reroll' && (hasLiveCareer || careerCockpitActive)
   );
   const stageLayout = $derived(
-    chooseCompanionStageLayout(availWidth, availHeight, fitViewportHeight)
+    layoutDraft
+      ? editingStage
+      : chooseCompanionStageLayout(availWidth, windowHeight, fitViewportHeight)
   );
   const stageMinDesignWidth = $derived(
     stageLayout === 'tall' ? COMPANION_TALL_DESIGN_WIDTH : COMPANION_DESIGN_WIDTH
+  );
+  const layoutFitHeight = $derived(
+    careerCockpitActive && careerEndView === null
+      ? trainingDisplay.fitHeights[stageLayout]
+      : undefined
   );
 
   const stageGeometry = $derived(
     computeCompanionStageGeometry({
       availWidth,
       availHeight,
-      naturalHeight: stageNaturalHeight + 2,
+      naturalHeight: (layoutFitHeight ?? stageNaturalHeight) + 2,
       fitHeight: fitViewportHeight,
       designWidth: stageMinDesignWidth
     })
@@ -231,7 +282,7 @@
   }
 
   function measureStage(): void {
-    // Let taller handles and draft panels scroll without changing the saved layout's zoom.
+    // Draft panels and the edit toolbar must never become the fit reference.
     if (editingLayout || !stageEl || stageEl.offsetHeight <= 0) return;
 
     let overlayHeight = 0;
@@ -250,6 +301,7 @@
   }
 
   onMount(() => {
+    fontAspect = measureTextAspect();
     const search = typeof window !== 'undefined' ? window.location.search : '';
     void runOneShotHeadlessScreenshot(search);
     const initialPairing = session.activate(search);
@@ -474,177 +526,201 @@
   labelledby="companion-page-title"
 >
   <div
-    bind:this={viewportEl}
-    bind:contentRect={viewportBox}
-    class="companion-viewport"
-    class:companion-viewport--fit={fitViewportHeight}
-    class:companion-viewport--preview={previewingVisibility}
+    class="companion-window"
+    bind:clientHeight={windowHeight}
   >
-    <main
-      bind:this={stageEl}
-      bind:offsetHeight={stageHeight}
-      class="companion-shell"
-      class:companion-shell--planning={!useFixedStage}
-      data-companion-stage
-      data-stage-layout={stageLayout}
-      data-scale={stageScale}
-      style:width={useFixedStage ? `${stageWidth}px` : '100%'}
-      style:zoom={useFixedStage ? stageScale : undefined}
+    <CompanionChromeHeader
+      {activeTab}
+      {hasLiveCareer}
+      {liveTurnNumber}
+      connectionState={session.connectionState}
+      desktopStatus={session.desktopStatus}
+      {verifiedAccounts}
+      bind:selectedAccountId
+      headingId="companion-page-title"
+      isPrimaryHeading
+      compact={stageLayout === 'tall'}
+      onSelectTab={selectTab}
+      onAppearance={() => (appearanceOpen = true)}
+      onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
+    />
+    <div
+      bind:this={viewportEl}
+      bind:contentRect={viewportBox}
+      class="companion-viewport"
+      class:companion-viewport--cockpit={fitViewportHeight}
+      class:companion-viewport--preview={previewingVisibility}
     >
-      <CompanionChromeHeader
-        {activeTab}
-        {hasLiveCareer}
-        {liveTurnNumber}
-        connectionState={session.connectionState}
-        desktopStatus={session.desktopStatus}
-        {verifiedAccounts}
-        bind:selectedAccountId
-        headingId="companion-page-title"
-        isPrimaryHeading
-        compact={stageLayout === 'tall'}
-        onSelectTab={selectTab}
-        onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
-      />
-
-      {#if accountsError}
-        <Banner
-          title="Account lookup failed"
-          tone="warning"
-          reportable={false}
-        >
-          {accountsError}
-        </Banner>
-      {/if}
-
-      {#if activeTab === 'career' || activeTab === 'setup'}
-        {#if selectionStatus.kind === 'error'}
-          <div
-            class="companion-live-bar"
-            role="status"
+      <main
+        bind:this={stageEl}
+        bind:offsetHeight={stageHeight}
+        class="companion-shell"
+        class:companion-shell--planning={!useFixedStage}
+        data-companion-stage
+        style:font-size-adjust={readingStyle.adjust}
+        style:font-weight={readingStyle.weight}
+        style:-webkit-text-stroke-width={readingStyle.stroke}
+        data-stage-layout={stageLayout}
+        data-scale={stageScale}
+        style:width={useFixedStage ? `${stageWidth}px` : '100%'}
+        style:zoom={useFixedStage ? stageScale : undefined}
+      >
+        {#if accountsError}
+          <Banner
+            title="Account lookup failed"
+            tone="warning"
+            reportable={false}
           >
-            <span>Career sync unavailable. Changes are saved on this device.</span>
-            <Button
-              size="sm"
-              variant="secondary"
-              onclick={() => careerSync?.refresh()}
+            {accountsError}
+          </Banner>
+        {/if}
+
+        {#if activeTab === 'career' || activeTab === 'setup'}
+          {#if selectionStatus.kind === 'error'}
+            <div
+              class="companion-live-bar"
+              role="status"
             >
-              Retry
-            </Button>
-          </div>
-        {:else if selectionStatus.kind === 'local'}
-          <div
-            class="companion-live-bar"
-            role="status"
-          >
-            <span>Use “{selectionStatus.name}” on all devices?</span>
-            <Button
-              size="sm"
-              variant="secondary"
-              onclick={() => careerSync?.useLocal()}
+              <span>Career sync unavailable. Changes are saved on this device.</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onclick={() => careerSync?.refresh()}
+              >
+                Retry
+              </Button>
+            </div>
+          {:else if selectionStatus.kind === 'local'}
+            <div
+              class="companion-live-bar"
+              role="status"
             >
-              Sync to account
+              <span>Use “{selectionStatus.name}” on all devices?</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onclick={() => careerSync?.useLocal()}
+              >
+                Sync to account
+              </Button>
+            </div>
+          {/if}
+        {/if}
+
+        {#if hasLiveCareer && activeTab !== 'career'}
+          <div class="companion-live-bar">
+            <span>
+              Live career active{liveTurnNumber !== null ? ` (Turn ${liveTurnNumber})` : ''}.
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              icon="gamepad"
+              onclick={() => selectTab('career')}
+            >
+              Open Career Helper
             </Button>
           </div>
         {/if}
-      {/if}
 
-      {#if hasLiveCareer && activeTab !== 'career'}
-        <div class="companion-live-bar">
-          <span>
-            Live career active{liveTurnNumber !== null ? ` (Turn ${liveTurnNumber})` : ''}.
-          </span>
-          <Button
-            variant="primary"
-            size="sm"
-            icon="gamepad"
-            onclick={() => selectTab('career')}
+        {#if displaySaveFailed && (activeTab === 'settings' || activeTab === 'career')}
+          <Banner
+            title="Training display"
+            tone="warning"
+            reportable={false}
           >
-            Open Career Helper
-          </Button>
-        </div>
+            Your changes apply to this tab. The browser could not save them for next time.
+          </Banner>
+        {/if}
+
+        {#if activeTab === 'settings'}
+          <CompanionBridgePanel
+            {session}
+            onAppearance={() => (appearanceOpen = true)}
+            onCustomizeTraining={customizeTraining}
+            accountId={selectedAccountId}
+            isSignedIn={Boolean($authUser)}
+            {companionToken}
+            verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
+            onTokenChanged={(token) => (companionToken = token)}
+            onAccountVerified={handleAccountVerified}
+            onOpenCareerHelper={() => selectTab('career')}
+            {initialEndpoint}
+            {initialToken}
+            {initialTtlMinutes}
+          />
+        {:else if activeTab === 'setup'}
+          <CareerPlannerPanel
+            accountId={selectedAccountId}
+            isSignedIn={Boolean($authUser)}
+            initialStep={setupStep}
+            initialDraft={setupDraft}
+            onOpenSetup={() => selectTab('settings')}
+            onOpenCareerHelper={() => selectTab('career')}
+            {session}
+          />
+        {:else if activeTab === 'career'}
+          <CareerHelperPanel
+            {session}
+            display={displayDraft ?? layoutDraft ?? trainingDisplay}
+            {editingLayout}
+            onToggleLayout={toggleLayoutEditing}
+            onChangeLayout={updateLayout}
+            onResetLayout={resetLayout}
+            onCancelLayout={() => (layoutDraft = null)}
+            onCustomizeTraining={customizeTraining}
+            onEditWidgets={(getData) => (widgetPreview = getData)}
+            accountId={selectedAccountId}
+            {stageLayout}
+            onOpenSetup={() => selectTab('settings')}
+            onOpenCareerSetup={openCareerSetup}
+            onCockpitActiveChange={(active) => (careerCockpitActive = active)}
+            onCareerEndViewChange={(view) => (careerEndView = view)}
+          />
+        {:else if activeTab === 'runs'}
+          <CompanionRunsPanel
+            accountId={selectedAccountId}
+            isSignedIn={Boolean($authUser)}
+            onOpenSettings={() => selectTab('settings')}
+          />
+        {:else}
+          <CompanionSyncPanel
+            accountId={selectedAccountId}
+            isSignedIn={Boolean($authUser)}
+            onOpenSettings={() => selectTab('settings')}
+          />
+        {/if}
+      </main>
+
+      {#if appearanceOpen}
+        <AppearanceDialog
+          text={companionText}
+          {readingStyle}
+          {textSaveFailed}
+          {windowOpacity}
+          ontext={changeText}
+          onopacity={(value) => session.updateDesktopSettings({ windowOpacity: value })}
+          onclose={() => (appearanceOpen = false)}
+        />
       {/if}
 
-      {#if displaySaveFailed && (activeTab === 'settings' || activeTab === 'career')}
-        <Banner
-          title="Training display"
-          tone="warning"
-          reportable={false}
-        >
-          Your changes apply to this tab. The browser could not save them for next time.
-        </Banner>
-      {/if}
-
-      {#if activeTab === 'settings'}
-        <CompanionBridgePanel
-          {session}
-          onCustomizeTraining={customizeTraining}
-          accountId={selectedAccountId}
-          isSignedIn={Boolean($authUser)}
-          {companionToken}
-          verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
-          onTokenChanged={(token) => (companionToken = token)}
-          onAccountVerified={handleAccountVerified}
-          onOpenCareerHelper={() => selectTab('career')}
-          {initialEndpoint}
-          {initialToken}
-          {initialTtlMinutes}
-        />
-      {:else if activeTab === 'setup'}
-        <CareerPlannerPanel
-          accountId={selectedAccountId}
-          isSignedIn={Boolean($authUser)}
-          initialStep={setupStep}
-          initialDraft={setupDraft}
-          onOpenSetup={() => selectTab('settings')}
-          onOpenCareerHelper={() => selectTab('career')}
-          {session}
-        />
-      {:else if activeTab === 'career'}
-        <CareerHelperPanel
-          {session}
-          display={displayDraft ?? layoutDraft ?? trainingDisplay}
-          bind:layoutDraft
-          onSaveDisplay={saveDisplay}
-          onCustomizeTraining={customizeTraining}
-          onEditWidgets={(getData) => (widgetPreview = getData)}
-          accountId={selectedAccountId}
-          {stageLayout}
-          onOpenSetup={() => selectTab('settings')}
-          onOpenCareerSetup={openCareerSetup}
-          onCockpitActiveChange={(active) => (careerCockpitActive = active)}
-          onCareerEndViewChange={(view) => (careerEndView = view)}
-        />
-      {:else if activeTab === 'runs'}
-        <CompanionRunsPanel
-          accountId={selectedAccountId}
-          isSignedIn={Boolean($authUser)}
-          onOpenSettings={() => selectTab('settings')}
-        />
-      {:else}
-        <CompanionSyncPanel
-          accountId={selectedAccountId}
-          isSignedIn={Boolean($authUser)}
-          onOpenSettings={() => selectTab('settings')}
+      {#if layoutDraft && widgetPreview}
+        <WidgetEditor
+          widgets={layoutDraft.widgets}
+          dataJson={widgetPreview()}
+          onapply={applyWidgets}
+          onclose={() => (widgetPreview = null)}
         />
       {/if}
-    </main>
-
-    {#if layoutDraft && widgetPreview}
-      <WidgetEditor
-        widgets={layoutDraft.widgets}
-        dataJson={widgetPreview()}
-        onapply={applyWidgets}
-        onclose={() => (widgetPreview = null)}
-      />
-    {/if}
-    {#if displayDraft}
-      <TrainingDisplayDialog
-        bind:draft={displayDraft}
-        visibilityOnly={previewingVisibility}
-        onapply={applyTrainingDisplay}
-        onclose={() => (displayDraft = null)}
-      />
-    {/if}
+      {#if displayDraft}
+        <TrainingDisplayDialog
+          bind:draft={displayDraft}
+          visibilityOnly={previewingVisibility}
+          onapply={applyTrainingDisplay}
+          onclose={() => (displayDraft = null)}
+        />
+      {/if}
+    </div>
   </div>
 </PageFrame>
 

@@ -1,4 +1,5 @@
 .layout-toolbar {
+  font-size-adjust: none;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -70,7 +71,6 @@
 }
 
 .editing [data-training-block] {
-  margin: 3px;
   outline-color: var(--border-secondary);
   border-radius: var(--radius-sm);
 }
@@ -129,6 +129,10 @@
   flex: none;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+[data-training-block='header'] .panel-tools {
+  padding-block: 0;
 }
 
 .panel-tools :global(.ui-button) {
@@ -268,19 +272,19 @@
 }
 
 [data-resize^='n'] {
-  top: -3px;
+  top: 0;
 }
 
 [data-resize^='s'] {
-  bottom: -3px;
+  bottom: 0;
 }
 
 [data-resize$='e'] {
-  right: -3px;
+  right: 0;
 }
 
 [data-resize$='w'] {
-  left: -3px;
+  left: 0;
 }
 
 [data-resize='ne'],

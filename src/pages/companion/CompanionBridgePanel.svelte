@@ -38,6 +38,7 @@
     onAccountVerified?: (accountId: string) => Promise<void> | void;
     onOpenCareerHelper?: () => void;
     onCustomizeTraining: () => void;
+    onAppearance: () => void;
     initialEndpoint?: string;
     initialToken?: string;
     initialTtlMinutes?: number;
@@ -53,6 +54,7 @@
     onAccountVerified,
     onOpenCareerHelper,
     onCustomizeTraining,
+    onAppearance,
     initialEndpoint = DEFAULT_COMPANION_WS_ENDPOINT,
     initialToken = '',
     initialTtlMinutes = 15
@@ -979,6 +981,22 @@
       <div class="layout-bar-title">
         <Icon
           name="tune"
+          size={16}
+        />
+        <strong>Text and opacity</strong>
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={onAppearance}
+      >
+        Appearance
+      </Button>
+    </div>
+    <div class="layout-bar-row layout-bar-row--divider">
+      <div class="layout-bar-title">
+        <Icon
+          name="grid"
           size={16}
         />
         <strong>Career Helper</strong>

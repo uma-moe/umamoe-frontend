@@ -84,6 +84,7 @@
   let CompanionShellHost =
     $state<typeof import('@/pages/companion/CompanionShellHost.svelte').default>();
   let companionRailActive = $state(readInitialCompanionRail() !== null);
+  let companionHeaderHeight = $state(0);
 
   function shellTargets(): ShellDecorationTargets {
     return { viewport, header: utilityBar, rail, routeContent };
@@ -537,7 +538,7 @@
     >
       {#if companionRailActive && !isCompanion}
         {#if CompanionShellHost}
-          <CompanionShellHost />
+          <CompanionShellHost bind:height={companionHeaderHeight} />
         {:else}
           <div
             class="companion-chrome-placeholder"
@@ -547,6 +548,9 @@
       {/if}
       <div
         class="route-view"
+        style:--utility-height={companionRailActive && !isCompanion && companionHeaderHeight
+          ? `${companionHeaderHeight}px`
+          : undefined}
         aria-busy={$pendingRoute !== null}
       >
         {@render children()}

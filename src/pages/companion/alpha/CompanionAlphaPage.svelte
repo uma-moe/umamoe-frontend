@@ -4,6 +4,7 @@
   import Button from '@/components/controls/Button.svelte';
   import AppPage from '@/layouts/AppPage.svelte';
   import { DISCORD_SUPPORT_URL } from '@/services/site/site-links';
+  import CompanionShellHost from '../CompanionShellHost.svelte';
   import {
     applyCompanionRailSide,
     clearCompanionRailSide,
@@ -22,6 +23,8 @@
 <svelte:head>
   <title>Companion alpha - uma.moe</title>
 </svelte:head>
+
+<CompanionShellHost connect={false} />
 
 <AppPage
   routeId="companion"
@@ -55,7 +58,15 @@
         <strong>Visibility</strong>
         to bring it back. Select
         <strong>Done</strong>
-        to save your layout in this browser. Wide and tall windows keep separate layouts.
+        to save your layout in this browser. Wide and tall windows keep separate layouts. If a panel extends
+        below the window, scroll down to reach it.
+      </p>
+      <p>
+        Open <strong>Appearance</strong>
+        in the Career Helper navigation bar to change text size and weight. In the window opened by the
+        latest Umapyon build, lower
+        <strong>Window opacity</strong>
+        to see the game behind it. This fades the text too.
       </p>
     </section>
 

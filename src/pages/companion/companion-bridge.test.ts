@@ -294,6 +294,86 @@ describe('CompanionBridgeSession', () => {
     expect(session.envelopes).toHaveLength(0);
   });
 
+  describe('native window opacity', () => {
+    let transport: FakeTransport;
+    let session: CompanionBridgeSession;
+
+    function emitStatus(sequence: number, settings: Record<string, unknown>) {
+      transport.emit({
+        protocolVersion: 1,
+        messageId: `status-${sequence}`,
+        sequence,
+        timestamp: '2026-12-05T01:00:00.000Z',
+        type: 'client.status',
+        mode: 'snapshot',
+        payload: { companion_version: '0.2.0', ...settings }
+      });
+    }
+
+    beforeEach(async () => {
+      transport = new FakeTransport();
+      session = new CompanionBridgeSession(transport, false);
+      session.activate('?endpoint=ws://127.0.0.1:42420/ws&token=test-window&ttl=15');
+      await vi.waitFor(() => expect(session.connectionState).toBe('connected'));
+
+      return () => session.stop();
+    });
+
+    it('sends an integer percentage and waits for the applied value in client.status', () => {
+      emitStatus(1, { window_opacity: 100 });
+
+      const sent = session.updateDesktopSettings({ windowOpacity: 35 });
+
+      expect(sent).toBe(true);
+      expect(transport.sentCommands).toEqual([{ type: 'companion.settings', windowOpacity: 35 }]);
+      expect(session.desktopStatus?.windowOpacity).toBe(100);
+
+      emitStatus(2, { window_opacity: 35 });
+      expect(session.desktopStatus?.windowOpacity).toBe(35);
+    });
+
+    it('keeps other settings available on clients without opacity support', () => {
+      emitStatus(1, { window_layout: 'right_half' });
+
+      expect(session.desktopStatus?.windowOpacity).toBeNull();
+      expect(session.updateDesktopSettings({ windowOpacity: 75 })).toBe(false);
+      expect(session.updateDesktopSettings({ windowLayout: 'right-third' })).toBe(true);
+      expect(transport.sentCommands).toEqual([
+        { type: 'companion.settings', windowLayout: 'right_third' }
+      ]);
+    });
+
+    it('withdraws opacity control when the desktop window detaches', () => {
+      emitStatus(1, { window_opacity: 73 });
+      expect(session.desktopStatus?.windowOpacity).toBe(73);
+
+      emitStatus(2, {});
+
+      expect(session.desktopStatus?.windowOpacity).toBeNull();
+      expect(session.updateDesktopSettings({ windowOpacity: 100 })).toBe(false);
+      expect(transport.sentCommands).toEqual([]);
+    });
+
+    it('rejects invalid requests even on a supported window', () => {
+      emitStatus(1, { window_opacity: 80 });
+
+      for (const windowOpacity of [34, 101, 69.5, Number.NaN]) {
+        expect(session.updateDesktopSettings({ windowOpacity })).toBe(false);
+      }
+
+      expect(session.desktopStatus?.windowOpacity).toBe(80);
+      expect(transport.sentCommands).toEqual([]);
+    });
+
+    it.each([34, 101, 69.5, '85', null])('rejects malformed desktop opacity %j', (value) => {
+      emitStatus(1, { window_opacity: value });
+
+      expect(session.desktopStatus?.windowOpacity).toBeNull();
+      expect(session.updateDesktopSettings({ windowOpacity: 100 })).toBe(false);
+      expect(transport.sentCommands).toEqual([]);
+    });
+  });
+
   it('hands off companion token automatically, suppresses duplicate browser uploads when desktop has key, and tracks live career state', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(

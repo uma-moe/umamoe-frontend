@@ -20,7 +20,8 @@
     onedit: () => void;
     editing: boolean;
     grid: TrainingGrid | undefined;
-    ongridchange: (grid: TrainingGrid | undefined) => void;
+    ongridchange: (grid: TrainingGrid) => void;
+    onreset?: () => void;
     onhide: (block: TrainingBlock) => void;
     oncancel: () => void;
   }
@@ -39,6 +40,7 @@
     grid,
     onedit,
     ongridchange,
+    onreset,
     onhide,
     oncancel
   }: Props = $props();
@@ -65,6 +67,7 @@
     {editing}
     {grid}
     {ongridchange}
+    {onreset}
     {onhide}
     {oncancel}
   />

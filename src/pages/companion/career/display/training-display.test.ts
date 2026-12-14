@@ -5,6 +5,8 @@ import {
   hideTrainingBlock,
   loadTrainingDisplay,
   readTrainingDisplay,
+  resetTrainingLayout,
+  withLayoutFit,
   saveTrainingDisplay
 } from './training-display';
 import { splitStats } from './training-grid';
@@ -140,6 +142,26 @@ describe('Career Helper display', () => {
 
     expect(saveTrainingDisplay(display)).toBe(true);
     expect(loadTrainingDisplay()).toEqual(display);
+  });
+
+  it('keeps the first fit independently for each grid until its layout resets', () => {
+    const grid = { training: { x: 0, y: 40, w: 80, h: 80 } };
+    const display = readTrainingDisplay({ gridVersion: 2, grids: { wide: grid, tall: grid } });
+    const wide = withLayoutFit(display, 'wide', 1004);
+    const both = withLayoutFit(wide, 'tall', 1602);
+    const extended = withLayoutFit(both, 'wide', 1412);
+    expect(saveTrainingDisplay(extended)).toBe(true);
+
+    const restored = loadTrainingDisplay();
+    expect(restored.fitHeights).toEqual({ wide: 1004, tall: 1602 });
+    const reset = resetTrainingLayout(restored, 'wide');
+    expect(reset.grids).toEqual({ wide: undefined, tall: grid });
+    expect(reset.fitHeights).toEqual({ tall: 1602 });
+  });
+
+  it('ignores malformed fit heights', () => {
+    const display = readTrainingDisplay({ fitHeights: { wide: '600', tall: 100000 } });
+    expect(display.fitHeights).toEqual({});
   });
 
   it('only resets the invalid grid when opening a saved layout', () => {

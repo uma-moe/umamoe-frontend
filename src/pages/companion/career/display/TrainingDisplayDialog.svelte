@@ -109,7 +109,10 @@
       <Button
         variant="secondary"
         size="sm"
-        onclick={() => (draft.grids = { wide: undefined, tall: undefined })}
+        onclick={() => {
+          draft.grids = { wide: undefined, tall: undefined };
+          draft.fitHeights = {};
+        }}
       >
         Restore automatic layout for both window sizes
       </Button>

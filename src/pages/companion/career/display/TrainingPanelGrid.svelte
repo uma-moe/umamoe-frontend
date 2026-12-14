@@ -47,7 +47,8 @@
     onedit: () => void;
     editing: boolean;
     grid: TrainingGrid | undefined;
-    ongridchange: (grid: TrainingGrid | undefined) => void;
+    ongridchange: (grid: TrainingGrid) => void;
+    onreset?: () => void;
     onhide: (block: TrainingBlock) => void;
     oncancel: () => void;
   }
@@ -82,6 +83,7 @@
     editing,
     grid,
     ongridchange,
+    onreset,
     onhide,
     oncancel
   }: Props = $props();
@@ -101,8 +103,7 @@
   let previousWidgets: WidgetId[] | undefined;
 
   const columns = $derived(gridColumns(layout));
-  // Give the editing handles room without adding empty space to the saved layout.
-  const rowHeight = $derived(editing ? GRID_ROW_HEIGHT + 2 / GRID_ROW_STEPS : GRID_ROW_HEIGHT);
+  const rowHeight = GRID_ROW_HEIGHT;
   const split = $derived(hasSplitStats(grid));
   const detached = $derived(split ? stats : []);
   const widgetById = $derived(new Map(widgets.map((widget) => [widget.id, widget])));
@@ -119,7 +120,7 @@
   const overlaps = $derived(overlappingBlocks(base));
   const layerItems = $derived(overlaps.map((id) => ({ id, label: panelName(id) })));
   const lifting = $derived(drag?.handle === 'move');
-  const guideHeight = $derived(rowHeight * GRID_ROW_STEPS);
+  const guideHeight = rowHeight * GRID_ROW_STEPS;
 
   function panelName(block: TrainingBlock) {
     if (isWidgetId(block)) return widgetById.get(block)?.name ?? 'Widget';
@@ -376,8 +377,8 @@
         variant="ghost"
         size="sm"
         title={`Restore automatic layout for ${layout} windows`}
-        disabled={!grid}
-        onclick={() => ongridchange(undefined)}
+        disabled={!onreset}
+        onclick={onreset}
       >
         Reset layout
       </Button>

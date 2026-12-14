@@ -14,6 +14,7 @@
   border-radius: var(--radius-lg);
   background: var(--card-surface-bg);
   min-width: 0;
+  white-space: nowrap;
 }
 
 :global(:root[data-theme='light']) .companion-chrome-bar {
@@ -257,7 +258,7 @@
 .companion-chrome-bar.is-condensed .companion-tabs-wrap :global(.tabs.compact .tab) {
   flex: 1 0 auto;
   min-width: max-content;
-  padding-inline: var(--space-2);
+  padding-inline: 6px;
   font-size: var(--font-xs);
 }
 
@@ -286,6 +287,14 @@
 .is-narrow .companion-tabs-wrap :global(.tabs.compact .tab) {
   flex: 1 0 auto;
   min-width: 0;
+}
+
+.is-narrow .companion-tabs-wrap :global(.tab small) {
+  margin-left: 0;
+}
+
+.is-narrow .companion-controls :global(.ui-button--sm) {
+  padding-inline: 6px;
 }
 
 .is-narrow .dock-preset-swap {
@@ -322,7 +331,8 @@
   }
 
   .companion-chrome-bar.is-narrow .companion-tabs-wrap :global(.tabs.compact .tab) {
-    padding-inline: 3px;
+    gap: 2px;
+    padding-inline: 2px;
     font-size: var(--font-xs);
   }
 
