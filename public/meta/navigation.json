@@ -108,6 +108,13 @@
           "adSurface": "lineage_planner"
         },
         {
+          "id": "support-card-usage",
+          "title": "Support Card Usage",
+          "description": "See which support cards Uma Musume Global Champions Meeting players bring, how often top teams bring them, and at what limit break.",
+          "path": "/tools/support-cards",
+          "adSurface": "tools"
+        },
+        {
           "id": "skill-explorer",
           "title": "Skill Explorer",
           "description": "See what every Uma Musume skill is worth and where it procs on every course, by running style, surface and length.",

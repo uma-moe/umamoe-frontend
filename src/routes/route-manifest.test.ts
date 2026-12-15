@@ -84,6 +84,7 @@ describe('Application route manifest', () => {
       '/timeline?tab=carat-planner',
       '/tools/gacha-simulator',
       '/tools/statistics',
+      '/tools/support-cards',
       '/tools/master-data',
       '/tools/racecourse-viewer'
     ]);
@@ -92,6 +93,7 @@ describe('Application route manifest', () => {
       'Updated',
       'New',
       undefined,
+      'Beta',
       undefined,
       'New'
     ]);

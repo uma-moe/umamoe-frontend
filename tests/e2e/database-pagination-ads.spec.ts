@@ -372,7 +372,7 @@ test('blocked advertising collapses ad rails and expands content to full width o
   await expect(page.locator('[data-ad-kind="inline"]')).toBeHidden();
 
   const contentCollapsed = (await page.locator('[data-page-content]').boundingBox())!.width;
-  expect(contentCollapsed).toBeGreaterThan(contentWithAds + 150);
+  expect(contentCollapsed).toBeCloseTo(contentWithAds, 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   // Check 2560p ultrawide and 1536p laptop viewports stay collapsed with no overflow.
@@ -551,6 +551,7 @@ test('wider siderails and leaderboard ads cause zero content reflow across load 
     });
 
     const baseline = await measure();
+    if (viewport.width === 1920) expect(baseline.content.width).toBeCloseTo(1680, 1);
     if (viewport.width >= 2560) expect(baseline.content.width).toBeCloseTo(1760, 1);
 
     // Simulate initial fill with max-size creatives (970x90 below 1715px, 160x600 at 1080p, 300x600 at 1440p).

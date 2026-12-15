@@ -3233,3 +3233,103 @@ test('All simulator pages support one-click clear with undo and removing down to
   ).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('Shop skills picker auto-adds prerequisites, syncs white hints, advances hint focus, and excludes owned upgrades', async ({
+  page
+}, info) => {
+  await page.goto('/simulator/skills');
+
+  const offersSection = page.getByRole('region', { name: 'Skills to buy', exact: true });
+  await offersSection.getByRole('button', { name: 'Shop skills', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Shop skills', exact: true });
+  await expect(dialog).toBeVisible();
+
+  // Negative purple debuffs never appear in the shop picker.
+  const shopSearch = dialog.getByLabel('Search shop skills', { exact: true });
+  await shopSearch.fill('Left-Handed ×');
+  await expect(dialog).toContainText('No shop skills match');
+
+  // Search, press ArrowDown into the grid, and press Enter to add Swinging Maestro + Corner Recovery ○.
+  await shopSearch.fill('Swinging Maestro');
+  await shopSearch.press('ArrowDown');
+  await page.keyboard.press('Enter');
+
+  // Also add Right-Handed ◎, which auto-adds Right-Handed ○ (and shares one white hint).
+  await page.keyboard.press('`');
+  await shopSearch.fill('Right-Handed ◎');
+  await shopSearch.press('ArrowDown');
+  await page.keyboard.press('Enter');
+
+  await shopSearch.fill('');
+  if (info.project.name === 'mobile-chromium') {
+    await dialog.getByRole('radio', { name: /^Selected \(4\)/ }).click();
+  }
+
+  const maestroHint = dialog.getByLabel('Hint level for Swinging Maestro', { exact: true });
+  const recoveryHint = dialog.getByLabel('Hint level for Corner Recovery ○', { exact: true });
+  const rightHandedHint = dialog.getByLabel('Hint level for Right-Handed ◎', { exact: true });
+
+  await expect(maestroHint).toBeVisible();
+  await expect(recoveryHint).toBeVisible();
+  await expect(rightHandedHint).toBeVisible();
+
+  // Typing a digit sets the hint and automatically advances focus to the next hint input.
+  await rightHandedHint.click();
+  await page.keyboard.type('3');
+  await expect(rightHandedHint).toHaveValue('3');
+  await expect(maestroHint).toBeFocused();
+  await page.keyboard.type('2');
+  await expect(maestroHint).toHaveValue('2');
+  await expect(recoveryHint).toBeFocused();
+  await page.keyboard.type('5');
+  await expect(recoveryHint).toHaveValue('5');
+
+  await dialog.screenshot({ path: info.outputPath('shop-skill-picker.png') });
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // Both Right-Handed ◎ and Right-Handed ○ share hint 3 (-30%).
+  const offersList = offersSection.getByRole('list', { name: 'Skills on offer', exact: true });
+  await expect(offersList.getByRole('listitem')).toHaveCount(4);
+  await expect(
+    offersList
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('group', { name: 'Hint for Right-Handed ◎' }) })
+  ).toContainText('−30%');
+  await expect(
+    offersList
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('group', { name: 'Hint for Right-Handed ○' }) })
+  ).toContainText('−30%');
+
+  // Typing a digit directly in the main Skills to buy list syncs ○/◎ and advances focus to the next distinct skill.
+  if (info.project.name === 'chromium') {
+    const mainRightHanded = offersList.getByLabel('Hint level for Right-Handed ◎', { exact: true });
+    const mainMaestro = offersList.getByLabel('Hint level for Swinging Maestro', { exact: true });
+    await mainRightHanded.click();
+    await page.keyboard.type('4');
+    await expect(mainRightHanded).toHaveValue('4');
+    await expect(
+      offersList.getByLabel('Hint level for Right-Handed ○', { exact: true })
+    ).toHaveValue('4');
+    await expect(mainMaestro).toBeFocused();
+  }
+
+  await offersSection.screenshot({ path: info.outputPath('skills-to-buy-offers.png') });
+
+  // Adding Swinging Maestro as owned removes both Swinging Maestro and Corner Recovery ○ from offers.
+  const runnerSection = page.getByRole('region', { name: 'Runner', exact: true });
+  await runnerSection.getByRole('button', { name: 'Add skills', exact: true }).click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit Uma', exact: true });
+  const runnerSearch = editDialog.getByRole('combobox', { name: 'Add a skill', exact: true });
+  await runnerSearch.fill('Swinging Maestro');
+  await page.getByRole('option', { name: 'Swinging Maestro', exact: true }).click();
+  await editDialog.getByRole('button', { name: 'Save Uma', exact: true }).click();
+  await expect(editDialog).toBeHidden();
+
+  await expect(offersList.getByRole('listitem')).toHaveCount(2);
+  await expect(offersList).not.toContainText('Swinging Maestro');
+  await expect(offersList).not.toContainText('Corner Recovery ○');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

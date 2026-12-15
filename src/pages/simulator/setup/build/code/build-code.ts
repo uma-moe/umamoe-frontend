@@ -1,4 +1,6 @@
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
+import { supersededByOwned } from '@/lib/game-data/skills/skill-groups';
+import type { SkillData } from '@/lib/game-data/skills/skills';
 import {
   MAX_TRACKS,
   OPTIMIZE_MODES,
@@ -350,20 +352,22 @@ export function buildCodeConditions(race: BuildCodeRace = {}): {
 }
 
 /**
- * A code's skills on offer with their hint levels. Skills she already has and character uniques are left out, since
- * neither can be bought.
+ * A code's skills on offer with their hint levels. Skills she already has (or lower ranks already superseded by an
+ * owned upgrade) and character uniques are left out, since neither can be bought.
  */
 export function buildCodeOffers(
   code: BuildCode,
   owned: number[],
-  knownSkill: (id: number) => boolean = () => true
+  knownSkill: (id: number) => boolean = () => true,
+  skillLookup?: ReadonlyMap<number, SkillData>
 ): SkillOffer[] {
   const hints = record(code.hintLevels) ?? {};
+  const excluded = skillLookup ? supersededByOwned(owned, skillLookup) : new Set(owned);
 
   const offers: SkillOffer[] = [];
   for (const value of code.chartSkills ?? []) {
     const skill = id(value);
-    if (!skill || isUnique(skill) || owned.includes(skill) || !knownSkill(skill)) continue;
+    if (!skill || isUnique(skill) || excluded.has(skill) || !knownSkill(skill)) continue;
     if (offers.some((offer) => offer.skillId === skill)) continue;
     const hint = Math.round(Number(hints[String(skill)] ?? 0));
     offers.push({

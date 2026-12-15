@@ -68,11 +68,12 @@ describe('screen layout contract', () => {
     expect(pageFrameSource).toContain(`min-width: ${PAGE_LAYOUT.ads.balancedRailsMin}px`);
     expect(stickyFooterSource).toContain(`= ${PAGE_LAYOUT.ads.desktopFooterMin}`);
     expect(pageFrameSource).toContain('has-ad-rails');
-    expect(pageFrameSource).toContain("grid-template-areas: 'content right-ad'");
+    expect(pageFrameSource).toContain('position: fixed');
     expect(pageFrameSource).toContain('var(--page-content-current)');
     expect(pageFrameSource).toContain('page-grid--wide');
     expect(pageFrameSource).toContain('data-page-width={width}');
     expect(pageFrameSource).toContain('var(--ad-rail-width)');
+    expect(pageFrameSource).toContain('var(--ad-rail-width-xl)');
     expect(adRegionSource).toContain('var(--ad-mobile-height)');
     expect(adRegionSource).toContain('var(--ad-leaderboard-height)');
   });

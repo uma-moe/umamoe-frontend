@@ -34,8 +34,17 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
       const left = page.locator('[data-ad-position="left-rail"]');
       if (width >= 1715) {
         await expect(right).toBeVisible();
-        const ad = await right.boundingBox();
-        expect(ad!.x).toBeGreaterThanOrEqual(content!.x + content!.width - 1);
+        const ad = (await right.boundingBox())!;
+        const expectedWidth = width >= 2215 ? 300 : 160;
+        expect(ad.width).toBeCloseTo(expectedWidth, 1);
+        expect(ad.x + ad.width).toBeCloseTo(width - 8, 1);
+        if (path === '/tools') {
+          const shellRail = (await page.locator('[data-shell-rail]').boundingBox())!;
+          const pageContent = (await page.locator('[data-page-content]').boundingBox())!;
+          expect(pageContent.x).toBeCloseTo(shellRail.width, 1);
+          expect(pageContent.width).toBeCloseTo(width - shellRail.width, 1);
+          expect(ad.x).toBeGreaterThanOrEqual(content!.x + content!.width - 1);
+        }
       } else await expect(right).toBeHidden();
 
       await expect(left).toBeHidden();
@@ -53,6 +62,7 @@ test('mobile shell exposes all destinations from the header', async ({ page }) =
     'Database',
     'Veterans',
     'CM Data Updated',
+    'Team Trials New',
     'Race Analysis Updated',
     'SimulatorNew',
     'ToolsNew',

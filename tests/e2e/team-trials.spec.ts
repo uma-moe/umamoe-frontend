@@ -202,7 +202,8 @@ test.describe('Team Trials R1 Race Analysis cleanup and funneling', () => {
       ).toBeVisible();
     }
 
-    await page.goto('/companion/setup');
+    await page.goto('/companion/settings');
+    await page.getByRole('button', { name: 'More uma.moe tools', exact: true }).click();
     await expect(
       page
         .getByRole('region', { name: 'uma.moe integrations', exact: true })

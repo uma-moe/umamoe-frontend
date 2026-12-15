@@ -6,8 +6,9 @@
 // Rerun after a game update.
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import initSqlJs, { type Database } from 'sql.js';
+import initSqlJs, { type BindParams, type Database } from 'sql.js';
 
 const BETA_RESOURCES = 'https://beta.uma.moe';
 const GZIP_MAGIC = [0x1f, 0x8b];
@@ -18,14 +19,13 @@ const TRAINEE_CARDS = 'c.id BETWEEN 100000 AND 199999';
 /** The master numbers a card's starting skills rank 0; potential levels 2 to 5 keep their own number. */
 const STARTING_RANK = 0;
 const STARTING_LEVEL = 1;
+const DEFAULT_MAX_TALENT_LEVEL = 5;
 
-interface CardPotentialSkills {
+export interface CardPotentialSkills {
   card: number;
   /** `[potential level, skill id]`, by level. */
   skills: [number, number][];
 }
-
-const [jpMasterPath, outDir = 'public/game-data'] = process.argv.slice(2);
 
 /** The Global master the beta resources publish, and its game version marker. */
 async function betaGlobalMaster(): Promise<{ bytes: Uint8Array; marker: string }> {
@@ -57,14 +57,42 @@ async function betaGlobalMaster(): Promise<{ bytes: Uint8Array; marker: string }
   return { bytes: gzipped ? gunzipSync(body) : body, marker };
 }
 
-function cardPotentialSkills(database: Database): Map<number, CardPotentialSkills> {
-  const result = database.exec(`
+export function maxTalentLevel(database: Database): number {
+  const value = database.exec('SELECT MAX(talent_level) FROM card_talent_upgrade')[0]
+    ?.values[0]?.[0];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : DEFAULT_MAX_TALENT_LEVEL;
+}
+
+export function cardPotentialSkills(
+  database: Database,
+  maxRank?: number
+): Map<number, CardPotentialSkills> {
+  // Only include starting skills and potential levels reachable through card_talent_upgrade.
+  const rankFilter = maxRank === undefined ? '' : 'AND available.need_rank <= ?';
+  const params: BindParams | undefined = maxRank === undefined ? undefined : [maxRank];
+  const result = database.exec(
+    `
     SELECT c.id, available.need_rank, available.skill_id
     FROM card_data c
     JOIN available_skill_set available ON available.available_skill_set_id = c.available_skill_set_id
-    WHERE ${TRAINEE_CARDS} AND available.skill_id > 0
+    WHERE ${TRAINEE_CARDS}
+      AND available.skill_id > 0
+      AND (
+        available.need_rank = 0
+        OR EXISTS (
+          SELECT 1
+          FROM card_talent_upgrade upgrade
+          WHERE upgrade.talent_group_id = c.talent_group_id
+            AND upgrade.talent_level = available.need_rank
+        )
+      )
+      ${rankFilter}
     ORDER BY c.id, available.need_rank, available.id
-  `);
+  `,
+    params
+  );
 
   const cards = new Map<number, CardPotentialSkills>();
   for (const row of result[0]?.values ?? []) {
@@ -79,36 +107,45 @@ function cardPotentialSkills(database: Database): Map<number, CardPotentialSkill
   return cards;
 }
 
-const SQL = await initSqlJs();
-const globalMaster = await betaGlobalMaster();
+async function main() {
+  const [jpMasterPath, outDir = 'public/game-data'] = process.argv.slice(2);
 
-const globalDatabase = new SQL.Database(globalMaster.bytes);
-const globalCards = cardPotentialSkills(globalDatabase);
-globalDatabase.close();
+  const SQL = await initSqlJs();
+  const globalMaster = await betaGlobalMaster();
 
-// A card's Global skills win: JP has since given some cards more.
-const cards = new Map<number, CardPotentialSkills>();
-if (jpMasterPath) {
-  const jpDatabase = new SQL.Database(await readFile(jpMasterPath));
-  for (const [card, skills] of cardPotentialSkills(jpDatabase)) cards.set(card, skills);
-  jpDatabase.close();
+  const globalDatabase = new SQL.Database(globalMaster.bytes);
+  const globalCards = cardPotentialSkills(globalDatabase);
+  const maxGlobalRank = maxTalentLevel(globalDatabase);
+  globalDatabase.close();
+
+  // A card's Global skills win: JP has since given some cards more.
+  const cards = new Map<number, CardPotentialSkills>();
+  if (jpMasterPath) {
+    const jpDatabase = new SQL.Database(await readFile(jpMasterPath));
+    for (const [card, skills] of cardPotentialSkills(jpDatabase, maxGlobalRank))
+      cards.set(card, skills);
+    jpDatabase.close();
+  }
+
+  for (const [card, skills] of globalCards) cards.set(card, skills);
+
+  const output = path.join(outDir, 'potential-skills.json.gz');
+  await writeFile(
+    output,
+    gzipSync(
+      JSON.stringify({
+        generated: new Date().toISOString(),
+        globalMaster: globalMaster.marker,
+        cards: [...cards.values()].sort((left, right) => left.card - right.card)
+      }),
+      { level: 9 }
+    )
+  );
+
+  console.log(
+    `${globalCards.size} Global cards (${globalMaster.marker}) and ${cards.size - globalCards.size} JP-only cards → ${output}`
+  );
 }
 
-for (const [card, skills] of globalCards) cards.set(card, skills);
-
-const output = path.join(outDir, 'potential-skills.json.gz');
-await writeFile(
-  output,
-  gzipSync(
-    JSON.stringify({
-      generated: new Date().toISOString(),
-      globalMaster: globalMaster.marker,
-      cards: [...cards.values()].sort((left, right) => left.card - right.card)
-    }),
-    { level: 9 }
-  )
-);
-
-console.log(
-  `${globalCards.size} Global cards (${globalMaster.marker}) and ${cards.size - globalCards.size} JP-only cards → ${output}`
-);
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
+  await main();

@@ -104,9 +104,11 @@ scripts/*
 !scripts/modern-polyfill-scan.ts
 !scripts/modern-polyfill-scan.test.ts
 !scripts/build-skill-explorer-umas.ts
+!scripts/build-skill-explorer-umas.test.ts
 !scripts/build-potential-skills.ts
 !scripts/build-career-supports.ts
 !scripts/build-career-goals.ts
+!scripts/build-potential-skills.test.ts
 !scripts/fit-cm-statlines.ts
 !scripts/local-stack.mjs
 

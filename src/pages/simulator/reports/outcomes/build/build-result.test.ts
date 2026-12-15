@@ -173,6 +173,44 @@ describe('build comparison rows', () => {
     // The runner-up holds only the Corner Recovery ○ part of the chain.
     expect(maestro.held).toEqual([[1, 0], [0]]);
   });
+
+  it('does not duplicate a shared base chain when two builds pick competing evolutions of one gold', () => {
+    const evoCatalog = new Map([
+      ...catalog,
+      [
+        100101111,
+        normalizeSkill({
+          skill_id: 100101111,
+          name: 'Evo A',
+          rarity: 6,
+          evolves_from: 200351
+        })
+      ],
+      [
+        407011,
+        normalizeSkill({
+          skill_id: 407011,
+          name: 'Evo B',
+          rarity: 6,
+          evolves_from: 200351
+        })
+      ]
+    ]);
+    const { priced } = offerPurchases(
+      [200352, 200351, 100101111, 407011].map((skillId) => ({ skillId, hint: 0 })),
+      [],
+      evoCatalog
+    );
+    const buildA = finalist([0, 1, 2], 340);
+    const buildB = finalist([0, 1, 3], 340);
+
+    const rows = compareRows([buildA, buildB], priced);
+
+    expect(rows.differ.map((row) => [row.top.skill.name, row.held])).toEqual([
+      ['Evo A', [[2, 1, 0], []]],
+      ['Evo B', [[], [3, 1, 0]]]
+    ]);
+  });
 });
 
 describe('theorized builds', () => {

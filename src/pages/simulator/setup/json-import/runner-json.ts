@@ -47,7 +47,8 @@ export function veteranCode(veteran: ProfileVeteran): BuildCode {
 export async function readRunnerJson(
   text: string,
   skillLookup: Map<number, SkillData>,
-  potentialSkills: () => Promise<PotentialSkills> = loadPotentialSkills
+  potentialSkills: () => Promise<PotentialSkills> = loadPotentialSkills,
+  released?: ReadonlySet<number>
 ): Promise<RunnerJson> {
   let value: unknown;
   try {
@@ -58,7 +59,7 @@ export async function readRunnerJson(
 
   const careerState = finalTurnCharaInfo(value);
   if (careerState) {
-    const code = finalTurnCode(careerState, skillLookup, await potentialSkills());
+    const code = finalTurnCode(careerState, skillLookup, await potentialSkills(), released);
     return { kind: 'career-turn', code };
   }
 

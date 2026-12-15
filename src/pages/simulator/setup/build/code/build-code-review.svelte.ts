@@ -101,7 +101,7 @@ export class BuildCodeReview {
     if (this.#settings().target !== 'build' || !this.code || !runner) return [];
 
     const owned = runner.uma.skills.map((skill) => skill.skillId);
-    return buildCodeOffers(this.code, owned, this.#known);
+    return buildCodeOffers(this.code, owned, this.#known, this.skills);
   });
 
   readonly ready = $derived(this.code !== undefined && this.runners.length > 0);
