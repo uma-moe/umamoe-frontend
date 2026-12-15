@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from '@/lib/game-data/skills/skills';
 import { upgradedSkill } from '@/lib/game-data/skills/skill-groups';
-import { baseCost, isInheritedUnique, offerCost, offerPurchases, skillTier } from './skill-offers';
+import {
+  addOfferWithRelated,
+  baseCost,
+  implicitlyLockedBy,
+  isFreeEvoOffer,
+  isInheritedUnique,
+  offerCost,
+  offerPurchases,
+  removeOffer,
+  setOfferHint,
+  skillTier
+} from './skill-offers';
 
 const catalog = new Map(
   [
@@ -220,5 +231,159 @@ describe('evolved skill offers', () => {
     expect(standalone.priced[0]!.bundled?.map((skill) => skill.skill_id)).toEqual([
       200154, 200151, 200152
     ]);
+  });
+
+  it('never double-charges an evolution with base_cost metadata and rejects unlinked 0-SP evos', () => {
+    const pricedEvo = normalizeSkill({
+      skill_id: 100101112,
+      name: 'Metadata Priced Evo',
+      rarity: 6,
+      base_cost: 170,
+      evolves_from: 200351
+    });
+    const unlinkedZeroEvo = normalizeSkill({
+      skill_id: 100101113,
+      name: 'Unlinked Evo',
+      rarity: 6,
+      base_cost: 0
+    });
+    const lookup = new Map([
+      ...evoCatalog,
+      [pricedEvo.skill_id, pricedEvo],
+      [unlinkedZeroEvo.skill_id, unlinkedZeroEvo]
+    ]);
+
+    expect(baseCost(pricedEvo)).toBe(0);
+    expect(baseCost(unlinkedZeroEvo)).toBeUndefined();
+
+    const result = offerPurchases(
+      [
+        { skillId: 200351, hint: 0 },
+        { skillId: 100101112, hint: 0 },
+        { skillId: 200352, hint: 0 },
+        { skillId: 100101113, hint: 0 }
+      ],
+      [],
+      lookup
+    );
+
+    // Purchases are topologically ordered (○ -> Gold -> Evo) and the evo costs 0 SP.
+    expect(result.purchases).toEqual([
+      { name: 'Corner Recovery ○', cost: 170, skills: [200352] },
+      { name: 'Swinging Maestro', cost: 170, skills: [200351], requires: [0], replaces: [200352] },
+      {
+        name: 'Metadata Priced Evo',
+        cost: 0,
+        skills: [100101112],
+        requires: [1],
+        replaces: [200351]
+      }
+    ]);
+    expect(isFreeEvoOffer(result.priced[2]!)).toBe(true);
+    expect(result.missing).toEqual([{ skillId: 100101113, hint: 0 }]);
+  });
+
+  it('excludes owned skills and superseded lower ranks and mutually excludes competing evolutions', () => {
+    const altEvo = normalizeSkill({
+      skill_id: 407011,
+      name: 'Scenario Maestro Evo',
+      rarity: 6,
+      evolves_from: 200351
+    });
+    const lookup = new Map([...evoCatalog, [altEvo.skill_id, altEvo]]);
+
+    // Owning Swinging Maestro excludes both Swinging Maestro and Corner Recovery ○ from offers.
+    const ownsGold = offerPurchases(
+      [
+        { skillId: 200352, hint: 3 },
+        { skillId: 200351, hint: 1, locked: true },
+        { skillId: 100101111, hint: 0 }
+      ],
+      [200351],
+      lookup
+    );
+    expect(ownsGold.priced.map((offer) => offer.skillId)).toEqual([100101111]);
+    expect(ownsGold.missing).toEqual([]);
+    expect(ownsGold.locked).toEqual([]);
+
+    // Competing evolutions of the same gold skill mutually exclude each other.
+    const competing = offerPurchases(
+      [
+        { skillId: 200351, hint: 0 },
+        { skillId: 100101111, hint: 0 },
+        { skillId: 407011, hint: 0 }
+      ],
+      [200352],
+      lookup
+    );
+    expect(competing.purchases[1]?.excludes).toEqual([2]);
+    expect(competing.purchases[2]?.excludes).toEqual([1]);
+  });
+
+  it('auto-adds prerequisites and matching card evolutions, syncs white ○/◎ hints, and tracks implied locks', () => {
+    const withGold = addOfferWithRelated({
+      offers: [],
+      skillId: 200351,
+      owned: [],
+      skillLookup: evoCatalog,
+      cardId: 100101
+    });
+    expect(withGold.map((offer) => offer.skillId)).toEqual([200352, 200351, 100101111]);
+
+    // Adding ◎ auto-adds ○, and changing hint on either syncs both.
+    const withDoubleCircle = addOfferWithRelated({
+      offers: [],
+      skillId: 200011,
+      owned: [],
+      skillLookup: evoCatalog
+    });
+    expect(withDoubleCircle).toEqual([
+      { skillId: 200012, hint: 0 },
+      { skillId: 200011, hint: 0 }
+    ]);
+
+    const hinted = setOfferHint({
+      offers: withDoubleCircle,
+      skillId: 200011,
+      hint: 4,
+      skillLookup: evoCatalog
+    });
+    expect(hinted).toEqual([
+      { skillId: 200012, hint: 4 },
+      { skillId: 200011, hint: 4 }
+    ]);
+
+    // Adding ◎ after ○ already has a hint inherits ○'s hint level.
+    const inheritedHint = addOfferWithRelated({
+      offers: [{ skillId: 200012, hint: 3 }],
+      skillId: 200011,
+      owned: [],
+      skillLookup: evoCatalog
+    });
+    expect(inheritedHint).toEqual([
+      { skillId: 200012, hint: 3 },
+      { skillId: 200011, hint: 3 }
+    ]);
+
+    // Removing the gold also removes an evo that directly evolves from it, leaving the white behind.
+    const afterRemovingGold = removeOffer({
+      offers: withGold,
+      skillId: 200351,
+      skillLookup: evoCatalog
+    });
+    expect(afterRemovingGold.map((offer) => offer.skillId)).toEqual([200352]);
+
+    // Locking an evo marks its required gold and white as implicitly locked by it.
+    const lockedTree = offerPurchases(
+      withGold.map((offer) => (offer.skillId === 100101111 ? { ...offer, locked: true } : offer)),
+      [],
+      evoCatalog
+    );
+    expect(implicitlyLockedBy(lockedTree.priced)).toEqual(
+      new Map([
+        [200351, 'Gluttonous Ruler'],
+        [200352, 'Gluttonous Ruler']
+      ])
+    );
   });
 });

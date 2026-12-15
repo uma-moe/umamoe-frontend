@@ -1,5 +1,13 @@
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import { hintedSkills } from '@/lib/game-data/skills/skill-groups';
+import {
+  characterEvolutionsForSkill,
+  doubleCircleUpgrade,
+  hintedSkills,
+  isUnbuyableSkill,
+  prerequisiteSkills,
+  supersededByOwned,
+  whiteHintSiblings
+} from '@/lib/game-data/skills/skill-groups';
 import {
   STARTING_POTENTIAL_LEVEL,
   unlockedSkills,
@@ -13,9 +21,10 @@ import { BUILD_CODE_VERSION, type BuildCode } from '../build/code/build-code';
  * saves every turn of a career as the turn's `single_mode_load_common`; the game API's response keeps the state under
  * `data`, as that same `single_mode_load_common` (single_mode/load) or on its own (the other career calls). Either
  * way `chara_info` holds her stats, aptitudes, style, mood, skills, skill points, fans and hint levels, which read as a
- * build code: the runner, her skill points, every hinted skill as an offer at its hint level, and the skills her card's
- * potential (talent) level unlocks, on offer without a hint where she has none. The course and its conditions stay as
- * they are. contracts/final-turn.schema.json documents the shapes read here.
+ * build code: the runner, her skill points, every hinted skill as an offer at its hint level, the skills her card's
+ * potential (talent) level unlocks, missing prerequisites, ◎ upgrades of owned/unlocked ○ skills, and her card's
+ * evolution skills. The course and its conditions stay as they are. contracts/final-turn.schema.json documents the
+ * shapes read here.
  */
 interface CareerSkill {
   skill_id: number;
@@ -53,7 +62,12 @@ export interface FinalTurnCharaInfo {
   proper_ground_dirt: number;
   skill_array: CareerSkill[];
   skill_tips_array: CareerHint[];
+  /** Active career status effects; effect 7 is Fast Learner. */
+  chara_effect_id_array?: number[];
 }
+
+/** `chara_effect_id_array` entry for Fast Learner (-10% SP on every skill). */
+const FAST_LEARNER_EFFECT_ID = 7;
 
 const NUMBER_FIELDS = [
   'card_id',
@@ -137,21 +151,30 @@ const isUnique = (skill: number) => skill >= 100000 && skill < 200000;
 
 /**
  * Her final turn as a build code; its hints need the skill catalog to name the skills they are for, and her potential
- * level her card's potential skills.
+ * level her card's potential skills. Also expands missing lower prerequisites, ◎ upgrades of owned or unlocked ○
+ * skills, and released character evolutions for her card.
  */
 export function finalTurnCode(
   info: FinalTurnCharaInfo,
   skillLookup: Map<number, SkillData>,
-  potentialSkills: PotentialSkills
+  potentialSkills: PotentialSkills,
+  released?: ReadonlySet<number>
 ): BuildCode {
   const unique = info.skill_array.find((skill) => isUnique(skill.skill_id));
+  const ownedIds = info.skill_array.map((skill) => skill.skill_id);
+  const excluded = supersededByOwned(ownedIds, skillLookup);
+  const isAllowed = (skill: SkillData) =>
+    !isUnbuyableSkill(skill, skillLookup) &&
+    (!released || released.size === 0 || released.has(skill.skill_id));
+
   const hintLevels: Record<string, number> = {};
   for (const hint of info.skill_tips_array) {
     for (const skill of hintedSkills(
       { groupId: hint.group_id, rarity: hint.rarity },
       skillLookup
     )) {
-      hintLevels[String(skill.skill_id)] = hint.level;
+      const key = String(skill.skill_id);
+      hintLevels[key] = Math.max(hintLevels[key] ?? 0, hint.level);
     }
   }
 
@@ -159,7 +182,57 @@ export function finalTurnCode(
     cardId: info.card_id,
     potentialLevel: isNumber(info.talent_level) ? info.talent_level : STARTING_POTENTIAL_LEVEL
   });
-  const chartSkills = [...new Set([...Object.keys(hintLevels), ...unlocked.map(String)])];
+
+  const offerIds = new Set<number>([...Object.keys(hintLevels).map(Number), ...unlocked]);
+
+  const syncWhiteHint = (skill: SkillData) => {
+    const key = String(skill.skill_id);
+    if (hintLevels[key] !== undefined) return;
+    for (const sibling of whiteHintSiblings(skill, skillLookup)) {
+      const siblingHint = hintLevels[String(sibling.skill_id)];
+      if (siblingHint !== undefined && siblingHint > 0) {
+        hintLevels[key] = siblingHint;
+        return;
+      }
+    }
+  };
+
+  // Every offered gold or ◎ skill also makes its positive lower prerequisites buyable in the shop.
+  for (const skillId of [...offerIds]) {
+    const skill = skillLookup.get(skillId);
+    if (!skill) continue;
+
+    for (const prerequisite of prerequisiteSkills(skill, skillLookup)) {
+      if (!isAllowed(prerequisite)) continue;
+      offerIds.add(prerequisite.skill_id);
+      syncWhiteHint(prerequisite);
+    }
+  }
+
+  // Owning or unlocking a ○ skill makes its ◎ upgrade buyable in the shop at the same white hint level.
+  for (const skillId of [...ownedIds, ...offerIds]) {
+    const skill = skillLookup.get(skillId);
+    if (!skill) continue;
+
+    const upgrade = doubleCircleUpgrade(skill, skillLookup);
+    if (!upgrade || !isAllowed(upgrade)) continue;
+    offerIds.add(upgrade.skill_id);
+    syncWhiteHint(upgrade);
+  }
+
+  // Character evolution skills whose base gold is owned or on offer are available to her card.
+  const availableBases = new Set<number>([...ownedIds, ...offerIds]);
+  for (const baseId of availableBases) {
+    for (const evo of characterEvolutionsForSkill(baseId, info.card_id, skillLookup, released)) {
+      offerIds.add(evo.skill_id);
+    }
+  }
+
+  const chartSkills = [...offerIds].filter((skillId) => !excluded.has(skillId)).map(String);
+
+  const hasEffectList =
+    Array.isArray(info.chara_effect_id_array) &&
+    info.chara_effect_id_array.every((entry) => isNumber(entry));
 
   return {
     version: BUILD_CODE_VERSION,
@@ -188,6 +261,9 @@ export function finalTurnCode(
       // The game's motivation runs 1 (awful) to 5 (great); a code's mood runs −2 to 2.
       mood: info.motivation - 3,
       sp: info.skill_point,
+      ...(hasEffectList
+        ? { fastLearner: info.chara_effect_id_array!.includes(FAST_LEARNER_EFFECT_ID) }
+        : {}),
       ...(isNumber(info.fans) ? { fans: info.fans } : {})
     },
     chartSkills,

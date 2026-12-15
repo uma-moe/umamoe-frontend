@@ -233,9 +233,7 @@ export function skillPointTotal(
     }
 
     const priced =
-      isEvoSkill(skill) && skill.baseCost == null && skill.evolvesFrom != null
-        ? skills.get(skill.evolvesFrom)
-        : skill;
+      isEvoSkill(skill) && skill.evolvesFrom != null ? skills.get(skill.evolvesFrom) : skill;
     if (!priced) return null;
 
     let current: SkillData | undefined = priced;

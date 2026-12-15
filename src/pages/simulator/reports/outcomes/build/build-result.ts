@@ -216,7 +216,7 @@ export function compareRows(finalists: OptimizeFinalist[], offers: PricedOffer[]
   const bought = new Set(builds.flatMap((build) => [...build]));
   const upgraded = new Set([...bought].map((index) => lowerOf(offers, index)));
 
-  const rows: CompareRow[] = [];
+  const chains: number[][] = [];
   for (const top of bought) {
     // A chain starts at the skill nothing bought builds on.
     if (upgraded.has(top) || offers[top] === undefined) continue;
@@ -227,14 +227,42 @@ export function compareRows(finalists: OptimizeFinalist[], offers: PricedOffer[]
       lower = lowerOf(offers, lower);
     }
 
-    rows.push({
+    chains.push(chain);
+  }
+
+  const coveredByTop = builds.map((build) => {
+    const covered = new Set<number>();
+    for (const chain of chains) {
+      if (!build.has(chain[0]!)) continue;
+      for (const index of chain) {
+        if (build.has(index)) covered.add(index);
+      }
+    }
+
+    return covered;
+  });
+
+  const claimedPartial = builds.map(() => new Set<number>());
+  const rows: CompareRow[] = chains.map((chain) => {
+    const top = chain[0]!;
+    return {
       chain,
       top: offers[top]!,
       base: chain.slice(1).map((index) => offers[index]!),
       cost: chain.reduce((sum, index) => sum + offers[index]!.cost, 0),
-      held: builds.map((build) => chain.filter((index) => build.has(index)))
-    });
-  }
+      held: builds.map((build, buildIndex) => {
+        if (build.has(top)) return chain.filter((index) => build.has(index));
+
+        const covered = coveredByTop[buildIndex]!;
+        const claimed = claimedPartial[buildIndex]!;
+        const held = chain.filter(
+          (index) => build.has(index) && !covered.has(index) && !claimed.has(index)
+        );
+        for (const index of held) claimed.add(index);
+        return held;
+      })
+    };
+  });
 
   const differs = (row: CompareRow) => row.held.some((held) => held.length !== row.chain.length);
   const dearest = (a: CompareRow, b: CompareRow) => b.cost - a.cost;
@@ -812,20 +840,30 @@ function racedResult(result: OptimizeResult, offers: PricedOffer[]): TheorizedRe
   };
   const untimed = { races: 0, rate: 0, mean_m: null };
   const builds = finalists.map((finalist, index): TheorizedBuild => {
-    // Only the pick carries what each of its purchases adds.
-    const worth = new Map(
-      (finalist.contributions ?? []).flatMap((c) =>
-        c.purchases.map((p) => [p, c.gain.mean] as const)
-      )
-    );
+    // Only the pick carries what each of its purchases adds. Deduplicate multi-purchase entries so a shared chain
+    // contribution is counted once rather than once per rank.
+    const worth = new Map<number, { entry: unknown; mean: number }>();
+    for (const c of finalist.contributions ?? []) {
+      for (const p of c.purchases) {
+        worth.set(p, { entry: c, mean: c.gain.mean });
+      }
+    }
+
     const cells = ordered
       .flatMap((row): BuildCell[] => {
         const held = row.held[index]!;
         if (!held.length) return [];
+
+        const seen = new Set<unknown>();
+        const value = chainValue(held, worth, (part) => {
+          if (seen.has(part.entry)) return undefined;
+          seen.add(part.entry);
+          return part.mean;
+        });
         return [
           {
             skill: heldSkill(offers, row.chain[0]!, held),
-            value: chainValue(held, worth, (gain) => gain),
+            value,
             fire: untimed,
             valuation,
             locked: held.some((p) => offers[p]?.locked === true),

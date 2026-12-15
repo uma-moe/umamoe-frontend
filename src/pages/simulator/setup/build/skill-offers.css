@@ -60,11 +60,25 @@
   font-size: 11px;
   color: var(--text-secondary);
 }
-.add {
+.add-row {
   --control-height: var(--setup-control-height, 36px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+.add {
+  min-width: 0;
 }
 .add :global(input) {
   font-size: 13px;
+}
+.add-row > :global(.ui-button) {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding-inline: 12px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 /* Rows share one set of columns, so names, hints, prices and locks line up down the list and across it. */
 .offers {
@@ -87,16 +101,16 @@
   column-gap: 8px;
   min-height: 38px;
   padding: 3px 4px 3px 8px;
-  border: 1px solid rgb(var(--tier) / 0.28);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
-  background: rgb(var(--tier) / 0.05);
-  transition:
-    border-color 150ms ease-out,
-    background-color 150ms ease-out;
+  background: rgb(var(--tier) / 0.06);
+  transition: background-color 150ms ease-out;
 }
 .offer.locked {
-  border-color: rgb(var(--accent-primary-rgb) / 0.75);
-  background: rgb(var(--accent-primary-rgb) / 0.08);
+  background: rgb(var(--accent-primary-rgb) / 0.12);
+}
+.offer.implied-lock {
+  background: rgb(var(--accent-primary-rgb) / 0.06);
 }
 .offer img {
   grid-area: icon;
@@ -129,9 +143,20 @@
 .hint {
   grid-area: hint;
   display: grid;
-  grid-template-columns: var(--step) 18px var(--step);
+  grid-template-columns: var(--step) 24px var(--step);
   align-items: center;
   height: var(--tap);
+}
+.hint-evo {
+  grid-area: hint;
+  justify-self: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgb(var(--tier) / 0.14);
+  color: var(--tier-text);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.4;
 }
 .hint button {
   display: grid;
@@ -161,15 +186,27 @@
   outline: 2px solid var(--accent-primary);
   outline-offset: 1px;
 }
-.hint output {
-  display: grid;
-  place-items: center;
+.hint-input {
+  width: 100%;
   height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
   border-block: 1px solid var(--border-subtle);
+  border-radius: 0;
   background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
   font-size: 12px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hint-input:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -1px;
+  position: relative;
+  z-index: 1;
 }
 .cost {
   grid-area: cost;
@@ -210,7 +247,7 @@
   font-size: 11px;
 }
 .actions :global(.ui-button[aria-pressed='true']) {
-  border-color: rgb(var(--accent-primary-rgb) / 0.8);
+  border-color: var(--border-secondary);
   background: rgb(var(--accent-primary-rgb) / 0.18);
   color: var(--accent-primary);
 }
@@ -319,13 +356,8 @@
     .hint {
       grid-template-columns: var(--step) var(--step);
     }
-    .hint output {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+    .hint-input {
+      display: none;
     }
     .hint button:nth-of-type(2) {
       border-left: 0;

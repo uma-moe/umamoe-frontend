@@ -142,21 +142,22 @@ describe('final turns', () => {
     expect(goal.sp).toBe(2984);
   });
 
-  it('offers every hinted skill at its hint level, but none she owns and no negative rank', () => {
+  it('offers every hinted skill at its hint level, adds missing white prerequisites, and excludes owned and negative ranks', () => {
     const code = readFinalTurn(gameResponse);
 
-    const offers = buildCodeOffers(code, [100061, 200042]);
+    const offers = buildCodeOffers(code, [100061, 200042], undefined, catalog);
 
     expect(offers).toEqual([
       { skillId: 200041, hint: 4 },
       { skillId: 200331, hint: 3 },
       { skillId: 200332, hint: 2 },
       { skillId: 201662, hint: 1 },
-      { skillId: 900371, hint: 5 }
+      { skillId: 900371, hint: 5 },
+      { skillId: 201661, hint: 0 }
     ]);
   });
 
-  it('loads a final turn without hints or fans as her build with nothing on offer', () => {
+  it('loads a final turn without hints or fans, still offering ◎ upgrades of owned ○ skills', () => {
     const { fans: _fans, skill_tips_array: _hints, ...bare } = charaInfo;
 
     const code = readFinalTurn({ data: { chara_info: bare } });
@@ -164,7 +165,78 @@ describe('final turns', () => {
     expect(validate(code), JSON.stringify(validate.errors)).toBe(true);
     expect(code.uma1?.fans).toBeUndefined();
     expect(code.uma1?.sp).toBe(2984);
-    expect(buildCodeOffers(code, [100061, 200042])).toEqual([]);
+    expect(buildCodeOffers(code, [100061, 200042], undefined, catalog)).toEqual([
+      { skillId: 200041, hint: 0 }
+    ]);
+
+    // When she owns no ○ skill either, nothing is on offer.
+    const bareWithoutCircle = { ...bare, skill_array: [{ skill_id: 100061, level: 5 }] };
+    const emptyCode = readFinalTurn({ data: { chara_info: bareWithoutCircle } });
+    expect(buildCodeOffers(emptyCode, [100061], undefined, catalog)).toEqual([]);
+  });
+
+  it('auto-adds ◎ upgrades for potential ○ skills, card evolutions, and Fast Learner status', () => {
+    const extendedCatalog = new Map([
+      ...catalog,
+      [200161, skill(200161, 'Firm Conditions ◎')],
+      [
+        100601111,
+        {
+          skill_id: 100601111,
+          name: 'Fuji Evo',
+          rarity: 6,
+          icon: '',
+          evolvesFrom: 200331,
+          characterIds: [100601]
+        }
+      ],
+      [
+        100601211,
+        {
+          skill_id: 100601211,
+          name: 'Unreleased Evo',
+          rarity: 6,
+          icon: '',
+          evolvesFrom: 200331,
+          characterIds: [100601]
+        }
+      ],
+      [
+        100101111,
+        {
+          skill_id: 100101111,
+          name: 'Other Uma Evo',
+          rarity: 6,
+          icon: '',
+          evolvesFrom: 200331,
+          characterIds: [100101]
+        }
+      ]
+    ]);
+    const turnWithFastLearner = {
+      data: {
+        chara_info: {
+          ...charaInfo,
+          talent_level: 2,
+          chara_effect_id_array: [3, 7]
+        }
+      }
+    };
+
+    expect(validateFinalTurn(turnWithFastLearner), JSON.stringify(validateFinalTurn.errors)).toBe(
+      true
+    );
+    const info = finalTurnCharaInfo(turnWithFastLearner)!;
+    const released = new Set([...catalog.keys(), 200161, 100601111, 100101111]);
+    const code = finalTurnCode(info, extendedCatalog, potentialSkills, released);
+    const offers = buildCodeOffers(code, [100061, 200042], undefined, extendedCatalog);
+
+    expect(buildCodeGoal(code).fastLearner).toBe(true);
+    expect(offers).toContainEqual({ skillId: 200162, hint: 0 });
+    expect(offers).toContainEqual({ skillId: 200161, hint: 0 });
+    expect(offers).toContainEqual({ skillId: 100601111, hint: 0 });
+    expect(offers.map((offer) => offer.skillId)).not.toContain(100601211);
+    expect(offers.map((offer) => offer.skillId)).not.toContain(100101111);
   });
 
   it('offers the skills her potential level unlocks, without a hint unless she has one', () => {

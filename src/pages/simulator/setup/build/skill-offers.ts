@@ -1,5 +1,12 @@
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
-import { upgradedSkill } from '@/lib/game-data/skills/skill-groups';
+import {
+  characterEvolutionsForSkill,
+  isUnbuyableSkill,
+  prerequisiteSkills,
+  supersededByOwned,
+  upgradedSkill,
+  whiteHintSiblings
+} from '@/lib/game-data/skills/skill-groups';
 import type { OptimizePurchaseInput } from '../../requests/optimize-request';
 
 /**
@@ -51,8 +58,26 @@ export function isInheritedUnique(skill: SkillData): boolean {
 /** A skill's base cost: its catalog cost, the inherited unique cost, or 0 for an evolution step on a known base skill. */
 export function baseCost(skill: SkillData): number | undefined {
   if (isInheritedUnique(skill)) return INHERITED_UNIQUE_COST;
-  if (isEvoSkill(skill)) return skill.baseCost ?? (skill.evolvesFrom != null ? 0 : undefined);
+  if (isEvoSkill(skill)) {
+    if (skill.evolvesFrom != null) return 0;
+    return skill.baseCost != null && skill.baseCost > 0 ? skill.baseCost : undefined;
+  }
+
   return skill.baseCost;
+}
+
+/** Whether a skill can appear in the shop picker: released, named, buyable (not personal unique or negative debuff). */
+export function isBuyableOfferSkill(
+  skill: SkillData,
+  skillLookup: ReadonlyMap<number, SkillData>,
+  released?: ReadonlySet<number>
+): boolean {
+  if (released !== undefined && !released.has(skill.skill_id)) return false;
+  if (!skill.name) return false;
+  if (!isInheritedUnique(skill) && skill.unique) return false;
+  if (isUnbuyableSkill(skill, skillLookup)) return false;
+
+  return baseCost(skill) != null;
 }
 
 /** One offer, priced, with what it needs. */
@@ -72,12 +97,157 @@ export interface PricedOffer extends SkillOffer {
   buildsOn?: { skill: SkillData; owned: boolean };
 }
 
+/** An evolution whose base gold skill is already owned or on offer costs 0 SP and takes no hint of its own. */
+export function isFreeEvoOffer(offer: PricedOffer): boolean {
+  return isEvoSkill(offer.skill) && offer.base === 0 && offer.needs !== 'bundled';
+}
+
+/**
+ * Adds a skill to the shop offers together with its missing positive prerequisites (gold -> white / ◎ + ○, ◎ -> ○,
+ * evo -> gold + whites) and, when adding a gold skill for a selected trainee card, her card's released evolution skill.
+ * White ○ and ◎ siblings inherit each other's existing hint level.
+ */
+export function addOfferWithRelated({
+  offers,
+  skillId,
+  owned = [],
+  skillLookup,
+  released,
+  cardId
+}: {
+  offers: ReadonlyArray<SkillOffer>;
+  skillId: number;
+  owned?: ReadonlyArray<number>;
+  skillLookup: ReadonlyMap<number, SkillData>;
+  released?: ReadonlySet<number>;
+  cardId?: number;
+}): SkillOffer[] {
+  if (!Number.isInteger(skillId) || skillId <= 0) return [...offers];
+
+  const skill = skillLookup.get(skillId);
+  if (!skill || !isBuyableOfferSkill(skill, skillLookup, released)) return [...offers];
+
+  const excluded = supersededByOwned(owned, skillLookup);
+  if (excluded.has(skillId)) return [...offers];
+
+  const prerequisites = prerequisiteSkills(skill, skillLookup).reverse();
+  const evolutions =
+    skill.rarity === 2 && !isEvoSkill(skill)
+      ? characterEvolutionsForSkill(skill.skill_id, cardId, skillLookup, released)
+      : [];
+
+  const next = offers.map((offer) => ({ ...offer }));
+  const present = new Map(next.map((offer) => [offer.skillId, offer]));
+
+  for (const candidate of [...prerequisites, skill, ...evolutions]) {
+    if (present.has(candidate.skill_id) || excluded.has(candidate.skill_id)) continue;
+    if (!isBuyableOfferSkill(candidate, skillLookup, released)) continue;
+
+    let hint = 0;
+    for (const sibling of whiteHintSiblings(candidate, skillLookup)) {
+      const siblingOffer = present.get(sibling.skill_id);
+      if (siblingOffer && siblingOffer.hint > hint) hint = siblingOffer.hint;
+    }
+
+    const added: SkillOffer = { skillId: candidate.skill_id, hint };
+    next.push(added);
+    present.set(candidate.skill_id, added);
+  }
+
+  return next;
+}
+
+/** Sets an offer's hint level (0 to 5) and keeps white ○ and ◎ siblings in the same group synced. */
+export function setOfferHint({
+  offers,
+  skillId,
+  hint,
+  skillLookup
+}: {
+  offers: ReadonlyArray<SkillOffer>;
+  skillId: number;
+  hint: number;
+  skillLookup: ReadonlyMap<number, SkillData>;
+}): SkillOffer[] {
+  const clamped = Math.min(MAX_HINT, Math.max(0, Math.round(hint)));
+  const skill = skillLookup.get(skillId);
+  const synced = new Set<number>([skillId]);
+  if (skill) {
+    for (const sibling of whiteHintSiblings(skill, skillLookup)) {
+      synced.add(sibling.skill_id);
+    }
+  }
+
+  return offers.map((offer) =>
+    synced.has(offer.skillId) ? { ...offer, hint: clamped } : { ...offer }
+  );
+}
+
+/** Removes an offer and any evolved offer that directly evolves from it so removing a gold does not leave a bundled evo. */
+export function removeOffer({
+  offers,
+  skillId,
+  skillLookup
+}: {
+  offers: ReadonlyArray<SkillOffer>;
+  skillId: number;
+  skillLookup: ReadonlyMap<number, SkillData>;
+}): SkillOffer[] {
+  return offers.filter((offer) => {
+    if (offer.skillId === skillId) return false;
+    const candidate = skillLookup.get(offer.skillId);
+    return !(candidate && isEvoSkill(candidate) && candidate.evolvesFrom === skillId);
+  });
+}
+
+/**
+ * Orders offers so every prerequisite on offer appears before any upgrade that requires it, keeping input order
+ * everywhere else.
+ */
+function orderPrerequisitesFirst(
+  offers: PricedOffer[],
+  owned: ReadonlySet<number>,
+  skillLookup: ReadonlyMap<number, SkillData>
+): PricedOffer[] {
+  const byId = new Map(offers.map((offer) => [offer.skillId, offer]));
+  const ordered: PricedOffer[] = [];
+  const placed = new Set<number>();
+  const visiting = new Set<number>();
+
+  function directDependency(skill: SkillData): PricedOffer | undefined {
+    const visited = new Set<number>([skill.skill_id]);
+    let tier = upgradedSkill(skill, skillLookup);
+    while (tier && !visited.has(tier.skill_id)) {
+      visited.add(tier.skill_id);
+      if (owned.has(tier.skill_id)) return undefined;
+      const offered = byId.get(tier.skill_id);
+      if (offered) return offered;
+      tier = upgradedSkill(tier, skillLookup);
+    }
+
+    return undefined;
+  }
+
+  function visit(offer: PricedOffer) {
+    if (placed.has(offer.skillId) || visiting.has(offer.skillId)) return;
+    visiting.add(offer.skillId);
+    const dependency = directDependency(offer.skill);
+    if (dependency) visit(dependency);
+    visiting.delete(offer.skillId);
+    placed.add(offer.skillId);
+    ordered.push(offer);
+  }
+
+  for (const offer of offers) visit(offer);
+  return ordered;
+}
+
 /**
  * Prices the offers and turns them into the optimizer's purchases. An upgrade needs the skill it upgrades and, as in
  * the game, replaces it: when she owns it, the upgrade costs only its own price and removes the owned skill; when it
  * is on offer, the upgrade requires that purchase and removes its skill; otherwise the upgrade is bought together with
  * it, at both prices, and so on down its group (a gold above a ◎ with the ◎ and the ○). `replaces` lists skill IDs.
- * Offers without a known cost are left out.
+ * Already-owned skills (and lower ranks they supersede) are skipped; offers without a known cost are left out.
  */
 export function offerPurchases(
   offers: SkillOffer[],
@@ -91,11 +261,15 @@ export function offerPurchases(
   locked: number[];
   lockedCost: number;
 } {
-  const priced: PricedOffer[] = [],
+  const excluded = supersededByOwned(owned, skillLookup);
+  const ownedSet = new Set(owned);
+  const initialPriced: PricedOffer[] = [],
     missing: SkillOffer[] = [];
 
   const seen = new Set<number>();
   for (const offer of offers) {
+    if (excluded.has(offer.skillId)) continue;
+
     const skill = skillLookup.get(offer.skillId);
     const base = skill && baseCost(skill);
     if (!skill || base == null || seen.has(offer.skillId)) {
@@ -104,10 +278,13 @@ export function offerPurchases(
     }
 
     seen.add(offer.skillId);
-    priced.push({ ...offer, skill, base, cost: offerCost(base, offer.hint, fastLearner) });
+    initialPriced.push({ ...offer, skill, base, cost: offerCost(base, offer.hint, fastLearner) });
   }
 
+  const priced = orderPrerequisitesFirst(initialPriced, ownedSet, skillLookup);
+  const byId = new Map(priced.map((offer) => [offer.skillId, offer]));
   const index = new Map(priced.map((offer, position) => [offer.skillId, position]));
+
   for (const offer of priced) {
     const lower = upgradedSkill(offer.skill, skillLookup);
     if (!lower) continue;
@@ -118,39 +295,100 @@ export function offerPurchases(
     while (
       tier &&
       !visited.has(tier.skill_id) &&
-      !owned.includes(tier.skill_id) &&
+      !ownedSet.has(tier.skill_id) &&
       !index.has(tier.skill_id)
     ) {
       visited.add(tier.skill_id);
       (offer.bundled ??= []).push(tier);
       const tierBase = baseCost(tier);
       // An evolution itself costs 0 SP, so a hint entered on a standalone evo offer discounts its bundled base gold.
-      const tierHint = tier === lower && isEvoSkill(offer.skill) ? offer.hint : 0;
+      let tierHint = tier === lower && isEvoSkill(offer.skill) ? offer.hint : 0;
+      if (tierHint === 0 && tier.rarity === 1) {
+        for (const sibling of whiteHintSiblings(tier, skillLookup)) {
+          const siblingOffer = byId.get(sibling.skill_id);
+          if (siblingOffer && siblingOffer.hint > tierHint) tierHint = siblingOffer.hint;
+        }
+      }
+
       offer.cost += tierBase == null ? 0 : offerCost(tierBase, tierHint, fastLearner);
       tier = upgradedSkill(tier, skillLookup);
     }
 
-    if (tier) offer.buildsOn = { skill: tier, owned: owned.includes(tier.skill_id) };
+    if (tier) offer.buildsOn = { skill: tier, owned: ownedSet.has(tier.skill_id) };
 
     if (offer.bundled) offer.needs = 'bundled';
     else offer.needs = offer.buildsOn?.owned ? 'owned' : 'offered';
   }
 
-  const purchases = priced.map((offer): OptimizePurchaseInput => {
+  // Competing upgrades that replace the same skill or evolve from the same gold are mutually exclusive.
+  const exclusiveGroups = new Map<string, number[]>();
+  const recordExclusive = (key: string, position: number) => {
+    const group = exclusiveGroups.get(key);
+    if (group) group.push(position);
+    else exclusiveGroups.set(key, [position]);
+  };
+
+  priced.forEach((offer, position) => {
+    if (offer.buildsOn) recordExclusive(`builds:${offer.buildsOn.skill.skill_id}`, position);
+    if (isEvoSkill(offer.skill) && offer.skill.evolvesFrom != null) {
+      recordExclusive(`evo:${offer.skill.evolvesFrom}`, position);
+    }
+  });
+
+  const excludesByPosition = new Map<number, number[]>();
+  for (const group of exclusiveGroups.values()) {
+    if (group.length < 2) continue;
+    for (const position of group) {
+      const others = excludesByPosition.get(position) ?? [];
+      for (const peer of group) {
+        if (peer !== position && !others.includes(peer)) others.push(peer);
+      }
+      excludesByPosition.set(position, others);
+    }
+  }
+
+  const purchases = priced.map((offer, position): OptimizePurchaseInput => {
     const on = offer.buildsOn;
     const lower = on && !on.owned ? index.get(on.skill.skill_id) : undefined;
     const replaced = on?.skill.skill_id;
+    const excludes = excludesByPosition.get(position);
     return {
       name: offer.skill.name,
       cost: offer.cost,
       skills: [offer.skillId],
       ...(lower !== undefined ? { requires: [lower] } : {}),
+      ...(excludes && excludes.length > 0 ? { excludes } : {}),
       ...(replaced !== undefined ? { replaces: [replaced] } : {})
     };
   });
 
   const locked = priced.flatMap((offer, position) => (offer.locked ? [position] : []));
   return { priced, missing, purchases, locked, lockedCost: lockedCost(purchases, locked) };
+}
+
+/** Maps each non-locked prerequisite's skill ID to the name of the locked higher-tier offer that pulls it in. */
+export function implicitlyLockedBy(priced: ReadonlyArray<PricedOffer>): Map<number, string> {
+  const byId = new Map(priced.map((offer) => [offer.skillId, offer]));
+  const result = new Map<number, string>();
+
+  for (const offer of priced) {
+    if (!offer.locked) continue;
+    const visited = new Set<number>([offer.skillId]);
+    let current =
+      offer.buildsOn && !offer.buildsOn.owned ? byId.get(offer.buildsOn.skill.skill_id) : undefined;
+    while (current && !visited.has(current.skillId)) {
+      visited.add(current.skillId);
+      if (!current.locked && !result.has(current.skillId)) {
+        result.set(current.skillId, offer.skill.name);
+      }
+      current =
+        current.buildsOn && !current.buildsOn.owned
+          ? byId.get(current.buildsOn.skill.skill_id)
+          : undefined;
+    }
+  }
+
+  return result;
 }
 
 /** What the locked purchases cost, each with the purchases it needs, counted once. */

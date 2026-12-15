@@ -8,6 +8,17 @@ export function isNegativeSkill(skill: SkillData): boolean {
   return NEGATIVE_ICON.test(skill.icon);
 }
 
+/** Whether a skill is a negative debuff (×, Gatekept, Wallflower...) or unpriced placeholder that cannot be bought. */
+export function isUnbuyableSkill(
+  skill: SkillData,
+  skillLookup: ReadonlyMap<number, SkillData>
+): boolean {
+  if (isNegativeSkill(skill)) return true;
+
+  const group = groupSkills(Math.floor(skill.skill_id / 10), skillLookup);
+  return groupRank(skill, group) === -1;
+}
+
 /** The skills of a group, which the game numbers as the skill ID without its last digit. */
 function groupSkills(groupId: number, skillLookup: ReadonlyMap<number, SkillData>): SkillData[] {
   const first = groupId * 10;
@@ -105,4 +116,104 @@ export function upgradedSkill(
   }
 
   return lower;
+}
+
+/**
+ * Every positive prerequisite rank below `skill`, nearest first (`evo -> gold -> ◎ -> ○`). Purple negative skills are
+ * excluded automatically through `upgradedSkill`.
+ */
+export function prerequisiteSkills(
+  skill: SkillData,
+  skillLookup: ReadonlyMap<number, SkillData>,
+  evolvesFrom?: ReadonlyMap<number, number>
+): SkillData[] {
+  const chain: SkillData[] = [];
+  const visited = new Set<number>([skill.skill_id]);
+  let lower = upgradedSkill(skill, skillLookup, evolvesFrom);
+
+  while (lower && !visited.has(lower.skill_id)) {
+    visited.add(lower.skill_id);
+    chain.push(lower);
+    lower = upgradedSkill(lower, skillLookup, evolvesFrom);
+  }
+
+  return chain;
+}
+
+/**
+ * The ◎ upgrade of a ○ skill in the same skill group, or undefined when the skill has no ◎ rank above it.
+ */
+export function doubleCircleUpgrade(
+  skill: SkillData,
+  skillLookup: ReadonlyMap<number, SkillData>
+): SkillData | undefined {
+  const group = groupSkills(Math.floor(skill.skill_id / 10), skillLookup);
+  if (groupRank(skill, group) !== 1) return undefined;
+
+  return group.find((other) => other !== skill && groupRank(other, group) === 2);
+}
+
+/**
+ * Positive white siblings in the same group (○ and ◎) that share one hint level in the game.
+ */
+export function whiteHintSiblings(
+  skill: SkillData,
+  skillLookup: ReadonlyMap<number, SkillData>
+): SkillData[] {
+  if (skill.rarity !== 1 || isEvoSkill(skill)) return [];
+
+  const group = groupSkills(Math.floor(skill.skill_id / 10), skillLookup);
+  const rank = groupRank(skill, group);
+  if (rank !== 1 && rank !== 2) return [];
+
+  return group.filter((other) => {
+    if (other === skill || other.rarity !== 1) return false;
+    const otherRank = groupRank(other, group);
+    return otherRank === 1 || otherRank === 2;
+  });
+}
+
+/**
+ * Character-exclusive evolved skills that evolve from `baseSkillId` for trainee card `cardId`.
+ */
+export function characterEvolutionsForSkill(
+  baseSkillId: number,
+  cardId: number | undefined,
+  skillLookup: ReadonlyMap<number, SkillData>,
+  released?: ReadonlySet<number>
+): SkillData[] {
+  if (cardId === undefined) return [];
+
+  const matches: SkillData[] = [];
+  for (const skill of skillLookup.values()) {
+    if (!isEvoSkill(skill)) continue;
+    if (skill.evolvesFrom !== baseSkillId) continue;
+    if (!skill.characterIds?.includes(cardId)) continue;
+    if (released && released.size > 0 && !released.has(skill.skill_id)) continue;
+    matches.push(skill);
+  }
+
+  return matches.sort((left, right) => left.skill_id - right.skill_id);
+}
+
+/**
+ * Owned skills together with every lower prerequisite rank they already supersede (`evo -> gold -> ◎ -> ○`), none of
+ * which can be bought again in the skill shop.
+ */
+export function supersededByOwned(
+  ownedIds: ReadonlyArray<number>,
+  skillLookup: ReadonlyMap<number, SkillData>,
+  evolvesFrom?: ReadonlyMap<number, number>
+): Set<number> {
+  const excluded = new Set<number>(ownedIds);
+  for (const ownedId of ownedIds) {
+    const skill = skillLookup.get(ownedId);
+    if (!skill) continue;
+
+    for (const prerequisite of prerequisiteSkills(skill, skillLookup, evolvesFrom)) {
+      excluded.add(prerequisite.skill_id);
+    }
+  }
+
+  return excluded;
 }

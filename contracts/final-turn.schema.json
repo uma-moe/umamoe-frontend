@@ -136,6 +136,11 @@
               }
             }
           }
+        },
+        "chara_effect_id_array": {
+          "description": "Active career status effects; 7 is Fast Learner (-10% SP on every skill).",
+          "type": "array",
+          "items": { "type": "integer" }
         }
       }
     }

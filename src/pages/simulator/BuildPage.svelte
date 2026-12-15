@@ -429,6 +429,15 @@
         {skillLookup}
         {released}
         {owned}
+        cardId={simulatorRunner.uma.cardId}
+        courseContext={{
+          course,
+          runningStyle: simulatorRunner.uma.trainee.runningStyle,
+          teamTrials,
+          ground: Number(simulatorSession.ground) || 1,
+          weather: Number(simulatorSession.weather) || 1,
+          season: Number(simulatorSession.season) || 1
+        }}
         showBudget={!budgetInSetup}
       />
     </div>

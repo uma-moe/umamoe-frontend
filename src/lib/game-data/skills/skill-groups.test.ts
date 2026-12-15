@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from './skills';
-import { hintedSkills, isNegativeSkill, upgradedSkill } from './skill-groups';
+import {
+  characterEvolutionsForSkill,
+  doubleCircleUpgrade,
+  hintedSkills,
+  isNegativeSkill,
+  isUnbuyableSkill,
+  prerequisiteSkills,
+  supersededByOwned,
+  upgradedSkill,
+  whiteHintSiblings
+} from './skill-groups';
 
 const catalog = new Map(
   [
@@ -159,5 +169,52 @@ describe('skill groups', () => {
     expect(upgradedSkill(evoWithMetadata, lookup)?.skill_id).toBe(200154);
     expect(upgradedSkill(evoFromMap, lookup, evolvesFrom)?.skill_id).toBe(200351);
     expect(upgradedSkill(evoFromMap, lookup)).toBeUndefined();
+  });
+
+  it('walks positive prerequisites, finds ◎ upgrades and white hint siblings, and excludes purple debuffs', () => {
+    const firmEvo = normalizeSkill({
+      skill_id: 100661111,
+      name: 'Firm Course Evo',
+      rarity: 6,
+      evolves_from: 200154,
+      character_ids: [100661]
+    });
+    const lookup = new Map([...catalog, [firmEvo.skill_id, firmEvo]]);
+
+    expect(prerequisiteSkills(firmEvo, lookup).map((s) => s.skill_id)).toEqual([
+      200154, 200151, 200152
+    ]);
+    expect(prerequisiteSkills(lookup.get(200154)!, lookup).map((s) => s.skill_id)).toEqual([
+      200151, 200152
+    ]);
+    expect(prerequisiteSkills(lookup.get(200011)!, lookup).map((s) => s.skill_id)).toEqual([
+      200012
+    ]);
+    expect(prerequisiteSkills(lookup.get(200431)!, lookup).map((s) => s.skill_id)).toEqual([
+      200432
+    ]);
+
+    expect(doubleCircleUpgrade(lookup.get(200012)!, lookup)?.skill_id).toBe(200011);
+    expect(doubleCircleUpgrade(lookup.get(200011)!, lookup)).toBeUndefined();
+    expect(doubleCircleUpgrade(lookup.get(201601)!, lookup)).toBeUndefined();
+
+    expect(whiteHintSiblings(lookup.get(200152)!, lookup).map((s) => s.skill_id)).toEqual([200151]);
+    expect(whiteHintSiblings(lookup.get(200151)!, lookup).map((s) => s.skill_id)).toEqual([200152]);
+    expect(whiteHintSiblings(lookup.get(200154)!, lookup)).toEqual([]);
+
+    expect(isUnbuyableSkill(lookup.get(200153)!, lookup)).toBe(true);
+    expect(isUnbuyableSkill(lookup.get(200433)!, lookup)).toBe(true);
+    expect(isUnbuyableSkill(lookup.get(200283)!, lookup)).toBe(true);
+    expect(isUnbuyableSkill(lookup.get(200152)!, lookup)).toBe(false);
+
+    expect(
+      characterEvolutionsForSkill(200154, 100661, lookup).map((skill) => skill.skill_id)
+    ).toEqual([100661111]);
+    expect(characterEvolutionsForSkill(200154, 100661, lookup, new Set([200154]))).toEqual([]);
+    expect(characterEvolutionsForSkill(200154, 100101, lookup)).toEqual([]);
+
+    expect([...supersededByOwned([100661111], lookup)].sort((a, b) => a - b)).toEqual([
+      200151, 200152, 200154, 100661111
+    ]);
   });
 });
