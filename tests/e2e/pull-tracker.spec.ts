@@ -215,7 +215,7 @@ test('an incorrect top rarity from Companion does not inflate support luck', asy
   await expect(page.getByRole('region', { name: 'Banner history' })).not.toContainText('100%');
 });
 
-test('community charts filter by scout type, month and estimated value even without personal pulls', async ({
+test('community opens on per-banner spending and filters without a combined chart or personal pulls', async ({
   page
 }) => {
   const sample = {
@@ -245,23 +245,59 @@ test('community charts filter by scout type, month and estimated value even with
   expect(requests).toBe(0);
   await page.getByRole('radio', { name: 'Community', exact: true }).click();
   const banners = page.getByRole('region', { name: 'Community banners' });
-  await expect(banners).toHaveCount(0);
-  await page.getByRole('button', { name: 'Top banners' }).click();
+  await expect(banners).toBeVisible();
+  await expect(page.locator('.tracker .lazy-surface')).toHaveCount(0);
   const first = banners.locator('.identity').first();
-  await expect(first).toContainText('Trainee Spotlight');
-  await page.getByRole('radio', { name: 'Carats' }).click();
   await expect(first).toContainText('Spring Scout');
-  await expect(page.locator('.tracker .summary')).toContainText('6,900');
-  await expect(page.locator('.tracker .lazy-surface svg').first()).toBeVisible();
+  const top = banners.getByRole('listitem').first();
+  await expect(top).toContainText('5,400');
+  await expect(top).toContainText('78.3%');
+  await top.getByRole('button', { name: 'Details for Spring Scout' }).click();
+  await expect(banners.getByRole('table')).toContainText('3,750');
+  await expect(banners.getByRole('table')).toContainText('1,650');
+  await expect(banners.getByRole('table')).not.toContainText('Feb');
+  await banners.getByRole('radio', { name: 'Pulls' }).click();
+  await expect(first).toContainText('Trainee Spotlight');
+  await expect(top).toContainText('52.6%');
+  await banners.getByRole('radio', { name: 'Carats' }).click();
+  await expect(first).toContainText('Spring Scout');
   await page.getByRole('combobox', { name: 'Banner month' }).click();
   await page.getByRole('option', { name: /Jan/ }).click();
   await expect(banners.locator('.identity')).toHaveCount(1);
   await expect(banners).toContainText('1,650');
+  await expect(banners).toContainText('100%');
   await page.getByRole('radio', { name: 'Trainees', exact: true }).click();
+  await expect(banners).toContainText('No published banners');
+  await page.getByRole('combobox', { name: 'Banner month' }).click();
+  await page.getByRole('option', { name: 'All months' }).click();
   await expect(first).toContainText('Trainee Spotlight');
   await expect(banners).toContainText('1,500');
   expect(requests).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('spending shares include banners beyond the visible page', async ({ page }) => {
+  const monthly = Array.from({ length: 20 }, (_, index) => ({
+    month: '2026-04',
+    banner_id: 300 + index,
+    gacha_type: 'character',
+    pulls: 100,
+    free_pulls: 0,
+    trainers: 20
+  }));
+  await page.route(api + 'scout-activity*', (r) => r.fulfill({ json: monthly }));
+  await page.route(api + 'gacha/**', (r) =>
+    r.fulfill({ json: { summary: { total_pulls: 0 }, pulls: [] } })
+  );
+  await page.goto(trainer);
+  await page.getByRole('radio', { name: 'Community', exact: true }).click();
+  const ranking = page.getByRole('region', { name: 'Community banners' });
+  const rows = ranking.getByRole('listitem');
+  await expect(rows).toHaveCount(12);
+  await expect(rows.first()).toContainText('5%');
+  await ranking.getByRole('button', { name: 'Show 8 more' }).click();
+  await expect(rows).toHaveCount(20);
+  await expect(rows.last()).toContainText('5%');
 });
 
 test('missing monthly data keeps matched community banners separate from personal volume', async ({
@@ -302,12 +338,14 @@ test('missing monthly data keeps matched community banners separate from persona
   await page.goto(trainer);
   await expect(page.locator('.plots .summary')).toContainText('150');
   await page.getByRole('radio', { name: 'Community', exact: true }).click();
-  await expect(page.getByText(/Only community results/)).toBeVisible();
-  await expect(page.locator('.tracker .summary')).toContainText('75,000');
+  await expect(page.getByText(/Showing only banners you pulled on/)).toBeVisible();
+  const banners = page.getByRole('region', { name: 'Community banners' });
+  await expect(banners).toContainText('Matched banners');
+  await expect(banners.locator('.primary').last()).toContainText('500');
+  await expect(banners).not.toContainText('Est. carats');
   await expect(page.locator('.tracker .lazy-surface')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Matched banners' }).click();
-  await expect(page.locator('.tracker .lazy-surface svg').first()).toBeVisible();
-  await expect(page.locator('.tracker .summary')).toContainText('75,000');
+  await banners.getByRole('button', { name: 'Details for Spring Scout' }).click();
+  await expect(banners).toContainText('75,000 carats at full price');
   await page.getByRole('radio', { name: 'Mine', exact: true }).click();
   await expect(page.locator('.plots .summary')).toContainText('150');
 });

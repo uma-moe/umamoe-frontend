@@ -1,6 +1,5 @@
 import { fields } from '../../../records/records-data';
 import type { Pull, Samples, PoolType } from '../pull-history';
-import { bannerName, type PullCatalog } from '../pull-data';
 
 export interface Volume {
   pulls: number;
@@ -58,45 +57,99 @@ export function readActivity(value: unknown): Activity[] {
   });
 }
 
-export function monthlyTotals(rows: Activity[]) {
-  const months = new Map<string, Volume>();
-  const total = volume();
-  for (const row of rows) {
-    const value = months.get(row.month) ?? volume();
-    add(value, row);
-    add(total, row);
-    months.set(row.month, value);
-  }
-  return { total, buckets: orderedBuckets(months, 'month') };
+export function bannerMonths(rows: Activity[]) {
+  const keys = new Set(rows.map((row) => row.month));
+  const format = new Intl.DateTimeFormat('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC'
+  });
+  return [...keys]
+    .sort()
+    .reverse()
+    .map((key) => ({ value: key, label: format.format(new Date(key + '-01T00:00:00Z')) }));
 }
 
-export function bannerTotals(rows: Activity[], month: string, unit: Unit) {
-  const banners = new Map<string, Volume & { banner: number; type: PoolType }>();
+interface BannerIdentity {
+  banner: number;
+  type: PoolType;
+}
+
+interface PublishedBanner extends BannerIdentity, Volume {
+  source: 'published';
+  months: Activity[];
+}
+
+interface MatchedBanner extends BannerIdentity {
+  source: 'matched';
+  trainers: number;
+  pulls: number;
+  carats: number;
+}
+
+export function bannerTotals(rows: Activity[], month: string) {
+  const banners = new Map<string, PublishedBanner>();
   for (const row of rows) {
     if (month !== 'all' && row.month !== month) continue;
     const key = row.type + '/' + row.banner;
-    const current = banners.get(key) ?? { banner: row.banner, type: row.type, ...volume() };
+    let current = banners.get(key);
+    if (!current) {
+      current = {
+        source: 'published',
+        banner: row.banner,
+        type: row.type,
+        months: [],
+        ...volume()
+      };
+      banners.set(key, current);
+    }
+
     add(current, row);
-    banners.set(key, current);
+    current.months.push(row);
   }
-  return [...banners.values()].sort(
-    (a, b) => b[unit] - a[unit] || b.pulls - a.pulls || b.banner - a.banner
-  );
+
+  for (const banner of banners.values()) {
+    banner.months.sort((a, b) => a.month.localeCompare(b.month));
+  }
+
+  return [...banners.values()];
 }
 
-export function matchedVolume(samples: Samples, catalog: PullCatalog) {
-  const total = volume();
-  const buckets: Bucket[] = [];
-  for (const sample of samples) {
-    const row = sample.community;
-    if (!row || row.trainers < 10 || (row.metric !== 'support' && row.metric !== 'character'))
-      continue;
-    const value = volume(row.attempts);
-    add(total, value);
-    const key = bannerName(row.group, catalog);
-    buckets.push({ key, label: key.length > 16 ? key.slice(0, 14) + '...' : key, ...value });
+export function matchedVolume(samples: Samples): MatchedBanner[] {
+  const banners: MatchedBanner[] = [];
+  for (const { community } of samples) {
+    if (!community || community.trainers < 10) continue;
+    if (community.metric !== 'support' && community.metric !== 'character') continue;
+    if (community.group <= 0) continue;
+
+    banners.push({
+      source: 'matched',
+      banner: community.group,
+      type: community.metric,
+      pulls: community.attempts,
+      carats: community.attempts * standardPrice,
+      trainers: community.trainers
+    });
   }
-  return { total, buckets: buckets.sort((a, b) => b.pulls - a.pulls) };
+
+  return banners;
+}
+
+export function rankBanners(
+  banners: (PublishedBanner | MatchedBanner)[],
+  filter: string,
+  unit: Unit
+) {
+  const rows = banners.filter((row) => filter === 'all' || row.type === filter);
+  rows.sort((a, b) => b[unit] - a[unit] || b.pulls - a.pulls || b.banner - a.banner);
+
+  const total = rows.reduce((sum, row) => sum + row[unit], 0);
+  const largest = rows[0]?.[unit] ?? 0;
+  return rows.map((row) => ({
+    ...row,
+    share: total ? row[unit] / total : null,
+    relative: largest ? row[unit] / largest : 0
+  }));
 }
 
 type Interval = 'day' | 'month';

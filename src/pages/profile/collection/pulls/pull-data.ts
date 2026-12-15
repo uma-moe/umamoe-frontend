@@ -32,6 +32,7 @@ export async function loadPulls(accountId: string, signal: AbortSignal) {
 export interface Banner {
   name: string;
   image?: string;
+  pickups?: TimelineRecord['pickups'];
   standard: boolean;
   featured: ReadonlySet<number>;
 }
@@ -49,7 +50,8 @@ export function indexBanners(events: TimelineRecord[]) {
       event.gachaType === 3 &&
       (event.eventType === 'character_banner' || event.eventType === 'support_card_banner');
     const featured = new Set(standard ? event.pickupCardIds : []);
-    for (const id of ids) banners.set(id, { name, image: event.image, standard, featured });
+    for (const id of ids)
+      banners.set(id, { name, image: event.image, pickups: event.pickups, standard, featured });
   }
 
   return banners;

@@ -70,24 +70,19 @@ export function volumeOption({
   buckets,
   unit,
   dark,
-  matched,
-  community,
   bars
 }: {
   buckets: Bucket[];
   unit: Unit;
   dark: boolean;
-  matched: boolean;
-  community: boolean;
   bars: boolean;
 }): EChartsCoreOption {
   const palette = colors(dark);
   const color = unit === 'pulls' ? palette.game : palette.carats;
-  const showBars = bars || matched || buckets.length === 1;
+  const showBars = bars || buckets.length === 1;
   const theme = chartTheme(dark);
   let total = 0;
   const cumulative = buckets.map((bucket) => {
-    if (!bucket.pulls && community) return null;
     total += bucket[unit];
     return total;
   });
@@ -105,12 +100,12 @@ export function volumeOption({
           value: sum.toLocaleString()
         });
       }
-      if (!row.pulls) rows.push({ label: community ? 'No published data' : 'No synced pulls' });
+      if (!row.pulls) rows.push({ label: 'No synced pulls' });
       else {
         rows.push({ label: 'Pulls', value: row.pulls.toLocaleString() });
-        if (!matched) rows.push({ label: 'Reported free', value: row.free.toLocaleString() });
+        rows.push({ label: 'Reported free', value: row.free.toLocaleString() });
         rows.push({
-          label: matched ? 'Carats at full price' : 'Est. carats',
+          label: 'Est. carats',
           value: row.carats.toLocaleString()
         });
       }
@@ -120,7 +115,7 @@ export function volumeOption({
   const perPeriod = {
     type: 'bar',
     name: unit === 'pulls' ? 'Pulls' : 'Est. carats',
-    data: buckets.map((b) => (community && !b.pulls ? null : b[unit])),
+    data: buckets.map((b) => b[unit]),
     barMaxWidth: 34,
     barWidth: '64%',
     itemStyle: { color, borderRadius: [2, 2, 0, 0] }
@@ -133,8 +128,7 @@ export function volumeOption({
     axisLabel: { ...option.xAxis.axisLabel, interval, showMaxLabel: true, margin: 10 }
   };
   const dotSize = buckets.length > 18 ? 0 : 5;
-  let last = cumulative.length - 1;
-  while (last >= 0 && cumulative[last] === null) last--;
+  const last = cumulative.length - 1;
   return {
     ...option,
     grid: [
