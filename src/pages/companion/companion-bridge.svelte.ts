@@ -273,7 +273,14 @@ export class CompanionBridgeSession {
     batchPoster?: BatchIngestPoster
   ) {
     this.#fetcher = fetcher ?? ((input, init) => window.fetch(input, init));
-    const canUseWorker = !transport && !poster && !batchPoster && typeof Worker !== 'undefined';
+    // The Umapyon Mac webview tunnels loopback calls from page scripts only, so a worker socket would never connect.
+    const isInsideUmapyonWebview = '__umapyonBridge' in window;
+    const canUseWorker =
+      !transport &&
+      !poster &&
+      !batchPoster &&
+      typeof Worker !== 'undefined' &&
+      !isInsideUmapyonWebview;
     this.#useWorkerMode = canUseWorker;
 
     if (canUseWorker) {
