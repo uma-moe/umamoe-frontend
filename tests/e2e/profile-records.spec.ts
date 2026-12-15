@@ -76,12 +76,19 @@ test('public profile previews link to complete results and the trophy winners', 
   await expect(page.getByRole('table', { name: 'Runner results' })).toContainText('70%');
 
   await page.getByRole('link', { name: 'Catalog', exact: true }).click();
+  await expect(page.locator('.cup img')).toHaveAttribute(
+    'src',
+    /\/art\/races\/trophies\/1019\.webp$/
+  );
   await page.getByRole('button', { name: 'Details for Japan Cup' }).click();
   await expect(page.getByRole('dialog')).toContainText('Winning trainees');
   await expect(page.locator('.winners .line')).toHaveCount(2);
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Titles', exact: true }).click();
   await expect(page.getByText('Reach Team Rank D')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Details for Trusted Trainer' }).locator('img')
+  ).toHaveAttribute('src', /\/art\/ui\/titles\/100102\.webp$/);
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('unknown');
   await expect(page.getByText('No matching titles')).toBeVisible();
 });

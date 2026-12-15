@@ -15,6 +15,7 @@ export interface Progress extends MissionStatus {
   award?: Award;
 }
 export interface Entry {
+  art?: string;
   reward?: MissionReward;
   banner?: number;
   rank?: number | null;
@@ -227,6 +228,7 @@ function catalogEntries(source: Source): Entry[] {
     return Array.from(source.catalog.trophies, ([id, race]) => ({
       id,
       name: race.name,
+      art: race.art,
       group: race.grade ? 'G' + race.grade : 'Other',
       detail: courseLabel(race),
       banner: race.banner
@@ -236,6 +238,7 @@ function catalogEntries(source: Source): Entry[] {
   return Array.from(source.catalog.titles, ([id, title]) => ({
     id,
     name: title.name,
+    art: title.art,
     group: title.rank ? 'Rank ' + title.rank : 'Other',
     detail: title.goal ?? '',
     rank: title.rank

@@ -7,12 +7,14 @@ interface Course {
 }
 
 interface Trophy extends Course {
+  art?: string;
   name: string;
   grade: number;
   banner: number;
 }
 
 interface Title {
+  art?: string;
   name: string;
   goal: string | null;
   rank: number | null;
@@ -33,6 +35,7 @@ export interface MissionReward {
   name: string | null;
   quantity: number;
   art: string | null;
+  icon?: string;
 }
 
 type Row = Record<string, unknown>;
@@ -57,6 +60,22 @@ function integer(value: unknown) {
 
 function text(value: unknown) {
   if (typeof value !== 'string') throw new Error('Invalid text in the profile catalog');
+
+  return value;
+}
+
+const titlePath = /^\/art\/ui\/titles\/(?:heroes\/)?\d+\.webp$/;
+const trophyPath = /^\/art\/races\/trophies\/(?:tracks\/)?\d+\.webp$/;
+const rewardPath =
+  /^\/art\/(?:items\/\d+|support-cards\/\d+\/half|characters\/\d+\/icon|umas\/\d+\/portrait)\.webp$/;
+const rewardIconPath =
+  /^\/art\/(?:items\/pieces\/\d+|ui\/titles\/(?:heroes\/)?\d+|umas\/\d+-\d+\/dress)\.webp$/;
+
+function artwork(value: unknown, pattern: RegExp) {
+  if (value == null) return undefined;
+  if (typeof value !== 'string' || !pattern.test(value)) {
+    throw new Error('Invalid profile catalog artwork');
+  }
 
   return value;
 }
@@ -93,12 +112,14 @@ export function readProfileCatalog(value: unknown): ProfileCatalog {
     routineDailies: new Set(data.routineDailies.map(integer)),
     titles: indexById(data.titles, (title) => ({
       name: text(title.name),
+      art: artwork(title.art, titlePath),
       goal: title.goal == null ? null : text(title.goal),
       rank: title.rank == null ? null : integer(title.rank)
     })),
     meetings: indexById(data.meetings, course),
     trophies: indexById(data.trophies, (trophy) => ({
       ...course(trophy),
+      art: artwork(trophy.art, trophyPath),
       grade: integer(trophy.grade),
       banner: integer(trophy.banner)
     }))
@@ -107,22 +128,14 @@ export function readProfileCatalog(value: unknown): ProfileCatalog {
 
 function reward(value: unknown): MissionReward {
   const data = row(value);
-  const art = data.art == null ? null : text(data.art);
-  if (
-    art &&
-    !/^\/art\/(?:items\/\d+|support-cards\/\d+\/half|characters\/\d+\/icon|umas\/\d+\/portrait)\.webp$/.test(
-      art
-    )
-  ) {
-    throw new Error('Invalid mission reward artwork');
-  }
 
   return {
     id: integer(data.id),
     category: integer(data.category),
     name: data.name == null ? null : text(data.name),
     quantity: integer(data.quantity),
-    art
+    art: artwork(data.art, rewardPath) ?? null,
+    icon: artwork(data.icon, rewardIconPath)
   };
 }
 

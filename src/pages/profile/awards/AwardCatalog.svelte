@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import { titleArt, titleStar } from './title-art';
   import Combobox from '@/components/controls/Combobox.svelte';
   import { router } from '@/routes/router';
@@ -40,6 +41,8 @@
     characters?: ReadonlyMap<number, CharacterData>;
   }
   let { accountId, kind: section, records, characters, catalog }: Props = $props();
+  const unavailable = new SvelteSet<string>();
+  const heroBase = '/art/ui/titles/heroes/base.webp';
   let trainee = $state(String(router.route.search.trainee ?? ''));
   let category = $state<Kind>('title');
   let scope = $state<MissionScope>('all');
@@ -75,6 +78,13 @@
     })).sort((a, b) => a.label.localeCompare(b.label))
   );
   const target = $derived(kind === 'trophy' && names.has(Number(trainee)) ? Number(trainee) : null);
+
+  function bannerPath(path?: string) {
+    if (!path?.startsWith('/art/ui/titles/') || unavailable.has(path)) return;
+    if (path.startsWith('/art/ui/titles/heroes/') && unavailable.has(heroBase)) return;
+
+    return path;
+  }
 
   function chooseTarget(id: string) {
     trainee = id;
@@ -135,6 +145,49 @@
     return () => clearTimeout(timer);
   });
 </script>
+
+{#snippet titleBanner(path: string, name: string)}
+  <span
+    class="title-banner"
+    title={name}
+  >
+    {#if path.startsWith('/art/ui/titles/heroes/')}
+      <img
+        src={globalTreeLink(heroBase)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onerror={() => unavailable.add(heroBase)}
+      />
+    {/if}
+    <img
+      src={globalTreeLink(path)}
+      alt={name}
+      loading="lazy"
+      decoding="async"
+      onerror={() => unavailable.add(path)}
+    />
+  </span>
+{/snippet}
+
+{#snippet trophy(art: string | undefined, size: number)}
+  {#if art && !unavailable.has(art)}
+    <img
+      src={globalTreeLink(art)}
+      width={size}
+      height={size}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onerror={() => unavailable.add(art)}
+    />
+  {:else}
+    <Icon
+      name="trophy"
+      size={19}
+    />
+  {/if}
+{/snippet}
 
 <div class="catalog">
   {#if !section}
@@ -368,6 +421,7 @@
       {#each shown.slice(0, limit) as item (item.id)}
         {@const current = tracked.progress.get(item.id)}
         {@const award = data.progress.get(item.id)?.award}
+        {@const banner = bannerPath(item.art)}
         {@const detail = item.window ? missionTiming(item.window, now) : item.detail}
         <div
           class="entry"
@@ -375,7 +429,7 @@
           class:known
         >
           <div class="identity">
-            {#if kind === 'title'}
+            {#if kind === 'title' && !banner}
               <div class="award-art">
                 <Artwork
                   size="sm"
@@ -386,15 +440,13 @@
               </div>
             {/if}
             {#if kind === 'trophy'}
+              {@const statusText = current?.complete ? 'Earned' : 'No recorded win'}
               <span
                 class="cup"
-                class:earned={current?.complete}
-                title={current?.complete ? 'Earned' : 'No recorded win'}
+                class:earned={!known || current?.complete}
+                title={known ? statusText : undefined}
               >
-                <Icon
-                  name="trophy"
-                  size={19}
-                />
+                {@render trophy(item.art, 32)}
               </span>
             {/if}
             {#if item.banner}<img
@@ -404,7 +456,7 @@
                 alt=""
                 onerror={(event) => event.currentTarget.setAttribute('hidden', '')}
               />{/if}
-            <div>
+            <div class:with-banner={Boolean(banner)}>
               {#if kind !== 'mission'}
                 <button
                   type="button"
@@ -412,7 +464,11 @@
                   aria-label={'Details for ' + item.name}
                   onclick={() => showAward(item, award)}
                 >
-                  {item.name}
+                  {#if banner}
+                    {@render titleBanner(banner, item.name)}
+                  {:else}
+                    {item.name}
+                  {/if}
                   <Icon
                     name="info"
                     size={12}
@@ -439,19 +495,30 @@
               {#if item.reward}
                 {@const reward = item.reward}
                 {@const name = reward.name ?? 'Unknown reward'}
-                {#if reward.art}
-                  <Artwork
-                    src={globalTreeLink(reward.art)}
-                    size="sm"
-                    alt={name}
-                  />
+                {@const rewardBanner = bannerPath(reward.icon)}
+                {#if rewardBanner}
+                  {@render titleBanner(rewardBanner, name)}
+                {:else}
+                  {@const icon = reward.icon?.startsWith('/art/ui/titles/')
+                    ? undefined
+                    : reward.icon}
+                  {@const path = icon ?? reward.art}
+                  {#if path}
+                    <Artwork
+                      src={globalTreeLink(path)}
+                      fallbackSrc={icon && reward.art ? globalTreeLink(reward.art) : undefined}
+                      size="sm"
+                      alt=""
+                    />
+                  {/if}
+                  <span>
+                    {#if reward.quantity !== 1}
+                      <strong>{reward.quantity.toLocaleString('en-US')}</strong>
+                      {' '}
+                    {/if}
+                    {name}
+                  </span>
                 {/if}
-                <span>
-                  {#if reward.quantity !== 1}<strong>
-                      {reward.quantity.toLocaleString('en-US')}
-                    </strong>
-                    {' '}{/if}{name}
-                </span>
               {:else}
                 -
               {/if}
@@ -558,13 +625,18 @@
         >
           Track {goal.label} trophies
         </Button>{/if}
+      {@const banner = bannerPath(selected.entry.art)}
       <div class="stats">
-        <Artwork
-          size="lg"
-          src={titleArt(selected.entry, names, catalog)}
-          fallbackSrc={titleStar}
-          alt={selected.entry.name}
-        />
+        {#if banner}
+          {@render titleBanner(banner, selected.entry.name)}
+        {:else}
+          <Artwork
+            size="lg"
+            src={titleArt(selected.entry, names, catalog)}
+            fallbackSrc={titleStar}
+            alt={selected.entry.name}
+          />
+        {/if}
         {#if item.date}<span>
             Earned <strong>{recordDate(item.date)}</strong>
           </span>{/if}
@@ -575,6 +647,7 @@
       <p>{selected.entry.detail || 'No requirement recorded.'}</p>
     {:else}
       <div class="stats">
+        {@render trophy(selected.entry.art, 48)}
         <span
           class="grade"
           data-grade={selected.entry.group}

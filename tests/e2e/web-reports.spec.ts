@@ -97,7 +97,7 @@ test('mission completion switches between the full history and open Global event
   await expect(page.locator('.catalog .reward')).toContainText('Star Piece');
   await expect(page.locator('.catalog .reward img')).toHaveAttribute(
     'src',
-    /\/art\/umas\/101401\/portrait\.webp$/
+    /\/art\/items\/pieces\/101401\.webp$/
   );
 
   await page.getByRole('radio', { name: 'Available now' }).click();
@@ -115,6 +115,27 @@ test('mission completion switches between the full history and open Global event
   await expect(progress).toHaveAttribute('value', '2');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()?.width ?? 0
+  );
+});
+
+test('mission artwork falls back to the original reward when the new file is unavailable', async ({
+  page
+}) => {
+  await mockOwnerProfile(page, []);
+  await page.route(api + 'achievements/*', (route) => route.fulfill({ json: [] }));
+  await page.route('**/art/items/pieces/101401.webp', (route) => route.fulfill({ status: 404 }));
+
+  await page.goto('/profile/' + accountId + '/missions');
+  await page.locator('#collection-query').fill('#2000001');
+  await expect(page.locator('.reward img')).toHaveAttribute(
+    'src',
+    /\/art\/umas\/101401\/portrait\.webp$/
+  );
+
+  await page.locator('#collection-query').fill('#600101');
+  await expect(page.getByRole('img', { name: 'Trusted Trainer' })).toHaveAttribute(
+    'src',
+    /\/art\/ui\/titles\/100102\.webp$/
   );
 });
 

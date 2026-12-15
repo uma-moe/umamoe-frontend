@@ -144,3 +144,50 @@ it('recounts each category when the availability window changes', () => {
   expect(before.options.find((o) => o.value === 'Event dailies')?.description).toMatch(/^1 \/ /);
   expect(after.options.some((o) => o.description.startsWith('1 /'))).toBe(false);
 });
+
+it('maps game artwork to awards and keeps old catalog entries usable', () => {
+  const titles = entriesFor({ kind: 'title', catalog }, new Map());
+  const trophies = entriesFor({ kind: 'trophy', catalog }, new Map());
+
+  expect(titles.entries.find((item) => item.id === 100101)?.art).toBe('/art/ui/titles/100101.webp');
+  expect(trophies.entries.find((item) => item.id === 1019)?.art).toBe(
+    '/art/races/trophies/1019.webp'
+  );
+  expect(trophies.entries.find((item) => item.id === 1001)?.art).toBeUndefined();
+  expect(missions.find((item) => item.id === 600101)?.reward.icon).toBe(
+    '/art/ui/titles/100102.webp'
+  );
+});
+
+it('accepts character title layers, venue trophies and outfit rewards', () => {
+  const title = {
+    id: 701001,
+    name: 'Heroic Legend Special Week',
+    art: '/art/ui/titles/heroes/1001.webp'
+  };
+  const trophy = {
+    id: 2005,
+    name: 'Nakayama Kinen',
+    grade: 2,
+    banner: 2005,
+    art: '/art/races/trophies/tracks/10005.webp'
+  };
+  const reward = { ...missionFixture[0]?.reward, icon: '/art/umas/1001-901001/dress.webp' };
+
+  const profile = readProfileCatalog({ ...profileFixture, titles: [title], trophies: [trophy] });
+  const [mission] = readMissionCatalog([{ ...missionFixture[0], reward }]);
+
+  expect(profile.titles.get(title.id)?.art).toBe(title.art);
+  expect(profile.trophies.get(trophy.id)?.art).toBe(trophy.art);
+  expect(mission?.reward.icon).toBe(reward.icon);
+});
+
+it('rejects unexpected award and reward artwork locations', () => {
+  const title = { ...profileFixture.titles[0], art: 'https://other.invalid/title.webp' };
+  const trophy = { ...profileFixture.trophies[0], art: '/art/ui/titles/100101.webp' };
+  const reward = { ...missionFixture[0]?.reward, icon: '/art/items/pieces/../1.webp' };
+
+  expect(() => readProfileCatalog({ ...profileFixture, titles: [title] })).toThrow('artwork');
+  expect(() => readProfileCatalog({ ...profileFixture, trophies: [trophy] })).toThrow('artwork');
+  expect(() => readMissionCatalog([{ ...missionFixture[0], reward }])).toThrow('artwork');
+});

@@ -66,6 +66,7 @@
     "name": "Reach Team Rank D",
     "reward": {
       "art": "/art/items/55001.webp",
+      "icon": "/art/ui/titles/100102.webp",
       "category": 55,
       "id": 100102,
       "name": "Trusted Trainer",
@@ -111,6 +112,7 @@
     "name": "Daily: Complete a Career playthrough",
     "reward": {
       "art": "/art/umas/101401/portrait.webp",
+      "icon": "/art/items/pieces/101401.webp",
       "category": 102,
       "id": 101401,
       "name": "El Condor Pasa Star Piece",

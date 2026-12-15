@@ -1,12 +1,14 @@
 {
   "titles": [
     {
+      "art": "/art/ui/titles/100101.webp",
       "goal": "Default",
       "id": 100101,
       "name": "Rookie Trainer",
       "rank": 1
     },
     {
+      "art": "/art/ui/titles/100102.webp",
       "goal": "Reach Team Rank D",
       "id": 100102,
       "name": "Trusted Trainer",
@@ -30,6 +32,7 @@
       "venue": "Tokyo"
     },
     {
+      "art": "/art/races/trophies/1019.webp",
       "banner": 1019,
       "distance": 2400,
       "grade": 1,
