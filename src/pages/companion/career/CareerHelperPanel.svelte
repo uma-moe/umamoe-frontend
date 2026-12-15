@@ -83,6 +83,7 @@
     buildRacePreviewSimulatorHandoff,
     buildSampleCareerRacePreview,
     buildSamplePreRaceAnalysis,
+    careerRacePreviewFingerprint,
     parseGoalRankTarget,
     resolveCourseIdForPreview,
     runPreRaceAnalysis,
@@ -1666,7 +1667,7 @@
       '|',
       ...skillHints.map((h) => `${h.skillId}:${h.hintLevel}`)
     ].join(',');
-    const cacheKey = `${preview.capture_id}|${courseId}|${selectedStyle}|${targetRank}|${goalRankTarget ?? 0}|${spBudget}|${hasFastLearner ? 1 : 0}|${forceSkillScan ? 1 : 0}|${skillSig}`;
+    const cacheKey = `${careerRacePreviewFingerprint(preview)}|${courseId}|${selectedStyle}|${targetRank}|${goalRankTarget ?? 0}|${spBudget}|${hasFastLearner ? 1 : 0}|${forceSkillScan ? 1 : 0}|${skillSig}`;
 
     const cached = preRaceCache.get(cacheKey);
     if (cached) {
@@ -1734,17 +1735,13 @@
         });
     };
 
-    const debounceMs = preview.stage === 'projected' ? 120 : 0;
-    const timer =
-      debounceMs > 0
-        ? setTimeout(() => {
-            if (!controller.signal.aborted) runAnalysis();
-          }, debounceMs)
-        : null;
-    if (debounceMs === 0) runAnalysis();
+    const debounceMs = preview.stage === 'projected' ? 400 : 120;
+    const timer = setTimeout(() => {
+      if (!controller.signal.aborted) runAnalysis();
+    }, debounceMs);
 
     return () => {
-      if (timer !== null) clearTimeout(timer);
+      clearTimeout(timer);
       controller.abort();
     };
   });

@@ -2,7 +2,6 @@ import { skillIcon } from '@/lib/game-assets/art-links';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import {
-  buildFieldRunners,
   buildMonteCarloRequest,
   MAX_TIER_FAN_COUNT,
   type FieldRunner,
@@ -37,6 +36,136 @@ export const MIN_MEANINGFUL_GAIN_PCT = 5;
 const MAX_SINGLE_CANDIDATES = 8;
 const MAX_COMBO_CANDIDATES = 4;
 const COMPARISON_BATCH_SIZE = 4;
+const RUN_IN_PROGRESS_RETRY_DELAYS_MS = [350, 750, 1500] as const;
+
+let activePreRaceSimChain: Promise<void> = Promise.resolve();
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Cancelled', 'AbortError'));
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Cancelled', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
+function simulatorErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null;
+  const body = (error as { body?: unknown }).body;
+  if (body && typeof body === 'object') {
+    const rec = body as { error?: unknown; code?: unknown };
+    if (typeof rec.error === 'string') return rec.error;
+    if (typeof rec.code === 'string') return rec.code;
+  }
+  if (typeof body === 'string') {
+    if (body.includes('run_in_progress')) return 'run_in_progress';
+    if (body.includes('rate_limited')) return 'rate_limited';
+  }
+  const msg = (error as { message?: unknown }).message;
+  if (typeof msg === 'string') {
+    if (msg.includes('run_in_progress')) return 'run_in_progress';
+    if (msg.includes('rate_limited')) return 'rate_limited';
+  }
+  return null;
+}
+
+function isRunInProgressError(error: unknown): boolean {
+  const status = error && typeof error === 'object' ? (error as { status?: unknown }).status : null;
+  return status === 429 && simulatorErrorCode(error) === 'run_in_progress';
+}
+
+function isHardRateLimitError(error: unknown): boolean {
+  const status = error && typeof error === 'object' ? (error as { status?: unknown }).status : null;
+  return status === 429 && simulatorErrorCode(error) !== 'run_in_progress';
+}
+
+function runSerializedSimRequest<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const previous = activePreRaceSimChain;
+  let release!: () => void;
+  activePreRaceSimChain = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return (async () => {
+    await previous;
+    try {
+      for (let attempt = 0; ; attempt += 1) {
+        if (signal?.aborted) {
+          throw new DOMException('Cancelled', 'AbortError');
+        }
+        try {
+          return await work();
+        } catch (error) {
+          if (
+            isRunInProgressError(error) &&
+            attempt < RUN_IN_PROGRESS_RETRY_DELAYS_MS.length &&
+            !signal?.aborted
+          ) {
+            await sleepAbortable(RUN_IN_PROGRESS_RETRY_DELAYS_MS[attempt]!, signal);
+            continue;
+          }
+          throw error;
+        }
+      }
+    } finally {
+      release();
+    }
+  })();
+}
+
+function fnv1a32(input: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+export function careerRacePreviewFingerprint(preview: LiveCareerRacePreviewPayload): string {
+  const runnersKey = preview.runners
+    .map((r, idx) => {
+      const isPlayer = idx === preview.player_index;
+      const skills = [...r.skills]
+        .sort((a, b) => a.skill_id - b.skill_id || a.level - b.level)
+        .map((s) => `${s.skill_id}:${s.level}`)
+        .join(',');
+      const stylePart = isPlayer ? 0 : r.running_style;
+      return `${isPlayer ? 1 : 0}:${r.frame_order}:${r.card_id}:${r.chara_id}:${r.mob_id}:${stylePart}:${r.motivation}:${r.team_id}:${r.team_rank}:${r.single_mode_win_count}:${r.fan_count ?? ''}:${r.stats.join('.')}:${r.aptitudes.distance.join('.')}:${r.aptitudes.style.join('.')}:${r.aptitudes.ground.join('.')}:${skills}`;
+    })
+    .join(';');
+  const raw = `${preview.turn}|${preview.program_id}|${preview.race_instance_id}|${preview.course_id}|${preview.season}|${preview.weather}|${preview.ground_condition}|${preview.start_time}|${preview.player_index}|${runnersKey}`;
+  return `${preview.turn}:${preview.program_id}:${fnv1a32(raw).toString(16)}`;
+}
+
+export function deterministicCareerRaceSeed(
+  preview: LiveCareerRacePreviewPayload,
+  courseId: number,
+  runningStyle: number,
+  livePlayerSkills?: readonly LiveSkillPayload[]
+): number {
+  const skillKey = [...(livePlayerSkills ?? [])]
+    .sort((a, b) => a.skill_id - b.skill_id || a.level - b.level)
+    .map((s) => `${s.skill_id}:${s.level}`)
+    .join(',');
+  const hash = fnv1a32(
+    `${careerRacePreviewFingerprint(preview)}|${courseId}|${runningStyle}|${skillKey}`
+  );
+  const positive = hash & 0x7fffffff;
+  return positive > 0 ? positive : 1;
+}
 
 export type RunningStyleSimName = 'Nige' | 'Senko' | 'Sashi' | 'Oikomi' | 'Oonige';
 export type RunningStyleShortLabel = 'Front' | 'Pace' | 'Late' | 'End' | 'Runaway';
@@ -250,136 +379,6 @@ function playerPlaceInOrder(order: readonly number[] | undefined, playerIdx: num
   return pos >= 0 ? pos + 1 : order.length + 1;
 }
 
-function mergeMonteCarloAttempt(
-  base: MonteCarloResult,
-  retryResult: MonteCarloResult,
-  targetIndices: readonly number[]
-): MonteCarloResult {
-  const finish_order = base.finish_order.slice();
-  const finish_times = base.finish_times.slice();
-  const seeds = base.seeds.slice();
-  const last_spurt_decisions = base.last_spurt_decisions
-    ? base.last_spurt_decisions.slice()
-    : undefined;
-  const final_hp = base.final_hp ? base.final_hp.slice() : undefined;
-  const hp_deficit = base.hp_deficit ? base.hp_deficit.slice() : undefined;
-
-  for (let retryPos = 0; retryPos < targetIndices.length; retryPos += 1) {
-    const slot = targetIndices[retryPos]!;
-    if (retryResult.finish_order[retryPos]) {
-      finish_order[slot] = retryResult.finish_order[retryPos]!;
-    }
-    if (retryResult.finish_times[retryPos]) {
-      finish_times[slot] = retryResult.finish_times[retryPos]!;
-    }
-    if (retryResult.seeds[retryPos] !== undefined) {
-      seeds[slot] = retryResult.seeds[retryPos]!;
-    }
-    if (last_spurt_decisions && retryResult.last_spurt_decisions?.[retryPos]) {
-      last_spurt_decisions[slot] = retryResult.last_spurt_decisions[retryPos]!;
-    }
-    if (final_hp && retryResult.final_hp?.[retryPos]) {
-      final_hp[slot] = retryResult.final_hp[retryPos]!;
-    }
-    if (hp_deficit && retryResult.hp_deficit?.[retryPos]) {
-      hp_deficit[slot] = retryResult.hp_deficit[retryPos]!;
-    }
-  }
-
-  return {
-    ...base,
-    seeds,
-    finish_order,
-    finish_times,
-    ...(last_spurt_decisions ? { last_spurt_decisions } : {}),
-    ...(final_hp ? { final_hp } : {}),
-    ...(hp_deficit ? { hp_deficit } : {})
-  };
-}
-
-function mergeComparisonAttempts(params: {
-  attempt0: MonteCarloResult;
-  attempt1?: MonteCarloResult;
-  attempt1Indices?: readonly number[];
-  attempt2?: MonteCarloResult;
-  attempt2Indices?: readonly number[];
-  playerIdx: number;
-  goalProtectionRank: number;
-}): { merged: MonteCarloResult; rerollCount: number } {
-  const {
-    attempt0,
-    attempt1,
-    attempt1Indices,
-    attempt2,
-    attempt2Indices,
-    playerIdx,
-    goalProtectionRank
-  } = params;
-  const runs = attempt0.finish_order.length;
-  const idxToRetry1 = new Map<number, number>();
-  if (attempt1Indices) {
-    for (let i = 0; i < attempt1Indices.length; i += 1) {
-      idxToRetry1.set(attempt1Indices[i]!, i);
-    }
-  }
-  const idxToRetry2 = new Map<number, number>();
-  if (attempt2Indices) {
-    for (let i = 0; i < attempt2Indices.length; i += 1) {
-      idxToRetry2.set(attempt2Indices[i]!, i);
-    }
-  }
-
-  const finish_order = attempt0.finish_order.slice();
-  const finish_times = attempt0.finish_times.slice();
-  const seeds = attempt0.seeds.slice();
-  const last_spurt_decisions = attempt0.last_spurt_decisions
-    ? attempt0.last_spurt_decisions.slice()
-    : undefined;
-  const final_hp = attempt0.final_hp ? attempt0.final_hp.slice() : undefined;
-  const hp_deficit = attempt0.hp_deficit ? attempt0.hp_deficit.slice() : undefined;
-
-  let rerollCount = 0;
-  const copyRow = (slot: number, source: MonteCarloResult, srcPos: number) => {
-    if (source.finish_order[srcPos]) finish_order[slot] = source.finish_order[srcPos]!;
-    if (source.finish_times[srcPos]) finish_times[slot] = source.finish_times[srcPos]!;
-    if (source.seeds[srcPos] !== undefined) seeds[slot] = source.seeds[srcPos]!;
-    if (last_spurt_decisions && source.last_spurt_decisions?.[srcPos]) {
-      last_spurt_decisions[slot] = source.last_spurt_decisions[srcPos]!;
-    }
-    if (final_hp && source.final_hp?.[srcPos]) final_hp[slot] = source.final_hp[srcPos]!;
-    if (hp_deficit && source.hp_deficit?.[srcPos]) hp_deficit[slot] = source.hp_deficit[srcPos]!;
-  };
-
-  for (let slot = 0; slot < runs; slot += 1) {
-    if (playerPlaceInOrder(attempt0.finish_order[slot], playerIdx) <= goalProtectionRank) {
-      continue;
-    }
-    const pos1 = idxToRetry1.get(slot);
-    if (!attempt1 || pos1 === undefined) continue;
-    rerollCount += 1;
-    copyRow(slot, attempt1, pos1);
-    if (playerPlaceInOrder(attempt1.finish_order[pos1], playerIdx) <= goalProtectionRank) {
-      continue;
-    }
-    const pos2 = idxToRetry2.get(slot);
-    if (!attempt2 || pos2 === undefined) continue;
-    copyRow(slot, attempt2, pos2);
-  }
-
-  return {
-    rerollCount,
-    merged: {
-      ...attempt0,
-      seeds,
-      finish_order,
-      finish_times,
-      ...(last_spurt_decisions ? { last_spurt_decisions } : {}),
-      ...(final_hp ? { final_hp } : {}),
-      ...(hp_deficit ? { hp_deficit } : {})
-    }
-  };
-}
-
 export function ownUniqueSkillIdForCard(cardId: number): number | null {
   if (!Number.isInteger(cardId) || cardId < 100000 || cardId >= 200000) return null;
   const variant = cardId % 100;
@@ -576,87 +575,154 @@ export function summarizeCareerRaceOdds(
   const runs = result.finish_order.length;
   const runnerCount = preview.runners.length;
 
-  let winCount = 0;
-  let targetPassCount = 0;
-  let top3Count = 0;
-  let top5Count = 0;
-  let totalPlace = 0;
+  const useAnalyticalGoalProtection =
+    goalProtectionRank !== null && !options.rawAttempt0Result && runs > 0;
+
+  let rawTargetPassCount = 0;
+  let rawGoalFailCount = 0;
+  const playerPlaces = new Array<number>(runs);
+  for (let r = 0; r < runs; r += 1) {
+    const place = playerPlaceInOrder(result.finish_order[r], playerIdx);
+    playerPlaces[r] = place;
+    if (place <= targetRank) rawTargetPassCount += 1;
+    if (goalProtectionRank !== null && place > goalProtectionRank) {
+      rawGoalFailCount += 1;
+    }
+  }
+
+  let passWeight = 1;
+  let failWeight = 1;
+  if (useAnalyticalGoalProtection && rawGoalFailCount > 0 && rawGoalFailCount < runs) {
+    const q = rawGoalFailCount / runs;
+    passWeight = 1 + q + q * q;
+    failWeight = q * q;
+  }
+
+  let winWeight = 0;
+  let targetPassWeight = 0;
+  let top3Weight = 0;
+  let top5Weight = 0;
+  let totalPlaceWeight = 0;
   let bestPlace = runnerCount;
   let worstPlace = 1;
-  const histogram: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+  const histWeights: [number, number, number, number, number] = [0, 0, 0, 0, 0];
 
-  const runnerWins = new Array<number>(runnerCount).fill(0);
-  const runnerPlaceSums = new Array<number>(runnerCount).fill(0);
+  const runnerWinWeights = new Array<number>(runnerCount).fill(0);
+  const runnerPlaceWeights = new Array<number>(runnerCount).fill(0);
 
   for (let r = 0; r < runs; r += 1) {
     const order = result.finish_order[r] ?? [];
+    const weight =
+      useAnalyticalGoalProtection && goalProtectionRank !== null
+        ? (playerPlaces[r] ?? runnerCount) <= goalProtectionRank
+          ? passWeight
+          : failWeight
+        : 1;
     for (let pos = 0; pos < order.length; pos += 1) {
       const source = order[pos];
       if (source === undefined || source < 0 || source >= runnerCount) continue;
       const place = pos + 1;
-      runnerPlaceSums[source] = (runnerPlaceSums[source] ?? 0) + place;
-      if (place === 1) runnerWins[source] = (runnerWins[source] ?? 0) + 1;
+      runnerPlaceWeights[source] = (runnerPlaceWeights[source] ?? 0) + place * weight;
+      if (place === 1) runnerWinWeights[source] = (runnerWinWeights[source] ?? 0) + weight;
 
       if (source === playerIdx) {
-        totalPlace += place;
+        totalPlaceWeight += place * weight;
         if (place < bestPlace) bestPlace = place;
         if (place > worstPlace) worstPlace = place;
         if (place === 1) {
-          winCount += 1;
-          histogram[0] += 1;
+          winWeight += weight;
+          histWeights[0] += weight;
         } else if (place === 2) {
-          histogram[1] += 1;
+          histWeights[1] += weight;
         } else if (place === 3) {
-          histogram[2] += 1;
+          histWeights[2] += weight;
         } else if (place <= 5) {
-          histogram[3] += 1;
+          histWeights[3] += weight;
         } else {
-          histogram[4] += 1;
+          histWeights[4] += weight;
         }
-        if (place <= targetRank) targetPassCount += 1;
-        if (place <= 3) top3Count += 1;
-        if (place <= 5) top5Count += 1;
+        if (place <= targetRank) targetPassWeight += weight;
+        if (place <= 3) top3Weight += weight;
+        if (place <= 5) top5Weight += weight;
       }
+    }
+  }
+
+  const histogram: [number, number, number, number, number] = [
+    Math.round(histWeights[0]),
+    Math.round(histWeights[1]),
+    Math.round(histWeights[2]),
+    Math.round(histWeights[3]),
+    Math.round(histWeights[4])
+  ];
+  if (runs > 0) {
+    const histSum = histogram[0] + histogram[1] + histogram[2] + histogram[3] + histogram[4];
+    if (histSum !== runs) {
+      let maxIdx = 0;
+      for (let i = 1; i < 5; i += 1) {
+        if (histWeights[i]! > histWeights[maxIdx]!) maxIdx = i;
+      }
+      histogram[maxIdx] = Math.max(0, histogram[maxIdx]! + (runs - histSum));
     }
   }
 
   let fullSpurtPct: number | null = null;
   if (result.last_spurt_decisions && result.last_spurt_decisions.length === runs && runs > 0) {
-    let fullCount = 0;
+    let fullWeight = 0;
     for (let r = 0; r < runs; r += 1) {
-      if (result.last_spurt_decisions[r]?.[playerIdx] === 1) fullCount += 1;
+      const weight =
+        useAnalyticalGoalProtection && goalProtectionRank !== null
+          ? (playerPlaces[r] ?? runnerCount) <= goalProtectionRank
+            ? passWeight
+            : failWeight
+          : 1;
+      if (result.last_spurt_decisions[r]?.[playerIdx] === 1) fullWeight += weight;
     }
-    fullSpurtPct = round1((fullCount / runs) * 100);
+    fullSpurtPct = round1((fullWeight / runs) * 100);
   }
 
   let survivedPct: number | null = null;
   if (result.final_hp && result.final_hp.length === runs && runs > 0) {
-    let survivedCount = 0;
+    let survivedWeight = 0;
     for (let r = 0; r < runs; r += 1) {
+      const weight =
+        useAnalyticalGoalProtection && goalProtectionRank !== null
+          ? (playerPlaces[r] ?? runnerCount) <= goalProtectionRank
+            ? passWeight
+            : failWeight
+          : 1;
       const hp = result.final_hp[r]?.[playerIdx];
-      if (typeof hp === 'number' && hp > 0) survivedCount += 1;
+      if (typeof hp === 'number' && hp > 0) survivedWeight += weight;
     }
-    survivedPct = round1((survivedCount / runs) * 100);
+    survivedPct = round1((survivedWeight / runs) * 100);
   }
 
   let avgHpDeficit: number | null = null;
   if (result.hp_deficit && result.hp_deficit.length === runs && runs > 0) {
     let deficitSum = 0;
     for (let r = 0; r < runs; r += 1) {
+      const weight =
+        useAnalyticalGoalProtection && goalProtectionRank !== null
+          ? (playerPlaces[r] ?? runnerCount) <= goalProtectionRank
+            ? passWeight
+            : failWeight
+          : 1;
       const d = result.hp_deficit[r]?.[playerIdx];
-      if (typeof d === 'number' && d > 0) deficitSum += d;
+      if (typeof d === 'number' && d > 0) deficitSum += d * weight;
     }
     avgHpDeficit = Math.round(deficitSum / runs);
   }
 
   const denom = Math.max(1, runs);
-  const winPct = round1((winCount / denom) * 100);
-  const targetPassPct = round1((targetPassCount / denom) * 100);
+  const winCount = Math.max(0, Math.min(runs, Math.round(winWeight)));
+  const targetPassCount = Math.max(0, Math.min(runs, Math.round(targetPassWeight)));
+  const winPct = round1((winWeight / denom) * 100);
+  const targetPassPct = round1((targetPassWeight / denom) * 100);
   const failCount = Math.max(0, runs - targetPassCount);
-  const failPct = round1((failCount / denom) * 100);
+  const failPct = round1(((denom - targetPassWeight) / denom) * 100);
 
-  let rawTargetPassPct = targetPassPct;
-  let rawFailPct = failPct;
+  let rawTargetPassPct = round1((rawTargetPassCount / denom) * 100);
+  let rawFailPct = round1(((denom - rawTargetPassCount) / denom) * 100);
   if (options.rawAttempt0Result && options.rawAttempt0Result.finish_order.length > 0) {
     const rawRuns = options.rawAttempt0Result.finish_order.length;
     let rawPass = 0;
@@ -668,11 +734,14 @@ export function summarizeCareerRaceOdds(
     rawTargetPassPct = round1((rawPass / rawRuns) * 100);
     rawFailPct = round1(((rawRuns - rawPass) / rawRuns) * 100);
   }
-  const rerollCount = Math.max(0, Math.min(runs, options.rerollCount ?? 0));
+  const rerollCount = Math.max(
+    0,
+    Math.min(runs, options.rerollCount ?? (useAnalyticalGoalProtection ? rawGoalFailCount : 0))
+  );
   const rerollPct = round1((rerollCount / denom) * 100);
-  const top3Pct = round1((top3Count / denom) * 100);
-  const top5Pct = round1((top5Count / denom) * 100);
-  const avgPlace = runs > 0 ? round1(totalPlace / runs) : 0;
+  const top3Pct = round1((top3Weight / denom) * 100);
+  const top5Pct = round1((top5Weight / denom) * 100);
+  const avgPlace = runs > 0 ? round1(totalPlaceWeight / runs) : 0;
 
   const hpShortage =
     (fullSpurtPct !== null && fullSpurtPct < 85) || (survivedPct !== null && survivedPct < 95);
@@ -690,8 +759,8 @@ export function summarizeCareerRaceOdds(
         charaId: runner.chara_id,
         mobId: runner.mob_id,
         stats: runner.stats,
-        winPct: round1(((runnerWins[idx] ?? 0) / denom) * 100),
-        avgPlace: runs > 0 ? round1((runnerPlaceSums[idx] ?? 0) / runs) : runnerCount
+        winPct: round1(((runnerWinWeights[idx] ?? 0) / denom) * 100),
+        avgPlace: runs > 0 ? round1((runnerPlaceWeights[idx] ?? 0) / runs) : runnerCount
       };
     })
     .filter((item): item is CareerRaceThreat => item !== null)
@@ -1223,19 +1292,10 @@ async function runProtectedComparisonBatches(params: {
   baseInput: MonteCarloInput;
   seeds0: number[];
   alternatives: Array<{ name: string; runner: FieldRunner }>;
-  goalProtectionRank: number | null;
   simulator: PreRaceSimulatorClient;
   signal?: AbortSignal;
-}): Promise<
-  Array<{
-    name: string;
-    merged: MonteCarloResult;
-    attempt0: MonteCarloResult;
-    rerollCount: number;
-  }>
-> {
-  const { preview, baseInput, seeds0, alternatives, goalProtectionRank, simulator, signal } =
-    params;
+}): Promise<Array<{ name: string; result: MonteCarloResult }>> {
+  const { preview, baseInput, seeds0, alternatives, simulator, signal } = params;
   if (alternatives.length === 0) return [];
   const playerIdx = preview.player_index;
   const chunks: Array<Array<{ name: string; runner: FieldRunner }>> = [];
@@ -1243,120 +1303,34 @@ async function runProtectedComparisonBatches(params: {
     chunks.push(alternatives.slice(i, i + COMPARISON_BATCH_SIZE));
   }
 
-  const runChunk = async (
-    chunk: Array<{ name: string; runner: FieldRunner }>
-  ): Promise<
-    Array<{
-      name: string;
-      merged: MonteCarloResult;
-      attempt0: MonteCarloResult;
-      rerollCount: number;
-    }>
-  > => {
-    const attempt0Resp = await simulator.comparison({
-      body: {
-        input: baseInput,
-        seeds: seeds0,
-        source_input_index: playerIdx,
-        alternatives: chunk.map((alt) => ({ name: alt.name, runner: alt.runner }))
-      },
-      signal
-    });
+  const results: Array<{ name: string; result: MonteCarloResult }> = [];
+  for (const chunk of chunks) {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    const attempt0ByName = new Map(attempt0Resp.result.alternatives);
-
-    if (!goalProtectionRank) {
-      return attempt0Resp.result.alternatives.map(([name, attempt0]) => ({
-        name,
-        merged: attempt0,
-        attempt0,
-        rerollCount: 0
-      }));
-    }
-
-    const failedSet1 = new Set<number>();
-    for (const [, res] of attempt0Resp.result.alternatives) {
-      for (let i = 0; i < res.finish_order.length; i += 1) {
-        if (playerPlaceInOrder(res.finish_order[i], playerIdx) > goalProtectionRank) {
-          failedSet1.add(i);
-        }
-      }
-    }
-    const failedIndices1 = Array.from(failedSet1).sort((a, b) => a - b);
-    let attempt1ByName = new Map<string, MonteCarloResult>();
-    let failedIndices2: number[] = [];
-    let attempt2ByName = new Map<string, MonteCarloResult>();
-
-    if (failedIndices1.length > 0) {
-      const seeds1 = failedIndices1.map((i) => deriveCareerGoalRerollSeed(seeds0[i]!, 1));
-      const attempt1Resp = await simulator.comparison({
-        body: {
-          input: baseInput,
-          seeds: seeds1,
-          source_input_index: playerIdx,
-          alternatives: chunk.map((alt) => ({ name: alt.name, runner: alt.runner }))
-        },
+    try {
+      const resp = await runSerializedSimRequest(
+        () =>
+          simulator.comparison({
+            body: {
+              input: baseInput,
+              seeds: seeds0,
+              source_input_index: playerIdx,
+              alternatives: chunk.map((alt) => ({ name: alt.name, runner: alt.runner }))
+            },
+            signal
+          }),
         signal
-      });
+      );
       if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-      attempt1ByName = new Map(attempt1Resp.result.alternatives);
-
-      const failedSet2 = new Set<number>();
-      for (const [name, res1] of attempt1Resp.result.alternatives) {
-        const res0 = attempt0ByName.get(name);
-        if (!res0) continue;
-        for (let pos = 0; pos < failedIndices1.length; pos += 1) {
-          const slot = failedIndices1[pos]!;
-          if (
-            playerPlaceInOrder(res0.finish_order[slot], playerIdx) > goalProtectionRank &&
-            playerPlaceInOrder(res1.finish_order[pos], playerIdx) > goalProtectionRank
-          ) {
-            failedSet2.add(slot);
-          }
-        }
+      for (const [name, result] of resp.result.alternatives) {
+        results.push({ name, result });
       }
-      failedIndices2 = Array.from(failedSet2).sort((a, b) => a - b);
-      if (failedIndices2.length > 0) {
-        const seeds2 = failedIndices2.map((i) => deriveCareerGoalRerollSeed(seeds0[i]!, 2));
-        const attempt2Resp = await simulator.comparison({
-          body: {
-            input: baseInput,
-            seeds: seeds2,
-            source_input_index: playerIdx,
-            alternatives: chunk.map((alt) => ({ name: alt.name, runner: alt.runner }))
-          },
-          signal
-        });
-        if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        attempt2ByName = new Map(attempt2Resp.result.alternatives);
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw new DOMException('Cancelled', 'AbortError');
       }
-    }
-
-    return attempt0Resp.result.alternatives.map(([name, attempt0]) => {
-      const { merged, rerollCount } = mergeComparisonAttempts({
-        attempt0,
-        attempt1: attempt1ByName.get(name),
-        attempt1Indices: failedIndices1,
-        attempt2: attempt2ByName.get(name),
-        attempt2Indices: failedIndices2,
-        playerIdx,
-        goalProtectionRank
-      });
-      return { name, merged, attempt0, rerollCount };
-    });
-  };
-
-  const settled = await Promise.allSettled(chunks.map((chunk) => runChunk(chunk)));
-  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-  const results: Array<{
-    name: string;
-    merged: MonteCarloResult;
-    attempt0: MonteCarloResult;
-    rerollCount: number;
-  }> = [];
-  for (const outcome of settled) {
-    if (outcome.status === 'fulfilled') {
-      results.push(...outcome.value);
+      if (isHardRateLimitError(error)) {
+        break;
+      }
     }
   }
   return results;
@@ -1406,83 +1380,30 @@ export async function runPreRaceAnalysis(params: {
   const safeTargetPct = safeThresholdForTarget(targetRank);
   const runs = params.runs ?? CAREER_PRE_RACE_RUNS;
 
+  const deterministicSeed =
+    params.seed ?? deterministicCareerRaceSeed(preview, courseId, activeStyle, livePlayerSkills);
   const baseBody = buildCareerRaceMonteCarloBody(preview, {
     courseId,
     runningStyleOverride: activeStyle,
     livePlayerSkills,
     runs,
-    seed: params.seed
+    seed: deterministicSeed
   });
 
-  const baselineAttempt0 = await simulator.monteCarlo({
-    body: { ...baseBody },
-    signal
-  });
-  const seeds = baselineAttempt0.result.seeds;
-  let baselineEffective = baselineAttempt0.result;
-  let baselineRerollCount = 0;
-
-  if (goalProtectionRank !== null && seeds.length > 0) {
-    const failedIndices1: number[] = [];
-    for (let i = 0; i < baselineAttempt0.result.finish_order.length; i += 1) {
-      if (
-        playerPlaceInOrder(baselineAttempt0.result.finish_order[i], preview.player_index) >
-        goalProtectionRank
-      ) {
-        failedIndices1.push(i);
-      }
-    }
-    baselineRerollCount = failedIndices1.length;
-
-    if (failedIndices1.length > 0) {
-      const seeds1 = failedIndices1.map((i) => deriveCareerGoalRerollSeed(seeds[i]!, 1));
-      const retry1Body = buildCareerRaceMonteCarloBody(preview, {
-        courseId,
-        runningStyleOverride: activeStyle,
-        livePlayerSkills,
-        seeds: seeds1
-      });
-      const retry1 = await simulator.monteCarlo({
-        body: { ...retry1Body },
+  const baselineAttempt0 = await runSerializedSimRequest(
+    () =>
+      simulator.monteCarlo({
+        body: { ...baseBody },
         signal
-      });
-      baselineEffective = mergeMonteCarloAttempt(baselineEffective, retry1.result, failedIndices1);
-
-      const failedIndices2: number[] = [];
-      for (let pos = 0; pos < failedIndices1.length; pos += 1) {
-        if (
-          playerPlaceInOrder(retry1.result.finish_order[pos], preview.player_index) >
-          goalProtectionRank
-        ) {
-          failedIndices2.push(failedIndices1[pos]!);
-        }
-      }
-      if (failedIndices2.length > 0) {
-        const seeds2 = failedIndices2.map((i) => deriveCareerGoalRerollSeed(seeds[i]!, 2));
-        const retry2Body = buildCareerRaceMonteCarloBody(preview, {
-          courseId,
-          runningStyleOverride: activeStyle,
-          livePlayerSkills,
-          seeds: seeds2
-        });
-        const retry2 = await simulator.monteCarlo({
-          body: { ...retry2Body },
-          signal
-        });
-        baselineEffective = mergeMonteCarloAttempt(
-          baselineEffective,
-          retry2.result,
-          failedIndices2
-        );
-      }
-    }
-  }
+      }),
+    signal
+  );
+  const seeds = baselineAttempt0.result.seeds;
+  const baselineEffective = baselineAttempt0.result;
 
   const baseline = summarizeCareerRaceOdds(preview, baselineEffective, {
     targetRank,
-    goalProtectionRank,
-    rawAttempt0Result: goalProtectionRank !== null ? baselineAttempt0.result : null,
-    rerollCount: baselineRerollCount
+    goalProtectionRank
   });
 
   const currentStyleOption: PreRaceStyleOption = {
@@ -1500,7 +1421,8 @@ export async function runPreRaceAnalysis(params: {
   };
 
   const shouldScanUpgrades =
-    Boolean(params.forceSkillScan) || baseline.targetPassPct < safeTargetPct;
+    Boolean(params.forceSkillScan) ||
+    (preview.stage !== 'started' && baseline.targetPassPct < safeTargetPct);
   const styleOptions: PreRaceStyleOption[] = [currentStyleOption];
   const skillOptions: PreRaceSkillOption[] = [];
   let checkedSkillCount = 0;
@@ -1512,18 +1434,6 @@ export async function runPreRaceAnalysis(params: {
       ? []
       : ([1, 2, 3, 4] as const).filter((code) => code !== activeNormalized);
 
-    const singleCandidates = buildBuyablePreRaceCandidates({
-      preview,
-      runningStyle: activeStyle,
-      spBudget,
-      hasFastLearner,
-      learnedSkills,
-      skillHints,
-      skillsCatalog,
-      hpShortage: baseline.hpShortage
-    });
-    checkedSkillCount = singleCandidates.length;
-
     const styleAlternatives = alternateStyleCodes.map((code) => ({
       name: `style:${code}`,
       runner: buildPlayerRunnerVariant(preview, baseBody.input, {
@@ -1532,45 +1442,21 @@ export async function runPreRaceAnalysis(params: {
       })
     }));
 
-    const skillAlternatives = singleCandidates.map((cand) => ({
-      name: cand.id,
-      runner: buildPlayerRunnerVariant(preview, baseBody.input, {
-        runningStyle: activeStyle,
-        livePlayerSkills,
-        extraSkillIds: cand.skillIdsToAdd
-      })
-    }));
-
-    const candidateById = new Map(singleCandidates.map((c) => [c.id, c]));
-    const [styleResults, skillResults] = await Promise.all([
-      runProtectedComparisonBatches({
-        preview,
-        baseInput: baseBody.input,
-        seeds0: seeds,
-        alternatives: styleAlternatives,
-        goalProtectionRank,
-        simulator,
-        signal
-      }),
-      runProtectedComparisonBatches({
-        preview,
-        baseInput: baseBody.input,
-        seeds0: seeds,
-        alternatives: skillAlternatives,
-        goalProtectionRank,
-        simulator,
-        signal
-      })
-    ]);
+    const styleResults = await runProtectedComparisonBatches({
+      preview,
+      baseInput: baseBody.input,
+      seeds0: seeds,
+      alternatives: styleAlternatives,
+      simulator,
+      signal
+    });
 
     for (const item of styleResults) {
       const code = Number(item.name.replace('style:', ''));
       if (!Number.isInteger(code) || code < 1 || code > 4) continue;
-      const summary = summarizeCareerRaceOdds(preview, item.merged, {
+      const summary = summarizeCareerRaceOdds(preview, item.result, {
         targetRank,
-        goalProtectionRank,
-        rawAttempt0Result: goalProtectionRank !== null ? item.attempt0 : null,
-        rerollCount: item.rerollCount
+        goalProtectionRank
       });
       styleOptions.push({
         runningStyle: code,
@@ -1583,99 +1469,132 @@ export async function runPreRaceAnalysis(params: {
       });
     }
 
-    for (const item of skillResults) {
-      const cand = candidateById.get(item.name);
-      if (!cand) continue;
-      const summary = summarizeCareerRaceOdds(preview, item.merged, {
-        targetRank,
-        goalProtectionRank,
-        rawAttempt0Result: goalProtectionRank !== null ? item.attempt0 : null,
-        rerollCount: item.rerollCount
+    const freeStyleAlreadySafe = styleOptions.some(
+      (s) => !s.isCurrent && s.summary.targetPassPct >= safeTargetPct
+    );
+    const shouldScanSkills = Boolean(params.forceSkillScan) || !freeStyleAlreadySafe;
+
+    if (shouldScanSkills) {
+      const singleCandidates = buildBuyablePreRaceCandidates({
+        preview,
+        runningStyle: activeStyle,
+        spBudget,
+        hasFastLearner,
+        learnedSkills,
+        skillHints,
+        skillsCatalog,
+        hpShortage: baseline.hpShortage
       });
-      skillOptions.push(
-        makeSkillOption({
-          id: cand.id,
-          skills: [cand],
-          spBudget,
-          safeTargetPct,
-          baseline,
-          summary
+      checkedSkillCount = singleCandidates.length;
+
+      const skillAlternatives = singleCandidates.map((cand) => ({
+        name: cand.id,
+        runner: buildPlayerRunnerVariant(preview, baseBody.input, {
+          runningStyle: activeStyle,
+          livePlayerSkills,
+          extraSkillIds: cand.skillIdsToAdd
         })
-      );
-    }
+      }));
 
-    const alreadyHasFreeOrSingleSafe =
-      styleOptions.some((s) => !s.isCurrent && s.summary.targetPassPct >= safeTargetPct) ||
-      skillOptions.some((s) => s.meetsSafeTarget);
+      const candidateById = new Map(singleCandidates.map((c) => [c.id, c]));
+      const skillResults = await runProtectedComparisonBatches({
+        preview,
+        baseInput: baseBody.input,
+        seeds0: seeds,
+        alternatives: skillAlternatives,
+        simulator,
+        signal
+      });
 
-    if (!alreadyHasFreeOrSingleSafe && skillOptions.length >= 2) {
-      const positiveSingles = [...skillOptions]
-        .filter((s) => s.targetGainPct > 0 || s.winGainPct > 0)
-        .sort(
-          (a, b) =>
-            b.gainPer100Sp - a.gainPer100Sp ||
-            b.targetGainPct - a.targetGainPct ||
-            a.totalSpCost - b.totalSpCost
-        )
-        .slice(0, 4);
-
-      const comboPairs: Array<{
-        id: string;
-        a: PreRaceBuyableSkill;
-        b: PreRaceBuyableSkill;
-        cost: number;
-      }> = [];
-      for (let i = 0; i < positiveSingles.length; i += 1) {
-        for (let j = i + 1; j < positiveSingles.length; j += 1) {
-          const a = positiveSingles[i]!.skills[0]!;
-          const b = positiveSingles[j]!.skills[0]!;
-          if (a.sparkKey === b.sparkKey) continue;
-          const cost = a.spCost + b.spCost;
-          if (cost > spBudget) continue;
-          comboPairs.push({ id: `combo:${a.skillId}+${b.skillId}`, a, b, cost });
-        }
-      }
-      comboPairs.sort((x, y) => x.cost - y.cost);
-      const selectedCombos = comboPairs.slice(0, MAX_COMBO_CANDIDATES);
-      checkedComboCount = selectedCombos.length;
-
-      if (selectedCombos.length > 0) {
-        const comboById = new Map(selectedCombos.map((p) => [p.id, p]));
-        const comboResults = await runProtectedComparisonBatches({
-          preview,
-          baseInput: baseBody.input,
-          seeds0: seeds,
-          alternatives: selectedCombos.map((pair) => ({
-            name: pair.id,
-            runner: buildPlayerRunnerVariant(preview, baseBody.input, {
-              runningStyle: activeStyle,
-              livePlayerSkills,
-              extraSkillIds: [...pair.a.skillIdsToAdd, ...pair.b.skillIdsToAdd]
-            })
-          })),
-          goalProtectionRank,
-          simulator,
-          signal
+      for (const item of skillResults) {
+        const cand = candidateById.get(item.name);
+        if (!cand) continue;
+        const summary = summarizeCareerRaceOdds(preview, item.result, {
+          targetRank,
+          goalProtectionRank
         });
-        for (const item of comboResults) {
-          const pair = comboById.get(item.name);
-          if (!pair) continue;
-          const summary = summarizeCareerRaceOdds(preview, item.merged, {
-            targetRank,
-            goalProtectionRank,
-            rawAttempt0Result: goalProtectionRank !== null ? item.attempt0 : null,
-            rerollCount: item.rerollCount
+        skillOptions.push(
+          makeSkillOption({
+            id: cand.id,
+            skills: [cand],
+            spBudget,
+            safeTargetPct,
+            baseline,
+            summary
+          })
+        );
+      }
+
+      const alreadyHasFreeOrSingleSafe =
+        freeStyleAlreadySafe || skillOptions.some((s) => s.meetsSafeTarget);
+      const allowComboScan = Boolean(params.forceSkillScan) || preview.stage !== 'projected';
+
+      if (allowComboScan && !alreadyHasFreeOrSingleSafe && skillOptions.length >= 2) {
+        const positiveSingles = [...skillOptions]
+          .filter((s) => s.targetGainPct > 0 || s.winGainPct > 0)
+          .sort(
+            (a, b) =>
+              b.gainPer100Sp - a.gainPer100Sp ||
+              b.targetGainPct - a.targetGainPct ||
+              a.totalSpCost - b.totalSpCost
+          )
+          .slice(0, 4);
+
+        const comboPairs: Array<{
+          id: string;
+          a: PreRaceBuyableSkill;
+          b: PreRaceBuyableSkill;
+          cost: number;
+        }> = [];
+        for (let i = 0; i < positiveSingles.length; i += 1) {
+          for (let j = i + 1; j < positiveSingles.length; j += 1) {
+            const a = positiveSingles[i]!.skills[0]!;
+            const b = positiveSingles[j]!.skills[0]!;
+            if (a.sparkKey === b.sparkKey) continue;
+            const cost = a.spCost + b.spCost;
+            if (cost > spBudget) continue;
+            comboPairs.push({ id: `combo:${a.skillId}+${b.skillId}`, a, b, cost });
+          }
+        }
+        comboPairs.sort((x, y) => x.cost - y.cost);
+        const selectedCombos = comboPairs.slice(0, MAX_COMBO_CANDIDATES);
+        checkedComboCount = selectedCombos.length;
+
+        if (selectedCombos.length > 0) {
+          const comboById = new Map(selectedCombos.map((p) => [p.id, p]));
+          const comboResults = await runProtectedComparisonBatches({
+            preview,
+            baseInput: baseBody.input,
+            seeds0: seeds,
+            alternatives: selectedCombos.map((pair) => ({
+              name: pair.id,
+              runner: buildPlayerRunnerVariant(preview, baseBody.input, {
+                runningStyle: activeStyle,
+                livePlayerSkills,
+                extraSkillIds: [...pair.a.skillIdsToAdd, ...pair.b.skillIdsToAdd]
+              })
+            })),
+            simulator,
+            signal
           });
-          skillOptions.push(
-            makeSkillOption({
-              id: pair.id,
-              skills: [pair.a, pair.b],
-              spBudget,
-              safeTargetPct,
-              baseline,
-              summary
-            })
-          );
+          for (const item of comboResults) {
+            const pair = comboById.get(item.name);
+            if (!pair) continue;
+            const summary = summarizeCareerRaceOdds(preview, item.result, {
+              targetRank,
+              goalProtectionRank
+            });
+            skillOptions.push(
+              makeSkillOption({
+                id: pair.id,
+                skills: [pair.a, pair.b],
+                spBudget,
+                safeTargetPct,
+                baseline,
+                summary
+              })
+            );
+          }
         }
       }
     }

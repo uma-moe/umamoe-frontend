@@ -78,6 +78,20 @@ describe('typed HTTP middleware pipeline', () => {
     expect(onRateLimit).toHaveBeenCalledWith({ retryAfterSeconds: 12, url: '/search/query' });
   });
 
+  it('does not trigger global rate-limit dialog on transient 429 run_in_progress collisions', async () => {
+    const onRateLimit = vi.fn();
+    const fetcher = vi.fn(async () => Response.json({ error: 'run_in_progress' }, { status: 429 }));
+
+    await expect(
+      createHttpClient({ fetcher, onRateLimit }).request('/api/sim/comparison', {
+        method: 'POST',
+        body: {}
+      })
+    ).rejects.toMatchObject({ status: 429, body: { error: 'run_in_progress' } });
+
+    expect(onRateLimit).not.toHaveBeenCalled();
+  });
+
   it('sends initial own-API reads via warmup while priming Turnstile, and retries with proof if warmup is rejected', async () => {
     let cached: string | undefined;
     const onRateLimit = vi.fn();

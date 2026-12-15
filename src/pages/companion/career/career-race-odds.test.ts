@@ -8,7 +8,9 @@ import {
   buildSampleCareerRacePreview,
   buildSamplePreRaceAnalysis,
   careerGoalRerollSeedCandidates,
+  careerRacePreviewFingerprint,
   deriveCareerGoalRerollSeed,
+  deterministicCareerRaceSeed,
   normalizeRunnerSkillsForSim,
   ownUniqueSkillIdForCard,
   parseGoalRankTarget,
@@ -137,41 +139,19 @@ describe('career-race-odds', () => {
     );
   });
 
-  it('applies career goal protection rerolls (up to 2 attempts) on goal races and saves SP when protected', async () => {
+  it('applies career goal protection analytically in a single Monte Carlo call and saves SP when protected', async () => {
     const preview = buildSampleCareerRacePreview();
     const attempt0Places = [...new Array<number>(75).fill(1), ...new Array<number>(25).fill(5)];
-    const attempt1Places = [...new Array<number>(20).fill(2), ...new Array<number>(5).fill(6)];
-    const attempt2Places = [1, 2, 3, 2, 5];
 
-    const mcSpy = vi
-      .fn()
-      .mockResolvedValueOnce({
-        result: makeMonteCarloResult(
-          100,
-          preview.runners.length,
-          preview.player_index,
-          attempt0Places
-        ),
-        raw: ''
-      })
-      .mockResolvedValueOnce({
-        result: makeMonteCarloResult(
-          25,
-          preview.runners.length,
-          preview.player_index,
-          attempt1Places
-        ),
-        raw: ''
-      })
-      .mockResolvedValueOnce({
-        result: makeMonteCarloResult(
-          5,
-          preview.runners.length,
-          preview.player_index,
-          attempt2Places
-        ),
-        raw: ''
-      });
+    const mcSpy = vi.fn().mockResolvedValueOnce({
+      result: makeMonteCarloResult(
+        100,
+        preview.runners.length,
+        preview.player_index,
+        attempt0Places
+      ),
+      raw: ''
+    });
     const compareSpy = vi.fn();
 
     const analysis = await runPreRaceAnalysis({
@@ -189,53 +169,33 @@ describe('career-race-odds', () => {
       seed: 1000
     });
 
-    expect(mcSpy).toHaveBeenCalledTimes(3);
-    const secondCallBody = mcSpy.mock.calls[1]![0].body as { seeds: number[]; isCareer: boolean };
-    expect(secondCallBody.isCareer).toBe(true);
-    expect(secondCallBody.seeds).toHaveLength(25);
-    expect(secondCallBody.seeds[0]).toBe(deriveCareerGoalRerollSeed(1075, 1));
-    const thirdCallBody = mcSpy.mock.calls[2]![0].body as { seeds: number[] };
-    expect(thirdCallBody.seeds).toHaveLength(5);
-    expect(thirdCallBody.seeds[0]).toBe(deriveCareerGoalRerollSeed(1095, 2));
-
+    expect(mcSpy).toHaveBeenCalledTimes(1);
     expect(analysis.baseline.goalProtectionRank).toBe(3);
     expect(analysis.baseline.rawTargetPassPct).toBe(75);
     expect(analysis.baseline.rerollCount).toBe(25);
-    expect(analysis.baseline.targetPassPct).toBe(99);
-    expect(analysis.baseline.failPct).toBe(1);
+    expect(analysis.baseline.targetPassPct).toBe(98.4);
+    expect(analysis.baseline.failPct).toBe(1.6);
     expect(analysis.recommendation.kind).toBe('save_already_safe');
     expect(compareSpy).not.toHaveBeenCalled();
   });
 
-  it('only triggers goal protection on goal failures even when evaluating Win 1st on a Top 3 goal', async () => {
+  it('only applies goal protection to goal failures even when evaluating Win 1st on a Top 3 goal', async () => {
     const preview = buildSampleCareerRacePreview();
     const attempt0Places = [
       ...new Array<number>(40).fill(1),
       ...new Array<number>(50).fill(2),
       ...new Array<number>(10).fill(6)
     ];
-    const attempt1Places = new Array<number>(10).fill(1);
 
-    const mcSpy = vi
-      .fn()
-      .mockResolvedValueOnce({
-        result: makeMonteCarloResult(
-          100,
-          preview.runners.length,
-          preview.player_index,
-          attempt0Places
-        ),
-        raw: ''
-      })
-      .mockResolvedValueOnce({
-        result: makeMonteCarloResult(
-          10,
-          preview.runners.length,
-          preview.player_index,
-          attempt1Places
-        ),
-        raw: ''
-      });
+    const mcSpy = vi.fn().mockResolvedValueOnce({
+      result: makeMonteCarloResult(
+        100,
+        preview.runners.length,
+        preview.player_index,
+        attempt0Places
+      ),
+      raw: ''
+    });
 
     const analysis = await runPreRaceAnalysis({
       preview,
@@ -259,12 +219,11 @@ describe('career-race-odds', () => {
       seed: 1000
     });
 
-    expect(mcSpy).toHaveBeenCalledTimes(2);
-    expect((mcSpy.mock.calls[1]![0].body as { seeds: number[] }).seeds).toHaveLength(10);
+    expect(mcSpy).toHaveBeenCalledTimes(1);
     expect(analysis.baseline.goalProtectionRank).toBe(3);
     expect(analysis.baseline.rawTargetPassPct).toBe(40);
-    expect(analysis.baseline.winPct).toBe(50);
-    expect(analysis.baseline.top3Pct).toBe(100);
+    expect(analysis.baseline.winPct).toBe(44.4);
+    expect(analysis.baseline.top3Pct).toBe(99.9);
   });
 
   it('summarizes win/fail odds, goal clear rate, HP shortage, and top threats', () => {
@@ -561,5 +520,227 @@ describe('career-race-odds', () => {
     expect(winLate.baseline.rawTargetPassPct).toBe(30);
     expect(winLate.baseline.targetPassPct).toBeGreaterThan(30);
     expect(winLate.styleOptions.find((s) => s.runningStyle === 3)?.isCurrent).toBe(true);
+  });
+
+  it('serializes all simulator calls to 1 in-flight request across multi-chunk comparisons and concurrent analyses', async () => {
+    const preview = buildSampleCareerRacePreview();
+    const skillIds = [200132, 200332, 200352, 200372, 200512, 200522];
+    const skillsCatalog = new Map<number, SkillData>(
+      skillIds.map((id, idx) => [
+        id,
+        {
+          skill_id: id,
+          name: `Test Skill ${idx + 1} ○`,
+          rarity: 1,
+          icon: 'utx_ico_skill_20011',
+          baseCost: 110 + idx * 10,
+          description: 'Slightly increases speed.'
+        }
+      ])
+    );
+    const skillHints = skillIds.map((id, idx) => ({
+      skillId: id,
+      name: `Test Skill ${idx + 1} ○`,
+      hintLevel: 3,
+      rarity: 'normal' as const,
+      skillData: skillsCatalog.get(id)
+    }));
+
+    const baselineMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+      ...new Array<number>(50).fill(1),
+      ...new Array<number>(50).fill(4)
+    ]);
+    const improvedMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+      ...new Array<number>(68).fill(1),
+      ...new Array<number>(32).fill(4)
+    ]);
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 10));
+
+    const simulator: PreRaceSimulatorClient = {
+      monteCarlo: vi.fn(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          await tick();
+          return { result: baselineMc, raw: '' };
+        } finally {
+          inFlight -= 1;
+        }
+      }),
+      comparison: vi.fn(async ({ body }) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          await tick();
+          const alts = (body.alternatives as Array<{ name: string }>).map(
+            (alt): [string, MonteCarloResult] => [
+              alt.name,
+              alt.name.startsWith('style:') ? baselineMc : improvedMc
+            ]
+          );
+          return {
+            result: {
+              version: 1 as const,
+              source_input_index: preview.player_index,
+              alternatives: alts
+            },
+            raw: ''
+          };
+        } finally {
+          inFlight -= 1;
+        }
+      })
+    };
+
+    const [first, second] = await Promise.all([
+      runPreRaceAnalysis({
+        preview,
+        simulator,
+        spBudget: 500,
+        hasFastLearner: false,
+        learnedSkills: [],
+        skillHints,
+        skillsCatalog
+      }),
+      runPreRaceAnalysis({
+        preview,
+        simulator,
+        spBudget: 500,
+        hasFastLearner: false,
+        learnedSkills: [],
+        skillHints,
+        skillsCatalog
+      })
+    ]);
+
+    expect(maxInFlight).toBe(1);
+    expect(first.checkedSkillCount).toBe(6);
+    expect(first.checkedComboCount).toBeGreaterThan(0);
+    expect(second.checkedSkillCount).toBe(6);
+  });
+
+  it('retries transient 429 run_in_progress errors and stops batches on hard 429 rate_limited', async () => {
+    vi.useFakeTimers();
+    try {
+      const preview = buildSampleCareerRacePreview();
+      const skillIds = [200132, 200332, 200352, 200372, 200512];
+      const skillsCatalog = new Map<number, SkillData>(
+        skillIds.map((id, idx) => [
+          id,
+          {
+            skill_id: id,
+            name: `Hint ${idx + 1} ○`,
+            rarity: 1,
+            icon: 'utx_ico_skill_20011',
+            baseCost: 110,
+            description: 'Slightly increases speed.'
+          }
+        ])
+      );
+      const skillHints = skillIds.map((id, idx) => ({
+        skillId: id,
+        name: `Hint ${idx + 1} ○`,
+        hintLevel: 3,
+        rarity: 'normal' as const,
+        skillData: skillsCatalog.get(id)
+      }));
+      const baselineMc = makeMonteCarloResult(100, preview.runners.length, preview.player_index, [
+        ...new Array<number>(50).fill(1),
+        ...new Array<number>(50).fill(4)
+      ]);
+
+      const mcSpy = vi
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('429'), { status: 429, body: { error: 'run_in_progress' } })
+        )
+        .mockResolvedValueOnce({ result: baselineMc, raw: '' });
+
+      const compareSpy = vi
+        .fn()
+        .mockResolvedValueOnce({
+          result: {
+            version: 1 as const,
+            source_input_index: preview.player_index,
+            alternatives: [
+              ['style:1', baselineMc],
+              ['style:3', baselineMc],
+              ['style:4', baselineMc]
+            ]
+          },
+          raw: ''
+        })
+        .mockRejectedValueOnce(
+          Object.assign(new Error('429'), { status: 429, body: { error: 'rate_limited' } })
+        );
+
+      const pending = runPreRaceAnalysis({
+        preview,
+        simulator: { monteCarlo: mcSpy, comparison: compareSpy },
+        spBudget: 500,
+        hasFastLearner: false,
+        learnedSkills: [],
+        skillHints,
+        skillsCatalog
+      });
+
+      await vi.advanceTimersByTimeAsync(1000);
+      const analysis = await pending;
+
+      expect(mcSpy).toHaveBeenCalledTimes(2);
+      expect(compareSpy).toHaveBeenCalledTimes(2);
+      expect(analysis.baseline.winPct).toBe(50);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps fingerprints and seeds stable across entry/analyze/started stages and skips upgrades once started', async () => {
+    const entry = buildSampleCareerRacePreview();
+    const analyze = { ...entry, capture_id: 'different-capture', stage: 'analyze' as const };
+    const started = {
+      ...entry,
+      capture_id: 'started-capture',
+      stage: 'started' as const,
+      continue_num: 1,
+      runners: entry.runners.map((r, idx) =>
+        idx === entry.player_index ? { ...r, running_style: 3 } : r
+      )
+    };
+
+    expect(careerRacePreviewFingerprint(analyze)).toBe(careerRacePreviewFingerprint(entry));
+    expect(careerRacePreviewFingerprint(started)).toBe(careerRacePreviewFingerprint(entry));
+
+    const seedA = deterministicCareerRaceSeed(entry, entry.course_id, 2, [
+      { skill_id: 200332, level: 1 },
+      { skill_id: 200132, level: 1 }
+    ]);
+    const seedB = deterministicCareerRaceSeed(analyze, entry.course_id, 2, [
+      { skill_id: 200132, level: 1 },
+      { skill_id: 200332, level: 1 }
+    ]);
+    expect(seedA).toBe(seedB);
+
+    const unsafeMc = makeMonteCarloResult(100, entry.runners.length, entry.player_index, [
+      ...new Array<number>(45).fill(1),
+      ...new Array<number>(55).fill(4)
+    ]);
+    const compareSpy = vi.fn();
+    const startedAnalysis = await runPreRaceAnalysis({
+      preview: started,
+      simulator: {
+        monteCarlo: vi.fn(async () => ({ result: unsafeMc, raw: '' })),
+        comparison: compareSpy
+      },
+      spBudget: 400,
+      hasFastLearner: false,
+      learnedSkills: [],
+      skillHints: []
+    });
+    expect(compareSpy).not.toHaveBeenCalled();
+    expect(startedAnalysis.baseline.winPct).toBe(45);
   });
 });

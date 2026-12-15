@@ -305,14 +305,15 @@ export function createHttpClient(options: HttpClientOptions = {}) {
   const rateLimit: Middleware = async (request, next) => {
     const response = await next(request);
     if (response.status === 429) {
+      const code = await errorCode(response.clone());
       const port = options.browserProof;
       const warmup =
         port !== undefined &&
         request.proofRequired &&
         !new Headers(request.init.headers).has(port.proofHeader) &&
-        isWarmupRejectionCode(await errorCode(response.clone()));
+        isWarmupRejectionCode(code);
 
-      if (!warmup)
+      if (!warmup && code !== 'run_in_progress')
         options.onRateLimit?.({ retryAfterSeconds: retryAfterSeconds(response), url: request.url });
     }
 
