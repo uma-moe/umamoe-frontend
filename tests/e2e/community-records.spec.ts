@@ -55,10 +55,13 @@ test('a trainer can compare award progress and missing titles against the synced
     route.fulfill({ json: { trainers: 1000, owners: { 100102: 850, 100101: 950 } } })
   );
   await page.goto(trainer + '/titles');
-  await expect(page.getByText('Trusted Trainer', { exact: true })).toBeVisible();
+  const trusted = page.getByRole('button', { name: 'Details for Trusted Trainer' });
+  await expect(trusted).toBeVisible();
+  await expect(trusted.getByRole('img', { name: 'Trusted Trainer' })).toBeVisible();
   await expect(page.getByText('85%', { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: /Missing/ }).click();
-  await expect(page.getByText('Trusted Trainer', { exact: true })).toHaveCount(0);
+  await expect(trusted).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Details for Rookie Trainer' })).toBeVisible();
   await expect(page.getByText('95%', { exact: true })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('value', '1');
 });
