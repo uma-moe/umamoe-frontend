@@ -128,6 +128,7 @@ export type Snapshot = {
   startTimeType?: number;
   skillAnalysis?: { schemaVersion: number };
   playerUsage?: { schemaVersion: number };
+  supportCardUsage?: { schemaVersion: number };
   sourceSha256: string;
   engineSha256: string;
   meta: SnapshotMeta;
