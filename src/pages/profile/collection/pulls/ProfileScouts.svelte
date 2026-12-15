@@ -21,8 +21,8 @@
   const luck = $derived.by(() => {
     attempt;
     luckAttempt;
-    return recordsRepository.luck(accountId, 'pulls', getAbortSignal()).then(
-      (samples) => ({ available: true, samples }),
+    return recordsRepository.pullComparison(accountId, getAbortSignal()).then(
+      (result) => ({ available: true, ...result }),
       () => ({ available: false, samples: [] })
     );
   });

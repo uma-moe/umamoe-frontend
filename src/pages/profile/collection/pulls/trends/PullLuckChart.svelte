@@ -5,143 +5,176 @@
   import IconButton from '@/components/controls/IconButton.svelte';
   import { theme } from '@/stores/theme';
   import type { PullCatalog } from '../pull-data';
-  import type { Pull, Samples } from '../pull-history';
-  import { chanceLabel, pullDistribution, pullOutcomes, pullTrend } from './pull-luck';
+  import type { PullComparison } from '../../luck';
+  import type { PoolType, Pull, Samples } from '../pull-history';
+  import {
+    baseOdds,
+    communityRates,
+    percentileLabel,
+    pullDistribution,
+    pullResults,
+    pullTrend,
+    rateLabel
+  } from './pull-luck';
   import { distributionOption, luckOption } from './pull-charts';
 
-  let { pulls, samples, catalog }: { pulls: Pull[]; samples: Samples; catalog: PullCatalog } =
-    $props();
+  interface Props {
+    pulls: Pull[];
+    samples: Samples;
+    population?: PullComparison['population'];
+    pool?: PoolType;
+    banner?: number;
+    loading: boolean;
+    catalog: PullCatalog;
+  }
+  let { pulls, samples, population, pool, banner, loading, catalog }: Props = $props();
+  const tiers = [
+    { key: 'high', star: 3, support: 'SSR' },
+    { key: 'middle', star: 2, support: 'SR' },
+    { key: 'low', star: 1, support: 'R' }
+  ] as const;
   const id = $props.id();
   let expanded = $state(false);
   let mode = $state('total');
   let timeline = $state(false);
   const recent = $derived(mode === 'recent');
-  const outcomes = $derived(pullOutcomes(pulls, samples, catalog.banners));
-  const distribution = $derived(pullDistribution(outcomes, recent));
-  const trend = $derived(pullTrend(outcomes, recent));
-  const last = $derived(trend.points.at(-1));
+  const personal = $derived(pullResults(pulls, recent));
+  const community = $derived(communityRates({ samples, population, pool, banner }));
+  const reference = $derived(community.odds?.average ?? null);
+  const standard = $derived(banner === undefined || catalog.banners.get(banner)?.standard === true);
+  const distribution = $derived(standard && !timeline ? pullDistribution(personal) : null);
+  const trend = $derived(pullTrend(pulls, recent));
+  const matched = $derived(!community.general && banner === undefined && community.attempts > 0);
+  const sources = $derived([
+    { name: 'You', key: 'you', odds: personal.odds },
+    { name: matched ? 'Matched' : 'Community', key: 'community', odds: community.odds },
+    { name: 'Game odds', key: 'game', odds: standard ? baseOdds : null }
+  ]);
   const description = $derived.by(() => {
-    if (timeline)
-      return '3★ trainees and SSR supports, oldest first. Rolling shows each 50-pull window. The dashed line stops when a pull has no reference rate.';
-    if (!distribution)
-      return 'A curve needs known rarity and a community or standard banner rate. Use the timeline to see recorded hits.';
-    const { base, community, count } = distribution;
+    const scope = matched ? 'banners you pulled on' : 'eligible banners';
+    const where = banner === undefined ? scope : 'this banner';
+    const known = personal.count.toLocaleString() + ' pulls with known rarity. ';
+    const covered =
+      community.attempts.toLocaleString() +
+      ' community pulls on ' +
+      where +
+      '. Each banner needs at least 10 trainers. ';
+    const scoring = 'Average rarity counts each pull as 1, 2 or 3. ';
+    const graph = timeline
+      ? 'The line shows your average rarity in pull order. Rolling uses the latest 50 at each point. '
+      : 'The curve shows the expected range of averages for the same number of standard pulls. Your percentile counts half of tied results. ';
     return (
-      'The curve estimates the chance of each number of 3★ or SSR hits in ' +
-      count.toLocaleString() +
-      ' pulls. The gold marker is your result. The dashed line is the average. Below average, the percentage shows the chance of this many hits or fewer. Otherwise it counts this many or more. ' +
-      community.toLocaleString() +
-      ' pulls use community rates and ' +
-      base.toLocaleString() +
-      ' use standard odds. The model assumes independent pulls and cannot account for individual guarantees.'
+      known +
+      covered +
+      scoring +
+      (standard
+        ? graph +
+          'Game odds are for regular single pulls. Guarantees and special rates can change the results.'
+        : 'Game odds are unavailable for this banner.')
     );
   });
 </script>
 
 <ChartFrame
   {id}
-  title="Luck"
+  title="Pull luck"
   {description}
   expandable
   bind:expanded
   compact
 >
   {#snippet actions()}
-    {#if outcomes.length > 50}
+    {#if pulls.length > 50}
       <SegmentedControl
         compact
         label="Luck window"
         options={[
-          { value: 'total', label: 'Total' },
+          { value: 'total', label: 'All' },
           { value: 'recent', label: timeline ? 'Rolling 50' : 'Last 50' }
         ]}
         bind:value={mode}
       />
     {/if}
-    <IconButton
-      icon="trending-up"
-      label="Luck timeline"
-      title={timeline ? 'Show probability curve' : 'Show luck timeline'}
-      selected={timeline}
-      onclick={() => (timeline = !timeline)}
-    />
-  {/snippet}
-  {#if timeline && last}
-    <div class="summary">
-      <span class="observed">
-        <b>{last.hits.toLocaleString()}</b>
-        3★ / SSR
-      </span>
-      {#if last.expected !== null}<span class="expected">
-          <b>{last.expected.toFixed(1)}</b>
-          expected
-        </span>{/if}
-      <span>{((100 * last.hits) / last.count).toFixed(1)}% hit rate</span>
-    </div>
-    <LazyEChartsSurface
-      option={luckOption(trend, $theme === 'dark')}
-      height={expanded ? 380 : 154}
-      label="3★ and SSR hits by pull number"
-      dismissTouchTooltip
-    />
-  {:else if distribution}
-    {@const result = distribution.actual}
-    <div class="summary">
-      <span class="observed">
-        <b>{result.hits.toLocaleString()}</b>
-        3★ / SSR
-      </span>
-      <span class="expected">
-        <b>{distribution.expected.toFixed(1)}</b>
-        expected
-      </span>
-      <span>
-        <b>{chanceLabel(distribution.chance)}</b>
-        for {distribution.below ? '≤' + result.hits : result.hits + '+'}
-      </span>
-    </div>
-    <LazyEChartsSurface
-      option={distributionOption(distribution, $theme === 'dark')}
-      height={expanded ? 380 : 154}
-      label={'Probability of 3★ or SSR hits in ' +
-        distribution.count +
-        ' pulls. You got ' +
-        result.hits +
-        (distribution.below
-          ? '. Chance of at most this many is '
-          : '. Chance of at least this many is ') +
-        chanceLabel(distribution.chance) +
-        '.'}
-      dismissTouchTooltip
-    />
-    {#if distribution.excluded}
-      <p>
-        Based on {distribution.count.toLocaleString()} pulls with known odds. {distribution.excluded.toLocaleString()}
-        excluded.
-      </p>
+    {#if standard && pulls.length > 1}
+      <IconButton
+        icon="trending-up"
+        label="Luck timeline"
+        title={timeline ? 'Show probability curve' : 'Show luck timeline'}
+        selected={timeline}
+        onclick={() => (timeline = !timeline)}
+      />
     {/if}
-  {:else if last}
-    <p>
-      {last.hits} hits in {last.count.toLocaleString()} pulls. Odds unavailable for this selection.
-    </p>
-    <p>Open the timeline to see your results in pull order.</p>
+  {/snippet}
+  <table aria-label="Rarity odds">
+    <thead>
+      <tr>
+        <th scope="col">Rarity</th>
+        {#each sources as source}
+          <th
+            scope="col"
+            class={source.key}
+          >
+            <span>{source.name}</span>
+          </th>
+        {/each}
+      </tr>
+    </thead>
+    <tbody>
+      {#each tiers as tier}
+        <tr>
+          <th
+            scope="row"
+            class={tier.key}
+          >
+            {#if pool !== 'support'}{tier.star}★{/if}
+            {#if !pool}<span class="separator">/</span>{/if}
+            {#if pool !== 'character'}{tier.support}{/if}
+          </th>
+          {#each sources as source}
+            <td>
+              {#if source.key === 'community' && loading}Loading{:else}{rateLabel(
+                  source.odds?.[tier.key]
+                )}{/if}
+            </td>
+          {/each}
+        </tr>
+      {/each}
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">Avg. rarity</th>
+        {#each sources as source}
+          <td class={source.key}>{source.odds?.average?.toFixed(3) ?? '-'}</td>
+        {/each}
+      </tr>
+    </tfoot>
+  </table>
+  {#if distribution}
+    <LazyEChartsSurface
+      option={distributionOption(distribution, $theme === 'dark', reference)}
+      height={expanded ? 374 : 163}
+      label={'Average rarity distribution for ' +
+        personal.count +
+        (personal.count === 1 ? ' pull. ' : ' pulls. ') +
+        percentileLabel(distribution.percentile) +
+        ' against standard single pulls.'}
+      dismissTouchTooltip
+    />
+  {:else if personal.count > 0}
+    <LazyEChartsSurface
+      option={luckOption(trend, $theme === 'dark', reference, standard)}
+      height={expanded ? 374 : 163}
+      label="Average rarity by pull number"
+      dismissTouchTooltip
+    />
   {:else}
     <p>No pulls with known rarity.</p>
   {/if}
+  {#if personal.excluded}<p>
+      {personal.excluded.toLocaleString()} excluded due to unknown rarity.
+    </p>{/if}
 </ChartFrame>
 
 <style>
-  @import './chart-summary.css';
-  .observed::before,
-  .expected::before {
-    content: '';
-    display: inline-block;
-    vertical-align: middle;
-    width: 12px;
-    margin-right: var(--space-1);
-    border-top: 2px solid var(--color-warning);
-  }
-  .expected::before {
-    border-top: 2px dashed var(--color-text-muted);
-  }
+  @import './pull-luck.css';
 </style>

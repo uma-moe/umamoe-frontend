@@ -129,13 +129,13 @@
         {:else}<p>No {top} recorded in these pulls.</p>{/each}
       </div>
     {/if}
-    {#if loading}
+    {#if !pool.count && loading}
       <p role="status">Loading community rates...</p>
-    {:else if available || stats.standard}
+    {:else if !pool.count && available}
       <div class="comparison">
         {#if stats.attempts}
           <div>
-            <b>{top} {stats.standard ? 'base odds' : 'luck'}</b>
+            <b>{top} rate</b>
             <span>
               {stats.hits.toLocaleString()} of {stats.attempts.toLocaleString()}
               {stats.attempts === 1 ? 'pull' : 'pulls'}
@@ -150,22 +150,18 @@
                 {difference > 0 ? 'above' : 'below'} expected{/if}
             </strong>
             <InspectPopover
-              label={'How ' + top + ' luck is calculated'}
+              label={'How ' + top + ' rate is calculated'}
               align="end"
             >
               {#snippet trigger()}<InfoIcon />{/snippet}
               <div class="hit-detail">
-                <strong>
-                  {stats.standard ? 'Standard banner estimate' : 'Same-banner comparison'}
-                </strong>
+                <strong>Same-banner comparison</strong>
                 <span>{stats.comparedHits} / {stats.expected.toFixed(1)} observed / expected</span>
                 <span>
                   {stats.compared.toLocaleString()} matched pulls of {stats.attempts.toLocaleString()}
                 </span>
                 <span>
-                  Your rate {percent(stats.comparedHits, stats.compared)} / {stats.standard
-                    ? 'Base rate'
-                    : 'Community'}
+                  Your rate {percent(stats.comparedHits, stats.compared)} / Community
                   {percent(stats.expected, stats.compared)}
                 </span>
               </div>

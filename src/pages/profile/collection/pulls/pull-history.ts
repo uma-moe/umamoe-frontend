@@ -1,4 +1,3 @@
-import { STANDARD_PREDICTED_GACHA_RATES } from '@/lib/carat-planner/gacha/planner-gacha-rates';
 import type { Banner } from './pull-data';
 import type { readScouts } from '../../records/records-data';
 import { compareLuck, type readLuck } from '../luck';
@@ -77,48 +76,16 @@ export function reliableSamples(
   });
 }
 
-function poolComparison(
-  type: PoolType,
-  trail: History,
-  samples: Samples,
-  banners?: ReadonlyMap<number, Banner>
-) {
-  const personal = samples.filter((row) => row.metric === type);
-  const community = compareLuck(personal);
-  if (community.compared || !banners) return { ...community, standard: false };
-
-  let attempts = 0;
-  let hits = 0;
-  for (const pool of trail.pools) {
-    const { pull } = pool;
-    if (pull.type !== type || pull.banner === null || !banners.get(pull.banner)?.standard) continue;
-    attempts += pool.known;
-    hits += pool.rares;
-  }
-
-  if (!attempts) return { ...community, standard: false };
-
-  return {
-    standard: true,
-    attempts,
-    hits,
-    compared: attempts,
-    comparedHits: hits,
-    expected: attempts * STANDARD_PREDICTED_GACHA_RATES.topRarityRate
-  };
-}
-
 const types: PoolType[] = ['character', 'support'];
 
 export function scoutCounters(
   rows: Pull[],
   trail: ReturnType<typeof pullHistory>,
-  samples: Samples = [],
-  banners?: ReadonlyMap<number, Banner>
+  samples: Samples = []
 ) {
   return types.flatMap((type) => {
     const pulls = rows.filter((p) => p.type === type);
-    const luck = poolComparison(type, trail, samples, banners);
+    const luck = compareLuck(samples.filter((row) => row.metric === type));
     if (!pulls.length && !luck.attempts) return [];
 
     const rares = pulls.filter((p) => p.rarity === 3);

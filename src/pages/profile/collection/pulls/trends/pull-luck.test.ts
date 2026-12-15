@@ -1,49 +1,101 @@
 import { expect, it } from 'vitest';
-import { chanceLabel, pullDistribution } from './pull-luck';
+import { readScouts } from '../../../records/records-data';
+import { readPullComparison } from '../../luck';
+import {
+  baseOdds,
+  communityRates,
+  pullResults,
+  pullDistribution,
+  pullTrend,
+  rateLabel
+} from './pull-luck';
 
-function outcome(rate: number | null, hit: number) {
-  const source = rate === null ? null : 'community';
-  return { rate, hit, source, date: '' } as const;
+function history(rarities: (number | null)[]) {
+  return readScouts({
+    summary: {},
+    pulls: rarities.map((rarity) => ({ rarity, gacha_type: 'support', banner_id: 1 }))
+  }).pulls;
 }
 
-it('combines different banner odds and measures the chance of hitting at least the observed count', () => {
-  const observed = [outcome(0.2, 1), outcome(0.5, 0)];
-
-  const curve = pullDistribution(observed, false);
-
-  expect(curve?.points.map((p) => p.hits)).toEqual([0, 1, 2]);
-  expect(curve?.points[0]?.probability).toBeCloseTo(0.4);
-  expect(curve?.points[1]?.probability).toBeCloseTo(0.5);
-  expect(curve?.points[2]?.probability).toBeCloseTo(0.1);
-  expect(curve?.expected).toBeCloseTo(0.7);
-  expect(curve?.below).toBe(false);
-  expect(curve?.chance).toBeCloseTo(0.6);
+it('uses all rarities in the average and keeps unknown pulls out of the denominator', () => {
+  const results = pullResults(history([1, 1, 2, 3, null]), false);
+  expect(results.count).toBe(4);
+  expect(results.excluded).toBe(1);
+  expect(results.odds).toEqual({ low: 0.5, middle: 0.25, high: 0.25, average: 1.75 });
+  expect(baseOdds).toMatchObject({ high: 0.03, middle: 0.18, low: 0.79, average: 1.24 });
 });
 
-it('takes the last 50 before excluding unknown rates and counts a dry spell in the lower tail', () => {
-  const misses = Array.from({ length: 49 }, () => outcome(0.03, 0));
-  const history = [outcome(0.03, 1), outcome(null, 1), ...misses];
-
-  const curve = pullDistribution(history, true);
-
-  expect(curve).toMatchObject({ actual: { hits: 0 }, count: 49, excluded: 1, below: true });
-  expect(curve?.chance).toBeCloseTo(0.97 ** 49);
+it('computes the exact two-draw distribution and splits tied results at the midpoint', () => {
+  const result = pullResults(history([1, 2]), false);
+  const curve = pullDistribution(result);
+  expect(curve?.points[0]?.probability).toBeCloseTo(0.79 ** 2);
+  expect(curve?.points[1]?.probability).toBeCloseTo(2 * 0.79 * 0.18);
+  expect(curve?.points[2]?.probability).toBeCloseTo(2 * 0.79 * 0.03 + 0.18 ** 2);
+  expect(curve?.percentile).toBeCloseTo(0.79 ** 2 + 0.79 * 0.18);
+  expect(curve?.average).toBe(1.5);
 });
 
-it('requires a valid reference rate to show a probability', () => {
-  expect(pullDistribution([outcome(null, 1)], false)).toBeNull();
-  expect(pullDistribution([], false)).toBeNull();
+it('uses the last 50 records before removing unknowns and rolls in chronological order', () => {
+  const rows = history([null, ...Array(49).fill(2), 3]);
+  const result = pullResults(rows, true);
+  expect(result).toMatchObject({ count: 49, excluded: 1, odds: { average: 2 } });
+  const trend = pullTrend(rows, true);
+  expect(trend).toHaveLength(2);
+  expect(trend[0]).toMatchObject({ pull: 50, average: 2.02, count: 50 });
+  expect(trend[1]).toMatchObject({ pull: 51, average: 2, count: 49 });
 });
 
-it('preserves extreme results outside the typical range in long histories', () => {
-  const pulls = Array.from({ length: 5000 }, (_, i) => outcome(0.03, Number(i < 250)));
+it('keeps long histories bounded and distinguishes no data from a zero rate', () => {
+  const results = pullResults(history(Array(20000).fill(1)), false);
+  const curve = pullDistribution(results);
+  expect(curve?.percentile).toBe(0);
+  expect(curve?.points.reduce((sum, p) => sum + p.probability, 0)).toBeCloseTo(1, 3);
+  expect(rateLabel(results.odds?.high)).toBe('0%');
+  expect(rateLabel(null)).toBe('-');
+  expect(pullDistribution(pullResults(history([null]), false))).toBeNull();
+});
 
-  const curve = pullDistribution(pulls, false);
-
-  expect(curve?.actual.hits).toBe(250);
-  expect(curve?.expected).toBeCloseTo(150);
-  expect(curve?.points.at(-1)?.hits).toBeGreaterThan(250);
-  expect(curve?.chance).toBeLessThan(0.0001);
-  expect(chanceLabel(0.000001)).toBe('<0.01%');
-  expect(chanceLabel(0.9997)).toBe('>99.9%');
+const sample = {
+  metric: 'support',
+  group_id: 1,
+  mode: '',
+  region: '',
+  trainers: 10,
+  hits: 4,
+  attempts: 100
+};
+it('uses all eligible community pulls by default and the matching pool or banner on request', () => {
+  const comparison = readPullComparison({
+    personal: [sample],
+    community: [{ ...sample, second_hits: 26 }],
+    community_totals: {
+      character: { attempts: 300, hits: 15, second_hits: 54 },
+      support: { attempts: 100, hits: 5, second_hits: 20 }
+    }
+  });
+  expect(communityRates(comparison)).toMatchObject({
+    general: true,
+    attempts: 400,
+    odds: { high: 0.05, middle: 0.185 }
+  });
+  expect(communityRates({ ...comparison, pool: 'support' }).odds?.middle).toBe(0.2);
+  expect(communityRates({ ...comparison, banner: 1 })).toMatchObject({
+    general: false,
+    attempts: 100,
+    odds: { high: 0.04, middle: 0.26, low: 0.7 }
+  });
+});
+it('does not fill missing community tiers with game odds or use small groups', () => {
+  const partial = readPullComparison({ personal: [sample], community: [sample] });
+  expect(communityRates(partial).odds).toEqual({
+    high: 0.04,
+    low: null,
+    middle: null,
+    average: null
+  });
+  const tiny = readPullComparison({ personal: [sample], community: [{ ...sample, trainers: 9 }] });
+  expect(communityRates(tiny).odds).toBeNull();
+  expect(() =>
+    readPullComparison({ personal: [sample], community: [{ ...sample, second_hits: 99 }] })
+  ).toThrow();
 });

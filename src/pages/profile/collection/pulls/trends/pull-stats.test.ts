@@ -1,10 +1,7 @@
 import { it, expect } from 'vitest';
 import { readScouts } from '../../../records/records-data';
-import { readLuck } from '../../luck';
-import { pullOutcomes, pullTrend } from './pull-luck';
 import { bannerTotals, monthlyTotals, personalVolume, readActivity } from './pull-stats';
 
-const ordinary = new Map([[1, { standard: true, name: 'Spring', featured: new Set<number>() }]]);
 const row = {
   month: '2026-03',
   banner_id: 1,
@@ -68,49 +65,4 @@ it('shows months for long histories across a year boundary', () => {
   const result = personalVolume(pulls);
   expect(result.interval).toBe('month');
   expect(result.buckets.map((b) => b.key)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
-});
-
-it('tracks top rarities oldest first, uses matching rates and keeps unknown odds missing', () => {
-  const { pulls } = readScouts({
-    summary: {},
-    pulls: [
-      { banner_id: 3, rarity: 3 },
-      { banner_id: 2, rarity: 1 },
-      { banner_id: 1, rarity: null },
-      { banner_id: 1, rarity: 3 }
-    ].map((p) => ({ ...p, gacha_type: 'character' }))
-  });
-  const sample = {
-    group_id: 2,
-    metric: 'character',
-    mode: '',
-    region: '',
-    hits: 1,
-    attempts: 1,
-    trainers: 1
-  };
-  const rates = readLuck({
-    personal: [sample],
-    community: [{ ...sample, attempts: 100, hits: 4, trainers: 10 }]
-  });
-  const trend = pullTrend(pullOutcomes(pulls, rates, ordinary), false);
-  expect(trend.points.map((p) => p.hits)).toEqual([1, 1, 2]);
-  expect(trend.points[1]?.expected).toBeCloseTo(0.07);
-  expect(trend.points[2]?.expected).toBeNull();
-});
-
-it('drops both the oldest hit and its unknown odds when it leaves a rolling window', () => {
-  const { pulls } = readScouts({
-    summary: {},
-    pulls: Array.from({ length: 51 }, (_, i) => ({
-      banner_id: i === 50 ? 2 : 1,
-      rarity: i === 50 ? 3 : 1,
-      gacha_type: 'character'
-    }))
-  });
-  const { points } = pullTrend(pullOutcomes(pulls, [], ordinary), true);
-  expect(points).toHaveLength(2);
-  expect(points[0]).toMatchObject({ hits: 1, expected: null, count: 50 });
-  expect(points[1]).toMatchObject({ hits: 0, pull: 51, count: 50 });
-  expect(points[1]?.expected).toBeCloseTo(1.5);
 });

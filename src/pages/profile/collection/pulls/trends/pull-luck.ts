@@ -1,72 +1,108 @@
-import type { Pull, Samples } from '../pull-history';
-import type { Banner } from '../pull-data';
-import { STANDARD_PREDICTED_GACHA_RATES } from '@/lib/carat-planner/gacha/planner-gacha-rates';
-import { binomialProbabilities } from '@/lib/carat-planner/gacha/planner-pull-probability';
+import type { PullComparison } from '../../luck';
+import type { Pull, Samples, PoolType } from '../pull-history';
+import { STANDARD_PREDICTED_GACHA_RATES as standard } from '@/lib/carat-planner/gacha/planner-gacha-rates';
 
-interface Outcome {
-  hit: number;
-  rate: number | null;
-  source: 'base' | 'community' | null;
-  date: string;
+interface Counts {
+  attempts: number;
+  hits: number;
+  secondHits?: number;
 }
 
-export function pullOutcomes(rows: Pull[], samples: Samples, banners: ReadonlyMap<number, Banner>) {
-  const rates = new Map<string, number>();
-  for (const row of samples) {
-    if (row.community)
-      rates.set(row.metric + '/' + row.group, row.community.hits / row.community.attempts);
-  }
+function rates({ attempts, hits, secondHits }: Counts) {
+  if (!attempts) return null;
+  const high = hits / attempts;
+  if (secondHits === undefined) return { high, middle: null, low: null, average: null };
 
-  const outcomes: Outcome[] = [];
+  const middle = secondHits / attempts;
+  const low = (attempts - hits - secondHits) / attempts;
+  return { high, middle, low, average: 1 + middle + 2 * high };
+}
 
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i];
-    if (!row || (row.rarity !== 1 && row.rarity !== 2 && row.rarity !== 3)) continue;
-    const rate = rates.get(row.type + '/' + row.banner);
-    const standard = row.banner !== null && banners.get(row.banner)?.standard;
-    let reference: number | null = null;
-    let source: Outcome['source'] = null;
-    if (rate !== undefined) {
-      reference = rate;
-      source = 'community';
-    } else if (standard) {
-      reference = STANDARD_PREDICTED_GACHA_RATES.topRarityRate;
-      source = 'base';
+export const baseOdds = {
+  high: standard.topRarityRate,
+  middle: standard.srRarityRate,
+  low: standard.rRarityRate,
+  average: 1 + standard.srRarityRate + 2 * standard.topRarityRate
+};
+
+interface CommunitySelection {
+  samples: Samples;
+  population?: PullComparison['population'];
+  pool?: PoolType;
+  banner?: number;
+}
+
+export function communityRates({ samples, population, pool, banner }: CommunitySelection) {
+  const groups: Counts[] = [];
+  const general = population !== undefined && banner === undefined;
+  if (general) {
+    for (const row of population) {
+      if (!pool || row.metric === pool) groups.push(row);
     }
-    outcomes.push({ hit: Number(row.rarity === 3), rate: reference, source, date: row.date });
+  } else {
+    for (const { community } of samples) {
+      if (!community || community.trainers < 10) continue;
+      if (pool && community.metric !== pool) continue;
+      if (banner !== undefined && community.group !== banner) continue;
+      groups.push(community);
+    }
   }
 
-  return outcomes;
-}
-
-export function pullTrend(outcomes: Outcome[], rolling: boolean) {
-  const size = rolling && outcomes.length > 50 ? 50 : outcomes.length;
-  const points = [];
+  let attempts = 0;
   let hits = 0;
-  let expected = 0;
-  let unknown = 0;
-  for (const [i, outcome] of outcomes.entries()) {
-    hits += outcome.hit;
-    expected += outcome.rate ?? 0;
-    if (outcome.rate === null) unknown++;
-    const expired = outcomes[i - size];
-    if (expired) {
-      hits -= expired.hit;
-      expected -= expired.rate ?? 0;
-      if (expired.rate === null) unknown--;
-    }
-    const count = Math.min(size, i + 1);
-    if (rolling && count < size) continue;
-    points.push({
-      pull: i + 1,
-      date: outcome.date,
-      count,
-      hits,
-      expected: unknown === 0 ? expected : null
-    });
+  let secondHits: number | undefined = 0;
+  for (const row of groups) {
+    attempts += row.attempts;
+    hits += row.hits;
+    if (row.secondHits === undefined) secondHits = undefined;
+    else if (secondHits !== undefined) secondHits += row.secondHits;
   }
-  return { points };
+  return { attempts, general, odds: rates({ attempts, hits, secondHits }) };
 }
+
+export function pullResults(pulls: Pull[], recent: boolean) {
+  const window = recent ? pulls.slice(0, 50) : pulls;
+  let hits = 0;
+  let secondHits = 0;
+  let count = 0;
+  for (const row of window) {
+    if (row.rarity === 3) hits++;
+    else if (row.rarity === 2) secondHits++;
+    else if (row.rarity !== 1) continue;
+    count++;
+  }
+
+  return {
+    count,
+    excluded: window.length - count,
+    odds: rates({ attempts: count, hits, secondHits }),
+    steps: hits * 2 + secondHits
+  };
+}
+
+export function pullTrend(pulls: Pull[], recent: boolean) {
+  const points = [];
+  let sum = 0;
+  let count = 0;
+  for (let i = pulls.length - 1; i >= 0; i--) {
+    const row = pulls[i];
+    if (!row) continue;
+    if (row.rarity === 1 || row.rarity === 2 || row.rarity === 3) {
+      sum += row.rarity;
+      count++;
+    }
+    const expired = recent ? pulls[i + 50]?.rarity : null;
+    if (expired === 1 || expired === 2 || expired === 3) {
+      sum -= expired;
+      count--;
+    }
+    const pull = pulls.length - i;
+    if (recent && pull < 50) continue;
+    points.push({ pull, date: row.date, count, average: count ? sum / count : null });
+  }
+  return points;
+}
+
 export type Trend = ReturnType<typeof pullTrend>;
 
 interface Mass {
@@ -93,66 +129,53 @@ function combine(left: Mass, right: Mass): Mass {
   return trim(result, left.offset + right.offset);
 }
 
-export function pullDistribution(outcomes: Outcome[], recent: boolean) {
-  const window = recent ? outcomes.slice(-50) : outcomes;
-  const rates = new Map<number, number>();
-  let hits = 0;
-  let expected = 0;
-  let base = 0;
-  let community = 0;
-  let variance = 0;
-  for (const { hit, rate, source } of window) {
-    if (rate === null) continue;
-    if (source === 'community') community++;
-    else base++;
-    hits += hit;
-    expected += rate;
-    variance += rate * (1 - rate);
-    rates.set(rate, (rates.get(rate) ?? 0) + 1);
-  }
-  const count = base + community;
-  if (!count) return null;
-
-  // Each rate gives one binomial group. Combining them preserves different banner odds.
+// The coefficient of x^k in (p1 + p2*x + p3*x²)^n is the chance of k rarity steps above 1.
+function rarityDistribution(count: number) {
   let mass: Mass = { offset: 0, values: [1] };
-  for (const [rate, draws] of rates) {
-    mass = combine(mass, trim(binomialProbabilities(draws, rate)));
+  let block: Mass = { offset: 0, values: [baseOdds.low, baseOdds.middle, baseOdds.high] };
+  while (count > 0) {
+    if (count % 2 === 1) mass = combine(mass, block);
+    count = Math.floor(count / 2);
+    if (count > 0) block = combine(block, block);
   }
+  return mass;
+}
 
-  const width = Math.max(3, 4 * Math.sqrt(variance));
-  const first = Math.max(0, Math.min(hits - 1, Math.floor(expected - width)));
-  const last = Math.min(count, Math.max(hits + 1, Math.ceil(expected + width)));
+export function pullDistribution({ count, steps }: ReturnType<typeof pullResults>) {
+  if (!count) return null;
+  const mass = rarityDistribution(count);
+  const mean = baseOdds.average - 1;
+  const variance = baseOdds.middle + 4 * baseOdds.high - mean * mean;
+  const width = 3.5 * Math.sqrt(count * variance);
+  const first = Math.max(0, Math.floor(count * mean - width));
+  const last = Math.min(2 * count, Math.ceil(count * mean + width));
   const points = [];
-  let atLeast = 0;
-  for (let k = Math.max(last, mass.offset + mass.values.length - 1); k >= first; k--) {
-    const probability = mass.values[k - mass.offset] ?? 0;
-    const atMost = Math.max(0, 1 - atLeast);
-    atLeast += probability;
-    if (k <= last) points.push({ hits: k, probability, atMost, atLeast: Math.min(1, atLeast) });
+  let below = 0;
+  for (const [index, probability] of mass.values.entries()) {
+    const step = mass.offset + index;
+    if (step >= first && step <= last) points.push({ average: 1 + step / count, probability });
+    if (step < steps) below += probability;
   }
-  points.reverse();
-  const actual = points[hits - first];
-  if (!actual) throw new Error('Observed result outside the pull range.');
-
-  const below = hits + 1e-10 < expected;
-  const chance = below ? actual.atMost : actual.atLeast;
-  return {
-    points,
-    actual,
-    expected,
-    count,
-    community,
-    base,
-    excluded: window.length - count,
-    below,
-    chance
-  };
+  const exact = mass.values[steps - mass.offset] ?? 0;
+  // Split ties so a common result isn't treated as beating every matching history.
+  const percentile = Math.min(1, below + exact / 2);
+  return { points, percentile, average: 1 + steps / count, count };
 }
 
 export type Distribution = NonNullable<ReturnType<typeof pullDistribution>>;
 
-export function chanceLabel(chance: number) {
-  if (chance < 0.0001) return '<0.01%';
-  if (chance >= 0.9995 && chance < 1 - 1e-10) return '>99.9%';
-  return Number((chance * 100).toFixed(chance < 0.01 ? 2 : 1)) + '%';
+export function rateLabel(value: number | null | undefined) {
+  if (value == null) return '-';
+  if (value > 0 && value < 0.00005) return '<0.01%';
+  if (value > 0.99995 && value < 1) return '>99.99%';
+  return Number((value * 100).toFixed(2)) + '%';
+}
+
+export function percentileLabel(value: number) {
+  const rank = Math.round(value * 100);
+  if (!rank) return 'Below 1st percentile';
+  if (rank === 100) return 'Above 99th percentile';
+  const suffix = new Intl.PluralRules('en', { type: 'ordinal' }).select(rank);
+  const endings: Record<string, string> = { one: 'st', two: 'nd', few: 'rd' };
+  return rank + (endings[suffix] ?? 'th') + ' percentile';
 }

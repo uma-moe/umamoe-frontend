@@ -12,7 +12,8 @@
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { reconcilePulls, bannerOptions, type PullCatalog, type loadPulls } from './pull-data';
-  import { reliableSamples, pullHistory, scoutCounters, type Samples } from './pull-history';
+  import { reliableSamples, pullHistory, scoutCounters } from './pull-history';
+  import type { PullComparison } from '../luck';
   import ScoutCounter from './ScoutCounter.svelte';
   import BannerHistory from './BannerHistory.svelte';
   import PullLog from './PullLog.svelte';
@@ -20,7 +21,7 @@
   interface Props {
     data: Awaited<ReturnType<typeof loadPulls>>;
     catalog: PullCatalog;
-    luck: Promise<{ available: boolean; samples: Samples }>;
+    luck: Promise<PullComparison>;
     retry: () => void;
     reload: () => void;
   }
@@ -31,7 +32,7 @@
   const pool = $derived(filter === 'character' || filter === 'support' ? filter : undefined);
   const banner = $derived(filter === 'all' || pool ? undefined : Number(filter));
   let heading: HTMLHeadingElement;
-  let comparison = $state<{ available: boolean; samples: Samples }>();
+  let comparison = $state<PullComparison>();
   const records = $derived(reconcilePulls(data.pulls, catalog));
   const showFree = $derived(records.pulls.some((pull) => pull.free));
   const samples = $derived(
@@ -49,7 +50,7 @@
   });
   const activity = $derived(personalVolume(pulls));
   const trail = $derived(pullHistory(pulls));
-  const counters = $derived(scoutCounters(pulls, trail, selection, catalog.banners));
+  const counters = $derived(scoutCounters(pulls, trail, selection));
   const total = $derived(
     filter === 'all'
       ? data.total
@@ -107,9 +108,8 @@
           count.
         </p>
         <p>
-          Community comparisons use the same banners, weighted by your pulls. Each requires at least
-          10 trainers and includes guaranteed pulls. When reliable matches are missing, the standard
-          estimate uses only ordinary banners and their base rate.
+          Community rates pool eligible banners with at least 10 trainers. Select a banner to
+          compare only that scout. Recorded pulls include guarantees.
         </p>
       </InspectPopover>
     {/if}
@@ -181,6 +181,25 @@
         </Button>
       </div>
     {/if}
+    {#if pulls.length}
+      <div class="plots">
+        {#key filter}<PullLuckChart
+            {pulls}
+            samples={selection}
+            population={banner === undefined ? comparison?.population : undefined}
+            {pool}
+            {banner}
+            loading={!comparison}
+            {catalog}
+          />{/key}
+        <VolumeChart
+          buckets={activity.buckets}
+          total={activity.total}
+          undated={activity.undated}
+          period={activity.interval}
+        />
+      </div>
+    {/if}
     {#if counters.length}
       <section
         class="counters"
@@ -219,21 +238,6 @@
         >
           Retry
         </Button>
-      </div>
-    {/if}
-    {#if pulls.length}
-      <div class="plots">
-        {#key filter}<PullLuckChart
-            {pulls}
-            samples={selection}
-            {catalog}
-          />{/key}
-        <VolumeChart
-          buckets={activity.buckets}
-          total={activity.total}
-          undated={activity.undated}
-          period={activity.interval}
-        />
       </div>
     {/if}
     {#if trail.pools.length && !focused}

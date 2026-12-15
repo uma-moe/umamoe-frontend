@@ -1,0 +1,88 @@
+table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  line-height: 1.35;
+}
+th,
+td {
+  padding: 3px var(--space-1);
+  text-align: right;
+}
+th:first-child {
+  width: 22%;
+  text-align: left;
+}
+thead th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-subtle);
+}
+tbody tr:first-child > * {
+  padding-top: var(--space-1);
+}
+tbody td:nth-child(2) {
+  font-weight: 700;
+}
+tbody td:nth-child(n + 3),
+p,
+.separator {
+  color: var(--color-text-muted);
+}
+tfoot tr > * {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-1);
+  font-weight: 700;
+}
+.you,
+.high {
+  color: var(--color-warning);
+}
+.community,
+.middle {
+  color: var(--accent-purple);
+}
+.game {
+  color: var(--color-accent);
+}
+thead th:not(:first-child) span::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 12px;
+  margin-right: var(--space-1);
+  border-top: 2px solid currentColor;
+}
+thead th.community:not(:first-child) span::before {
+  border-top-style: dotted;
+}
+thead th.game:not(:first-child) span::before {
+  border-top-style: dashed;
+}
+@container (max-width:435px) {
+  table {
+    font-size: var(--font-xs);
+  }
+  th,
+  td {
+    padding-inline: 1px;
+  }
+  thead th:not(:first-child) span::before {
+    display: none;
+  }
+  th:nth-child(3) {
+    width: 29%;
+  }
+}
+@container (max-width:335px) {
+  table {
+    font-size: 11px;
+  }
+  th:nth-child(3) {
+    width: 31%;
+  }
+}

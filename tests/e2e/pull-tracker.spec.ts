@@ -47,7 +47,7 @@ test('the full history determines recent pulls and banner filters without reload
     rarity: index >= 499 ? 3 : 1,
     is_pickup: index === 499,
     is_free: index === 500,
-    pulled_at: '2025-02-02T00:00:00Z'
+    pulled_at: index < 250 ? '2025-02-02T00:00:00Z' : '2025-02-01T00:00:00Z'
   }));
   for (const pull of pulls.slice(499, 501)) pull.item_id = 30028;
   await page.route(api + 'gacha/**', (route) => {
@@ -67,20 +67,26 @@ test('the full history determines recent pulls and banner filters without reload
   await expect(page.locator('.tracker .pull')).toHaveCount(0);
 
   await expect(page.getByRole('button', { name: /Filter by banner/ })).toHaveCount(0);
-  await expect(page.getByRole('figure', { name: /Probability of 3★ or SSR/ })).toBeVisible();
+  await expect(
+    page.getByRole('figure', { name: /Average rarity distribution for 502 pulls/ })
+  ).toBeVisible();
   await page.getByRole('radio', { name: 'Last 50' }).click();
-  await expect(page.getByRole('figure', { name: /50 pulls. You got 0/ })).toBeVisible();
+  await expect(
+    page.getByRole('figure', { name: /Average rarity distribution for 50 pulls/ })
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Luck timeline' }).click();
   await expect(page.getByRole('radio', { name: 'Rolling 50' })).toBeChecked();
-  await expect(page.getByRole('figure', { name: 'Line plot of pull volume by day' })).toBeVisible();
+  await expect(
+    page.getByRole('figure', { name: 'Running total and breakdown of pulls by day' })
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Volume bars' }).click();
-  await expect(page.getByRole('figure', { name: 'Bar chart of pull volume by day' })).toBeVisible();
-  await expect(page.locator('.plots .summary').first()).toContainText('0.0%');
+  await expect(page.getByRole('figure', { name: 'Bar chart of pulls by day' })).toBeVisible();
+  await expect(page.getByRole('figure', { name: 'Average rarity by pull number' })).toBeVisible();
   await page.getByRole('radio', { name: 'Carats' }).click();
-  await expect(page.locator('.plots .summary').last()).toContainText('75,150');
+  await expect(page.locator('.plots .summary')).toContainText('75,150');
   await page.getByRole('combobox', { name: 'Pull banner' }).click();
   await page.getByRole('option', { name: 'All trainees' }).click();
-  await expect(page.locator('.plots .summary').last()).toContainText('150');
+  await expect(page.locator('.plots .summary')).toContainText('150');
   await expect(page.getByRole('radio', { name: 'Rolling 50' })).toHaveCount(0);
   await page.getByRole('button', { name: 'All banners', exact: true }).click();
   await page.getByRole('button', { name: /Banner history/ }).click();
@@ -161,8 +167,10 @@ test('an incorrect top rarity from Companion does not inflate support luck', asy
   );
   await page.goto(trainer);
   const support = page.getByRole('region', { name: 'Support cards' });
-  await expect(support.getByText('1 of 2 pulls')).toBeVisible();
-  await expect(support.getByText('SSR base odds')).toBeVisible();
+  const odds = page.getByRole('table', { name: 'Rarity odds' });
+  await expect(odds.getByRole('row', { name: /SSR/ })).toContainText('50%');
+  await expect(odds.getByRole('row', { name: /SSR/ }).getByRole('cell').nth(1)).toHaveText('-');
+  await expect(odds.getByRole('row', { name: /SSR/ }).getByRole('cell').last()).toHaveText('3%');
   await expect(support.getByText('Free', { exact: true })).toHaveCount(0);
   await expect(support.getByRole('button', { name: /Inspect / })).toHaveCount(1);
   await page.getByRole('button', { name: /Banner history/ }).click();
@@ -254,7 +262,7 @@ test('missing monthly data keeps matched community banners separate from persona
   );
   await page.route(api + 'scout-activity*', (r) => r.fulfill({ status: 404, json: {} }));
   await page.goto(trainer);
-  await expect(page.locator('.tracker .summary').last()).toContainText('150');
+  await expect(page.locator('.plots .summary')).toContainText('150');
   await page.getByRole('radio', { name: 'Community', exact: true }).click();
   await expect(page.getByText(/Only community results/)).toBeVisible();
   await expect(page.locator('.tracker .summary')).toContainText('75,000');
@@ -263,5 +271,86 @@ test('missing monthly data keeps matched community banners separate from persona
   await expect(page.locator('.tracker .lazy-surface svg').first()).toBeVisible();
   await expect(page.locator('.tracker .summary')).toContainText('75,000');
   await page.getByRole('radio', { name: 'Mine', exact: true }).click();
-  await expect(page.locator('.tracker .summary').last()).toContainText('150');
+  await expect(page.locator('.plots .summary')).toContainText('150');
+});
+
+test('all rarities compare personal, community and game rates and follow banner selection', async ({
+  page
+}) => {
+  const sample = {
+    group_id: 200,
+    metric: 'support',
+    mode: '',
+    region: '',
+    trainers: 10,
+    attempts: 200,
+    hits: 10,
+    second_hits: 52
+  };
+  await page.route(api + 'luck/**', (r) =>
+    r.fulfill({
+      json: {
+        personal: [{ ...sample, trainers: 1, attempts: 4, hits: 1, second_hits: 2 }],
+        community: [sample],
+        community_totals: {
+          support: { attempts: 1000, hits: 40, second_hits: 190 },
+          character: { attempts: 1000, hits: 20, second_hits: 210 }
+        }
+      }
+    })
+  );
+  await page.route(api + 'gacha/**', (r) =>
+    r.fulfill({
+      json: {
+        summary: { total_pulls: 4 },
+        pulls: [1, 2, 2, 3].map((rarity, i) => ({
+          pull_uid: String(i),
+          banner_id: 200,
+          gacha_type: 'support',
+          rarity,
+          pulled_at: '2025-02-02T00:00:00Z'
+        }))
+      }
+    })
+  );
+
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto(trainer);
+  const table = page.getByRole('table', { name: 'Rarity odds' });
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Rarity',
+    'You',
+    'Community',
+    'Game odds'
+  ]);
+  await expect(table.getByRole('row', { name: /2★/ }).getByRole('cell')).toHaveText([
+    '50%',
+    '20%',
+    '18%'
+  ]);
+  await expect(table.getByRole('row', { name: /1★/ }).getByRole('cell')).toHaveText([
+    '25%',
+    '77%',
+    '79%'
+  ]);
+  await expect(table.getByRole('row', { name: /Avg. rarity/ }).getByRole('cell')).toHaveText([
+    '2.000',
+    '1.260',
+    '1.240'
+  ]);
+  await expect(page.getByRole('button', { name: /Filter by banner/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: /Banner history/ }).click();
+  await page.getByRole('button', { name: 'Filter by banner 200' }).click();
+  await expect(table.getByRole('row', { name: /2★/ }).getByRole('cell')).toHaveText([
+    '50%',
+    '26%',
+    '18%'
+  ]);
+  await expect(table.getByRole('row', { name: /3★/ }).getByRole('cell')).toHaveText([
+    '25%',
+    '5%',
+    '3%'
+  ]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

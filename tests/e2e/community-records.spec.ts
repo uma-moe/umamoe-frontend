@@ -173,7 +173,7 @@ test('pull luck is computed across all pages and filtered by selected banner', a
   await expect(page.getByText('6 of 20 pulls')).toBeVisible();
   const comparison = page.getByRole('region', { name: 'Pull luck' });
   await expect(comparison.getByText('2 above expected')).toBeVisible();
-  await comparison.getByRole('button', { name: 'How SSR luck is calculated', exact: true }).click();
+  await comparison.getByRole('button', { name: 'How SSR rate is calculated', exact: true }).click();
   await expect(comparison.getByText('3 / 1.0 observed / expected')).toBeVisible();
   await expect(comparison.getByText('10 matched pulls of 20')).toBeVisible();
   await page.keyboard.press('Escape');

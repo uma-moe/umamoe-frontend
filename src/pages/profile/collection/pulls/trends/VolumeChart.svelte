@@ -28,6 +28,7 @@
   let bars = $state(false);
   const matched = $derived(period === 'banner');
   const community = $derived(selectMonth !== undefined);
+  const perPeriod = $derived(bars || matched || buckets.length === 1);
   const option = $derived(
     volumeOption({ buckets, unit, dark: $theme === 'dark', matched, community, bars })
   );
@@ -68,32 +69,48 @@
       value={unit}
       onchange={(value) => (unit = value === 'carats' ? 'carats' : 'pulls')}
     />
-    {#if !matched}<IconButton
+    {#if !matched && buckets.length > 1}<IconButton
         icon="chart"
         label="Volume bars"
-        title={bars ? 'Show line plot' : 'Show bars'}
+        title={bars ? 'Show running total' : 'Show volume per ' + period}
         selected={bars}
         onclick={() => (bars = !bars)}
       />{/if}
   {/snippet}
   <div class="summary">
-    <span>
+    <span class:active={unit === 'pulls'}>
       <b>{total.pulls.toLocaleString()}</b>
-      pulls
+      Pulls
     </span>
-    <span>
+    <span class:carats={unit === 'carats'}>
       <b>{total.carats.toLocaleString()}</b>
-      {matched ? 'carats at full price' : 'est. carats'}
+      {matched ? 'Full-price carats' : 'Est. carats'}
     </span>
-    {#if total.free}<span>{total.free.toLocaleString()} free</span>{/if}
+    {#if !matched}<span>
+        <b>{total.free.toLocaleString()}</b>
+        Free
+      </span>{/if}
   </div>
   {#if buckets.length}
+    {#if !matched}
+      <div
+        class="legend"
+        class:carats={unit === 'carats'}
+      >
+        {#if !perPeriod}<span class="line">Running total</span>{/if}
+        <span class="bar">Per {period}</span>
+        <span>
+          {buckets[0]?.label}{#if buckets.length > 1}
+            - {buckets.at(-1)?.label}{/if}
+        </span>
+      </div>
+    {/if}
     <LazyEChartsSurface
       {option}
-      height={expanded ? 380 : 154}
-      label={(bars || matched ? 'Bar chart' : 'Line plot') +
+      height={expanded ? 432 : 194}
+      label={(perPeriod ? 'Bar chart' : 'Running total and breakdown') +
         ' of ' +
-        (unit === 'carats' ? 'estimated carats' : 'pull volume') +
+        (unit === 'carats' ? 'estimated carats' : 'pulls') +
         ' by ' +
         period}
       dismissTouchTooltip
