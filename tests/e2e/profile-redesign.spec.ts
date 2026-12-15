@@ -58,6 +58,7 @@ test('Profile keeps light filters and complete veteran information, with a stand
 
   await page.goto(`/profile/${accountId}`);
   await expect(page.getByRole('heading', { name: 'Current borrow', exact: true })).toBeVisible();
+  await page.getByRole('figure', { name: 'Fan activity', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('figure', { name: 'Daily total fan progression' })).toBeVisible();
   const chartText = page.locator('.chart-host svg');
   await expect(chartText).toContainText('Day');

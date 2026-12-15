@@ -243,6 +243,7 @@
     });
 
     return () => {
+      if (session) profileRepository.invalidateProfile(session.accountId);
       session = undefined;
     };
   });

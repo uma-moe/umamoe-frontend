@@ -298,7 +298,7 @@ for (const theme of ['dark', 'light']) {
     await expect(stadium.locator('.stats-only')).toHaveCount(1);
     await expect(stadium.locator('.stats>div')).toHaveCount(5);
     await expect(stadium.locator('.skill-chip')).toHaveCount(1);
-    await expect(stadium.locator('.sp-total')).toBeVisible();
+    await expect(stadium.locator('.skill-points')).toBeVisible();
     await expect
       .poll(() =>
         stadium
@@ -311,7 +311,7 @@ for (const theme of ['dark', 'light']) {
     await expect(stadium.getByLabel('Turf: A', { exact: true }).locator('img')).toBeVisible();
     await expect(stadium.getByLabel('Dirt: G', { exact: true }).locator('img')).toBeVisible();
     const groups = stadium.locator('.aptitude-group');
-    await expect(groups.locator('h4')).toHaveText(['Track', 'Dist', 'Style']);
+    await expect(groups.locator('h4')).toHaveText(['Track', 'Distance', 'Style']);
     const badgeColumns = await groups.evaluateAll((els) =>
       els.map((el) =>
         [...el.querySelectorAll('.aptitude')].map((badge) =>

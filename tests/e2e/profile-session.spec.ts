@@ -145,7 +145,7 @@ for (const response of ['profile', 'hidden'] as const)
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { name: 'Other Trainer', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'This profile is hidden' })).toHaveCount(0);
-    await expect(page.locator('.profile-header code').first()).toHaveText(
+    await expect(page.locator('.profile-header .id-number').first()).toHaveText(
       otherId.replace(/(\d{3})(?=\d)/g, '$1 ')
     );
   });

@@ -300,6 +300,10 @@ export const profileRepository = {
       return profile;
     }
   },
+  invalidateProfile(accountId: string): void {
+    // A cached response from a previous visit may include sections the trainer has since hidden.
+    sessionCache().invalidate(`profile:${accountId}`);
+  },
   /** The profile as read in the last half minute, or read again, for pages that must not show older data. */
   loadCurrent(accountId: string, includeCircleDetails = false): Promise<ProfileResponse> {
     const cache = sessionCache();
