@@ -81,6 +81,18 @@ describe('request pacer', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('passes on a 429 its caller chose not to wait out without holding later requests', async () => {
+    const pacer = createRequestPacer({ limit: 10, windowMs: 60_000, waitsOut: () => false });
+    const request = vi.fn(async () => {
+      throw httpError(429);
+    });
+    const next = vi.fn(async () => 'next');
+
+    await expect(pacer.send(request)).rejects.toMatchObject({ status: 429 });
+    await expect(pacer.send(next)).resolves.toBe('next');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('passes other failures on without resending', async () => {
     const pacer = createRequestPacer({ limit: 10, windowMs: 60_000 });
     const request = vi.fn(async () => {

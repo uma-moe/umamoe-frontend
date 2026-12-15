@@ -51,7 +51,6 @@
     simulatorRunner
   } from '@/pages/simulator/setup/runner/simulator-runner.svelte';
   import { openSimulatorHandoff } from '@/pages/simulator/simulator-handoff';
-  import { simulatorRepository } from '@/pages/simulator/simulator-repository';
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import type { LiveCareerEventPayload, LiveSkillPayload } from '../companion-live-state';
   import { companionRepository, type AnalyticsRollupEntry } from '../companion-repository';
@@ -89,6 +88,7 @@
     runPreRaceAnalysis,
     type PreRaceAnalysisResult
   } from './career-race-odds';
+  import { preRaceSimulator } from './pre-race-simulator';
   import {
     loadCareerExplorerPoints,
     resolveCareerExplorerSelection
@@ -1690,7 +1690,7 @@
     const runAnalysis = () => {
       void runPreRaceAnalysis({
         preview,
-        simulator: simulatorRepository,
+        simulator: preRaceSimulator,
         courseId,
         runningStyleOverride: selectedStyle,
         targetRank,

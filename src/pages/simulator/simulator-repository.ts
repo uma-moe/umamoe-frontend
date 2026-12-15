@@ -552,6 +552,7 @@ export interface SimulatorRun<T> {
 export interface SimulatorRunRequest {
   body: Record<string, unknown>;
   signal?: AbortSignal;
+  rateLimitNotice?: boolean;
 }
 
 export interface SimulatorBatchResult {
@@ -759,7 +760,7 @@ export async function decodeSimulatorBody(
 export function createSimulatorRepository(request: SimulatorHttpRequest) {
   async function post<T>(
     path: string,
-    { body, signal }: SimulatorRunRequest
+    { body, signal, rateLimitNotice }: SimulatorRunRequest
   ): Promise<SimulatorRun<T>> {
     let bytes: string | ArrayBuffer;
     const binary = body.output_format === 'msgpack' || path.endsWith('/comparison');
@@ -770,6 +771,7 @@ export function createSimulatorRepository(request: SimulatorHttpRequest) {
         browserProof: !import.meta.env.DEV,
         body,
         ...(signal ? { signal } : {}),
+        ...(rateLimitNotice === undefined ? {} : { rateLimitNotice }),
         responseType: binary ? 'arrayBuffer' : 'text'
       });
     } catch (error) {

@@ -32,6 +32,8 @@ export interface HttpRequestOptions extends Omit<RequestInit, 'body'> {
   responseType?: 'json' | 'text' | 'blob' | 'arrayBuffer' | 'response';
   /** Force proof for public assets, or opt out for endpoints accepting JWT alone. */
   browserProof?: boolean;
+  /** False keeps a 429 out of the global notice, for background requests that wait it out. */
+  rateLimitNotice?: boolean;
 }
 
 interface PipelineRequest {
@@ -40,6 +42,7 @@ interface PipelineRequest {
   ownApi: boolean;
   proofRequired: boolean;
   explicitProof: boolean;
+  rateLimitNotice: boolean;
 }
 
 type Next = (request: PipelineRequest) => Promise<Response>;
@@ -304,7 +307,7 @@ export function createHttpClient(options: HttpClientOptions = {}) {
 
   const rateLimit: Middleware = async (request, next) => {
     const response = await next(request);
-    if (response.status === 429) {
+    if (response.status === 429 && request.rateLimitNotice) {
       const code = await errorCode(response.clone());
       const port = options.browserProof;
       const warmup =
@@ -329,6 +332,7 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       query: queryValues,
       responseType,
       browserProof,
+      rateLimitNotice = true,
       body,
       ...fetchOptions
     } = requestOptions;
@@ -355,7 +359,8 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       init,
       ownApi,
       proofRequired: browserProof ?? ownApi,
-      explicitProof: browserProof === true
+      explicitProof: browserProof === true,
+      rateLimitNotice
     });
     if (!response.ok)
       throw new HttpError(
