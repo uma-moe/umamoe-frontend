@@ -1,5 +1,6 @@
 import { loadProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
 import { readMissions } from '../awards/missions';
+import { readActivity } from '../collection/pulls/trends/pull-stats';
 import { readLuck } from '../collection/luck';
 import { readPopulation, type PopulationKind } from './collection-progress';
 import { appHttp } from '@/services/http/app-http';
@@ -23,6 +24,10 @@ export const recordsRepository = {
       signal
     });
     return readPopulation(data);
+  },
+  async scoutActivity(signal: AbortSignal) {
+    const data = await appHttp.request<unknown>('/api/v4/companion/scout-activity', { signal });
+    return readActivity(data);
   },
   async luck(accountId: string, kind: 'pulls' | 'training', signal?: AbortSignal) {
     const data = await appHttp.request<unknown>(

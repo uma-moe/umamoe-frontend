@@ -66,6 +66,15 @@ test('the full history determines recent pulls and banner filters without reload
   await expect(support.getByRole('button', { name: /Inspect Kitasan Black/ })).toHaveCount(2);
   await expect(page.locator('.tracker .pull')).toHaveCount(0);
 
+  await page.getByRole('radio', { name: 'Rolling 50' }).click();
+  await expect(page.locator('.plots figure').first().locator('.summary')).toContainText('0.0%');
+  await page.getByRole('radio', { name: 'Carats' }).click();
+  await expect(page.locator('.plots figure').last().locator('.summary')).toContainText('75,150');
+  await page.getByRole('combobox', { name: 'Pull banner' }).click();
+  await page.getByRole('option', { name: 'All trainees' }).click();
+  await expect(page.locator('.plots figure').last().locator('.summary')).toContainText('150');
+  await expect(page.getByRole('radio', { name: 'Rolling 50' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'All banners', exact: true }).click();
   await page.getByRole('button', { name: /Filter by banner 200/ }).click();
   await expect(page.getByRole('region', { name: 'Banner details' })).toContainText('Spring Scout');
   await expect(page.getByRole('region', { name: 'Trainees' })).toHaveCount(0);
@@ -148,4 +157,95 @@ test('an incorrect top rarity from Companion does not inflate support luck', asy
   await expect(support.getByText('Free', { exact: true })).toHaveCount(0);
   await expect(support.getByRole('button', { name: /Inspect / })).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Banner history' })).not.toContainText('100%');
+});
+
+test('community charts filter by scout type, month and estimated value even without personal pulls', async ({
+  page
+}) => {
+  const sample = {
+    month: '2026-03',
+    banner_id: 200,
+    gacha_type: 'support',
+    pulls: 25,
+    free_pulls: 0,
+    trainers: 10
+  };
+  const rows = [
+    sample,
+    { ...sample, month: '2026-01', pulls: 11 },
+    { ...sample, banner_id: 201, gacha_type: 'character', pulls: 40, free_pulls: 30 }
+  ];
+  let requests = 0;
+  await page.route(api + 'scout-activity*', (r) => {
+    requests++;
+    return r.fulfill({ json: rows });
+  });
+  await page.route(api + 'gacha/**', (r) =>
+    r.fulfill({ json: { summary: { total_pulls: 0 }, pulls: [] } })
+  );
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto(trainer);
+  await expect(page.getByText('No pulls synced yet')).toBeVisible();
+  expect(requests).toBe(0);
+  await page.getByRole('radio', { name: 'Community', exact: true }).click();
+  const banners = page.getByRole('region', { name: 'Community banners' });
+  const first = banners.locator('.identity').first();
+  await expect(first).toContainText('Trainee Spotlight');
+  await page.getByRole('radio', { name: 'Carats' }).click();
+  await expect(first).toContainText('Spring Scout');
+  await expect(page.locator('.tracker .summary')).toContainText('6,900');
+  await expect(page.locator('.tracker .lazy-surface svg').first()).toBeVisible();
+  await page.getByRole('combobox', { name: 'Banner month' }).click();
+  await page.getByRole('option', { name: /Jan/ }).click();
+  await expect(banners.locator('.identity')).toHaveCount(1);
+  await expect(banners).toContainText('1,650');
+  await page.getByRole('radio', { name: 'Trainees', exact: true }).click();
+  await expect(first).toContainText('Trainee Spotlight');
+  await expect(banners).toContainText('1,500');
+  expect(requests).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('missing monthly data keeps matched community banners separate from personal volume', async ({
+  page
+}) => {
+  const row = {
+    mode: '',
+    region: '',
+    metric: 'support',
+    group_id: 200,
+    attempts: 1,
+    hits: 0,
+    trainers: 1
+  };
+  await page.route(api + 'luck/**', (r) =>
+    r.fulfill({
+      json: { personal: [row], community: [{ ...row, attempts: 500, trainers: 12, hits: 16 }] }
+    })
+  );
+  await page.route(api + 'gacha/**', (r) =>
+    r.fulfill({
+      json: {
+        summary: { total_pulls: 1 },
+        pulls: [
+          {
+            pull_uid: '1',
+            item_id: 10001,
+            banner_id: 200,
+            gacha_type: 'support',
+            rarity: 1,
+            pulled_at: '2026-03-01'
+          }
+        ]
+      }
+    })
+  );
+  await page.route(api + 'scout-activity*', (r) => r.fulfill({ status: 404, json: {} }));
+  await page.goto(trainer);
+  await expect(page.locator('.tracker .summary').last()).toContainText('150');
+  await page.getByRole('radio', { name: 'Community', exact: true }).click();
+  await expect(page.getByText(/Only community results/)).toBeVisible();
+  await expect(page.locator('.tracker .summary')).toContainText('75,000');
+  await page.getByRole('radio', { name: 'Mine', exact: true }).click();
+  await expect(page.locator('.tracker .summary').last()).toContainText('150');
 });

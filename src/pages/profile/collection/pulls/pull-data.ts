@@ -99,6 +99,12 @@ export function bannerOptions(pulls: Pull[], samples: Samples, catalog: PullCata
   }
   return [
     { value: 'all', label: 'All banners' },
+    ...(pulls.some((p) => p.type === 'support') && pulls.some((p) => p.type === 'character')
+      ? [
+          { value: 'character', label: 'All trainees' },
+          { value: 'support', label: 'All support cards' }
+        ]
+      : []),
     ...Array.from(counts, ([id, count]) => ({
       value: String(id),
       label: bannerName(id, catalog),

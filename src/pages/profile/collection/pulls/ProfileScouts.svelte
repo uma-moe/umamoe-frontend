@@ -3,8 +3,6 @@
   import { recordsRepository } from '../../records/records-repository';
   import type { CharacterData } from '@/lib/game-data/characters';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import Button from '@/components/controls/Button.svelte';
-  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import RecordError from '../../records/RecordError.svelte';
   import { loadPullCatalog, loadPulls } from './pull-data';
   import PullTracker from './PullTracker.svelte';
@@ -36,29 +34,13 @@
     label="Loading pull history"
   />
 {:then [data, catalog]}
-  {#if !data.total}
-    <EmptyState
-      title="No pulls synced yet"
-      icon="star"
-      description="Sync your scout history in Companion to see your trainees and support cards."
-    >
-      {#snippet actions()}<Button
-          size="sm"
-          variant="secondary"
-          href="/companion/sync"
-        >
-          Open Companion sync
-        </Button>{/snippet}
-    </EmptyState>
-  {:else}
-    <PullTracker
-      {data}
-      {catalog}
-      {luck}
-      retry={() => luckAttempt++}
-      reload={() => attempt++}
-    />
-  {/if}
+  <PullTracker
+    {data}
+    {catalog}
+    {luck}
+    retry={() => luckAttempt++}
+    reload={() => attempt++}
+  />
 {:catch error}
   <RecordError
     {error}
