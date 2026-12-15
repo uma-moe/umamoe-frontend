@@ -92,6 +92,23 @@ describe('typed HTTP middleware pipeline', () => {
     expect(onRateLimit).not.toHaveBeenCalled();
   });
 
+  it('keeps a 429 out of the global notice when the request opts out', async () => {
+    const onRateLimit = vi.fn();
+    const fetcher = vi.fn(async () =>
+      Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'retry-after': '30' } })
+    );
+
+    await expect(
+      createHttpClient({ fetcher, onRateLimit }).request('/api/sim/comparison', {
+        method: 'POST',
+        body: {},
+        rateLimitNotice: false
+      })
+    ).rejects.toMatchObject({ status: 429 });
+
+    expect(onRateLimit).not.toHaveBeenCalled();
+  });
+
   it('sends initial own-API reads via warmup while priming Turnstile, and retries with proof if warmup is rejected', async () => {
     let cached: string | undefined;
     const onRateLimit = vi.fn();

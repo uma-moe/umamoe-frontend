@@ -6,6 +6,8 @@ export interface RequestPacerOptions {
   windowMs: number;
   /** Times a request is sent again after a 429 before its error is passed on. */
   retries?: number;
+  /** Which 429s to wait out and resend; the rest are passed on at once. Defaults to every 429. */
+  waitsOut?: (error: HttpError) => boolean;
 }
 
 export interface RequestPacer {
@@ -41,7 +43,8 @@ function isRateLimit(error: unknown): error is HttpError {
 export function createRequestPacer({
   limit,
   windowMs,
-  retries = 3
+  retries = 3,
+  waitsOut = () => true
 }: RequestPacerOptions): RequestPacer {
   const recentStarts: number[] = [];
   let heldUntil = 0;
@@ -72,7 +75,8 @@ export function createRequestPacer({
         try {
           return await request();
         } catch (error) {
-          if (!isRateLimit(error) || attempt >= retries || signal?.aborted) throw error;
+          if (!isRateLimit(error) || !waitsOut(error) || attempt >= retries || signal?.aborted)
+            throw error;
 
           heldUntil = Math.max(heldUntil, Date.now() + retryAfterSeconds(error.response) * 1000);
         }
