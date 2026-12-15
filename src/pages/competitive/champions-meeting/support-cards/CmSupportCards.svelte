@@ -1,11 +1,10 @@
 <script lang="ts">
-  import AppPage from '@/layouts/AppPage.svelte';
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import LimitBreak from '@/components/game/LimitBreak.svelte';
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
-  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import { statIconByName, supportCardHalf } from '@/lib/game-assets/art-links';
   import type { SupportTypeName } from '@/lib/game-data/support-cards/support-card-details';
@@ -13,14 +12,9 @@
     loadSupportCards,
     type SupportCardData
   } from '@/lib/game-data/support-cards/support-cards';
-  import {
-    loadCmManifest,
-    pct,
-    styleNames,
-    styleOrder
-  } from '@/pages/competitive/champions-meeting/cm-data';
-  import type { Snapshot, Style } from '@/pages/competitive/hakuraku-types';
-  import { supportCardUsageRepository } from './support-cards/support-card-usage-repository';
+  import { number, pct, styleNames, styleOrder } from '../cm-data';
+  import type { Snapshot, Style } from '../../hakuraku-types';
+  import { supportCardUsageRepository } from './support-card-usage-repository';
   import {
     hasTopThree,
     isLowUseCard,
@@ -28,7 +22,7 @@
     supportCardUsageRows,
     type SupportCardUsage,
     type SupportCardUsageRow
-  } from './support-cards/support-card-usage';
+  } from './support-card-usage';
 
   type TypeFilter = 'all' | SupportTypeName;
   type StyleFilter = 'all' | Style;
@@ -37,6 +31,20 @@
     | { status: 'loading' }
     | { status: 'error'; message: string }
     | { status: 'ready'; usage: SupportCardUsage };
+
+  let {
+    snapshot,
+    active = true,
+    style = $bindable('all'),
+    type = $bindable('all'),
+    showLowUse = $bindable(false)
+  }: {
+    snapshot: Snapshot;
+    active?: boolean;
+    style?: string;
+    type?: string;
+    showLowUse?: boolean;
+  } = $props();
 
   const typeFilters: TypeFilter[] = ['Speed', 'Stamina', 'Power', 'Guts', 'Wit', 'Friend', 'Group'];
 
@@ -84,41 +92,36 @@
       'How often the runner carrying this card finishes first, second or third, with a 95% interval. A steadier signal than wins alone.'
   };
 
-  const params = new URLSearchParams(location.search);
-
-  let snapshots = $state<Snapshot[]>([]);
-  let datasetsLoaded = $state(false);
-  let snapshotId = $state(params.get('snapshot') ?? '');
-  let typeFilter = $state<TypeFilter>(parseTypeFilter(params.get('type')));
-  let showLowUseCards = $state(params.get('lowUse') === 'shown');
-  let styleFilter = $state<StyleFilter>(parseStyleFilter(params.get('style')));
-  let catalog = $state<ReadonlyMap<number, SupportCardData>>(new Map());
-  let manifestError = $state('');
+  let catalog = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
   let usageState = $state<UsageState>({ status: 'loading' });
   let attempt = $state(0);
   let sortKey = $state('ownerShare');
   let sortDirection = $state<'ascending' | 'descending'>('descending');
 
-  const snapshotOptions = $derived(
-    snapshots.map((snapshot) => ({ value: snapshot.snapshotId, label: snapshot.label }))
-  );
-
   const typeOptions = [
     { value: 'all', label: 'All types' },
-    ...typeFilters.map((type) => ({ value: type, label: type, image: statIconByName(type) }))
+    ...typeFilters.map((value) => ({ value, label: value, image: statIconByName(value) }))
   ];
+
+  const typeFilter = $derived<TypeFilter>(parseTypeFilter(type));
+  const styleFilter = $derived<StyleFilter>(parseStyleFilter(style));
 
   const availableStyles = $derived.by(() => {
     if (usageState.status !== 'ready') return [];
 
     const { styles } = usageState.usage;
 
-    return styleOrder.filter((style): style is Style => isStyle(style) && style in styles);
+    return styleOrder.filter(
+      (candidate): candidate is Style => isStyle(candidate) && candidate in styles
+    );
   });
 
   const styleOptions = $derived([
     { value: 'all', label: 'All styles' },
-    ...availableStyles.map((style) => ({ value: String(style), label: styleNames[style] ?? '' }))
+    ...availableStyles.map((candidate) => ({
+      value: String(candidate),
+      label: styleNames[candidate] ?? ''
+    }))
   ]);
 
   // A style missing from this dataset falls back to every runner rather than an empty table.
@@ -146,7 +149,7 @@
   const lowUseCount = $derived(typeRows.filter(isLowUseCard).length);
 
   const visibleRows = $derived(
-    showLowUseCards ? typeRows : typeRows.filter((row) => !isLowUseCard(row))
+    showLowUse ? typeRows : typeRows.filter((row) => !isLowUseCard(row))
   );
 
   const rowsById = $derived(new Map(visibleRows.map((row) => [row.id, row])));
@@ -173,7 +176,7 @@
   );
 
   const emptyMessage = $derived.by(() => {
-    if (lowUseCount > 0 && !showLowUseCards) {
+    if (lowUseCount > 0 && !showLowUse) {
       return 'Only low-use cards match these filters. Include low-use cards to show them.';
     }
     if (typeFilter !== 'all') {
@@ -183,23 +186,23 @@
     return 'No support cards were recorded for this selection';
   });
 
-  const metadata = $derived.by(() => {
+  const coverageSummary = $derived.by(() => {
     if (!usageSlice) return undefined;
 
     const { owners, teams, runners, runnersWithDeck } = usageSlice.totals;
     const deckCoverage = runners > 0 ? runnersWithDeck / runners : 0;
 
-    return `${owners.toLocaleString()} players, ${teams.toLocaleString()} teams, ${pct(deckCoverage, 0)} of runners with a known deck`;
+    return `${number(owners)} players, ${number(teams)} teams, ${pct(deckCoverage, 0)} of runners with a known deck`;
   });
 
-  function parseStyleFilter(value: string | null): StyleFilter {
-    const style = Number(value);
+  function parseStyleFilter(value: string | null | undefined): StyleFilter {
+    const parsed = Number(value);
 
-    return isStyle(style) ? style : 'all';
+    return isStyle(parsed) ? parsed : 'all';
   }
 
-  function parseTypeFilter(value: string | null): TypeFilter {
-    return typeFilters.find((type) => type === value) ?? 'all';
+  function parseTypeFilter(value: string | null | undefined): TypeFilter {
+    return typeFilters.find((candidate) => candidate === value) ?? 'all';
   }
 
   function usageError(reason: unknown): UsageState {
@@ -211,30 +214,14 @@
 
   $effect(() => {
     attempt;
-    manifestError = '';
+    if (untrack(() => catalog.size > 0)) return;
 
     let cancelled = false;
-
-    Promise.all([loadCmManifest(), loadSupportCards()])
-      .then(([manifest, cards]) => {
-        if (cancelled) return;
-
-        snapshots = manifest.snapshots.filter((snapshot) => snapshot.supportCardUsage);
-        catalog = new Map(cards.map((card) => [Number(card.id), card]));
-        datasetsLoaded = true;
-
-        const [newest] = snapshots;
-        const requestedIsAvailable = snapshots.some(
-          (snapshot) => snapshot.snapshotId === snapshotId
-        );
-
-        if (newest && !requestedIsAvailable) snapshotId = newest.snapshotId;
+    void loadSupportCards()
+      .then((cards) => {
+        if (!cancelled) catalog = new Map(cards.map((card) => [Number(card.id), card]));
       })
-      .catch((reason: unknown) => {
-        if (!cancelled)
-          manifestError =
-            reason instanceof Error ? reason.message : 'Datasets could not be loaded.';
-      });
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -242,11 +229,9 @@
   });
 
   $effect(() => {
-    const id = snapshotId;
+    const id = snapshot.snapshotId;
     attempt;
     usageState = { status: 'loading' };
-
-    if (!id || !snapshots.length) return;
 
     let cancelled = false;
 
@@ -265,8 +250,11 @@
   });
 
   $effect(() => {
-    if (usageState.status === 'ready' && effectiveStyleFilter !== styleFilter) {
-      styleFilter = effectiveStyleFilter;
+    if (!active) return;
+    if (typeFilter !== type) type = typeFilter;
+    if (usageState.status === 'ready') {
+      const nextStyle = effectiveStyleFilter === 'all' ? 'all' : String(effectiveStyleFilter);
+      if (nextStyle !== style) style = nextStyle;
     }
   });
 
@@ -276,29 +264,7 @@
       sortDirection = 'descending';
     }
   });
-
-  $effect(() => {
-    const url = new URL(location.href);
-
-    if (snapshotId) url.searchParams.set('snapshot', snapshotId);
-    if (typeFilter === 'all') url.searchParams.delete('type');
-    else url.searchParams.set('type', typeFilter);
-    if (effectiveStyleFilter === 'all') url.searchParams.delete('style');
-    else url.searchParams.set('style', String(effectiveStyleFilter));
-    if (showLowUseCards) url.searchParams.set('lowUse', 'shown');
-    else url.searchParams.delete('lowUse');
-
-    history.replaceState(history.state, '', url);
-  });
 </script>
-
-<svelte:head>
-  <title>Support Card Usage · uma.moe</title>
-  <meta
-    name="description"
-    content="Which support cards Champions Meeting players bring, and how often the top teams bring them."
-  />
-</svelte:head>
 
 {#snippet cardCell(row: SupportCardUsageRow)}
   <span class="card-identity">
@@ -318,170 +284,140 @@
   </span>
 {/snippet}
 
-<AppPage
-  routeId="support-card-usage"
-  title="Support Card Usage"
-  description="What Champions Meeting players bring, from captured teams."
-  {metadata}
-  width="wide"
-  compactHeading
->
-  {#snippet actions()}
-    {#if snapshots.length}
-      <div class="dataset-picker">
-        <SelectField
-          id="support-usage-snapshot"
-          label="Dataset"
-          hideLabel
-          options={snapshotOptions}
-          bind:value={snapshotId}
-        />
-      </div>
-    {/if}
-  {/snippet}
-
-  {#if manifestError}
-    <div
-      class="message"
-      role="alert"
+{#if usageState.status === 'loading'}
+  <Spinner
+    size={48}
+    centered
+    minHeight="clamp(300px, 55dvh, 620px)"
+    label="Loading support card usage…"
+  />
+{:else if usageState.status === 'error'}
+  <div
+    class="message"
+    role="alert"
+  >
+    <p>{usageState.message}</p>
+    <Button
+      variant="secondary"
+      onclick={() => attempt++}
     >
-      <p>{manifestError}</p>
-      <Button
-        variant="secondary"
-        onclick={() => attempt++}
-      >
-        Retry
-      </Button>
-    </div>
-  {:else if datasetsLoaded && !snapshots.length}
-    <EmptyState
-      title="No support card data yet"
-      description="Support card usage appears here once a Champions Meeting dataset includes it."
-    />
-  {:else if !snapshots.length || usageState.status === 'loading'}
-    <Spinner label="Loading support card usage…" />
-  {:else if usageState.status === 'error'}
-    <div
-      class="message"
-      role="alert"
-    >
-      <p>{usageState.message}</p>
-      <Button
-        variant="secondary"
-        onclick={() => attempt++}
-      >
-        Retry
-      </Button>
-    </div>
-  {:else}
-    <section class="usage">
-      <div class="filters">
-        <div class="pickers">
-          <div class="type-picker">
+      Retry
+    </Button>
+  </div>
+{:else}
+  <section class="usage">
+    <div class="filters">
+      <div class="pickers">
+        <div class="type-picker">
+          <SelectField
+            id="support-usage-type"
+            label="Support type"
+            hideLabel
+            options={typeOptions}
+            value={typeFilter}
+            onchange={(value) => (type = parseTypeFilter(value))}
+          />
+        </div>
+        {#if availableStyles.length}
+          <div class="style-picker">
             <SelectField
-              id="support-usage-type"
-              label="Support type"
+              id="support-usage-style"
+              label="Running style"
               hideLabel
-              options={typeOptions}
-              value={typeFilter}
-              onchange={(value) => (typeFilter = parseTypeFilter(value))}
+              options={styleOptions}
+              value={String(effectiveStyleFilter)}
+              onchange={(value) => {
+                const parsed = parseStyleFilter(value);
+                style = parsed === 'all' ? 'all' : String(parsed);
+              }}
             />
           </div>
-          {#if availableStyles.length}
-            <div class="style-picker">
-              <SelectField
-                id="support-usage-style"
-                label="Running style"
-                hideLabel
-                options={styleOptions}
-                value={String(effectiveStyleFilter)}
-                onchange={(value) => (styleFilter = parseStyleFilter(value))}
-              />
-            </div>
-          {/if}
-        </div>
+        {/if}
+      </div>
+      <div class="filter-meta">
+        {#if coverageSummary}
+          <p class="coverage">{coverageSummary}</p>
+        {/if}
         {#if lowUseCount > 0}
           <div class="low-use-toggle">
             <Checkbox
               id="support-usage-low-use"
               label="{lowUseCount} low-use {lowUseCount === 1 ? 'card' : 'cards'}"
               ariaLabel="Include {lowUseCount} cards fewer than 0.5% of players bring"
-              bind:checked={showLowUseCards}
+              bind:checked={showLowUse}
             />
           </div>
         {/if}
       </div>
-      <DataTable
-        caption="Support card usage in this Champions Meeting"
-        {columns}
-        rows={tableRows}
-        {columnHelp}
-        bind:sortKey
-        bind:sortDirection
-        {emptyMessage}
-        compact
-      >
-        {#snippet cell(record, column)}
-          {@const row = rowsById.get(Number(record.id))}
-          {#if !row}
+    </div>
+    <DataTable
+      caption="Support card usage in this Champions Meeting"
+      {columns}
+      rows={tableRows}
+      {columnHelp}
+      bind:sortKey
+      bind:sortDirection
+      {emptyMessage}
+      compact
+    >
+      {#snippet cell(record, column)}
+        {@const row = rowsById.get(Number(record.id))}
+        {#if !row}
+          -
+        {:else if column.key === 'card'}
+          {@render cardCell(row)}
+        {:else if column.key === 'type'}
+          {@const icon = row.type && statIconByName(row.type)}
+          {#if row.type && icon}
+            <img
+              class="type-icon"
+              src={icon}
+              alt={row.type}
+              title={row.type}
+              width="22"
+              height="22"
+            />
+          {:else}
             -
-          {:else if column.key === 'card'}
-            {@render cardCell(row)}
-          {:else if column.key === 'type'}
-            {@const icon = row.type && statIconByName(row.type)}
-            {#if row.type && icon}
-              <img
-                class="type-icon"
-                src={icon}
-                alt={row.type}
-                title={row.type}
-                width="22"
-                height="22"
-              />
-            {:else}
-              -
-            {/if}
-          {:else if column.key === 'topShare'}
-            {row.topShare !== undefined ? pct(row.topShare) : '-'}
-          {:else if column.key === 'topLift'}
-            {row.topLift !== undefined ? `${row.topLift.toFixed(1)}x` : '-'}
-          {:else if column.key === 'averageLimitBreak'}
-            <span class="average-limit-break">
-              <LimitBreak
-                value={Math.round(row.averageLimitBreak)}
-                label="Average limit break {row.averageLimitBreak.toFixed(1)}, {pct(
-                  row.maxLimitBreakShare
-                )} at max limit break"
-              />
-              {row.averageLimitBreak.toFixed(1)}
-            </span>
-          {:else if column.key === 'topThreeRate'}
-            {#if row.topThreeRate !== undefined && row.topThreeRateCI}
-              <span
-                title="95% interval {pct(row.topThreeRateCI[0])} to {pct(row.topThreeRateCI[1])}"
-              >
-                {pct(row.topThreeRate)}
-              </span>
-            {:else}
-              -
-            {/if}
-          {:else if column.key === 'teamWinRate'}
-            <span title="95% interval {pct(row.teamWinRateCI[0])} to {pct(row.teamWinRateCI[1])}">
-              {pct(row.teamWinRate)}
+          {/if}
+        {:else if column.key === 'topShare'}
+          {row.topShare !== undefined ? pct(row.topShare) : '-'}
+        {:else if column.key === 'topLift'}
+          {row.topLift !== undefined ? `${row.topLift.toFixed(1)}x` : '-'}
+        {:else if column.key === 'averageLimitBreak'}
+          <span class="average-limit-break">
+            <LimitBreak
+              value={Math.round(row.averageLimitBreak)}
+              label="Average limit break {row.averageLimitBreak.toFixed(1)}, {pct(
+                row.maxLimitBreakShare
+              )} at max limit break"
+            />
+            {row.averageLimitBreak.toFixed(1)}
+          </span>
+        {:else if column.key === 'topThreeRate'}
+          {#if row.topThreeRate !== undefined && row.topThreeRateCI}
+            <span title="95% interval {pct(row.topThreeRateCI[0])} to {pct(row.topThreeRateCI[1])}">
+              {pct(row.topThreeRate)}
             </span>
           {:else}
-            {pct(Number(record[column.key]))}
+            -
           {/if}
-        {/snippet}
-      </DataTable>
-    </section>
-  {/if}
-</AppPage>
+        {:else if column.key === 'teamWinRate'}
+          <span title="95% interval {pct(row.teamWinRateCI[0])} to {pct(row.teamWinRateCI[1])}">
+            {pct(row.teamWinRate)}
+          </span>
+        {:else}
+          {pct(Number(record[column.key]))}
+        {/if}
+      {/snippet}
+    </DataTable>
+  </section>
+{/if}
 
 <style>
   .usage {
     display: grid;
-    gap: 8px;
+    gap: 10px;
   }
 
   .type-icon {
@@ -490,9 +426,24 @@
 
   .filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 8px 16px;
+  }
+
+  .filter-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-left: auto;
+  }
+
+  .coverage {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
   }
 
   .average-limit-break {
@@ -510,11 +461,6 @@
     flex: none;
   }
 
-  .dataset-picker {
-    width: 400px;
-    max-width: 100%;
-  }
-
   .pickers {
     display: flex;
     gap: 6px;
@@ -527,13 +473,14 @@
   }
 
   @media (max-width: 767px) {
-    .dataset-picker {
-      width: 100%;
-    }
-
     .filters {
       flex-direction: column;
       align-items: stretch;
+    }
+
+    .filter-meta {
+      margin-left: 0;
+      justify-content: space-between;
     }
 
     .type-picker,

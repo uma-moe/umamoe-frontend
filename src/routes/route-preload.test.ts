@@ -16,9 +16,14 @@ const plannerRewards = vi.fn(async () => ({}));
 const plannerInitial = vi.fn(async () => ({}));
 
 const loadCmManifest = vi.fn(async () => ({
-  snapshots: [{ snapshotId: 'cm21' }, { snapshotId: 'cm20' }]
+  snapshots: [
+    { snapshotId: 'cm21', supportCardUsage: { schemaVersion: 1 } },
+    { snapshotId: 'cm20' }
+  ]
 }));
 const loadCmSummary = vi.fn(async () => ({}));
+const loadSupportCardUsage = vi.fn(async () => ({}));
+const loadSupportCards = vi.fn(async () => []);
 const profileLoad = vi.fn(async () => ({}));
 const loadCharacters = vi.fn(async () => new Map());
 const loadNoteText = vi.fn(async () => '');
@@ -49,6 +54,15 @@ vi.mock('@/pages/competitive/champions-meeting/cm-data', () => ({
   loadCmManifest,
   loadCmSummary
 }));
+
+vi.mock(
+  '@/pages/competitive/champions-meeting/support-cards/support-card-usage-repository',
+  () => ({
+    supportCardUsageRepository: { load: loadSupportCardUsage }
+  })
+);
+
+vi.mock('@/lib/game-data/support-cards/support-cards', () => ({ loadSupportCards }));
 
 vi.mock('@/pages/profile/profile-repository', () => ({
   profileRepository: { load: profileLoad }
@@ -285,6 +299,17 @@ describe('page data preloads beyond the lists', () => {
     preloadRouteData({ pathname: '/competitive/cm-data', search: 'snapshot=retired' });
 
     await vi.waitFor(() => expect(loadCmSummary).toHaveBeenCalledWith('cm21'));
+  });
+
+  it('preloads support card usage and catalog for the CM Data support-cards tab', async () => {
+    const { preloadRouteData } = await import('./route-preload');
+
+    preloadRouteData({ pathname: '/competitive/cm-data', search: 'tab=support-cards' });
+
+    await vi.waitFor(() => {
+      expect(loadSupportCardUsage).toHaveBeenCalledWith('cm21');
+      expect(loadSupportCards).toHaveBeenCalledOnce();
+    });
   });
 
   it('preloads a research note named by its encoded id', async () => {

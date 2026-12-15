@@ -32,14 +32,6 @@ export const toolLinks = [
     description: 'Charts and data analysis'
   },
   {
-    id: 'support-card-usage',
-    href: '/tools/support-cards',
-    icon: 'chart' as const,
-    accent: 'secondary',
-    title: 'Support Card Usage',
-    description: 'What CM players bring'
-  },
-  {
     id: 'master-data',
     href: '/tools/master-data',
     icon: 'database' as const,
