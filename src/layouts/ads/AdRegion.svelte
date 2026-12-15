@@ -226,6 +226,11 @@
     width: var(--ad-rail-width);
     height: var(--ad-rail-height);
     overflow: hidden;
+    pointer-events: none;
+  }
+  .ad-region--rail.preview,
+  .ad-region--rail .ad-target > :global(*) {
+    pointer-events: auto;
   }
   /* Fuse filters creative sizes using the registered target's computed max dimensions. */
   .ad-region--rail .ad-target {

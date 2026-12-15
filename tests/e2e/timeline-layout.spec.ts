@@ -466,7 +466,7 @@ test('Timeline retains its full-width track and planner retains the wide contain
 
     await expect(page.locator('#planner-setup-workspace')).toBeVisible();
     await expect(page.locator('#planner-balance-freeJewels')).toHaveValue('32100');
-    await expect(page.locator('[data-ad-position]')).toHaveCount(2);
+    await expect(page.locator('[data-ad-position]')).toHaveCount(1);
     if (isMobile) await expect(page.locator('.ad-rail--right')).toBeHidden();
     else {
       await expect(page.locator('.ad-rail--right')).toBeVisible();

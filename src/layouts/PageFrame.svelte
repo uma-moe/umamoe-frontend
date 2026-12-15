@@ -133,7 +133,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'content';
-    gap: var(--ad-rail-gap);
     margin-inline: auto;
     padding-inline: var(--page-gutter-current);
   }
@@ -182,8 +181,9 @@
   }
   .ad-rail {
     display: none;
-    align-self: start;
-    position: sticky;
+    position: fixed;
+    z-index: var(--z-rail);
+    width: var(--ad-rail-width);
     top: max(
       calc(var(--page-viewport-top, 0px) + var(--utility-height) + var(--space-4)),
       calc(
@@ -191,18 +191,19 @@
           (var(--page-viewport-height, 100dvh) - var(--ad-rail-height)) / 2
       )
     );
+    pointer-events: none;
   }
   .ad-rail--left {
-    grid-area: left-ad;
+    left: var(--space-2);
   }
   .ad-rail--right {
-    grid-area: right-ad;
+    right: var(--space-2);
   }
   .ad-rail--left :global(.ad-region--rail:not(.preview) .ad-target) {
-    justify-items: end;
+    justify-items: start;
   }
   .ad-rail--right :global(.ad-region--rail:not(.preview) .ad-target) {
-    justify-items: start;
+    justify-items: end;
   }
 
   @container app-viewport (min-width: 768px) {
@@ -221,54 +222,17 @@
   }
 
   /* Publisher targeting uses viewport width, including the browser scrollbar (tag 4302 l: 1715px).
-     Fixed rail tracks and tightened gutters keep content width stable and prevent horizontal reflow on ad reload. */
+     Siderails float on top of the viewport edge so pages keep their full width with zero extra padding or reflow. */
   @media (min-width: 1715px) {
-    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
-      --page-gutter-current: var(--space-3);
-      width: min(
-        100%,
-        calc(
-          var(--page-content-current) + var(--ad-rail-width) + var(--ad-rail-gap) + var(--space-3) +
-            var(--space-2)
-        )
-      );
-      padding-inline: var(--space-3) var(--space-2);
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width);
-      grid-template-areas: 'content right-ad';
-      gap: var(--ad-rail-gap);
-    }
-    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
-      width: 100%;
-      padding-inline: var(--space-2);
-    }
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
     }
   }
 
-  /* The larger 2560-class scale reserves a single fixed 300px right rail (tag 4302 xl: 2215px)
-     so wide pages keep full content width with a clean left edge and zero horizontal reflow. */
+  /* Tag 4302 xl (>= 2215px) widens the floating right rail to 300px without altering page layout. */
   @media (min-width: 2215px) {
-    :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails {
-      --page-gutter-current: var(--space-3);
-      width: min(
-        100%,
-        calc(
-          var(--page-content-current) + var(--ad-rail-width-xl) + var(--ad-rail-gap) +
-            var(--space-3) + var(--space-2)
-        )
-      );
-      padding-inline: var(--space-3) var(--space-2);
-      grid-template-columns: minmax(0, 1fr) var(--ad-rail-width-xl);
-      grid-template-areas: 'content right-ad';
-      gap: var(--ad-rail-gap);
-    }
-    :global(html:not(.ads-collapsed)) .page-grid--full-bleed.has-ad-rails {
-      width: 100%;
-      padding-inline: var(--space-2);
-    }
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
-      display: block;
+      width: var(--ad-rail-width-xl);
     }
   }
 </style>
