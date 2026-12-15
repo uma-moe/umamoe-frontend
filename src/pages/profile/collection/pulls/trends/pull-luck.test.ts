@@ -99,3 +99,45 @@ it('does not fill missing community tiers with game odds or use small groups', (
     readPullComparison({ personal: [sample], community: [{ ...sample, second_hits: 99 }] })
   ).toThrow();
 });
+
+it('selects prepared community rates independently for the trailing window and banner', () => {
+  const support = {
+    ...sample,
+    second_hits: 26,
+    odds: { high: 0.04, middle: 0.26, low: 0.7, average: 1.34 }
+  };
+  const all = {
+    attempts: 200,
+    hits: 6,
+    second_hits: 40,
+    odds: { high: 0.03, middle: 0.2, low: 0.77, average: 1.26 }
+  };
+  const comparison = readPullComparison({
+    personal: [sample],
+    community: [],
+    last_30_days: { community: [support], community_totals: { all, support } }
+  });
+
+  expect(communityRates(comparison).odds).toBeNull();
+  const recent = comparison.rolling;
+  if (!recent) throw new Error('Missing rolling window');
+  expect(communityRates(recent).odds).toEqual(all.odds);
+  expect(communityRates({ ...recent, pool: 'support' }).odds).toEqual(support.odds);
+  expect(communityRates({ ...recent, banner: 1 }).odds).toEqual(support.odds);
+  expect(communityRates({ ...recent, banner: 2 }).odds).toBeNull();
+});
+
+it('rejects invalid community rates in a rolling snapshot', () => {
+  const invalid = {
+    ...sample,
+    second_hits: 10,
+    odds: { high: 1.4, middle: 0.1, low: -0.5, average: 3.9 }
+  };
+  expect(() =>
+    readPullComparison({
+      personal: [sample],
+      community: [],
+      last_30_days: { community: [invalid] }
+    })
+  ).toThrow('Invalid community odds.');
+});

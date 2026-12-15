@@ -38,6 +38,35 @@ test.beforeEach(async ({ page }) => {
 test('the full history determines recent pulls and banner filters without reloading summaries', async ({
   page
 }) => {
+  let lookups = 0;
+  await page.route(api + 'luck/**', (route) => {
+    lookups++;
+    return route.fulfill({
+      json: {
+        personal: [],
+        community: [],
+        community_totals: {
+          all: {
+            attempts: 100,
+            hits: 3,
+            second_hits: 20,
+            odds: { high: 0.03, middle: 0.2, low: 0.77, average: 1.26 }
+          }
+        },
+        last_30_days: {
+          community: [],
+          community_totals: {
+            all: {
+              attempts: 100,
+              hits: 6,
+              second_hits: 12,
+              odds: { high: 0.06, middle: 0.12, low: 0.82, average: 1.24 }
+            }
+          }
+        }
+      }
+    });
+  });
   const requests: number[] = [];
   const pulls = Array.from({ length: 502 }, (_, index) => ({
     pull_uid: String(index),
@@ -70,7 +99,16 @@ test('the full history determines recent pulls and banner filters without reload
   await expect(
     page.getByRole('figure', { name: /Average rarity distribution for 502 pulls/ })
   ).toBeVisible();
+  const rates = page.getByRole('table', { name: 'Rarity odds' });
+  const topRate = rates.locator('tbody tr:first-child td').nth(1);
+  await expect(topRate).toHaveText('3%');
+  await expect(page.locator('.plots .lazy-surface ~ table')).toHaveCount(1);
+  await expect(page.locator('.plots .lazy-surface ~ .summary')).toHaveCount(1);
   await page.getByRole('radio', { name: 'Last 50' }).click();
+  await expect(rates.getByRole('columnheader', { name: 'Community, last 30 days' })).toBeVisible();
+  await expect(topRate).toHaveText('6%');
+  await expect(rates.locator('tfoot td').nth(1)).toHaveText('1.240');
+  expect(lookups).toBe(1);
   await expect(
     page.getByRole('figure', { name: /Average rarity distribution for 50 pulls/ })
   ).toBeVisible();

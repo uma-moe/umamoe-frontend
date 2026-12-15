@@ -1,9 +1,10 @@
 .summary {
   display: flex;
   align-items: center;
-  padding-block: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
   font-size: var(--font-sm);
-  border-block: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
 }
 .summary span {
   display: grid;
@@ -36,7 +37,7 @@
   font-size: var(--font-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
-  margin-top: var(--space-1);
+  padding-bottom: var(--space-1);
 }
 .legend.carats {
   --series: var(--accent-purple);

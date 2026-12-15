@@ -38,6 +38,10 @@
   const samples = $derived(
     reliableSamples(comparison?.samples ?? [], records.corrected, catalog.banners)
   );
+  const rolling = $derived(comparison?.rolling);
+  const recentSamples = $derived(
+    reliableSamples(rolling?.samples ?? [], records.corrected, catalog.banners)
+  );
   const pulls = $derived.by(() => {
     if (pool) return records.pulls.filter((row) => row.type === pool);
     if (banner !== undefined) return records.pulls.filter((row) => row.banner === banner);
@@ -186,7 +190,9 @@
         {#key filter}<PullLuckChart
             {pulls}
             samples={selection}
-            population={banner === undefined ? comparison?.population : undefined}
+            population={comparison?.population}
+            {recentSamples}
+            recentPopulation={rolling?.population}
             {pool}
             {banner}
             loading={!comparison}

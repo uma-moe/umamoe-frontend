@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { innerHeight } from 'svelte/reactivity/window';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
@@ -25,6 +26,9 @@
   }: Props = $props();
   const id = $props.id();
   let expanded = $state(false);
+  const height = $derived(
+    expanded ? Math.max(180, Math.floor((innerHeight.current ?? 800) * 0.94) - 224) : 230
+  );
   let bars = $state(false);
   const matched = $derived(period === 'banner');
   const community = $derived(selectMonth !== undefined);
@@ -77,6 +81,34 @@
         onclick={() => (bars = !bars)}
       />{/if}
   {/snippet}
+  {#if buckets.length}
+    <LazyEChartsSurface
+      {option}
+      {height}
+      label={(perPeriod ? 'Bar chart' : 'Running total and breakdown') +
+        ' of ' +
+        (unit === 'carats' ? 'estimated carats' : 'pulls') +
+        ' by ' +
+        period}
+      dismissTouchTooltip
+      onaxisclick={selectMonth ? selectBucket : undefined}
+    />
+    {#if !matched}
+      <div
+        class="legend"
+        class:carats={unit === 'carats'}
+      >
+        {#if !perPeriod}<span class="line">Running total</span>{/if}
+        <span class="bar">Per {period}</span>
+        <span>
+          {buckets[0]?.label}{#if buckets.length > 1}
+            - {buckets.at(-1)?.label}{/if}
+        </span>
+      </div>
+    {/if}
+  {:else}
+    <p>Pull dates unavailable</p>
+  {/if}
   <div class="summary">
     <span class:active={unit === 'pulls'}>
       <b>{total.pulls.toLocaleString()}</b>
@@ -91,34 +123,6 @@
         Free
       </span>{/if}
   </div>
-  {#if buckets.length}
-    {#if !matched}
-      <div
-        class="legend"
-        class:carats={unit === 'carats'}
-      >
-        {#if !perPeriod}<span class="line">Running total</span>{/if}
-        <span class="bar">Per {period}</span>
-        <span>
-          {buckets[0]?.label}{#if buckets.length > 1}
-            - {buckets.at(-1)?.label}{/if}
-        </span>
-      </div>
-    {/if}
-    <LazyEChartsSurface
-      {option}
-      height={expanded ? 432 : 194}
-      label={(perPeriod ? 'Bar chart' : 'Running total and breakdown') +
-        ' of ' +
-        (unit === 'carats' ? 'estimated carats' : 'pulls') +
-        ' by ' +
-        period}
-      dismissTouchTooltip
-      onaxisclick={selectMonth ? selectBucket : undefined}
-    />
-  {:else}
-    <p>Pull dates unavailable</p>
-  {/if}
 </ChartFrame>
 
 <style>

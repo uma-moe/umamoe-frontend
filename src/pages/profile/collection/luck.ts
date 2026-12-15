@@ -2,7 +2,15 @@ import { fields } from '../records/records-data';
 
 export type Metric = 'character' | 'support' | 'blue' | 'pink';
 
+interface PullOdds {
+  high: number;
+  middle: number;
+  low: number;
+  average: number;
+}
+
 export interface Sample {
+  odds?: PullOdds;
   group: number;
   metric: Metric;
   mode: string;
@@ -11,6 +19,30 @@ export interface Sample {
   secondHits?: number;
   attempts: number;
   trainers: number;
+}
+
+function readOdds(value: unknown): PullOdds | undefined {
+  if (value === undefined) return undefined;
+  if (!fields(value)) throw new Error('Invalid community odds.');
+
+  const { high, middle, low, average } = value;
+  if (
+    !isRate(high) ||
+    !isRate(middle) ||
+    !isRate(low) ||
+    typeof average !== 'number' ||
+    !Number.isFinite(average) ||
+    Math.abs(high + middle + low - 1) > 1e-8 ||
+    Math.abs(1 + 2 * high + middle - average) > 1e-8
+  ) {
+    throw new Error('Invalid community odds.');
+  }
+
+  return { high, middle, low, average };
+}
+
+function isRate(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value <= 1;
 }
 
 function readCounts(value: Record<string, unknown>) {
@@ -22,7 +54,7 @@ function readCounts(value: Record<string, unknown>) {
   if (!isCount(secondHits) || secondHits + hits > attempts)
     throw new Error('Invalid rarity counts.');
 
-  return { attempts, hits, secondHits };
+  return { attempts, hits, secondHits, odds: readOdds(value.odds) };
 }
 
 function readSample(value: unknown): Sample {
@@ -57,14 +89,14 @@ export function readLuck(value: unknown) {
   return personal.map((row) => ({ ...row, community: matches.get(groupKey(row)) }));
 }
 
-export function readPullComparison(value: unknown) {
+function readWindow(value: unknown) {
   const samples = readLuck(value);
   if (!fields(value) || value.community_totals === undefined) return { samples };
   const totals = value.community_totals;
   if (!fields(totals)) throw new Error('Invalid community totals.');
 
   const population = [];
-  for (const metric of ['character', 'support'] as const) {
+  for (const metric of ['all', 'character', 'support'] as const) {
     const row = totals[metric];
     if (row === undefined) continue;
     if (!fields(row)) throw new Error('Invalid community sample.');
@@ -76,7 +108,20 @@ export function readPullComparison(value: unknown) {
   return { samples, population };
 }
 
-export type PullComparison = ReturnType<typeof readPullComparison> & { available: boolean };
+export function readPullComparison(value: unknown) {
+  const lifetime = readWindow(value);
+  if (!fields(value) || value.last_30_days === undefined)
+    return { ...lifetime, rolling: undefined };
+  const recent = value.last_30_days;
+  if (!fields(recent)) throw new Error('Invalid rolling comparison.');
+
+  return { ...lifetime, rolling: readWindow({ ...recent, personal: value.personal }) };
+}
+
+export type PullComparison = ReturnType<typeof readWindow> & {
+  rolling?: ReturnType<typeof readWindow>;
+  available: boolean;
+};
 
 function groupKey(row: Sample) {
   return [row.metric, row.group, row.mode, row.region].join('/');

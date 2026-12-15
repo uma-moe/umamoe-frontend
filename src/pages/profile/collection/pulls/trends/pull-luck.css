@@ -5,11 +5,12 @@ table {
   font-variant-numeric: tabular-nums;
   font-size: var(--font-sm);
   white-space: nowrap;
-  line-height: 1.35;
+  line-height: 1.28;
+  margin-top: auto;
 }
 th,
 td {
-  padding: 3px var(--space-1);
+  padding: 1px var(--space-1);
   text-align: right;
 }
 th:first-child {
@@ -19,11 +20,11 @@ th:first-child {
 thead th {
   color: var(--color-text-muted);
   font-weight: 600;
-  padding-bottom: var(--space-1);
+  padding-bottom: 2px;
   border-bottom: 1px solid var(--border-subtle);
 }
 tbody tr:first-child > * {
-  padding-top: var(--space-1);
+  padding-top: 2px;
 }
 tbody td:nth-child(2) {
   font-weight: 700;
@@ -35,7 +36,7 @@ p,
 }
 tfoot tr > * {
   border-top: 1px solid var(--border-subtle);
-  padding-top: var(--space-1);
+  padding-top: 2px;
   font-weight: 700;
 }
 .you,
@@ -75,7 +76,7 @@ thead th.game:not(:first-child) span::before {
     display: none;
   }
   th:nth-child(3) {
-    width: 29%;
+    width: 33%;
   }
 }
 @container (max-width:335px) {
@@ -83,6 +84,6 @@ thead th.game:not(:first-child) span::before {
     font-size: 11px;
   }
   th:nth-child(3) {
-    width: 31%;
+    width: 34%;
   }
 }

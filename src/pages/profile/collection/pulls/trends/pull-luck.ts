@@ -33,11 +33,20 @@ interface CommunitySelection {
 }
 
 export function communityRates({ samples, population, pool, banner }: CommunitySelection) {
-  const groups: Counts[] = [];
   const general = population !== undefined && banner === undefined;
+  const prepared = general
+    ? population.find((row) => row.metric === (pool ?? 'all'))
+    : samples.find((row) => row.group === banner && (!pool || row.metric === pool))?.community;
+
+  if (prepared?.odds && (!('trainers' in prepared) || prepared.trainers >= 10)) {
+    return { attempts: prepared.attempts, general, odds: prepared.odds };
+  }
+
+  // Legacy responses have counts but no prepared odds.
+  const groups: Counts[] = [];
   if (general) {
     for (const row of population) {
-      if (!pool || row.metric === pool) groups.push(row);
+      if (row.metric !== 'all' && (!pool || row.metric === pool)) groups.push(row);
     }
   } else {
     for (const { community } of samples) {
