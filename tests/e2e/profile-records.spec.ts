@@ -174,11 +174,12 @@ test('linked trainer can switch regions, inspect support levels and filter scout
   await page.getByRole('link', { name: 'Support cards', exact: true }).click();
   await expect(page.getByLabel('Limit break 4 of 4')).toBeVisible();
   await page.getByRole('link', { name: 'Pulls', exact: true }).click();
+  await page.getByRole('button', { name: /Banner history/ }).click();
   await expect(page.getByText(/Pity 0/)).toBeVisible();
   await expect(page.locator('.tracker .pull')).toHaveCount(0);
-  await page.locator('.tracker summary').click();
+  await page.getByRole('button', { name: /Individual pulls/ }).click();
   await expect(page.locator('.tracker .pull').first()).toBeVisible();
-  await page.locator('.tracker summary').click();
+  await page.getByRole('button', { name: /Individual pulls/ }).click();
   await expect(page.getByRole('region', { name: 'Trainees' })).toContainText('Since last 3★');
   await page.getByRole('button', { name: 'Filter by banner 9' }).click();
   const focusedBanner = page.getByRole('region', { name: 'Banner details' });

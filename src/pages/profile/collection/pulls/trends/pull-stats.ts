@@ -1,7 +1,6 @@
 import { fields } from '../../../records/records-data';
 import type { Pull, Samples, PoolType } from '../pull-history';
-import { bannerName, type PullCatalog, type Banner } from '../pull-data';
-import { STANDARD_PREDICTED_GACHA_RATES } from '@/lib/carat-planner/gacha/planner-gacha-rates';
+import { bannerName, type PullCatalog } from '../pull-data';
 
 export interface Volume {
   pulls: number;
@@ -167,69 +166,3 @@ export interface Bucket extends Volume {
   key: string;
   label: string;
 }
-
-interface Outcome {
-  hit: number;
-  rate: number | null;
-  date: string;
-}
-
-export function pullTrend(
-  rows: Pull[],
-  samples: Samples,
-  banners: ReadonlyMap<number, Banner>,
-  rolling: boolean
-) {
-  const rates = new Map<string, number>();
-  for (const row of samples) {
-    if (row.community)
-      rates.set(row.metric + '/' + row.group, row.community.hits / row.community.attempts);
-  }
-
-  const outcomes: Outcome[] = [];
-  let base = 0;
-  let community = 0;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i];
-    if (!row || (row.rarity !== 1 && row.rarity !== 2 && row.rarity !== 3)) continue;
-    const rate = rates.get(row.type + '/' + row.banner);
-    const standard = row.banner !== null && banners.get(row.banner)?.standard;
-    let reference: number | null = null;
-    if (rate !== undefined) {
-      reference = rate;
-      community++;
-    } else if (standard) {
-      reference = STANDARD_PREDICTED_GACHA_RATES.topRarityRate;
-      base++;
-    }
-    outcomes.push({ hit: Number(row.rarity === 3), rate: reference, date: row.date });
-  }
-
-  const size = rolling && outcomes.length > 50 ? 50 : outcomes.length;
-  const points = [];
-  let hits = 0;
-  let expected = 0;
-  let unknown = 0;
-  for (const [i, outcome] of outcomes.entries()) {
-    hits += outcome.hit;
-    expected += outcome.rate ?? 0;
-    if (outcome.rate === null) unknown++;
-    const expired = outcomes[i - size];
-    if (expired) {
-      hits -= expired.hit;
-      expected -= expired.rate ?? 0;
-      if (expired.rate === null) unknown--;
-    }
-    const count = Math.min(size, i + 1);
-    if (rolling && count < size) continue;
-    points.push({
-      pull: i + 1,
-      date: outcome.date,
-      count,
-      hits,
-      expected: unknown === 0 ? expected : null
-    });
-  }
-  return { points, base, community, known: outcomes.length };
-}
-export type Trend = ReturnType<typeof pullTrend>;

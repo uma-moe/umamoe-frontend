@@ -6,6 +6,7 @@
   import VolumeChart from './trends/VolumeChart.svelte';
   import CommunityActivity from './trends/CommunityActivity.svelte';
   import { personalVolume } from './trends/pull-stats';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
@@ -24,6 +25,7 @@
     reload: () => void;
   }
   let { data, catalog, luck, retry, reload }: Props = $props();
+  let showBanners = $state(false);
   let scope = $state('personal');
   let filter = $state('all');
   const pool = $derived(filter === 'character' || filter === 'support' ? filter : undefined);
@@ -56,8 +58,13 @@
   const options = $derived(bannerOptions(data.pulls, samples, catalog));
   const focused = $derived(banner !== undefined && trail.pools.length === 1);
 
+  function changeFilter(value: string) {
+    showBanners = false;
+    filter = value;
+  }
+
   async function selectBanner(id?: number) {
-    filter = id === undefined ? 'all' : String(id);
+    changeFilter(id === undefined ? 'all' : String(id));
     await tick();
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'nearest' });
@@ -133,7 +140,7 @@
           hideLabel
           {options}
           value={filter}
-          onchange={(value) => (filter = value)}
+          onchange={changeFilter}
         />
       </div>
     {/if}
@@ -230,13 +237,21 @@
       </div>
     {/if}
     {#if trail.pools.length && !focused}
-      <BannerHistory
-        {catalog}
-        pools={trail.pools}
-        samples={selection}
-        selected={banner}
-        select={selectBanner}
-      />
+      <Disclosure
+        size="sm"
+        title={'Banner history (' + trail.pools.length.toLocaleString() + ')'}
+        bind:open={showBanners}
+      >
+        {#if showBanners}
+          <BannerHistory
+            {catalog}
+            pools={trail.pools}
+            samples={selection}
+            selected={banner}
+            select={selectBanner}
+          />
+        {/if}
+      </Disclosure>
     {/if}
     {#if pulls.length}
       {#key filter}<PullLog

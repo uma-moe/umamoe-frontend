@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
 import { readScouts } from '../../../records/records-data';
 import { readLuck } from '../../luck';
-import { bannerTotals, monthlyTotals, personalVolume, pullTrend, readActivity } from './pull-stats';
+import { pullOutcomes, pullTrend } from './pull-luck';
+import { bannerTotals, monthlyTotals, personalVolume, readActivity } from './pull-stats';
 
 const ordinary = new Map([[1, { standard: true, name: 'Spring', featured: new Set<number>() }]]);
 const row = {
@@ -92,11 +93,10 @@ it('tracks top rarities oldest first, uses matching rates and keeps unknown odds
     personal: [sample],
     community: [{ ...sample, attempts: 100, hits: 4, trainers: 10 }]
   });
-  const trend = pullTrend(pulls, rates, ordinary, false);
+  const trend = pullTrend(pullOutcomes(pulls, rates, ordinary), false);
   expect(trend.points.map((p) => p.hits)).toEqual([1, 1, 2]);
   expect(trend.points[1]?.expected).toBeCloseTo(0.07);
   expect(trend.points[2]?.expected).toBeNull();
-  expect(trend.known).toBe(3);
 });
 
 it('drops both the oldest hit and its unknown odds when it leaves a rolling window', () => {
@@ -108,7 +108,7 @@ it('drops both the oldest hit and its unknown odds when it leaves a rolling wind
       gacha_type: 'character'
     }))
   });
-  const { points } = pullTrend(pulls, [], ordinary, true);
+  const { points } = pullTrend(pullOutcomes(pulls, [], ordinary), true);
   expect(points).toHaveLength(2);
   expect(points[0]).toMatchObject({ hits: 1, expected: null, count: 50 });
   expect(points[1]).toMatchObject({ hits: 0, pull: 51, count: 50 });

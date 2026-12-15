@@ -66,15 +66,24 @@ test('the full history determines recent pulls and banner filters without reload
   await expect(support.getByRole('button', { name: /Inspect Kitasan Black/ })).toHaveCount(2);
   await expect(page.locator('.tracker .pull')).toHaveCount(0);
 
-  await page.getByRole('radio', { name: 'Rolling 50' }).click();
-  await expect(page.locator('.plots figure').first().locator('.summary')).toContainText('0.0%');
+  await expect(page.getByRole('button', { name: /Filter by banner/ })).toHaveCount(0);
+  await expect(page.getByRole('figure', { name: /Probability of 3★ or SSR/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'Last 50' }).click();
+  await expect(page.getByRole('figure', { name: /50 pulls. You got 0/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Luck timeline' }).click();
+  await expect(page.getByRole('radio', { name: 'Rolling 50' })).toBeChecked();
+  await expect(page.getByRole('figure', { name: 'Line plot of pull volume by day' })).toBeVisible();
+  await page.getByRole('button', { name: 'Volume bars' }).click();
+  await expect(page.getByRole('figure', { name: 'Bar chart of pull volume by day' })).toBeVisible();
+  await expect(page.locator('.plots .summary').first()).toContainText('0.0%');
   await page.getByRole('radio', { name: 'Carats' }).click();
-  await expect(page.locator('.plots figure').last().locator('.summary')).toContainText('75,150');
+  await expect(page.locator('.plots .summary').last()).toContainText('75,150');
   await page.getByRole('combobox', { name: 'Pull banner' }).click();
   await page.getByRole('option', { name: 'All trainees' }).click();
-  await expect(page.locator('.plots figure').last().locator('.summary')).toContainText('150');
+  await expect(page.locator('.plots .summary').last()).toContainText('150');
   await expect(page.getByRole('radio', { name: 'Rolling 50' })).toHaveCount(0);
   await page.getByRole('button', { name: 'All banners', exact: true }).click();
+  await page.getByRole('button', { name: /Banner history/ }).click();
   await page.getByRole('button', { name: /Filter by banner 200/ }).click();
   await expect(page.getByRole('region', { name: 'Banner details' })).toContainText('Spring Scout');
   await expect(page.getByRole('region', { name: 'Trainees' })).toHaveCount(0);
@@ -156,6 +165,7 @@ test('an incorrect top rarity from Companion does not inflate support luck', asy
   await expect(support.getByText('SSR base odds')).toBeVisible();
   await expect(support.getByText('Free', { exact: true })).toHaveCount(0);
   await expect(support.getByRole('button', { name: /Inspect / })).toHaveCount(1);
+  await page.getByRole('button', { name: /Banner history/ }).click();
   await expect(page.getByRole('region', { name: 'Banner history' })).not.toContainText('100%');
 });
 
@@ -189,6 +199,8 @@ test('community charts filter by scout type, month and estimated value even with
   expect(requests).toBe(0);
   await page.getByRole('radio', { name: 'Community', exact: true }).click();
   const banners = page.getByRole('region', { name: 'Community banners' });
+  await expect(banners).toHaveCount(0);
+  await page.getByRole('button', { name: 'Top banners' }).click();
   const first = banners.locator('.identity').first();
   await expect(first).toContainText('Trainee Spotlight');
   await page.getByRole('radio', { name: 'Carats' }).click();
@@ -245,6 +257,10 @@ test('missing monthly data keeps matched community banners separate from persona
   await expect(page.locator('.tracker .summary').last()).toContainText('150');
   await page.getByRole('radio', { name: 'Community', exact: true }).click();
   await expect(page.getByText(/Only community results/)).toBeVisible();
+  await expect(page.locator('.tracker .summary')).toContainText('75,000');
+  await expect(page.locator('.tracker .lazy-surface')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Matched banners' }).click();
+  await expect(page.locator('.tracker .lazy-surface svg').first()).toBeVisible();
   await expect(page.locator('.tracker .summary')).toContainText('75,000');
   await page.getByRole('radio', { name: 'Mine', exact: true }).click();
   await expect(page.locator('.tracker .summary').last()).toContainText('150');

@@ -62,13 +62,6 @@
     </section>
   {:else}
     <section aria-label="Banner history">
-      <header>
-        <h3>{selected === undefined ? 'Banner history' : 'Banner details'}</h3>
-        {#if selected === undefined}<span>
-            {pools.length.toLocaleString()}
-            {pools.length === 1 ? 'banner' : 'banners'}
-          </span>{/if}
-      </header>
       <div
         class="list"
         class:no-rates={!hasRates}

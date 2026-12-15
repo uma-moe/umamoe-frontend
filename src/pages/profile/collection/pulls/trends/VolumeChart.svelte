@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { theme } from '@/stores/theme';
   import { standardPrice, type Bucket, type Volume, type Unit } from './pull-stats';
@@ -24,17 +25,22 @@
   }: Props = $props();
   const id = $props.id();
   let expanded = $state(false);
+  let bars = $state(false);
   const matched = $derived(period === 'banner');
-  const option = $derived(volumeOption(buckets, unit, $theme === 'dark', matched));
+  const community = $derived(selectMonth !== undefined);
+  const option = $derived(
+    volumeOption({ buckets, unit, dark: $theme === 'dark', matched, community, bars })
+  );
   const details = $derived(
     matched
       ? 'All pulls at full price, including tickets and free pulls. This comparison covers only banners you pulled on.'
       : 'Each pull counts as ' +
           standardPrice +
           ' carats unless recorded as free. Tickets, discounts and missing free flags can inflate the estimate. Purchases are not recorded. Dates use UTC. ' +
-          (undated
-            ? undated + ' undated pulls count toward the totals only.'
-            : 'Gaps represent periods without records.')
+          (community
+            ? 'Gaps indicate months without published data.'
+            : 'Days or months without synced pulls count as zero.') +
+          (undated ? ' ' + undated + ' undated pulls count toward the totals only.' : '')
   );
 
   function selectBucket(index: number) {
@@ -62,6 +68,13 @@
       value={unit}
       onchange={(value) => (unit = value === 'carats' ? 'carats' : 'pulls')}
     />
+    {#if !matched}<IconButton
+        icon="chart"
+        label="Volume bars"
+        title={bars ? 'Show line plot' : 'Show bars'}
+        selected={bars}
+        onclick={() => (bars = !bars)}
+      />{/if}
   {/snippet}
   <div class="summary">
     <span>
@@ -78,7 +91,11 @@
     <LazyEChartsSurface
       {option}
       height={expanded ? 380 : 154}
-      label={unit === 'carats' ? 'Estimated carat value by ' + period : 'Pull volume by ' + period}
+      label={(bars || matched ? 'Bar chart' : 'Line plot') +
+        ' of ' +
+        (unit === 'carats' ? 'estimated carats' : 'pull volume') +
+        ' by ' +
+        period}
       dismissTouchTooltip
       onaxisclick={selectMonth ? selectBucket : undefined}
     />
