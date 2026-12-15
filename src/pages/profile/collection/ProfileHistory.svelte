@@ -49,7 +49,6 @@
   {#if totals}
     <LuckComparison
       {accountId}
-      kind="training"
       refresh={attempt}
     />
     {#await totals}

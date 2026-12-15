@@ -6,20 +6,15 @@
   import Button from '@/components/controls/Button.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { recordsRepository } from '../records/records-repository';
   import { percent, recordLabel } from '../records/records-data';
-  import { compareLuck, bannerOptions, type Metric } from './luck';
+  import { compareLuck, type Metric } from './luck';
 
-  type Props = { accountId: string; refresh: number } & (
-    { kind: 'training' } | { kind: 'pulls'; banner?: number; filter: (id?: number) => void }
-  );
-  let props: Props = $props();
+  let { accountId, refresh }: { accountId: string; refresh: number } = $props();
   let showGroups = $state(false);
   let attempt = $state(0);
-  const training = $derived(props.kind === 'training');
-  const metrics = $derived<Metric[]>(training ? ['blue', 'pink'] : ['character', 'support']);
+  const metrics: Metric[] = ['blue', 'pink'];
   const names: Record<Metric, string> = {
     character: '3★ trainees',
     support: 'SSR supports',
@@ -28,22 +23,17 @@
   };
   const request = $derived.by(() => {
     attempt;
-    props.refresh;
-    return recordsRepository.luck(props.accountId, props.kind);
+    refresh;
+    return recordsRepository.luck(accountId, 'training');
   });
 
   const history = $derived.by(() => {
     attempt;
-    props.refresh;
-    if (!training) return null;
+    refresh;
     return companionRepository
-      .listRuns(props.accountId, { status: 'completed', limit: 100 })
+      .listRuns(accountId, { status: 'completed', limit: 100 })
       .catch(() => null);
   });
-
-  function selectBanner(value: string) {
-    if (props.kind === 'pulls') props.filter(value === 'all' ? undefined : Number(value));
-  }
 
   function difference(value: number) {
     const rounded = Math.round(value * 10) / 10;
@@ -71,11 +61,11 @@
         <RollingSparks
           {recent}
           {samples}
-          accountId={props.accountId}
+          {accountId}
         />
       {:else}
         <RewardHistory
-          account={props.accountId}
+          account={accountId}
           recent={[]}
         />
       {/if}
@@ -84,59 +74,41 @@
 {/snippet}
 
 {#await request}
-  <p role="status">Loading {training ? 'training' : 'pull'} luck...</p>
+  <p role="status">Loading training luck...</p>
 {:then samples}
-  {@const banner = props.kind === 'pulls' ? props.banner : undefined}
-  {@const selection = samples.filter((row) => banner == null || row.group === banner)}
-  {#if training}
-    {@render rolling(samples)}
-  {/if}
+  {@render rolling(samples)}
   {#if samples.length}
     <Card padding="sm">
-      <section aria-label={training ? 'All recorded sparks' : 'Pull luck'}>
+      <section aria-label="All recorded sparks">
         <div
           class="toolbar"
           class:expanded={showGroups}
         >
-          <h2>{training ? 'All recorded sparks' : 'Pull luck'}</h2>
+          <h2>All recorded sparks</h2>
           <InspectPopover label="How community rates are calculated">
             {#snippet trigger()}<InfoIcon />{/snippet}
             <strong>Community rates</strong>
             <p>
-              Expected counts use community rates weighted by your {training
-                ? 'runs in each region, scenario and mode'
-                : 'pulls on each banner and card type'}. Only groups with at least 10 participating
-              trainers are compared. {training
-                ? 'Spark outcomes also depend on your build.'
-                : 'These are synced results, including guaranteed pulls.'}
+              Expected counts use community rates weighted by your runs in each region, scenario and
+              mode. Only groups with at least 10 participating trainers are compared. Spark outcomes
+              also depend on your build.
             </p>
           </InspectPopover>
-          {#if !training}
-            <div class="banners">
-              <SelectField
-                id="pull-banner"
-                label="Pull banner"
-                hideLabel
-                options={bannerOptions(samples)}
-                value={banner == null ? 'all' : String(banner)}
-                onchange={selectBanner}
-              />
-            </div>
-          {/if}
+
           <Button
             size="sm"
             variant="secondary"
             icon="chevron"
             ariaExpanded={showGroups}
-            ariaControls={'compare-' + props.kind}
+            ariaControls="compare-training"
             onclick={() => (showGroups = !showGroups)}
           >
-            {training ? 'Rates by scenario' : 'Rates by banner'}
+            Rates by scenario
           </Button>
         </div>
         <div class="comparisons">
           {#each metrics as metric}
-            {@const group = selection.filter((row) => row.metric === metric)}
+            {@const group = samples.filter((row) => row.metric === metric)}
             {@const stats = compareLuck(group)}
             {#if stats.attempts}
               <div
@@ -147,7 +119,7 @@
                   <strong>{names[metric]}</strong>
                   <small>
                     {stats.hits.toLocaleString()} of {stats.attempts.toLocaleString()}
-                    {training ? 'runs' : 'pulls'}
+                    runs
                   </small>
                 </div>
                 <div>
@@ -176,24 +148,20 @@
           {/each}
         </div>
 
-        {#if showGroups}<div id={'compare-' + props.kind}>
+        {#if showGroups}<div id="compare-training">
             <div class="detail">
               <span>Group</span>
               <span>You</span>
               <span>Community</span>
             </div>
-            {#each selection as row}
+            {#each samples as row}
               <div class="detail">
                 <span>
                   <strong>
-                    {training
-                      ? (scenarioLabel(row.group) ?? 'Scenario #' + row.group)
-                      : 'Banner #' + row.group}
+                    {scenarioLabel(row.group) ?? 'Scenario #' + row.group}
                   </strong>
                   <small>
-                    {names[row.metric]}{training
-                      ? ' / ' + recordLabel(row.mode) + ' / ' + row.region.toUpperCase()
-                      : ''}
+                    {names[row.metric]} / {recordLabel(row.mode)} / {row.region.toUpperCase()}
                   </small>
                 </span>
                 <span>
@@ -206,7 +174,7 @@
                     <small>{row.community.trainers.toLocaleString()} trainers</small>
                     <small>
                       {row.community.attempts.toLocaleString()}
-                      {training ? 'runs' : 'pulls'}
+                      runs
                     </small>
                   {:else}
                     -

@@ -179,9 +179,11 @@ test('linked trainer can switch regions, inspect support levels and filter scout
   await page.locator('.tracker summary').click();
   await expect(page.locator('.tracker .pull').first()).toBeVisible();
   await page.locator('.tracker summary').click();
-  const bannerRequest = page.waitForRequest((r) => r.url().includes('banner_id=9'));
+  await expect(page.getByRole('region', { name: 'Trainees' })).toContainText('Since last 3★');
   await page.getByRole('button', { name: 'Filter by banner 9' }).click();
-  await bannerRequest;
+  const focusedBanner = page.getByRole('region', { name: 'Banner details' });
+  await expect(focusedBanner).toContainText('Banner #9');
+  await expect(focusedBanner).toContainText('Recorded pity');
   await expect(page.getByRole('button', { name: 'All banners' })).toBeVisible();
 });
 

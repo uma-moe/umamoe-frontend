@@ -172,8 +172,11 @@ test('pull luck is computed across all pages and filtered by selected banner', a
   await page.goto(trainer + '/scouts');
   await expect(page.getByText('6 of 20 pulls')).toBeVisible();
   const comparison = page.getByRole('region', { name: 'Pull luck' });
-  await expect(comparison.getByText('3 / 1.0', { exact: true })).toBeVisible();
-  await expect(comparison.getByText('10 matched', { exact: true })).toBeVisible();
+  await expect(comparison.getByText('2 above expected')).toBeVisible();
+  await comparison.getByRole('button', { name: 'How SSR luck is calculated', exact: true }).click();
+  await expect(comparison.getByText('3 / 1.0 observed / expected')).toBeVisible();
+  await expect(comparison.getByText('10 matched pulls of 20')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('combobox', { name: 'Pull banner' }).click();
   await page.getByRole('option', { name: /Banner #98/ }).click();
   await expect(page.getByText('3 of 10 pulls')).toBeVisible();

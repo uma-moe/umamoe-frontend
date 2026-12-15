@@ -24,10 +24,10 @@ export const recordsRepository = {
     });
     return readPopulation(data);
   },
-  async luck(accountId: string, kind: 'pulls' | 'training') {
+  async luck(accountId: string, kind: 'pulls' | 'training', signal?: AbortSignal) {
     const data = await appHttp.request<unknown>(
       '/api/v4/companion/luck/' + encodeURIComponent(accountId),
-      { query: { kind } }
+      { query: { kind }, signal }
     );
     return readLuck(data);
   },
@@ -65,10 +65,10 @@ export const recordsRepository = {
     );
     return readTrainees(records);
   },
-  async scouts(accountId: string, offset: number, banner?: number) {
+  async scouts(accountId: string, offset: number, signal: AbortSignal) {
     const result = await appHttp.request<unknown>(
       '/api/v4/companion/gacha/' + encodeURIComponent(accountId),
-      { query: { limit: scoutPageSize, offset, banner_id: banner } }
+      { query: { limit: scoutPageSize, offset }, signal }
     );
     return readScouts(result);
   }

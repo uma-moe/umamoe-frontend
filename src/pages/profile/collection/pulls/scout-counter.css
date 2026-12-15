@@ -1,0 +1,237 @@
+section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: var(--font-sm);
+  line-height: 1.35;
+}
+header,
+.recent-header,
+.comparison,
+.rates > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+header,
+.recent-header {
+  justify-content: space-between;
+}
+h3,
+h4,
+p {
+  margin: 0;
+}
+h3 {
+  font-size: var(--font-base, 1rem);
+}
+h4 {
+  font-size: var(--font-sm);
+}
+header span,
+.summary span,
+.rates span,
+.recent-header span,
+.comparison span,
+p,
+.hit-detail span {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+header b {
+  font-size: var(--font-base, 1rem);
+  color: var(--color-text);
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 0.8fr;
+  align-items: center;
+  background: var(--factor-field-bg);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) 0;
+}
+.summary > div {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  white-space: nowrap;
+}
+.summary strong {
+  font-size: var(--font-xl);
+  line-height: 1.15;
+}
+.since strong,
+.gold {
+  color: var(--color-warning);
+}
+.silver {
+  color: var(--accent-purple);
+}
+.rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+}
+.rates > div {
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rates > div + div {
+  border-left: 1px solid var(--border-subtle);
+}
+.rates b {
+  font-size: var(--font-xs);
+}
+.recent-header {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.recent {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-top: calc(-1 * var(--space-1));
+}
+.recent :global(.inspect) {
+  justify-content: center;
+  min-width: 0;
+}
+.recent :global(.trigger) {
+  min-width: 0;
+  width: 100%;
+  max-width: 56px;
+}
+.featured {
+  position: absolute;
+  right: -1px;
+  top: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--color-warning);
+  background: var(--card-surface-bg);
+  border-radius: 50%;
+}
+.featured :global(svg) {
+  fill: currentColor;
+}
+.hit {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-xs);
+}
+.hit :global(.art) {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.hit b {
+  font-weight: 600;
+}
+.hit:hover b {
+  color: var(--color-accent);
+}
+.hit .first {
+  color: var(--color-text-muted);
+}
+.recent p {
+  grid-column: 1/-1;
+  align-self: center;
+}
+.hit-detail {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--font-sm);
+}
+.comparison {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+  font-size: var(--font-sm);
+}
+.comparison > div:first-child {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-right: auto;
+  flex-wrap: wrap;
+}
+.comparison > span {
+  max-width: 65%;
+}
+.comparison > strong {
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+.positive {
+  color: var(--color-success);
+}
+.negative {
+  color: var(--color-danger);
+}
+@container (max-width:445px) {
+  .comparison > div:first-child {
+    display: grid;
+    gap: 0;
+  }
+  .recent {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .recent :global(.inspect:nth-child(n + 7)) {
+    display: none;
+  }
+  .rates > div {
+    gap: 4px;
+    font-size: var(--font-xs);
+  }
+}
+@container (max-width:340px) {
+  .rates > div {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 var(--space-1);
+    align-items: center;
+  }
+  .rates span {
+    grid-column: 1/-1;
+    text-align: center;
+  }
+  .summary span,
+  .recent-header span {
+    font-size: 11px;
+  }
+  .comparison {
+    gap: var(--space-1);
+  }
+}
+
+@container (min-width:800px) {
+  section:has(.summary) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--space-5);
+  }
+  section:has(.summary) header {
+    grid-area: 1/1;
+  }
+  .summary {
+    grid-area: 2/1;
+  }
+  .rates {
+    grid-area: 3/1;
+  }
+  .recent-header {
+    grid-area: 1/2;
+    border: 0;
+    padding: 0;
+  }
+  .recent {
+    grid-area: 2/2/4/3;
+    align-items: center;
+  }
+  section:has(.summary) .comparison {
+    grid-column: 1/-1;
+  }
+}

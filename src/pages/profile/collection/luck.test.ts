@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compareLuck, readLuck, bannerOptions } from './luck';
+import { compareLuck, readLuck } from './luck';
 
 const sample = {
   group_id: 1,
@@ -32,7 +32,6 @@ describe('luck comparisons', () => {
       comparedHits: 6,
       expected: 4
     });
-    expect(bannerOptions(samples).map((o) => o.value)).toEqual(['all', '1', '2', '3']);
   });
 
   it('keeps regions, colors and run modes independent and preserves zero successes', () => {

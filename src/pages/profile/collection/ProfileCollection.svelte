@@ -3,7 +3,7 @@
   import type { CharacterData } from '@/lib/game-data/characters';
   import type { CollectionSection } from '../records/profile-navigation';
   import ProfileRoster from './ProfileRoster.svelte';
-  import ProfileScouts from './ProfileScouts.svelte';
+  import ProfileScouts from './pulls/ProfileScouts.svelte';
   import ProfileHistory from './ProfileHistory.svelte';
 
   let {

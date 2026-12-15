@@ -76,18 +76,3 @@ export function compareLuck(samples: ReturnType<typeof readLuck>) {
 
   return { hits, attempts, compared, comparedHits, expected, communityAttempts };
 }
-
-export function bannerOptions(samples: Sample[]) {
-  const counts = new Map<number, number>();
-  for (const sample of samples)
-    counts.set(sample.group, (counts.get(sample.group) ?? 0) + sample.attempts);
-
-  return [
-    { value: 'all', label: 'All banners' },
-    ...Array.from(counts, ([id, count]) => ({
-      value: String(id),
-      label: 'Banner #' + id,
-      description: count.toLocaleString() + ' pulls'
-    }))
-  ];
-}
