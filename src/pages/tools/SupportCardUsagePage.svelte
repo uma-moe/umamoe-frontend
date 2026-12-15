@@ -53,7 +53,11 @@
       key: 'type',
       label: 'Type',
       sortable: true,
-      sortValue: (record) => typeFilters.indexOf(parseTypeFilter(String(record.type)))
+      sortValue: (record) => {
+        const index = typeFilters.indexOf(parseTypeFilter(String(record.type)));
+
+        return index === -1 ? typeFilters.length : index;
+      }
     },
     { key: 'ownerShare', label: 'Players', short: 'Use', numeric: true, sortable: true },
     { key: 'topShare', label: 'Top teams', short: 'Top', numeric: true, sortable: true },
@@ -118,11 +122,19 @@
   ]);
 
   // A style missing from this dataset falls back to every runner rather than an empty table.
+  const effectiveStyleFilter = $derived<StyleFilter>(
+    usageState.status === 'ready' &&
+      styleFilter !== 'all' &&
+      !(styleFilter in usageState.usage.styles)
+      ? 'all'
+      : styleFilter
+  );
+
   const usageSlice = $derived.by(() => {
     if (usageState.status !== 'ready') return undefined;
-    if (styleFilter === 'all') return usageState.usage;
+    if (effectiveStyleFilter === 'all') return usageState.usage;
 
-    return usageState.usage.styles[styleFilter] ?? usageState.usage;
+    return usageState.usage.styles[effectiveStyleFilter] ?? usageState.usage;
   });
 
   const usageRows = $derived(usageSlice ? supportCardUsageRows(usageSlice, catalog) : []);
@@ -145,13 +157,13 @@
       card: row.name,
       type: row.type ?? '',
       ownerShare: row.ownerShare,
-      topShare: row.topShare,
-      topLift: row.topLift,
+      topShare: row.topShare ?? Number.NaN,
+      topLift: row.topLift ?? Number.NaN,
       averageLimitBreak: row.averageLimitBreak,
       teamWinRate: row.teamWinRate,
       carryShare: row.carryShare,
-      // Sorts cards without top-three counts below every real rate; the cell shows a dash.
-      topThreeRate: row.topThreeRate ?? -1
+      // NaN keeps cards without top-three counts below real rates in either sort direction.
+      topThreeRate: row.topThreeRate ?? Number.NaN
     }))
   );
 
@@ -159,6 +171,17 @@
   const columns = $derived(
     usageSlice && hasTopThree(usageSlice) ? [...baseColumns, topThreeColumn] : baseColumns
   );
+
+  const emptyMessage = $derived.by(() => {
+    if (lowUseCount > 0 && !showLowUseCards) {
+      return 'Only low-use cards match these filters. Include low-use cards to show them.';
+    }
+    if (typeFilter !== 'all') {
+      return `No ${typeFilter} cards were brought`;
+    }
+
+    return 'No support cards were recorded for this selection';
+  });
 
   const metadata = $derived.by(() => {
     if (!usageSlice) return undefined;
@@ -242,13 +265,26 @@
   });
 
   $effect(() => {
+    if (usageState.status === 'ready' && effectiveStyleFilter !== styleFilter) {
+      styleFilter = effectiveStyleFilter;
+    }
+  });
+
+  $effect(() => {
+    if (!columns.some((column) => column.key === sortKey)) {
+      sortKey = 'ownerShare';
+      sortDirection = 'descending';
+    }
+  });
+
+  $effect(() => {
     const url = new URL(location.href);
 
     if (snapshotId) url.searchParams.set('snapshot', snapshotId);
     if (typeFilter === 'all') url.searchParams.delete('type');
     else url.searchParams.set('type', typeFilter);
-    if (styleFilter === 'all') url.searchParams.delete('style');
-    else url.searchParams.set('style', String(styleFilter));
+    if (effectiveStyleFilter === 'all') url.searchParams.delete('style');
+    else url.searchParams.set('style', String(effectiveStyleFilter));
     if (showLowUseCards) url.searchParams.set('lowUse', 'shown');
     else url.searchParams.delete('lowUse');
 
@@ -358,7 +394,7 @@
                 label="Running style"
                 hideLabel
                 options={styleOptions}
-                value={String(styleFilter)}
+                value={String(effectiveStyleFilter)}
                 onchange={(value) => (styleFilter = parseStyleFilter(value))}
               />
             </div>
@@ -382,7 +418,7 @@
         {columnHelp}
         bind:sortKey
         bind:sortDirection
-        emptyMessage="No cards of this type were brought"
+        {emptyMessage}
         compact
       >
         {#snippet cell(record, column)}
@@ -405,8 +441,10 @@
             {:else}
               -
             {/if}
+          {:else if column.key === 'topShare'}
+            {row.topShare !== undefined ? pct(row.topShare) : '-'}
           {:else if column.key === 'topLift'}
-            {row.topLift.toFixed(1)}x
+            {row.topLift !== undefined ? `${row.topLift.toFixed(1)}x` : '-'}
           {:else if column.key === 'averageLimitBreak'}
             <span class="average-limit-break">
               <LimitBreak
@@ -502,6 +540,21 @@
     .style-picker {
       flex: 1 1 0;
       width: auto;
+      min-width: 0;
+    }
+
+    /* Keeps the card column under DataTable's 45% pinning cap on phones so it stays pinned and truncates cleanly. */
+    .card-identity {
+      max-width: min(9rem, 34vw);
+      gap: 6px;
+    }
+
+    .card-identity img {
+      width: 28px;
+      height: 28px;
+    }
+
+    .card-name {
       min-width: 0;
     }
   }

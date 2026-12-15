@@ -58,9 +58,9 @@ export interface SupportCardUsageRow {
   rarity: number;
   owners: number;
   ownerShare: number;
-  topShare: number;
+  topShare: number | undefined;
   /** How much more often top teams bring the card than the whole field; 1 means equally often. */
-  topLift: number;
+  topLift: number | undefined;
   maxLimitBreakShare: number;
   averageLimitBreak: number;
   limitBreaks: LimitBreakCounts;
@@ -230,7 +230,9 @@ export function supportCardUsageRows(
     const known = catalog.get(card.id);
     const display = known ? supportCardDisplay(known) : undefined;
     const ownerShare = share(card.owners, usage.totals.owners);
-    const topShare = share(card.topOwners, usage.totals.topOwners);
+    const topShare =
+      usage.totals.topOwners > 0 ? card.topOwners / usage.totals.topOwners : undefined;
+    const topLift = topShare !== undefined && ownerShare > 0 ? topShare / ownerShare : undefined;
 
     return {
       id: card.id,
@@ -242,7 +244,7 @@ export function supportCardUsageRows(
       owners: card.owners,
       ownerShare,
       topShare,
-      topLift: share(topShare, ownerShare),
+      topLift,
       maxLimitBreakShare: share(card.limitBreaks[4], card.runners),
       averageLimitBreak: averageLimitBreak(card.limitBreaks),
       limitBreaks: card.limitBreaks,

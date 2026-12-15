@@ -138,6 +138,19 @@ describe('supportCardUsageRows', () => {
 
     expect(row).toMatchObject({ name: 'Card 30001', type: undefined });
   });
+
+  it('leaves top-team share and lift undefined when no top teams use that style', () => {
+    const noTopOwners = {
+      ...response,
+      totals: { ...response.totals, topTeams: 0, topOwners: 0 },
+      cards: [{ ...response.cards[0], topOwners: 0 }]
+    };
+
+    const [row] = supportCardUsageRows(parseSupportCardUsage(noTopOwners, 'cm23'), catalog);
+
+    expect(row?.topShare).toBeUndefined();
+    expect(row?.topLift).toBeUndefined();
+  });
 });
 
 describe('isLowUseCard', () => {
