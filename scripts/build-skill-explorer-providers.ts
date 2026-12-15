@@ -29,6 +29,12 @@ function id(value: unknown): number {
   return value;
 }
 
+function idList(value: unknown): number[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('Invalid GameTora ID list.');
+  return value.map(id);
+}
+
 function sourceIds(value: unknown): number[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error('Invalid GameTora source IDs.');
@@ -48,9 +54,54 @@ function providerCards(value: unknown, idField: string): Map<number, ProviderCar
   );
 }
 
+/**
+ * GameTora's `loc.en.char` lists JP-only awakening levels (levels 6 and 7) and their evolutions
+ * for Global-released trainees even though `skills_awakening_en` omits them.
+ */
+function excludedAwakeningSkills(
+  rawUmas: Record<string, unknown>[],
+  rawSkills: Record<string, unknown>[]
+): Map<number, Set<number>> {
+  const excludedByCard = new Map<number, Set<number>>();
+
+  for (const card of rawUmas) {
+    if (card.skills_awakening_en === undefined) continue;
+
+    const cardId = id(card.card_id);
+    const allowedOnGlobal = new Set([
+      ...idList(card.skills_awakening_en),
+      ...idList(card.skills_innate),
+      ...idList(card.skills_unique)
+    ]);
+    const excluded = new Set(
+      idList(card.skills_awakening).filter((skillId) => !allowedOnGlobal.has(skillId))
+    );
+    if (excluded.size > 0) excludedByCard.set(cardId, excluded);
+  }
+
+  for (const skill of rawSkills) {
+    if (skill.evo === undefined) continue;
+
+    const baseSkillId = id(skill.id);
+    for (const evoEntry of rows(skill.evo)) {
+      if (evoEntry.card_id === undefined) continue;
+
+      const excluded = excludedByCard.get(id(evoEntry.card_id));
+      if (excluded === undefined || !excluded.has(baseSkillId)) continue;
+
+      for (const evoSkillId of idList(evoEntry.evos)) excluded.add(evoSkillId);
+    }
+  }
+
+  return excludedByCard;
+}
+
 export function buildProviderCatalog(rawSkills: unknown, rawUmas: unknown, rawSupports: unknown) {
-  const umas = providerCards(rawUmas, 'card_id');
+  const skillRows = rows(rawSkills);
+  const umaRows = rows(rawUmas);
+  const umas = providerCards(umaRows, 'card_id');
   const supports = providerCards(rawSupports, 'support_id');
+  const excludedAwakenings = excludedAwakeningSkills(umaRows, skillRows);
 
   function add(cards: Map<number, ProviderCard>, cardIds: number[], skillIds: number[]) {
     for (const cardId of cardIds) {
@@ -63,17 +114,21 @@ export function buildProviderCatalog(rawSkills: unknown, rawUmas: unknown, rawSu
     }
   }
 
-  for (const skill of rows(rawSkills)) {
+  for (const skill of skillRows) {
     const locale = skill.loc === undefined ? {} : record(skill.loc);
     const global = locale.en === undefined ? {} : record(locale.en);
     const rarity = id(skill.rarity);
     const unique = rarity >= 3 && rarity <= 5;
     // Normal and gold source lists are replaced as a whole for Global, including absent/empty fields.
     const sources = unique ? { ...skill, ...global } : global;
-    const skillIds = [id(skill.id)];
+    const baseSkillId = id(skill.id);
+    const skillIds = [baseSkillId];
     if (skill.gene_version !== undefined) skillIds.push(id(record(skill.gene_version).id));
 
-    add(umas, [...sourceIds(sources.char), ...sourceIds(sources.char_e)], skillIds);
+    const charCardIds = sourceIds(sources.char).filter(
+      (cardId) => !excludedAwakenings.get(cardId)?.has(baseSkillId)
+    );
+    add(umas, [...charCardIds, ...sourceIds(sources.char_e)], skillIds);
     add(supports, [...sourceIds(sources.sup_hint), ...sourceIds(sources.sup_e)], skillIds);
   }
 

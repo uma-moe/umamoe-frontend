@@ -7,8 +7,9 @@
 // Skills from training events are not in the master and are left out. Rerun after a game update or a new JP master.
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import initSqlJs, { type Database } from 'sql.js';
+import initSqlJs, { type BindParams, type Database } from 'sql.js';
 
 const BETA_RESOURCES = 'https://beta.uma.moe';
 const GZIP_MAGIC = [0x1f, 0x8b];
@@ -17,17 +18,12 @@ const GZIP_MAGIC = [0x1f, 0x8b];
 const TRAINEE_CARDS = 'c.id BETWEEN 100000 AND 199999';
 /** Inherited uniques are 9xxxxx; some uniques also have longer scenario-only inherited ids. */
 const INHERITED_UNIQUES = 'inherited.id BETWEEN 900000 AND 999999';
+const DEFAULT_MAX_TALENT_LEVEL = 5;
 
-interface UmaSkills {
+export interface UmaSkills {
   card: number;
   unique?: number;
   skills: number[];
-}
-
-const [jpMasterPath, outDir = 'public/skill-explorer'] = process.argv.slice(2);
-if (!jpMasterPath) {
-  console.error('build-skill-explorer-umas <jp-master.mdb> [out-dir]');
-  process.exit(1);
 }
 
 /** The Global master the beta resources publish, and its game version marker. */
@@ -60,11 +56,19 @@ async function betaGlobalMaster(): Promise<{ bytes: Uint8Array; marker: string }
   return { bytes: gzipped ? gunzipSync(body) : body, marker };
 }
 
-function rows(database: Database, sql: string): number[][] {
-  return (database.exec(sql)[0]?.values ?? []).map((row) => row.map(Number));
+function rows(database: Database, sql: string, params?: BindParams): number[][] {
+  return (database.exec(sql, params)[0]?.values ?? []).map((row) => row.map(Number));
 }
 
-function cardSkills(database: Database): Map<number, UmaSkills> {
+export function maxTalentLevel(database: Database): number {
+  const value = database.exec('SELECT MAX(talent_level) FROM card_talent_upgrade')[0]
+    ?.values[0]?.[0];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : DEFAULT_MAX_TALENT_LEVEL;
+}
+
+export function cardSkills(database: Database, maxRank?: number): Map<number, UmaSkills> {
   const cards = new Map<number, UmaSkills>(
     rows(database, `SELECT c.id FROM card_data c WHERE ${TRAINEE_CARDS} ORDER BY c.id`).map(
       ([card]) => [card!, { card: card!, skills: [] }]
@@ -87,15 +91,30 @@ function cardSkills(database: Database): Map<number, UmaSkills> {
     if (entry) entry.unique = unique;
   }
 
+  // Only include skills unlocked at a starting rank or a talent level reachable through card_talent_upgrade.
+  const rankFilter = maxRank === undefined ? '' : 'AND available.need_rank <= ?';
+  const params: BindParams | undefined = maxRank === undefined ? undefined : [maxRank];
   for (const [card, skill] of rows(
     database,
     `
     SELECT c.id, available.skill_id
     FROM card_data c
     JOIN available_skill_set available ON available.available_skill_set_id = c.available_skill_set_id
-    WHERE ${TRAINEE_CARDS} AND available.skill_id > 0
+    WHERE ${TRAINEE_CARDS}
+      AND available.skill_id > 0
+      AND (
+        available.need_rank = 0
+        OR EXISTS (
+          SELECT 1
+          FROM card_talent_upgrade upgrade
+          WHERE upgrade.talent_group_id = c.talent_group_id
+            AND upgrade.talent_level = available.need_rank
+        )
+      )
+      ${rankFilter}
     ORDER BY c.id, available.need_rank, available.id
-  `
+  `,
+    params
   )) {
     cards.get(card!)?.skills.push(skill!);
   }
@@ -103,34 +122,46 @@ function cardSkills(database: Database): Map<number, UmaSkills> {
   return cards;
 }
 
-const SQL = await initSqlJs();
-const globalMaster = await betaGlobalMaster();
+async function main() {
+  const [jpMasterPath, outDir = 'public/skill-explorer'] = process.argv.slice(2);
+  if (!jpMasterPath) {
+    console.error('build-skill-explorer-umas <jp-master.mdb> [out-dir]');
+    process.exit(1);
+  }
 
-const globalDatabase = new SQL.Database(globalMaster.bytes);
-const globalCards = cardSkills(globalDatabase);
-globalDatabase.close();
+  const SQL = await initSqlJs();
+  const globalMaster = await betaGlobalMaster();
 
-const jpDatabase = new SQL.Database(await readFile(jpMasterPath));
-const jpCards = cardSkills(jpDatabase);
-jpDatabase.close();
+  const globalDatabase = new SQL.Database(globalMaster.bytes);
+  const globalCards = cardSkills(globalDatabase);
+  const maxGlobalRank = maxTalentLevel(globalDatabase);
+  globalDatabase.close();
 
-// A card's Global skills win: JP has since given some cards more (Special Week two more potential levels).
-const cards = new Map(jpCards);
-for (const [card, skills] of globalCards) cards.set(card, skills);
+  const jpDatabase = new SQL.Database(await readFile(jpMasterPath));
+  const jpCards = cardSkills(jpDatabase, maxGlobalRank);
+  jpDatabase.close();
 
-const output = path.join(outDir, 'umas.json.gz');
-await writeFile(
-  output,
-  gzipSync(
-    JSON.stringify({
-      generated: new Date().toISOString(),
-      globalMaster: globalMaster.marker,
-      cards: [...cards.values()].sort((left, right) => left.card - right.card)
-    }),
-    { level: 9 }
-  )
-);
+  // A card's Global skills win: JP has since given some cards more (Special Week two more potential levels).
+  const cards = new Map(jpCards);
+  for (const [card, skills] of globalCards) cards.set(card, skills);
 
-console.log(
-  `${globalCards.size} Global cards (${globalMaster.marker}) and ${cards.size - globalCards.size} JP-only cards → ${output}`
-);
+  const output = path.join(outDir, 'umas.json.gz');
+  await writeFile(
+    output,
+    gzipSync(
+      JSON.stringify({
+        generated: new Date().toISOString(),
+        globalMaster: globalMaster.marker,
+        cards: [...cards.values()].sort((left, right) => left.card - right.card)
+      }),
+      { level: 9 }
+    )
+  );
+
+  console.log(
+    `${globalCards.size} Global cards (${globalMaster.marker}) and ${cards.size - globalCards.size} JP-only cards → ${output}`
+  );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
+  await main();
