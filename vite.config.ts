@@ -220,6 +220,8 @@ export default defineConfig(async ({ mode, command }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: ['./vitest.setup.ts'],
+      // Node 25+ ships its own localStorage global, which hides jsdom's and is undefined without a backing file.
+      poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
       include: ['src/**/*.test.ts', 'scripts/**/*.test.ts']
     }
   };
