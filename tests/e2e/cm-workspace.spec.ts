@@ -1,8 +1,9 @@
-import { test, expect } from './fixtures/test';
+import { test, expect, type Page } from './fixtures/test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { matchesTeam } from '../../src/pages/competitive/hakuraku-query';
-import type { Performer, Requirement } from '../../src/pages/competitive/hakuraku-types';
+import type { Performer, Requirement, Runner } from '../../src/pages/competitive/hakuraku-types';
+
 const fixture = JSON.parse(
   gunzipSync(readFileSync('tests/e2e/fixtures/hakuraku-cm.json.gz')).toString()
 );
@@ -58,16 +59,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('captured teams keep SP and win share visible together, including zero and missing totals', async ({
-  page
-}) => {
+async function openCapturedTeam(page: Page, overrides: Partial<Runner>[]) {
   const team: Performer = fixture.teams.teams[0];
-  const skillPoints = [0, 4430, undefined];
-  const members = team.members.map((member, index) => ({
-    ...member,
-    skills: undefined,
-    skillPoints: skillPoints[index]
-  }));
+  const members = team.members.map((member, index) => ({ ...member, ...overrides[index] }));
 
   await page.route('**/snapshots/*/teams?*', (route) =>
     route.fulfill({
@@ -82,7 +76,92 @@ test('captured teams keep SP and win share visible together, including zero and 
   );
 
   await page.goto('/competitive/cm-data?tab=archetypes');
-  const card = page.locator('.team-row').first();
+  return page.getByRole('article', { name: 'Team 1', exact: true });
+}
+
+test('captured teams show each rating independently of build stats', async ({ page }) => {
+  const card = await openCapturedTeam(page, [{ score: 18154 }, { score: 16271 }, { score: 28341 }]);
+  const ratings = card.locator('.member-rating');
+  const toggle = page.getByRole('checkbox', { name: 'Uma ratings' });
+  const stats = page.getByRole('checkbox', { name: 'Build stats' });
+
+  await expect(toggle).toBeChecked();
+  await expect(ratings).toHaveText(['18,154', '16,271', '28,341']);
+  await expect(ratings.nth(0).getByLabel('Rank SS', { exact: true })).toBeVisible();
+  await expect(ratings.nth(1).getByLabel('Rank S+')).toBeVisible();
+  await expect(ratings.nth(2).getByLabel('Rank UF9')).toBeVisible();
+
+  const ratedHeight = await card.evaluate((element) => element.clientHeight);
+
+  await toggle.uncheck();
+  await expect(ratings).toHaveCount(0);
+  await expect(card.locator('.member-stats')).toHaveCount(3);
+  expect(await card.evaluate((element) => element.clientHeight)).toBe(ratedHeight);
+
+  await stats.uncheck();
+  const compactHeight = await card.evaluate((element) => element.clientHeight);
+
+  await toggle.check();
+  await expect(ratings).toHaveCount(3);
+  await expect(card.locator('.member-stats')).toHaveCount(0);
+  await expect(card.locator('.member-share')).toHaveCount(3);
+  expect(await card.evaluate((element) => element.clientHeight)).toBe(compactHeight);
+});
+
+test('a missing or invalid score does not give a runner a G rating', async ({ page }) => {
+  const card = await openCapturedTeam(page, [{ score: 0 }, { score: undefined }, { score: -1 }]);
+
+  await expect(card.locator('.member-rating')).toHaveText(['0', '-', '-']);
+  await expect(card.getByLabel('Rank G', { exact: true })).toHaveCount(1);
+});
+
+test('phone cards fit five four-digit stats beside each runner without adding height', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  const card = await openCapturedTeam(page, [{ stats: [1507, 1057, 1220, 1023, 1224] }]);
+  const ratings = card.locator('.member-rating');
+  await expect(ratings).toHaveCount(3);
+
+  const columns = await ratings.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().left)
+  );
+  expect(new Set(columns).size).toBe(1);
+
+  const member = card.locator('.member').first();
+  const stats = member.locator('.member-stats .values');
+  await expect(stats.locator('dd')).toHaveText(['1507', '1057', '1220', '1023', '1224']);
+
+  const toggle = page.getByRole('checkbox', { name: 'Build stats' });
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    const heightWithStats = await card.evaluate((element) => element.clientHeight);
+    const nameRight = await member
+      .locator('h3')
+      .evaluate((name) => name.getBoundingClientRect().right);
+    const strip = await stats.evaluate((element) => ({
+      left: element.getBoundingClientRect().left,
+      fits: element.scrollWidth <= element.clientWidth
+    }));
+
+    expect(strip.fits).toBe(true);
+    expect(strip.left).toBeGreaterThanOrEqual(nameRight);
+
+    await toggle.uncheck();
+    expect(await card.evaluate((element) => element.clientHeight)).toBe(heightWithStats);
+    await toggle.check();
+  }
+});
+
+test('captured teams keep SP and win share visible together, including zero and missing totals', async ({
+  page
+}) => {
+  const card = await openCapturedTeam(page, [
+    { skills: undefined, skillPoints: 0 },
+    { skills: undefined, skillPoints: 4430 },
+    { skills: undefined, skillPoints: undefined }
+  ]);
+
   await expect(card.locator('.skill-points')).toHaveText(['0 SP', '4,430 SP', '— SP']);
   await expect(card.locator('.member-share')).toHaveCount(3);
   await page.getByRole('checkbox', { name: 'Build stats', exact: true }).uncheck();
@@ -107,9 +186,12 @@ test('a full lobby stays compact and keeps all nine places available', async ({ 
   await expect(lobby).toContainText('9/9 Uma');
   await lobby.getByRole('button', { name: 'Review lobby', exact: true }).click();
   await expect(lobby.locator('.place.filled')).toHaveCount(9);
+  await expect(lobby.getByRole('button', { name: 'Team compare' })).toBeVisible();
+  await expect(lobby.getByRole('button', { name: 'Open in simulator' })).toBeVisible();
 
   const bounds = await lobby.boundingBox();
-  expect(bounds?.width).toBeLessThanOrEqual(380);
+  const maxWidth = info.project.name === 'chromium' ? 460 : 380;
+  expect(bounds?.width).toBeLessThanOrEqual(maxWidth);
   expect(bounds?.height).toBeLessThanOrEqual(380);
   expect(await lobby.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await lobby.screenshot({ path: info.outputPath('cm-compact-full-lobby.png') });

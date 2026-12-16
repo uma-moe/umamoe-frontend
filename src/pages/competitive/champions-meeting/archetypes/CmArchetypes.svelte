@@ -86,6 +86,7 @@
   let distribution = $state<TeamDistributionResponse | undefined>(undefined);
   let fieldRange = $state<FieldRange | undefined>(undefined);
 
+  let showRatings = $state(true);
   let showStats = $state(true);
   let selected = $state('');
   let lobbyExpanded = $state(false);
@@ -464,19 +465,28 @@
         </Button>
       </header>
       <div class="browser-toolbar">
-        <Checkbox
-          id="cm-show-build-stats"
-          label="Build stats"
-          bind:checked={showStats}
-        /><SegmentedControl
+        <div class="team-display">
+          <Checkbox
+            id="cm-show-ratings"
+            label="Uma ratings"
+            bind:checked={showRatings}
+          />
+          <Checkbox
+            id="cm-show-build-stats"
+            label="Build stats"
+            bind:checked={showStats}
+          />
+        </div>
+        <SegmentedControl
           compact
           options={[
-            { value: 'all', label: 'All teams' },
+            { value: 'all', label: 'All teams', short: 'All' },
             { value: 'unique', label: 'Best per player' }
           ]}
           bind:value={mode}
           label="Team representation"
-        /><SelectField
+        />
+        <SelectField
           id="cm-team-sort"
           label="Rank teams by"
           hideLabel
@@ -622,6 +632,7 @@
             virtualIndex={range.start + index}
             {data}
             {colors}
+            {showRatings}
             {showStats}
             {skillCatalog}
             {lobby}
