@@ -459,6 +459,7 @@ export class CompanionIngestForwarder {
   #accountNotLinked: AccountNotLinkedNotice | null = null;
   #onSessionUnauthorized?: () => void;
   #activeRun: ActiveManualRunState | null = null;
+  #finishedCareerCardId: number | null = null;
   #rosterHighWater = new Map<string, number>();
   #traineesHighWater = new Map<string, number>();
   #sentKeys = new Set<string>();
@@ -637,6 +638,12 @@ export class CompanionIngestForwarder {
 
     const scenarioId = asInt(payload.scenario_id) ?? 1;
     const cardId = asInt(payload.card_id);
+    // A late turn of a finished career must not open a new run. A new career starts at turn 1.
+    const isLateTurnOfFinishedCareer =
+      this.#finishedCareerCardId !== null && turn > 1 && cardId === this.#finishedCareerCardId;
+    if (isLateTurnOfFinishedCareer) return;
+
+    this.#finishedCareerCardId = null;
     const region = normalizeRegion(envelope.region);
     const stats = statsArrayToObject(payload.stats);
     const deck = extractDeckIds(payload.deck);
@@ -656,8 +663,9 @@ export class CompanionIngestForwarder {
       active.scenarioId === scenarioId &&
       turn >= active.lastTurn;
 
+    // The previous run never produced its veteran, so it was not finished.
     if (!isSameRun && active && active.uploadedTurns.length > 0) {
-      this.finalizeActiveRun({ completed_at: envelope.timestamp });
+      this.finalizeActiveRun({ status: 'abandoned', completed_at: envelope.timestamp });
     }
 
     const current: ActiveManualRunState = isSameRun
@@ -828,6 +836,7 @@ export class CompanionIngestForwarder {
       sparks: summarizeRunSparks(factors, threeStarCount),
       completed_at: envelope.timestamp
     });
+    this.#finishedCareerCardId = active.cardId;
   }
 
   #handleVeteransSnapshot(envelope: ClientEnvelope): void {

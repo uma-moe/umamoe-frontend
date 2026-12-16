@@ -34,6 +34,7 @@ import {
   parseLiveTrainingTurn,
   parseScreenshotRenderRequest,
   shouldAcceptCareerPacket,
+  veteransDeltaCardIds,
   withEventCharaInfo,
   type DesktopCompanionStatus,
   type LiveCareerEventPayload,
@@ -91,6 +92,7 @@ export type WorkerOutboundMessage =
   | { type: 'career-inspiration'; inspiration: LiveCareerInspirationPayload; timestamp: string }
   | { type: 'career-phase'; phase: LiveCareerPhasePayload; timestamp: string }
   | { type: 'career-pre-career'; state: LivePreCareerStatePayload; timestamp: string }
+  | { type: 'veterans-added'; cardIds: number[] }
   | {
       type: 'friends-rentals';
       rentals: LiveFollowedFriendRentalPayload[];
@@ -259,6 +261,15 @@ transport.subscribe((envelope) => {
         timestamp: envelope.timestamp,
         fromVeteransDelta: true
       });
+    }
+
+    const veteranCardIds = veteransDeltaCardIds(envelope);
+    if (veteranCardIds.length > 0) {
+      if (latestCareerPacket && veteranCardIds.includes(latestCareerPacket.card_id)) {
+        latestCareerPacket = null;
+      }
+
+      post({ type: 'veterans-added', cardIds: veteranCardIds });
     }
   }
 

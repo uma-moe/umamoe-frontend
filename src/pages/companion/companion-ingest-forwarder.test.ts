@@ -172,7 +172,7 @@ describe('CompanionIngestForwarder', () => {
     expect((indCall?.[2] as Record<string, unknown>).turn_log).toBeUndefined();
   });
 
-  it('starts a new run and completes the previous run when turn resets backwards', async () => {
+  it('starts a new run and abandons the previous run when turn resets backwards', async () => {
     const poster = vi.fn<IngestPoster>(async () => ({
       status: 'ok',
       skipped: false,
@@ -225,7 +225,7 @@ describe('CompanionIngestForwarder', () => {
       expect.objectContaining({
         run_id: firstId,
         run_mode: 'manual',
-        status: 'completed',
+        status: 'abandoned',
         last_turn: 35
       })
     );
@@ -492,6 +492,53 @@ describe('CompanionIngestForwarder', () => {
         white_count: 1
       }
     ]);
+  });
+
+  it('does not open a run for a late turn of a career its veteran already finished', async () => {
+    const poster = vi.fn<IngestPoster>(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+    const finalTurn = (sequence: number, turn: number) =>
+      makeEnvelope({
+        sequence,
+        messageId: `turn-${sequence}`,
+        type: 'training.turn',
+        payload: {
+          capture_id: `turn-${sequence}`,
+          turn,
+          scenario_id: 5,
+          card_id: 103801,
+          stats: [1200, 800, 1000, 500, 900]
+        }
+      });
+
+    forwarder.ingestEnvelope(finalTurn(1, 78));
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        messageId: 'vet-1',
+        type: 'veterans.delta',
+        payload: { veterans: [{ trained_chara_id: 9001, card_id: 103801, speed: 1200 }] }
+      })
+    );
+    forwarder.ingestEnvelope(finalTurn(3, 78));
+    await forwarder.flush();
+
+    const uploadedTurns = poster.mock.calls.filter(
+      ([path]) => path === '/ingest/training-run/turn'
+    );
+    expect(uploadedTurns).toHaveLength(1);
+    expect(forwarder.snapshot().activeRun).toBeNull();
+
+    forwarder.ingestEnvelope(finalTurn(4, 1));
+    expect(forwarder.snapshot().activeRun?.lastTurn).toBe(1);
   });
 
   describe('inventory snapshots', () => {

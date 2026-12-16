@@ -874,6 +874,106 @@ describe('CompanionBridgeSession', () => {
     session.stop();
   });
 
+  it('ends the live career when veterans.delta adds its card and keeps the finish sparks', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await session.connect({
+      endpoint: 'ws://127.0.0.1:42420/ws',
+      token: 'tok-career-end',
+      ttlMinutes: 15
+    });
+    const homePacket = (messageId: string, turn: number): ClientEnvelope => ({
+      protocolVersion: 1,
+      messageId,
+      sequence: 1,
+      timestamp: '2026-12-16T01:00:00Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: `cap-${messageId}`,
+        turn,
+        card_id: 100601,
+        scenario_id: 5,
+        fans: 0,
+        deck_ids: [],
+        kind: 'home',
+        career_static: {},
+        data: {}
+      }
+    });
+
+    transport.emit(homePacket('final-turn', 78));
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'vet-finish',
+      sequence: 2,
+      timestamp: '2026-12-16T01:01:00Z',
+      type: 'veterans.delta',
+      mode: 'delta',
+      payload: {
+        veterans: [
+          {
+            trained_chara_id: 777,
+            card_id: 100601,
+            scenario_id: 5,
+            speed: 1200,
+            stamina: 800,
+            power: 1000,
+            guts: 500,
+            wiz: 700,
+            factor_info_array: [{ factor_id: 401, level: 1 }]
+          }
+        ]
+      }
+    });
+
+    expect(session.livePacket).toBeNull();
+    expect(session.livePhase).toBeNull();
+    expect(session.liveFactors?.trained_chara_id).toBe(777);
+
+    transport.emit(homePacket('late-home', 78));
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'late-turn',
+      sequence: 3,
+      timestamp: '2026-12-16T01:01:01Z',
+      type: 'training.turn',
+      mode: 'snapshot',
+      payload: { capture_id: 'late-turn', turn: 78, card_id: 100601, scenario_id: 5 }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'late-event',
+      sequence: 4,
+      timestamp: '2026-12-16T01:01:02Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: { capture_id: 'late-event', story_id: 501001, choice_count: 2 }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'late-phase',
+      sequence: 5,
+      timestamp: '2026-12-16T01:01:03Z',
+      type: 'career.phase',
+      mode: 'event',
+      payload: { capture_id: 'late-phase', phase: 'complete', turn: 78, card_id: 100601 }
+    });
+
+    expect(session.livePacket).toBeNull();
+    expect(session.liveTurn).toBeNull();
+    expect(session.liveEvent).toBeNull();
+    expect(session.livePhase).toBeNull();
+
+    transport.emit(homePacket('next-career', 1));
+    expect(session.livePacket?.turn).toBe(1);
+    expect(session.liveFactors).toBeNull();
+
+    session.stop();
+  });
+
   it('tracks career.training_select, merges enriched career.event metadata, clears dismissed events, and parses Discord preview metadata', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));

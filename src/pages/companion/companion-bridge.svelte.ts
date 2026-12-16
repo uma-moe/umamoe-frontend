@@ -34,6 +34,7 @@ import {
 import {
   isClearedCareerRacePreview,
   parseCareerFactorsFromVeteransDelta,
+  veteransDeltaCardIds,
   parseDesktopCompanionStatus,
   parseFollowedFriendRentalList,
   parseLiveCareerEvent,
@@ -265,6 +266,8 @@ export class CompanionBridgeSession {
   #initialSearch = '';
   #liveFactorsFromDirect = false;
   #pendingRaceResult: LiveRaceResultPayload | null = null;
+  // Set between a career's end and the next career's first frame. Career frames in that gap are late.
+  #finishedCareerCardId: number | null = null;
 
   constructor(
     transport?: ClientTransport,
@@ -523,6 +526,7 @@ export class CompanionBridgeSession {
     this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
+    this.#finishedCareerCardId = null;
     this.#scheduleStateBroadcast();
   }
 
@@ -678,6 +682,8 @@ export class CompanionBridgeSession {
             if (parsedDeltaFactors) {
               this.#applyLiveFactors(parsedDeltaFactors, true);
             }
+
+            this.#handleVeteransAdded(veteransDeltaCardIds(envelope));
           }
 
           const detected = extractDetectedTrainerId(envelope);
@@ -914,7 +920,47 @@ export class CompanionBridgeSession {
     return false;
   }
 
+  // A new veteran of the live career's card means the career ended. Returns whether it did.
+  #handleVeteransAdded(veteranCardIds: number[]): boolean {
+    // card_id 0 means the frame did not carry one.
+    const liveCardId =
+      this.livePacket?.card_id || this.liveTurn?.card_id || this.livePhase?.card_id || 0;
+    if (liveCardId <= 0 || !veteranCardIds.includes(liveCardId)) return false;
+
+    this.#endFinishedCareer(liveCardId);
+    return true;
+  }
+
+  // Keeps liveFactors so the finish sparks stay on screen until the next career starts.
+  #endFinishedCareer(cardId: number): void {
+    this.liveTurn = null;
+    this.liveTurnAt = null;
+    this.livePacket = null;
+    this.livePacketAt = null;
+    this.liveEvent = null;
+    this.liveEventEffects = null;
+    this.liveTrainingSelect = null;
+    this.liveRacePreview = null;
+    this.lastRaceResult = null;
+    this.inspirationEventsByTurn = new Map();
+    this.livePhase = null;
+    this.liveSkillShopOverlay = null;
+    this.#pendingRaceResult = null;
+    this.liveTurnHistory = [];
+    this.#finishedCareerCardId = cardId;
+  }
+
+  // Late frames of a finished career must not bring it back. A new career starts at turn 0 or 1.
+  #isLateFrameOfFinishedCareer(cardId: number, turn: number): boolean {
+    if (this.#finishedCareerCardId === null || turn <= 1) return false;
+
+    return cardId === 0 || cardId === this.#finishedCareerCardId;
+  }
+
   #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
+    if (this.#isLateFrameOfFinishedCareer(turn.card_id, turn.turn)) return;
+
+    this.#finishedCareerCardId = null;
     const prevTurn = this.liveTurn;
     const isNewRun =
       turn.turn <= 1 ||
@@ -997,6 +1043,9 @@ export class CompanionBridgeSession {
 
   // Returns whether the live packet changed.
   #receiveLivePacket(packet: LiveCareerPacketPayload, timestamp: string): boolean {
+    if (this.#isLateFrameOfFinishedCareer(packet.card_id, packet.turn)) return false;
+
+    this.#finishedCareerCardId = null;
     if (shouldAcceptCareerPacket(this.livePacket, packet)) {
       this.#applyLivePacket(packet, timestamp);
       return true;
@@ -1152,6 +1201,8 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveEvent(event: LiveCareerEventPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     if (event.cleared || (event.story_id <= 0 && event.choice_count === 0)) {
       this.liveEvent = null;
       this.liveEventEffects = null;
@@ -1199,10 +1250,14 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveTrainingSelect(selection: LiveTrainingSelectPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     this.liveTrainingSelect = selection;
   }
 
   #applyLiveEventEffects(effects: LiveEventEffectsPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     if (effects.story_id > 0) {
       const next = new Map(this.eventEffectsCache);
       next.set(effects.story_id, effects.choices);
@@ -1301,10 +1356,14 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload | null): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     this.liveRacePreview = preview;
   }
 
   #applyLiveRaceResult(result: LiveRaceResultPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     this.lastRaceResult = result;
     const prev = this.liveTurnHistory;
     const last = prev[prev.length - 1];
@@ -1338,6 +1397,8 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveInspiration(inspiration: LiveCareerInspirationPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     const existingFirst = this.inspirationEventsByTurn.values().next().value as
       LiveCareerInspirationPayload | undefined;
     const isNewRun =
@@ -1354,6 +1415,8 @@ export class CompanionBridgeSession {
   }
 
   #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
+    if (this.#isLateFrameOfFinishedCareer(phasePayload.card_id, phasePayload.turn)) return;
+
     if (
       phasePayload.card_id > 0 &&
       this.liveTurn &&
@@ -1867,6 +1930,11 @@ export class CompanionBridgeSession {
         case 'career-pre-career':
           this.livePreCareer = msg.state;
           this.#scheduleStateBroadcast();
+          break;
+        case 'veterans-added':
+          if (this.#handleVeteransAdded(msg.cardIds)) {
+            this.#scheduleStateBroadcast();
+          }
           break;
         case 'friends-rentals':
           this.followedFriendRentals = msg.rentals;
