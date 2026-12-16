@@ -365,7 +365,7 @@ export interface LiveCareerPacketPayload {
     chara_info?: Record<string, unknown>;
   };
   data: Record<string, unknown>;
-  // chara_info from a later same-turn event packet. Only its energy is newer than the training turn.
+  // chara_info from a later same-turn event packet. The view reads only energy and max energy from it.
   event_chara_info?: Record<string, unknown>;
   region?: string;
 }

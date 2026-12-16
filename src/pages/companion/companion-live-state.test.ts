@@ -49,12 +49,16 @@ describe('same-turn event packets', () => {
     expect(withEventCharaInfo(homePacket, event)?.event_chara_info).toEqual({ vital: 55 });
   });
 
-  it('leaves events from another turn or trainee to replace the packet', () => {
+  it('lets an event from another turn replace the packet', () => {
     const nextTurnEvent = eventPacket({ turn: 21 });
-    const otherTraineeEvent = eventPacket({ card_id: 100701 });
 
     expect(withEventCharaInfo(homePacket, nextTurnEvent)).toBeNull();
     expect(shouldAcceptCareerPacket(homePacket, nextTurnEvent)).toBe(true);
+  });
+
+  it('lets an event from another trainee replace the packet', () => {
+    const otherTraineeEvent = eventPacket({ card_id: 100701 });
+
     expect(withEventCharaInfo(homePacket, otherTraineeEvent)).toBeNull();
     expect(shouldAcceptCareerPacket(homePacket, otherTraineeEvent)).toBe(true);
   });
