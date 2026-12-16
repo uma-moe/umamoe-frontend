@@ -365,6 +365,8 @@ export interface LiveCareerPacketPayload {
     chara_info?: Record<string, unknown>;
   };
   data: Record<string, unknown>;
+  // chara_info from a later event packet in the same turn, newer than data and the training turn.
+  event_chara_info?: Record<string, unknown>;
   region?: string;
 }
 
@@ -526,6 +528,30 @@ export function shouldAcceptCareerPacket(
     return false;
   }
   return true;
+}
+
+/**
+ * Returns the current home packet refreshed with a same-turn event packet's chara_info,
+ * or null when the incoming packet is not such an event. Keeps the home command data.
+ */
+export function withEventCharaInfo(
+  current: LiveCareerPacketPayload | null,
+  incoming: LiveCareerPacketPayload
+): LiveCareerPacketPayload | null {
+  if (!current || current.kind !== 'home' || incoming.kind !== 'event') return null;
+  if (current.turn !== incoming.turn || current.card_id !== incoming.card_id) return null;
+
+  const common = isRecord(incoming.data.single_mode_load_common)
+    ? incoming.data.single_mode_load_common
+    : null;
+  const eventCharaInfo = isRecord(incoming.data.chara_info)
+    ? incoming.data.chara_info
+    : isRecord(common?.chara_info)
+      ? common.chara_info
+      : null;
+  if (!eventCharaInfo) return null;
+
+  return { ...current, event_chara_info: eventCharaInfo };
 }
 
 export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionStatus | null {

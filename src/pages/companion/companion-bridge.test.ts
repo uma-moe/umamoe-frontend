@@ -593,6 +593,67 @@ describe('CompanionBridgeSession', () => {
     expect(session.desktopStatus).toBeNull();
   });
 
+  it('keeps the home packet and adds chara_info from a same-turn event packet', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await session.connect({
+      endpoint: 'ws://127.0.0.1:42420/ws',
+      token: 'tok-event-vital',
+      ttlMinutes: 15
+    });
+    const homeData = {
+      chara_info: { speed: 300, vital: 40, max_vital: 100 },
+      home_info: { command_info_array: [{ command_type: 1, command_id: 101 }] }
+    };
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-home',
+      sequence: 1,
+      timestamp: '2026-12-16T01:00:00.000Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-home',
+        turn: 20,
+        card_id: 100601,
+        scenario_id: 5,
+        kind: 'home',
+        career_static: {},
+        data: homeData
+      }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'pkt-event',
+      sequence: 2,
+      timestamp: '2026-12-16T01:00:05.000Z',
+      type: 'career.packet',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'cap-event',
+        turn: 20,
+        card_id: 100601,
+        scenario_id: 5,
+        kind: 'event',
+        career_static: {},
+        data: { chara_info: { speed: 300, vital: 70, max_vital: 100 } }
+      }
+    });
+    await session.flushSync();
+
+    expect(session.livePacket).toMatchObject({
+      capture_id: 'cap-home',
+      kind: 'home',
+      data: homeData,
+      event_chara_info: { vital: 70 }
+    });
+    expect(session.livePacketAt).toBe('2026-12-16T01:00:05.000Z');
+    session.stop();
+  });
+
   it('tracks live career.factors, career.race_result, and veterans.delta fallback without overwriting direct factor captures', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));

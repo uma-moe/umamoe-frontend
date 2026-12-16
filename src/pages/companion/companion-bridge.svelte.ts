@@ -53,6 +53,7 @@ import {
   parseScreenshotRenderRequest,
   shouldAcceptCareerPacket,
   toDesktopWireWindowAction,
+  withEventCharaInfo,
   toDesktopWireWindowLayout,
   type ChoiceRewardOptionPayload,
   type DesktopCompanionStatus,
@@ -600,8 +601,8 @@ export class CompanionBridgeSession {
             }
           } else if (envelope.type === 'career.packet') {
             const parsedPacket = parseLiveCareerPacket(envelope);
-            if (parsedPacket && shouldAcceptCareerPacket(this.livePacket, parsedPacket)) {
-              this.#applyLivePacket(parsedPacket, envelope.timestamp);
+            if (parsedPacket) {
+              this.#receiveLivePacket(parsedPacket, envelope.timestamp);
             }
           } else if (envelope.type === 'career.event') {
             const parsedEvent = parseLiveCareerEvent(envelope);
@@ -992,6 +993,21 @@ export class CompanionBridgeSession {
         : undefined,
       timestamp
     });
+  }
+
+  // Returns whether the live packet changed.
+  #receiveLivePacket(packet: LiveCareerPacketPayload, timestamp: string): boolean {
+    if (shouldAcceptCareerPacket(this.livePacket, packet)) {
+      this.#applyLivePacket(packet, timestamp);
+      return true;
+    }
+
+    const refreshedPacket = withEventCharaInfo(this.livePacket, packet);
+    if (!refreshedPacket) return false;
+
+    this.livePacket = refreshedPacket;
+    this.livePacketAt = timestamp;
+    return true;
   }
 
   #applyLivePacket(packet: LiveCareerPacketPayload, timestamp: string): void {
@@ -1812,8 +1828,7 @@ export class CompanionBridgeSession {
           this.#scheduleStateBroadcast();
           break;
         case 'career-packet':
-          if (shouldAcceptCareerPacket(this.livePacket, msg.packet)) {
-            this.#applyLivePacket(msg.packet, msg.timestamp);
+          if (this.#receiveLivePacket(msg.packet, msg.timestamp)) {
             this.#scheduleStateBroadcast();
           }
           break;
