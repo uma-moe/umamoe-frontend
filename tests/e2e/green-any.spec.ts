@@ -24,6 +24,14 @@ test('Any green clears on focus and empty edits return to Any', async ({ page })
     await section.getByRole('button', { name: /Add Green Factor/ }).click();
     const input = section.getByRole('combobox');
     await expect(input).toHaveValue('Any');
+
+    if (group === 'main') {
+      await expect.poll(() => lastQuery.get('uql')).toBe('(main_green_factors in (1, 2, 3))');
+      expect(lastQuery.has('main_parent_green_sparks')).toBe(false);
+    } else {
+      await expect.poll(() => lastQuery.get('green_sparks')).toBe('1,2,3,4,5,6,7,8,9');
+    }
+
     await input.click();
     await expect(input).toHaveValue('');
     await input.fill('zzzz-no-match');
@@ -45,7 +53,4 @@ test('Any green clears on focus and empty edits return to Any', async ({ page })
     await input.press('Escape');
     await expect(input).toHaveValue('Any');
   }
-
-  await expect.poll(() => lastQuery.get('green_sparks')).toBe('1,2,3');
-  await expect.poll(() => lastQuery.get('main_parent_green_sparks')).toBe('1,2,3');
 });
