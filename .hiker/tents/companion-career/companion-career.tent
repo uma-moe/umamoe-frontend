@@ -1,0 +1,89 @@
+// Live career lifecycle and /companion/career view.
+// State triggers and code anchors are listed in CONTEXT.md.
+
+// The companion session tracks whether a career has finished.
+// none     - no finished career is held. A run frame or clear returns here.
+// finished - veterans.delta recorded the career as finished. Late frames of
+//            that card are rejected while the finish factors stay on screen.
+machine career_session {
+  states none, finished
+  initial none
+
+  none -> none, finished
+  finished -> none, finished
+}
+
+// Primary view rendered by CareerHelperPanel.
+// prep         - PreCareerPrepPanel and the race preview, with no career model.
+// cockpit      - the live or demo career dashboard.
+// final_buy    - CareerEndSkillBuyView, opened automatically near the end or
+//                by the user through the Final Buy button.
+// spark_reroll - CareerSparkRerollCard, driven by factors from the live career
+//                or from the sample sparks demo.
+// Demo Mode can move directly between any views, including sparks to finish.
+machine career_view {
+  states prep, cockpit, final_buy, spark_reroll
+  initial prep
+
+  prep -> prep, cockpit, final_buy, spark_reroll
+  cockpit -> prep, cockpit, final_buy, spark_reroll
+  final_buy -> prep, cockpit, final_buy, spark_reroll
+  spark_reroll -> prep, cockpit, final_buy, spark_reroll
+}
+
+// Preference for the end-of-career final buy screen. The visible view is
+// derived from this preference plus phase, turn, factors and eligibility.
+// auto      - phase, turn and reachedPreComplete decide when it opens.
+// manual    - the user opened it with the Final Buy button.
+// dismissed - the user clicked Cockpit while it was open. Auto stays blocked
+//             until a phase or home packet change clears it.
+machine final_buy {
+  states auto, manual, dismissed
+  initial auto
+
+  auto -> auto, manual, dismissed
+  manual -> auto, manual, dismissed
+  dismissed -> auto, manual, dismissed
+}
+
+// The inspiration prompt at turns 31 and 55. Dismissal is per turn, and a
+// history selection takes priority over the automatic current turn prompt.
+// hidden   - no available turn is shown.
+// current  - the automatic prompt on turn 31 or 55.
+// selected - the user selected a history turn.
+machine inspiration_prompt {
+  states hidden, current, selected
+  initial hidden
+
+  hidden -> hidden, current, selected
+  current -> hidden, current, selected
+  selected -> hidden, current, selected
+}
+
+// Race preview card. A dismissal keys on the preview capture, so a new capture
+// shows again. hidden also covers a layout that hides the pre-race panel, and
+// showing the same capture again can return to dismissed.
+machine race_preview {
+  states hidden, visible, dismissed
+  initial hidden
+
+  hidden -> hidden, visible, dismissed
+  visible -> hidden, visible, dismissed
+  dismissed -> hidden, visible, dismissed
+}
+
+// Demo Mode previews fixtures while no live career exists. Each active state
+// owns only its page options, and switching pages resets the previous options.
+// off    - no demo.
+// turn   - SAMPLE_CAREER_TURN with event and pre-race toggles.
+// finish - DEMO_FINISH_CAREER on the final buy screen.
+// sparks - DEMO_SPARK_FACTORS with a reroll stage.
+machine career_demo {
+  states off, turn, finish, sparks
+  initial off
+
+  off -> off, turn, finish, sparks
+  turn -> off, turn, finish, sparks
+  finish -> off, turn, finish, sparks
+  sparks -> off, turn, finish, sparks
+}

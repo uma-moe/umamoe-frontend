@@ -240,6 +240,7 @@ describe('CompanionBridgeSession', () => {
       }
     } as const;
     transport.emit(startPacket);
+    expect(session.careerSession).toEqual({ kind: 'none' });
     expect(session.livePacket?.kind).toBe('static');
     expect(session.livePacket?.card_id).toBe(100602);
     expect(session.livePacket?.deck_ids).toEqual([30134, 30074]);
@@ -878,6 +879,7 @@ describe('CompanionBridgeSession', () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
     const session = new CompanionBridgeSession(transport, false, fetcher);
+    expect(session.careerSession).toEqual({ kind: 'none' });
     session.activate();
     await session.connect({
       endpoint: 'ws://127.0.0.1:42420/ws',
@@ -905,6 +907,7 @@ describe('CompanionBridgeSession', () => {
     });
 
     transport.emit(homePacket('final-turn', 78));
+    expect(session.careerSession).toEqual({ kind: 'none' });
     transport.emit({
       protocolVersion: 1,
       messageId: 'vet-finish',
@@ -932,6 +935,7 @@ describe('CompanionBridgeSession', () => {
     expect(session.livePacket).toBeNull();
     expect(session.livePhase).toBeNull();
     expect(session.liveFactors?.trained_chara_id).toBe(777);
+    expect(session.careerSession).toEqual({ kind: 'finished', finishedCardId: 100601 });
 
     transport.emit(homePacket('late-home', 78));
     transport.emit({
@@ -966,12 +970,15 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveTurn).toBeNull();
     expect(session.liveEvent).toBeNull();
     expect(session.livePhase).toBeNull();
+    expect(session.careerSession).toEqual({ kind: 'finished', finishedCardId: 100601 });
 
     transport.emit(homePacket('next-career', 1));
     expect(session.livePacket?.turn).toBe(1);
     expect(session.liveFactors).toBeNull();
+    expect(session.careerSession).toEqual({ kind: 'none' });
 
     session.stop();
+    expect(session.careerSession).toEqual({ kind: 'none' });
   });
 
   it('tracks career.training_select, merges enriched career.event metadata, clears dismissed events, and parses Discord preview metadata', async () => {

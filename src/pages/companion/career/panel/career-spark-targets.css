@@ -1,0 +1,265 @@
+.spark-subbar-right {
+  --control-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.targets-popover-wrap {
+  --inspect-popover-width: 332px;
+  --inspect-popover-padding: 10px;
+  display: inline-flex;
+  flex: none;
+}
+
+.targets-popover-wrap :global(.segments button.selected) {
+  border-color: transparent;
+}
+
+.targets-popover-wrap :global(.checkbox input:checked + .box) {
+  border-color: var(--border-secondary);
+}
+
+.targets-popover-wrap :global(.checkbox input:focus-visible + .box) {
+  outline: 2px solid var(--border-strong);
+}
+
+.targets-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--factor-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--factor-field-bg);
+  color: var(--factor-field-text);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.targets-trigger:hover,
+.targets-trigger.is-open,
+.targets-trigger.is-active {
+  border-color: var(--border-secondary);
+  color: var(--color-text);
+}
+
+.targets-trigger.is-open,
+.targets-trigger.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.targets-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.targets-pop-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 26px;
+}
+
+.targets-pop-head strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.targets-pop-head span {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+}
+
+.targets-pop-section {
+  --segmented-compact-height: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.targets-pop-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.targets-pop-hint {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-text-subtle);
+}
+
+.targets-check-list,
+.targets-white-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.targets-white-scroll {
+  max-height: 156px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.targets-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.targets-check-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.targets-stat-icon {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  flex: none;
+}
+
+.targets-check-row :global(.checkbox),
+.targets-pink-flow :global(.checkbox) {
+  min-height: 22px;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.targets-check-main :global(.checkbox) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.targets-check-row :global(.box),
+.targets-pink-flow :global(.box) {
+  width: 16px;
+  height: 16px;
+}
+
+.targets-check-row :global(.copy strong),
+.targets-pink-flow :global(.copy strong) {
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.targets-pink-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  min-width: 0;
+}
+
+.targets-row-meta {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.targets-row-meta.is-high {
+  color: var(--accent-warning);
+}
+
+.targets-row-meta.is-low {
+  opacity: 0.55;
+}
+
+.targets-white-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.targets-tier-txt {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--color-text-subtle);
+}
+
+.targets-hit-star {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--accent-success);
+}
+
+.targets-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.targets-pop-summary {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  min-width: 0;
+}
+
+.targets-pop-foot :global(.ui-button--sm) {
+  min-height: 22px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  flex: none;
+}
+
+.spark-role-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.spark-role-status :global(.badge) {
+  min-height: 20px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid var(--border-subtle);
+}
+
+.spark-readiness-score {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-text);
+  white-space: nowrap;
+}

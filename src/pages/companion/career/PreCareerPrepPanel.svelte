@@ -55,10 +55,9 @@
     type SetupUmaRecord
   } from './setup/setup-library';
   import { summarizeParentBranch, type LineageBranchSummary } from './setup/setup-parent-lineage';
+  import type { DemoLaunchTarget } from './career-demo';
   import PreCareerDeckCheck from './PreCareerDeckCheck.svelte';
   import './setup/career-setup-binder.css';
-
-  export type DemoLaunchTarget = 'turn' | 'pre-race' | 'finish' | 'sparks';
 
   interface Props {
     session: CompanionBridgeSession;

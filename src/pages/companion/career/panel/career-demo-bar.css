@@ -1,0 +1,79 @@
+.career-sample-bar {
+  --control-height: 24px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 10px;
+  border: 1px solid var(--card-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--card-surface-bg);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.career-sample-bar > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.career-sample-actions {
+  --segmented-compact-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.career-sample-actions :global(.ui-button) {
+  box-sizing: border-box;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+.sample-mode-swap {
+  display: inline-flex;
+  align-items: center;
+}
+
+@container (max-width: 565px) {
+  .spark-demo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .spark-demo .career-sample-actions {
+    display: contents;
+  }
+
+  .spark-demo .sample-mode-swap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .spark-demo .sample-mode-swap + .sample-mode-swap {
+    grid-row: 2;
+  }
+
+  .spark-demo > span {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  .spark-demo :global(.segments) {
+    width: 100%;
+    justify-content: space-evenly;
+  }
+
+  .spark-demo :global(.segments button) {
+    padding-inline: 3px;
+  }
+}

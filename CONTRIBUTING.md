@@ -78,6 +78,15 @@ npm run check
 npm run test:run
 ```
 
+The companion career intent map is checked with the `hiker` CLI:
+
+```sh
+npm run intent
+```
+
+`hiker` is not an npm dependency. Install it separately and put it on `PATH`,
+for example with `cargo install --path <hiker-repo>/crates/hiker`.
+
 The formatting workflow checks authored TypeScript, Svelte files, and styles on pull requests; generated contracts are excluded. For changes to page structure or interactions, also run the relevant tests in `tests/e2e/` on desktop and mobile:
 
 ```sh

@@ -123,6 +123,9 @@ scripts/*
 
 # WebP conversion cache
 .webp-cache/
+
+# Hiker compiled intent cache
+.hiker-cache/
 /Storage/
 /AlternativeServices/
 /*.log

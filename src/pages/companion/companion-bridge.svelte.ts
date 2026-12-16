@@ -81,6 +81,14 @@ import {
   type ScreenshotLayout
 } from './companion-live-state';
 import { handleCompanionScreenshotRequest } from './screenshot-worker';
+import {
+  INITIAL_CAREER_SESSION,
+  isCareerSessionFinished,
+  isLateCareerSessionFrame,
+  readCareerSessionState,
+  transitionCareerSession,
+  type CareerSessionState
+} from './companion-career-session';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './companion-worker';
 
 const PAIRING_STORAGE_KEY = 'uma:companion-pairing';
@@ -160,6 +168,7 @@ interface MirroredBridgeState {
   desktopHandlesUploads: boolean;
   desktopStatus: DesktopCompanionStatus | null;
   tokenHandedOff: boolean;
+  careerSession: CareerSessionState;
   liveTurn: LiveTrainingTurnPayload | null;
   liveTurnAt: string | null;
   livePacket: LiveCareerPacketPayload | null;
@@ -209,6 +218,7 @@ export class CompanionBridgeSession {
   desktopHandlesUploads = $state(false);
   desktopStatus = $state<DesktopCompanionStatus | null>(null);
   tokenHandedOff = $state(false);
+  careerSession = $state.raw<CareerSessionState>(INITIAL_CAREER_SESSION);
   liveTurn = $state.raw<LiveTrainingTurnPayload | null>(null);
   liveTurnAt = $state<string | null>(null);
   livePacket = $state.raw<LiveCareerPacketPayload | null>(null);
@@ -266,8 +276,6 @@ export class CompanionBridgeSession {
   #initialSearch = '';
   #liveFactorsFromDirect = false;
   #pendingRaceResult: LiveRaceResultPayload | null = null;
-  // Set between a career's end and the next career's first frame. Career frames in that gap are late.
-  #finishedCareerCardId: number | null = null;
 
   constructor(
     transport?: ClientTransport,
@@ -526,7 +534,7 @@ export class CompanionBridgeSession {
     this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
-    this.#finishedCareerCardId = null;
+    this.careerSession = transitionCareerSession(this.careerSession, { type: 'cleared' });
     this.#scheduleStateBroadcast();
   }
 
@@ -896,6 +904,7 @@ export class CompanionBridgeSession {
     this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
+    this.careerSession = transitionCareerSession(this.careerSession, { type: 'cleared' });
     this.desktopStatus = null;
     this.desktopHandlesUploads = false;
     this.tokenHandedOff = false;
@@ -947,20 +956,21 @@ export class CompanionBridgeSession {
     this.liveSkillShopOverlay = null;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
-    this.#finishedCareerCardId = cardId;
+    this.careerSession = transitionCareerSession(this.careerSession, {
+      type: 'career-finished',
+      cardId
+    });
   }
 
   // Late frames of a finished career must not bring it back. A new career starts at turn 0 or 1.
   #isLateFrameOfFinishedCareer(cardId: number, turn: number): boolean {
-    if (this.#finishedCareerCardId === null || turn <= 1) return false;
-
-    return cardId === 0 || cardId === this.#finishedCareerCardId;
+    return isLateCareerSessionFrame(this.careerSession, cardId, turn);
   }
 
   #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
     if (this.#isLateFrameOfFinishedCareer(turn.card_id, turn.turn)) return;
 
-    this.#finishedCareerCardId = null;
+    this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     const prevTurn = this.liveTurn;
     const isNewRun =
       turn.turn <= 1 ||
@@ -1045,7 +1055,7 @@ export class CompanionBridgeSession {
   #receiveLivePacket(packet: LiveCareerPacketPayload, timestamp: string): boolean {
     if (this.#isLateFrameOfFinishedCareer(packet.card_id, packet.turn)) return false;
 
-    this.#finishedCareerCardId = null;
+    this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     if (shouldAcceptCareerPacket(this.livePacket, packet)) {
       this.#applyLivePacket(packet, timestamp);
       return true;
@@ -1201,7 +1211,7 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveEvent(event: LiveCareerEventPayload): void {
-    if (this.#finishedCareerCardId !== null) return;
+    if (isCareerSessionFinished(this.careerSession)) return;
 
     if (event.cleared || (event.story_id <= 0 && event.choice_count === 0)) {
       this.liveEvent = null;
@@ -1250,13 +1260,13 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveTrainingSelect(selection: LiveTrainingSelectPayload): void {
-    if (this.#finishedCareerCardId !== null) return;
+    if (isCareerSessionFinished(this.careerSession)) return;
 
     this.liveTrainingSelect = selection;
   }
 
   #applyLiveEventEffects(effects: LiveEventEffectsPayload): void {
-    if (this.#finishedCareerCardId !== null) return;
+    if (isCareerSessionFinished(this.careerSession)) return;
 
     if (effects.story_id > 0) {
       const next = new Map(this.eventEffectsCache);
@@ -1356,13 +1366,13 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload | null): void {
-    if (this.#finishedCareerCardId !== null) return;
+    if (isCareerSessionFinished(this.careerSession)) return;
 
     this.liveRacePreview = preview;
   }
 
   #applyLiveRaceResult(result: LiveRaceResultPayload): void {
-    if (this.#finishedCareerCardId !== null) return;
+    if (isCareerSessionFinished(this.careerSession)) return;
 
     this.lastRaceResult = result;
     const prev = this.liveTurnHistory;
@@ -1397,7 +1407,7 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveInspiration(inspiration: LiveCareerInspirationPayload): void {
-    if (this.#finishedCareerCardId !== null) return;
+    if (isCareerSessionFinished(this.careerSession)) return;
 
     const existingFirst = this.inspirationEventsByTurn.values().next().value as
       LiveCareerInspirationPayload | undefined;
@@ -1639,6 +1649,7 @@ export class CompanionBridgeSession {
       desktopHandlesUploads: this.desktopHandlesUploads,
       desktopStatus: this.desktopStatus ? $state.snapshot(this.desktopStatus) : null,
       tokenHandedOff: this.tokenHandedOff,
+      careerSession: $state.snapshot(this.careerSession),
       liveTurn: this.liveTurn,
       liveTurnAt: this.liveTurnAt,
       livePacket: this.livePacket,
@@ -1691,6 +1702,7 @@ export class CompanionBridgeSession {
     this.desktopHandlesUploads = state.desktopHandlesUploads;
     this.desktopStatus = state.desktopStatus;
     this.tokenHandedOff = state.tokenHandedOff;
+    this.careerSession = readCareerSessionState(state.careerSession);
     this.liveTurn = state.liveTurn;
     this.liveTurnAt = state.liveTurnAt;
     this.livePacket = state.livePacket;
