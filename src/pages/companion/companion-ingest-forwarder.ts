@@ -656,8 +656,9 @@ export class CompanionIngestForwarder {
       active.scenarioId === scenarioId &&
       turn >= active.lastTurn;
 
+    // The previous run never produced its veteran, so it was not finished.
     if (!isSameRun && active && active.uploadedTurns.length > 0) {
-      this.finalizeActiveRun({ completed_at: envelope.timestamp });
+      this.finalizeActiveRun({ status: 'abandoned', completed_at: envelope.timestamp });
     }
 
     const current: ActiveManualRunState = isSameRun

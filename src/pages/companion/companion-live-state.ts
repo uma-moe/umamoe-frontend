@@ -1064,28 +1064,34 @@ export function parseLiveCareerFactors(envelope: ClientEnvelope): LiveCareerFact
   };
 }
 
+function veteransDeltaEntries(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) return payload.filter(isRecord);
+  if (!isRecord(payload)) return [];
+  if (Array.isArray(payload.upserts)) return payload.upserts.filter(isRecord);
+  if (Array.isArray(payload.added)) return payload.added.filter(isRecord);
+  if (Array.isArray(payload.trained_chara_array))
+    return payload.trained_chara_array.filter(isRecord);
+  if (Array.isArray(payload.veterans)) return payload.veterans.filter(isRecord);
+  if ('card_id' in payload || 'factor_info_array' in payload) return [payload];
+
+  return [];
+}
+
+// A veterans.delta that adds a veteran of the live career's card means that career has ended.
+export function veteransDeltaCardIds(envelope: ClientEnvelope): number[] {
+  if (envelope.type !== 'veterans.delta') return [];
+
+  return veteransDeltaEntries(envelope.payload)
+    .map((veteran) => asInt(veteran.card_id, asInt(veteran.cardId)))
+    .filter((cardId) => cardId > 0);
+}
+
 export function parseCareerFactorsFromVeteransDelta(
   envelope: ClientEnvelope,
   activeCardId?: number | null
 ): LiveCareerFactorsPayload | null {
   if (envelope.type !== 'veterans.delta') return null;
-  const payload = envelope.payload;
-  let list: Record<string, unknown>[] = [];
-  if (Array.isArray(payload)) {
-    list = payload.filter(isRecord);
-  } else if (isRecord(payload)) {
-    if (Array.isArray(payload.upserts)) {
-      list = payload.upserts.filter(isRecord);
-    } else if (Array.isArray(payload.added)) {
-      list = payload.added.filter(isRecord);
-    } else if (Array.isArray(payload.trained_chara_array)) {
-      list = payload.trained_chara_array.filter(isRecord);
-    } else if (Array.isArray(payload.veterans)) {
-      list = payload.veterans.filter(isRecord);
-    } else if ('card_id' in payload || 'factor_info_array' in payload) {
-      list = [payload];
-    }
-  }
+  const list = veteransDeltaEntries(envelope.payload);
   if (list.length === 0 || list.length > 3) return null;
 
   const matched =

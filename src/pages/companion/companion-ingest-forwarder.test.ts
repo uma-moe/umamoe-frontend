@@ -172,7 +172,7 @@ describe('CompanionIngestForwarder', () => {
     expect((indCall?.[2] as Record<string, unknown>).turn_log).toBeUndefined();
   });
 
-  it('starts a new run and completes the previous run when turn resets backwards', async () => {
+  it('starts a new run and abandons the previous run when turn resets backwards', async () => {
     const poster = vi.fn<IngestPoster>(async () => ({
       status: 'ok',
       skipped: false,
@@ -225,7 +225,7 @@ describe('CompanionIngestForwarder', () => {
       expect.objectContaining({
         run_id: firstId,
         run_mode: 'manual',
-        status: 'completed',
+        status: 'abandoned',
         last_turn: 35
       })
     );
