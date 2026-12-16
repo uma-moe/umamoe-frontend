@@ -1,7 +1,7 @@
 // Builds Build search's potential-skill data: the skills each trainee card lets her buy without a hint, and the
 // potential (talent) level that unlocks each. Level 1 gives a card's starting skills; levels 2 to 5 add one each.
-// Cards out on Global come from the beta resources' Global master; an optional JP master adds cards Global lacks.
-//   npx vite-node scripts/build-potential-skills.ts [jp-master.mdb] [out-dir]
+// Use a JP master for the published bundle so future Global releases already have potential levels.
+//   node scripts/build-potential-skills.ts <jp-master.mdb> [out-dir]
 // Writes `potential-skills.json.gz`: `{generated, globalMaster, cards: [{card, skills: [[level, skill id], ...]}]}`.
 // Rerun after a game update.
 import { readFile, writeFile } from 'node:fs/promises';
@@ -57,9 +57,22 @@ async function betaGlobalMaster(): Promise<{ bytes: Uint8Array; marker: string }
   return { bytes: gzipped ? gunzipSync(body) : body, marker };
 }
 
+function talentLevels(database: Database): string {
+  const hasUpgradeTable =
+    database.exec(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_talent_upgrade'"
+    ).length > 0;
+
+  if (hasUpgradeTable) return 'SELECT talent_group_id, talent_level FROM card_talent_upgrade';
+
+  // Newer JP masters record every upgrade path, including jumps over intermediate levels.
+  return 'SELECT DISTINCT talent_group_id, upgrade_talent_level AS talent_level FROM card_talent_level_upgrade_item';
+}
+
 export function maxTalentLevel(database: Database): number {
-  const value = database.exec('SELECT MAX(talent_level) FROM card_talent_upgrade')[0]
+  const value = database.exec(`SELECT MAX(talent_level) FROM (${talentLevels(database)})`)[0]
     ?.values[0]?.[0];
+
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
     ? value
     : DEFAULT_MAX_TALENT_LEVEL;
@@ -69,7 +82,6 @@ export function cardPotentialSkills(
   database: Database,
   maxRank?: number
 ): Map<number, CardPotentialSkills> {
-  // Only include starting skills and potential levels reachable through card_talent_upgrade.
   const rankFilter = maxRank === undefined ? '' : 'AND available.need_rank <= ?';
   const params: BindParams | undefined = maxRank === undefined ? undefined : [maxRank];
   const result = database.exec(
@@ -83,7 +95,7 @@ export function cardPotentialSkills(
         available.need_rank = 0
         OR EXISTS (
           SELECT 1
-          FROM card_talent_upgrade upgrade
+          FROM (${talentLevels(database)}) upgrade
           WHERE upgrade.talent_group_id = c.talent_group_id
             AND upgrade.talent_level = available.need_rank
         )

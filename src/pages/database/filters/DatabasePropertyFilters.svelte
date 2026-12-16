@@ -185,7 +185,7 @@
           label="Blue Factors (Stats)"
           category="stats"
           tone="blue"
-          maxStars={3}
+          scope="main"
           addLabelOverride="Add Blue Factor (Stats)"
           bind:requirements={filters.mainBlue}
         />
@@ -194,7 +194,7 @@
           label="Pink Factors (Aptitude)"
           category="aptitude"
           tone="pink"
-          maxStars={3}
+          scope="main"
           addLabelOverride="Add Pink Factor (Aptitude)"
           bind:requirements={filters.mainPink}
         />
@@ -203,7 +203,7 @@
           label="Green Factors (Unique)"
           category="unique"
           tone="green"
-          maxStars={3}
+          scope="main"
           addLabelOverride="Add Green Factor (Unique)"
           bind:requirements={filters.mainGreen}
         />
@@ -212,7 +212,7 @@
           label="White Factors - Required (Skills/Races)"
           category="skills-races"
           tone="white"
-          maxStars={3}
+          scope="main"
           addLabelOverride="Add White Factor (Skills/Races)"
           bind:requirements={filters.mainWhite}
         />
@@ -221,7 +221,7 @@
           label="Preferred White Factors"
           category="skills-races"
           tone="white"
-          maxStars={3}
+          scope="main"
           priorityMode
           bind:requirements={filters.optionalMainWhite}
         />

@@ -1,5 +1,5 @@
 import { loadPotentialSkills, type PotentialSkills } from '@/lib/game-data/cards/potential-skills';
-import type { SkillData } from '@/lib/game-data/skills/skills';
+import { loadReleasedSkillIds, loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
 import type { ProfileVeteran } from '@/pages/profile/profile-repository';
 import { simulatorUmaFromVeteran } from '../../simulator-uma';
 import { BUILD_CODE_VERSION, buildCodeRunner, type BuildCode } from '../build/code/build-code';
@@ -11,6 +11,23 @@ export type RunnerJson =
   | { kind: 'career-turn'; code: BuildCode }
   | { kind: 'veteran'; code: BuildCode }
   | { kind: 'veterans'; veterans: ProfileVeteran[]; unraceable: number };
+
+interface CareerSkills {
+  skills: Map<number, SkillData>;
+  potentialSkills: PotentialSkills;
+  released?: ReadonlySet<number>;
+}
+
+async function loadCareerSkills(): Promise<CareerSkills> {
+  const [skills, potentialSkills, released] = await Promise.all([
+    loadSkills(),
+    loadPotentialSkills(),
+    // A missing release list should still allow importing the runner and her hints.
+    loadReleasedSkillIds().catch(() => undefined)
+  ]);
+
+  return { skills, potentialSkills, released };
+}
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -46,9 +63,7 @@ export function veteranCode(veteran: ProfileVeteran): BuildCode {
  */
 export async function readRunnerJson(
   text: string,
-  skillLookup: Map<number, SkillData>,
-  potentialSkills: () => Promise<PotentialSkills> = loadPotentialSkills,
-  released?: ReadonlySet<number>
+  loadCatalogs: () => Promise<CareerSkills> = loadCareerSkills
 ): Promise<RunnerJson> {
   let value: unknown;
   try {
@@ -59,7 +74,9 @@ export async function readRunnerJson(
 
   const careerState = finalTurnCharaInfo(value);
   if (careerState) {
-    const code = finalTurnCode(careerState, skillLookup, await potentialSkills(), released);
+    const { skills, potentialSkills, released } = await loadCatalogs();
+    const code = finalTurnCode(careerState, skills, potentialSkills, released);
+
     return { kind: 'career-turn', code };
   }
 

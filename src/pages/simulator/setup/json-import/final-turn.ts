@@ -163,9 +163,9 @@ export function finalTurnCode(
   const unique = info.skill_array.find((skill) => isUnique(skill.skill_id));
   const ownedIds = info.skill_array.map((skill) => skill.skill_id);
   const excluded = supersededByOwned(ownedIds, skillLookup);
+  const catalog = released?.size ? released : undefined;
   const isAllowed = (skill: SkillData) =>
-    !isUnbuyableSkill(skill, skillLookup) &&
-    (!released || released.size === 0 || released.has(skill.skill_id));
+    !isUnbuyableSkill(skill, skillLookup) && (!catalog || catalog.has(skill.skill_id));
 
   const hintLevels: Record<string, number> = {};
   for (const hint of info.skill_tips_array) {
@@ -183,7 +183,11 @@ export function finalTurnCode(
     potentialLevel: isNumber(info.talent_level) ? info.talent_level : STARTING_POTENTIAL_LEVEL
   });
 
-  const offerIds = new Set<number>([...Object.keys(hintLevels).map(Number), ...unlocked]);
+  const offerIds = new Set(Object.keys(hintLevels).map(Number));
+  for (const skillId of unlocked) {
+    const skill = skillLookup.get(skillId);
+    if (skill && isAllowed(skill)) offerIds.add(skillId);
+  }
 
   const syncWhiteHint = (skill: SkillData) => {
     const key = String(skill.skill_id);
@@ -222,7 +226,6 @@ export function finalTurnCode(
 
   // Character evolution skills whose base gold is owned or on offer are available to her card.
   const availableBases = new Set<number>([...ownedIds, ...offerIds]);
-  const catalog = released?.size ? released : undefined;
   for (const evo of characterEvolutions(info.card_id, skillLookup, catalog)) {
     if (evo.evolvesFrom != null && availableBases.has(evo.evolvesFrom)) offerIds.add(evo.skill_id);
   }

@@ -193,6 +193,17 @@ function restoreFactors(value: unknown, maximumCap = 9): FactorRequirement[] {
   });
 }
 
+function restoreMainAlternatives(value: unknown): FactorRequirement[] {
+  const requirements = restoreFactors(value, 3);
+
+  // Older links allowed AND even though a parent has at most one spark of this color.
+  for (const [index, requirement] of requirements.entries()) {
+    if (index > 0) requirement.operator = 'or';
+  }
+
+  return requirements;
+}
+
 function restorePriorityFactors(value: unknown): FactorRequirement[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) => {
@@ -261,9 +272,9 @@ export function filtersFromCompactState(
   filters.pink = restoreFactors(state.p);
   filters.green = restoreFactors(state.g);
   filters.white = restoreFactors(state.w).filter((item) => item.factorId > 0);
-  filters.mainBlue = restoreFactors(state.mb, 3);
-  filters.mainPink = restoreFactors(state.mp, 3);
-  filters.mainGreen = restoreFactors(state.mg, 3);
+  filters.mainBlue = restoreMainAlternatives(state.mb);
+  filters.mainPink = restoreMainAlternatives(state.mp);
+  filters.mainGreen = restoreMainAlternatives(state.mg);
   filters.mainWhite = restoreFactors(state.mw, 3).filter((item) => item.factorId > 0);
   filters.optionalWhite = restorePriorityFactors(state.ow);
   filters.optionalMainWhite = restorePriorityFactors(state.omw);

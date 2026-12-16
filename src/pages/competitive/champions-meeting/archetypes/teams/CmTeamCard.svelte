@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Build, Performer, Summary } from '../../../hakuraku-types';
+  import type { Performer, Summary } from '../../../hakuraku-types';
   import { pct, number, buildRunner, styleNames, capturedSkillPoints } from '../../cm-data';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import { SHORT_STYLE } from '../../../hakuraku-query';
@@ -15,6 +15,7 @@
     virtualIndex?: number;
     data: Summary;
     colors: Record<number, string>;
+    showRatings: boolean;
     showStats: boolean;
     skillCatalog?: Map<number, SkillData>;
     lobby: CmLobby;
@@ -27,6 +28,7 @@
     virtualIndex = position,
     data,
     colors,
+    showRatings,
     showStats,
     skillCatalog,
     lobby,
@@ -57,7 +59,8 @@
             <span class="slash">/</span>
           {/if}
           <span
-            style:color={colors[member.style]}
+            class="style-name"
+            style:--style-color={colors[member.style]}
             title={styleNames[member.style]}
           >
             {SHORT_STYLE[member.style]}
@@ -73,20 +76,26 @@
   <div class="members">
     {#each team.members as member, i}
       {@const card = data.cards[member.card]}
-      {@const share = team.wins ? team.memberWins[i]! / team.wins : 0}
-      <div class="member">
+      {@const wins = team.memberWins[i] ?? 0}
+      {@const share = team.wins > 0 ? wins / team.wins : 0}
+      <div
+        class="member"
+        style:--style-color={colors[member.style]}
+      >
         <RunnerLineupRow
-          runner={buildRunner(member as Build, data, i)}
+          runner={buildRunner(member, data, i)}
+          layout="team"
+          rating={showRatings ? (member.score ?? null) : undefined}
           outfit={card?.outfit ?? 'Unknown outfit'}
           style={styleNames[member.style]}
-          color={colors[member.style]}
+          color="var(--style-text)"
           {showStats}
           sp={capturedSkillPoints(member, skillCatalog)}
         >
           {#snippet metadata()}
             <span
               class="member-share"
-              title={number(team.memberWins[i] ?? 0) + ' of ' + number(team.wins) + ' team wins'}
+              title={number(wins) + ' of ' + number(team.wins) + ' team wins'}
             >
               <strong>{pct(share)}</strong>
               <small>of wins</small>
