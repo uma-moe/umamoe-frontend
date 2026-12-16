@@ -2901,7 +2901,7 @@
             </div>
             <div
               class="pace-kpi"
-              title={career.pace.benchmarkBestScore === null
+              title={career.pace.benchmarkBestScore === null && display.rows.recommendation
                 ? turnActionSummary?.reason
                 : undefined}
             >
