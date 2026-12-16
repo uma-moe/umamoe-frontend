@@ -100,5 +100,11 @@ describe('live career presence', () => {
     expect(
       inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: {} })
     ).toEqual({ hasModel: false, hasActivity: true, turnNumber: null });
+    expect(
+      inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: undefined })
+    ).toEqual({ hasModel: false, hasActivity: false, turnNumber: null });
+    expect(
+      inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: false })
+    ).toEqual({ hasModel: false, hasActivity: false, turnNumber: null });
   });
 });

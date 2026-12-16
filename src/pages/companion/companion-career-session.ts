@@ -38,7 +38,7 @@ export function inspectLiveCareerPresence(input: LiveCareerPresenceInput): LiveC
 
   return {
     hasModel: input.liveTurn !== null || input.livePacket !== null,
-    hasActivity: input.liveTurn !== null || packetTurn !== null || input.liveFactors !== null,
+    hasActivity: input.liveTurn !== null || packetTurn !== null || Boolean(input.liveFactors),
     turnNumber: packetTurn ?? input.liveTurn?.turn ?? null
   };
 }

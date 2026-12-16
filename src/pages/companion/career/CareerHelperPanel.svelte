@@ -192,8 +192,6 @@
     transitionCareerDemo,
     type CareerDemoEvent,
     type DemoLaunchTarget,
-    type CareerDemoPage,
-    type CareerDemoSparkStage,
     type CareerDemoState
   } from './career-demo';
   import CareerDemoBar from './panel/CareerDemoBar.svelte';
