@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CareerRaceRewardEstimate } from '../career-race';
+import type { DateOption } from './date-options';
 import { describeTurnAction, recommendTurnAction } from './turn-action';
 
 function makeReward(evScore: number): CareerRaceRewardEstimate {
@@ -19,13 +20,6 @@ function makeReward(evScore: number): CareerRaceRewardEstimate {
   };
 }
 
-const speedTraining = { shortLabel: 'Spd', evScore: 80, failRate: 4 };
-
-const goalRace = {
-  badge: { id: '1', name: 'Japanese Derby', grade: 'G1' as const },
-  rewardEstimate: makeReward(60)
-};
-
 function makeOptionalRace(overrides: {
   evScore: number;
   eligible?: boolean;
@@ -39,12 +33,43 @@ function makeOptionalRace(overrides: {
   };
 }
 
+function makeDate(overrides: Partial<DateOption> = {}): DateOption {
+  return {
+    partnerName: 'Riko Kashimoto',
+    supportCardId: 30001,
+    datesDone: 1,
+    datesLeft: 3,
+    averageEnergy: 20,
+    energyRange: { min: 15, max: 25 },
+    averageMood: 1,
+    score: 40,
+    ...overrides
+  };
+}
+
+const speedTraining = { shortLabel: 'Spd', evScore: 80, failRate: 4 };
+
+const goalRace = {
+  badge: { id: '1', name: 'Japanese Derby', grade: 'G1' as const },
+  rewardEstimate: makeReward(60)
+};
+
+// A Great-mood home turn early in the career with nothing pulling away from training.
+const calmTurn: Parameters<typeof recommendTurnAction>[0] = {
+  bestTraining: speedTraining,
+  goalRaceToday: null,
+  bestRaceToday: null,
+  consecutiveRaces: 0,
+  mood: 5,
+  turnsLeft: 40,
+  dateOptions: []
+};
+
 describe('recommendTurnAction', () => {
   it('suggests the goal race even when training scores higher', () => {
     const action = recommendTurnAction({
-      bestTraining: speedTraining,
+      ...calmTurn,
       goalRaceToday: goalRace,
-      bestRaceToday: null,
       consecutiveRaces: 2,
       mood: 3
     });
@@ -53,14 +78,10 @@ describe('recommendTurnAction', () => {
   });
 
   it('suggests rest when the best training fail rate reaches the limit', () => {
-    const riskyTraining = { ...speedTraining, failRate: 15 };
-
     const action = recommendTurnAction({
-      bestTraining: riskyTraining,
-      goalRaceToday: null,
-      bestRaceToday: makeOptionalRace({ evScore: 200 }),
-      consecutiveRaces: 0,
-      mood: 5
+      ...calmTurn,
+      bestTraining: { ...speedTraining, failRate: 15 },
+      bestRaceToday: makeOptionalRace({ evScore: 200 })
     });
 
     expect(action).toEqual({ kind: 'rest', failRate: 15 });
@@ -68,10 +89,8 @@ describe('recommendTurnAction', () => {
 
   it.each([1, 3, 4])('suggests rec when mood is %i, below Great', (mood) => {
     const action = recommendTurnAction({
-      bestTraining: speedTraining,
-      goalRaceToday: null,
+      ...calmTurn,
       bestRaceToday: makeOptionalRace({ evScore: 200 }),
-      consecutiveRaces: 0,
       mood
     });
 
@@ -79,13 +98,9 @@ describe('recommendTurnAction', () => {
   });
 
   it('suggests rest over rec when the best training is too risky', () => {
-    const riskyTraining = { ...speedTraining, failRate: 20 };
-
     const action = recommendTurnAction({
-      bestTraining: riskyTraining,
-      goalRaceToday: null,
-      bestRaceToday: null,
-      consecutiveRaces: 0,
+      ...calmTurn,
+      bestTraining: { ...speedTraining, failRate: 20 },
       mood: 2
     });
 
@@ -94,11 +109,9 @@ describe('recommendTurnAction', () => {
 
   it('suggests an optional race that clearly beats training', () => {
     const action = recommendTurnAction({
-      bestTraining: speedTraining,
-      goalRaceToday: null,
+      ...calmTurn,
       bestRaceToday: makeOptionalRace({ evScore: 88 }),
-      consecutiveRaces: 1,
-      mood: 5
+      consecutiveRaces: 1
     });
 
     expect(action).toMatchObject({ kind: 'race', raceName: 'Arima Kinen', isGoal: false });
@@ -106,11 +119,8 @@ describe('recommendTurnAction', () => {
 
   it('keeps training when the race is only slightly better', () => {
     const action = recommendTurnAction({
-      bestTraining: speedTraining,
-      goalRaceToday: null,
-      bestRaceToday: makeOptionalRace({ evScore: 87 }),
-      consecutiveRaces: 0,
-      mood: 5
+      ...calmTurn,
+      bestRaceToday: makeOptionalRace({ evScore: 87 })
     });
 
     expect(action).toEqual({ kind: 'train', facilityLabel: 'Spd', evScore: 80 });
@@ -130,23 +140,87 @@ describe('recommendTurnAction', () => {
     }
   ])('skips $case', ({ race, streak }) => {
     const action = recommendTurnAction({
-      bestTraining: speedTraining,
-      goalRaceToday: null,
+      ...calmTurn,
       bestRaceToday: race,
-      consecutiveRaces: streak,
-      mood: 5
+      consecutiveRaces: streak
     });
 
     expect(action?.kind).toBe('train');
   });
 
   it('returns nothing when there is no training or race to suggest, even below Great mood', () => {
+    const action = recommendTurnAction({ ...calmTurn, bestTraining: null, mood: 3 });
+
+    expect(action).toBeNull();
+  });
+});
+
+describe('recommendTurnAction with dates', () => {
+  it('suggests the best date over plain rec below Great mood', () => {
+    const weakDate = makeDate({ partnerName: 'Tazuna', score: 20 });
+    const strongDate = makeDate({ partnerName: 'Riko', score: 50 });
+
     const action = recommendTurnAction({
+      ...calmTurn,
+      mood: 4,
+      dateOptions: [strongDate, weakDate]
+    });
+
+    expect(action).toEqual({ kind: 'date', date: strongDate, reason: 'mood' });
+  });
+
+  it('suggests a date instead of rest when it returns enough energy', () => {
+    const energyDate = makeDate({ averageEnergy: 30 });
+
+    const action = recommendTurnAction({
+      ...calmTurn,
+      bestTraining: { ...speedTraining, failRate: 25 },
+      dateOptions: [energyDate]
+    });
+
+    expect(action).toEqual({ kind: 'date', date: energyDate, reason: 'energy' });
+  });
+
+  it('keeps rest when no date returns enough energy', () => {
+    const action = recommendTurnAction({
+      ...calmTurn,
+      bestTraining: { ...speedTraining, failRate: 25 },
+      dateOptions: [makeDate({ averageEnergy: 29 })]
+    });
+
+    expect(action?.kind).toBe('rest');
+  });
+
+  it('does not suggest a date over training at Great mood while there is time left', () => {
+    const action = recommendTurnAction({
+      ...calmTurn,
+      turnsLeft: 13,
+      dateOptions: [makeDate({ datesLeft: 3, score: 500 })]
+    });
+
+    expect(action?.kind).toBe('train');
+  });
+
+  it('suggests the card furthest behind once the career is running out of turns', () => {
+    const almostDone = makeDate({ partnerName: 'Tazuna', datesLeft: 1 });
+    const farBehind = makeDate({ partnerName: 'Riko', datesLeft: 3 });
+
+    const action = recommendTurnAction({
+      ...calmTurn,
+      turnsLeft: 12,
+      bestRaceToday: makeOptionalRace({ evScore: 200 }),
+      dateOptions: [almostDone, farBehind]
+    });
+
+    expect(action).toEqual({ kind: 'date', date: farBehind, reason: 'chain' });
+  });
+
+  it('never suggests a date outside a normal home turn', () => {
+    const action = recommendTurnAction({
+      ...calmTurn,
       bestTraining: null,
-      goalRaceToday: null,
-      bestRaceToday: null,
-      consecutiveRaces: 0,
-      mood: 3
+      turnsLeft: 2,
+      dateOptions: [makeDate()]
     });
 
     expect(action).toBeNull();
@@ -158,5 +232,13 @@ describe('describeTurnAction', () => {
     const rest = describeTurnAction({ kind: 'rest', failRate: 22 });
 
     expect(rest).toEqual({ label: 'Rest', reason: 'Rest, the best training fails 22%' });
+  });
+
+  it('explains a date with its average energy and range', () => {
+    const date = makeDate({ averageEnergy: 27.5, energyRange: { min: 20, max: 35 } });
+
+    const described = describeTurnAction({ kind: 'date', date, reason: 'energy' });
+
+    expect(described.reason).toBe('Date Riko Kashimoto instead of resting, about +28 E (20 to 35)');
   });
 });

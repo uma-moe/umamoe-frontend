@@ -144,7 +144,7 @@
     const suggestedAction = rows.recommendation && turnAction?.kind !== 'train' ? turnAction : null;
     const suggestedReason = suggestedAction ? describeTurnAction(suggestedAction).reason : null;
     const suggestsRest = suggestedAction?.kind === 'rest';
-    const suggestsRec = suggestedAction?.kind === 'rec';
+    const suggestsRec = suggestedAction?.kind === 'rec' || suggestedAction?.kind === 'date';
     const suggestsRace = suggestedAction?.kind === 'race';
 
     const headroomNote =

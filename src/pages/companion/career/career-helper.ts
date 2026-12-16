@@ -57,6 +57,7 @@ import {
   type CareerDeckBonuses,
   type CareerOptionalRaceToday
 } from './career-race';
+import { buildDateOptions } from './turn-action/date-options';
 import { recommendTurnAction, type TurnAction } from './turn-action/turn-action';
 import {
   computeLiveSparkReadiness,
@@ -4049,7 +4050,15 @@ export function buildLiveCareerViewModel(params: {
     goalRaceToday,
     bestRaceToday,
     consecutiveRaces,
-    mood
+    mood,
+    turnsLeft: maxTurns - turnNumber,
+    dateOptions: buildDateOptions({
+      deckPartners,
+      supportChains: catalog.supportChains,
+      eventEffectsCache: catalog.eventEffectsCache,
+      energy,
+      maxEnergy
+    })
   });
 
   const prevHistoryEntry = [...turnHistory]

@@ -140,7 +140,7 @@ export interface EventSlotInCatalogContext {
   supportCardCharaIds?: ReadonlyMap<number, number>;
 }
 
-interface ParsedBranchDeltas {
+export interface ParsedBranchDeltas {
   statDeltas: [number, number, number, number, number];
   randomStatTotal: number;
   lastTrainedStatDelta: number;
@@ -210,7 +210,7 @@ function accumulateParamDelta(
   }
 }
 
-function parseBranchGains(
+export function parseBranchGains(
   gains: readonly ChoiceRewardGainPayload[],
   activeCondIds: ReadonlySet<number>,
   conditionsCatalog?: ReadonlyMap<number, string>
