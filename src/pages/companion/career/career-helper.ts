@@ -40,6 +40,7 @@ import {
   evaluateGmFacilityDecision,
   evaluateGmSlots,
   isAncestorsDeckPartner,
+  isSummerTurn,
   planGrandMastersStrategy,
   type GmStrategyPlan
 } from './career-gm';
@@ -4052,6 +4053,7 @@ export function buildLiveCareerViewModel(params: {
     consecutiveRaces,
     mood,
     turnsLeft: maxTurns - turnNumber,
+    canDate: !isSummerTurn(turnNumber),
     dateOptions: buildDateOptions({
       deckPartners,
       supportChains: catalog.supportChains,

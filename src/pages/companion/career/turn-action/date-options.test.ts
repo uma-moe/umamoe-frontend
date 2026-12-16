@@ -51,8 +51,7 @@ const riko = {
   name: 'Riko Kashimoto',
   supportCardId: 30001,
   isFriendOrGroup: true,
-  chainStep: 1,
-  chainTotal: 4
+  chainStep: 1
 };
 
 describe('buildDateOptions', () => {
@@ -67,7 +66,6 @@ describe('buildDateOptions', () => {
 
     expect(date).toMatchObject({
       partnerName: 'Riko Kashimoto',
-      datesDone: 0,
       datesLeft: 3,
       averageEnergy: 30,
       energyRange: { min: 20, max: 40 },
@@ -75,7 +73,7 @@ describe('buildDateOptions', () => {
     });
   });
 
-  it('only counts the energy the trainee has room for', () => {
+  it('keeps the full energy for display but only counts usable energy', () => {
     const [date] = buildDateOptions({
       deckPartners: [riko],
       supportChains,
@@ -84,7 +82,10 @@ describe('buildDateOptions', () => {
       maxEnergy: 100
     });
 
-    expect(date?.energyRange).toEqual({ min: 20, max: 25 });
+    expect(date).toMatchObject({
+      energyRange: { min: 20, max: 40 },
+      averageUsableEnergy: 22.5
+    });
   });
 
   it.each([

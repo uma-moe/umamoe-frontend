@@ -36,11 +36,10 @@ function makeOptionalRace(overrides: {
 function makeDate(overrides: Partial<DateOption> = {}): DateOption {
   return {
     partnerName: 'Riko Kashimoto',
-    supportCardId: 30001,
-    datesDone: 1,
     datesLeft: 3,
     averageEnergy: 20,
     energyRange: { min: 15, max: 25 },
+    averageUsableEnergy: 20,
     averageMood: 1,
     score: 40,
     ...overrides
@@ -62,6 +61,7 @@ const calmTurn: Parameters<typeof recommendTurnAction>[0] = {
   consecutiveRaces: 0,
   mood: 5,
   turnsLeft: 40,
+  canDate: true,
   dateOptions: []
 };
 
@@ -169,8 +169,32 @@ describe('recommendTurnAction with dates', () => {
     expect(action).toEqual({ kind: 'date', date: strongDate, reason: 'mood' });
   });
 
-  it('suggests a date instead of rest when it returns enough energy', () => {
-    const energyDate = makeDate({ averageEnergy: 30 });
+  it('prefers the date that raises mood most, then the higher score', () => {
+    const noMoodDate = makeDate({ partnerName: 'Tazuna', averageMood: 0, score: 90 });
+    const smallMoodDate = makeDate({ partnerName: 'Riko', averageMood: 1, score: 60 });
+    const bigMoodDate = makeDate({ partnerName: 'Darley', averageMood: 2, score: 30 });
+
+    const action = recommendTurnAction({
+      ...calmTurn,
+      mood: 3,
+      dateOptions: [noMoodDate, smallMoodDate, bigMoodDate]
+    });
+
+    expect(action).toEqual({ kind: 'date', date: bigMoodDate, reason: 'mood' });
+  });
+
+  it('keeps plain rec when no date raises mood', () => {
+    const action = recommendTurnAction({
+      ...calmTurn,
+      mood: 3,
+      dateOptions: [makeDate({ averageMood: 0 })]
+    });
+
+    expect(action).toEqual({ kind: 'rec' });
+  });
+
+  it('suggests a date instead of rest when it returns enough usable energy', () => {
+    const energyDate = makeDate({ averageUsableEnergy: 30 });
 
     const action = recommendTurnAction({
       ...calmTurn,
@@ -185,7 +209,7 @@ describe('recommendTurnAction with dates', () => {
     const action = recommendTurnAction({
       ...calmTurn,
       bestTraining: { ...speedTraining, failRate: 25 },
-      dateOptions: [makeDate({ averageEnergy: 29 })]
+      dateOptions: [makeDate({ averageEnergy: 45, averageUsableEnergy: 29 })]
     });
 
     expect(action?.kind).toBe('rest');
@@ -213,6 +237,21 @@ describe('recommendTurnAction with dates', () => {
     });
 
     expect(action).toEqual({ kind: 'date', date: farBehind, reason: 'chain' });
+  });
+
+  it.each([
+    { case: 'below Great mood', mood: 3, turnsLeft: 40 },
+    { case: 'with a chain running out of time', mood: 5, turnsLeft: 12 }
+  ])('never suggests a date during summer camp $case', ({ mood, turnsLeft }) => {
+    const action = recommendTurnAction({
+      ...calmTurn,
+      mood,
+      turnsLeft,
+      canDate: false,
+      dateOptions: [makeDate({ datesLeft: 3 })]
+    });
+
+    expect(action?.kind).not.toBe('date');
   });
 
   it('never suggests a date outside a normal home turn', () => {

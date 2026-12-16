@@ -42,6 +42,8 @@ export function recommendTurnAction(params: {
   consecutiveRaces: number;
   mood: number;
   turnsLeft: number;
+  /** False on turns the game blocks dates, such as summer camp. */
+  canDate: boolean;
   dateOptions: readonly DateOption[];
 }): TurnAction | null {
   const { bestTraining, goalRaceToday, bestRaceToday, consecutiveRaces, mood } = params;
@@ -57,7 +59,7 @@ export function recommendTurnAction(params: {
 
   // Without a training offer this is not a normal home turn, so Rec may not be available.
   const isHomeTurn = bestTraining !== null;
-  const dateOptions = isHomeTurn ? params.dateOptions : [];
+  const dateOptions = isHomeTurn && params.canDate ? params.dateOptions : [];
 
   const urgentDate = findUrgentDate(dateOptions, params.turnsLeft);
   if (urgentDate) return { kind: 'date', date: urgentDate, reason: 'chain' };
@@ -71,8 +73,8 @@ export function recommendTurnAction(params: {
   }
 
   if (isHomeTurn && mood < GREAT_MOOD) {
-    const bestDate = dateOptions[0];
-    if (bestDate) return { kind: 'date', date: bestDate, reason: 'mood' };
+    const moodDate = findMoodDate(dateOptions);
+    if (moodDate) return { kind: 'date', date: moodDate, reason: 'mood' };
 
     return { kind: 'rec' };
   }
@@ -105,9 +107,16 @@ function findUrgentDate(dates: readonly DateOption[], turnsLeft: number): DateOp
 }
 
 function findEnergyDate(dates: readonly DateOption[]): DateOption | null {
-  const energyDates = dates.filter((date) => date.averageEnergy >= DATE_ENERGY_FOR_REST);
+  const energyDates = dates.filter((date) => date.averageUsableEnergy >= DATE_ENERGY_FOR_REST);
 
-  return energyDates.sort((a, b) => b.averageEnergy - a.averageEnergy)[0] ?? null;
+  return energyDates.sort((a, b) => b.averageUsableEnergy - a.averageUsableEnergy)[0] ?? null;
+}
+
+// Rec always raises mood, so a date only replaces it when the date raises mood too.
+function findMoodDate(dates: readonly DateOption[]): DateOption | null {
+  const moodDates = dates.filter((date) => date.averageMood > 0);
+
+  return moodDates.sort((a, b) => b.averageMood - a.averageMood || b.score - a.score)[0] ?? null;
 }
 
 function isOptionalRaceWorthIt(params: {
@@ -166,7 +175,7 @@ function describeDateReason(action: Extract<TurnAction, { kind: 'date' }>): stri
 
   switch (action.reason) {
     case 'chain':
-      return `Date ${date.partnerName}, ${date.datesLeft} dates left and the career is ending`;
+      return `Date ${date.partnerName}, ${date.datesLeft} dates left to finish the chain`;
     case 'energy':
       return `Date ${date.partnerName} instead of resting, ${energy}`;
     case 'mood':

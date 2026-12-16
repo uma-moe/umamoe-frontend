@@ -2899,7 +2899,12 @@
               <strong>{career.pace.spPerTurn}/t</strong>
               <small>{career.skillPoints} banked</small>
             </div>
-            <div class="pace-kpi">
+            <div
+              class="pace-kpi"
+              title={career.pace.benchmarkBestScore === null
+                ? turnActionSummary?.reason
+                : undefined}
+            >
               <span>
                 {career.pace.benchmarkBestScore !== null ? 'Best Score' : 'Best Move'}
               </span>

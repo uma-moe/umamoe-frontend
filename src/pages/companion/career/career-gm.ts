@@ -615,7 +615,7 @@ export function computeGmYellowBurstAnalysis(
   };
 }
 
-function isSummerTurn(turn: number): boolean {
+export function isSummerTurn(turn: number): boolean {
   return (turn >= 37 && turn <= 40) || (turn >= 61 && turn <= 64);
 }
 

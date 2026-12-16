@@ -206,8 +206,9 @@
         tooltip: restTooltip,
         shard: restShard,
         clickable: false,
-        badge: suggestsRest ? 'Best' : (restHint?.badge ?? null),
-        badgeTone: suggestsRest ? 'success' : (restHint?.tone ?? 'success')
+        isBest: suggestsRest,
+        badge: restHint?.badge ?? null,
+        badgeTone: restHint?.tone ?? 'success'
       },
       {
         key: 'rec' as const,
@@ -216,8 +217,9 @@
         tooltip: recTooltip,
         shard: recShard,
         clickable: false,
-        badge: suggestsRec ? 'Best' : (recHint?.badge ?? null),
-        badgeTone: suggestsRec ? 'success' : (recHint?.tone ?? 'accent')
+        isBest: suggestsRec,
+        badge: recHint?.badge ?? null,
+        badgeTone: recHint?.tone ?? 'accent'
       },
       {
         key: 'race' as const,
@@ -226,8 +228,10 @@
         tooltip: raceTooltip,
         shard: raceShard,
         clickable: Boolean(onopenraces),
-        badge: raceBadge(suggestsRace, raceHint),
-        badgeTone: goalRaceToday || suggestsRace ? 'success' : (raceHint?.tone ?? 'success')
+        // The Goal tag already marks a goal race as the pick.
+        isBest: suggestsRace && !goalRaceToday,
+        badge: goalRaceToday ? 'Goal' : (raceHint?.badge ?? null),
+        badgeTone: goalRaceToday ? 'success' : (raceHint?.tone ?? 'success')
       }
     ];
   });
@@ -241,13 +245,6 @@
       return 'matrix';
     }
     return 'matrix';
-  }
-
-  function raceBadge(suggestsRace: boolean, hint: GrandMastersActionHint | undefined) {
-    if (goalRaceToday) return 'Goal';
-    if (suggestsRace) return 'Best';
-
-    return hint?.badge ?? null;
   }
 
   function findActionShard(key: 'rest' | 'rec' | 'race'): GrandMastersActionShard | null {
@@ -1019,6 +1016,9 @@
           {#snippet actionContent()}
             <span class="action-shard-top">
               <span class="action-shard-name">{act.label}</span>
+              {#if act.isBest}
+                <span class="action-goal-tag action-goal-tag--success">Best</span>
+              {/if}
               {#if act.badge}
                 <span class={`action-goal-tag action-goal-tag--${act.badgeTone}`}>
                   {act.badge}
