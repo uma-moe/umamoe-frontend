@@ -17,7 +17,7 @@
     category: FactorCategory;
     tone?: 'blue' | 'pink' | 'green' | 'white';
     requirements?: FactorRequirement[];
-    maxStars?: number;
+    scope?: 'lineage' | 'main';
     priorityMode?: boolean;
     addLabelOverride?: string;
   }
@@ -28,16 +28,16 @@
     category,
     tone = 'blue',
     requirements = $bindable([]),
-    maxStars = 9,
+    scope = 'lineage',
     priorityMode = false,
     addLabelOverride
   }: Props = $props();
 
-  const searchable = $derived(category === 'unique' || category === 'skills-races');
-  const actualMaxStars = $derived(maxStars);
-  const supportsOccurrences = $derived(maxStars > 3);
-
   const maxOccurrences = 3;
+  const searchable = $derived(category === 'unique' || category === 'skills-races');
+  const maxStars = $derived(scope === 'main' ? 3 : 9);
+  const supportsOccurrences = $derived(scope === 'lineage');
+  const alternativesOnly = $derived(scope === 'main' && category !== 'skills-races');
 
   const options = $derived([
     ...(category === 'skills-races' ? [] : [{ value: '0', label: 'Any' }]),
@@ -62,15 +62,21 @@
       : 'priority group, then match count'
   );
 
+  const browseLabel = $derived.by(() => {
+    if (scope === 'main') return 'Find main-parent white factors';
+    if (label.toLocaleLowerCase().includes('lineage')) return 'Find lineage white factors';
+    return 'Find white factors';
+  });
+
   function add(): void {
     requirements = [
       ...requirements,
       {
         factorId: 0,
         minimumStars: 1,
-        maximumStars: actualMaxStars,
+        maximumStars: maxStars,
         priority: priorityMode ? 0 : undefined,
-        operator: 'and'
+        operator: alternativesOnly && requirements.length > 0 ? 'or' : 'and'
       }
     ];
 
@@ -102,7 +108,7 @@
       .map((factorId) => ({
         factorId,
         minimumStars: 1,
-        maximumStars: actualMaxStars,
+        maximumStars: maxStars,
         priority,
         operator: 'and' as const
       }));
@@ -139,11 +145,7 @@
     {#if priorityMode && category === 'skills-races'}
       <WhiteFactorTypePicker
         id={`${id}-browser`}
-        browseLabel={label.toLocaleLowerCase().includes('lineage')
-          ? 'Find lineage white factors'
-          : id.includes('main')
-            ? 'Find main-parent white factors'
-            : 'Find white factors'}
+        {browseLabel}
         selectedFactorIds={requirements.map((requirement) => requirement.factorId)}
         onadd={addSelectedFactors}
       />
@@ -161,6 +163,8 @@
           >
             {#if index === 0}
               <span class="match-label">Match</span>
+            {:else if alternativesOnly}
+              <span class="match-label">OR</span>
             {:else}
               <SegmentedControl
                 label="Requirement operator"
@@ -244,19 +248,19 @@
               label={occurrences ? 'Occurrence range' : 'Star range'}
               hideLabel
               min={occurrences ? 0 : 1}
-              max={occurrences ? maxOccurrences : actualMaxStars}
+              max={occurrences ? maxOccurrences : maxStars}
               step={1}
               range
               value={occurrences ? (requirement.minimumOccurrences ?? 0) : requirement.minimumStars}
               endValue={occurrences
                 ? (requirement.maximumOccurrences ?? maxOccurrences)
-                : (requirement.maximumStars ?? actualMaxStars)}
+                : (requirement.maximumStars ?? maxStars)}
               {tone}
               showOutput={false}
               showTicks
               showTickLabels
               tickLabels={Array.from(
-                { length: occurrences ? maxOccurrences + 1 : actualMaxStars },
+                { length: occurrences ? maxOccurrences + 1 : maxStars },
                 (_, value) => (occurrences ? value + '×' : value + 1 + '★')
               )}
               onchange={(minimum, maximum) =>

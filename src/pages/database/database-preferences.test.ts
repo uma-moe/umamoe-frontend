@@ -130,6 +130,71 @@ describe('Angular-compatible database preferences', () => {
     expect(filtersFromCompactState(compact, 'basic').blue[1]?.operator).toBe('or');
   });
 
+  it('restores legacy main parent stat, aptitude and unique requirements as alternatives', () => {
+    const shared = encodeDatabaseFilterState({
+      mb: [
+        [10, 3, 3],
+        [20, 2, 3]
+      ],
+      mp: [
+        [320, 1, 2],
+        [330, 3, 3, 0],
+        [340, 2, 2]
+      ],
+      mg: [
+        [1001010, 3, 3],
+        [1002010, 2, 2]
+      ]
+    });
+
+    const filters = filtersFromCompactState(decodeDatabaseFilterState(shared), 'advanced');
+    const query = inheritanceSearchQuery(filters, 0, 12);
+    const saved = compactStateFromFilters(filters);
+
+    expect(query.get('uql')).toBe(
+      '(main_blue_factors in (103) or main_blue_factors in (202, 203)) and ' +
+        '(main_pink_factors in (3201, 3202) or main_pink_factors in (3303) or main_pink_factors in (3402)) and ' +
+        '(main_green_factors in (10010103) or main_green_factors in (10020102))'
+    );
+    expect(saved).toMatchObject({
+      mb: [
+        [10, 3, 3],
+        [20, 2, 3, 1]
+      ],
+      mp: [
+        [320, 1, 2],
+        [330, 3, 3, 1],
+        [340, 2, 2, 1]
+      ],
+      mg: [
+        [1001010, 3, 3],
+        [1002010, 2, 2, 1]
+      ]
+    });
+  });
+
+  it('keeps independent requirements for lineage aptitudes and main parent white factors', () => {
+    const compact = {
+      p: [
+        [320, 2, 3],
+        [330, 1, 1]
+      ],
+      mw: [
+        [201600, 1, 2],
+        [100010, 2, 3]
+      ]
+    };
+
+    const filters = filtersFromCompactState(compact, 'advanced');
+    const query = inheritanceSearchQuery(filters, 0, 12);
+
+    expect(query.getAll('pink_sparks')).toEqual(['3202,3203', '3301']);
+    expect(query.getAll('main_parent_white_sparks')).toEqual([
+      '2016001,2016002',
+      '1000102,1000103'
+    ]);
+  });
+
   it('drops obsolete main-parent occurrence settings while preserving stars and joins', () => {
     const compact = {
       mb: [[10, 2, 3, 1, 0, 0, 1]],

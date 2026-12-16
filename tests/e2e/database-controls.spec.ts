@@ -145,11 +145,16 @@ test('mixed AND/OR factor toggles update the search and survive a shared-link re
   const predicate = `overlaps(blue_sparks, (${speed},${stamina})) and overlaps(blue_sparks, (${speed}))`;
   await expect.poll(() => requests.at(-1)?.get('uql')).toBe(predicate);
   expect(requests.at(-1)?.has('blue_sparks')).toBe(false);
+
+  const mixedFiltersUrl = page.url();
   await relations.nth(1).getByRole('radio', { name: 'OR', exact: true }).click();
   await expect.poll(() => requests.at(-1)?.getAll('blue_sparks')).toEqual([`${speed},${stamina}`]);
   expect(requests.at(-1)?.has('uql')).toBe(false);
+
+  // Returning to the mixed filters can reuse a cached result until reload.
   await relations.nth(1).getByRole('radio', { name: 'AND', exact: true }).click();
-  await expect.poll(() => requests.at(-1)?.get('uql')).toBe(predicate);
+  await expect(page).toHaveURL(mixedFiltersUrl);
+
   await page.reload();
   await expect.poll(() => requests.at(-1)?.get('uql')).toBe(predicate);
   await page.getByRole('button', { name: /Filters/ }).click();

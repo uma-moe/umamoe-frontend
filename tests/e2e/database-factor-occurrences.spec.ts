@@ -1,39 +1,86 @@
-import { expect, test, setSliderValue, replaceQuery } from './fixtures/test';
+import type { CompactDatabaseFilterState } from '../../src/pages/database/database-preferences';
+import { expect, test, setSliderValue, replaceQuery, type Page } from './fixtures/test';
 import { mockDatabase, mockAffinity } from './fixtures/api';
 
-test('factor toggles apply only the selected range and retain their values after reload', async ({
-  page
-}) => {
+async function openFactorFilters(page: Page) {
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('radio', { name: 'Advanced', exact: true }).click();
+
+  for (const group of ['inheritance', 'main']) {
+    const header = page.locator(`[data-filter-group="${group}"] .group-title`);
+    if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+  }
+}
+
+async function openSharedFactorFilters(page: Page, state: CompactDatabaseFilterState) {
   await mockDatabase(page);
   await mockAffinity(page);
+
   const requests: URLSearchParams[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (url.pathname.endsWith('/search/query')) requests.push(url.searchParams);
   });
 
-  const state = {
+  const sharedFilters = Buffer.from(JSON.stringify(state)).toString('base64');
+  await page.goto('/database?filters=' + encodeURIComponent(sharedFilters));
+  await openFactorFilters(page);
+
+  return requests;
+}
+
+test('main parent stats, aptitudes and uniques use OR while other joins stay editable', async ({
+  page
+}) => {
+  const requests = await openSharedFactorFilters(page, {
+    mb: [[10, 3, 3]],
+    mp: [[320, 3, 3]],
+    mg: [[1001010, 3, 3]],
+    mw: [[201600, 1, 3]],
+    p: [[320, 1, 9]]
+  });
+
+  for (const id of ['main-blue', 'main-pink', 'main-green']) {
+    const editor = page.locator('#' + id);
+    await editor.getByRole('button', { name: /^Add .* Factor/ }).click();
+
+    await expect(editor.locator('.match-label')).toHaveText(['Match', 'OR']);
+    await expect(editor.getByRole('radiogroup', { name: 'Requirement operator' })).toHaveCount(0);
+  }
+
+  await expect
+    .poll(() => requests.at(-1)?.get('uql'))
+    .toBe(
+      '(main_blue_factors in (103) or main_blue_factors in (1, 2, 3)) and ' +
+        '(main_pink_factors in (3203) or main_pink_factors in (1, 2, 3)) and ' +
+        '(main_green_factors in (10010103) or main_green_factors in (1, 2, 3))'
+    );
+
+  for (const id of ['main-white', 'pink-factors']) {
+    const editor = page.locator('#' + id);
+    await editor.getByRole('button', { name: /^Add .* Factor/ }).click();
+
+    const operator = editor.getByRole('radiogroup', { name: 'Requirement operator' });
+    const orOption = operator.getByRole('radio', { name: 'OR', exact: true });
+    await expect(operator.getByRole('radio', { name: 'AND', exact: true })).toBeChecked();
+
+    await orOption.click();
+    await expect(orOption).toBeChecked();
+  }
+});
+
+test('factor toggles apply only the selected range and retain their values after reload', async ({
+  page
+}) => {
+  const requests = await openSharedFactorFilters(page, {
     fm: 'advanced',
     w: [[201600, 1, 9]],
     mb: [[10, 1, 3, 0, 0, 0, 1]],
     mp: [[0, 1, 3]],
     mg: [[0, 1, 3]],
     mw: [[201600, 1, 3]]
-  };
+  });
 
-  await page.goto(
-    '/database?filters=' + encodeURIComponent(Buffer.from(JSON.stringify(state)).toString('base64'))
-  );
-  const openFilters = async () => {
-    await page.getByRole('button', { name: 'Filters', exact: true }).click();
-    await page.getByRole('radio', { name: 'Advanced', exact: true }).click();
-    for (const group of ['inheritance', 'main']) {
-      const header = page.locator(`[data-filter-group="${group}"] .group-title`);
-      if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
-    }
-  };
-
-  await openFilters();
   const white = page.locator('#white-factors');
   await setSliderValue(white.locator('input[type="range"]').first(), 7);
   await white.getByRole('radio', { name: 'Parent occurrences', exact: true }).click();
@@ -53,7 +100,7 @@ test('factor toggles apply only the selected range and retain their values after
   await expect(white.locator('input[type="range"]').first()).toHaveValue('3');
   const main = page.locator('#main-blue');
   await main.getByRole('button', { name: 'Add Blue Factor (Stats)', exact: true }).click();
-  await main.getByRole('radio', { name: 'OR', exact: true }).click();
+  await expect(main.locator('.match-label')).toHaveText(['Match', 'OR']);
   const first = main.locator('.requirement').first();
   for (const id of ['main-blue', 'main-pink', 'main-green', 'main-white']) {
     const editor = page.locator('#' + id);
@@ -131,11 +178,11 @@ test('factor toggles apply only the selected range and retain their values after
   // A shared URL intentionally takes precedence over saved preferences.
   await page.evaluate(() => history.replaceState(null, '', '/database'));
   await page.reload();
-  await openFilters();
+  await openFactorFilters(page);
   await expect(white.getByRole('radio', { name: 'Parent occurrences', exact: true })).toBeChecked();
   await expect(white.locator('input[type="range"]').first()).toHaveValue('3');
   await expect(chips).not.toContainText('★');
-  await expect(main.getByRole('radio', { name: 'OR', exact: true })).toBeChecked();
+  await expect(main.locator('.match-label')).toHaveText(['Match', 'OR']);
   await expect(first.locator('input[type="range"]').first()).toHaveValue('2');
   await expect(first.locator('input[type="range"]').last()).toHaveValue('2');
   await expect(
