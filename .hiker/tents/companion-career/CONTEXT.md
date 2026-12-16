@@ -103,6 +103,33 @@ panel and re-enabling it with the same dismissed capture moves `hidden` to
 `dismissed`.
 
 Dismissal clears when Demo Mode enables pre-race or launches a demo target.
+`classifyCareerRacePreview` also hides a live preview whose turn differs from the
+current career turn, so a preview never survives into the next turn.
+
+### `pre_race_simulation`
+
+| From | To | Trigger |
+| --- | --- | --- |
+| any | idle | preview missing, hidden, dismissed, stale, disabled or synthetic projected |
+| any | scheduled | concrete `analyze` or `entry` field preview with a new job key and no immediate result |
+| scheduled | running | debounce timer fires for the scheduled key |
+| running | ready | analysis resolves for the running key |
+| running | error | analysis rejects for the running key |
+| any | ready | cached result or sample result is available immediately |
+| any | error | concrete field is missing course metadata |
+| running, scheduled, ready, error, idle, projected | settled | preview is `started` or a matching race result arrived |
+| scheduled, running | scheduled | preview or simulation inputs change to a new job key |
+
+The state is `preRaceSimulation` (`PreRaceAnalysisState`). `createPreRaceAnalysisJob`
+keys a concrete field analysis by the preview fingerprint, course, style, target,
+SP budget, Fast Learner, force-scan flag, and live skills and hints. Same-key
+reconciles keep the existing state and never restart requests. Synthetic
+`projected` previews classify as hidden, so they neither render a card nor run
+requests until a real race screen emits an `analyze` or `entry` field. A matching
+race result or started race settles the state, stops active requests and keeps
+the latest result for the card. The runner effect watches only the active job
+key, debounces by 120ms, aborts when the key clears or changes, and is cleaned up
+on destroy.
 
 ### `career_demo`
 
@@ -120,8 +147,8 @@ parameter maps through `careerDemoTargetFromSampleParam`.
   `readCareerSessionState` for mirrored state, and `inspectLiveCareerPresence`.
 - `src/pages/companion/companion-bridge.svelte.ts`: `careerSession` field,
   `#isLateFrameOfFinishedCareer`, `#handleVeteransAdded`, `#endFinishedCareer`,
-  `#applyLiveTurn`, `#receiveLivePacket`, `stop`, `clearLiveCareer`,
-  `#snapshotMirroredState`, `#applyMirroredState`.
+  `#applyLiveTurn`, `#receiveLivePacket`, `#clearStaleRacePreview`, `stop`,
+  `clearLiveCareer`, `#snapshotMirroredState`, `#applyMirroredState`.
 - `src/pages/companion/companion-live-state.ts`: live payload types, including
   `LiveCareerPhaseName`, `LiveCareerPhasePayload` and `LiveCareerFactorsPayload`.
 - `src/pages/companion/CompanionPage.svelte`: `liveCareerPresence`,
@@ -136,6 +163,12 @@ parameter maps through `careerDemoTargetFromSampleParam`.
   `transitionCareerInspiration`, `selectInspirationPromptView`.
 - `src/pages/companion/career/career-race-preview.ts`: `CareerRacePreviewState`,
   `transitionCareerRacePreview`, `selectCareerRacePreviewView`.
+- `src/pages/companion/career/pre-race-simulation.ts`: `classifyCareerRacePreview`,
+  `createPreRaceAnalysisJob`, `reconcilePreRaceAnalysis`,
+  `applyPreRaceAnalysisEvent`, selectors and the `pre_race_simulation_can_transition`
+  machine interface.
+- `src/components/game/CareerPreRaceCard.svelte`: started placeholder message
+  when no automatic analysis is running.
 - `src/pages/companion/career/career-demo.ts`: `CareerDemoState`,
   `transitionCareerDemo`, `selectCareerDemoPage`,
   `selectCareerDemoSparkStage`, `careerDemoTargetFromSampleParam`.
@@ -149,9 +182,11 @@ PATH, for example installed with `cargo install --path <hiker-repo>/crates/hiker
 
 ## Expressiveness boundary
 
-- Every declared machine currently allows every pair of its states. The intent
-  records the state vocabulary and the trigger rules in prose, not a rejected
-  transition. Behavior is enforced by the module tests.
+- Most declared machines allow every pair of their states and record the state
+  vocabulary and trigger rules in prose. `pre_race_simulation` rejects transitions
+  into `running` from states other than `scheduled` and has no projected state
+  because synthetic projected previews are ignored. Behavior is enforced by the
+  module tests.
 - Conditions such as turn numbers, card ids, phase names, factor presence and
   the SP plan existing live in the code and tests.
 - The external game phase (`career.phase`: `training`, `pre_complete`,

@@ -72,6 +72,28 @@ machine race_preview {
   dismissed -> hidden, visible, dismissed
 }
 
+// Automatic pre-race odds simulation for the active preview.
+// idle      - no preview, or it is hidden, dismissed, stale, disabled or a
+//             synthetic projected field.
+// scheduled - concrete field needs analysis, waiting for the debounce timer.
+// running   - analysis requests are in flight for the current job.
+// ready     - analysis result is available for the current job.
+// error     - analysis failed or is missing course metadata for the job.
+// settled   - race started or finished for the preview, requests stop and the
+//             current result stays available for display.
+// Only scheduled enters running. Field previews analyze and entry may schedule.
+machine pre_race_simulation {
+  states idle, scheduled, running, ready, error, settled
+  initial idle
+
+  idle -> idle, scheduled, ready, error, settled
+  scheduled -> idle, scheduled, running, ready, error, settled
+  running -> idle, scheduled, running, ready, error, settled
+  ready -> idle, scheduled, ready, error, settled
+  error -> idle, scheduled, ready, error, settled
+  settled -> idle, scheduled, ready, error, settled
+}
+
 // Demo Mode previews fixtures while no live career exists. Each active state
 // owns only its page options, and switching pages resets the previous options.
 // off    - no demo.

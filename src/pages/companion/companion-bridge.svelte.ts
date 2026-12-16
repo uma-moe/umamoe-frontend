@@ -967,10 +967,22 @@ export class CompanionBridgeSession {
     return isLateCareerSessionFrame(this.careerSession, cardId, turn);
   }
 
+  #clearStaleRacePreview(turn: number): void {
+    if (
+      this.liveRacePreview &&
+      turn > 0 &&
+      this.liveRacePreview.turn > 0 &&
+      this.liveRacePreview.turn !== turn
+    ) {
+      this.liveRacePreview = null;
+    }
+  }
+
   #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
     if (this.#isLateFrameOfFinishedCareer(turn.card_id, turn.turn)) return;
 
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
+    this.#clearStaleRacePreview(turn.turn);
     const prevTurn = this.liveTurn;
     const isNewRun =
       turn.turn <= 1 ||
@@ -1427,6 +1439,7 @@ export class CompanionBridgeSession {
   #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
     if (this.#isLateFrameOfFinishedCareer(phasePayload.card_id, phasePayload.turn)) return;
 
+    this.#clearStaleRacePreview(phasePayload.turn);
     if (
       phasePayload.card_id > 0 &&
       this.liveTurn &&

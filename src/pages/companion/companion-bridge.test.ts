@@ -1746,4 +1746,126 @@ describe('CompanionBridgeSession', () => {
 
     session.stop();
   });
+
+  it('clears a race preview when a training turn or phase moves past its turn', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+
+    const makePreview = (captureId: string, turn: number): ClientEnvelope => ({
+      protocolVersion: 1,
+      messageId: captureId,
+      sequence: 1,
+      timestamp: '2026-12-09T22:25:00Z',
+      type: 'career.race_preview',
+      mode: 'snapshot',
+      payload: {
+        capture_id: captureId,
+        stage: 'entry',
+        turn,
+        program_id: 3001,
+        race_instance_id: 10602,
+        course_id: 10602,
+        race_name: 'Hanshin Juvenile Fillies',
+        grade: 100,
+        distance: 1600,
+        ground: 1,
+        season: 4,
+        weather: 1,
+        ground_condition: 1,
+        start_time: 1,
+        continue_num: 0,
+        is_force_running_style: false,
+        player_index: 0,
+        runners: [
+          {
+            is_player: true,
+            frame_order: 1,
+            card_id: 100601,
+            chara_id: 1006,
+            mob_id: 0,
+            npc_type: 0,
+            name: 'Oguri Cap',
+            stats: [329, 199, 264, 280, 301],
+            running_style: 3,
+            motivation: 5,
+            aptitudes: { distance: [4, 7, 7, 5], style: [2, 7, 7, 3], ground: [7, 6] },
+            skills: [],
+            popularity: 1,
+            team_id: 0,
+            team_member_id: 0,
+            team_rank: 0,
+            single_mode_win_count: 0
+          },
+          {
+            is_player: false,
+            frame_order: 2,
+            card_id: 0,
+            chara_id: 9040,
+            mob_id: 0,
+            npc_type: 3,
+            name: 'Darley Arabian',
+            stats: [310, 220, 260, 250, 260],
+            running_style: 2,
+            motivation: 3,
+            aptitudes: { distance: [7, 7, 7, 7], style: [7, 7, 7, 7], ground: [7, 7] },
+            skills: [],
+            popularity: 2,
+            team_id: 0,
+            team_member_id: 0,
+            team_rank: 0,
+            single_mode_win_count: 0
+          }
+        ]
+      }
+    });
+
+    transport.emit(makePreview('preview-turn-23', 23));
+    expect(session.liveRacePreview?.program_id).toBe(3001);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'same-turn',
+      sequence: 2,
+      timestamp: '2026-12-09T22:25:01Z',
+      type: 'training.turn',
+      mode: 'snapshot',
+      payload: { capture_id: 'same-turn', turn: 23, card_id: 100601, scenario_id: 5 }
+    });
+    expect(session.liveRacePreview?.program_id).toBe(3001);
+
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'next-turn',
+      sequence: 3,
+      timestamp: '2026-12-09T22:25:02Z',
+      type: 'training.turn',
+      mode: 'snapshot',
+      payload: { capture_id: 'next-turn', turn: 24, card_id: 100601, scenario_id: 5 }
+    });
+    expect(session.liveRacePreview).toBeNull();
+
+    transport.emit(makePreview('preview-turn-24', 24));
+    expect(session.liveRacePreview?.turn).toBe(24);
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'phase-turn-25',
+      sequence: 4,
+      timestamp: '2026-12-09T22:25:03Z',
+      type: 'career.phase',
+      mode: 'snapshot',
+      payload: {
+        capture_id: 'phase-turn-25',
+        phase: 'training',
+        view_id: 1101,
+        turn: 25,
+        card_id: 100601,
+        scenario_id: 5
+      }
+    });
+    expect(session.liveRacePreview).toBeNull();
+
+    session.stop();
+  });
 });

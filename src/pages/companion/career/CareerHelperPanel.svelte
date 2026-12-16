@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import CareerDeckBar from '@/components/game/CareerDeckBar.svelte';
@@ -185,6 +185,22 @@
     type CareerRacePreviewState
   } from './career-race-preview';
   import {
+    applyPreRaceAnalysisEvent,
+    classifyCareerRacePreview,
+    createPreRaceAnalysisJob,
+    INITIAL_PRE_RACE_ANALYSIS_STATE,
+    reconcilePreRaceAnalysis,
+    selectActivePreRaceAnalysisJobKey,
+    selectPreRaceAnalysisError,
+    selectPreRaceAnalysisLoading,
+    selectPreRaceAnalysisResult,
+    type CareerRacePreviewKind,
+    type PreRaceAnalysisJob,
+    type PreRaceAnalysisRuntimeEvent,
+    type PreRaceAnalysisState,
+    type PreRaceAnalysisTarget
+  } from './pre-race-simulation';
+  import {
     careerDemoTargetFromSampleParam,
     INITIAL_CAREER_DEMO_STATE,
     selectCareerDemoPage,
@@ -306,9 +322,7 @@
   let preRaceStyleOverride = $state<number | null>(null);
   let preRaceTargetRankOverride = $state<number | null>(null);
   let preRaceForceSkillScan = $state(false);
-  let preRaceAnalysis = $state.raw<PreRaceAnalysisResult | null>(null);
-  let preRaceLoading = $state(false);
-  let preRaceError = $state('');
+  let preRaceSimulation = $state.raw<PreRaceAnalysisState>(INITIAL_PRE_RACE_ANALYSIS_STATE);
   let preRaceSimBusy = $state(false);
   const preRaceCache = new Map<string, PreRaceAnalysisResult>();
   let manualSelection = $state<{ active: boolean; facility: number | null }>({
@@ -1501,7 +1515,15 @@
       activeCaptureId: activeRacePreview?.capture_id ?? null
     })
   );
-  const visibleRacePreview = $derived(racePreviewView === 'visible' ? activeRacePreview : null);
+  const preRacePreviewKind = $derived.by<CareerRacePreviewKind>(() => {
+    if (racePreviewView !== 'visible') return 'hidden';
+    return classifyCareerRacePreview(activeRacePreview, {
+      careerTurn: career?.turn ?? 0,
+      lastRaceResult: session.lastRaceResult,
+      isSample: !session.liveRacePreview
+    });
+  });
+  const visibleRacePreview = $derived(preRacePreviewKind === 'hidden' ? null : activeRacePreview);
 
   const matchedPreRaceGoal = $derived.by(() => {
     if (!visibleRacePreview || !career) return null;
@@ -1581,24 +1603,19 @@
       preRaceStyleOverride = null;
       preRaceTargetRankOverride = null;
       preRaceForceSkillScan = false;
-      preRaceError = '';
-      if (!captureId) {
-        preRaceAnalysis = null;
-        preRaceLoading = false;
-      }
     } else if (liveStyle !== lastRacePreviewPlayerStyle) {
       lastRacePreviewPlayerStyle = liveStyle;
       preRaceStyleOverride = null;
     }
   });
 
-  $effect(() => {
-    const preview = visibleRacePreview;
-    if (!preview) {
-      preRaceAnalysis = null;
-      preRaceLoading = false;
-      preRaceError = '';
-      return;
+  const preRaceAnalysisTarget = $derived.by<PreRaceAnalysisTarget>(() => {
+    const preview = activeRacePreview;
+    if (!preview || preRacePreviewKind === 'hidden') return { kind: 'idle' };
+
+    const raceKey = careerRacePreviewFingerprint(preview);
+    if (preRacePreviewKind === 'finished' || preRacePreviewKind === 'racing') {
+      return { kind: 'settled', captureId: preview.capture_id, raceKey };
     }
 
     const isLivePreview = Boolean(session.liveRacePreview);
@@ -1607,111 +1624,152 @@
     const targetRank = preRaceTargetRank;
     const goalRankTarget = preRaceGoalRankTarget;
     const spBudget = career?.skillPoints ?? 540;
-    const hasFastLearner = career?.hasFastLearner ?? false;
-    const learnedSkills = career?.learnedSkills ?? [];
-    const skillHints = career?.skillHints ?? [];
-    const livePlayerSkills = preRaceLivePlayerSkills;
-    const forceSkillScan = preRaceForceSkillScan;
-
-    if (
+    const job = createPreRaceAnalysisJob({
+      preview,
+      courseId,
+      selectedStyle,
+      targetRank,
+      goalRankTarget,
+      spBudget,
+      hasFastLearner: career?.hasFastLearner ?? false,
+      learnedSkills: career?.learnedSkills ?? [],
+      skillHints: career?.skillHints ?? [],
+      livePlayerSkills: preRaceLivePlayerSkills,
+      forceSkillScan: preRaceForceSkillScan,
+      isLive: isLivePreview
+    });
+    const sampleAnalysis =
       !isLivePreview &&
       preRaceStyleOverride === null &&
       preRaceTargetRankOverride === null &&
-      !forceSkillScan
-    ) {
-      preRaceAnalysis = buildSamplePreRaceAnalysis(preview, spBudget, {
-        targetRank,
-        goalRankTarget,
-        runningStyle: selectedStyle
+      !preRaceForceSkillScan
+        ? buildSamplePreRaceAnalysis(preview, spBudget, {
+            targetRank,
+            goalRankTarget,
+            runningStyle: selectedStyle
+          })
+        : null;
+    const immediate = sampleAnalysis ?? preRaceCache.get(job.key) ?? null;
+    return { kind: 'analyze', job, immediate };
+  });
+
+  let activeAnalysisRun: {
+    key: string;
+    controller: AbortController;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null = null;
+
+  function cancelActiveAnalysisRun(): void {
+    if (!activeAnalysisRun) return;
+    if (activeAnalysisRun.timer !== null) {
+      clearTimeout(activeAnalysisRun.timer);
+    }
+    activeAnalysisRun.controller.abort();
+    activeAnalysisRun = null;
+  }
+
+  function applyPreRaceRuntimeEvent(event: PreRaceAnalysisRuntimeEvent): void {
+    const current = preRaceSimulation;
+    const next = applyPreRaceAnalysisEvent(current, event);
+    if (next !== current) preRaceSimulation = next;
+  }
+
+  function cachePreRaceAnalysis(key: string, analysis: PreRaceAnalysisResult): void {
+    preRaceCache.set(key, analysis);
+    if (preRaceCache.size <= 24) return;
+    const oldest = preRaceCache.keys().next().value;
+    if (oldest) preRaceCache.delete(oldest);
+  }
+
+  async function executePreRaceAnalysis(
+    job: PreRaceAnalysisJob,
+    controller: AbortController,
+    key: string
+  ): Promise<void> {
+    try {
+      const analysis = await runPreRaceAnalysis({
+        preview: job.preview,
+        simulator: preRaceSimulator,
+        courseId: job.courseId,
+        runningStyleOverride: job.selectedStyle,
+        targetRank: job.targetRank,
+        goalRankTarget: job.goalRankTarget,
+        spBudget: job.spBudget,
+        hasFastLearner: job.hasFastLearner,
+        learnedSkills: job.learnedSkills,
+        skillHints: job.skillHints,
+        livePlayerSkills: job.livePlayerSkills,
+        skillsCatalog: activeCatalog.skills,
+        forceSkillScan: job.forceSkillScan,
+        signal: controller.signal
       });
-      preRaceLoading = false;
-      preRaceError = '';
+      if (controller.signal.aborted) return;
+      cachePreRaceAnalysis(key, analysis);
+      applyPreRaceRuntimeEvent({ type: 'resolve', key, analysis });
+    } catch (reason: unknown) {
+      if (controller.signal.aborted) return;
+      if (!job.isLive) {
+        const fallback = buildSamplePreRaceAnalysis(job.preview, job.spBudget, {
+          targetRank: job.targetRank,
+          goalRankTarget: job.goalRankTarget,
+          runningStyle: job.selectedStyle
+        });
+        applyPreRaceRuntimeEvent({ type: 'resolve', key, analysis: fallback });
+        return;
+      }
+      applyPreRaceRuntimeEvent({
+        type: 'reject',
+        key,
+        message: reason instanceof Error ? reason.message : 'Could not run the 100-race simulation.'
+      });
+    } finally {
+      if (activeAnalysisRun?.key === key) activeAnalysisRun = null;
+    }
+  }
+
+  const activeAnalysisJobKey = $derived(selectActivePreRaceAnalysisJobKey(preRaceSimulation));
+  const preRaceAnalysis = $derived(selectPreRaceAnalysisResult(preRaceSimulation));
+  const preRaceLoading = $derived(selectPreRaceAnalysisLoading(preRaceSimulation));
+  const preRaceError = $derived(selectPreRaceAnalysisError(preRaceSimulation));
+
+  $effect(() => {
+    const target = preRaceAnalysisTarget;
+    const current = untrack(() => preRaceSimulation);
+    const next = reconcilePreRaceAnalysis(current, target);
+    if (next !== current) preRaceSimulation = next;
+  });
+
+  $effect(() => {
+    const key = activeAnalysisJobKey;
+    if (key === null) {
+      cancelActiveAnalysisRun();
       return;
     }
+    if (activeAnalysisRun?.key === key) return;
+    cancelActiveAnalysisRun();
 
-    const skillSig = [
-      ...livePlayerSkills.map((s) => `${s.skill_id}:${s.level}`),
-      '|',
-      ...skillHints.map((h) => `${h.skillId}:${h.hintLevel}`)
-    ].join(',');
-    const cacheKey = `${careerRacePreviewFingerprint(preview)}|${courseId}|${selectedStyle}|${targetRank}|${goalRankTarget ?? 0}|${spBudget}|${hasFastLearner ? 1 : 0}|${forceSkillScan ? 1 : 0}|${skillSig}`;
-
-    const cached = preRaceCache.get(cacheKey);
-    if (cached) {
-      preRaceAnalysis = cached;
-      preRaceLoading = false;
-      preRaceError = '';
-      return;
-    }
-
-    if (!courseId) {
-      preRaceError = 'Course metadata is missing for this race program.';
-      preRaceLoading = false;
-      return;
-    }
+    const job = untrack(() => {
+      const state = preRaceSimulation;
+      return state.kind === 'scheduled' || state.kind === 'running' ? state.job : null;
+    });
+    if (!job) return;
 
     const controller = new AbortController();
-    preRaceLoading = true;
-    preRaceError = '';
-
-    const runAnalysis = () => {
-      void runPreRaceAnalysis({
-        preview,
-        simulator: preRaceSimulator,
-        courseId,
-        runningStyleOverride: selectedStyle,
-        targetRank,
-        goalRankTarget,
-        spBudget,
-        hasFastLearner,
-        learnedSkills,
-        skillHints,
-        livePlayerSkills,
-        skillsCatalog: activeCatalog.skills,
-        forceSkillScan,
-        signal: controller.signal
-      })
-        .then((result) => {
-          if (controller.signal.aborted) return;
-          preRaceCache.set(cacheKey, result);
-          if (preRaceCache.size > 24) {
-            const oldest = preRaceCache.keys().next().value;
-            if (oldest) preRaceCache.delete(oldest);
-          }
-          preRaceAnalysis = result;
-          preRaceError = '';
-        })
-        .catch((reason: unknown) => {
-          if (controller.signal.aborted) return;
-          if (!isLivePreview) {
-            preRaceAnalysis = buildSamplePreRaceAnalysis(preview, spBudget, {
-              targetRank,
-              goalRankTarget,
-              runningStyle: selectedStyle
-            });
-            preRaceError = '';
-            return;
-          }
-          preRaceError =
-            reason instanceof Error ? reason.message : 'Could not run the 100-race simulation.';
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            preRaceLoading = false;
-          }
-        });
+    const run = {
+      key,
+      controller,
+      timer: null as ReturnType<typeof setTimeout> | null
     };
-
-    const debounceMs = preview.stage === 'projected' ? 400 : 120;
-    const timer = setTimeout(() => {
-      if (!controller.signal.aborted) runAnalysis();
-    }, debounceMs);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+    activeAnalysisRun = run;
+    run.timer = setTimeout(() => {
+      run.timer = null;
+      if (controller.signal.aborted) return;
+      applyPreRaceRuntimeEvent({ type: 'start', key });
+      void executePreRaceAnalysis(job, controller, key);
+    }, job.debounceMs);
   });
+
+  onDestroy(cancelActiveAnalysisRun);
 
   async function handleOpenPreRaceSim(): Promise<void> {
     if (!visibleRacePreview || preRaceSimBusy) return;
