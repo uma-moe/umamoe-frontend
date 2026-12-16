@@ -35,6 +35,22 @@ describe('Build optimizer setups from a code or this browser', () => {
     expect(setup.debuffs).toEqual({ count: '2', percent: '3' });
   });
 
+  it('restores valid runner evolution choices and discards malformed choices', () => {
+    const evolutionChoices = {
+      100901111: 'locked',
+      102701111: 'removed',
+      102102111: 'unknown',
+      invalid: 'locked'
+    };
+
+    const setup = restoreBuildSearch({ offers: [{ skillId: 200721, hint: 0, evolutionChoices }] });
+
+    expect(setup.offers[0]?.evolutionChoices).toEqual({
+      100901111: 'locked',
+      102701111: 'removed'
+    });
+  });
+
   it('draws a new seed in place of a saved one that is not a whole 32-bit number', () => {
     const setups = ['12.5', 'abc', 2 ** 31].map((seed) => restoreBuildSearch({ seed }));
 

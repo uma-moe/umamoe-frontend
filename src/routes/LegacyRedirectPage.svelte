@@ -21,6 +21,14 @@
       void router.navigate('/competitive/team-trials', { replace: true });
     } else if (pathname === '/competitive' || pathname === '/competitive/') {
       void router.navigate('/competitive/cm-data', { replace: true });
+    } else if (pathname === '/tools/support-cards' || pathname === '/tools/support-cards/') {
+      // Support card usage moved into CM Data as its own tab.
+      const search = new URLSearchParams(location.search);
+      search.set('tab', 'support-cards');
+      void router.navigate('/competitive/cm-data', {
+        replace: true,
+        search: `?${search.toString()}`
+      });
     } else if (pathname === '/inheritance' || pathname === '/support-cards') {
       void router.navigate('/database', { replace: true });
     } else if (pathname === '/shame' || pathname.startsWith('/shame/')) {

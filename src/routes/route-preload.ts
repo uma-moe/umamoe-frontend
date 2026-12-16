@@ -147,11 +147,24 @@ const pageDataPreloads: PageDataPreload[] = [
       const { loadCmManifest, loadCmSummary } =
         await import('@/pages/competitive/champions-meeting/cm-data');
       const manifest = await loadCmManifest();
-      const requestedId = new URLSearchParams(query).get('snapshot');
+      const params = new URLSearchParams(query);
+      const requestedId = params.get('snapshot');
       const snapshot =
         manifest.snapshots.find((candidate) => candidate.snapshotId === requestedId) ??
         manifest.snapshots[0];
       if (!snapshot) return;
+
+      if (params.get('tab') === 'support-cards' && snapshot.supportCardUsage) {
+        const [{ supportCardUsageRepository }, { loadSupportCards }] = await Promise.all([
+          import('@/pages/competitive/champions-meeting/support-cards/support-card-usage-repository'),
+          import('@/lib/game-data/support-cards/support-cards')
+        ]);
+        return Promise.all([
+          loadCmSummary(snapshot.snapshotId),
+          supportCardUsageRepository.load(snapshot.snapshotId),
+          loadSupportCards()
+        ]);
+      }
 
       return loadCmSummary(snapshot.snapshotId);
     }

@@ -3,26 +3,23 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import FilterChip from '@/components/filters/FilterChip.svelte';
   import SkillPoints from '@/components/game/SkillPoints.svelte';
   import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import DialogStatus from '../../shell/DialogStatus.svelte';
+  import ShopSkillFilters from './ShopSkillFilters.svelte';
   import {
     buildShopCatalog,
     filterShopCatalog,
     groupSelectedOffers,
-    SHOP_EFFECT_OPTIONS,
-    SHOP_RARITY_OPTIONS,
     SHOP_SORT_OPTIONS,
     type SelectedChainGroup,
     type ShopCourseContext,
-    type ShopEffectFilter,
-    type ShopRarityFilter,
     type ShopSort
   } from './shop-skill-picker';
+  import type { ShopFilters } from './shop-skill-filters';
   import { MAX_HINT, skillTier, type PricedOffer } from './skill-offers';
 
   interface Props {
@@ -54,8 +51,8 @@
   const uid = $props.id();
 
   let query = $state('');
-  let rarities = $state(new Set<ShopRarityFilter>());
-  let effects = $state(new Set<ShopEffectFilter>());
+  let filters = $state.raw<ShopFilters>({});
+  let filtersOpen = $state(false);
   let showAll = $state(false);
   let sort = $state<ShopSort>('rarity');
   let mobilePane = $state<'browse' | 'selected'>('browse');
@@ -66,6 +63,7 @@
   let selectedElement = $state<HTMLElement>();
 
   const catalog = $derived(open ? buildShopCatalog({ skillLookup, released, owned, context }) : []);
+  const filterCount = $derived(Object.values(filters).reduce((sum, group) => sum + group.size, 0));
   const activeCount = $derived(catalog.filter((entry) => entry.active).length);
   const hasCourseFilter = $derived(catalog.length > 0 && activeCount < catalog.length);
 
@@ -74,8 +72,7 @@
       ? filterShopCatalog({
           entries: catalog,
           query,
-          rarities,
-          effects,
+          filters,
           showAll: showAll || !hasCourseFilter,
           sort
         })
@@ -93,35 +90,8 @@
     { value: 'selected', label: `Selected (${priced.length})` }
   ]);
 
-  $effect(() => {
-    if (!open) return;
-
-    const frame = requestAnimationFrame(() => {
-      searchInput?.focus({ preventScroll: true });
-    });
-
-    return () => cancelAnimationFrame(frame);
-  });
-
-  $effect(() => {
-    if (activeIndex >= filtered.length) {
-      activeIndex = Math.max(0, filtered.length - 1);
-    }
-  });
-
-  function toggleRarity(value: ShopRarityFilter) {
-    const next = new Set(rarities);
-    if (next.has(value)) next.delete(value);
-    else next.add(value);
-    rarities = next;
-    activeIndex = 0;
-  }
-
-  function toggleEffect(value: ShopEffectFilter) {
-    const next = new Set(effects);
-    if (next.has(value)) next.delete(value);
-    else next.add(value);
-    effects = next;
+  function changeFilters(next: ShopFilters) {
+    filters = next;
     activeIndex = 0;
   }
 
@@ -244,6 +214,22 @@
     input.value = String(digit);
     advanceHintFocus(input);
   }
+
+  $effect(() => {
+    if (!open) return;
+
+    const frame = requestAnimationFrame(() => {
+      searchInput?.focus({ preventScroll: true });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  });
+
+  $effect(() => {
+    if (activeIndex >= filtered.length) {
+      activeIndex = Math.max(0, filtered.length - 1);
+    }
+  });
 </script>
 
 {#snippet selectedList(heading: string, groups: SelectedChainGroup[], muted: boolean)}
@@ -270,22 +256,43 @@
                   height="20"
                   loading="lazy"
                 />
-                <span class="selected-name">{node.offer.skill.name}</span>
+                <span
+                  class="selected-name"
+                  title={node.offer.skill.name}
+                >
+                  {node.offer.skill.name}
+                </span>
                 {#if node.takesHint}
-                  <input
-                    class="hint-digit"
-                    type="text"
-                    inputmode="numeric"
-                    maxlength="1"
-                    data-hint-input
-                    title="Type 0 to 5 to set hint level and move to the next skill"
-                    aria-label={'Hint level for ' + node.offer.skill.name}
-                    value={String(node.offer.hint)}
-                    onfocus={(event) => event.currentTarget.select()}
-                    onkeydown={(event) =>
-                      handleHintKeydown(event, node.offer.skillId, node.offer.hint)}
-                    oninput={(event) => handleHintInput(event, node.offer.skillId)}
-                  />
+                  <div class="hint-stepper">
+                    <IconButton
+                      icon="minus"
+                      size="sm"
+                      label={'Lower the hint for ' + node.offer.skill.name}
+                      disabled={node.offer.hint <= 0}
+                      onclick={() => onsethint(node.offer.skillId, node.offer.hint - 1)}
+                    />
+                    <input
+                      class="hint-digit"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="1"
+                      data-hint-input
+                      title="Type 0 to 5 to set hint level and move to the next skill"
+                      aria-label={'Hint level for ' + node.offer.skill.name}
+                      value={String(node.offer.hint)}
+                      onfocus={(event) => event.currentTarget.select()}
+                      onkeydown={(event) =>
+                        handleHintKeydown(event, node.offer.skillId, node.offer.hint)}
+                      oninput={(event) => handleHintInput(event, node.offer.skillId)}
+                    />
+                    <IconButton
+                      icon="add"
+                      size="sm"
+                      label={'Raise the hint for ' + node.offer.skill.name}
+                      disabled={node.offer.hint >= MAX_HINT}
+                      onclick={() => onsethint(node.offer.skillId, node.offer.hint + 1)}
+                    />
+                  </div>
                 {:else if node.sharesParentHint}
                   <span
                     class="hint-note"
@@ -319,9 +326,9 @@
 <Dialog
   bind:open
   title="Shop skills"
-  description="Select skills on offer, prerequisites add automatically"
+  description="Includes prerequisites and possible evolutions"
   icon="grid"
-  maxWidth="1120px"
+  maxWidth="1240px"
   height="min(86dvh, 760px)"
   maxHeight="90dvh"
   mobileMaxHeight="96dvh"
@@ -330,7 +337,10 @@
   contentPadding="0"
   mobileContentPadding="0"
 >
-  <div class="picker">
+  <div
+    class="picker"
+    class:editing-hints={mobilePane === 'selected'}
+  >
     <div class="toolbar">
       <div class="search-wrap">
         <span
@@ -347,7 +357,7 @@
           id="{uid}-search"
           type="search"
           class="search-input"
-          placeholder="Search shop skills..."
+          placeholder="Search shop skills"
           autocomplete="off"
           aria-label="Search shop skills"
           bind:value={query}
@@ -367,6 +377,19 @@
           />
         {/if}
       </div>
+      <div class="filter-toggle">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="filter"
+          ariaLabel="Filters"
+          ariaExpanded={filtersOpen}
+          ariaControls={uid + '-filters'}
+          onclick={() => (filtersOpen = !filtersOpen)}
+        >
+          Filters{filterCount ? ' (' + filterCount + ')' : ''}
+        </Button>
+      </div>
       <div class="sort-wrap">
         <SegmentedControl
           label="Sort shop skills"
@@ -374,37 +397,17 @@
           bind:value={sort}
           compact
         />
-      </div>
-    </div>
-
-    <div class="filters">
-      <div
-        class="filter-row"
-        role="group"
-        aria-label="Filter by rarity"
-      >
-        <span class="filter-label">Rarity</span>
-        {#each SHOP_RARITY_OPTIONS as option (option.value)}
-          <FilterChip
-            label={option.label}
-            selected={rarities.has(option.value)}
-            onclick={() => toggleRarity(option.value)}
-          />
-        {/each}
-      </div>
-      <div
-        class="filter-row"
-        role="group"
-        aria-label="Filter by effect"
-      >
-        <span class="filter-label">Type</span>
-        {#each SHOP_EFFECT_OPTIONS as option (option.value)}
-          <FilterChip
-            label={option.label}
-            selected={effects.has(option.value)}
-            onclick={() => toggleEffect(option.value)}
-          />
-        {/each}
+        {#if filterCount}
+          <div class="reset-filters">
+            <Button
+              size="sm"
+              variant="ghost"
+              onclick={() => changeFilters({})}
+            >
+              Reset filters
+            </Button>
+          </div>
+        {/if}
       </div>
       {#if hasCourseFilter}
         <div class="course-toggle">
@@ -417,11 +420,24 @@
       {/if}
     </div>
 
+    <div
+      class="filters"
+      class:expanded={filtersOpen}
+      id={uid + '-filters'}
+    >
+      <ShopSkillFilters
+        {catalog}
+        {filters}
+        onchange={changeFilters}
+      />
+    </div>
+
     <div class="mobile-switch">
       <SegmentedControl
         label="Shop picker view"
         options={mobilePaneOptions}
         bind:value={mobilePane}
+        onchange={() => (filtersOpen = false)}
         compact
       />
     </div>

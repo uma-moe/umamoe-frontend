@@ -15,6 +15,7 @@
   import CmUma from './champions-meeting/uma/CmUma.svelte';
   import CmArchetypes from './champions-meeting/archetypes/CmArchetypes.svelte';
   import CmSkills from './champions-meeting/skills/CmSkills.svelte';
+  import CmSupportCards from './champions-meeting/support-cards/CmSupportCards.svelte';
   import type { Summary, Snapshot, Requirement } from './hakuraku-types';
   import {
     loadCmManifest,
@@ -25,7 +26,14 @@
   import { queryText } from './hakuraku-query';
 
   const params = new URLSearchParams(location.search);
-  const allowed = ['introduction', 'strategy', 'character', 'archetypes', 'skills'];
+  const allowed = [
+    'introduction',
+    'strategy',
+    'character',
+    'archetypes',
+    'skills',
+    'support-cards'
+  ];
   const legacyView = params.get('view');
   const legacyTabs: Record<string, string> = {
     umas: 'character',
@@ -52,6 +60,8 @@
     detailsParam = $state(params.get('details') ?? '');
 
   let scope = $state(params.get('style') ?? 'all'),
+    supportType = $state(params.get('type') ?? 'all'),
+    supportLowUse = $state(params.get('lowUse') === 'shown'),
     selectedUma = $state(''),
     umaView = $state(legacyView === 'umas' ? 'field' : 'overview');
 
@@ -65,6 +75,7 @@
 
   $effect(() => {
     if (snapshot && !snapshot.skillAnalysis && tab === 'skills') tab = 'strategy';
+    if (snapshot && !snapshot.supportCardUsage && tab === 'support-cards') tab = 'strategy';
   });
 
   const colors = $derived(colorblind ? accessibleColors : styleColors);
@@ -73,6 +84,9 @@
     { id: 'strategy', label: 'Strategy', icon: 'chart' },
     { id: 'character', label: 'Umas', icon: 'users' },
     ...(snapshot?.skillAnalysis ? [{ id: 'skills', label: 'Skills', icon: 'star' as const }] : []),
+    ...(snapshot?.supportCardUsage
+      ? [{ id: 'support-cards', label: 'Support Cards', icon: 'cards' as const }]
+      : []),
     { id: 'archetypes', label: 'Archetypes', icon: 'grid' }
   ]);
 
@@ -128,6 +142,10 @@
     else url.searchParams.delete('q');
     if (detailsParam) url.searchParams.set('details', detailsParam);
     else url.searchParams.delete('details');
+    if (tab === 'support-cards' && supportType !== 'all') url.searchParams.set('type', supportType);
+    else url.searchParams.delete('type');
+    if (tab === 'support-cards' && supportLowUse) url.searchParams.set('lowUse', 'shown');
+    else url.searchParams.delete('lowUse');
     if (tab !== 'archetypes') url.searchParams.delete('team');
     history.replaceState(history.state, '', url);
   });
@@ -219,7 +237,7 @@
         label="Loading CM datasets…"
       />
     {/if}
-    {#if snapshot && (data || tab === 'skills')}
+    {#if snapshot && (data || tab === 'skills' || tab === 'support-cards')}
       <div class="navigation">
         <Tabs
           compact
@@ -282,6 +300,17 @@
             <CmSkills
               {snapshot}
               {colors}
+            />
+          </div>
+        {/if}
+        {#if visited.includes('support-cards') && snapshot.supportCardUsage}
+          <div hidden={tab !== 'support-cards'}>
+            <CmSupportCards
+              {snapshot}
+              active={tab === 'support-cards'}
+              bind:style={scope}
+              bind:type={supportType}
+              bind:showLowUse={supportLowUse}
             />
           </div>
         {/if}

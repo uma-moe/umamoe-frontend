@@ -43,7 +43,11 @@
     saveSimulatorRunner,
     simulatorRunner
   } from './setup/runner/simulator-runner.svelte';
-  import { offerPurchases, type PricedOffer } from './setup/build/skill-offers';
+  import {
+    offerPurchases,
+    offersWithEvolutions,
+    type PricedOffer
+  } from './setup/build/skill-offers';
   import BuildResult from './reports/outcomes/build/BuildResult.svelte';
   import { theorizedResult, type TheorizedBuild } from './reports/outcomes/build/build-result';
   import { buildRunner } from './setup/build/build-runner';
@@ -226,9 +230,19 @@
   /** The course she races on; in Team Trials the first of the pool stands for the distance. */
   const course = $derived(teamTrials ? pool[0] : selectedCourse());
   const owned = $derived(simulatorRunner.uma.skills.map((skill) => skill.skillId));
-  const offers = $derived(
-    offerPurchases(buildSearch.offers, owned, skillLookup, buildSearch.fastLearner)
+  const availableOffers = $derived(
+    offersWithEvolutions({
+      offers: buildSearch.offers,
+      owned,
+      skillLookup,
+      released,
+      cardId: simulatorRunner.uma.cardId
+    })
   );
+  const offers = $derived(
+    offerPurchases(availableOffers, owned, skillLookup, buildSearch.fastLearner)
+  );
+  const chartSkills = $derived(availableOffers.map((offer) => String(offer.skillId)));
 
   // Why the search cannot run yet, said next to its button.
   const blocked = $derived.by(() => {
@@ -281,6 +295,7 @@
             simulatorSession.startTime
           ]),
       simulatorRunner.uma,
+      chartSkills,
       buildSearch
     ])
   );
@@ -305,7 +320,7 @@
         sp: formNumber(buildSearch.budget),
         fastLearner: buildSearch.fastLearner
       }),
-      chartSkills: buildSearch.offers.map((offer) => String(offer.skillId)),
+      chartSkills,
       hintLevels: Object.fromEntries(
         buildSearch.offers
           .filter((offer) => offer.hint > 0)
@@ -514,7 +529,7 @@
         {skillLookup}
         {released}
         {owned}
-        cardId={simulatorRunner.uma.cardId}
+        {offers}
         courseContext={{
           course,
           runningStyle: simulatorRunner.uma.trainee.runningStyle,

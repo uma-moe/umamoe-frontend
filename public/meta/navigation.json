@@ -69,7 +69,7 @@
         {
           "id": "cm-data",
           "title": "CM Data",
-          "description": "Compare captured Uma Musume Global Champions Meeting races, runner builds, skills, and simulation results.",
+          "description": "Compare captured Uma Musume Global Champions Meeting races, runner builds, skills, support cards, and simulation results.",
           "path": "/competitive/cm-data",
           "adSurface": "tools"
         },
@@ -106,13 +106,6 @@
           "description": "Calculate Uma Musume affinity and compatibility, compare parents, add shared G1 wins, estimate spark inheritance odds, and plan a complete lineage tree.",
           "path": "/tools/lineage-planner",
           "adSurface": "lineage_planner"
-        },
-        {
-          "id": "support-card-usage",
-          "title": "Support Card Usage",
-          "description": "See which support cards Uma Musume Global Champions Meeting players bring, how often top teams bring them, and at what limit break.",
-          "path": "/tools/support-cards",
-          "adSurface": "tools"
         },
         {
           "id": "skill-explorer",

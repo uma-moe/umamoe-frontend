@@ -111,6 +111,14 @@ export function isEvoSkill(skill: Pick<SkillData, 'skill_id' | 'rarity'> | undef
   return skill.rarity === EVO_SKILL_RARITY || skill.skill_id >= CHARACTER_EVO_ID_FROM;
 }
 
+export function isEvolutionForCard(skill: SkillData, cardId: number): boolean {
+  if (!isEvoSkill(skill)) return false;
+  if (skill.characterIds?.length) return skill.characterIds.includes(cardId);
+
+  // Older catalogs omit the owner. Character evolution IDs end in three digits after the outfit ID.
+  return skill.skill_id >= CHARACTER_EVO_ID_FROM && Math.floor(skill.skill_id / 1000) === cardId;
+}
+
 /** Search keywords for skill pickers: includes the ID, plus "evolved" and base skill name for evolutions. */
 export function skillSearchKeywords(
   skill: SkillData,
