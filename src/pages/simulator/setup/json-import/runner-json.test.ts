@@ -1,11 +1,16 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { PotentialSkills } from '@/lib/game-data/cards/potential-skills';
-import { buildCodeGoal, buildCodeUma } from '../build/code/build-code';
+import { parsePotentialSkills } from '@/lib/game-data/cards/potential-skills';
+import type { SkillData } from '@/lib/game-data/skills/skills';
+import { buildCodeGoal, buildCodeOffers, buildCodeUma } from '../build/code/build-code';
 import { readRunnerJson } from './runner-json';
 
-const noPotentialSkills = () => Promise.resolve<PotentialSkills>(new Map());
 const read = (value: unknown) =>
-  readRunnerJson(JSON.stringify(value), new Map(), noPotentialSkills);
+  readRunnerJson(JSON.stringify(value), async () => ({
+    skills: new Map(),
+    potentialSkills: new Map()
+  }));
 
 /** One trained Uma as umadump saves her in trained_chara_data.json and veteran.json, trimmed to what a race reads. */
 const trainedUma = {
@@ -168,8 +173,77 @@ describe('runner JSON', () => {
 
   it('names what it reads when the JSON is none of them', async () => {
     await expect(read({ data: {} })).rejects.toThrow('isn’t a career turn or Veterans');
-    await expect(
-      readRunnerJson('{"single_mode_load_common":', new Map(), noPotentialSkills)
-    ).rejects.toThrow('isn’t JSON');
+    await expect(readRunnerJson('{"single_mode_load_common":')).rejects.toThrow('isn’t JSON');
+  });
+});
+
+describe('career offers with bundled potential skills', () => {
+  const data = gunzipSync(readFileSync('public/game-data/potential-skills.json.gz'));
+  const potentialSkills = parsePotentialSkills(JSON.parse(data.toString()));
+  const catalog: SkillData[] = [
+    { skill_id: 201601, name: 'Groundwork', rarity: 1, icon: '' },
+    { skill_id: 200432, name: 'Focus', rarity: 1, icon: '' },
+    { skill_id: 200431, name: 'Concentration', rarity: 2, icon: '' },
+    { skill_id: 201253, name: 'Crescent Gale', rarity: 2, icon: '' },
+    { skill_id: 200532, name: 'Early Lead', rarity: 1, icon: '' },
+    { skill_id: 200531, name: 'Taking the Lead', rarity: 2, icon: '' },
+    { skill_id: 200541, name: 'Escape Artist', rarity: 2, icon: '' }
+  ];
+  const skills = new Map(catalog.map((skill) => [skill.skill_id, skill]));
+
+  async function importOffers(
+    options: {
+      card_id: number;
+      talent_level: number;
+      skill_array?: typeof careerState.skill_array;
+    },
+    released = new Set(skills.keys())
+  ) {
+    const turn = { ...careerState, skill_array: [], ...options };
+    const text = JSON.stringify({ single_mode_load_common: { chara_info: turn } });
+    const result = await readRunnerJson(text, async () => ({ skills, potentialSkills, released }));
+    if (result.kind !== 'career-turn') throw new Error('Expected a career turn');
+
+    const owned = turn.skill_array.map((skill) => skill.skill_id);
+    return buildCodeOffers(result.code, owned, undefined, skills);
+  }
+
+  it('offers Valentine Ines Fujin’s starting whites and both golds without hints', async () => {
+    const offers = await importOffers({ card_id: 103102, talent_level: 5 });
+
+    expect(offers).toContainEqual({ skillId: 201601, hint: 0 });
+    expect(offers).toContainEqual({ skillId: 200432, hint: 0 });
+    expect(offers).toContainEqual({ skillId: 200431, hint: 0 });
+    expect(offers).toContainEqual({ skillId: 201253, hint: 0 });
+  });
+
+  it('keeps the higher gold locked at potential level three', async () => {
+    const offers = await importOffers({ card_id: 103102, talent_level: 3 });
+
+    expect(offers).toContainEqual({ skillId: 200431, hint: 0 });
+    expect(offers.map((offer) => offer.skillId)).not.toContain(201253);
+  });
+
+  it('omits potential skills that are missing from the released catalog', async () => {
+    const released = new Set([201601, 200432, 200431]);
+    const offers = await importOffers({ card_id: 103102, talent_level: 5 }, released);
+
+    expect(offers).toContainEqual({ skillId: 200431, hint: 0 });
+    expect(offers.map((offer) => offer.skillId)).not.toContain(201253);
+  });
+
+  it('does not reoffer Early Lead when New Year Kitasan already owns Taking the Lead', async () => {
+    const offers = await importOffers({
+      card_id: 106802,
+      talent_level: 5,
+      skill_array: [{ skill_id: 200531, level: 1 }]
+    });
+
+    const offered = offers.map((offer) => offer.skillId);
+
+    expect(offers).toContainEqual({ skillId: 200541, hint: 0 });
+    expect(offers).toContainEqual({ skillId: 201601, hint: 0 });
+    expect(offered).not.toContain(200531);
+    expect(offered).not.toContain(200532);
   });
 });

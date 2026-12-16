@@ -4,7 +4,6 @@
   import Banner from '@/components/feedback/Banner.svelte';
   import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
-  import { loadReleasedSkillIds } from '@/lib/game-data/skills/skills';
   import DialogStatus from '../../shell/DialogStatus.svelte';
   import type { SimulatorUma } from '../../simulator-uma';
   import { importKeeps } from '../../simulator-roster.svelte';
@@ -44,7 +43,6 @@
 
   let file = $state.raw<{ name: string; text: string }>(),
     result = $state.raw<RunnerJson>(),
-    released = $state.raw<ReadonlySet<number>>(new Set()),
     readError = $state(''),
     openError = $state(''),
     applyError = $state(''),
@@ -55,44 +53,34 @@
   $effect(() => {
     if (!open) return;
     applyError = '';
-    let active = true;
-    void loadReleasedSkillIds()
-      .then((ids) => {
-        if (active) released = ids;
-      })
-      .catch(() => {
-        // Keep JSON import usable even when released skill metadata is unavailable.
-      });
-    const stopReview = review.loadGameData();
-    return () => {
-      active = false;
-      stopReview();
-    };
+    return review.loadGameData();
   });
 
-  // A final turn is read again once the skills load, since its hints name skill groups; a later file wins over a slower
-  // earlier read.
-  let reading = 0;
   $effect(() => {
-    const opened = file,
-      skillLookup = review.skills,
-      releasedIds = released,
-      attempt = ++reading;
-
+    const opened = file;
     result = undefined;
     review.code = undefined;
     readError = '';
+
     if (!opened) return;
-    readRunnerJson(opened.text, skillLookup, undefined, releasedIds)
+
+    let active = true;
+    void readRunnerJson(opened.text)
       .then((value) => {
-        if (attempt !== reading) return;
+        if (!active) return;
+
         result = value;
         if (value.kind !== 'veterans') review.code = value.code;
       })
       .catch((reason: unknown) => {
-        if (attempt === reading)
-          readError = reason instanceof Error ? reason.message : 'Couldn’t read this file.';
+        if (!active) return;
+
+        readError = reason instanceof Error ? reason.message : 'Couldn’t read this file.';
       });
+
+    return () => {
+      active = false;
+    };
   });
 
   const error = $derived(openError || readError);
@@ -241,7 +229,7 @@
           </li>
           <li>Her stats, style, mood, aptitudes, skills and fans</li>
           {#if target === 'build'}
-            <li>Her skill points and every hinted skill at its hint level</li>
+            <li>Her skill points, hint levels and skills unlocked by her potential level</li>
           {/if}
         </ul>
         <strong>Veterans</strong>

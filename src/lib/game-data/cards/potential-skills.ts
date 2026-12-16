@@ -1,4 +1,5 @@
 import { fetchJsonResource } from '@/services/resources/json-response';
+import { buildVersion } from '@/services/site/site-services';
 
 /**
  * The skills a trainee card lets her buy without a hint, by the potential (talent) level that unlocks each: level 1
@@ -47,7 +48,7 @@ let potentialSkillsPromise: Promise<PotentialSkills> | undefined;
 
 export function loadPotentialSkills(): Promise<PotentialSkills> {
   potentialSkillsPromise ??= fetchJsonResource<unknown>(
-    '/game-data/potential-skills.json.gz',
+    `/game-data/potential-skills.json.gz?v=${encodeURIComponent(buildVersion())}`,
     {},
     'Potential skills'
   )
