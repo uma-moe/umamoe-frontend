@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from './skills';
 import {
-  characterEvolutionsForSkill,
+  characterEvolutions,
   doubleCircleUpgrade,
   hintedSkills,
   isNegativeSkill,
@@ -207,11 +207,9 @@ describe('skill groups', () => {
     expect(isUnbuyableSkill(lookup.get(200283)!, lookup)).toBe(true);
     expect(isUnbuyableSkill(lookup.get(200152)!, lookup)).toBe(false);
 
-    expect(
-      characterEvolutionsForSkill(200154, 100661, lookup).map((skill) => skill.skill_id)
-    ).toEqual([100661111]);
-    expect(characterEvolutionsForSkill(200154, 100661, lookup, new Set([200154]))).toEqual([]);
-    expect(characterEvolutionsForSkill(200154, 100101, lookup)).toEqual([]);
+    expect(characterEvolutions(100661, lookup).map((skill) => skill.skill_id)).toEqual([100661111]);
+    expect(characterEvolutions(100661, lookup, new Set([200154]))).toEqual([]);
+    expect(characterEvolutions(100101, lookup)).toEqual([]);
 
     expect([...supersededByOwned([100661111], lookup)].sort((a, b) => a - b)).toEqual([
       200151, 200152, 200154, 100661111

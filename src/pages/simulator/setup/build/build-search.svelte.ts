@@ -65,9 +65,17 @@ export function restoreBuildSearch(saved: unknown): BuildSearchState {
         return [];
       }
 
+      const evolutionChoices: SkillOffer['evolutionChoices'] = {};
+      for (const [id, choice] of Object.entries(record(offer?.evolutionChoices) ?? {})) {
+        const evolutionId = Number(id);
+        if (!Number.isSafeInteger(evolutionId) || evolutionId <= 0) continue;
+        if (choice === 'locked' || choice === 'removed') evolutionChoices[evolutionId] = choice;
+      }
+
       return [
         {
           skillId,
+          ...(Object.keys(evolutionChoices).length ? { evolutionChoices } : {}),
           hint: Number.isInteger(hint) ? Math.min(MAX_HINT, Math.max(0, hint)) : 0,
           ...(offer?.locked === true ? { locked: true } : {})
         }

@@ -13,13 +13,13 @@
   import ShopSkillPickerDialog from './ShopSkillPickerDialog.svelte';
   import { buildSearch } from './build-search.svelte';
   import {
-    addOfferWithRelated,
+    addOfferWithPrerequisites,
     HINT_DISCOUNT,
     implicitlyLockedBy,
     isBuyableOfferSkill,
     isFreeEvoOffer,
     MAX_HINT,
-    offerPurchases,
+    type offerPurchases,
     removeOffer,
     setOfferHint,
     skillTier,
@@ -38,7 +38,7 @@
     skillLookup,
     released,
     owned = [],
-    cardId,
+    offers,
     courseContext = {},
     showBudget = true
   }: {
@@ -48,17 +48,20 @@
     released: ReadonlySet<number>;
     /** Skills she already has, which upgrades build on. */
     owned?: number[];
-    /** Selected trainee card, so adding a gold skill can also include her card's evolution skill. */
-    cardId?: number;
+    offers: ReturnType<typeof offerPurchases>;
     /** Current race and runner setup for the Shop skills picker's activation filter. */
     courseContext?: ShopCourseContext & { course?: RaceCourse };
     /** Her SP, fans and Fast Learner sit here, above the skills, unless the Setup row has room for them. */
     showBudget?: boolean;
   } = $props();
 
-  const offers = $derived(
-    offerPurchases(buildSearch.offers, owned, skillLookup, buildSearch.fastLearner)
-  );
+  let query = $state('');
+  let anchor = $state<HTMLDivElement>();
+  let offersList = $state<HTMLUListElement>();
+  let pickerOpen = $state(false);
+  let clearedOffers = $state<typeof buildSearch.offers | null>(null);
+
+  const onOffer = $derived(new Set(offers.priced.map((offer) => offer.skillId)));
   const excludedOwned = $derived(supersededByOwned(owned, skillLookup));
   const lockedByParent = $derived(implicitlyLockedBy(offers.priced));
 
@@ -68,13 +71,13 @@
   const inShopOrder = $derived(sortByGameOrder(offers.priced, (offer) => offer.skill));
 
   // Everything out on Global she could buy and does not have (or supersede) or have on offer yet.
-  const options = $derived<ComboboxOption[]>(
+  const availableSkills = $derived<ComboboxOption[]>(
     [...skillLookup.values()]
       .filter(
         (skill) =>
           isBuyableOfferSkill(skill, skillLookup, released) &&
           !excludedOwned.has(skill.skill_id) &&
-          !buildSearch.offers.some((offer) => offer.skillId === skill.skill_id)
+          !onOffer.has(skill.skill_id)
       )
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((skill) => ({
@@ -85,14 +88,14 @@
       }))
   );
 
-  let query = $state('');
-  let anchor = $state<HTMLDivElement>();
-  let offersList = $state<HTMLUListElement>();
-  let pickerOpen = $state(false);
-  let clearedOffers = $state<typeof buildSearch.offers | null>(null);
+  const options = $derived.by(() => {
+    const name = query.trim().toLocaleLowerCase();
+    if (!name) return availableSkills;
 
-  $effect(() => {
-    if (buildSearch.offers.length) clearedOffers = null;
+    const exact = availableSkills.find((option) => option.label.toLocaleLowerCase() === name);
+    if (!exact) return availableSkills;
+
+    return [exact, ...availableSkills.filter((option) => option !== exact)];
   });
 
   function clearOffers() {
@@ -107,13 +110,12 @@
   }
 
   function addSkillId(skillId: number) {
-    buildSearch.offers = addOfferWithRelated({
+    buildSearch.offers = addOfferWithPrerequisites({
       offers: buildSearch.offers,
       skillId,
       owned,
       skillLookup,
-      released,
-      cardId
+      released
     });
   }
 
@@ -129,7 +131,20 @@
 
   function toggleLock(skillId: number) {
     const offer = buildSearch.offers.find((item) => item.skillId === skillId);
-    if (offer) offer.locked = !offer.locked;
+    if (offer) {
+      offer.locked = !offer.locked;
+      return;
+    }
+
+    const baseId = skillLookup.get(skillId)?.evolvesFrom;
+    const base = buildSearch.offers.find((item) => item.skillId === baseId);
+    if (!base) return;
+
+    if (base.evolutionChoices?.[skillId] === 'locked') {
+      delete base.evolutionChoices[skillId];
+    } else {
+      base.evolutionChoices = { ...base.evolutionChoices, [skillId]: 'locked' };
+    }
   }
 
   /** Sets a skill's hint level (0 to 5) and syncs its white ○/◎ sibling in the same group. */
@@ -215,6 +230,10 @@
     if (parentLock) parts.push('locked with ' + parentLock);
     return parts.join(', ');
   }
+
+  $effect(() => {
+    if (buildSearch.offers.length) clearedOffers = null;
+  });
 </script>
 
 <!-- What everything on offer costs against her SP; on one line in the header when her SP sits in the Setup row. -->

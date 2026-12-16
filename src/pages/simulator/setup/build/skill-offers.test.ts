@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { normalizeSkill } from '@/lib/game-data/skills/skills';
 import { upgradedSkill } from '@/lib/game-data/skills/skill-groups';
 import {
-  addOfferWithRelated,
+  addOfferWithPrerequisites,
   baseCost,
   implicitlyLockedBy,
   isFreeEvoOffer,
   isInheritedUnique,
   offerCost,
   offerPurchases,
+  offersWithEvolutions,
   removeOffer,
   setOfferHint,
   skillTier
@@ -320,18 +321,74 @@ describe('evolved skill offers', () => {
     expect(competing.purchases[2]?.excludes).toEqual([1]);
   });
 
-  it('auto-adds prerequisites and matching card evolutions, syncs white ○/◎ hints, and tracks implied locks', () => {
-    const withGold = addOfferWithRelated({
-      offers: [],
-      skillId: 200351,
+  it('offers every released branch for the outfit as a free, mutually exclusive upgrade', () => {
+    const alternatives = [
+      { skill_id: 100101121, name: 'Second branch' },
+      { skill_id: 100101131, name: 'Unreleased' },
+      { skill_id: 100101141, name: 'Different owner', character_ids: [100102] },
+      { skill_id: 100102111, name: 'Different outfit' },
+      { skill_id: 910001, name: 'Scenario upgrade' }
+    ];
+    const skillLookup = new Map(evoCatalog);
+    for (const entry of alternatives) {
+      skillLookup.set(
+        entry.skill_id,
+        normalizeSkill({ ...entry, rarity: 6, evolves_from: 200351 })
+      );
+    }
+
+    const released = new Set(skillLookup.keys());
+    released.delete(100101131);
+    const offers = [{ skillId: 200351, hint: 2 }];
+    const owned = [200352];
+
+    const expanded = offersWithEvolutions({ offers, owned, skillLookup, released, cardId: 100101 });
+    const { purchases } = offerPurchases(expanded, owned, skillLookup);
+
+    expect(purchases).toMatchObject([
+      { skills: [200351], cost: 136 },
+      { skills: [100101111], cost: 0, requires: [0], excludes: [2] },
+      { skills: [100101121], cost: 0, requires: [0], excludes: [1] }
+    ]);
+  });
+
+  it('waits for a runner and skips an already owned evolution or a manual selection', () => {
+    const setup = {
+      offers: [{ skillId: 200351, hint: 0 }],
       owned: [],
       skillLookup: evoCatalog,
+      released: new Set(evoCatalog.keys())
+    };
+    const manual = [...setup.offers, { skillId: evo.skill_id, hint: 0, locked: true }];
+
+    const noRunner = offersWithEvolutions(setup);
+    const owned = offersWithEvolutions({ ...setup, cardId: 100101, owned: [evo.skill_id] });
+    const selected = offersWithEvolutions({ ...setup, cardId: 100101, offers: manual });
+
+    expect(noRunner).toEqual(setup.offers);
+    expect(owned).toEqual(setup.offers);
+    expect(selected).toEqual(manual);
+  });
+
+  it('auto-adds prerequisites and matching card evolutions, syncs white ○/◎ hints, and tracks implied locks', () => {
+    const selected = addOfferWithPrerequisites({
+      offers: [],
+      skillId: 200351,
+      skillLookup: evoCatalog
+    });
+
+    const withGold = offersWithEvolutions({
+      offers: selected,
+      owned: [],
+      skillLookup: evoCatalog,
+      released: new Set(evoCatalog.keys()),
       cardId: 100101
     });
+
     expect(withGold.map((offer) => offer.skillId)).toEqual([200352, 200351, 100101111]);
 
     // Adding ◎ auto-adds ○, and changing hint on either syncs both.
-    const withDoubleCircle = addOfferWithRelated({
+    const withDoubleCircle = addOfferWithPrerequisites({
       offers: [],
       skillId: 200011,
       owned: [],
@@ -354,7 +411,7 @@ describe('evolved skill offers', () => {
     ]);
 
     // Adding ◎ after ○ already has a hint inherits ○'s hint level.
-    const inheritedHint = addOfferWithRelated({
+    const inheritedHint = addOfferWithPrerequisites({
       offers: [{ skillId: 200012, hint: 3 }],
       skillId: 200011,
       owned: [],

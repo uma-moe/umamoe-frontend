@@ -2612,7 +2612,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await expect(dialog).not.toContainText('against');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator('#build-stamina')).toHaveValue('1104');
+  await expect(page.getByRole('spinbutton', { name: 'Stamina', exact: true })).toHaveValue('1104');
   await expect(page.locator('#build-budget')).toHaveValue('1450');
   await expect(page.locator('#build-fans')).toHaveValue('254000');
   await expect(
@@ -2626,7 +2626,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   const cornerRecovery = offers
     .getByRole('listitem')
     .filter({ has: page.getByRole('group', { name: 'Hint for Corner Recovery ○' }) });
-  await expect(cornerRecovery).toContainText(/Corner Recovery.*85 SP/);
+  await expect(cornerRecovery).toContainText('85 SP');
   // Team Trials draws its course per race, so she races the distance's pool of tracks, one per race.
   const tracks = page.getByRole('group', { name: 'Tracks', exact: true });
   await expect(tracks).toContainText('1 of 1 courses');
@@ -2640,7 +2640,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await expect(
     page
       .getByRole('radiogroup', { name: 'Optimize for', exact: true })
-      .getByRole('radio', { name: 'TT Points', exact: true })
+      .getByRole('radio', { name: /^Optimize raw Team Trials points/ })
   ).toHaveAttribute('aria-checked', 'true');
   // Her fans go to the search; a skill that needs them says so in the page's words.
   await page.getByRole('button', { name: 'Plan skills', exact: true }).click();
@@ -2672,7 +2672,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await dialog.getByLabel('Build code', { exact: true }).fill(copied);
   await expect(dialog).toContainText('254,000 fans');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(page.locator('#hp-stamina')).toHaveValue('1104');
+  await expect(page.getByRole('spinbutton', { name: 'Stamina', exact: true })).toHaveValue('1104');
   // A code pasted on the race sim opens the dialog with both runners, who join the field.
   await page.getByRole('link', { name: 'Race sim', exact: true }).click();
   await expect(page.locator('.field .runner')).toHaveCount(0);
@@ -2686,12 +2686,10 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   }, code);
 
   await expect(dialog.getByText('Runners', { exact: true })).toBeVisible();
-  await expect(dialog).toContainText(
-    'both runners to the race field in place of the generated field'
-  );
+  await expect(dialog).toContainText('both runners to the race field and sets the course');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(page.locator('.field .runner')).toHaveCount(2);
-  await expect(page.locator('.field .runner').first()).toContainText('Special Week');
+  await expect(page.locator('.field .runner')).toHaveCount(11);
+  await expect(page.locator('.field .runner').nth(9)).toContainText('Special Week');
 
   // A code copied from a tab loads that whole tab back there: the field, its seed and its race options.
   await page.locator('#race-seed').fill('4242');
@@ -2704,12 +2702,12 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await openBuildCode(page);
   await dialog.getByLabel('Build code', { exact: true }).fill(copied);
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(page.locator('.field .runner')).toHaveCount(3);
+  await expect(page.locator('.field .runner')).toHaveCount(12);
   await openBuildCode(page);
   await dialog.getByLabel('Build code', { exact: true }).fill(race);
-  await expect(dialog).toContainText('Replaces the whole race field with these 2 runners');
+  await expect(dialog).toContainText('Replaces the whole race field with these 11 runners');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(page.locator('.field .runner')).toHaveCount(2);
+  await expect(page.locator('.field .runner')).toHaveCount(11);
   await expect(page.locator('#race-seed')).toHaveValue('4242');
 
   // The Build optimizer's whole tab comes back too, with what she can buy and its locks.
@@ -3332,4 +3330,225 @@ test('Shop skills picker auto-adds prerequisites, syncs white hints, advances hi
   await expect(offersList).not.toContainText('Swinging Maestro');
   await expect(offersList).not.toContainText('Corner Recovery ○');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test.describe('Killer Tunes offers', () => {
+  test.beforeEach(async ({ page }) => {
+    const conditions = 'distance_type==3&phase_random==1&order_rate<=50';
+    const skills = [
+      {
+        skill_id: 201601,
+        name: 'Groundwork',
+        rarity: 1,
+        base_cost: 100,
+        conditions: 'phase==0',
+        icon: 'utx_ico_skill_20041.webp'
+      },
+      { skill_id: 200722, name: 'Up-Tempo', rarity: 1, base_cost: 160, conditions },
+      {
+        skill_id: 200721,
+        name: 'Killer Tunes',
+        rarity: 2,
+        base_cost: 160,
+        conditions,
+        icon: 'utx_ico_skill_20012.webp'
+      },
+      {
+        skill_id: 102102111,
+        name: 'A Prayer for Our Predecessors',
+        rarity: 6,
+        evolves_from: 200721,
+        character_ids: [102102],
+        conditions
+      },
+      {
+        skill_id: 100901111,
+        name: 'Perfectly Tuned',
+        rarity: 6,
+        evolves_from: 200721,
+        character_ids: [100901],
+        conditions
+      },
+      {
+        skill_id: 102701111,
+        name: 'Let Those Muscles SING!',
+        rarity: 6,
+        evolves_from: 200721,
+        character_ids: [102701],
+        conditions
+      }
+    ];
+
+    await page.route('**/resources/**/skills.json*', (route) => route.fulfill({ json: skills }));
+    await page.route('**/resources/**/simulator_skills.json*', (route) =>
+      route.fulfill({ json: { skills: skills.map(({ skill_id }) => ({ skill_id })) } })
+    );
+    await page.route('**/resources/**/character.json*', (route) =>
+      route.fulfill({
+        json: [
+          { id: '100901', name: 'Daiwa Scarlet', isReleased_en: true },
+          { id: '102701', name: 'Mejiro Ryan', isReleased_en: true }
+        ]
+      })
+    );
+    await page.addInitScript(() =>
+      localStorage.setItem('uma.simulator.course', JSON.stringify({ courseId: '10606' }))
+    );
+
+    await page.goto('/simulator/skills');
+  });
+
+  async function pickRunner(page: Page, name: string) {
+    const runner = page.getByRole('region', { name: 'Runner', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Select Character', exact: true });
+
+    await runner.getByRole('button', { name: /^(Pick an Uma|Change Uma)$/ }).click();
+    await picker.getByRole('radio', { name, exact: true }).click();
+    await expect(runner.getByRole('button', { name: 'Change Uma' })).toHaveText(name);
+  }
+
+  test('Enter in the skill search chooses the named gold and only the selected outfit’s evolution', async ({
+    page
+  }) => {
+    await pickRunner(page, 'Daiwa Scarlet');
+    const search = page.getByRole('combobox', { name: 'Add a skill on offer' });
+    const offers = page.getByRole('list', { name: 'Skills on offer' });
+
+    await search.fill('Killer Tunes');
+    await expect(page.getByRole('option', { name: 'Killer Tunes', exact: true })).toBeVisible();
+    await search.press('Enter');
+
+    await expect(offers.getByRole('listitem')).toHaveCount(3);
+    await expect(offers).toContainText('Up-Tempo');
+    await expect(offers).toContainText('Perfectly Tuned');
+    await expect(offers).toContainText('needs Killer Tunes first');
+    await expect(offers).not.toContainText('A Prayer for Our Predecessors');
+  });
+
+  test('changing the runner updates automatic evolutions and respects manual removal', async ({
+    page
+  }) => {
+    const offers = page.getByRole('list', { name: 'Skills on offer' });
+
+    await page.getByRole('combobox', { name: 'Add a skill on offer' }).fill('Killer Tunes');
+    await page.getByRole('option', { name: 'Killer Tunes', exact: true }).click();
+    await expect(offers.getByRole('listitem')).toHaveCount(2);
+
+    await pickRunner(page, 'Daiwa Scarlet');
+    await expect(offers).toContainText('Perfectly Tuned');
+
+    const lock = offers.getByRole('button', {
+      name: 'Lock Perfectly Tuned so every build buys it'
+    });
+    await lock.click();
+    await expect(lock).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(lock).toHaveAttribute('aria-pressed', 'true');
+
+    await pickRunner(page, 'Mejiro Ryan');
+    await expect(offers).toContainText('Let Those Muscles SING!');
+    await expect(offers).not.toContainText('Perfectly Tuned');
+
+    await offers.getByRole('button', { name: 'Remove Let Those Muscles SING!' }).click();
+    await offers.getByRole('button', { name: 'Raise the hint for Killer Tunes' }).click();
+
+    await page.reload();
+    await expect(offers.getByRole('group', { name: 'Hint for Killer Tunes' })).toContainText('1');
+    await expect(offers).not.toContainText('Let Those Muscles SING!');
+    await expect(offers.getByRole('listitem')).toHaveCount(2);
+  });
+
+  test('distance and effect icon filters narrow the skill list and reset cleanly', async ({
+    page
+  }, info) => {
+    await page.getByRole('button', { name: 'Shop skills', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Shop skills', exact: true });
+    const gold = dialog.getByRole('button', { name: 'Killer Tunes', exact: true });
+    const unrestricted = dialog.getByRole('button', { name: 'Groundwork', exact: true });
+
+    await expect(gold).toBeVisible();
+    await expect(unrestricted).toBeVisible();
+
+    if (info.project.name === 'mobile-chromium') {
+      await dialog.getByRole('button', { name: 'Filters', exact: true }).click();
+    }
+
+    const distance = dialog.getByRole('group', { name: 'Filter by distance', exact: true });
+    const medium = distance.getByRole('button', { name: 'Medium', exact: true });
+
+    await medium.click();
+    await expect(gold).toBeVisible();
+    await expect(unrestricted).toHaveCount(0);
+
+    await medium.click();
+    await expect(unrestricted).toBeVisible();
+
+    const effects = dialog.getByRole('group', { name: 'Filter by effect icon' });
+    await effects.getByRole('button', { name: 'Acceleration', exact: true }).click();
+    await expect(unrestricted).toBeVisible();
+    await expect(gold).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Reset filters', exact: true }).click();
+    await expect(gold).toBeVisible();
+  });
+
+  test('Enter in Shop skills adds the matching gold before evolutions found by keyword', async ({
+    page
+  }) => {
+    await pickRunner(page, 'Daiwa Scarlet');
+    await page.getByRole('button', { name: 'Shop skills', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Shop skills', exact: true });
+    const search = dialog.getByLabel('Search shop skills', { exact: true });
+
+    await expect(dialog).toBeVisible();
+    await search.fill('Killer Tunes');
+    await expect(dialog.getByRole('button', { name: 'Killer Tunes', exact: true })).toBeVisible();
+    await search.press('Enter');
+    await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+
+    const offers = page.getByRole('list', { name: 'Skills on offer' });
+    await expect(offers).toContainText('Perfectly Tuned');
+    await expect(offers).not.toContainText('A Prayer for Our Predecessors');
+    await expect(offers.getByRole('listitem')).toHaveCount(3);
+  });
+});
+
+test('Shop skills hint buttons keep both white ranks in sync and stop at levels 0 and 5', async ({
+  page
+}, info) => {
+  await page.goto('/simulator/skills');
+  await page.getByRole('button', { name: 'Shop skills', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Shop skills', exact: true });
+
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Right-Handed ◎', exact: true }).click();
+
+  if (info.project.name === 'mobile-chromium') {
+    await dialog.getByRole('radio', { name: /^Selected \(2\)/ }).click();
+  }
+
+  const lower = dialog.getByRole('button', { name: 'Lower the hint for Right-Handed ◎' });
+  const raise = dialog.getByRole('button', { name: 'Raise the hint for Right-Handed ◎' });
+  const hint = dialog.getByLabel('Hint level for Right-Handed ◎', { exact: true });
+  await expect(lower).toBeDisabled();
+
+  for (let level = 1; level <= 5; level++) {
+    await raise.click();
+  }
+
+  await expect(hint).toHaveValue('5');
+  await expect(raise).toBeDisabled();
+
+  await lower.click();
+  await expect(hint).toHaveValue('4');
+  await expect(raise).toBeEnabled();
+
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  const offers = page.getByRole('list', { name: 'Skills on offer' });
+
+  for (const rank of ['◎', '○']) {
+    await expect(
+      offers.getByRole('group', { name: 'Hint for Right-Handed ' + rank })
+    ).toContainText('4');
+  }
 });

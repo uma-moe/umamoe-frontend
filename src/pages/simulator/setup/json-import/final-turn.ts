@@ -1,6 +1,6 @@
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import {
-  characterEvolutionsForSkill,
+  characterEvolutions,
   doubleCircleUpgrade,
   hintedSkills,
   isUnbuyableSkill,
@@ -222,10 +222,9 @@ export function finalTurnCode(
 
   // Character evolution skills whose base gold is owned or on offer are available to her card.
   const availableBases = new Set<number>([...ownedIds, ...offerIds]);
-  for (const baseId of availableBases) {
-    for (const evo of characterEvolutionsForSkill(baseId, info.card_id, skillLookup, released)) {
-      offerIds.add(evo.skill_id);
-    }
+  const catalog = released?.size ? released : undefined;
+  for (const evo of characterEvolutions(info.card_id, skillLookup, catalog)) {
+    if (evo.evolvesFrom != null && availableBases.has(evo.evolvesFrom)) offerIds.add(evo.skill_id);
   }
 
   const chartSkills = [...offerIds].filter((skillId) => !excluded.has(skillId)).map(String);

@@ -1,6 +1,6 @@
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
 import {
-  characterEvolutionsForSkill,
+  characterEvolutions,
   isUnbuyableSkill,
   prerequisiteSkills,
   supersededByOwned,
@@ -20,6 +20,8 @@ export interface SkillOffer {
   hint: number;
   /** A non-negotiable: every build the search considers buys it. */
   locked?: boolean;
+  /** The base offer owns overrides so removing it resets the choices for its branches. */
+  evolutionChoices?: Record<number, 'locked' | 'removed'>;
 }
 
 /** The game's tier of a skill, for its tint: an evolved skill, a unique, a gold skill, or a white one. */
@@ -102,25 +104,58 @@ export function isFreeEvoOffer(offer: PricedOffer): boolean {
   return isEvoSkill(offer.skill) && offer.base === 0 && offer.needs !== 'bundled';
 }
 
-/**
- * Adds a skill to the shop offers together with its missing positive prerequisites (gold -> white / ◎ + ○, ◎ -> ○,
- * evo -> gold + whites) and, when adding a gold skill for a selected trainee card, her card's released evolution skill.
- * White ○ and ◎ siblings inherit each other's existing hint level.
- */
-export function addOfferWithRelated({
+export function offersWithEvolutions({
+  offers,
+  owned,
+  skillLookup,
+  released,
+  cardId
+}: {
+  offers: SkillOffer[];
+  owned: readonly number[];
+  skillLookup: ReadonlyMap<number, SkillData>;
+  released: ReadonlySet<number>;
+  cardId?: number;
+}): SkillOffer[] {
+  if (cardId == null || !offers.length) return offers;
+
+  const selected = new Map(offers.map((offer) => [offer.skillId, offer]));
+  const excluded = supersededByOwned(owned, skillLookup);
+  const automatic: SkillOffer[] = [];
+
+  for (const evolution of characterEvolutions(cardId, skillLookup, released)) {
+    const { skill_id: skillId, evolvesFrom } = evolution;
+    if (evolvesFrom == null || selected.has(skillId) || excluded.has(skillId)) continue;
+
+    const base = selected.get(evolvesFrom);
+    if (!base || excluded.has(evolvesFrom)) continue;
+
+    const baseSkill = skillLookup.get(evolvesFrom);
+    if (!baseSkill || !isBuyableOfferSkill(baseSkill, skillLookup, released)) continue;
+    if (!isBuyableOfferSkill(evolution, skillLookup, released)) continue;
+
+    const choice = base.evolutionChoices?.[skillId];
+    if (choice === 'removed') continue;
+
+    automatic.push({ skillId, hint: 0, ...(choice === 'locked' ? { locked: true } : {}) });
+  }
+
+  return automatic.length ? [...offers, ...automatic] : offers;
+}
+
+/** Manual selections and their prerequisites stay on offer across runner changes. */
+export function addOfferWithPrerequisites({
   offers,
   skillId,
   owned = [],
   skillLookup,
-  released,
-  cardId
+  released
 }: {
   offers: ReadonlyArray<SkillOffer>;
   skillId: number;
   owned?: ReadonlyArray<number>;
   skillLookup: ReadonlyMap<number, SkillData>;
   released?: ReadonlySet<number>;
-  cardId?: number;
 }): SkillOffer[] {
   if (!Number.isInteger(skillId) || skillId <= 0) return [...offers];
 
@@ -131,15 +166,11 @@ export function addOfferWithRelated({
   if (excluded.has(skillId)) return [...offers];
 
   const prerequisites = prerequisiteSkills(skill, skillLookup).reverse();
-  const evolutions =
-    skill.rarity === 2 && !isEvoSkill(skill)
-      ? characterEvolutionsForSkill(skill.skill_id, cardId, skillLookup, released)
-      : [];
 
   const next = offers.map((offer) => ({ ...offer }));
   const present = new Map(next.map((offer) => [offer.skillId, offer]));
 
-  for (const candidate of [...prerequisites, skill, ...evolutions]) {
+  for (const candidate of [...prerequisites, skill]) {
     if (present.has(candidate.skill_id) || excluded.has(candidate.skill_id)) continue;
     if (!isBuyableOfferSkill(candidate, skillLookup, released)) continue;
 
@@ -193,11 +224,26 @@ export function removeOffer({
   skillId: number;
   skillLookup: ReadonlyMap<number, SkillData>;
 }): SkillOffer[] {
-  return offers.filter((offer) => {
-    if (offer.skillId === skillId) return false;
+  const baseId = skillLookup.get(skillId)?.evolvesFrom;
+  const kept: SkillOffer[] = [];
+
+  for (const offer of offers) {
+    if (offer.skillId === skillId) continue;
+
     const candidate = skillLookup.get(offer.skillId);
-    return !(candidate && isEvoSkill(candidate) && candidate.evolvesFrom === skillId);
-  });
+    if (candidate?.evolvesFrom === skillId && isEvoSkill(candidate)) continue;
+
+    if (offer.skillId === baseId) {
+      kept.push({
+        ...offer,
+        evolutionChoices: { ...offer.evolutionChoices, [skillId]: 'removed' }
+      });
+    } else {
+      kept.push(offer);
+    }
+  }
+
+  return kept;
 }
 
 /**

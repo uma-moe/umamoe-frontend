@@ -6,10 +6,9 @@ import {
   buildShopCatalog,
   canSkillActivateHere,
   filterShopCatalog,
-  groupSelectedOffers,
-  shopSkillEffect,
-  shopSkillRarity
+  groupSelectedOffers
 } from './shop-skill-picker';
+import { shopSkillEffect, shopSkillRarity } from './shop-skill-filters';
 
 const TOKYO_MILE_TURF: RaceCourse = {
   course_id: 10602,
@@ -160,8 +159,7 @@ describe('shop skill picker', () => {
     const activeOnly = filterShopCatalog({
       entries,
       query: '',
-      rarities: new Set(),
-      effects: new Set(),
+      filters: {},
       showAll: false,
       sort: 'rarity'
     });
@@ -171,12 +169,12 @@ describe('shop skill picker', () => {
     const byBaseSearch = filterShopCatalog({
       entries,
       query: 'Swinging Maestro',
-      rarities: new Set(),
-      effects: new Set(),
+      filters: {},
       showAll: true,
       sort: 'alpha'
     });
-    expect(byBaseSearch.map((entry) => entry.skill.skill_id)).toEqual([100101111, 200351]);
+    const matches = byBaseSearch.map((entry) => entry.skill.skill_id);
+    expect(matches).toEqual([200351, 100101111]);
   });
 
   it('groups selected offers into chains, shares white ○/◎ hints, skips 0-SP evos, and splits inactive chains', () => {

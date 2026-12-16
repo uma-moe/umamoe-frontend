@@ -2,38 +2,22 @@ import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import { conditionHolds, parseConditions } from '@/lib/game-data/skills/skill-conditions';
 import { supersededByOwned, whiteHintSiblings } from '@/lib/game-data/skills/skill-groups';
 import { compareByGameOrder } from '@/lib/game-data/skills/skill-order';
-import { isEvoSkill, skillSearchKeywords, type SkillData } from '@/lib/game-data/skills/skills';
+import { skillSearchKeywords, type SkillData } from '@/lib/game-data/skills/skills';
 import {
   runningStyleValue,
   silentReason,
   type HpRaceFacts
 } from '../../reports/outcomes/hp/hp-untriggered';
+import { isBuyableOfferSkill, isFreeEvoOffer, type PricedOffer } from './skill-offers';
 import {
-  isBuyableOfferSkill,
-  isFreeEvoOffer,
-  isInheritedUnique,
-  type PricedOffer
-} from './skill-offers';
+  matchesShopFilters,
+  shopFilterTags,
+  type ShopFilters,
+  type ShopFilterTags,
+  type ShopRarityFilter
+} from './shop-skill-filters';
 
-export type ShopRarityFilter = 'white' | 'gold' | 'evolved' | 'inherited';
-export type ShopEffectFilter = 'speed' | 'accel' | 'recovery' | 'green' | 'debuff' | 'other';
 export type ShopSort = 'rarity' | 'alpha' | 'shop';
-
-export const SHOP_RARITY_OPTIONS: ReadonlyArray<{ value: ShopRarityFilter; label: string }> = [
-  { value: 'white', label: 'White' },
-  { value: 'gold', label: 'Gold' },
-  { value: 'evolved', label: 'Evolved' },
-  { value: 'inherited', label: 'Inherited' }
-];
-
-export const SHOP_EFFECT_OPTIONS: ReadonlyArray<{ value: ShopEffectFilter; label: string }> = [
-  { value: 'speed', label: 'Speed' },
-  { value: 'accel', label: 'Accel' },
-  { value: 'recovery', label: 'Recovery' },
-  { value: 'green', label: 'Green' },
-  { value: 'debuff', label: 'Debuff' },
-  { value: 'other', label: 'Other' }
-];
 
 export const SHOP_SORT_OPTIONS: ReadonlyArray<{ value: ShopSort; label: string }> = [
   { value: 'rarity', label: 'Rarity' },
@@ -52,8 +36,7 @@ export interface ShopCourseContext {
 
 export interface ShopSkillEntry {
   skill: SkillData;
-  rarity: ShopRarityFilter;
-  effect: ShopEffectFilter;
+  tags: ShopFilterTags;
   active: boolean;
   inactiveReason?: string;
   searchText: string;
@@ -82,52 +65,6 @@ const RARITY_ORDER: Record<ShopRarityFilter, number> = {
   inherited: 2,
   white: 3
 };
-
-export function shopSkillRarity(skill: SkillData): ShopRarityFilter {
-  if (isEvoSkill(skill)) return 'evolved';
-  if (isInheritedUnique(skill)) return 'inherited';
-  if (skill.rarity === 2) return 'gold';
-  return 'white';
-}
-
-/** Classifies a skill for shop filtering using its game icon family with text fallback. */
-export function shopSkillEffect(skill: SkillData): ShopEffectFilter {
-  const iconMatch = /_(\d{4})\d\.(?:png|webp)$/i.exec(skill.icon);
-  const family = iconMatch?.[1];
-  if (family) {
-    if (family.startsWith('10')) return 'green';
-    if (family === '2001') return 'speed';
-    if (family === '2002') return 'recovery';
-    if (family === '2004') return 'accel';
-    if (family.startsWith('30')) return 'debuff';
-    if (family === '2005' || family === '2006' || family === '2009') return 'other';
-  }
-
-  const text = `${skill.effect ?? ''} ${skill.description ?? ''}`.toLowerCase();
-  if (
-    /debuff|hesitat|intimidat|disorient|drain|decrease.*speed|speed down|fatigue.*opponent/.test(
-      text
-    )
-  ) {
-    return 'debuff';
-  }
-
-  if (
-    /stamina recovery|recover.*stamina|recover endurance|restore.*stamina|decrease fatigue/.test(
-      text
-    )
-  ) {
-    return 'recovery';
-  }
-
-  if (/acceleration/.test(text)) return 'accel';
-  if (/target speed|current speed|velocity|speed\b/.test(text) && !/stat up/.test(text)) {
-    return 'speed';
-  }
-
-  if (/stat up|stat\s*\+/.test(text)) return 'green';
-  return 'other';
-}
 
 const TEAM_TRIALS_STYLE_LABELS: Record<number, string> = {
   1: 'Front Runner',
@@ -266,8 +203,7 @@ export function buildShopCatalog({
     const activation = canSkillActivateHere(skill, context);
     entries.push({
       skill,
-      rarity: shopSkillRarity(skill),
-      effect: shopSkillEffect(skill),
+      tags: shopFilterTags(skill),
       active: activation.active,
       inactiveReason: activation.reason,
       searchText: `${skill.name} ${skillSearchKeywords(skill, skillLookup)}`.toLocaleLowerCase()
@@ -281,32 +217,37 @@ export function buildShopCatalog({
 export function filterShopCatalog({
   entries,
   query,
-  rarities,
-  effects,
+  filters,
   showAll,
   sort
 }: {
   entries: ReadonlyArray<ShopSkillEntry>;
   query: string;
-  rarities: ReadonlySet<ShopRarityFilter>;
-  effects: ReadonlySet<ShopEffectFilter>;
+  filters: ShopFilters;
   showAll: boolean;
   sort: ShopSort;
 }): ShopSkillEntry[] {
   const needle = query.trim().toLocaleLowerCase();
   const filtered = entries.filter((entry) => {
     if (!showAll && !entry.active) return false;
-    if (rarities.size > 0 && !rarities.has(entry.rarity)) return false;
-    if (effects.size > 0 && !effects.has(entry.effect)) return false;
     if (needle && !entry.searchText.includes(needle)) return false;
-    return true;
+
+    return matchesShopFilters(entry.tags, filters);
   });
 
   return filtered.toSorted((left, right) => {
+    // An evolution also matches its base by keyword. Enter should select the name the user typed.
+    if (needle) {
+      const leftExact = left.skill.name.toLocaleLowerCase() === needle;
+      const rightExact = right.skill.name.toLocaleLowerCase() === needle;
+
+      if (leftExact !== rightExact) return leftExact ? -1 : 1;
+    }
+
     if (sort === 'shop') return compareByGameOrder(left.skill, right.skill);
     if (sort === 'alpha') return left.skill.name.localeCompare(right.skill.name);
     return (
-      RARITY_ORDER[left.rarity] - RARITY_ORDER[right.rarity] ||
+      RARITY_ORDER[left.tags.rarity] - RARITY_ORDER[right.tags.rarity] ||
       left.skill.name.localeCompare(right.skill.name)
     );
   });

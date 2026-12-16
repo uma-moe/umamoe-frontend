@@ -1,4 +1,4 @@
-import { isEvoSkill, type SkillData } from './skills';
+import { isEvoSkill, isEvolutionForCard, type SkillData } from './skills';
 
 /** Negative skills (×, Paddock Fright, Defeatist, Gatekept...) use the purple icon variants numbered ...4. */
 const NEGATIVE_ICON = /_\d{4}4\.(?:png|webp)$/i;
@@ -173,11 +173,8 @@ export function whiteHintSiblings(
   });
 }
 
-/**
- * Character-exclusive evolved skills that evolve from `baseSkillId` for trainee card `cardId`.
- */
-export function characterEvolutionsForSkill(
-  baseSkillId: number,
+/** Career milestones are hidden until purchase, so only check the outfit and the released catalog. */
+export function characterEvolutions(
   cardId: number | undefined,
   skillLookup: ReadonlyMap<number, SkillData>,
   released?: ReadonlySet<number>
@@ -186,10 +183,9 @@ export function characterEvolutionsForSkill(
 
   const matches: SkillData[] = [];
   for (const skill of skillLookup.values()) {
-    if (!isEvoSkill(skill)) continue;
-    if (skill.evolvesFrom !== baseSkillId) continue;
-    if (!skill.characterIds?.includes(cardId)) continue;
-    if (released && released.size > 0 && !released.has(skill.skill_id)) continue;
+    if (skill.evolvesFrom == null || !isEvolutionForCard(skill, cardId)) continue;
+    if (released && !released.has(skill.skill_id)) continue;
+
     matches.push(skill);
   }
 
