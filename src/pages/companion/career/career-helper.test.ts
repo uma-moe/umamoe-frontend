@@ -301,6 +301,22 @@ describe('career-helper pure calculations', () => {
     expect(goodMood?.turnAction).toEqual({ kind: 'rec' });
   });
 
+  it('shows energy from a same-turn event over the training turn snapshot', () => {
+    const packetAfterEvent: LiveCareerPacketPayload = {
+      ...SAMPLE_CAREER_PACKET,
+      event_chara_info: { vital: 89, max_vital: 110 }
+    };
+
+    const model = buildLiveCareerViewModel({
+      turn: SAMPLE_CAREER_TURN,
+      packet: packetAfterEvent,
+      catalog: makeTestCatalog()
+    });
+
+    expect(model?.energy).toBe(89);
+    expect(model?.maxEnergy).toBe(110);
+  });
+
   it('merges live training turn and career packet into a complete view model and simulator handoffs', async () => {
     expect(
       buildLiveCareerViewModel({ turn: null, packet: null, catalog: makeTestCatalog() })

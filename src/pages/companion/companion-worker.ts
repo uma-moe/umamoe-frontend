@@ -34,6 +34,7 @@ import {
   parseLiveTrainingTurn,
   parseScreenshotRenderRequest,
   shouldAcceptCareerPacket,
+  withEventCharaInfo,
   type DesktopCompanionStatus,
   type LiveCareerEventPayload,
   type LiveCareerFactorsPayload,
@@ -166,6 +167,8 @@ transport.subscribe((envelope) => {
     const parsedPacket = parseLiveCareerPacket(envelope);
     if (parsedPacket && shouldAcceptCareerPacket(latestCareerPacket, parsedPacket)) {
       latestCareerPacket = parsedPacket;
+      post({ type: 'career-packet', packet: parsedPacket, timestamp: envelope.timestamp });
+    } else if (parsedPacket && withEventCharaInfo(latestCareerPacket, parsedPacket)) {
       post({ type: 'career-packet', packet: parsedPacket, timestamp: envelope.timestamp });
     }
   } else if (envelope.type === 'career.event') {

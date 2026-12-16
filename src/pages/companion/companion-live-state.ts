@@ -365,6 +365,8 @@ export interface LiveCareerPacketPayload {
     chara_info?: Record<string, unknown>;
   };
   data: Record<string, unknown>;
+  // chara_info from a later same-turn event packet. The view reads only energy and max energy from it.
+  event_chara_info?: Record<string, unknown>;
   region?: string;
 }
 
@@ -518,14 +520,38 @@ export function shouldAcceptCareerPacket(
     if (current.kind === 'home') return false;
     return current.card_id !== incoming.card_id || current.turn !== incoming.turn;
   }
-  if (
-    current.kind === 'home' &&
-    current.turn === incoming.turn &&
-    current.card_id === incoming.card_id
-  ) {
-    return false;
-  }
+  if (current.kind === 'home' && isSameRunTurn(current, incoming)) return false;
   return true;
+}
+
+// An event packet without a card_id (parsed as 0) belongs to the current run.
+function isSameRunTurn(current: LiveCareerPacketPayload, incoming: LiveCareerPacketPayload) {
+  const isSameCard = incoming.card_id === 0 || incoming.card_id === current.card_id;
+  return isSameCard && incoming.turn === current.turn;
+}
+
+/**
+ * Returns the current home packet refreshed with a same-turn event packet's chara_info,
+ * or null when the incoming packet is not such an event. Keeps the home command data.
+ */
+export function withEventCharaInfo(
+  current: LiveCareerPacketPayload | null,
+  incoming: LiveCareerPacketPayload
+): LiveCareerPacketPayload | null {
+  if (!current || current.kind !== 'home' || incoming.kind !== 'event') return null;
+  if (!isSameRunTurn(current, incoming)) return null;
+
+  const common = isRecord(incoming.data.single_mode_load_common)
+    ? incoming.data.single_mode_load_common
+    : null;
+  const eventCharaInfo = isRecord(incoming.data.chara_info)
+    ? incoming.data.chara_info
+    : isRecord(common?.chara_info)
+      ? common.chara_info
+      : null;
+  if (!eventCharaInfo) return null;
+
+  return { ...current, event_chara_info: eventCharaInfo };
 }
 
 export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionStatus | null {

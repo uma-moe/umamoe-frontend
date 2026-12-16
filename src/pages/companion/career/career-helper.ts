@@ -2807,8 +2807,11 @@ export function buildLiveCareerViewModel(params: {
     turn?.stat_caps[4] || asInt(pktChara?.max_wiz, 1200)
   ];
 
-  const energy = turn?.energy ?? asInt(pktChara?.vital, 100);
-  const maxEnergy = turn?.max_energy || asInt(pktChara?.max_vital, 100);
+  // A same-turn event (such as a mid-turn energy restore) is newer than the training turn.
+  const eventChara = sameTurnPacket?.event_chara_info;
+  const energy = asOptionalInt(eventChara?.vital) ?? turn?.energy ?? asInt(pktChara?.vital, 100);
+  const maxEnergy =
+    asOptionalInt(eventChara?.max_vital) ?? (turn?.max_energy || asInt(pktChara?.max_vital, 100));
   const mood = turn?.mood ?? asInt(pktChara?.motivation, 3);
   const skillPoints =
     activeShopOverlay?.skill_points ?? turn?.skill_points ?? asInt(pktChara?.skill_point, 0);
