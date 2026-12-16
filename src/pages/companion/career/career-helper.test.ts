@@ -285,6 +285,22 @@ describe('career-helper pure calculations', () => {
     expect(buildCareerCmMetaUrl('   ')).toBe('/competitive/cm-data?tab=archetypes');
   });
 
+  it('suggests a turn action from the best training and the trainee mood', () => {
+    const greatMood = buildLiveCareerViewModel({
+      turn: { ...SAMPLE_CAREER_TURN, mood: 5 },
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog()
+    });
+    const goodMood = buildLiveCareerViewModel({
+      turn: { ...SAMPLE_CAREER_TURN, mood: 4 },
+      packet: SAMPLE_CAREER_PACKET,
+      catalog: makeTestCatalog()
+    });
+
+    expect(greatMood?.turnAction).toMatchObject({ kind: 'train' });
+    expect(goodMood?.turnAction).toEqual({ kind: 'rec' });
+  });
+
   it('merges live training turn and career packet into a complete view model and simulator handoffs', async () => {
     expect(
       buildLiveCareerViewModel({ turn: null, packet: null, catalog: makeTestCatalog() })

@@ -40,6 +40,7 @@ import {
   evaluateGmFacilityDecision,
   evaluateGmSlots,
   isAncestorsDeckPartner,
+  isSummerTurn,
   planGrandMastersStrategy,
   type GmStrategyPlan
 } from './career-gm';
@@ -57,6 +58,8 @@ import {
   type CareerDeckBonuses,
   type CareerOptionalRaceToday
 } from './career-race';
+import { buildDateOptions } from './turn-action/date-options';
+import { recommendTurnAction, type TurnAction } from './turn-action/turn-action';
 import {
   computeLiveSparkReadiness,
   loadStoredSparkTargets,
@@ -241,6 +244,7 @@ export interface LiveCareerViewModel {
   bestRaceToday: CareerOptionalRaceToday | null;
   goalRaceToday: CareerScheduledRace | null;
   consecutiveRaces: number;
+  turnAction: TurnAction | null;
   sparkReadiness: LiveSparkReadiness;
   milestones: CareerTimelineMilestone[];
   turnLog: CareerTurnLogEntry[];
@@ -4042,6 +4046,23 @@ export function buildLiveCareerViewModel(params: {
 
   if (bestFacility) bestFacility.isRecommended = true;
 
+  const turnAction = recommendTurnAction({
+    bestTraining: bestFacility,
+    goalRaceToday,
+    bestRaceToday,
+    consecutiveRaces,
+    mood,
+    turnsLeft: maxTurns - turnNumber,
+    canDate: !isSummerTurn(turnNumber),
+    dateOptions: buildDateOptions({
+      deckPartners,
+      supportChains: catalog.supportChains,
+      eventEffectsCache: catalog.eventEffectsCache,
+      energy,
+      maxEnergy
+    })
+  });
+
   const prevHistoryEntry = [...turnHistory]
     .reverse()
     .find(
@@ -4170,6 +4191,7 @@ export function buildLiveCareerViewModel(params: {
     bestRaceToday,
     goalRaceToday,
     consecutiveRaces,
+    turnAction,
     sparkReadiness,
     milestones,
     turnLog,
