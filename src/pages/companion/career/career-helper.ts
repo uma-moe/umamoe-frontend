@@ -57,6 +57,7 @@ import {
   type CareerDeckBonuses,
   type CareerOptionalRaceToday
 } from './career-race';
+import { recommendTurnAction, type TurnAction } from './turn-action/turn-action';
 import {
   computeLiveSparkReadiness,
   loadStoredSparkTargets,
@@ -241,6 +242,7 @@ export interface LiveCareerViewModel {
   bestRaceToday: CareerOptionalRaceToday | null;
   goalRaceToday: CareerScheduledRace | null;
   consecutiveRaces: number;
+  turnAction: TurnAction | null;
   sparkReadiness: LiveSparkReadiness;
   milestones: CareerTimelineMilestone[];
   turnLog: CareerTurnLogEntry[];
@@ -4042,6 +4044,14 @@ export function buildLiveCareerViewModel(params: {
 
   if (bestFacility) bestFacility.isRecommended = true;
 
+  const turnAction = recommendTurnAction({
+    bestTraining: bestFacility,
+    goalRaceToday,
+    bestRaceToday,
+    consecutiveRaces,
+    mood
+  });
+
   const prevHistoryEntry = [...turnHistory]
     .reverse()
     .find(
@@ -4170,6 +4180,7 @@ export function buildLiveCareerViewModel(params: {
     bestRaceToday,
     goalRaceToday,
     consecutiveRaces,
+    turnAction,
     sparkReadiness,
     milestones,
     turnLog,

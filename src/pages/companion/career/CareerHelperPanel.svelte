@@ -163,6 +163,7 @@
     type SetupStepId,
     type SetupUmaRecord
   } from './setup/setup-library';
+  import { describeTurnAction } from './turn-action/turn-action';
 
   interface Props {
     session: CompanionBridgeSession;
@@ -619,6 +620,9 @@
       skillShopOverlay: hasLiveCareer ? session.liveSkillShopOverlay : null,
       isSample: !hasLiveCareer && previewSample
     })
+  );
+  const turnActionSummary = $derived(
+    career?.turnAction ? describeTurnAction(career.turnAction) : null
   );
 
   $effect(() => {
@@ -2710,6 +2714,7 @@
           deckBonuses={career.deckBonuses}
           bestRaceToday={panels.goals ? career.bestRaceToday : null}
           goalRaceToday={panels.goals ? career.goalRaceToday : null}
+          turnAction={career.turnAction}
           onselectfacility={handleSelectFacility}
           onhoverfacility={(idx) => (hoveredFacility = idx)}
           ongainmodechange={saveGainMode}
@@ -2896,15 +2901,15 @@
             </div>
             <div class="pace-kpi">
               <span>
-                {career.pace.benchmarkBestScore !== null ? 'Best Score' : 'Top EV'}
+                {career.pace.benchmarkBestScore !== null ? 'Best Score' : 'Best Move'}
               </span>
               <strong>
                 {#if career.pace.benchmarkBestScore !== null}
                   {career.pace.benchmarkBestScore.toLocaleString('en-US')}
-                {:else if display.rows.recommendation && career.pace.recommendedFacility}
-                  {career.pace.recommendedFacility.shortLabel}
-                  {#if display.rows.evScore}
-                    ({Math.round(career.pace.recommendedFacility.evScore)})
+                {:else if display.rows.recommendation && career.turnAction && turnActionSummary}
+                  {turnActionSummary.label}
+                  {#if display.rows.evScore && career.turnAction.kind === 'train'}
+                    ({Math.round(career.turnAction.evScore)})
                   {/if}
                 {:else}
                   -
@@ -3529,9 +3534,7 @@
           header: `T${career.turn}/${career.maxTurns}`,
           timeline: career.calendarLabel,
           setup: activeCareerSetup?.name,
-          training: display.rows.recommendation
-            ? career.pace.recommendedFacility?.shortLabel
-            : undefined,
+          training: display.rows.recommendation ? turnActionSummary?.label : undefined,
           skills: `${career.skillPoints} SP`,
           spotlight: activeEventView ? 'Event' : 'Race preview',
           deck: `${career.deckPartners.length} supports`,

@@ -20,6 +20,10 @@
     OFFER_DETAILS,
     type FacilityTableRowPrefs
   } from '@/pages/companion/career/display/training-display';
+  import {
+    describeTurnAction,
+    type TurnAction
+  } from '@/pages/companion/career/turn-action/turn-action';
   import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
   import SkillPoints from './SkillPoints.svelte';
   import {
@@ -56,6 +60,7 @@
     deckBonuses?: CareerDeckBonuses | null;
     bestRaceToday?: CareerOptionalRaceToday | null;
     goalRaceToday?: CareerScheduledRace | null;
+    turnAction?: TurnAction | null;
     onselectfacility?: (facilityIndex: number | null) => void;
     onhoverfacility?: (facilityIndex: number | null) => void;
     ongainmodechange?: (mode: GainDisplayMode) => void;
@@ -79,6 +84,7 @@
     hasNegativeCondition = false,
     bestRaceToday = null,
     goalRaceToday = null,
+    turnAction = null,
     onselectfacility,
     onhoverfacility,
     ongainmodechange,
@@ -120,6 +126,9 @@
   let prevLiveSelectedFacility: number | null = null;
 
   const visibleMetrics = $derived(OFFER_DETAILS.filter((key) => rows[key]));
+  const trainingIsBestAction = $derived(
+    rows.recommendation && (turnAction === null || turnAction.kind === 'train')
+  );
   const maxEvScore = $derived(Math.max(1, ...columns.map((c) => Math.max(0, c.evScore))));
 
   const footerActions = $derived.by(() => {
@@ -132,11 +141,18 @@
     const recHint = hints?.rec;
     const raceHint = hints?.race;
 
+    const suggestedAction = rows.recommendation && turnAction?.kind !== 'train' ? turnAction : null;
+    const suggestedReason = suggestedAction ? describeTurnAction(suggestedAction).reason : null;
+    const suggestsRest = suggestedAction?.kind === 'rest';
+    const suggestsRec = suggestedAction?.kind === 'rec';
+    const suggestsRace = suggestedAction?.kind === 'race';
+
     const headroomNote =
       energy !== null && maxEnergy !== null
         ? ` (${Math.max(0, maxEnergy - energy)} E headroom)`
         : '';
     const restTooltip = [
+      suggestsRest ? `Suggested: ${suggestedReason}` : null,
       `Rest: Sleep-Deprived +30 E (Night Owl risk), Normal +50 E, Well-Rested +70 E${headroomNote}`,
       restShard
         ? `Grants ${goddessName(restShard.color)}${restShard.doubled ? ' x2' : ''} fragment`
@@ -149,6 +165,7 @@
     const isMaxMood = mood !== null && mood >= 5;
     const recOutcome = isMaxMood ? 'Max mood, +20/+40 E' : 'Mood +1/+2, +20/+40 E';
     const recTooltip = [
+      suggestsRec ? `Suggested: ${suggestedReason}` : null,
       isMaxMood
         ? 'Recreation: Mood already Great, Shrine +40 E or Karaoke +20 E'
         : 'Recreation: Mood +1 or +2, Shrine +40 E or Karaoke +20 E',
@@ -167,6 +184,7 @@
       : '-15 E, Stats + SP';
     const raceName = goalRaceToday?.badge.name ?? bestRaceToday?.name ?? null;
     const raceTooltip = [
+      suggestsRace ? `Suggested: ${suggestedReason}` : null,
       raceName ? `Race: ${raceName}` : 'Race: open schedule for available races',
       raceReward?.fanGain ? `Est. +${raceReward.fanGain.toLocaleString('en-US')} fans` : null,
       consecutiveRaces >= 2
@@ -188,8 +206,8 @@
         tooltip: restTooltip,
         shard: restShard,
         clickable: false,
-        badge: restHint?.badge ?? null,
-        badgeTone: restHint?.tone ?? 'success'
+        badge: suggestsRest ? 'Best' : (restHint?.badge ?? null),
+        badgeTone: suggestsRest ? 'success' : (restHint?.tone ?? 'success')
       },
       {
         key: 'rec' as const,
@@ -198,8 +216,8 @@
         tooltip: recTooltip,
         shard: recShard,
         clickable: false,
-        badge: recHint?.badge ?? null,
-        badgeTone: recHint?.tone ?? 'accent'
+        badge: suggestsRec ? 'Best' : (recHint?.badge ?? null),
+        badgeTone: suggestsRec ? 'success' : (recHint?.tone ?? 'accent')
       },
       {
         key: 'race' as const,
@@ -208,8 +226,8 @@
         tooltip: raceTooltip,
         shard: raceShard,
         clickable: Boolean(onopenraces),
-        badge: goalRaceToday ? 'Goal' : (raceHint?.badge ?? null),
-        badgeTone: goalRaceToday ? 'success' : (raceHint?.tone ?? 'success')
+        badge: raceBadge(suggestsRace, raceHint),
+        badgeTone: goalRaceToday || suggestsRace ? 'success' : (raceHint?.tone ?? 'success')
       }
     ];
   });
@@ -223,6 +241,13 @@
       return 'matrix';
     }
     return 'matrix';
+  }
+
+  function raceBadge(suggestsRace: boolean, hint: GrandMastersActionHint | undefined) {
+    if (goalRaceToday) return 'Goal';
+    if (suggestsRace) return 'Best';
+
+    return hint?.badge ?? null;
   }
 
   function findActionShard(key: 'rest' | 'rec' | 'race'): GrandMastersActionShard | null {
@@ -264,6 +289,10 @@
     if (ratio >= 0.72) return 'high';
     if (ratio >= 0.45) return 'mid';
     return 'low';
+  }
+
+  function isBestPick(col: CareerFacilityColumn): boolean {
+    return trainingIsBestAction && col.isRecommended;
   }
 
   function evBarPct(col: CareerFacilityColumn): number {
@@ -313,7 +342,7 @@
     if (rows.levels && col.level !== null) details.push(`Level ${col.level}`);
     if (rows.totalGain) details.push(`${signedGain(activeTotalGain(col))} total stats`);
     if (rows.evScore) details.push(`EV ${Math.round(col.evScore)}`);
-    if (rows.recommendation && col.isRecommended) details.push('Best');
+    if (isBestPick(col)) details.push('Best');
     if (rows.partners && col.usefulBondGain > 0) details.push(`+${col.usefulBondGain} useful bond`);
     if (rows.rainbows && rows.recommendation && col.gmTooltipDetail) {
       details.push(col.gmTooltipDetail);
@@ -423,7 +452,7 @@
         <span class="tile-ev-label">EV</span>
       {/if}
       <strong class={`ev-val ev-val--${tier}`}>{Math.round(col.evScore)}</strong>
-      {#if rows.recommendation && col.isRecommended}
+      {#if isBestPick(col)}
         <span class="ev-best-tag">Best</span>
       {/if}
     </span>
@@ -741,7 +770,7 @@
           <div
             role="presentation"
             class="offer-col"
-            class:is-best={rows.recommendation && col.isRecommended}
+            class:is-best={isBestPick(col)}
             class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
             class:is-active={isHovered || isSelected}
             class:is-hovered={isHovered}
@@ -786,7 +815,7 @@
               <div class={`tile-ev-block ev-tier--${evTier(col)}`}>
                 {@render evScore(col)}
               </div>
-            {:else if rows.recommendation && col.isRecommended}
+            {:else if isBestPick(col)}
               <span class="ev-best-tag">Best</span>
             {/if}
 
@@ -871,7 +900,7 @@
               <th
                 scope="col"
                 style:--col-stat={statVar}
-                class:is-best={rows.recommendation && col.isRecommended}
+                class:is-best={isBestPick(col)}
                 class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
                 class:is-active={isHovered || isSelected}
                 class:is-hovered={isHovered}
@@ -909,7 +938,7 @@
                       ></span>
                     {/if}
                   </span>
-                  {#if !rows.evScore && rows.recommendation && col.isRecommended}
+                  {#if !rows.evScore && isBestPick(col)}
                     <span class="ev-best-tag">Best</span>
                   {/if}
                 </button>
@@ -930,7 +959,7 @@
                 <td
                   style:--col-stat={statColorVar(col)}
                   class={metric === 'evScore' ? `ev-cell ev-cell--${evTier(col)}` : undefined}
-                  class:is-best={rows.recommendation && col.isRecommended}
+                  class:is-best={isBestPick(col)}
                   class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
                   class:is-active={hoveredFacility === col.facilityIndex ||
                     selectedFacility === col.facilityIndex}
