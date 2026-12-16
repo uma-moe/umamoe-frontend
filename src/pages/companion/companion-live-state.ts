@@ -365,7 +365,7 @@ export interface LiveCareerPacketPayload {
     chara_info?: Record<string, unknown>;
   };
   data: Record<string, unknown>;
-  // chara_info from a later event packet in the same turn, newer than data and the training turn.
+  // chara_info from a later same-turn event packet. Only its energy is newer than the training turn.
   event_chara_info?: Record<string, unknown>;
   region?: string;
 }
@@ -520,14 +520,14 @@ export function shouldAcceptCareerPacket(
     if (current.kind === 'home') return false;
     return current.card_id !== incoming.card_id || current.turn !== incoming.turn;
   }
-  if (
-    current.kind === 'home' &&
-    current.turn === incoming.turn &&
-    current.card_id === incoming.card_id
-  ) {
-    return false;
-  }
+  if (current.kind === 'home' && isSameRunTurn(current, incoming)) return false;
   return true;
+}
+
+// An event packet without a card_id (parsed as 0) belongs to the current run.
+function isSameRunTurn(current: LiveCareerPacketPayload, incoming: LiveCareerPacketPayload) {
+  const isSameCard = incoming.card_id === 0 || incoming.card_id === current.card_id;
+  return isSameCard && incoming.turn === current.turn;
 }
 
 /**
@@ -539,7 +539,7 @@ export function withEventCharaInfo(
   incoming: LiveCareerPacketPayload
 ): LiveCareerPacketPayload | null {
   if (!current || current.kind !== 'home' || incoming.kind !== 'event') return null;
-  if (current.turn !== incoming.turn || current.card_id !== incoming.card_id) return null;
+  if (!isSameRunTurn(current, incoming)) return null;
 
   const common = isRecord(incoming.data.single_mode_load_common)
     ? incoming.data.single_mode_load_common

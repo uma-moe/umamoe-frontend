@@ -2811,7 +2811,7 @@ export function buildLiveCareerViewModel(params: {
   const eventChara = sameTurnPacket?.event_chara_info;
   const energy = asOptionalInt(eventChara?.vital) ?? turn?.energy ?? asInt(pktChara?.vital, 100);
   const maxEnergy =
-    asOptionalInt(eventChara?.max_vital) || turn?.max_energy || asInt(pktChara?.max_vital, 100);
+    asOptionalInt(eventChara?.max_vital) ?? (turn?.max_energy || asInt(pktChara?.max_vital, 100));
   const mood = turn?.mood ?? asInt(pktChara?.motivation, 3);
   const skillPoints =
     activeShopOverlay?.skill_points ?? turn?.skill_points ?? asInt(pktChara?.skill_point, 0);
