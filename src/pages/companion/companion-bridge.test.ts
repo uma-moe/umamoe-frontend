@@ -934,7 +934,38 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveFactors?.trained_chara_id).toBe(777);
 
     transport.emit(homePacket('late-home', 78));
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'late-turn',
+      sequence: 3,
+      timestamp: '2026-12-16T01:01:01Z',
+      type: 'training.turn',
+      mode: 'snapshot',
+      payload: { capture_id: 'late-turn', turn: 78, card_id: 100601, scenario_id: 5 }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'late-event',
+      sequence: 4,
+      timestamp: '2026-12-16T01:01:02Z',
+      type: 'career.event',
+      mode: 'event',
+      payload: { capture_id: 'late-event', story_id: 501001, choice_count: 2 }
+    });
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'late-phase',
+      sequence: 5,
+      timestamp: '2026-12-16T01:01:03Z',
+      type: 'career.phase',
+      mode: 'event',
+      payload: { capture_id: 'late-phase', phase: 'complete', turn: 78, card_id: 100601 }
+    });
+
     expect(session.livePacket).toBeNull();
+    expect(session.liveTurn).toBeNull();
+    expect(session.liveEvent).toBeNull();
+    expect(session.livePhase).toBeNull();
 
     transport.emit(homePacket('next-career', 1));
     expect(session.livePacket?.turn).toBe(1);

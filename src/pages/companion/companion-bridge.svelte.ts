@@ -266,6 +266,7 @@ export class CompanionBridgeSession {
   #initialSearch = '';
   #liveFactorsFromDirect = false;
   #pendingRaceResult: LiveRaceResultPayload | null = null;
+  // Set between a career's end and the next career's first frame. Career frames in that gap are late.
   #finishedCareerCardId: number | null = null;
 
   constructor(
@@ -922,7 +923,8 @@ export class CompanionBridgeSession {
   // A new veteran of the live career's card means the career ended. Returns whether it did.
   #handleVeteransAdded(veteranCardIds: number[]): boolean {
     // card_id 0 means the frame did not carry one.
-    const liveCardId = this.livePacket?.card_id || this.liveTurn?.card_id || 0;
+    const liveCardId =
+      this.livePacket?.card_id || this.liveTurn?.card_id || this.livePhase?.card_id || 0;
     if (liveCardId <= 0 || !veteranCardIds.includes(liveCardId)) return false;
 
     this.#endFinishedCareer(liveCardId);
@@ -1199,6 +1201,8 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveEvent(event: LiveCareerEventPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     if (event.cleared || (event.story_id <= 0 && event.choice_count === 0)) {
       this.liveEvent = null;
       this.liveEventEffects = null;
@@ -1246,10 +1250,14 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveTrainingSelect(selection: LiveTrainingSelectPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     this.liveTrainingSelect = selection;
   }
 
   #applyLiveEventEffects(effects: LiveEventEffectsPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     if (effects.story_id > 0) {
       const next = new Map(this.eventEffectsCache);
       next.set(effects.story_id, effects.choices);
@@ -1348,10 +1356,14 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload | null): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     this.liveRacePreview = preview;
   }
 
   #applyLiveRaceResult(result: LiveRaceResultPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     this.lastRaceResult = result;
     const prev = this.liveTurnHistory;
     const last = prev[prev.length - 1];
@@ -1385,6 +1397,8 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveInspiration(inspiration: LiveCareerInspirationPayload): void {
+    if (this.#finishedCareerCardId !== null) return;
+
     const existingFirst = this.inspirationEventsByTurn.values().next().value as
       LiveCareerInspirationPayload | undefined;
     const isNewRun =
@@ -1401,7 +1415,7 @@ export class CompanionBridgeSession {
   }
 
   #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
-    if (phasePayload.card_id === this.#finishedCareerCardId) return;
+    if (this.#isLateFrameOfFinishedCareer(phasePayload.card_id, phasePayload.turn)) return;
 
     if (
       phasePayload.card_id > 0 &&
