@@ -281,6 +281,54 @@ describe('Angular factor encoding and owner display', () => {
     ).toBe(false);
   });
 
+  it('checks the searched star range when P2 raises a skill above nine stars', () => {
+    const factor: InheritanceFactor = {
+      ...decodeFactor(2016603),
+      group: 3,
+      level: 11,
+      copies: 4,
+      mainStars: 3,
+      sources: [
+        { side: 'p1', owner: 'main', level: 3 },
+        { side: 'p1', owner: 'left', level: 2 },
+        { side: 'p2', owner: 'main', level: 3 },
+        { side: 'p2', owner: 'right', level: 3 }
+      ]
+    };
+    const filters = emptyInheritanceFilters();
+    filters.white = [{ factorId: 201660, minimumStars: 5, maximumStars: 5 }];
+    const exact = buildUqlSparkHighlight('contains(white_sparks, 2016605)');
+    const adjacent = buildUqlSparkHighlight('contains(white_sparks, 2016611)');
+
+    expect(inheritanceFactorMatched(factor, filters)).toBe(true);
+    expect(inheritanceFactorMatched(factor, undefined, exact)).toBe(true);
+    expect(inheritanceFactorMatched(factor, undefined, adjacent)).toBe(false);
+
+    filters.white = [{ factorId: 201660, minimumStars: 6, maximumStars: 9 }];
+    expect(inheritanceFactorMatched(factor, filters)).toBe(false);
+  });
+
+  it('matches Any against the result at 18 displayed stars and ignores P2-only stars', () => {
+    const filters = emptyInheritanceFilters();
+    filters.pink = [{ factorId: 0, minimumStars: 9, maximumStars: 9 }];
+    const owners = ['main', 'left', 'right'] as const;
+    const p1 = owners.map((owner) => ({ side: 'p1' as const, owner, level: 3 }));
+    const p2 = owners.map((owner) => ({ side: 'p2' as const, owner, level: 3 }));
+    const total: InheritanceFactor = {
+      ...decodeFactor(3309),
+      group: 1,
+      copies: 0,
+      mainStars: 0,
+      sources: []
+    };
+    const combined = { ...total, level: 18, mainStars: 3, copies: 6, sources: [...p1, ...p2] };
+    const partnerOnly = { ...total, copies: 3, sources: p2 };
+
+    expect(inheritanceFactorMatched(combined, filters)).toBe(true);
+    expect(inheritanceFactorMatched(partnerOnly, filters)).toBe(false);
+    expect(inheritanceFactorMatched(total, filters)).toBe(true);
+  });
+
   it('preserves nine-star totals and separates the three original contributions', () => {
     expect(decodeFactor(109)).toMatchObject({ id: 10, level: 9, name: 'Speed' });
     const record = normalizeInheritanceSearch({

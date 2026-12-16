@@ -36,8 +36,15 @@ export function inheritanceFactorMatched(
   filters?: InheritanceSearchFilters,
   uql?: UqlSparkHighlight
 ): boolean {
+  // Search encodes one digit for the result's stars. P2 only contributes to the displayed total.
+  const p1Stars = factor.sources.reduce(
+    (stars, source) => (source.side === 'p2' ? stars - source.level : stars),
+    factor.level
+  );
+  const encoded = factor.id * 10 + p1Stars;
+
   if (uql) {
-    if (uql.global.has(factor.id * 10 + factor.level)) return true;
+    if (p1Stars > 0 && uql.global.has(encoded)) return true;
     if (
       factor.sources.some(
         (source) => source.side === 'p1' && uql[source.owner].has(factor.id * 10 + source.level)
@@ -68,9 +75,7 @@ export function inheritanceFactorMatched(
     filters[color].some(
       (requirement) =>
         (color !== 'white' || requirement.factorId > 0) &&
-        encodedFactorLevels(requirement).includes(
-          requirement.factorId === 0 ? factor.level : factor.id * 10 + factor.level
-        )
+        encodedFactorLevels(requirement).includes(requirement.factorId === 0 ? p1Stars : encoded)
     )
   )
     return true;
