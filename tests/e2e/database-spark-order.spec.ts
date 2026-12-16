@@ -92,3 +92,39 @@ test('spark order is independent of counts, persists, and applies to bookmarks a
   await card.scrollIntoViewIfNeeded();
   await expect(names).toHaveText(mainOrder);
 });
+
+test('P2 Sparks keeps the matching white skill highlighted at ten stars', async ({ page }) => {
+  await mockDatabase(page);
+  await mockAffinity(page);
+  const result = record();
+  Object.assign(result.inheritance, {
+    main_white_factors: [2016003],
+    left_white_factors: [2016002],
+    right_white_factors: [2016002],
+    white_sparks: [2016007]
+  });
+
+  await page.route('**/search/query?*', (route) =>
+    route.fulfill({ json: { items: [result], total: 1, page: 0, limit: 12, total_pages: 1 } })
+  );
+
+  const partner = { id: 'p2-veteran', card_id: 100601, member_id: 42, factors: [2016003] };
+  await page.route('**/api/v4/user/profile/veterans/p2-veteran', (route) =>
+    route.fulfill({ json: partner })
+  );
+
+  const state = { vet: partner.id, w: [[201600, 1, 9]] };
+  const filters = Buffer.from(JSON.stringify(state)).toString('base64');
+  await page.goto('/database?filters=' + encodeURIComponent(filters));
+  const card = page.locator('.inheritance-card');
+  const matched = card.locator('.matched-filter .spark--white');
+  await expect(matched.locator('.name')).toHaveText('Groundwork');
+  await expect(matched.locator('.level')).toHaveText('7');
+
+  await card.getByRole('button', { name: 'P2 Sparks OFF' }).click();
+  await expect(card.locator('.spark--white .level')).toHaveText('10');
+  await expect(matched.locator('.name')).toHaveText('Groundwork');
+
+  await card.getByRole('button', { name: 'P2 Sparks ON' }).click();
+  await expect(matched.locator('.level')).toHaveText('7');
+});

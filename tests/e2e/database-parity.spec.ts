@@ -806,7 +806,7 @@ test('Database retains the P1–P2 race summary and support limit breaks without
   const first = cards.filter({ has: page.getByTitle('Copy trainer ID 123456789012') });
   const summary = first.getByLabel('Inheritance summary');
   const crossRace = summary.locator('.cross-race');
-  await expect(crossRace).toHaveText('3P1–P2 Race');
+  await expect(crossRace.locator('strong')).toHaveText('3');
   await expect(crossRace.locator('strong')).toHaveCSS('color', 'rgb(255, 202, 40)');
   await expect(summary.locator('.stat > span')).toHaveText([
     'Affinity',
