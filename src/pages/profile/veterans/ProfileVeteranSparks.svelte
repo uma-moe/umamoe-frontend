@@ -1,12 +1,19 @@
 <script lang="ts">
   import SparkItem from '@/components/sparks/SparkItem.svelte';
-  import type {
-    ResolvedVeteranFactor,
-    VeteranFactorFilter
+  import {
+    matchesVeteranFactor,
+    veteranFactorTotals,
+    veteranFactors,
+    type FactorScope,
+    type ResolvedVeteranFactor,
+    type VeteranFactorFilter
   } from '@/lib/profile/veterans/profile-veterans';
   import type { VeteranQueryMatch } from '@/lib/profile/veterans/profile-veteran-query';
+  import type { ProfileVeteran } from '../profile-repository';
+  import { sparkScopeLabel } from './roster/roster-options';
 
   let {
+    veteran,
     items,
     id,
     source = 'family',
@@ -17,6 +24,7 @@
     onfactor,
     onmore
   }: {
+    veteran: ProfileVeteran;
     items: Array<ResolvedVeteranFactor & { ownStars?: number }>;
     id?: string;
     source?: 'family' | 'parent' | 'p1' | 'p2';
@@ -35,9 +43,44 @@
 
   const white = $derived(items.filter((factor) => factor.tone === 'white'));
 
-  const matched = (id: number) =>
-    selectedFactors.some((filter) => filter.factorId === id) ||
-    queryMatches.some((match) => match.factor?.id === id && match.factor.level > 0);
+  const otherMatches = $derived.by(() => {
+    const groups: { scope: FactorScope; total: boolean; filters: VeteranFactorFilter[] }[] = [];
+
+    for (const filter of selectedFactors) {
+      if (matchesSource(filter)) continue;
+
+      const { scope } = filter;
+      const total = filter.mode === 'total';
+      const group = groups.find((item) => item.scope === scope && item.total === total);
+      if (group) group.filters.push(filter);
+      else groups.push({ scope, total, filters: [filter] });
+    }
+
+    return groups.map(({ scope, total, filters }) => {
+      const items = total ? veteranFactorTotals(veteran, scope) : veteranFactors(veteran, scope);
+
+      return {
+        label: sparkScopeLabel(scope, total ? 'total' : 'minimum'),
+        factors: items.filter((factor) =>
+          filters.some((filter) => matchesVeteranFactor(filter, factor))
+        )
+      };
+    });
+  });
+
+  function matchesSource(filter: VeteranFactorFilter) {
+    if (filter.scope !== source) return false;
+
+    return source !== 'family' || filter.mode === 'total';
+  }
+
+  function matched(factor: ResolvedVeteranFactor) {
+    return (
+      selectedFactors.some(
+        (filter) => matchesSource(filter) && matchesVeteranFactor(filter, factor)
+      ) || queryMatches.some((match) => match.factor?.id === factor.id && match.factor.level > 0)
+    );
+  }
 </script>
 
 <div
@@ -49,7 +92,7 @@
     {@const group = items.filter(
       (factor) =>
         factor.tone === tone &&
-        (expanded || tone !== 'white' || white.length <= 3 || matched(factor.id))
+        (expanded || tone !== 'white' || white.length <= 3 || matched(factor))
     )}
     {#if group.length}
       <div
@@ -57,9 +100,10 @@
         data-tone={tone}
       >
         {#each group as factor}
+          {@const isMatch = matched(factor)}
           {#snippet spark()}
             <SparkItem
-              matched={matched(factor.id)}
+              matched={isMatch}
               name={factor.name}
               level={factor.level}
               tone={factor.tone}
@@ -70,7 +114,7 @@
           {#if onfactor}
             <button
               class="spark-filter"
-              class:matched={matched(factor.id)}
+              class:matched={isMatch}
               aria-label={`Filter by ${factor.name}: ${factor.level} stars (${sourceLabel})`}
               onclick={() =>
                 onfactor?.({
@@ -111,13 +155,40 @@
   {/if}
 </div>
 
+{#each otherMatches as { label, factors }}
+  {#if factors.length}
+    <div
+      class="scope-matches"
+      role="group"
+      aria-label={label}
+    >
+      <span>{label}</span>
+      {#each factors as factor}
+        <SparkItem
+          name={factor.name}
+          level={factor.level}
+          tone={factor.tone}
+          matched
+          compact
+        />
+      {/each}
+    </div>
+  {/if}
+{/each}
+
 <style>
   .spark-groups,
-  .spark-group {
+  .spark-group,
+  .scope-matches {
     min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .scope-matches {
+    align-items: center;
+    color: var(--color-text-muted);
+    font-size: 11px;
   }
   .spark-group[data-tone='white'] {
     flex-basis: 100%;

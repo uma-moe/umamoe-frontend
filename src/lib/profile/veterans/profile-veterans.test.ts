@@ -211,7 +211,7 @@ describe('profile Veteran parity logic', () => {
     expect(matches()).toHaveLength(1);
     state.factors[0]!.minLevel = 9;
     expect(matches()).toHaveLength(0);
-    state.factors[0]!.scope = 'any';
+    state.factors[0]!.scope = 'greatgrandparent';
     expect(matches()).toHaveLength(1);
     expect(
       veteranFactorTotals(v).map(({ id, level, ownStars }) => ({ id, level, ownStars }))
@@ -224,6 +224,33 @@ describe('profile Veteran parity logic', () => {
     expect(matches()).toHaveLength(1);
     state.skills = [9999];
     expect(matches()).toHaveLength(0);
+  });
+
+  it('only credits the veteran for stars they contributed to the selected generations', () => {
+    const ancestor = { card_id: 1002, rank: 1, rarity: 1, talent_level: 1 };
+    const veteran: ProfileVeteran = {
+      ...base,
+      factors: [102],
+      succession_chara_array: [
+        { ...ancestor, position_id: 10, factor_id_array: [102] },
+        { ...ancestor, position_id: 20, factor_id_array: [203] },
+        { ...ancestor, position_id: 11, factor_id_array: [103] }
+      ]
+    };
+
+    const family = veteranFactorTotals(veteran);
+    const parents = veteranFactorTotals(veteran, 'grandparent');
+    const grandparents = veteranFactorTotals(veteran, 'greatgrandparent');
+
+    expect(family).toMatchObject([
+      { id: 10, level: 4, ownStars: 2 },
+      { id: 20, level: 3, ownStars: 0 }
+    ]);
+    expect(parents).toMatchObject([
+      { id: 10, level: 2, ownStars: 0 },
+      { id: 20, level: 3, ownStars: 0 }
+    ]);
+    expect(grandparents).toMatchObject([{ id: 10, level: 3, ownStars: 0 }]);
   });
 
   it('previews mood-adjusted base stats without changing raw stats or inventing missing values', () => {
