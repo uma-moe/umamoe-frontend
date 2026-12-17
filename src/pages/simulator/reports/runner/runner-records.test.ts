@@ -52,7 +52,7 @@ function batch(): MonteCarloResult {
       diagnostics:
         source === 0
           ? [
-              diagnostic({ duel_seconds: 3 }),
+              diagnostic({ duel_seconds: 3, spot_struggle_seconds: 3.2 }),
               diagnostic({
                 rushed_seconds: 4,
                 hp_applications: [
@@ -181,6 +181,13 @@ describe('runnerSheet', () => {
     expect(survived!.exhaustedBeforeFinish).toBeUndefined();
     expect(survived!.finishHpPercent).toBe(5);
     expect(exhausted!.exhaustedBeforeFinish).toBe(200);
+  });
+
+  it('keeps the measured spot struggle time for each race, including zero', () => {
+    const [active, inactive] = sheetFor(0).record.runs;
+
+    expect(active).toMatchObject({ spotStruggle: true, spotStruggleSeconds: 3.2 });
+    expect(inactive).toMatchObject({ spotStruggle: false, spotStruggleSeconds: 0 });
   });
 
   it('carries each race’s states and the HP skills that hit her, timed against the late race', () => {

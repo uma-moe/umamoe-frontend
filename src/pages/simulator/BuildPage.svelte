@@ -301,8 +301,10 @@
   );
 
   const current = $derived(run !== null && run.key === inputKey);
-  /** The setup as a build code. */
+
   function currentCode(): BuildCode {
+    const uma = $state.snapshot(simulatorRunner.uma);
+
     return {
       version: BUILD_CODE_VERSION,
       ...(course ? { courseId: course.course_id } : {}),
@@ -316,7 +318,7 @@
       mode: buildSearch.mode,
       ...(teamTrials ? { ttGoal: buildSearch.ttGoal } : {}),
       ...(teamTrials && pool.length ? { tracks: pool.map((entry) => entry.course_id) } : {}),
-      uma1: buildCodeRunner($state.snapshot(simulatorRunner.uma), course, {
+      uma1: buildCodeRunner(uma, course, {
         sp: formNumber(buildSearch.budget),
         fastLearner: buildSearch.fastLearner
       }),
@@ -328,12 +330,11 @@
       ),
       page: {
         tab: 'build',
-        setup: { ...$state.snapshot(buildSearch), uma: $state.snapshot(simulatorRunner.uma) }
+        setup: { ...$state.snapshot(buildSearch), uma }
       }
     };
   }
 
-  /** Loads the whole Build optimizer from a code copied from it. */
   /** An imported build replaces her, what she can buy and whatever of the goal it carries. */
   function importBuild({ umas, offers, goal }: BuildCodeImport): void {
     simulatorRunner.uma = umas[0]!;
@@ -516,6 +517,7 @@
         bind:uma={simulatorRunner.uma}
         {course}
         note="Her stats at the end of the career"
+        {currentCode}
         oncode={() => (codeOpen = true)}
         onjson={() => (jsonOpen = true)}
         onscreenshot={() => (screenshotOpen = true)}
@@ -583,7 +585,6 @@
 <BuildCodeDialog
   bind:open={codeOpen}
   target="build"
-  current={currentCode}
   onrestore={restoreTab}
   onimport={importBuild}
 />

@@ -119,4 +119,38 @@
       min-height: var(--control-height);
     }
   }
+  @media (max-width: 640px) {
+    .actions:has(:global(.menu)) {
+      flex-grow: 1;
+      gap: 4px;
+    }
+
+    .actions:has(:global(.menu)) :global(.ui-button),
+    .actions :global(.menu) {
+      flex-grow: 1;
+    }
+
+    .actions :global(.menu > .trigger > span) {
+      text-align: center;
+    }
+
+    .actions:has(:global(.menu)) :global(.ui-button),
+    .actions :global(.menu > .trigger) {
+      gap: 3px;
+      padding-inline: 5px;
+      white-space: nowrap;
+    }
+
+    .actions:has(:global(.menu)) :global(.ui-button > svg),
+    .actions :global(.menu > .trigger > svg:first-child) {
+      display: none;
+    }
+  }
+
+  @container race-form (max-width: 380px) {
+    .actions:has(:global(.menu)) :global(.ui-button),
+    .actions :global(.menu > .trigger) {
+      padding-inline: 3px;
+    }
+  }
 </style>

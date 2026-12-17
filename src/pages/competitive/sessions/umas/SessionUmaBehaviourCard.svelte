@@ -43,11 +43,14 @@
       id: string,
       mode: string,
       tone: 'good' | 'bad' | 'neutral',
-      avgSeconds?: number
+      duration: (run: UmaRun) => number | undefined
     ) => {
       const condition = conditions.find((item) => item.id === id);
       if (!condition) return;
+
       const split = splitBy(runs, condition);
+      const avgSeconds = average(runs.filter(condition.holds).map(duration));
+
       list.push({
         id,
         mode,
@@ -60,12 +63,9 @@
       });
     };
 
-    const avgRushed = average(runs.filter((run) => run.rushed).map((run) => run.rushedSeconds));
-    const avgDuel = average(runs.filter((run) => run.dueled).map((run) => run.duelSeconds));
-
-    addConditionMode('rushed', 'Rushed', 'bad', avgRushed);
-    addConditionMode('dueled', 'Final-straight duel', 'good', avgDuel);
-    addConditionMode('spot', 'Spot struggle', 'neutral');
+    addConditionMode('rushed', 'Rushed', 'bad', (run) => run.rushedSeconds);
+    addConditionMode('dueled', 'Final-straight duel', 'good', (run) => run.duelSeconds);
+    addConditionMode('spot', 'Spot struggle', 'neutral', (run) => run.spotStruggleSeconds);
 
     const downhillRuns = runs.filter((run) => run.downhill !== undefined);
     if (downhillRuns.length > 0) {

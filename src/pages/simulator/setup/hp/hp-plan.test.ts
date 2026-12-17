@@ -6,7 +6,6 @@ import {
   planEvents,
   planStats,
   situationSeconds,
-  supportsPositionFight,
   uniqueRecovery
 } from './hp-plan';
 import {
@@ -85,6 +84,8 @@ describe('HP calculator plan', () => {
     plan.debuffs = { gold: 1, white: 2, unique: 0 };
 
     const { effects, markers } = planEvents(plan, course, 600);
+    const hpMarkers = markers.filter((marker) => marker.kind !== 'state');
+
     expect(effects).toEqual([
       { count: 1, hpPercent: 5.72, startDistanceM: 400, endDistanceM: 1600 },
       { count: 2, hpPercent: 5.5, startDistanceM: 400, endDistanceM: 1600 },
@@ -93,7 +94,7 @@ describe('HP calculator plan', () => {
       { count: 2, hpPercent: -1, startDistanceM: 400, endDistanceM: 1600 }
     ]);
 
-    expect(markers).toEqual([
+    expect(hpMarkers).toEqual([
       {
         kind: 'recovery',
         at: 400,
@@ -114,6 +115,8 @@ describe('HP calculator plan', () => {
 
     const { states, markers } = planEvents(plan, course, 600);
     const speed = states.filter((state) => state.targetSpeedAddMps);
+    const skillMarkers = markers.filter((marker) => marker.kind !== 'state');
+
     expect(speed).toHaveLength(4);
     // Durations scale with the race: a white speed skill's 2.4 s base on 2,400 m; each still ends before the finish.
     expect(speed.find((state) => state.targetSpeedAddMps === 0.15)).toEqual({
@@ -138,20 +141,18 @@ describe('HP calculator plan', () => {
       { startDistanceM: 1600, durationSeconds: 7.2, startSpreadM: 60, accelerationAddMps2: 0.4 }
     ]);
 
-    expect(markers.map((marker) => marker.label)).toEqual([
+    expect(skillMarkers.map((marker) => marker.label)).toEqual([
       'Speed (1 gold, 2 white, 1 unique) in the spurt',
       'Acceleration (1 gold) in the spurt'
     ]);
   });
 
-  it('places situations between runners and downhill mode, and rushes her by her wit', () => {
+  it('defaults to position fight, rushed, duel and downhill with their usual durations', () => {
     const plan = createHpPlan();
-    plan.positionFight.on = true;
-    plan.rushed = { on: true, seconds: 8 };
 
-    plan.duel.on = true;
-    plan.downhill = true;
-    const { states, markers } = planEvents(plan, course, 900, 1000);
+    const { states, markers } = planEvents(plan, course, 900, 1000, 'Nige');
+
+    expect(states).toHaveLength(4);
     expect(states).toContainEqual({
       startDistanceM: 150,
       durationSeconds: situationSeconds('positionFight', 900, course),
@@ -161,7 +162,7 @@ describe('HP calculator plan', () => {
     // Rushed in sections 2 to 9 of 24, by wit: about 10.5% of races at 1,000 wit.
     expect(states).toContainEqual({
       startDistanceM: 200,
-      durationSeconds: 8,
+      durationSeconds: 5.2,
       rushed: true,
       chance: 0.105,
       startSpreadM: 700
@@ -176,23 +177,27 @@ describe('HP calculator plan', () => {
 
     expect(states).toContainEqual({ startDistanceM: 1950, durationSeconds: 22.5, dueling: true });
     expect(states).toContainEqual({ startDistanceM: 1000, durationSeconds: 10, downhill: true });
-    expect(states.filter((state) => state.downhill)).toHaveLength(1);
     expect(situationSeconds('positionFight', 900, course)).toBeCloseTo(9.5, 1);
-
-    // Position fight only applies to Front Runners (Nige) and Runaways (Oonige).
-    expect(supportsPositionFight('Nige')).toBe(true);
-    expect(supportsPositionFight('Oonige')).toBe(true);
-    expect(supportsPositionFight('Senko')).toBe(false);
-    expect(supportsPositionFight('Sashi')).toBe(false);
-    expect(supportsPositionFight('Oikomi')).toBe(false);
-
-    const senko = planEvents(plan, course, 900, 1000, 'Senko');
-    expect(senko.states.some((state) => state.spotStruggle)).toBe(false);
-    expect(senko.markers.some((marker) => marker.label === 'Position fight')).toBe(false);
-
-    const oonige = planEvents(plan, course, 900, 1000, 'Oonige');
-    expect(oonige.states.some((state) => state.spotStruggle)).toBe(true);
   });
+
+  it.each(['Senko', 'Sashi', 'Oikomi'])(
+    'skips position fight for %s without losing the setting when switching back',
+    (style) => {
+      const plan = createHpPlan();
+      plan.positionFight.seconds = 8;
+
+      const otherStyle = planEvents(plan, course, 900, 1000, style);
+      const runaway = planEvents(plan, course, 900, 1000, 'Oonige');
+
+      expect(otherStyle.states.some((state) => state.spotStruggle)).toBe(false);
+      expect(otherStyle.markers.some((marker) => marker.label === 'Position fight')).toBe(false);
+      expect(runaway.states).toContainEqual({
+        startDistanceM: 150,
+        durationSeconds: 8,
+        spotStruggle: true
+      });
+    }
+  );
 
   it('adds green skills to the stats', () => {
     const plan = createHpPlan();

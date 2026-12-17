@@ -70,6 +70,7 @@ for (const runners of [9, 18])
         for (let i = 0; i < 9; i++)
           await page
             .getByRole('region', { name: 'Race field', exact: true })
+            .locator('.runner')
             .getByRole('button', { name: /^Copy / })
             .first()
             .click();
