@@ -183,6 +183,7 @@
             data-label="Combined sparks"
           >
             <ProfileVeteranSparks
+              veteran={item.veteran}
               items={factors}
               selectedFactors={filters.selectedFactors}
               queryMatches={matches}

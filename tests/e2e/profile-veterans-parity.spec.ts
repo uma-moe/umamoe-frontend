@@ -63,10 +63,10 @@ test('standalone Veterans exposes search, removable spark chips and compact vete
   await page.getByRole('button', { name: 'Add Speed spark', exact: true }).click();
   await page.getByRole('button', { name: 'Stats & SP', exact: true }).click();
   await expect(page.locator('.active-filter-chips')).toContainText(
-    'Speed total 1★+ (Any generation)'
+    'Speed total 1★+ (Own + P1 + P2)'
   );
   await page
-    .getByRole('button', { name: 'Remove Speed total 1★+ (Any generation)', exact: true })
+    .getByRole('button', { name: 'Remove Speed total 1★+ (Own + P1 + P2)', exact: true })
     .click();
 
   await expect(page.locator('.active-filter-chips')).toContainText('Name: Grass');
@@ -439,8 +439,8 @@ test('Veteran details retain support deck, stats, aptitudes, races, sparks, skil
   await expect(dialog.locator('.stats > div')).toHaveCount(5);
   const totals = dialog.locator('.totals > div');
   await expect(
-    totals.filter({ has: page.locator('dt', { hasText: /^SP total$/ }) }).locator('dd')
-  ).toHaveText('200');
+    totals.filter({ has: page.locator('dt', { hasText: /^Skills$/ }) }).locator('dd')
+  ).toHaveText('200 SP');
 
   await expect(
     totals.filter({ has: page.locator('dt', { hasText: /^Total Stats$/ }) }).locator('dd')

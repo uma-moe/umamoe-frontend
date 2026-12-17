@@ -198,7 +198,11 @@
             <span class="count">{sparks.length}</span>
           </h4>
         </header>
+        {#if !sparks.length}
+          <small>No sparks recorded for this source.</small>
+        {/if}
         <ProfileVeteranSparks
+          {veteran}
           items={sparks}
           id={id + '-sparks'}
           source={sparkSource}
@@ -208,9 +212,6 @@
           {queryMatches}
           {onfactor}
         />
-        {#if !sparks.length}
-          <small>No sparks recorded.</small>
-        {/if}
       </section>
     {/if}
     {#if skills.length}

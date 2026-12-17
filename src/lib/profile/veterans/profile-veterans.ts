@@ -33,7 +33,7 @@ export type VeteranSortField =
   | 'creation_time';
 export type FactorTone = 'blue' | 'pink' | 'green' | 'white';
 export type AncestorScope = 'parent' | 'grandparent' | 'greatgrandparent';
-export type FactorScope = AncestorScope | 'any' | 'family' | 'p1' | 'p2';
+export type FactorScope = AncestorScope | 'family' | 'p1' | 'p2';
 export interface VeteranFactorFilter {
   factorId: number;
   minLevel: number;
@@ -92,9 +92,12 @@ export interface VeteranDisplayRecord {
 }
 
 const gradeOrder = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
-const positions: Record<AncestorScope, number[]> = {
-  parent: [],
-  grandparent: [10, 20],
+const directParentPositions = [10, 20];
+const positions: Record<Exclude<FactorScope, 'parent'>, number[]> = {
+  p1: [10],
+  p2: [20],
+  family: directParentPositions,
+  grandparent: directParentPositions,
   greatgrandparent: [11, 12, 21, 22]
 };
 
@@ -153,15 +156,12 @@ function ancestorNodes(
   scope: FactorScope
 ): Array<ProfileVeteran | SuccessionChara> {
   if (scope === 'parent') return [veteran];
-  const successors = veteran.succession_chara_array ?? [];
-  if (scope === 'any') return [veteran, ...successors];
-  if (scope === 'family')
-    return [
-      veteran,
-      ...successors.filter((node) => node.position_id === 10 || node.position_id === 20)
-    ];
-  const allowed = scope === 'p1' ? [10] : scope === 'p2' ? [20] : positions[scope];
-  return successors.filter((node) => allowed.includes(node.position_id));
+
+  const ancestors = (veteran.succession_chara_array ?? []).filter((node) =>
+    positions[scope].includes(node.position_id)
+  );
+
+  return scope === 'family' ? [veteran, ...ancestors] : ancestors;
 }
 
 export function veteranFactors(
@@ -172,23 +172,38 @@ export function veteranFactors(
 }
 
 export function veteranFactorTotals(
-  veteran: ProfileVeteran
+  veteran: ProfileVeteran,
+  scope: FactorScope = 'family'
 ): Array<ResolvedVeteranFactor & { ownStars: number }> {
   const totals = new Map<number, ResolvedVeteranFactor & { ownStars: number }>();
-  const own = resolveVeteranFactors(veteran);
-  for (const factor of veteranFactors(veteran, 'family')) {
-    const current = totals.get(factor.id);
-    if (current) current.level += factor.level;
-    else
-      totals.set(factor.id, {
-        ...factor,
-        ownStars: own
-          .filter((item) => item.id === factor.id)
-          .reduce((sum, item) => sum + item.level, 0)
-      });
+
+  for (const node of ancestorNodes(veteran, scope)) {
+    for (const factor of resolveVeteranFactors(node)) {
+      const current = totals.get(factor.id);
+      const ownStars = node === veteran ? factor.level : 0;
+
+      if (current) {
+        current.level += factor.level;
+        current.ownStars += ownStars;
+      } else {
+        totals.set(factor.id, { ...factor, ownStars });
+      }
+    }
   }
 
   return [...totals.values()];
+}
+
+export function matchesVeteranFactor(
+  filter: VeteranFactorFilter,
+  factor: ResolvedVeteranFactor
+): boolean {
+  if (filter.factorId !== factor.id) return false;
+  if (filter.mode === 'exact') return factor.level === filter.minLevel;
+
+  return (
+    factor.level >= filter.minLevel && (filter.maxLevel == null || factor.level <= filter.maxLevel)
+  );
 }
 
 function matchesAncestorIds(
@@ -299,33 +314,29 @@ export function filterAndSortVeterans(
       if (!matchesAncestorIds(veteran, scope, filters.exclude[scope] ?? [], true)) return false;
     }
 
+    if (!groups.length) return true;
+
     const factorsByScope = new Map<FactorScope, ResolvedVeteranFactor[]>();
-    if (
-      !groups.every((group) =>
-        group.some((filter) => {
-          let scoped = factorsByScope.get(filter.scope);
-          if (!scoped) {
-            scoped = veteranFactors(veteran, filter.scope);
-            factorsByScope.set(filter.scope, scoped);
-          }
+    const totalsByScope = new Map<FactorScope, ResolvedVeteranFactor[]>();
 
-          const factors = scoped.filter((factor) => factor.id === filter.factorId);
-          const maximum = filter.mode === 'exact' ? filter.minLevel : (filter.maxLevel ?? Infinity);
-          if (filter.mode === 'total') {
-            const stars = factors.reduce((sum, factor) => sum + factor.level, 0);
-            return stars >= filter.minLevel && stars <= maximum;
-          }
+    return groups.every((group) =>
+      group.some((filter) => {
+        const { scope, mode } = filter;
+        const byScope = mode === 'total' ? totalsByScope : factorsByScope;
+        let factors = byScope.get(scope);
+        if (!factors) {
+          factors =
+            mode === 'total' ? veteranFactorTotals(veteran, scope) : veteranFactors(veteran, scope);
+          byScope.set(scope, factors);
+        }
 
-          const count = factors.filter(
-            (factor) => factor.level >= filter.minLevel && factor.level <= maximum
-          ).length;
+        const required =
+          mode !== 'total' && group.length === 1 ? (requiredCounts.get(key(filter)) ?? 1) : 1;
+        if (required === 1) return factors.some((factor) => matchesVeteranFactor(filter, factor));
 
-          return count >= (group.length === 1 ? (requiredCounts.get(key(filter)) ?? 1) : 1);
-        })
-      )
-    )
-      return false;
-    return true;
+        return factors.filter((factor) => matchesVeteranFactor(filter, factor)).length >= required;
+      })
+    );
   });
 
   function sortableValue(veteran: ProfileVeteran): string | number | null {

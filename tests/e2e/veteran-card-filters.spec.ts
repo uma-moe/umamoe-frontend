@@ -43,7 +43,7 @@ test('cards show compact affinity above combined sparks and retain inline stats 
   await expect(card.getByLabel('Main affinity: 25', { exact: true })).toBeVisible();
   await expect(card.getByLabel('P1 affinity: 10', { exact: true })).toBeVisible();
   await expect(card.getByLabel('P2 affinity: 15', { exact: true })).toBeVisible();
-  await expect(card.locator('.sp-total')).toHaveText('200 SP total');
+  await expect(card.locator('.skill-points')).toHaveText('200 SP');
   await expect(card.locator('.stat-total')).toHaveText('5,020 Total Stats');
   await expect(page.getByRole('navigation', { name: 'Browse by distance' })).toHaveCount(0);
   const name = (await card.locator('.skill-name').first().boundingBox())!;
@@ -62,7 +62,7 @@ test('cards show compact affinity above combined sparks and retain inline stats 
     .click();
 
   await expect(page.locator('.active-filter-chips')).toContainText(
-    'Speed total 6★+ (Veteran + parents)'
+    'Speed total 6★+ (Own + P1 + P2)'
   );
   const matchedSpark = card.getByRole('button', {
     name: 'Filter by Speed: 6 stars (family total)',
@@ -74,7 +74,7 @@ test('cards show compact affinity above combined sparks and retain inline stats 
   await expect(card.locator('.spark.matched')).toHaveCount(1);
   await card.screenshot({ path: testInfo.outputPath('matched-spark.png') });
   await page
-    .getByRole('button', { name: 'Remove Speed total 6★+ (Veteran + parents)', exact: true })
+    .getByRole('button', { name: 'Remove Speed total 6★+ (Own + P1 + P2)', exact: true })
     .click();
 
   await expect(card.locator('.spark.matched')).toHaveCount(0);
@@ -103,6 +103,79 @@ test('cards show compact affinity above combined sparks and retain inline stats 
   );
 });
 
+test('a 7★ Speed search counts only Own, P1 and P2 and shows grandparent matches separately', async ({
+  page,
+  isMobile
+}) => {
+  const [firstParent, secondParent, grandparent] = veteran.succession_chara_array;
+  const fourStarFamily = {
+    ...veteran,
+    factors: [102],
+    succession_chara_array: [
+      { ...firstParent, factor_id_array: [102] },
+      { ...secondParent, factor_id_array: [203] },
+      { ...grandparent, factor_id_array: [103] }
+    ]
+  };
+  const sevenStarFamily = {
+    ...veteran,
+    id: 2,
+    trained_chara_id: 992,
+    factors: [102],
+    succession_chara_array: [
+      { ...firstParent, factor_id_array: [102] },
+      { ...secondParent, factor_id_array: [103] },
+      { ...grandparent, factor_id_array: [203] }
+    ]
+  };
+
+  await page.route('**/api/v4/user/profile/123456789012', (route) =>
+    route.fulfill({ json: { ...profile, veterans: [fourStarFamily, sevenStarFamily] } })
+  );
+  await page.goto('/veterans/123456789012');
+  const cards = page.locator('.veteran-card');
+  await expect(cards).toHaveCount(2);
+
+  if (isMobile) await page.getByRole('button', { name: 'Filters', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Blue stats', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Speed spark', exact: true }).click();
+  await setSliderValue(page.getByRole('slider', { name: 'Stars minimum' }), 7);
+
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.spark.matched .level')).toHaveText('7');
+  await expect(page.locator('.active-filter-chips')).toContainText(
+    'Speed total 7★+ (Own + P1 + P2)'
+  );
+  await page.screenshot({ path: test.info().outputPath('combined-speed.png') });
+
+  await page.getByRole('combobox', { name: 'Where to match' }).click();
+  await expect(page.getByRole('option', { name: /generations?/i })).toHaveCount(0);
+  await page.getByRole('option', { name: 'Grandparents', exact: true }).click();
+  await expect(cards).toHaveCount(0);
+  await setSliderValue(page.getByRole('slider', { name: 'Stars minimum' }), 3);
+
+  if (isMobile) await page.getByRole('button', { name: 'Show 1 veteran' }).click();
+
+  await expect(cards).toHaveCount(1);
+  const familySpeed = cards.getByRole('button', {
+    name: 'Filter by Speed: 4 stars (family total)'
+  });
+  await expect(familySpeed).toBeVisible();
+  await expect(familySpeed.locator('.matched')).toHaveCount(0);
+  const grandparents = page.getByRole('group', { name: 'Grandparents', exact: true });
+  await expect(grandparents.locator('.spark.matched .level')).toHaveText('3');
+  await cards.screenshot({ path: test.info().outputPath('grandparent-match.png') });
+
+  await page.getByRole('button', { name: 'Display options' }).click();
+  await page.getByRole('combobox', { name: 'View', exact: true }).click();
+  await page.getByRole('option', { name: 'Table', exact: true }).click();
+
+  const table = page.getByRole('region', { name: 'Veteran comparison' });
+  await expect(table.getByRole('group', { name: 'Grandparents' })).toBeVisible();
+  await expect(grandparents.locator('.spark.matched .level')).toHaveText('3');
+});
+
 test('spark filters support exact stars, scope and family totals without opening unrelated filters', async ({
   page
 }, testInfo) => {
@@ -118,16 +191,14 @@ test('spark filters support exact stars, scope and family totals without opening
   const scopeControl = page.getByRole('combobox', { name: 'Where to match', exact: true });
   const minimum = page.getByRole('slider', { name: 'Stars minimum', exact: true });
   const maximum = page.getByRole('slider', { name: 'Stars maximum', exact: true });
-  await expect(scopeControl).toContainText('Any generation');
+  await expect(scopeControl).toContainText('Own + P1 + P2');
   for (const [label, cap] of [
-    ['Any generation', 9],
-    ['Main', 3],
-    ['Parents', 6],
+    ['Own', 3],
+    ['P1 + P2', 6],
     ['Grandparents', 12],
-    ['Main + parents', 9],
     ['P1', 3],
     ['P2', 3],
-    ['Any generation', 9]
+    ['Own + P1 + P2', 9]
   ] as const) {
     await scopeControl.click();
     await page.getByRole('option', { name: label, exact: true }).click();
@@ -137,20 +208,23 @@ test('spark filters support exact stars, scope and family totals without opening
 
   await minimum.press('End');
   await scopeControl.click();
-  await page.getByRole('option', { name: 'Main', exact: true }).click();
+  await page.getByRole('option', { name: 'Own', exact: true }).click();
   await expect(minimum).toHaveValue('3');
   await expect(maximum).toHaveValue('3');
   await scopeControl.click();
-  await page.getByRole('option', { name: 'Any generation', exact: true }).click();
+  await page.getByRole('option', { name: 'Own + P1 + P2', exact: true }).click();
   await page.getByRole('button', { name: 'Spark options for rule 1', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Sum stars across family', exact: true }).uncheck();
   await page.keyboard.press('Escape');
+  await expect(scopeControl).toContainText('Any slot');
   await expect(maximum).toHaveAttribute('max', '3');
   await page.getByRole('slider', { name: 'Stars minimum', exact: true }).press('Home');
   await page.getByRole('slider', { name: 'Stars minimum', exact: true }).press('ArrowRight');
   await page.getByRole('slider', { name: 'Stars maximum', exact: true }).press('Home');
   await expect(page.getByRole('slider', { name: 'Stars minimum', exact: true })).toHaveValue('2');
   await expect(page.getByRole('slider', { name: 'Stars maximum', exact: true })).toHaveValue('2');
+  await expect(page.locator('.veteran-card')).toHaveCount(0);
+
   const scope = page.getByRole('combobox', { name: 'Where to match', exact: true });
   await expect(scope).toBeVisible();
   await expect(page.locator('.rule-heading').getByRole('button')).toHaveCount(2);
@@ -174,7 +248,7 @@ test('spark filters support exact stars, scope and family totals without opening
     .toBe(true);
 
   await page.screenshot({ path: testInfo.outputPath('spark-scope-select.png') });
-  await page.getByRole('option', { name: 'Main', exact: true }).click();
+  await page.getByRole('option', { name: 'Own', exact: true }).click();
   await expect(page.getByText('No veterans match your filters.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Spark options for rule 1', exact: true }).click();
   const options = page.getByRole('dialog', { name: 'Spark options for rule 1', exact: true });
@@ -187,8 +261,8 @@ test('spark filters support exact stars, scope and family totals without opening
   ).toBeFocused();
 
   await scope.click();
-  await page.getByRole('option', { name: 'Main + parents', exact: true }).click();
-  await expect(scope).toContainText('Main + parents');
+  await page.getByRole('option', { name: 'Own + P1 + P2', exact: true }).click();
+  await expect(scope).toContainText('Own + P1 + P2');
   await scope.press('ArrowDown');
   await scope.press('Escape');
   await expect(scope).toHaveAttribute('aria-expanded', 'false');
@@ -218,13 +292,14 @@ test('spark filters support exact stars, scope and family totals without opening
   const operator = page.getByRole('radiogroup', { name: 'Rule 2 operator', exact: true });
   await operator.getByRole('radio', { name: 'OR', exact: true }).click();
   await expect(page.locator('.veteran-card')).toHaveCount(1);
+  await expect(page.locator('.veteran-card .spark.matched .name')).toHaveText('Dirt');
   await operator.getByRole('radio', { name: 'AND', exact: true }).click();
   await expect(page.locator('.veteran-card')).toHaveCount(0);
   await operator.getByRole('radio', { name: 'OR', exact: true }).click();
   await expect(page.locator('.veteran-card')).toHaveCount(1);
   const secondRule = page.locator('.requirement').nth(1);
   await secondRule.getByRole('combobox', { name: 'Where to match', exact: true }).click();
-  await page.getByRole('option', { name: 'Main', exact: true }).click();
+  await page.getByRole('option', { name: 'Own', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('two-spark-rules.png') });
   await expect(operator.getByRole('radio', { name: 'OR', exact: true })).toBeChecked();
   await secondRule.getByRole('slider', { name: 'Stars maximum', exact: true }).press('End');
@@ -282,7 +357,7 @@ test('spark browsing keeps optional settings in one menu and retains range editi
     page.viewportSize()!.width < 1024 ? 135 : 95
   );
   await matcher.getByRole('combobox', { name: 'Where to match', exact: true }).click();
-  await page.getByRole('option', { name: 'Main', exact: true }).click();
+  await page.getByRole('option', { name: 'Own', exact: true }).click();
   await matcher.getByRole('slider', { name: 'Stars minimum', exact: true }).press('End');
   await matcher.getByRole('button', { name: 'Spark options for rule 1', exact: true }).click();
   await matcher.getByRole('combobox', { name: 'Spark', exact: true }).click();
@@ -447,7 +522,7 @@ test('sidebar controls expand fifty sparks inline, switch sources and keep skill
     .click();
 
   await expect(page.locator('.active-filter-chips')).toContainText(
-    target.text + ' total 6★+ (Veteran + parents)'
+    target.text + ' total 6★+ (Own + P1 + P2)'
   );
   await expect(card.locator('.sparks .matched').first()).toBeVisible();
   await expect(card.locator('.card-aptitudes')).toBeVisible();

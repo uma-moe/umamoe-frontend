@@ -31,21 +31,11 @@
   let filtersOpen = $state(false);
 
   const sparkDefaults: VeteranFactorFilter[] = [
-    { factorId: 10, minLevel: 1, scope: 'any', mode: 'total' },
-    { factorId: 20, minLevel: 1, scope: 'any', mode: 'total', operator: 'and' }
+    { factorId: 10, minLevel: 1, scope: 'family', mode: 'total' },
+    { factorId: 20, minLevel: 1, scope: 'family', mode: 'total', operator: 'and' }
   ];
 
   let sparkRules = $state(structuredClone(sparkDefaults));
-
-  const scopeLabels = {
-    parent: 'Main',
-    grandparent: 'Parents',
-    greatgrandparent: 'Grandparents',
-    family: 'Main + parents',
-    any: 'Any generation',
-    p1: 'P1',
-    p2: 'P2'
-  };
 
   const characters = new Map([
     [101301, { id: '101301', name: 'Mejiro McQueen', image: mejiroMcQueenImage }],
@@ -142,7 +132,6 @@
       <ProfileVeteranSparkMatcher
         bind:filters={sparkRules}
         {characters}
-        {scopeLabels}
       /><Button
         variant="ghost"
         size="sm"

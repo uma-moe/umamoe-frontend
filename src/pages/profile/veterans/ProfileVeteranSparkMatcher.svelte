@@ -10,35 +10,33 @@
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import Slider from '@/components/controls/Slider.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
+  import { sparkScopeLabel } from './roster/roster-options';
 
   let {
     filters = $bindable([]),
     category = $bindable('all'),
-    characters,
-    scopeLabels
+    characters
   }: {
     filters?: VeteranFactorFilter[];
     category?: string;
     characters: Map<number, CharacterData>;
-    scopeLabels: Record<FactorScope, string>;
   } = $props();
+
+  const sparkScopes: FactorScope[] = [
+    'family',
+    'parent',
+    'p1',
+    'p2',
+    'grandparent',
+    'greatgrandparent'
+  ];
 
   const factors = $derived(factorOptions());
 
-  const scopes: Record<FactorScope, string> = {
-    parent: 'Main',
-    grandparent: 'Parents',
-    greatgrandparent: 'Grandparents',
-    family: 'Main + parents',
-    any: 'Any generation',
-    p1: 'P1',
-    p2: 'P2'
-  };
-
   function starCap(scope: FactorScope, mode: VeteranFactorFilter['mode']) {
-    return mode !== 'total'
-      ? 3
-      : { any: 9, family: 9, greatgrandparent: 12, grandparent: 6, parent: 3, p1: 3, p2: 3 }[scope];
+    if (mode !== 'total') return 3;
+
+    return { family: 9, greatgrandparent: 12, grandparent: 6, parent: 3, p1: 3, p2: 3 }[scope];
   }
 
   function update(index: number, patch: Partial<VeteranFactorFilter>) {
@@ -55,7 +53,7 @@
       index = filters.length;
       filters = [
         ...filters,
-        { factorId, minLevel: 1, scope: 'any', mode: 'total', operator: 'and' }
+        { factorId, minLevel: 1, scope: 'family', mode: 'total', operator: 'and' }
       ];
     }
 
@@ -220,13 +218,15 @@
                 label="Where to match"
                 hideLabel
                 value={filter.scope}
-                options={Object.keys(scopeLabels).map((scope) => ({
+                options={sparkScopes.map((scope) => ({
                   value: scope,
-                  label: scopes[scope as FactorScope]
+                  label: sparkScopeLabel(scope, filter.mode)
                 }))}
                 onchange={(value) => {
-                  const scope = value as FactorScope,
-                    cap = starCap(scope, filter.mode);
+                  const scope = sparkScopes.find((option) => option === value);
+                  if (scope == null) return;
+
+                  const cap = starCap(scope, filter.mode);
                   update(index, {
                     scope,
                     maxLevel: filter.maxLevel == null ? undefined : Math.min(cap, filter.maxLevel),
@@ -261,14 +261,7 @@
               tone={type === 0 ? 'blue' : type === 1 ? 'pink' : type === 5 ? 'green' : 'white'}
               showTicks={cap <= 9}
               showTickLabels={cap <= 9}
-              tickLabels={Array.from(
-                { length: cap },
-                (_, i) =>
-                  i +
-                  1 +
-                  '★' +
-                  (filter.scope === 'any' && filter.mode === 'total' && i + 1 === cap ? '+' : '')
-              )}
+              tickLabels={Array.from({ length: cap }, (_, i) => `${i + 1}★`)}
               onchange={(min, max) => setRange(index, min, max ?? cap)}
             />
           </div>

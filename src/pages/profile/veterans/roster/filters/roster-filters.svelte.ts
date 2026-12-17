@@ -11,7 +11,7 @@ import type { ProfileVeteran } from '../../../profile-repository';
 import {
   allDistances,
   allStyles,
-  scopeLabels,
+  sparkScopeLabel,
   statFields,
   type AptitudeField,
   type CollectionSortField,
@@ -320,7 +320,20 @@ export class RosterFilters {
   }
 
   sparkLabel(filter: VeteranFactorFilter) {
-    return `${this.factors.find((factor) => Number(factor.id) === filter.factorId)?.text ?? `Factor ${filter.factorId}`} ${filter.mode === 'total' ? 'total ' : ''}${filter.minLevel}${filter.maxLevel != null ? '–' + filter.maxLevel : ''}★${filter.mode === 'exact' ? ' exactly' : filter.maxLevel != null ? '' : '+'} (${scopeLabels[filter.scope]})`;
+    const name =
+      this.factors.find((factor) => Number(factor.id) === filter.factorId)?.text ??
+      `Factor ${filter.factorId}`;
+    const scope = sparkScopeLabel(filter.scope, filter.mode);
+    const total = filter.mode === 'total' ? 'total ' : '';
+    let stars = `${filter.minLevel}★+`;
+
+    if (filter.mode === 'exact') {
+      stars = `${filter.minLevel}★ exactly`;
+    } else if (filter.maxLevel != null) {
+      stars = `${filter.minLevel}–${filter.maxLevel}★`;
+    }
+
+    return `${name} ${total}${stars} (${scope})`;
   }
 
   /** Adds characters to one include/exclude rule and drops them from the opposite rule. */
