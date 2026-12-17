@@ -15,7 +15,6 @@
     allStyles,
     distanceOptions,
     filterTabs,
-    scopeLabels,
     sparkCategories,
     styleOptions,
     toggleChoice
@@ -216,7 +215,6 @@
           bind:filters={filters.selectedFactors}
           bind:category={filters.factorCategory}
           {characters}
-          {scopeLabels}
         />
       </section>
     {/if}

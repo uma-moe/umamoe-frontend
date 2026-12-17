@@ -123,8 +123,8 @@
       {#if source === 'family'}
         Own + P1 + P2
       {:else}
-        {selectedSparkSource?.label}
-        <span>{', ' + selectedSparkSource?.description}</span>
+        {selectedSparkSource?.label},
+        <span>{selectedSparkSource?.description}</span>
       {/if}
     </p>
   </header>

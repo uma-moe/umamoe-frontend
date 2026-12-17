@@ -1,6 +1,11 @@
 import { statusRankIcon, statIcon } from '@/lib/game-assets/art-links';
 import { getRankInfoFromLabel } from '@/lib/rank';
-import type { AncestorScope, VeteranSortField } from '@/lib/profile/veterans/profile-veterans';
+import type {
+  AncestorScope,
+  FactorScope,
+  VeteranFactorFilter,
+  VeteranSortField
+} from '@/lib/profile/veterans/profile-veterans';
 
 export type StatField = 'speed' | 'stamina' | 'power' | 'guts' | 'wiz';
 
@@ -115,14 +120,27 @@ export const moodOptions = [
 ];
 
 export const scopeLabels = {
-  p1: 'P1 only',
-  p2: 'P2 only',
-  any: 'Any generation',
-  family: 'Veteran + parents',
   parent: 'Veteran',
   grandparent: 'Parents',
   greatgrandparent: 'Grandparents'
 };
+
+export function sparkScopeLabel(scope: FactorScope, mode: VeteranFactorFilter['mode']) {
+  switch (scope) {
+    case 'family':
+      return mode === 'total' ? 'Own + P1 + P2' : 'Any slot';
+    case 'parent':
+      return 'Own';
+    case 'p1':
+      return 'P1';
+    case 'p2':
+      return 'P2';
+    case 'grandparent':
+      return mode === 'total' ? 'P1 + P2' : 'Either parent';
+    case 'greatgrandparent':
+      return 'Grandparents';
+  }
+}
 
 export const generations: Array<{ scope: AncestorScope; label: string }> = [
   { scope: 'parent', label: 'This veteran' },
