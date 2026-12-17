@@ -76,14 +76,18 @@ export function restorePlan(saved: unknown): HpPlan {
 
   for (const key of ['positionFight', 'rushed', 'paceDown', 'duel'] as const) {
     const item = record(data[key]);
-    if (item)
-      plan[key] = {
-        on: item.on === true,
-        seconds: typeof item.seconds === 'number' && item.seconds > 0 ? item.seconds : null
-      };
+    if (!item) continue;
+
+    if (typeof item.on === 'boolean') plan[key].on = item.on;
+
+    const seconds = item.seconds;
+    if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) {
+      plan[key].seconds = seconds;
+    }
   }
 
-  plan.downhill = data.downhill === true;
+  if (typeof data.downhill === 'boolean') plan.downhill = data.downhill;
+
   // Debuffs used to be one count of a chosen percent; keep them as white or gold, whichever is nearer.
   const debuffs = record(data.debuffs);
   if (debuffs && 'count' in debuffs) {

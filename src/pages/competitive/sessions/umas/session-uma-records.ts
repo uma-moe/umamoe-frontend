@@ -62,6 +62,7 @@ export interface UmaRun {
   rushedSeconds?: number;
   dueled: boolean;
   spotStruggle: boolean;
+  spotStruggleSeconds?: number;
   dodgingDangerEarly: boolean;
   hpEvents: HpSkillEvent[];
 }
@@ -321,6 +322,7 @@ function buildUmaRun(
       : undefined;
 
   const duelSeconds = modeDuration(horse, flags, ['dueling']);
+  const spotStruggleSeconds = modeDuration(horse, flags, ['spotStruggle']);
   const paceUp = modeDuration(horse, flags, [
     'positionKeepSpeedUp',
     'positionKeepOvertake',
@@ -365,7 +367,8 @@ function buildUmaRun(
     rushed: marks.rushed.has(runner.index) || (rushedSeconds ?? 0) > 0,
     rushedSeconds,
     dueled: marks.duels.has(runner.index) || (duelSeconds ?? 0) > 0,
-    spotStruggle: marks.spotStruggles.has(runner.index),
+    spotStruggle: marks.spotStruggles.has(runner.index) || (spotStruggleSeconds ?? 0) > 0,
+    spotStruggleSeconds,
     dodgingDangerEarly,
     hpEvents: runHpEvents(capture, runner.index, options)
   };

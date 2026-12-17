@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { makeDemoRaces } from '../../demo-races';
 import { buildSessionTeamContext, scopeToTeamFocus } from '../team/session-team-focus';
 import {
@@ -148,6 +148,42 @@ describe('focused Uma records', () => {
       '2 races: Triple 7s (pre-late), Shake It Out (late)\n' +
         '1 race: Gourmand (pre-late), Shake It Out (late)'
     );
+  });
+
+  it('sums spot struggle spans and keeps event-only triggers without inventing a time', () => {
+    const [base] = races;
+    assert.isDefined(base);
+
+    const focusedRunners = base.runners.slice(0, 1);
+    const spans = [
+      { startTime: 7, endTime: 9, mask: 64 },
+      { startTime: 9, endTime: 11, mask: 0 },
+      { startTime: 11, endTime: 12.5, mask: 64 }
+    ];
+    const measured = {
+      ...base,
+      events: [],
+      detailed: {
+        engineBuild: 'test',
+        seed: 1,
+        replay: { data: '' },
+        annotations: {
+          schemaVersion: 7,
+          flags: { spotStruggle: 64 },
+          horses: [{ horseIndex: 0, spans }]
+        }
+      }
+    };
+    const eventOnly = { ...base, events: [{ frameTime: 7, type: 4, params: [0] }] };
+
+    const [record] = buildUmaRecords([
+      { raceIndex: 0, capture: measured, focusedRunners },
+      { raceIndex: 1, capture: eventOnly, focusedRunners }
+    ]);
+
+    expect(record?.runs[0]).toMatchObject({ spotStruggle: true, spotStruggleSeconds: 3.5 });
+    expect(record?.runs[1]?.spotStruggle).toBe(true);
+    expect(record?.runs[1]?.spotStruggleSeconds).toBeUndefined();
   });
 
   it('splits spot struggle analysis by early Dodging Danger when learned', () => {

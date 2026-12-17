@@ -159,7 +159,7 @@
       disabled={simulatorRoster.umas.length >= 18}
       onclick={() => edit()}
     >
-      Add Uma
+      Add <span class="action-detail">Uma</span>
     </Button>
     <Menu
       label="Import"
@@ -197,7 +197,7 @@
         disabled={!simulatorRoster.umas.length}
         onclick={clearField}
       >
-        Clear field
+        Clear <span class="action-detail">field</span>
       </Button>
     {/if}
   {/snippet}
