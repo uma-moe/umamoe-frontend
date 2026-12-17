@@ -1,0 +1,146 @@
+.career-intel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.intel-pace-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.intel-pace-banner strong {
+  color: var(--color-text);
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pace-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+:global([data-stage-layout='tall']) .pace-strip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:global([data-stage-layout='tall']) .pace-kpi:nth-child(3) {
+  padding-left: 0;
+  border-left: 0;
+}
+
+:global([data-stage-layout='tall']) .pace-kpi:nth-child(n + 3) {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pace-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.pace-kpi:first-child {
+  padding-left: 0;
+}
+
+.pace-kpi + .pace-kpi {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.pace-kpi span {
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--color-text-subtle);
+  white-space: nowrap;
+}
+
+.pace-kpi strong {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.pace-kpi small {
+  font-size: 10px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spark-readiness-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-readiness-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.spark-readiness-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.spark-readiness-title {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.spark-readiness-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.spark-readiness-metrics strong {
+  color: var(--color-text);
+  font-weight: 750;
+}
+
+.spark-pace-link {
+  --control-height: 22px;
+  flex: none;
+}
+
+.spark-pace-link :global(.ui-button--sm) {
+  box-sizing: border-box;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  border-color: var(--border-primary);
+}
+
+.career-intel-body :global(.aptitude-grid.compact) {
+  border: 0;
+  padding: 4px 0 0;
+  background: transparent;
+}

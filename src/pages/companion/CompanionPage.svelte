@@ -32,6 +32,7 @@
   import { connectCareerSelection, type SelectionStatus } from './career/sync/selection-sync';
   import type { SetupStepId, SetupUmaRecord } from './career/setup/setup-library';
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
+  import { inspectLiveCareerPresence } from './companion-career-session';
   import type { DesktopWindowAction } from './companion-live-state';
   import {
     chooseCompanionStageLayout,
@@ -183,18 +184,9 @@
     widgetPreview = null;
   });
 
-  const hasLiveCareer = $derived(
-    Boolean(
-      session.liveTurn ||
-      (session.livePacket && session.livePacket.kind !== 'static' && session.livePacket.turn > 0) ||
-      session.liveFactors
-    )
-  );
-  const liveTurnNumber = $derived(
-    session.livePacket && session.livePacket.kind !== 'static' && session.livePacket.turn > 0
-      ? session.livePacket.turn
-      : (session.liveTurn?.turn ?? null)
-  );
+  const liveCareerPresence = $derived(inspectLiveCareerPresence(session));
+  const hasLiveCareer = $derived(liveCareerPresence.hasActivity);
+  const liveTurnNumber = $derived(liveCareerPresence.turnNumber);
   const fitViewportHeight = $derived(
     activeTab === 'career' && careerEndView !== 'reroll' && (hasLiveCareer || careerCockpitActive)
   );

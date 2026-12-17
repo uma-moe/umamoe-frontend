@@ -366,6 +366,13 @@
       >
         Running 100 career race samples against {preview.runners.length - 1} opponents...
       </div>
+    {:else if preview.stage === 'started'}
+      <div
+        class="prerace-loading"
+        role="status"
+      >
+        Pre-race odds stop once the race starts.
+      </div>
     {:else if baseline && recommendation && analysis}
       <div class="prerace-grid">
         <div class="prerace-col prerace-col-verdict">
