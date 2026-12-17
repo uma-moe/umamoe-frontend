@@ -1,37 +1,56 @@
 import { simulatorRepository } from '@/pages/simulator/simulator-repository';
-import type { HttpError } from '@/services/http/http-client';
 import { createRequestPacer } from '@/services/http/request-pacer';
 import type { PreRaceSimulatorClient } from './career-race-odds';
 
-// The analysis retries run_in_progress after a short delay itself, and that refusal has no Retry-After.
-function isRunInProgress({ body }: HttpError): boolean {
-  return (
-    typeof body === 'object' && body !== null && 'error' in body && body.error === 'run_in_progress'
+const RUN_IN_PROGRESS_RETRY_DELAY_MS = 750;
+
+function isRunInProgress(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if ('status' in error && error.status !== 429) return false;
+  const body = (error as { body?: unknown }).body;
+  return Boolean(
+    body && typeof body === 'object' && 'error' in body && body.error === 'run_in_progress'
   );
 }
 
-// The API lets each user start 1 Monte Carlo and 4 comparisons a minute.
-const monteCarloRequests = createRequestPacer({
-  limit: 1,
-  windowMs: 60_000,
-  waitsOut: (error) => !isRunInProgress(error)
-});
-const comparisonRequests = createRequestPacer({
-  limit: 4,
+// The API allows 8 career pre-race requests a minute per user.
+const careerPreRaceRequests = createRequestPacer({
+  limit: 8,
   windowMs: 60_000,
   waitsOut: (error) => !isRunInProgress(error)
 });
 
-/** Pre-race analysis runs on its own, so it waits for a free slot instead of showing the rate limit notice. */
+function waitBeforeRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Cancelled', 'AbortError'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Cancelled', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export const preRaceSimulator: PreRaceSimulatorClient = {
-  monteCarlo: (run) =>
-    monteCarloRequests.send(
-      () => simulatorRepository.monteCarlo({ ...run, rateLimitNotice: false }),
-      run.signal
-    ),
-  comparison: (run) =>
-    comparisonRequests.send(
-      () => simulatorRepository.comparison({ ...run, rateLimitNotice: false }),
-      run.signal
-    )
+  async careerPreRace(run) {
+    const submit = () =>
+      careerPreRaceRequests.send(
+        () => simulatorRepository.careerPreRace({ ...run, rateLimitNotice: false }),
+        run.signal
+      );
+    try {
+      return await submit();
+    } catch (error) {
+      if (!isRunInProgress(error) || run.signal?.aborted) throw error;
+      await waitBeforeRetry(RUN_IN_PROGRESS_RETRY_DELAY_MS, run.signal);
+      return submit();
+    }
+  }
 };

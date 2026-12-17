@@ -544,6 +544,108 @@ export interface OptimizeResult {
   report: OptimizeReport;
 }
 
+export type RunningStyleSimName = 'Nige' | 'Senko' | 'Sashi' | 'Oikomi' | 'Oonige';
+
+export type CareerPreRaceShortCircuit =
+  | 'none'
+  | 'scan_disabled'
+  | 'baseline_safe'
+  | 'free_style_safe'
+  | 'single_skill_safe'
+  | 'combos_disabled';
+
+export interface CareerPreRaceThreatResult {
+  source_input_index: number;
+  win_pct: number;
+  avg_place: number;
+}
+
+export interface CareerPreRaceOddsSummaryResult {
+  runs: number;
+  target_rank: number;
+  goal_protection_rank: number | null;
+  win_count: number;
+  win_pct: number;
+  target_pass_count: number;
+  target_pass_pct: number;
+  fail_count: number;
+  fail_pct: number;
+  raw_target_pass_pct: number;
+  raw_fail_pct: number;
+  reroll_count: number;
+  reroll_pct: number;
+  top3_pct: number;
+  top5_pct: number;
+  avg_place: number;
+  best_place: number;
+  worst_place: number;
+  finish_histogram: [number, number, number, number, number];
+  full_spurt_pct: number;
+  survived_pct: number;
+  avg_hp_deficit: number;
+  hp_shortage: boolean;
+  top_threats: CareerPreRaceThreatResult[];
+}
+
+export interface CareerPreRaceStyleOutcomeResult {
+  running_style: RunningStyleSimName;
+  summary: CareerPreRaceOddsSummaryResult;
+  target_gain_pct: number;
+  win_gain_pct: number;
+  meets_safe_target: boolean;
+}
+
+export interface CareerPreRaceSkillOutcomeResult {
+  id: string;
+  skill_ids: number[];
+  sp_cost: number;
+  summary: CareerPreRaceOddsSummaryResult;
+  target_gain_pct: number;
+  win_gain_pct: number;
+  fail_drop_pct: number;
+  gain_per_100_sp: number;
+  meets_safe_target: boolean;
+}
+
+export interface CareerPreRaceComboOutcomeResult {
+  id: string;
+  candidate_ids: [string, string];
+  skill_ids: number[];
+  sp_cost: number;
+  summary: CareerPreRaceOddsSummaryResult;
+  target_gain_pct: number;
+  win_gain_pct: number;
+  fail_drop_pct: number;
+  gain_per_100_sp: number;
+  meets_safe_target: boolean;
+}
+
+export interface CareerPreRaceApiResult {
+  schema_version: 1;
+  engine_build: string;
+  source_input_index: number;
+  runs: number;
+  seeds: number[];
+  target_rank: number;
+  goal_protection_rank: number | null;
+  safe_target_pct: number;
+  baseline: CareerPreRaceOddsSummaryResult;
+  baseline_result?: MonteCarloResult;
+  styles: CareerPreRaceStyleOutcomeResult[];
+  skills: CareerPreRaceSkillOutcomeResult[];
+  combos: CareerPreRaceComboOutcomeResult[];
+  short_circuit: CareerPreRaceShortCircuit;
+  checked_skill_count: number;
+  checked_combo_count: number;
+  warnings?: Array<{
+    code: string;
+    message: string;
+    race?: number;
+    runner?: number;
+    skill_id?: number;
+  }>;
+}
+
 export interface SimulatorRun<T> {
   result: T;
   raw: string;
@@ -763,7 +865,10 @@ export function createSimulatorRepository(request: SimulatorHttpRequest) {
     { body, signal, rateLimitNotice }: SimulatorRunRequest
   ): Promise<SimulatorRun<T>> {
     let bytes: string | ArrayBuffer;
-    const binary = body.output_format === 'msgpack' || path.endsWith('/comparison');
+    const binary =
+      body.output_format === 'msgpack' ||
+      path.endsWith('/comparison') ||
+      (path.endsWith('/career-pre-race') && body.output_format !== 'json');
     try {
       bytes = await request(path, {
         method: 'POST',
@@ -820,6 +925,8 @@ export function createSimulatorRepository(request: SimulatorHttpRequest) {
     batch: (run: SimulatorRunRequest) => post<SimulatorBatchResult>('/api/sim/batch', run),
     monteCarlo: (run: SimulatorRunRequest) => post<MonteCarloResult>('/api/sim/monte-carlo', run),
     comparison: (run: SimulatorRunRequest) => post<BuildComparison>('/api/sim/comparison', run),
+    careerPreRace: (run: SimulatorRunRequest) =>
+      post<CareerPreRaceApiResult>('/api/sim/career-pre-race', run),
     // One race with full diagnostics; `/race` takes the normalized race as `input`.
     detailedReplay: (run: SimulatorRunRequest) =>
       post<DetailedReplay>('/api/sim/race', { ...run, body: { input: run.body } }),

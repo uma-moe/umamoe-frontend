@@ -1,6 +1,8 @@
+import { encode } from '@msgpack/msgpack';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/services/http/http-client';
 import { createSimulatorRepository } from './simulator-repository';
+import { validateSimulatorResponse } from './simulator-response';
 
 describe('simulator lab repository', () => {
   it.each([null, [], { alternatives: [null] }, { alternatives: [['missing result']] }])(
@@ -364,5 +366,178 @@ describe('simulator lab repository', () => {
     });
 
     await expect(repository.optimize({ body: {} })).rejects.toThrow(/purchases\[0\]\.skills\[0\]/);
+  });
+
+  it('requests career pre-race as binary by default and JSON when requested', async () => {
+    const summary = {
+      runs: 2,
+      target_rank: 1,
+      goal_protection_rank: null,
+      win_count: 1,
+      win_pct: 50,
+      target_pass_count: 1,
+      target_pass_pct: 50,
+      fail_count: 1,
+      fail_pct: 50,
+      raw_target_pass_pct: 50,
+      raw_fail_pct: 50,
+      reroll_count: 0,
+      reroll_pct: 0,
+      top3_pct: 100,
+      top5_pct: 100,
+      avg_place: 1.5,
+      best_place: 1,
+      worst_place: 2,
+      finish_histogram: [1, 1, 0, 0, 0],
+      full_spurt_pct: 100,
+      survived_pct: 100,
+      avg_hp_deficit: 0,
+      hp_shortage: false,
+      top_threats: []
+    };
+    const baselineResult = {
+      schema_version: 5,
+      engine_build: 'fixture',
+      runs: 2,
+      seeds: [1, 2],
+      finish_order: [
+        [0, 1],
+        [1, 0]
+      ],
+      finish_times: [
+        [80, 81],
+        [81, 80]
+      ]
+    };
+    const result = {
+      schema_version: 1,
+      engine_build: 'fixture',
+      source_input_index: 0,
+      runs: 2,
+      seeds: [1, 2],
+      target_rank: 1,
+      goal_protection_rank: null,
+      safe_target_pct: 85,
+      baseline: summary,
+      baseline_result: baselineResult,
+      styles: [],
+      skills: [],
+      combos: [],
+      short_circuit: 'none',
+      checked_skill_count: 0,
+      checked_combo_count: 0
+    };
+    const packed = encode(result);
+    const request = vi.fn(async (_path: string, options?: { responseType?: string }) =>
+      options?.responseType === 'arrayBuffer'
+        ? packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength)
+        : JSON.stringify(result)
+    );
+    const repository = createSimulatorRepository(request);
+    const binaryBody = { input: { runners: [{}, {}] }, output_format: 'msgpack' };
+
+    const binaryRun = await repository.careerPreRace({ body: binaryBody });
+
+    expect(request).toHaveBeenCalledWith('/api/sim/career-pre-race', {
+      method: 'POST',
+      headers: { accept: 'application/msgpack' },
+      browserProof: false,
+      body: binaryBody,
+      responseType: 'arrayBuffer'
+    });
+    expect(binaryRun.result.schema_version).toBe(1);
+
+    const jsonBody = { input: { runners: [{}, {}] }, output_format: 'json' };
+    const jsonRun = await repository.careerPreRace({ body: jsonBody });
+    expect(request).toHaveBeenLastCalledWith('/api/sim/career-pre-race', {
+      method: 'POST',
+      headers: { accept: 'application/json' },
+      browserProof: false,
+      body: jsonBody,
+      responseType: 'text'
+    });
+    expect(jsonRun.result.short_circuit).toBe('none');
+  });
+
+  it('validates career pre-race summaries, seeds, and baseline results', () => {
+    const summary = {
+      runs: 2,
+      target_rank: 1,
+      goal_protection_rank: null,
+      win_count: 1,
+      win_pct: 50,
+      target_pass_count: 1,
+      target_pass_pct: 50,
+      fail_count: 1,
+      fail_pct: 50,
+      raw_target_pass_pct: 50,
+      raw_fail_pct: 50,
+      reroll_count: 0,
+      reroll_pct: 0,
+      top3_pct: 100,
+      top5_pct: 100,
+      avg_place: 1.5,
+      best_place: 1,
+      worst_place: 2,
+      finish_histogram: [1, 1, 0, 0, 0],
+      full_spurt_pct: 100,
+      survived_pct: 100,
+      avg_hp_deficit: 0,
+      hp_shortage: false,
+      top_threats: []
+    };
+    const baselineResult = {
+      schema_version: 5,
+      engine_build: 'fixture',
+      runs: 2,
+      seeds: [1, 2],
+      finish_order: [
+        [0, 1],
+        [1, 0]
+      ],
+      finish_times: [
+        [80, 81],
+        [81, 80]
+      ]
+    };
+    const result = {
+      schema_version: 1,
+      engine_build: 'fixture',
+      source_input_index: 0,
+      runs: 2,
+      seeds: [1, 2],
+      target_rank: 1,
+      goal_protection_rank: null,
+      safe_target_pct: 85,
+      baseline: summary,
+      baseline_result: baselineResult,
+      styles: [],
+      skills: [],
+      combos: [],
+      short_circuit: 'none',
+      checked_skill_count: 0,
+      checked_combo_count: 0
+    };
+    const body = { input: { runners: [{}, {}] } };
+
+    expect(() => validateSimulatorResponse('/api/sim/career-pre-race', body, result)).not.toThrow();
+    expect(() =>
+      validateSimulatorResponse('/api/sim/career-pre-race', body, { ...result, seeds: [1] })
+    ).toThrow(/incompatible results/);
+    expect(() =>
+      validateSimulatorResponse('/api/sim/career-pre-race', body, { ...result, baseline: null })
+    ).toThrow(/incompatible results/);
+    expect(() =>
+      validateSimulatorResponse('/api/sim/career-pre-race', body, {
+        ...result,
+        baseline_result: {
+          ...baselineResult,
+          finish_order: [
+            [0, 0],
+            [1, 0]
+          ]
+        }
+      })
+    ).toThrow(/incompatible results/);
   });
 });
