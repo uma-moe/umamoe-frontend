@@ -14,6 +14,7 @@
   import {
     BUILD_CODE_VERSION,
     buildCodeRunner,
+    type BuildCode,
     type BuildCodePage
   } from './setup/build/code/build-code';
   import HpRaceSection from './setup/hp/HpRaceSection.svelte';
@@ -272,6 +273,26 @@
     showResult();
   }
 
+  function currentCode(): BuildCode {
+    const uma = $state.snapshot(simulatorRunner.uma);
+
+    return {
+      version: BUILD_CODE_VERSION,
+      ...(course ? { courseId: course.course_id } : {}),
+      racedef: {
+        ground: Number(simulatorSession.ground),
+        weather: Number(simulatorSession.weather),
+        season: Number(simulatorSession.season),
+        time: Number(simulatorSession.startTime)
+      },
+      uma1: buildCodeRunner(uma, course),
+      page: {
+        tab: 'stamina',
+        setup: { ...$state.snapshot(hpCalculator), uma }
+      }
+    };
+  }
+
   /** The HP calculator takes one runner: the build's first. */
   function importRunner({ umas: [uma] }: BuildCodeImport): void {
     if (uma) simulatorRunner.uma = uma;
@@ -302,6 +323,7 @@
         bind:uma={simulatorRunner.uma}
         green={hpCalculator.plan.green}
         {course}
+        {currentCode}
         oncode={() => (codeOpen = true)}
         onjson={() => (jsonOpen = true)}
         onscreenshot={() => (screenshotOpen = true)}
@@ -359,21 +381,6 @@
 <BuildCodeDialog
   bind:open={codeOpen}
   target="stamina"
-  current={() => ({
-    version: BUILD_CODE_VERSION,
-    ...(course ? { courseId: course.course_id } : {}),
-    racedef: {
-      ground: Number(simulatorSession.ground),
-      weather: Number(simulatorSession.weather),
-      season: Number(simulatorSession.season),
-      time: Number(simulatorSession.startTime)
-    },
-    uma1: buildCodeRunner($state.snapshot(simulatorRunner.uma), course),
-    page: {
-      tab: 'stamina',
-      setup: { ...$state.snapshot(hpCalculator), uma: $state.snapshot(simulatorRunner.uma) }
-    }
-  })}
   onrestore={restoreTab}
   onimport={importRunner}
 />

@@ -15,6 +15,8 @@
   import OwnedSkills from './OwnedSkills.svelte';
   import RunnerCharacterPicker from './RunnerCharacterPicker.svelte';
   import SimulatorVeteranPicker from '../veterans/SimulatorVeteranPicker.svelte';
+  import CopyBuildCodeButton from '../build/code/CopyBuildCodeButton.svelte';
+  import type { BuildCode } from '../build/code/build-code';
   import { GREEN_BONUS, withBonus, type HpPlan } from '../hp/hp-plan';
   import { RUNNING_STYLES } from '../trainee';
   import {
@@ -32,6 +34,7 @@
     green,
     course,
     note,
+    currentCode,
     onbuild,
     oncode,
     onjson,
@@ -42,6 +45,7 @@
     green?: HpPlan['green'];
     course?: RaceCourse;
     note?: string;
+    currentCode: () => BuildCode;
     onbuild?: (uma: SimulatorUma) => void;
     /** Opens the page's build code dialog. */
     oncode?: () => void;
@@ -207,6 +211,7 @@
       items={importItems}
       onselect={importRunner}
     />
+    <CopyBuildCodeButton {currentCode} />
     {#if cleared && isDefault}
       <Button
         variant="secondary"

@@ -144,6 +144,7 @@ export function runnerSheet(options: RunnerRecordOptions, source: number): Runne
       rushedSeconds: diagnostic?.rushed_seconds,
       dueled: (diagnostic?.duel_seconds ?? 0) > 0,
       spotStruggle: (diagnostic?.spot_struggle_seconds ?? 0) > 0,
+      spotStruggleSeconds: diagnostic?.spot_struggle_seconds,
       dodgingDangerEarly: false,
       hpEvents: hpEvents(
         diagnostic,

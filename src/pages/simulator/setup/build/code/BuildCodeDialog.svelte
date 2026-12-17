@@ -4,28 +4,15 @@
   import Banner from '@/components/feedback/Banner.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import DialogStatus from '../../../shell/DialogStatus.svelte';
-  import {
-    decodeBuildCode,
-    encodeBuildCode,
-    looksLikeBuildCode,
-    type BuildCode,
-    type BuildCodeTab
-  } from './build-code';
+  import { decodeBuildCode, looksLikeBuildCode, type BuildCodeTab } from './build-code';
   import { BuildCodeReview, type BuildCodeHandlers } from './build-code-review.svelte';
   import BuildCodePreview from './BuildCodePreview.svelte';
   import BuildCodeSummary from './BuildCodeSummary.svelte';
 
-  /**
-   * Build codes in and out. Pasting one loads the runner (stats, style, mood, aptitudes, skills, fans), the course and
-   * its conditions, and for Build search her skill points, Fast Learner, the goal and the skills on offer with their
-   * hints. Copying writes the whole tab as a code; a code copied from this tab restores all of it here. A code pasted
-   * anywhere on the page opens this with it.
-   */
   let {
     open = $bindable(false),
     text = $bindable(''),
     target,
-    current,
     onimport,
     onrestore
   }: {
@@ -34,8 +21,6 @@
     text?: string;
     /** What the page takes: the race field takes both runners, Build search also what she can buy. */
     target: BuildCodeTab;
-    /** The page's setup as a code, for copying. */
-    current?: () => BuildCode | undefined;
   } & BuildCodeHandlers = $props();
 
   const uid = $props.id();
@@ -43,13 +28,12 @@
 
   let error = $state(''),
     applyError = $state(''),
-    pasteError = $state(''),
-    copied = $state('');
+    pasteError = $state('');
 
   $effect(() => {
     if (!open) return;
+
     applyError = '';
-    copied = '';
     return review.loadGameData();
   });
 
@@ -84,17 +68,6 @@
     open = false;
   }
 
-  async function copy() {
-    const setup = current?.();
-    if (!setup) return;
-    try {
-      await navigator.clipboard.writeText(await encodeBuildCode(setup));
-      copied = 'Copied';
-    } catch {
-      copied = 'Couldn’t copy';
-    }
-  }
-
   async function pasteFromClipboard() {
     pasteError = '';
     try {
@@ -124,27 +97,13 @@
 <Dialog
   bind:open
   title="Build code"
-  description="Load a code, or copy this setup as one."
+  description="Paste a build code to preview it before loading."
   icon="clipboard"
   maxWidth="640px"
   maxHeight="88dvh"
   mobileMaxHeight="96dvh"
   compact
 >
-  {#snippet headerActions()}
-    {#if current}
-      <span class="copy-action">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={copied === 'Copied' ? 'check' : 'copy'}
-          onclick={copy}
-        >
-          {copied || 'Copy this setup'}
-        </Button>
-      </span>
-    {/if}
-  {/snippet}
   <div class="import">
     {#if review.gameDataError}
       <div role="alert">
@@ -255,11 +214,6 @@
     margin-top: 21px;
     border-radius: var(--radius-sm);
     font-size: 12px;
-  }
-  .copy-action {
-    display: flex;
-    flex: none;
-    white-space: nowrap;
   }
   @media (max-width: 767px) {
     .code-row {

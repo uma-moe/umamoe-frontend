@@ -16,11 +16,13 @@
   import SimulatorShell from './shell/SimulatorShell.svelte';
   import SimulatorUmaField from './setup/runner/SimulatorUmaField.svelte';
   import BuildCodeDialog from './setup/build/code/BuildCodeDialog.svelte';
+  import CopyBuildCodeButton from './setup/build/code/CopyBuildCodeButton.svelte';
   import JsonImportDialog from './setup/json-import/JsonImportDialog.svelte';
   import ScreenshotImportDialog from './setup/screenshot-import/ScreenshotImportDialog.svelte';
   import {
     BUILD_CODE_VERSION,
     buildCodeRunner,
+    type BuildCode,
     type BuildCodePage
   } from './setup/build/code/build-code';
   import RaceSimResult from './reports/RaceSimResult.svelte';
@@ -442,6 +444,35 @@
     return /^-?\d+$/.test(text) ? text : undefined;
   }
 
+  function currentCode(): BuildCode | undefined {
+    const field = $state.snapshot(simulatorRoster.umas);
+    const [first, second] = field;
+    if (!first) return undefined;
+
+    return {
+      version: BUILD_CODE_VERSION,
+      ...(course ? { courseId: course.course_id } : {}),
+      racedef: {
+        ground: Number(simulatorSession.ground),
+        weather: Number(simulatorSession.weather),
+        season: Number(simulatorSession.season),
+        time: Number(simulatorSession.startTime)
+      },
+      uma1: buildCodeRunner(first, course),
+      ...(second ? { uma2: buildCodeRunner(second, course) } : {}),
+      page: {
+        tab: 'race',
+        field,
+        teamColors: $state.snapshot(simulatorTeamColors),
+        seed: String(simulatorSession.seed),
+        raceInstanceId: simulatorSession.raceInstanceId,
+        gateOrder,
+        runs: String(runs),
+        positionChecksPass
+      }
+    };
+  }
+
   /** Loads a whole race tab from a code copied from it: the field, its team colors, the seed and the race options. */
   function restoreTab(page: BuildCodePage): string | void {
     if (page.tab !== 'race') return 'This code was copied from another tab.';
@@ -626,6 +657,7 @@
         >
           {#snippet actions()}
             {#if simulatorRoster.umas.length}
+              <CopyBuildCodeButton {currentCode} />
               {@render populateButton()}
             {/if}
           {/snippet}
@@ -773,33 +805,6 @@
 <BuildCodeDialog
   bind:open={codeOpen}
   target="race"
-  current={() => {
-    const [first, second] = $state.snapshot(simulatorRoster.umas);
-    return first
-      ? {
-          version: BUILD_CODE_VERSION,
-          ...(course ? { courseId: course.course_id } : {}),
-          racedef: {
-            ground: Number(simulatorSession.ground),
-            weather: Number(simulatorSession.weather),
-            season: Number(simulatorSession.season),
-            time: Number(simulatorSession.startTime)
-          },
-          uma1: buildCodeRunner(first, course),
-          ...(second ? { uma2: buildCodeRunner(second, course) } : {}),
-          page: {
-            tab: 'race',
-            field: $state.snapshot(simulatorRoster.umas),
-            teamColors: $state.snapshot(simulatorTeamColors),
-            seed: String(simulatorSession.seed),
-            raceInstanceId: simulatorSession.raceInstanceId,
-            gateOrder,
-            runs: String(runs),
-            positionChecksPass
-          }
-        }
-      : undefined;
-  }}
   onrestore={restoreTab}
   onimport={({ umas }) => addImportedRunners(umas, 'a build code')}
 />

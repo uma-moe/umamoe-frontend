@@ -6,6 +6,11 @@
   display: grid;
   gap: 8px;
 }
+@container race-form (max-width: 380px) {
+  .action-detail {
+    display: none;
+  }
+}
 .empty-field {
   display: flex;
   flex-wrap: wrap;

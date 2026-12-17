@@ -74,11 +74,11 @@ export function createHpPlan(): HpPlan {
     green: Object.fromEntries(
       STAT_KEYS.map((key) => [key, { gold: 0, white: 0 }])
     ) as HpPlan['green'],
-    positionFight: { on: false, seconds: null },
-    rushed: { on: false, seconds: null },
+    positionFight: { on: true, seconds: null },
+    rushed: { on: true, seconds: null },
     paceDown: { on: false, seconds: null },
-    duel: { on: false, seconds: null },
-    downhill: false,
+    duel: { on: true, seconds: null },
+    downhill: true,
     debuffs: counts()
   };
 }

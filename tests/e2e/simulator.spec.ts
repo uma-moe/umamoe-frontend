@@ -84,10 +84,27 @@ async function expectBuildBlocked(page: Page, message: string) {
   await expect(bar.getByRole('button', { name: 'Plan skills', exact: true })).toBeDisabled();
 }
 
-// The HP calculator and Build optimizer keep the build code in the runner's Import menu.
 async function openBuildCode(page: Page) {
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Build code', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Build code', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Copy/ })).toHaveCount(0);
+
+  return dialog;
+}
+
+async function copyBuildCode(page: Page) {
+  await page.getByRole('button', { name: 'Copy build code', exact: true }).click();
+
+  await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Build code', exact: true })).toBeHidden();
+
+  const code = await page.evaluate(() => navigator.clipboard.readText());
+  expect(code).toMatch(/^H4sI/);
+
+  return code;
 }
 
 async function useTwoRunners(page: Page) {
@@ -383,16 +400,20 @@ test('Setup rows preserve cancelled edits and enforce the field capacity', async
   await editor.getByLabel('Speed', { exact: true }).fill('1400');
   await editor.getByRole('button', { name: 'Save Uma', exact: true }).click();
   await expect(field.getByRole('definition').filter({ hasText: '1400' })).toHaveCount(1);
+
+  const copyRunner = field
+    .locator('.runner')
+    .first()
+    .getByRole('button', { name: /^Copy / });
   for (let index = 0; index < 16; index++) {
-    await field
-      .getByRole('button', { name: /^Copy / })
-      .first()
-      .click();
+    await copyRunner.click();
   }
 
   await expect(field.locator('.runner')).toHaveCount(18);
   await expect(field.getByRole('button', { name: 'Add Uma', exact: true })).toBeDisabled();
-  await expect(field.getByRole('button', { name: /^Copy / }).first()).toBeDisabled();
+  await expect(copyRunner).toBeDisabled();
+  await expect(field.getByRole('button', { name: 'Copy build code', exact: true })).toBeEnabled();
+
   // Veterans sit in the Import menu, closed to a full field too.
   await field.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(
@@ -536,7 +557,8 @@ for (const count of [2, 9, 18])
           sources = Array.from({ length: count }, (_, i) => i);
 
         const band = (value: number) => [value, value - 0.1, value, value + 0.1, runs];
-        const diagnostic = (source: number) => ({
+        const spotSeconds = [3, 5, 0, 0];
+        const diagnostic = (source: number, run: number) => ({
           start_delay_seconds: 0.05,
           gate: source + 1,
           start_dash_end_seconds: 2,
@@ -545,7 +567,7 @@ for (const count of [2, 9, 18])
           blocked_seconds: 1,
           rushed_seconds: 0,
           downhill_seconds: 1,
-          spot_struggle_seconds: 0,
+          spot_struggle_seconds: spotSeconds[run % spotSeconds.length],
           duel_seconds: 0,
           mode_seconds_by_phase: Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]),
           spurt_start_m: 1700,
@@ -579,7 +601,7 @@ for (const count of [2, 9, 18])
               band(21),
               band(100 - i)
             ]),
-            diagnostics: seeds.map(() => diagnostic(source)),
+            diagnostics: seeds.map((_, run) => diagnostic(source, run)),
             // Every learned skill rolls each race; the first one never loses, as it fires in all of them.
             skill_lotteries: body.input.runners[source].skills.map(
               (skill: { skill_id: number }, index: number) => [
@@ -729,13 +751,17 @@ for (const count of [2, 9, 18])
 
       await gotoRaceField(page);
       if (count === 2) await useTwoRunners(page);
-      if (count === 18)
-        for (let i = 0; i < 9; i++)
-          await page
-            .getByRole('region', { name: 'Race field', exact: true })
-            .getByRole('button', { name: /^Copy / })
-            .first()
-            .click();
+      if (count === 18) {
+        const copyRunner = page
+          .locator('.field .runner')
+          .first()
+          .getByRole('button', { name: /^Copy / });
+
+        for (let i = 0; i < 9; i++) {
+          await copyRunner.click();
+        }
+      }
+
       await page.getByLabel('Sampled races', { exact: true }).fill('100');
       await page.getByRole('button', { name: 'Run 100 races', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Edit setup', exact: true })).toBeVisible();
@@ -788,9 +814,13 @@ for (const count of [2, 9, 18])
           .getByRole('region', { name: 'Placements and mood breakdown', exact: true })
           .locator('.placements li')
       ).toHaveCount(count);
-      await expect(
-        details.getByRole('region', { name: 'Race behaviour', exact: true })
-      ).toContainText('Rushed');
+      const behaviour = details.getByRole('region', { name: 'Race behaviour', exact: true });
+      const spotStruggle = behaviour.getByRole('row', { name: /Spot struggle/ });
+
+      await behaviour.scrollIntoViewIfNeeded();
+      await expect(behaviour).toContainText('Rushed');
+      await expect(spotStruggle).toContainText('50/100');
+      await expect(spotStruggle.getByRole('cell', { name: '4.0 s', exact: true })).toBeVisible();
 
       if (count !== 2)
         await expect(
@@ -1654,6 +1684,39 @@ test('Setup shows a compact card per runner with her stats, skill points, skill 
   await expect(skillList).toBeFocused();
 });
 
+test('HP calculator applies the default race modes only to eligible running styles', async ({
+  page
+}) => {
+  await page.goto('/simulator/hp');
+  const modes = page.getByRole('region', { name: 'Race modes', exact: true });
+  const fight = modes.getByRole('checkbox', { name: /Position fight/ });
+  const triggers = page.getByRole('region', { name: 'Included skills and triggers' });
+  const style = page.getByRole('combobox', { name: 'Running style', exact: true });
+
+  await expect(fight).toBeChecked();
+  await expect(modes.getByRole('checkbox', { name: /Rushed/ })).toBeChecked();
+  await expect(modes.getByRole('checkbox', { name: /Pace down/ })).not.toBeChecked();
+  await expect(modes.getByRole('checkbox', { name: /Duel/ })).toBeChecked();
+  await expect(modes.getByRole('checkbox', { name: /Downhill mode/ })).toBeChecked();
+  await expect(triggers).toContainText('Position fight');
+
+  await style.click();
+  await page.getByRole('option', { name: 'Pace Chaser', exact: true }).click();
+  await expect(fight).toBeDisabled();
+  await expect(fight).not.toBeChecked();
+  await expect(triggers).not.toContainText('Position fight');
+
+  await style.click();
+  await page.getByRole('option', { name: 'Front Runner', exact: true }).click();
+  await expect(fight).toBeChecked();
+  await expect(triggers).toContainText('Position fight');
+
+  await fight.uncheck();
+  await page.reload();
+  await expect(fight).not.toBeChecked();
+  await expect(triggers).not.toContainText('Position fight');
+});
+
 test('HP calculator races her many times and answers with how often she spurts at top speed', async ({
   page
 }) => {
@@ -1789,7 +1852,7 @@ test('HP calculator races her many times and answers with how often she spurts a
   await page.getByRole('button', { name: 'More white velocity skills', exact: true }).click();
   // Race modes show their usual length as a value until one is typed. She gets rushed by her wit's chance.
   const rushed = page.getByRole('group', { name: 'Rushed', exact: true });
-  await rushed.getByRole('checkbox').check();
+  await expect(rushed.getByRole('checkbox')).toBeChecked();
   await expect(rushed.getByLabel('Rushed seconds')).toHaveValue('5.2');
   await expect(rushed).toContainText(/in \d+% of races, by her wit/);
   // Extra skills and race modes appear in Included skills and triggers before calculating.
@@ -2599,8 +2662,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
 
   // Build search takes her build and fans, the course, the goal, her skill points and Fast Learner, and the skills on offer.
   await page.goto('/simulator/skills');
-  await openBuildCode(page);
-  const dialog = page.getByRole('dialog', { name: 'Build code', exact: true });
+  const dialog = await openBuildCode(page);
   await dialog.getByLabel('Build code', { exact: true }).fill('https://example.com/#' + code);
   await expect(dialog).toContainText('not a link');
   await dialog.getByLabel('Build code', { exact: true }).fill(code);
@@ -2612,7 +2674,8 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await expect(dialog).not.toContainText('against');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('spinbutton', { name: 'Stamina', exact: true })).toHaveValue('1104');
+  const stamina = page.getByRole('spinbutton', { name: 'Stamina', exact: true });
+  await expect(stamina).toHaveValue('1104');
   await expect(page.locator('#build-budget')).toHaveValue('1450');
   await expect(page.locator('#build-fans')).toHaveValue('254000');
   await expect(
@@ -2659,23 +2722,30 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await expectBuildBlocked(page, 'Pick at least one track for Team Trials.');
   await tracks.getByRole('button', { name: 'All', exact: true }).click();
   await expect(tracks).toContainText('1 of 1 courses');
-  // Copying writes the setup as a code that loads the same build.
-  await openBuildCode(page);
-  await dialog.getByRole('button', { name: 'Copy this setup', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toMatch(/^H4sI/);
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  const optimizerCode = await copyBuildCode(page);
+
   // The HP calculator takes her build.
   await page.getByRole('link', { name: 'HP calculator', exact: true }).click();
   await openBuildCode(page);
-  await dialog.getByLabel('Build code', { exact: true }).fill(copied);
+  await dialog.getByLabel('Build code', { exact: true }).fill(optimizerCode);
   await expect(dialog).toContainText('254,000 fans');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Stamina', exact: true })).toHaveValue('1104');
+  await expect(stamina).toHaveValue('1104');
+
+  const hpCode = await copyBuildCode(page);
+  await stamina.fill('900');
+  await openBuildCode(page);
+  await dialog.getByLabel('Build code', { exact: true }).fill(hpCode);
+  await expect(dialog).toContainText('Replaces the whole HP calculator');
+  await dialog.getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(stamina).toHaveValue('1104');
+
   // A code pasted on the race sim opens the dialog with both runners, who join the field.
   await page.getByRole('link', { name: 'Race sim', exact: true }).click();
+  await expandField(page);
   await expect(page.locator('.field .runner')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Copy build code', exact: true })).toHaveCount(0);
   await populateField(page);
   await page.evaluate((text) => {
     const data = new DataTransfer();
@@ -2693,18 +2763,15 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
 
   // A code copied from a tab loads that whole tab back there: the field, its seed and its race options.
   await page.locator('#race-seed').fill('4242');
-  await openBuildCode(page);
-  await dialog.getByRole('button', { name: 'Copy this setup', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
-  const race = await page.evaluate(() => navigator.clipboard.readText());
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const raceCode = await copyBuildCode(page);
+
   await page.locator('#race-seed').fill('1');
   await openBuildCode(page);
-  await dialog.getByLabel('Build code', { exact: true }).fill(copied);
+  await dialog.getByLabel('Build code', { exact: true }).fill(optimizerCode);
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(page.locator('.field .runner')).toHaveCount(12);
   await openBuildCode(page);
-  await dialog.getByLabel('Build code', { exact: true }).fill(race);
+  await dialog.getByLabel('Build code', { exact: true }).fill(raceCode);
   await expect(dialog).toContainText('Replaces the whole race field with these 11 runners');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(page.locator('.field .runner')).toHaveCount(11);
@@ -2716,7 +2783,7 @@ test('Build codes load the runner, the course, the goal and what she can buy on 
   await expect(planner).toHaveCount(3);
   await page.locator('#build-budget').fill('999');
   await openBuildCode(page);
-  await dialog.getByLabel('Build code', { exact: true }).fill(copied);
+  await dialog.getByLabel('Build code', { exact: true }).fill(optimizerCode);
   await expect(dialog).toContainText('Replaces the whole Build optimizer');
   await dialog.getByRole('button', { name: 'Load', exact: true }).click();
   await expect(page.locator('#build-budget')).toHaveValue('1450');
