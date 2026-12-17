@@ -65,11 +65,11 @@ describe('career race preview classification', () => {
     ).toBe('active');
   });
 
-  it('ignores projected previews and distinguishes concrete, racing and finished previews', () => {
+  it('keeps projected previews active and distinguishes concrete, racing and finished previews', () => {
     const projected = { ...samplePreview, stage: 'projected' as const };
     const racing = { ...samplePreview, stage: 'started' as const };
     expect(classifyCareerRacePreview(samplePreview, context)).toBe('active');
-    expect(classifyCareerRacePreview(projected, context)).toBe('hidden');
+    expect(classifyCareerRacePreview(projected, context)).toBe('active');
     expect(classifyCareerRacePreview(racing, context)).toBe('racing');
     expect(
       classifyCareerRacePreview(samplePreview, {
@@ -133,7 +133,7 @@ describe('pre-race simulation state machine', () => {
     expect(selectActivePreRaceAnalysisJobKey(INITIAL_PRE_RACE_ANALYSIS_STATE)).toBeNull();
   });
 
-  it('stays idle for an ignored projected preview', () => {
+  it('stays idle for an idle target', () => {
     expect(reconcilePreRaceAnalysis(INITIAL_PRE_RACE_ANALYSIS_STATE, { kind: 'idle' })).toBe(
       INITIAL_PRE_RACE_ANALYSIS_STATE
     );

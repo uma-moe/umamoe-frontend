@@ -39,7 +39,6 @@ export function classifyCareerRacePreview(
     return 'hidden';
   }
   if (raceResultMatchesPreview(context.lastRaceResult, preview)) return 'finished';
-  if (preview.stage === 'projected') return 'hidden';
   if (preview.stage === 'started') return 'racing';
   return 'active';
 }

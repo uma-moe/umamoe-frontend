@@ -292,9 +292,19 @@
       {:else if preview.stage === 'started'}
         <Badge tone="accent">In Race</Badge>
       {:else if preview.stage === 'analyze'}
-        <Badge tone="accent">Predictions</Badge>
+        <span
+          class="prerace-badge-wrap"
+          title="Actual field from the game's Predictions data."
+        >
+          <Badge tone="accent">Predictions</Badge>
+        </span>
       {:else if preview.stage === 'projected'}
-        <Badge tone="neutral">Est. Field</Badge>
+        <span
+          class="prerace-badge-wrap"
+          title="Estimated field from master data. Check Predictions in game for the exact field."
+        >
+          <Badge tone="neutral">Est. Field</Badge>
+        </span>
       {/if}
       <span
         class="prerace-meta"
@@ -364,7 +374,11 @@
         class="prerace-loading"
         role="status"
       >
-        Running 100 career race samples against {preview.runners.length - 1} opponents...
+        {#if preview.stage === 'projected'}
+          Estimating 100 career races against a projected field of {preview.runners.length - 1} opponents...
+        {:else}
+          Running 100 career race samples against {preview.runners.length - 1} opponents...
+        {/if}
       </div>
     {:else if preview.stage === 'started'}
       <div

@@ -317,7 +317,7 @@
   );
   const sampleRacePreview = buildSampleCareerRacePreview();
   let racePreview = $state.raw<CareerRacePreviewState>(INITIAL_CAREER_RACE_PREVIEW_STATE);
-  let lastRacePreviewCaptureId = $state<string | null>(null);
+  let lastRacePreviewIdentity = $state<string | null>(null);
   let lastRacePreviewPlayerStyle = $state<number | null>(null);
   let preRaceStyleOverride = $state<number | null>(null);
   let preRaceTargetRankOverride = $state<number | null>(null);
@@ -1594,11 +1594,13 @@
   });
 
   $effect(() => {
-    const captureId = activeRacePreview?.capture_id ?? null;
+    const raceIdentity = activeRacePreview
+      ? `${activeRacePreview.turn}:${activeRacePreview.program_id}:${activeRacePreview.race_instance_id}`
+      : null;
     const liveStyle =
       activeRacePreview?.runners[activeRacePreview.player_index]?.running_style ?? null;
-    if (captureId !== lastRacePreviewCaptureId) {
-      lastRacePreviewCaptureId = captureId;
+    if (raceIdentity !== lastRacePreviewIdentity) {
+      lastRacePreviewIdentity = raceIdentity;
       lastRacePreviewPlayerStyle = liveStyle;
       preRaceStyleOverride = null;
       preRaceTargetRankOverride = null;

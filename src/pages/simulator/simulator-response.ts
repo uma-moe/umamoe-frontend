@@ -206,6 +206,28 @@ function comparison(value: Record<string, unknown>, body: Record<string, unknown
   });
 }
 
+function careerPreRace(value: Record<string, unknown>, body: Record<string, unknown>): boolean {
+  if (value.schema_version !== 1 || typeof value.engine_build !== 'string') return false;
+  const runs = Number(value.runs);
+  if (!Number.isInteger(runs) || runs < 1 || runs > MAX_MONTE_CARLO_RUNS) return false;
+  if (!numbers(value.seeds) || value.seeds.length !== runs) return false;
+  if (
+    !isRecord(value.baseline) ||
+    !Array.isArray(value.styles) ||
+    !Array.isArray(value.skills) ||
+    !Array.isArray(value.combos) ||
+    typeof value.short_circuit !== 'string'
+  )
+    return false;
+  if (value.baseline_result === undefined) return true;
+  if (!isRecord(value.baseline_result)) return false;
+  return monteCarlo(value.baseline_result, {
+    input: body.input,
+    runs,
+    seeds: value.seeds
+  });
+}
+
 function skillHp(value: unknown): boolean {
   return (
     Array.isArray(value) &&
@@ -463,6 +485,7 @@ export function validateSimulatorResponse(
   let valid = true;
   if (path.endsWith('/monte-carlo')) valid = monteCarlo(result, body);
   else if (path.endsWith('/comparison')) valid = comparison(result, body);
+  else if (path.endsWith('/career-pre-race')) valid = careerPreRace(result, body);
   else if (path.endsWith('/race')) {
     const input = body.input;
     if (!isRecord(input) || !Array.isArray(input.runners)) throw new Error(incompatible);
