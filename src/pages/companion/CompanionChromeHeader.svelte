@@ -31,10 +31,12 @@
     returnTo?: string;
     compact?: boolean;
     navigationLinks?: boolean;
+    showFloatControl?: boolean;
     onSelectTab?: (tab: CompanionTab) => void;
     onAppearance?: () => void;
     onWindowAction?: (action: DesktopWindowAction) => void;
     onAccountChange?: (accountId: string) => void;
+    onFloat?: () => void;
   }
 
   let {
@@ -50,10 +52,12 @@
     returnTo = '/companion',
     compact = false,
     navigationLinks = false,
+    showFloatControl = false,
     onSelectTab,
     onAppearance,
     onWindowAction,
-    onAccountChange
+    onAccountChange,
+    onFloat
   }: Props = $props();
 
   const navTabs: ReadonlyArray<{ id: CompanionTab; label: string; href: string }> = [
@@ -79,8 +83,14 @@
   );
 
   const condensed = $derived(headerWidth > 0 && headerWidth < 890);
-  const singleRowWidth = $derived(verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555);
+  const singleRowWidth = $derived(
+    (verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555) + (showFloatControl ? 90 : 0)
+  );
   const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
+
+  const careerSlotSupported = $derived(desktopStatus?.capabilities.careerSlot ?? true);
+  const gameDisplaySupported = $derived(desktopStatus?.capabilities.gameDisplay ?? true);
+  const alwaysOnTopSupported = $derived(desktopStatus?.capabilities.alwaysOnTop ?? true);
 
   const showStatusPill = $derived(connectionState !== 'connected');
 
@@ -99,7 +109,7 @@
     }
   });
 
-  const dockPresetOptions = [
+  const allDockPresetOptions = [
     {
       value: 'career-slot',
       label: 'Career Slot',
@@ -112,73 +122,92 @@
     }
   ];
 
-  const windowMenuItems = $derived<MenuItem[]>([
-    {
-      id: 'career-slot',
-      label: 'Career Profile Slot',
-      description: 'Overlay inside landscape Uma Musume right pane',
-      icon: 'grid',
-      checked: desktopStatus?.windowLayout === 'career-slot'
-    },
-    {
-      id: 'beside-game',
-      label: 'Tile Beside Game',
-      description: 'Dock game left and companion flush right',
-      icon: 'crop',
-      checked: desktopStatus?.windowLayout === 'beside-game'
-    },
-    {
-      id: 'pop-out',
-      label: 'Pop-out Window',
-      description: 'Detached always-on-top floating window',
-      icon: 'expand',
-      checked: desktopStatus?.windowLayout === 'pop-out'
-    },
-    {
-      id: 'right-third',
-      label: 'Right 1/3 Sidebar',
-      checked: desktopStatus?.windowLayout === 'right-third',
-      separator: true
-    },
-    {
-      id: 'right-half',
-      label: 'Right 1/2 Screen',
-      checked: desktopStatus?.windowLayout === 'right-half'
-    },
-    {
-      id: 'full',
-      label: 'Full Screen',
-      checked: desktopStatus?.windowLayout === 'full'
-    },
-    {
-      id: 'game-windowed',
-      label: 'Game: Windowed',
-      checked: desktopStatus?.gameDisplayMode === 'windowed',
-      separator: true
-    },
-    {
-      id: 'game-bordered-full',
-      label: 'Game: Bordered Fullscreen',
-      checked: desktopStatus?.gameDisplayMode === 'bordered-full'
-    },
-    {
-      id: 'game-borderless',
-      label: 'Game: Borderless Fullscreen',
-      checked: desktopStatus?.gameDisplayMode === 'borderless'
-    },
-    {
-      id: 'toggle-topmost',
-      label: 'Keep Companion on Top',
-      toggle: true,
-      checked: Boolean(desktopStatus?.alwaysOnTop),
-      separator: true
-    },
-    {
+  const dockPresetOptions = $derived(
+    careerSlotSupported
+      ? allDockPresetOptions
+      : allDockPresetOptions.filter((option) => option.value !== 'career-slot')
+  );
+
+  const windowMenuItems = $derived.by<MenuItem[]>(() => {
+    const items: MenuItem[] = [];
+    if (careerSlotSupported) {
+      items.push({
+        id: 'career-slot',
+        label: 'Career Profile Slot',
+        description: 'Overlay inside landscape Uma Musume right pane',
+        icon: 'grid',
+        checked: desktopStatus?.windowLayout === 'career-slot'
+      });
+    }
+    items.push(
+      {
+        id: 'beside-game',
+        label: 'Tile Beside Game',
+        description: 'Dock game left and companion flush right',
+        icon: 'crop',
+        checked: desktopStatus?.windowLayout === 'beside-game'
+      },
+      {
+        id: 'pop-out',
+        label: 'Pop-out Window',
+        description: 'Detached always-on-top floating window',
+        icon: 'expand',
+        checked: desktopStatus?.windowLayout === 'pop-out'
+      },
+      {
+        id: 'right-third',
+        label: 'Right 1/3 Sidebar',
+        checked: desktopStatus?.windowLayout === 'right-third',
+        separator: true
+      },
+      {
+        id: 'right-half',
+        label: 'Right 1/2 Screen',
+        checked: desktopStatus?.windowLayout === 'right-half'
+      },
+      {
+        id: 'full',
+        label: 'Full Screen',
+        checked: desktopStatus?.windowLayout === 'full'
+      }
+    );
+    if (gameDisplaySupported) {
+      items.push(
+        {
+          id: 'game-windowed',
+          label: 'Game: Windowed',
+          checked: desktopStatus?.gameDisplayMode === 'windowed',
+          separator: true
+        },
+        {
+          id: 'game-bordered-full',
+          label: 'Game: Bordered Fullscreen',
+          checked: desktopStatus?.gameDisplayMode === 'bordered-full'
+        },
+        {
+          id: 'game-borderless',
+          label: 'Game: Borderless Fullscreen',
+          checked: desktopStatus?.gameDisplayMode === 'borderless'
+        }
+      );
+    }
+    if (alwaysOnTopSupported) {
+      items.push({
+        id: 'toggle-topmost',
+        label: 'Keep Companion on Top',
+        toggle: true,
+        checked: Boolean(desktopStatus?.alwaysOnTop),
+        separator: true
+      });
+    }
+    items.push({
       id: 'open_browser',
       label: 'Open in New Browser Tab',
-      icon: 'external'
-    }
-  ]);
+      icon: 'external',
+      separator: !alwaysOnTopSupported
+    });
+    return items;
+  });
 
   const accountOptions = $derived(
     verifiedAccounts.map((account) => ({
@@ -252,15 +281,17 @@
         class="companion-dock-controls"
         aria-label="Window docking presets"
       >
-        <div class="dock-preset-swap">
-          <SegmentedControl
-            label="Window docking mode"
-            compact
-            options={dockPresetOptions}
-            value={desktopStatus.windowLayout}
-            onchange={(next) => onWindowAction(next as DesktopWindowAction)}
-          />
-        </div>
+        {#if dockPresetOptions.length >= 2}
+          <div class="dock-preset-swap">
+            <SegmentedControl
+              label="Window docking mode"
+              compact
+              options={dockPresetOptions}
+              value={desktopStatus.windowLayout}
+              onchange={(next) => onWindowAction(next as DesktopWindowAction)}
+            />
+          </div>
+        {/if}
         <div class="companion-layout-menu">
           <Menu
             label={desktopStatus.windowLayout === 'career-slot' ||
@@ -275,6 +306,21 @@
             onselect={(id) => onWindowAction(id as DesktopWindowAction)}
           />
         </div>
+      </div>
+    {/if}
+
+    {#if showFloatControl && onFloat}
+      <div class="companion-float-control">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="pin"
+          ariaLabel="Float on top"
+          title="Float on top"
+          onclick={onFloat}
+        >
+          <span class="companion-float-label">Float on top</span>
+        </Button>
       </div>
     {/if}
 

@@ -209,6 +209,7 @@ type LeaderChannelMessage =
 
 export class CompanionBridgeSession {
   active = $state(false);
+  paused = $state(false);
   connectionState = $state<ClientConnectionState>('not-installed');
   lastError = $state('');
   lastEventAt = $state<string | null>(null);
@@ -274,6 +275,7 @@ export class CompanionBridgeSession {
   #pairingInFlight = false;
   #manualDisconnect = false;
   #initialSearch = '';
+  #activationGeneration = 0;
   #liveFactorsFromDirect = false;
   #pendingRaceResult: LiveRaceResultPayload | null = null;
 
@@ -573,7 +575,9 @@ export class CompanionBridgeSession {
 
   activate(search = ''): CompanionBridgeConnectInput | null {
     if (this.active) return readSavedPairing();
+    this.#activationGeneration += 1;
     this.active = true;
+    this.paused = false;
     this.#manualDisconnect = false;
     this.lastError = '';
     this.#initialSearch = search;
@@ -702,6 +706,7 @@ export class CompanionBridgeSession {
         }),
         this.#forwarder.subscribe((snap) => this.#applyForwarderSnapshot(snap))
       );
+      this.#forwarder.setEnabled(this.#userAutoSyncEnabled && !this.desktopHandlesUploads);
     }
 
     return this.#startPairingFromSearchOrSaved(search);
@@ -718,6 +723,7 @@ export class CompanionBridgeSession {
     this.#clearAutoPairTimer();
     this.#pairingInFlight = true;
     this.lastError = '';
+    const generation = this.#activationGeneration;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), AUTO_PAIR_TIMEOUT_MS);
@@ -761,18 +767,23 @@ export class CompanionBridgeSession {
         expiresAt
       };
       validateDescriptor(descriptor);
+      if (!this.active || this.standbyOtherTab || generation !== this.#activationGeneration) {
+        return false;
+      }
       savePairing({ endpoint: resolvedEndpoint, token, ttlMinutes });
       await this.#connectDescriptor(descriptor);
       return true;
     } catch (reason: unknown) {
-      this.#setConnectionState('not-installed');
-      if (reason instanceof Error && reason.message.includes('device')) {
-        this.lastError = reason.message;
-      }
-      if (this.active && !this.standbyOtherTab) {
-        this.#autoPairTimer = setTimeout(() => {
-          void this.autoPair(endpoint);
-        }, AUTO_PAIR_RETRY_MS);
+      if (generation === this.#activationGeneration) {
+        this.#setConnectionState('not-installed');
+        if (reason instanceof Error && reason.message.includes('device')) {
+          this.lastError = reason.message;
+        }
+        if (this.active && !this.standbyOtherTab) {
+          this.#autoPairTimer = setTimeout(() => {
+            void this.autoPair(endpoint);
+          }, AUTO_PAIR_RETRY_MS);
+        }
       }
       return false;
     } finally {
@@ -846,9 +857,28 @@ export class CompanionBridgeSession {
     clientLastEnvelope.set(null);
   }
 
+  pause(): void {
+    if (!this.active || this.paused) return;
+    this.paused = true;
+    this.#teardown(true);
+  }
+
+  resume(): CompanionBridgeConnectInput | null {
+    if (!this.paused) return null;
+    this.paused = false;
+    return this.activate(this.#initialSearch);
+  }
+
   stop(): void {
     this.#clearAutoPairTimer();
-    if (!this.active) return;
+    if (!this.active && !this.paused) return;
+    this.paused = false;
+    this.#teardown(false);
+  }
+
+  #teardown(keepPreservedState: boolean): void {
+    this.#activationGeneration += 1;
+    this.#clearAutoPairTimer();
     this.active = false;
     this.#handedOffToken = null;
     this.#broadcastQueued = false;
@@ -875,9 +905,13 @@ export class CompanionBridgeSession {
     for (const resolve of this.#flushWaiters.values()) resolve();
     this.#flushWaiters.clear();
 
+    const wasLeader = this.#releaseLeaderLock !== null;
     if (this.#releaseLeaderLock) {
       this.#releaseLeaderLock();
       this.#releaseLeaderLock = null;
+    }
+    if (wasLeader && this.#leaderChannel) {
+      this.#postChannel({ type: 'leader-released' });
     }
 
     this.#leaderChannel?.close();
@@ -910,6 +944,17 @@ export class CompanionBridgeSession {
     this.tokenHandedOff = false;
     clientLastEnvelope.set(null);
     this.lastError = '';
+    this.#setConnectionState('not-installed');
+
+    if (!keepPreservedState) {
+      this.#initialSearch = '';
+      this.#accountId = '';
+      this.#authTokens = { companionToken: null, bearerToken: null };
+      this.#userAutoSyncEnabled = true;
+      this.autoSyncEnabled = true;
+      this.#forwarder?.setAccountId('');
+      this.#forwarder?.setEnabled(true);
+    }
   }
 
   #sendCommand(command: Record<string, unknown>): boolean {
@@ -1792,6 +1837,7 @@ export class CompanionBridgeSession {
       return;
     }
 
+    const generation = this.#activationGeneration;
     const controller = new AbortController();
     this.#leaderWaitController = controller;
     void navigator.locks
@@ -1799,7 +1845,7 @@ export class CompanionBridgeSession {
         if (this.#leaderWaitController === controller) {
           this.#leaderWaitController = null;
         }
-        if (!this.active) return;
+        if (!this.active || generation !== this.#activationGeneration) return;
         this.standbyOtherTab = false;
         this.#startWorker();
 
@@ -1815,7 +1861,11 @@ export class CompanionBridgeSession {
         if (this.#leaderWaitController === controller) {
           this.#leaderWaitController = null;
         }
-        if (!this.standbyOtherTab && this.#leaderChannel) {
+        if (
+          generation === this.#activationGeneration &&
+          !this.standbyOtherTab &&
+          this.#leaderChannel
+        ) {
           this.#postChannel({ type: 'leader-released' });
         }
       })
@@ -1830,11 +1880,12 @@ export class CompanionBridgeSession {
     if (!this.active) return;
 
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      const generation = this.#activationGeneration;
       let acquired = false;
       void navigator.locks
         .request(LEADER_LOCK_NAME, { ifAvailable: true }, async (lock) => {
+          if (!this.active || generation !== this.#activationGeneration) return;
           if (!lock) {
-            if (!this.active) return;
             this.standbyOtherTab = true;
             this.isBackgroundWorkerActive = false;
             this.#postChannel({ type: 'request-state' });
@@ -1843,7 +1894,6 @@ export class CompanionBridgeSession {
           }
 
           acquired = true;
-          if (!this.active) return;
           this.standbyOtherTab = false;
           this.#startWorker();
 
@@ -1856,7 +1906,7 @@ export class CompanionBridgeSession {
           }
         })
         .finally(() => {
-          if (acquired && this.#leaderChannel) {
+          if (acquired && generation === this.#activationGeneration && this.#leaderChannel) {
             this.#postChannel({ type: 'leader-released' });
           }
         })

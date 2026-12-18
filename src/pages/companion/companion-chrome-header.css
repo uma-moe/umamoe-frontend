@@ -84,6 +84,16 @@
   flex: none;
 }
 
+.companion-float-control {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.companion-float-label {
+  display: inline;
+}
+
 .companion-account-group {
   display: inline-flex;
   align-items: center;
@@ -220,6 +230,18 @@
   display: none;
 }
 
+.companion-chrome-bar.is-compact .companion-float-label,
+.is-narrow .companion-float-label {
+  display: none;
+}
+
+.companion-chrome-bar.is-compact .companion-float-control :global(.ui-button--sm),
+.is-narrow .companion-float-control :global(.ui-button--sm) {
+  width: 26px;
+  padding: 0;
+  gap: 0;
+}
+
 .companion-chrome-bar.is-compact .companion-tabs-wrap :global(.tabs.compact .tab) {
   padding: 0 6px;
   font-size: 10.5px;
@@ -293,7 +315,7 @@
   margin-left: 0;
 }
 
-.is-narrow .companion-controls :global(.ui-button--sm) {
+.is-narrow .companion-account-group :global(.ui-button--sm) {
   padding-inline: 6px;
 }
 
@@ -344,5 +366,15 @@
   .is-narrow .companion-account-select {
     width: clamp(72px, 22vw, 108px);
     min-width: 0;
+  }
+
+  .companion-float-label {
+    display: none;
+  }
+
+  .companion-controls .companion-float-control :global(.ui-button--sm) {
+    width: 26px;
+    padding: 0;
+    gap: 0;
   }
 }

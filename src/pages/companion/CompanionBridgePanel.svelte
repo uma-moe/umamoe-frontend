@@ -91,7 +91,7 @@
   let heartbeatError = $state('');
   let heartbeatResult = $state<HeartbeatResponse | null>(null);
 
-  const layoutOptions = [
+  const allLayoutOptions = [
     { value: 'career-slot', label: 'Career Slot', short: 'Slot' },
     { value: 'beside-game', label: 'Side-by-Side', short: 'Tile' },
     { value: 'right-half', label: '1/2', short: '1/2' },
@@ -159,6 +159,11 @@
 
   const isConnected = $derived(session.connectionState === 'connected');
   const desktop = $derived(session.desktopStatus);
+  const layoutOptions = $derived(
+    desktop?.capabilities.careerSlot === false
+      ? allLayoutOptions.filter((option) => option.value !== 'career-slot')
+      : allLayoutOptions
+  );
   const silentModeActive = $derived(Boolean(desktop?.silentMode));
   const discordRpcEnabled = $derived(desktop ? desktop.discordRpc : true);
   const discordRpcConnected = $derived(Boolean(desktop?.discordRpcConnected));

@@ -36,6 +36,10 @@ export interface DesktopCompanionCapabilities {
   windowDocking: boolean;
   silentMode: boolean;
   discordRpc: boolean;
+  alwaysOnTop: boolean;
+  gameDisplay: boolean;
+  careerSlot: boolean;
+  autoUpdate: boolean;
 }
 
 export interface DiscordRpcButtonPayload {
@@ -643,7 +647,11 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
       localAutomation: asBool(caps.local_automation),
       windowDocking: asBool(caps.window_docking, true),
       silentMode: asBool(caps.silent_mode, true),
-      discordRpc: asBool(caps.discord_rpc, true)
+      discordRpc: asBool(caps.discord_rpc, true),
+      alwaysOnTop: asBool(caps.always_on_top, true),
+      gameDisplay: asBool(caps.game_display, true),
+      careerSlot: asBool(caps.career_slot, true),
+      autoUpdate: asBool(caps.auto_update, true)
     }
   };
 }

@@ -210,3 +210,45 @@ describe('Companion R2 navigation, route, and label renames', () => {
     expect(loginSource).not.toContain("'/companion/planner'");
   });
 });
+
+describe('Companion Document PiP and capability gating integration', () => {
+  it('gates OS-level menu items and renders Float on top control in CompanionChromeHeader', () => {
+    const headerSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionChromeHeader.svelte'),
+      'utf8'
+    );
+    expect(headerSource).toContain('desktopStatus?.capabilities.careerSlot ?? true');
+    expect(headerSource).toContain('desktopStatus?.capabilities.gameDisplay ?? true');
+    expect(headerSource).toContain('desktopStatus?.capabilities.alwaysOnTop ?? true');
+    expect(headerSource).toContain('showFloatControl');
+    expect(headerSource).toContain('onFloat');
+    expect(headerSource).toContain('<span class="companion-float-label">Float on top</span>');
+  });
+
+  it('filters career-slot layout in CompanionBridgePanel when careerSlot capability is false', () => {
+    const panelSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionBridgePanel.svelte'),
+      'utf8'
+    );
+    expect(panelSource).toContain('desktop?.capabilities.careerSlot === false');
+    expect(panelSource).toContain("'career-slot'");
+  });
+
+  it('coordinates Document PiP lifecycle, ?pip=1 suppression, and floating state in CompanionPage', () => {
+    const pageSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionPage.svelte'),
+      'utf8'
+    );
+    expect(pageSource).toContain('isCompanionPipMode');
+    expect(pageSource).toContain('isDocumentPipSupported');
+    expect(pageSource).toContain('!isPipWindow && isDocumentPipSupported()');
+    expect(pageSource).toContain('pipOpening');
+    expect(pageSource).toContain('pipFloating');
+    expect(pageSource).toContain('session.pause()');
+    expect(pageSource).toContain('session.resume()');
+    expect(pageSource).toContain('session.stop()');
+    expect(pageSource).toContain("'pagehide'");
+    expect(pageSource).toContain('Companion is floating');
+    expect(pageSource).toContain('Return here');
+  });
+});

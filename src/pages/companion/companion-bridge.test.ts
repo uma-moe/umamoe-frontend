@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clientConnection,
   clientLastEnvelope,
@@ -15,7 +15,11 @@ import {
   pairUrlFromWsEndpoint,
   parsePairingFromSearch
 } from './companion-bridge.svelte';
-import { parseLiveCareerEvent, parseLiveTrainingSelect } from './companion-live-state';
+import {
+  parseDesktopCompanionStatus,
+  parseLiveCareerEvent,
+  parseLiveTrainingSelect
+} from './companion-live-state';
 
 class FakeTransport implements ClientTransport {
   connectCalls = 0;
@@ -1867,5 +1871,434 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveRacePreview).toBeNull();
 
     session.stop();
+  });
+
+  describe('pause and resume', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('disconnects transport on pause, preserves auth/account/search for resume, and clears paused on stop', async () => {
+      const transport = new FakeTransport();
+      const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+      const poster = vi.fn(async () => ({
+        status: 'ok',
+        skipped: false,
+        inserted: 1,
+        updated: 0,
+        deleted: 0,
+        total: 1
+      }));
+
+      const session = new CompanionBridgeSession(transport, false, fetcher, poster);
+      session.setAccountId('987654321012');
+      session.setAuthTokens({ companionToken: 'uma_cmp_pause_test', bearerToken: 'bearer-1' });
+      session.setAutoSyncEnabled(true);
+
+      expect(session.paused).toBe(false);
+      expect(session.resume()).toBeNull();
+
+      const search = '?endpoint=ws://127.0.0.1:42420/ws&token=tok-pause&ttl=20';
+      session.activate(search);
+      await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'status-before-pause',
+        sequence: 1,
+        timestamp: '2026-12-18T10:00:00.000Z',
+        type: 'client.status',
+        mode: 'snapshot',
+        payload: { companion_version: '0.4.0', upload_key: false }
+      });
+      expect(session.tokenHandedOff).toBe(true);
+
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'turn-before-pause',
+        sequence: 2,
+        timestamp: '2026-12-18T10:00:01.000Z',
+        type: 'training.turn',
+        mode: 'event',
+        payload: {
+          capture_id: 'cap-before',
+          turn: 4,
+          card_id: 100101,
+          scenario_id: 2,
+          stats: [200, 200, 200, 200, 200]
+        }
+      });
+      expect(session.liveTurn?.turn).toBe(4);
+
+      session.pause();
+      expect(session.paused).toBe(true);
+      expect(session.active).toBe(false);
+      expect(transport.disconnectCalls).toBe(1);
+      expect(session.liveTurn).toBeNull();
+      expect(session.desktopStatus).toBeNull();
+      expect(session.tokenHandedOff).toBe(false);
+
+      session.pause();
+      expect(transport.disconnectCalls).toBe(1);
+
+      const resumedPairing = session.resume();
+      expect(resumedPairing).toEqual({
+        endpoint: 'ws://127.0.0.1:42420/ws',
+        token: 'tok-pause',
+        ttlMinutes: 20
+      });
+      expect(session.paused).toBe(false);
+      expect(session.active).toBe(true);
+      expect(session.lastError).toBe('');
+      await vi.waitFor(() => {
+        expect(session.lastError).toBe('');
+        expect(transport.connectCalls).toBe(2);
+      });
+
+      transport.sentCommands = [];
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'status-after-resume',
+        sequence: 3,
+        timestamp: '2026-12-18T10:01:00.000Z',
+        type: 'client.status',
+        mode: 'snapshot',
+        payload: { companion_version: '0.4.0', upload_key: false }
+      });
+      expect(transport.sentCommands).toEqual([
+        { type: 'companion.token', token: 'uma_cmp_pause_test' }
+      ]);
+
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'turn-after-resume',
+        sequence: 4,
+        timestamp: '2026-12-18T10:01:01.000Z',
+        type: 'training.turn',
+        mode: 'event',
+        payload: {
+          capture_id: 'cap-after',
+          turn: 5,
+          card_id: 100101,
+          scenario_id: 2,
+          stats: [250, 220, 230, 200, 210]
+        }
+      });
+      await session.flushSync();
+      expect(poster).toHaveBeenCalledWith(
+        '/ingest/training-run/turn',
+        '987654321012',
+        expect.objectContaining({ turn: 5 })
+      );
+
+      session.pause();
+      expect(session.paused).toBe(true);
+      session.stop();
+      expect(session.paused).toBe(false);
+      expect(session.active).toBe(false);
+      expect(session.resume()).toBeNull();
+    });
+
+    it('releases leader lock, resolves pending flushes, terminates worker on pause, and re-acquires on resume', async () => {
+      const postedMessages: unknown[] = [];
+      let channelClosedCount = 0;
+      const workerInstances: Array<{
+        posted: unknown[];
+        terminated: boolean;
+        postMessage: (msg: unknown) => void;
+        terminate: () => void;
+        onmessage: ((event: MessageEvent) => void) | null;
+        onerror: ((event: ErrorEvent) => void) | null;
+      }> = [];
+      let lockHeld = false;
+      let lockAcquiredCount = 0;
+      let lockReleasedCount = 0;
+
+      class FakeBroadcastChannel {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        constructor(public readonly name: string) {}
+        postMessage(msg: unknown): void {
+          postedMessages.push(msg);
+        }
+        close(): void {
+          channelClosedCount += 1;
+        }
+      }
+
+      class FakeWorker {
+        posted: unknown[] = [];
+        terminated = false;
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: ErrorEvent) => void) | null = null;
+        constructor() {
+          workerInstances.push(this);
+        }
+        postMessage(msg: unknown): void {
+          this.posted.push(msg);
+        }
+        terminate(): void {
+          this.terminated = true;
+        }
+      }
+
+      vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+      vi.stubGlobal('Worker', FakeWorker);
+      vi.stubGlobal('navigator', {
+        ...globalThis.navigator,
+        locks: {
+          request: async (
+            _name: string,
+            options: { ifAvailable?: boolean; signal?: AbortSignal },
+            cb: (lock: unknown) => Promise<void>
+          ) => {
+            if (options.ifAvailable && lockHeld) {
+              await cb(null);
+              return;
+            }
+            lockHeld = true;
+            lockAcquiredCount += 1;
+            try {
+              await cb({});
+            } finally {
+              lockHeld = false;
+              lockReleasedCount += 1;
+            }
+          }
+        }
+      });
+
+      const session = new CompanionBridgeSession();
+      session.setAccountId('555111222333');
+      session.setAuthTokens({ companionToken: 'uma_cmp_worker', bearerToken: null });
+      session.activate('?endpoint=ws://127.0.0.1:42420/ws&token=tok-w&ttl=15');
+
+      await vi.waitFor(() => expect(workerInstances).toHaveLength(1));
+      expect(session.isBackgroundWorkerActive).toBe(true);
+      expect(lockAcquiredCount).toBe(1);
+
+      let flushSettled = false;
+      const flushPromise = session.flushSync().then(() => {
+        flushSettled = true;
+      });
+
+      session.pause();
+      await flushPromise;
+
+      expect(flushSettled).toBe(true);
+      expect(session.paused).toBe(true);
+      expect(session.active).toBe(false);
+      expect(session.isBackgroundWorkerActive).toBe(false);
+      expect(workerInstances[0]?.terminated).toBe(true);
+      expect(lockReleasedCount).toBe(1);
+      expect(postedMessages).toContainEqual({ type: 'leader-released' });
+      expect(channelClosedCount).toBe(1);
+
+      session.resume();
+      expect(session.paused).toBe(false);
+      expect(session.active).toBe(true);
+
+      await vi.waitFor(() => expect(workerInstances).toHaveLength(2));
+      expect(lockAcquiredCount).toBe(2);
+      expect(workerInstances[1]?.posted).toEqual(
+        expect.arrayContaining([
+          { type: 'set-auth', companionToken: 'uma_cmp_worker', bearerToken: null },
+          expect.objectContaining({ type: 'set-account', accountId: '555111222333' })
+        ])
+      );
+
+      session.stop();
+    });
+
+    it('aborts pending leader wait signal when paused in standby mode', async () => {
+      let waitSignal: AbortSignal | undefined;
+
+      class FakeBroadcastChannel {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        postMessage(): void {}
+        close(): void {}
+      }
+
+      class FakeWorker {
+        postMessage(): void {}
+        terminate(): void {}
+      }
+
+      vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+      vi.stubGlobal('Worker', FakeWorker);
+      vi.stubGlobal('navigator', {
+        ...globalThis.navigator,
+        locks: {
+          request: (
+            _name: string,
+            options: { ifAvailable?: boolean; signal?: AbortSignal },
+            cb: (lock: unknown) => Promise<void>
+          ) => {
+            if (options.ifAvailable) {
+              return cb(null);
+            }
+            waitSignal = options.signal;
+            return new Promise<void>((_resolve, reject) => {
+              options.signal?.addEventListener('abort', () => {
+                reject(new DOMException('Aborted', 'AbortError'));
+              });
+            });
+          }
+        }
+      });
+
+      const session = new CompanionBridgeSession();
+      session.activate();
+
+      await vi.waitFor(() => expect(session.standbyOtherTab).toBe(true));
+      expect(waitSignal).toBeDefined();
+      expect(waitSignal?.aborted).toBe(false);
+
+      session.pause();
+      expect(waitSignal?.aborted).toBe(true);
+      expect(session.standbyOtherTab).toBe(false);
+      expect(session.paused).toBe(true);
+
+      session.stop();
+      expect(session.paused).toBe(false);
+    });
+
+    it('ignores stale navigator.locks.request callbacks across rapid activate -> pause -> resume', async () => {
+      const workerInstances: Array<{
+        terminated: boolean;
+        postMessage: () => void;
+        terminate: () => void;
+      }> = [];
+      const postedMessages: unknown[] = [];
+      let resolveStaleLock!: () => void;
+      let requestCount = 0;
+
+      class FakeBroadcastChannel {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        postMessage(msg: unknown): void {
+          postedMessages.push(msg);
+        }
+        close(): void {}
+      }
+
+      class FakeWorker {
+        terminated = false;
+        postMessage(): void {}
+        terminate(): void {
+          this.terminated = true;
+        }
+        constructor() {
+          workerInstances.push(this);
+        }
+      }
+
+      vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+      vi.stubGlobal('Worker', FakeWorker);
+      vi.stubGlobal('navigator', {
+        ...globalThis.navigator,
+        locks: {
+          request: async (
+            _name: string,
+            _options: { ifAvailable?: boolean; signal?: AbortSignal },
+            cb: (lock: unknown) => Promise<void>
+          ) => {
+            requestCount += 1;
+            if (requestCount === 1) {
+              await new Promise<void>((resolve) => {
+                resolveStaleLock = resolve;
+              });
+            }
+            await cb({});
+          }
+        }
+      });
+
+      const session = new CompanionBridgeSession();
+      session.activate('?endpoint=ws://127.0.0.1:42420/ws&token=tok-gen-1&ttl=15');
+      session.pause();
+      session.resume();
+
+      await vi.waitFor(() => expect(workerInstances).toHaveLength(1));
+
+      resolveStaleLock();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(workerInstances).toHaveLength(1);
+      expect(workerInstances[0]?.terminated).toBe(false);
+      expect(session.active).toBe(true);
+      expect(session.isBackgroundWorkerActive).toBe(true);
+      expect(postedMessages).not.toContainEqual({ type: 'leader-released' });
+
+      session.stop();
+    });
+  });
+});
+
+describe('parseDesktopCompanionStatus capability normalization', () => {
+  it('normalizes explicit false capabilities for macOS and Linux desktop payloads', () => {
+    const macStatus = parseDesktopCompanionStatus({
+      companion_version: '0.4.0',
+      capabilities: {
+        local_automation: false,
+        window_docking: true,
+        silent_mode: true,
+        discord_rpc: true,
+        auto_update: false,
+        always_on_top: false,
+        game_display: false,
+        career_slot: false
+      }
+    });
+
+    expect(macStatus?.capabilities).toEqual({
+      localAutomation: false,
+      windowDocking: true,
+      silentMode: true,
+      discordRpc: true,
+      autoUpdate: false,
+      alwaysOnTop: false,
+      gameDisplay: false,
+      careerSlot: false
+    });
+  });
+
+  it('defaults omitted or non-boolean capability fields to true except localAutomation', () => {
+    const omittedCapsStatus = parseDesktopCompanionStatus({
+      companion_version: '0.2.0'
+    });
+    expect(omittedCapsStatus?.capabilities).toEqual({
+      localAutomation: false,
+      windowDocking: true,
+      silentMode: true,
+      discordRpc: true,
+      autoUpdate: true,
+      alwaysOnTop: true,
+      gameDisplay: true,
+      careerSlot: true
+    });
+
+    const partialCapsStatus = parseDesktopCompanionStatus({
+      companion_version: '0.3.0',
+      capabilities: {
+        local_automation: true,
+        always_on_top: 'false',
+        game_display: null,
+        career_slot: 0
+      }
+    });
+    expect(partialCapsStatus?.capabilities).toEqual({
+      localAutomation: true,
+      windowDocking: true,
+      silentMode: true,
+      discordRpc: true,
+      autoUpdate: true,
+      alwaysOnTop: true,
+      gameDisplay: true,
+      careerSlot: true
+    });
   });
 });
