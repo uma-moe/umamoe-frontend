@@ -2,6 +2,7 @@ import { runtimeConfig } from '@/services/runtime-config';
 import { isAdPreviewRoute, readAdPlaceholdersEnabled } from './ad-placeholders';
 import { fuseAllowed, fuseScriptUrl, insertFuseScript, preconnectFuse } from './fuse-bootstrap';
 import { afterPagePaint, afterPageReady } from '@/routes/after-page-paint';
+import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
 interface FuseTag {
   que?: Array<() => void>;
@@ -45,7 +46,8 @@ export function fuseEnabled(): boolean {
 
 function setAdsCollapsed(collapsed: boolean): void {
   if (typeof document === 'undefined') return;
-  const active = collapsed && !readAdPlaceholdersEnabled() && !isAdPreviewRoute();
+  const active =
+    isUmapyonWebview() || (collapsed && !readAdPlaceholdersEnabled() && !isAdPreviewRoute());
   document.documentElement.classList.toggle('ads-collapsed', active);
 }
 

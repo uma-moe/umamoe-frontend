@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { adPlaceholdersEnabled } from '@/services/ads/ad-placeholders';
   import { fuseIdForPlacement } from '@/services/ads/ad-slots';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   export type AdRegionKind = 'leaderboard' | 'inline' | 'rail';
 
@@ -135,7 +136,7 @@
   });
 </script>
 
-{#if active && (fuseId || preview)}
+{#if active && (fuseId || preview) && !isUmapyonWebview()}
   <aside
     bind:this={region}
     id={`${elementId}-region`}

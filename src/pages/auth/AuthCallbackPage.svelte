@@ -2,10 +2,9 @@
   import AppPage from '@/layouts/AppPage.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import { completeLogin, safeAuthReturnTo } from '@/services/auth/auth-state';
-  import { router } from '@/routes/router';
   import Button from '@/components/controls/Button.svelte';
   import { onMount } from 'svelte';
+  import { finishLogin } from './finish-login';
 
   let error = $state('');
   let token = $state<string | null>(null);
@@ -17,22 +16,9 @@
       return;
     }
 
-    void completeLogin(token)
-      .then(() => {
-        let destination = '/';
-        try {
-          const returnTo = safeAuthReturnTo(sessionStorage.getItem('auth_return_to'));
-          if (returnTo) destination = returnTo;
-          sessionStorage.removeItem('auth_return_to');
-        } catch {
-          destination = '/';
-        }
-
-        return router.navigate(destination as '/', { replace: true });
-      })
-      .catch((reason) => {
-        error = reason instanceof Error ? reason.message : 'The session could not be verified.';
-      });
+    void finishLogin(token).catch((reason) => {
+      error = reason instanceof Error ? reason.message : 'The session could not be verified.';
+    });
   }
 
   onMount(() => {
