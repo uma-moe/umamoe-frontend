@@ -1,3 +1,4 @@
+import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 import { readAdPlaceholdersEnabled } from './ad-placeholders';
 
 export const fuseScriptUrl = 'https://cdn.fuseplatform.net/publift/tags/2/4302/fuse.js';
@@ -19,10 +20,12 @@ export function preconnectFuse(): void {
   }
 }
 
+// Fuse also loads the consent UI, so blocking it keeps both out of the Umapyon webview.
 export function fuseAllowed(providersEnabled: boolean): boolean {
   if (
     !providersEnabled ||
     typeof window === 'undefined' ||
+    isUmapyonWebview() ||
     /^\/(?:ui(?:-lab)?|companion)(?:\/|$)/.test(location.pathname) ||
     readAdPlaceholdersEnabled()
   )
