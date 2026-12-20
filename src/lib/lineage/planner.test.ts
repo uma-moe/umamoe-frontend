@@ -14,6 +14,7 @@ import {
   plannerExcludedCharacters,
   canPlacePlannerCharacter,
   plannerCharacterAffinity,
+  hasPlannerDescendants,
   withoutPlannerDescendants,
   type PlannerPosition
 } from './planner';
@@ -276,5 +277,17 @@ describe('Angular lineage planner compatibility', () => {
         expect.objectContaining({ position: 'p2-1', characterId: 100301 })
       ])
     );
+  });
+
+  it('detects populated descendants even when the intermediate slot is empty', () => {
+    const nodes = emptyPlannerNodes();
+    nodes.p2.characterId = 105901;
+    nodes['p2-1-1'].characterId = 106001;
+
+    expect(hasPlannerDescendants(nodes, 'p2')).toBe(true);
+    expect(hasPlannerDescendants(nodes, 'p2-1')).toBe(true);
+    expect(hasPlannerDescendants(nodes, 'p2-2')).toBe(false);
+    expect(hasPlannerDescendants(nodes, 'p1')).toBe(false);
+    expect(hasPlannerDescendants(nodes, 'p2-1-1')).toBe(false);
   });
 });

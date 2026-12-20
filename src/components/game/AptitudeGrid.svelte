@@ -7,6 +7,11 @@
     label: string;
     grade: AptitudeGradeValue;
     group?: string;
+    /** Raised by inherited pinks past its base grade. */
+    upgraded?: boolean;
+    /** Receives inherited pinks while already at the A starting cap. */
+    boosted?: boolean;
+    title?: string;
   }
 
   interface Props {
@@ -17,6 +22,8 @@
     /** `tiles` puts each group on a row of grade-tinted tiles, as on the race analysis builds. */
     layout?: 'rows' | 'columns' | 'tiles';
     gradeFirst?: boolean;
+    /** Overrides the compact-layout default when a caller wants a tighter grade badge. */
+    gradeSize?: 'xxs' | 'xs' | 'sm' | 'md';
   }
 
   let {
@@ -25,8 +32,12 @@
     compact = false,
     stretch = false,
     layout = 'rows',
-    gradeFirst = false
+    gradeFirst = false,
+    gradeSize
   }: Props = $props();
+
+  /** An explicit size beats the layout's own defaults, including the container queries. */
+  const sizedGrades = $derived(Boolean(gradeSize));
 
   const groups = $derived.by(() => {
     const grouped = new Map<string, AptitudeItem[]>();
@@ -50,6 +61,7 @@
     class:columns={layout === 'columns'}
     class:tiles={layout === 'tiles'}
     class:grade-first={gradeFirst}
+    class:explicit-grade={sizedGrades}
     aria-label={label}
   >
     {#each groups as group (group.label)}
@@ -74,13 +86,16 @@
             {:else}
               <div
                 class="aptitude-item"
+                class:upgraded={item.upgraded}
+                class:boosted={item.boosted}
+                title={item.title}
                 role="listitem"
               >
                 <span>{item.label}</span>
                 <AptitudeGrade
                   grade={item.grade}
                   label={item.label}
-                  size={compact && layout === 'columns' ? 'xs' : 'sm'}
+                  size={gradeSize ?? (compact && layout === 'columns' ? 'xs' : 'sm')}
                 />
               </div>
             {/if}
@@ -135,6 +150,29 @@
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
+  }
+  /* Inherited pinks can lift the grade; the tint marks the ones they lift. */
+  .aptitude-item.upgraded {
+    padding: 1px 3px;
+    margin: -1px -3px;
+    background: var(--color-warning-soft);
+    box-shadow: inset 0 0 0 1px var(--color-warning);
+    border-radius: var(--radius-sm);
+  }
+  .aptitude-item.upgraded > span {
+    color: var(--color-warning);
+    font-weight: 700;
+  }
+  .aptitude-item.boosted {
+    padding: 1px 3px;
+    margin: -1px -3px;
+    background: rgb(var(--accent-pink-rgb) / 0.14);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-pink-rgb) / 0.55);
+    border-radius: var(--radius-sm);
+  }
+  .aptitude-item.boosted > span {
+    color: var(--accent-pink);
+    font-weight: 700;
   }
   .aptitude-item > span {
     order: -1;
@@ -276,7 +314,7 @@
     .compact:not(.columns) .aptitude-item > span {
       font-size: 9px;
     }
-    .compact:not(.columns) :global(.aptitude) {
+    .compact:not(.columns):not(.explicit-grade) :global(.aptitude) {
       width: 20px;
       height: 20px;
     }
@@ -299,7 +337,7 @@
   .compact.grade-first:not(.columns) .aptitude-item > span:first-child {
     order: 1;
   }
-  .compact.grade-first:not(.columns) :global(.aptitude) {
+  .compact.grade-first:not(.columns):not(.explicit-grade) :global(.aptitude) {
     width: 18px;
     height: 18px;
   }

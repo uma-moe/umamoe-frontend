@@ -517,6 +517,18 @@ function isPlannerDescendant(position: PlannerPosition, ancestor: PlannerPositio
   return false;
 }
 
+/** True when any slot below `ancestor` holds a character, spark, or race win. */
+export function hasPlannerDescendants(
+  nodes: Readonly<Record<PlannerPosition, PlannerNode>>,
+  ancestor: PlannerPosition
+): boolean {
+  return TREE_POSITIONS.some(({ position }) => {
+    if (!isPlannerDescendant(position, ancestor)) return false;
+    const node = nodes[position];
+    return Boolean(node.characterId != null || node.sparks.length || node.winSaddleIds.length);
+  });
+}
+
 /** A veteran brings its own lineage, so everything below its slot is replaced on import. */
 export function withoutPlannerDescendants(
   nodes: Record<PlannerPosition, PlannerNode>,

@@ -5,6 +5,7 @@
   import {
     calculatePlannerAffinity,
     canPlacePlannerCharacter,
+    hasPlannerDescendants,
     plannerCharacterAffinity,
     plannerAffinityBreakdown,
     plannerAffinityFlows,
@@ -34,6 +35,7 @@
   import LineagePlannerNode from './tree/LineagePlannerNode.svelte';
   import LazyContent from '@/components/LazyContent.svelte';
   import LineageSparkOdds from './LineageSparkOdds.svelte';
+  import { resolveTreeAptitudes } from '@/lib/lineage/aptitudes';
   import LineageInheritance from './tree/LineageInheritance.svelte';
   import LineageTree from './tree/LineageTree.svelte';
   import LineageSaves from './LineageSaves.svelte';
@@ -45,6 +47,8 @@
   onMount(watchFactors);
 
   const tree = new LineagePlannerTree();
+
+  const aptitudesByPosition = $derived(resolveTreeAptitudes(tree.nodes));
 
   let affinityEngine = $state<VeteranAffinityEngine>();
   let raceGroups = $state.raw(new Map<number, number>());
@@ -260,6 +264,9 @@
     onveteran={() => openPicker(position, 'veterans')}
     onraces={() => openRaces(position)}
     onclear={() => tree.clearNode(position)}
+    hasDescendants={position !== 'target' && hasPlannerDescendants(tree.nodes, position)}
+    onclearbranch={() => tree.clearBranch(position)}
+    aptitudes={aptitudesByPosition[position]}
   >
     {#if position === 'target' && skillSparks.length}
       <LineageInheritance

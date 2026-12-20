@@ -13,6 +13,12 @@
   import IconButton from '@/components/controls/IconButton.svelte';
   import SparkAddControl from '@/components/sparks/SparkAddControl.svelte';
   import SparkItem from '@/components/sparks/SparkItem.svelte';
+  import AptitudeGrid from '@/components/game/AptitudeGrid.svelte';
+  import SelectField from '@/components/controls/SelectField.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import type { NodeAptitudeSummary } from '@/lib/lineage/aptitudes';
+  import { aptitudeGrade } from '@/lib/profile/profile-display';
+  import { aptitudeFields } from '@/pages/profile/veterans/roster/roster-options';
 
   interface Props {
     node: PlannerNode;
@@ -25,8 +31,11 @@
     onsparkschange?: (sparks: PlannerSpark[]) => void;
     onclick?: () => void;
     onclear?: () => void;
+    onclearbranch?: () => void;
+    hasDescendants?: boolean;
     onveteran?: () => void;
     onraces?: () => void;
+    aptitudes?: NodeAptitudeSummary;
   }
 
   let {
@@ -40,8 +49,11 @@
     onsparkschange,
     onclick,
     onclear,
+    onclearbranch,
+    hasDescendants = false,
     onveteran,
-    onraces
+    onraces,
+    aptitudes
   }: Props = $props();
 
   const affinity = $derived(breakdown?.total ?? 0);
@@ -50,6 +62,35 @@
   );
 
   const filled = $derived(Boolean(node.characterId));
+
+  const aptitudeFieldMeta = new Map(aptitudeFields.map((field) => [field.id, field]));
+
+  const aptitudeItems = $derived(
+    (aptitudes?.entries ?? []).flatMap((entry) => {
+      const meta = aptitudeFieldMeta.get(entry.field);
+      if (!meta) return [];
+      const baseGrade = aptitudeGrade(entry.base);
+      const effectiveGrade = aptitudeGrade(entry.grade);
+      const title =
+        entry.boost === 'upgraded'
+          ? `${meta.label}: ${baseGrade} -> ${effectiveGrade} (${entry.stars}★ pink)`
+          : entry.boost === 'boosted'
+            ? `${meta.label}: ${effectiveGrade} (${entry.stars}★ pink)`
+            : `${meta.label}: ${effectiveGrade}`;
+
+      return [
+        {
+          id: meta.id,
+          label: meta.label,
+          group: meta.group,
+          grade: effectiveGrade,
+          upgraded: entry.boost === 'upgraded',
+          boosted: entry.boost === 'boosted',
+          title
+        }
+      ];
+    })
+  );
   const sortedSparks = $derived(
     node.sparks
       .map((spark, index) => ({ spark, index }))
@@ -59,19 +100,178 @@
       })
   );
 
+  function isWhiteSpark(type: number): boolean {
+    return type !== 0 && type !== 1 && type !== 5;
+  }
+
+  let showWhites = $state(false);
+  const primarySparks = $derived(sortedSparks.filter(({ spark }) => !isWhiteSpark(spark.type)));
+  const whiteSparks = $derived(sortedSparks.filter(({ spark }) => isWhiteSpark(spark.type)));
+
   function tone(type: number): 'blue' | 'pink' | 'green' | 'white' {
     return type === 0 ? 'blue' : type === 1 ? 'pink' : type === 5 ? 'green' : 'white';
+  }
+
+  const pinkOptions = $derived(
+    factors
+      .filter((factor) => factor.type === 1)
+      .map((factor) => ({ value: factor.value, label: factor.label }))
+  );
+
+  /**
+   * A great-grandparent fills three of its grandchild's six lineage slots: its own plus
+   * its two parents'. Each is a real 1-3★ spark, so nothing here is a made-up level.
+   */
+  const MAX_GREAT_PINKS = 3;
+  /** `factorId: 0` is a half-filled row from an earlier build; drop it on the next write. */
+  const pinks = $derived(node.sparks.filter((spark) => spark.type === 1 && spark.factorId > 0));
+  const otherSparks = $derived(node.sparks.filter((spark) => spark.type !== 1));
+
+  /** A row being filled in. Kept local so a half-filled row never reaches the tree. */
+  let adding = $state(false);
+  let draftLevel = $state(3);
+
+  /** Star levels are the spark's own; keep the last choice when swapping aptitude. */
+  const pinkLevelOptions = [1, 2, 3].map((level) => ({
+    value: String(level),
+    label: `${level}★`,
+    title: `${level} star${level === 1 ? '' : 's'}`
+  }));
+
+  function commitPinks(next: PlannerSpark[]): void {
+    // `factorId: 0` is a half-filled row from an earlier build; it is not a spark.
+    onsparkschange?.([...otherSparks, ...next].filter((spark) => spark.factorId > 0));
+  }
+
+  function setPinkAt(index: number, value: string): void {
+    const next = [...pinks];
+    if (!value) {
+      next.splice(index, 1);
+      return commitPinks(next);
+    }
+
+    const factor = factors.find((entry) => entry.value === value);
+    if (!factor) return;
+    next[index] = {
+      factorId: Number(value),
+      name: factor.label,
+      type: factor.type,
+      level: next[index]?.level ?? 3
+    };
+    commitPinks(next);
+  }
+
+  function setPinkLevelAt(index: number, value: string): void {
+    const current = pinks[index];
+    if (!current) return;
+    const next = [...pinks];
+    next[index] = { ...current, level: Number(value) };
+    commitPinks(next);
+  }
+
+  function addPink(): void {
+    if (adding || pinks.length >= MAX_GREAT_PINKS) return;
+    draftLevel = 3;
+    adding = true;
+  }
+
+  function chooseDraft(value: string): void {
+    if (!value) {
+      adding = false;
+      return;
+    }
+
+    const factor = factors.find((entry) => entry.value === value);
+    if (!factor) return;
+    commitPinks([
+      ...pinks,
+      { factorId: Number(value), name: factor.label, type: factor.type, level: draftLevel }
+    ]);
+    adding = false;
+  }
+
+  function removePinkAt(index: number): void {
+    const next = [...pinks];
+    next.splice(index, 1);
+    commitPinks(next);
   }
 
   function addSpark(value: string, level: number): void {
     const factor = factors.find((factor) => factor.value === value);
     if (!factor) return;
+    if (isWhiteSpark(factor.type)) showWhites = true;
     onsparkschange?.([
       ...node.sparks,
       { factorId: Number(value), name: factor.label, type: factor.type, level }
     ]);
   }
 </script>
+
+{#snippet greatPink()}
+  <div class="great-pink">
+    <span class="great-pink-label">Pinks to parent</span>
+    {#each pinks as pink, index (index)}
+      <div class="great-pink-row">
+        <SelectField
+          id={`${node.position}-pink-${index}`}
+          label={index === 0 ? 'Own' : `Parent ${index}`}
+          hideLabel={index > 0}
+          options={[{ value: '', label: 'None' }, ...pinkOptions]}
+          value={pink.factorId ? String(pink.factorId) : ''}
+          onchange={(value) => setPinkAt(index, value)}
+        />
+        <SegmentedControl
+          label="Stars"
+          options={pinkLevelOptions}
+          value={String(pink.level)}
+          compact
+          onchange={(value) => setPinkLevelAt(index, value)}
+        />
+        <IconButton
+          icon="close"
+          size="sm"
+          label={`Remove pink ${index + 1}`}
+          onclick={() => removePinkAt(index)}
+        />
+      </div>
+    {/each}
+    {#if adding}
+      <div class="great-pink-row">
+        <SelectField
+          id={`${node.position}-pink-draft`}
+          label="Add a pink"
+          hideLabel
+          options={[{ value: '', label: 'Choose an aptitude' }, ...pinkOptions]}
+          value=""
+          onchange={chooseDraft}
+        />
+        <SegmentedControl
+          label="Stars"
+          options={pinkLevelOptions}
+          value={String(draftLevel)}
+          compact
+          onchange={(value) => (draftLevel = Number(value))}
+        />
+        <IconButton
+          icon="close"
+          size="sm"
+          label="Cancel"
+          onclick={() => (adding = false)}
+        />
+      </div>
+    {:else if pinks.length < MAX_GREAT_PINKS}
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="add"
+        ariaLabel={`Add a pink to ${node.label}`}
+        onclick={addPink}
+      >
+        Add pink
+      </Button>
+    {/if}
+  </div>
+{/snippet}
 
 <article
   class="node layer-{node.layer}"
@@ -143,6 +343,18 @@
             <span class="action-label">Pick veteran</span>
           </Button>
         {/if}
+        {#if hasDescendants && onclearbranch}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="lineage"
+            ariaLabel={`Remove ${node.label} tree`}
+            title={`Remove ${node.label} and all of its ancestors`}
+            onclick={onclearbranch}
+          >
+            <span class="action-label">Remove tree</span>
+          </Button>
+        {/if}
         <IconButton
           icon="trash"
           size="sm"
@@ -165,6 +377,17 @@
         <span>=</span>
         <strong>{affinity}</strong>
       </div>
+    {/if}
+    {#if node.layer === 3}
+      {@render greatPink()}
+    {:else if aptitudeItems.length}
+      <AptitudeGrid
+        label={`Aptitudes for ${node.label}`}
+        items={aptitudeItems}
+        compact
+        stretch
+        gradeSize="xxs"
+      />
     {/if}
     {#if children}
       {@render children()}
@@ -220,26 +443,58 @@
             </Button>
           </span>
         </header>
-        {#each sortedSparks as { spark, index }}
-          <SparkItem
-            name={spark.name || decodeFactor(spark.factorId * 10 + spark.level).name}
-            level={spark.level}
-            tone={tone(spark.type)}
-            chance={`${plannerSparkChance(spark, affinity, perRun).toFixed(2)}%`}
-            compact
-            removeLabel={`Remove ${spark.name} from ${node.label}`}
-            onremove={() => onsparkschange?.(node.sparks.filter((_, current) => current !== index))}
-          />
-        {:else}
+        {#if sortedSparks.length === 0}
           <small>No sparks on this character</small>
-        {/each}
-        <SparkAddControl
-          id={`spark-add-${node.position}`}
-          label={node.label}
-          options={factors}
-          {...$factorLoadingState}
-          onadd={addSpark}
-        />
+        {:else}
+          {#each primarySparks as { spark, index }}
+            <SparkItem
+              name={spark.name || decodeFactor(spark.factorId * 10 + spark.level).name}
+              level={spark.level}
+              tone={tone(spark.type)}
+              chance={`${plannerSparkChance(spark, affinity, perRun).toFixed(2)}%`}
+              compact
+              removeLabel={`Remove ${spark.name} from ${node.label}`}
+              onremove={() =>
+                onsparkschange?.(node.sparks.filter((_, current) => current !== index))}
+            />
+          {/each}
+          {#if whiteSparks.length > 0 && showWhites}
+            {#each whiteSparks as { spark, index }}
+              <SparkItem
+                name={spark.name || decodeFactor(spark.factorId * 10 + spark.level).name}
+                level={spark.level}
+                tone={tone(spark.type)}
+                chance={`${plannerSparkChance(spark, affinity, perRun).toFixed(2)}%`}
+                compact
+                removeLabel={`Remove ${spark.name} from ${node.label}`}
+                onremove={() =>
+                  onsparkschange?.(node.sparks.filter((_, current) => current !== index))}
+              />
+            {/each}
+          {/if}
+        {/if}
+        <div class="sparks-controls">
+          <SparkAddControl
+            id={`spark-add-${node.position}`}
+            label={node.label}
+            options={factors}
+            {...$factorLoadingState}
+            onadd={addSpark}
+          />
+          {#if whiteSparks.length > 0}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={showWhites ? 'eye-off' : 'eye'}
+              ariaExpanded={showWhites}
+              onclick={() => (showWhites = !showWhites)}
+            >
+              {showWhites
+                ? `Hide whites (${whiteSparks.length})`
+                : `Show whites (${whiteSparks.length})`}
+            </Button>
+          {/if}
+        </div>
       </section>
     {/if}
   {:else}
@@ -292,8 +547,23 @@
             Use veteran
           </Button>
         {/if}
+        {#if hasDescendants && onclearbranch}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="lineage"
+            ariaLabel={`Remove ${node.label} tree`}
+            title={`Remove all ancestors under ${node.label}`}
+            onclick={onclearbranch}
+          >
+            Remove tree
+          </Button>
+        {/if}
       </div>
     </div>
+    {#if node.layer === 3}
+      {@render greatPink()}
+    {/if}
   {/if}
 </article>
 

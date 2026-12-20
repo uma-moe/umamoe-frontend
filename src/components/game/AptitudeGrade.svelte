@@ -7,7 +7,7 @@
   interface Props {
     grade: AptitudeGradeValue;
     label?: string;
-    size?: 'xs' | 'sm' | 'md';
+    size?: 'xxs' | 'xs' | 'sm' | 'md';
   }
 
   let { grade, label, size = 'md' }: Props = $props();
@@ -75,5 +75,13 @@
   }
   .aptitude--xs b {
     font-size: 10px;
+  }
+  .aptitude--xxs {
+    width: 13px;
+    height: 14px;
+    border-radius: 2px;
+  }
+  .aptitude--xxs b {
+    font-size: 9px;
   }
 </style>
