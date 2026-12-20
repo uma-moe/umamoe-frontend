@@ -157,4 +157,50 @@ describe('companionRepository', () => {
       })
     );
   });
+
+  it('calls companion replay list, detail, share, and delete endpoints with filters and encoded ids', async () => {
+    const { companionRepository } = await import('./companion-repository');
+
+    await companionRepository.listReplays('123456', {
+      race_kind: 'cm',
+      cm_id: 42,
+      limit: 50,
+      offset: 10
+    });
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/replays/123456', {
+      query: {
+        race_kind: 'cm',
+        cm_id: 42,
+        limit: 50,
+        offset: 10
+      }
+    });
+
+    await companionRepository.getReplayDetail('123456', 'replay/1');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/replays/123456/replay%2F1', {
+      query: { include_payload: 'true' }
+    });
+
+    await companionRepository.getReplayDetail('123456', 'replay-1', false);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/replays/123456/replay-1', {
+      query: { include_payload: 'false' }
+    });
+
+    await companionRepository.updateReplayShare('123456', 'replay-1', {
+      visibility: 'unlisted',
+      redact_trainer: true
+    });
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/replays/123456/replay-1/share', {
+      method: 'PATCH',
+      body: {
+        visibility: 'unlisted',
+        redact_trainer: true
+      }
+    });
+
+    await companionRepository.deleteReplay('123456', 'replay-1');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/replays/123456/replay-1', {
+      method: 'DELETE'
+    });
+  });
 });

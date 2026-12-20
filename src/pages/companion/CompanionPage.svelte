@@ -56,6 +56,7 @@
   import { readStoredCompanionSession } from './companion-sessions';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
   import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
+  import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
   import { runOneShotHeadlessScreenshot } from './screenshot-worker';
@@ -73,6 +74,7 @@
     if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };
     if (pathname === '/companion/planner') return { tab: 'setup', explicit: true };
     if (pathname === '/companion/settings') return { tab: 'settings', explicit: true };
+    if (pathname === '/companion/races') return { tab: 'races', explicit: true };
     if (pathname === '/companion/runs') return { tab: 'runs', explicit: true };
     if (pathname === '/companion/sync') return { tab: 'sync', explicit: true };
     return { tab: 'career', explicit: false };
@@ -250,6 +252,8 @@
         return 'Setup - Companion - uma.moe';
       case 'settings':
         return 'Settings - Companion - uma.moe';
+      case 'races':
+        return 'Races - Companion - uma.moe';
       case 'runs':
         return 'Runs - Companion - uma.moe';
       case 'sync':
@@ -588,9 +592,11 @@
           ? '/companion/setup'
           : next === 'settings'
             ? '/companion/settings'
-            : next === 'runs'
-              ? '/companion/runs'
-              : '/companion/sync';
+            : next === 'races'
+              ? '/companion/races'
+              : next === 'runs'
+                ? '/companion/runs'
+                : '/companion/sync';
     const params = new URLSearchParams(window.location.search);
     if (next !== 'settings') params.delete('setup');
     const query = params.toString();
@@ -660,7 +666,8 @@
           bind:this={stageEl}
           bind:offsetHeight={stageHeight}
           class="companion-shell"
-          class:companion-shell--planning={!useFixedStage}
+          class:companion-shell--planning={!useFixedStage && activeTab !== 'races'}
+          class:companion-shell--races={activeTab === 'races'}
           data-companion-stage
           style:font-size-adjust={readingStyle.adjust}
           style:font-weight={readingStyle.weight}
@@ -793,6 +800,13 @@
               onOpenCareerSetup={openCareerSetup}
               onCockpitActiveChange={(active) => (careerCockpitActive = active)}
               onCareerEndViewChange={(view) => (careerEndView = view)}
+            />
+          {:else if activeTab === 'races'}
+            <CompanionRacesPanel
+              {session}
+              accountId={selectedAccountId}
+              isSignedIn={Boolean($authUser)}
+              onOpenSettings={() => selectTab('settings')}
             />
           {:else if activeTab === 'runs'}
             <CompanionRunsPanel

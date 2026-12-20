@@ -48,6 +48,7 @@ const SAFE_RETURN_PATHS = new Set([
   '/companion',
   '/companion/career',
   '/companion/planner',
+  '/companion/races',
   '/companion/runs',
   '/companion/sync',
   '/companion/setup',

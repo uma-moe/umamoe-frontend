@@ -120,6 +120,32 @@ export interface RaceReplayRow {
   updated_at: string;
 }
 
+export interface RaceReplayDetail {
+  replay: RaceReplayRow;
+  payload?: unknown;
+  share_cdn_url?: string | null;
+}
+
+export type UpdateReplayShareRequest = {
+  visibility: 'private' | 'unlisted' | 'public';
+  redact_trainer?: boolean;
+};
+
+export interface ReplayShareResponse {
+  replay_id: string;
+  visibility: string;
+  redact_trainer: boolean;
+  share_id: string | null;
+  share_cdn_url: string | null;
+}
+
+export interface ReplayListFilters {
+  race_kind?: string;
+  cm_id?: number;
+  limit?: number;
+  offset?: number;
+}
+
 export interface AnalyticsRollupEntry {
   scenario_id: number;
   run_mode: 'manual' | 'independent';
@@ -335,10 +361,35 @@ export const companionRepository = {
       { method: 'DELETE' }
     ),
 
-  listReplays: (accountId: string, page: { limit?: number; offset?: number } = {}) =>
+  listReplays: (accountId: string, filters: ReplayListFilters = {}) =>
     appHttp.request<RaceReplayRow[]>(`/api/v4/companion/replays/${enc(accountId)}`, {
-      query: page
+      query: {
+        race_kind: filters.race_kind,
+        cm_id: filters.cm_id,
+        limit: filters.limit,
+        offset: filters.offset
+      }
     }),
+
+  getReplayDetail: (accountId: string, replayId: string, includePayload = true) =>
+    appHttp.request<RaceReplayDetail>(
+      `/api/v4/companion/replays/${enc(accountId)}/${enc(replayId)}`,
+      {
+        query: { include_payload: includePayload ? 'true' : 'false' }
+      }
+    ),
+
+  updateReplayShare: (accountId: string, replayId: string, body: UpdateReplayShareRequest) =>
+    appHttp.request<ReplayShareResponse>(
+      `/api/v4/companion/replays/${enc(accountId)}/${enc(replayId)}/share`,
+      { method: 'PATCH', body }
+    ),
+
+  deleteReplay: (accountId: string, replayId: string) =>
+    appHttp.request<{ deleted: boolean; replay_id: string }>(
+      `/api/v4/companion/replays/${enc(accountId)}/${enc(replayId)}`,
+      { method: 'DELETE' }
+    ),
 
   getAttestation: (accountId: string) =>
     appHttp.request<AutomationAttestationStatus>(

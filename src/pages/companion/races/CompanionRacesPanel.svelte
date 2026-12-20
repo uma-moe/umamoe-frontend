@@ -1,0 +1,662 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import Badge from '@/components/Badge.svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import SegmentedControl, { type Segment } from '@/components/controls/SegmentedControl.svelte';
+  import Banner from '@/components/feedback/Banner.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
+  import Spinner from '@/components/feedback/Spinner.svelte';
+  import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
+  import {
+    loadReplayCourses,
+    type CourseData
+  } from '@/pages/competitive/race-analysis/replay/replay-course';
+  import type { CompanionBridgeSession } from '../companion-bridge.svelte';
+  import { companionRepository, type RaceReplayRow } from '../companion-repository';
+  import {
+    discoverCompanionRaces,
+    fetchCompanionRacePayload,
+    listCompanionRaces,
+    mergeRecordedRaces,
+    type LocalRaceArchiveEntry,
+    type RecordedRaceItem
+  } from './companion-races-client';
+  import {
+    canShowLiveRacePayload,
+    countRecordedRacesByKind,
+    countRecordedRacesBySource,
+    filterRecordedRaces,
+    formatFileSize,
+    formatLiveRaceHeadline,
+    formatRaceSummary,
+    formatRaceTimestamp,
+    liveRaceKindLabel,
+    parseRacePayloadCaptures,
+    recordedRaceKindLabel,
+    recordedRaceSourceLabel,
+    type RaceKindFilter
+  } from './companion-races-helpers';
+  import CompanionRaceViewer from './CompanionRaceViewer.svelte';
+
+  interface Props {
+    session: CompanionBridgeSession;
+    accountId: string;
+    isSignedIn?: boolean;
+    onOpenSettings?: () => void;
+  }
+
+  type ViewerSource =
+    { kind: 'live'; captureId: string } | { kind: 'recorded'; itemId: string; replayId?: string };
+
+  interface ViewerState {
+    source: ViewerSource;
+    captures: ParsedRaceCapture[];
+    title: string;
+    subtitle?: string;
+    sourceLabel: string;
+  }
+
+  let { session, accountId, isSignedIn = false, onOpenSettings }: Props = $props();
+
+  let courses = $state.raw<CourseData | undefined>(undefined);
+  let localRaces = $state.raw<LocalRaceArchiveEntry[]>([]);
+  let cloudReplays = $state.raw<RaceReplayRow[]>([]);
+  let shareUrls = $state.raw(new Map<string, string>());
+  let localOrigin = $state('');
+  let loading = $state(false);
+  let companionOffline = $state(false);
+  let cloudError = $state('');
+  let actionError = $state('');
+  let actionNotice = $state('');
+  let filter = $state<RaceKindFilter>('all');
+  let loadingRaceId = $state('');
+  let busyCloudId = $state('');
+  let viewer = $state.raw<ViewerState | null>(null);
+  let viewerLiveEnded = $state(false);
+
+  let listRequestSeq = 0;
+
+  const mergedRaces = $derived(mergeRecordedRaces(localRaces, cloudReplays));
+  const filteredRaces = $derived(filterRecordedRaces(mergedRaces, filter));
+  const kindCounts = $derived(countRecordedRacesByKind(mergedRaces));
+  const sourceCounts = $derived(countRecordedRacesBySource(mergedRaces));
+
+  const filterOptions = $derived<Segment[]>([
+    { value: 'all', label: `All (${kindCounts.all})`, short: 'All' },
+    { value: 'cm', label: `CM (${kindCounts.cm})`, short: 'CM' },
+    { value: 'room_match', label: `Room Match (${kindCounts.room_match})`, short: 'Room' },
+    { value: 'tt', label: `Team Trials (${kindCounts.tt})`, short: 'TT' }
+  ]);
+
+  const activeLiveRace = $derived(session.liveRace);
+  const liveRaceHeadline = $derived(
+    activeLiveRace ? formatLiveRaceHeadline(activeLiveRace, courses) : ''
+  );
+  const isViewingCurrentLive = $derived(
+    Boolean(
+      viewer &&
+      viewer.source.kind === 'live' &&
+      activeLiveRace &&
+      viewer.source.captureId === activeLiveRace.capture_id
+    )
+  );
+  const canInspectCloud = $derived(isSignedIn && Boolean(accountId));
+  const bothSourcesUnavailable = $derived(
+    companionOffline && !canInspectCloud && mergedRaces.length === 0
+  );
+
+  function closeViewer(): void {
+    viewer = null;
+    viewerLiveEnded = false;
+  }
+
+  function handleLiveRaceAction(): void {
+    const live = session.liveRace;
+    if (!live) return;
+
+    if (isViewingCurrentLive) {
+      closeViewer();
+      return;
+    }
+
+    actionError = '';
+    actionNotice = '';
+
+    if (!canShowLiveRacePayload(live)) {
+      actionError = 'The active live race does not have a replay payload yet.';
+      return;
+    }
+
+    try {
+      const fileName = `${live.race_kind}_${live.capture_id}.json`;
+      const parsed = parseRacePayloadCaptures(live.payload, fileName, live.captured_at_ms);
+      viewerLiveEnded = false;
+      viewer = {
+        source: { kind: 'live', captureId: live.capture_id },
+        captures: parsed,
+        title: formatLiveRaceHeadline(live, courses),
+        subtitle: formatRaceTimestamp(live.captured_at_ms),
+        sourceLabel: 'Live'
+      };
+    } catch (reason: unknown) {
+      actionError =
+        reason instanceof Error ? reason.message : 'Unable to parse the live race payload.';
+    }
+  }
+
+  async function refreshRaces(): Promise<void> {
+    listRequestSeq += 1;
+    const seq = listRequestSeq;
+    const targetOrigin = session.companionHttpOrigin;
+    const targetAccount = isSignedIn && accountId ? accountId : '';
+
+    loading = true;
+    cloudError = '';
+
+    const localTask = (async () => {
+      const direct = await listCompanionRaces(targetOrigin);
+      if (direct !== null) {
+        return { offline: false, origin: targetOrigin, races: direct };
+      }
+
+      const discovered = await discoverCompanionRaces();
+      if (discovered !== null) {
+        return { offline: false, origin: discovered.origin, races: discovered.races };
+      }
+
+      return { offline: true, origin: targetOrigin, races: [] as LocalRaceArchiveEntry[] };
+    })();
+
+    const cloudTask = targetAccount
+      ? companionRepository
+          .listReplays(targetAccount, { limit: 100 })
+          .then((rows) => ({ ok: true as const, rows }))
+          .catch((reason: unknown) => ({
+            ok: false as const,
+            message: reason instanceof Error ? reason.message : 'Could not load cloud race replays.'
+          }))
+      : Promise.resolve({ ok: true as const, rows: [] as RaceReplayRow[] });
+
+    const [localResult, cloudResult] = await Promise.all([localTask, cloudTask]);
+    if (seq !== listRequestSeq) return;
+
+    companionOffline = localResult.offline;
+    localOrigin = localResult.origin;
+    localRaces = localResult.races;
+
+    if (cloudResult.ok) {
+      cloudReplays = cloudResult.rows;
+    } else {
+      cloudReplays = [];
+      cloudError = cloudResult.message;
+    }
+
+    loading = false;
+  }
+
+  async function analyzeRace(item: RecordedRaceItem): Promise<void> {
+    if (loadingRaceId) return;
+
+    loadingRaceId = item.id;
+    actionError = '';
+    actionNotice = '';
+
+    try {
+      let payload: unknown;
+      let fileName = item.localEntry?.fileName ?? `${item.kind}_${item.id}.json`;
+
+      if (item.localEntry) {
+        const origin = localOrigin || session.companionHttpOrigin;
+        payload = await fetchCompanionRacePayload(
+          item.localEntry.kind,
+          item.localEntry.fileName,
+          origin
+        );
+      } else if (item.cloudRow && accountId) {
+        const detail = await companionRepository.getReplayDetail(
+          accountId,
+          item.cloudRow.replay_id,
+          true
+        );
+        if (detail.share_cdn_url) {
+          const nextUrls = new Map(shareUrls);
+          nextUrls.set(item.cloudRow.replay_id, detail.share_cdn_url);
+          shareUrls = nextUrls;
+        }
+        payload = detail.payload;
+        fileName = `${item.kind}_${item.cloudRow.replay_id}.json`;
+      } else {
+        throw new Error('No local file or signed-in cloud account is available for this race.');
+      }
+
+      const parsed = parseRacePayloadCaptures(payload, fileName, item.recordedAtMs);
+      viewerLiveEnded = false;
+      viewer = {
+        source: {
+          kind: 'recorded',
+          itemId: item.id,
+          replayId: item.cloudRow?.replay_id
+        },
+        captures: parsed,
+        title: formatRaceSummary(item, courses),
+        subtitle: formatRaceTimestamp(item.recordedAtMs),
+        sourceLabel: recordedRaceSourceLabel(item.source)
+      };
+    } catch (reason: unknown) {
+      actionError = reason instanceof Error ? reason.message : 'Could not open race replay.';
+    } finally {
+      loadingRaceId = '';
+    }
+  }
+
+  async function toggleShareReplay(item: RecordedRaceItem): Promise<void> {
+    const row = item.cloudRow;
+    if (!row || !accountId || busyCloudId) return;
+
+    busyCloudId = row.replay_id;
+    actionError = '';
+    actionNotice = '';
+
+    const nextVisibility = row.visibility === 'private' ? 'unlisted' : 'private';
+
+    try {
+      const updated = await companionRepository.updateReplayShare(accountId, row.replay_id, {
+        visibility: nextVisibility,
+        redact_trainer: row.redact_trainer
+      });
+
+      cloudReplays = cloudReplays.map((candidate) => {
+        if (candidate.replay_id !== row.replay_id) return candidate;
+
+        return {
+          ...candidate,
+          visibility: updated.visibility as RaceReplayRow['visibility'],
+          share_id: updated.share_id,
+          redact_trainer: updated.redact_trainer
+        };
+      });
+
+      const nextUrls = new Map(shareUrls);
+      if (updated.share_cdn_url) {
+        nextUrls.set(row.replay_id, updated.share_cdn_url);
+      } else if (nextVisibility === 'private') {
+        nextUrls.delete(row.replay_id);
+      }
+      shareUrls = nextUrls;
+
+      actionNotice =
+        nextVisibility === 'private'
+          ? 'Replay set to private.'
+          : 'Replay is now unlisted and ready to share.';
+    } catch (reason: unknown) {
+      actionError = reason instanceof Error ? reason.message : 'Could not update share settings.';
+    } finally {
+      busyCloudId = '';
+    }
+  }
+
+  async function copyShareLink(item: RecordedRaceItem): Promise<void> {
+    const row = item.cloudRow;
+    if (!row || !accountId || busyCloudId) return;
+
+    busyCloudId = row.replay_id;
+    actionError = '';
+    actionNotice = '';
+
+    try {
+      let shareUrl = shareUrls.get(row.replay_id) ?? '';
+      if (!shareUrl) {
+        const detail = await companionRepository.getReplayDetail(accountId, row.replay_id, false);
+        shareUrl = detail.share_cdn_url ?? '';
+        if (shareUrl) {
+          const nextUrls = new Map(shareUrls);
+          nextUrls.set(row.replay_id, shareUrl);
+          shareUrls = nextUrls;
+        }
+      }
+
+      if (!shareUrl) {
+        throw new Error('No share link is available for this replay yet.');
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        actionNotice = 'Share link copied to clipboard.';
+      } else {
+        actionNotice = `Share link: ${shareUrl}`;
+      }
+    } catch (reason: unknown) {
+      actionError = reason instanceof Error ? reason.message : 'Could not copy share link.';
+    } finally {
+      busyCloudId = '';
+    }
+  }
+
+  async function deleteCloudReplay(item: RecordedRaceItem): Promise<void> {
+    const row = item.cloudRow;
+    if (!row || !accountId || busyCloudId) return;
+
+    busyCloudId = row.replay_id;
+    actionError = '';
+    actionNotice = '';
+
+    try {
+      await companionRepository.deleteReplay(accountId, row.replay_id);
+      cloudReplays = cloudReplays.filter((candidate) => candidate.replay_id !== row.replay_id);
+
+      const nextUrls = new Map(shareUrls);
+      nextUrls.delete(row.replay_id);
+      shareUrls = nextUrls;
+
+      if (viewer?.source.kind === 'recorded' && viewer.source.replayId === row.replay_id) {
+        if (!item.localEntry) {
+          closeViewer();
+        }
+      }
+
+      actionNotice = 'Deleted cloud replay.';
+    } catch (reason: unknown) {
+      actionError = reason instanceof Error ? reason.message : 'Could not delete cloud replay.';
+    } finally {
+      busyCloudId = '';
+    }
+  }
+
+  onMount(() => {
+    void loadReplayCourses()
+      .then((value) => {
+        courses = value;
+      })
+      .catch(() => {});
+  });
+
+  $effect(() => {
+    const _account = accountId;
+    const _signedIn = isSignedIn;
+    const _origin = session.companionHttpOrigin;
+    untrack(() => {
+      void refreshRaces();
+    });
+  });
+
+  $effect(() => {
+    const live = session.liveRace;
+    untrack(() => {
+      if (viewer?.source.kind !== 'live') return;
+
+      if (!live || live.capture_id !== viewer.source.captureId) {
+        viewerLiveEnded = true;
+      } else {
+        viewerLiveEnded = false;
+      }
+    });
+  });
+</script>
+
+<div class="races-stack">
+  {#if activeLiveRace}
+    <Banner
+      title={`Live race detected: ${liveRaceKindLabel(activeLiveRace.race_kind)}`}
+      tone="info"
+      reportable={false}
+    >
+      <div class="races-live-banner-row">
+        <div class="races-live-meta">
+          <Badge tone="accent">Live</Badge>
+          <span>{liveRaceHeadline}</span>
+        </div>
+        <div class="races-live-actions">
+          <Button
+            variant={isViewingCurrentLive ? 'secondary' : 'primary'}
+            size="sm"
+            icon={isViewingCurrentLive ? 'eye-off' : 'race'}
+            onclick={handleLiveRaceAction}
+          >
+            {isViewingCurrentLive ? 'Hide live race' : 'Show live race'}
+          </Button>
+        </div>
+      </div>
+    </Banner>
+  {/if}
+
+  {#if actionError}
+    <Banner
+      title={actionError}
+      tone="danger"
+      reportable={false}
+      dismissible
+      ondismiss={() => (actionError = '')}
+    />
+  {/if}
+
+  {#if actionNotice}
+    <Banner
+      title={actionNotice}
+      tone="success"
+      reportable={false}
+      dismissible
+      ondismiss={() => (actionNotice = '')}
+    />
+  {/if}
+
+  {#if viewer}
+    <CompanionRaceViewer
+      captures={viewer.captures}
+      title={viewer.title}
+      subtitle={viewer.subtitle}
+      sourceLabel={viewer.sourceLabel}
+      liveEnded={viewerLiveEnded}
+      {courses}
+      onClose={closeViewer}
+    />
+  {:else}
+    {#if companionOffline || cloudError || (!canInspectCloud && !bothSourcesUnavailable)}
+      <div class="races-notice-list">
+        {#if companionOffline && !bothSourcesUnavailable}
+          <Banner
+            title="Desktop companion offline"
+            tone="warning"
+            reportable={false}
+          >
+            Showing cloud replays only. Start the companion app to browse local race archives.
+          </Banner>
+        {/if}
+
+        {#if cloudError}
+          <Banner
+            title="Cloud replays unavailable"
+            tone="warning"
+            reportable={false}
+          >
+            {cloudError}
+          </Banner>
+        {:else if !canInspectCloud && !bothSourcesUnavailable}
+          <Banner
+            title="Sign in to view cloud replays"
+            tone="info"
+            reportable={false}
+          >
+            Showing local companion archives only. Sign in and link a trainer account for cloud
+            sync.
+          </Banner>
+        {/if}
+      </div>
+    {/if}
+
+    {#if bothSourcesUnavailable && !loading}
+      <EmptyState
+        icon="race"
+        title="No race sources available"
+        description="Start the desktop companion to view local archives, or sign in with a verified trainer account to access cloud replays."
+      >
+        {#snippet actions()}
+          {#if !isSignedIn}
+            <Button
+              variant="primary"
+              size="sm"
+              href="/login?returnTo=/companion/races"
+            >
+              Sign In
+            </Button>
+          {:else}
+            <Button
+              variant="primary"
+              size="sm"
+              href="/settings"
+            >
+              Link Trainer ID
+            </Button>
+          {/if}
+          {#if onOpenSettings}
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={onOpenSettings}
+            >
+              Open Settings
+            </Button>
+          {/if}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="refresh"
+            onclick={() => void refreshRaces()}
+          >
+            Retry
+          </Button>
+        {/snippet}
+      </EmptyState>
+    {:else}
+      <section
+        class="races-card"
+        aria-labelledby="recorded-races-heading"
+      >
+        <div class="races-head">
+          <div class="races-title-group">
+            <h2 id="recorded-races-heading">Recorded Races</h2>
+            <div class="races-source-counts">
+              <Badge tone="neutral">Local {sourceCounts.local}</Badge>
+              <Badge tone="neutral">Cloud {sourceCounts.cloud}</Badge>
+              {#if sourceCounts.both > 0}
+                <Badge tone="neutral">Both {sourceCounts.both}</Badge>
+              {/if}
+            </div>
+          </div>
+
+          <div class="races-toolbar">
+            <SegmentedControl
+              label="Filter race kind"
+              compact
+              options={filterOptions}
+              bind:value={filter}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="refresh"
+              {loading}
+              onclick={() => void refreshRaces()}
+            >
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        {#if loading && mergedRaces.length === 0}
+          <Spinner
+            centered
+            minHeight="120px"
+            label="Loading recorded races"
+          />
+        {:else if filteredRaces.length === 0}
+          <EmptyState
+            compact
+            icon="race"
+            title={mergedRaces.length === 0 ? 'No recorded races yet' : 'No matching races'}
+            description={mergedRaces.length === 0
+              ? 'Play a Champions Meeting, Room Match, or Team Trials race with the companion running to record it here.'
+              : 'Try selecting a different race filter.'}
+          />
+        {:else}
+          <div class="races-list">
+            {#each filteredRaces as item (item.id)}
+              <article class="race-row">
+                <div class="race-row-main">
+                  <div class="race-row-badges">
+                    <Badge tone="accent">{recordedRaceKindLabel(item.kind)}</Badge>
+                    <Badge tone="neutral">{recordedRaceSourceLabel(item.source)}</Badge>
+                    {#if item.cloudRow && item.cloudRow.visibility !== 'private'}
+                      <Badge tone="success">Shared</Badge>
+                    {/if}
+                  </div>
+                  <div
+                    class="race-row-summary"
+                    title={formatRaceSummary(item, courses)}
+                  >
+                    {formatRaceSummary(item, courses)}
+                  </div>
+                  <div class="race-row-meta">
+                    <span>{formatRaceTimestamp(item.recordedAtMs)}</span>
+                    {#if item.localEntry && item.localEntry.sizeBytes > 0}
+                      <span>{formatFileSize(item.localEntry.sizeBytes)}</span>
+                    {/if}
+                  </div>
+                </div>
+
+                <div class="race-row-actions">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="analysis"
+                    loading={loadingRaceId === item.id}
+                    disabled={Boolean(loadingRaceId && loadingRaceId !== item.id)}
+                    onclick={() => void analyzeRace(item)}
+                  >
+                    Analyze
+                  </Button>
+                  {#if item.cloudRow && canInspectCloud}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={item.cloudRow.visibility === 'private' ? 'share' : 'lock'}
+                      loading={busyCloudId === item.cloudRow.replay_id}
+                      disabled={Boolean(busyCloudId && busyCloudId !== item.cloudRow.replay_id)}
+                      onclick={() => void toggleShareReplay(item)}
+                    >
+                      {item.cloudRow.visibility === 'private' ? 'Share' : 'Make Private'}
+                    </Button>
+                    {#if item.cloudRow.visibility !== 'private'}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon="copy"
+                        disabled={Boolean(busyCloudId && busyCloudId !== item.cloudRow.replay_id)}
+                        onclick={() => void copyShareLink(item)}
+                      >
+                        Copy Link
+                      </Button>
+                    {/if}
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon="trash"
+                      loading={busyCloudId === item.cloudRow.replay_id}
+                      disabled={Boolean(busyCloudId && busyCloudId !== item.cloudRow.replay_id)}
+                      onclick={() => void deleteCloudReplay(item)}
+                    >
+                      Delete
+                    </Button>
+                  {/if}
+                </div>
+              </article>
+            {/each}
+          </div>
+        {/if}
+      </section>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  @import './companion-races.css';
+</style>

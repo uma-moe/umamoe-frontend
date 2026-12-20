@@ -1,0 +1,72 @@
+.race-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.race-viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.race-viewer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--card-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--card-surface-bg);
+  min-width: 0;
+}
+
+.race-viewer-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.race-viewer-title strong {
+  font-size: var(--font-sm);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.race-viewer-title span {
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.race-viewer-rounds {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.race-viewer-replay {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .race-viewer-bar {
+    padding: 8px 10px;
+  }
+
+  .race-viewer-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

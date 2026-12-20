@@ -16,7 +16,7 @@
     type DesktopWindowAction
   } from './companion-live-state';
 
-  export type CompanionTab = 'settings' | 'career' | 'setup' | 'runs' | 'sync';
+  export type CompanionTab = 'settings' | 'career' | 'setup' | 'races' | 'runs' | 'sync';
 
   interface Props {
     activeTab?: CompanionTab | '';
@@ -64,6 +64,7 @@
     { id: 'career', label: 'Career Helper', href: '/companion/career' },
     { id: 'setup', label: 'Setup', href: '/companion/setup' },
     { id: 'settings', label: 'Settings', href: '/companion/settings' },
+    { id: 'races', label: 'Races', href: '/companion/races' },
     { id: 'runs', label: 'Runs', href: '/companion/runs' },
     { id: 'sync', label: 'Sync', href: '/companion/sync' }
   ];
@@ -84,7 +85,7 @@
 
   const condensed = $derived(headerWidth > 0 && headerWidth < 890);
   const singleRowWidth = $derived(
-    (verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555) + (showFloatControl ? 90 : 0)
+    (verifiedAccounts.length || desktopStatus?.silentMode ? 690 : 610) + (showFloatControl ? 90 : 0)
   );
   const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
 
