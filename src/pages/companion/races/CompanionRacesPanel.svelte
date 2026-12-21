@@ -36,6 +36,7 @@
     recordedRaceSourceLabel,
     type RaceKindFilter
   } from './companion-races-helpers';
+  import CompanionLiveRaceWatch from './CompanionLiveRaceWatch.svelte';
   import CompanionRaceViewer from './CompanionRaceViewer.svelte';
 
   interface Props {
@@ -48,7 +49,10 @@
   type ViewerSource =
     { kind: 'live'; captureId: string } | { kind: 'recorded'; itemId: string; replayId?: string };
 
+  type ViewerMode = 'live-watch' | 'analysis';
+
   interface ViewerState {
+    mode: ViewerMode;
     source: ViewerSource;
     captures: ParsedRaceCapture[];
     title: string;
@@ -110,6 +114,11 @@
     viewerLiveEnded = false;
   }
 
+  function openFullAnalysis(): void {
+    if (!viewer) return;
+    viewer = { ...viewer, mode: 'analysis' };
+  }
+
   function handleLiveRaceAction(): void {
     const live = session.liveRace;
     if (!live) return;
@@ -132,6 +141,7 @@
       const parsed = parseRacePayloadCaptures(live.payload, fileName, live.captured_at_ms);
       viewerLiveEnded = false;
       viewer = {
+        mode: 'live-watch',
         source: { kind: 'live', captureId: live.capture_id },
         captures: parsed,
         title: formatLiveRaceHeadline(live, courses),
@@ -232,6 +242,7 @@
       const parsed = parseRacePayloadCaptures(payload, fileName, item.recordedAtMs);
       viewerLiveEnded = false;
       viewer = {
+        mode: 'analysis',
         source: {
           kind: 'recorded',
           itemId: item.id,
@@ -440,15 +451,26 @@
   {/if}
 
   {#if viewer}
-    <CompanionRaceViewer
-      captures={viewer.captures}
-      title={viewer.title}
-      subtitle={viewer.subtitle}
-      sourceLabel={viewer.sourceLabel}
-      liveEnded={viewerLiveEnded}
-      {courses}
-      onClose={closeViewer}
-    />
+    {#if viewer.mode === 'live-watch'}
+      <CompanionLiveRaceWatch
+        captures={viewer.captures}
+        title={viewer.title}
+        subtitle={viewer.subtitle}
+        liveEnded={viewerLiveEnded}
+        onanalyze={openFullAnalysis}
+        onclose={closeViewer}
+      />
+    {:else}
+      <CompanionRaceViewer
+        captures={viewer.captures}
+        title={viewer.title}
+        subtitle={viewer.subtitle}
+        sourceLabel={viewer.sourceLabel}
+        liveEnded={viewerLiveEnded}
+        {courses}
+        onClose={closeViewer}
+      />
+    {/if}
   {:else}
     {#if companionOffline || cloudError || (!canInspectCloud && !bothSourcesUnavailable)}
       <div class="races-notice-list">

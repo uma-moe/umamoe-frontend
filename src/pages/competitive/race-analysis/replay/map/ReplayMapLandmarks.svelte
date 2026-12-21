@@ -38,7 +38,7 @@
     showSlopes: boolean;
     /** Names each landmark in the infield; the follow view names them along its top edge. */
     captions: boolean;
-    onseekdistance: (distance: number) => void;
+    onseekdistance?: (distance: number) => void;
   } = $props();
 
   // Captions sit beyond the slope and course-section strips that run beside both rails.
@@ -48,6 +48,8 @@
   const RAIL_POST_PIXELS = 6;
   const POLE_PIXELS = { inside: 2, outside: 14 };
   const DISTANCE_LABEL_DROP = 16;
+
+  const canSeek = (distance: number) => onseekdistance !== undefined && distance <= seekLimit;
 
   const landmarks = $derived(
     courseLandmarks(course).filter((landmark) => {
@@ -205,79 +207,92 @@
     d={polesPath}
   />
 {/if}
-{#each courseMarks as item (item.distance + ':' + item.kind + ':' + item.label)}
-  <g
-    class="map-landmark"
-    role="button"
-    tabindex={item.distance <= seekLimit ? 0 : -1}
-    aria-disabled={item.distance > seekLimit}
-    aria-label={'Jump to ' + item.label + ' at ' + Math.round(item.distance) + ' metres'}
-    style:--landmark-color={item.color}
-    onclick={() => {
-      if (item.distance <= seekLimit) onseekdistance(item.distance);
-    }}
-    onkeydown={(event) => {
-      if ((event.key === 'Enter' || event.key === ' ') && item.distance <= seekLimit) {
-        event.preventDefault();
-        onseekdistance(item.distance);
-      }
-    }}
-  >
-    <title>{item.label} at {Math.round(item.distance).toLocaleString()} m</title>
-    <path
-      class="landmark-hit"
-      d={'M' + item.a.x + ' ' + item.a.y + ' L' + item.b.x + ' ' + item.b.y}
-    />
-    {#if item.label === 'Finish'}
-      {@const length = Math.hypot(item.b.x - item.a.x, item.b.y - item.a.y)}
-      {@const rows = Math.max(2, Math.round(length / 6))}
-      {@const square = length / rows}
-      <g
-        class="map-finish"
-        aria-hidden="true"
-        transform={'translate(' +
-          item.a.x +
-          ' ' +
-          item.a.y +
-          ') rotate(' +
-          ((Math.atan2(item.b.y - item.a.y, item.b.x - item.a.x) * 180) / Math.PI - 90) +
-          ')'}
-      >
-        {#each Array(rows) as _, row}
-          {#each [0, 1] as column}
-            <rect
-              x={(column - 1) * square}
-              y={row * square}
-              width={square}
-              height={square}
-              fill={(row + column) % 2 ? '#151515' : '#f5f5f5'}
-            />
-          {/each}
+{#snippet landmarkContent(item: (typeof courseMarks)[number])}
+  <title>{item.label} at {Math.round(item.distance).toLocaleString()} m</title>
+  <path
+    class="landmark-hit"
+    d={'M' + item.a.x + ' ' + item.a.y + ' L' + item.b.x + ' ' + item.b.y}
+  />
+  {#if item.label === 'Finish'}
+    {@const length = Math.hypot(item.b.x - item.a.x, item.b.y - item.a.y)}
+    {@const rows = Math.max(2, Math.round(length / 6))}
+    {@const square = length / rows}
+    <g
+      class="map-finish"
+      aria-hidden="true"
+      transform={'translate(' +
+        item.a.x +
+        ' ' +
+        item.a.y +
+        ') rotate(' +
+        ((Math.atan2(item.b.y - item.a.y, item.b.x - item.a.x) * 180) / Math.PI - 90) +
+        ')'}
+    >
+      {#each Array(rows) as _, row}
+        {#each [0, 1] as column}
+          <rect
+            x={(column - 1) * square}
+            y={row * square}
+            width={square}
+            height={square}
+            fill={(row + column) % 2 ? '#151515' : '#f5f5f5'}
+          />
         {/each}
-      </g>
-    {:else}
-      <path
-        class="start-line"
-        d={'M' +
-          item.tick.from.x +
-          ' ' +
-          item.tick.from.y +
-          ' L' +
-          item.tick.to.x +
-          ' ' +
-          item.tick.to.y}
-      />
-    {/if}
-    {#if landmarkCaptions.has(item)}
-      <text
-        x={item.caption.x}
-        y={item.caption.y}
-        text-anchor="middle"
-      >
-        {item.label}
-      </text>
-    {/if}
-  </g>
+      {/each}
+    </g>
+  {:else}
+    <path
+      class="start-line"
+      d={'M' +
+        item.tick.from.x +
+        ' ' +
+        item.tick.from.y +
+        ' L' +
+        item.tick.to.x +
+        ' ' +
+        item.tick.to.y}
+    />
+  {/if}
+  {#if landmarkCaptions.has(item)}
+    <text
+      x={item.caption.x}
+      y={item.caption.y}
+      text-anchor="middle"
+    >
+      {item.label}
+    </text>
+  {/if}
+{/snippet}
+
+{#each courseMarks as item (item.distance + ':' + item.kind + ':' + item.label)}
+  {#if onseekdistance}
+    <g
+      class="map-landmark"
+      role="button"
+      tabindex={canSeek(item.distance) ? 0 : -1}
+      aria-disabled={item.distance > seekLimit}
+      aria-label={'Jump to ' + item.label + ' at ' + Math.round(item.distance) + ' metres'}
+      style:--landmark-color={item.color}
+      onclick={() => {
+        if (canSeek(item.distance)) onseekdistance(item.distance);
+      }}
+      onkeydown={(event) => {
+        if ((event.key === 'Enter' || event.key === ' ') && canSeek(item.distance)) {
+          event.preventDefault();
+          onseekdistance(item.distance);
+        }
+      }}
+    >
+      {@render landmarkContent(item)}
+    </g>
+  {:else}
+    <g
+      class="map-landmark map-landmark-static"
+      style:--landmark-color={item.color}
+    >
+      {@render landmarkContent(item)}
+    </g>
+  {/if}
 {/each}
 
 <style>
@@ -303,6 +318,9 @@
   .map-landmark {
     cursor: pointer;
     outline: none;
+  }
+  .map-landmark-static {
+    cursor: default;
   }
   .map-landmark > path {
     stroke: var(--landmark-color);

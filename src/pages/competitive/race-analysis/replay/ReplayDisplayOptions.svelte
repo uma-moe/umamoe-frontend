@@ -27,7 +27,8 @@
     laneScaleMode = $bindable('fixed'),
     mapLaneSpacing = $bindable('doubled'),
     toggles = $bindable(defaultReplayToggles()),
-    hiddenOptions = []
+    hiddenOptions = [],
+    allowFrameSeek = true
   }: {
     capture: ParsedRaceCapture;
     courses?: CourseData;
@@ -42,6 +43,8 @@
     toggles?: ReplayToggles;
     /** Overlays this screen never draws, left out of the dialog. */
     hiddenOptions?: ReplayToggle[];
+    /** False for spoiler-free live watch so total frame count and frame jumping stay hidden. */
+    allowFrameSeek?: boolean;
   } = $props();
 
   const idPrefix = $props.id();
@@ -105,7 +108,10 @@
     class="replay-toolbar"
     id={idPrefix + '-settings'}
   >
-    <section class="course-controls">
+    <section
+      class="course-controls"
+      class:no-frame-seek={!allowFrameSeek}
+    >
       <h3>Course & precision</h3>
       <SelectField
         id={idPrefix + '-track'}
@@ -138,15 +144,17 @@
         value={String(windowMeters)}
         oninput={setWindowMeters}
       />
-      <TextField
-        id={idPrefix + '-frame'}
-        label={'Frame (of ' + capture.frames.length + ')'}
-        type="number"
-        min={0}
-        max={Math.max(0, capture.frames.length - 1)}
-        value={String(frameIndex)}
-        oninput={seekFrame}
-      />
+      {#if allowFrameSeek}
+        <TextField
+          id={idPrefix + '-frame'}
+          label={'Frame (of ' + capture.frames.length + ')'}
+          type="number"
+          min={0}
+          max={Math.max(0, capture.frames.length - 1)}
+          value={String(frameIndex)}
+          oninput={seekFrame}
+        />
+      {/if}
     </section>
     <section class="lane-controls">
       <h3>Lanes</h3>
@@ -244,6 +252,9 @@
     gap: 8px;
     min-width: 0;
   }
+  .course-controls.no-frame-seek {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
   .course-controls > h3,
   .lane-controls > h3 {
     grid-column: 1/-1;
@@ -271,6 +282,9 @@
   @media (max-width: 700px) {
     .course-controls {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .course-controls.no-frame-seek {
+      grid-template-columns: minmax(0, 1fr);
     }
     .course-controls > :global(:nth-child(2)) {
       grid-column: 1/-1;
