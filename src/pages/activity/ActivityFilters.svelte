@@ -1,109 +1,120 @@
 <script lang="ts">
-  import type { ActivitySort } from '@/lib/activity/activity-types';
+  import type { Snippet } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
+  import Checkbox from '@/components/controls/Checkbox.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
-  import { dayOptions, scoreOptions, sortOptions } from './activity-query';
+  import { dayOptions, scoreOptions, sortOptions, type ActivityQuery } from './activity-query';
 
   interface Props {
     search: string;
-    committedSearch: string;
-    sortBy: ActivitySort;
-    minDays: string;
-    minScore: string;
+    query: ActivityQuery;
     onsearch: () => void;
     onapply: () => void;
     onclear: () => void;
+    children: Snippet;
   }
 
   let {
     search = $bindable(),
-    committedSearch,
-    sortBy = $bindable(),
-    minDays = $bindable(),
-    minScore = $bindable(),
+    query = $bindable(),
     onsearch,
     onapply,
-    onclear
+    onclear,
+    children
   }: Props = $props();
+
+  const hasThresholds = $derived(query.minDays !== '1' || query.minScore !== '0');
+  const hasFilters = $derived(
+    Boolean(search) ||
+      query.sortBy !== 'score' ||
+      hasThresholds ||
+      query.includeBanned ||
+      query.includeAbandoned
+  );
 </script>
 
-<section class="filters">
+<section
+  class="filters"
+  aria-label="Activity filters"
+>
   <TextField
     id="activity-search"
-    label="Search by Trainer Name or Viewer ID"
+    label="Search by trainer or club name or ID"
     hideLabel
     prefixIcon="search"
     type="search"
-    placeholder="Search by Trainer Name or Viewer ID"
+    placeholder="Trainer, club or ID"
     bind:value={search}
     oninput={onsearch}
   />
-  <div>
-    <SelectField
-      id="activity-sort"
-      label="Sort by"
-      prefixIcon="sort"
-      hideLabel
-      options={sortOptions}
-      bind:value={sortBy}
-      onchange={onapply}
-    /><SelectField
-      id="activity-days"
-      label="Minimum observed"
-      prefixIcon="calendar"
-      hideLabel
-      options={dayOptions}
-      bind:value={minDays}
-      onchange={onapply}
-    /><SelectField
-      id="activity-score"
-      label="Minimum score"
-      prefixIcon="gauge"
-      hideLabel
-      options={scoreOptions}
-      bind:value={minScore}
-      onchange={onapply}
-    />{#if committedSearch || sortBy !== 'score' || minDays !== '1' || minScore !== '0'}
-      <Button
-        variant="ghost"
-        icon="close"
-        onclick={onclear}
-      >
-        Clear
-      </Button>
-    {/if}
+  <SelectField
+    id="activity-sort"
+    label="Sort by"
+    prefixIcon="sort"
+    hideLabel
+    options={sortOptions}
+    bind:value={query.sortBy}
+    onchange={onapply}
+  />
+  <SelectField
+    id="activity-days"
+    label="Minimum observed"
+    prefixIcon="calendar"
+    hideLabel
+    options={dayOptions}
+    bind:value={query.minDays}
+    onchange={onapply}
+  />
+  <SelectField
+    id="activity-score"
+    label="Minimum score"
+    prefixIcon="gauge"
+    hideLabel
+    options={scoreOptions}
+    bind:value={query.minScore}
+    onchange={onapply}
+  />
+
+  <div class="filter-footer">
+    <div class="statuses">
+      <span>Include</span>
+      <Checkbox
+        id="activity-banned"
+        label="Banned/deleted"
+        ariaLabel="Include banned or deleted accounts"
+        bind:checked={query.includeBanned}
+        onchange={onapply}
+      />
+      <Checkbox
+        id="activity-abandoned"
+        label="Inactive 14d+"
+        ariaLabel="Include accounts inactive for 14 days or more"
+        bind:checked={query.includeAbandoned}
+        onchange={onapply}
+      />
+      {#if hasFilters}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="close"
+          ariaLabel="Clear filters"
+          onclick={onclear}
+        >
+          Clear
+        </Button>
+      {/if}
+    </div>
+
+    <div
+      class="list-meta"
+      role="status"
+    >
+      {@render children()}
+    </div>
   </div>
 </section>
 
 <style>
-  .filters {
-    display: grid;
-    gap: 10px;
-  }
-  .filters > div {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .filters > div > :global(*) {
-    width: 190px;
-  }
-  .filters > div > :global(*:first-child) {
-    width: 230px;
-  }
-  @media (max-width: 680px) {
-    .filters {
-      padding: 0;
-    }
-    .filters > div {
-      display: grid;
-      grid-template-columns: 1fr;
-    }
-    .filters > div > :global(*),
-    .filters > div > :global(*:first-child) {
-      width: 100%;
-    }
-  }
+  @import './activity-filters.css';
 </style>

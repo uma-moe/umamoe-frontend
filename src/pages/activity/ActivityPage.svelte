@@ -1,18 +1,23 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { router } from '@/routes/router';
-  import type { ActivityHall, ActivityReport, ActivitySort } from '@/lib/activity/activity-types';
-  import { buildEvidenceGroups } from '@/lib/activity/activity';
+  import type { ActivityHall, ActivityReport } from '@/lib/activity/activity-types';
   import AppPage from '@/layouts/AppPage.svelte';
-  import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import Icon from '@/components/Icon.svelte';
   import Pagination from '@/components/navigation/Pagination.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import { activityRepository } from './activity-repository';
-  import { pageSizeOptions, readActivityQuery, writeActivityQuery } from './activity-query';
+  import {
+    activityHallQuery,
+    pageSizeOptions,
+    readActivityQuery,
+    writeActivityQuery
+  } from './activity-query';
   import ActivityFilters from './ActivityFilters.svelte';
   import ActivityHallList from './ActivityHallList.svelte';
   import ActivityReportSummary from './report/ActivityReportSummary.svelte';
@@ -24,261 +29,241 @@
   let report = $state<ActivityReport>();
   let loading = $state(true);
   let error = $state('');
+  let query = $state(readActivityQuery(''));
   let search = $state('');
-  let committedSearch = $state('');
-  let sortBy = $state<ActivitySort>('score');
-  let minDays = $state('1');
-  let minScore = $state('0');
-  let page = $state(1);
-  let pageSize = $state('50');
-
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
-
-  let expandedEvidence = $state(new Set<string>());
-  let expandedSnapshots = $state(new Set<number>());
+  let loadGeneration = 0;
 
   const viewerId = $derived(Number(router.route.params.viewerId || 0));
-  const score = $derived(report?.score);
-
-  function readQuery(): void {
-    const query = readActivityQuery(location.search);
-    page = query.page;
-    pageSize = query.pageSize;
-    search = query.search;
-    committedSearch = search;
-    sortBy = query.sortBy;
-    minScore = query.minScore;
-    minDays = query.minDays;
-  }
-
-  function writeQuery(): void {
-    writeActivityQuery({ page, pageSize, search: committedSearch, sortBy, minScore, minDays });
-  }
-
-  let initialized = $state(false);
-
-  let loadGeneration = 0;
 
   async function load(refresh = false): Promise<void> {
     const request = ++loadGeneration;
     const requestedViewer = viewerId;
     loading = true;
     error = '';
+
     try {
       if (requestedViewer) {
         const result = await activityRepository.report(requestedViewer, refresh);
-        if (request !== loadGeneration) return;
-        report = result;
-        const groups = report.score
-          ? buildEvidenceGroups(report.score.evidence?.reasons ?? [])
-          : [];
-
-        expandedEvidence = new Set(groups[0] ? [groups[0].key] : []);
-        expandedSnapshots = new Set(
-          report.short_career_snapshots?.[0] ? [report.short_career_snapshots[0].snapshot_id] : []
-        );
-      } else {
-        const result = await activityRepository.hall(
-          {
-            page: page - 1,
-            limit: Number(pageSize),
-            query: committedSearch || undefined,
-            sortBy,
-            minScore: Number(minScore),
-            minDays: Number(minDays)
-          },
-          refresh
-        );
-
-        if (request !== loadGeneration) return;
-        hall = result;
+        if (request === loadGeneration) report = result;
+        return;
       }
+
+      const result = await activityRepository.hall(activityHallQuery(query), refresh);
+      if (request === loadGeneration) hall = result;
     } catch (reason) {
-      if (request === loadGeneration)
-        error =
-          reason instanceof Error
-            ? reason.message
-            : `Could not load ${requestedViewer ? 'this viewer report' : 'suspicion scores'}.`;
+      if (request !== loadGeneration) return;
+
+      error = reason instanceof Error ? reason.message : 'Could not load activity reports.';
     } finally {
       if (request === loadGeneration) loading = false;
     }
   }
 
   function applyFilters(): void {
-    page = 1;
-    writeQuery();
+    clearTimeout(searchTimer);
+    query.search = search.trim();
+    query.page = 1;
+    writeActivityQuery(query);
     void load();
   }
 
   function changeSearch(): void {
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      committedSearch = search.trim();
-      applyFilters();
-    }, 300);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 300);
   }
 
   function clearFilters(): void {
     search = '';
-    committedSearch = '';
-    sortBy = 'score';
-    minDays = '1';
-    minScore = '0';
+    query = { ...readActivityQuery(''), pageSize: query.pageSize };
     applyFilters();
   }
 
-  onMount(() => {
-    initialized = true;
-    return () => {
-      loadGeneration++;
-      if (searchTimer) clearTimeout(searchTimer);
-    };
-  });
+  function changePage(): void {
+    writeActivityQuery(query);
+    window.scrollTo({ top: 0 });
+    void load();
+  }
 
   $effect(() => {
     viewerId;
-    if (initialized)
-      untrack(() => {
-        if (searchTimer) clearTimeout(searchTimer);
-        readQuery();
-        void load();
-      });
+    untrack(() => {
+      query = readActivityQuery(location.search);
+      search = query.search;
+      void load();
+    });
+
+    return () => {
+      loadGeneration++;
+      clearTimeout(searchTimer);
+    };
   });
 </script>
 
 <svelte:head>
-  <title>{viewerId ? `Activity report ${viewerId}` : 'Activity Reports'} · uma.moe</title>
+  <title>{viewerId ? `Activity report ${viewerId}` : 'Activity Reports'} | uma.moe</title>
   <meta
     name="description"
     content="Reconstructed activity signals for accounts observed in top Uma Musume clubs."
   />
 </svelte:head>
+
 <AppPage
   routeId="activity"
-  title="Top 100 Club Activity Reports"
-  description="Search observed trainers and compare activity across Top 100 clubs."
+  title={viewerId ? 'Activity report' : 'Top 100 Club Activity Reports'}
   width="wide"
+  compactHeading
 >
-  {#if viewerId}
-    {#snippet actions()}
+  {#snippet actions()}
+    {#if viewerId}
       <Button
         href={`/activity${typeof window === 'undefined' ? '' : window.location.search}`}
         variant="secondary"
-        icon="back"
-      >
-        Back to activity reports
-      </Button>
-    {/snippet}
-  {/if}
-  <Banner
-    title="Limited snapshot reconstruction"
-    tone="info"
-  >
-    <p>
-      Based on periodic club snapshots, including accounts with zero scores. Scores show unusual
-      activity, not proof of botting. Even 99/100 can reflect an outlier.
-    </p>
-  </Banner>
-  {#if !viewerId}
-    <ActivityFilters
-      bind:search
-      {committedSearch}
-      bind:sortBy
-      bind:minDays
-      bind:minScore
-      onsearch={changeSearch}
-      onapply={applyFilters}
-      onclear={clearFilters}
-    />
-  {/if}
-  {#if loading}
-    <Spinner
-      centered
-      minHeight="260px"
-      label={viewerId ? 'Loading viewer report…' : 'Loading suspicion scores…'}
-    />
-  {:else if error}
-    <section
-      class="error-state"
-      role="alert"
-    >
-      <Icon name="warning" />
-      <p>{error}</p>
-      <Button
-        variant="secondary"
         size="sm"
-        onclick={() => load(true)}
+        icon="back"
+        ariaLabel="Back to activity reports"
       >
-        Retry
+        All reports
       </Button>
-    </section>
-  {:else if viewerId && score}
-    <ActivityReportSummary {score} />
-
-    <ActivityReportSignals
-      {score}
-      bind:expandedEvidence
-    />
-
-    <ActivityReportPatterns
-      report={report!}
-      {score}
-    />
-
-    <ActivityReportRecords
-      report={report!}
-      {score}
-      bind:expandedSnapshots
-    />
-  {:else if viewerId}
-    <EmptyState
-      icon="activity"
-      title={`No suspicion score exists for viewer ID ${viewerId}.`}
-      description="This viewer is not present in the retained Top 100 snapshot history."
-    />
-  {:else}
-    {#if !hall?.entries.length}
-      <EmptyState
-        icon="search"
-        title="No matching suspicion score data found."
-        description="Try lowering the score or observation threshold."
-      />
     {:else}
-      <ActivityHallList
-        {hall}
-        {page}
-      />
+      <div class="scope">
+        Snapshot scores cannot prove botting.
+        <InspectPopover
+          label="How activity scores work"
+          align="end"
+          openOnHover
+        >
+          {#snippet trigger()}
+            <InfoIcon />
+          {/snippet}
+          <p>
+            Scores flag unusual activity in periodic snapshots of the top 100 clubs. Even a score of
+            99/100 can reflect an outlier.
+          </p>
+          <p>
+            Scores use a rolling 60-day window. Older records can remain for inactive accounts.
+            Accounts with zero scores are included.
+          </p>
+          <p>
+            Banned or deleted accounts and accounts inactive for at least 14 days are hidden by
+            default. Select both filters to include accounts with both statuses.
+          </p>
+        </InspectPopover>
+      </div>
     {/if}
-  {/if}
-  {#if !viewerId && !loading}
-    <footer class="pager">
-      <label>
-        Items per page: <SelectField
-          id="activity-page-size"
-          label="Items per page"
-          hideLabel
-          options={pageSizeOptions}
-          bind:value={pageSize}
-          onchange={applyFilters}
-        />
-      </label>
-      <span>
-        {hall?.total
-          ? `${(page - 1) * hall.limit + 1}–${Math.min(page * hall.limit, hall.total)} of ${hall.total}`
-          : '0 of 0'}
-      </span>
-      <Pagination
-        bind:page
-        pages={hall?.total_pages ?? 0}
-        showPageNumbers={false}
-        onchange={() => {
-          writeQuery();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          void load();
-        }}
+  {/snippet}
+
+  <div class="activity">
+    {#if !viewerId}
+      <ActivityFilters
+        bind:search
+        bind:query
+        onsearch={changeSearch}
+        onapply={applyFilters}
+        onclear={clearFilters}
+      >
+        {#if hall && !loading && !error}
+          <span>{hall.total.toLocaleString()} {hall.total === 1 ? 'account' : 'accounts'}</span>
+          {#if hall.last_refreshed_at}
+            <time datetime={hall.last_refreshed_at}>
+              Updated {new Date(hall.last_refreshed_at).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit'
+              })}
+            </time>
+          {/if}
+        {/if}
+      </ActivityFilters>
+    {/if}
+
+    {#if loading}
+      <Spinner
+        centered
+        minHeight="180px"
+        label={viewerId ? 'Loading activity report…' : 'Loading activity scores…'}
       />
-    </footer>
-  {/if}
+    {:else if error}
+      <section
+        class="error-state"
+        role="alert"
+      >
+        <Icon name="warning" />
+        <p>{error}</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={() => load(true)}
+        >
+          Retry
+        </Button>
+      </section>
+    {:else if viewerId}
+      {#if report?.score}
+        {@const score = report.score}
+        <ActivityReportSummary {score} />
+        <ActivityReportSignals {score} />
+        <ActivityReportPatterns
+          {report}
+          {score}
+        />
+        <ActivityReportRecords
+          {report}
+          {score}
+        />
+      {:else}
+        <EmptyState
+          icon="activity"
+          title="No activity report"
+          description={`Viewer ${viewerId} is missing from the retained Top 100 club snapshots.`}
+        />
+      {/if}
+    {:else if hall}
+      {#if hall.entries.length}
+        <ActivityHallList
+          {hall}
+          sortBy={query.sortBy}
+        />
+      {:else}
+        <EmptyState
+          icon="search"
+          title="No matching reports"
+          description="Try a different search, lower the thresholds or include inactive and banned accounts."
+        />
+      {/if}
+
+      {#if hall.total > 0}
+        {@const offset = hall.page * hall.limit}
+        <footer class="pager">
+          <div class="page-size">
+            <span>Per page</span>
+            <SelectField
+              id="activity-page-size"
+              label="Items per page"
+              hideLabel
+              options={pageSizeOptions}
+              bind:value={query.pageSize}
+              onchange={applyFilters}
+            />
+          </div>
+          <span>
+            {#if hall.entries.length}
+              {(offset + 1).toLocaleString()}–{(offset + hall.entries.length).toLocaleString()} of {hall.total.toLocaleString()}
+            {:else}
+              {hall.total.toLocaleString()} results
+            {/if}
+          </span>
+          <Pagination
+            bind:page={query.page}
+            pages={hall.total_pages}
+            showPageNumbers={false}
+            onchange={changePage}
+          />
+        </footer>
+      {/if}
+    {/if}
+  </div>
 </AppPage>
 
 <style>

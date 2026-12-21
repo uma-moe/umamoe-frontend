@@ -1,43 +1,88 @@
-.error-state {
-  min-height: 140px;
+.activity {
+  container: activity / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.scope,
+.error-state,
+.pager,
+.page-size {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+
+.scope {
+  gap: var(--space-1);
+}
+
+.scope p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.scope p + p {
+  margin-top: var(--space-2);
+}
+
+.error-state {
   justify-content: center;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid rgb(229 115 115/0.4);
+  min-height: 140px;
+  padding: var(--space-3);
   border-radius: var(--radius-md);
-  background: rgb(229 115 115/0.08);
+  background: var(--color-danger-soft);
   color: var(--accent-error);
 }
+
 .error-state p {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
 }
+
 .pager {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
 }
-.pager label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.pager label > :global(*) {
+
+.page-size :global(.field) {
   width: 76px;
 }
-@media (max-width: 680px) {
+
+@container activity (max-width: 560px) {
   .pager {
-    flex-wrap: wrap;
-    gap: 10px;
-    font-size: 12px;
+    font-size: var(--font-xs);
+    gap: var(--space-1);
   }
-  .pager label {
+
+  .page-size {
     margin-right: auto;
+  }
+
+  .page-size :global(.field) {
+    width: 68px;
+  }
+}
+
+@container activity (max-width: 350px) {
+  .page-size span {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  :global([data-route-id='activity'] .page-heading.compact) {
+    gap: 0;
+    padding-block: var(--space-2);
+  }
+
+  :global([data-route-id='activity'] .page-heading.compact #activity-title) {
+    margin: 0;
+    font-size: var(--font-xl);
   }
 }

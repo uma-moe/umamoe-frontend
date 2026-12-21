@@ -1,0 +1,123 @@
+.detail-section.records {
+  --gutter: var(--space-3);
+  --arrow-space: 26px;
+  --disclosure-compact-summary-height: 36px;
+  --disclosure-compact-summary-padding: 0 var(--gutter);
+  --disclosure-compact-content-gap: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  overflow: clip;
+}
+
+.section-heading {
+  min-height: 38px;
+  margin: 0;
+  padding: 0 var(--gutter);
+}
+
+.section-heading > span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  text-align: center;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+  font-weight: 650;
+  font-size: var(--font-sm);
+}
+
+.fields > :first-child {
+  text-align: start;
+}
+
+.labels {
+  min-height: 26px;
+  padding-inline: var(--gutter) calc(var(--gutter) + var(--arrow-space));
+  font-size: var(--font-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.records :global(details) {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.records :global(summary:hover),
+.records :global(details[open] > summary) {
+  background: var(--surface-overlay);
+}
+
+.records :global(summary:focus-visible) {
+  outline-offset: -2px;
+}
+
+:global(details[open] > summary) .identity,
+.records :global(details[open] .chevron) {
+  color: var(--color-accent);
+}
+
+.gain {
+  color: var(--color-success);
+}
+
+.facts {
+  display: none;
+}
+
+@container activity (max-width: 740px) {
+  .detail-section.records {
+    --gutter: var(--space-2);
+    --arrow-space: 22px;
+    --disclosure-compact-summary-height: 40px;
+  }
+
+  .records :global(summary) {
+    gap: var(--space-1);
+  }
+
+  .fields .extra {
+    display: none;
+  }
+
+  .facts {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: center;
+    margin: 0;
+    padding-block: var(--space-1);
+    background: var(--factor-field-bg);
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--font-xs);
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  .facts > div + div {
+    border-inline-start: 1px solid var(--border-primary);
+  }
+
+  dt {
+    color: var(--text-secondary);
+  }
+
+  dd {
+    font-size: var(--font-sm);
+    font-weight: 700;
+    margin: 0;
+  }
+}
+
+@container activity (max-width: 360px) {
+  .fields {
+    font-size: var(--font-xs);
+  }
+}

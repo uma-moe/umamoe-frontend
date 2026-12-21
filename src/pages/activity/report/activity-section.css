@@ -1,32 +1,32 @@
 .detail-section {
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--card-surface-border);
   border-radius: var(--radius-lg);
   background: var(--card-surface-bg);
+  color: var(--text-primary);
+  box-shadow: var(--card-surface-shadow);
 }
+
 .section-heading {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-.section-heading h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
-}
-.section-heading p {
-  margin: 0;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
   color: var(--text-secondary);
-  font-size: 0.76rem;
+  font-size: var(--font-xs);
 }
-@media (max-width: 680px) {
+
+.section-heading h3 {
+  margin: 0;
+  font-size: var(--font-lg);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+@container activity (max-width: 580px) {
   .detail-section {
-    padding: 12px;
-  }
-  .section-heading {
-    gap: 8px;
-    flex-direction: column;
+    padding: var(--space-2);
   }
 }
