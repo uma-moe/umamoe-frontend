@@ -15,8 +15,10 @@
 .root-node {
   width: min(100%, 560px);
 }
-.tree-canvas.compact .root-node {
+.tree-canvas.compact .root-node,
+.tree-canvas.compact .branch-node {
   width: min(100%, 340px);
+  justify-self: center;
 }
 .root-node,
 .branch-node {
