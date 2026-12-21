@@ -8,7 +8,8 @@
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Icon from '@/components/Icon.svelte';
-  import { characterImagePath, type CharacterData } from '@/lib/game-data/characters';
+  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import type { CharacterData } from '@/lib/game-data/characters';
   import type { ProfileVeteran } from '../../profile-repository';
   import type { TierOverrides } from '@/lib/profile/veterans/loop-skill-preferences';
   import { NO_OVERRIDES } from '@/lib/profile/veterans/loop-skill-preferences';
@@ -371,7 +372,7 @@
                       </span>
                       {#if row.cardId}
                         <img
-                          src={characterImagePath(Number(row.cardId))}
+                          src={umaPortrait(Number(row.cardId))}
                           alt=""
                           loading="lazy"
                         />
