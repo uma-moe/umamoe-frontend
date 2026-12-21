@@ -1,0 +1,236 @@
+.timeline {
+  overflow-x: auto;
+  background: var(--factor-field-bg);
+  border-top: 1px solid var(--border-subtle);
+}
+
+table {
+  border-spacing: 0;
+  width: 100%;
+  white-space: nowrap;
+  font-size: var(--font-xs);
+  line-height: 1.2;
+  text-align: center;
+}
+
+th,
+td {
+  height: 24px;
+  padding: 0 var(--space-1);
+  font-weight: 500;
+}
+
+.muted,
+thead th {
+  color: var(--text-secondary);
+}
+
+thead th {
+  font-weight: 600;
+}
+
+tbody th {
+  font-weight: 700;
+}
+
+.selected th {
+  color: var(--color-accent);
+}
+
+.positive {
+  color: var(--color-success);
+}
+
+.negative {
+  color: var(--color-danger);
+}
+
+.track {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+.track::before,
+.track::after {
+  content: '';
+}
+
+.track::before {
+  position: absolute;
+  background: var(--border-secondary);
+}
+
+.track::after {
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  background: var(--text-secondary);
+  border-radius: 50%;
+}
+
+.selected .track::after {
+  width: 9px;
+  height: 9px;
+  background: var(--color-accent);
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+
+@container activity (min-width: 860px) {
+  .short {
+    display: none;
+  }
+
+  table {
+    display: grid;
+    grid-template-columns: 104px 1fr;
+  }
+
+  thead tr {
+    display: grid;
+  }
+
+  tbody {
+    --min-slot: 102px;
+    display: flex;
+    container-type: inline-size;
+    font-size: var(--font-sm);
+  }
+
+  tbody tr {
+    --slot: max(var(--min-slot), calc(100cqi / var(--units)));
+    flex: var(--next) 1 0;
+    min-width: var(--slot);
+    position: relative;
+  }
+
+  th,
+  td {
+    display: grid;
+    align-items: center;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  tbody th,
+  td {
+    grid-template-columns: var(--slot);
+    padding: 0;
+  }
+
+  .selected::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--slot);
+    background: var(--color-accent-soft);
+    pointer-events: none;
+  }
+
+  th:first-child {
+    height: 40px;
+    border: 0;
+  }
+
+  thead th {
+    padding-left: var(--gutter);
+    text-align: start;
+  }
+
+  tbody th {
+    grid-template-rows: 18px 1fr;
+    padding-bottom: var(--space-1);
+  }
+
+  .track {
+    position: static;
+  }
+
+  .track::before {
+    height: 1px;
+    left: 0;
+    right: 0;
+  }
+
+  tr:first-child .track::before {
+    left: calc(var(--slot) / 2);
+  }
+
+  tr:last-child .track::before {
+    width: calc(var(--slot) / 2);
+  }
+}
+
+@container activity (860px <= width < 1140px) {
+  tbody {
+    --min-slot: 80px;
+    font-size: var(--font-xs);
+  }
+}
+
+@container activity (width < 860px) {
+  .long {
+    display: none;
+  }
+
+  tbody tr {
+    --leading: clamp(0px, (var(--previous) - 1) * 12px, 48px);
+    --trailing: clamp(0px, (var(--next) - 1) * 12px, 48px);
+  }
+
+  tbody td,
+  tbody th {
+    height: calc(24px + var(--leading) + var(--trailing));
+    padding-block: var(--leading) var(--trailing);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .selected td {
+    position: relative;
+  }
+
+  .selected td::after,
+  .selected th::after {
+    content: '';
+    position: absolute;
+    inset: var(--leading) 0 var(--trailing);
+    background: var(--color-accent-soft);
+    pointer-events: none;
+  }
+
+  th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--factor-field-bg);
+    text-align: left;
+    padding-left: 20px;
+  }
+
+  .track {
+    position: absolute;
+    inset: var(--leading) auto var(--trailing) 0;
+    width: 20px;
+  }
+
+  .track::before {
+    width: 1px;
+    top: calc(-1 * var(--leading));
+    bottom: calc(-1px - var(--trailing));
+  }
+
+  tr:first-child .track::before {
+    top: 50%;
+  }
+
+  tr:last-child .track::before {
+    bottom: 50%;
+  }
+}
+
+@container activity (max-width: 360px) {
+  th,
+  td {
+    padding-inline: 2px;
+  }
+}

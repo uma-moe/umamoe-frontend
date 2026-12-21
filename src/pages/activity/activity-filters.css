@@ -1,0 +1,131 @@
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(212px, 0.6fr) minmax(196px, 0.5fr) minmax(
+      138px,
+      0.4fr
+    );
+  gap: var(--space-2);
+  margin-bottom: calc(-1 * var(--space-1));
+}
+
+.filter-footer,
+.statuses,
+.list-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.filter-footer {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+
+.statuses :global(.checkbox) {
+  gap: 6px;
+  min-height: 32px;
+  color: var(--text-primary);
+}
+
+.statuses :global(.copy strong) {
+  font-weight: 500;
+}
+
+.statuses :global(.ui-button) {
+  min-height: 32px;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+}
+
+.list-meta {
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-meta :global(span) {
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+@container activity (max-width: 785px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filters :global(#activity-sort-options) {
+    left: auto;
+    right: 0;
+    min-width: 215px;
+  }
+
+  .filter-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .list-meta {
+    justify-content: space-between;
+  }
+
+  .statuses :global(.ui-button) {
+    margin-left: auto;
+  }
+}
+
+@container activity (max-width: 455px) {
+  .filters {
+    gap: 6px;
+  }
+
+  .filters :global(.select-control) {
+    padding-inline: 6px;
+    gap: var(--space-1);
+  }
+
+  .filters :global(.selected-copy) {
+    gap: var(--space-1);
+  }
+
+  .filters :global(.prefix-icon) {
+    left: var(--space-2);
+  }
+
+  .filters :global(input.has-prefix) {
+    padding-left: 32px;
+    font-size: var(--font-sm);
+  }
+
+  .statuses {
+    gap: var(--space-2);
+  }
+
+  .statuses :global(.checkbox) {
+    gap: var(--space-1);
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .statuses :global(.box) {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@container activity (max-width: 368px) {
+  .statuses :global(.ui-button) {
+    width: 32px;
+    padding: 0;
+  }
+
+  .statuses :global(.ui-button span) {
+    display: none;
+  }
+
+  .filters :global(#activity-days-options) {
+    min-width: 175px;
+  }
+}

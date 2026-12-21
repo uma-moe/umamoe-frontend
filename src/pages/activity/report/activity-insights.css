@@ -1,52 +1,96 @@
 .insight-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--font-sm);
 }
-.insight-grid article {
-  min-width: 0;
-  padding: 12px 0;
+
+.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+article {
   border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-1);
 }
-.insight-grid h4 {
+
+header,
+dl > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+h4,
+dl,
+dd,
+p {
   margin: 0;
 }
-.insight-grid article > p {
-  margin: 3px 0 12px;
-  color: var(--text-secondary);
-  font-size: 0.7rem;
+
+h4 {
+  font-size: var(--font-sm);
 }
-.insight-grid article > div {
+
+dl {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  row-gap: var(--space-1);
+  margin-top: var(--space-1);
 }
-.insight-grid dl {
-  min-width: 0;
-  margin: 0;
-  padding: 8px 0;
+
+dl > div {
+  justify-content: space-between;
+  align-items: baseline;
+  white-space: nowrap;
+  line-height: 1.5;
 }
-.insight-grid dd {
-  overflow: hidden;
-  text-overflow: ellipsis;
+
+p {
+  line-height: 1.45;
 }
-.insight-grid small {
+
+p + p {
+  margin-top: var(--space-2);
+}
+
+p strong {
   display: block;
-  color: var(--text-secondary);
-  font-size: 10px;
 }
-@media (max-width: 1100px) {
-  .insight-grid {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 680px) {
-  .insight-grid article > div {
+
+@container activity (max-width: 1030px) {
+  .insight-grid:not(.three) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 12px;
   }
-  .insight-grid dd {
-    overflow: visible;
-    overflow-wrap: anywhere;
+}
+
+@container activity (max-width: 830px) {
+  .three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .three dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+  }
+}
+
+@container activity (max-width: 530px) {
+  .insight-grid:not(.three) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  dl,
+  .three dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-top: 0;
+  }
+
+  dl > div {
+    display: block;
+  }
+
+  dd {
+    font-size: var(--font-md);
   }
 }

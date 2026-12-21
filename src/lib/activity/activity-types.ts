@@ -93,6 +93,10 @@ export interface ActivityScore {
   circle_id: number | null;
   circle_name: string | null;
   circle_monthly_rank: number | null;
+  is_banned?: boolean;
+  is_abandoned?: boolean;
+  last_active_at?: string | null;
+  last_login_at?: string | null;
   first_seen: string;
   last_seen: string;
   days_observed: number;
@@ -264,6 +268,8 @@ export interface ActivityQuery {
   sortBy?: ActivitySort;
   minScore: number;
   minDays: number;
+  includeBanned: boolean;
+  includeAbandoned: boolean;
 }
 
 export interface InsightMetric {
@@ -291,7 +297,6 @@ export interface CareerBucketView {
 export interface EvidenceGroup {
   key: string;
   label: string;
-  description: string;
   reasons: EvidenceReason[];
 }
 
@@ -299,6 +304,7 @@ export interface SessionDisplayRow {
   key: string;
   dayLabel: string;
   windowLabel: string;
+  sessions: SessionObservation[];
   observedSeconds: number;
   activeSeconds: number;
   idleSeconds: number;

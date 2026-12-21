@@ -149,8 +149,24 @@ describe('beforeLoad route API preloading', () => {
       query: undefined,
       sortBy: 'score',
       minScore: 0,
-      minDays: 1
+      minDays: 1,
+      includeBanned: false,
+      includeAbandoned: false
     });
+  });
+
+  it('preloads activity with the account statuses selected in a shared link', async () => {
+    const { preloadRouteData } = await import('./route-preload');
+
+    preloadRouteData({
+      pathname: '/activity',
+      search: { includeBanned: true, includeAbandoned: true }
+    });
+
+    await vi.waitFor(() => expect(hall).toHaveBeenCalledOnce());
+    expect(hall).toHaveBeenCalledWith(
+      expect.objectContaining({ includeBanned: true, includeAbandoned: true })
+    );
   });
 
   it('preloads individual viewer activity reports', async () => {

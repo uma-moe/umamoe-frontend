@@ -1,36 +1,29 @@
 <script lang="ts">
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
-  import type { ActivityHall } from '@/lib/activity/activity-types';
+  import type { ActivityHall, ActivitySort } from '@/lib/activity/activity-types';
   import {
     compactNumber,
     formatDuration,
     scoreBand,
     scoreTone,
-    verdictLabel
+    verdictLabel,
+    wholeNumber
   } from '@/lib/activity/activity';
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
-  import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { hoverIntentPreload } from '@/routes/hover-preload';
+  import ActivityAccountStatus from './ActivityAccountStatus.svelte';
+  import { extraSortMetric } from './activity-sort-metric';
 
   interface Props {
     hall: ActivityHall;
-    page: number;
+    sortBy: ActivitySort;
   }
 
-  let { hall, page }: Props = $props();
-
+  let { hall, sortBy }: Props = $props();
   let virtualRange = $state<VirtualRange>({ start: 0, end: 0 });
 </script>
 
-<div class="list-meta">
-  <span>{hall.total.toLocaleString()} accounts</span>
-  {#if hall.last_refreshed_at}
-    <span>
-      Updated {new Date(hall.last_refreshed_at).toLocaleString()}
-    </span>
-  {/if}
-</div>
 <section
   use:virtualScroll={{
     items: hall.entries,
@@ -40,56 +33,94 @@
         entry.viewer_id,
         entry.circle_name,
         scoreBand(entry.suspicion_score),
-        verdictLabel(entry.evidence?.verdict)
+        verdictLabel(entry.evidence?.verdict),
+        ...(entry.evidence?.reasons ?? []).map((reason) => reason.label)
       ].join(' '),
     key: (entry) => entry.viewer_id,
-    estimate: 100,
+    estimate: 68,
     onrange: (range) => (virtualRange = range)
   }}
+  aria-label="Activity reports"
   class="activity-list"
 >
   {#each hall.entries.slice(virtualRange.start, virtualRange.end) as entry, localIndex (entry.viewer_id)}
     {@const index = virtualRange.start + localIndex}
+    {@const href = `/activity/${entry.viewer_id}${typeof window === 'undefined' ? '' : window.location.search}`}
+    {@const reasons = entry.evidence?.reasons
+      ?.slice(0, 2)
+      .map((reason) => reason.label)
+      .join(', ')}
+    {@const sortMetric = extraSortMetric(entry, sortBy)}
     <div data-virtual-index={index}>
       <article class="activity-row tone-{scoreTone(entry.suspicion_score)}">
-        <strong class="rank">#{(page - 1) * hall.limit + index + 1}</strong>
+        <strong class="rank">#{hall.page * hall.limit + index + 1}</strong>
+
+        <div
+          class="row-score"
+          title={`Suspicion score ${entry.suspicion_score}/100`}
+        >
+          <span class="sr-only">Suspicion score</span>
+          <strong>{entry.suspicion_score}</strong>
+          <span class="sr-only">out of 100</span>
+          <span>{scoreBand(entry.suspicion_score)}</span>
+          <i aria-hidden="true">
+            <b style:width={`${entry.suspicion_score}%`}></b>
+          </i>
+        </div>
+
         <div class="identity">
-          <div>
+          <div class="trainer">
             <a
-              href={`/activity/${entry.viewer_id}${typeof window === 'undefined' ? '' : window.location.search}`}
+              {href}
               use:hoverIntentPreload
+              title={entry.trainer_name ?? undefined}
             >
               {entry.trainer_name || 'Unknown Trainer'}
             </a>
             <span>ID {entry.viewer_id}</span>
           </div>
-          <p>
-            {#if entry.circle_id}
+          <div class="club">
+            {#if entry.circle_id != null}
               <a
                 href={`/circles/${entry.circle_id}`}
                 use:hoverIntentPreload
+                title={entry.circle_name ?? undefined}
               >
                 {entry.circle_name || 'Club'}
-                {entry.circle_monthly_rank ? `#${entry.circle_monthly_rank}` : ''}
               </a>
+              {#if entry.circle_monthly_rank != null}
+                <span>#{entry.circle_monthly_rank}</span>
+              {/if}
+            {:else}
+              <span>No current club</span>
             {/if}
-            <span>{entry.days_observed}d observed</span>
-            <span>{entry.total_careers.toLocaleString()} careers</span>
-          </p>
+          </div>
           <small>
-            {verdictLabel(
-              entry.evidence?.verdict
-            )}{#each entry.evidence?.reasons?.slice(0, 2) ?? [] as reason}
-              <Badge>
-                {reason.label}
-              </Badge>
-            {/each}
+            <span class="verdict">{verdictLabel(entry.evidence?.verdict)}</span>
+            <ActivityAccountStatus score={entry} />
+            {#if reasons}
+              <span
+                class="reasons"
+                title={reasons}
+              >
+                {reasons}
+              </span>
+            {/if}
           </small>
         </div>
-        <dl>
+
+        <dl class:with-sort={Boolean(sortMetric)}>
+          <div>
+            <dt>Observed</dt>
+            <dd>{entry.days_observed}d</dd>
+          </div>
+          <div>
+            <dt>Careers</dt>
+            <dd>{wholeNumber(entry.total_careers)}</dd>
+          </div>
           <div>
             <dt>Fan gain</dt>
-            <dd>{compactNumber(entry.total_fan_gain)}</dd>
+            <dd title={wholeNumber(entry.total_fan_gain)}>{compactNumber(entry.total_fan_gain)}</dd>
           </div>
           <div>
             <dt>Active</dt>
@@ -99,17 +130,19 @@
             <dt>Careers/hr</dt>
             <dd>{entry.careers_per_active_hour.toFixed(1)}</dd>
           </div>
+          {#if sortMetric}
+            <div>
+              <dt>{sortMetric.label}</dt>
+              <dd>{sortMetric.value}</dd>
+            </div>
+          {/if}
         </dl>
-        <div class="row-score">
-          <span>{scoreBand(entry.suspicion_score)}</span>
-          <strong>{entry.suspicion_score}</strong>
-          <small>/100</small>
-        </div>
+
         <div class="open">
           <Button
             variant="ghost"
             icon="arrow-right"
-            href={`/activity/${entry.viewer_id}${typeof window === 'undefined' ? '' : window.location.search}`}
+            {href}
             ariaLabel={`Open activity report for ${entry.trainer_name || entry.viewer_id}`}
           />
         </div>

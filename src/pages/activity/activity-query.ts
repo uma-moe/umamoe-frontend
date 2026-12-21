@@ -10,6 +10,8 @@ export interface ActivityQuery {
   sortBy: ActivitySort;
   minScore: string;
   minDays: string;
+  includeBanned: boolean;
+  includeAbandoned: boolean;
 }
 
 export const sortOptions = (
@@ -48,29 +50,36 @@ export const pageSizeOptions = [25, 50, 100, 200].map((value) => ({
 
 export function readActivityQuery(search: string): ActivityQuery {
   const query = new URLSearchParams(search);
-  const requestedSort = query.get('sortBy') as ActivitySort | null;
+  const requestedSort = query.get('sortBy');
+  const sort = sortOptions.find((option) => option.value === requestedSort);
+  const page = Number(query.get('page'));
+
   return {
-    page: Math.max(1, Number(query.get('page') ?? 0) + 1),
+    page: Number.isSafeInteger(page) && page >= 0 ? page + 1 : 1,
     pageSize: query.get('pageSize') ?? '50',
     search: query.get('query') ?? '',
-    sortBy:
-      requestedSort && sortOptions.some((option) => option.value === requestedSort)
-        ? requestedSort
-        : 'score',
+    sortBy: sort?.value ?? 'score',
     minScore: query.get('minScore') ?? '0',
-    minDays: query.get('minDays') ?? '1'
+    minDays: query.get('minDays') ?? '1',
+    includeBanned: query.get('includeBanned') === 'true',
+    includeAbandoned: query.get('includeAbandoned') === 'true'
   };
 }
 
 export function activityHallQueryFromSearch(search: string): ActivityHallQuery {
-  const query = readActivityQuery(search);
+  return activityHallQuery(readActivityQuery(search));
+}
+
+export function activityHallQuery(query: ActivityQuery): ActivityHallQuery {
   return {
     page: query.page - 1,
     limit: Number(query.pageSize),
     query: query.search || undefined,
     sortBy: query.sortBy,
     minScore: Number(query.minScore),
-    minDays: Number(query.minDays)
+    minDays: Number(query.minDays),
+    includeBanned: query.includeBanned,
+    includeAbandoned: query.includeAbandoned
   };
 }
 
@@ -85,5 +94,7 @@ export function writeActivityQuery(state: ActivityQuery): void {
   set('sortBy', state.sortBy, 'score');
   set('minScore', state.minScore, '0');
   set('minDays', state.minDays, '1');
+  set('includeBanned', String(state.includeBanned), 'false');
+  set('includeAbandoned', String(state.includeAbandoned), 'false');
   history.replaceState(history.state, '', `${url.pathname}${url.search}`);
 }

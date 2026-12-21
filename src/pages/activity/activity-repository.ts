@@ -24,7 +24,9 @@ export const activityRepository = {
             query: query.query,
             sort_by: query.sortBy === 'score' ? undefined : query.sortBy,
             min_score: query.minScore,
-            min_days: query.minDays
+            min_days: query.minDays,
+            include_banned: query.includeBanned || undefined,
+            include_abandoned: query.includeAbandoned || undefined
           }
         }),
       refresh
