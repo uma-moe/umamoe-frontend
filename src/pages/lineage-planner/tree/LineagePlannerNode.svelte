@@ -13,9 +13,11 @@
   import IconButton from '@/components/controls/IconButton.svelte';
   import SparkAddControl from '@/components/sparks/SparkAddControl.svelte';
   import SparkItem from '@/components/sparks/SparkItem.svelte';
+  import AptitudeGrade from '@/components/game/AptitudeGrade.svelte';
   import AptitudeGrid from '@/components/game/AptitudeGrid.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import { umaIcon } from '@/lib/game-assets/art-links';
   import type { NodeAptitudeSummary } from '@/lib/lineage/aptitudes';
   import { aptitudeGrade } from '@/lib/profile/profile-display';
   import { aptitudeFields } from '@/pages/profile/veterans/roster/roster-options';
@@ -36,6 +38,7 @@
     onveteran?: () => void;
     onraces?: () => void;
     aptitudes?: NodeAptitudeSummary;
+    compact?: boolean;
   }
 
   let {
@@ -53,7 +56,8 @@
     hasDescendants = false,
     onveteran,
     onraces,
-    aptitudes
+    aptitudes,
+    compact = false
   }: Props = $props();
 
   const affinity = $derived(breakdown?.total ?? 0);
@@ -64,6 +68,9 @@
   const filled = $derived(Boolean(node.characterId));
 
   const aptitudeFieldMeta = new Map(aptitudeFields.map((field) => [field.id, field]));
+  const shortAptitudeLabel: Partial<Record<string, string>> = {
+    proper_distance_middle: 'Med'
+  };
 
   const aptitudeItems = $derived(
     (aptitudes?.entries ?? []).flatMap((entry) => {
@@ -82,8 +89,10 @@
         {
           id: meta.id,
           label: meta.label,
+          shortLabel: shortAptitudeLabel[meta.id] ?? meta.label,
           group: meta.group,
           grade: effectiveGrade,
+          boost: entry.boost,
           upgraded: entry.boost === 'upgraded',
           boosted: entry.boost === 'boosted',
           title
@@ -91,6 +100,12 @@
       ];
     })
   );
+
+  const showAptitudeMatrix = $derived(compact && node.layer < 3 && aptitudeItems.length > 0);
+  const surfaceAptitudes = $derived(aptitudeItems.filter((item) => item.group === 'Track'));
+  const raceAptitudes = $derived(aptitudeItems.filter((item) => item.group !== 'Track'));
+  const compactIcon = $derived(node.characterId ? umaIcon(node.characterId) : node.image);
+  let compactIconFallback = $state('');
   const sortedSparks = $derived(
     node.sparks
       .map((spark, index) => ({ spark, index }))
@@ -207,6 +222,25 @@
   }
 </script>
 
+{#snippet aptitudeTile(item: (typeof aptitudeItems)[number])}
+  <div
+    class="apt-tile"
+    class:upgraded={item.boost === 'upgraded'}
+    class:boosted={item.boost === 'boosted'}
+    title={item.title}
+    role="listitem"
+  >
+    <span class="apt-label">{item.shortLabel}</span>
+    <span class="apt-grade">
+      <AptitudeGrade
+        grade={item.grade}
+        label={item.label}
+        size="xs"
+      />
+    </span>
+  </div>
+{/snippet}
+
 {#snippet greatPink()}
   <div class="great-pink">
     <span class="great-pink-label">Pinks to parent</span>
@@ -277,31 +311,34 @@
   class="node layer-{node.layer}"
   class:filled
   class:active
+  class:compact
   aria-label={node.label}
   data-position={node.position}
 >
   {#if filled}
     <div class="node-heading">
       <div class="node-main">
-        {#if node.image}
-          <img
-            src={node.image}
-            alt=""
-            loading="lazy"
-          />
-        {:else}
-          <span class="avatar">
-            <Icon
-              name="user"
-              size={node.layer === 3 ? 16 : 22}
+        {#if !showAptitudeMatrix}
+          {#if node.image}
+            <img
+              src={node.image}
+              alt=""
+              loading="lazy"
             />
-          </span>
+          {:else}
+            <span class="avatar">
+              <Icon
+                name="user"
+                size={node.layer === 3 ? 16 : 22}
+              />
+            </span>
+          {/if}
         {/if}
         <div class="copy">
           <small>{node.label}</small>
           <div class="name-row">
             <strong title={node.name}>{node.name ?? `Character ${node.characterId}`}</strong>
-            {#if node.layer === 0 && breakdown}
+            {#if !compact && node.layer === 0 && breakdown}
               <span
                 class="total"
                 title={`Total affinity ${affinity}: ${breakdown.base} base + ${breakdown.race} race`}
@@ -313,13 +350,15 @@
               </span>
             {/if}
           </div>
-          <small class="source">
-            {node.veteran
-              ? 'Recorded veteran'
-              : node.succession
-                ? 'From selected lineage'
-                : 'Planned Uma'}
-          </small>
+          {#if !compact}
+            <small class="source">
+              {node.veteran
+                ? 'Recorded veteran'
+                : node.succession
+                  ? 'From selected lineage'
+                  : 'Planned Uma'}
+            </small>
+          {/if}
         </div>
       </div>
       <div class="node-actions">
@@ -345,9 +384,9 @@
         {/if}
         {#if hasDescendants && onclearbranch}
           <Button
-            variant="ghost"
+            variant="danger"
             size="sm"
-            icon="lineage"
+            icon="lineage-remove"
             ariaLabel={`Remove ${node.label} tree`}
             title={`Remove ${node.label} and all of its ancestors`}
             onclick={onclearbranch}
@@ -363,7 +402,7 @@
         />
       </div>
     </div>
-    {#if node.layer === 0 && flows && breakdown}
+    {#if !compact && node.layer === 0 && flows && breakdown}
       <div
         class="composition"
         aria-label="Total affinity composition"
@@ -380,7 +419,37 @@
     {/if}
     {#if node.layer === 3}
       {@render greatPink()}
-    {:else if aptitudeItems.length}
+    {:else if showAptitudeMatrix}
+      <div
+        class="node-aptitudes"
+        role="list"
+        aria-label={`Aptitudes for ${node.label}`}
+      >
+        <div class="apt-portrait">
+          {#if compactIcon}
+            <img
+              src={compactIconFallback === compactIcon ? (node.image ?? compactIcon) : compactIcon}
+              alt=""
+              loading="lazy"
+              onerror={() => (compactIconFallback = compactIcon)}
+            />
+          {:else}
+            <span class="avatar">
+              <Icon
+                name="user"
+                size={22}
+              />
+            </span>
+          {/if}
+        </div>
+        {#each surfaceAptitudes as item (item.id)}
+          {@render aptitudeTile(item)}
+        {/each}
+        {#each raceAptitudes as item (item.id)}
+          {@render aptitudeTile(item)}
+        {/each}
+      </div>
+    {:else if !compact && aptitudeItems.length}
       <AptitudeGrid
         label={`Aptitudes for ${node.label}`}
         items={aptitudeItems}
@@ -389,77 +458,100 @@
         gradeSize="xxs"
       />
     {/if}
-    {#if children}
+    {#if compact && node.layer === 0 && flows && breakdown}
+      <div
+        class="compact-affinity"
+        title={`Total affinity ${affinity}: ${breakdown.base} base + ${breakdown.race} race`}
+      >
+        <Icon
+          name="heart"
+          size={14}
+        />
+        <strong>{affinity}</strong>
+      </div>
+    {/if}
+    {#if !compact && children}
       {@render children()}
     {/if}
     {#if node.layer > 0 && node.layer < 3}
-      <section
-        class="sparks"
-        aria-label={`Sparks for ${node.label}`}
-      >
-        <header class="node-toolbar">
-          {#if breakdown}
-            <div
-              class="affinity-breakdown"
-              role="group"
-              aria-label="Spark affinity breakdown"
-              title={`Spark affinity ${affinity}: ${breakdown.base} base + ${breakdown.race} race`}
-            >
-              <span class="spark-affinity">
-                <strong>{affinity}</strong>
-                <Icon
-                  name="star"
-                  size={12}
-                />
-              </span>
-              <span>=</span>
-              <span class="base">
-                <b>{breakdown.base}</b>
-                Base
-              </span>
-              <span>+</span>
-              <span class="race">
-                <b>{breakdown.race}</b>
-                Race
-              </span>
-            </div>
-          {/if}
-          <span class="race-action">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="trophy"
-              ariaLabel={`Edit race wins for ${node.label}`}
-              onclick={onraces}
-            >
-              <span class="race-label">Race wins</span>
-              {node.winSaddleIds.length}
-            </Button><Button
-              variant="secondary"
-              size="sm"
-              onclick={onmodechange}
-            >
-              {perRun ? 'Per Run' : 'Per Inh.'}
-            </Button>
-          </span>
-        </header>
-        {#if sortedSparks.length === 0}
-          <small>No sparks on this character</small>
-        {:else}
-          {#each primarySparks as { spark, index }}
-            <SparkItem
-              name={spark.name || decodeFactor(spark.factorId * 10 + spark.level).name}
-              level={spark.level}
-              tone={tone(spark.type)}
-              chance={`${plannerSparkChance(spark, affinity, perRun).toFixed(2)}%`}
+      {#if compact}
+        <div
+          class="compact-pink"
+          aria-label={`Pink spark for ${node.label}`}
+        >
+          <SelectField
+            id={`${node.position}-compact-pink`}
+            label="Pink spark"
+            hideLabel
+            options={[{ value: '', label: 'Pink spark' }, ...pinkOptions]}
+            value={pinks[0]?.factorId ? String(pinks[0].factorId) : ''}
+            onchange={(value) => setPinkAt(0, value)}
+          />
+          {#if pinks[0]}
+            <SegmentedControl
+              label="Stars"
+              options={pinkLevelOptions}
+              value={String(pinks[0].level)}
               compact
-              removeLabel={`Remove ${spark.name} from ${node.label}`}
-              onremove={() =>
-                onsparkschange?.(node.sparks.filter((_, current) => current !== index))}
+              onchange={(value) => setPinkLevelAt(0, value)}
             />
-          {/each}
-          {#if whiteSparks.length > 0 && showWhites}
-            {#each whiteSparks as { spark, index }}
+          {/if}
+        </div>
+      {:else}
+        <section
+          class="sparks"
+          aria-label={`Sparks for ${node.label}`}
+        >
+          <header class="node-toolbar">
+            {#if breakdown}
+              <div
+                class="affinity-breakdown"
+                role="group"
+                aria-label="Spark affinity breakdown"
+                title={`Spark affinity ${affinity}: ${breakdown.base} base + ${breakdown.race} race`}
+              >
+                <span class="spark-affinity">
+                  <strong>{affinity}</strong>
+                  <Icon
+                    name="star"
+                    size={12}
+                  />
+                </span>
+                <span>=</span>
+                <span class="base">
+                  <b>{breakdown.base}</b>
+                  Base
+                </span>
+                <span>+</span>
+                <span class="race">
+                  <b>{breakdown.race}</b>
+                  Race
+                </span>
+              </div>
+            {/if}
+            <span class="race-action">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="trophy"
+                ariaLabel={`Edit race wins for ${node.label}`}
+                onclick={onraces}
+              >
+                <span class="race-label">Race wins</span>
+                {node.winSaddleIds.length}
+              </Button><Button
+                variant="secondary"
+                size="sm"
+                onclick={onmodechange}
+              >
+                {perRun ? 'Per Run' : 'Per Inh.'}
+              </Button>
+            </span>
+          </header>
+          {#if sortedSparks.length === 0}
+            <small>No sparks on this character</small>
+          {:else}
+            {#each primarySparks as { spark, index }}
               <SparkItem
                 name={spark.name || decodeFactor(spark.factorId * 10 + spark.level).name}
                 level={spark.level}
@@ -471,31 +563,45 @@
                   onsparkschange?.(node.sparks.filter((_, current) => current !== index))}
               />
             {/each}
+            {#if whiteSparks.length > 0 && showWhites}
+              {#each whiteSparks as { spark, index }}
+                <SparkItem
+                  name={spark.name || decodeFactor(spark.factorId * 10 + spark.level).name}
+                  level={spark.level}
+                  tone={tone(spark.type)}
+                  chance={`${plannerSparkChance(spark, affinity, perRun).toFixed(2)}%`}
+                  compact
+                  removeLabel={`Remove ${spark.name} from ${node.label}`}
+                  onremove={() =>
+                    onsparkschange?.(node.sparks.filter((_, current) => current !== index))}
+                />
+              {/each}
+            {/if}
           {/if}
-        {/if}
-        <div class="sparks-controls">
-          <SparkAddControl
-            id={`spark-add-${node.position}`}
-            label={node.label}
-            options={factors}
-            {...$factorLoadingState}
-            onadd={addSpark}
-          />
-          {#if whiteSparks.length > 0}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={showWhites ? 'eye-off' : 'eye'}
-              ariaExpanded={showWhites}
-              onclick={() => (showWhites = !showWhites)}
-            >
-              {showWhites
-                ? `Hide whites (${whiteSparks.length})`
-                : `Show whites (${whiteSparks.length})`}
-            </Button>
-          {/if}
-        </div>
-      </section>
+          <div class="sparks-controls">
+            <SparkAddControl
+              id={`spark-add-${node.position}`}
+              label={node.label}
+              options={factors}
+              {...$factorLoadingState}
+              onadd={addSpark}
+            />
+            {#if whiteSparks.length > 0}
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={showWhites ? 'eye-off' : 'eye'}
+                ariaExpanded={showWhites}
+                onclick={() => (showWhites = !showWhites)}
+              >
+                {showWhites
+                  ? `Hide whites (${whiteSparks.length})`
+                  : `Show whites (${whiteSparks.length})`}
+              </Button>
+            {/if}
+          </div>
+        </section>
+      {/if}
     {/if}
   {:else}
     <div class="node-heading">
@@ -550,8 +656,8 @@
         {#if hasDescendants && onclearbranch}
           <Button
             size="sm"
-            variant="ghost"
-            icon="lineage"
+            variant="danger"
+            icon="lineage-remove"
             ariaLabel={`Remove ${node.label} tree`}
             title={`Remove all ancestors under ${node.label}`}
             onclick={onclearbranch}

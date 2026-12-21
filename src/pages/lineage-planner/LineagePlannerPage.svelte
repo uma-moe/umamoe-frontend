@@ -23,6 +23,7 @@
   import AppPage from '@/layouts/AppPage.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import CharacterSelectDialog from '@/components/pickers/CharacterSelectDialog.svelte';
   import ToastRegion, { type Toast } from '@/components/feedback/ToastRegion.svelte';
   import type { CharacterPickerOption } from '@/components/pickers/picker-types';
@@ -95,7 +96,13 @@
   });
 
   let perRun = $state(false);
+  let viewMode = $state<'normal' | 'compact'>('normal');
   let toasts = $state<Toast[]>([]);
+
+  const viewModeOptions = [
+    { value: 'normal', label: 'Normal' },
+    { value: 'compact', label: 'Compact' }
+  ];
 
   const characterChoices = $derived<CharacterPickerOption[]>(
     tree.selectableCharacters
@@ -267,6 +274,7 @@
     hasDescendants={position !== 'target' && hasPlannerDescendants(tree.nodes, position)}
     onclearbranch={() => tree.clearBranch(position)}
     aptitudes={aptitudesByPosition[position]}
+    compact={viewMode === 'compact'}
   >
     {#if position === 'target' && skillSparks.length}
       <LineageInheritance
@@ -285,6 +293,13 @@
   width="wide"
 >
   {#snippet actions()}
+    <SegmentedControl
+      label="Planner view"
+      options={viewModeOptions}
+      value={viewMode}
+      compact
+      onchange={(value) => (viewMode = value === 'compact' ? 'compact' : 'normal')}
+    />
     {#if optimalRaces.length}
       <Button
         variant="secondary"
@@ -346,6 +361,7 @@
           nodes={tree.nodes}
           {affinity}
           {flows}
+          compact={viewMode === 'compact'}
           node={plannerNode}
         />
         <ContentAd routeId="lineage-planner" />

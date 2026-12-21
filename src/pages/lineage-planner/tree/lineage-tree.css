@@ -15,6 +15,9 @@
 .root-node {
   width: min(100%, 560px);
 }
+.tree-canvas.compact .root-node {
+  width: min(100%, 340px);
+}
 .root-node,
 .branch-node {
   min-width: 0;

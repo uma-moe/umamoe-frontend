@@ -21,6 +21,11 @@ function twoDigits(value: number): string {
   return String(value).padStart(2, '0');
 }
 
+/** The 256 px square silver-framed head icon of a card. */
+export function umaIcon(cardId: number): string {
+  return artLink(`umas/${cardId}/icon.webp`);
+}
+
 /** The 128 px portrait of a card, which is the icon-sized copy of its stand art. */
 export function umaPortrait(cardId: number): string {
   return artLink(`umas/${cardId}/portrait.webp`);

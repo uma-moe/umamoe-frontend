@@ -333,6 +333,117 @@
   }
 }
 
+/* Compact 4-column aptitude matrix: portrait + 2 track tiles on row 1, 4 distance, 4 style. */
+.node-aptitudes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.apt-portrait {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+}
+.apt-portrait img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  display: block;
+}
+.layer-0 .apt-portrait img {
+  width: 58px;
+  height: 58px;
+}
+.apt-tile {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.apt-label {
+  padding: 2px 4px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.apt-grade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 2px;
+  background: var(--surface-1);
+}
+.apt-tile.upgraded .apt-label {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-weight: 700;
+}
+.apt-tile.upgraded .apt-grade {
+  background: rgb(255 183 77 / 0.22);
+}
+.apt-tile.boosted .apt-label {
+  background: rgb(var(--accent-pink-rgb) / 0.16);
+  color: var(--accent-pink);
+  font-weight: 700;
+}
+.apt-tile.boosted .apt-grade {
+  background: rgb(var(--accent-pink-rgb) / 0.26);
+}
+
+/* Compact view keeps nodes slim for aptitude planning: icon-only actions and pink-only footer. */
+.node.compact .node-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.node.compact .node-actions .action-label {
+  display: none;
+}
+.node.compact .node-actions :global(.ui-button) {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  gap: 0;
+}
+.node.compact .node-actions :global(.icon-button) {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+}
+.compact-affinity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--accent-pink);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.compact-pink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
 /* A great-grandparent carries no aptitude table; it only decides which pinks it passes up. */
 .great-pink {
   display: grid;

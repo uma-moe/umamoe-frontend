@@ -14,10 +14,11 @@
     nodes: PlannerNodes;
     affinity: PlannerAffinity | null;
     flows: ReturnType<typeof plannerAffinityFlows>;
+    compact?: boolean;
     node: Snippet<[PlannerPosition]>;
   }
 
-  let { nodes, affinity, flows, node }: Props = $props();
+  let { nodes, affinity, flows, compact = false, node }: Props = $props();
 
   const parentBranches = [
     {
@@ -45,10 +46,13 @@
   }
 </script>
 
-<div class="tree-canvas">
+<div
+  class="tree-canvas"
+  class:compact
+>
   <div class="target-row">
     <div class="root-node">{@render node('target')}</div>
-    {#if !nodes.p1.characterId || !nodes.p2.characterId}
+    {#if !compact && (!nodes.p1.characterId || !nodes.p2.characterId)}
       <p class="planner-guide">
         Pick a veteran to import their lineage, or choose an Uma to plan your own.
       </p>
