@@ -713,6 +713,10 @@ export async function mockOwnerProfile(page: Page, visibilityBodies: unknown[]):
 const score = {
   viewer_id: 42,
   trainer_name: 'Mejiro Analyst',
+  is_banned: false,
+  is_abandoned: false,
+  last_active_at: '2026-08-27T09:00:00Z',
+  last_login_at: '2026-08-28T11:00:00Z',
   circle_id: 7,
   circle_name: 'Spica',
   circle_monthly_rank: 12,
@@ -860,7 +864,60 @@ const heatmap = Array.from({ length: 7 * 24 }, (_, index) => ({
   careers: index % 8 === 0 ? 2 : 0
 }));
 
-const report = {
+// Five-minute samples from the backend's short-career confirmation test.
+const careerReadings = [950000, 1900000, 2850000, 3800000, 3800000, 3800000, 3800000].map(
+  (fans, index) => {
+    const minute = String((index + 1) * 5).padStart(2, '0');
+    const finished = index < 4;
+
+    return {
+      snapshot_id: index + 2,
+      snapshot_time: `2026-08-20T12:${minute}:00Z`,
+      circle_id: 7,
+      fans: 100000000 + fans,
+      fan_delta: finished ? 950000 : 0,
+      gap_seconds: 300,
+      last_login: '2026-08-20T11:50:00Z',
+      login_changed: false,
+      tight_gap: true,
+      career_count: finished ? 1 : 0,
+      active_seconds: [900, 300, 300, 300, 0, 0, 0][index],
+      observed_runtime_seconds: finished ? 300 : 0
+    };
+  }
+);
+
+const shortCareers = [
+  { index: 3, length: 600, rate: 95000, weight: 1.5833, highFan: true },
+  { index: 2, length: 750, rate: 76000, weight: 0, highFan: false }
+].map(({ index, length, rate, weight, highFan }, rank) => {
+  const reading = careerReadings[index];
+  const previous = careerReadings[index - 1];
+
+  return {
+    rank: rank + 1,
+    total_count: 15,
+    snapshot_id: reading.snapshot_id,
+    circle_id: reading.circle_id,
+    snapshot_time: reading.snapshot_time,
+    previous_snapshot_id: previous.snapshot_id,
+    previous_snapshot_time: previous.snapshot_time,
+    previous_snapshot_fans: previous.fans,
+    current_fans: reading.fans,
+    fan_gain: reading.fan_delta,
+    snapshot_gap_seconds: reading.gap_seconds,
+    previous_career_snapshot_time: previous.snapshot_time,
+    previous_career_gap_seconds: 300,
+    career_length_seconds: length,
+    fans_per_minute: rate,
+    short_training_score: weight,
+    is_high_fan_short: highFan,
+    prior_snapshots: careerReadings.slice(0, index),
+    next_snapshots: careerReadings.slice(index + 1, index + 4)
+  };
+});
+
+export const activityReport = {
   score,
   daily,
   heatmap,
@@ -868,39 +925,68 @@ const report = {
     {
       day: '2026-08-20',
       started_at: '2026-08-20T08:00:00Z',
-      ended_at: '2026-08-20T18:00:00Z',
+      ended_at: '2026-08-20T21:00:00Z',
       observed_seconds: 36000,
-      active_seconds: 28400,
+      playtime_seconds: 28400,
       idle_seconds: 7600,
       careers: 24,
       fan_gain: 6200000,
-      session_count: 3
+      session_count: 3,
+      sessions: [
+        {
+          started_at: '2026-08-20T08:00:00Z',
+          ended_at: '2026-08-20T11:00:00Z',
+          duration_seconds: 10800,
+          active_seconds: 9000,
+          idle_seconds: 1800,
+          careers: 6,
+          fan_gain: 780000
+        },
+        {
+          started_at: '2026-08-20T12:00:00Z',
+          ended_at: '2026-08-20T15:00:00Z',
+          duration_seconds: 10800,
+          active_seconds: 7200,
+          idle_seconds: 3600,
+          careers: 8,
+          fan_gain: 4200000
+        },
+        {
+          started_at: '2026-08-20T17:00:00Z',
+          ended_at: '2026-08-20T21:00:00Z',
+          duration_seconds: 14400,
+          active_seconds: 12200,
+          idle_seconds: 2200,
+          careers: 10,
+          fan_gain: 1220000
+        }
+      ]
+    },
+    {
+      day: '2026-08-18',
+      started_at: '2026-08-18T07:30:00Z',
+      ended_at: '2026-08-18T13:30:00Z',
+      observed_seconds: 21600,
+      playtime_seconds: 14400,
+      idle_seconds: 7200,
+      careers: 12,
+      fan_gain: 3200000,
+      session_count: 1,
+      sessions: [
+        {
+          started_at: '2026-08-18T07:30:00Z',
+          ended_at: '2026-08-18T13:30:00Z',
+          duration_seconds: 21600,
+          active_seconds: 14400,
+          idle_seconds: 7200,
+          careers: 12,
+          fan_gain: 3200000
+        }
+      ]
     }
   ],
-  short_career_snapshots_total: 1,
-  short_career_snapshots: [
-    {
-      rank: 1,
-      total_count: 1,
-      snapshot_id: 501,
-      circle_id: 7,
-      snapshot_time: '2026-08-20T12:00:00Z',
-      previous_snapshot_id: 500,
-      previous_snapshot_time: '2026-08-20T11:47:00Z',
-      previous_snapshot_fans: 100000000,
-      current_fans: 100920000,
-      fan_gain: 920000,
-      snapshot_gap_seconds: 780,
-      previous_career_snapshot_time: '2026-08-20T11:47:00Z',
-      previous_career_gap_seconds: 780,
-      career_length_seconds: 780,
-      fans_per_minute: 70769,
-      short_training_score: 4.2,
-      is_high_fan_short: true,
-      prior_snapshots: [],
-      next_snapshots: []
-    }
-  ]
+  short_career_snapshots_total: 15,
+  short_career_snapshots: shortCareers
 };
 
 export async function mockActivity(page: Page, viewerId = 42): Promise<void> {
@@ -928,7 +1014,7 @@ export async function mockActivity(page: Page, viewerId = 42): Promise<void> {
   );
 
   await page.route(`**/api/v4/shame/viewer/${viewerId}*`, (route) =>
-    route.fulfill({ json: { ...report, score: { ...report.score, viewer_id: viewerId } } })
+    route.fulfill({ json: { ...activityReport, score: { ...score, viewer_id: viewerId } } })
   );
 }
 

@@ -12,128 +12,183 @@
     verdictLabel,
     wholeNumber
   } from '@/lib/activity/activity';
-  import Banner from '@/components/feedback/Banner.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
+  import { hoverIntentPreload } from '@/routes/hover-preload';
+  import ActivityAccountStatus from '../ActivityAccountStatus.svelte';
 
   let { score }: { score: ActivityScore } = $props();
+
+  const date = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+  const last20 = $derived(score.career_rate_breakdown?.last_20);
 </script>
 
-<section class="intro-stack tone-{scoreTone(score.suspicion_score)}">
-  <div class="report-lead">
-    <div class="lead-identity">
-      <div class="lead-kicker">
-        <span>{verdictLabel(score.evidence?.verdict)}</span>
-        <small>Viewer ID {score.viewer_id}</small>
+{#snippet timestamp(value?: string | null)}
+  {#if value && Number.isFinite(Date.parse(value))}
+    <time
+      datetime={value}
+      title={new Date(value).toLocaleString()}
+    >
+      {date.format(new Date(value))}
+    </time>
+  {:else}
+    -
+  {/if}
+{/snippet}
+
+<section class="detail-section report-lead tone-{scoreTone(score.suspicion_score)}">
+  <header>
+    <div class="trainer">
+      <div>
+        <h2 title={score.trainer_name ?? undefined}>{score.trainer_name || 'Unknown Trainer'}</h2>
+        <span>ID {score.viewer_id}</span>
       </div>
-      <h2>{score.trainer_name || 'Unknown Trainer'}</h2>
-      <div class="lead-meta">
-        <span>{score.circle_name ?? 'No current club'}</span>
-        <span>{score.days_observed} observed days</span>
-        <span>Last seen {new Date(score.last_seen).toLocaleDateString()}</span>
+      <div>
+        {#if score.circle_id != null}
+          <a
+            href={`/circles/${score.circle_id}`}
+            use:hoverIntentPreload
+          >
+            {score.circle_name || 'Club'}
+          </a>
+        {:else}
+          <span>{score.circle_name ?? 'No current club'}</span>
+        {/if}
+        <ActivityAccountStatus {score} />
       </div>
     </div>
+
+    <dl class="observations">
+      <div>
+        <dt>Last seen</dt>
+        <dd>{@render timestamp(score.last_seen)}</dd>
+      </div>
+      <div>
+        <dt>Last fan gain</dt>
+        <dd>{@render timestamp(score.last_active_at)}</dd>
+      </div>
+      <div>
+        <dt>Last login</dt>
+        <dd>{@render timestamp(score.last_login_at)}</dd>
+      </div>
+    </dl>
+
     <div class="report-score">
-      <small>Suspicion score</small>
+      <span>Suspicion score</span>
       <div>
         <strong>{score.suspicion_score}</strong>
-        <span>/100</span>
+        /100
+        <span>{scoreBand(score.suspicion_score)}</span>
       </div>
-      <span class="score-band">{scoreBand(score.suspicion_score)}</span>
     </div>
-    <p class="lead-summary">
-      {score.short_high_fan_careers
-        ? `${score.short_high_fan_careers} under-15m high-fan careers. Short-career gains average ${compactNumber(score.short_career_avg_fan_gain)}.`
-        : score.evidence?.summary}
-    </p>
-  </div>
-  {#if score.evidence?.caveats?.length}
-    <Banner
-      title={score.evidence.caveats[0]!}
-      tone="warning"
-    >
-      {#each score.evidence.caveats.slice(1) as caveat}
-        <p>{caveat}</p>
-      {/each}
-    </Banner>
-  {/if}
-  {#if score.short_high_fan_careers || score.short_fan_gain_score}
-    <div class="automation-panel">
-      <div>
-        <span class="eyebrow">Training speed (primary signal)</span>
-        <h3>{wholeNumber(score.short_high_fan_careers)} under-15m high-fan careers</h3>
+  </header>
+
+  <div class="interpretation">
+    <strong>{verdictLabel(score.evidence?.verdict)}</strong>
+    <div>
+      Scores cannot prove botting.
+      <InspectPopover
+        label="Score limitations"
+        openOnHover
+      >
+        {#snippet trigger()}
+          <InfoIcon />
+        {/snippet}
         <p>
-          High-fan means at least 90K fans per observed minute during an estimated career window.
+          These estimates use periodic club snapshots. Even an extreme score can reflect an outlier.
         </p>
-      </div>
-      <div class="automation-score">
-        <span>Weighted short-fan score</span>
-        <strong>{decimalNumber(score.short_fan_gain_score)}</strong>
-        <i>
-          <b style={`width:${Math.min(100, (score.short_fan_gain_score / 35) * 100)}%`}></b>
-        </i>
-        <small>35+ is already saturated</small>
+        {#each score.evidence?.caveats ?? [] as caveat}
+          <p>{caveat}</p>
+        {/each}
+      </InspectPopover>
+    </div>
+  </div>
+
+  <dl class="summary-metrics">
+    <div>
+      <dt>Fan gain</dt>
+      <dd title={wholeNumber(score.total_fan_gain)}>{compactNumber(score.total_fan_gain)}</dd>
+    </div>
+    <div>
+      <dt>3d gain</dt>
+      <dd>+{compactNumber(score.recent_fan_gain_3d)}</dd>
+    </div>
+    <div>
+      <dt>Peak fans/min</dt>
+      <dd>{compactNumber(score.peak_fans_per_minute)}</dd>
+    </div>
+    <div>
+      <dt>Observed</dt>
+      <dd>{score.days_observed}d</dd>
+    </div>
+    <div>
+      <dt title={last20 ? 'Careers per hour over the last 20 careers' : undefined}>Careers/hr</dt>
+      <dd>{decimalNumber(last20?.careers_per_hour ?? score.careers_per_active_hour)}</dd>
+    </div>
+    <div>
+      <dt>Careers/day</dt>
+      <dd>{decimalNumber(averageCareersPerDay(score))}</dd>
+    </div>
+    <div>
+      <dt>{score.max_online_streak_seconds != null ? 'Max streak' : 'Max session'}</dt>
+      <dd>{formatDuration(primarySessionSeconds(score))}</dd>
+    </div>
+    <div>
+      <dt>Hour slots</dt>
+      <dd>{score.distinct_weekly_hour_buckets}/168</dd>
+    </div>
+  </dl>
+
+  {#if score.short_high_fan_careers || score.short_fan_gain_score}
+    <div class="short-careers">
+      <div class="section-heading">
+        <h3>Careers under 15 min</h3>
+        <InspectPopover
+          label="About short careers"
+          openOnHover
+        >
+          {#snippet trigger()}
+            <InfoIcon />
+          {/snippet}
+          <p>
+            High-fan careers gain at least 90K fans per estimated minute. Shorter windows carry more
+            weight. The contribution to the total score is capped at 35.
+          </p>
+        </InspectPopover>
       </div>
       <dl>
         <div>
-          <dt>Short windows</dt>
-          <dd>{wholeNumber(shortCareerWindowCount(score))}</dd>
+          <dt>High-fan</dt>
+          <dd>
+            {wholeNumber(score.short_high_fan_careers)} / {wholeNumber(
+              shortCareerWindowCount(score)
+            )}
+          </dd>
         </div>
         <div>
-          <dt>Average short gain</dt>
+          <dt>Avg gain</dt>
           <dd>{compactNumber(score.short_career_avg_fan_gain)}</dd>
         </div>
         <div>
-          <dt>P95 short gain</dt>
+          <dt>P95 gain</dt>
           <dd>{compactNumber(score.short_career_p95_fan_gain)}</dd>
         </div>
         <div>
-          <dt>Last 20 avg</dt>
-          <dd>{formatDuration(score.avg_career_length_last20_seconds)}</dd>
+          <dt>Weight</dt>
+          <dd>{decimalNumber(score.short_fan_gain_score)}</dd>
         </div>
       </dl>
     </div>
   {/if}
-  <div class="summary-metrics">
-    <div>
-      <span>Total fan gain</span>
-      <strong>{compactNumber(score.total_fan_gain)}</strong>
-    </div>
-    <div>
-      <span>Peak fans/min</span>
-      <strong>{compactNumber(score.peak_fans_per_minute)}</strong>
-    </div>
-    <div>
-      <span>Last 20 careers/h</span>
-      <strong>
-        {decimalNumber(
-          score.career_rate_breakdown?.last_20?.careers_per_hour ?? score.careers_per_active_hour
-        )}
-      </strong>
-    </div>
-    <div>
-      <span>Careers/day</span>
-      <strong>{decimalNumber(averageCareersPerDay(score))}</strong>
-    </div>
-    <div>
-      <span>{score.max_online_streak_seconds ? 'Max online streak' : 'Longest session'}</span>
-      <strong>{formatDuration(primarySessionSeconds(score))}</strong>
-    </div>
-    <div>
-      <span>Weekly buckets</span>
-      <strong>{score.distinct_weekly_hour_buckets} / 168</strong>
-    </div>
-    <div>
-      <span>Under-15m high-fan</span>
-      <strong>{score.short_high_fan_careers}</strong>
-    </div>
-    <div>
-      <span>Recent 3d gain</span>
-      <strong>+{compactNumber(score.recent_fan_gain_3d)}</strong>
-    </div>
-  </div>
 </section>
 
 <style>
   @import '../activity-metrics.css';
   @import '../activity-tones.css';
+  @import './activity-section.css';
   @import './activity-report-summary.css';
 </style>

@@ -55,7 +55,7 @@ const pages: Array<{
     ready: '.inheritance-card'
   },
   { name: 'veterans', path: `/veterans/${accountId}`, setup: mockVeteranProfile, ready: 'main' },
-  { name: 'activity', path: '/activity', setup: mockActivity, ready: 'main' },
+  { name: 'activity', path: '/activity', setup: mockActivity, ready: '.activity-row' },
   { name: 'lineage', path: '/tools/lineage-planner', setup: mockAffinity, ready: 'main' }
 ];
 

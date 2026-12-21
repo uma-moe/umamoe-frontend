@@ -723,18 +723,18 @@ export const tourSteps: TourStep[] = [
     anchorId: 'activity-scope',
     title: 'Read the Scope First',
     content:
-      'This notice explains the limits of the data: scores are based on periodic snapshots, so context matters.',
+      'Open the info button to see how club snapshots are scored and which accounts the filters hide.',
     placement: { xPosition: 'after', yPosition: 'below' },
     asyncStepTimeout: 5000,
     isOptional: true,
-    selector: '[data-route-id="activity"] .banner'
+    selector: '[data-route-id="activity"] .scope'
   },
   {
     stepId: 'activity-search',
     anchorId: 'activity-search',
     title: 'Search Reports',
     content:
-      'Search by trainer name or ID when you want to inspect a specific account instead of browsing the full activity list.',
+      'Find a trainer or club by name or ID. Include inactive or banned accounts if they are missing from the results.',
     placement: { xPosition: 'after', yPosition: 'below' },
     asyncStepTimeout: 5000,
     isOptional: true,

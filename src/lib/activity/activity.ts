@@ -18,6 +18,25 @@ const compactFormatter = new Intl.NumberFormat(undefined, {
 
 const wholeFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const decimalFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const reportDate = new Intl.DateTimeFormat(undefined, {
+  timeZone: 'UTC',
+  month: 'short',
+  day: 'numeric'
+});
+const timeOptions: Intl.DateTimeFormatOptions = {
+  timeZone: 'UTC',
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit'
+};
+const reportTime = new Intl.DateTimeFormat(undefined, timeOptions);
+const preciseTime = new Intl.DateTimeFormat(undefined, { ...timeOptions, second: '2-digit' });
+
+export const activityDay = (timestamp: string): string => reportDate.format(new Date(timestamp));
+export function activityTime(timestamp: string, showSeconds = false): string {
+  const formatter = showSeconds ? preciseTime : reportTime;
+  return formatter.format(new Date(timestamp));
+}
 
 export const compactNumber = (value = 0): string => compactFormatter.format(value);
 export const wholeNumber = (value = 0): string => wholeFormatter.format(value);
@@ -96,10 +115,10 @@ export function buildScoreInsights(score: ActivityScore): InsightGroup[] {
   return [
     {
       title: 'Activity totals',
-      description: 'High-level account workload and output over the report window.',
+      description: 'Activity across all observed days in this report.',
       metrics: [
         {
-          label: 'Observed vs active days',
+          label: 'Active / observed days',
           value: `${wholeNumber(score.days_active)} / ${wholeNumber(score.days_observed)}`,
           hint: 'Days with play versus all observed days'
         },
@@ -109,19 +128,19 @@ export function buildScoreInsights(score: ActivityScore): InsightGroup[] {
           hint: `${wholeNumber(score.total_careers)} careers, ${decimalNumber(averageCareersPerDay(score))}/day`
         },
         {
-          label: 'Fans per active minute',
+          label: 'Fans/active min',
           value: compactNumber(score.fans_per_active_minute),
           hint: `Peak ${compactNumber(score.peak_fans_per_minute)} fans/min`
         },
         {
-          label: 'Peak daily load',
+          label: 'Peak active time/day',
           value: formatDuration(score.max_daily_active_seconds),
           hint: `${wholeNumber(score.max_daily_careers)} careers`
         }
       ]
     },
     {
-      title: 'Career rate samples',
+      title: 'Careers per hour',
       description: 'Estimated careers per hour from snapshot intervals.',
       metrics: [
         rateMetric(score, 'last_20', score.careers_per_active_hour),
@@ -132,15 +151,16 @@ export function buildScoreInsights(score: ActivityScore): InsightGroup[] {
     },
     {
       title: 'Recent trend',
-      description: 'Recent output compared with the returned baseline.',
+      description:
+        'Fan gain over the last three observed days compared with the preceding 14 days.',
       metrics: [
         {
-          label: 'Recent 3-day gain',
+          label: '3-day gain',
           value: `+${wholeNumber(score.recent_fan_gain_3d)}`,
           hint: `+${compactNumber(score.recent_fans_per_day)}/day`
         },
         {
-          label: '14-day baseline gain',
+          label: '14-day baseline',
           value: `+${wholeNumber(score.baseline_fan_gain_14d)}`,
           hint: `+${compactNumber(score.baseline_fans_per_day)}/day`
         },
@@ -150,7 +170,7 @@ export function buildScoreInsights(score: ActivityScore): InsightGroup[] {
           hint: `Behavior score ${decimalNumber(score.behavior_change_score)}`
         },
         {
-          label: 'Avg last 20 career length',
+          label: 'Avg length (last 20)',
           value: formatDuration(score.avg_career_length_last20_seconds),
           hint: `${wholeNumber(shortCareerWindowCount(score))} careers under 15m`
         }
@@ -158,19 +178,19 @@ export function buildScoreInsights(score: ActivityScore): InsightGroup[] {
     },
     {
       title: 'Recovery and resets',
-      description: 'Long windows, reset-adjacent gaps, and probe inputs.',
+      description: 'Longest sessions and breaks around the daily reset.',
       metrics: [
         {
-          label: score.max_online_streak_seconds ? 'Max online streak' : 'Longest session',
+          label: score.max_online_streak_seconds != null ? 'Max online streak' : 'Longest session',
           value: formatDuration(primarySessionSeconds(score))
         },
         {
-          label: 'Reset recovery windows',
+          label: 'Recovery windows',
           value: wholeNumber(score.reset_recovery_windows),
           hint: `${wholeNumber(score.reset_breaks)} reset breaks`
         },
         {
-          label: 'Max reset recovery gap',
+          label: 'Max recovery gap',
           value: formatDuration(score.max_reset_recovery_seconds),
           hint: `Score ${decimalNumber(score.reset_break_score)}`
         },
@@ -189,10 +209,11 @@ export function buildProbeInsights(metrics?: ProbeMetrics | null): InsightGroup[
   return [
     {
       title: 'Rhythm and login',
-      description: 'Regularity derived from career timing and login cadence.',
+      description:
+        'CV measures variation relative to the average. A lower value means more consistent timing.',
       metrics: [
         {
-          label: 'Career fan-gain samples',
+          label: 'Fan gain samples',
           value: wholeNumber(metrics.career_fan_gain_samples),
           hint: `Mode ${formatPercent(metrics.career_fan_gain_mode_share)}, CV ${decimalNumber(metrics.career_fan_gain_cv)}`
         },
@@ -215,15 +236,16 @@ export function buildProbeInsights(metrics?: ProbeMetrics | null): InsightGroup[
     },
     {
       title: 'Schedule shape',
-      description: 'How activity spreads across the week and clock.',
+      description:
+        'The quietest four hours are the consecutive hours with the least activity, regardless of time zone.',
       metrics: [
         {
-          label: 'Weekday/weekend similarity',
+          label: 'Weekday/weekend match',
           value: formatPercent(metrics.weekday_weekend_similarity),
           hint: `Entropy ${formatPercent(metrics.hourly_entropy)}`
         },
         {
-          label: 'Night active ratio',
+          label: 'Quietest 4h share',
           value: formatPercent(metrics.night_active_ratio),
           hint: formatDuration(metrics.night_active_seconds)
         },
@@ -233,7 +255,7 @@ export function buildProbeInsights(metrics?: ProbeMetrics | null): InsightGroup[
           hint: `Score ${decimalNumber(metrics.zero_idle_score)}`
         },
         {
-          label: 'Schedule shape score',
+          label: 'Schedule score',
           value: decimalNumber(metrics.schedule_shape_score),
           hint: `Career CV ${decimalNumber(metrics.career_length_cv)}`
         }
@@ -241,7 +263,8 @@ export function buildProbeInsights(metrics?: ProbeMetrics | null): InsightGroup[
     },
     {
       title: 'Burst and context',
-      description: 'Burst windows, resumes, and cross-account context.',
+      description:
+        'Bursts of career finishes, returns after service gaps and activity shared with other accounts.',
       metrics: [
         {
           label: 'Burst windows',
@@ -254,12 +277,12 @@ export function buildProbeInsights(metrics?: ProbeMetrics | null): InsightGroup[
           hint: `Score ${decimalNumber(metrics.service_gap_resume_score)}`
         },
         {
-          label: 'Distinct circles seen',
+          label: 'Clubs observed',
           value: wholeNumber(metrics.distinct_circles_seen),
           hint: `Churn ${decimalNumber(metrics.circle_churn_score)}`
         },
         {
-          label: 'Coactivity cluster size',
+          label: 'Coactivity group size',
           value: wholeNumber(metrics.coactivity_cluster_size),
           hint: `Score ${decimalNumber(metrics.coactivity_cluster_score)}`
         }
@@ -308,28 +331,27 @@ export function buildCareerBuckets(score: ActivityScore): CareerBucketView[] {
   }));
 }
 
+const evidenceLabels = {
+  automation: 'Career length',
+  rate: 'Rate',
+  schedule: 'Schedule',
+  context: 'Context'
+};
+
+function evidenceCategory(key: string): keyof typeof evidenceLabels {
+  if (key.includes('short') || key === 'career_length_distribution') return 'automation';
+  if (/rate|burst|spike/.test(key)) return 'rate';
+  if (/heatmap|schedule|session|sleep|247/.test(key)) return 'schedule';
+
+  return 'context';
+}
+
 export function buildEvidenceGroups(reasons: EvidenceReason[]): EvidenceGroup[] {
   const groups = new Map<string, EvidenceGroup>();
+
   for (const reason of reasons) {
-    const key =
-      reason.key.includes('short') || reason.key === 'career_length_distribution'
-        ? 'automation'
-        : /rate|burst|spike/.test(reason.key)
-          ? 'rate'
-          : /heatmap|schedule|session|sleep|247/.test(reason.key)
-            ? 'schedule'
-            : 'context';
-
-    const meta = (
-      {
-        automation: ['Run shape', 'Short-career and unusual run-shape signals.'],
-        rate: ['Rate', 'Output pace and burst-intensity signals.'],
-        schedule: ['Schedule', 'Coverage, timing, and session-shape context.'],
-        context: ['Context', 'Supporting evidence returned by the API.']
-      } as const
-    )[key]!;
-
-    const group = groups.get(key) ?? { key, label: meta[0], description: meta[1], reasons: [] };
+    const key = evidenceCategory(reason.key);
+    const group = groups.get(key) ?? { key, label: evidenceLabels[key], reasons: [] };
 
     group.reasons.push(reason);
     groups.set(key, group);
@@ -340,11 +362,11 @@ export function buildEvidenceGroups(reasons: EvidenceReason[]): EvidenceGroup[] 
 
 export function viewerFlags(score: ActivityScore): string[] {
   return [
-    score.flag_no_sleep && 'No-sleep signal',
-    score.flag_extreme_session && 'Extreme session signal',
-    score.flag_inhuman_career_rate && 'Career-rate signal',
-    score.flag_247 && '24/7 signal',
-    score.flag_marathon && 'Marathon signal'
+    score.flag_no_sleep && 'Long active days',
+    score.flag_extreme_session && 'Extreme session',
+    score.flag_inhuman_career_rate && 'High career rate',
+    score.flag_247 && '24/7 activity',
+    score.flag_marathon && 'Marathon sessions'
   ].filter((value): value is string => Boolean(value));
 }
 
@@ -387,42 +409,36 @@ export function buildDailyHighlights(points: DailyActivity[]): InsightMetric[] {
 }
 
 function sessionObserved(session: TopSession): number {
-  return (
-    session.observed_seconds ??
-    session.duration_seconds ??
-    session.longest_session_sec ??
-    session.sessions?.reduce((sum, item) => sum + item.duration_seconds, 0) ??
-    0
-  );
+  const observed = session.observed_seconds ?? session.duration_seconds;
+  if (observed != null) return observed;
+  if (!session.sessions?.length) return session.longest_session_sec ?? 0;
+
+  return session.sessions.reduce((sum, item) => sum + item.duration_seconds, 0);
 }
 
-function sessionActive(session: TopSession): number {
+function sessionActive(session: TopSession, observed: number): number {
+  const active = session.playtime_seconds ?? session.active_seconds;
+  if (active != null) return active;
+  if (session.idle_seconds != null) return Math.max(0, observed - session.idle_seconds);
+
   return (
-    session.playtime_seconds ??
-    session.active_seconds ??
     session.sessions?.reduce(
       (sum, item) => sum + (item.active_seconds ?? item.duration_seconds),
       0
-    ) ??
-    0
+    ) ?? 0
   );
 }
 
 export function buildSessionRows(sessions: TopSession[]): SessionDisplayRow[] {
   return sessions.map((session) => {
     const observedSeconds = sessionObserved(session);
-    const activeSeconds = sessionActive(session);
-    const start = new Date(session.started_at);
-    const end = new Date(session.ended_at);
+    const activeSeconds = sessionActive(session, observedSeconds);
+
     return {
       key: `${session.day ?? ''}-${session.started_at}-${session.ended_at}`,
-      dayLabel: session.day
-        ? new Date(`${session.day}T00:00:00`).toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric'
-          })
-        : start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-      windowLabel: `${start.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} – ${end.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`,
+      dayLabel: activityDay(session.day ?? session.started_at),
+      windowLabel: `${activityTime(session.started_at)} – ${activityTime(session.ended_at)}`,
+      sessions: session.sessions ?? [],
       observedSeconds,
       activeSeconds,
       idleSeconds: session.idle_seconds ?? Math.max(0, observedSeconds - activeSeconds),
