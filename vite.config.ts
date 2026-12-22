@@ -156,8 +156,6 @@ export default defineConfig(async ({ mode, command }) => {
       // Compiled code belongs to the shell artifact; /assets is deployed separately.
       assetsDir: 'app',
       manifest: true,
-      // Compressing every file only to print its size takes 20 seconds. check:budgets measures what matters.
-      reportCompressedSize: false,
       sourcemap: uploadSourceMaps ? 'hidden' : !['production', 'beta'].includes(mode),
       rollupOptions: {
         output: {
