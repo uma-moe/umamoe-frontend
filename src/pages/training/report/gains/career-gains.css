@@ -1,0 +1,197 @@
+.career {
+  --primary: var(--run-a, var(--color-accent));
+  --secondary: var(--run-b, var(--color-warning));
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+.heading,
+.caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.heading :global(.ui-button),
+.caption > span {
+  margin-left: auto;
+}
+h3,
+p {
+  margin: 0;
+}
+h3 {
+  font-size: var(--font-md);
+}
+.explanation {
+  display: grid;
+  gap: var(--space-2);
+}
+.ledgers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.ledger {
+  container-type: inline-size;
+  min-width: 0;
+}
+.ledger:only-child {
+  grid-column: 1 / -1;
+}
+.ledger + .ledger {
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--border-subtle);
+}
+.caption {
+  margin-bottom: var(--space-1);
+}
+.caption span span {
+  margin-right: var(--space-2);
+}
+.caption > span,
+.share,
+p {
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  white-space: nowrap;
+}
+th,
+td {
+  padding: var(--space-1);
+  height: 30px;
+}
+th {
+  font-weight: 500;
+}
+th:first-child {
+  text-align: left;
+  width: 26%;
+}
+.comparison th:first-child {
+  width: 21%;
+}
+thead th {
+  height: 34px;
+  font-weight: inherit;
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+}
+thead,
+tbody tr:not(:last-child) {
+  border-bottom: 1px solid var(--color-border);
+}
+.total {
+  border-top: 1px solid var(--border-primary);
+}
+.total,
+.total th,
+.subtotal,
+.subtotal th {
+  font-weight: 700;
+}
+.a {
+  color: var(--primary);
+}
+.b {
+  color: var(--secondary);
+}
+.columns,
+.contribution {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+}
+.track {
+  flex: 1;
+  background: var(--border-subtle);
+  height: 5px;
+  border-radius: var(--radius-sm);
+}
+.track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.comparison td:nth-child(3) .track span {
+  background: var(--secondary);
+}
+.share,
+.columns span,
+.contribution strong {
+  width: 3.25rem;
+}
+.comparison td:last-child {
+  width: 14%;
+}
+.comparison td:nth-child(3) {
+  padding-left: var(--space-3);
+}
+@container (max-width: 960px) {
+  .comparison .ledgers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .comparison .ledger + .ledger {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@container (max-width: 680px) {
+  .ledgers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger + .ledger {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@container (max-width: 444px) {
+  .comparison .track {
+    display: none;
+  }
+  .comparison .contribution {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+  .comparison .share {
+    grid-row: 2;
+  }
+  .comparison .share,
+  .comparison .contribution strong {
+    width: auto;
+  }
+  .comparison td:last-child {
+    width: 21%;
+  }
+  .comparison th,
+  .comparison td {
+    font-size: var(--font-xs);
+  }
+}
+@container (max-width: 330px) {
+  .heading {
+    gap: var(--space-1);
+  }
+  .heading :global(.ui-button) {
+    padding-inline: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  h3 {
+    font-size: var(--font-sm);
+  }
+  .caption span span {
+    margin-right: var(--space-1);
+  }
+  .comparison td:nth-child(3) {
+    padding-left: var(--space-1);
+  }
+}

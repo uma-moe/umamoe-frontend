@@ -7,6 +7,7 @@
     alt: string;
     kind?: 'character' | 'card';
     rarity?: string;
+    unframed?: boolean;
     size?: 'xs' | 'sm' | 'md' | 'lg';
     shape?: 'square' | 'portrait' | 'circle';
     loading?: 'lazy' | 'eager';
@@ -20,6 +21,7 @@
     rarity,
     size = 'md',
     shape = 'square',
+    unframed = false,
     loading = 'lazy'
   }: Props = $props();
 
@@ -41,7 +43,10 @@
   });
 </script>
 
-<figure class="art art--{kind} art--{size} art--{shape}">
+<figure
+  class="art art--{kind} art--{size} art--{shape}"
+  class:unframed
+>
   {#if imageSource && !failed}
     <img
       src={imageSource}
@@ -114,6 +119,15 @@
   .art--card {
     aspect-ratio: 1;
     height: auto;
+  }
+  .unframed {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .unframed img {
+    object-fit: contain;
+    object-position: center;
   }
   img {
     width: 100%;

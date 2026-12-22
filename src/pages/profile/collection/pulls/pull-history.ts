@@ -64,16 +64,30 @@ export function pullHistory(rows: Pull[]) {
   return { distances, firstHits, pools: [...pools.values()] };
 }
 
+export const minimumCommunityTrainers = 10;
+
 export function reliableSamples(
   samples: Samples,
   corrected: ReadonlySet<string>,
   banners: ReadonlyMap<number, Banner>
 ) {
-  return samples.filter((row) => {
-    if (corrected.has(row.metric + '/' + row.group)) return false;
-    const allRare = row.community && row.community.attempts === row.community.hits;
-    return !(allRare && banners.get(row.group)?.standard);
-  });
+  const reliable: Samples = [];
+  for (const row of samples) {
+    if (corrected.has(row.metric + '/' + row.group)) continue;
+
+    const { community } = row;
+    if (community && community.trainers < minimumCommunityTrainers) {
+      reliable.push({ ...row, community: undefined });
+      continue;
+    }
+
+    const allRare = community && community.attempts === community.hits;
+    if (allRare && banners.get(row.group)?.standard) continue;
+
+    reliable.push(row);
+  }
+
+  return reliable;
 }
 
 const types: PoolType[] = ['character', 'support'];
@@ -111,7 +125,7 @@ export function scoutCounters(
         bestGap: gaps.length ? gaps.reduce((best, value) => Math.min(best, value)) : null,
         featured: pulls.filter((p) => p.pickup).length,
         free: pulls.filter((p) => p.free).length,
-        recent: rares.slice(0, 8),
+        recent: rares,
         luck
       }
     ];

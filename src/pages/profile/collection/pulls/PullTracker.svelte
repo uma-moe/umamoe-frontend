@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import Card from '@/components/cards/Card.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import PullLuckChart from './trends/PullLuckChart.svelte';
   import VolumeChart from './trends/VolumeChart.svelte';
@@ -62,6 +63,11 @@
   );
   const options = $derived(bannerOptions(data.pulls, samples, catalog));
   const focused = $derived(banner !== undefined && trail.pools.length === 1);
+  const selectedType = $derived.by(() => {
+    if (!focused) return pool;
+    const type = trail.pools[0]?.pull.type;
+    return type === 'character' || type === 'support' ? type : undefined;
+  });
 
   function changeFilter(value: string) {
     showBanners = false;
@@ -69,6 +75,7 @@
   }
 
   async function selectBanner(id?: number) {
+    scope = 'personal';
     changeFilter(id === undefined ? 'all' : String(id));
     await tick();
     heading.focus({ preventScroll: true });
@@ -88,71 +95,77 @@
 </script>
 
 <div class="tracker">
-  <div class="heading">
-    <h2
-      tabindex="-1"
-      bind:this={heading}
-    >
-      Pull history {#if scope === 'personal'}<span>
-          {total.toLocaleString()}
-          {total === 1 ? 'pull' : 'pulls'}
-        </span>{/if}
-    </h2>
-    {#if scope === 'personal'}
-      <InspectPopover label="About pull counters">
-        {#snippet trigger()}<InfoIcon />{/snippet}
-        <strong>Synced pulls</strong>
-        <p>
-          Since last counts pulls after the latest 3★ trainee or SSR support. Average and best gaps
-          use consecutive hits on the same banner. A ≥ marks the minimum known count. Stars on
-          portraits mark featured cards.
-        </p>
-        <p>
-          Rarities and featured cards are checked against the game catalog. Only reported free pulls
-          count.
-        </p>
-        <p>
-          Community rates pool eligible banners with at least 10 trainers. Select a banner to
-          compare only that scout. Recorded pulls include guarantees.
-        </p>
-      </InspectPopover>
-    {/if}
-    <div class="scope-toggle">
-      <SegmentedControl
-        label="Pull history scope"
-        compact
-        options={[
-          { value: 'personal', label: 'Mine' },
-          { value: 'community', label: 'Community' }
-        ]}
-        bind:value={scope}
-      />
-    </div>
-    {#if scope === 'personal' && (options.length > 2 || filter !== 'all')}
-      <div class="picker">
-        {#if filter !== 'all'}<Button
-            variant="secondary"
-            size="sm"
-            icon="close"
-            onclick={() => selectBanner()}
-          >
-            All banners
-          </Button>{/if}
-        <SelectField
-          id="pull-banner"
-          label="Pull banner"
-          hideLabel
-          {options}
-          value={filter}
-          onchange={changeFilter}
+  <Card padding="sm">
+    <div class="heading">
+      <h2
+        tabindex="-1"
+        bind:this={heading}
+      >
+        Pull history {#if scope === 'personal'}<span>
+            {total.toLocaleString()}
+            {total === 1 ? 'pull' : 'pulls'}
+          </span>{/if}
+      </h2>
+      {#if scope === 'personal'}
+        <InspectPopover label="About pull counters">
+          {#snippet trigger()}<InfoIcon />{/snippet}
+          <strong>Synced pulls</strong>
+          <p>
+            Since last counts pulls after the latest 3★ trainee or SSR support. Gaps count pulls
+            between two consecutive results of that rarity on the same banner. A ≥ marks the minimum
+            known count. A star marks a featured card.
+          </p>
+          <p>
+            Rarities and featured cards are checked against the game catalog. Only reported free
+            pulls count.
+          </p>
+          <p>
+            Community rates pool eligible banners with at least 10 trainers. Select a banner to
+            compare only that scout. Recorded pulls include guarantees.
+          </p>
+        </InspectPopover>
+      {/if}
+      <div class="scope-toggle">
+        <SegmentedControl
+          label="Pull history scope"
+          compact
+          options={[
+            { value: 'personal', label: 'Mine' },
+            { value: 'community', label: 'Community' }
+          ]}
+          bind:value={scope}
         />
       </div>
-    {/if}
-  </div>
+      {#if scope === 'personal' && (options.length > 1 || filter !== 'all')}
+        <div class="picker">
+          {#if filter !== 'all'}<Button
+              variant="secondary"
+              size="sm"
+              icon="close"
+              ariaLabel="All banners"
+              title="Show all banners"
+              onclick={() => selectBanner()}
+            >
+              <span class="reset-label">All banners</span>
+            </Button>{/if}
+          <SelectField
+            id="pull-banner"
+            label="Pull banner"
+            hideLabel
+            {options}
+            value={filter}
+            onchange={changeFilter}
+          />
+        </div>
+      {/if}
+    </div>
+  </Card>
   {#if scope === 'community'}
     <CommunityActivity
       {catalog}
-      samples={comparison?.samples ?? []}
+      pulls={records.pulls}
+      select={selectBanner}
+      {samples}
     />
   {:else if !data.total}
     <EmptyState
@@ -193,7 +206,7 @@
             population={comparison?.population}
             {recentSamples}
             recentPopulation={rolling?.population}
-            {pool}
+            pool={selectedType}
             {banner}
             loading={!comparison}
             {catalog}
@@ -201,6 +214,7 @@
         <VolumeChart
           buckets={activity.buckets}
           total={activity.total}
+          breakdown={activity.breakdown}
           undated={activity.undated}
           period={activity.interval}
         />
@@ -211,12 +225,14 @@
         class="counters"
         aria-label="Pull luck"
       >
-        {#each counters as pool (pool.type)}
+        {#each counters as pool (filter + '/' + pool.type)}
           <ScoutCounter
             {pool}
             {catalog}
             {trail}
             {showFree}
+            select={selectBanner}
+            {focused}
             loading={!comparison}
             available={comparison?.available ?? false}
           />
@@ -268,6 +284,7 @@
           {pulls}
           {catalog}
           distances={trail.distances}
+          pool={selectedType}
         />{/key}
     {/if}
   {/if}

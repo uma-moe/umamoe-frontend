@@ -5,6 +5,7 @@ import {
   bannerTotals,
   rankBanners,
   personalVolume,
+  personalBanners,
   readActivity
 } from './pull-stats';
 
@@ -90,6 +91,49 @@ it('keeps unsynced days empty in UTC and counts undated pulls only in totals', (
   expect(result.undated).toBe(1);
   expect(result.buckets.map((b) => b.pulls)).toEqual([1, 0, 1]);
   expect(result.buckets[0]?.carats).toBe(0);
+});
+
+it('breaks down the total by scout type including undated and unclassified pulls', () => {
+  const { pulls } = readScouts({
+    summary: {},
+    pulls: [
+      { gacha_type: 'support', is_free: true },
+      { gacha_type: 'character', pulled_at: '2026-03-05' },
+      { gacha_type: 'other' },
+      { gacha_type: 'support', pulled_at: '2026-06-11' }
+    ]
+  });
+
+  const result = personalVolume(pulls);
+
+  expect(result.total).toEqual({ pulls: 4, free: 1, carats: 450 });
+  expect(result.breakdown).toEqual([
+    { label: 'Trainees', pulls: 1, free: 0, carats: 150 },
+    { label: 'Supports', pulls: 2, free: 1, carats: 150 },
+    { label: 'Other', pulls: 1, free: 0, carats: 150 }
+  ]);
+});
+
+it('matches personal pulls to the same banner, scout type and UTC month', () => {
+  const pull = { banner_id: 200, gacha_type: 'support', pulled_at: '2026-03-01T00:15:00Z' };
+  const { pulls } = readScouts({
+    summary: {},
+    pulls: [
+      pull,
+      { ...pull, is_free: true },
+      { ...pull, pulled_at: '2026-03-01T00:00:00+02:00' },
+      { ...pull, pulled_at: 'unknown' },
+      { ...pull, gacha_type: 'character' },
+      { ...pull, banner_id: 202 }
+    ]
+  });
+
+  const march = personalBanners(pulls, '2026-03');
+  const all = personalBanners(pulls, 'all');
+
+  expect(march.get('support/200')).toEqual({ pulls: 2, free: 1, carats: 150 });
+  expect(march.get('character/200')?.pulls).toBe(1);
+  expect(all.get('support/200')?.pulls).toBe(4);
 });
 
 it('shows months for long histories across a year boundary', () => {

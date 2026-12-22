@@ -41,6 +41,11 @@ export async function initializeAuth(): Promise<void> {
 }
 
 const SAFE_RETURN_PATHS = new Set([
+  '/logs',
+  '/logs/cm',
+  '/logs/loh',
+  '/logs/cm/current',
+  '/logs/loh/current',
   '/training',
   '/rankings/runs',
   '/rankings/achievements',
@@ -56,6 +61,7 @@ const SAFE_RETURN_PATHS = new Set([
 
 export function safeAuthReturnTo(raw: string | null): string | null {
   if (!raw) return null;
+  if (/^\/logs\/(cm|loh)\/\d{1,20}\/[1-9]\d{0,9}$/.test(raw)) return raw;
   if (
     /^\/profile\/\d+\/(?:cm|loh|events|achievements|titles|missions|collection|supports|scouts|runs|replays|run\/[\w.-]+)$/.test(
       raw

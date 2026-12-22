@@ -1,0 +1,154 @@
+section {
+  --select-description-color: var(--text-secondary);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+header,
+h2,
+.notice,
+header :global(.ui-button > span),
+.scenarios :global(.ui-button > span) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+header :global(.ui-button > span) {
+  gap: var(--space-1);
+}
+
+h2,
+header :global(.ui-button),
+header :global(.segments) {
+  flex: none;
+  white-space: nowrap;
+}
+
+header :global(.field) {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+
+header :global(.segments button) {
+  font-size: var(--font-sm);
+}
+
+section :global(.select-panel) {
+  min-width: min(295px, 100cqw);
+}
+
+.scenarios :global(.select-panel) {
+  left: auto;
+  right: 0;
+}
+
+h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--font-lg);
+}
+
+h2 :global(svg) {
+  color: var(--color-accent);
+}
+
+.scenarios {
+  display: grid;
+  grid-template-columns: 0.84fr repeat(5, minmax(0, 1fr)) minmax(0, 1.16fr);
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.scenarios :global(.ui-button) {
+  padding-inline: var(--space-1);
+  white-space: nowrap;
+}
+
+header :global(.ui-button),
+.scenarios :global(.ui-button) {
+  min-height: var(--control-height);
+}
+
+.scenarios :global(.ui-button[aria-pressed='true']),
+.selected-more :global(.select-control) {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.scenarios img {
+  --logo-height: 34px;
+  flex: none;
+  width: auto;
+  height: auto;
+  max-width: 48px;
+  max-height: var(--logo-height);
+  object-fit: contain;
+}
+
+.scenario-option {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 36px;
+  text-align: left;
+}
+
+.scenario-option small {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.scenarios :global(.field),
+.scenarios :global(.control-wrap),
+.scenarios :global(.select-control) {
+  height: 100%;
+}
+
+.notice {
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+  justify-content: center;
+  min-height: 70px;
+}
+
+@container (max-width:1130px) {
+  .scenarios img {
+    max-width: 34px;
+    --logo-height: 28px;
+  }
+  .scenarios :global(.ui-button > span) {
+    gap: 4px;
+  }
+}
+
+@container (max-width:680px) {
+  header {
+    display: contents;
+  }
+  section {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  h2 {
+    font-size: var(--font-md);
+  }
+  header :global(.ui-button) {
+    grid-area: 1/2;
+    justify-self: end;
+  }
+  header :global(.segments button) {
+    font-size: var(--font-xs);
+  }
+  header :global([role='radiogroup']) {
+    grid-area: 2/2;
+  }
+  .notice,
+  section > :global(.results),
+  section > :global(.spinner) {
+    grid-column: 1/-1;
+  }
+}

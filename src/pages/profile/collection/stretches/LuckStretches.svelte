@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
+  import { getParseTier } from '@/pages/training/training-analysis';
   import { chanceLabel } from '@/pages/training/report/rolls';
   import { ownerRunPath } from '@/pages/training/run-links';
   import { fewerIsBetter } from '../career-luck';
@@ -45,7 +46,7 @@
   );
   const first = $derived(Math.max(0, end - pageSize));
   const visible = $derived(complete.slice(first, end));
-  const limit = $derived(Math.max(3.5, Math.abs(best?.score ?? 0), Math.abs(worst?.score ?? 0)));
+  const limit = $derived(complete.reduce((max, s) => Math.max(max, Math.abs(s.score)), 3.5));
   const milestones = $derived(
     [1, -1].map((direction) =>
       thresholds.map((level) => {
@@ -61,7 +62,7 @@
   }
 
   function describe(s: Stretch) {
-    return `Rolls ${s.start} to ${s.end}, z ${scoreText(s.score)}, ${s.hits} of ${stretchSize}, ${s.expected.toFixed(1)} expected`;
+    return `Rolls ${s.start} to ${s.end}, P${Math.round(s.percentile * 100)}, z ${scoreText(s.score)}, ${s.hits} of ${stretchSize}, ${s.expected.toFixed(1)} expected`;
   }
 
   function dates(s: Stretch) {
@@ -106,13 +107,9 @@
   }
 </script>
 
-{#snippet score(s: Stretch)}
-  <strong
-    class:up={s.score > 0}
-    class:down={s.score < 0}
-  >
-    z {scoreText(s.score)}
-  </strong>
+{#snippet rank(s: Stretch)}
+  {@const percentile = Math.round(s.percentile * 100)}
+  <strong style:color={getParseTier(percentile).color}>P{percentile}</strong>
 {/snippet}
 
 {#snippet link(ref: Stretch['first'])}
@@ -131,14 +128,14 @@
 >
   {#if active}
     <div class="records">
-      {#if best && worst && best.score !== worst.score}
+      {#if best && worst && Math.round(best.percentile * 100) !== Math.round(worst.percentile * 100)}
         <Button
           size="sm"
           variant="secondary"
           title={describe(best)}
           onclick={() => (picked = best)}
         >
-          Best {@render score(best)}
+          Best {@render rank(best)}
           <small>{dates(best)}</small>
         </Button>
         <Button
@@ -147,7 +144,7 @@
           title={describe(worst)}
           onclick={() => (picked = worst)}
         >
-          Worst {@render score(worst)}
+          Worst {@render rank(worst)}
           <small>{dates(worst)}</small>
         </Button>
       {/if}
@@ -268,7 +265,7 @@
     <div class="readout">
       <div class="measure">
         <span>Luck</span>
-        {@render score(active)}
+        {@render rank(active)}
       </div>
       <div class="measure">
         <span>Seen / expected</span>
@@ -320,7 +317,7 @@
     </span>
     <span>{progress}/{stretchSize}</span>
     {#if pending}
-      {@render score(pending)}
+      {@render rank(pending)}
     {/if}
   </div>
   {#if pending && !active}

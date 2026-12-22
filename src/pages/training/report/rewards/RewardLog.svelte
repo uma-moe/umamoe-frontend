@@ -14,12 +14,10 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
-  import { itemIcon, umaPortrait } from '@/lib/game-assets/art-links';
+  import { itemIcon, umaOutfitIcon } from '@/lib/game-assets/art-links';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { artLink } from '@/lib/game-assets/art-trees';
-  import { signed } from '../../logs/compare';
-  import type { AnalyzedRaceEntry } from '../../training-analysis';
-  import type { CareerStep } from '../turns';
+  import { getParseTier, type AnalyzedRaceEntry } from '../../training-analysis';
   import {
     itemNames,
     records,
@@ -33,12 +31,10 @@
 
   type Reward = { id: number; amount: number; piece?: boolean; title?: boolean };
   let {
-    steps,
     starts,
     run,
     personal
   }: {
-    steps: CareerStep[];
     starts: AnalyzedRaceEntry[];
     run: TrainingRunDetail;
     personal: boolean;
@@ -63,21 +59,6 @@
   let selectedBox = $state(String(boxes[0]?.id ?? ''));
   let teamClass = $state('6');
 
-  const gains = $derived(
-    ['training', 'race'].map((action) => {
-      const rows = steps.filter((s) => s.row.action === action);
-      const measure = (metric: 'Stats' | 'SP') => {
-        const values = rows.flatMap((s) => s.gain(metric) ?? []);
-        return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
-      };
-      return {
-        name: action === 'training' ? 'Training' : 'Races',
-        turns: rows.length,
-        stats: measure('Stats'),
-        sp: measure('SP')
-      };
-    })
-  );
   const milestones = $derived(records.filter((r) => r.scenario === scenario));
   const next = $derived(milestones.find((row) => score != null && row.score > score));
   const reached = $derived(milestones.filter((row) => score != null && row.score <= score).length);
@@ -112,7 +93,7 @@
 
   function image(entry: Reward) {
     if (entry.title) return artLink('ui/stars/filled.webp');
-    if (entry.piece) return umaPortrait(entry.id);
+    if (entry.piece) return umaOutfitIcon(entry.id, 'normal');
     return itemIcon(entry.id);
   }
 </script>
@@ -174,7 +155,9 @@
         <div class="chance">
           <div class="heading">
             <strong>{itemLabel(row.id)}</strong>
-            <b>P{Math.round(100 * row.percentile)}</b>
+            <b style:color={getParseTier(row.percentile * 100).color}>
+              P{Math.round(100 * row.percentile)}
+            </b>
           </div>
           <p>
             {row.measuredHits}/{row.attempts} eligible races awarded this item. Expected {row.expected.toFixed(
@@ -212,12 +195,8 @@
   <section aria-label="Career rewards">
     <header>
       <h3>Reward guide</h3>
-      <InspectPopover label="About recorded gains and rewards">
+      <InspectPopover label="About reward thresholds">
         {#snippet trigger()}<InfoIcon />{/snippet}
-        <p>
-          Net changes use consecutive recorded turns, including events and spending. The last turn
-          has no following snapshot.
-        </p>
         <p>
           The Global game tables list possible items and conditions. They do not confirm drops, past
           claims or current event availability.
@@ -239,22 +218,6 @@
     </header>
 
     {#if tab === 'training' || region !== 'global'}
-      {#if gains.some((g) => g.turns)}
-        <div class="line labels">
-          <span>Net changes</span>
-          <span>Turns</span>
-          <span>Stats</span>
-          <span>SP</span>
-        </div>
-        {#each gains as row}
-          <div class="line">
-            <strong>{row.name}</strong>
-            <span>{row.turns}</span>
-            <b>{signed(row.stats)}</b>
-            <b>{signed(row.sp)}</b>
-          </div>
-        {/each}
-      {/if}
       {#if region === 'global'}
         {#if milestones.length}
           <div class="heading">

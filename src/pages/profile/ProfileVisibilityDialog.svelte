@@ -26,7 +26,7 @@
     ['circle', 'Circle and history'],
     ['inheritance', 'Shared veteran'],
     ['support_card', 'Borrow support card'],
-    ['team_stadium', 'Team Stadium'],
+    ['team_stadium', 'Team Trials'],
     ['veterans', 'Veterans']
   ] as const;
 </script>

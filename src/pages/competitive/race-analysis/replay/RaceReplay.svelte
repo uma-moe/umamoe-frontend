@@ -58,6 +58,7 @@
     simulationReport,
     sessionReport,
     hasSession = false,
+    replayFirst = false,
     focus,
     overviewOnly = false,
     suspended = false,
@@ -101,6 +102,7 @@
     simulationReport?: Snippet;
     sessionReport?: Snippet;
     hasSession?: boolean;
+    replayFirst?: boolean;
     focus?: { runner: number; time?: number };
     overviewOnly?: boolean;
     suspended?: boolean;
@@ -122,7 +124,7 @@
   let report = $state<HTMLElement>(),
     analysisTarget = $state<HTMLElement>();
 
-  let currentSection = $state('results');
+  let currentSection = $state<string>(untrack(() => (replayFirst ? 'replay' : 'results')));
 
   // The tallest the runner analysis has been for this race at this width: a shorter runner never shrinks the page under the reader.
   let analysisHeight = $state(0),
@@ -556,6 +558,7 @@
 
   $effect(() => {
     hasSession;
+    replayFirst;
     overviewOnly;
     if (!overviewOnly) void flush().then(trackSection);
   });
@@ -596,6 +599,7 @@
       {trackOverride}
       simulation={replaySimulation}
       {hasSession}
+      {replayFirst}
       current={currentSection}
       {headerActions}
       {raceTools}
@@ -635,7 +639,7 @@
         {@render sessionReport?.()}
       </div>
     {/if}
-    {#if !overviewOnly}
+    {#snippet raceResults()}
       <section
         class="analysis-section results-panel"
         data-report-section="results"
@@ -647,6 +651,9 @@
           oninspect={inspectRunner}
         />
       </section>
+    {/snippet}
+    {#if !overviewOnly && !replayFirst}
+      {@render raceResults()}
     {/if}
     <section
       class="analysis-section replay-panel"
@@ -819,6 +826,9 @@
       </div>
     </section>
     {#if !overviewOnly}
+      {#if replayFirst}
+        {@render raceResults()}
+      {/if}
       <section
         class="analysis-section runner-panel"
         data-report-section="runner"

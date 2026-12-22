@@ -6,10 +6,11 @@
   import type { TurnPace } from './pace';
   import type { FriendshipBoard } from './placement-luck';
   import { chanceLabel } from './rolls';
-  import { metrics, signed, valueAt, statNames } from '../logs/compare';
+  import { metrics, signed, valueAt, statNames, type Metric } from '../logs/compare';
   import type { CareerStep } from './turns';
   let {
     step,
+    split,
     conditionName,
     skillName,
     cardName,
@@ -18,6 +19,7 @@
     deck
   }: {
     step: CareerStep;
+    split: boolean;
     pace?: TurnPace | null;
     board?: FriendshipBoard | null;
     conditionName: (id: number) => string;
@@ -25,6 +27,8 @@
     cardName: (id: number) => string;
     deck: { card_id: number }[];
   } = $props();
+  const statMetrics: readonly Metric[] = ['Stats', ...statNames];
+  const resourceMetrics: readonly Metric[] = ['SP', 'Energy'];
   const row = $derived(step.row);
   const next = $derived(step.next);
   const bonds = $derived(
@@ -62,12 +66,9 @@
     {signed(value)}
   </b>
 {/snippet}
-<div class="outcome">
-  <h4>Turn outcome</h4>
-  {#if row.inferred}<p>Choice estimated from changes before the next turn.</p>{/if}
-  {#if !next}<p>No next turn recorded. Showing starting values only.</p>{/if}
+{#snippet changes(group: readonly Metric[])}
   <table>
-    <thead>
+    <thead class="table-heading">
       <tr>
         <th>Resource</th>
         <th>Start</th>
@@ -77,7 +78,7 @@
       </tr>
     </thead>
     <tbody>
-      {#each metrics as metric}
+      {#each group as metric}
         <tr>
           <th>
             {#if metric !== 'SP' && metric !== 'Stats' && metric !== 'Energy'}<img
@@ -101,42 +102,60 @@
           <td>{@render delta(step.gain(metric))}</td>
         </tr>
       {/each}
-      {#if pace && bonds.length}
-        <tr>
-          <th>Bond 80+</th>
-          <td>{row.orangeBonds}</td>
-          <td class="median">{Math.round(pace.point.medianBonds)}</td>
-          <td>{next?.bonds.size ? next.orangeBonds : '-'}</td>
-          <td>{@render delta(next?.bonds.size ? next.orangeBonds - row.orangeBonds : null)}</td>
-        </tr>
-      {/if}
-      <tr>
-        <th>Fans</th>
-        <td>{row.recorded.fans ? row.fans.toLocaleString('en-US') : '-'}</td>
-        {#if pace}<td class="median">-</td>{/if}
-        <td>{next?.recorded.fans ? next.fans.toLocaleString('en-US') : '-'}</td>
-        <td>{@render delta(step.fans)}</td>
-      </tr>
-      <tr>
-        <th>Mood</th>
-        <td>{@render mood(row.recorded.mood ? row.mood : undefined)}</td>
-        {#if pace}<td class="median">-</td>{/if}
-        <td>{@render mood(next?.recorded.mood ? next.mood : undefined)}</td>
-        <td>{@render delta(step.mood)}</td>
-      </tr>
-      {#each [{ label: 'Rating', a: row.evaluation, b: next?.evaluation }, { label: 'Races', a: row.races, b: next?.races }, { label: 'Wins', a: row.wins, b: next?.wins }] as entry}
-        {#if entry.a != null || entry.b != null}
+      {#if group.includes('Energy')}
+        {#if pace && bonds.length}
           <tr>
-            <th>{entry.label}</th>
-            <td>{entry.a ?? '-'}</td>
-            {#if pace}<td class="median">-</td>{/if}
-            <td>{entry.b ?? '-'}</td>
-            <td>{@render delta(entry.a != null && entry.b != null ? entry.b - entry.a : null)}</td>
+            <th>Bond 80+</th>
+            <td>{row.orangeBonds}</td>
+            <td class="median">{Math.round(pace.point.medianBonds)}</td>
+            <td>{next?.bonds.size ? next.orangeBonds : '-'}</td>
+            <td>{@render delta(next?.bonds.size ? next.orangeBonds - row.orangeBonds : null)}</td>
           </tr>
         {/if}
-      {/each}
+        <tr>
+          <th>Fans</th>
+          <td>{row.recorded.fans ? row.fans.toLocaleString('en-US') : '-'}</td>
+          {#if pace}<td class="median">-</td>{/if}
+          <td>{next?.recorded.fans ? next.fans.toLocaleString('en-US') : '-'}</td>
+          <td>{@render delta(step.fans)}</td>
+        </tr>
+        <tr>
+          <th>Mood</th>
+          <td>{@render mood(row.recorded.mood ? row.mood : undefined)}</td>
+          {#if pace}<td class="median">-</td>{/if}
+          <td>{@render mood(next?.recorded.mood ? next.mood : undefined)}</td>
+          <td>{@render delta(step.mood)}</td>
+        </tr>
+        {#each [{ label: 'Rating', a: row.evaluation, b: next?.evaluation }, { label: 'Races', a: row.races, b: next?.races }, { label: 'Wins', a: row.wins, b: next?.wins }] as entry}
+          {#if entry.a != null || entry.b != null}
+            <tr>
+              <th>{entry.label}</th>
+              <td>{entry.a ?? '-'}</td>
+              {#if pace}<td class="median">-</td>{/if}
+              <td>{entry.b ?? '-'}</td>
+              <td>
+                {@render delta(entry.a != null && entry.b != null ? entry.b - entry.a : null)}
+              </td>
+            </tr>
+          {/if}
+        {/each}
+      {/if}
     </tbody>
   </table>
+{/snippet}
+
+<div class="outcome">
+  <h4>Turn outcome</h4>
+  {#if row.inferred}<p>Choice estimated from changes before the next turn.</p>{/if}
+  {#if !next}<p>No next turn recorded. Showing starting values only.</p>{/if}
+  {#if split}
+    <div class="resource-groups">
+      {@render changes(statMetrics)}
+      {@render changes(resourceMetrics)}
+    </div>
+  {:else}
+    {@render changes(metrics)}
+  {/if}
   {#if offer != null && net !== null}
     <p>
       Offered <strong>{signed(offer)}</strong>
@@ -170,7 +189,7 @@
           open={board.tail <= 0.2}
         >
           <table>
-            <thead>
+            <thead class="table-heading">
               <tr>
                 <th>Bonded card</th>
                 <th>On-stat odds</th>
@@ -199,7 +218,7 @@
           title={'Support bonds (' + bonds.length + ')'}
         >
           <table>
-            <thead>
+            <thead class="table-heading">
               <tr>
                 <th>Support</th>
                 <th>Start</th>
@@ -235,9 +254,17 @@
 {/if}
 
 <style>
+  @import '@/components/data/table-heading.css';
+
   .outcome {
     min-width: 0;
     container-type: inline-size;
+  }
+  .resource-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    align-items: start;
+    gap: var(--space-2) var(--space-4);
   }
   .support-detail {
     grid-column: 1/-1;
@@ -258,13 +285,17 @@
   td {
     font-weight: 500;
     text-align: right;
-    padding: 3px 2px;
-    border-bottom: 1px solid var(--border-subtle);
+    height: 30px;
+    padding: 3px var(--space-1);
+    border-bottom: 1px solid var(--color-border);
     overflow-wrap: break-word;
   }
   thead th {
-    padding-block: 5px;
-    white-space: nowrap;
+    height: 34px;
+    font-weight: inherit;
+  }
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
   }
   th:first-child {
     text-align: left;
@@ -275,7 +306,6 @@
     margin-right: 4px;
   }
   .median,
-  thead,
   p {
     color: var(--color-text-muted);
   }
@@ -285,6 +315,10 @@
   @container (max-width:350px) {
     .outcome th img {
       display: none;
+    }
+    th,
+    td {
+      padding-inline: 2px;
     }
     .outcome table {
       font-size: 10px;

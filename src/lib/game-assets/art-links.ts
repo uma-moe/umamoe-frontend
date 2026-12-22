@@ -31,6 +31,15 @@ export function umaStand(cardId: number): string {
   return artLink(`umas/${cardId}/stand.webp`);
 }
 
+export function umaOutfitIcon(cardId: number, frame: 'normal' | 'gold'): string {
+  const file = frame === 'gold' ? 'icon-gold' : 'icon';
+  return artLink(`umas/${cardId}/${file}.webp`);
+}
+
+export function baseOutfitIcon(characterId: number): string {
+  return umaOutfitIcon(characterId * 100 + 1, 'normal');
+}
+
 /** The character's base portrait icon (`chr_icon_<charaId>`), covering both playable trainees and NPCs. */
 export function characterIcon(charaId: number): string {
   return artLink(`characters/${charaId}/icon.webp`);

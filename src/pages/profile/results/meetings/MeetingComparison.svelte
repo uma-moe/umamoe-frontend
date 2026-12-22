@@ -1,0 +1,308 @@
+<script lang="ts">
+  import Icon from '@/components/Icon.svelte';
+  import Card from '@/components/cards/Card.svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
+  import type { CharacterData } from '@/lib/game-data/characters';
+  import RaceStandings from '../RaceStandings.svelte';
+  import CupWinOdds from './CupWinOdds.svelte';
+  import type { MoodDraws } from './mood-draws.svelte';
+  import { percent } from '../../records/records-data';
+  import {
+    compareWins,
+    mostUnexpected,
+    simulatedWins,
+    type CupMoods,
+    type MoodMode,
+    drawsPerRace,
+    replayFor,
+    sameLobby,
+    signed,
+    type Lobby,
+    type LobbyOutcome
+  } from './win-rates';
+  import type { MeetingReplayRef } from './meeting-replay';
+  import type { TeamRecord } from '../team-record';
+  import { estimateBeforeRace, type UpcomingRace } from './race-forecast';
+  import type { Field } from '../race-fields';
+
+  let {
+    outcomes,
+    moods,
+    draws,
+    onmood,
+    record,
+    phase,
+    upcoming,
+    fields,
+    accountId,
+    characters,
+    full = false,
+    selection = $bindable(),
+    onwatch
+  }: {
+    outcomes: LobbyOutcome[];
+    moods: CupMoods;
+    draws?: MoodDraws;
+    onmood: (mode: MoodMode) => void;
+    record?: TeamRecord | null;
+    phase?: number;
+    upcoming?: UpcomingRace;
+    fields: Field[];
+    accountId: string;
+    characters: ReadonlyMap<number, CharacterData>;
+    full?: boolean;
+    selection?: Lobby;
+    onwatch: (race: MeetingReplayRef) => void;
+  } = $props();
+
+  const total = $derived(record?.races);
+  const rounds = $derived(
+    [1, 2, 3].flatMap((round) => {
+      const rows = outcomes.filter((row) => row.round === round);
+      const record = compareWins(rows, moods.mode);
+
+      if (!record) return [];
+
+      return [{ round, rows, record }];
+    })
+  );
+  const selected = $derived(
+    outcomes.find((row) => selection && sameLobby(row, selection)) ??
+      mostUnexpected(outcomes, moods.mode)
+  );
+  const lineup = $derived(
+    selected &&
+      fields.find((field) => field.round === selected.round && field.number === selected.race)
+  );
+
+  function runnerName(card: number) {
+    return characters.get(card)?.name ?? 'Uma #' + card;
+  }
+
+  function description(outcome: LobbyOutcome) {
+    return (
+      (outcome.round === 3 ? 'Final' : 'Round ' + outcome.round + ' / Race ' + outcome.race) +
+      ' / ' +
+      (outcome.won ? 'Win' : 'Loss') +
+      ' / ' +
+      percent(simulatedWins(outcome, moods.mode), drawsPerRace) +
+      ' calculated WR'
+    );
+  }
+</script>
+
+{#if selected}
+  {@const selectedWins = simulatedWins(selected, moods.mode)}
+  {@const replay = replayFor(selected)}
+  {@const before = estimateBeforeRace(outcomes, selected)}
+  <section aria-label="Win rate comparison">
+    <CupWinOdds
+      {outcomes}
+      {moods}
+      {draws}
+      {onmood}
+      {record}
+      {phase}
+      {upcoming}
+      {full}
+      {characters}
+    />
+    <Card padding="sm">
+      <div class="history">
+        <header>
+          <h3>Race odds</h3>
+          <InspectPopover label="How calculated WR works">
+            {#snippet trigger()}<InfoIcon />{/snippet}
+            <div class="help">
+              <strong>1,000 resims per race</strong>
+              <p>
+                The mood setting above applies to every qualifying race. Calculated WR averages the
+                team's win chance across the matched races.
+              </p>
+              <p>
+                Only races with both a result and an estimate count. The gap is actual minus
+                calculated WR, in percentage points. Positive means more wins than expected.
+              </p>
+              <p>
+                Pre-race uses only earlier matched results in the same cup. It starts with one win
+                per team and excludes this race, later results and simulation data.
+              </p>
+              <p>
+                The probability combines the individual chances assuming independent races.
+                Estimates depend on the simulation model.
+              </p>
+            </div>
+          </InspectPopover>
+          <span class="coverage">
+            {total && total >= outcomes.length ? outcomes.length + ' of ' + total : outcomes.length} matched
+          </span>
+          <div class="legend">
+            <span class="win">
+              <Icon
+                name="check"
+                size={14}
+              />Win
+            </span>
+            <span class="loss">
+              <Icon
+                name="close"
+                size={14}
+              />Loss
+            </span>
+          </div>
+        </header>
+        {#each rounds as group (group.round)}
+          {@const roundLabel = group.round === 3 ? 'Final' : 'Round ' + group.round}
+          {@const { record } = group}
+          <div
+            class="round"
+            role="group"
+            aria-label={roundLabel + ' odds'}
+          >
+            <div class="summary">
+              <div class="round-name">
+                <strong>{roundLabel}</strong>
+                <span>{record.wins}W / {record.races - record.wins}L</span>
+              </div>
+              <div>
+                <span>Actual</span>
+                <strong>{record.actual}</strong>
+              </div>
+              <div>
+                <span>Calculated</span>
+                <strong>{record.calculated}</strong>
+              </div>
+              <div>
+                <span>Gap</span>
+                <strong
+                  class:positive={record.difference > 0}
+                  class:negative={record.difference < 0}
+                >
+                  {signed(record.difference)} pp
+                </strong>
+              </div>
+            </div>
+            <div
+              class="races"
+              class:solo={group.rows.length === 1}
+              style:--count={group.rows.length}
+            >
+              {#each group.rows as row (row.race)}
+                {@const label = description(row)}
+                {@const wins = simulatedWins(row, moods.mode)}
+                <div
+                  class="race"
+                  class:loss={!row.won}
+                  class:win={row.won}
+                >
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    ariaPressed={row === selected}
+                    ariaLabel={label}
+                    title={label}
+                    onclick={() =>
+                      (selection = { meeting: row.meeting, round: row.round, race: row.race })}
+                  >
+                    <span class="outcome">
+                      <Icon
+                        name={row.won ? 'check' : 'close'}
+                        size={14}
+                      />
+                      {#if group.round === 3}
+                        {row.won ? 'Won' : 'Lost'}
+                      {:else}
+                        #{row.race}
+                      {/if}
+                    </span>
+                    <strong>{percent(wins, drawsPerRace)}</strong>
+                    <span
+                      class="track"
+                      aria-hidden="true"
+                    >
+                      <span style:width={(100 * wins) / drawsPerRace + '%'}></span>
+                    </span>
+                  </Button>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/each}
+        <footer>
+          <strong>
+            {selected.round === 3
+              ? 'Final'
+              : 'Round ' + selected.round + ' / Race ' + selected.race}
+          </strong>
+          <b
+            class:positive={selected.won}
+            class:negative={!selected.won}
+          >
+            {selected.won ? 'Won' : 'Lost'}
+          </b>
+          <div class="estimate">
+            <span title={before.races + ' earlier results in this cup'}>
+              Pre-race <strong>{before.rate}</strong>
+            </span>
+            {#if moods.paired && selected.round !== 3 && selected.dealtTeamWins != null}
+              {@const effect = (100 * (selected.teamWins - selected.dealtTeamWins)) / drawsPerRace}
+              <span class:active={moods.mode === 'dealt'}>
+                Random <strong>{percent(selected.dealtTeamWins, drawsPerRace)}</strong>
+              </span>
+              <span class:active={moods.mode === 'captured'}>
+                Recorded <strong>{percent(selected.teamWins, drawsPerRace)}</strong>
+              </span>
+              <span>
+                Mood effect
+                <strong
+                  class:positive={effect > 0}
+                  class:negative={effect < 0}
+                >
+                  {signed(effect)} pp
+                </strong>
+              </span>
+            {:else}
+              <strong>{percent(selectedWins, drawsPerRace)} calculated WR</strong>
+              <span>{selectedWins} / 1,000 simulated wins</span>
+            {/if}
+          </div>
+
+          <div class="actions">
+            {#if replay}
+              <Button
+                icon="play"
+                size="sm"
+                variant="secondary"
+                onclick={() => onwatch(replay)}
+              >
+                Replay
+              </Button>
+            {/if}
+          </div>
+        </footer>
+        {#if lineup?.entrants.length}
+          <div
+            role="region"
+            aria-label="Selected race teams"
+          >
+            <RaceStandings
+              race={lineup}
+              {accountId}
+              {characters}
+              name={runnerName}
+              teamsOnly
+            />
+          </div>
+        {:else}
+          <p class="missing">No lineup recorded for this race.</p>
+        {/if}
+      </div>
+    </Card>
+  </section>
+{/if}
+
+<style>
+  @import './meeting-comparison.css';
+</style>

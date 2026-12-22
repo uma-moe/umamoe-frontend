@@ -182,6 +182,32 @@ export function parseRank(value: number, reference: Reference) {
   return Math.max(1, Math.min(99, Math.round(estimate)));
 }
 
+// Older benchmarks publish P10 to P99 without the tails of the distribution.
+export function ratingBound(rating: number | null | undefined, scenario: PaceScenario | undefined) {
+  if (
+    rating == null ||
+    rating <= 0 ||
+    !scenario ||
+    scenario.runs < 10 ||
+    scenario.rating.percentiles
+  )
+    return null;
+
+  const low = scenario.rating.anchors[0];
+  const high = scenario.rating.anchors.at(-1);
+  if (low == null || high == null || low >= high) return null;
+
+  if (rating < low)
+    return { label: '<P10', description: 'Below the P10 rating of ' + low.toLocaleString('en-US') };
+  if (rating > high)
+    return {
+      label: '>P99',
+      description: 'Above the P99 rating of ' + high.toLocaleString('en-US')
+    };
+
+  return null;
+}
+
 export function finalStanding(
   rating: number | null | undefined,
   scenario: PaceScenario | undefined

@@ -1,0 +1,57 @@
+.distribution {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.rarity-3 {
+  --tier-color: var(--color-warning);
+}
+.rarity-2 {
+  --tier-color: var(--accent-purple);
+}
+.rarity-1 {
+  --tier-color: var(--color-text-muted);
+}
+.bar {
+  display: flex;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  margin-bottom: 6px;
+}
+.bar i {
+  background: var(--tier-color);
+}
+.legend {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+.legend > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.legend > span + span {
+  border-left: 1px solid var(--border-primary);
+}
+b {
+  color: var(--tier-color);
+}
+strong {
+  color: var(--color-text);
+  font-size: var(--font-sm);
+}
+@container (max-width: 368px) {
+  .legend > span {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 var(--space-1);
+  }
+  .legend > span > span {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+}

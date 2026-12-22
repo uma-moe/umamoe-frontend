@@ -1,376 +1,169 @@
 .catalog {
+  --segmented-compact-height: var(--control-height);
+  --select-description-color: var(--color-text-muted);
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
   font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
-  margin: var(--space-3) 0;
+  scroll-margin-top: 80px;
 }
 .toolbar,
+.summary,
 .controls,
-.entry {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px;
-}
-.toolbar {
-  justify-content: space-between;
-}
-
-.entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px;
-  margin: 0;
-  padding: 5px 4px;
-  border-bottom: 1px solid var(--border-subtle);
-  overflow-wrap: anywhere;
-}
-.entry.known {
-  grid-template-columns: minmax(0, 1fr) 105px 72px;
-}
-.entry:hover,
-.headings {
-  background: var(--surface-2);
-}
-.headings,
-small,
-p,
-.toolbar span {
-  color: var(--color-text-muted);
-  font-size: var(--font-xs);
-}
-.entry > :last-child {
-  text-align: right;
-}
-small {
-  display: block;
-  margin-top: 3px;
-}
-.value b {
-  color: var(--color-success);
-}
-progress {
-  width: 100%;
-  height: 6px;
-  accent-color: var(--color-accent);
-}
-
-.completion,
-.identity,
+.detail,
+.subject,
+.reward,
 .portraits {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
-.completion {
-  flex: 1 1 270px;
-  min-width: 0;
-  white-space: nowrap;
+.toolbar,
+.summary {
+  justify-content: space-between;
+}
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(170px, 18%, 252px);
+}
+.controls:has(:global(.segments)) {
+  grid-template-columns: auto minmax(0, 1fr) clamp(170px, 18%, 252px);
+}
+.controls :global(.segments button) {
+  font-size: var(--font-sm);
+  padding-inline: var(--space-3);
+}
+.summary,
+small,
+p,
+.detail,
+.race-dates,
+.value,
+.reward {
   font-size: var(--font-xs);
 }
-.completion progress {
-  flex: 1;
-  min-width: 44px;
+.summary,
+small,
+p,
+.detail,
+.race-dates,
+.value span,
+.reward {
+  color: var(--color-text-muted);
 }
-.identity {
-  min-width: 0;
+.summary {
+  margin-block: var(--space-2);
 }
-.name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  text-align: left;
+.summary strong,
+.reward strong {
   color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
+}
+.entry {
+  --identity: minmax(0, 1fr);
+  --status: clamp(110px, 13%, 158px);
+  --population: 80px;
+  --subject: 55%;
+  display: grid;
+  align-items: center;
+  grid-template-columns: var(--identity) var(--population);
+  gap: var(--space-3);
+  padding: 6px var(--space-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.name :global(svg) {
-  flex: none;
-  color: var(--color-text-muted);
+.entry:not(:last-child) {
+  border-bottom: 1px solid var(--color-border);
+}
+.entry.calendar {
+  --identity: minmax(0, 1fr) minmax(188px, 25%);
+}
+.entry.mission {
+  --identity: minmax(0, 1fr) minmax(180px, 23%);
+  --subject: minmax(0, 1fr);
+}
+.entry.titles {
+  --subject: clamp(222px, 30%, 345px);
+}
+.entry.known {
+  grid-template-columns: var(--identity) var(--status) var(--population);
+}
+.entry:not(.headings):hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+}
+.entry.headings {
+  min-height: 35px;
+}
+.entry > :last-child {
+  text-align: right;
+}
+.columns,
+.identity {
+  display: grid;
+  align-items: center;
+  gap: var(--space-3);
+  grid-template-columns: var(--subject) minmax(0, 1fr);
+}
+.mission .columns,
+.mission .identity {
+  grid-template-columns: var(--subject);
+  gap: 2px;
+}
+.subject,
+.reward,
+.name {
+  min-width: 0;
+}
+.detail {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.entry:not(.mission) .detail {
+  flex-wrap: nowrap;
+}
+.titles .detail :global(.ui-button) {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 30px;
+  margin-left: auto;
+  padding-inline: var(--space-2);
+  font-size: var(--font-xs);
 }
 .category-name {
   font-weight: 600;
-  margin-right: var(--space-2);
-}
-.categories {
-  display: flex;
-  gap: var(--space-1);
-  margin: var(--space-3) 0;
-  border-block: 1px solid var(--border-subtle);
-  padding-block: var(--space-1);
-}
-.categories button {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 2px var(--space-2);
-  flex-wrap: wrap;
-  padding: var(--space-2) var(--space-1);
-  color: var(--color-text);
-  background: none;
-  font: inherit;
-  font-size: var(--font-sm);
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.categories span {
-  color: var(--color-text-muted);
-  font-size: var(--font-xs);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.categories button:hover {
-  background: var(--surface-2);
-}
-.categories [aria-pressed='true'] {
-  background: color-mix(in srgb, var(--color-accent) 13%, transparent);
-  color: var(--color-accent);
-}
-.category-select {
-  display: none;
-}
-@container (max-width: 880px) {
-  .categories {
-    display: none;
-  }
-  .category-select {
-    display: block;
-    min-width: 0;
-  }
-  .controls {
-    grid-template-columns: minmax(0, 1fr) minmax(180px, 30%) 155px;
-  }
-}
-
-.name:hover,
-.name:focus-visible {
-  text-decoration: underline;
-  color: var(--color-accent);
-}
-.value {
-  font-size: var(--font-xs);
-}
-.value span {
-  color: var(--color-text-muted);
-}
-.race {
-  flex: none;
-  width: 62px;
-  aspect-ratio: 2/1;
-  object-fit: contain;
-}
-.portraits {
-  gap: 2px;
-}
-.winners {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
-  gap: 0 var(--space-3);
-  margin-top: var(--space-3);
-}
-@container (max-width:460px) {
-  .race {
-    width: 38px;
-  }
-  .portraits :global(.art + .art) {
-    margin-left: -10px;
-  }
-  .toolbar :global(.segments) {
-    width: 100%;
-  }
-}
-
-@container (max-width:620px) {
-  .controls {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  }
-  .controls > :global(.field:first-child) {
-    grid-column: span 2;
-  }
-
-  .entry {
-    grid-template-columns: minmax(0, 1fr) 60px;
-  }
-  .entry.known {
-    grid-template-columns: minmax(0, 1fr) 68px 52px;
-    gap: 4px;
-    font-size: var(--font-xs);
-  }
-}
-
-@container (max-width:350px) {
-  .race {
-    display: none;
-  }
-}
-
-.entry.mission:not(.headings) {
-  grid-template-rows: auto auto;
-  row-gap: 2px;
-  position: relative;
-  padding-left: 46px;
-}
-.entry.mission:not(.headings) > :is(.value, :last-child) {
-  grid-row: 1 / span 2;
-}
-.entry.mission:not(.headings) > :last-child {
-  grid-column: -2;
-}
-.entry.mission.known:not(.headings) > .value {
-  grid-column: 2;
-}
-.reward {
-  grid-column: 1;
-  grid-row: 2;
-  display: flex;
-  align-items: center;
-  font-size: var(--font-xs);
-  color: var(--color-text-muted);
-  min-width: 0;
-}
-.reward :global(.art) {
-  position: absolute;
-  left: 3px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
 }
 .title-banner {
   position: relative;
   display: block;
-  width: min(164px, 100%);
+  width: min(172px, 100%);
   aspect-ratio: 5.4;
 }
-
 .title-banner img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-
 .stats .title-banner {
   width: min(244px, 100%);
 }
-
-.with-banner {
-  display: grid;
-  grid-template-columns: 182px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-}
-
-.with-banner small {
-  margin: 0;
-}
-
-@container (max-width: 620px) {
-  .with-banner {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-  }
-
-  .with-banner .name {
-    max-width: 182px;
-  }
-}
-
-.entry.mission:not(.headings):has(.title-banner) {
-  padding-left: 4px;
-}
-
-.award-art {
+.award-art,
+.reward :global(.art),
+.grade,
+.cup,
+.race {
   flex: none;
 }
-.award-art :global(.art) {
-  width: 36px;
-  height: 36px;
+.award-art :global(.art),
+.reward :global(.art) {
+  width: 34px;
+  height: 34px;
 }
 .award-art :global(.art img) {
   object-fit: contain;
-}
-.reward strong {
-  color: var(--color-text);
-}
-@container (min-width:840px) {
-  .entry.mission:not(.headings) {
-    grid-template-rows: auto;
-    grid-template-columns: minmax(0, 1fr) minmax(160px, 24%) 72px;
-    padding-left: 4px;
-  }
-  .entry.mission.known:not(.headings) {
-    grid-template-columns: minmax(0, 1fr) minmax(160px, 24%) 105px 72px;
-  }
-  .entry.mission.known:not(.headings) > .value {
-    grid-column: 3;
-  }
-  .reward {
-    grid-row: 1;
-    grid-column: 2;
-    gap: 8px;
-  }
-  .reward :global(.art) {
-    position: static;
-    transform: none;
-    flex: none;
-  }
-}
-@container (max-width:440px) {
-  .entry.mission:not(.headings) {
-    padding-left: 32px;
-  }
-  .reward :global(.art),
-  .award-art :global(.art) {
-    width: 26px;
-    height: 26px;
-    left: 1px;
-  }
-  .identity {
-    gap: 4px;
-  }
-  .entry.known {
-    grid-template-columns: minmax(0, 1fr) 56px 45px;
-  }
-  .value,
-  .entry small,
-  .reward {
-    font-size: 11px;
-  }
-}
-.category-select :global(.selected-copy small) {
-  display: none;
-}
-.category-select :global(.selected-copy .rich-copy) {
-  display: block;
-}
-.categories button[aria-pressed='true']:hover {
-  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
-}
-
-.tracker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(215px, 33%, 360px);
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.tracker strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .cup {
   display: flex;
@@ -378,13 +171,44 @@ progress {
   justify-content: center;
   width: 32px;
   color: var(--color-text-muted);
-  opacity: 0.5;
-  flex: none;
+  opacity: 0.55;
 }
-.cup.earned,
-.tracker :global(svg:first-child) {
+.cup.earned {
   color: var(--color-warning);
   opacity: 1;
+}
+.race {
+  width: 64px;
+  aspect-ratio: 2/1;
+  object-fit: contain;
+}
+.name {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  justify-content: start;
+  font: inherit;
+}
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: left;
+  font-weight: 600;
+  min-height: 24px;
+}
+.has-banner {
+  width: min(192px, 100%);
+}
+.name :global(svg) {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.name:hover,
+.name:focus-visible {
+  color: var(--color-accent);
 }
 .grade {
   display: inline-block;
@@ -396,7 +220,6 @@ progress {
   padding: 1px 5px;
   color: var(--grade-color);
   background: color-mix(in srgb, var(--grade-color) 15%, transparent);
-  margin-right: 5px;
 }
 [data-grade='G1'] {
   --grade-color: var(--grade-g1);
@@ -407,28 +230,248 @@ progress {
 [data-grade='G3'] {
   --grade-color: var(--grade-g3);
 }
-button.portraits,
-button.line {
-  border: none;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  justify-content: start;
-  font: inherit;
+.value {
+  display: grid;
+  gap: 2px;
 }
-button.portraits:hover,
-button.line:hover {
+.value b {
+  color: var(--color-success);
+}
+.value :global(.ui-button) {
+  justify-self: start;
+  color: var(--color-accent);
+  padding-inline: var(--space-1);
+}
+.value progress {
+  margin-top: 2px;
+  width: 100%;
+  height: 6px;
+  display: block;
+  appearance: none;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: var(--border-primary);
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  background: var(--color-accent);
+}
+progress::-moz-progress-bar {
+  background: var(--color-accent);
+}
+.value:has(.portraits) :global(.ui-button),
+.value:has(.portraits) :global(.ui-button > span) {
+  width: 100%;
+}
+.value .portraits {
+  color: var(--color-accent);
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.portraits :global(svg) {
+  margin-left: auto;
+  flex: none;
+}
+.portraits :global(.art) {
+  width: 23px;
+  height: 23px;
+}
+.portraits :global(.art + .art) {
+  margin-left: -10px;
+}
+.winning-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-2);
+}
+.winning-title h2 {
+  font-size: var(--font-md);
+  margin: 0;
+}
+.winning-title span {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+.winners {
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: var(--space-1);
+}
+.winners .line {
+  border: none;
+  padding: 0;
+}
+.winners .line :global(.ui-button) {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text);
+  text-align: left;
+}
+.winners .line :global(.ui-button > span) {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.winners .line :global(.art) {
+  width: 32px;
+  height: 32px;
+}
+.winners .line span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.winners .line :global(svg) {
   color: var(--color-accent);
 }
-@container (max-width:570px) {
-  .tracker {
-    grid-template-columns: 1fr;
+@container (max-width: 930px) {
+  .entry {
+    --population: 66px;
+    --status: 100px;
+    gap: var(--space-2);
   }
-  .identity {
-    gap: 4px;
+  .entry:not(.titles) .identity,
+  .entry:not(.titles) .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .entry:not(.titles) .detail-heading {
+    display: none;
+  }
+  .entry:not(.mission, .titles) .detail {
+    padding-left: 40px;
   }
   .race {
     display: none;
+  }
+  .controls :global(.segments button) {
+    font-size: var(--font-xs);
+    padding-inline: var(--space-2);
+  }
+}
+@container (max-width:740px) {
+  .entry,
+  .entry.calendar,
+  .entry.mission {
+    --identity: minmax(0, 1fr);
+    --status: 84px;
+    --population: 58px;
+    padding-inline: var(--space-1);
+    row-gap: 2px;
+  }
+  .identity,
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .detail-heading,
+  .reward-heading,
+  .date-label {
+    display: none;
+  }
+  .race-dates,
+  .reward {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .race-dates {
+    padding-left: 40px;
+  }
+  .entry:is(.mission, .calendar):not(.headings) > :last-child {
+    grid-row: 1 / span 2;
+    grid-column: -2;
+  }
+  .entry:is(.mission, .calendar):not(.headings) > .value {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .controls,
+  .controls:has(:global(.segments)) {
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 35%);
+  }
+  .controls :global(.segments) {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .controls :global(.segments button) {
+    flex: 1 1 auto;
+  }
+  .value :global(.ui-button) {
+    font-size: var(--font-xs);
+    white-space: normal;
+    text-align: left;
+  }
+}
+@container (max-width:500px) {
+  .entry,
+  .entry.calendar,
+  .entry.mission {
+    --status: 64px;
+    --population: 52px;
+    font-size: var(--font-xs);
+    gap: var(--space-1);
+    padding-inline: 0;
+  }
+  .value .portraits {
+    gap: 2px;
+  }
+  .portraits :global(.art) {
+    width: 20px;
+    height: 20px;
+  }
+  .subject,
+  .detail,
+  .reward {
+    gap: var(--space-1);
+  }
+  .controls :global(.segments button),
+  .catalog-nav :global(.segments button) {
+    padding-inline: 3px;
+  }
+  .summary {
+    gap: var(--space-1);
+    flex-wrap: wrap;
+  }
+  .cup,
+  .cup :global(img),
+  .award-art :global(.art),
+  .reward :global(.art) {
+    width: 24px;
+    height: 24px;
+  }
+  .entry:not(.mission, .titles) .detail,
+  .race-dates {
+    padding-left: 28px;
+  }
+  .entry.mission.known:not(.headings) .identity {
+    grid-column: 1 / span 2;
+  }
+  .entry.mission.known:not(.headings) > .value {
+    grid-row: 2;
+  }
+
+  .entry.titles .detail {
+    flex-wrap: wrap;
+  }
+  .titles .detail :global(.ui-button) {
+    margin-left: 0;
+  }
+}
+@container (max-width:340px) {
+  .entry:not(.titles, .mission) .detail,
+  .race-dates {
+    padding-left: 0;
+  }
+  .summary {
+    font-size: 11px;
   }
 }

@@ -6,6 +6,7 @@ import { readPopulation, type PopulationKind } from './collection-progress';
 import { appHttp } from '@/services/http/app-http';
 import { companionRepository, type GameRegion } from '@/pages/companion/companion-repository';
 import {
+  fields,
   readAwards,
   readEvents,
   readLeagues,
@@ -18,6 +19,26 @@ import {
 export const scoutPageSize = 500;
 
 export const recordsRepository = {
+  async replay(accountId: string, replayId: string, signal: AbortSignal) {
+    const path =
+      '/api/v4/companion/replays/' +
+      encodeURIComponent(accountId) +
+      '/' +
+      encodeURIComponent(replayId);
+    const data = await appHttp.request<unknown>(path, {
+      query: { include_payload: true },
+      signal,
+      cache: 'no-store'
+    });
+    if (!fields(data)) throw new Error('Invalid recording response');
+
+    const replay = data.replay === undefined ? data : data.replay;
+    if (!fields(replay) || replay.account_id !== accountId || replay.replay_id !== replayId) {
+      throw new Error('Invalid recording response');
+    }
+
+    return data.payload ?? null;
+  },
   async population(kind: PopulationKind, region: GameRegion | undefined, signal: AbortSignal) {
     const data = await appHttp.request<unknown>('/api/v4/companion/population', {
       query: { kind, region },
@@ -55,11 +76,11 @@ export const recordsRepository = {
       missions: readMissions(records, catalog.routineDailies)
     };
   },
-  async meetings(accountId: string) {
+  async meetings(accountId: string, signal?: AbortSignal) {
     const url = '/api/v4/companion/cm/' + encodeURIComponent(accountId);
     const [results, runners] = await Promise.all([
-      appHttp.request<unknown>(url),
-      appHttp.request<unknown>(url + '/chara-stats')
+      appHttp.request<unknown>(url, { signal }),
+      appHttp.request<unknown>(url + '/chara-stats', { signal })
     ]);
     return { results: readRounds(results), runners: readRunners(runners, 'cm') };
   },

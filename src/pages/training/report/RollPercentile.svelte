@@ -1,19 +1,17 @@
 <script lang="ts">
-  let { value, highlight = true }: { value: number | null; highlight?: boolean } = $props();
-  function ordinal(n: number) {
-    const value = Math.round(n * 100);
-    if (value < 1) return '<1st';
-    if (value >= 100) return '>99th';
-    if (value >= 11 && value <= 13) return value + 'th';
-    const suffix: Partial<Record<number, string>> = { 1: 'st', 2: 'nd', 3: 'rd' };
-    return value + (suffix[value % 10] ?? 'th');
-  }
+  import { getParseTier } from '../training-analysis';
+
+  let {
+    value,
+    highlight = true,
+    compact = false
+  }: { value: number | null; highlight?: boolean; compact?: boolean } = $props();
 </script>
 
 <span
   class="rank"
-  class:rare={highlight && value !== null && value >= 0.9}
-  class:low={highlight && value !== null && value <= 0.1}
+  class:compact
+  style:color={highlight && value !== null ? getParseTier(value * 100).color : undefined}
 >
   {#if value !== null}
     <span
@@ -22,7 +20,7 @@
     >
       <i style:left={'calc(5px + (100% - 10px) * ' + value + ')'}></i>
     </span>
-    <b>{ordinal(value)}</b>
+    <b title="Percentile, P50 is typical">P{Math.round(value * 100)}</b>
   {:else}-{/if}
 </span>
 
@@ -60,21 +58,18 @@
     height: 8px;
     width: 8px;
     border-radius: 50%;
-    background: var(--color-accent);
-  }
-  .rare {
-    color: var(--accent-success);
-  }
-  .low {
-    color: var(--accent-warning);
-  }
-  .rare i,
-  .low i {
     background: currentColor;
   }
 
+  .compact {
+    gap: var(--space-2);
+    text-align: right;
+  }
+  .compact .track {
+    margin: 0;
+  }
   @container (max-width:395px) {
-    .track {
+    .rank:not(.compact) .track {
       display: none;
     }
   }

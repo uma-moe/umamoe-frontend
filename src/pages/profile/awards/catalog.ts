@@ -5,6 +5,7 @@ import {
   type MissionReward,
   type ProfileCatalog
 } from '@/lib/game-data/profile/profile-catalog';
+import type { RaceScheduleYear } from '@/components/game/race-types';
 import { percent, type Award } from '../records/records-data';
 import type { Population } from '../records/collection-progress';
 import { missionDates, missionGroup, type MissionStatus, type MissionWindow } from './missions';
@@ -25,6 +26,7 @@ export interface Entry {
   detail: string;
   goal?: number;
   window?: MissionWindow;
+  raceDates?: RaceDates;
 }
 export type MissionScope = 'all' | 'available';
 
@@ -55,7 +57,46 @@ export async function loadEntries(
 ) {
   if (kind === 'mission') return entriesFor({ kind, missions: await loadMissions() }, progress);
 
-  return entriesFor({ kind, catalog: catalog ?? (await loadProfileCatalog()) }, progress);
+  const data = entriesFor({ kind, catalog: catalog ?? (await loadProfileCatalog()) }, progress);
+  if (kind === 'trophy') {
+    try {
+      const { loadRaceSchedule } = await import('@/lib/game-data/racing/races');
+      const dates = trophyDates(await loadRaceSchedule());
+      for (const entry of data.entries) {
+        entry.raceDates = dates.get(entry.group + ' ' + entry.name);
+      }
+    } catch (error) {
+      console.warn('Race dates unavailable', error);
+    }
+  }
+
+  return data;
+}
+
+interface RaceDates {
+  firstSlot: number;
+  labels: string[];
+}
+
+function trophyDates(schedule: RaceScheduleYear[]) {
+  // Trophy IDs and race instance IDs differ. Match the exact Global name and grade.
+  const dates = new Map<string, RaceDates>();
+  let order = 0;
+  for (const year of schedule) {
+    for (const slot of year.slots) {
+      order++;
+      const date = year.label.replace(/ Year$/, '') + ' ' + slot.label;
+      for (const race of slot.races) {
+        const key = race.grade + ' ' + race.name;
+        const start = dates.get(key) ?? { firstSlot: order, labels: [] };
+        if (!start.labels.includes(date)) start.labels.push(date);
+
+        dates.set(key, start);
+      }
+    }
+  }
+
+  return dates;
 }
 
 export function entriesFor(source: Source, progress: ReadonlyMap<number, Progress>) {
@@ -84,11 +125,39 @@ export function entriesFor(source: Source, progress: ReadonlyMap<number, Progres
 
 type Catalog = ReturnType<typeof entriesFor>;
 
-export function completionist(data: Catalog, trainee: number) {
+function requiredTrophy(id: number, grade: string) {
   // Hard event copies and scenario finals occupy separate trophy series.
-  const entries = data.entries.filter(
-    (entry) => entry.id > 0 && entry.id < 5000 && ['G1', 'G2', 'G3'].includes(entry.group)
-  );
+  return id > 0 && id < 5000 && ['G1', 'G2', 'G3'].includes(grade);
+}
+
+export function completionistWins(catalog: ProfileCatalog, records: ReadonlyMap<number, Progress>) {
+  const byTrainee = new Map<number, number>();
+  let total = 0;
+  let unknown = 0;
+
+  for (const [id, race] of catalog.trophies) {
+    if (!requiredTrophy(id, 'G' + race.grade)) continue;
+
+    total++;
+    const record = records.get(id);
+    if (!record?.complete) continue;
+
+    const winners = record.award?.winners;
+    if (!winners?.length) {
+      unknown++;
+      continue;
+    }
+
+    for (const winner of winners) byTrainee.set(winner, (byTrainee.get(winner) ?? 0) + 1);
+  }
+
+  return { byTrainee, total, unknown };
+}
+
+export type CompletionistWins = ReturnType<typeof completionistWins>;
+
+export function completionist(data: Catalog, trainee: number) {
+  const entries = data.entries.filter((entry) => requiredTrophy(entry.id, entry.group));
   const progress = new Map<number, Progress>();
   for (const entry of entries) {
     const row = data.progress.get(entry.id);
@@ -125,18 +194,16 @@ export function catalogProgress(
     } else pending++;
   }
 
-  const groups = [
-    { name: '', total: entries.length, completed },
-    ...Array.from(categories, ([name, counts]) => ({ name, ...counts }))
-  ];
-  const options = groups.map(({ name, total, completed }) => {
+  const groups = Array.from(categories, ([name, counts]) => ({ name, ...counts }));
+  const all = { name: '', total: entries.length, completed };
+  const options = [all, ...groups].map(({ name, total, completed }) => {
     const title = name || 'All categories';
     const count = total.toLocaleString('en-US');
     const summary = known ? completed.toLocaleString('en-US') + ' / ' + count : count;
     return { value: name, label: title, description: summary };
   });
 
-  return { ...data, entries, completed, pending, options };
+  return { ...data, entries, completed, pending, groups, options };
 }
 
 export function completionRate(completed: number, total: number) {
@@ -153,6 +220,7 @@ interface Selection {
   sort: string;
   population: Population;
   winnerName: (id: number) => string;
+  now?: number;
 }
 
 export function filterCatalog(data: Catalog, selection: Selection) {
@@ -168,6 +236,7 @@ export function filterCatalog(data: Catalog, selection: Selection) {
     if (status === 'started' && (!current || current.complete)) return false;
     if (!term) return true;
     if (exactId !== null) return entry.id === exactId;
+    if (entry.raceDates?.labels.some((date) => date.toLowerCase().includes(term))) return true;
 
     if (
       [entry.name, entry.group, entry.detail, entry.reward?.name ?? '', String(entry.id)].some(
@@ -178,6 +247,30 @@ export function filterCatalog(data: Catalog, selection: Selection) {
 
     return current?.award?.winners.some((id) => winnerName(id).toLowerCase().includes(term));
   });
+
+  if (sort === 'calendar') {
+    const next = (entry: Entry) => entry.raceDates?.firstSlot ?? Number.MAX_SAFE_INTEGER;
+    shown.sort((a, b) => next(a) - next(b));
+  }
+
+  if (sort === 'deadline') {
+    const now = selection.now ?? Date.now();
+    const deadline = (entry: Entry) => {
+      const period = entry.window;
+      if (
+        !period ||
+        now < period.start ||
+        now >= period.end ||
+        data.progress.get(entry.id)?.complete
+      ) {
+        return Number.MAX_SAFE_INTEGER;
+      }
+
+      return period.end;
+    };
+
+    shown.sort((a, b) => deadline(a) - deadline(b));
+  }
 
   if (sort === 'closest') {
     const completion = (entry: Entry) => {
@@ -193,9 +286,14 @@ export function filterCatalog(data: Catalog, selection: Selection) {
   if (sort === 'id') {
     const priority = (entry: Entry) => {
       const record = data.progress.get(entry.id);
-      if (!record) return 2;
+      if (!record) return 3;
+      if (record.complete) return 2;
 
-      return record.complete ? 1 : 0;
+      const { window } = entry;
+      const { now } = selection;
+      if (window && now != null && (now < window.start || now >= window.end)) return 1;
+
+      return 0;
     };
     shown.sort((a, b) => priority(a) - priority(b));
   }

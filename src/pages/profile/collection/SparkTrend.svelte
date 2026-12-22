@@ -4,13 +4,21 @@
   import type { compareSparkRolls } from '@/pages/training/report/sparks';
   import { recordDate } from '../records/records-data';
   let { rows, account }: { rows: ReturnType<typeof compareSparkRolls>; account: string } = $props();
-  let metric = $state('total');
+  let preference = $state('total');
   let active = $state<string>();
-  const options = [
-    { label: 'Total stars', value: 'total' },
-    { label: 'Whites', value: 'count' },
-    { label: 'Quality', value: 'quality' }
-  ];
+  const options = $derived([
+    { label: 'Total stars', value: 'total', disabled: !rows.some((row) => row.total != null) },
+    { label: 'Whites', value: 'count', disabled: !rows.some((row) => row.whiteCount != null) },
+    {
+      label: 'Quality',
+      value: 'quality',
+      disabled: !rows.some((row) => row.whiteCount && row.whiteStars != null)
+    }
+  ]);
+  const metric = $derived(
+    options.find((o) => o.value === preference && !o.disabled)?.value ??
+      options.find((o) => !o.disabled)?.value
+  );
   const series = $derived(
     rows.map((row) => {
       const { run, total, whiteStars, whiteCount } = row;
@@ -61,7 +69,8 @@
       compact
       label="Spark trend"
       {options}
-      bind:value={metric}
+      value={metric}
+      onchange={(value) => (preference = value)}
     />
     {#if numbers.length}<span>
         Avg. <b>{mean.toFixed(metric === 'quality' ? 2 : 1)}</b>
@@ -117,9 +126,7 @@
         <span>{series.at(-1)?.date}</span>{/if}
     </div>
   {:else}
-    <span>
-      No recorded {options.find((o) => o.value === metric)?.label.toLowerCase()} for these runs.
-    </span>
+    <span>No spark counts recorded for these runs.</span>
   {/if}
 </div>
 

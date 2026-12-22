@@ -1,251 +1,608 @@
 <script lang="ts">
+  import { fitScenarioLogo } from '@/lib/game-assets/fit-scenario-logo';
+  import { getAbortSignal, tick } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import { router } from '@/routes/router';
+  import type { CharacterData } from '@/lib/game-data/characters';
+  import { winRates } from '../results/meetings/meeting-repository';
+  import type { LobbyOutcome } from '../results/meetings/win-rates';
+  import RecordedReplay from './replays/RecordedReplay.svelte';
   import Card from '@/components/cards/Card.svelte';
-  import LuckComparison from './LuckComparison.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import SelectField from '@/components/controls/SelectField.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
-  import Artwork from '@/components/game/Artwork.svelte';
-  import RankBadge from '@/components/game/RankBadge.svelte';
-  import DataTable from '@/components/data/DataTable.svelte';
-  import { ownerRunPath } from '@/pages/training/run-links';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
-  import type { CharacterData } from '@/lib/game-data/characters';
-  import { scenarioLabel } from '@/lib/game-data/scenarios';
+  import ScenarioTotals from './runs/ScenarioTotals.svelte';
+  import { historyRun, orderOptions, runsOnPage } from './runs/history-page';
+  import { scenarios } from '@/lib/game-data/scenarios';
   import { loadProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
-  import { companionRepository } from '@/pages/companion/companion-repository';
-  import { recordDate, recordLabel } from '../records/records-data';
+  import { companionRepository, type RunListFilters } from '@/pages/companion/companion-repository';
+  import {
+    comparisonPath,
+    loadRunDirectory,
+    pageSize,
+    type RunSummary
+  } from '@/pages/training/logs/log-repository';
+  import {
+    nextOrder,
+    runColumns,
+    type RunColumn,
+    type RunOrder
+  } from '@/pages/training/logs/run-order';
+  import { loadLogScores } from '@/pages/training/logs/log-scores.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
+  import ReplayList from './replays/ReplayList.svelte';
+  import { ReplaySharing } from './replays/replay-access.svelte';
+  import ReplaySharePrompt from './replays/ReplaySharePrompt.svelte';
+  import { replayPages, replaySources } from './replays/replay-sources';
+  import RunDirectory from '@/pages/training/logs/RunDirectory.svelte';
+  import RunSelection from '@/pages/training/logs/RunSelection.svelte';
   import RecordError from '../records/RecordError.svelte';
+  import LuckComparison from './LuckComparison.svelte';
 
-  interface Props {
+  let {
+    accountId,
+    mode,
+    characters
+  }: {
     accountId: string;
     mode: 'runs' | 'replays';
     characters: ReadonlyMap<number, CharacterData>;
-  }
-  let { accountId, mode, characters }: Props = $props();
-  const pageSize = 25;
+  } = $props();
+  const options = [
+    { value: '', label: 'All scenarios' },
+    ...scenarios.map(({ id, label, image }) => ({ value: String(id), label, image }))
+  ];
+  let replay = $state<{ id: string; title: string; scroll: number } | null>(null);
+  let replaySort = $state('recorded');
+  let replayDirection = $state<'ascending' | 'descending'>('descending');
+  let historySection: HTMLDivElement;
   let offset = $state(0);
+  let pageSearch = $state('');
+  let source = $state('');
+  const replayKinds = new SvelteSet<string>();
+  let replayResults = $state.raw<ReadonlyMap<string, LobbyOutcome>>(new Map());
+  const hasMeetings = $derived(replayKinds.has('cm') || replayKinds.has('champions_meeting'));
   let attempt = $state(0);
-
+  let filters = $state<RunListFilters>({});
+  let sort = $state<RunOrder>({ column: 'Newest' });
+  let showScenarios = $state(false);
+  let selected = $state.raw<{ run: RunSummary; name: string } | null>(null);
+  let showLuck = $state(false);
+  let showHistory = $state(false);
+  const view = $derived(mode === 'runs' && router.route.search.view === 'luck' ? 'luck' : 'runs');
+  const scores = loadLogScores(() => mode === 'runs' && showHistory);
+  const catalog = $derived.by(() => {
+    attempt;
+    return mode === 'runs' && showHistory ? loadRunDirectory() : null;
+  });
+  const filtered = $derived(Boolean(filters.run_mode || filters.scenario_id || filters.status));
+  const firstReplays = $derived.by(() => {
+    attempt;
+    return companionRepository.listReplays(accountId, { limit: pageSize + 1, offset: 0 });
+  });
+  const sharing = $derived(new ReplaySharing(accountId));
+  const getReplayPage = $derived(replayPages({ accountId, first: firstReplays, pageSize, source }));
   const request = $derived.by(() => {
     attempt;
+    const owner = accountId;
     const page = { limit: pageSize + 1, offset };
-    if (mode === 'runs')
-      return companionRepository
-        .listRuns(accountId, page)
-        .then((rows) => ({ rows, meetings: null }));
+    if (catalog) {
+      return Promise.all([
+        companionRepository.listRuns(owner, { ...page, ...filters }),
+        catalog
+      ]).then(([rows, data]) => ({
+        kind: 'runs' as const,
+        catalog: data,
+        rows: rows.map((run) => historyRun(run, owner))
+      }));
+    }
 
-    return Promise.all([
-      companionRepository.listReplays(accountId, page),
-      loadProfileCatalog()
-    ]).then(([rows, catalog]) => ({ rows, meetings: catalog.meetings }));
+    return Promise.all([getReplayPage(offset), loadProfileCatalog()]).then(([rows, data]) => {
+      for (const row of rows) replayKinds.add(row.race_kind);
+      return { kind: 'replays' as const, rows, meetings: data.meetings };
+    });
   });
   const totals = $derived.by(() => {
     attempt;
-    return mode === 'runs' ? companionRepository.getAnalytics(accountId) : null;
+    return mode === 'runs' && showHistory ? companionRepository.getAnalytics(accountId) : null;
+  });
+
+  async function openReplay(id: string, title: string) {
+    replay = { id, title, scroll: window.scrollY };
+    await tick();
+
+    historySection?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  async function closeReplay() {
+    if (!replay) return;
+
+    const { id, scroll } = replay;
+    replay = null;
+    await tick();
+
+    if (!historySection?.isConnected) return;
+
+    window.scrollTo({ top: scroll, behavior: 'instant' });
+    const button = historySection.querySelector<HTMLButtonElement>(
+      '[data-replay-id="' + CSS.escape(id) + '"] button'
+    );
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  function changeSource(value: string) {
+    source = value;
+    pageSearch = '';
+    offset = 0;
+  }
+
+  function toggleSort(column: RunColumn) {
+    sort = nextOrder(sort, column);
+  }
+
+  function selectSort(value: string) {
+    const column = runColumns.find((key) => key === value);
+    if (column) toggleSort(column);
+    else sort = { column: 'Newest' };
+  }
+
+  function selectScenario(next: RunListFilters) {
+    showScenarios = false;
+    pageSearch = '';
+    applyFilters(next);
+  }
+
+  function refreshHistory() {
+    attempt++;
+    if (mode === 'runs') scores.retry();
+    else sharing.changes.clear();
+  }
+
+  function clearRunFilters() {
+    pageSearch = '';
+    if (filtered) applyFilters({});
+  }
+
+  function changePage(delta: number) {
+    pageSearch = '';
+    offset += delta;
+    historySection.scrollIntoView({ block: 'start' });
+  }
+
+  function changeStatus(status: string) {
+    if (status === 'completed' || status === 'in_progress' || status === 'abandoned') {
+      applyFilters({ ...filters, status });
+      return;
+    }
+    applyFilters({ ...filters, status: undefined });
+  }
+
+  function emptyTitle() {
+    if (offset > 0) return 'No more records';
+    if (source) return 'No replays from this source';
+    return filtered ? 'No matching runs' : 'No ' + mode + ' synced yet';
+  }
+
+  function emptyDescription() {
+    if (source) return;
+    if (filtered) return 'Try another scenario, mode or status.';
+    return 'Sync your records in Companion to see them here.';
+  }
+
+  function applyFilters(next: RunListFilters) {
+    filters = next;
+    offset = 0;
+  }
+
+  $effect(() => {
+    if (mode !== 'replays' || !hasMeetings) return;
+
+    attempt;
+    const signal = getAbortSignal();
+    replayResults = new Map();
+    void winRates(accountId, signal)
+      .then((outcomes) => {
+        if (signal.aborted) return;
+
+        const recorded = new Map<string, LobbyOutcome>();
+        for (const outcome of outcomes) {
+          if (outcome.replayId) recorded.set(outcome.replayId, outcome);
+        }
+
+        replayResults = recorded;
+      })
+      .catch(() => {
+        // The replay remains available when the separate CM results section is private.
+        if (!signal.aborted) replayResults = new Map();
+      });
+  });
+
+  // Keep the first view mounted so returning does not restart the history and luck requests.
+  $effect(() => {
+    if (view === 'luck') showLuck = true;
+    else showHistory = true;
   });
 </script>
 
-<div class="history-sections">
-  {#if totals}
-    <LuckComparison
-      {accountId}
-      refresh={attempt}
-    />
-    {#await totals}
-      <Spinner
-        centered
-        label="Loading training totals"
-      />
-    {:then analytics}
-      {@const breakdown = [...analytics.manual, ...analytics.independent]}
-      {#if breakdown.length}
-        <Card padding="sm">
-          <h2>Training by scenario</h2>
-          <DataTable
-            compact
-            caption="Training by scenario"
-            columns={[
-              { key: 'scenario', label: 'Scenario' },
-              { key: 'mode', label: 'Mode' },
-              { key: 'count', label: 'Runs', numeric: true },
-              { key: 'best', label: 'Best', numeric: true },
-              { key: 'average', label: 'Average', numeric: true },
-              { key: 'sparks', label: '3★ sparks', numeric: true }
-            ]}
-            rows={breakdown.map((row) => ({
-              scenario: scenarioLabel(row.scenario_id) ?? 'Scenario #' + row.scenario_id,
-              mode: recordLabel(row.run_mode),
-              count: row.run_count,
-              best: row.best_rank_score.toLocaleString(),
-              average: Math.round(row.avg_rank_score).toLocaleString(),
-              sparks: row.total_sparks_3star
-            }))}
-          />
-        </Card>
-      {/if}
-    {:catch}
-      <p class="muted">Training totals are unavailable.</p>
-    {/await}
-  {/if}
-  <Card padding="sm">
-    <div class="toolbar">
-      <h2>{mode === 'runs' ? 'Training runs' : 'Race replays'}</h2>
-      {#if mode === 'runs'}<Button
-          size="sm"
-          variant="ghost"
-          href="/training"
-          icon="trophy"
-        >
-          Training Logs
-        </Button>{/if}
+{#snippet toolbar()}
+  <header
+    class="toolbar"
+    class:replay-toolbar={mode === 'replays'}
+  >
+    {#if mode === 'runs'}
+      <h2>Runs</h2>
+      <div class="history-search">
+        <TextField
+          id="run-search"
+          label="Search trainees and outfits on this page"
+          hideLabel
+          prefixIcon="search"
+          type="search"
+          placeholder="Search page"
+          bind:value={pageSearch}
+        />
+      </div>
+      <div
+        class="history-filters"
+        onloadcapture={fitScenarioLogo}
+      >
+        <SelectField
+          id="history-scenario"
+          label="Scenario"
+          hideLabel
+          {options}
+          value={String(filters.scenario_id ?? '')}
+          onchange={(value) =>
+            applyFilters({ ...filters, scenario_id: value ? Number(value) : undefined })}
+        />
+        <SelectField
+          id="history-mode"
+          label="Training mode"
+          hideLabel
+          options={[
+            { value: '', label: 'All modes' },
+            { value: 'manual', label: 'Manual' },
+            { value: 'independent', label: 'Independent' }
+          ]}
+          value={filters.run_mode ?? ''}
+          onchange={(value) =>
+            applyFilters({
+              ...filters,
+              run_mode: value === 'manual' || value === 'independent' ? value : undefined
+            })}
+        />
+        <SelectField
+          id="history-status"
+          label="Run status"
+          hideLabel
+          options={[
+            { value: '', label: 'All statuses' },
+            { value: 'completed', label: 'Completed' },
+            { value: 'in_progress', label: 'In progress' },
+            { value: 'abandoned', label: 'Abandoned' }
+          ]}
+          value={filters.status ?? ''}
+          onchange={changeStatus}
+        />
+      </div>
+      <div class="history-sort">
+        <SelectField
+          id="history-sort"
+          label="Sort runs on this page"
+          hideLabel
+          prefixIcon="sort"
+          options={orderOptions(sort)}
+          value={sort.column}
+          onchange={selectSort}
+        />
+      </div>
       <Button
+        icon="chart"
         variant="secondary"
         size="sm"
-        icon="refresh"
-        onclick={() => attempt++}
+        ariaLabel="Runs by scenario"
+        title="Runs by scenario"
+        ariaExpanded={showScenarios}
+        ariaControls="scenario-totals"
+        onclick={() => (showScenarios = !showScenarios)}
       >
-        Refresh
+        By scenario
       </Button>
+      {#if filtered || pageSearch}
+        <Button
+          icon="close"
+          variant="secondary"
+          size="sm"
+          ariaLabel="Clear run filters"
+          title="Clear run filters"
+          onclick={clearRunFilters}
+        />
+      {/if}
+    {:else}
+      <h2>Replays</h2>
+      <div class="replay-sources">
+        {#await firstReplays then initial}
+          {@const sources = replaySources(
+            replayKinds,
+            initial.length <= pageSize ? initial : undefined
+          )}
+          {#if sources.length > 5}
+            <SelectField
+              id="replay-source"
+              label="Replay source"
+              hideLabel
+              options={sources}
+              value={source}
+              onchange={changeSource}
+            />
+          {:else}
+            <SegmentedControl
+              label="Replay source"
+              compact
+              options={sources}
+              value={source}
+              onchange={changeSource}
+            />
+          {/if}
+        {:catch}
+          <small>Sources unavailable</small>
+        {/await}
+      </div>
+      <div class="replay-search history-search">
+        <TextField
+          id="replay-search"
+          label="Search replays on this page"
+          hideLabel
+          prefixIcon="search"
+          type="search"
+          placeholder="Search this page"
+          bind:value={pageSearch}
+        />
+      </div>
+    {/if}
+    <Button
+      variant="secondary"
+      size="sm"
+      icon="refresh"
+      ariaLabel="Refresh"
+      title="Refresh"
+      onclick={refreshHistory}
+    />
+  </header>
+  {#if mode === 'runs'}
+    <div
+      id="scenario-totals"
+      hidden={!showScenarios}
+    >
+      {#if showScenarios && totals}
+        {#await totals}
+          <Spinner
+            centered
+            label="Loading training totals"
+          />
+        {:then analytics}
+          <ScenarioTotals
+            {analytics}
+            filter={selectScenario}
+          />
+        {:catch error}
+          <RecordError
+            {error}
+            retry={() => attempt++}
+          />
+        {/await}
+      {/if}
     </div>
+  {/if}
+{/snippet}
 
-    {#await request}
-      <Spinner
-        centered
-        label="Loading history"
+<div
+  class="history-sections"
+  class:run-list={mode === 'runs'}
+  bind:this={historySection}
+>
+  {#if replay}
+    <RecordedReplay
+      {replay}
+      {accountId}
+      {characters}
+      close={closeReplay}
+    />
+  {:else if view === 'runs'}
+    <div class="history-controls">
+      <Card padding="sm">{@render toolbar()}</Card>
+    </div>
+    {#if mode === 'runs' && selected}
+      <RunSelection
+        run={selected.run}
+        name={selected.name}
+        browseHref={comparisonPath(selected.run.key)}
+        clear={() => (selected = null)}
       />
-    {:then history}
-      {@const rows = history.rows}
-      {#if rows.length}
-        <div class="list">
-          {#each rows.slice(0, pageSize) as item}
-            <article class="line">
-              {#if 'run_id' in item}
-                {@const name = characters.get(item.card_id ?? 0)?.name ?? 'Unknown trainee'}
-                <Artwork
-                  src={item.card_id ? umaPortrait(item.card_id) : undefined}
-                  size="sm"
-                  shape="circle"
-                  alt=""
-                />
-                <div class="name">
-                  <strong title={name}>{name}</strong>
-                  <small>
-                    {scenarioLabel(item.scenario_id) ?? 'Scenario #' + item.scenario_id} / {recordLabel(
-                      item.run_mode
-                    )}
-                  </small>
-                  <small>
-                    {recordDate(item.completed_at ?? item.created_at)} / {recordLabel(
-                      item.status
-                    )}{item.has_turn_log ? ' / ' + item.turn_count + ' turns' : ''}
-                  </small>
-                </div>
-                {#if item.rank_score != null}
-                  <div class="measure">
-                    <RankBadge
-                      size="sm"
-                      score={item.rank_score}
-                    />
-                    <strong>{item.rank_score.toLocaleString()}</strong>
-                  </div>
+    {/if}
+  {/if}
+
+  {#if showLuck}
+    <div
+      hidden={view !== 'luck'}
+      class="history-sections"
+    >
+      <LuckComparison
+        {accountId}
+        {characters}
+      />
+    </div>
+  {/if}
+  {#if showHistory}
+    <div
+      hidden={view === 'luck' || replay !== null}
+      class="history-sections"
+    >
+      <Card padding="sm">
+        {#await request}
+          <Spinner
+            centered
+            label="Loading history"
+          />
+        {:then history}
+          {@const rows = history.rows}
+          {#if !rows.length}
+            <EmptyState
+              compact
+              icon="activity"
+              description={emptyDescription()}
+              title={emptyTitle()}
+            >
+              {#snippet actions()}
+                {#if source}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onclick={() => changeSource('')}
+                  >
+                    Show all sources
+                  </Button>
+                {:else if !filtered && !offset}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    href="/companion/sync"
+                  >
+                    Open Companion sync
+                  </Button>
                 {/if}
+              {/snippet}
+            </EmptyState>
+          {:else if history.kind === 'runs'}
+            {@const matches = runsOnPage({
+              rows: history.rows,
+              catalog: history.catalog,
+              search: pageSearch,
+              scores,
+              sort
+            })}
+            {#if history.catalog.incomplete || scores.failed}
+              <div class="history-warning">
+                <span>
+                  {history.catalog.incomplete
+                    ? 'Some trainee, deck or skill data is unavailable.'
+                    : 'Log scores are unavailable.'}
+                </span>
                 <Button
                   size="sm"
                   variant="secondary"
-                  href={ownerRunPath(accountId, item.run_id)}
+                  onclick={history.catalog.incomplete ? refreshHistory : scores.retry}
                 >
-                  Details
+                  Retry
                 </Button>
-              {:else}
-                {@const meeting = item.cm_id && history.meetings?.get(item.cm_id)}
-                <div class="name">
-                  <strong>
-                    {meeting ? meeting.name : recordLabel(item.race_kind)}{item.race_id != null
-                      ? ' #' + item.race_id
-                      : ''}
-                  </strong>
-                  <small>{recordDate(item.recorded_at)} / {recordLabel(item.visibility)}</small>
-                </div>
-                {#if item.r2_size_bytes != null}<span class="measure">
-                    {Math.ceil(item.r2_size_bytes / 1024)} KB
-                  </span>{/if}
-              {/if}
-            </article>
-          {/each}
-        </div>
-      {:else}
-        <EmptyState
-          icon="activity"
-          description="Your synced history appears here."
-          title={offset ? 'No more records' : 'No ' + mode + ' synced yet'}
-        />
-      {/if}
-      {#if offset > 0 || rows.length > pageSize}
-        <div class="more">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!offset}
-            onclick={() => (offset -= pageSize)}
-          >
-            Previous
-          </Button>
-          <span class="muted">Page {offset / pageSize + 1}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={rows.length <= pageSize}
-            onclick={() => (offset += pageSize)}
-          >
-            Next
-          </Button>
-        </div>
-      {/if}
-    {:catch error}
-      <RecordError
-        {error}
-        retry={() => attempt++}
-      />
-    {/await}
-  </Card>
+              </div>
+            {/if}
+            {#if matches.length}
+              <RunDirectory
+                catalog={history.catalog}
+                runs={matches}
+                {scores}
+                profileHistory
+                sorting={{ order: sort, toggle: toggleSort }}
+                selectedKey={selected?.run.key}
+              >
+                {#snippet actions(item, name)}
+                  {#if selected && selected.run.key !== item.key}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="add"
+                      title={'Use ' + name + ' as run B'}
+                      ariaLabel={'Use as B to compare ' + selected.name + ' with ' + name}
+                      href={comparisonPath(selected.run.key, item.key)}
+                    />
+                  {:else}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      ariaLabel={selected ? 'Run A, remove ' + name : 'Compare ' + name}
+                      icon={selected ? 'check' : 'swap'}
+                      title={selected ? 'Remove run A' : 'Compare runs'}
+                      ariaPressed={Boolean(selected)}
+                      onclick={() => (selected = selected ? null : { run: item, name })}
+                    />
+                  {/if}
+                {/snippet}
+              </RunDirectory>
+            {:else}
+              <EmptyState
+                title="No matching trainees on this page"
+                description="Try a different name or outfit."
+                icon="search"
+                compact
+              >
+                {#snippet actions()}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onclick={() => (pageSearch = '')}
+                  >
+                    Clear search
+                  </Button>
+                {/snippet}
+              </EmptyState>
+            {/if}
+          {:else}
+            <ReplayList
+              {sharing}
+              rows={history.rows.slice(0, pageSize)}
+              meetings={history.meetings}
+              open={openReplay}
+              outcomes={replayResults}
+              {characters}
+              bind:sortKey={replaySort}
+              bind:sortDirection={replayDirection}
+              search={pageSearch}
+              clear={() => (pageSearch = '')}
+            />
+          {/if}
+          {#if offset > 0 || rows.length > pageSize}
+            <div class="more">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!offset}
+                onclick={() => changePage(-pageSize)}
+              >
+                Previous
+              </Button>
+              <small>Page {offset / pageSize + 1}</small>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={rows.length <= pageSize}
+                onclick={() => changePage(pageSize)}
+              >
+                Next
+              </Button>
+            </div>
+          {/if}
+        {:catch error}
+          <RecordError
+            {error}
+            retry={() => attempt++}
+          />
+        {/await}
+      </Card>
+    </div>
+  {/if}
 </div>
 
-<style>
-  @import '../records/records.css';
-  @import '../records/record-list.css';
-  .muted {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--font-xs);
-  }
+{#if mode === 'replays'}
+  <ReplaySharePrompt {sharing} />
+{/if}
 
-  .history-sections {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-  }
-  .toolbar {
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    margin-bottom: var(--space-2);
-  }
-  .toolbar h2 {
-    margin-right: auto;
-  }
-  .toolbar :global(.ui-button) {
-    min-height: 32px;
-    padding: 4px 8px;
-  }
-  @container (max-width:365px) {
-    .toolbar :global(.ui-button) {
-      font-size: var(--font-xs);
-      padding: 4px 6px;
-    }
-    .toolbar :global(.ui-button svg) {
-      display: none;
-    }
-    .toolbar h2 {
-      font-size: var(--font-sm);
-    }
-  }
+<style>
+  @import '../records/record-toolbar.css';
+
+  @import '../../training/logs/run-controls.css';
+  @import './profile-history.css';
 </style>

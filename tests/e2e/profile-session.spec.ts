@@ -77,12 +77,11 @@ test('every owner visibility pill reflects its saved state and can be restored w
   await page.goto(`/profile/${accountId}`);
   for (const [heading, section] of [
     ['Fan activity', 'fan_history'],
-    ['Rolling Gains', 'fan_history'],
     ['Current Circle', 'circle'],
     ['Circle History', 'circle'],
     ['Current borrow', 'inheritance'],
     ['Veterans', 'veterans'],
-    ['Team Stadium', 'team_stadium']
+    ['Team Trials', 'team_stadium']
   ]) {
     const header =
       heading === 'Fan activity'
@@ -116,6 +115,20 @@ test('every owner visibility pill reflects its saved state and can be restored w
     await expect.poll(() => settings.hidden_sections).toEqual([]);
   }
 
+  expect(saved).toHaveLength(12);
+  await expect(
+    page.locator('.activity-section').getByRole('button', { name: 'Public', exact: true })
+  ).toHaveCount(1);
+
+  await page.route('**/api/v4/user/profile/' + accountId, (route) =>
+    route.fulfill({ json: { ...profile, fan_history: { ...profile.fan_history, monthly: [] } } })
+  );
+  await page.reload();
+  const gains = page.getByRole('region', { name: 'Rolling Gains' });
+  await gains.getByRole('button', { name: 'Public', exact: true }).click();
+  await expect.poll(() => settings.hidden_sections).toEqual(['fan_history']);
+  await gains.getByRole('button', { name: 'Hidden', exact: true }).click();
+  await expect.poll(() => settings.hidden_sections).toEqual([]);
   expect(saved).toHaveLength(14);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

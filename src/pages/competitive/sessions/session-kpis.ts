@@ -40,6 +40,7 @@ export interface SessionKpi {
   /** The colour of what the tile stands for, such as its team: it fills the tile softly and colours the value. */
   color?: string;
   detail?: string;
+  description?: string;
   few?: boolean;
   action?: KpiAction;
 }

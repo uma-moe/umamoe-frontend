@@ -25,6 +25,7 @@ test.beforeEach(async ({ page }) => {
             id: 'b',
             title: 'Trainee Spotlight',
             type: 'character_banner',
+            gacha_type: 5,
             is_confirmed: true,
             global_release_date: '2025-01-01',
             gacha_id: 201
@@ -90,9 +91,29 @@ test('the full history determines recent pulls and banner filters without reload
   await page.goto(trainer);
   const support = page.getByRole('region', { name: 'Support cards' });
   await expect(support).toContainText('501 pulls');
+  const volume = page.getByRole('table', { name: 'Volume by scout type' });
+  await expect(volume.getByRole('row', { name: /Supports/ }).getByRole('cell')).toHaveText([
+    '1',
+    '501',
+    '75,000'
+  ]);
+  await expect(volume.getByRole('row', { name: /Trainees/ }).getByRole('cell')).toHaveText([
+    '0',
+    '1',
+    '150'
+  ]);
   await expect(support).toContainText('1.0');
   await expect(support.getByText('Free', { exact: true })).toBeVisible();
-  await expect(support.getByRole('button', { name: /Inspect Kitasan Black/ })).toHaveCount(2);
+  const hits = support.getByRole('button', { name: /Inspect Kitasan Black/ });
+  await expect(hits).toHaveCount(2);
+  await expect(hits.first()).toContainText('Kitasan Black');
+  await expect(hits.first()).toContainText('1 Feb');
+  await expect(hits.last()).toContainText('≥1');
+  await hits.first().click();
+  await expect(page.getByRole('dialog', { name: /Inspect Kitasan Black/ })).toContainText(
+    '1 pull since the previous SSR'
+  );
+  await page.keyboard.press('Escape');
   await expect(page.locator('.tracker .pull')).toHaveCount(0);
 
   await expect(page.getByRole('button', { name: /Filter by banner/ })).toHaveCount(0);
@@ -102,8 +123,9 @@ test('the full history determines recent pulls and banner filters without reload
   const rates = page.getByRole('table', { name: 'Rarity odds' });
   const topRate = rates.locator('tbody tr:first-child td').nth(1);
   await expect(topRate).toHaveText('3%');
-  await expect(page.locator('.plots .lazy-surface ~ table')).toHaveCount(1);
-  await expect(page.locator('.plots .lazy-surface ~ .summary')).toHaveCount(1);
+  await expect(page.locator('.plots .lazy-surface ~ table')).toHaveCount(2);
+  await expect(rates).toBeVisible();
+  await expect(volume).toBeVisible();
   await page.getByRole('radio', { name: 'Last 50' }).click();
   await expect(rates.getByRole('columnheader', { name: 'Community, last 30 days' })).toBeVisible();
   await expect(topRate).toHaveText('6%');
@@ -141,6 +163,57 @@ test('the full history determines recent pulls and banner filters without reload
   await expect(page.getByRole('region', { name: 'Trainees' })).toContainText('1 pull');
   await expect(page.locator('.tracker .pull')).toHaveCount(0);
   expect(requests).toEqual([0, 500]);
+});
+
+test('recent SSRs page through the full history and open their own banner', async ({ page }) => {
+  const pulls = Array.from({ length: 9 }, (_, index) => ({
+    pull_uid: 'hit-' + index,
+    item_id: 30028,
+    banner_id: index === 8 ? 200 : 203,
+    gacha_type: 'support',
+    rarity: 3,
+    pulled_at: '2025-02-0' + (9 - index)
+  }));
+  await page.route(api + 'gacha/**', (route) =>
+    route.fulfill({ json: { summary: { total_pulls: 9 }, pulls } })
+  );
+
+  await page.goto(trainer);
+  const support = page.getByRole('region', { name: 'Support cards' });
+  const hits = support.getByRole('button', { name: /Inspect Kitasan Black/ });
+  await expect(hits).toHaveCount(4);
+  await expect(support.getByRole('button', { name: 'Newer SSR pulls' })).toBeDisabled();
+  const older = support.getByRole('button', { name: 'Older SSR pulls' });
+  await older.click();
+  await older.click();
+  await expect(hits).toHaveCount(1);
+  await expect(older).toBeDisabled();
+  await hits.first().click();
+  await page.getByRole('button', { name: 'View banner' }).click();
+
+  await expect(page.getByRole('region', { name: 'Banner details' })).toContainText('Spring Scout');
+  await expect(hits).toHaveCount(1);
+  await expect(older).toHaveCount(0);
+  await expect(page.locator('.tracker .pull')).toHaveCount(0);
+});
+
+test('special scouts show observed results without a standard percentile', async ({ page }) => {
+  const pulls = [1, 2, 3].map((rarity) => ({
+    pull_uid: String(rarity),
+    banner_id: 201,
+    gacha_type: 'character',
+    rarity
+  }));
+  await page.route(api + 'gacha/**', (route) =>
+    route.fulfill({ json: { summary: { total_pulls: 3 }, pulls } })
+  );
+
+  await page.goto(trainer);
+
+  await expect(page.getByRole('figure', { name: 'Average rarity by pull number' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Luck timeline' })).toHaveCount(0);
+  const odds = page.getByRole('table', { name: 'Rarity odds' });
+  await expect(odds.getByRole('row', { name: /3★/ }).getByRole('cell').last()).toHaveText('-');
 });
 
 test('empty history has a sync action and no fake luck', async ({ page }) => {
@@ -276,6 +349,27 @@ test('community opens on per-banner spending and filters without a combined char
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test('community banner details link to my own recorded pulls', async ({ page }) => {
+  const banner = { banner_id: 200, gacha_type: 'support' };
+  const mine = { ...banner, pull_uid: 'p1', pulled_at: '2026-03-05', item_id: 30028, rarity: 3 };
+
+  await page.route(api + 'scout-activity*', (r) =>
+    r.fulfill({ json: [{ ...banner, month: '2026-03', pulls: 230, free_pulls: 30, trainers: 10 }] })
+  );
+  await page.route(api + 'gacha/**', (r) =>
+    r.fulfill({ json: { summary: { total_pulls: 1 }, pulls: [mine] } })
+  );
+
+  await page.goto(trainer);
+  await page.getByRole('radio', { name: 'Community', exact: true }).click();
+  await page.getByRole('button', { name: 'Details for Spring Scout' }).click();
+
+  await expect(page.getByText('23 per trainer')).toBeVisible();
+  await page.getByRole('button', { name: 'View my pulls on Spring Scout' }).click();
+  await expect(page.getByRole('radio', { name: 'Mine', exact: true })).toBeChecked();
+  await expect(page.getByRole('combobox', { name: 'Pull banner' })).toContainText('Spring Scout');
+});
+
 test('spending shares include banners beyond the visible page', async ({ page }) => {
   const monthly = Array.from({ length: 20 }, (_, index) => ({
     month: '2026-04',
@@ -298,6 +392,19 @@ test('spending shares include banners beyond the visible page', async ({ page })
   await ranking.getByRole('button', { name: 'Show 8 more' }).click();
   await expect(rows).toHaveCount(20);
   await expect(rows.last()).toContainText('5%');
+
+  const search = ranking.getByRole('searchbox', { name: 'Search community banners' });
+  await search.fill('300');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().locator('.rank')).toHaveText('20');
+  await expect(rows.first()).toContainText('5%');
+  await rows.first().getByText('Banner #300').click();
+  await expect(ranking.getByRole('table')).toBeVisible();
+  await search.fill('absent');
+  await expect(ranking.getByText('No matching banners')).toBeVisible();
+  await search.clear();
+  await expect(rows).toHaveCount(12);
+  await expect(ranking.getByRole('table')).toHaveCount(0);
 });
 
 test('missing monthly data keeps matched community banners separate from personal volume', async ({
@@ -418,12 +525,13 @@ test('all rarities compare personal, community and game rates and follow banner 
 
   await page.getByRole('button', { name: /Banner history/ }).click();
   await page.getByRole('button', { name: 'Filter by banner 200' }).click();
-  await expect(table.getByRole('row', { name: /2★/ }).getByRole('cell')).toHaveText([
+  await expect(table.getByRole('rowheader')).toHaveText(['SSR', 'SR', 'R', 'Avg. rarity']);
+  await expect(table.getByRole('row', { name: /^SR / }).getByRole('cell')).toHaveText([
     '50%',
     '26%',
     '18%'
   ]);
-  await expect(table.getByRole('row', { name: /3★/ }).getByRole('cell')).toHaveText([
+  await expect(table.getByRole('row', { name: /^SSR / }).getByRole('cell')).toHaveText([
     '25%',
     '5%',
     '3%'

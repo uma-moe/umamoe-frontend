@@ -1,5 +1,5 @@
 import type { PullComparison } from '../../luck';
-import type { Pull, Samples, PoolType } from '../pull-history';
+import { minimumCommunityTrainers, type Pull, type Samples, type PoolType } from '../pull-history';
 import { STANDARD_PREDICTED_GACHA_RATES as standard } from '@/lib/carat-planner/gacha/planner-gacha-rates';
 
 interface Counts {
@@ -34,25 +34,25 @@ interface CommunitySelection {
 
 export function communityRates({ samples, population, pool, banner }: CommunitySelection) {
   const general = population !== undefined && banner === undefined;
-  const prepared = general
-    ? population.find((row) => row.metric === (pool ?? 'all'))
-    : samples.find((row) => row.group === banner && (!pool || row.metric === pool))?.community;
-
-  if (prepared?.odds && (!('trainers' in prepared) || prepared.trainers >= 10)) {
-    return { attempts: prepared.attempts, general, odds: prepared.odds };
-  }
-
-  // Legacy responses have counts but no prepared odds.
   const groups: Counts[] = [];
   if (general) {
+    const total = population.find((row) => row.metric === (pool ?? 'all'));
+    if (total) return { attempts: total.attempts, general, odds: total.odds ?? rates(total) };
+
+    // Older snapshots can contain only the individual pool counts.
     for (const row of population) {
       if (row.metric !== 'all' && (!pool || row.metric === pool)) groups.push(row);
     }
   } else {
     for (const { community } of samples) {
-      if (!community || community.trainers < 10) continue;
+      if (!community || community.trainers < minimumCommunityTrainers) continue;
       if (pool && community.metric !== pool) continue;
       if (banner !== undefined && community.group !== banner) continue;
+
+      if (banner !== undefined && community.odds) {
+        return { attempts: community.attempts, general, odds: community.odds };
+      }
+
       groups.push(community);
     }
   }

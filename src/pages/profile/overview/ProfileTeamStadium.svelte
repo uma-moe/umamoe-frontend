@@ -77,7 +77,7 @@
       variant="pills"
       id="stadium-distance-tabs"
       controls="stadium-distance-panel"
-      label="Team Stadium distance"
+      label="Team Trials distance"
       items={stadiumGroups.map((group, index) => ({ id: String(index), label: group.distance }))}
       value={String(stadiumIndex)}
       onchange={(value) => (selectedStadiumTab = Number(value))}

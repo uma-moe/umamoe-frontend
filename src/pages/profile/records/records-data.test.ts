@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { courseLabel, readProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
 import {
   readAwards,
+  readTrainees,
   readHighlights,
   readScouts,
   readRounds,
@@ -13,10 +14,31 @@ import {
   recordDate
 } from './records-data';
 import { meetingResults, leagueResults } from '../results/results';
-import { profileTabs, profileSection } from './profile-navigation';
+import { profileGroups, profileSection, sectionLinks } from './profile-navigation';
 
 describe('trainer records', () => {
   const catalog = readProfileCatalog(profileFixture);
+  it('reads trainee upgrades without assuming that missing data means no upgrades', () => {
+    const trainees = readTrainees([
+      {
+        card_id: 100101,
+        talent_level: 3,
+        rarity: 5,
+        hint_levels: [{ skill_id: 200512, level: 2 }]
+      },
+      { card_id: 100102, talent_level: 1, rarity: 3, hint_levels: [] },
+      { card_id: 101101, talent_level: 2 },
+      { card_id: 100201, talent_level: 0, rarity: 8, hint_levels: [{ skill_id: 42, level: -1 }] }
+    ]);
+
+    expect(trainees).toEqual([
+      { id: 100101, potentialLevel: 3, stars: 5, hints: [{ skillId: 200512, level: 2 }] },
+      { id: 100102, potentialLevel: 1, stars: 3, hints: [] },
+      { id: 101101, potentialLevel: 2, stars: null, hints: null },
+      { id: 100201, potentialLevel: null, stars: null, hints: null }
+    ]);
+  });
+
   it('decodes both types of award and keeps unique winner IDs', () => {
     const results = readAwards([
       { kind: 'trophy', item_id: 1019, meta_json: { chara_ids: [1011, 1011, 0, 1088, -1, null] } },
@@ -56,14 +78,12 @@ describe('trainer records', () => {
     const results = meetingResults(rounds, runners, catalog.meetings);
 
     expect(results.map((r) => r.id)).toEqual([3, 2, 1]);
-    expect(results[0]?.score).toBe('7W / 3L');
-    expect(results[0]?.outcome).toBe('Final won');
-    expect(results[0]?.finalRank).toBe(1);
-    expect(results[1]?.outcome).toBe('No final result');
+    expect(results[0]?.record).toMatchObject({ label: '7W / 3L', rate: '70%' });
+    expect(results[0]?.meeting).toMatchObject({ league: 'open', fullEntry: false });
     expect(results[0]?.rounds[0]?.team).toEqual([42]);
     expect(results[1]?.runners[0]?.wins).toBe(1);
-    expect(results[1]?.score).toBe('-');
-    expect(results[2]?.outcome).toBe('No final result');
+    expect(results[1]?.record).toBeNull();
+    expect(results[2]?.record?.rate).toBe('0%');
     expect(percent(0, 0)).toBe('-');
   });
 
@@ -85,8 +105,8 @@ describe('trainer records', () => {
 
     const result = leagueResults(records, runners)[0];
     expect(result?.runners[0]?.races).toBe(10);
-    expect(result?.score).toBe('24,500 pts');
-    expect(result?.outcome).toBe('#72');
+    expect(result?.league).toMatchObject({ score: 24500, rank: 72 });
+    expect(result?.record).toBeNull();
   });
 
   it('preserves zero event scores, missing ranks and partial scout records', () => {
@@ -106,9 +126,30 @@ describe('trainer records', () => {
   });
 
   it('only links private pages for owners and shares the award visibility key', () => {
-    expect(profileTabs('1', false).map((tab) => tab.id)).toEqual(['overview', 'results', 'awards']);
-    expect(profileTabs('1', true).at(-1)?.href).toBe('/profile/1/collection');
+    expect(profileGroups('1', false).map((tab) => tab.id)).toEqual(['results', 'awards']);
+    expect(profileGroups('1', true).at(-1)?.href).toBe('/profile/1/collection');
     expect(profileSection('/profile/1/titles')).toMatchObject({ visibility: 'achievements' });
     expect(profileSection('/profile/1/achievements')).toMatchObject({ visibility: 'achievements' });
+  });
+
+  it('keeps full accessible names and direct destinations on compact profile links', () => {
+    const [meeting, league] = sectionLinks('1', 'results', true);
+    const luck = sectionLinks('1', 'collection', true).find((item) => item.id === 'luck');
+
+    expect(meeting).toMatchObject({
+      label: 'CM',
+      ariaLabel: 'Champions Meeting',
+      href: '/profile/1/cm'
+    });
+    expect(league).toMatchObject({
+      label: 'LoH',
+      ariaLabel: 'League of Heroes',
+      href: '/profile/1/loh'
+    });
+    expect(luck).toMatchObject({
+      label: 'Luck',
+      ariaLabel: 'Rolling luck',
+      href: '/profile/1/runs?view=luck'
+    });
   });
 });

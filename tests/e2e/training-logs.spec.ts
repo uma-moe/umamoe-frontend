@@ -76,6 +76,9 @@ test('choose two careers and jump from a different decision into the individual 
   await expect(page.getByRole('button', { name: /First different choice/ })).toContainText(
     'Wit / Speed'
   );
+  const selected = await page.getByRole('region', { name: 'Turn comparison' }).boundingBox();
+  const decisions = await page.getByRole('region', { name: 'Turn decisions' }).boundingBox();
+  expect(decisions?.y).toBeGreaterThan((selected?.y ?? 0) + (selected?.height ?? 0));
   await page.getByRole('radio', { name: 'Different 1' }).click();
   await expect(page.locator('.list button')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Inspect A' })).toHaveAttribute(
@@ -88,6 +91,18 @@ test('choose two careers and jump from a different decision into the individual 
   );
   await page.getByRole('link', { name: 'Change run A' }).click();
   await expect(page.getByRole('link', { name: /Select .* as run A/ })).toHaveCount(1);
+});
+
+test('an incomplete comparison leaves SP unavailable and keeps recorded stat gains', async ({
+  page
+}) => {
+  await mockPublicLogs(page);
+  await page.goto('/training?a=public.first&b=public.second#gains');
+
+  const summary = page.getByRole('region', { name: 'Whole run gains' });
+  await expect(summary.getByRole('table', { name: 'Whole run Stats by source' })).toBeVisible();
+  await expect(summary.getByText('No consecutive SP readings.')).toBeVisible();
+  await expect(summary.getByRole('table', { name: 'Whole run SP by source' })).toHaveCount(0);
 });
 
 test('the example links to a turn, charts gains, and compares final builds on a phone', async ({
@@ -121,6 +136,40 @@ test('the example links to a turn, charts gains, and compares final builds on a 
   await expect(page.locator('.plot path')).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole('radio', { name: 'Contributions' }).click();
+  const stats = page.getByRole('table', { name: 'Whole run Stats by source' });
+  const sp = page.getByRole('table', { name: 'Whole run SP by source' });
+  await expect(
+    stats
+      .getByRole('row', { name: /Training/ })
+      .getByRole('cell')
+      .last()
+  ).toHaveText('+69');
+  await expect(
+    sp
+      .getByRole('row', { name: /Training/ })
+      .getByRole('cell')
+      .last()
+  ).toHaveText('+10');
+  const inheritance = stats.getByRole('row', { name: /Inheritance/ }).getByRole('cell');
+  await expect(inheritance.nth(1)).toContainText('48');
+  await expect(inheritance.last()).toHaveText('-');
+  await expect(
+    sp
+      .getByRole('row', { name: /Events/ })
+      .getByRole('cell')
+      .last()
+  ).toHaveText('+6');
+  await page.getByRole('button', { name: 'Show balances' }).click();
+  await expect(stats.getByRole('row', { name: /At finish/ }).getByRole('cell')).toHaveText([
+    '2,576',
+    '2,484',
+    '+92'
+  ]);
+  await expect(sp.getByRole('row', { name: /At finish/ }).getByRole('cell')).toHaveText([
+    '900',
+    '884',
+    '+16'
+  ]);
   await page.getByRole('radio', { name: 'With card' }).click();
   await expect(page.locator('.pair .name img').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -133,6 +182,30 @@ test('the example links to a turn, charts gains, and compares final builds on a 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.goto('/training?a=example.a&b=example.b#turn=42');
   await expect(page.getByRole('heading', { name: /Turn 42/ })).toBeVisible();
+});
+
+test('opening a pair from Runs keeps the unfinished status in comparison', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  const runs = [
+    { ...career('first'), status: 'abandoned', visibility: 'private' },
+    { ...career('second'), visibility: 'private' }
+  ];
+  await page.route(api + 'runs/' + accountId + '?*', (route) => route.fulfill({ json: runs }));
+  for (const run of runs) {
+    await page.route(api + 'runs/' + accountId + '/' + run.run_id + '*', (route) =>
+      route.fulfill({ json: run })
+    );
+  }
+
+  await page.goto('/profile/' + accountId + '/runs');
+  await page.getByRole('button', { name: 'Compare Grass Wonder' }).first().click();
+  await page.getByRole('link', { name: /Use as B to compare/ }).click();
+
+  await expect(page.getByRole('link', { name: 'Change run A' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Change run B' })).toBeVisible();
+  await expect(page.getByText('Abandoned', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Log score for Grass Wonder/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Copy comparison' })).toHaveCount(0);
 });
 
 test('private logs require verified access and cannot be shared through the comparison', async ({
@@ -219,4 +292,231 @@ test('recover from unavailable benchmarks and show only exact measured turn rank
   await page.getByRole('radio', { name: 'Grid', exact: true }).click();
   await expect(page.locator('.turn-measure')).toHaveText(['P45', 'P50', '-', 'P60']);
   await expect(page.locator('.turn-bench')).not.toContainText('Next turn');
+});
+
+test('open a run directly, keep its effective SP and use the prepared log score when static files are missing', async ({
+  page
+}) => {
+  await mockPublicLogs(page);
+  await page.route(api + 'training-logs?*', (route) =>
+    route.fulfill({ json: [{ ...records[0], final_skill_ids: [200012, 200132, 200362, 200352] }] })
+  );
+  await page.route(api + 'shares/runs/first*', (route) =>
+    route.fulfill({
+      json: {
+        ...career('first'),
+        summary_metrics: { final_skill_ids: [200012, 200132, 200362, 200352] }
+      }
+    })
+  );
+  await page.route('**/assets/training/benchmarks.json.gz', (route) =>
+    route.fulfill({ status: 404 })
+  );
+  await page.route(api + 'log-scores', (route) =>
+    route.fulfill({
+      json: {
+        schema_version: 1,
+        scenarios: [
+          {
+            scenario_id: 2,
+            sample_runs: 142,
+            score_percentiles: {
+              p10: 8000,
+              p25: 9000,
+              p50: 12000,
+              p75: 13100,
+              p90: 13900,
+              p95: 14400,
+              p99: 15000
+            },
+            turn_curves: []
+          }
+        ]
+      }
+    })
+  );
+
+  await page.goto('/logs');
+  const section = page.getByRole('region', { name: 'Community training runs' });
+  await expect(section.getByRole('button', { name: /Log score for .*P90/ })).toBeVisible();
+  await expect(section.locator('.sp strong')).toContainText('520');
+  await section.getByRole('link', { name: /Open run for Grass Wonder/ }).click();
+
+  await expect(page).toHaveURL('/training/runs/first');
+  await expect(page.locator('.rating-parse')).toHaveText('90');
+  await expect(page.locator('.effective-sp strong')).toHaveText('520');
+  await expect(page.getByRole('radio', { name: 'Stat pace' })).toHaveCount(0);
+});
+
+test('recorded inheritance and hint gains open the right turn, with both event odds and missing data explained', async ({
+  page
+}) => {
+  const chars = [1011, 1001, 1002, 1003, 1004, 1005, 1067, 1068];
+  await page.route('**/resources/**/affinity.json*', (route) =>
+    route.fulfill({
+      json: {
+        chars,
+        aff2: Array(chars.length ** 2).fill(25),
+        aff3: Array(chars.length ** 3).fill(10)
+      }
+    })
+  );
+  await page.goto('/training?report=example.gm#rng');
+
+  const sparks = page.getByRole('region', { name: 'Inheritance sparks' });
+  const overview = page.getByRole('region', { name: 'Run luck', exact: true });
+  const scenario = page.getByRole('region', { name: 'Grandmasters luck' });
+  await expect(overview).toContainText('Classic sparks');
+  await expect(overview.locator('dl > div').filter({ hasText: 'Classic sparks' })).toContainText(
+    'P98'
+  );
+  await expect(overview).toContainText('Senior whites');
+  await expect(overview).toContainText('On-stat hints');
+  await expect(scenario).toContainText('Red Wisdom');
+  await expect(scenario).toContainText('Double Wit shards');
+  await expect(overview.locator('.track')).toHaveCount(12);
+  await expect(scenario.locator('.track')).toHaveCount(13);
+  await expect(
+    page.getByRole('region', { name: 'Training luck' }).locator('.series')
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    page.viewportSize()?.width
+  );
+
+  await expect(sparks).toContainText('9 activated');
+  await expect(sparks).toContainText('6.7 expected');
+  await expect(sparks).toContainText('Shared G1 bonuses excluded');
+  await expect(page.getByRole('region', { name: 'Skill hints' })).toContainText('5 hint levels');
+  await sparks.getByRole('button', { name: 'Inspect inheritance at turn 55' }).click();
+  await expect(page.getByRole('combobox', { name: 'Jump to turn' })).toContainText('Turn 55');
+
+  await page.goto('/training?report=example.a#rng');
+  await expect(sparks).toContainText('No inheritance activations recorded');
+  await expect(scenario).toHaveCount(0);
+  await expect(overview).not.toContainText('Classic sparks');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    page.viewportSize()?.width
+  );
+});
+
+test('run luck tracks fit at every layout change and open Wisdom details', async ({ page }) => {
+  await page.goto('/training?report=example.gm#rng');
+  const overview = page.getByRole('region', { name: 'Run luck', exact: true });
+  await expect(overview).toContainText('Any friendship');
+  for (const width of [320, 768, 1024, 1200, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const tracks = await overview
+      .locator('.track')
+      .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().width));
+    expect(tracks.length).toBeGreaterThan(0);
+    expect(Math.min(...tracks)).toBeGreaterThan(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+
+  await page.getByRole('combobox', { name: 'Preferred stat' }).click();
+  await page.getByRole('option', { name: 'Wit', exact: true }).click();
+  await expect(overview).toContainText('Wit friendship');
+  await page.getByRole('button', { name: 'View shard and Wisdom luck' }).click();
+  await expect(page.getByText('Wisdom history')).toBeVisible();
+});
+
+test('final builds compare actual hints and each inheritance event', async ({ page }) => {
+  await page.goto('/training?a=example.gm&b=example.a');
+  await page.getByRole('radio', { name: 'Final builds' }).click();
+
+  await expect(page.getByText('Hints received', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hint levels', { exact: true })).toBeVisible();
+  for (const year of ['Classic', 'Senior']) {
+    const row = page.locator('.measure').filter({ hasText: year + ' sparks' });
+    await expect(row.locator('strong')).toHaveText([/^[0-9]+$/, '-', '-']);
+  }
+});
+
+test('log scores stay visible in a comparison and use a single scenario request', async ({
+  page
+}) => {
+  await mockPublicLogs(page);
+  let queries = 0;
+  await page.route('**/assets/training/benchmarks.json.gz', (route) => {
+    queries++;
+    return route.fulfill({
+      json: {
+        schema_version: 1,
+        scenarios: [
+          {
+            scenario_id: 2,
+            sample_runs: 200,
+            turn_curves: [],
+            score_percentiles: {
+              p10: 8500,
+              p25: 10000,
+              p50: 12200,
+              p75: 13500,
+              p90: 13900,
+              p95: 14050,
+              p99: 14200
+            }
+          }
+        ]
+      }
+    });
+  });
+  await page.goto('/training?a=public.first&b=public.second');
+  await expect(page.locator('.pair .standing strong')).toHaveText(['P90', 'P95']);
+  await expect(page.getByRole('link', { name: /Open run for .*\(A\)/ })).toHaveAttribute(
+    'href',
+    '/training/runs/first'
+  );
+  await expect(page.getByRole('link', { name: /Open run for .*\(B\)/ })).toHaveAttribute(
+    'href',
+    '/training/runs/second'
+  );
+  expect(queries).toBe(1);
+});
+
+test('event search groups a turn and keeps its filters after inspecting it', async ({ page }) => {
+  await page.goto('/training?report=example.gm#events');
+  const search = page.getByRole('searchbox', { name: 'Find events' });
+  await search.fill('inheritance');
+  const turns = page.getByRole('button', { name: /Inspect turn \d+,/ });
+  await expect(turns).toHaveCount(2);
+  await expect(turns.first()).toContainText('Inheritance');
+  await turns.first().click();
+  await expect(page).toHaveURL(/#t=31/);
+  await page.getByRole('button', { name: 'Events', exact: true }).click();
+  await expect(search).toHaveValue('inheritance');
+});
+
+test('changing comparison runs keeps the chosen public filters', async ({ page }) => {
+  await mockPublicLogs(page);
+  await page.goto('/training?region=global&scenario=2&order=best');
+  await page
+    .getByRole('link', { name: /Select .* as run A/ })
+    .first()
+    .click();
+  await page.getByRole('link', { name: /Select .* as run B/ }).click();
+  await page.getByRole('link', { name: 'Change run A' }).click();
+
+  await expect(page).toHaveURL(/b=public.second&scenario=2&region=global&order=best/);
+  await expect(page.getByRole('heading', { name: 'Choose run A' })).toBeVisible();
+});
+
+test('inspect the peak training on a support or trace inherited sparks', async ({ page }) => {
+  await page.goto('/training?report=example.gm#deck');
+  const peak = page.getByRole('button', { name: /peak stats .* on turn/ }).first();
+  const turn = (await peak.getAttribute('aria-label'))?.match(/turn (\d+)/)?.[1];
+  expect(turn).toBeTruthy();
+  await peak.click();
+  await expect(page.locator('.turn-inspector-head')).toContainText('Turn ' + turn);
+
+  await page.goto('/training?report=example.gm#build');
+  const family = page.getByRole('region', { name: 'Run lineage' });
+  await expect(family).toContainText('Grandparent 4');
+  await expect(family).toContainText('Turf');
+  await expect(family.getByRole('button', { name: /White sparks for Parent 1/ })).toBeVisible();
+
+  await page.goto('/training?report=example.gm#t=33');
+  await expect(page.locator('.turn-inspector-head')).toContainText('Turn 33');
+  await page.goBack();
+  await expect(family).toBeVisible();
 });

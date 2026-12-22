@@ -32,12 +32,17 @@
     toasts = [...toasts, { id: crypto.randomUUID(), title, tone }].slice(-4);
   }
 
+  function borrowSnapshot(profile: ProfileResponse, record: InheritanceRecord): InheritanceRecord {
+    // The Database cooldown key uses the stored win count, independent of the G1 race catalog.
+    return { ...record, winCount: profile.inheritance?.win_count };
+  }
+
   async function copyTrainer(profile: ProfileResponse, record: InheritanceRecord): Promise<void> {
     if (!record.accountId) return notify('No Trainer ID to copy', 'warning');
     if (!(await copyText(record.accountId))) return notify('Failed to copy Trainer ID', 'danger');
     if (accountId !== profile.trainer.account_id) return;
     notify(`Trainer ID copied: ${record.accountId}`, 'success');
-    const pending = trackBorrowCopy(record);
+    const pending = trackBorrowCopy(borrowSnapshot(profile, record));
     if (!pending) return;
     borrowCopies = { profile, count: record.borrowCopies + 1 };
 
@@ -116,7 +121,14 @@
       });
   });
 
-  const inheritanceRecord = $derived(profileInheritanceRecord(profile, raceGroups));
+  const inheritanceRecord = $derived.by(() => {
+    const record = profileInheritanceRecord(profile, raceGroups);
+    if (record?.mainWinSaddles.length && raceGroups.size === 0) {
+      return borrowSnapshot(profile, record);
+    }
+
+    return record;
+  });
 </script>
 
 {#if inheritanceRecord}
@@ -135,7 +147,7 @@
     reportIcon="refresh"
     reportTooltip="Report this inheritance as outdated and queue a database refresh"
     oncopy={(record) => copyTrainer(profile, record)}
-    onvisible={queueBorrowView}
+    onvisible={(record) => queueBorrowView(borrowSnapshot(profile, record))}
     onplanner={openPlanner}
     onshare={shareInheritance}
     onreport={requestInheritanceUpdate}

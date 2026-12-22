@@ -29,7 +29,7 @@ export function metadataForPath(path: string): SeoPage {
       title: `${route?.title ?? 'uma.moe'} | uma.moe`,
       description: defaultDescription(path),
       index:
-        !/^\/(signin|settings|login|veterans|ui|ui-lab|activity|training|rankings\/(runs|achievements))(\/|$)/.test(
+        !/^\/(signin|settings|login|veterans|ui|ui-lab|activity|logs|training|rankings\/(runs|achievements))(\/|$)/.test(
           path
         ) &&
         !/^\/profile\/[^/]+\/(achievements|titles|missions|cm|loh|events|collection|supports|scouts|runs|run\/[^/]+|replays)$/.test(

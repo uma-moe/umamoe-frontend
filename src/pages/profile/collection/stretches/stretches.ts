@@ -21,6 +21,7 @@ export interface Stretch {
   hits: number;
   expected: number;
   score: number;
+  percentile: number;
   tail: number;
   high: boolean;
 }
@@ -37,7 +38,7 @@ export function scoreStretches(runs: readonly RunRolls[], lowerIsBetter: boolean
 
   function finish() {
     if (!first || !last || variance <= 0) return null;
-    const { expected, high, tail } = observedRolls(chances, hits);
+    const { expected, high, tail, percentile } = observedRolls(chances, hits);
     const difference = lowerIsBetter ? expected - hits : hits - expected;
 
     return {
@@ -48,6 +49,7 @@ export function scoreStretches(runs: readonly RunRolls[], lowerIsBetter: boolean
       hits,
       expected,
       score: difference / Math.sqrt(variance),
+      percentile: lowerIsBetter ? 1 - percentile : percentile,
       tail,
       high
     };
@@ -83,8 +85,8 @@ export function scoreStretches(runs: readonly RunRolls[], lowerIsBetter: boolean
   let best: Stretch | undefined;
   let worst: Stretch | undefined;
   for (const stretch of complete) {
-    if (!best || stretch.score > best.score) best = stretch;
-    if (!worst || stretch.score < worst.score) worst = stretch;
+    if (!best || stretch.percentile > best.percentile) best = stretch;
+    if (!worst || stretch.percentile < worst.percentile) worst = stretch;
   }
 
   return { complete, pending, count, best, worst };

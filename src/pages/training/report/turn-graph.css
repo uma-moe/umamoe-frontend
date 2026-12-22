@@ -13,7 +13,7 @@
   gap: 0;
   padding-block: 4px;
   margin-bottom: 4px;
-  border-block: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
 }
 .decision {
   display: grid;
@@ -29,6 +29,17 @@
 .decision span {
   color: var(--color-text-muted);
   font-size: var(--font-xs);
+}
+.single-series {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  align-items: baseline;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+.single-series strong {
+  color: var(--color-accent);
 }
 .series :global(.checkbox) {
   grid-template-columns: 18px minmax(0, 1fr);
@@ -64,6 +75,10 @@ svg:active {
 text {
   fill: var(--color-text-muted);
   font: 500 11px var(--font-family, sans-serif);
+}
+.full-report text:not(.phase) {
+  fill: var(--text-secondary);
+  font-size: var(--font-xs);
 }
 .phase {
   fill: var(--color-text);
@@ -114,6 +129,12 @@ text {
   }
   .series :global(.checkbox) {
     min-height: 26px;
+  }
+  .series:has(.single-series) {
+    grid-column: 1/-1;
+  }
+  .single-series {
+    justify-content: space-between;
   }
   .decision {
     grid-column: 1/-1;

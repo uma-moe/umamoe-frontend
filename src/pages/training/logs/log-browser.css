@@ -1,39 +1,91 @@
-.bar,
-.filters,
+.run-list {
+  container: browser / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.toolbar,
+.source,
+.order,
 .pager,
 .status,
 .demo-head {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-2);
 }
-.bar {
-  margin: var(--space-4) 0 var(--space-2);
+.toolbar h2 {
+  margin: 0;
+  font-size: var(--font-md);
+  line-height: 1.3;
+  white-space: nowrap;
 }
-.bar a {
-  color: var(--color-accent);
-  font-size: var(--font-sm);
-}
-h2 {
-  font-size: var(--font-lg);
-  margin: 0 var(--space-2) 0 0;
-}
+.source,
 .order {
-  margin-left: auto;
+  flex: none;
+}
+.source :global(.field) {
+  width: 144px;
+}
+.order :global(.field),
+.order :global(a.ui-button) {
+  width: 120px;
 }
 .filters {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto;
-  margin-bottom: var(--space-3);
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: var(--space-2);
 }
 .filters.mine {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+.filters :global(input:not(:focus)) {
+  text-overflow: ellipsis;
+}
+.toolbar :global(.field) {
+  min-width: 0;
+}
+.toolbar :global(.segments button) {
+  font-size: var(--font-sm);
+}
+.unshared {
+  display: grid;
+  place-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+@container (width < 606px) {
+  .unshared {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+}
+
+.filters :global(.select-panel img) {
+  width: auto;
+  max-width: 56px;
+  --logo-height: 36px;
+  height: var(--logo-height);
+  object-fit: contain;
+}
+.filters :global(.selected-copy img) {
+  width: auto;
+  max-width: 46px;
+  --logo-height: calc(var(--control-height) - var(--space-1));
+  height: var(--logo-height);
+  object-fit: contain;
 }
 .results {
-  border: 1px solid var(--border-primary);
-  overflow: hidden;
-  border-radius: var(--radius-md);
+  margin-inline: calc(-1 * var(--space-3));
+  container-type: inline-size;
 }
 .chosen,
 .status,
@@ -42,36 +94,172 @@ p {
   color: var(--text-secondary);
 }
 .status {
-  padding: var(--space-3);
-  background: var(--bg-secondary);
-  border-block: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
 }
 .pager {
   justify-content: center;
-  margin: var(--space-3);
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
 }
 .demo-head {
   justify-content: space-between;
-  margin: var(--space-5) 0 var(--space-2);
+  margin: var(--space-2) 0;
 }
-.guide {
-  margin: 6px 0 var(--space-3);
+
+@container browser (max-width: 1470px) {
+  .toolbar :global(.segments button) {
+    font-size: var(--font-xs);
+    padding-inline: 5px;
+  }
+  .order :global(.label-full) {
+    display: none;
+  }
+  .order :global(.label-short) {
+    display: inline;
+  }
 }
-@container (max-width:940px) {
+@container browser (max-width: 1279px) {
+  .toolbar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .filters {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+@container browser (max-width: 800px) {
+  .source h2:not(.personal) {
+    display: none;
+  }
   .filters,
   .filters.mine {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .bar {
-    margin-top: var(--space-3);
+  .filters:not(.mine) :global(.segments) {
+    grid-column: span 2;
+  }
+  .filters.mine :global(.segments) {
+    grid-column: 1 / -1;
+  }
+  .filters :global(.segments) {
+    width: 100%;
+  }
+  .toolbar :global(.segments button) {
+    flex: 1;
   }
 }
-@container (max-width:625px) {
-  .filters,
+@container browser (max-width: 660px) {
+  .source,
+  .order {
+    width: 100%;
+  }
+  .source :global(.ui-toggle) {
+    flex: none;
+  }
+  .source :global(.field),
+  .order :global(.field) {
+    flex: 1;
+    width: auto;
+  }
+  .source :global(.segments),
+  .order :global(.segments) {
+    flex: 1;
+  }
+  .source :global(.ui-button),
+  .source :global(.ui-toggle) {
+    font-size: var(--font-xs);
+    padding-inline: var(--space-1);
+  }
+  .source :global(.ui-button) {
+    flex: 1;
+  }
+  .toolbar,
+  .order,
+  .source,
+  .filters {
+    gap: var(--space-1);
+  }
+  .order :global(a.ui-button) {
+    width: var(--control-height);
+    padding: 0;
+  }
+  .order :global(a.ui-button span) {
+    display: none;
+  }
+  .source:has(.personal) {
+    flex-wrap: wrap;
+  }
+  .filters {
+    order: 0;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .filters > :global(.field) {
+    grid-column: span 2;
+  }
+  .filters:not(.mine) > :global(.field:first-child) {
+    grid-column: span 3;
+  }
+  .filters:not(.mine) :global(.segments) {
+    grid-row: 1;
+    grid-column: 4 / -1;
+  }
   .filters.mine {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .order {
-    margin-left: 0;
+  .filters.mine > :global(.field),
+  .filters.mine :global(.segments) {
+    grid-column: auto;
+  }
+  .filters :global(input) {
+    font-size: var(--font-xs);
+  }
+  .filters :global(input:not(.with-image):not(.has-prefix)) {
+    padding-inline: var(--space-1);
+  }
+  .filters :global(.prefix-icon) {
+    left: var(--space-2);
+  }
+  .filters :global(input.has-prefix) {
+    padding-inline: 32px var(--space-1);
+  }
+  .filters :global(.select-control),
+  .order :global(.select-control) {
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  .filters :global(.selected-copy img) {
+    display: none;
+  }
+  .filters :global(.select-panel) {
+    min-width: min(16rem, 90cqi);
+    left: auto;
+    right: 0;
+  }
+  .filters.mine :global(.select-panel) {
+    left: 0;
+    right: auto;
+  }
+  .filters :global(.selected-image) {
+    display: none;
+  }
+  .filters :global(input.with-image) {
+    padding-left: var(--space-1);
+    padding-right: 26px;
+  }
+  .filters :global(.clear-query) {
+    width: 26px;
+  }
+}
+@container browser (max-width: 360px) {
+  .source :global(.ui-toggle svg) {
+    display: none;
+  }
+  .toolbar :global(.segments button) {
+    padding-inline: 2px;
   }
 }

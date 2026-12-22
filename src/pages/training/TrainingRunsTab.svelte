@@ -4,7 +4,7 @@
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import RankBadge from '@/components/game/RankBadge.svelte';
-  import { supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
+  import { supportCardHalf, umaOutfitIcon } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
@@ -246,7 +246,7 @@
               <td>
                 <span class="entity-cell">
                   <img
-                    src={umaPortrait(run.card_id)}
+                    src={umaOutfitIcon(run.card_id, 'normal')}
                     alt={traineeName(run.card_id)}
                     loading="lazy"
                   />

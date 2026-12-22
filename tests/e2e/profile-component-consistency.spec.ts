@@ -72,11 +72,14 @@ test('Profile reuses browser veteran cards and shared table styling in both them
       page.getByRole('figure', { name: 'Fan activity' }).getByRole('button', { name: 'Public' })
     ).toHaveClass(/ui-button/);
 
-    await page.getByRole('heading', { name: 'Team Stadium', exact: true }).scrollIntoViewIfNeeded();
+    await page.getByRole('heading', { name: 'Team Trials', exact: true }).scrollIntoViewIfNeeded();
     await expect(page.locator('.stadium-member .veteran-card').first()).toBeVisible();
 
+    const header = page.locator('.trainer-summary');
+    await expect(header).toBeVisible();
+    expect(await header.evaluate((element) => element.closest('.card'))).toBeNull();
+
     const panelSelectors = [
-      '.trainer-summary',
       '.chart-frame',
       '.rolling-stack .stat',
       '.all-time-grid .stat',
@@ -89,9 +92,7 @@ test('Profile reuses browser veteran cards and shared table styling in both them
       (selectors) =>
         selectors.map((selector) => {
           const element = document.querySelector(selector)!;
-          return getComputedStyle(
-            selector === '.trainer-summary' ? element.parentElement! : element
-          ).backgroundColor;
+          return getComputedStyle(element).backgroundColor;
         }),
       panelSelectors
     );

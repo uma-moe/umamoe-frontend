@@ -1,48 +1,70 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
+  import { watchFactors, factorLoadingState } from '@/lib/game-data/factors/factors';
+  import type { InheritanceEvent } from './inheritance/activations';
   import { signed } from '../logs/compare';
-  import { eventLog } from './events';
+  import { eventLog, filterEvents, type EventFilters } from './events';
   import TextField from '@/components/controls/TextField.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
-
   import type { CareerStep } from './turns';
+
   let {
     steps,
+    filters = $bindable(),
+    inheritance = [],
     conditionName,
     skillName,
     cardName,
     inspect
   }: {
     steps: CareerStep[];
+    filters: EventFilters;
+    inheritance?: InheritanceEvent[];
     conditionName: (id: number) => string;
     skillName: (id: number) => string;
     cardName: (id: number) => string;
     inspect: (n: number) => void;
   } = $props();
-  let query = $state('');
-  let type = $state('');
-  let year = $state('');
-  const events = $derived(eventLog(steps, { conditionName, skillName, cardName }));
+  const events = $derived.by(() => {
+    if (inheritance.length) $factorLoadingState;
+    return eventLog(steps, { conditionName, skillName, cardName, inheritance });
+  });
   const years = $derived([...new Set(steps.map((s) => s.row.phase))]);
-  const filtered = $derived(
-    events.filter(
-      (e) =>
-        (!type || e.kind === type) &&
-        (!year || year === e.step.row.phase) &&
-        e.search.includes(query.trim().toLowerCase())
-    )
-  );
-  const types = $derived([...new Set(events.map((e) => e.kind))]);
+  const filtered = $derived(filterEvents(events, filters));
+  const types = $derived.by(() => {
+    const kinds = new Set(events.flatMap((turn) => turn.details.map((detail) => detail.kind)));
+    if (steps.some((step) => step.row.action === 'race')) kinds.add('Race');
+    if (steps.some((step) => step.failure)) kinds.add('Failed training');
+
+    return [...kinds].sort();
+  });
+  const metrics = ['Stats', 'SP', 'Energy'] as const;
+
+  onMount(() => (inheritance.length ? watchFactors() : undefined));
 </script>
 
 <div class="filters">
+  <div class="title">
+    <h3>Events</h3>
+    <span role="status">{filtered.length} / {events.length} turns</span>
+    <InspectPopover label="How to read the event log">
+      {#snippet trigger()}<InfoIcon />{/snippet}
+      <p>
+        Each row shows the net change to the next recorded turn. Select a turn to see how much came
+        from training, events, inheritance and races.
+      </p>
+    </InspectPopover>
+  </div>
   <TextField
     id="career-event-query"
     label="Find events"
     hideLabel
-    placeholder="Turn, skill, support or action"
+    placeholder="Search events"
     type="search"
     prefixIcon="search"
-    bind:value={query}
+    bind:value={filters.query}
   />
   <SelectField
     id="career-event-type"
@@ -52,8 +74,8 @@
       { value: '', label: 'All events' },
       ...types.map((value) => ({ value, label: value }))
     ]}
-    value={type}
-    onchange={(value) => (type = value)}
+    value={filters.type}
+    onchange={(value) => (filters.type = value)}
   />
   <SelectField
     id="career-event-year"
@@ -63,106 +85,55 @@
       { value: '', label: 'All years' },
       ...years.map((value) => ({ value, label: value }))
     ]}
-    value={year}
-    onchange={(value) => (year = value)}
+    value={filters.year}
+    onchange={(value) => (filters.year = value)}
   />
 </div>
-<p>
-  {filtered.length} events. Changes are totals for the turn and repeat across its events. Select any row
-  to inspect that turn.
-</p>
 <div class="rows">
-  <div class="columns">
+  <div class="columns table-heading">
     <span>Turn</span>
-    <span>Event</span>
-    <span>Details</span>
-    <span>Stats</span>
-    <span>SP</span>
-    <span>Energy</span>
+    <span>Action</span>
+    <span class="detail-heading">Events</span>
+    {#each metrics as metric}<span class="number">{metric}</span>{/each}
   </div>
-  {#each filtered as e}
-    <button onclick={() => inspect(e.step.row.turn)}>
-      <strong>T{e.step.row.turn}</strong>
-      <b>{e.kind}</b>
-      <span>{e.text}</span>
-      {#each ['Stats', 'SP', 'Energy'] as metric}<span>
-          {signed(e.step.gain(metric === 'SP' || metric === 'Energy' ? metric : 'Stats'))}
-        </span>{/each}
+  {#each filtered as turn}
+    {@const step = turn.step}
+    <button
+      onclick={() => inspect(step.row.turn)}
+      aria-label={'Inspect turn ' + step.row.turn + ', ' + turn.actionText}
+    >
+      <span class="date">
+        <strong>T{step.row.turn}</strong>
+        <small>{step.row.calendarLabel}</small>
+      </span>
+      <span class="action">
+        <b>{step.action}</b>
+        {#if turn.actionNotes}<small>{turn.actionNotes}</small>{/if}
+      </span>
+      <span class="details">
+        {#each turn.details as detail}
+          <span>
+            <small class:matched={detail.kind === filters.type}>{detail.kind}</small>
+            {detail.text}
+          </span>
+        {/each}
+      </span>
+      {#each metrics as metric}
+        {@const value = step.gain(metric)}
+        <span
+          class="number"
+          class:quiet={value === 0 || value === null}
+        >
+          {signed(value)}
+        </span>
+      {/each}
     </button>
-  {:else}<p>No events match this search.</p>
+  {:else}
+    <p>No events match this search.</p>
   {/each}
 </div>
 
 <style>
-  .filters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 165px 130px;
-    gap: 6px;
-  }
-  .rows {
-    max-height: 68vh;
-    overflow: auto;
-    font-variant-numeric: tabular-nums;
-  }
-  .columns,
-  button {
-    display: grid;
-    grid-template-columns: 48px 120px minmax(0, 1fr) 58px 54px 58px;
-    text-align: left;
-    gap: 5px;
-    width: 100%;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    border: 0;
-    border-bottom: 1px solid var(--border-primary);
-    padding: 7px;
-    align-items: center;
-    font-size: var(--font-sm);
-  }
-  .columns {
-    position: sticky;
-    top: 0;
-    background: var(--surface-2);
-  }
-  span:nth-last-child(-n + 3) {
-    text-align: right;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--surface-3);
-  }
-  strong {
-    color: var(--color-accent);
-  }
-  p {
-    font-size: var(--font-sm);
-    color: var(--color-text-muted);
-    margin: 8px 0;
-  }
-  @container (max-width:670px) {
-    .filters {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .filters :global(.field:first-child) {
-      grid-column: span 2;
-    }
-    .columns,
-    button {
-      grid-template-columns: 32px minmax(0, 1fr) 36px 32px 42px;
-      font-size: var(--font-xs);
-      padding: 6px 2px;
-      gap: 3px;
-    }
-    button span:nth-child(3) {
-      grid-column: 2/-1;
-      grid-row: 2;
-      color: var(--color-text-muted);
-    }
-    .columns span:nth-child(3) {
-      display: none;
-    }
-  }
+  @import './event-log.css';
+  @import '@/components/data/table-heading.css';
 </style>

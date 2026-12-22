@@ -6,7 +6,7 @@
   interface Props {
     icon?: IconName;
     title: string;
-    description: string;
+    description?: string;
     actions?: Snippet;
     compact?: boolean;
   }
@@ -26,7 +26,9 @@
   </span>
   <div>
     <h3>{title}</h3>
-    <p>{description}</p>
+    {#if description}
+      <p>{description}</p>
+    {/if}
   </div>
   {#if actions}
     <div class="actions">{@render actions()}</div>

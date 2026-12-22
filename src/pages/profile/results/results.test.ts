@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
-import { readRunners, readRounds } from '../records/records-data';
-import { runnerHistory, eventPerformance, meetingResults } from './results';
-it('weights runner rates by starts and keeps the team record separate', () => {
+import { readRunners, readRounds, readLeagues } from '../records/records-data';
+import { meetingResults, leagueProgress } from './results';
+
+it('keeps the same outfit in different cups separate from the team record', () => {
   const runners = readRunners(
     [
       {
@@ -21,10 +22,26 @@ it('weights runner rates by starts and keeps the team record separate', () => {
     runners,
     new Map()
   );
-  const history = runnerHistory(items, (r) => r.card ?? undefined);
-  expect(history[0]).toMatchObject({ starts: 5, wins: 3 });
+  expect(items.map((event) => event.runners.map((runner) => runner.veteran))).toEqual([[9], [8]]);
   expect(runners[0]?.finishes).toEqual([2, 1]);
   const meeting = items.find((r) => r.id === 1);
   if (!meeting) throw new Error('Missing event');
-  expect(eventPerformance(meeting, 'cm').value).toBe(80);
+  expect(meeting.record).toMatchObject({ rate: '80%', wins: 4, races: 5 });
+});
+
+it('keeps a zero league score and reports the full shortfall', () => {
+  const league = readLeagues([{ heroes_id: 1, league_score: 0, perfect_league_score: 32000 }])[0];
+  if (!league) throw new Error('Missing league');
+
+  expect(leagueProgress(league)).toEqual({ score: 0, perfect: 32000, shortfall: 32000 });
+});
+
+it('does not present a percentage for an absent or inconsistent perfect score', () => {
+  const records = readLeagues([
+    { heroes_id: 1, league_score: 20000 },
+    { heroes_id: 2, league_score: 20000, perfect_league_score: 17000 },
+    { heroes_id: 3, league_score: 0, perfect_league_score: 0 }
+  ]);
+
+  expect(records.map(leagueProgress)).toEqual([null, null, null]);
 });

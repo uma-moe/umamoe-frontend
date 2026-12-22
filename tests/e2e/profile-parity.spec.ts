@@ -8,7 +8,7 @@ import {
   gameArt
 } from './fixtures/api';
 
-test('Team Stadium decodes packed support cards into artwork, names and limit breaks', async ({
+test('Team Trials decodes packed support cards into artwork, names and limit breaks', async ({
   page
 }) => {
   await mockOwnerProfile(page, []);
@@ -81,6 +81,17 @@ test('profile overview retains every populated Angular section and owner visibil
     expect(facts!.y).toBeLessThan(identity!.y + identity!.height);
   }
 
+  const fan = page.getByRole('figure', { name: 'Fan activity' });
+  const chart = fan.locator('.chart-host');
+  const labels = chart.locator('svg');
+  await expect(labels).toContainText('Aug 01');
+  await expect(labels).not.toContainText('Jan 01');
+  await chart.press('Home');
+  await expect(labels).toContainText('Jan 01');
+  await fan.getByRole('button', { name: 'Reset zoom' }).click();
+  await expect(labels).not.toContainText('Jan 01');
+  await expect(labels).toContainText('Aug 01');
+
   await header.screenshot({ path: testInfo.outputPath('profile-header-dark.png') });
   await page.getByRole('button', { name: 'Toggle theme', exact: true }).click();
   await header.screenshot({ path: testInfo.outputPath('profile-header-light.png') });
@@ -91,7 +102,7 @@ test('profile overview retains every populated Angular section and owner visibil
     'Current Circle',
     'Circle History',
     'Current borrow',
-    'Team Stadium'
+    'Team Trials'
   ])
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Victoire Pisa', exact: true })).toBeVisible();
@@ -154,7 +165,7 @@ test('populated profile remains page-overflow safe at 390px and 320px', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await mockOwnerProfile(page, visibilityBodies);
   await page.goto(`/profile/${accountId}`);
-  await expect(page.getByRole('heading', { name: 'Team Stadium' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Team Trials' })).toBeVisible();
   await page.locator('.stadium-section').scrollIntoViewIfNeeded();
   await expect(page.locator('.stadium-member .stats img')).toHaveCount(5);
   await expect(page.locator('.stadium-member .stats>div')).toHaveCount(5);

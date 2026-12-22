@@ -85,11 +85,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.large-field .race-groups {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  row-gap: 8px;
-}
 .race-row {
   container: race-row / inline-size;
   display: grid;
@@ -109,9 +104,8 @@
 .race-row.watching {
   border-radius: var(--radius-sm);
   background: var(--color-accent-soft);
-}
-.race-row.watching .own-tag {
-  background: linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--surface-1);
+  --own-tag-background:
+    linear-gradient(var(--color-accent-soft), var(--color-accent-soft)), var(--surface-1);
 }
 .race-number {
   min-width: 3ch;
@@ -119,159 +113,8 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.race-groups {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
-}
-.race-group {
-  position: relative;
-  display: flex;
-  gap: 2px;
-  padding: 3px 2px 2px;
-  border-radius: var(--radius-sm);
-}
-.race-group.own {
-  box-shadow: inset 0 0 0 1px rgb(var(--accent-primary-rgb) / 0.45);
-}
-.race-group.won {
-  background: color-mix(in srgb, var(--team, var(--accent-warning)) 42%, transparent);
-}
-.own-tag {
-  position: absolute;
-  top: -7px;
-  left: 5px;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--surface-1);
-  color: var(--accent-primary);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.race-entry {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.race-runner {
-  position: relative;
-  display: flex;
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.race-runner:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.race-runner:not(.podium) :global(.art) {
-  opacity: 0.5;
-  filter: grayscale(1);
-}
-.race-runner:hover :global(.art) {
-  opacity: 1;
-  filter: none;
-}
-.race-runner :global(.art) {
-  width: 28px;
-  height: 28px;
-  border: 0;
-  background: transparent;
-}
-.race-place {
-  position: absolute;
-  bottom: -3px;
-  left: 50%;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--surface-0);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-.race-place-1 {
-  color: var(--accent-warning);
-}
-.race-place-2,
-.race-place-3 {
-  color: var(--accent-primary);
-}
-
 .race-history.detailed {
   grid-template-columns: minmax(0, 1fr);
-}
-.detailed .race-groups {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px 8px;
-}
-.detailed .race-group {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 5px 6px 3px;
-}
-.hp-margins {
-  display: grid;
-  flex: 0 1 13ch;
-  min-width: 0;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  line-height: 14px;
-  white-space: nowrap;
-}
-.hp-margin {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  color: var(--accent-error);
-}
-.hp-margin.passed {
-  color: var(--accent-success);
-}
-.hp-label {
-  color: var(--text-secondary);
-}
-.hp-margin b {
-  font-weight: 650;
-}
-
-@container session-races (min-width: 1200px) {
-  .detailed .race-groups {
-    grid-template-columns: repeat(var(--group-count, 3), minmax(0, 1fr));
-  }
-}
-@container race-row (max-width: 460px) {
-  .detailed .race-entry {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-  .detailed .race-runner {
-    align-self: center;
-  }
-  .detailed .race-group {
-    gap: 12px;
-  }
-}
-@container race-row (max-width: 380px) {
-  .race-group {
-    gap: 1px;
-  }
-  .race-runner :global(.art) {
-    width: 24px;
-    height: 24px;
-  }
 }
 /* A long list keeps each race to one slim line: smaller portraits, no team tag, and as many columns as fit. */
 .compact .race-history {
@@ -291,41 +134,6 @@
 }
 .compact .race-number {
   font-size: 11px;
-}
-.compact .race-group {
-  padding: 2px;
-}
-.compact .own-tag {
-  display: none;
-}
-.compact .race-runner :global(.art) {
-  width: 22px;
-  height: 22px;
-}
-.compact .race-place {
-  bottom: -2px;
-  padding: 0 2px;
-  font-size: 8px;
-  line-height: 10px;
-}
-/* Teams of a compact list stand in equal columns on their own colour, the winning team's strongest, so a column
-   reads down the list as one team's results. They wrap into further lines where the row is too narrow. */
-.compact .race-groups.teams {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(var(--group-size, 3) * 24px + 4px), 1fr));
-  gap: 3px;
-}
-.compact .teams .race-group {
-  justify-content: center;
-  background: color-mix(in srgb, var(--team, var(--text-secondary)) 15%, transparent);
-  box-shadow: none;
-}
-.compact .teams .race-group.won {
-  background: color-mix(in srgb, var(--team, var(--accent-warning)) 48%, transparent);
-}
-.compact .teams .race-runner:not(.podium) :global(.art) {
-  opacity: 0.6;
-  filter: none;
 }
 @media (max-width: 767px) {
   .race-history-card {

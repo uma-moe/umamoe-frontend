@@ -18,6 +18,7 @@
     trackOverride,
     simulation,
     hasSession,
+    replayFirst = false,
     current,
     headerActions,
     raceTools,
@@ -32,6 +33,7 @@
     trackOverride: string;
     simulation: DetailedSimulation;
     hasSession: boolean;
+    replayFirst?: boolean;
     /** The section in view, which its tab marks. */
     current: string;
     headerActions?: Snippet;
@@ -58,11 +60,24 @@
   /** A tab's `short` name is the one a phone shows. */
   type ReportSection = { id: string; icon: IconName; label: string; short: string };
 
-  const raceSections: ReportSection[] = [
-    { id: 'results', icon: 'rankings', label: 'Race results', short: 'Results' },
-    { id: 'replay', icon: 'race', label: 'Race replay', short: 'Replay' },
-    { id: 'runner', icon: 'chart', label: 'Runner analysis', short: 'Runner' }
-  ];
+  const resultsSection: ReportSection = {
+    id: 'results',
+    icon: 'rankings',
+    label: 'Race results',
+    short: 'Results'
+  };
+  const replaySection: ReportSection = {
+    id: 'replay',
+    icon: 'race',
+    label: 'Race replay',
+    short: 'Replay'
+  };
+  const runnerSection: ReportSection = {
+    id: 'runner',
+    icon: 'chart',
+    label: 'Runner analysis',
+    short: 'Runner'
+  };
 
   const sessionSection: ReportSection = {
     id: 'session',
@@ -109,6 +124,11 @@
   );
   const simulationBadge = $derived(
     rerun ? { tone: 'accent' as const, label: 'Rerun' } : simulationBadges[simulation.status]
+  );
+  const raceSections = $derived(
+    replayFirst
+      ? [replaySection, resultsSection, runnerSection]
+      : [resultsSection, replaySection, runnerSection]
   );
   const sections = $derived(hasSession ? [sessionSection, ...raceSections] : raceSections);
 </script>

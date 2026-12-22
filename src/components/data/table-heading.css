@@ -1,0 +1,16 @@
+.table-heading {
+  background: var(--table-pinned-bg, var(--color-surface-2));
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .table-heading {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}

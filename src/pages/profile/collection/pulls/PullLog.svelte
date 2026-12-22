@@ -5,16 +5,17 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import { bannerName, pullName, pullImage, type PullCatalog } from './pull-data';
-  import { type Pull, type History, rarityLabel } from './pull-history';
+  import { type Pull, type PoolType, type History, rarityLabel } from './pull-history';
   import { recordDate } from '../../records/records-data';
 
   interface Props {
     pulls: Pull[];
     catalog: PullCatalog;
+    pool?: PoolType;
     distances: History['distances'];
   }
 
-  let { pulls, catalog, distances }: Props = $props();
+  let { pulls, catalog, distances, pool }: Props = $props();
   let open = $state(false);
   let query = $state('');
   let view = $state('all');
@@ -59,7 +60,7 @@
         compact
         options={[
           { value: 'all', label: 'All' },
-          { value: 'rare', label: '3★ / SSR' },
+          { value: 'rare', label: pool ? rarityLabel(pool, 3) : '3★ / SSR' },
           { value: 'featured', label: 'Featured' },
           ...(hasFree ? [{ value: 'free', label: 'Free' }] : [])
         ]}

@@ -1,6 +1,36 @@
 import { trialDistribution } from './rolls';
-import type { AnalyzedTurnRow } from '../training-analysis';
-import { decision, difference, valueAt, type Metric } from '../logs/compare';
+import type { AnalyzedTurnRow, RunActionCounts } from '../training-analysis';
+import { decision, difference, valueAt, statNames, type Metric } from '../logs/compare';
+
+export type TurnFilterKey = 'all' | keyof RunActionCounts;
+
+export interface TurnLogFilters {
+  phase: string;
+  action: TurnFilterKey;
+  keyTurns: boolean;
+  values: string;
+  columns: string;
+}
+
+export function isKeyTurn(row: AnalyzedTurnRow) {
+  const wisdom = row.scenario?.tree?.active;
+  return (
+    Boolean(wisdom) ||
+    row.isRainbow ||
+    row.failed ||
+    row.action === 'race' ||
+    row.hintsGained.length > 0
+  );
+}
+
+export function matchesTurnFilter(row: AnalyzedTurnRow, action: TurnFilterKey) {
+  if (action === 'all') return true;
+  if (action === 'rainbow') return row.isRainbow;
+  if (action === 'failed') return row.failed;
+  if (row.action !== 'training') return row.action === action;
+
+  return row.facility !== null && statNames[row.facility]?.toLowerCase() === action;
+}
 
 function observedResult(row: AnalyzedTurnRow, next?: AnalyzedTurnRow) {
   if (row.action !== 'training') return null;

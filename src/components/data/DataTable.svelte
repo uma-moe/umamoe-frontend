@@ -238,6 +238,7 @@
         {#each columns as column, columnIndex}
           {@const help = columnHelp?.[column.helpKey ?? column.label]}
           <th
+            class="table-heading"
             class:secondary={column.priority === 'secondary'}
             class:numeric={column.numeric}
             class:pinned={columnIndex < pinnedOffsets.length}
@@ -352,6 +353,9 @@
 </div>
 
 <style>
+  @import './table-heading.css';
+  @import './table-sort.css';
+
   .expandable {
     container-type: inline-size;
   }
@@ -451,42 +455,13 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--table-pinned-bg, var(--color-surface-2));
-    color: var(--color-text-muted);
-    font-size: var(--font-xs);
-    letter-spacing: 0.025em;
-    text-transform: uppercase;
-  }
-  .sort {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 28px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-transform: inherit;
-    letter-spacing: inherit;
-    cursor: pointer;
   }
   .label-short {
     display: none;
   }
-  .sort-arrow {
-    opacity: 0.5;
-  }
   th[aria-sort='ascending'],
   th[aria-sort='descending'] {
     color: var(--color-accent);
-  }
-  .sort:hover {
-    color: var(--color-text);
-  }
-  .sort:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 4px;
   }
   tbody tr:last-child td,
   tbody tr:has(+ :global(tr[aria-hidden='true']:last-child)) td {
@@ -520,10 +495,6 @@
     th,
     td {
       padding: 6px 8px;
-    }
-    th {
-      letter-spacing: 0;
-      text-transform: none;
     }
     /* Only the sorted column shows its arrow, so narrow columns are not widened by their headers. */
     th[aria-sort='none'] .sort-arrow {

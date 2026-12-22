@@ -684,6 +684,47 @@ describe('CompanionIngestForwarder', () => {
       expect(trainees?.trainees).toEqual([{ card_id: 100102, talent_level: 4 }]);
     });
 
+    it('forwards trainee upgrades and distinguishes empty hints from unknown hints', async () => {
+      const { poster, forwarder } = createForwarder();
+      const hints = [
+        { skill_id: 200512, level: 0 },
+        { skill_id: 201352, level: 5 }
+      ];
+      const trainees = [
+        { card_id: 100101, talent_level: 1, rarity: 5, hint_levels: hints },
+        { card_id: 100102, talent_level: 5, rarity: 1, hint_levels: [] },
+        { card_id: 100103, talent_level: 3 }
+      ];
+
+      forwarder.ingestEnvelope(makeEnvelope({ type: 'characters.snapshot', payload: trainees }));
+      await forwarder.flush();
+
+      const [upload] = uploadedBodies(poster, '/ingest/trainees');
+      expect(upload?.trainees).toStrictEqual(trainees);
+    });
+
+    it('omits an invalid upgrade without losing the other upgrades or the trainee', async () => {
+      const { poster, forwarder } = createForwarder();
+      const hint = { skill_id: 200512, level: 3 };
+      const trainees = [
+        { card_id: 100101, talent_level: 1, rarity: 2, hint_levels: [hint, hint] },
+        { card_id: 100102, talent_level: 4, rarity: 2.5, hint_levels: [hint] },
+        { card_id: 100103, talent_level: 2, rarity: null, hint_levels: null },
+        { card_id: 100104, talent_level: 3.5 },
+        { card_id: 100105.1, talent_level: 3 }
+      ];
+
+      forwarder.ingestEnvelope(makeEnvelope({ type: 'characters.snapshot', payload: trainees }));
+      await forwarder.flush();
+
+      const [upload] = uploadedBodies(poster, '/ingest/trainees');
+      expect(upload?.trainees).toStrictEqual([
+        { card_id: 100101, talent_level: 1, rarity: 2 },
+        { card_id: 100102, talent_level: 4, hint_levels: [hint] },
+        { card_id: 100103, talent_level: 2 }
+      ]);
+    });
+
     it('does not send a read that lost more than half the known items as complete', async () => {
       const { poster, forwarder } = createForwarder();
 

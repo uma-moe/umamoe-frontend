@@ -887,10 +887,15 @@ describe('Recorded run analysis', () => {
     expect(report.parents).toEqual([
       {
         cardId: 106701,
+        blueStat: 'Speed',
+        pinkType: 'Dirt',
+        greenId: 0,
+        whites: [{ id: 200330, stars: 2 }],
         blueStars: 3,
         pinkStars: 2,
         greenStars: 0,
         whiteCount: 1,
+        positionId: 10,
         rankScore: 18500,
         isBorrowed: false
       }
@@ -1043,6 +1048,7 @@ describe('Recorded run analysis', () => {
       parents: [
         {
           card_id: 100101,
+          talent_level: 4,
           blue_stars: 3,
           pink_stars: 3,
           green_stars: 2,
@@ -1060,6 +1066,7 @@ describe('Recorded run analysis', () => {
         total_3star_count: 4
       },
       summary_metrics: {
+        talent_level: 2,
         player_label: sampleRow.player_label,
         unspent_sp: sampleRow.unspent_sp,
         races_run: sampleRow.races_run,
@@ -1099,6 +1106,8 @@ describe('Recorded run analysis', () => {
     ).toBe(true);
     expect(report.parents).toHaveLength(1);
     expect(report.parents[0]?.isBorrowed).toBe(true);
+    expect(report.potentialLevel).toBe(2);
+    expect(report.parents[0]?.potentialLevel).toBe(4);
     expect(report.sparks?.total3Star).toBe(4);
     expect(report.allHints.length).toBeGreaterThan(0);
 
@@ -1182,10 +1191,15 @@ describe('Recorded run analysis', () => {
     expect(report.parents).toEqual([
       {
         cardId: 106701,
+        blueStat: 'Speed',
+        pinkType: 'Dirt',
+        greenId: 0,
+        whites: [{ id: 200330, stars: 2 }],
         blueStars: 3,
         pinkStars: 2,
         greenStars: 0,
         whiteCount: 1,
+        positionId: 10,
         rankScore: 18500,
         isBorrowed: false
       }

@@ -19,6 +19,7 @@ import {
   supportRarityIcon,
   timeOfDayIcon,
   timelineBanner,
+  umaOutfitIcon,
   umaPortrait,
   weatherIcon
 } from './art-links';
@@ -29,6 +30,8 @@ describe('game art links', () => {
   it('names each family by its key in the bucket art tree', () => {
     const links = [
       umaPortrait(100101),
+      umaOutfitIcon(100101, 'normal'),
+      umaOutfitIcon(100102, 'gold'),
       supportCardHalf(30001),
       supportCardFull('30001'),
       itemIcon(43),
@@ -48,6 +51,8 @@ describe('game art links', () => {
 
     expect(links).toEqual([
       art('umas/100101/portrait.webp'),
+      art('umas/100101/icon.webp'),
+      art('umas/100102/icon-gold.webp'),
       art('support-cards/30001/half.webp'),
       art('support-cards/30001/card.webp'),
       art('items/00043.webp'),

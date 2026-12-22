@@ -3,7 +3,7 @@ import type { Pull, Samples } from './pull-history';
 import { timelineRepository, type TimelineRecord } from '@/pages/timeline/timeline-repository';
 import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
 import type { CharacterData } from '@/lib/game-data/characters';
-import { supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
+import { supportCardHalf, umaOutfitIcon } from '@/lib/game-assets/art-links';
 
 export async function loadPulls(accountId: string, signal: AbortSignal) {
   const first = await recordsRepository.scouts(accountId, 0, signal);
@@ -88,7 +88,7 @@ export function pullName(item: Pull, catalog: PullCatalog) {
 
 export function pullImage(item: Pull) {
   if (!item.id) return undefined;
-  return item.type === 'support' ? supportCardHalf(item.id) : umaPortrait(item.id);
+  return item.type === 'support' ? supportCardHalf(item.id) : umaOutfitIcon(item.id, 'normal');
 }
 
 export function bannerOptions(pulls: Pull[], samples: Samples, catalog: PullCatalog) {

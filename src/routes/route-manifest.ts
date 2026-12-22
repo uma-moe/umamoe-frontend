@@ -2,7 +2,7 @@ import type { IconName } from '@/components/icon-types';
 import type { NavigationItem, NavigationSubItem } from '@/components/navigation/navigation-types';
 import type { PageWidth } from '@/layouts/breakpoints';
 import featureManifest from '../../contracts/features.json';
-import { rankingLinks } from './ranking-links';
+import { awardsPath, currentRanking, rankingLinks } from './ranking-links';
 import { toolLinks } from './tool-links';
 
 export type RouteGroup = 'main' | 'community' | 'competitive' | 'research' | 'tools' | 'system';
@@ -84,7 +84,7 @@ const mainRouteIds = [
   'cm-data',
   'team-trials',
   'race-analysis',
-  'training',
+  'logs',
   'simulator',
   'tools',
   'timeline',
@@ -104,15 +104,20 @@ const simulatorPageIds = [
 
 function sectionPages(
   sectionId: string,
-  pathname: string,
-  planner: NavigationSubItem
+  {
+    pathname,
+    search,
+    planner
+  }: { pathname: string; search: URLSearchParams; planner: NavigationSubItem }
 ): NavigationSubItem[] {
   if (sectionId === 'simulator') {
     return routesByIds(simulatorPageIds).map((page) => directItem(page, pathname));
   }
 
   if (sectionId === 'rankings') {
-    return rankingLinks.map((link) => ({ ...link, current: link.href === pathname }));
+    const current = currentRanking(pathname, search);
+
+    return rankingLinks.map((link) => ({ ...link, current: link.id === current }));
   }
 
   if (sectionId === 'tools') {
@@ -137,8 +142,8 @@ export function navigationForPath(
   search = '',
   recordsAccess = false
 ): { main: NavigationItem[]; mobileMore: NavigationItem[] } {
-  const plannerActive =
-    pathname === '/timeline' && new URLSearchParams(search).get('tab') === 'carat-planner';
+  const params = new URLSearchParams(search);
+  const plannerActive = pathname === '/timeline' && params.get('tab') === 'carat-planner';
 
   const plannerHref = '/timeline?tab=carat-planner';
   const planner: NavigationSubItem = {
@@ -149,12 +154,19 @@ export function navigationForPath(
     badge: navigationBadges[plannerHref]
   };
 
+  const training = pathMatches('/training', pathname) || pathname === '/rankings/runs';
+  const context = { pathname, search: params, planner };
   const main = routesByIds(mainRouteIds)
-    .filter((route) => recordsAccess || route.id !== 'training')
+    .filter((route) => recordsAccess || route.id !== 'logs')
     .map((route) => {
       const item = directItem(route, pathname);
+      if (route.id === 'logs' && training) item.current = true;
+
+      const awardsAvailable = recordsAccess && route.id === 'rankings';
+      if (awardsAvailable) item.href = awardsPath;
+
       const children =
-        !recordsAccess && route.id === 'rankings' ? [] : sectionPages(route.id, pathname, planner);
+        !recordsAccess && route.id === 'rankings' ? [] : sectionPages(route.id, context);
 
       if (children.length > 0) {
         item.current = pathname === route.path || children.some((child) => child.current);
@@ -174,7 +186,7 @@ export function navigationForPath(
       return {
         ...item,
         children,
-        groupOnly: route.id === 'simulator',
+        groupOnly: route.id === 'simulator' || awardsAvailable,
         expanded: item.current && children.length > 0
       };
     });

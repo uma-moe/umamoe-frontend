@@ -85,6 +85,24 @@ it('uses all eligible community pulls by default and the matching pool or banner
     odds: { high: 0.04, middle: 0.26, low: 0.7 }
   });
 });
+
+it('calculates odds from combined community counts when the snapshot has no prepared rates', () => {
+  const comparison = readPullComparison({
+    personal: [],
+    community: [],
+    community_totals: { all: { attempts: 100, hits: 3, second_hits: 20 } }
+  });
+
+  const overall = communityRates(comparison);
+
+  expect(overall).toEqual({
+    general: true,
+    attempts: 100,
+    odds: { high: 0.03, middle: 0.2, low: 0.77, average: 1.26 }
+  });
+  expect(communityRates({ ...comparison, pool: 'character' }).odds).toBeNull();
+});
+
 it('does not fill missing community tiers with game odds or use small groups', () => {
   const partial = readPullComparison({ personal: [sample], community: [sample] });
   expect(communityRates(partial).odds).toEqual({

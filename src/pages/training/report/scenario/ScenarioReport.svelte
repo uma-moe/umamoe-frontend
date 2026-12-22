@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Card from '@/components/cards/Card.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { signed, statNames } from '../../logs/compare';
   import type { CareerStep } from '../turns';
@@ -10,6 +12,7 @@
     inspect
   }: { steps: CareerStep[]; scenarioId: number; inspect: (turn: number) => void } = $props();
 
+  let filter = $state('all');
   const snapshots = $derived(
     steps.flatMap((step) => {
       const data = step.row.scenario;
@@ -24,7 +27,14 @@
     })
   );
   const metrics = $derived([...new Set(snapshots.flatMap((s) => Object.keys(s.values)))]);
-  const hasOffers = $derived(snapshots.some((s) => s.offers.length));
+  const offers = $derived(snapshots.filter((s) => s.offers.length));
+  const taken = $derived(offers.filter((s) => s.offers.some((o) => o.taken)));
+  const displayed = $derived.by(() => {
+    if (filter === 'taken') return taken;
+    if (filter === 'offers') return offers;
+
+    return snapshots;
+  });
 </script>
 
 {#if scenarioId === 5}
@@ -34,50 +44,56 @@
   />
 {:else}
   <div class="mechanics">
-    <header><h3>{scenarioLabel(scenarioId)} / {snapshots.length} recorded turns</h3></header>
-    {#if hasOffers}
-      <p>
-        Selected {snapshots.filter((s) => s.offers.some((o) => o.taken)).length} of {snapshots.filter(
-          (s) => s.offers.length
-        ).length} turns with scenario training. A check marks the chosen facility.
-      </p>
-    {/if}
-    {#if metrics.length}
-      <div class="metrics">
-        {#each metrics as name}
-          {@const facts = snapshots.flatMap((s) => s.values[name] ?? [])}
-          <div>
-            {name}
-            <strong>{facts[0]} → {facts.at(-1)}</strong>
-            <small>Peak {Math.max(...facts)}</small>
-          </div>
-        {/each}
-      </div>
-      <p>
-        First and last recorded values. Each turn shows the value before the action and the change
-        by the next snapshot.
-      </p>
-    {/if}
-    {#each snapshots as s}
-      <button onclick={() => inspect(s.step.row.turn)}>
-        <strong>T{s.step.row.turn}</strong>
-        <span>{s.step.action}{s.step.row.inferred ? ' (est.)' : ''}</span>
-        <span class="values">
-          {#each Object.entries(s.values) as [key, value]}
-            {@const next = s.step.next?.scenario?.values[key]}
-            <span>
-              {key}
-              <b>{value}</b>
-              {#if next != null && next !== value}
-                ({signed(Math.round((next - value) * 10) / 10)}){/if}
-            </span>
+    <Card padding="sm">
+      <header><h3>{scenarioLabel(scenarioId)} / {snapshots.length} recorded turns</h3></header>
+      {#if metrics.length}
+        <div class="metrics">
+          {#each metrics as name}
+            {@const facts = snapshots.flatMap((s) => s.values[name] ?? [])}
+            <div>
+              {name}
+              <strong>{facts[0]} → {facts.at(-1)}</strong>
+              <small>Peak {Math.max(...facts)}</small>
+            </div>
           {/each}
-          {#each s.offers as o}
-            <span class:taken={o.taken}>{o.taken ? '✓ ' : ''}{o.name} / {o.detail}</span>
-          {/each}
-        </span>
-      </button>
-    {/each}
+        </div>
+      {/if}
+      {#if offers.length}
+        <header class="filters">
+          <h3>Scenario training</h3>
+          <SegmentedControl
+            compact
+            label="Scenario turns"
+            options={[
+              { value: 'all', label: 'All ' + snapshots.length },
+              { value: 'offers', label: 'Offered ' + offers.length },
+              { value: 'taken', label: 'Chosen ' + taken.length }
+            ]}
+            bind:value={filter}
+          />
+        </header>
+      {/if}
+      {#each displayed as s}
+        <button onclick={() => inspect(s.step.row.turn)}>
+          <strong>T{s.step.row.turn}</strong>
+          <span>{s.step.action}{s.step.row.inferred ? ' (est.)' : ''}</span>
+          <span class="values">
+            {#each Object.entries(s.values) as [key, value]}
+              {@const next = s.step.next?.scenario?.values[key]}
+              <span>
+                {key}
+                <b>{value}</b>
+                {#if next != null && next !== value}
+                  ({signed(Math.round((next - value) * 10) / 10)}){/if}
+              </span>
+            {/each}
+            {#each s.offers as o}
+              <span class:taken={o.taken}>{o.taken ? '✓ ' : ''}{o.name} / {o.detail}</span>
+            {/each}
+          </span>
+        </button>
+      {:else}<p>No matching scenario turns.</p>{/each}
+    </Card>
   </div>
 {/if}
 
@@ -86,6 +102,17 @@
     font-size: var(--font-sm);
     container-type: inline-size;
     font-variant-numeric: tabular-nums;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-block: var(--space-2);
+  }
+  .filters h3 {
+    margin: 0;
   }
   h3 {
     margin: 0 0 12px;

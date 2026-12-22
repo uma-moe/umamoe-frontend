@@ -1,0 +1,174 @@
+.summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(172px, 0.75fr) minmax(0, 3fr);
+  gap: var(--space-3);
+}
+.split {
+  grid-template-columns: minmax(172px, 0.85fr) minmax(0, 3fr) clamp(230px, 24%, 320px);
+}
+.progress-label,
+.total-bar,
+.target,
+.split-label,
+.categories {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+h2 {
+  font-size: var(--font-md);
+  margin: 0;
+}
+.progress-label strong {
+  margin-left: auto;
+  color: var(--color-accent);
+  font-size: var(--font-md);
+}
+.total-bar,
+.count,
+.wins {
+  font-size: var(--font-xs);
+  color: var(--color-text-muted);
+}
+.total-bar {
+  gap: var(--space-2);
+}
+progress,
+.meter {
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: var(--border-primary);
+}
+progress {
+  flex: 1;
+  width: 0;
+  height: 6px;
+  appearance: none;
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  background: var(--color-accent);
+}
+progress::-moz-progress-bar {
+  background: var(--color-accent);
+}
+.target,
+.scope {
+  grid-column: 3;
+  grid-row: 1;
+}
+.option-name,
+.target :global(.field) {
+  flex: 1;
+  min-width: 0;
+}
+.option-name {
+  text-align: left;
+}
+.wins {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.groups {
+  grid-column: 2;
+  grid-row: 1;
+}
+.summary :global(.segments) {
+  width: 100%;
+}
+.summary :global(.segments button) {
+  flex: 1 1 auto;
+  font-size: var(--font-xs);
+}
+.categories :global(.ui-button) {
+  flex: 1;
+  padding: var(--space-2);
+}
+.categories :global(.ui-button[aria-pressed='true']) {
+  background: rgb(var(--accent-primary-rgb) / 0.12);
+  color: var(--color-accent);
+}
+.categories :global(.ui-button > span) {
+  width: 100%;
+}
+.split-label {
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  font-weight: 400;
+}
+.split-label strong {
+  color: var(--color-text);
+  font-size: var(--font-sm);
+}
+.split-label [data-grade='G1'] {
+  color: var(--grade-g1);
+}
+.split-label [data-grade='G2'] {
+  color: var(--grade-g2);
+}
+.split-label [data-grade='G3'] {
+  color: var(--grade-g3);
+}
+.meter {
+  display: block;
+  height: 4px;
+  margin-top: var(--space-1);
+}
+.meter > span {
+  display: block;
+  background: var(--color-accent);
+  height: 100%;
+}
+@container (max-width: 790px) {
+  .summary {
+    gap: var(--space-2);
+  }
+  .summary.split {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr);
+  }
+  .split .groups {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .target,
+  .scope {
+    grid-column: 2;
+  }
+  .categories :global(.ui-button) {
+    padding: var(--space-1);
+  }
+}
+@container (max-width:460px) {
+  .summary,
+  .summary.split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .groups,
+  .target,
+  .scope {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .total-bar {
+    flex: 1;
+  }
+  .summary :global(.segments button) {
+    padding-inline: var(--space-1);
+    font-size: 11px;
+  }
+  .progress-label h2,
+  .progress-label strong {
+    font-size: var(--font-sm);
+  }
+}

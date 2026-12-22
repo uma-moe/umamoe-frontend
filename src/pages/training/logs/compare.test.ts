@@ -2,7 +2,14 @@ import fixture from '../../../../tests/fixtures/resources/training_catalog.json'
 import { readTrainingCatalog } from '@/lib/game-data/training-catalog';
 import { describe, expect, it } from 'vitest';
 import { analyzeTrainingRun } from '../training-analysis';
-import { leadChanges, groupGains, compareTurns, biggestSwing, valueAt } from './compare';
+import {
+  alignDecks,
+  leadChanges,
+  groupGains,
+  compareTurns,
+  biggestSwing,
+  valueAt
+} from './compare';
 import { exampleRun } from './example';
 import { logKey, parseLogKey, comparisonPath } from './log-repository';
 
@@ -13,6 +20,26 @@ function report(turns: unknown[]) {
 function snapshot(turn: number, speed: number, action?: string) {
   return { turn, action, stats: [speed, 40, 40, 40, 40] };
 }
+
+it('lines up shared supports despite slot and limit break changes', () => {
+  const a = [
+    { id: 1, lb: 2 },
+    { id: 2, lb: 4 },
+    { id: 3, lb: 1 }
+  ];
+  const b = [
+    { id: 3, lb: 4 },
+    { id: 4, lb: null },
+    { id: 1, lb: 2 }
+  ];
+
+  const aligned = alignDecks(a, b);
+
+  expect(aligned.shared).toBe(2);
+  expect(aligned.a).toEqual([a[0], a[2], a[1]]);
+  expect(aligned.b).toEqual([b[2], b[0], b[1]]);
+  expect(alignDecks(a, [])).toEqual({ a, b: [], shared: 0 });
+});
 
 describe('Training decisions', () => {
   it('attaches gains to the choice before a change, even if the other run started stronger', () => {

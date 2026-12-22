@@ -1,18 +1,43 @@
 <script lang="ts">
-  import Button from '@/components/controls/Button.svelte';
+  import type { Snippet } from 'svelte';
+  import { globalTreeLink } from '@/lib/game-assets/art-trees';
+  import { titleStar } from '../awards/title-art';
+  import Card from '@/components/cards/Card.svelte';
   import Icon from '@/components/Icon.svelte';
   import RankBadge from '@/components/game/RankBadge.svelte';
   import { formatProfileNumber as format } from '@/lib/profile/profile-display';
-  import { loadProfileCatalog, type ProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
-  import type { ProfileHighlights } from '../records/records-data';
+  import {
+    courseLabel,
+    loadProfileCatalog,
+    type ProfileCatalog
+  } from '@/lib/game-data/profile/profile-catalog';
+  import { meetingRecord, teamRecord, type TeamRecord } from '../results/team-record';
+  import { recordDate, type ProfileHighlights } from '../records/records-data';
 
-  let { accountId, highlights }: { accountId: string; highlights: ProfileHighlights } = $props();
+  let {
+    accountId,
+    highlights,
+    isOwner
+  }: { accountId: string; highlights: ProfileHighlights; isOwner: boolean } = $props();
   let catalog = $state.raw<ProfileCatalog>();
   const cm = $derived(highlights.meetings[0]);
+  const meetings = $derived(cm?.region === 'jp' ? catalog?.meetingsJp : catalog?.meetings);
+  const latestMeeting = $derived(cm && meetings?.get(cm.id));
   const rounds = $derived(highlights.meetings.filter((r) => r.id === cm?.id));
-  const final = $derived(rounds.find((r) => r.final != null)?.final);
+  const cmRecord = $derived(meetingRecord(rounds).record);
   const league = $derived(highlights.leagues[0]);
+  const lohRecord = $derived(teamRecord(league?.wins, league?.losses));
   const award = $derived(highlights.awards[0]);
+  const awardEntry = $derived.by(() => {
+    if (!award || !catalog) return;
+
+    const entries = award.kind === 'title' ? catalog.titles : catalog.trophies;
+    return entries.get(award.id);
+  });
+  const awardArt = $derived(
+    award?.kind === 'title' ? titleStar : awardEntry?.art && globalTreeLink(awardEntry.art)
+  );
+  let failedArt = $state<string>();
   const training = $derived(highlights.training);
   const runCount = $derived(
     training?.manual != null && training.independent != null
@@ -40,138 +65,153 @@
   });
 </script>
 
-<section aria-label="Trainer highlights">
-  {#if cm}
-    <div>
+{#snippet row(href: string | undefined, label: string, content: Snippet)}
+  {#if href}
+    <a
+      {href}
+      aria-label={label}
+      title={label}
+    >
+      {@render content()}
       <Icon
-        name="trophy"
-        size={18}
+        name="arrow-right"
+        size={16}
       />
-      <div class="text">
-        <strong>{catalog?.meetings.get(cm.id)?.name ?? 'Champions Meeting #' + cm.id}</strong>
-        <span>
-          {rounds.reduce((sum, r) => sum + r.wins, 0)} wins / {rounds.reduce(
-            (sum, r) => sum + r.losses,
-            0
-          )} losses{final ? ' / Final #' + final : ''}
-        </span>
-      </div>
-      <Button
-        href={base + '/cm'}
-        size="sm"
-        variant="ghost"
-        ariaLabel="Open Results"
-        icon="arrow-right"
-      />
-    </div>
+    </a>
+  {:else}
+    <div class="summary">{@render content()}</div>
   {/if}
-  {#if league}
-    <div>
-      <Icon
-        name="stadium"
-        size={18}
-      />
-      <div class="text">
-        <strong>League of Heroes #{league.id}</strong>
-        <span>
-          {format(league.score)} pts{league.rank ? ' / Rank #' + format(league.rank) : ''}
-        </span>
-      </div>
-      <Button
-        href={base + '/loh'}
-        size="sm"
-        variant="ghost"
-        ariaLabel="Open League"
-        icon="arrow-right"
-      />
+{/snippet}
+
+{#snippet result(record: TeamRecord | null)}
+  {#if record}
+    <div class="value">
+      <strong>{record.rate} WR</strong>
+      <span>{record.label}</span>
     </div>
+  {:else}
+    <span>No races recorded</span>
   {/if}
-  {#if award}
-    {@const title = award.kind === 'title'}
-    {@const entry = title ? catalog?.titles.get(award.id) : catalog?.trophies.get(award.id)}
-    <div>
-      <Icon
-        name="star"
-        size={18}
-      />
-      <div class="text">
-        <strong>{entry?.name ?? 'Award #' + award.id}</strong>
-        <span>{title ? 'Trainer title' : 'Race trophy'}</span>
-      </div>
-      <Button
-        href={base + (title ? '/titles' : '/achievements')}
-        size="sm"
-        variant="ghost"
-        ariaLabel="Open collection catalog"
-        icon="arrow-right"
-      />
-    </div>
-  {/if}
-  {#if training}
-    <div>
-      {#if training.best}
-        <RankBadge
-          score={training.best}
-          size="sm"
-        />
-      {:else}
-        <Icon
-          name="activity"
-          size={18}
-        />
+{/snippet}
+
+<Card padding="sm">
+  <section aria-label="Trainer highlights">
+    <h2>Trainer highlights</h2>
+    <div class="entries">
+      {#if cm}
+        {@const name = latestMeeting?.name ?? 'CM #' + cm.id}
+        {@const course = courseLabel(latestMeeting)}
+        {#snippet meeting()}
+          <div
+            class="symbol"
+            title="Champions Meeting"
+          >
+            <Icon
+              name="trophy"
+              size={20}
+            />
+          </div>
+          <div class="text">
+            <strong title={name}>{name}</strong>
+            <span title={course || undefined}>{course || 'Champions Meeting'}</span>
+          </div>
+          {@render result(cmRecord)}
+        {/snippet}
+        {@render row(base + '/cm?event=' + cm.id, 'Open Results', meeting)}
       {/if}
-      <div
-        class="text"
-        title={training.best != null ? 'Best manual score ' + format(training.best) : undefined}
-      >
-        <strong>
-          {format(runCount)} runs / {format(training.sparks)} 3★ sparks
-        </strong>
-        <span>
-          {format(training.manual)} manual / {format(training.independent)} independent
-        </span>
-      </div>
+      {#if league}
+        {#snippet leagueSummary()}
+          <div class="symbol">
+            <Icon
+              name="stadium"
+              size={20}
+            />
+          </div>
+          <div class="text">
+            <strong>League of Heroes #{league.id}</strong>
+            <span>
+              {#if league.score != null}{format(league.score)} pts{/if}
+              {#if league.rank != null}
+                {league.score != null ? ' / ' : ''}Rank #{format(league.rank)}
+              {/if}
+            </span>
+          </div>
+          {@render result(lohRecord)}
+        {/snippet}
+        {@render row(base + '/loh?event=' + league.id, 'Open League', leagueSummary)}
+      {/if}
+      {#if award}
+        {@const title = award.kind === 'title'}
+        {@const kind = title ? 'Trainer title' : 'Race trophy'}
+        {@const url = base + (title ? '/titles' : '/achievements')}
+        {#snippet awardSummary()}
+          <div class="symbol">
+            {#if awardArt && failedArt !== awardArt}
+              <img
+                src={awardArt}
+                width={title ? 21 : 28}
+                height={title ? 21 : 28}
+                alt=""
+                onerror={() => (failedArt = awardArt)}
+              />
+            {:else}
+              <Icon
+                name={title ? 'star' : 'trophy'}
+                size={18}
+              />
+            {/if}
+          </div>
+          <div class="text">
+            <strong title={awardEntry?.name}>{awardEntry?.name ?? kind}</strong>
+            {#if awardEntry}<span>{kind}</span>{/if}
+          </div>
+          <div class="value">
+            {#if award.date}<span>{recordDate(award.date)}</span>{/if}
+          </div>
+        {/snippet}
+        {@render row(
+          url + (awardEntry ? '?q=' + encodeURIComponent(awardEntry.name) : ''),
+          'Open collection catalog',
+          awardSummary
+        )}
+      {/if}
+      {#if training}
+        {#snippet trainingSummary()}
+          <div class="symbol">
+            {#if training.best != null}
+              <RankBadge
+                score={training.best}
+                size="sm"
+              />
+            {:else}
+              <Icon
+                name="activity"
+                size={18}
+              />
+            {/if}
+          </div>
+          <div
+            class="text"
+            title={training.sparks != null ? format(training.sparks) + ' 3★ sparks' : undefined}
+          >
+            <strong>{runCount != null ? format(runCount) + ' runs' : 'Training'}</strong>
+            <span>
+              {format(training.manual)} manual / {format(training.independent)} independent
+            </span>
+          </div>
+          <div class="value">
+            {#if training.best != null}
+              <strong>{format(training.best)}</strong>
+              <span>Manual best</span>
+            {/if}
+          </div>
+        {/snippet}
+        {@render row(isOwner ? base + '/runs' : undefined, 'Open training runs', trainingSummary)}
+      {/if}
     </div>
-  {/if}
-</section>
+  </section>
+</Card>
 
 <style>
-  section {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
-    gap: var(--space-3) var(--space-6);
-    border-bottom: 1px solid var(--border-primary);
-    padding-bottom: var(--space-4);
-  }
-  @container (min-width:730px) and (max-width:1000px) {
-    section:has(> div:nth-child(4)) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  section > div {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .text {
-    flex: 1;
-    display: grid;
-    min-width: 0;
-    gap: 2px;
-  }
-  .text strong,
-  .text span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .text span {
-    font-size: var(--font-xs);
-    color: var(--color-text-muted);
-  }
-  section :global(svg) {
-    color: var(--color-accent);
-    flex-shrink: 0;
-  }
+  @import './profile-highlights.css';
 </style>

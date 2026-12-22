@@ -1,16 +1,15 @@
 <script lang="ts">
   import type { ParsedRaceCapture, RaceRunner } from '@/lib/race/capture/race-capture-parser';
   import { lastSpurtResult, runnerHpResult } from '@/lib/race/capture/race-diagnostics';
-  import { formatRaceTime, ordinalPlace } from '@/lib/race/replay/race-display';
+  import { formatRaceTime } from '@/lib/race/replay/race-display';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import Artwork from '@/components/game/Artwork.svelte';
-  import { portrait } from '@/pages/competitive/analysis-view';
   import { hpReport } from '@/pages/competitive/race-analysis/diagnostics/report/hp-report';
   import { defaultReplayRunner } from '@/pages/competitive/race-analysis/replay/default-replay-runner';
   import { teamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
   import { raceTeams, runnerTeamId, type FocusedRace } from '../team/session-team-focus';
+  import RaceLineup from './RaceLineup.svelte';
 
   interface Props {
     races: FocusedRace[];
@@ -33,7 +32,6 @@
     onbuild
   }: Props = $props();
 
-  const PODIUM = 3;
   /** The race columns are sized for a Champions Meeting room; a larger field gets wider rows that may wrap. */
   const ROOM_FIELD = 9;
   const VIEWS = [
@@ -55,19 +53,36 @@
   const showsHp = $derived(hasHp && view === 'hp');
   const largeField = $derived(races.some(({ capture }) => capture.runners.length > ROOM_FIELD));
 
-  function orderedGroups(race: FocusedRace): RaceRunner[][] {
+  function lineup(race: FocusedRace) {
     const groups = raceTeams(race.capture);
     const focusedIds = new Set(race.focusedRunners.map((runner) => runner.index));
-    return [...groups].sort((left, right) => {
-      const leftFocused = Number(left.some((runner) => focusedIds.has(runner.index)));
-      const rightFocused = Number(right.some((runner) => focusedIds.has(runner.index)));
-      return rightFocused - leftFocused;
-    });
-  }
+    const teamColor = teamColors(race.capture.runners);
 
-  /** Groups split by team id are teams that race together; any other split only sets the followed runners apart. */
-  const isTeam = (group: RaceRunner[]) =>
-    group[0] !== undefined && runnerTeamId(group[0]) !== undefined;
+    // Only explicit team IDs share a column in compact history.
+    const grouped = groups.every(([first]) => first && runnerTeamId(first) !== undefined);
+    const teams = groups.map((group) => {
+      const first = group[0];
+      const own = group.some((runner) => focusedIds.has(runner.index));
+
+      return {
+        own,
+        label: own ? focusLabel : (first?.trainerName ?? 'Opponent team'),
+        color: first ? teamColor(first) : undefined,
+        runners: group.map((runner) => ({
+          index: runner.index,
+          cardId: runner.cardId,
+          name: runner.name,
+          place: runner.result?.finishOrder,
+          inspect: () => onbuild?.(runner, race.raceIndex),
+          spurt: showsHp ? spurtStatus(race.capture, runner) : undefined,
+          survival: showsHp ? survivalStatus(race.capture, runner) : undefined
+        }))
+      };
+    });
+
+    teams.sort((left, right) => Number(right.own) - Number(left.own));
+    return { teams, grouped };
+  }
 
   function runnerFinishTime(runner: RaceRunner | undefined): number | undefined {
     const result = runner?.result;
@@ -188,16 +203,11 @@
       class:large-field={largeField}
     >
       {#each races as race (race.raceIndex)}
-        {@const groups = orderedGroups(race)}
-        {@const focusedIds = new Set(race.focusedRunners.map((runner) => runner.index))}
-        {@const teamColor = teamColors(race.capture.runners)}
+        {@const { teams, grouped } = lineup(race)}
         {@const isActive = activeRaceIndex === race.raceIndex}
-        {@const largestGroup = Math.max(...groups.map((group) => group.length))}
         <li
           class="race-row"
           class:watching={isActive}
-          style:--group-count={groups.length}
-          style:--group-size={largestGroup}
         >
           <span
             class="race-number"
@@ -205,81 +215,13 @@
           >
             #{race.raceIndex + 1}
           </span>
-          <span
-            class="race-groups"
-            class:teams={groups.every(isTeam)}
-          >
-            {#each groups as group, groupIndex (groupIndex)}
-              {@const isFocused = group.some((runner) => focusedIds.has(runner.index))}
-              {@const won = group.some((runner) => runner.result?.finishOrder === 1)}
-              {@const color = group[0] ? teamColor(group[0]) : undefined}
-              <span
-                class="race-group"
-                class:won
-                class:own={isFocused}
-                style:--team={color}
-                title={isFocused ? focusLabel : (group[0]?.trainerName ?? 'Opponent team')}
-              >
-                {#if isFocused}
-                  <span
-                    class="own-tag"
-                    aria-hidden="true"
-                  >
-                    {focusLabel}
-                  </span>
-                {/if}
-                {#each group as runner (runner.index)}
-                  {@const place = runner.result?.finishOrder}
-                  {@const podium = place !== undefined && place <= PODIUM}
-                  {@const spurt = showsHp ? spurtStatus(race.capture, runner) : undefined}
-                  {@const survival = showsHp ? survivalStatus(race.capture, runner) : undefined}
-                  <span class="race-entry">
-                    <button
-                      type="button"
-                      class="race-runner"
-                      class:podium
-                      aria-label={'Inspect ' + runner.name + ' build'}
-                      title={runner.name + (place === undefined ? '' : ', ' + ordinalPlace(place))}
-                      onclick={() => onbuild?.(runner, race.raceIndex)}
-                    >
-                      <Artwork
-                        src={portrait(runner.cardId)}
-                        alt=""
-                        size="xs"
-                      />
-                      {#if podium}
-                        <b class="race-place race-place-{place}">{ordinalPlace(place)}</b>
-                      {/if}
-                    </button>
-                    {#if showsHp && (spurt || survival)}
-                      <span class="hp-margins">
-                        {#if spurt}
-                          <span
-                            class="hp-margin"
-                            class:passed={spurt.passed}
-                            title={spurt.title}
-                          >
-                            <span class="hp-label">Spurt</span>
-                            <b>{spurt.text}</b>
-                          </span>
-                        {/if}
-                        {#if survival}
-                          <span
-                            class="hp-margin"
-                            class:passed={survival.passed}
-                            title={survival.title}
-                          >
-                            <span class="hp-label">Survival</span>
-                            <b>{survival.text}</b>
-                          </span>
-                        {/if}
-                      </span>
-                    {/if}
-                  </span>
-                {/each}
-              </span>
-            {/each}
-          </span>
+          <RaceLineup
+            {teams}
+            {grouped}
+            {compact}
+            {largeField}
+            detailed={showsHp}
+          />
           <Button
             variant={isActive ? 'primary' : 'secondary'}
             size="sm"

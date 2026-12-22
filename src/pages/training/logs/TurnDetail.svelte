@@ -2,6 +2,9 @@
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { careerSteps } from '../report/turns';
+  import { onMount } from 'svelte';
+  import { watchFactors, factorLoadingState } from '@/lib/game-data/factors/factors';
+  import { recordedInheritance } from '../report/inheritance/activations';
   import { eventLog } from '../report/events';
   import { biggestOffers } from './compare';
   import type { TurnPace } from '../report/pace';
@@ -30,15 +33,25 @@
   }: { paceA?: TurnPace; paceB?: TurnPace; row: ComparedTurn; a: Log; b: Log; catalog: Catalog } =
     $props();
   let view = $state('summary');
-  const events = $derived(
-    [a, b].map((log) =>
-      eventLog(careerSteps(log.report.turns), {
+  const careers = $derived(
+    [a, b].map((log) => ({
+      steps: careerSteps(log.report.turns),
+      inheritance: recordedInheritance(log.run.turn_log)
+    }))
+  );
+  const events = $derived.by(() => {
+    if (view !== 'events') return [];
+
+    $factorLoadingState;
+    return careers.map(({ steps, inheritance }) =>
+      eventLog(steps, {
+        inheritance,
         cardName: (id) => catalog.supports.get(id)?.name ?? 'Support #' + id,
         skillName: (id) => resolveHintSkill(catalog.skills, id)?.name ?? 'Skill #' + id,
         conditionName: (id) => catalog.training?.conditions.get(id) ?? 'Condition #' + id
-      })
-    )
-  );
+      }).find((item) => item.step.row.turn === row.turn)
+    );
+  });
   const slots = $derived([
     { key: 'A', outcome: row.a, path: a.path, deck: a.deck },
     { key: 'B', outcome: row.b, path: b.path, deck: b.deck }
@@ -59,14 +72,19 @@
     else if (outcome.row.failed) details.push('Likely failed');
     return details.join(' / ');
   }
+
+  onMount(() => (careers.some((career) => career.inheritance.length) ? watchFactors() : undefined));
 </script>
 
 <div class="data parse-colors">
-  <div class="line heading">
-    <span>Start / change</span>
+  <div class="line heading table-heading">
+    <span>
+      Start / <span class="wide">change</span>
+      <span class="short">gain</span>
+    </span>
     {#each slots as slot}
       <div class="choice">
-        <strong>
+        <strong title={slot.outcome.action ?? undefined}>
           {slot.key} / {slot.outcome.action ?? '-'}{slot.outcome.row?.inferred ? '*' : ''}
         </strong>
         {#if result(slot.outcome)}
@@ -74,13 +92,19 @@
         {/if}
       </div>
     {/each}
-    <span>Gain A - B</span>
+    <span>
+      <span class="wide">Gain</span>
+      <span>A - B</span>
+    </span>
   </div>
   <div class="lead">
-    <span>Stat lead</span>
-    <strong>{leader(row.lead)}</strong>
-    <span>After T{row.turn}</span>
-    <strong>{leader(row.after)}</strong>
+    <span>
+      Stat lead <strong>{leader(row.lead)}</strong>
+    </span>
+    <span>
+      After T{row.turn}
+      <strong>{leader(row.after)}</strong>
+    </span>
   </div>
   <SegmentedControl
     compact
@@ -170,7 +194,7 @@
         {#if slot.outcome.row?.offeredFacilities.length}
           <div class="offer-scroll">
             <table>
-              <thead>
+              <thead class="table-heading">
                 <tr>
                   <th>Offer</th>
                   {#each statNames as stat}<th>
@@ -246,15 +270,21 @@
     {/each}
   {:else}
     <div class="events">
-      {#each events as items, index}
+      {#each events as turnEvents, index}
         <div>
           <h3>{index === 0 ? 'A' : 'B'} / T{row.turn}</h3>
-          {#each items.filter((item) => item.step.row.turn === row.turn) as item}
+          {#if turnEvents}
             <div class="event">
-              <small>{item.kind}</small>
-              <strong>{item.text}</strong>
+              <small>Action</small>
+              <strong>{turnEvents.actionText}</strong>
             </div>
-          {:else}<small>No record</small>{/each}
+            {#each turnEvents.details as item}
+              <div class="event">
+                <small>{item.kind}</small>
+                <strong>{item.text}</strong>
+              </div>
+            {/each}
+          {:else}<small>No record</small>{/if}
         </div>
       {/each}
     </div>
@@ -282,4 +312,5 @@
 <style>
   @import './turn-detail.css';
   @import '../report/parse-colors.css';
+  @import '@/components/data/table-heading.css';
 </style>

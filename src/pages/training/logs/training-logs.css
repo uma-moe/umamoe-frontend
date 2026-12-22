@@ -4,8 +4,13 @@
   --run-b: var(--stat-power);
   container-type: inline-size;
   min-width: 0;
-  padding: var(--space-2) var(--page-gutter-current);
+  padding: var(--space-3) var(--page-gutter-current);
   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .logs:has(:global(.run-list)) {
+    padding-inline: 0;
+  }
 }
 header,
 .tools,
@@ -18,7 +23,7 @@ p {
 }
 header {
   justify-content: space-between;
-  margin-bottom: var(--space-2);
+  margin-block: var(--space-3) var(--space-2);
 }
 h1 {
   font-size: var(--font-xl);
@@ -54,9 +59,13 @@ h1 small {
   font-size: var(--font-sm);
 }
 
-@container (max-width:370px) {
+@container (max-width:450px) {
   header {
     gap: 4px;
+  }
+  .tools :global(.ui-button) {
+    white-space: nowrap;
+    padding-inline: var(--space-2);
   }
   h1:has(small) {
     display: grid;

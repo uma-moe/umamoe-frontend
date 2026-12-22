@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LogsNavigation from '@/pages/logs/LogsNavigation.svelte';
   import { loadTrainingCatalog } from '@/lib/game-data/training-catalog';
 
   import { router } from '@/routes/router';
@@ -14,7 +15,8 @@
   import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
   import { companionRepository } from '@/pages/companion/companion-repository';
   import { buildDetailFromShared } from './run-links';
-  import { comparisonPath, logKey } from './logs/log-repository';
+  import { comparisonPath, finalStats, logKey } from './logs/log-repository';
+  import { effectiveSp, finalSkillIds } from './report/effective-sp';
   import RunSharing from './RunSharing.svelte';
   import RunAnalysisView from './RunAnalysisView.svelte';
 
@@ -81,30 +83,7 @@
   adsEnabled={false}
 >
   <div class="run-page">
-    <header>
-      {#if target.kind === 'owner'}
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="arrow-left"
-          href={router.route.search.from === 'companion'
-            ? '/companion/runs'
-            : '/profile/' + target.accountId + '/runs'}
-        >
-          Training runs
-        </Button>
-      {:else}
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="arrow-left"
-          href="/rankings/runs"
-        >
-          Run rankings
-        </Button>
-      {/if}
-      <h1>{target.kind === 'owner' ? 'Run details' : 'Shared run'}</h1>
-    </header>
+    <LogsNavigation current="training" />
     {#if !request}
       <Spinner
         centered
@@ -135,17 +114,37 @@
         {:else}
           {#key result.run}
             <div class="sharing">
+              {#if target.kind === 'owner'}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="arrow-left"
+                  href={router.route.search.from === 'companion'
+                    ? '/companion/runs'
+                    : '/profile/' + target.accountId + '/runs'}
+                >
+                  Training runs
+                </Button>
+              {/if}
+              <h2>{target.kind === 'owner' ? 'Run details' : 'Shared run'}</h2>
               <Button
                 size="sm"
                 variant="ghost"
+                linkState={JSON.stringify({
+                  finalStats: finalStats(result.run.final_stats),
+                  effectiveSp: effectiveSp(
+                    result.skills,
+                    finalSkillIds(result.run.summary_metrics?.final_skill_ids)
+                  )
+                })}
                 href={'/training?view=statistics&region=' +
                   encodeURIComponent(result.run.region) +
                   '&mode=' +
                   encodeURIComponent(result.run.run_mode) +
                   '&scenario=' +
                   Number(result.run.scenario_id) +
-                  '&rating=' +
-                  Number(result.run.rank_score)}
+                  (result.run.card_id ? '&card=' + result.run.card_id : '') +
+                  (result.run.rank_score ? '&rating=' + result.run.rank_score : '')}
               >
                 Global analytics
               </Button>
@@ -164,14 +163,6 @@
                 </Button>
               {/if}
               {#if target.kind === 'owner'}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="trophy"
-                  href="/rankings/runs"
-                >
-                  Run rankings
-                </Button>
                 <RunSharing
                   run={result.run}
                   updated={() => attempt++}
@@ -179,6 +170,7 @@
               {/if}
             </div>
             <RunAnalysisView
+              fullReport
               training={result.training}
               run={result.run}
               characters={result.characters}
@@ -219,22 +211,29 @@
 
 <style>
   .run-page {
-    padding: var(--space-4) var(--page-gutter-current);
+    container-type: inline-size;
+    padding: var(--space-3) var(--page-gutter-current);
     min-width: 0;
   }
-  header,
+
   .sharing {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
-    margin-bottom: var(--space-3);
-  }
-  .sharing {
-    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-block: var(--space-3) var(--space-2);
     flex-wrap: wrap;
   }
-  h1 {
+  .sharing :global(.ui-button--sm) {
+    min-height: var(--control-height);
+  }
+  h2 {
     font-size: var(--font-lg);
-    margin: 0;
+    margin: 0 auto 0 0;
+    white-space: nowrap;
+  }
+  @container (max-width: 420px) {
+    .sharing {
+      gap: var(--space-1);
+    }
   }
 </style>

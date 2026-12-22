@@ -1,9 +1,14 @@
 .tracker {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
+  --control-height: 34px;
+  --segmented-compact-height: var(--control-height);
+}
+.tracker :global(details + details) {
+  margin-top: 0;
 }
 .heading,
 .notice,
@@ -18,10 +23,11 @@ h2 {
   flex-wrap: wrap;
 }
 h2 {
-  font-size: var(--font-lg, 1.125rem);
+  font-size: var(--font-lg);
+  white-space: nowrap;
   margin: 0;
   scroll-margin-top: 84px;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 h2:focus {
   outline: none;
@@ -36,13 +42,13 @@ h2 span,
   margin-left: auto;
 }
 .picker :global(.field) {
-  width: 268px;
+  width: clamp(256px, 26cqi, 358px);
   min-width: 0;
 }
 .picker :global(.select-control),
 .picker :global(.ui-button) {
-  height: 34px;
-  min-height: 34px;
+  height: var(--control-height);
+  min-height: var(--control-height);
   font-size: var(--font-sm);
 }
 .picker :global(.ui-button) {
@@ -55,13 +61,13 @@ h2 span,
 .counters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .counters:has(:global(.focus)):not(:has(:global(.focus img:not([hidden])))) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@container (max-width:705px) {
+@container (max-width:810px) {
   .picker {
     width: 100%;
   }
@@ -69,7 +75,7 @@ h2 span,
     flex: 1;
   }
   .heading {
-    gap: var(--space-1);
+    gap: var(--space-2) var(--space-1);
   }
 }
 
@@ -84,28 +90,42 @@ h2 span,
 .tracker :global(.chart-frame .segments) {
   min-height: var(--control-height);
 }
-@container (max-width:460px) {
-  h2 span {
-    display: none;
+@media (max-width: 767px) {
+  .tracker {
+    --control-height: 32px;
   }
-  .heading {
-    justify-content: space-between;
+}
+@container (max-width:365px) {
+  h2 {
+    gap: 6px;
+  }
+  h2 span {
+    font-size: var(--font-xs);
   }
   .scope-toggle {
     flex: 0 0 auto;
+  }
+  .scope-toggle :global(.segments button) {
+    padding-inline: 5px;
+  }
+}
+@container (max-width:480px) {
+  .picker :global(.ui-button) {
+    width: var(--control-height);
+    padding: 0;
+    gap: 0;
+  }
+  .reset-label {
+    display: none;
   }
 }
 @container (max-width:350px) {
   h2 {
     font-size: var(--font-sm);
   }
-  .scope-toggle :global(.segments button) {
-    padding-inline: 6px;
+  .heading h2 span {
+    display: none;
   }
-}
-
-.scope-toggle :global(.segments) {
-  min-height: 34px;
 }
 
 .tracker :global(.chart-actions) {
@@ -119,7 +139,7 @@ h2 span,
 }
 @container chart-frame (max-width:355px) {
   .tracker :global(.chart-actions .segments button) {
-    padding-inline: 5px;
+    padding-inline: 4px;
   }
   .tracker :global(.chart-frame figcaption) {
     gap: var(--space-1);

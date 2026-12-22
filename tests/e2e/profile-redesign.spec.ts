@@ -89,7 +89,7 @@ test('Profile keeps light filters and complete veteran information, with a stand
     'Current borrow',
     'Current Circle',
     'Circle History',
-    'Team Stadium',
+    'Team Trials',
     'Veterans'
   ]);
   const activityBounds = await page.locator('.activity-row').boundingBox();
@@ -102,10 +102,10 @@ test('Profile keeps light filters and complete veteran information, with a stand
     }))
   );
 
-  expect(gains[1]!.x).toBeCloseTo(gains[0]!.x, 0);
-  expect(gains[1]!.y).toBeGreaterThan(gains[0]!.y);
-  expect(gains[2]!.y).toBeGreaterThan(gains[1]!.y);
   if (page.viewportSize()!.width > 700) {
+    expect(gains[1]!.x).toBeCloseTo(gains[0]!.x, 0);
+    expect(gains[1]!.y).toBeGreaterThan(gains[0]!.y);
+    expect(gains[2]!.y).toBeGreaterThan(gains[1]!.y);
     expect(rollingBounds!.width).toBeLessThanOrEqual(240);
     expect(rollingBounds!.y).toBeCloseTo(chartBounds!.y, 0);
     expect(rollingBounds!.x).toBeGreaterThanOrEqual(chartBounds!.x + chartBounds!.width);
@@ -113,6 +113,11 @@ test('Profile keeps light filters and complete veteran information, with a stand
       activityBounds!.x + activityBounds!.width,
       0
     );
+  } else {
+    expect(gains[1]!.y).toBeCloseTo(gains[0]!.y, 0);
+    expect(gains[2]!.y).toBeCloseTo(gains[0]!.y, 0);
+    expect(gains[1]!.x).toBeGreaterThan(gains[0]!.x);
+    expect(gains[2]!.x).toBeGreaterThan(gains[1]!.x);
   }
 
   await expect(page.getByRole('heading', { name: 'Circle Membership' })).toHaveCount(0);
@@ -158,8 +163,39 @@ test('Profile keeps light filters and complete veteran information, with a stand
   await expect(page.getByText(`Trainer ID copied: ${accountId}`, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('header-copy'))).toBe(accountId);
   const tabs = page.getByRole('navigation', { name: 'Trainer profile sections' });
+  await expect(tabs.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
   await expect(tabs.getByRole('link')).toHaveCount(4);
-  await expect(tabs.getByRole('link', { name: 'Veterans' })).toHaveCount(0);
+  for (const [label, path] of [
+    ['Results', 'cm'],
+    ['Catalog', 'achievements'],
+    ['My records', 'collection']
+  ] as const) {
+    await expect(tabs.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      '/profile/' + accountId + '/' + path
+    );
+  }
+
+  const jump = page.getByRole('button', { name: 'Jump to', exact: true });
+  await jump.click();
+  const shortcuts = page.getByRole('menu', { name: 'Jump to' });
+  for (const [label, path] of [
+    ['League of Heroes', 'loh'],
+    ['Missions', 'missions'],
+    ['Pulls', 'scouts'],
+    ['Rolling luck', 'runs?view=luck']
+  ] as const) {
+    await expect(shortcuts.getByRole('menuitem', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      '/profile/' + accountId + '/' + path
+    );
+  }
+  await page.keyboard.press('Escape');
+  await expect(jump).toBeFocused();
+
   const collection = page.locator('.profile-collection');
   await collection.scrollIntoViewIfNeeded();
   await expect(collection.locator('.veteran-card')).toHaveCount(3);
@@ -208,7 +244,7 @@ test('Profile keeps light filters and complete veteran information, with a stand
   await expect(pagination.getByRole('button', { name: 'Previous page' })).toBeDisabled();
   expect(
     await collection.evaluate((el) => el.previousElementSibling?.querySelector('h2')?.textContent)
-  ).toBe('Team Stadium');
+  ).toBe('Team Trials');
 
   const detailName = await card.locator('h3').textContent();
   await card.getByRole('button', { name: 'View ' + detailName + ' details', exact: true }).click();
@@ -233,7 +269,7 @@ test('Profile keeps light filters and complete veteran information, with a stand
   await page.screenshot({ path: testInfo.outputPath('svelte-veterans-dark.png'), fullPage: true });
 });
 
-test('Team Stadium cycles complete distance squads with three desktop columns and a mobile stack', async ({
+test('Team Trials cycles complete distance squads with three desktop columns and a mobile stack', async ({
   page
 }, testInfo) => {
   await mockOwnerProfile(page, []);
@@ -242,11 +278,11 @@ test('Team Stadium cycles complete distance squads with three desktop columns an
   );
 
   await page.goto(`/profile/${accountId}`);
-  const stadium = page.getByRole('region', { name: 'Team Stadium', exact: true });
+  const stadium = page.getByRole('region', { name: 'Team Trials', exact: true });
   await stadium.scrollIntoViewIfNeeded();
   const panel = stadium.getByRole('tabpanel');
   const navigation = stadium.locator('.stadium-navigation');
-  const tablist = stadium.getByRole('tablist', { name: 'Team Stadium distance' });
+  const tablist = stadium.getByRole('tablist', { name: 'Team Trials distance' });
   expect((await tablist.boundingBox())!.width).toBeCloseTo(
     (await navigation.boundingBox())!.width,
     0

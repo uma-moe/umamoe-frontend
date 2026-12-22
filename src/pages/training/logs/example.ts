@@ -7,6 +7,20 @@ import {
 } from '@/lib/game-data/support-cards/specialty';
 import type { TrainingRunDetail } from '@/pages/companion/companion-repository';
 
+const lineage = [
+  { position_id: 10, card_id: 106701, factor_id_array: [103, 1103, 2000102, 2001302] },
+  { position_id: 20, card_id: 106801, factor_id_array: [203, 3202, 2003601] },
+  { position_id: 11, card_id: 100201, factor_id_array: [303, 1102, 1000103] },
+  { position_id: 12, card_id: 100501, factor_id_array: [103, 3201, 3000101] },
+  { position_id: 21, card_id: 100301, factor_id_array: [203, 1102, 2000103] },
+  { position_id: 22, card_id: 100401, factor_id_array: [303, 3203, 2003601] }
+];
+
+const inspirations = new Map([
+  [31, [103, 203, 303, 103, 203, 303, 3202, 2000102, 1000103]],
+  [55, [103, 203, 303, 103, 203, 303, 2001302]]
+]);
+
 const racePrograms = new Map([
   [12, 1068],
   [24, 625],
@@ -19,6 +33,15 @@ const racePrograms = new Map([
   [72, 81]
 ]);
 const choices = ['speed', 'stamina', 'power', 'guts', 'wit'];
+
+function capturedAt(turn: number, seconds = 0) {
+  return new Date(Date.UTC(2026, 0, 1, 0, turn, seconds)).toISOString();
+}
+
+function reading(stats: number[], skill_point: number) {
+  const [speed, stamina, power, guts, wiz] = stats;
+  return { speed, stamina, power, guts, wiz, skill_point };
+}
 
 // Keep the same rolls up to the first decision split.
 function placement(turn: number, slot: number, isA: boolean, profile: PlacementProfile | null) {
@@ -71,7 +94,7 @@ export function exampleRun(variant: 'a' | 'b' | 'gm', data?: RegionData): Traini
     })
   );
   const profiles = deck.map((slot) => (data ? placementProfile(slot, data) : null));
-  const stats = [96, 83, 91, 77, 93];
+  const stats: [number, number, number, number, number] = [96, 83, 91, 77, 93];
   let energy = 100;
   let sp = 0;
   let fans = 0;
@@ -104,29 +127,40 @@ export function exampleRun(variant: 'a' | 'b' | 'gm', data?: RegionData): Traini
         return profiles[n - 1]?.facility === i && 16 + (n - 1) * 4 + turn * 2 >= 80;
       })
     );
+    const events: { captured_at: string; data: Record<string, unknown> }[] = [];
     const program = racePrograms.get(turn);
+    if (program) {
+      events.push({
+        captured_at: capturedAt(turn, 10),
+        data: {
+          race_reward_info: {
+            program_id: program,
+            speed: 5,
+            stamina: 5,
+            power: 5,
+            guts: 5,
+            wiz: 5,
+            skill_point: 38,
+            add_fans: Math.floor(turn * 85),
+            result_rank: turn === 54 ? 2 : 1,
+            campaign_id_array: [],
+            race_reward: [
+              { item_id: 59, item_num: turn === 12 ? 200 : 400 },
+              ...(turn === 12 && gm ? [{ item_id: 110, item_num: 20 }] : [])
+            ]
+          }
+        }
+      });
+    }
+
     turns.push({
       turn,
-      events: program
-        ? [
-            {
-              data: {
-                race_reward_info: {
-                  program_id: program,
-                  result_rank: turn === 54 ? 2 : 1,
-                  campaign_id_array: [],
-                  race_reward: [
-                    { item_id: 59, item_num: turn === 12 ? 200 : 400 },
-                    ...(turn === 12 && gm ? [{ item_id: 110, item_num: 20 }] : [])
-                  ]
-                }
-              }
-            }
-          ]
-        : undefined,
+      captured_at: capturedAt(turn),
+      events,
       action,
       training_failed: training ? failed : undefined,
       home: {
+        effected_factor_array: variant === 'a' ? undefined : inspirations.get(turn),
         home_info: { command_info_array: options },
         venus_data_set: gm
           ? tree(
@@ -176,7 +210,37 @@ export function exampleRun(variant: 'a' | 'b' | 'gm', data?: RegionData): Traini
       if (failed) gain = index === facility ? -5 : 0;
       stats[index] = value + gain;
     }
+
+    if (inspirations.has(turn + 1)) {
+      // Example A only captured the next turn, so the bonus must remain unattributed.
+      if (variant !== 'a') {
+        events.push({
+          captured_at: capturedAt(turn, 20),
+          data: { chara_info: reading(stats, sp) }
+        });
+      }
+
+      const bonus = isA ? 10 : 8;
+      stats[0] += bonus;
+      stats[1] += bonus;
+      stats[2] += bonus;
+    }
+
+    if ([45, 59, 65].includes(turn)) {
+      events.push({
+        captured_at: capturedAt(turn, 20),
+        data: {
+          chara_info: reading(stats, sp),
+          unchecked_event_array: [{ story_id: 1000 + turn }]
+        }
+      });
+
+      const bonus = isA ? 10 : 8;
+      stats[2] += bonus;
+      sp += bonus;
+    }
   }
+
   const [speed, stamina, power, guts, wit] = stats;
   return {
     run_id: 'example-' + variant,
@@ -198,7 +262,12 @@ export function exampleRun(variant: 'a' | 'b' | 'gm', data?: RegionData): Traini
     luck_score: null,
     final_stats: { speed, stamina, power, guts, wit },
     deck,
-    parents: [106701, isA ? 106801 : 100101].map((card_id) => ({ card_id })),
+    parents:
+      variant === 'a'
+        ? [106701, 106801].map((card_id) => ({ card_id }))
+        : lineage.map((parent) =>
+            parent.position_id === 20 && !gm ? { ...parent, card_id: 100101 } : parent
+          ),
     sparks: {
       blue_stars: isA ? 3 : 2,
       blue_stat: 'Speed',
@@ -218,7 +287,7 @@ export function exampleRun(variant: 'a' | 'b' | 'gm', data?: RegionData): Traini
         ...(isA ? [2003503, 1002801] : [])
       ]
     },
-    summary_metrics: { fans, races_run: 10 },
+    summary_metrics: { fans, unspent_sp: sp, races_run: 10, final_skill_ids: skills },
     turn_log: { turns },
     r2_key: null,
     r2_prefix: null,

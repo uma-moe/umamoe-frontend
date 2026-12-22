@@ -2,6 +2,7 @@ import type { TrainingRunDetail } from '@/pages/companion/companion-repository';
 import { analyzeTrainingRun } from '@/pages/training/training-analysis';
 import type { Catalog } from '@/pages/training/logs/log-repository';
 import { statNames } from '@/pages/training/logs/compare';
+import { hintResults } from '@/pages/training/report/hints/hint-results';
 import { careerSteps } from '@/pages/training/report/turns';
 import { defaultPreference, placementLuck } from '@/pages/training/report/placement-luck';
 import { grandmasters } from '@/pages/training/report/scenario/grandmasters';
@@ -78,8 +79,6 @@ export function careerLuck(run: TrainingRunDetail, catalog: Pick<Catalog, 'types
   }
 
   const risks: TrainingRoll[] = [];
-  let offers = 0;
-  let hints = 0;
   let scenarioTurns = 0;
   let specials = 0;
   let bursts = 0;
@@ -100,10 +99,6 @@ export function careerLuck(run: TrainingRunDetail, catalog: Pick<Catalog, 'types
       !facilities.every((f, i) => f.facility === i && f.partnersRecorded)
     )
       continue;
-    if (row.scenario?.tree?.active !== 'blue' && facilities.every((f) => f.hintsRecorded)) {
-      offers++;
-      if (facilities.some((f) => f.partners.some((p) => p.hasHint))) hints++;
-    }
 
     if (run.scenario_id === 1) {
       scenarioTurns++;
@@ -119,7 +114,22 @@ export function careerLuck(run: TrainingRunDetail, catalog: Pick<Catalog, 'types
   }
 
   if (risks.length) result.set('Failures', measured(risks, true));
-  if (offers) result.set('Hint offers', observed(hints, offers));
+  const hints = hintResults(report);
+  if (hints.completeBoards) {
+    result.set('Hint offers', observed(hints.boardsWithHints, hints.completeBoards));
+  }
+
+  if (hints.placement) {
+    const { onStat, total, expected, percentile } = hints.placement;
+    const trials = hints.offers.flatMap(({ turn, placement }) => {
+      if (placement.kind !== 'measured') return [];
+
+      return [{ turn, chance: placement.chance, hit: placement.onStat }];
+    });
+
+    result.set('On-stat hints', { trials, hits: onStat, attempts: total, expected, percentile });
+  }
+
   if (scenarioTurns) {
     if (run.scenario_id === 2) {
       result.set('Spirit training', observed(specials, scenarioTurns));
@@ -205,6 +215,7 @@ export function summarizeRuns(
       'Off specialty',
       'Failures',
       'Hint offers',
+      'On-stat hints',
       wanted
     ].includes(metric);
     return {
@@ -219,4 +230,40 @@ export function summarizeRuns(
       worst: sorted[0]
     };
   });
+}
+
+// A placement can affect several measures at once. Count each aspect of the run once.
+export function aggregateTrainingLuck(data: ReadonlyMap<string, CareerLuck>, ids: string[]) {
+  const scores = ids.flatMap((id) => {
+    const run = data.get(id);
+    if (!run) return [];
+
+    const measures = ['Friendship', 'On specialty', 'Failures', 'Double Wit shards'];
+    const breakdown = [];
+    for (const name of measures) {
+      const reading = run.get(name);
+      if (reading?.percentile == null) continue;
+      if (!reading.trials.some((roll) => roll.chance > 0 && roll.chance < 1)) continue;
+
+      breakdown.push({
+        name,
+        percentile: reading.percentile,
+        hits: reading.hits,
+        expected: reading.expected
+      });
+    }
+
+    if (!breakdown.length) return [];
+
+    const total = breakdown.reduce((sum, measure) => sum + measure.percentile, 0);
+    return [{ id, value: (100 * total) / breakdown.length, breakdown }];
+  });
+
+  if (!scores.length) return null;
+
+  const average = scores.reduce((sum, point) => sum + point.value, 0) / scores.length;
+  const best = scores.reduce((a, b) => (a.value >= b.value ? a : b));
+  const worst = scores.reduce((a, b) => (a.value <= b.value ? a : b));
+
+  return { scores, average, best, worst, above: scores.filter((point) => point.value > 50).length };
 }

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeTrainingRun } from '../training-analysis';
 import { exampleRun } from '../logs/example';
-import { careerSteps, failureDistribution, analyzeRisk } from './turns';
+import {
+  careerSteps,
+  failureDistribution,
+  analyzeRisk,
+  matchesTurnFilter,
+  isKeyTurn
+} from './turns';
 function steps(turns: unknown[]) {
   const run = { ...exampleRun('a'), turn_log: { turns } };
   return careerSteps(analyzeTrainingRun(run, null).turns);
@@ -12,6 +18,31 @@ const click = {
   stats: [100, 100, 100, 100, 100],
   facilities: [{ facility: 0, fail_rate: 20, gains: [15, 0, 0, 0, 0] }]
 };
+
+describe('turn log filters', () => {
+  it('can find a failed choice by its stat or its outcome', () => {
+    const row = steps([{ ...click, training_failed: true }])[0]?.row;
+    if (!row) throw new Error('Missing turn');
+
+    expect(matchesTurnFilter(row, 'speed')).toBe(true);
+    expect(matchesTurnFilter(row, 'failed')).toBe(true);
+    expect(matchesTurnFilter(row, 'power')).toBe(false);
+    expect(isKeyTurn(row)).toBe(true);
+  });
+
+  it('distinguishes race days from ordinary rest turns', () => {
+    const rows = steps([
+      { ...click, action: 'race' },
+      { ...click, turn: 2, action: 'rest' }
+    ]);
+    const races = rows.filter(({ row }) => matchesTurnFilter(row, 'race'));
+    const keyTurns = rows.filter(({ row }) => isKeyTurn(row));
+
+    expect(races.map(({ row }) => row.turn)).toEqual([1]);
+    expect(keyTurns).toEqual(races);
+  });
+});
+
 describe('career risk', () => {
   it('combines different odds and deterministic clicks', () => {
     const result = failureDistribution([0, 20, 50, 100]);
