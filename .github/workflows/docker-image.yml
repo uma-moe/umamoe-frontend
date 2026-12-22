@@ -34,8 +34,8 @@ concurrency:
 
 jobs:
   build:
-    # Builds run on our own server. Pull requests from forks build on GitHub, because the server must not
-    # run code from strangers. The server also enforces this itself.
+    # Everything runs on our own server. Only pull requests from forks build on GitHub, because the server
+    # must not run code from strangers. The server also enforces this itself.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.BUILD_RUNNER || 'ubuntu-latest' }}
     outputs:
       build_script: ${{ steps.plan.outputs.build_script }}
@@ -268,8 +268,8 @@ jobs:
     # so a failing production build shows up before any deploy and the production deploy only ships it.
     if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta' && (github.ref_name == 'main' || github.ref_name == 'master')
     needs: build
-    # Builds run on our own server. Pull requests from forks build on GitHub, because the server must not
-    # run code from strangers. The server also enforces this itself.
+    # Everything runs on our own server. Only pull requests from forks build on GitHub, because the server
+    # must not run code from strangers. The server also enforces this itself.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.BUILD_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Checkout
@@ -485,7 +485,7 @@ jobs:
     if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta'
     needs:
       - build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: beta
     steps:
       - name: Take the shell bundle from the build job
@@ -577,7 +577,7 @@ jobs:
       - build
       - build_production
       - deploy_beta
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
     steps:
       - name: Take the production shell bundle from the build job
