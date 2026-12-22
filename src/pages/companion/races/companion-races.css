@@ -166,6 +166,17 @@
   gap: var(--space-2);
 }
 
+.races-delete-copy {
+  margin: 0;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.races-delete-copy strong {
+  color: var(--color-text);
+}
+
 @media (max-width: 767px) {
   .races-card {
     padding: 8px;

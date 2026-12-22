@@ -1465,7 +1465,16 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveRaceLifecycle(lifecycle: LiveRaceLifecyclePayload): void {
-    if (lifecycle.state === 'ended' || lifecycle.cleared) {
+    if (lifecycle.cleared) {
+      this.liveRace = null;
+      return;
+    }
+
+    if (
+      lifecycle.state === 'ended' &&
+      this.liveRace &&
+      (!lifecycle.capture_id || this.liveRace.capture_id === lifecycle.capture_id)
+    ) {
       this.liveRace = null;
     }
   }

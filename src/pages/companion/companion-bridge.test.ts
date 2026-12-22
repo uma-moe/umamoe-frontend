@@ -2325,6 +2325,63 @@ describe('CompanionBridgeSession', () => {
 
       session.stop();
     });
+
+    it('ignores ended lifecycle events for a different capture_id while honoring cleared', async () => {
+      const transport = new FakeTransport();
+      const session = new CompanionBridgeSession(transport, false);
+      session.activate('?endpoint=ws://127.0.0.1:42420/ws&token=test-race-order&ttl=15');
+      await vi.waitFor(() => expect(session.connectionState).toBe('connected'));
+
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'race-msg-active',
+        sequence: 1,
+        timestamp: '2026-12-20T12:03:00.000Z',
+        type: 'race.data',
+        mode: 'event',
+        payload: {
+          capture_id: 'cap-race-new',
+          race_kind: 'cm',
+          active: true,
+          captured_at_ms: 1766232180000,
+          summary: {},
+          payload: {}
+        }
+      });
+      expect(session.liveRace?.capture_id).toBe('cap-race-new');
+
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'race-msg-stale-end',
+        sequence: 2,
+        timestamp: '2026-12-20T12:03:01.000Z',
+        type: 'race.lifecycle',
+        mode: 'event',
+        payload: {
+          state: 'ended',
+          cleared: false,
+          capture_id: 'cap-race-old'
+        }
+      });
+      expect(session.liveRace?.capture_id).toBe('cap-race-new');
+
+      transport.emit({
+        protocolVersion: 1,
+        messageId: 'race-msg-clear',
+        sequence: 3,
+        timestamp: '2026-12-20T12:03:02.000Z',
+        type: 'race.lifecycle',
+        mode: 'event',
+        payload: {
+          state: 'ended',
+          cleared: true,
+          capture_id: 'cap-race-old'
+        }
+      });
+      expect(session.liveRace).toBeNull();
+
+      session.stop();
+    });
   });
 });
 

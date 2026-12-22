@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl, { type Segment } from '@/components/controls/SegmentedControl.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
+  import Dialog from '@/components/overlays/Dialog.svelte';
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import {
     loadReplayCourses,
@@ -51,6 +52,13 @@
 
   type ViewerMode = 'live-watch' | 'analysis';
 
+  type CloudActionKind = 'share' | 'copy' | 'delete';
+
+  interface BusyCloudAction {
+    replayId: string;
+    action: CloudActionKind;
+  }
+
   interface ViewerState {
     mode: ViewerMode;
     source: ViewerSource;
@@ -74,11 +82,13 @@
   let actionNotice = $state('');
   let filter = $state<RaceKindFilter>('all');
   let loadingRaceId = $state('');
-  let busyCloudId = $state('');
+  let busyCloudAction = $state<BusyCloudAction | null>(null);
+  let pendingDeleteItem = $state.raw<RecordedRaceItem | null>(null);
   let viewer = $state.raw<ViewerState | null>(null);
   let viewerLiveEnded = $state(false);
 
   let listRequestSeq = 0;
+  let viewerRequestSeq = 0;
 
   const mergedRaces = $derived(mergeRecordedRaces(localRaces, cloudReplays));
   const filteredRaces = $derived(filterRecordedRaces(mergedRaces, filter));
@@ -108,8 +118,21 @@
   const bothSourcesUnavailable = $derived(
     companionOffline && !canInspectCloud && mergedRaces.length === 0
   );
+  const isDeletingPending = $derived(
+    Boolean(
+      pendingDeleteItem?.cloudRow &&
+      busyCloudAction?.replayId === pendingDeleteItem.cloudRow.replay_id &&
+      busyCloudAction.action === 'delete'
+    )
+  );
+
+  function isCloudActionLoading(replayId: string, action: CloudActionKind): boolean {
+    return busyCloudAction?.replayId === replayId && busyCloudAction.action === action;
+  }
 
   function closeViewer(): void {
+    viewerRequestSeq += 1;
+    loadingRaceId = '';
     viewer = null;
     viewerLiveEnded = false;
   }
@@ -139,6 +162,8 @@
     try {
       const fileName = `${live.race_kind}_${live.capture_id}.json`;
       const parsed = parseRacePayloadCaptures(live.payload, fileName, live.captured_at_ms);
+      viewerRequestSeq += 1;
+      loadingRaceId = '';
       viewerLiveEnded = false;
       viewer = {
         mode: 'live-watch',
@@ -204,9 +229,28 @@
     loading = false;
   }
 
+  async function loadCloudReplayPayload(
+    row: RaceReplayRow,
+    kind: RecordedRaceItem['kind']
+  ): Promise<{ payload: unknown; fileName: string }> {
+    const detail = await companionRepository.getReplayDetail(accountId, row.replay_id, true);
+    if (detail.share_cdn_url) {
+      const nextUrls = new Map(shareUrls);
+      nextUrls.set(row.replay_id, detail.share_cdn_url);
+      shareUrls = nextUrls;
+    }
+
+    return {
+      payload: detail.payload,
+      fileName: `${kind}_${row.replay_id}.json`
+    };
+  }
+
   async function analyzeRace(item: RecordedRaceItem): Promise<void> {
     if (loadingRaceId) return;
 
+    viewerRequestSeq += 1;
+    const seq = viewerRequestSeq;
     loadingRaceId = item.id;
     actionError = '';
     actionNotice = '';
@@ -217,27 +261,30 @@
 
       if (item.localEntry) {
         const origin = localOrigin || session.companionHttpOrigin;
-        payload = await fetchCompanionRacePayload(
-          item.localEntry.kind,
-          item.localEntry.fileName,
-          origin
-        );
-      } else if (item.cloudRow && accountId) {
-        const detail = await companionRepository.getReplayDetail(
-          accountId,
-          item.cloudRow.replay_id,
-          true
-        );
-        if (detail.share_cdn_url) {
-          const nextUrls = new Map(shareUrls);
-          nextUrls.set(item.cloudRow.replay_id, detail.share_cdn_url);
-          shareUrls = nextUrls;
+        try {
+          payload = await fetchCompanionRacePayload(
+            item.localEntry.kind,
+            item.localEntry.fileName,
+            origin
+          );
+        } catch (localError: unknown) {
+          if (!item.cloudRow || !canInspectCloud) {
+            throw localError;
+          }
+
+          const cloudResult = await loadCloudReplayPayload(item.cloudRow, item.kind);
+          payload = cloudResult.payload;
+          fileName = cloudResult.fileName;
         }
-        payload = detail.payload;
-        fileName = `${item.kind}_${item.cloudRow.replay_id}.json`;
+      } else if (item.cloudRow && canInspectCloud) {
+        const cloudResult = await loadCloudReplayPayload(item.cloudRow, item.kind);
+        payload = cloudResult.payload;
+        fileName = cloudResult.fileName;
       } else {
         throw new Error('No local file or signed-in cloud account is available for this race.');
       }
+
+      if (seq !== viewerRequestSeq) return;
 
       const parsed = parseRacePayloadCaptures(payload, fileName, item.recordedAtMs);
       viewerLiveEnded = false;
@@ -254,17 +301,20 @@
         sourceLabel: recordedRaceSourceLabel(item.source)
       };
     } catch (reason: unknown) {
+      if (seq !== viewerRequestSeq) return;
       actionError = reason instanceof Error ? reason.message : 'Could not open race replay.';
     } finally {
-      loadingRaceId = '';
+      if (seq === viewerRequestSeq) {
+        loadingRaceId = '';
+      }
     }
   }
 
   async function toggleShareReplay(item: RecordedRaceItem): Promise<void> {
     const row = item.cloudRow;
-    if (!row || !accountId || busyCloudId) return;
+    if (!row || !accountId || busyCloudAction) return;
 
-    busyCloudId = row.replay_id;
+    busyCloudAction = { replayId: row.replay_id, action: 'share' };
     actionError = '';
     actionNotice = '';
 
@@ -302,15 +352,15 @@
     } catch (reason: unknown) {
       actionError = reason instanceof Error ? reason.message : 'Could not update share settings.';
     } finally {
-      busyCloudId = '';
+      busyCloudAction = null;
     }
   }
 
   async function copyShareLink(item: RecordedRaceItem): Promise<void> {
     const row = item.cloudRow;
-    if (!row || !accountId || busyCloudId) return;
+    if (!row || !accountId || busyCloudAction) return;
 
-    busyCloudId = row.replay_id;
+    busyCloudAction = { replayId: row.replay_id, action: 'copy' };
     actionError = '';
     actionNotice = '';
 
@@ -339,15 +389,26 @@
     } catch (reason: unknown) {
       actionError = reason instanceof Error ? reason.message : 'Could not copy share link.';
     } finally {
-      busyCloudId = '';
+      busyCloudAction = null;
     }
   }
 
-  async function deleteCloudReplay(item: RecordedRaceItem): Promise<void> {
-    const row = item.cloudRow;
-    if (!row || !accountId || busyCloudId) return;
+  function requestDeleteCloudReplay(item: RecordedRaceItem): void {
+    if (!item.cloudRow || !accountId || busyCloudAction) return;
+    pendingDeleteItem = item;
+  }
 
-    busyCloudId = row.replay_id;
+  function cancelDeleteCloudReplay(): void {
+    if (isDeletingPending) return;
+    pendingDeleteItem = null;
+  }
+
+  async function confirmDeleteCloudReplay(): Promise<void> {
+    const item = pendingDeleteItem;
+    const row = item?.cloudRow;
+    if (!item || !row || !accountId || busyCloudAction) return;
+
+    busyCloudAction = { replayId: row.replay_id, action: 'delete' };
     actionError = '';
     actionNotice = '';
 
@@ -359,17 +420,12 @@
       nextUrls.delete(row.replay_id);
       shareUrls = nextUrls;
 
-      if (viewer?.source.kind === 'recorded' && viewer.source.replayId === row.replay_id) {
-        if (!item.localEntry) {
-          closeViewer();
-        }
-      }
-
       actionNotice = 'Deleted cloud replay.';
     } catch (reason: unknown) {
       actionError = reason instanceof Error ? reason.message : 'Could not delete cloud replay.';
     } finally {
-      busyCloudId = '';
+      pendingDeleteItem = null;
+      busyCloudAction = null;
     }
   }
 
@@ -381,11 +437,17 @@
       .catch(() => {});
   });
 
+  onDestroy(() => {
+    listRequestSeq += 1;
+    viewerRequestSeq += 1;
+  });
+
   $effect(() => {
     const _account = accountId;
     const _signedIn = isSignedIn;
     const _origin = session.companionHttpOrigin;
     untrack(() => {
+      pendingDeleteItem = null;
       void refreshRaces();
     });
   });
@@ -641,8 +703,8 @@
                       variant="secondary"
                       size="sm"
                       icon={item.cloudRow.visibility === 'private' ? 'share' : 'lock'}
-                      loading={busyCloudId === item.cloudRow.replay_id}
-                      disabled={Boolean(busyCloudId && busyCloudId !== item.cloudRow.replay_id)}
+                      loading={isCloudActionLoading(item.cloudRow.replay_id, 'share')}
+                      disabled={Boolean(busyCloudAction)}
                       onclick={() => void toggleShareReplay(item)}
                     >
                       {item.cloudRow.visibility === 'private' ? 'Share' : 'Make Private'}
@@ -652,7 +714,8 @@
                         variant="ghost"
                         size="sm"
                         icon="copy"
-                        disabled={Boolean(busyCloudId && busyCloudId !== item.cloudRow.replay_id)}
+                        loading={isCloudActionLoading(item.cloudRow.replay_id, 'copy')}
+                        disabled={Boolean(busyCloudAction)}
                         onclick={() => void copyShareLink(item)}
                       >
                         Copy Link
@@ -662,9 +725,9 @@
                       variant="danger"
                       size="sm"
                       icon="trash"
-                      loading={busyCloudId === item.cloudRow.replay_id}
-                      disabled={Boolean(busyCloudId && busyCloudId !== item.cloudRow.replay_id)}
-                      onclick={() => void deleteCloudReplay(item)}
+                      loading={isCloudActionLoading(item.cloudRow.replay_id, 'delete')}
+                      disabled={Boolean(busyCloudAction)}
+                      onclick={() => requestDeleteCloudReplay(item)}
                     >
                       Delete
                     </Button>
@@ -677,6 +740,45 @@
       </section>
     {/if}
   {/if}
+
+  <Dialog
+    open={Boolean(pendingDeleteItem)}
+    title="Delete cloud replay"
+    icon="trash"
+    compact
+    maxWidth="420px"
+    onclose={cancelDeleteCloudReplay}
+  >
+    {#if pendingDeleteItem}
+      <p class="races-delete-copy">
+        Delete <strong>{formatRaceSummary(pendingDeleteItem, courses)}</strong>
+        from cloud storage? This removes any shared link for this replay.
+        {#if pendingDeleteItem.localEntry}
+          Your local archive copy will remain on this device.
+        {/if}
+      </p>
+    {/if}
+
+    {#snippet actions()}
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={isDeletingPending}
+        onclick={cancelDeleteCloudReplay}
+      >
+        Cancel
+      </Button>
+      <Button
+        variant="danger"
+        size="sm"
+        icon="trash"
+        loading={isDeletingPending}
+        onclick={() => void confirmDeleteCloudReplay()}
+      >
+        Delete replay
+      </Button>
+    {/snippet}
+  </Dialog>
 </div>
 
 <style>
