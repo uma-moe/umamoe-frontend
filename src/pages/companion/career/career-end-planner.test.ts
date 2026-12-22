@@ -74,6 +74,35 @@ describe('career-end-planner', () => {
     );
   });
 
+  it('treats an owned evolved skill as its gold skill and does not buy the family again', () => {
+    const skillsCatalog = new Map(DEMO_FINISH_SKILL_CATALOG);
+    skillsCatalog.set(110001211, {
+      skill_id: 110001211,
+      name: 'Evolved Navigator',
+      rarity: 6,
+      icon: '',
+      evolvesFrom: 200491
+    });
+
+    const plan = planParentSkillBuys({
+      spBudget: 720,
+      hasFastLearner: false,
+      learnedSkills: [
+        { skillId: 110001211, name: 'Evolved Navigator', level: 1, rarity: 'evolved' }
+      ],
+      skillHints: [
+        { skillId: 200491, name: 'No Stopping Me!', hintLevel: 2, rarity: 'gold' },
+        { skillId: 200492, name: 'Nimble Navigator', hintLevel: 2, rarity: 'normal' },
+        { skillId: 201591, name: 'Uma Stan', hintLevel: 3, rarity: 'normal' }
+      ],
+      skillsCatalog,
+      activePreset: DUMMY_SPARK_PRESETS.find((preset) => preset.id === 'loop-pace')!
+    });
+
+    expect(plan.candidates.map((candidate) => candidate.skillId)).toEqual([201591]);
+    expect(plan.beforeExpectedNeeded).toBeGreaterThan(0);
+  });
+
   it('evaluates a spark roll across multiple skill lists to highlight cross-preset parent usefulness', () => {
     const roll = decodeFactorRoll(
       DEMO_SPARK_FACTORS_REROLL2,

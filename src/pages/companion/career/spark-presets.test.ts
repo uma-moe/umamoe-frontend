@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEMO_FINISH_SKILL_CATALOG } from './career-end-demos';
 import {
   computeSparkRerollOdds,
   SAMPLE_CAREER_FACTORS,
@@ -101,5 +102,28 @@ describe('spark-presets UMAMOE1 codec and dummy provider', () => {
     expect(umaStan?.hintLevel).toBe(3);
     expect(paceCorners?.bucket).toBe('flex');
     expect(paceCorners?.status).toBe('missing');
+  });
+
+  it('counts a learned evolved skill as its gold skill in the checklist', () => {
+    const skillsCatalog = new Map(DEMO_FINISH_SKILL_CATALOG);
+    skillsCatalog.set(110001211, {
+      skill_id: 110001211,
+      name: 'Evolved Navigator',
+      rarity: 6,
+      icon: '',
+      evolvesFrom: 200491
+    });
+
+    const checklist = buildPresetMidCareerChecklist({
+      preset: DUMMY_SPARK_PRESETS.find((preset) => preset.id === 'loop-pace')!,
+      learnedSkills: [{ skillId: 110001211, name: 'Evolved Navigator', rarity: 'evolved' }],
+      skillHints: [],
+      skillsCatalog
+    });
+
+    expect(checklist.find((item) => item.skillId === 200492)).toMatchObject({
+      status: 'learned',
+      procPct: 40
+    });
   });
 });

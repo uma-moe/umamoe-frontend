@@ -839,11 +839,26 @@ export function sparkLineage({
 }
 
 // Only white sparks are inherited, and an evolved skill has the same chance as its gold skill.
+function sparkSourceSkillId(id: number, catalog?: ReadonlyMap<number, SkillData>): number {
+  return catalog?.get(id)?.evolvesFrom ?? id;
+}
+
 function sparkSourceSkillIds(
   ids: readonly number[],
   catalog?: ReadonlyMap<number, SkillData>
 ): Set<number> {
-  return new Set(ids.map((id) => catalog?.get(id)?.evolvesFrom ?? id));
+  return new Set(ids.map((id) => sparkSourceSkillId(id, catalog)));
+}
+
+/** Replaces an evolved skill with the gold skill whose white spark it can roll. */
+export function sparkSourceSkill<T extends { skillId: number; name: string }>(
+  skill: T,
+  catalog?: ReadonlyMap<number, SkillData>
+): T {
+  const skillId = sparkSourceSkillId(skill.skillId, catalog);
+  if (skillId === skill.skillId) return skill;
+
+  return { ...skill, skillId, name: catalog?.get(skillId)?.name ?? skill.name };
 }
 
 function skillSparkPool(
