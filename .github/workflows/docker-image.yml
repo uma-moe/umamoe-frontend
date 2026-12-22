@@ -163,9 +163,10 @@ jobs:
             APP_BUILD_VERSION=${{ steps.app_version.outputs.version }}
             APP_BUILD_COMMIT=${{ github.sha }}
             APP_BUILD_ENVIRONMENT=beta
+          # Pull requests are never deployed, so they do not need source maps in Sentry.
           secrets: |
-            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
-            sentry_org=${{ secrets.SENTRY_ORG }}
+            sentry_auth_token=${{ github.event_name != 'pull_request' && secrets.SENTRY_AUTH_TOKEN || '' }}
+            sentry_org=${{ github.event_name != 'pull_request' && secrets.SENTRY_ORG || '' }}
           outputs: type=local,dest=shell-export
           cache-from: ${{ runner.environment == 'github-hosted' && format('type=gha,scope={0}', env.CACHE_SCOPE) || '' }}
           cache-to: ${{ runner.environment == 'github-hosted' && format('type=gha,mode=max,scope={0}', env.CACHE_SCOPE) || '' }}
@@ -264,10 +265,9 @@ jobs:
 
   build_production:
     name: Build Production Shell
-    # The production bundle has its own build:prod config. It is built while beta waits for approval,
-    # so a failing production build shows up before any deploy and the production deploy only ships it.
-    if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta' && (github.ref_name == 'main' || github.ref_name == 'master')
-    needs: build
+    # The production bundle has its own build:prod config. It is built next to the beta bundle, so the
+    # production deploy only ships it. That deploy also needs the build job, which runs the checks.
+    if: github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'master')
     # Builds run on our own server. Pull requests from forks build on GitHub, because the server must not
     # run code from strangers. The server also enforces this itself.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.BUILD_RUNNER || 'ubuntu-latest' }}
@@ -373,6 +373,7 @@ jobs:
           pull: true
           build-args: |
             BUILD_SCRIPT=build:prod
+            CHECKS=skip
             FRONTEND_CONFIG_FINGERPRINT=${{ steps.production_frontend_config.outputs.frontend_config_sha }}
             APP_BUILD_VERSION=${{ steps.production_app_version.outputs.version }}
             APP_BUILD_COMMIT=${{ github.sha }}
