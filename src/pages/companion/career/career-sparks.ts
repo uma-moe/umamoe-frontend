@@ -838,13 +838,21 @@ export function sparkLineage({
   };
 }
 
+// Only white sparks are inherited, and an evolved skill has the same chance as its gold skill.
+function sparkSourceSkillIds(
+  ids: readonly number[],
+  catalog?: ReadonlyMap<number, SkillData>
+): Set<number> {
+  return new Set(ids.map((id) => catalog?.get(id)?.evolvesFrom ?? id));
+}
+
 function skillSparkPool(
   ids: readonly number[],
   catalog?: ReadonlyMap<number, SkillData>,
   lineageCounts?: ReadonlyMap<string, number>
 ) {
   const pool = [];
-  for (const id of new Set(ids)) {
+  for (const id of sparkSourceSkillIds(ids, catalog)) {
     if (id <= 0 || id >= 900000 || (id >= 100000 && id < 200000)) continue;
 
     const sk = catalog?.get(id);
@@ -1653,7 +1661,7 @@ export function computeLiveSparkReadiness(params: {
     string,
     { procPct: number; isGold: boolean; sourceName?: string }
   >();
-  for (const id of params.learnedSkillIds) {
+  for (const id of sparkSourceSkillIds(params.learnedSkillIds, params.skillsCatalog)) {
     if (id <= 0 || id >= 900000 || (id >= 100000 && id < 200000)) continue;
     const sk = params.skillsCatalog?.get(id);
     if (

@@ -177,6 +177,8 @@ interface WireMasterCatalog {
     icon_id: number;
     grade_value: number;
     base_cost: number | null;
+    // The gold skill of an evolved skill. Older companions never send it.
+    evolves_from?: number;
     tag_id: string;
     condition_1?: string;
     condition_2?: string;
@@ -481,6 +483,7 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
       icon: sk.icon_id > 0 ? `utx_ico_skill_${sk.icon_id}` : '',
       baseCost: sk.base_cost ?? undefined,
       gradeValue: sk.grade_value !== 0 ? sk.grade_value : undefined,
+      evolvesFrom: sk.evolves_from,
       order: sk.disp_order > 0 ? sk.disp_order : undefined,
       groupId: sk.group_id > 0 ? sk.group_id : undefined,
       groupRate: sk.group_rate !== 0 ? sk.group_rate : undefined,
