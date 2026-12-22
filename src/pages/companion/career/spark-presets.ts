@@ -2,6 +2,7 @@ import { scenarioLogo, skillIcon } from '@/lib/game-assets/art-links';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import { normalizeLoopSkillName } from '@/lib/lineage/loop/loop-skills-data';
 import {
+  sparkSourceSkill,
   stripPlusSuffix,
   type DecodedSparkFactor,
   type DecodedSparkRoll,
@@ -576,7 +577,8 @@ export function buildPresetMidCareerChecklist(params: {
 
   const learnedByGroup = new Map<number, { rarity?: string; name: string }>();
   const learnedByName = new Map<string, { rarity?: string; name: string }>();
-  for (const sk of learnedSkills) {
+  for (const learned of learnedSkills) {
+    const sk = sparkSourceSkill(learned, skillsCatalog);
     if (sk.name.trim().endsWith('×')) continue;
     const isHigher = (prev?: { rarity?: string; name: string }): boolean => {
       if (!prev) return true;

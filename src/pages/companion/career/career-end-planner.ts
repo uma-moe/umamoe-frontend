@@ -6,7 +6,7 @@ import type { LoopSkillRarity } from '@/lib/lineage/loop/loop-types';
 import { careerPacketLineage, type LiveCareerPacketPayload } from '../companion-live-state';
 import type { CareerSkillBadgeData, CareerSkillHintData } from './career-helper';
 import { discountedSkillCost } from './career-planner';
-import { sparkLineage, stripPlusSuffix } from './career-sparks';
+import { sparkLineage, sparkSourceSkill, stripPlusSuffix } from './career-sparks';
 import type { MasterFactorEntry } from './local-master';
 import {
   PRESET_SKILL_META_BY_ID,
@@ -222,7 +222,8 @@ export function planParentSkillBuys(params: {
     { skillId: number; tier: ParentBuyTier; isPlusVariant: boolean; name: string }
   >();
 
-  for (const sk of learnedSkills) {
+  for (const learned of learnedSkills) {
+    const sk = sparkSourceSkill(learned, skillsCatalog);
     ownedIds.add(sk.skillId);
     if (sk.skillId < 200000 || sk.skillId >= 300000) continue;
     const cat = skillsCatalog?.get(sk.skillId);

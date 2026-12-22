@@ -183,6 +183,53 @@ describe('career-sparks decoding and probabilities', () => {
     expect(extractEligiblePinkKeys(null)).toEqual(['turf', 'medium', 'pace']);
   });
 
+  describe('evolved skills', () => {
+    const skills = new Map<number, SkillData>([
+      [200541, { skill_id: 200541, name: 'Escape Artist', rarity: 2, icon: '' }],
+      [
+        102001211,
+        {
+          skill_id: 102001211,
+          name: 'Breakaway Scheme',
+          rarity: 6,
+          icon: '',
+          evolvesFrom: 200541
+        }
+      ]
+    ]);
+
+    it('rolls the white spark of the gold skill at the gold chance', () => {
+      const odds = computeSparkRerollOdds({
+        factors: { ...SAMPLE_CAREER_FACTORS, skill_ids: [102001211], win_saddle_ids: [] },
+        targets: {
+          priority: 'balanced',
+          wantedBlueStats: new Set(),
+          wantedPinkKeys: new Set()
+        },
+        factorsCatalog: new Map([
+          [2005401, { id: 2005401, name: 'Fast-Paced', factorType: 4, rarity: 1 }]
+        ]),
+        skillsCatalog: skills
+      });
+
+      const candidate = odds.whiteCandidates.find((entry) => entry.key === 'skill:20054');
+
+      expect(candidate).toMatchObject({ id: 200541, name: 'Fast-Paced', isGoldSource: true });
+      expect(candidate?.procPct).toBe(40);
+    });
+
+    it('counts the skill once when its gold skill is also listed', () => {
+      const probs = collectWhiteCandidateProbs({
+        skillIds: [200541, 102001211],
+        skillsCatalog: skills,
+        g1WinCount: 0,
+        includeScenario: false
+      });
+
+      expect(probs).toEqual([0.4]);
+    });
+  });
+
   it('filters non-white-eligible skills and weights gold/double-circle skills accurately', () => {
     const skills = makeSkillsCatalog();
     const probs = collectWhiteCandidateProbs({

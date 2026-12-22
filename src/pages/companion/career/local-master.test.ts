@@ -6,6 +6,30 @@ import {
 } from './local-master';
 
 describe('local-master catalog parsing and choice reward decoding', () => {
+  it('links an evolved skill to its gold skill only when the companion sends it', () => {
+    const wireSkill = {
+      description: '',
+      rarity: 6,
+      group_id: 0,
+      group_rate: 0,
+      disp_order: 10,
+      icon_id: 20011,
+      grade_value: 461,
+      base_cost: null,
+      tag_id: ''
+    };
+
+    const catalog = parseLocalMasterCatalog({
+      skills: [
+        { ...wireSkill, id: 102001211, name: 'Breakaway Scheme', evolves_from: 200541 },
+        { ...wireSkill, id: 101901111, name: 'Ultimate Uma Simp' }
+      ]
+    });
+
+    expect(catalog.skills.get(102001211)?.evolvesFrom).toBe(200541);
+    expect(catalog.skills.get(101901111)?.evolvesFrom).toBeUndefined();
+  });
+
   it('parses local master.mdb wire JSON into lookup maps including routes and NPC names', () => {
     const catalog = parseLocalMasterCatalog({
       source: 'local_master_mdb',
