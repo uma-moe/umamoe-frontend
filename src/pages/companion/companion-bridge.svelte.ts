@@ -33,12 +33,15 @@ import {
 } from './companion-ingest-forwarder';
 import {
   isClearedCareerRacePreview,
+  isSameSparkRun,
   parseCareerFactorsFromVeteransDelta,
   veteransDeltaCardIds,
   parseDesktopCompanionStatus,
   parseFollowedFriendRentalList,
   parseLiveCareerEvent,
   careerPacketLineage,
+  careerPacketTrainee,
+  extractPacketWinSaddleIds,
   parseLiveCareerFactors,
   parseLiveCareerInspiration,
   parseLiveCareerPacket,
@@ -56,6 +59,7 @@ import {
   toDesktopWireWindowAction,
   toDesktopWireWindowLayout,
   withEventCharaInfo,
+  withKnownWinSaddleIds,
   type ChoiceRewardOptionPayload,
   type DesktopCompanionStatus,
   type DesktopWindowAction,
@@ -1134,7 +1138,7 @@ export class CompanionBridgeSession {
         prevPacket.card_id > 0 &&
         packet.card_id > 0 &&
         prevPacket.card_id !== packet.card_id);
-    this.livePacket = packet;
+    this.livePacket = isNewRun ? packet : withKnownWinSaddleIds(prevPacket, packet);
     this.livePacketAt = timestamp;
     if (packet.kind === 'home') {
       this.liveEvent = null;
@@ -1354,16 +1358,8 @@ export class CompanionBridgeSession {
     }
 
     const prev = this.liveFactors;
-    const sameRunAsPrev =
-      prev !== null &&
-      ((factors.trained_chara_id > 0 &&
-        prev.trained_chara_id > 0 &&
-        factors.trained_chara_id === prev.trained_chara_id) ||
-        factors.trained_chara_id === 0 ||
-        (factors.card_id > 0 && prev.card_id === factors.card_id && factors.stage === 'reroll'));
-
     let merged: LiveCareerFactorsPayload = factors;
-    if (sameRunAsPrev && prev) {
+    if (prev && isSameSparkRun(prev, factors)) {
       const incomingHasStats = factors.stats.some((v) => v > 0);
       merged = {
         capture_id: factors.capture_id,
@@ -1386,27 +1382,7 @@ export class CompanionBridgeSession {
       };
     }
 
-    if (merged.stats.every((v) => v <= 0) && this.liveTurn) {
-      const matchesTurn =
-        merged.card_id === 0 ||
-        this.liveTurn.card_id === 0 ||
-        merged.card_id === this.liveTurn.card_id;
-      if (matchesTurn) {
-        merged = {
-          ...merged,
-          card_id: merged.card_id || this.liveTurn.card_id,
-          scenario_id: merged.scenario_id || this.liveTurn.scenario_id,
-          rank_score: merged.rank_score || this.liveTurn.evaluation_value || 0,
-          rarity: this.liveTurn.star || merged.rarity,
-          stats: [...this.liveTurn.stats],
-          aptitudes: merged.aptitudes ?? this.liveTurn.aptitudes,
-          skill_ids:
-            merged.skill_ids.length > 0
-              ? merged.skill_ids
-              : this.liveTurn.skills.map((s) => s.skill_id)
-        };
-      }
-    }
+    merged = this.#fillFactorsFromLiveRun(merged);
 
     const packet = this.livePacket;
     if (
@@ -1420,6 +1396,52 @@ export class CompanionBridgeSession {
     this.liveFactors = merged;
     this.liveRacePreview = null;
     this.#liveFactorsFromDirect = !fromVeteransDelta;
+  }
+
+  // The spark screen response can carry only the rank score and the rolled factors.
+  #fillFactorsFromLiveRun(factors: LiveCareerFactorsPayload): LiveCareerFactorsPayload {
+    // Idle training sends only a phase frame, so an earlier run's turn and packet can still be here.
+    const runCardId =
+      factors.card_id ||
+      this.livePhase?.card_id ||
+      this.livePacket?.card_id ||
+      this.liveTurn?.card_id ||
+      0;
+    const isSameRun = (source: { card_id: number }): boolean =>
+      source.card_id === 0 || source.card_id === runCardId;
+
+    const turn = this.liveTurn && isSameRun(this.liveTurn) ? this.liveTurn : null;
+    const packet = this.livePacket && isSameRun(this.livePacket) ? this.livePacket : null;
+    if (!turn && !packet) return factors;
+
+    // The last training.turn can predate the final skill shop, so prefer a packet at least as recent.
+    const isPacketCurrent = packet !== null && (!turn || packet.turn >= turn.turn);
+    const trainee = isPacketCurrent ? careerPacketTrainee(packet) : null;
+    const liveSkillIds = trainee?.skillIds.length
+      ? trainee.skillIds
+      : (turn?.skills.map((skill) => skill.skill_id) ?? []);
+
+    const filled: LiveCareerFactorsPayload = {
+      ...factors,
+      card_id: runCardId,
+      scenario_id: factors.scenario_id || turn?.scenario_id || packet?.scenario_id || 0,
+      rank_score: factors.rank_score || turn?.evaluation_value || 0,
+      aptitudes: factors.aptitudes ?? trainee?.aptitudes ?? turn?.aptitudes ?? null,
+      skill_ids: factors.skill_ids.length > 0 ? factors.skill_ids : liveSkillIds,
+      win_saddle_ids:
+        factors.win_saddle_ids.length > 0
+          ? factors.win_saddle_ids
+          : extractPacketWinSaddleIds(packet)
+    };
+
+    const hasStats = factors.stats.some((stat) => stat > 0);
+    if (hasStats) return filled;
+
+    return {
+      ...filled,
+      stats: trainee?.stats ?? turn?.stats ?? factors.stats,
+      rarity: turn?.star || factors.rarity
+    };
   }
 
   #applyLiveRacePreview(preview: LiveCareerRacePreviewPayload | null): void {

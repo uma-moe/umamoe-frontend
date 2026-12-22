@@ -199,6 +199,10 @@
       GENERAL_SPARK_PRESET
   );
 
+  // Without learned skills only the scenario spark is a candidate, so every roll would look rare.
+  // Empty win_saddle_ids is valid because a run can have no G1 wins.
+  const hasOddsData = $derived(factors.skill_ids.length > 0);
+
   const isPresetMode = $derived(activePreset.group !== 'general');
 
   const baseTargets = $derived<SparkRerollTargets>({
@@ -366,7 +370,8 @@
     return currentStep;
   });
 
-  const summaryOnly = $derived(isPresetMode && rollViewMode === 'current');
+  // Summary hides the target sparks that the white spark table already lists.
+  const summaryOnly = $derived(hasOddsData && isPresetMode && rollViewMode === 'current');
   const visibleRollHistory = $derived(rollViewMode === 'all' ? rollHistory : rollHistory.slice(-2));
 
   const inspectedRollEntry = $derived.by<ObservedRollEntry | null>(() => {
@@ -1158,189 +1163,203 @@
         onexportpreset={buildExportPreset}
       />
 
-      <div class="popover-anchor popover-anchor--filters">
-        <InspectPopover
-          label="Filter Blue and Pink sparks"
-          align="end"
-          onopenchange={(open) => {
-            filtersPopoverOpen = open;
-          }}
-        >
-          {#snippet trigger()}
-            <span
-              class="topbar-trigger"
-              class:is-open={filtersPopoverOpen}
-              class:is-active={explicitFilterCount > 0}
-            >
-              <Icon
-                name="tune"
-                size={12}
-              />
-              <span>
-                {explicitFilterCount > 0 ? `Blue / Pink (${explicitFilterCount})` : 'Blue / Pink'}
-              </span>
-            </span>
-          {/snippet}
-
-          <div class="filters-popover">
-            <div class="pop-head">
-              <strong>Blue & Pink Targets</strong>
-            </div>
-
-            <div class="filters-section">
-              <div class="filters-sec-head">
-                <span>Blue Stat</span>
-                <span>20% each</span>
-              </div>
-              <div class="filters-check-list">
-                {#each odds.blueStatTiers as stat (stat.shortLabel)}
-                  {@const statKey = CAREER_STAT_KEYS[stat.statIndex]}
-                  <div class="filters-check-row">
-                    <div class="filters-check-main">
-                      {#if statKey}
-                        <img
-                          class="filters-stat-icon"
-                          src={statIcon(statKey)}
-                          alt=""
-                          width="12"
-                          height="12"
-                          decoding="async"
-                        />
-                      {/if}
-                      <Checkbox
-                        id={`spark-filter-blue-${stat.statIndex}`}
-                        checked={wantedBlueStats.has(stat.statIndex)}
-                        label={`${stat.shortLabel} ${stat.value}`}
-                        onchange={() => toggleBlueTarget(stat.statIndex)}
-                      />
-                    </div>
-                    <span
-                      class="filters-meta"
-                      class:is-high={stat.threeStarPct >= 10}
-                      class:is-low={stat.threeStarPct === 0}
-                    >
-                      {stat.threeStarPct}% 3★
-                    </span>
-                  </div>
-                {/each}
-              </div>
-            </div>
-
-            <div class="filters-section">
-              <div class="filters-sec-head">
-                <span>Pink Aptitude</span>
-                <span>{formatSparkPct(odds.pinkPerAptPct)} each</span>
-              </div>
-              <div class="filters-pink-grid">
-                {#each odds.eligiblePinkKeys as key (key)}
-                  <Checkbox
-                    id={`spark-filter-pink-${key}`}
-                    checked={wantedPinkKeys.has(key)}
-                    label={PINK_APTITUDE_LABELS[key]}
-                    onchange={() => togglePinkTarget(key)}
-                  />
-                {/each}
-              </div>
-            </div>
-
-            <div class="filters-foot">
-              <span>Any 3★ Blue: {formatSparkPct(odds.any3StarBluePct)}</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={explicitFilterCount === 0}
-                onclick={clearBluePinkFilters}
+      {#if hasOddsData}
+        <div class="popover-anchor popover-anchor--filters">
+          <InspectPopover
+            label="Filter Blue and Pink sparks"
+            align="end"
+            onopenchange={(open) => {
+              filtersPopoverOpen = open;
+            }}
+          >
+            {#snippet trigger()}
+              <span
+                class="topbar-trigger"
+                class:is-open={filtersPopoverOpen}
+                class:is-active={explicitFilterCount > 0}
               >
-                Clear
-              </Button>
+                <Icon
+                  name="tune"
+                  size={12}
+                />
+                <span>
+                  {explicitFilterCount > 0 ? `Blue / Pink (${explicitFilterCount})` : 'Blue / Pink'}
+                </span>
+              </span>
+            {/snippet}
+
+            <div class="filters-popover">
+              <div class="pop-head">
+                <strong>Blue & Pink Targets</strong>
+              </div>
+
+              <div class="filters-section">
+                <div class="filters-sec-head">
+                  <span>Blue Stat</span>
+                  <span>20% each</span>
+                </div>
+                <div class="filters-check-list">
+                  {#each odds.blueStatTiers as stat (stat.shortLabel)}
+                    {@const statKey = CAREER_STAT_KEYS[stat.statIndex]}
+                    <div class="filters-check-row">
+                      <div class="filters-check-main">
+                        {#if statKey}
+                          <img
+                            class="filters-stat-icon"
+                            src={statIcon(statKey)}
+                            alt=""
+                            width="12"
+                            height="12"
+                            decoding="async"
+                          />
+                        {/if}
+                        <Checkbox
+                          id={`spark-filter-blue-${stat.statIndex}`}
+                          checked={wantedBlueStats.has(stat.statIndex)}
+                          label={`${stat.shortLabel} ${stat.value}`}
+                          onchange={() => toggleBlueTarget(stat.statIndex)}
+                        />
+                      </div>
+                      <span
+                        class="filters-meta"
+                        class:is-high={stat.threeStarPct >= 10}
+                        class:is-low={stat.threeStarPct === 0}
+                      >
+                        {stat.threeStarPct}% 3★
+                      </span>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+
+              <div class="filters-section">
+                <div class="filters-sec-head">
+                  <span>Pink Aptitude</span>
+                  <span>{formatSparkPct(odds.pinkPerAptPct)} each</span>
+                </div>
+                <div class="filters-pink-grid">
+                  {#each odds.eligiblePinkKeys as key (key)}
+                    <Checkbox
+                      id={`spark-filter-pink-${key}`}
+                      checked={wantedPinkKeys.has(key)}
+                      label={PINK_APTITUDE_LABELS[key]}
+                      onchange={() => togglePinkTarget(key)}
+                    />
+                  {/each}
+                </div>
+              </div>
+
+              <div class="filters-foot">
+                <span>Any 3★ Blue: {formatSparkPct(odds.any3StarBluePct)}</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={explicitFilterCount === 0}
+                  onclick={clearBluePinkFilters}
+                >
+                  Clear
+                </Button>
+              </div>
             </div>
-          </div>
-        </InspectPopover>
-      </div>
+          </InspectPopover>
+        </div>
+      {/if}
     </div>
   </header>
 
-  <div
-    class="verdict-strip"
-    class:has-controls={!isPresetMode}
-  >
+  {#if hasOddsData}
     <div
-      class="verdict-main"
-      aria-live="polite"
+      class="verdict-strip"
+      class:has-controls={!isPresetMode}
     >
-      {#if comparison}
-        <Badge tone={comparePickTone}>{comparePickLabel}</Badge>
-        {#if effectiveShouldContinue}
-          <Badge tone="warning">Reroll again</Badge>
+      <div
+        class="verdict-main"
+        aria-live="polite"
+      >
+        {#if comparison}
+          <Badge tone={comparePickTone}>{comparePickLabel}</Badge>
+          {#if effectiveShouldContinue}
+            <Badge tone="warning">Reroll again</Badge>
+          {/if}
+        {:else if odds.rerollsRemaining}
+          <Badge tone={singleVerdictTone}>{singleVerdictLabel}</Badge>
         {/if}
-      {:else if odds.rerollsRemaining}
-        <Badge tone={singleVerdictTone}>{singleVerdictLabel}</Badge>
-      {/if}
-      {#if odds.rerollsRemaining === 0}
-        <span class="verdict-text">No rerolls left</span>
-      {:else if hasActiveNeededTargets && bestRollNeededHits === learnedNeededCount}
-        <span class="verdict-text">All eligible Core sparks rolled</span>
-      {:else}
-        <span class="verdict-text">
-          <strong class="verdict-pct">{formatSparkPct(headlineBeatOneRollPct)}</strong>
-          {hasActiveNeededTargets ? 'for more Core' : 'for a better roll'} next try
-          {#if odds.rerollsRemaining > 1}
-            <span class="remaining">
-              ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} tries)
-            </span>
-          {/if}
-        </span>
-      {/if}
-    </div>
+        {#if odds.rerollsRemaining === 0}
+          <span class="verdict-text">No rerolls left</span>
+        {:else if hasActiveNeededTargets && bestRollNeededHits === learnedNeededCount}
+          <span class="verdict-text">All eligible Core sparks rolled</span>
+        {:else}
+          <span class="verdict-text">
+            <strong class="verdict-pct">{formatSparkPct(headlineBeatOneRollPct)}</strong>
+            {hasActiveNeededTargets ? 'for more Core' : 'for a better roll'} next try
+            {#if odds.rerollsRemaining > 1}
+              <span class="remaining">
+                ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} tries)
+              </span>
+            {/if}
+          </span>
+        {/if}
+      </div>
 
-    <div class="verdict-side">
-      {#if isPresetMode}
-        <span
-          class="verdict-summary-pair"
-          title={formatRollRarityTitle(bestRarity)}
-        >
-          <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
-            {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
-          </strong>
-          <strong class:is-good={bestRollNeededHits > 0}>
-            {bestRollNeededHits}/{totalPresetNeededCount} Core
-          </strong>
-          <span class="verdict-sub">{bestRollNiceHits} Good</span>
-        </span>
-      {:else}
-        <span
-          class="verdict-summary-pair"
-          title={formatRollRarityTitle(bestRarity)}
-        >
-          <span class={`rarity-pill tier-${bestRarity.rarityTier}`}>
-            {rollTierShortLabel(bestRarity.rarityTier)}
+      <div class="verdict-side">
+        {#if isPresetMode}
+          <span
+            class="verdict-summary-pair"
+            title={formatRollRarityTitle(bestRarity)}
+          >
+            <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
+              {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
+            </strong>
+            <strong class:is-good={bestRollNeededHits > 0}>
+              {bestRollNeededHits}/{totalPresetNeededCount} Core
+            </strong>
+            <span class="verdict-sub">{bestRollNiceHits} Good</span>
           </span>
-          <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
-            {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
-          </strong>
-          {#if bestRarity.topPct < 50}
-            <span class="verdict-sub">{formatSparkOneInN(bestRarity.topPct)}</span>
-          {/if}
-          <span class="verdict-sub">
-            {bestRarity.totalStars}★
-            <span
-              class:is-pos={starDeltaVsAvg > 0}
-              class:is-neg={starDeltaVsAvg < 0}
-            >
-              ({formatSignedOneDec(starDeltaVsAvg)})
+        {:else}
+          <span
+            class="verdict-summary-pair"
+            title={formatRollRarityTitle(bestRarity)}
+          >
+            <span class={`rarity-pill tier-${bestRarity.rarityTier}`}>
+              {rollTierShortLabel(bestRarity.rarityTier)}
+            </span>
+            <strong class={`rarity-pct tier-${bestRarity.rarityTier}`}>
+              {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
+            </strong>
+            {#if bestRarity.topPct < 50}
+              <span class="verdict-sub">{formatSparkOneInN(bestRarity.topPct)}</span>
+            {/if}
+            <span class="verdict-sub">
+              {bestRarity.totalStars}★
+              <span
+                class:is-pos={starDeltaVsAvg > 0}
+                class:is-neg={starDeltaVsAvg < 0}
+              >
+                ({formatSignedOneDec(starDeltaVsAvg)})
+              </span>
             </span>
           </span>
-        </span>
-        <SegmentedControl
-          label="Spark scoring focus"
-          compact
-          options={NORMAL_FOCUS_OPTIONS}
-          value={priority}
-          onchange={(next) => selectNormalFocus(next as SparkPriorityMode)}
-        />
-      {/if}
+          <SegmentedControl
+            label="Spark scoring focus"
+            compact
+            options={NORMAL_FOCUS_OPTIONS}
+            value={priority}
+            onchange={(next) => selectNormalFocus(next as SparkPriorityMode)}
+          />
+        {/if}
+      </div>
     </div>
-  </div>
+  {:else}
+    <div class="verdict-strip">
+      <div
+        class="verdict-main"
+        aria-live="polite"
+      >
+        <Badge>Not enough data</Badge>
+        <span class="verdict-text">Learned skills are missing</span>
+      </div>
+    </div>
+  {/if}
 
   {#if explicitFilterCount > 0}
     <div class="active-filter-bar">
@@ -1378,15 +1397,17 @@
     </div>
   {/if}
 
-  {#key activePreset.id}
-    <SparkRollTable
-      buckets={presetSkillBuckets}
-      {odds}
-      {characters}
-      preset={isPresetMode}
-      onpriority={cycleRowBucket}
-    />
-  {/key}
+  {#if hasOddsData}
+    {#key activePreset.id}
+      <SparkRollTable
+        buckets={presetSkillBuckets}
+        {odds}
+        {characters}
+        preset={isPresetMode}
+        onpriority={cycleRowBucket}
+      />
+    {/key}
+  {/if}
 
   {#if rollHistory.length > 1 || isPresetMode}
     <div class="rolls-bar">
@@ -1399,7 +1420,7 @@
         {/if}
       </div>
       <div class="rolls-bar-right">
-        {#if rollHistory.length > 2 || isPresetMode}
+        {#if rollHistory.length > 2 || (hasOddsData && isPresetMode)}
           <SegmentedControl
             label="Visible rolls"
             compact
@@ -1421,12 +1442,13 @@
     class:is-three={visibleRollHistory.length >= 3}
   >
     {#each visibleRollHistory as entry (entry.step)}
-      {@const isBest = rollHistory.length > 1 && entry.step === bestHistoryStep}
+      {@const isBest = hasOddsData && rollHistory.length > 1 && entry.step === bestHistoryStep}
       {@const isInspected = rollHistory.length > 1 && entry.step === inspectedRollEntry?.step}
       {@const visibleWhites = rollWhites(entry.roll.whites)}
+      {@const rarityTitle = hasOddsData ? formatRollRarityTitle(entry.rarity) : undefined}
       <button
         type="button"
-        class={`roll-col tier-${entry.rarity.rarityTier}`}
+        class={['roll-col', hasOddsData && `tier-${entry.rarity.rarityTier}`]}
         class:is-best={isBest}
         class:is-inspected={isInspected}
         class:is-clickable={rollHistory.length > 1}
@@ -1436,8 +1458,8 @@
           if (rollHistory.length > 1) selectInspectedRoll(entry.step);
         }}
         title={rollHistory.length > 1
-          ? `Click to inspect ${entry.label} below (${formatRollRarityTitle(entry.rarity)})`
-          : formatRollRarityTitle(entry.rarity)}
+          ? `Click to inspect ${entry.label} below${rarityTitle ? ` (${rarityTitle})` : ''}`
+          : rarityTitle}
       >
         <div class="roll-col-head">
           <div class="roll-col-title">
@@ -1445,15 +1467,17 @@
             {#if isBest}
               <Badge tone="success">Best</Badge>
             {/if}
-            <span class={`rarity-pill tier-${entry.rarity.rarityTier}`}>
-              {rollTierShortLabel(entry.rarity.rarityTier)}
-            </span>
+            {#if hasOddsData}
+              <span class={`rarity-pill tier-${entry.rarity.rarityTier}`}>
+                {rollTierShortLabel(entry.rarity.rarityTier)}
+              </span>
+            {/if}
           </div>
           <span
             class="roll-col-metric"
-            title={formatRollRarityTitle(entry.rarity)}
+            title={rarityTitle}
           >
-            {#if isPresetMode && totalPresetNeededCount > 0}
+            {#if hasOddsData && isPresetMode && totalPresetNeededCount > 0}
               <span
                 class="roll-need-count"
                 class:is-good={entry.neededHits > 0}
@@ -1461,9 +1485,11 @@
                 {entry.neededHits}/{totalPresetNeededCount}
               </span>
             {/if}
-            <span class={`rarity-pct tier-${entry.rarity.rarityTier}`}>
-              {formatRollRarityPct(entry.rarity.topPct, entry.rarity.bottomPct)}
-            </span>
+            {#if hasOddsData}
+              <span class={`rarity-pct tier-${entry.rarity.rarityTier}`}>
+                {formatRollRarityPct(entry.rarity.topPct, entry.rarity.bottomPct)}
+              </span>
+            {/if}
             {#if rollHistory.length > 1}
               <span
                 class="roll-inspect-pill"
@@ -1475,16 +1501,18 @@
           </span>
         </div>
 
-        <div
-          class="roll-quality-track"
-          title={formatRollRarityTitle(entry.rarity)}
-          aria-hidden="true"
-        >
-          <span
-            class={`roll-quality-fill tier-${entry.rarity.rarityTier}`}
-            style:width={`${rollQualityBarPct(entry.rarity.topPct)}%`}
-          ></span>
-        </div>
+        {#if hasOddsData}
+          <div
+            class="roll-quality-track"
+            title={rarityTitle}
+            aria-hidden="true"
+          >
+            <span
+              class={`roll-quality-fill tier-${entry.rarity.rarityTier}`}
+              style:width={`${rollQualityBarPct(entry.rarity.topPct)}%`}
+            ></span>
+          </div>
+        {/if}
 
         <div class="roll-col-body">
           <div class="roll-core-row">
@@ -1495,10 +1523,12 @@
                 level={entry.roll.blue.stars}
                 compact
                 matched={isBlueMatched(entry.roll.blue)}
-                chance={entry.roll.blue.stars === 3
+                chance={hasOddsData && entry.roll.blue.stars === 3
                   ? formatSparkPct(entry.rarity.blueTopPct)
                   : undefined}
-                title={`${chipTitle(entry.roll.blue)} (${formatSparkPct(entry.rarity.blueTopPct)}, ${formatSparkRarityOdds(entry.rarity.blueTopPct, entry.rarity.blueBottomPct)})`}
+                title={hasOddsData
+                  ? `${chipTitle(entry.roll.blue)} (${formatSparkPct(entry.rarity.blueTopPct)}, ${formatSparkRarityOdds(entry.rarity.blueTopPct, entry.rarity.blueBottomPct)})`
+                  : chipTitle(entry.roll.blue)}
               />
             {/if}
             {#if entry.roll.pink}
@@ -1508,10 +1538,12 @@
                 level={entry.roll.pink.stars}
                 compact
                 matched={isPinkMatched(entry.roll.pink)}
-                chance={entry.roll.pink.stars === 3
+                chance={hasOddsData && entry.roll.pink.stars === 3
                   ? formatSparkPct(entry.rarity.pinkTopPct)
                   : undefined}
-                title={`${chipTitle(entry.roll.pink)} (${formatSparkPct(entry.rarity.pinkTopPct)}, ${formatSparkRarityOdds(entry.rarity.pinkTopPct, entry.rarity.pinkBottomPct)})`}
+                title={hasOddsData
+                  ? `${chipTitle(entry.roll.pink)} (${formatSparkPct(entry.rarity.pinkTopPct)}, ${formatSparkRarityOdds(entry.rarity.pinkTopPct, entry.rarity.pinkBottomPct)})`
+                  : chipTitle(entry.roll.pink)}
               />
             {/if}
             {#if entry.roll.green}
@@ -1606,329 +1638,331 @@
     {/each}
   </div>
 
-  <div class="analytics-band">
-    <div class="chart-pane">
-      <div class="pane-head">
-        <SegmentedControl
-          label="Distribution chart metric"
-          compact
-          options={chartMetricOptions}
-          value={effectiveChartMetric}
-          onchange={(next) => {
-            chartMetric = next as ChartMetric;
-            hoveredBarIdx = null;
-          }}
-        />
-        <span class="pane-head-meta">{chartAvgLabel}</span>
-      </div>
+  {#if hasOddsData}
+    <div class="analytics-band">
+      <div class="chart-pane">
+        <div class="pane-head">
+          <SegmentedControl
+            label="Distribution chart metric"
+            compact
+            options={chartMetricOptions}
+            value={effectiveChartMetric}
+            onchange={(next) => {
+              chartMetric = next as ChartMetric;
+              hoveredBarIdx = null;
+            }}
+          />
+          <span class="pane-head-meta">{chartAvgLabel}</span>
+        </div>
 
-      <div
-        class="vbar-grid"
-        class:is-sparse={activeBuckets.length <= 4}
-        class:is-dense={activeBuckets.length > 9}
-        role="group"
-        aria-label="Spark reroll probability distribution"
-        onmouseleave={() => (hoveredBarIdx = null)}
-      >
-        {#each activeBuckets as bucket, idx (bucket.label)}
-          {@const barHeightPct = Math.max(5, Math.round((bucket.pct / maxBucketPct) * 100))}
-          {@const isOrig = bucket.isOriginal}
-          {@const isCand = Boolean(bucket.isCandidate)}
-          {@const isBetter = bucket.count > activeChartBestVal}
-          <button
-            type="button"
-            class="vbar-col"
-            class:is-orig={isOrig && !isCand}
-            class:is-cand={isCand}
-            class:is-better={isBetter && !isOrig && !isCand}
-            class:is-hovered={hoveredBarIdx === idx}
-            onmouseenter={() => (hoveredBarIdx = idx)}
-            onfocus={() => (hoveredBarIdx = idx)}
-            aria-label={`${bucket.label}, ${formatSparkPct(bucket.pct)}`}
-            title={`${bucket.label}, ${formatSparkPct(bucket.pct)} exact, ${formatSparkPct(bucket.cumAtLeastPct)} for ${bucket.count}+`}
-          >
-            <span class="vbar-pct vbar-pct--full">{formatSparkPct(bucket.pct)}</span>
-            {#if activeBuckets.length > 9}
-              <span class="vbar-pct vbar-pct--compact">{formatCompactBarPct(bucket.pct)}</span>
-            {/if}
-            <span class="vbar-track">
-              <span
-                class="vbar-fill"
-                style:height={`${barHeightPct}%`}
-              ></span>
-            </span>
-            <span
-              class="vbar-num"
-              class:is-orig-mark={isOrig && !isCand}
-              class:is-cand-mark={isCand}
+        <div
+          class="vbar-grid"
+          class:is-sparse={activeBuckets.length <= 4}
+          class:is-dense={activeBuckets.length > 9}
+          role="group"
+          aria-label="Spark reroll probability distribution"
+          onmouseleave={() => (hoveredBarIdx = null)}
+        >
+          {#each activeBuckets as bucket, idx (bucket.label)}
+            {@const barHeightPct = Math.max(5, Math.round((bucket.pct / maxBucketPct) * 100))}
+            {@const isOrig = bucket.isOriginal}
+            {@const isCand = Boolean(bucket.isCandidate)}
+            {@const isBetter = bucket.count > activeChartBestVal}
+            <button
+              type="button"
+              class="vbar-col"
+              class:is-orig={isOrig && !isCand}
+              class:is-cand={isCand}
+              class:is-better={isBetter && !isOrig && !isCand}
+              class:is-hovered={hoveredBarIdx === idx}
+              onmouseenter={() => (hoveredBarIdx = idx)}
+              onfocus={() => (hoveredBarIdx = idx)}
+              aria-label={`${bucket.label}, ${formatSparkPct(bucket.pct)}`}
+              title={`${bucket.label}, ${formatSparkPct(bucket.pct)} exact, ${formatSparkPct(bucket.cumAtLeastPct)} for ${bucket.count}+`}
             >
-              {activeBuckets.length > 9 ? bucket.label.replace('★', '') : bucket.label}
-            </span>
-            <span class="vbar-tag">
-              {#if isOrig && isCand}
-                both
-              {:else if isCand}
-                new
-              {:else if isOrig}
-                {comparison ? (odds.rerollsUsed > 1 ? 'kept' : 'orig') : 'now'}
+              <span class="vbar-pct vbar-pct--full">{formatSparkPct(bucket.pct)}</span>
+              {#if activeBuckets.length > 9}
+                <span class="vbar-pct vbar-pct--compact">{formatCompactBarPct(bucket.pct)}</span>
               {/if}
-            </span>
-          </button>
-        {/each}
-      </div>
+              <span class="vbar-track">
+                <span
+                  class="vbar-fill"
+                  style:height={`${barHeightPct}%`}
+                ></span>
+              </span>
+              <span
+                class="vbar-num"
+                class:is-orig-mark={isOrig && !isCand}
+                class:is-cand-mark={isCand}
+              >
+                {activeBuckets.length > 9 ? bucket.label.replace('★', '') : bucket.label}
+              </span>
+              <span class="vbar-tag">
+                {#if isOrig && isCand}
+                  both
+                {:else if isCand}
+                  new
+                {:else if isOrig}
+                  {comparison ? (odds.rerollsUsed > 1 ? 'kept' : 'orig') : 'now'}
+                {/if}
+              </span>
+            </button>
+          {/each}
+        </div>
 
-      <div class="pane-foot">
-        <span class="pane-foot-text">{chartFooterReadout}</span>
-        <div class="vbar-legend">
-          <span class="legend-item">
-            <span
-              class="legend-dot legend-dot--better"
-              aria-hidden="true"
-            ></span>
-            <span>Better</span>
-          </span>
-          <span class="legend-item">
-            <span
-              class="legend-dot legend-dot--orig"
-              aria-hidden="true"
-            ></span>
-            <span>{comparison ? (odds.rerollsUsed > 1 ? 'Kept' : 'Orig') : 'Now'}</span>
-          </span>
-          {#if comparison}
+        <div class="pane-foot">
+          <span class="pane-foot-text">{chartFooterReadout}</span>
+          <div class="vbar-legend">
             <span class="legend-item">
               <span
-                class="legend-dot legend-dot--cand"
+                class="legend-dot legend-dot--better"
                 aria-hidden="true"
               ></span>
-              <span>New</span>
+              <span>Better</span>
             </span>
-          {/if}
-        </div>
-      </div>
-    </div>
-
-    <div class="pools-pane">
-      <div class="pane-head">
-        <h3>Spark Pools</h3>
-        <div
-          class="pool-star-key"
-          aria-hidden="true"
-        >
-          <span class="spk-item">
-            <span class="spk-dot spk-dot--1"></span>
-            1★
-          </span>
-          <span class="spk-item">
-            <span class="spk-dot spk-dot--2"></span>
-            2★
-          </span>
-          <span class="spk-item">
-            <span class="spk-dot spk-dot--3"></span>
-            3★
-          </span>
-        </div>
-      </div>
-
-      <div class="pool-row">
-        <div class="pool-top">
-          <div class="pool-top-main">
-            <span class="pool-cat is-blue">Blue</span>
-            {#if inspectedRoll.blue}
-              <SparkItem
-                tone="blue"
-                name={inspectedRoll.blue.name}
-                level={inspectedRoll.blue.stars}
-                compact
-                matched={isBlueMatched(inspectedRoll.blue)}
-                title={chipTitle(inspectedRoll.blue)}
-              />
-            {:else}
-              <span class="pool-none">-</span>
-            {/if}
-          </div>
-          <span class="pool-odd">
-            {wantedBlueStats.size > 0 ? 'Target 3★' : '3★'}
-            <strong>{formatSparkPct(effective3StarBluePct)}</strong>
-            {#if odds.rerollsRemaining > 1}
-              ({formatSparkPct(remaining3StarBluePct)} in {odds.rerollsRemaining})
-            {:else if effective3StarBluePct > 0 && effective3StarBluePct < 50}
-              ({formatSparkOneInN(effective3StarBluePct)})
-            {/if}
-          </span>
-        </div>
-
-        <div class="pool-bar-stack">
-          <div
-            class="star-bar"
-            role="img"
-            aria-label={`Blue star odds: 1 star ${formatSparkPct(odds.blueStarPoolPct[0])}, 2 star ${formatSparkPct(odds.blueStarPoolPct[1])}, 3 star ${formatSparkPct(odds.blueStarPoolPct[2])}`}
-          >
-            <span
-              class="star-seg star-seg--1"
-              style:width={`${odds.blueStarPoolPct[0]}%`}
-            ></span>
-            <span
-              class="star-seg star-seg--2"
-              style:width={`${odds.blueStarPoolPct[1]}%`}
-            ></span>
-            <span
-              class="star-seg star-seg--3"
-              style:width={`${odds.blueStarPoolPct[2]}%`}
-            ></span>
-          </div>
-          <div class="pool-star-nums">
-            <span>
-              1★ <strong>{formatSparkPct(odds.blueStarPoolPct[0])}</strong>
+            <span class="legend-item">
+              <span
+                class="legend-dot legend-dot--orig"
+                aria-hidden="true"
+              ></span>
+              <span>{comparison ? (odds.rerollsUsed > 1 ? 'Kept' : 'Orig') : 'Now'}</span>
             </span>
-            <span class="pn-2">
-              2★ <strong>{formatSparkPct(odds.blueStarPoolPct[1])}</strong>
-            </span>
-            <span class="pn-3">
-              3★ <strong>{formatSparkPct(odds.blueStarPoolPct[2])}</strong>
-            </span>
-          </div>
-        </div>
-
-        <div class="blue-stat-grid">
-          {#each odds.blueStatTiers as stat (stat.shortLabel)}
-            {@const statKey = CAREER_STAT_KEYS[stat.statIndex]}
-            {@const isRolledStat = inspectedRoll.blue?.statIndex === stat.statIndex}
-            <button
-              type="button"
-              class="stat-cell-btn"
-              class:is-active={wantedBlueStats.has(stat.statIndex)}
-              class:is-rolled={isRolledStat}
-              onclick={() => toggleBlueTarget(stat.statIndex)}
-              title={`Click to target ${stat.shortLabel} (${stat.value}, ${stat.threeStarPct}% for 3★)${isRolledStat ? ', currently rolled' : ''}`}
-            >
-              <span class="stat-cell-top">
-                {#if statKey}
-                  <img
-                    src={statIcon(statKey)}
-                    alt=""
-                    width="11"
-                    height="11"
-                    decoding="async"
-                  />
-                {/if}
-                <span>{stat.shortLabel}</span>
+            {#if comparison}
+              <span class="legend-item">
+                <span
+                  class="legend-dot legend-dot--cand"
+                  aria-hidden="true"
+                ></span>
+                <span>New</span>
               </span>
-              <strong
-                class:is-high={stat.threeStarPct >= 10}
-                class:is-zero={stat.threeStarPct === 0}
-              >
-                {stat.threeStarPct}%
-              </strong>
-            </button>
-          {/each}
+            {/if}
+          </div>
         </div>
       </div>
 
-      <div class="pool-row">
-        <div class="pool-top">
-          <div class="pool-top-main">
-            <span class="pool-cat is-pink">Pink</span>
-            {#if inspectedRoll.pink}
-              <SparkItem
-                tone="pink"
-                name={inspectedRoll.pink.name}
-                level={inspectedRoll.pink.stars}
-                compact
-                matched={isPinkMatched(inspectedRoll.pink)}
-                title={chipTitle(inspectedRoll.pink)}
-              />
-            {:else}
-              <span class="pool-none">-</span>
-            {/if}
-          </div>
-          <span class="pool-odd">
-            {#if wantedPinkKeys.size > 0}
-              Target <strong>{formatSparkPct(odds.targetPinkHitPct)}</strong>
-            {:else}
-              {odds.eligiblePinkKeys.length} A/S ({formatSparkPct(odds.pinkPerAptPct)} ea)
-            {/if}
-          </span>
-        </div>
-
-        <div class="pool-bar-stack">
+      <div class="pools-pane">
+        <div class="pane-head">
+          <h3>Spark Pools</h3>
           <div
-            class="star-bar"
-            role="img"
-            aria-label={`Pink star odds: 1 star ${formatSparkPct(odds.rankStarPoolPct[0])}, 2 star ${formatSparkPct(odds.rankStarPoolPct[1])}, 3 star ${formatSparkPct(odds.rankStarPoolPct[2])}`}
+            class="pool-star-key"
+            aria-hidden="true"
           >
-            <span
-              class="star-seg star-seg--1"
-              style:width={`${odds.rankStarPoolPct[0]}%`}
-            ></span>
-            <span
-              class="star-seg star-seg--2"
-              style:width={`${odds.rankStarPoolPct[1]}%`}
-            ></span>
-            <span
-              class="star-seg star-seg--3"
-              style:width={`${odds.rankStarPoolPct[2]}%`}
-            ></span>
-          </div>
-          <div class="pool-star-nums">
-            <span>
-              1★ <strong>{formatSparkPct(odds.rankStarPoolPct[0])}</strong>
+            <span class="spk-item">
+              <span class="spk-dot spk-dot--1"></span>
+              1★
             </span>
-            <span class="pn-2">
-              2★ <strong>{formatSparkPct(odds.rankStarPoolPct[1])}</strong>
+            <span class="spk-item">
+              <span class="spk-dot spk-dot--2"></span>
+              2★
             </span>
-            <span class="pn-3">
-              3★ <strong>{formatSparkPct(odds.rankStarPoolPct[2])}</strong>
+            <span class="spk-item">
+              <span class="spk-dot spk-dot--3"></span>
+              3★
             </span>
           </div>
         </div>
 
-        <div class="pink-apt-grid">
-          {#each odds.eligiblePinkKeys as key (key)}
-            {@const isRolledApt = inspectedRoll.pink?.aptitudeKey === key}
-            <button
-              type="button"
-              class="apt-cell-btn"
-              class:is-active={wantedPinkKeys.has(key)}
-              class:is-rolled={isRolledApt}
-              onclick={() => togglePinkTarget(key)}
-              title={`Click to target ${PINK_APTITUDE_LABELS[key]} (${formatSparkPct(odds.pinkPerAptPct)})${isRolledApt ? ', currently rolled' : ''}`}
+        <div class="pool-row">
+          <div class="pool-top">
+            <div class="pool-top-main">
+              <span class="pool-cat is-blue">Blue</span>
+              {#if inspectedRoll.blue}
+                <SparkItem
+                  tone="blue"
+                  name={inspectedRoll.blue.name}
+                  level={inspectedRoll.blue.stars}
+                  compact
+                  matched={isBlueMatched(inspectedRoll.blue)}
+                  title={chipTitle(inspectedRoll.blue)}
+                />
+              {:else}
+                <span class="pool-none">-</span>
+              {/if}
+            </div>
+            <span class="pool-odd">
+              {wantedBlueStats.size > 0 ? 'Target 3★' : '3★'}
+              <strong>{formatSparkPct(effective3StarBluePct)}</strong>
+              {#if odds.rerollsRemaining > 1}
+                ({formatSparkPct(remaining3StarBluePct)} in {odds.rerollsRemaining})
+              {:else if effective3StarBluePct > 0 && effective3StarBluePct < 50}
+                ({formatSparkOneInN(effective3StarBluePct)})
+              {/if}
+            </span>
+          </div>
+
+          <div class="pool-bar-stack">
+            <div
+              class="star-bar"
+              role="img"
+              aria-label={`Blue star odds: 1 star ${formatSparkPct(odds.blueStarPoolPct[0])}, 2 star ${formatSparkPct(odds.blueStarPoolPct[1])}, 3 star ${formatSparkPct(odds.blueStarPoolPct[2])}`}
             >
-              <span>{PINK_APTITUDE_LABELS[key]}</span>
-            </button>
-          {/each}
-        </div>
-      </div>
+              <span
+                class="star-seg star-seg--1"
+                style:width={`${odds.blueStarPoolPct[0]}%`}
+              ></span>
+              <span
+                class="star-seg star-seg--2"
+                style:width={`${odds.blueStarPoolPct[1]}%`}
+              ></span>
+              <span
+                class="star-seg star-seg--3"
+                style:width={`${odds.blueStarPoolPct[2]}%`}
+              ></span>
+            </div>
+            <div class="pool-star-nums">
+              <span>
+                1★ <strong>{formatSparkPct(odds.blueStarPoolPct[0])}</strong>
+              </span>
+              <span class="pn-2">
+                2★ <strong>{formatSparkPct(odds.blueStarPoolPct[1])}</strong>
+              </span>
+              <span class="pn-3">
+                3★ <strong>{formatSparkPct(odds.blueStarPoolPct[2])}</strong>
+              </span>
+            </div>
+          </div>
 
-      <div class="pane-foot">
-        <span class="pane-foot-text">
-          {wantedPinkKeys.size > 0 ? '3★ Blue + Target Pink' : '3★ Blue + 2★+ Pink'}:
-          <strong>{formatSparkPct(blue3PlusPink2PlusPct)}</strong>
-          {#if odds.rerollsRemaining > 1}
-            ({formatSparkPct(remainingComboPct)} in {odds.rerollsRemaining})
-          {:else if blue3PlusPink2PlusPct > 0 && blue3PlusPink2PlusPct < 50}
-            ({formatSparkOneInN(blue3PlusPink2PlusPct)})
-          {/if}
-        </span>
-        {#if dirtPinkHit}
-          <span class="foot-tag is-good">Dirt Pink hit</span>
-        {:else if dirtEligible && isPresetMode}
-          <span class="foot-tag">Dirt {formatSparkPct(odds.pinkPerAptPct)}</span>
-        {:else if quietNote}
-          <span
-            class="foot-note-pill"
-            class:is-warn={quietNote.tone === 'warn'}
-            title={quietNote.text}
-          >
-            <Icon
-              name={quietNote.tone === 'warn' ? 'warning' : 'star'}
-              size={11}
-            />
-            <span>{quietNote.tone === 'warn' ? '+ half rate' : 'Tachyon upgrade'}</span>
+          <div class="blue-stat-grid">
+            {#each odds.blueStatTiers as stat (stat.shortLabel)}
+              {@const statKey = CAREER_STAT_KEYS[stat.statIndex]}
+              {@const isRolledStat = inspectedRoll.blue?.statIndex === stat.statIndex}
+              <button
+                type="button"
+                class="stat-cell-btn"
+                class:is-active={wantedBlueStats.has(stat.statIndex)}
+                class:is-rolled={isRolledStat}
+                onclick={() => toggleBlueTarget(stat.statIndex)}
+                title={`Click to target ${stat.shortLabel} (${stat.value}, ${stat.threeStarPct}% for 3★)${isRolledStat ? ', currently rolled' : ''}`}
+              >
+                <span class="stat-cell-top">
+                  {#if statKey}
+                    <img
+                      src={statIcon(statKey)}
+                      alt=""
+                      width="11"
+                      height="11"
+                      decoding="async"
+                    />
+                  {/if}
+                  <span>{stat.shortLabel}</span>
+                </span>
+                <strong
+                  class:is-high={stat.threeStarPct >= 10}
+                  class:is-zero={stat.threeStarPct === 0}
+                >
+                  {stat.threeStarPct}%
+                </strong>
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="pool-row">
+          <div class="pool-top">
+            <div class="pool-top-main">
+              <span class="pool-cat is-pink">Pink</span>
+              {#if inspectedRoll.pink}
+                <SparkItem
+                  tone="pink"
+                  name={inspectedRoll.pink.name}
+                  level={inspectedRoll.pink.stars}
+                  compact
+                  matched={isPinkMatched(inspectedRoll.pink)}
+                  title={chipTitle(inspectedRoll.pink)}
+                />
+              {:else}
+                <span class="pool-none">-</span>
+              {/if}
+            </div>
+            <span class="pool-odd">
+              {#if wantedPinkKeys.size > 0}
+                Target <strong>{formatSparkPct(odds.targetPinkHitPct)}</strong>
+              {:else}
+                {odds.eligiblePinkKeys.length} A/S ({formatSparkPct(odds.pinkPerAptPct)} ea)
+              {/if}
+            </span>
+          </div>
+
+          <div class="pool-bar-stack">
+            <div
+              class="star-bar"
+              role="img"
+              aria-label={`Pink star odds: 1 star ${formatSparkPct(odds.rankStarPoolPct[0])}, 2 star ${formatSparkPct(odds.rankStarPoolPct[1])}, 3 star ${formatSparkPct(odds.rankStarPoolPct[2])}`}
+            >
+              <span
+                class="star-seg star-seg--1"
+                style:width={`${odds.rankStarPoolPct[0]}%`}
+              ></span>
+              <span
+                class="star-seg star-seg--2"
+                style:width={`${odds.rankStarPoolPct[1]}%`}
+              ></span>
+              <span
+                class="star-seg star-seg--3"
+                style:width={`${odds.rankStarPoolPct[2]}%`}
+              ></span>
+            </div>
+            <div class="pool-star-nums">
+              <span>
+                1★ <strong>{formatSparkPct(odds.rankStarPoolPct[0])}</strong>
+              </span>
+              <span class="pn-2">
+                2★ <strong>{formatSparkPct(odds.rankStarPoolPct[1])}</strong>
+              </span>
+              <span class="pn-3">
+                3★ <strong>{formatSparkPct(odds.rankStarPoolPct[2])}</strong>
+              </span>
+            </div>
+          </div>
+
+          <div class="pink-apt-grid">
+            {#each odds.eligiblePinkKeys as key (key)}
+              {@const isRolledApt = inspectedRoll.pink?.aptitudeKey === key}
+              <button
+                type="button"
+                class="apt-cell-btn"
+                class:is-active={wantedPinkKeys.has(key)}
+                class:is-rolled={isRolledApt}
+                onclick={() => togglePinkTarget(key)}
+                title={`Click to target ${PINK_APTITUDE_LABELS[key]} (${formatSparkPct(odds.pinkPerAptPct)})${isRolledApt ? ', currently rolled' : ''}`}
+              >
+                <span>{PINK_APTITUDE_LABELS[key]}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="pane-foot">
+          <span class="pane-foot-text">
+            {wantedPinkKeys.size > 0 ? '3★ Blue + Target Pink' : '3★ Blue + 2★+ Pink'}:
+            <strong>{formatSparkPct(blue3PlusPink2PlusPct)}</strong>
+            {#if odds.rerollsRemaining > 1}
+              ({formatSparkPct(remainingComboPct)} in {odds.rerollsRemaining})
+            {:else if blue3PlusPink2PlusPct > 0 && blue3PlusPink2PlusPct < 50}
+              ({formatSparkOneInN(blue3PlusPink2PlusPct)})
+            {/if}
           </span>
-        {/if}
+          {#if dirtPinkHit}
+            <span class="foot-tag is-good">Dirt Pink hit</span>
+          {:else if dirtEligible && isPresetMode}
+            <span class="foot-tag">Dirt {formatSparkPct(odds.pinkPerAptPct)}</span>
+          {:else if quietNote}
+            <span
+              class="foot-note-pill"
+              class:is-warn={quietNote.tone === 'warn'}
+              title={quietNote.text}
+            >
+              <Icon
+                name={quietNote.tone === 'warn' ? 'warning' : 'star'}
+                size={11}
+              />
+              <span>{quietNote.tone === 'warn' ? '+ half rate' : 'Tachyon upgrade'}</span>
+            </span>
+          {/if}
+        </div>
       </div>
     </div>
-  </div>
+  {/if}
 
   <div class="usefulness-pane">
     <div class="pane-head">
