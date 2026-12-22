@@ -1,21 +1,25 @@
 <script lang="ts">
-  import Icon from '@/components/Icon.svelte';
+  import Button from '@/components/controls/Button.svelte';
+  import RunnerReport from './runners/RunnerReport.svelte';
+  import Card from '@/components/cards/Card.svelte';
+  import MeetingHistory from './meetings/MeetingHistory.svelte';
   import RaceFields from './RaceFields.svelte';
-  import { loadProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
+  import { loadCompetition, type CompetitionResults } from './load-competition';
+  import EventHistory from './EventHistory.svelte';
   import CompetitionHistory from './CompetitionHistory.svelte';
+  import MetricBar from '@/components/data/MetricBar.svelte';
   import DataTable from '@/components/data/DataTable.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
-  import TextField from '@/components/controls/TextField.svelte';
-  import { characterIcon, umaPortrait } from '@/lib/game-assets/art-links';
+  import { umaPortrait } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
-  import { formatProfileNumber as format } from '@/lib/profile/profile-display';
+  import { runningStyleName } from '@/lib/profile/profile-display';
   import type { ProfileResponse } from '../profile-repository';
-  import { recordDate, recordLabel, percent, type Runner } from '../records/records-data';
+  import type { Runner } from '../records/records-data';
   import { recordsRepository } from '../records/records-repository';
   import RecordError from '../records/RecordError.svelte';
-  import { meetingResults, leagueResults } from './results';
+  import type { RaceResult } from './results';
 
   interface Props {
     isOwner: boolean;
@@ -23,35 +27,65 @@
     mode: 'cm' | 'loh' | 'events';
     characters: ReadonlyMap<number, CharacterData>;
     profile: ProfileResponse;
+    initialEventId?: number;
+    reportEventId?: number;
+    tracker?: { results: CompetitionResults; refresh: () => void };
   }
-  let { isOwner, accountId, mode, characters, profile }: Props = $props();
-  let focus = $state<number | null>(null);
-  let query = $state('');
+
+  let {
+    isOwner,
+    accountId,
+    mode,
+    characters,
+    profile,
+    initialEventId,
+    reportEventId,
+    tracker
+  }: Props = $props();
   let attempt = $state(0);
+  let refreshed = $state<{ mode: Props['mode']; event: number }>();
+  let selected = $state.raw<{ event: RaceResult; runner: Runner }>();
+
+  const currentEventId = $derived(refreshed?.mode === mode ? refreshed.event : initialEventId);
   const request = $derived.by(() => {
     attempt;
-    return load(mode, accountId);
+    return tracker?.results ?? load(mode, accountId);
   });
-  const veteranCards = $derived(
-    new Map(profile.veterans?.map((row) => [row.trained_chara_id, row.card_id]))
-  );
-  const label = $derived(mode === 'cm' ? 'Champions Meeting' : 'League of Heroes');
+  const veteranCards = $derived.by(() => {
+    const cards = new Map<number, number>();
+    for (const veteran of profile.veterans ?? []) {
+      if (veteran.trained_chara_id != null && veteran.card_id != null) {
+        cards.set(veteran.trained_chara_id, veteran.card_id);
+      }
+    }
+
+    return cards;
+  });
 
   async function load(section: Props['mode'], id: string) {
     if (section === 'events') {
       return { kind: 'events' as const, events: await recordsRepository.events(id) };
     }
 
-    if (section === 'loh') {
-      const { results, runners } = await recordsRepository.leagues(id);
-      return { kind: 'races' as const, items: leagueResults(results, runners) };
-    }
+    return loadCompetition(section, id);
+  }
 
-    const [{ results, runners }, catalog] = await Promise.all([
-      recordsRepository.meetings(id),
-      loadProfileCatalog()
-    ]);
-    return { kind: 'races' as const, items: meetingResults(results, runners, catalog.meetings) };
+  function refresh(event: number) {
+    if (tracker) return tracker.refresh();
+
+    refreshed = { mode, event };
+    attempt++;
+  }
+
+  function onrunner(event: RaceResult, runner: Runner) {
+    selected = { event, runner };
+  }
+
+  function inspectRow(event: RaceResult, id: number | string | undefined) {
+    if (typeof id !== 'number') return;
+
+    const runner = event.runners.find((row) => row.veteran === id);
+    if (runner) onrunner(event, runner);
   }
 
   function runnerCard(runner: Runner) {
@@ -64,85 +98,93 @@
 
     return characters.get(card)?.name ?? 'Uma #' + card;
   }
-
-  function matches(values: string[]) {
-    return (
-      !query.trim() ||
-      values.some((text) => text.toLowerCase().includes(query.trim().toLowerCase()))
-    );
-  }
-
-  $effect(() => {
-    mode;
-    focus = null;
-    query = '';
-  });
 </script>
 
-{#snippet search(title: string, count: number, placeholder: string)}
-  <div class="toolbar">
-    <h2>
-      {title}
-      <span>{count}</span>
-    </h2>
-    <div class="search">
-      <TextField
-        id="result-search"
-        label="Search results"
-        type="search"
-        hideLabel
-        prefixIcon="search"
-        {placeholder}
-        bind:value={query}
-        oninput={() => (focus = null)}
-      />
-    </div>
-  </div>
-{/snippet}
-
-{#snippet runnerStats(runners: Runner[])}
-  <DataTable
-    compact
-    caption="Runner results"
-    columns={[
-      { key: 'name', label: 'Runner' },
-      {
-        key: 'rate',
-        label: 'Win %',
-        numeric: true,
-        sortValue: (row) => parseFloat(String(row.rate)) || 0
-      },
-      { key: 'races', label: 'Races', numeric: true },
-      { key: 'wins', label: '1st', numeric: true },
-      { key: 'second', label: '2nd', numeric: true },
-      { key: 'third', label: '3rd', numeric: true }
-    ]}
-    rows={runners.map((r) => ({
-      name: runnerName(r),
-      card: runnerCard(r) ?? 0,
-      races: r.races ?? '-',
-      wins: r.wins,
-      second: r.second,
-      third: r.third,
-      rate: percent(r.wins, r.races)
-    }))}
-  >
-    {#snippet cell(row, col)}
-      {#if col.key === 'name'}
-        <span class="runner">
-          {#if row.card}<Artwork
+{#snippet runnerStats(event: RaceResult)}
+  <Card padding="sm">
+    <div class="performance">
+      <h3>Runner performance</h3>
+      <DataTable
+        compact
+        plain
+        caption="Runner results"
+        rowKey="veteran"
+        onrowclick={(row) => inspectRow(event, row.veteran)}
+        columns={[
+          { key: 'name', label: 'Runner' },
+          {
+            key: 'rate',
+            label: 'Win %',
+            numeric: true
+          },
+          { key: 'races', label: 'Starts', numeric: true },
+          {
+            key: 'podium',
+            label: 'Top 3 %',
+            numeric: true,
+            priority: 'secondary'
+          },
+          { key: 'wins', label: '1st', numeric: true },
+          { key: 'second', label: '2nd', numeric: true },
+          { key: 'third', label: '3rd', numeric: true },
+          { key: 'action', label: 'Details', sortable: false }
+        ]}
+        rows={event.runners.map((r) => ({
+          veteran: r.veteran,
+          name: runnerName(r),
+          card: runnerCard(r) ?? 0,
+          races: r.races ?? '-',
+          wins: r.wins,
+          second: r.second,
+          third: r.third,
+          style: r.style ? runningStyleName(r.style) : '',
+          podium: r.races ? (r.wins + r.second + r.third) / r.races : '-',
+          rate: r.races ? r.wins / r.races : '-'
+        }))}
+      >
+        {#snippet cell(row, col)}
+          {#if col.key === 'name'}
+            <span class="runner">
+              {#if row.card}
+                <Artwork
+                  size="sm"
+                  shape="circle"
+                  alt=""
+                  src={umaPortrait(Number(row.card))}
+                />
+              {/if}
+              <strong title={String(row.name)}>{row.name}</strong>
+              {#if row.style}
+                <small>{row.style}</small>
+              {/if}
+            </span>
+          {:else if col.key === 'action'}
+            <Button
+              variant="secondary"
               size="sm"
-              shape="circle"
-              alt=""
-              src={umaPortrait(Number(row.card))}
-            />{/if}
-          <strong>{row.name}</strong>
-        </span>
-      {:else}
-        {row[col.key]}
-      {/if}
-    {/snippet}
-  </DataTable>
+              ariaLabel={'Details for ' + row.name}
+              onclick={() => inspectRow(event, row.veteran)}
+            >
+              Details
+            </Button>
+          {:else if col.key === 'rate' || col.key === 'podium'}
+            {@const value = row[col.key]}
+            {#if typeof value === 'number' && value >= 0}
+              <MetricBar
+                compact
+                value={Math.round(value * 1000) / 10}
+                tone={col.key === 'rate' ? 'accent' : 'success'}
+              />
+            {:else}
+              -
+            {/if}
+          {:else}
+            {row[col.key]}
+          {/if}
+        {/snippet}
+      </DataTable>
+    </div>
+  </Card>
 {/snippet}
 
 {#await request}
@@ -151,221 +193,113 @@
     label="Loading results"
   />
 {:then data}
+  {#if data.kind !== 'events' && data.unavailable && !tracker}
+    <div
+      class="calendar-error"
+      role="status"
+    >
+      Event calendar unavailable
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="refresh"
+        onclick={() => attempt++}
+      >
+        Retry
+      </Button>
+    </div>
+  {/if}
   {#if data.kind === 'events'}
-    {@const events = data.events.filter((e) => matches([recordLabel(e.type), String(e.id)]))}
-    {@render search('Events', events.length, 'Event name or ID')}
-    {#if data.events.length}
-      <DataTable
-        caption="Event results"
-        columns={[
-          { key: 'event', label: 'Event' },
-          { key: 'rank', label: 'Rank', numeric: true },
-          { key: 'score', label: 'Score', numeric: true },
-          { key: 'wins', label: 'Wins', numeric: true },
-          { key: 'clears', label: 'Clears', numeric: true },
-          { key: 'date', label: 'Updated' }
-        ]}
-        rows={events.map((e) => ({
-          event: recordLabel(e.type) + ' #' + e.id,
-          rank: e.rank ?? '-',
-          score: e.score?.toLocaleString('en-US') ?? '-',
-          wins: e.wins ?? '-',
-          clears: e.clears ?? '-',
-          date: recordDate(e.date)
-        }))}
-      />
-    {:else}
-      <EmptyState
-        title="No event results synced yet"
-        icon="timeline"
-        description="Event scores and placements will appear here after syncing."
-      />
-    {/if}
-  {:else}
-    {@const items = data.items.filter((item) =>
-      matches([item.title, item.subtitle, ...item.runners.map(runnerName)])
-    )}
-    {@render search(label, items.length, 'Competition, course or runner')}
-    {#if !items.length}
+    <EventHistory eventRows={data.events} />
+  {:else if data.kind === 'meetings'}
+    <MeetingHistory
+      {isOwner}
+      {accountId}
+      {characters}
+      initialEventId={currentEventId}
+      phases={data.phases}
+      onrefresh={refresh}
+      {reportEventId}
+      catalog={data.catalog}
+      meetings={data.items}
+      {runnerName}
+      {runnerCard}
+      {runnerStats}
+      {onrunner}
+      {veteranCards}
+    />
+  {:else if !data.items.length && reportEventId === undefined}
+    <Card padding="sm">
       <EmptyState
         icon="trophy"
-        description={data.items.length
-          ? 'Try a different search.'
-          : 'Placements and runner results will appear here after syncing.'}
-        title={data.items.length ? 'No matching results' : 'No results synced yet'}
+        description="Placements and runner results will appear here after syncing."
+        title="No results synced yet"
       />
-    {:else}
+    </Card>
+  {:else}
+    {#key mode}
       <CompetitionHistory
-        {items}
-        mode={mode === 'loh' ? 'loh' : 'cm'}
+        items={data.items}
         {runnerName}
         {runnerCard}
-        {focus}
-        onfocus={(id) => (focus = id)}
+        {onrunner}
+        {characters}
+        initialEventId={currentEventId}
+        phases={data.phases}
+        onrefresh={refresh}
+        {reportEventId}
       >
         {#snippet report(item)}
-          {@const league = item.league}
-          <section
-            class="meetings"
-            aria-label={item.title}
-          >
-            <div class="event-label">
-              <span class="identity">
-                <strong>{item.title}</strong>
-                <small>{item.subtitle}</small>
-              </span>
-              <span class="team">
-                {#each item.runners.slice(0, 3) as runner (runner.veteran)}
-                  {@const card = runnerCard(runner)}
-                  {#if card}<Artwork
-                      size="sm"
-                      shape="circle"
-                      src={umaPortrait(card)}
-                      alt={runnerName(runner)}
-                    />{/if}
-                {/each}
-              </span>
-              <span class="numbers">
-                <strong>{item.score}</strong>
-                <span class:champion={item.finalRank === 1}>
-                  {#if item.finalRank === 1}<Icon
-                      name="trophy"
-                      size={15}
-                    />{/if}{item.outcome}
-                </span>
-              </span>
-            </div>
-            <div class="details">
-              {#if item.rounds.length}
-                <div class="rounds">
-                  {#each item.rounds as round (round.round)}
-                    <div>
-                      <div class="name">
-                        <strong>
-                          {round.final && round.final > 0
-                            ? 'Final'
-                            : 'Round ' + round.round}{round.group ? ' / Group ' + round.group : ''}
-                        </strong>
-                        <small>{recordDate(round.date)}</small>
-                      </div>
-                      <div class="team">
-                        {#each round.team as veteran (veteran)}
-                          {@const card =
-                            veteranCards.get(veteran) ??
-                            item.runners.find((r) => r.veteran === veteran)?.card}
-                          {#if card}<Artwork
-                              size="xs"
-                              shape="circle"
-                              src={umaPortrait(card)}
-                              alt={characters.get(card)?.name ?? 'Uma #' + card}
-                            />{/if}
-                        {/each}
-                      </div>
-                      <div
-                        class="measure"
-                        class:champion={round.final === 1}
-                      >
-                        <strong>
-                          {round.wins}
-                          {round.wins === 1 ? 'win' : 'wins'} / {round.losses}
-                          {round.losses === 1 ? 'loss' : 'losses'}
-                        </strong>
-                        <small>
-                          {round.final && round.final > 0
-                            ? 'Placed #' + round.final
-                            : percent(round.wins, round.wins + round.losses) + ' wins'}
-                        </small>
-                      </div>
-                    </div>
-                  {/each}
-                </div>
-              {/if}
-              {#if league}
-                {#if league.score != null && league.perfect != null && league.perfect > 0 && league.score <= league.perfect}
-                  <div class="perfect">
-                    <span>Score progress</span>
-                    <progress
-                      value={league.score}
-                      max={league.perfect}
-                      aria-label="Points toward perfect score"
-                    ></progress>
-                    <b>{percent(league.score, league.perfect)}</b>
-                  </div>
-                {/if}
-                <div class="stats">
-                  {#if league.leagueRank != null}<span>
-                      League rank <strong>{league.leagueRank}</strong>
-                    </span>{/if}
-                  {#if league.perfect != null}<span>
-                      Perfect score <strong>{format(league.perfect)}</strong>
-                    </span>{/if}
-                  {#if league.score != null && league.perfect != null && league.perfect >= league.score}<span
-                    >
-                      Points short <strong>{format(league.perfect - league.score)}</strong>
-                    </span>{/if}
-                  {#if league.stage != null}<span>
-                      Stage <strong>
-                        {league.stage}{#if league.stageStep != null}
-                          / {league.stageStep}{/if}
-                      </strong>
-                    </span>{/if}
-                  {#if league.gauge != null}<span>
-                      Hero gauge <strong>{league.gauge}</strong>
-                    </span>{/if}
-                  {#if league.updated}<small>Updated {recordDate(league.updated)}</small>{/if}
-                  {#if league.rank && (league.final || league.finalist)}<strong>
-                      League #{format(league.rank)}
-                    </strong>{/if}{#if league.finalist}<strong>Finalist</strong>{/if}
-                  {#if league.honor}
-                    <span class="runner">
-                      <Artwork
-                        size="sm"
-                        shape="circle"
-                        alt=""
-                        src={characterIcon(league.honor)}
-                      />Hero
-                      <strong>
-                        {characters.get(league.honor * 100 + 1)?.name ?? '#' + league.honor}
-                      </strong>
-                    </span>
-                  {/if}
-                </div>
-              {/if}
+          {#if item.runners.length}
+            {@render runnerStats(item)}
+          {/if}
+          {#if item.fields.length}
+            {#key item.id}
               <RaceFields
                 fields={item.fields}
-                finalRound={item.rounds.find((r) => r.final !== null && r.final > 0)?.round}
+                totalRaces={item.record?.races}
+                rounds={item.rounds}
+                lookupCard={(veteran) =>
+                  item.runners.find((r) => r.veteran === veteran)?.card ??
+                  veteranCards.get(veteran)}
                 {accountId}
                 {characters}
                 meeting={item.id}
-                canImport={mode === 'cm' && isOwner}
+                canImport={false}
               />
-              {#if item.runners.length}<h3>Runner performance</h3>
-                {@render runnerStats(item.runners)}
-              {:else if league}
-                <small>No individual runner results synced.</small>
-              {/if}
-            </div>
-          </section>
+            {/key}
+          {/if}
         {/snippet}
       </CompetitionHistory>
-    {/if}
+    {/key}
   {/if}
 {:catch error}
-  <RecordError
-    {error}
-    retry={() => attempt++}
-  />
+  <Card padding="sm">
+    <RecordError
+      {error}
+      retry={() => attempt++}
+    />
+  </Card>
 {/await}
 
+{#if selected}
+  {@const { event, runner } = selected}
+  <RunnerReport
+    {event}
+    {runner}
+    {accountId}
+    {characters}
+    card={runnerCard(runner)}
+    name={runnerName(runner)}
+    veteran={profile.veterans?.find(
+      (row) =>
+        row.trained_chara_id === runner.veteran &&
+        (runner.card == null || runner.card === row.card_id)
+    )}
+    onclose={() => (selected = undefined)}
+  />
+{/if}
+
 <style>
-  @import '../records/records.css';
-  @import '../records/record-search.css';
-  @import '../records/record-stats.css';
   @import './profile-results.css';
-  .toolbar h2 span {
-    font-size: var(--font-sm);
-    color: var(--color-text-muted);
-    font-weight: 500;
-    margin-left: 4px;
-  }
 </style>

@@ -19,6 +19,7 @@
 
   interface Props {
     cards: StatSupport[];
+    placements: ReturnType<typeof placementLuck>;
     steps: CareerStep[];
     supports: ReadonlyMap<number, SupportCardData>;
     preference?: number;
@@ -26,7 +27,15 @@
     openDeck?: () => void;
   }
 
-  let { cards, steps, supports, preference = $bindable(), inspect, openDeck }: Props = $props();
+  let {
+    cards,
+    placements,
+    steps,
+    supports,
+    preference = $bindable(),
+    inspect,
+    openDeck
+  }: Props = $props();
   const id = $props.id();
   let selected = $state('');
   let expanded = $state<LuckMetric>();
@@ -35,7 +44,7 @@
   const card = $derived(cards.find((c) => String(c.position) === selected));
   const included = $derived(card ? [card] : cards);
   const preferred = $derived(preference ?? defaultPreference(cards));
-  const report = $derived(placementLuck({ steps, cards: included, preferred }));
+  const report = $derived(card ? placementLuck({ steps, cards: included, preferred }) : placements);
   const estimated = $derived(included.some((c) => c.estimated));
   const heading = $derived<Record<LuckMetric, string>>({
     friendship: card ? 'Friendship' : 'Any friendship',
@@ -148,7 +157,7 @@
     </div>
 
     {#if report.measured}
-      <div class="line heads">
+      <div class="line heads table-heading">
         <span>Outcome</span>
         <span
           class="odds"
@@ -304,4 +313,5 @@
 
 <style>
   @import './placement-luck.css';
+  @import '@/components/data/table-heading.css';
 </style>

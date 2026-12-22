@@ -1,6 +1,7 @@
 section {
   --series: var(--color-accent);
-  --segmented-compact-height: 32px;
+  --control-height: 32px;
+  --segmented-compact-height: var(--control-height);
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -28,8 +29,17 @@ h3 {
   font-size: var(--font-md);
   white-space: nowrap;
 }
-.filters {
+.search {
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
   margin-left: auto;
+}
+.search :global(input) {
+  font-size: var(--font-sm);
+}
+.filters {
+  flex: none;
 }
 .month {
   width: 142px;
@@ -45,7 +55,7 @@ ol {
   margin: 0;
 }
 li {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--color-border);
 }
 ol:last-child li:last-child .entry {
   padding-bottom: 0;
@@ -62,7 +72,6 @@ ol:last-child li:last-child .entry {
   padding-block: var(--space-2);
   white-space: nowrap;
 }
-.labels,
 small,
 .rank,
 .extra,
@@ -70,12 +79,12 @@ small,
 .matched {
   color: var(--color-text-muted);
 }
-.labels,
 small,
 .matched {
   font-size: var(--font-xs);
 }
 .labels {
+  min-height: 34px;
   padding-block: var(--space-1);
 }
 .entry > :first-child {
@@ -110,7 +119,7 @@ small {
 .share {
   justify-content: flex-end;
 }
-.share > span {
+.share > span:not(.meter) {
   width: 4.2em;
 }
 .meter {
@@ -119,10 +128,40 @@ small {
   height: 8px;
   border-radius: var(--radius-xs);
 }
-.meter div {
+.meter > span {
+  display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--series);
+}
+.personal {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+section :global(.empty.compact) {
+  border: 0;
+  box-shadow: none;
+  min-height: 96px;
+  padding: var(--space-2);
+}
+.my-pulls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--font-xs);
+}
+.my-pulls :global(.ui-button) {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+.mean {
+  display: block;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  font-size: var(--font-xs);
 }
 .primary {
   color: var(--series);
@@ -130,16 +169,26 @@ small {
 strong.primary {
   font-size: var(--font-md);
 }
-.detail-action :global(.icon-button) {
+button.entry {
+  background: transparent;
+  border: 0;
+  padding-inline: 0;
   width: 100%;
-  max-width: 32px;
-  height: 32px;
+  color: inherit;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+button.entry:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 .detail-action {
   display: flex;
   justify-content: center;
+  align-items: center;
+  color: var(--color-accent);
 }
-.detail-action :global([aria-expanded='true'] svg) {
+[aria-expanded='true'] .detail-action :global(svg) {
   transform: rotate(180deg);
 }
 .detail {
@@ -170,15 +219,29 @@ td {
 th:first-child {
   text-align: left;
 }
-thead {
-  color: var(--color-text-muted);
+thead th {
+  height: 34px;
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 tbody tr {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--color-border);
 }
 .notice {
   font-size: var(--font-sm);
   justify-content: space-between;
+}
+@container (max-width:900px) {
+  header {
+    flex-wrap: wrap;
+  }
+  .search {
+    min-width: 160px;
+  }
+  .filters {
+    margin-left: auto;
+  }
 }
 @container (max-width:890px) {
   .entry {
@@ -216,6 +279,11 @@ tbody tr {
   }
 }
 @container (max-width:570px) {
+  .search {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: none;
+  }
   .entry {
     grid-template-columns: 20px minmax(0, 1fr) minmax(0, 0.52fr) 90px 32px;
     font-size: var(--font-xs);
@@ -262,7 +330,35 @@ tbody tr {
     gap: var(--space-1);
   }
   .entry {
-    grid-template-columns: 16px minmax(0, 1fr) 44px 78px 28px;
+    grid-template-columns: 16px minmax(0, 1fr) minmax(78px, auto) 28px;
+    row-gap: 2px;
+  }
+  .labels .share,
+  .personal + .meta {
+    display: none;
+  }
+  .copy strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rank,
+  .identity {
+    grid-row: 1 / 3;
+  }
+  .detail-action {
+    grid-area: 1 / 4 / 3;
+  }
+  .entry:not(.labels) .share {
+    grid-area: 2 / 3;
+    flex-direction: row;
+    font-size: 11px;
+  }
+  .meter {
+    flex: 1;
+    width: auto;
+  }
+  .primary {
+    grid-area: 1 / 3;
   }
   .filters {
     gap: var(--space-1);
@@ -293,6 +389,10 @@ tbody tr {
 }
 
 @container (max-width:330px) {
+  .mean {
+    white-space: normal;
+    font-size: 11px;
+  }
   .identity .pickup:not([hidden]) {
     display: none;
   }

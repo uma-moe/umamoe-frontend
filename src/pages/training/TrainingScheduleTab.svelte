@@ -1,7 +1,7 @@
 <script lang="ts">
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { umaOutfitIcon } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { compareCareerSchedules, type TraineeGoalRace } from './training-analysis';
   import { DEFAULT_TRAINEE_GOAL_SCHEDULES } from './training-repository';
@@ -156,7 +156,7 @@
           <Badge tone={idx === 0 ? 'success' : 'neutral'}>{idx === 0 ? 'P1' : `#${idx + 1}`}</Badge>
           {#if cardId}
             <img
-              src={umaPortrait(cardId)}
+              src={umaOutfitIcon(cardId, 'normal')}
               alt={traineeName(cardId)}
               width="28"
               height="28"

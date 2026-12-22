@@ -11,7 +11,8 @@ export function examplePace(id: number): PaceScenario {
   const turns = new Map<number, PaceTurn>();
   for (let turn = 1; turn <= 72; turn++) {
     const t = turn - 1;
-    const median = Math.round(445 + 22 * t + 0.078 * t * t);
+    const inheritances = Number(turn >= 31) + Number(turn >= 55);
+    const median = Math.round(445 + 22 * t + 0.078 * t * t + 30 * inheritances);
     const spread = 75 + 3 * t;
     const stats = exampleReference(median, spread);
     turns.set(turn, {

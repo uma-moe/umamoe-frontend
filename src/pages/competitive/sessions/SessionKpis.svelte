@@ -1,4 +1,6 @@
 <script lang="ts">
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { portrait, styleColors } from '../analysis-view';
@@ -20,6 +22,15 @@
         ></i>
       {/if}
       {kpi.label}
+      {#if kpi.description}
+        <InspectPopover
+          label={'About ' + kpi.label}
+          openOnHover
+        >
+          {#snippet trigger()}<InfoIcon />{/snippet}
+          <span class="kpi-description">{kpi.description}</span>
+        </InspectPopover>
+      {/if}
     </span>
     {#if kpi.action}
       <span class="kpi-action">

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { finalStanding, parseRank, readPaceScenarios } from '../turn-pace';
+import { ratingBound, finalStanding, parseRank, readPaceScenarios } from '../turn-pace';
 import { analyzeTrainingRun } from '../training-analysis';
 import { exampleRun } from '../logs/example';
-import { paceReport } from './pace';
+import { nextRatingTarget, paceReport } from './pace';
 import { careerSteps } from './turns';
 import { luckMoments } from './moments';
 
@@ -23,6 +23,17 @@ function read(points: unknown[]) {
     scenarios: [{ scenario_id: 5, sample_runs: 55, score_percentiles: band, turn_curves: points }]
   }).get(5);
 }
+
+it('shows only a known rating bound outside sparse benchmark cutoffs', () => {
+  const scenario = read([]);
+
+  expect(ratingBound(610, scenario)?.label).toBe('>P99');
+  expect(ratingBound(350, scenario)?.label).toBe('<P10');
+  expect(ratingBound(598, scenario)).toBeNull();
+  expect(ratingBound(null, scenario)).toBeNull();
+  expect(ratingBound(0, scenario)).toBeNull();
+  expect(ratingBound(610, undefined)).toBeNull();
+});
 
 describe('turn percentiles', () => {
   it('uses the entire measured range and gives a tied value the middle of its ranks', () => {
@@ -110,6 +121,23 @@ it('measures repeated hint levels without inventing gains across missing data', 
 });
 
 describe('final log score', () => {
+  it('finds the next measured rating target and gap from a complete distribution', () => {
+    const scenario = { id: 5, runs: 101, turns: new Map(), rating: { anchors: [], percentiles } };
+
+    const next = nextRatingTarget(scenario, 534, 67);
+
+    expect(next).toEqual({ rank: 75, rating: 550, gap: 16 });
+    expect(nextRatingTarget(scenario, 600, 100)).toBeNull();
+  });
+
+  it('skips tied targets and does not invent a maximum for legacy samples', () => {
+    const scenario = read([]);
+    if (!scenario) throw new Error('Missing scenario');
+
+    expect(nextRatingTarget(scenario, 550, 75)).toEqual({ rank: 90, rating: 580, gap: 30 });
+    expect(nextRatingTarget(scenario, 598, 99)).toBeNull();
+  });
+
   it('uses the game rating and compares it with the median finish', () => {
     expect(finalStanding(550, read([]))).toEqual({ rank: 75, difference: 50, runs: 55 });
   });

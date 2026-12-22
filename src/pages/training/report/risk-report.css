@@ -29,7 +29,7 @@ h3 {
 }
 h4 {
   margin: 16px 0 6px;
-  font-size: var(--font-base);
+  font-size: var(--font-md);
 }
 select,
 button {
@@ -40,6 +40,31 @@ button {
   cursor: pointer;
   padding: 5px 8px;
   font: inherit;
+}
+.scope select {
+  min-height: var(--control-height);
+  background: var(--factor-field-bg);
+  border-color: var(--factor-field-border);
+  border-radius: var(--radius-md);
+  color: var(--factor-field-text);
+}
+.scope select:hover {
+  border-color: var(--border-secondary);
+}
+@container (max-width:360px) {
+  .scope {
+    gap: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  .scope select {
+    padding-inline: var(--space-1);
+  }
+  .scope :global(.segments button) {
+    padding-inline: var(--space-1);
+  }
+  .framed .scope .title h4 {
+    font-size: var(--font-sm);
+  }
 }
 .figures {
   border-block: 1px solid var(--border-primary);
@@ -119,6 +144,7 @@ button:hover {
 @container (max-width:470px) {
   .figures {
     grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-1) var(--space-2);
   }
   .figures strong {
     font-size: var(--font-md);
@@ -253,12 +279,10 @@ button:hover {
 .series span {
   position: absolute;
   inset: auto 0 50%;
-  background: var(--color-success);
 }
 .series span.below {
   top: 50%;
   bottom: auto;
-  background: var(--color-warning);
 }
 .bounds {
   margin-top: 5px;
@@ -269,4 +293,93 @@ button:hover {
 }
 .bounds .report-note:has(:global(details[open])) {
   flex-basis: 100%;
+}
+
+.framed,
+.framed .overview,
+.framed .other {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.framed .analysis {
+  gap: var(--space-2);
+}
+.framed .rolls {
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+}
+.framed .overview:has(:global(.ui-button[aria-expanded='true'])),
+.framed .analysis:has(:global([aria-expanded='true'])) {
+  align-items: start;
+}
+.framed .analysis :global(.placements h4) {
+  font-size: var(--font-lg);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.framed h4 {
+  margin: 0;
+  font-size: var(--font-lg);
+}
+.framed .roll-heading h4 {
+  font-size: var(--font-sm);
+}
+.framed .more,
+.framed .bounds {
+  margin: var(--space-1) 0 0;
+}
+.framed .more {
+  justify-content: flex-end;
+}
+.framed .moments button {
+  padding: var(--space-1) 0;
+}
+.framed .series {
+  height: 96px;
+}
+.framed .histogram {
+  gap: var(--space-1);
+}
+.framed .histogram > div {
+  min-width: 32px;
+}
+@container (max-width: 340px) {
+  .framed .histogram {
+    gap: 2px;
+  }
+}
+.framed .moments button:last-child {
+  border-bottom: none;
+}
+.framed .figures {
+  border-top: 0;
+  padding: 0 0 var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+.framed .opportunities {
+  display: grid;
+  gap: var(--space-1);
+}
+.framed .other p {
+  margin: var(--space-1) 0;
+}
+.framed .other .links {
+  padding: var(--space-1) 0;
+}
+.framed .other h4 {
+  margin-bottom: var(--space-2);
+}
+@container (min-width: 960px) {
+  .framed .paired,
+  .framed .analysis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 470px) {
+  .framed .opportunities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -7,6 +7,7 @@
     id: string;
     label: string;
     badge?: string;
+    ariaLabel?: string;
     icon?: IconName;
     description?: string;
     href?: string;
@@ -184,6 +185,7 @@
         class="tab"
         class:active={value === item.id}
         href={item.href}
+        aria-label={item.ariaLabel}
         data-scroll-to-top={item.scrollToTop === false ? 'false' : undefined}
         aria-current={value === item.id ? 'page' : undefined}
         onpointerenter={item.onintent}

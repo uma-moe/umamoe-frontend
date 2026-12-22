@@ -1,11 +1,12 @@
 <script lang="ts">
   import { recordsAccess } from '@/services/auth/auth-state';
-  import { rankingLinks } from '@/routes/ranking-links';
+  import RankingsNavigation from './RankingsNavigation.svelte';
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { onMount } from 'svelte';
   import AppPage from '@/layouts/AppPage.svelte';
-  import Icon from '@/components/Icon.svelte';
+  import Card from '@/components/cards/Card.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
   import LeaderboardRow from '@/components/data/LeaderboardRow.svelte';
@@ -15,7 +16,7 @@
   import type { PagedResult, RankingTab, TrainerRanking } from '@/pages/clubs/community-types';
   import RankingsFilters from './RankingsFilters.svelte';
   import RankingsPaginator from './RankingsPaginator.svelte';
-  import { pageSizeOptions, rankingYears, readRankingsRouteState } from './rankings-options';
+  import { rankingYears, readRankingsRouteState } from './rankings-options';
 
   const today = new Date();
 
@@ -156,175 +157,170 @@
 </script>
 
 <svelte:head>
-  <title>Trainer Rankings · uma.moe</title>
+  <title>Trainer Rankings / uma.moe</title>
   <meta
     name="description"
     content="Global Uma Musume trainer fan rankings, recent gains, and all-time performance."
   />
 </svelte:head>
+{#snippet navigation()}
+  <RankingsNavigation current="fans" />
+{/snippet}
 <AppPage
   routeId="rankings"
+  actions={$recordsAccess ? navigation : undefined}
   title="Trainer Rankings"
-  description="Global trainer fan rankings monthly, all-time, and recent gains."
+  description={$recordsAccess
+    ? undefined
+    : 'Global trainer fan rankings monthly, all-time, and recent gains.'}
+  compactHeading={$recordsAccess}
   width="wide"
 >
-  {#if $recordsAccess}
-    <Tabs
-      label="Rankings"
-      items={rankingLinks}
-      value="fans"
-    />
-  {/if}
-  <div class="ranking-tabs">
-    <Tabs
-      label="Ranking period"
-      items={[
-        { id: 'monthly', label: 'Monthly', icon: 'calendar' },
-        { id: 'alltime', label: 'All-Time', icon: 'trophy' },
-        { id: 'gains', label: 'Gains', icon: 'trending-up' }
-      ]}
-      value={tab}
-      onchange={selectTab}
-    />
-  </div>
-  <RankingsFilters
-    {tab}
-    bind:search
-    bind:month
-    bind:year
-    bind:alltimeSort
-    bind:gainsSort
-    {years}
-    onsearch={changeSearch}
-    onfilterchange={changeFilter}
-    onclear={clearSearch}
-  />
-  {#if loading}
-    <Spinner
-      centered
-      minHeight="220px"
-      label="Loading rankings…"
-    />
-  {:else if error}
-    <Banner
-      title="Ranking data unavailable"
-      tone="danger"
-    >
-      <p>{error}</p>
-      <Button
-        variant="secondary"
-        size="sm"
-        onclick={() => void load(true)}
-      >
-        Retry
-      </Button>
-    </Banner>
-  {:else if !result?.items.length}
-    <div class="no-results">
-      <Icon
-        name="search"
-        size={42}
+  <div
+    class="fan-board"
+    class:gains={tab === 'gains'}
+  >
+    <div class="toolbar">
+      <Tabs
+        compact
+        variant="pills"
+        label="Ranking period"
+        items={[
+          { id: 'monthly', label: 'Monthly', icon: 'calendar' },
+          { id: 'alltime', label: 'All-Time', icon: 'trophy' },
+          { id: 'gains', label: 'Gains', icon: 'trending-up' }
+        ]}
+        value={tab}
+        onchange={selectTab}
       />
-      <p>No rankings found.</p>
+      <RankingsFilters
+        {tab}
+        bind:search
+        bind:month
+        bind:year
+        bind:alltimeSort
+        bind:gainsSort
+        {years}
+        onsearch={changeSearch}
+        onfilterchange={changeFilter}
+        onclear={clearSearch}
+      />
     </div>
-  {:else}
-    <section
-      use:virtualScroll={{
-        items: result.items,
-        searchText: (entry) =>
-          [
-            entry.name,
-            entry.viewerId,
-            entry.circleName,
-            ...entry.stats.map((stat) => stat.value)
-          ].join(' '),
-        key: (entry) => entry.viewerId,
-        estimate: 60,
-        onrange: (range) => (virtualRange = range)
-      }}
-      class="leaderboard"
-      aria-label="Trainer ranking results"
-    >
-      {#each result.items.slice(virtualRange.start, virtualRange.end) as entry, localIndex (entry.viewerId)}
-        {@const index = virtualRange.start + localIndex}
-        <div data-virtual-index={index}>
-          <LeaderboardRow
-            rank={entry.rank}
-            name={entry.name}
-            group={entry.circleId ? entry.circleName || 'Club' : undefined}
-            groupHref={entry.circleId ? `/circles/${entry.circleId}` : undefined}
-            stats={entry.stats}
-          />{#if index % 20 === 19 && index < result.items.length - 1 && index < 60}
-            <ContentAd
-              routeId="rankings"
-              index={1 + Math.floor(index / 20)}
-            />
-          {/if}
-        </div>
-      {/each}
-    </section>
-  {/if}
-  <RankingsPaginator
-    {page}
-    bind:pageSize
-    {result}
-    onpage={(value) => {
-      page = value;
-      writeQuery();
-      void load();
-    }}
-    onpagesizechange={changeFilter}
-  />
+    <Card padding="sm">
+      {#if loading}
+        <Spinner
+          centered
+          minHeight="220px"
+          label="Loading rankings…"
+        />
+      {:else if error}
+        <Banner
+          title="Ranking data unavailable"
+          tone="danger"
+        >
+          <p>{error}</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => void load(true)}
+          >
+            Retry
+          </Button>
+        </Banner>
+      {:else if !result?.items.length}
+        <EmptyState
+          icon="search"
+          title="No rankings found."
+        >
+          {#snippet actions()}
+            {#if committedSearch}
+              <Button
+                size="sm"
+                variant="secondary"
+                onclick={clearSearch}
+              >
+                Clear search
+              </Button>
+            {/if}
+          {/snippet}
+        </EmptyState>
+      {:else}
+        {@const sharedHeadings = result.items.length > 1}
+        {#if sharedHeadings}
+          <div
+            class="columns table-heading"
+            aria-hidden="true"
+          >
+            <span>Rank</span>
+            <span>Trainer</span>
+            <div class="labels">
+              {#each result.items[0]?.stats ?? [] as stat}
+                <span
+                  class:mobile-hidden={stat.mobileHidden}
+                  class:emphasized={stat.emphasized}
+                >
+                  {stat.label}
+                </span>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        <section
+          use:virtualScroll={{
+            items: result.items,
+            searchText: (entry) =>
+              [
+                entry.name,
+                entry.viewerId,
+                entry.circleName,
+                ...entry.stats.map((stat) => stat.value)
+              ].join(' '),
+            key: (entry) => entry.viewerId,
+            estimate: 46,
+            onrange: (range) => (virtualRange = range)
+          }}
+          class="leaderboard"
+          aria-label="Trainer ranking results"
+        >
+          {#each result.items.slice(virtualRange.start, virtualRange.end) as entry, localIndex (entry.viewerId)}
+            {@const index = virtualRange.start + localIndex}
+            <div data-virtual-index={index}>
+              <LeaderboardRow
+                {sharedHeadings}
+                rank={entry.rank}
+                name={entry.name}
+                group={entry.circleId ? entry.circleName || 'Club' : undefined}
+                groupHref={entry.circleId ? `/circles/${entry.circleId}` : undefined}
+                stats={entry.stats}
+              />
+              {#if index % 20 === 19 && index < result.items.length - 1 && index < 60}
+                <ContentAd
+                  routeId="rankings"
+                  index={1 + Math.floor(index / 20)}
+                />
+              {/if}
+            </div>
+          {/each}
+        </section>
+      {/if}
+      <div class="footer">
+        <RankingsPaginator
+          {page}
+          bind:pageSize
+          {result}
+          onpage={(value) => {
+            page = value;
+            writeQuery();
+            void load();
+          }}
+          onpagesizechange={changeFilter}
+        />
+      </div>
+    </Card>
+  </div>
 </AppPage>
 
 <style>
-  .ranking-tabs :global(.tabs) {
-    gap: 4px;
-    padding: 4px;
-    border-color: var(--tab-bar-border);
-    border-radius: 10px;
-    background: var(--tab-bar-bg);
-  }
-  .ranking-tabs :global(.tab) {
-    gap: 8px;
-    padding: 10px 16px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    color: var(--tab-btn-color);
-    font-size: 0.875rem;
-    font-weight: 500;
-    box-shadow: none;
-  }
-  .ranking-tabs :global(.tab:hover) {
-    background: var(--tab-btn-hover-bg);
-    color: var(--text-primary);
-  }
-  .ranking-tabs :global(.tab.active) {
-    background: rgb(255 183 77/0.12);
-    color: var(--accent-warning);
-    border-color: rgb(255 183 77/0.25);
-  }
-  .no-results {
-    min-height: 220px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    color: var(--color-text-muted);
-  }
-  .no-results {
-    flex-direction: column;
-    gap: 4px;
-  }
-  .no-results :global(svg) {
-    color: var(--text-disabled);
-  }
-  .no-results p {
-    margin: 0;
-    color: var(--text-secondary);
-  }
-  .leaderboard {
-    display: grid;
-    gap: 6px;
-  }
+  @import './fan-rankings.css';
+  @import '@/components/data/table-heading.css';
 </style>

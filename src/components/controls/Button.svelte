@@ -19,6 +19,7 @@
     ariaControls?: string;
     ariaCurrent?: 'page';
     href?: string;
+    linkState?: string;
     target?: '_self' | '_blank';
     rel?: string;
     onclick?: (event: MouseEvent) => void;
@@ -39,6 +40,7 @@
     ariaControls,
     ariaCurrent,
     href,
+    linkState,
     target,
     rel,
     onclick
@@ -49,6 +51,7 @@
   <a
     class="ui-button ui-button--{variant} ui-button--{size}"
     {href}
+    data-state={linkState}
     {target}
     rel={rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)}
     aria-disabled={disabled || loading}

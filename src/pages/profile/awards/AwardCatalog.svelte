@@ -1,7 +1,8 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
   import { titleArt, titleStar } from './title-art';
-  import Combobox from '@/components/controls/Combobox.svelte';
+  import Card from '@/components/cards/Card.svelte';
+  import CatalogOverview from './CatalogOverview.svelte';
   import { router } from '@/routes/router';
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
@@ -23,7 +24,7 @@
   import {
     completionist,
     catalogProgress,
-    completionRate,
+    type CompletionistWins,
     labels,
     loadEntries,
     type Entry,
@@ -39,24 +40,33 @@
     catalog?: ProfileCatalog;
     records?: ReadonlyMap<number, Progress>;
     characters?: ReadonlyMap<number, CharacterData>;
+    wins?: CompletionistWins;
   }
-  let { accountId, kind: section, records, characters, catalog }: Props = $props();
+  let { accountId, kind: section, records, characters, catalog, wins }: Props = $props();
+  let width = $state(0);
+  let catalogTop: HTMLDivElement;
   const unavailable = new SvelteSet<string>();
   const heroBase = '/art/ui/titles/heroes/base.webp';
   let trainee = $state(String(router.route.search.trainee ?? ''));
   let category = $state<Kind>('title');
   let scope = $state<MissionScope>('all');
   let now = $state(Date.now());
-  let status = $state(router.route.search.trainee ? 'incomplete' : 'all');
-  let sort = $state('id');
+  let status = $state(router.route.search.status === 'complete' ? 'complete' : '');
+  let sort = $state('');
   let group = $state('');
-  let query = $state('');
+  let query = $state(String(router.route.search.q ?? ''));
   let limit = $state(48);
   let retry = $state(0);
   let selected = $state<{ item: Award; entry: Entry; earned: boolean }>();
+  let winnerSearch = $state('');
   const kind = $derived(section ?? category);
   const mission = $derived(kind === 'mission');
   const label = $derived(labels[kind].toLowerCase());
+  const placeholders = {
+    mission: 'Search missions or rewards',
+    trophy: 'Search races',
+    title: 'Search titles or requirements'
+  };
   const population = loadPopulation(() => ({ kind }));
   const request = $derived.by(() => {
     retry;
@@ -75,7 +85,11 @@
       label,
       value: String(id),
       image: characterIcon(id)
-    })).sort((a, b) => a.label.localeCompare(b.label))
+    })).sort((a, b) => {
+      const first = wins?.byTrainee.get(Number(a.value)) ?? 0;
+      const second = wins?.byTrainee.get(Number(b.value)) ?? 0;
+      return second - first || a.label.localeCompare(b.label);
+    })
   );
   const target = $derived(kind === 'trophy' && names.has(Number(trainee)) ? Number(trainee) : null);
 
@@ -86,13 +100,23 @@
     return path;
   }
 
+  function changeGroup(value: string) {
+    group = value;
+    limit = 48;
+  }
+
   function chooseTarget(id: string) {
     trainee = id;
     group = '';
     limit = 48;
-    status = id ? 'incomplete' : 'all';
+    status = '';
+    sort = '';
     query = '';
-    selected = undefined;
+
+    if (selected) {
+      selected = undefined;
+      catalogTop.scrollIntoView({ block: 'start' });
+    }
   }
 
   function completionTarget(title: string) {
@@ -100,13 +124,21 @@
     return targets.find((row) => row.label + ' Completionist' === title);
   }
 
+  function trophyLink(traineeId: string, filter: 'earned' | 'progress') {
+    const path = '/profile/' + accountId + '/achievements?trainee=' + traineeId;
+
+    return filter === 'earned' ? path + '&status=complete' : path;
+  }
+
   function winnerName(id: number) {
     return names.get(id) ?? characters?.get(id)?.name ?? 'Uma #' + id;
   }
+
   function showAward(entry: Entry, award?: Award) {
     if (kind === 'mission') return;
 
     const item = award ?? { kind, id: entry.id, date: '', step: null, winners: [] };
+    winnerSearch = '';
     selected = { item, entry, earned: award != null };
   }
 
@@ -189,9 +221,14 @@
   {/if}
 {/snippet}
 
-<div class="catalog">
+<div
+  class="catalog"
+  bind:this={catalogTop}
+  bind:clientWidth={width}
+>
+  <h2 class="sr-only">{section ? 'Collection catalog' : 'Global catalog'}</h2>
   {#if !section}
-    <div class="toolbar">
+    <div class="toolbar catalog-nav">
       <SegmentedControl
         compact
         label="Collection catalog"
@@ -218,381 +255,420 @@
       label="Loading catalog"
     />
   {:then data}
-    {@const known = data.progress.size > 0}
+    {@const tracking = target !== null}
     {@const tracked = target === null ? data : completionist(data, target)}
+    {@const known = tracking ? Boolean(wins?.byTrainee.size) : data.progress.size > 0}
     {@const view = catalogProgress(tracked, scope, now, known)}
     {@const { completed, pending, entries } = view}
+    {@const calendar = kind === 'trophy' && entries.some((entry) => entry.raceDates)}
     {@const activeGroup = view.options.some((o) => o.value === group) ? group : ''}
+    {@const activeSort = sort || (tracking && calendar ? 'calendar' : 'id')}
+    {@const activeStatus =
+      (known && status) || (tracking && known && entries.length > completed ? 'incomplete' : 'all')}
     {@const shown = filterCatalog(view, {
       query,
-      status,
-      sort,
+      now,
+      status: activeStatus,
+      sort: activeSort,
       group: activeGroup,
       population: population.value,
       winnerName
     })}
-    {@const defaultSort = pending ? 'In progress first' : 'Synced first'}
-    {#if section && kind === 'trophy' && targets.length}
-      <div class="tracker">
-        <div>
-          <strong>
-            <Icon
-              name="trophy"
-              size={16}
-            />
-            {target ? winnerName(target) + ' Completionist' : 'Completionist'}
-          </strong>
-          <small>
-            {#if target}{entries.length - completed} G1 to G3 trophies left. Only recorded wins with {winnerName(
-                target
-              )} count.{:else}Pick a trainee to find their missing G1 to G3 wins.{/if}
-          </small>
-        </div>
-        <Combobox
-          id="trophy-trainee"
-          label="Completionist trainee"
-          hideLabel
-          placeholder="Find a trainee"
-          options={targets}
-          value={trainee}
-          onchange={chooseTarget}
-          emptyValue=""
-          clearLabel="All trainees"
-        />
-      </div>
-    {/if}
-    {#if mission || known}
-      <div class="toolbar">
-        {#if mission}
-          <SegmentedControl
-            compact
-            label="Mission availability"
-            value={scope}
-            onchange={changeScope}
-            options={[
-              { value: 'all', label: 'All missions' },
-              { value: 'available', label: 'Available now' }
-            ]}
-          />
+    {@const trophyHeading = tracking ? 'Wins' : 'Winners'}
+    {@const showProgress =
+      known ||
+      Boolean(
+        accountId && kind === 'title' && entries.some((entry) => completionTarget(entry.name))
+      )}
+    {@const earnedLabel = mission ? 'Completed' : 'Earned'}
+    {@const defaultSort = pending ? 'In progress first' : earnedLabel + ' first'}
+
+    <CatalogOverview
+      {kind}
+      {scope}
+      {known}
+      {view}
+      group={activeGroup}
+      {target}
+      {targets}
+      {wins}
+      {chooseTarget}
+      {changeGroup}
+      {changeScope}
+    />
+    <Card padding="sm">
+      {#if !known && section}
+        {#if tracking && data.progress.size}
+          <p>These trophies have no recorded winning trainees. Showing all races.</p>
+        {:else}
+          <p>No {label} synced yet. Browsing the Global catalog.</p>
         {/if}
+      {/if}
+
+      <div class="controls">
         {#if known}
-          <div
-            class="completion"
-            aria-live="polite"
-          >
-            <strong>
-              {completed.toLocaleString('en-US')} / {entries.length.toLocaleString('en-US')}
-              {label}
-            </strong>
-            <progress
-              aria-label="Catalog progress"
-              value={completed}
-              max={entries.length || 1}
-            ></progress>
-            {completionRate(completed, entries.length)}
-          </div>
           <SegmentedControl
             compact
             label="Completion"
-            value={status}
+            value={activeStatus}
             onchange={(value) => {
               status = value;
               limit = 48;
             }}
             options={[
               { value: 'all', label: 'All' },
-              { value: 'complete', label: mission ? 'Completed' : 'Earned' },
+              { value: 'complete', label: earnedLabel },
               ...(pending || status === 'started'
-                ? [{ value: 'started', label: pending.toLocaleString('en-US') + ' in progress' }]
+                ? [
+                    {
+                      value: 'started',
+                      label: pending.toLocaleString('en-US') + ' in progress',
+                      short: pending > 9 ? 'In progress' : undefined
+                    }
+                  ]
                 : []),
               { value: 'incomplete', label: 'Missing' }
             ]}
           />
         {/if}
-      </div>
-    {/if}
-    {#if !known && section}
-      <p>No {label} synced yet. Browsing the Global catalog.</p>
-    {/if}
-    <div
-      class="categories"
-      role="group"
-      aria-label="Category"
-    >
-      {#each view.options as option (option.value)}
-        <button
-          type="button"
-          aria-pressed={option.value === activeGroup}
-          onclick={() => {
-            group = option.value;
-            limit = 48;
-          }}
-        >
-          <strong
-            class:grade={kind === 'trophy' && !!option.value}
-            data-grade={option.value}
-          >
-            {option.label}
-          </strong>
-          <span>{option.description}</span>
-        </button>
-      {/each}
-    </div>
-    <div class="controls">
-      <TextField
-        id="collection-query"
-        type="search"
-        prefixIcon="search"
-        label={'Search ' + label}
-        hideLabel
-        placeholder={mission
-          ? 'Search missions or rewards'
-          : kind === 'trophy'
-            ? 'Search races, courses or trainees'
-            : 'Search titles or requirements'}
-        bind:value={query}
-        oninput={() => (limit = 48)}
-      />
-      <div class="category-select">
-        <SelectField
-          id="catalog-group"
-          label="Category"
+        <TextField
+          id="collection-query"
+          type="search"
+          prefixIcon="search"
+          label={'Search ' + label}
           hideLabel
-          options={view.options}
-          value={activeGroup}
+          placeholder={width < 460 ? 'Search' : placeholders[kind]}
+          bind:value={query}
+          oninput={() => (limit = 48)}
+        />
+
+        <SelectField
+          id="catalog-sort"
+          label="Sort by"
+          hideLabel
+          value={activeSort}
+          options={[
+            { value: 'id', label: known ? defaultSort : 'Catalog order' },
+            { value: 'name', label: 'Name' },
+            ...(mission ? [{ value: 'deadline', label: 'Ending soon' }] : []),
+            ...(calendar ? [{ value: 'calendar', label: 'Race date' }] : []),
+            ...(pending || sort === 'closest'
+              ? [{ value: 'closest', label: 'Closest to goal' }]
+              : []),
+            ...(population.value.status === 'ready'
+              ? [
+                  { value: 'rare', label: 'Rarest first' },
+                  { value: 'common', label: 'Most common' }
+                ]
+              : [])
+          ]}
           onchange={(value) => {
-            group = value;
+            sort = value;
             limit = 48;
           }}
         />
       </div>
-      <SelectField
-        id="catalog-sort"
-        label="Sort by"
-        hideLabel
-        bind:value={sort}
-        options={[
-          { value: 'id', label: known ? defaultSort : 'Catalog order' },
-          { value: 'name', label: 'Name' },
-          ...(pending || sort === 'closest'
-            ? [{ value: 'closest', label: 'Closest to goal' }]
-            : []),
-          ...(population.value.status === 'ready'
-            ? [
-                { value: 'rare', label: 'Rarest first' },
-                { value: 'common', label: 'Most common' }
-              ]
-            : [])
-        ]}
-        onchange={() => (limit = 48)}
-      />
-    </div>
-    <div class="toolbar">
-      <span>{shown.length.toLocaleString('en-US')} results</span>
-      {#if population.value.status === 'ready'}<span>
-          Across {population.value.trainers.toLocaleString('en-US')} synced trainers
+      <div class="summary">
+        <span aria-live="polite">
+          <strong>{shown.length.toLocaleString('en-US')}</strong>
+          {shown.length === 1 ? 'result' : 'results'}
         </span>
-      {:else if population.value.status === 'loading'}<span>Loading rates...</span>
-      {:else if population.value.status === 'small'}<span>Rates need 10 synced trainers</span>
-      {:else}<span>
-          Rates unavailable <Button
-            variant="ghost"
-            size="sm"
-            onclick={population.retry}
-          >
-            Retry
-          </Button>
-        </span>{/if}
-    </div>
-    {#if shown.length}
-      <div
-        class="entry headings"
-        class:mission
-        class:known
-      >
-        <span>
-          {labels[kind]}{#if mission}
-            / Reward{/if}
-        </span>
-
-        {#if known}<span>Progress</span>{/if}
-        <span>{mission ? 'Finishers' : 'Owners'}</span>
+        {#if population.value.status === 'ready'}
+          <span>Across {population.value.trainers.toLocaleString('en-US')} synced trainers</span>
+        {:else if population.value.status === 'loading'}
+          <span>Loading rates...</span>
+        {:else if population.value.status === 'small'}
+          <span>Rates need 10 synced trainers</span>
+        {:else}
+          <span>
+            Rates unavailable
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={population.retry}
+            >
+              Retry
+            </Button>
+          </span>
+        {/if}
       </div>
-      {#each shown.slice(0, limit) as item (item.id)}
-        {@const current = tracked.progress.get(item.id)}
-        {@const award = data.progress.get(item.id)?.award}
-        {@const banner = bannerPath(item.art)}
-        {@const detail = item.window ? missionTiming(item.window, now) : item.detail}
+      {#if shown.length}
         <div
-          class="entry"
+          class="entry headings table-heading"
+          class:titles={kind === 'title'}
+          class:calendar
           class:mission
-          class:known
+          class:known={showProgress}
         >
-          <div class="identity">
-            {#if kind === 'title' && !banner}
-              <div class="award-art">
-                <Artwork
-                  size="sm"
-                  src={titleArt(item, names, catalog)}
-                  fallbackSrc={titleStar}
-                  alt={item.name}
-                />
-              </div>
+          <div class="columns">
+            <span>{labels[kind]}</span>
+            {#if !mission}
+              <span class="detail-heading">{kind === 'trophy' ? 'Course' : 'Requirement'}</span>
             {/if}
-            {#if kind === 'trophy'}
-              {@const statusText = current?.complete ? 'Earned' : 'No recorded win'}
-              <span
-                class="cup"
-                class:earned={!known || current?.complete}
-                title={known ? statusText : undefined}
-              >
-                {@render trophy(item.art, 32)}
-              </span>
-            {/if}
-            {#if item.banner}<img
-                class="race"
-                src={raceBanner(item.banner)}
-                loading="lazy"
-                alt=""
-                onerror={(event) => event.currentTarget.setAttribute('hidden', '')}
-              />{/if}
-            <div class:with-banner={Boolean(banner)}>
-              {#if kind !== 'mission'}
-                <button
-                  type="button"
-                  class="name"
-                  aria-label={'Details for ' + item.name}
-                  onclick={() => showAward(item, award)}
-                >
-                  {#if banner}
-                    {@render titleBanner(banner, item.name)}
-                  {:else}
-                    {item.name}
-                  {/if}
-                  <Icon
-                    name="info"
-                    size={12}
+          </div>
+          {#if mission}
+            <span class="reward-heading">Reward</span>
+          {/if}
+          {#if calendar}
+            <span class="date-label">Race date</span>
+          {/if}
+          {#if showProgress}
+            <span>{kind === 'trophy' ? trophyHeading : 'Progress'}</span>
+          {/if}
+          <span>{mission ? 'Finishers' : 'Owners'}</span>
+        </div>
+        {#each shown.slice(0, limit) as item (item.id)}
+          {@const current = tracked.progress.get(item.id)}
+          {@const award = data.progress.get(item.id)?.award}
+          {@const banner = bannerPath(item.art)}
+          {@const detail = item.window ? missionTiming(item.window, now) : item.detail}
+          {@const goal = accountId && kind === 'title' ? completionTarget(item.name) : undefined}
+          <div
+            class="entry"
+            class:titles={kind === 'title'}
+            class:calendar
+            class:mission
+            class:known={showProgress}
+          >
+            <div class="identity">
+              <div class="subject">
+                {#if kind === 'title' && !banner}
+                  <div class="award-art">
+                    <Artwork
+                      size="sm"
+                      src={titleArt(item, names, catalog)}
+                      fallbackSrc={titleStar}
+                      alt={item.name}
+                    />
+                  </div>
+                {/if}
+                {#if kind === 'trophy'}
+                  {@const statusText = current?.complete ? 'Earned' : 'No recorded win'}
+                  <span
+                    class="cup"
+                    class:earned={!known || current?.complete}
+                    title={known ? statusText : undefined}
+                  >
+                    {@render trophy(item.art, 32)}
+                  </span>
+                {/if}
+                {#if item.banner}
+                  <img
+                    class="race"
+                    src={raceBanner(item.banner)}
+                    loading="lazy"
+                    alt=""
+                    onerror={(event) => event.currentTarget.setAttribute('hidden', '')}
                   />
-                </button>
-              {:else}<strong>{item.name}</strong>{/if}
-              {#if detail || !activeGroup}
-                <small title={item.window && item.detail ? item.detail : undefined}>
-                  {#if kind === 'trophy'}<span
+                {/if}
+                {#if kind !== 'mission'}
+                  <button
+                    type="button"
+                    class="name"
+                    class:has-banner={Boolean(banner)}
+                    title={item.name}
+                    aria-label={'Details for ' + item.name}
+                    onclick={() => showAward(item, award)}
+                  >
+                    {#if banner}
+                      {@render titleBanner(banner, item.name)}
+                    {:else}
+                      <span>{item.name}</span>
+                    {/if}
+                    <Icon
+                      name="info"
+                      size={12}
+                    />
+                  </button>
+                {:else}
+                  <strong>{item.name}</strong>
+                {/if}
+              </div>
+              {#if detail || !activeGroup || kind === 'trophy' || goal}
+                <div
+                  class="detail"
+                  title={item.detail || undefined}
+                >
+                  {#if kind === 'trophy'}
+                    <span
                       class="grade"
                       data-grade={item.group}
                     >
                       {item.group}
-                    </span>{:else if !activeGroup}<span class="category-name">
-                      {item.group}
-                    </span>{/if}
-                  {detail}
-                </small>
-              {/if}
-            </div>
-          </div>
-          {#if mission}
-            <div class="reward">
-              {#if item.reward}
-                {@const reward = item.reward}
-                {@const name = reward.name ?? 'Unknown reward'}
-                {@const rewardBanner = bannerPath(reward.icon)}
-                {#if rewardBanner}
-                  {@render titleBanner(rewardBanner, name)}
-                {:else}
-                  {@const icon = reward.icon?.startsWith('/art/ui/titles/')
-                    ? undefined
-                    : reward.icon}
-                  {@const path = icon ?? reward.art}
-                  {#if path}
-                    <Artwork
-                      src={globalTreeLink(path)}
-                      fallbackSrc={icon && reward.art ? globalTreeLink(reward.art) : undefined}
-                      size="sm"
-                      alt=""
-                    />
+                    </span>
+                  {:else if !activeGroup}
+                    <span class="category-name">{item.group}</span>
                   {/if}
-                  <span>
-                    {#if reward.quantity !== 1}
-                      <strong>{reward.quantity.toLocaleString('en-US')}</strong>
-                      {' '}
-                    {/if}
-                    {name}
-                  </span>
-                {/if}
-              {:else}
-                -
+                  {#if detail}
+                    <span>{kind === 'trophy' ? detail.replace(/ m$/, '\u00a0m') : detail}</span>
+                  {/if}
+                  {#if goal && current?.complete}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      ariaLabel={'View trophies for ' + goal.label}
+                      href={trophyLink(goal.value, 'earned')}
+                    >
+                      View trophies
+                    </Button>
+                  {/if}
+                </div>
               {/if}
             </div>
-          {/if}
+            {#if calendar}
+              <span class="race-dates">{item.raceDates?.labels.join(' / ') ?? '-'}</span>
+            {/if}
+            {#if mission}
+              <div class="reward">
+                {#if item.reward}
+                  {@const reward = item.reward}
+                  {@const name = reward.name ?? 'Unknown reward'}
+                  {@const rewardBanner = bannerPath(reward.icon)}
+                  {#if rewardBanner}
+                    {@render titleBanner(rewardBanner, name)}
+                  {:else}
+                    {@const icon = reward.icon?.startsWith('/art/ui/titles/')
+                      ? undefined
+                      : reward.icon}
+                    {@const path = icon ?? reward.art}
+                    {#if path}
+                      <Artwork
+                        src={globalTreeLink(path)}
+                        fallbackSrc={icon && reward.art ? globalTreeLink(reward.art) : undefined}
+                        size="sm"
+                        alt=""
+                      />
+                    {/if}
+                    <span>
+                      {#if reward.quantity !== 1}
+                        <strong>{reward.quantity.toLocaleString('en-US')}</strong>
+                        {' '}
+                      {/if}
+                      {name}
+                    </span>
+                  {/if}
+                {:else}
+                  -
+                {/if}
+              </div>
+            {/if}
 
-          {#if known}
-            <div class="value">
-              {#if current?.complete}
-                {#if award?.winners.length}
-                  <button
-                    class="portraits"
-                    aria-label={'Winning trainees for ' + item.name}
+            {#if showProgress}
+              <div class="value">
+                {#if award?.kind === 'trophy' && award.winners.length}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    ariaLabel={'Winning trainees for ' + item.name}
+                    title={'See all winning trainees for ' + item.name}
                     onclick={() => showAward(item, award)}
                   >
-                    {#each award.winners.slice(0, 2) as id (id)}<Artwork
-                        src={characterIcon(id)}
-                        alt={winnerName(id)}
-                        size="xs"
-                        shape="circle"
-                      />{/each}
-                    {#if award.winners.length > 2}+{award.winners.length - 2}{/if}
-                  </button>
-                {:else}<b>{mission ? 'Complete' : 'Earned'}</b>
-                  {#if current.date}<small>{recordDate(current.date)}</small>{/if}
+                    <span class="portraits">
+                      {#if tracking}
+                        {#if current?.complete}
+                          <b>Won</b>
+                        {:else}
+                          No win
+                        {/if}
+                      {:else}
+                        {#each award.winners.slice(0, width > 740 ? 2 : 1) as id (id)}
+                          <Artwork
+                            src={characterIcon(id)}
+                            alt={winnerName(id)}
+                            size="xs"
+                            shape="circle"
+                          />
+                        {/each}
+                        <strong>
+                          {award.winners.length}{#if width > 1100}{award.winners.length === 1
+                              ? ' winner'
+                              : ' winners'}{/if}
+                        </strong>
+                      {/if}
+                      <Icon
+                        name="arrow-right"
+                        size={13}
+                      />
+                    </span>
+                  </Button>
+                {:else if tracking}
+                  {#if award}
+                    <span title="Trophy earned, winning trainee unknown">Unknown</span>
+                  {:else}
+                    <span>No win</span>
+                  {/if}
+                {:else if current?.complete}
+                  <b>{mission ? 'Complete' : 'Earned'}</b>
+                  {#if current.date}
+                    <small>{recordDate(current.date)}</small>
+                  {/if}
+                {:else if goal}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    ariaLabel={'Track ' + goal.label + ' trophies'}
+                    href={trophyLink(goal.value, 'progress')}
+                  >
+                    {#if wins && wins.byTrainee.size}
+                      {wins.byTrainee.get(Number(goal.value)) ?? 0}/{wins.total} wins
+                    {:else}
+                      Track wins
+                    {/if}
+                  </Button>
+                {:else if current?.progress != null}
+                  {current.progress}
+                  {#if item.goal}
+                    {' / ' + item.goal}
+                    <progress
+                      aria-label={item.name}
+                      value={Math.min(current.progress, item.goal)}
+                      max={item.goal}
+                    ></progress>
+                  {/if}
+                {:else if current}
+                  In progress
+                {:else}
+                  <span>{known ? 'Missing' : '-'}</span>
                 {/if}
-              {:else if current?.progress != null}
-                {current.progress}{#if item.goal}{' / ' + item.goal}
-                  <progress
-                    aria-label={item.name}
-                    value={Math.min(current.progress, item.goal)}
-                    max={item.goal}
-                  ></progress>{/if}
-              {:else if current}In progress{:else}<span>Missing</span>{/if}
-            </div>
-          {/if}
-          {#if population.value.status === 'ready'}<OwnerRate
-              population={population.value}
-              id={item.id}
-            />{:else}<span>-</span>{/if}
-        </div>
-      {/each}
-      {#if shown.length > limit}<div class="more">
+              </div>
+            {/if}
+            {#if population.value.status === 'ready'}
+              <OwnerRate
+                population={population.value}
+                id={item.id}
+              />
+            {:else}
+              <span>-</span>
+            {/if}
+          </div>
+        {/each}
+        {#if shown.length > limit}<div class="more">
+            <Button
+              size="sm"
+              variant="secondary"
+              onclick={() => (limit += 48)}
+            >
+              Show {Math.min(48, shown.length - limit)} more
+            </Button>
+          </div>{/if}
+      {:else}
+        <div class="toolbar">
+          <p>No matching {label}</p>
           <Button
             size="sm"
             variant="secondary"
-            onclick={() => (limit += 48)}
+            onclick={() => {
+              query = '';
+              group = '';
+              status = 'all';
+              limit = 48;
+            }}
           >
-            Show {Math.min(48, shown.length - limit)} more
+            Reset filters
           </Button>
-        </div>{/if}
-    {:else}
-      <div class="toolbar">
-        <p>No matching {label}</p>
-        <Button
-          size="sm"
-          variant="secondary"
-          onclick={() => {
-            query = '';
-            group = '';
-            status = 'all';
-            limit = 48;
-          }}
-        >
-          Reset filters
-        </Button>
-      </div>
-    {/if}
-    {#if mission}
-      <p>
-        Global catalog. {#if scope === 'available'}Only missions open now count toward completion.{:else}Includes
-          past events and their daily missions.{/if} Regular and club dailies are excluded.
-      </p>
-    {/if}
+        </div>
+      {/if}
+    </Card>
   {:catch error}
     <RecordError
       {error}
@@ -606,6 +682,7 @@
     open
     title={selected.entry.name}
     compact
+    placement="top"
     icon={item.kind === 'title' ? 'star' : 'trophy'}
     onclose={() => (selected = undefined)}
   >
@@ -621,9 +698,11 @@
           size="sm"
           variant="secondary"
           icon="trophy"
-          href={'/profile/' + accountId + '/achievements?trainee=' + goal.value}
+          href={trophyLink(goal.value, selected.earned ? 'earned' : 'progress')}
         >
-          Track {goal.label} trophies
+          {selected.earned
+            ? 'View trophies for ' + goal.label
+            : 'Track ' + goal.label + ' trophies'}
         </Button>{/if}
       {@const banner = bannerPath(selected.entry.art)}
       <div class="stats">
@@ -661,29 +740,66 @@
           />{/if}
         <strong>{selected.entry.detail}</strong>
       </div>
+      {#if selected.entry.raceDates}
+        <p>{selected.entry.raceDates.labels.join(' / ')}</p>
+      {/if}
+      {#if target && records?.size}
+        <p>
+          {item.winners.includes(target)
+            ? 'Win recorded with '
+            : 'No recorded win with '}{winnerName(target)}.
+        </p>
+      {/if}
       {#if item.winners.length}
-        <h2>
-          Winning trainees <span>{item.winners.length}</span>
-        </h2>
+        {@const search = winnerSearch.trim().toLowerCase()}
+        {@const winners = item.winners.filter((id) =>
+          winnerName(id).toLowerCase().includes(search)
+        )}
+        <div class="winning-title">
+          <h2>
+            Winning trainees <span>{item.winners.length}</span>
+          </h2>
+          {#if item.winners.length > 8}
+            <TextField
+              id="winner-search"
+              label="Find a winning trainee"
+              placeholder="Find a trainee"
+              hideLabel
+              prefixIcon="search"
+              type="search"
+              bind:value={winnerSearch}
+            />
+          {/if}
+        </div>
         <div class="list winners">
-          {#each item.winners as id (id)}
-            <button
-              class="line"
-              title={'Track ' + winnerName(id) + ' trophies'}
-              onclick={() => chooseTarget(String(id))}
-            >
-              <Artwork
-                src={characterIcon(id)}
+          {#each winners as id (id)}
+            {@const name = winnerName(id)}
+            <div class="line">
+              <Button
+                variant="ghost"
                 size="sm"
-                shape="circle"
-                alt=""
-              />
-              <span>{winnerName(id)}</span>
-              <Icon
-                name="arrow-right"
-                size={14}
-              />
-            </button>
+                disabled={!names.has(id)}
+                ariaLabel={'Track ' + name + ' trophies'}
+                title={'Track ' + name + ' trophies'}
+                onclick={() => chooseTarget(String(id))}
+              >
+                <Artwork
+                  src={characterIcon(id)}
+                  size="sm"
+                  shape="circle"
+                  alt=""
+                />
+                <span>{name}</span>
+                {#if names.has(id)}
+                  <Icon
+                    name="arrow-right"
+                    size={14}
+                  />
+                {/if}
+              </Button>
+            </div>
+          {:else}
+            <p>No winning trainee matches this search.</p>
           {/each}
         </div>
       {:else if selected.earned}
@@ -697,4 +813,5 @@
   @import '../records/record-list.css';
   @import '../records/record-stats.css';
   @import './award-catalog.css';
+  @import '@/components/data/table-heading.css';
 </style>

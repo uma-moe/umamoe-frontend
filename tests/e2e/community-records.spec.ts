@@ -86,8 +86,20 @@ test('runs open as a full page, retain the turn in the link and return to histor
     route.fulfill({ json: route.request().url().includes('include_log=true') ? run : [run] })
   );
   await page.goto(trainer + '/runs');
+  await expect(page.getByRole('link', { name: /^Open run for / })).toBeVisible();
+  await page.getByRole('button', { name: 'Compare Grass Wonder' }).click();
+  await expect(page.locator('.compare-bar .art--square img')).toHaveAttribute(
+    'src',
+    /\/umas\/101101\/icon\.webp$/
+  );
+  await expect(page.getByRole('link', { name: 'Browse logs', exact: true })).toHaveAttribute(
+    'href',
+    '/training?a=mine.' + accountId + '.demo'
+  );
+  await page.getByRole('link', { name: 'Rolling luck', exact: true }).click();
   await expect(page.getByText('2 above')).toBeVisible();
-  await page.getByRole('link', { name: 'Details', exact: true }).click();
+  await page.getByRole('link', { name: 'Runs', exact: true }).click();
+  await page.getByRole('link', { name: /^Open run for / }).click();
   await page.getByRole('radio', { name: 'Grid', exact: true }).click();
   await expect(page.locator('.turn-cell')).toHaveCount(72);
   await page.locator('.turn-cell').nth(14).click();
@@ -100,7 +112,7 @@ test('runs open as a full page, retain the turn in the link and return to histor
   await page.getByRole('button', { name: 'Turn log', exact: false }).first().click();
   await expect(page.locator('.audit-table-scroll tbody tr')).toHaveCount(72);
   await page.getByRole('link', { name: 'Training runs', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Details', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Open run for / })).toBeVisible();
 });
 
 test('a private run never requests data for an unverified visitor', async ({ page }) => {
@@ -112,6 +124,81 @@ test('a private run never requests data for an unverified visitor', async ({ pag
   await page.goto(trainer + '/run/demo');
   await expect(page.getByText('Private training run', { exact: true })).toBeVisible();
   expect(requests).toBe(0);
+});
+
+test('event results keep the date and recorded zeroes on a phone', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  await page.route(api + 'events/' + accountId, (route) =>
+    route.fulfill({
+      json: [
+        {
+          event_id: 450,
+          event_type: 'training_challenge',
+          score: 420046,
+          rank: 7,
+          win_count: 2,
+          clear_count: 0,
+          updated_at: '2026-10-05'
+        },
+        { event_id: 451, event_type: 'story_event', score: 0, updated_at: '2026-10-04' }
+      ]
+    })
+  );
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto(trainer + '/events');
+
+  const events = page.getByRole('table', { name: 'Event results' });
+  await expect(events).toContainText('Training Challenge');
+  await expect(events).toContainText('0 clears');
+  await expect(events).toContainText('5 Oct 2026');
+  expect(await events.evaluate((table) => table.getBoundingClientRect().right)).toBeLessThanOrEqual(
+    320
+  );
+
+  await page.getByRole('searchbox', { name: 'Search results' }).fill('451');
+  await expect(events).toContainText('0 pts');
+  await expect(events).not.toContainText('Training Challenge');
+});
+
+test('review an opponent win without losing the meeting record', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  const races = [1, 2].map((rank) => ({
+    race_num: rank,
+    round_no: 1,
+    runners: [
+      { card_id: 101101, team_id: 1, is_self: true, rank },
+      { card_id: 100101, team_id: 2, rank: 3 - rank }
+    ]
+  }));
+  await page.route(api + 'cm/' + accountId, (route) =>
+    route.fulfill({
+      json: [
+        { cm_id: 1, round_no: 1, wins: 2, losses: 2, league: 'graded', team_json: { races } },
+        { cm_id: 2, round_no: 1, wins: 3, losses: 2, league: 'graded' }
+      ]
+    })
+  );
+  await page.route(api + 'cm/' + accountId + '/chara-stats', (route) =>
+    route.fulfill({ json: [] })
+  );
+
+  await page.goto(trainer + '/cm');
+  const results = page.getByRole('region', { name: 'Competition history' });
+  await expect(results.getByRole('group', { name: 'Team totals' })).toContainText('55.6%');
+  await results.getByRole('button', { name: /Open Taurus Cup/ }).click();
+  await expect(results.getByRole('heading', { name: 'Round 1 / Race 1' })).toBeVisible();
+
+  await expect(results).toContainText('2 of 4 races recorded / 1 loss');
+  await results.getByRole('button', { name: 'Opponent results' }).click();
+  await results.getByRole('button', { name: /win \/ Round 1 \/ Race 2/ }).click();
+
+  await expect(results.getByRole('heading', { name: 'Round 1 / Race 2' })).toBeFocused();
+  await expect(results).toContainText('Winner / Team 2');
+  await expect(results).toContainText('50% WR');
+  await expect(results.getByRole('button', { name: 'Opponent results' })).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  );
 });
 
 test('ranking links respect anonymous entries and shared summaries cannot show turn data', async ({
@@ -145,6 +232,11 @@ test('ranking links respect anonymous entries and shared summaries cannot show t
     })
   );
   await page.goto('/rankings/runs');
+  const matchingRuns = page.getByRole('link', { name: /^Analytics for / }).first();
+  await expect(matchingRuns).toHaveAttribute(
+    'href',
+    '/training?view=statistics&mode=manual&card=101101&scenario=2&region=global&rating=15460'
+  );
   await expect(page.getByText('Anonymous', { exact: true })).toBeVisible();
   await expect(page.getByText('Hidden name', { exact: true })).toHaveCount(0);
   const links = page.getByRole('link', { name: 'Summary', exact: true });
@@ -204,11 +296,19 @@ test('switching award rankings updates scores and links to the selected record',
   const trainerLink = page.getByRole('link', { name: 'Sora', exact: true });
   await expect(trainerLink).toHaveAttribute('href', trainer + '/achievements');
   await expect(page.getByRole('cell', { name: '22', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '10 titles / Sora', exact: true })).toHaveAttribute(
+    'href',
+    trainer + '/titles'
+  );
+  await expect(page.getByRole('link', { name: '12 trophies / Sora', exact: true })).toHaveAttribute(
+    'href',
+    trainer + '/achievements'
+  );
 
   const titlesRequest = page.waitForRequest(
     (request) => new URL(request.url()).searchParams.get('board') === 'titles'
   );
-  await page.getByRole('radio', { name: 'Titles', exact: true }).click();
+  await page.locator('.ranking-nav').getByRole('link', { name: 'Titles', exact: true }).click();
   await titlesRequest;
   await expect(trainerLink).toHaveAttribute('href', trainer + '/titles');
   await expect(page.getByRole('cell', { name: '10', exact: true })).toHaveClass(/primary/);
@@ -250,9 +350,7 @@ test('a verified owner can publish a full log and then take it private', async (
   ]);
 });
 
-test('the website links from the homepage to both public boards and trainer profiles', async ({
-  page
-}) => {
+test('the homepage opens achievement rankings with links to trainer profiles', async ({ page }) => {
   const entry = {
     position: 1,
     total: 1,
@@ -267,16 +365,20 @@ test('the website links from the homepage to both public boards and trainer prof
   await page.route(api + 'rankings*', (route) => route.fulfill({ json: [entry] }));
   await page.route('**/api/v4/rankings/**', (route) => route.fulfill({ json: [] }));
   await page.goto('/');
-  await page.locator('.home a[href="/rankings"]').first().click();
-  const tabs = page
-    .locator('[aria-label="Rankings"]')
-    .filter({ has: page.locator('a[href="/rankings/runs"]') })
-    .last();
-  await tabs.getByRole('link', { name: 'Run rankings' }).click();
-  await expect(page.getByRole('table', { name: 'Run rankings' })).toBeVisible();
-  await tabs.getByRole('link', { name: 'Achievements' }).click();
+  await page.locator('.home a[href="/rankings/achievements"]').first().click();
+  const tabs = page.locator('.ranking-nav');
+  await expect(tabs.getByRole('link', { name: 'Run rankings' })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: 'Completionists' })).toBeVisible();
   const board = page.getByRole('table', { name: 'Achievement rankings' });
   await expect(board).toBeVisible();
-  await board.getByRole('link', { name: 'Sora' }).click();
+  await expect(board.getByRole('link', { name: '2 titles / Sora' })).toHaveAttribute(
+    'href',
+    trainer + '/titles'
+  );
+  await expect(board.getByRole('link', { name: '3 trophies / Sora' })).toHaveAttribute(
+    'href',
+    trainer + '/achievements'
+  );
+  await board.getByRole('link', { name: 'Sora', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(trainer + '/achievements$'));
 });

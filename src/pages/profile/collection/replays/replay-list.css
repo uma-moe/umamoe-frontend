@@ -1,0 +1,318 @@
+.replays {
+  min-width: 0;
+  --control-height: 28px;
+  --access-width: 134px;
+  --action-width: 42px;
+  --recorded-width: 154px;
+  --lineup-width: 154px;
+  --best-width: 122px;
+  --average-width: 124px;
+}
+.replays :global(table) {
+  table-layout: fixed;
+}
+.replays :global(th[aria-label='Lineup']) {
+  width: var(--lineup-width);
+}
+.replays :global(th[aria-label='Your best']) {
+  width: var(--best-width);
+}
+.replays :global(th[aria-label='Avg. finish']) {
+  width: var(--average-width);
+}
+@container (min-width: 681px) {
+  .replays :global(.table-wrap.compact th[aria-label='Your best']),
+  .replays :global(.table-wrap.compact td[data-label='Your best']),
+  .replays :global(.table-wrap.compact th[aria-label='Avg. finish']),
+  .replays :global(.table-wrap.compact td[data-label='Avg. finish']) {
+    text-align: left;
+  }
+}
+.replays :global(.table-wrap.compact :is(th, td):nth-last-child(-n + 2)) {
+  padding-inline: 0;
+  width: var(--action-width);
+  text-align: center;
+}
+.replays :global(.table-wrap.compact th[aria-label='Recorded']),
+.replays :global(.table-wrap.compact td[data-label='Recorded']) {
+  text-align: left;
+  width: var(--recorded-width);
+}
+.replays :global(.table-wrap.compact :is(th, td):nth-last-child(3)) {
+  padding-inline: 0;
+  width: var(--access-width);
+}
+.replays :global(tbody tr:focus-within) {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+}
+.replays :global(.ui-button) {
+  scroll-margin-top: calc(var(--utility-height, 60px) + var(--space-2));
+  padding: 0;
+  min-height: var(--control-height);
+  width: 32px;
+  vertical-align: middle;
+}
+.replays :global([data-replay-id] .ui-button) {
+  color: var(--color-accent);
+}
+.replays :global(.ui-button:is(:hover, :focus-visible)) {
+  color: var(--color-accent);
+}
+.replays :global(tr:is(:hover, :focus-within) [data-replay-id] .ui-button) {
+  background: var(--color-accent);
+  color: var(--button-primary-text);
+}
+.race,
+.lineup,
+.source,
+.access {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.access {
+  --menu-width: 120px;
+}
+.access :global(.trigger) {
+  padding-inline: var(--space-2);
+  font-size: var(--font-xs);
+}
+.recorded {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  grid-template-columns: 5.5rem auto;
+}
+.source {
+  flex: none;
+  color: var(--text-secondary);
+}
+.race-info {
+  min-width: 0;
+}
+.race strong,
+.course,
+.winner strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.race strong,
+.winner strong {
+  font-weight: 600;
+}
+.lineup {
+  gap: 0;
+  isolation: isolate;
+}
+.runner {
+  flex: none;
+}
+.lineup .runner + .runner {
+  margin-inline-start: -7px;
+}
+.runner[data-place='1'] {
+  --medal: var(--color-gold);
+  z-index: 3;
+}
+.runner[data-place='2'] {
+  --medal: #c0c0c0;
+  z-index: 2;
+}
+.runner[data-place='3'] {
+  --medal: #cd7f32;
+  z-index: 1;
+}
+.runner :global(.art) {
+  border: 2px solid var(--medal, var(--card-surface-bg));
+}
+.lineup .runner:hover {
+  z-index: 4;
+}
+.winner,
+.best {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-1);
+  vertical-align: middle;
+  isolation: isolate;
+}
+.best,
+.average {
+  font-variant-numeric: tabular-nums;
+}
+.time,
+.course,
+.best-label,
+.average-label {
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+.short-date,
+.race .short,
+.best-label,
+.average-label {
+  display: none;
+}
+
+@container (max-width: 1100px) {
+  .race strong.full {
+    display: none;
+  }
+  .race strong.short {
+    display: block;
+  }
+}
+@container (max-width: 1050px) {
+  .replays {
+    --recorded-width: 86px;
+  }
+  .recorded {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+@container (max-width: 925px) {
+  .replays :global(.table-wrap.compact .sort) {
+    gap: 2px;
+  }
+  .replays {
+    --control-height: 32px;
+    --access-width: 60px;
+    --action-width: 38px;
+    --lineup-width: 140px;
+    --best-width: 76px;
+    --average-width: 92px;
+  }
+  .runner :global(.art) {
+    width: 26px;
+    height: 26px;
+  }
+  .replays :global(.label-full) {
+    display: none;
+  }
+  .replays :global(.label-short) {
+    display: inline;
+  }
+  .replays :global(.table-wrap.compact th:nth-last-child(3)) {
+    text-align: center;
+  }
+  .access {
+    justify-content: center;
+    --menu-width: 46px;
+  }
+  .access :global(.trigger) {
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
+    justify-content: center;
+  }
+  .access :global(.trigger > span),
+  .source {
+    display: none;
+  }
+}
+@container (max-width: 780px) {
+  .replays {
+    --recorded-width: 76px;
+    --lineup-width: 121px;
+    --best-width: 64px;
+    --average-width: 72px;
+  }
+  .replays :global(.table-wrap.compact :is(th, td)) {
+    padding-inline: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  .runner :global(.art) {
+    width: 24px;
+    height: 24px;
+  }
+}
+@container (681px <= width <= 780px) {
+  .replays {
+    --lineup-width: 102px;
+    --best-width: 60px;
+    --average-width: 68px;
+    --access-width: 54px;
+    --action-width: 36px;
+  }
+}
+@container (max-width: 680px) {
+  .replays :global(table),
+  .replays :global(thead),
+  .replays :global(tbody) {
+    display: block;
+  }
+  .replays :global(tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--recorded-width) var(--access-width) repeat(
+        2,
+        var(--action-width)
+      );
+    align-items: center;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .replays :global(.table-wrap.compact :is(th, td)) {
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+  }
+  .replays
+    :global(
+      th:is(
+        [aria-label='Lineup'],
+        [aria-label='Winner'],
+        [aria-label='Your best'],
+        [aria-label='Avg. finish']
+      )
+    ),
+  .replays :global(td[data-label='Winner']),
+  .replays :global(td:has(.missing)) {
+    display: none;
+  }
+  .replays
+    :global(
+      .table-wrap.compact
+        td:is([data-label='Lineup'], [data-label='Your best'], [data-label='Avg. finish'])
+    ) {
+    grid-row: 2;
+    padding: 0 0 var(--space-1);
+  }
+  .replays :global(td[data-label='Lineup']) {
+    grid-column: 1;
+  }
+  .replays :global(td[data-label='Your best']) {
+    grid-column: 2 / 4;
+    text-align: center;
+  }
+  .replays :global(td[data-label='Avg. finish']) {
+    grid-column: 4 / -1;
+  }
+  .best-label,
+  .average-label {
+    display: inline;
+  }
+}
+@container (max-width: 440px) {
+  .replays {
+    --access-width: 54px;
+  }
+}
+@container (max-width: 350px) or (681px <= width <= 780px) {
+  .lineup .runner:nth-child(6) {
+    display: none;
+  }
+}
+@container (max-width: 380px) {
+  .replays {
+    --recorded-width: 55px;
+    --action-width: 36px;
+  }
+  .full-date {
+    display: none;
+  }
+  .short-date {
+    display: block;
+  }
+}

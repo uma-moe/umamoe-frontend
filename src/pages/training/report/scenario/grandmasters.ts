@@ -85,7 +85,14 @@ export function scenarioNotes(step: CareerStep) {
   if (!turn) return notes;
 
   if (turn.tree.active) notes.push(goddess[turn.tree.active] + ' Wisdom');
-  if (turn.chosen)
+  const singleGain = turn.additions.length === 1 ? turn.additions[0] : null;
+  const matchesChoice =
+    singleGain &&
+    turn.chosen &&
+    !turn.chosen.doubled &&
+    turn.chosen.color === singleGain.color &&
+    turn.chosen.stat === singleGain.stat;
+  if (turn.chosen && !matchesChoice)
     notes.push(
       shardName(turn.chosen) +
         (turn.chosen.doubled && turn.filled !== 7 ? ' ×2' : '') +
@@ -115,11 +122,18 @@ function wisdomHistory(turns: InsightTurn[]) {
     if (tree.active || recovered) {
       const outcome = tree.active ?? level;
       const board = full?.tree.slots ?? null;
+      const roll = contenders(board);
+      const known = outcome && roll?.options.includes(outcome);
+      const opponent =
+        known && roll?.options.length === 2
+          ? roll.options.find((color) => color !== outcome)
+          : undefined;
       events.push({
         step,
+        opponent,
         outcome,
         board,
-        roll: contenders(board),
+        roll: known ? roll : null,
         ready: full?.step.row.turn ?? null,
         confirmed: Boolean(tree.active)
       });

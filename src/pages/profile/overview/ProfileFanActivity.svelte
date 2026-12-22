@@ -32,7 +32,8 @@
   const years = $derived([...new Set(monthly.map((month) => month.year))].sort((a, b) => b - a));
   const yearOptions = $derived(years.map((year) => ({ value: String(year), label: String(year) })));
   const year = $derived(years.find((year) => String(year) === selectedYear) ?? years[0]);
-  const hasPoints = $derived(points.some((point) => point.total !== null));
+  const firstSnapshot = $derived(points.findIndex((point) => point.total !== null));
+  const hasPoints = $derived(firstSnapshot >= 0);
 
   $effect(() => {
     const chosenYear = year,
@@ -120,6 +121,17 @@
       accent = color('--accent-primary'),
       border = color('--border-primary');
 
+    // Keep January accessible in the slider while fitting the recorded dates, including isolated snapshots.
+    const lastDay = points.length - 1;
+    const firstDay = Math.min(firstSnapshot, lastDay - 1);
+    const zoom = {
+      xAxisIndex: 0,
+      start: firstDay > 0 ? (100 * firstDay) / lastDay : 0,
+      end: 100,
+      minValueSpan: 1,
+      filterMode: 'none'
+    };
+
     return {
       animation: false,
       grid: { left: 8, right: 8, top: 24, bottom: 52, containLabel: true },
@@ -134,6 +146,7 @@
         axisLabel: {
           color: text,
           fontSize: 11,
+          hideOverlap: true,
           showMinLabel: true,
           showMaxLabel: true,
           alignMaxLabel: 'right'
@@ -161,19 +174,15 @@
       dataZoom: [
         {
           type: 'inside',
-          xAxisIndex: 0,
-          start: 0,
-          end: 100,
+          ...zoom,
           zoomOnMouseWheel: 'ctrl',
           moveOnMouseMove: true,
           moveOnMouseWheel: false,
-          preventDefaultMouseMove: false,
-          minValueSpan: 1,
-          filterMode: 'none'
+          preventDefaultMouseMove: false
         },
         {
           type: 'slider',
-          xAxisIndex: 0,
+          ...zoom,
           bottom: 4,
           left: 8,
           right: 8,
@@ -218,31 +227,35 @@
   <ChartFrame
     id="profile-fan-activity"
     title="Fan activity"
-    description="Daily totals"
+    description="Daily fan totals. Gaps are days without a snapshot. Drag the handles to change the date range or reset zoom to fit the recorded dates."
     legend={[{ label: 'Total fans', color: 'var(--accent-primary)' }]}
   >
     {#snippet actions()}
-      {@render visibilityActions?.()}
-      {#if year !== undefined}
-        <div class="year-picker">
-          <SelectField
-            id="fan-activity-year"
-            label="Fan activity year"
-            hideLabel
-            options={yearOptions}
-            value={String(year)}
-            onchange={(value) => (selectedYear = value)}
-          />
-        </div>
-      {/if}
-      <IconButton
-        icon="refresh"
-        label="Reset zoom"
-        title="Reset zoom"
-        size="sm"
-        disabled={!hasPoints || loading}
-        onclick={() => reset++}
-      />
+      <div class="visibility">
+        {@render visibilityActions?.()}
+      </div>
+      <div class="chart-period">
+        {#if year !== undefined}
+          <div class="year-picker">
+            <SelectField
+              id="fan-activity-year"
+              label="Fan activity year"
+              hideLabel
+              options={yearOptions}
+              value={String(year)}
+              onchange={(value) => (selectedYear = value)}
+            />
+          </div>
+        {/if}
+        <IconButton
+          icon="refresh"
+          label="Reset zoom"
+          title="Reset zoom"
+          size="sm"
+          disabled={!hasPoints || loading}
+          onclick={() => reset++}
+        />
+      </div>
     {/snippet}
     <div class="fan-content">
       {#if loading}
@@ -322,11 +335,6 @@
     grid-column: 1;
     grid-row: 1;
   }
-  .fan-activity :global(.chart-heading > p) {
-    grid-column: 1;
-    grid-row: 2;
-    margin: 0;
-  }
   .fan-activity :global(.chart-actions) {
     grid-column: 2;
     grid-row: 1;
@@ -334,6 +342,56 @@
   .fan-activity :global(.legend) {
     grid-column: 2;
     grid-row: 2;
+  }
+  @container chart-frame (min-width: 460px) {
+    .fan-activity :global(.chart-frame > figcaption) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: var(--space-3);
+    }
+    .fan-activity :global(.legend) {
+      grid-row: 1;
+      justify-self: start;
+    }
+    .fan-activity :global(.chart-actions) {
+      grid-column: 3;
+    }
+  }
+  .visibility:empty {
+    display: none;
+  }
+  .visibility :global(.ui-button) {
+    min-height: var(--control-height);
+  }
+  .chart-period :global(.icon-button) {
+    width: var(--control-height);
+    height: var(--control-height);
+  }
+  .chart-period {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    grid-column: 2;
+    grid-row: 1;
+  }
+  @container chart-frame (max-width: 459px) {
+    .fan-activity :global(.legend) {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+  @container chart-frame (max-width: 370px) {
+    .fan-activity :global(.chart-actions) {
+      display: contents;
+    }
+    .fan-activity :global(.legend) {
+      grid-column: 1;
+      justify-self: start;
+    }
+    .visibility {
+      grid-column: 2;
+      grid-row: 2;
+      justify-self: end;
+    }
   }
   .fan-content {
     flex: 1;
@@ -344,7 +402,6 @@
   }
   .year-picker {
     width: 82px;
-    --control-height: 32px;
   }
   .partial-error {
     display: flex;

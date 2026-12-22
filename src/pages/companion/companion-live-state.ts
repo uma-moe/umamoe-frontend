@@ -1,3 +1,8 @@
+import {
+  readTraineeLevel,
+  readTraineeUpgrades,
+  type TraineeUpgrades
+} from '@/lib/game-data/cards/trainee-upgrades';
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
 import { isWindowOpacity } from './appearance/appearance';
 
@@ -370,7 +375,7 @@ export interface LiveCareerPacketPayload {
   region?: string;
 }
 
-export interface LiveCharacterEntry {
+export interface LiveCharacterEntry extends TraineeUpgrades {
   card_id: number;
   talent_level: number;
 }
@@ -1405,15 +1410,24 @@ export function parseLiveTeamTrialMatch(
 
 export function parseLiveCharacters(envelope: ClientEnvelope): LiveCharacterEntry[] | null {
   if (envelope.type !== 'characters.snapshot' || !Array.isArray(envelope.payload)) return null;
+
   const byId = new Map<number, LiveCharacterEntry>();
   for (const entry of envelope.payload) {
     if (!isRecord(entry)) continue;
-    const cardId = asInt(entry.card_id);
-    if (cardId <= 0) continue;
-    const talentLevel = asInt(entry.talent_level);
-    if (talentLevel < 1 || talentLevel > 5) continue;
-    byId.set(cardId, { card_id: cardId, talent_level: talentLevel });
+
+    const cardId = entry.card_id;
+    if (typeof cardId !== 'number' || !Number.isSafeInteger(cardId) || cardId <= 0) continue;
+
+    const talentLevel = readTraineeLevel(entry.talent_level);
+    if (talentLevel === undefined) continue;
+
+    byId.set(cardId, {
+      card_id: cardId,
+      talent_level: talentLevel,
+      ...readTraineeUpgrades(entry)
+    });
   }
+
   const characters = Array.from(byId.values());
   return characters.length > 0 ? characters : null;
 }

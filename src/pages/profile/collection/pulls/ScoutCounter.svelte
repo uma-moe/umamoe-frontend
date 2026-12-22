@@ -1,6 +1,8 @@
 <script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
   import Card from '@/components/cards/Card.svelte';
+  import RarityDistribution from '../RarityDistribution.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
@@ -15,13 +17,23 @@
     loading: boolean;
     available: boolean;
     showFree: boolean;
+    focused: boolean;
+    select: (banner: number) => void;
   }
-  let { pool, catalog, trail, loading, available, showFree }: Props = $props();
+  let { pool, catalog, trail, loading, available, showFree, focused, select }: Props = $props();
+  const pageSize = 4;
+  let start = $state(0);
+  const hits = $derived(pool.recent.slice(start, start + pageSize));
   const support = $derived(pool.type === 'support');
   const top = $derived(support ? 'SSR' : '3★');
   const stats = $derived(pool.luck);
   const difference = $derived(Math.round((stats.comparedHits - stats.expected) * 10) / 10);
   const current = $derived(pool.count || stats.attempts);
+
+  function gapLabel(gap?: number, first?: number) {
+    if (gap != null) return gap.toLocaleString();
+    return first == null ? '-' : '≥' + first.toLocaleString();
+  }
 </script>
 
 <Card padding="sm">
@@ -60,53 +72,91 @@
         </div>
       </div>
       <div class="rates">
-        {#each pool.rates as rate}
-          <div>
-            <b
-              class:gold={rate.rarity === 3}
-              class:silver={rate.rarity === 2}
-            >
-              {rarityLabel(pool.type, rate.rarity)}
-            </b>
-            <strong>{rate.total.toLocaleString()}</strong>
-            <span>{percent(rate.total, pool.known)}</span>
-          </div>
-        {/each}
+        <RarityDistribution
+          label="Pulls by rarity"
+          tiers={pool.rates.map((rate) => ({
+            rarity: rate.rarity,
+            label: rarityLabel(pool.type, rate.rarity),
+            count: rate.total
+          }))}
+        />
       </div>
       <div class="recent-header">
         <h4>Recent {top}</h4>
-        <span>Pulls to each {top}</span>
+        {#if pool.recent.length > pageSize}
+          <div class="paging">
+            <Button
+              icon="arrow-left"
+              variant="secondary"
+              size="sm"
+              ariaLabel={'Newer ' + top + ' pulls'}
+              disabled={start === 0}
+              onclick={() => (start -= pageSize)}
+            />
+            <span aria-live="polite">
+              {start + 1}-{start + hits.length} of {pool.recent.length}
+            </span>
+            <Button
+              icon="arrow-right"
+              variant="secondary"
+              size="sm"
+              ariaLabel={'Older ' + top + ' pulls'}
+              disabled={start + pageSize >= pool.recent.length}
+              onclick={() => (start += pageSize)}
+            />
+          </div>
+        {/if}
       </div>
       <div class="recent">
-        {#each pool.recent as item (item.uid)}
+        {#each hits as item (item.uid)}
           {@const name = pullName(item, catalog)}
+          {@const banner = item.banner}
           {@const gap = trail.distances.get(item.uid)}
           {@const first = trail.firstHits.get(item.uid)}
           <InspectPopover
-            label={'Inspect ' + name + ' / ' + recordDate(item.date)}
-            openOnHover
+            label={'Inspect ' +
+              name +
+              ' / ' +
+              recordDate(item.date) +
+              ' / ' +
+              gapLabel(gap, first) +
+              ' pulls'}
           >
             {#snippet trigger()}
               <span class="hit">
                 <Artwork
                   src={pullImage(item)}
-                  size="md"
-                  shape={support ? 'square' : 'circle'}
+                  size="sm"
+                  shape="square"
                   kind={support ? 'card' : 'character'}
                   alt={name}
                 />
-                {#if item.pickup}<span
-                    class="featured"
-                    title="Featured"
-                  >
-                    <Icon
-                      name="star"
-                      size={12}
-                    />
-                  </span>{/if}
-                <b class:first={gap === undefined}>
-                  {gap ?? (first === undefined ? '-' : '≥' + first)}
-                </b>
+                <span class="result">
+                  <span class="hit-name">
+                    <strong>{name}</strong>
+                    {#if item.pickup}
+                      <span
+                        class="featured"
+                        title="Featured"
+                      >
+                        <Icon
+                          name="star"
+                          size={12}
+                        />
+                      </span>
+                    {/if}
+                  </span>
+                  <span class="hit-meta">
+                    <span>{recordDate(item.date, 'short')}</span>
+                    {#if gap != null || first != null}
+                      <b>{gapLabel(gap, first)} {(gap ?? first) === 1 ? 'pull' : 'pulls'}</b>
+                    {/if}
+                  </span>
+                </span>
+                <Icon
+                  name="chevron"
+                  size={14}
+                />
               </span>
             {/snippet}
             <div class="hit-detail">
@@ -124,6 +174,16 @@
                   {first === 1 ? 'pull' : 'pulls'}{:else}Previous {top} unknown{/if}
               </span>
               {#if item.pity !== null}<span>Pity {item.pity}</span>{/if}
+              {#if !focused && banner !== null}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="arrow-right"
+                  onclick={() => select(banner)}
+                >
+                  View banner
+                </Button>
+              {/if}
             </div>
           </InspectPopover>
         {:else}<p>No {top} recorded in these pulls.</p>{/each}

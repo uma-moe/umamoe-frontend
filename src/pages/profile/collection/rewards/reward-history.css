@@ -1,4 +1,6 @@
 .rewards {
+  --control-height: 32px;
+  --segmented-compact-height: var(--control-height);
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -29,6 +31,7 @@ p {
 }
 h3 {
   font-size: var(--font-md);
+  white-space: nowrap;
 }
 .filters {
   max-width: min(100%, 440px);
@@ -38,10 +41,13 @@ h3 {
   min-width: 0;
   flex: 1;
 }
+.filters :global(.select-control) {
+  font-size: var(--font-sm);
+}
 .content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
   align-items: center;
 }
 .summary,
@@ -50,23 +56,6 @@ h3 {
   min-width: 0;
   gap: 6px;
 }
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  gap: 4px 8px;
-  align-items: start;
-}
-.stats b {
-  display: block;
-  color: var(--color-text);
-  font-size: var(--font-md);
-  margin-top: 3px;
-}
-.stats span:first-child b,
-a {
-  color: var(--color-accent);
-}
-.stats,
 p,
 .caption,
 .status,
@@ -85,6 +74,7 @@ p + p {
   min-width: 0;
   height: 62px;
   align-items: end;
+  border-bottom: 1px solid var(--border-primary);
 }
 .columns button {
   display: flex;
@@ -119,11 +109,12 @@ p + p {
   opacity: 1;
 }
 .columns .current i {
-  outline: 1px solid var(--color-text);
-  outline-offset: 1px;
+  background: var(--color-text);
+}
+.columns button span {
+  white-space: nowrap;
 }
 .detail,
-.result,
 .status {
   flex-wrap: wrap;
 }
@@ -142,28 +133,34 @@ p + p {
   align-content: start;
 }
 strong,
-.detail > span {
+time {
   color: var(--color-text);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .detail > span {
-  margin-right: auto;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
 }
-.actions {
-  gap: 2px;
+.item,
+.result strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .status :global(.ui-button),
 .detail :global(.ui-button) {
   font-size: var(--font-xs);
-  min-height: 28px;
+  min-height: 32px;
   padding: 3px 7px;
 }
-@container (max-width:780px) {
+@container (max-width:850px) {
   .content {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-  }
-  .summary {
-    gap: 4px;
   }
   .columns span {
     display: none;
@@ -183,17 +180,11 @@ strong,
   .detail {
     gap: 4px 8px;
   }
-  .detail > span {
+  .actions.paged {
+    flex-basis: 100%;
+  }
+  .paged :global(.ui-button) {
     flex: 1;
-    min-width: 50%;
-  }
-  .actions {
-    margin-right: auto;
-  }
-}
-@container (max-width:365px) {
-  .stats {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 

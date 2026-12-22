@@ -78,6 +78,7 @@ export type IconName =
   | 'back'
   | 'arrow-left'
   | 'arrow-right'
+  | 'enter'
   | 'gift'
   | 'swap'
   | 'star'

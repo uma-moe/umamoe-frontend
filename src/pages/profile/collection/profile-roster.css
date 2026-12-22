@@ -1,0 +1,617 @@
+.roster {
+  --segmented-compact-height: var(--control-height);
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) 192px auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+.sort :global(.select-control) {
+  font-size: var(--font-sm);
+}
+
+.title,
+.options,
+.search,
+.stats,
+.summary,
+.measure,
+.more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+h2 {
+  margin: 0;
+  white-space: nowrap;
+  font-size: var(--font-lg);
+}
+
+small,
+.summary,
+.title strong {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  font-weight: 400;
+}
+
+.title strong {
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.toolbar :global(.segments button) {
+  font-size: var(--font-sm);
+}
+
+.layout :global(.segments .icon-only) {
+  width: calc(var(--control-height) - 6px);
+  padding: 0;
+}
+
+.options :global(.ui-button),
+.search :global(.ui-button) {
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-size: var(--font-sm);
+}
+
+.options :global(.ui-button[aria-expanded='true']),
+.options.active :global(.ui-button:first-child) {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.search,
+.sort,
+.search :global(.field),
+.filters :global(.field) {
+  min-width: 0;
+}
+
+.search :global(.field) {
+  flex: 1;
+}
+
+.search :global(.ui-button) {
+  width: var(--control-height);
+  padding: 0;
+}
+
+.filters {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.stats {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.summary {
+  flex-wrap: wrap;
+  margin-left: auto;
+  gap: var(--space-3);
+}
+
+.summary strong {
+  color: var(--color-text);
+}
+
+.entries {
+  display: grid;
+  min-width: 0;
+}
+
+.gallery {
+  --tile-size: 74px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile-size), 1fr));
+  gap: 6px;
+}
+
+.gallery.portraits {
+  --tile-size: 120px;
+  gap: var(--space-2);
+}
+
+.line {
+  display: flex;
+  min-width: 0;
+}
+
+.line :global(.ui-button) {
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  min-width: 0;
+  border: none;
+  padding: 0;
+  color: var(--color-text);
+}
+
+.line :global(.ui-button > span) {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.portrait {
+  position: relative;
+}
+
+.gallery .line :global(.art) {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: none;
+  background: var(--bg-tertiary);
+}
+
+.gallery .line :global(.ui-button:is(:hover, :focus-visible) .art) {
+  background: var(--bg-quaternary);
+  filter: brightness(1.13);
+}
+
+.unowned .portrait {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.trainees .line :global(.art) {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+.trainees .line :global(.art img) {
+  object-fit: contain;
+}
+.trainees .gallery .line :global(.ui-button:is(:hover, :focus-visible) .art) {
+  background: transparent;
+  filter: brightness(1.05);
+}
+.portraits .line:is(:hover, :focus-within) .portrait {
+  opacity: 1;
+}
+.supports.portraits .line :global(.ui-button > span) {
+  row-gap: var(--space-1);
+}
+
+.supports .portrait :global(.art) {
+  background: transparent;
+}
+
+.card-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 16px;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+
+.card-progress img {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.card-progress :global(.lb-diamonds) {
+  gap: 0;
+  font-size: 14px;
+}
+
+.unowned .card-progress img {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+
+.unowned .card-progress {
+  gap: var(--space-1);
+}
+
+.portraits .name {
+  padding: 5px 4px;
+  text-align: center;
+  font-size: var(--font-sm);
+  line-height: 1.25;
+  border-radius: var(--radius-sm);
+  background: var(--card-surface-bg);
+  border: 1px solid var(--card-surface-border);
+}
+.portraits .name small {
+  min-height: 1.25em;
+}
+.portraits .unowned .name strong {
+  color: var(--text-secondary);
+}
+.portraits .line:is(:hover, :focus-within) .name {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+.portraits .line:is(:hover, :focus-within) .name strong {
+  color: var(--color-accent);
+}
+
+.specialty {
+  position: absolute;
+  top: 5%;
+  right: 5%;
+  width: 24%;
+  aspect-ratio: 1;
+}
+
+.measure {
+  font-size: var(--font-xs);
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.measure :global(.lb-diamonds) {
+  gap: 0;
+}
+
+.gallery .portrait,
+.gallery .stars,
+.gallery .hint-count,
+.gallery .measure {
+  grid-area: 1 / 1;
+}
+
+.gallery .stars,
+.gallery .hint-count,
+.gallery .measure {
+  position: relative;
+  place-self: end;
+  margin: 3px;
+  gap: 3px;
+  border-radius: var(--radius-xs);
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--overlay-action-bg), black 40%);
+  color: var(--overlay-action-color);
+  font-size: 13px;
+  line-height: 14px;
+}
+
+.gallery .stars {
+  justify-self: start;
+  color: #ffda84;
+}
+.gallery .hint-count {
+  place-self: start;
+  font-size: var(--font-xs);
+}
+.list .stars {
+  margin-right: var(--space-1);
+  color: var(--color-warning);
+}
+.gallery.compact .stars {
+  padding: 0 3px;
+  line-height: 21px;
+  font-size: var(--font-xs);
+}
+.gallery .measure small {
+  color: inherit;
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.gallery.supports .measure {
+  --text-disabled: rgb(255 255 255 / 0.72);
+  font-size: var(--font-xs);
+  justify-self: stretch;
+  justify-content: space-between;
+  gap: 1px;
+}
+
+.gallery.supports .measure :global(.lb-diamonds) {
+  --accent-primary: color-mix(in srgb, var(--color-accent), white 25%);
+  font-size: 13px;
+}
+
+.card-progress :global(.lb-diamonds svg + svg),
+.measure :global(.lb-diamonds svg + svg) {
+  margin-left: -4px;
+}
+
+.portraits .stars,
+.portraits .measure {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  margin: 0 5% 3%;
+  gap: var(--space-1);
+}
+.gallery .unowned .measure,
+.trainees .gallery.compact .measure {
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+}
+.gallery .unowned .measure {
+  justify-self: end;
+  color: white;
+}
+
+.rate {
+  display: block;
+  line-height: 20px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 415px), 1fr));
+  column-gap: var(--space-4);
+  padding: var(--space-1) var(--space-2);
+  background: var(--card-surface-bg);
+  border: 1px solid var(--card-surface-border);
+  border-radius: var(--radius-lg);
+}
+
+.list .line :global(.ui-button) {
+  padding: 5px var(--space-1);
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.list .line :global(.ui-button > span) {
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-auto-flow: column;
+  gap: var(--space-2);
+}
+
+.list .line :global(.art) {
+  width: 42px;
+  height: 42px;
+}
+
+.list .line :global(.ui-button > span > svg) {
+  color: var(--color-accent);
+}
+
+.list .line :global(.ui-button:is(:hover, :focus-visible)) {
+  background: var(--factor-option-hover);
+}
+
+.list .specialty {
+  width: 15px;
+  right: 0;
+  top: 0;
+}
+
+.name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name strong,
+.name small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list .measure {
+  display: grid;
+  justify-items: end;
+  font-size: var(--font-sm);
+  gap: 2px;
+}
+
+.list .measure :global(.lb-diamonds) {
+  font-size: var(--font-md);
+}
+
+.list .complete strong {
+  color: var(--color-accent);
+}
+
+.more {
+  justify-content: center;
+}
+
+@container (max-width: 1140px) {
+  .toolbar {
+    grid-template-columns: auto minmax(0, 1fr) 192px auto;
+  }
+  .layout {
+    grid-area: 1 / 4;
+    justify-self: end;
+  }
+  .ownership {
+    grid-area: 1 / 2 / 2 / 4;
+  }
+  .ownership :global(.segments) {
+    width: 100%;
+  }
+  .ownership :global(.segments button) {
+    flex: 1;
+    padding-inline: var(--space-1);
+  }
+  .search {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .sort {
+    grid-area: 2 / 3;
+  }
+  .options {
+    grid-area: 2 / 4;
+  }
+}
+
+@container (max-width: 975px) {
+  .summary {
+    margin-left: 0;
+  }
+}
+
+@container (max-width: 715px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) 178px;
+    gap: 6px;
+  }
+  .layout {
+    grid-area: 1 / 2;
+  }
+  .ownership {
+    grid-area: 2 / 1;
+  }
+  .options {
+    grid-area: 2 / 2;
+    justify-content: flex-end;
+  }
+  .sort {
+    grid-area: 3 / 2;
+  }
+  .search {
+    grid-area: 3 / 1;
+  }
+}
+
+@container (max-width: 635px) {
+  .roster :global(.card) {
+    padding: var(--space-2);
+  }
+  .filters:not(.missing),
+  .filters.supports {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters.supports:not(.missing) :global(.field:last-child) {
+    grid-column: 1 / -1;
+  }
+  .gallery {
+    --tile-size: clamp(56px, 17cqw, 74px);
+    gap: var(--space-1);
+  }
+  .gallery.supports.compact {
+    --tile-size: 68px;
+  }
+  .gallery.portraits {
+    --tile-size: 112px;
+    gap: 6px;
+  }
+  .portraits .name {
+    font-size: var(--font-xs);
+    padding: 5px 3px;
+  }
+  .gallery.portraits .stars,
+  .gallery .measure {
+    padding: 1px 3px;
+    font-size: var(--font-sm);
+  }
+  .gallery.supports .measure {
+    margin: 2px;
+    padding-inline: 2px;
+    font-size: 11px;
+  }
+  .gallery.supports .measure :global(.lb-diamonds) {
+    font-size: var(--font-sm);
+  }
+}
+
+@container (max-width: 490px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) 148px;
+  }
+  .sort :global(.select-control) {
+    padding-inline: 6px;
+    font-size: var(--font-xs);
+  }
+  .sort :global(.select-panel button) {
+    font-size: var(--font-xs);
+  }
+  .options :global(.ui-button > svg) {
+    display: none;
+  }
+}
+
+@container (max-width: 450px) {
+  .toolbar :global(.segments button),
+  .options :global(.ui-button) {
+    font-size: var(--font-xs);
+  }
+  .title,
+  .options {
+    gap: var(--space-1);
+  }
+  .options :global(.ui-button) {
+    padding-inline: 6px;
+  }
+  .list {
+    padding-inline: var(--space-1);
+  }
+  .list .line :global(.ui-button > span) {
+    gap: 6px;
+  }
+}
+
+@container (max-width: 470px) {
+  .ownership {
+    grid-column: 1 / -1;
+    margin-right: calc(2 * var(--control-height) + 10px);
+  }
+  .options :global(.ui-button > svg) {
+    display: block;
+  }
+  .options :global(.ui-button > span) {
+    display: none;
+  }
+  .options :global(.ui-button) {
+    width: var(--control-height);
+  }
+  .options {
+    justify-self: end;
+  }
+  .title {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 389px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) 138px;
+  }
+  .gallery.portraits {
+    --tile-size: 98px;
+  }
+  .sort :global(.selected-copy svg) {
+    display: none;
+  }
+}
+
+@container (max-width: 350px) {
+  .card-progress {
+    gap: var(--space-1);
+  }
+  .long-label {
+    display: none;
+  }
+  .title h2 {
+    font-size: var(--font-md);
+  }
+}

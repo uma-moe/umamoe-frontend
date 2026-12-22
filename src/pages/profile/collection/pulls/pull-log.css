@@ -60,6 +60,12 @@ footer {
   .filters {
     grid-template-columns: minmax(0, 1fr);
   }
+  .filters :global(.segments) {
+    width: 100%;
+  }
+  .filters :global(.segments button) {
+    flex: 1 0 auto;
+  }
   .pull {
     font-size: var(--font-xs);
   }

@@ -1,0 +1,253 @@
+section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+.history {
+  container: chance / inline-size;
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+header,
+footer,
+.estimate,
+.legend,
+.legend span,
+.outcome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+header {
+  margin-bottom: var(--space-2);
+}
+h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+.help {
+  font-size: var(--font-sm);
+  white-space: normal;
+  line-height: 1.45;
+  max-width: 330px;
+}
+.help p {
+  margin: var(--space-2) 0 0;
+}
+.missing {
+  color: var(--text-secondary);
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-xs);
+}
+.coverage,
+.legend,
+footer span,
+.summary span {
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+}
+.legend {
+  margin-left: auto;
+  gap: var(--space-3);
+}
+.legend span,
+.outcome {
+  gap: 3px;
+}
+.win {
+  --result: var(--accent-primary);
+}
+.loss {
+  --result: var(--accent-warning);
+}
+.legend :global(svg),
+.outcome :global(svg) {
+  color: var(--result);
+  stroke-width: 3;
+}
+.round {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 1fr 1fr;
+  gap: var(--space-2);
+  align-items: center;
+  text-align: right;
+  white-space: nowrap;
+}
+.summary > div {
+  display: grid;
+  grid-template-rows: 18px 18px;
+  align-items: center;
+}
+.round-name {
+  text-align: left;
+}
+.races {
+  display: grid;
+  --columns: 10;
+  grid-template-columns: repeat(min(var(--count), var(--columns)), minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.race :global(.ui-button) {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px 6px;
+  line-height: 1.15;
+  font-size: var(--font-sm);
+}
+.race :global(.ui-button > span) {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+}
+.race :global(.ui-button[aria-pressed='true']) {
+  background: var(--factor-option-selected-bg);
+  border-color: var(--border-strong);
+}
+.history .race :global(.ui-button:hover:not(:disabled)) {
+  background: var(--color-surface-3);
+  border-color: var(--border-strong);
+}
+.outcome {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 500;
+}
+.track {
+  display: block;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--border-primary);
+}
+.track span {
+  display: block;
+  height: 100%;
+  background: var(--result);
+}
+.solo .race :global(.ui-button > span) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+.solo .track {
+  grid-area: 1 / 2;
+}
+.solo .race :global(.ui-button) {
+  padding: 8px var(--space-3);
+}
+.positive {
+  color: var(--accent-success);
+}
+.negative {
+  color: var(--accent-warning);
+}
+footer {
+  min-height: 32px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+footer .estimate {
+  margin-left: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.estimate .active {
+  color: var(--text-primary);
+}
+.estimate span {
+  white-space: nowrap;
+}
+footer .actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+@container chance (min-width: 1440px) {
+  .races {
+    --columns: 20;
+  }
+}
+@container chance (max-width: 886px) {
+  .round {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .summary {
+    grid-template-columns: 1fr auto auto auto;
+    gap: var(--space-3);
+  }
+  .summary > div {
+    display: flex;
+    gap: var(--space-1);
+    align-items: baseline;
+  }
+}
+@container chance (max-width: 875px) {
+  .estimate span:has(strong) {
+    display: grid;
+    gap: 2px;
+  }
+}
+@container chance (max-width: 610px) {
+  .races {
+    --columns: 5;
+  }
+  footer {
+    font-size: var(--font-xs);
+    gap: var(--space-1);
+  }
+  footer .estimate {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+@container chance (max-width: 440px) {
+  .summary {
+    gap: var(--space-2);
+  }
+  .summary > div {
+    display: grid;
+    gap: 0;
+  }
+  .legend {
+    gap: var(--space-2);
+  }
+  footer .estimate {
+    justify-content: space-between;
+  }
+  .race :global(.ui-button) {
+    padding-inline: 3px;
+    font-size: var(--font-xs);
+  }
+}
+@container chance (max-width: 334px) {
+  header {
+    gap: var(--space-1);
+  }
+  .summary,
+  h3 {
+    font-size: var(--font-sm);
+  }
+  .races {
+    gap: 3px;
+  }
+  footer .estimate {
+    column-gap: var(--space-1);
+  }
+  .race :global(.ui-button) {
+    padding-inline: 1px;
+  }
+}

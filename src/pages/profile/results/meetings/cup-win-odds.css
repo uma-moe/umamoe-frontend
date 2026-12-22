@@ -1,0 +1,172 @@
+.forecast,
+.overview {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.forecast {
+  container: forecast / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.live {
+  container: chance / inline-size;
+  font-size: var(--font-sm);
+}
+.controls,
+.effect {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.mood-detail {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+.effect {
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.aggregate-toggle,
+.coverage {
+  margin-left: auto;
+}
+.coverage + .aggregate-toggle {
+  margin-left: 0;
+}
+.positive {
+  color: var(--accent-success);
+}
+.negative {
+  color: var(--accent-warning);
+}
+.help {
+  max-width: 330px;
+  line-height: 1.45;
+  font-size: var(--font-sm);
+  white-space: normal;
+}
+.help p {
+  margin: var(--space-2) 0 0;
+}
+.overview :global(.kpis) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.overview :global(.chart-frame .plot) {
+  min-height: 0;
+}
+.overview :global(.chart-frame .chart-tools) {
+  flex: 0 0 auto;
+}
+.overview :global(.kpi:last-child) {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-rows: auto;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+.overview :global(.kpi:last-child .kpi-note) {
+  justify-content: flex-end;
+}
+.overview :global(.kpi:last-child strong) {
+  color: var(--accent-primary);
+}
+.owner :global(.kpi:last-child) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+.owner :global(.kpi:last-child .kpi-label) {
+  display: contents;
+}
+.owner :global(.kpi:last-child .kpi-name) {
+  grid-column: 1 / 3;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.owner :global(.kpi:last-child .kpi-action) {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+.owner :global(.kpi:last-child .kpi-note) {
+  justify-content: flex-start;
+}
+@container forecast (max-width: 350px) {
+  .owner :global(.kpi:last-child .kpi-action) {
+    grid-row: 1 / 4;
+  }
+  .owner :global(.kpi:last-child .kpi-note) {
+    grid-column: 1 / 3;
+  }
+}
+@container forecast (min-width: 720px) {
+  .full .overview:not(.solo) :global(.kpis) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .full .overview:not(.solo) :global(.kpi:last-child) {
+    grid-column: auto;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .full .overview:not(.solo) :global(.kpi:last-child .kpi-label) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .full .overview:not(.solo) :global(.kpi:last-child .kpi-note) {
+    justify-content: flex-start;
+  }
+}
+@container forecast (max-width: 310px) {
+  .overview :global(.kpi:last-child) {
+    column-gap: var(--space-1);
+  }
+}
+@container forecast (min-width: 761px) {
+  .forecast:not(.full) .overview:not(.solo) {
+    grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+  }
+}
+@container forecast (max-width: 755px) {
+  .mood-detail {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+@container forecast (max-width: 520px) {
+  .overview :global(.chart-frame figcaption) {
+    flex-wrap: nowrap;
+  }
+  .controls {
+    gap: var(--space-1) var(--space-2);
+  }
+  .coverage {
+    order: 2;
+    margin-left: 0;
+  }
+  .gates {
+    display: none;
+  }
+  .coverage + .aggregate-toggle {
+    margin-left: auto;
+  }
+  .aggregate-toggle :global(.ui-button) {
+    padding-inline: var(--space-2);
+  }
+}
+@container forecast (max-width: 355px) {
+  .mood-detail {
+    gap: var(--space-1);
+  }
+  .effect {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+}

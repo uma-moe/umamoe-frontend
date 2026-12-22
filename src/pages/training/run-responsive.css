@@ -7,10 +7,111 @@
   padding: 10px 12px;
   gap: 8px;
 }
+.timeline-chart:not(.training-card),
+.full-report .timeline-report {
+  display: contents;
+}
+.full-report .training-card.timeline-chart,
+.training-stack .training-card.turn-inspector {
+  padding: 10px 12px;
+  gap: var(--space-2);
+}
+.full-report.training-stack .turn-inspector-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.turn-inspector-title :global(.field) {
+  width: 135px;
+}
+.turn-inspector-title :global(.select-control) {
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+.turn-inspector-title :global(.select-control small) {
+  display: none;
+}
+.turn-inspector-title :global(.select-panel) {
+  width: min(250px, 82vw);
+}
+.turn-deltas {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.turn-deltas span {
+  white-space: nowrap;
+}
+.turn-deltas strong {
+  margin-left: var(--space-1);
+  color: var(--color-text);
+}
+.turn-deltas .lift-pos {
+  color: var(--lift-pos);
+}
+.turn-deltas .lift-neg {
+  color: var(--lift-neg);
+}
+@container (max-width:950px) {
+  .full-report.training-stack .turn-inspector-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .turn-deltas {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-content: space-between;
+  }
+}
+@container (max-width:680px) {
+  .full-report .training-card.timeline-chart,
+  .training-stack .training-card.turn-inspector {
+    padding: var(--space-2);
+  }
+  .turn-deltas {
+    font-size: var(--font-xs);
+    gap: var(--space-1);
+  }
+  .turn-inspector-title :global(.field) {
+    width: 116px;
+  }
+  .turn-inspector-title :global(.select-control) {
+    gap: 2px;
+    padding-inline: var(--space-2);
+    font-size: var(--font-xs);
+  }
+}
+.full-report .turn-bench > div {
+  color: var(--text-secondary);
+}
+.training-stack.full-report .turn-inspector {
+  gap: var(--space-3);
+}
+@container (min-width: 860px) {
+  .training-stack.full-report .offer-columns,
+  .training-stack.full-report .offer-fac-card {
+    grid-template-columns: 132px minmax(0, 1.4fr) repeat(3, minmax(65px, 0.3fr)) minmax(0, 1fr);
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+  .training-stack.full-report .offer-fac-card {
+    font-size: var(--font-sm);
+  }
+  .training-stack.full-report .turn-inspector-head {
+    padding-bottom: var(--space-2);
+  }
+}
+.training-stack.full-report .turn-inspector-grid {
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.full-report .turn-inspector-grid.standalone .turn-offer-pane:empty {
+  display: none;
+}
 .turn-inspector-head {
   scroll-margin-block: 5rem min(35vh, 15rem);
 }
-.training-stack .two-col-grid .training-card {
+.training-stack .two-col-grid .training-card,
+.training-stack .training-card.event-report {
   padding: 10px 12px;
   gap: 6px;
 }
@@ -20,12 +121,6 @@
 @container (max-width:420px) {
   .training-stack .run-identity .career-mode {
     display: none;
-  }
-  .training-stack .run-identity .run-meta-badges {
-    gap: 0;
-  }
-  .training-stack .run-meta-badges :global(.badge) {
-    padding-inline: 3px;
   }
 }
 
@@ -42,10 +137,8 @@
   .training-stack .run-deck-cards {
     justify-items: center;
   }
-  .training-stack .run-deck-card img {
-    width: min(100%, 40px);
-    height: auto;
-    aspect-ratio: 1;
+  .training-stack .run-deck-card :global(.art) {
+    width: 40px;
   }
 }
 
@@ -53,9 +146,6 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
 }
 @container (max-width:680px) {
-  .training-stack .turn-cell-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
   .training-stack .run-section-nav {
     display: grid;
     grid-auto-flow: column;
@@ -68,9 +158,6 @@
     justify-content: center;
     font-size: var(--font-xs);
     white-space: nowrap;
-  }
-  .training-stack .run-section-count {
-    display: none;
   }
   .training-stack .run-stat-nums strong {
     font-size: var(--font-sm);
@@ -86,9 +173,6 @@
     font-size: var(--font-md);
   }
   .training-stack .run-identity-body {
-    gap: 2px;
-  }
-  .training-stack .run-meta-badges {
     gap: 2px;
   }
   .training-stack .run-stat-card {
@@ -200,8 +284,12 @@
   .turn-cell-meta {
     gap: 2px;
   }
-  .training-stack .training-card-head :global(.segments) {
-    max-width: 100%;
+  .training-stack .grid-controls :global(.segments:last-child) {
+    flex: 1 1 100%;
+  }
+  .grid-controls :global(.segments:last-child button) {
+    flex: 1 1 auto;
+    padding-inline: 3px;
   }
 }
 @container (max-width:430px) {
@@ -312,7 +400,9 @@
   margin: 0 0 4px;
 }
 @container (max-width:680px) {
-  .training-stack .training-card:has(.turn-inspector) {
+  .training-stack .training-card:has(.turn-inspector),
+  .training-stack .two-col-grid .training-card,
+  .training-stack .training-card.event-report {
     padding: var(--space-2);
     gap: var(--space-2);
   }
@@ -321,6 +411,19 @@
   }
   .training-stack .turn-inspector-head {
     gap: 6px;
+  }
+  .turn-bench > div > * {
+    white-space: nowrap;
+  }
+  .training-stack .offer-gains {
+    gap: 3px;
+  }
+  .training-stack .offer-gain-row {
+    white-space: nowrap;
+  }
+  .training-stack .offer-fac-card,
+  .training-stack .offer-columns {
+    padding-block: 4px;
   }
   .training-stack .turn-inspector-title {
     gap: 4px 6px;

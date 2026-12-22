@@ -1,176 +1,97 @@
-.meetings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  container-type: inline-size;
-}
-
-.identity {
-  display: grid;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-.identity strong,
-.identity small {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.team,
-.runner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.runner {
-  gap: var(--space-2);
-}
-.numbers {
-  display: grid;
-  grid-template-columns: 90px 118px;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--font-sm);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.details {
-  display: grid;
-  gap: 8px;
-  padding-bottom: 6px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.rounds {
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: repeat(auto-fit, minmax(min(212px, 100%), 1fr));
-}
-.rounds > div {
+.calendar-error {
   display: flex;
-  align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-sm);
-}
-.rounds > div + div {
-  border-left: 1px solid var(--border-primary);
-  padding-left: var(--space-2);
-}
-
-@container (max-width:720px) {
-  .rounds {
-    grid-template-columns: 1fr;
-    gap: var(--space-2);
-  }
-  .rounds > div + div {
-    border-left: 0;
-    padding-left: 0;
-  }
-}
-@container (max-width:600px) {
-  .numbers {
-    grid-template-columns: auto;
-    gap: 2px;
-    font-size: var(--font-xs);
-  }
-  .team :global(.art + .art) {
-    margin-left: -10px;
-  }
-  .details {
-    padding-inline: 0;
-  }
-  .rounds > div {
-    padding-block: 3px;
-  }
-}
-@container (max-width:410px) {
-  .event-label .team {
-    display: none;
-  }
-  .details :global(.compact th),
-  .details :global(.compact td) {
-    padding-inline: 4px;
-  }
-  .runner {
-    gap: var(--space-1);
-    white-space: nowrap;
-  }
-  .runner strong {
-    max-width: clamp(85px, 100cqw - 220px, 150px);
-    text-overflow: ellipsis;
-    overflow: hidden;
-  }
-  .runner :global(.art) {
-    flex-shrink: 0;
-  }
-}
-.numbers span {
-  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
-  color: var(--color-text-muted);
-}
-.numbers .champion,
-.rounds .champion :is(strong, small) {
-  color: var(--color-warning);
-}
-.rounds .measure:not(.champion) strong {
-  color: var(--color-text);
-}
-
-.rounds > div {
-  justify-content: space-between;
-}
-
-.event-label,
-.perfect {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-}
-.event-label {
-  background: var(--surface-2);
-  padding: 8px;
-}
-.identity strong,
-.numbers span {
-  font-size: var(--font-base);
-  font-weight: 700;
-}
-.identity small,
-.perfect {
   color: var(--color-text-muted);
   font-size: var(--font-xs);
 }
-.perfect progress {
-  width: 0;
-  flex: 1;
-  accent-color: var(--color-accent);
-  height: 9px;
+.runner {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
 }
-.details h3 {
-  margin: 4px 0 0;
+.runner strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.runner small {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-md);
+}
+.performance {
+  min-width: 0;
+  container: performance / inline-size;
+}
+.performance :global(.ui-button) {
+  font-size: var(--font-sm);
+  height: 30px;
+  min-height: 30px;
+  padding-inline: var(--space-2);
+}
+.performance :global([data-label='Details']),
+.performance :global([aria-label='Details']) {
+  width: 1%;
+  text-align: right;
+}
+@container performance (max-width: 545px) {
+  .performance :global(:is(th, td):nth-child(n + 4):nth-child(-n + 7)) {
+    display: none;
+  }
+  .performance :global(.ui-button) {
+    font-size: var(--font-xs);
+    padding-inline: 6px;
+  }
+  .performance .runner strong {
+    max-width: clamp(56px, 100cqw - 230px, 186px);
+    line-height: 1.2;
+  }
+}
+@container performance (max-width: 330px) {
+  .performance :global(:is(th, td):nth-child(3)) {
+    display: none;
+  }
+  .performance .runner strong {
+    max-width: calc(100cqw - 183px);
+  }
+}
+
+.performance :global(.metric.compact) {
+  grid-template-columns: minmax(0, 1fr) 49px;
+  max-width: 200px;
+  margin-left: auto;
+}
+.performance :global(.metric.compact output) {
   font-size: var(--font-sm);
 }
-@container (max-width:540px) {
-  .event-label {
-    padding: 6px;
-    gap: 5px;
+@container (max-width:740px) {
+  .performance :global(.metric.compact) {
+    display: block;
+    min-width: 0;
   }
-  .identity strong,
-  .numbers span {
-    font-size: var(--font-sm);
+  .performance :global(.metric.compact .track) {
+    display: none;
   }
-  .identity small {
-    white-space: normal;
+  .performance :global(.metric.compact output) {
+    font-size: var(--font-xs);
   }
 }
-@container (min-width:721px) and (max-width:940px) {
-  .rounds .team {
+
+@container performance (max-width: 540px) {
+  .runner small {
     display: none;
+  }
+  .performance :global(.compact th),
+  .performance :global(.compact td) {
+    padding-inline: 4px;
+    font-size: var(--font-xs);
+  }
+  .runner {
+    gap: var(--space-1);
   }
 }

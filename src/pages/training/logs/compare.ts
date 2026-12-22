@@ -4,6 +4,30 @@ export const statNames = ['Speed', 'Stamina', 'Power', 'Guts', 'Wit'] as const;
 export type Metric = 'Stats' | 'SP' | 'Energy' | (typeof statNames)[number];
 export const metrics: Metric[] = ['Stats', ...statNames, 'SP', 'Energy'];
 
+type Support = { id: number; lb: number | null };
+
+export function alignDecks(a: readonly Support[], b: readonly Support[]) {
+  const pairedA: Support[] = [];
+  const pairedB: Support[] = [];
+  const uniqueA: Support[] = [];
+  const remaining = [...b];
+
+  for (const card of a) {
+    const index = remaining.findIndex((other) => other.id === card.id);
+    const match = remaining[index];
+    if (!match) {
+      uniqueA.push(card);
+      continue;
+    }
+
+    pairedA.push(card);
+    pairedB.push(match);
+    remaining.splice(index, 1);
+  }
+
+  return { a: [...pairedA, ...uniqueA], b: [...pairedB, ...remaining], shared: pairedA.length };
+}
+
 export function signed(value: number | null) {
   if (value === null) return '-';
   return (value > 0 ? '+' : '') + value.toLocaleString('en-US');

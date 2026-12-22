@@ -54,7 +54,7 @@
     {
       key: 'sync_trainees',
       label: 'Owned trainees',
-      description: 'Store owned character cards and awakening levels privately.'
+      description: 'Privately sync owned outfits, stars, Potential and permanent hint levels.'
     },
     {
       key: 'sync_cm_results',

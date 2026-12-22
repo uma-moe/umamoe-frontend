@@ -1,3 +1,5 @@
+import type { CompetitionRegion } from '@/lib/game-data/profile/profile-catalog';
+import { readTraineeLevel, readTraineeUpgrades } from '@/lib/game-data/cards/trainee-upgrades';
 import { readFields, type Field } from '../results/race-fields';
 type Fields = Record<string, unknown>;
 
@@ -57,14 +59,16 @@ export function readAwards(value: unknown) {
 }
 
 export interface Round {
+  region?: CompetitionRegion;
   id: number;
   round: number;
   league: string;
   group: string;
-  wins: number;
-  losses: number;
+  wins: number | null;
+  losses: number | null;
   final: number | null;
   date: string;
+  updated?: string;
   team: number[];
   fields?: Field[];
 }
@@ -79,12 +83,14 @@ export function readRounds(value: unknown) {
     rounds.push({
       id,
       round,
+      region: row.region === 'jp' || row.region === 'global' ? row.region : undefined,
       league: text(row.league),
       group: text(row.group_id),
-      wins: number(row.wins) ?? 0,
-      losses: number(row.losses) ?? 0,
+      wins: number(row.wins),
+      losses: number(row.losses),
       final: number(row.final_rank),
       date: text(row.recorded_at),
+      updated: text(row.updated_at),
       team: ids(fields(row.team_json) ? row.team_json.team : row.team_json),
       fields: readFields(row.team_json, text(row.account_id)).map((r) => ({
         ...r,
@@ -94,6 +100,14 @@ export function readRounds(value: unknown) {
   }
 
   return rounds;
+}
+
+function leagueFinalRank(info: unknown) {
+  if (!fields(info)) return null;
+
+  const rank = info.final_rank;
+  if (typeof rank === 'string' && /^[1-9]\d{0,3}$/.test(rank)) return Number(rank);
+  return number(rank);
 }
 
 export function readLeagues(value: unknown) {
@@ -107,11 +121,12 @@ export function readLeagues(value: unknown) {
         team: text(row.team_name),
         region: text(row.region),
         rank: number(row.ranking),
+        finalRank: leagueFinalRank(row.final_info_json),
         score: number(row.league_score),
         leagueRank: number(row.league_rank),
         perfect: number(row.perfect_league_score),
-        finalist: row.is_finalist === true,
-        final: fields(row.final_info_json) ? number(row.final_info_json.final_rank) : null,
+        wins: number(row.wins),
+        losses: number(row.losses),
         fields: readFields(row.final_info_json, text(row.account_id)),
         updated: text(row.updated_at),
         stage: number(row.stage),
@@ -211,7 +226,19 @@ export type ProfileHighlights = ReturnType<typeof readHighlights>;
 export function readTrainees(value: unknown) {
   return rows(value).flatMap((row) => {
     const id = number(row.card_id);
-    return id ? [{ id, awakening: number(row.talent_level) }] : [];
+    if (id === null || !Number.isSafeInteger(id) || id <= 0) return [];
+
+    const { rarity, hint_levels } = readTraineeUpgrades(row);
+    const hints = hint_levels?.map(({ skill_id, level }) => ({ skillId: skill_id, level })) ?? null;
+
+    return [
+      {
+        id,
+        potentialLevel: readTraineeLevel(row.talent_level) ?? null,
+        stars: rarity ?? null,
+        hints
+      }
+    ];
   });
 }
 

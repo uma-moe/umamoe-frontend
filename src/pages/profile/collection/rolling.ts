@@ -1,9 +1,16 @@
 import type { TrainingRunRow } from '@/pages/companion/companion-repository';
 import type { readLuck } from './luck';
+import { readFactors } from '@/pages/training/report/sparks';
 import { observedRolls } from '@/pages/training/report/rolls';
 
 type Samples = ReturnType<typeof readLuck>;
 export type SparkColor = 'blue' | 'pink';
+
+function factorStars(run: TrainingRunRow, color: SparkColor) {
+  const { blueStars, pinkStars } = readFactors(run.sparks?.factors);
+  const stars = color === 'blue' ? blueStars : pinkStars;
+  return stars > 0 ? stars : null;
+}
 
 export function rollingSparks(
   recent: TrainingRunRow[],
@@ -23,7 +30,7 @@ export function rollingSparks(
     .reverse()
     .map((run) => {
       const value = run.sparks?.[color + '_stars'];
-      const stars = value === 1 || value === 2 || value === 3 ? value : null;
+      const stars = value === 1 || value === 2 || value === 3 ? value : factorStars(run, color);
       const rate = rates.get([run.scenario_id, run.region, run.run_mode].join('/'));
       return { run, stars, rate };
     });
@@ -47,5 +54,12 @@ export function extremes(points: ReturnType<typeof rollingSparks>) {
   const ranked = points
     .filter((p) => p.estimate)
     .sort((a, b) => (b.estimate?.percentile ?? 0) - (a.estimate?.percentile ?? 0));
-  return [ranked[0], ranked.at(-1)];
+  const best = ranked[0];
+  const worst = ranked.at(-1);
+  if (!best?.estimate || !worst?.estimate) return [];
+  if (Math.round(best.estimate.percentile * 100) === Math.round(worst.estimate.percentile * 100)) {
+    return [];
+  }
+
+  return [best, worst];
 }

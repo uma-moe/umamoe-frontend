@@ -8,6 +8,7 @@
     profileGainColor
   } from '@/lib/profile/profile-display';
   import Button from '@/components/controls/Button.svelte';
+  import Card from '@/components/cards/Card.svelte';
   import CircleCard from '@/components/cards/CircleCard.svelte';
   import DataTable from '@/components/data/DataTable.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
@@ -39,7 +40,7 @@
 </script>
 
 <svelte:head>
-  <title>Trainer {accountId} · uma.moe</title>
+  <title>Trainer {accountId} / uma.moe</title>
   <meta
     name="description"
     content={`Uma Musume trainer profile for ${accountId}.`}
@@ -70,65 +71,89 @@
       {/if}
     {/snippet}
 
+    {@const highlights = $recordsAccess ? profile.highlights : undefined}
+    {@const hasHighlights =
+      highlights &&
+      (highlights.meetings.length ||
+        highlights.training ||
+        highlights.awards.length ||
+        highlights.leagues.length)}
     {#snippet fanActivity()}
       {@const showHistory = context.sectionVisible('fan_history')}
-      {@const rolling = context.sectionVisible('fan_history') ? profile.fan_history.rolling : null}
-      {#if (showHistory && profile.fan_history.monthly.length) || rolling}
+      {@const rolling = showHistory ? profile.fan_history.rolling : null}
+      {@const hasChart = showHistory && profile.fan_history.monthly.length > 0}
+      {#if hasChart || rolling || hasHighlights}
         <div class="activity-section">
           <div
             class="activity-row"
-            class:with-gains={Boolean(rolling)}
+            class:with-gains={Boolean(rolling && hasChart)}
+            class:with-highlights={Boolean(hasHighlights && hasChart)}
           >
-            {#key accountId}
-              <ProfileFanActivity
+            {#if hasHighlights && highlights}
+              <ProfileHighlights
+                isOwner={context.isOwner}
                 {accountId}
-                monthly={showHistory ? profile.fan_history.monthly : []}
-              >
-                {#snippet actions()}
-                  {@render visibilityControl('fan_history')}
-                {/snippet}
-              </ProfileFanActivity>
-            {/key}
+                {highlights}
+              />
+            {/if}
+            {#if hasChart}
+              {#key accountId}
+                <ProfileFanActivity
+                  {accountId}
+                  monthly={profile.fan_history.monthly}
+                >
+                  {#snippet actions()}
+                    {@render visibilityControl('fan_history')}
+                  {/snippet}
+                </ProfileFanActivity>
+              {/key}
+            {/if}
             {#if rolling}
               <section
                 class="rolling-gains"
                 aria-labelledby="rolling-gains-title"
               >
-                <header class="section-heading">
-                  <Icon
-                    name="activity"
-                    size={20}
-                  />
-                  <h2 id="rolling-gains-title">Rolling Gains</h2>
-                  {@render visibilityControl('fan_history')}
-                </header>
-                <div class="rolling-stack">
-                  <StatTile
-                    compact
-                    label="3 Days"
-                    value={signed(rolling.gain_3d)}
-                    valueColor={profileGainColor(rolling.gain_3d)}
-                    detail={`#${format(rolling.rank_3d)}`}
-                  />
-                  <StatTile
-                    compact
-                    label="7 Days"
-                    value={signed(rolling.gain_7d)}
-                    valueColor={profileGainColor(rolling.gain_7d)}
-                    detail={`#${format(rolling.rank_7d)}`}
-                  />
-                  <StatTile
-                    compact
-                    label="30 Days"
-                    value={signed(rolling.gain_30d)}
-                    valueColor={profileGainColor(rolling.gain_30d)}
-                    detail={`#${format(rolling.rank_30d)}`}
-                  />
-                </div>
+                <Card padding="sm">
+                  <div class="fan-metrics">
+                    <header class="section-heading">
+                      <Icon
+                        name="activity"
+                        size={20}
+                      />
+                      <h2 id="rolling-gains-title">Rolling Gains</h2>
+                      {#if !hasChart}
+                        {@render visibilityControl('fan_history')}
+                      {/if}
+                    </header>
+                    <div class="rolling-stack">
+                      <StatTile
+                        compact
+                        label="3 days"
+                        value={signed(rolling.gain_3d)}
+                        valueColor={profileGainColor(rolling.gain_3d)}
+                        detail={`Rank #${format(rolling.rank_3d)}`}
+                      />
+                      <StatTile
+                        compact
+                        label="7 days"
+                        value={signed(rolling.gain_7d)}
+                        valueColor={profileGainColor(rolling.gain_7d)}
+                        detail={`Rank #${format(rolling.rank_7d)}`}
+                      />
+                      <StatTile
+                        compact
+                        label="30 days"
+                        value={signed(rolling.gain_30d)}
+                        valueColor={profileGainColor(rolling.gain_30d)}
+                        detail={`Rank #${format(rolling.rank_30d)}`}
+                      />
+                    </div>
+                  </div>
+                </Card>
               </section>
             {/if}
           </div>
-          {#if showHistory && profile.fan_history.monthly.length}
+          {#if hasChart}
             {#key accountId}
               <ProfileFanHistory monthly={profile.fan_history.monthly} />
             {/key}
@@ -140,64 +165,67 @@
     {#snippet allTime()}
       {#if context.sectionVisible('fan_history') && profile.fan_history.alltime}
         {@const all = profile.fan_history.alltime}
-        <section
-          class="stats-section"
-          aria-labelledby="all-time-title"
-        >
-          <header class="section-heading">
-            <Icon
-              name="trophy"
-              size={20}
-            />
-            <h2 id="all-time-title">All-Time Stats</h2>
-            {#if !profile.fan_history.rolling}
-              {@render visibilityControl('fan_history')}
-            {/if}
-          </header>
-          <div class="stat-grid all-time-grid">
-            <StatTile
-              compact
-              padding="sm"
-              label="Total Fans"
-              value={format(all.total_fans)}
-              detail={`#${format(all.rank_total_fans)}`}
-            />
-            <StatTile
-              compact
-              padding="sm"
-              label="Total Gain"
-              value={signed(all.total_gain)}
-              valueColor={profileGainColor(all.total_gain)}
-              detail={`#${format(all.rank_total_gain)}`}
-            />
-            <StatTile
-              compact
-              padding="sm"
-              label="Active Days"
-              value={format(all.active_days)}
-            />
-            <StatTile
-              compact
-              padding="sm"
-              label="Avg / Day"
-              value={format(all.avg_day)}
-              detail={all.rank_avg_day == null ? undefined : `#${format(all.rank_avg_day)}`}
-            />
-            <StatTile
-              compact
-              padding="sm"
-              label="Avg / Week"
-              value={format(all.avg_week)}
-              detail={all.rank_avg_week == null ? undefined : `#${format(all.rank_avg_week)}`}
-            />
-            <StatTile
-              compact
-              padding="sm"
-              label="Avg / Month"
-              value={format(all.avg_month)}
-              detail={all.rank_avg_month == null ? undefined : `#${format(all.rank_avg_month)}`}
-            />
-          </div>
+        <section aria-labelledby="all-time-title">
+          <Card padding="sm">
+            <header class="section-heading">
+              <Icon
+                name="trophy"
+                size={20}
+              />
+              <h2 id="all-time-title">All-Time Stats</h2>
+              {#if !profile.fan_history.rolling && !profile.fan_history.monthly.length}
+                {@render visibilityControl('fan_history')}
+              {/if}
+            </header>
+            <div class="all-time-grid">
+              <StatTile
+                compact
+                padding="sm"
+                label="Total fans"
+                value={format(all.total_fans)}
+                detail={`Rank #${format(all.rank_total_fans)}`}
+              />
+              <StatTile
+                compact
+                padding="sm"
+                label="Total gain"
+                value={signed(all.total_gain)}
+                valueColor={profileGainColor(all.total_gain)}
+                detail={`Rank #${format(all.rank_total_gain)}`}
+              />
+              <StatTile
+                compact
+                padding="sm"
+                label="Active days"
+                value={format(all.active_days)}
+              />
+              <StatTile
+                compact
+                padding="sm"
+                label="Daily avg."
+                value={format(all.avg_day)}
+                detail={all.rank_avg_day == null ? undefined : `Rank #${format(all.rank_avg_day)}`}
+              />
+              <StatTile
+                compact
+                padding="sm"
+                label="Weekly avg."
+                value={format(all.avg_week)}
+                detail={all.rank_avg_week == null
+                  ? undefined
+                  : `Rank #${format(all.rank_avg_week)}`}
+              />
+              <StatTile
+                compact
+                padding="sm"
+                label="Monthly avg."
+                value={format(all.avg_month)}
+                detail={all.rank_avg_month == null
+                  ? undefined
+                  : `Rank #${format(all.rank_avg_month)}`}
+              />
+            </div>
+          </Card>
         </section>
       {/if}
     {/snippet}
@@ -322,7 +350,7 @@
               name="stadium"
               size={20}
             />
-            <h2 id="profile-stadium-title">Team Stadium</h2>
+            <h2 id="profile-stadium-title">Team Trials</h2>
             {@render visibilityControl('team_stadium')}
           </header>
           <LazyContent height={240}>
@@ -382,20 +410,7 @@
       team_stadium: stadium,
       veterans
     }}
-    {@const highlights = $recordsAccess ? profile.highlights : undefined}
-    {@const hasHighlights =
-      highlights &&
-      (highlights.meetings.length ||
-        highlights.training ||
-        highlights.awards.length ||
-        highlights.leagues.length)}
     <div class="content-container">
-      {#if hasHighlights && highlights}
-        <ProfileHighlights
-          {accountId}
-          {highlights}
-        />
-      {/if}
       {#each sectionOrder as section, index (section)}
         {@render sections[section]()}{#if index === 1}
           <ContentAd routeId="profile" />
@@ -413,96 +428,5 @@
 </ProfileShell>
 
 <style>
-  .content-container {
-    min-width: 0;
-    display: grid;
-    gap: var(--space-8);
-  }
-  .activity-section {
-    min-width: 0;
-    display: grid;
-    gap: var(--space-3);
-  }
-  .activity-row {
-    min-width: 0;
-    display: grid;
-    gap: var(--space-4);
-    align-items: stretch;
-  }
-  .activity-row.with-gains {
-    grid-template-columns: minmax(0, 1fr) clamp(180px, 18%, 240px);
-  }
-  .rolling-gains,
-  .rolling-stack,
-  .stats-section,
-  .inheritance,
-  .circle-section,
-  .history-section,
-  .stadium-section,
-  .profile-collection {
-    min-width: 0;
-    display: grid;
-    gap: var(--space-3);
-  }
-  .rolling-gains {
-    grid-template-rows: auto 1fr;
-  }
-  .rolling-stack {
-    grid-template-rows: repeat(3, 1fr);
-  }
-  .stat-grid {
-    display: grid;
-    gap: var(--space-3);
-  }
-  .all-time-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .section-heading {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  .section-heading > :global(svg) {
-    color: var(--color-accent);
-  }
-  .section-heading h2 {
-    margin: 0;
-    font-size: var(--font-md);
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  .section-actions {
-    margin-left: auto;
-  }
-  .section-detail {
-    color: var(--color-text-subtle);
-    font-size: var(--font-xs);
-  }
-  .collection-actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  a {
-    color: var(--color-accent);
-    text-decoration: none;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
-  @media (max-width: 700px) {
-    .activity-row.with-gains {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .all-time-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .content-container {
-      gap: var(--space-6);
-    }
-  }
+  @import './overview/profile-overview.css';
 </style>

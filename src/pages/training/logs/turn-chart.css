@@ -36,10 +36,15 @@
 
 section {
   padding: var(--space-2);
-  border: 1px solid var(--border-primary);
-  background: var(--bg-secondary);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--card-surface-border);
+  background: var(--card-surface-bg);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-surface-shadow);
   margin: var(--space-2) 0;
+}
+.numbers > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .numbers strong span {
   font-weight: 500;
@@ -65,11 +70,14 @@ rect.mark {
 .numbers {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+.controls {
   flex-wrap: wrap;
 }
 .numbers {
-  flex: 1 1 370px;
+  flex: 1 1 440px;
+  white-space: nowrap;
   justify-content: space-between;
   font-size: var(--font-sm);
   color: var(--color-text-muted);
@@ -141,8 +149,8 @@ circle {
 }
 input {
   position: absolute;
-  inset: 0 0 0 38px;
-  width: calc(100% - 42px);
+  inset: 0 0 0 calc(var(--axis-width) - 8px);
+  width: calc(100% - var(--axis-width) + 4px);
   height: 100%;
   margin: 0;
   cursor: crosshair;
@@ -151,18 +159,40 @@ input {
 .plot:focus-within {
   outline: 2px solid var(--color-text);
 }
-@container (max-width:600px) {
-  section {
-    padding: 6px;
+@container (max-width:800px) {
+  .controls :global(.segments) {
+    flex: 1;
   }
+  .controls :global(.segments button) {
+    flex: 1;
+  }
+  .numbers {
+    flex-basis: 100%;
+  }
+}
+@container (max-width:600px) {
   .numbers strong span {
     display: none;
   }
-  .controls,
-  .numbers {
-    gap: var(--space-2);
-  }
   .numbers {
     font-size: var(--font-xs);
+  }
+}
+@container (max-width:365px) {
+  .controls,
+  .numbers {
+    gap: var(--space-1);
+  }
+  .controls :global(.field) {
+    min-width: 84px;
+    width: 84px;
+  }
+  .controls :global(.select-control) {
+    font-size: var(--font-xs);
+    gap: 2px;
+    padding-inline: var(--space-1);
+  }
+  .controls :global(.segments button) {
+    padding-inline: 3px;
   }
 }

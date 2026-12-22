@@ -22,8 +22,21 @@ interface Title {
 
 export type MeetingCatalog = ReadonlyMap<number, Course & { name: string }>;
 
+export type CompetitionRegion = 'global' | 'jp';
+
+export interface CompetitionPhase {
+  kind: 'cm' | 'loh';
+  region: CompetitionRegion;
+  id: number;
+  phase: number;
+  start: number;
+  end: number;
+}
+
 export interface ProfileCatalog {
+  competitions: CompetitionPhase[];
   meetings: MeetingCatalog;
+  meetingsJp: MeetingCatalog;
   titles: ReadonlyMap<number, Title>;
   trophies: ReadonlyMap<number, Trophy>;
   routineDailies: ReadonlySet<number>;
@@ -104,11 +117,66 @@ function indexById<T>(values: unknown, decode: (data: Row) => T) {
   return entries;
 }
 
+function competitionPhases(entries: unknown): CompetitionPhase[] {
+  if (!Array.isArray(entries)) return [];
+
+  const phases: CompetitionPhase[] = [];
+  for (const entry of entries) {
+    if (!isRow(entry)) continue;
+
+    const { kind, region, id, phase, start, end } = entry;
+    if (kind !== 'cm' && kind !== 'loh') continue;
+    if (region !== 'global' && region !== 'jp') continue;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) continue;
+    if (typeof phase !== 'number' || !Number.isInteger(phase) || phase < 0) continue;
+    if (phase > (kind === 'cm' ? 3 : 2)) continue;
+    if (typeof start !== 'number' || typeof end !== 'number' || start >= end) continue;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) continue;
+
+    phases.push({ kind, region, id, phase, start, end });
+  }
+
+  return phases;
+}
+
+function indexMeetings(
+  entries: unknown,
+  phases: CompetitionPhase[],
+  region: CompetitionRegion
+): MeetingCatalog {
+  const meetings = indexById(entries, course);
+  const counts = new Map<string, number>();
+  for (const { name } of meetings.values()) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+
+  // Cup names can repeat within one year, even on the same course.
+  for (const [id, meeting] of meetings) {
+    if (counts.get(meeting.name) === 1) continue;
+
+    const first = phases.find(
+      (row) => row.kind === 'cm' && row.region === region && row.id === id && row.phase === 1
+    );
+    const edition = first
+      ? new Date(first.start).toLocaleDateString('en-GB', {
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
+      : '#' + id;
+    meeting.name += ' (' + edition + ')';
+  }
+
+  return meetings;
+}
+
 export function readProfileCatalog(value: unknown): ProfileCatalog {
   const data = row(value);
   if (!Array.isArray(data.routineDailies)) throw new Error('Missing daily mission IDs');
 
+  const competitions = competitionPhases(data.competitions);
   return {
+    competitions,
     routineDailies: new Set(data.routineDailies.map(integer)),
     titles: indexById(data.titles, (title) => ({
       name: text(title.name),
@@ -116,7 +184,11 @@ export function readProfileCatalog(value: unknown): ProfileCatalog {
       goal: title.goal == null ? null : text(title.goal),
       rank: title.rank == null ? null : integer(title.rank)
     })),
-    meetings: indexById(data.meetings, course),
+    meetings: indexMeetings(data.meetings, competitions, 'global'),
+    meetingsJp:
+      Array.isArray(data.meetingsJp) && data.meetingsJp.length
+        ? indexMeetings(data.meetingsJp, competitions, 'jp')
+        : new Map(),
     trophies: indexById(data.trophies, (trophy) => ({
       ...course(trophy),
       art: artwork(trophy.art, trophyPath),

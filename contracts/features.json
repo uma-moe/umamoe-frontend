@@ -63,6 +63,21 @@
       "source": "moe"
     },
     {
+      "id": "logs",
+      "title": "Logs",
+      "description": "Browse Champions Meeting and League of Heroes results, training scenarios and career reports.",
+      "path": "/logs",
+      "group": "community",
+      "icon": "chart",
+      "status": "migration",
+      "dataOwnership": "public",
+      "indexable": false,
+      "adSurface": null,
+      "width": "wide",
+      "navigation": "primary",
+      "source": "moe"
+    },
+    {
       "id": "training",
       "title": "Training Logs",
       "description": "Compare two Umamusume careers by turn, training gains and final build.",
@@ -74,7 +89,7 @@
       "indexable": false,
       "adSurface": null,
       "width": "wide",
-      "navigation": "primary",
+      "navigation": "hidden",
       "source": "moe"
     },
     {

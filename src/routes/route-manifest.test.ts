@@ -18,7 +18,7 @@ describe('Application route manifest', () => {
       'cm-data',
       'team-trials',
       'race-analysis',
-      'training',
+      'logs',
       'simulator',
       'tools',
       'timeline',
@@ -32,7 +32,7 @@ describe('Application route manifest', () => {
       'cm-data',
       'team-trials',
       'race-analysis',
-      'training',
+      'logs',
       'simulator',
       'tools',
       'timeline',
@@ -48,24 +48,59 @@ describe('Application route manifest', () => {
 
   it('keeps records out of navigation until the server confirms access', () => {
     const { main, mobileMore } = navigationForPath('/rankings');
-    expect(main.some((item) => item.id === 'training')).toBe(false);
-    expect(mobileMore.some((item) => item.id === 'training')).toBe(false);
-    expect(main.find((item) => item.id === 'rankings')?.children).toEqual([]);
+    expect(main.some((item) => item.id === 'logs')).toBe(false);
+    expect(mobileMore.some((item) => item.id === 'logs')).toBe(false);
+    const rankings = main.find((item) => item.id === 'rankings');
+    expect(rankings?.children).toEqual([]);
+    expect(rankings?.href).toBe('/rankings');
   });
 
-  it('lists public rankings in the website navigation and marks only the active board', () => {
-    const rankings = navigationForPath('/rankings/runs', '', true).main.find(
+  it('keeps the Logs destination active across events, training reports and comparisons', () => {
+    for (const path of [
+      '/logs',
+      '/logs/cm',
+      '/logs/loh',
+      '/training',
+      '/training/runs/first',
+      '/rankings/runs'
+    ]) {
+      const current = navigationForPath(path, '', true).main.filter((item) => item.current);
+      expect(current.map((item) => item.href)).toEqual(['/logs']);
+    }
+  });
+
+  it('leads with achievement rankings and keeps fan rankings available', () => {
+    const rankings = navigationForPath('/rankings', '', true).main.find(
       (item) => item.id === 'rankings'
     );
+
     expect(rankings?.expanded).toBe(true);
+    expect(rankings?.href).toBe('/rankings/achievements');
+    expect(rankings?.groupOnly).toBe(true);
     expect(rankings?.children?.map((link) => link.href)).toEqual([
-      '/rankings',
-      '/rankings/runs',
-      '/rankings/achievements'
+      '/rankings/achievements',
+      '/rankings/achievements?category=titles',
+      '/rankings/achievements?category=trophies',
+      '/rankings/achievements?category=completionists',
+      '/rankings'
     ]);
     expect(rankings?.children?.filter((link) => link.current).map((link) => link.id)).toEqual([
-      'runs'
+      'fans'
     ]);
+  });
+
+  it.each([
+    ['', 'awards'],
+    ['?category=titles&page=2', 'titles'],
+    ['?page=2&category=trophies', 'trophies'],
+    ['?category=completionists', 'completionists'],
+    ['?category=unknown', 'awards']
+  ])('marks the active achievement board for %s', (search, expected) => {
+    const navigation = navigationForPath('/rankings/achievements', search, true);
+    const rankings = navigation.main.find((item) => item.id === 'rankings');
+    const active = rankings?.children?.filter((link) => link.current);
+
+    expect(active?.map((item) => item.id)).toEqual([expected]);
   });
 
   it('assigns only the two approved page widths', () => {

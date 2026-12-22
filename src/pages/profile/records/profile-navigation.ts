@@ -1,6 +1,4 @@
-import type { TabItem } from '@/components/navigation/Tabs.svelte';
-
-export type ProfileTab = 'overview' | 'results' | 'awards' | 'collection';
+import type { IconName } from '@/components/icon-types';
 
 const sections = [
   { id: 'cm', label: 'Champions Meeting', group: 'results', visibility: 'cm_results' },
@@ -24,10 +22,22 @@ export function profileSection(path: string) {
   return sections.find((section) => section.id === slug) ?? sections[0];
 }
 
-export function profileTabs(accountId: string, owner: boolean) {
+interface ProfileLink {
+  id: ProfileSection['group'];
+  label: string;
+  icon: IconName;
+  href: string;
+}
+
+const shortLabels: Partial<Record<ProfileSection['id'], string>> = {
+  cm: 'CM',
+  loh: 'LoH',
+  supports: 'Supports'
+};
+
+export function profileGroups(accountId: string, owner: boolean) {
   const base = '/profile/' + accountId;
-  const tabs: TabItem[] = [
-    { id: 'overview', label: 'Overview', icon: 'user', href: base },
+  const tabs: ProfileLink[] = [
     { id: 'results', label: 'Results', icon: 'trophy', href: base + '/cm' },
     { id: 'awards', label: 'Catalog', icon: 'star', href: base + '/achievements' }
   ];
@@ -37,8 +47,27 @@ export function profileTabs(accountId: string, owner: boolean) {
   return tabs;
 }
 
-export function sectionLinks(accountId: string, group: ProfileSection['group']) {
+export function sectionLinks(accountId: string, group: ProfileSection['group'], compact = false) {
   return sections
-    .filter((s) => s.group === group)
-    .map(({ id, label }) => ({ id, label, href: '/profile/' + accountId + '/' + id }));
+    .filter((section) => section.group === group)
+    .flatMap(({ id, label }) => {
+      const href = '/profile/' + accountId + '/' + id;
+      const link = {
+        id,
+        label: compact ? (shortLabels[id] ?? label) : label,
+        ariaLabel: label,
+        href
+      };
+      if (id !== 'runs') return [link];
+
+      return [
+        link,
+        {
+          id: 'luck',
+          label: compact ? 'Luck' : 'Rolling luck',
+          ariaLabel: 'Rolling luck',
+          href: href + '?view=luck'
+        }
+      ];
+    });
 }

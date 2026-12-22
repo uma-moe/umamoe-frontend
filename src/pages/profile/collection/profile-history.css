@@ -1,0 +1,198 @@
+.history-sections {
+  container-type: inline-size;
+  --segmented-compact-height: var(--control-height);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.run-list :global(.card:has(> .results)) {
+  padding: var(--space-3);
+}
+.history-sections[hidden] {
+  display: none;
+}
+.history-sections :global(.empty.compact) {
+  border: 0;
+  box-shadow: none;
+  min-height: 96px;
+  padding: var(--space-2);
+}
+.toolbar {
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+  justify-content: flex-end;
+}
+#scenario-totals:not([hidden]) {
+  margin-top: var(--space-2);
+}
+.toolbar :global(.ui-button[aria-expanded='true']) {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.history-search {
+  min-width: 0;
+  flex: 1;
+}
+.history-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  width: clamp(440px, 45%, 680px);
+  gap: var(--space-2);
+}
+.history-sort {
+  width: 10rem;
+}
+.history-sort :global(.select-panel) {
+  min-width: 11rem;
+  left: auto;
+  right: 0;
+}
+.history-sort :global(.selected-copy small) {
+  display: none;
+}
+.history-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  margin-bottom: var(--space-2);
+}
+@container (max-width: 960px) {
+  .toolbar:has(.history-filters) {
+    flex-wrap: wrap;
+  }
+  .history-filters {
+    order: 1;
+    width: 100%;
+  }
+}
+@container (max-width: 560px) {
+  .toolbar h2,
+  .toolbar :global(.ui-button[aria-controls='scenario-totals'] span) {
+    display: none;
+  }
+  .toolbar :global(.ui-button[aria-controls='scenario-totals']) {
+    width: var(--control-height);
+    padding: 0;
+  }
+  .history-sort {
+    width: min(31%, 120px);
+  }
+  .history-search :global(.prefix-icon) {
+    left: var(--space-2);
+  }
+  .history-search :global(input.has-prefix) {
+    padding-inline: 32px var(--space-1);
+  }
+  .history-sort :global(.select-control) {
+    font-size: var(--font-xs);
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+  .history-sort :global(.selected-copy svg) {
+    display: none;
+  }
+}
+@container (max-width: 335px) {
+  .history-search :global(.prefix-icon) {
+    display: none;
+  }
+  .history-search :global(input.has-prefix) {
+    font-size: var(--font-xs);
+    padding-inline: var(--space-2) var(--space-1);
+  }
+}
+.history-sections {
+  scroll-margin-top: calc(var(--utility-height, 60px) + var(--space-2));
+}
+.replay-sources {
+  --segmented-compact-height: var(--control-height);
+  min-width: 0;
+  flex: 1 0 auto;
+}
+.replay-search {
+  flex: 1 1 15rem;
+  max-width: 30rem;
+}
+.replay-sources :global(.field) {
+  width: min(250px, 100%);
+}
+@container (max-width: 930px) {
+  .replay-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .replay-toolbar h2 {
+    display: block;
+  }
+  .replay-sources {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .replay-sources :global(.field) {
+    width: 100%;
+  }
+  .replay-sources :global(.segments) {
+    width: 100%;
+  }
+  .replay-sources :global(.segments button) {
+    flex: 1 1 auto;
+    padding-inline: var(--space-1);
+  }
+  .replay-search {
+    max-width: none;
+  }
+}
+@container (max-width: 620px) {
+  .replay-sources :global(.label-full) {
+    display: none;
+  }
+  .replay-sources :global(.label-short) {
+    display: inline;
+  }
+}
+@container (max-width: 385px) {
+  .replay-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .replay-toolbar h2 {
+    display: none;
+  }
+}
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+@container (max-width: 520px) {
+  .toolbar,
+  .history-filters {
+    gap: var(--space-1);
+  }
+  .history-filters {
+    grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
+  }
+  .history-filters :global(.select-control) {
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  .history-filters :global(.select-panel) {
+    min-width: 9rem;
+  }
+  .history-filters :global(.field:first-child .select-panel) {
+    min-width: min(16rem, 90cqi);
+  }
+  .history-filters :global(.field:last-child .select-panel) {
+    left: auto;
+    right: 0;
+  }
+  .history-filters :global(.selected-copy img) {
+    display: none;
+  }
+}

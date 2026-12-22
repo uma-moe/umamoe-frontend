@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlacementBadge from '../game/PlacementBadge.svelte';
   import Icon from '../Icon.svelte';
   import { hoverIntentPreload } from '@/routes/hover-preload';
 
@@ -19,21 +20,33 @@
     meta?: string;
     trend?: number;
     stats: Stat[];
+    sharedHeadings?: boolean;
     href?: string;
     onclick?: () => void;
   }
 
-  let { rank, name, group, groupHref, meta, trend = 0, stats, href, onclick }: Props = $props();
+  let {
+    rank,
+    name,
+    group,
+    groupHref,
+    meta,
+    trend = 0,
+    stats,
+    sharedHeadings = false,
+    href,
+    onclick
+  }: Props = $props();
 </script>
 
 <div class="leader-container">
-  <article
-    class="leader-row"
-    class:top-first={rank === 1}
-    class:top-third={rank === 3}
-  >
+  <article class="leader-row">
     <div class="rank">
-      <strong>#{rank}</strong>
+      {#if rank >= 1 && rank <= 3}
+        <PlacementBadge placement={rank} />
+      {:else}
+        <strong>#{rank}</strong>
+      {/if}
       {#if trend !== 0}
         <span
           class:positive={trend > 0}
@@ -84,7 +97,7 @@
           class:emphasized={stat.emphasized}
           class:positive={stat.positive}
         >
-          <dt>{stat.label}</dt>
+          <dt class:sr-only={sharedHeadings}>{stat.label}</dt>
           <dd class:muted={stat.value === '-'}>
             <span class="full-value">{stat.value}</span>
             {#if stat.mobileValue !== undefined}
@@ -156,20 +169,6 @@
     background: var(--surface-2);
     transform: translateY(-1px);
   }
-  .leader-row.top-first {
-    background: linear-gradient(135deg, rgb(255 215 0/0.08), rgb(255 215 0/0.02));
-    border-color: rgb(255 215 0/0.3);
-  }
-  .leader-row.top-first:hover {
-    border-color: rgb(255 215 0/0.5);
-  }
-  .leader-row.top-third {
-    background: linear-gradient(135deg, rgb(205 127 50/0.07), rgb(205 127 50/0.02));
-    border-color: rgb(205 127 50/0.25);
-  }
-  .leader-row.top-third:hover {
-    border-color: rgb(205 127 50/0.45);
-  }
   .rank {
     width: 72px;
     flex-shrink: 0;
@@ -180,14 +179,6 @@
     font-weight: 700;
     color: var(--text-secondary);
     white-space: nowrap;
-  }
-  .top-first .rank > strong {
-    color: #ffd700;
-    font-size: 1.5rem;
-  }
-  .top-third .rank > strong {
-    color: #cd7f32;
-    font-size: 1.25rem;
   }
   .rank span {
     display: inline-flex;

@@ -174,8 +174,12 @@
   .training-stack .final-build:has(.run-deck-bar) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .training-stack .run-deck-card .run-deck-card-meta {
+  .training-stack .run-deck-card .run-deck-card-name {
     display: none;
+  }
+  .training-stack .run-deck-cards .run-deck-card {
+    flex-direction: column;
+    gap: 2px;
   }
 }
 @container (max-width:760px) {
@@ -355,13 +359,14 @@
 
 .training-stack .run-stat-nums strong {
   font-size: var(--font-md);
-  font-weight: 850;
+  font-weight: 750;
   line-height: 1;
 }
 
 .training-stack .run-stat-nums small {
-  font-size: 11px;
-  color: var(--color-text-subtle);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+  color: var(--text-secondary);
 }
 
 .training-stack .run-stat-bar {
@@ -390,12 +395,10 @@
   gap: 5px;
   min-width: 0;
 }
-.training-stack .run-deck-card img {
+.training-stack .run-deck-card :global(.art) {
   width: 36px;
-  height: 36px;
-  border-radius: 4px;
-  object-fit: cover;
-  flex: none;
+  border: 0;
+  border-radius: var(--radius-xs);
 }
 
 .training-stack .run-deck-card-meta {
@@ -414,14 +417,8 @@
   white-space: nowrap;
 }
 
-.training-stack .run-deck-lb {
-  font-size: 10px;
-  font-weight: 800;
-  color: var(--color-text-muted);
-}
-
-.training-stack .run-deck-lb.is-mlb {
-  color: var(--color-warning);
+.training-stack .run-deck-card-meta :global(.lb-diamonds) {
+  font-size: 9px;
 }
 
 .training-stack .run-section-nav {
@@ -735,12 +732,10 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   padding: 6px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--color-border);
 }
 .training-stack .offer-columns {
-  padding-block: 5px;
-  color: var(--color-text-muted);
-  background: var(--surface-2);
+  min-height: 34px;
 }
 .training-stack .offer-columns :is(:first-child, :nth-child(2), :last-child) {
   text-align: left;
@@ -749,6 +744,9 @@
   grid-column: 1/4;
   grid-row: 2;
   gap: 4px;
+}
+.training-stack .offer-fac-card:hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 .training-stack .offer-fac-card.is-chosen {
   background: color-mix(in srgb, var(--color-success) 9%, var(--surface-2));
@@ -832,7 +830,6 @@
 .training-stack .offer-partner-row img.is-npc {
   width: 20px;
   height: 20px;
-  border-radius: 50%;
   object-fit: contain;
   background: var(--surface-3);
 }

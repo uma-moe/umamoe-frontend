@@ -1,0 +1,80 @@
+.inheritance {
+  --control-height: 32px;
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  font-variant-numeric: tabular-nums;
+}
+header,
+.notice,
+.sparks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+h3 {
+  margin: 0;
+  font-size: var(--font-lg);
+}
+.roll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.roll + .roll {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: 102px 1fr 1fr minmax(109px, 1.2fr) minmax(98px, 1.4fr);
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+.numbers > small {
+  grid-column: 3/-1;
+}
+.numbers b {
+  font-size: var(--font-md);
+}
+small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.percentile small {
+  text-align: right;
+}
+.sparks {
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.numbers :global(.ui-button) {
+  padding-inline: var(--space-2);
+}
+@container (max-width:489px) {
+  .numbers {
+    grid-template-columns: auto 1fr 1fr;
+    column-gap: var(--space-2);
+  }
+  .percentile {
+    grid-column: 2/-1;
+  }
+}
+@container (max-width: 395px) {
+  .numbers {
+    grid-template-columns: auto repeat(2, minmax(0, 1fr));
+    font-size: var(--font-xs);
+  }
+  .numbers b {
+    font-size: var(--font-sm);
+  }
+  .numbers > small {
+    grid-column: 1/-1;
+  }
+  .numbers :global(.ui-button) {
+    font-size: var(--font-xs);
+  }
+}

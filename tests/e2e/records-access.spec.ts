@@ -10,6 +10,11 @@ test('anonymous deep links stop before records load and preserve the sign-in des
   });
 
   for (const path of [
+    '/logs',
+    '/logs/cm',
+    '/logs/loh',
+    '/logs/cm/current',
+    '/logs/loh/current',
     '/training',
     '/training/runs/sample',
     '/rankings/runs',
@@ -23,7 +28,7 @@ test('anonymous deep links stop before records load and preserve the sign-in des
       'href',
       '/login?returnTo=' + encodeURIComponent(path)
     );
-    await expect(page.locator('a[href="/training"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/training"],a[href^="/logs"]')).toHaveCount(0);
   }
 
   expect(requests).toEqual([]);
@@ -42,5 +47,5 @@ test('a session alone cannot see reports, refresh after the first sync unlocks t
   await mockRecordsAccess(page, true);
   await page.getByRole('button', { name: 'Check access' }).click();
   await expect(page.getByRole('region', { name: 'Companion access' })).toHaveCount(0);
-  await expect(page.locator('a[href="/training"]').first()).toBeAttached();
+  await expect(page.locator('a[href="/logs"]').first()).toBeAttached();
 });

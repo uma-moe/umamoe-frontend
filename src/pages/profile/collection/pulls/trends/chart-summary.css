@@ -1,36 +1,60 @@
-.summary {
-  display: flex;
-  align-items: center;
-  margin-top: auto;
-  padding-top: var(--space-2);
-  font-size: var(--font-sm);
-  border-top: 1px solid var(--border-subtle);
-}
-.summary span {
-  display: grid;
-  gap: 2px;
-  flex: 1;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.35;
-  white-space: nowrap;
+p {
+  margin: var(--space-1) 0;
   color: var(--color-text-muted);
+  font-size: var(--font-sm);
 }
-.summary span + span {
-  border-left: 1px solid var(--border-subtle);
+.empty {
+  margin: auto;
 }
-.summary b {
-  font-size: var(--font-xl);
+.peak b {
   color: var(--color-text);
+  margin-inline: var(--space-1);
 }
-.summary .active b {
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  line-height: 1.28;
+}
+th,
+td {
+  padding: 2px var(--space-1);
+  text-align: center;
+}
+th:first-child {
+  text-align: left;
+}
+thead th {
+  width: 25%;
+  height: 34px;
+  border-bottom: 1px solid var(--color-border);
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+}
+tbody tr + tr > * {
+  border-top: 1px solid var(--color-border);
+}
+tbody th {
+  font-weight: 500;
+}
+tbody td {
+  color: var(--text-secondary);
+}
+tfoot tr > * {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+  font-weight: 700;
+}
+.active {
   color: var(--color-accent);
-}
-.summary .carats b {
-  color: var(--accent-purple);
+  background: rgb(var(--accent-primary-rgb) / 0.07);
+  font-weight: 700;
 }
 .legend {
-  --series: var(--color-accent);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -38,12 +62,13 @@
   color: var(--color-text-muted);
   white-space: nowrap;
   padding-bottom: var(--space-1);
+  justify-content: space-between;
 }
-.legend.carats {
-  --series: var(--accent-purple);
+.line {
+  color: var(--color-accent);
 }
-.legend span:last-child {
-  margin-left: auto;
+.bar {
+  color: var(--accent-purple);
 }
 .line::before,
 .bar::before {
@@ -53,27 +78,27 @@
   height: 2px;
   width: 14px;
   margin-right: var(--space-1);
-  background: var(--series);
+  background: currentColor;
 }
 .bar::before {
   height: 9px;
   width: 7px;
   opacity: 0.65;
 }
-@container (max-width:390px) {
-  .legend {
-    gap: var(--space-2);
-    font-size: 11px;
-  }
+@container (max-width:435px) {
   .summary {
     font-size: var(--font-xs);
   }
-  .summary b {
-    font-size: var(--font-lg);
+  th,
+  td {
+    padding-inline: 2px;
   }
 }
-@container (max-width:330px) {
-  .legend span:last-child {
+@container (max-width:390px) {
+  .legend {
+    gap: var(--space-1);
+  }
+  .peak span {
     display: none;
   }
 }

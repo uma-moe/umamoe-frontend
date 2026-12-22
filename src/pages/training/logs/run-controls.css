@@ -1,0 +1,35 @@
+.run-list:has(> :global(.comparison)) {
+  --run-selection-height: calc(40px + 2 * var(--space-2) + 2px);
+}
+.history-controls {
+  --control-height: 34px;
+  --segmented-compact-height: var(--control-height);
+}
+.history-controls :global(.card) {
+  padding: var(--space-2) var(--space-3);
+}
+.history-controls:has(:global([role='combobox'][aria-expanded='true'])) {
+  position: relative;
+  z-index: 4;
+}
+.toolbar :global(.ui-button) {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  flex: none;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+.toolbar :global(.ui-button:not(:has(span))) {
+  width: var(--control-height);
+  padding: 0;
+}
+@container (max-width: 560px) {
+  .history-controls :global(.card) {
+    padding: var(--space-2);
+  }
+}
+@media (max-width: 767px) {
+  .history-controls {
+    --control-height: 32px;
+  }
+}

@@ -11,7 +11,19 @@ export function supportPlacements(steps: CareerStep[], ids: number[]) {
     });
     const ready = positions.filter((p) => p.partner?.isRainbow);
     const used = positions.filter((p) => p.offer?.isChosen);
-    const measured = used.flatMap((p) => p.step.gain('Stats') ?? []);
+    const hints = positions.filter((p) => p.partner?.hasHint);
+    const hintsKnown = positions.some((p) => p.offer?.hintsRecorded) || hints.length > 0;
+    const measured = used.flatMap(({ step }) => {
+      const stats = step.gain('Stats');
+      return stats === null ? [] : [{ turn: step.row.turn, stats }];
+    });
+    const sp = used.flatMap(({ step }) => step.gain('SP') ?? []);
+    const best = measured.reduce<(typeof measured)[number] | null>((peak, current) => {
+      if (peak && peak.stats >= current.stats) return peak;
+
+      return current;
+    }, null);
+
     return {
       id,
       positions,
@@ -19,8 +31,11 @@ export function supportPlacements(steps: CareerStep[], ids: number[]) {
       taken: used.length,
       friendship: ready.length,
       takenFriendship: ready.filter((p) => p.offer?.isChosen).length,
-      hints: positions.filter((p) => p.partner?.hasHint).length,
-      net: measured.length ? measured.reduce((a, b) => a + b, 0) : null
+      hints: hintsKnown ? hints.length : null,
+      takenHints: hints.filter((p) => p.offer?.isChosen).length,
+      net: measured.length ? measured.reduce((sum, current) => sum + current.stats, 0) : null,
+      netSp: sp.length ? sp.reduce((sum, delta) => sum + delta, 0) : null,
+      best
     };
   });
 

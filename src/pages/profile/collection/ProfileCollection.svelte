@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Card from '@/components/cards/Card.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
   import type { CollectionSection } from '../records/profile-navigation';
   import ProfileRoster from './ProfileRoster.svelte';
@@ -20,8 +19,8 @@
 {#if mode === 'runs' || mode === 'replays'}
   {#key mode}
     <ProfileHistory
-      {accountId}
       {characters}
+      {accountId}
       {mode}
     />
   {/key}
@@ -31,11 +30,9 @@
     {characters}
   />
 {:else}
-  <Card padding="sm">
-    <ProfileRoster
-      {accountId}
-      {characters}
-      supports={mode === 'supports'}
-    />
-  </Card>
+  <ProfileRoster
+    {accountId}
+    {characters}
+    supports={mode === 'supports'}
+  />
 {/if}

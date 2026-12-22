@@ -33,6 +33,28 @@ describe('20-roll stretches', () => {
     expect(pending).toMatchObject({ start: 41, end: 45, hits: 5 });
   });
 
+  it('ranks stretches by exact percentiles when different odds reverse the z-score order', () => {
+    const runs = [
+      { id: 'rare', trials: rolls(20, 3, 0.05) },
+      { id: 'common', trials: rolls(20, 10, 0.3) }
+    ];
+
+    const { best, worst } = scoreStretches(runs, false);
+
+    expect(best?.first.id).toBe('common');
+    expect(best?.percentile).toBeCloseTo(0.96745, 5);
+    expect(worst?.first.id).toBe('rare');
+    expect(worst?.percentile).toBeCloseTo(0.95431, 5);
+  });
+
+  it('counts ties halfway for a partial stretch', () => {
+    const runs = [{ id: 'partial', trials: rolls(1, 1, 0.25) }];
+
+    const { pending } = scoreStretches(runs, false);
+
+    expect(pending?.percentile).toBe(0.875);
+  });
+
   it('uses the variance of the individual chances', () => {
     const trials = [...rolls(10, 4, 0.2), ...rolls(10, 8, 0.8)];
     const result = scoreStretches([{ id: 'mixed', trials }], false);
@@ -48,6 +70,7 @@ describe('20-roll stretches', () => {
     expect(result.best?.score).toBeGreaterThan(0);
     expect(result.best?.high).toBe(false);
     expect(result.best?.tail).toBeCloseTo(0.9 ** 20);
+    expect(result.best?.percentile).toBeCloseTo(1 - 0.5 * 0.9 ** 20);
     expect(result.worst?.score).toBeLessThan(0);
   });
 

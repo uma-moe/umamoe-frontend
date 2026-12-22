@@ -58,19 +58,18 @@ button {
   align-items: center;
   line-height: 1.2;
   min-height: 35px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--color-border);
 }
 .line > span:first-child {
   text-align: left;
 }
-.heads,
 .basis,
 .source {
   color: var(--color-text-muted);
   font-size: var(--font-xs);
 }
 .heads {
-  min-height: 26px;
+  min-height: 34px;
 }
 .result.boundary {
   border-top: 1px solid var(--border-primary);
@@ -79,7 +78,9 @@ button {
   color: var(--color-text-muted);
   cursor: default;
 }
-.result:hover:enabled,
+.result:hover:enabled {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+}
 .result[aria-expanded='true'] {
   background: var(--surface-3);
 }

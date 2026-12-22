@@ -1,6 +1,40 @@
 import { it, expect } from 'vitest';
 import { readScouts } from '../../records/records-data';
-import { pullHistory, scoutCounters } from './pull-history';
+import { readLuck } from '../luck';
+import { pullHistory, reliableSamples, scoutCounters } from './pull-history';
+
+it('keeps personal counts for all banners and compares only groups with ten or more trainers', () => {
+  const sample = {
+    metric: 'support',
+    group_id: 1,
+    mode: '',
+    region: 'global',
+    trainers: 1,
+    attempts: 20,
+    hits: 1
+  };
+  const samples = readLuck({
+    personal: [sample, { ...sample, group_id: 2 }],
+    community: [
+      { ...sample, trainers: 9, attempts: 100, hits: 5 },
+      { ...sample, group_id: 2, trainers: 10, attempts: 200, hits: 8 }
+    ]
+  });
+
+  const eligible = reliableSamples(samples, new Set(), new Map());
+  const [counter] = scoutCounters([], pullHistory([]), eligible);
+
+  expect(eligible[0]?.community).toBeUndefined();
+  expect(eligible[1]?.community?.trainers).toBe(10);
+  expect(counter?.luck).toMatchObject({
+    attempts: 40,
+    hits: 2,
+    compared: 20,
+    comparedHits: 1,
+    communityAttempts: 200
+  });
+});
+
 it('measures complete gaps within each pool only, including consecutive rare pulls', () => {
   const { pulls } = readScouts({
     summary: {},

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from '@/components/Icon.svelte';
+  import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import type { RankingTab } from '@/pages/clubs/community-types';
@@ -39,11 +39,21 @@
       label="Search trainers or clubs"
       hideLabel
       type="search"
-      suffixIcon="search"
-      placeholder="Search by Trainer Name, Viewer ID, or Circle Name"
+      prefixIcon="search"
+      placeholder="Trainer, viewer ID or club"
       bind:value={search}
       oninput={onsearch}
     />
+    {#if search}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="close"
+        title="Clear search"
+        ariaLabel="Clear"
+        onclick={onclear}
+      />
+    {/if}
   </div>
   <div class="period-filters">
     {#if tab === 'monthly'}
@@ -55,11 +65,11 @@
         options={months}
         bind:value={month}
         onchange={onfilterchange}
-      /><SelectField
+      />
+      <SelectField
         id="ranking-year"
         label="Year"
         hideLabel
-        prefixIcon="calendar"
         options={years}
         bind:value={year}
         onchange={onfilterchange}
@@ -96,70 +106,50 @@
       />
     {/if}
   </div>
-  {#if search}
-    <button
-      class="clear-filters-btn"
-      type="button"
-      onclick={onclear}
-    >
-      <Icon
-        name="close"
-        size={14}
-      />Clear
-    </button>
-  {/if}
 </section>
 
 <style>
-  .filters {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-  }
-  .search {
-    grid-column: 1/-1;
-  }
+  .filters,
+  .search,
   .period-filters {
     display: flex;
-    gap: 8px;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .search,
+  .search :global(.field) {
+    flex: 1;
+  }
+  .search :global(.ui-button) {
+    width: var(--control-height);
+    min-height: var(--control-height);
+    padding: 0;
+  }
+  .search :global(input) {
+    text-overflow: ellipsis;
+  }
+  .period-filters {
+    flex-shrink: 0;
   }
   .period-filters :global(.field) {
-    width: 160px;
+    width: 164px;
   }
-  .clear-filters-btn {
-    justify-self: start;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 5px 10px;
-    border: 1px solid var(--clear-filter-border);
-    border-radius: 6px;
-    background: transparent;
-    color: var(--clear-filter-color);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  .clear-filters-btn:hover {
-    background: rgb(var(--accent-error-rgb) / 0.1);
-    border-color: rgb(var(--accent-error-rgb) / 0.3);
-    color: var(--accent-error);
-  }
-  @media (max-width: 768px) {
-    .clear-filters-btn {
-      min-height: var(--touch-target);
-    }
+  .period-filters :global(.field + .field) {
+    width: 104px;
   }
   @media (max-width: 768px) {
     .filters {
-      grid-template-columns: minmax(0, 1fr);
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-1);
     }
     .period-filters {
       display: grid;
-      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
     }
-    .period-filters :global(.field) {
+    .period-filters :global(.field),
+    .period-filters :global(.field + .field) {
       width: 100%;
     }
   }

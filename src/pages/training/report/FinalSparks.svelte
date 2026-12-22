@@ -13,7 +13,7 @@
     companionRepository,
     type TrainingRunDetail
   } from '@/pages/companion/companion-repository';
-  import type { AnalyzedSparksSummary } from '../training-analysis';
+  import { getParseTier, type AnalyzedSparksSummary } from '../training-analysis';
   import { compareSparkRolls, sparkResult } from './sparks';
   let {
     run,
@@ -123,7 +123,9 @@
       {#await ranking}<small>Comparing complete rolls...</small>
       {:then result}
         {#if result?.percentile != null}<div class="rank">
-            Combined luck <b>P{Math.round(100 * result.percentile)}</b>
+            Combined luck <b style:color={getParseTier(result.percentile * 100).color}>
+              P{Math.round(100 * result.percentile)}
+            </b>
             <span>vs. {result.others} of your rolls</span>
           </div>
         {:else if result}<small>

@@ -64,7 +64,15 @@
     })
   );
   const reference = $derived(community.odds?.average ?? null);
-  const standard = $derived(banner === undefined || catalog.banners.get(banner)?.standard === true);
+  const standard = $derived.by(() => {
+    if (banner !== undefined) return catalog.banners.get(banner)?.standard === true;
+
+    const window = recent ? pulls.slice(0, 50) : pulls;
+    return window.some(
+      (row) => row.banner === null || catalog.banners.get(row.banner)?.standard !== false
+    );
+  });
+  const showTrend = $derived(timeline || !standard);
   const distribution = $derived(standard && !timeline ? pullDistribution(personal) : null);
   const trend = $derived(pullTrend(pulls, recent));
   const matched = $derived(!community.general && banner === undefined && community.attempts > 0);
@@ -85,17 +93,17 @@
       (recent ? ' in the last 30 days' : '') +
       '. Each banner needs at least 10 trainers. ';
     const scoring = 'Average rarity counts each pull as 1, 2 or 3. ';
-    const graph = timeline
+    const graph = showTrend
       ? 'The line shows your average rarity in pull order. Rolling uses the latest 50 at each point. '
       : 'The curve shows the expected range of averages for the same number of standard pulls. Your percentile counts half of tied results. ';
     return (
       known +
       covered +
       scoring +
+      graph +
       (standard
-        ? graph +
-          'Game odds are for regular single pulls. Guarantees and special rates can change the results.'
-        : 'Game odds are unavailable for this banner.')
+        ? 'The benchmark uses standard single pulls. Guarantees and special rates can change your results.'
+        : 'Standard odds do not apply to this selection, so no percentile is shown.')
     );
   });
 </script>
@@ -115,7 +123,7 @@
         label="Luck window"
         options={[
           { value: 'total', label: 'All' },
-          { value: 'recent', label: timeline ? 'Rolling 50' : 'Last 50' }
+          { value: 'recent', label: showTrend ? 'Rolling 50' : 'Last 50' }
         ]}
         bind:value={mode}
       />
@@ -130,79 +138,89 @@
       />
     {/if}
   {/snippet}
-  {#if distribution}
-    <LazyEChartsSurface
-      option={distributionOption(distribution, $theme === 'dark', reference)}
-      {height}
-      label={'Average rarity distribution for ' +
-        personal.count +
-        (personal.count === 1 ? ' pull. ' : ' pulls. ') +
-        percentileLabel(distribution.percentile) +
-        ' against standard single pulls.'}
-      dismissTouchTooltip
-    />
-  {:else if personal.count > 0}
-    <LazyEChartsSurface
-      option={luckOption(trend, $theme === 'dark', reference, standard)}
-      {height}
-      label="Average rarity by pull number"
-      dismissTouchTooltip
-    />
-  {:else}
-    <p>No pulls with known rarity.</p>
-  {/if}
-  <table aria-label="Rarity odds">
-    <thead>
-      <tr>
-        <th scope="col">Rarity</th>
-        {#each sources as source}
-          <th
-            scope="col"
-            aria-label={source.key === 'community' && recent
-              ? 'Community, last 30 days'
-              : undefined}
-            class={source.key}
-          >
-            <span>{source.name}</span>
-          </th>
-        {/each}
-      </tr>
-    </thead>
-    <tbody>
-      {#each tiers as tier}
-        <tr>
-          <th
-            scope="row"
-            class={tier.key}
-          >
-            {#if pool !== 'support'}{tier.star}★{/if}
-            {#if !pool}<span class="separator">/</span>{/if}
-            {#if pool !== 'character'}{tier.support}{/if}
-          </th>
+  <div class="parse-colors">
+    {#if distribution}
+      <LazyEChartsSurface
+        option={distributionOption(distribution, $theme === 'dark', reference)}
+        {height}
+        label={'Average rarity distribution for ' +
+          personal.count +
+          (personal.count === 1 ? ' pull. ' : ' pulls. ') +
+          percentileLabel(distribution.percentile) +
+          ' against standard single pulls.'}
+        dismissTouchTooltip
+      />
+    {:else if personal.count > 0}
+      <LazyEChartsSurface
+        option={luckOption(trend, $theme === 'dark', reference, standard)}
+        {height}
+        label="Average rarity by pull number"
+        dismissTouchTooltip
+      />
+    {:else}
+      <p class="empty">No pulls with known rarity.</p>
+    {/if}
+    {#if !standard}
+      <p>Showing recorded rates only. No standard odds for this selection.</p>
+    {/if}
+    <table aria-label="Rarity odds">
+      <thead>
+        <tr class="table-heading">
+          <th scope="col">Rarity</th>
           {#each sources as source}
-            <td>
-              {#if source.key === 'community' && loading}Loading{:else}{rateLabel(
-                  source.odds?.[tier.key]
-                )}{/if}
-            </td>
+            <th
+              scope="col"
+              aria-label={source.key === 'community' && recent
+                ? 'Community, last 30 days'
+                : undefined}
+              class={source.key}
+            >
+              <span>{source.name}</span>
+            </th>
           {/each}
         </tr>
-      {/each}
-    </tbody>
-    <tfoot>
-      <tr>
-        <th scope="row">Avg. rarity</th>
-        {#each sources as source}
-          <td class={source.key}>{source.odds?.average?.toFixed(3) ?? '-'}</td>
+      </thead>
+      <tbody>
+        {#each tiers as tier}
+          <tr>
+            <th
+              scope="row"
+              class={tier.key}
+            >
+              {#if pool !== 'support'}{tier.star}★{/if}
+              {#if !pool}<span class="separator">/</span>{/if}
+              {#if pool !== 'character'}{tier.support}{/if}
+            </th>
+            {#each sources as source}
+              <td>
+                {#if source.key === 'community' && loading}Loading{:else}{rateLabel(
+                    source.odds?.[tier.key]
+                  )}{/if}
+              </td>
+            {/each}
+          </tr>
         {/each}
-      </tr>
-    </tfoot>
-  </table>
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Avg. rarity</th>
+          {#each sources as source}
+            <td class={source.key}>{source.odds?.average?.toFixed(3) ?? '-'}</td>
+          {/each}
+        </tr>
+      </tfoot>
+    </table>
+  </div>
   {#if personal.excluded}<p>
       {personal.excluded.toLocaleString()} excluded due to unknown rarity.
     </p>{/if}
 </ChartFrame>
 
 <style>
+  @import '../../../../training/report/parse-colors.css';
   @import './pull-luck.css';
+  @import '@/components/data/table-heading.css';
+  .parse-colors {
+    display: contents;
+  }
 </style>

@@ -1,9 +1,10 @@
 import type { EChartsCoreOption } from 'echarts/core';
 import { baseChartOption, chartTheme } from '@/components/charts/chart-theme';
 import { chartTooltipContent, chartTooltipStyle } from '@/components/charts/chart-tooltip';
+import { getParseTier } from '@/pages/training/training-analysis';
 import { fields, recordDate } from '../../../records/records-data';
 import type { Bucket, Unit } from './pull-stats';
-import { baseOdds, percentileLabel, rateLabel, type Distribution, type Trend } from './pull-luck';
+import { baseOdds, rateLabel, type Distribution, type Trend } from './pull-luck';
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -52,16 +53,14 @@ function colors(dark: boolean) {
   return dark
     ? {
         game: '#64b5f6',
-        you: '#ffbf57',
+        you: '#ffb74d',
         community: '#ce93d8',
-        carats: '#bc9cff',
         background: '#161616'
       }
     : {
         game: '#176bb3',
         you: '#945300',
         community: '#8040a4',
-        carats: '#7143a6',
         background: '#ffffff'
       };
 }
@@ -78,9 +77,7 @@ export function volumeOption({
   bars: boolean;
 }): EChartsCoreOption {
   const palette = colors(dark);
-  const color = unit === 'pulls' ? palette.game : palette.carats;
   const showBars = bars || buckets.length === 1;
-  const theme = chartTheme(dark);
   let total = 0;
   const cumulative = buckets.map((bucket) => {
     total += bucket[unit];
@@ -118,45 +115,29 @@ export function volumeOption({
     data: buckets.map((b) => b[unit]),
     barMaxWidth: 34,
     barWidth: '64%',
-    itemStyle: { color, borderRadius: [2, 2, 0, 0] }
+    itemStyle: { color: palette.community, borderRadius: [2, 2, 0, 0] }
   };
   if (showBars) return { ...option, series: [perPeriod] };
 
-  const interval = Math.max(0, Math.ceil(buckets.length / 5) - 1);
-  const x = {
-    ...option.xAxis,
-    axisLabel: { ...option.xAxis.axisLabel, interval, showMaxLabel: true, margin: 10 }
-  };
   const dotSize = buckets.length > 18 ? 0 : 5;
   const last = cumulative.length - 1;
   return {
     ...option,
-    grid: [
-      { left: 42, right: 18, top: 12, bottom: '40%' },
-      { left: 42, right: 18, top: '69%', bottom: 24 }
-    ],
-    axisPointer: { link: [{ xAxisIndex: 'all' }] },
-    xAxis: [
-      { ...x, axisLabel: { show: false } },
-      { ...x, gridIndex: 1 }
-    ],
+    xAxis: {
+      ...option.xAxis,
+      axisLabel: { ...option.xAxis.axisLabel, showMaxLabel: true, margin: 10 }
+    },
     yAxis: [
       {
         ...option.yAxis,
-        splitNumber: 3,
-        splitLine: { lineStyle: { color: theme.grid, type: 'dashed' } }
+        axisLabel: { ...option.yAxis.axisLabel, color: palette.game }
       },
       {
         ...option.yAxis,
-        gridIndex: 1,
-        splitNumber: 1,
-        max: 'dataMax',
-        axisLabel: {
-          ...option.yAxis.axisLabel,
-          showMinLabel: false,
-          showMaxLabel: true,
-          interval: 0
-        },
+        position: 'right',
+        min: 0,
+        alignTicks: true,
+        axisLabel: { ...option.yAxis.axisLabel, color: palette.community },
         splitLine: { show: false }
       }
     ],
@@ -169,14 +150,12 @@ export function volumeOption({
         symbolSize: (_: unknown, params: { dataIndex: number }) =>
           params.dataIndex === last ? 8 : dotSize,
         showAllSymbol: true,
-        itemStyle: { color, borderWidth: 1.5, borderColor: palette.background },
-        lineStyle: { color, width: 2.5 },
-        areaStyle: { color, opacity: 0.09 },
+        itemStyle: { color: palette.game, borderWidth: 1.5, borderColor: palette.background },
+        lineStyle: { color: palette.game, width: 2.5 },
         z: 4
       },
       {
         ...perPeriod,
-        xAxisIndex: 1,
         yAxisIndex: 1,
         itemStyle: { ...perPeriod.itemStyle, opacity: 0.62 }
       }
@@ -276,6 +255,7 @@ export function distributionOption(
   community: number | null
 ): EChartsCoreOption {
   const { points, average, percentile } = distribution;
+  const rank = Math.round(percentile * 100);
   const palette = colors(dark);
   const option = plot(dark, [], (i) => {
     const point = points[i];
@@ -293,14 +273,19 @@ export function distributionOption(
   const position = Math.min(end, Math.max(start, average));
   const relative = (position - start) / (end - start);
   let align = 'center';
-  if (relative < 0.27) align = 'left';
-  if (relative > 0.73) align = 'right';
+  if (relative < 0.33) align = 'left';
+  if (relative > 0.67) align = 'right';
   const discrete = distribution.count < 8;
   if (discrete && relative < 0.37) align = 'left';
   if (discrete && relative > 0.63) align = 'right';
-  const marker = points.find((p) => p.average === average);
+  const markerIndex = points.findIndex((point) => point.average === average);
+  const marker = points[markerIndex];
   const reference = benchmarks(dark, community, [start, end]);
   const data = points.map((p) => [p.average, p.probability]);
+  // The curve is trimmed at the tails, so an exceptional pull can lie beyond its last point.
+  const shaded = average >= end ? data : data.slice(0, markerIndex + 1);
+  const curve = { type: 'line', showSymbol: false, smooth: 0.3 };
+
   return {
     ...option,
     grid: { left: 10, right: 10, top: 30, bottom: 24 },
@@ -331,12 +316,9 @@ export function distributionOption(
               itemStyle: { color: palette.game, opacity: 0.6 }
             }
           : {
-              type: 'line',
-              showSymbol: false,
-              smooth: 0.3,
+              ...curve,
               itemStyle: { color: palette.game },
-              lineStyle: { color: palette.game, width: 2.25 },
-              areaStyle: { color: palette.game, opacity: 0.14 }
+              lineStyle: { color: palette.game, width: 2.25 }
             }),
         data,
         markLine: {
@@ -352,17 +334,30 @@ export function distributionOption(
               lineStyle: { color: palette.you, width: 2, type: 'solid' },
               label: {
                 show: true,
-                formatter: percentileLabel(percentile),
+                formatter: 'P' + rank + ' vs standard singles',
                 align,
                 position: 'end',
                 fontWeight: 700,
                 fontSize: 12,
-                color: palette.you
+                color: getParseTier(rank).color
               }
             }
           ]
         }
       },
+      ...(!discrete && shaded.length > 1
+        ? [
+            {
+              ...curve,
+              silent: true,
+              tooltip: { show: false },
+              data: shaded,
+              lineStyle: { width: 0 },
+              areaStyle: { color: palette.you, opacity: 0.16 },
+              z: 1
+            }
+          ]
+        : []),
       {
         type: 'scatter',
         name: 'You',

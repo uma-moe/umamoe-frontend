@@ -10,8 +10,13 @@ interface Moment {
   lucky: boolean;
 }
 
-export function luckMoments(steps: CareerStep[], cards: StatSupport[]) {
-  const { boards } = placementLuck({ steps, cards, preferred: defaultPreference(cards) });
+export function luckMoments(
+  steps: CareerStep[],
+  cards: StatSupport[],
+  preferred = defaultPreference(cards)
+) {
+  const placements = placementLuck({ steps, cards, preferred });
+  const { boards } = placements;
   const moments: Moment[] = [];
   for (const step of steps) {
     const turn = step.row.turn;
@@ -46,6 +51,7 @@ export function luckMoments(steps: CareerStep[], cards: StatSupport[]) {
   moments.sort((a, b) => a.chance - b.chance || a.turn - b.turn);
   return {
     boards,
+    placements,
     moments,
     lucky: moments.find((m) => m.lucky),
     unlucky: moments.find((m) => !m.lucky)

@@ -39,7 +39,6 @@ header > span {
 }
 header span,
 p,
-.heading,
 small,
 .method,
 .links {
@@ -97,15 +96,15 @@ summary {
   font-weight: 600;
 }
 .heading {
-  min-height: 26px;
+  min-height: 34px;
 }
 .results > * + * {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--color-border);
 }
 button:hover,
 details[open] summary,
 summary:hover {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 summary {
   list-style: none;
@@ -222,6 +221,9 @@ small {
     grid-row: 1/4;
     align-self: start;
   }
+  .history .reason small {
+    font-size: 10px;
+  }
   .history .reason {
     grid-column: 3/5;
     grid-row: 3;
@@ -327,7 +329,8 @@ button[aria-expanded='true'] .title :global(svg) {
   display: grid;
   place-items: center;
   min-height: 23px;
-  flex: 1 0 26px;
+  padding-inline: 6px;
+  min-width: 36px;
   background: var(--surface-1);
   border-radius: var(--radius-sm);
   font-weight: 600;
@@ -338,6 +341,10 @@ button[aria-expanded='true'] .title :global(svg) {
 }
 .sequence .lost {
   color: var(--color-text-muted);
+  background: var(--surface-3);
+}
+.history .reason small {
+  display: block;
 }
 .method {
   margin-top: 6px;

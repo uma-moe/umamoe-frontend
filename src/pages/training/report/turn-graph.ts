@@ -57,15 +57,20 @@ export function traceSegments(points: GraphPoint[], key: Series) {
   return segments;
 }
 
-export function gainScale(samples: (number | null)[]) {
+export function gainScale(
+  samples: (number | null)[],
+  range: 'includeZero' | 'observed' = 'includeZero'
+) {
   const measured = samples.filter((value) => value !== null);
-  const low = Math.min(0, ...measured);
-  const high = Math.max(0, ...measured);
+  if (range === 'includeZero' || !measured.length) measured.push(0);
+
+  const low = Math.min(...measured);
+  const high = Math.max(...measured);
   const span = Math.max(4, high - low);
   const unit = 10 ** Math.floor(Math.log10(span / 4));
   const step = ([1, 2, 2.5, 5, 10].find((factor) => factor * unit >= span / 4) ?? 10) * unit;
   const min = Math.floor(low / step) * step;
-  const max = high === low ? step * 4 : Math.ceil(high / step) * step;
+  const max = high === low ? min + step * 4 : Math.ceil(high / step) * step;
   const ticks = Array.from(
     { length: Math.round((max - min) / step) + 1 },
     (_, i) => min + i * step

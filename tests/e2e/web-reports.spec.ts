@@ -52,7 +52,9 @@ test('view percentile cutoffs and follow filters to the matching runs', async ({
   await page.goto('/training?view=statistics');
   await page.getByRole('button', { name: 'Unity Cup', exact: true }).click();
   await expect(page.getByText('P90', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('55 runs from 25 trainers')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Primary sample' })).toContainText(
+    '55 runs from 25 trainers'
+  );
   const logs = page.waitForRequest(
     (r) =>
       r.url().includes('training-logs?') &&
@@ -409,7 +411,8 @@ test('read a CM final and open an archived race for the same trainer', async ({ 
   );
   await page.route(api + 'cm/' + accountId + '/chara-stats', (r) => r.fulfill({ json: [] }));
   await page.goto('/profile/' + accountId + '/cm');
-  await expect(page.getByText('Final won', { exact: true })).toBeVisible();
+  await expect(page.getByText('100% WR', { exact: true })).toBeVisible();
+  await expect(page.getByText('P100', { exact: true })).toHaveCount(0);
   const runners = [
     { trainer_id: accountId, card_id: 101101, team_id: 1, rank: 1 },
     { card_id: 106701, team_id: 2, rank: 2 }
@@ -476,8 +479,14 @@ test('rolling luck selects a trailing window and links to the recorded careers',
   );
   await page.route(api + 'runs/' + accountId + '*', (r) => r.fulfill({ json: runs }));
   await page.goto('/profile/' + accountId + '/runs');
+  await page.getByRole('link', { name: 'Rolling luck', exact: true }).click();
   const links = page.locator('.strip a');
   await expect(links).toHaveCount(10);
+  await expect(links.first()).toHaveAttribute('href', /roll-9#build$/);
+  await expect(page.getByRole('link', { name: /^Open build/ })).toHaveAttribute(
+    'href',
+    /roll-0#build$/
+  );
   const rolls = page.locator('.combined');
   await expect(rolls).toContainText('2.00★');
   await expect(rolls.locator('a')).toHaveCount(10);
@@ -493,7 +502,7 @@ test('rolling luck selects a trailing window and links to the recorded careers',
   const odds = page.getByRole('button', { name: 'How the odds are calculated', exact: true });
   await odds.click();
   const help = page.getByRole('dialog', { name: 'How the odds are calculated' });
-  await expect(help).toContainText('community rates');
+  await expect(help).toContainText('community 3★ rates for your scenario, region and mode');
   await page.keyboard.press('Escape');
   await expect(help).toBeHidden();
   await expect(page.getByRole('region', { name: 'Training luck' }).locator('summary')).toHaveCount(
@@ -502,13 +511,13 @@ test('rolling luck selects a trailing window and links to the recorded careers',
   await page.getByRole('radio', { name: '25 runs' }).click();
   await expect(links).toHaveCount(25);
   await page.getByRole('button', { name: /Worst P/ }).click();
-  await expect(links.last()).not.toHaveAttribute('href', /roll-0$/);
+  await expect(links.last()).not.toHaveAttribute('href', /roll-0#build$/);
   await page.getByRole('button', { name: 'Latest', exact: true }).click();
-  await expect(links.last()).toHaveAttribute('href', /roll-0$/);
+  await expect(links.last()).toHaveAttribute('href', /roll-0#build$/);
   await page.getByRole('radio', { name: '50 runs' }).click();
   await expect(links).toHaveCount(50);
   await expect(rolls.locator('a')).toHaveCount(50);
-  await expect(links.last()).toHaveAttribute('href', /roll-0$/);
+  await expect(links.last()).toHaveAttribute('href', /roll-0#build$/);
 });
 
 test('the entire turn log follows page scroll and keeps each column aligned', async ({ page }) => {
@@ -556,14 +565,64 @@ test('rolling training measures owner logs once per window and keeps missing boa
     return route.fulfill({ json: Object.fromEntries(ids.map((id) => [id, log])) });
   });
   await page.goto('/profile/' + accountId + '/runs');
+  await page.getByRole('link', { name: 'Rolling luck', exact: true }).click();
   const history = page.getByRole('region', { name: 'Rolling training outcomes' });
   await expect(history).toContainText('9 of 10 logs measured');
   await expect(history).toContainText('Happy Meek');
   await page.getByRole('radio', { name: '25 runs' }).click();
   await expect(history).toContainText('24 of 25 logs measured');
   await expect(history.locator('.bars a')).toHaveCount(24);
+  await expect(history.locator('.bars a').first()).toHaveAttribute('href', /sample-24#scenario$/);
   expect(requested).toHaveLength(24);
   expect(requested).not.toContain('sample-3');
+});
+
+test('rolling race rewards keep the selected run when more history is loaded', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  const runs = Array.from({ length: 25 }, (_, index) => ({
+    run_id: 'payout-' + index,
+    card_id: 101101,
+    scenario_id: 1,
+    status: 'completed',
+    run_mode: 'manual',
+    completed_at: new Date(Date.UTC(2026, 11, 25 - index)).toISOString(),
+    region: 'global',
+    has_turn_log: true
+  }));
+  await page.route(api + 'runs/' + accountId + '*', (route) => route.fulfill({ json: runs }));
+  await page.route(api + 'luck/' + accountId + '*', (route) =>
+    route.fulfill({ json: { personal: [], community: [] } })
+  );
+  await page.route(api + 'play-rewards/' + accountId + '*', (route) => route.fulfill({ json: [] }));
+  await page.route(api + 'training-history/' + accountId + '*', (route) => {
+    const ids = new URL(route.request().url()).searchParams.get('ids')?.split(',') ?? [];
+    const log = {
+      turns: [
+        {
+          turn: 3,
+          race_reward_info: { program_id: 1068, race_reward: [{ item_id: 110, item_num: 20 }] }
+        }
+      ]
+    };
+    return route.fulfill({ json: Object.fromEntries(ids.map((id) => [id, log])) });
+  });
+
+  await page.goto('/profile/' + accountId + '/runs?view=luck');
+  const rewards = page.getByRole('region', { name: 'Reward luck' });
+  const bars = rewards.locator('.columns button');
+  const open = rewards.getByRole('link', { name: /Open training run/ });
+  await expect(bars).toHaveCount(10);
+  await bars.nth(1).click();
+  await expect(open).toHaveAttribute('href', /payout-8#build$/);
+
+  await page.getByRole('radio', { name: '25 runs' }).click();
+  await expect(bars).toHaveCount(25);
+  await expect(open).toHaveAttribute('href', /payout-8#build$/);
+  await expect(bars.nth(16)).toHaveAttribute('aria-pressed', 'true');
+
+  await bars.first().click();
+  await page.getByRole('radio', { name: '10 runs' }).click();
+  await expect(open).toHaveAttribute('href', /payout-0#build$/);
 });
 
 test('rolling failure luck inspects non-overlapping stretches and links to the source turns', async ({
@@ -601,8 +660,56 @@ test('rolling failure luck inspects non-overlapping stretches and links to the s
   });
 
   await page.goto('/profile/' + accountId + '/runs');
+  await page.getByRole('link', { name: 'Rolling luck', exact: true }).click();
   const history = page.getByRole('region', { name: 'Rolling training outcomes' });
   await expect(history).toContainText('10 of 10 logs measured');
+  const overall = history.getByRole('region', { name: 'Overall training luck' });
+  await expect(overall).toContainText('Average of your luck percentiles across 10 runs');
+  await expect(overall.locator('.score-line')).toContainText('66.9 / 100');
+  await expect(overall).toContainText('Above average');
+  await expect(overall).toContainText('50 is typical');
+  await expect(overall).toContainText('8 of 10 runs above 50');
+
+  const calculation = overall.getByRole('button', { name: 'Overall training luck calculation' });
+  await calculation.click();
+  const explanation = overall.getByRole('dialog', { name: 'Overall training luck calculation' });
+  await expect(explanation).toBeVisible();
+  await expect(explanation).toContainText('scores 40/100');
+  await page.keyboard.press('Escape');
+
+  const runLinks = overall.getByRole('link', { name: /Training luck/ });
+  await expect(runLinks).toHaveCount(10);
+  const fullScale = overall.getByRole('radio', { name: 'Full scale, 0 to 100' });
+  await fullScale.click();
+  await expect(overall.locator('.tick')).toHaveText(['0', '25', '50', '75', '100']);
+  await overall.getByRole('radio', { name: 'Fit scores' }).click();
+  await expect(fullScale).toHaveAttribute('aria-checked', 'false');
+  await runLinks.first().focus();
+  const details = overall.getByRole('group', { name: 'Run score breakdown' });
+  const openRun = details.getByRole('link', { name: /Open run for Grass Wonder/ });
+  await expect(details).toContainText('Run 1 of 10');
+  await expect(details).toContainText('Failures');
+  await expect(details).toContainText('5 vs 1.0 expected');
+  await expect(details).not.toContainText('Friendship');
+  await expect(openRun).toHaveAttribute('href', /risks-9#rng$/);
+  await expect(runLinks.first()).toHaveAttribute('href', /risks-9#rng$/);
+  await runLinks.first().press('ArrowRight');
+  await expect(openRun).toHaveAttribute('href', /risks-8#rng$/);
+  await details.getByRole('button', { name: 'Next scored run' }).click();
+  await expect(details).toContainText('0 vs 1.0 expected');
+  await expect(openRun).toHaveAttribute('href', /risks-7#rng$/);
+  await details.getByRole('button', { name: 'Previous scored run' }).click();
+  await expect(openRun).toHaveAttribute('href', /risks-8#rng$/);
+  await expect(overall.getByRole('link', { name: /Best/ })).toHaveAttribute('href', /#rng$/);
+  const measure = history.getByRole('button', { name: /^Failures/ });
+  await expect(measure).toHaveAttribute('aria-pressed', 'true');
+  const median = measure.locator('.median b');
+  await expect(median).toBeVisible();
+  await expect(median).toHaveText('P84');
+  await expect(median).toHaveCSS('color', /rgb\(190, 120, 255\)|rgb\(126, 34, 206\)/);
+  await measure.click();
+  const chart = history.locator('.chart');
+  await expect(chart).toBeInViewport();
   const selection = history.getByRole('slider', { name: 'Failures stretch' });
   await expect(selection).toHaveAttribute('aria-valuenow', '2');
   await expect(history).toContainText('10/20');
@@ -615,10 +722,13 @@ test('rolling failure luck inspects non-overlapping stretches and links to the s
   await expect(selection).toHaveAttribute('aria-valuenow', '1');
   await selection.press('End');
   await expect(selection).toHaveAttribute('aria-valuenow', '2');
-  await history.getByRole('button', { name: /Worst z/ }).click();
+  await expect(history.getByRole('button', { name: /Best P99/ })).toBeVisible();
+  await expect(selection).toHaveAttribute('aria-valuetext', /Rolls 21 to 40, P99,/);
+  await history.getByRole('button', { name: /Worst P0 / }).click();
+  await expect(selection).toHaveAttribute('aria-valuetext', /Rolls 1 to 20, P0,/);
   await expect(selection).toHaveAttribute('aria-valuenow', '1');
-  await expect(history.getByRole('link').first()).toHaveAttribute('href', /risks-9#t=1$/);
-  await expect(history.getByRole('link').last()).toHaveAttribute('href', /risks-6#t=5$/);
+  await expect(chart.getByRole('link').first()).toHaveAttribute('href', /risks-9#t=1$/);
+  await expect(chart.getByRole('link').last()).toHaveAttribute('href', /risks-6#t=5$/);
 
   await selection.press('ArrowRight');
   await expect(selection).toHaveAttribute('aria-valuenow', '2');
@@ -626,7 +736,12 @@ test('rolling failure luck inspects non-overlapping stretches and links to the s
   await expect(selection).toHaveAttribute('aria-valuenow', '1');
 
   await history.getByRole('radio', { name: 'Per run' }).click();
-  await expect(history.locator('.bars a')).toHaveCount(10);
+  await expect(chart.locator('.bars a')).toHaveCount(10);
+  await expect(chart.getByRole('link', { name: /Best P84/ })).toBeVisible();
+  await expect(chart.locator('p b')).toHaveCSS(
+    'color',
+    await median.evaluate((el) => getComputedStyle(el).color)
+  );
 });
 
 test('inspect the build and its possible rewards at phone width', async ({ page }) => {
@@ -656,6 +771,9 @@ test('inspect the build and its possible rewards at phone width', async ({ page 
   await rewards.getByRole('radio', { name: 'Other' }).click();
   await expect(rewards).toContainText('Team rating milestones');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await page.locator('.run-hint-item').first().click();
+  await build
+    .getByRole('region', { name: 'Skill hints' })
+    .getByRole('button', { name: /^T11\b/ })
+    .click();
   await expect(page.locator('.turn-inspector-head')).toContainText('Turn 11');
 });

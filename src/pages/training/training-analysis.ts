@@ -1,5 +1,7 @@
+import { readTraineeLevel } from '@/lib/game-data/cards/trainee-upgrades';
 import scenarioCaps from './report/scenario/global-caps.json';
 import { readFactors } from './report/sparks';
+import { readGainRecord, type GainRecord } from './report/gains/gain-records';
 import { facilityCommands } from './report/scenario/commands';
 import {
   scenarioDatasets,
@@ -446,6 +448,7 @@ export interface AnalyzedOfferedFacility {
 }
 
 interface RecordedFields {
+  hints: boolean;
   mood: boolean;
   fans: boolean;
   skills: boolean;
@@ -456,6 +459,7 @@ interface RecordedFields {
 }
 
 export interface AnalyzedTurnRow {
+  gainRecord: GainRecord;
   learned: AnalyzedLearnedSkill[];
   conditions: number[];
   bonds: ReadonlyMap<number, number>;
@@ -543,11 +547,17 @@ export interface AnalyzedHintEvent {
 }
 
 export interface AnalyzedParentSummary {
+  potentialLevel: number | undefined;
+  positionId: number | null;
   cardId: number;
   blueStars: number;
   pinkStars: number;
   greenStars: number;
-  whiteCount: number;
+  blueStat: string | null;
+  pinkType: string | null;
+  greenId: number;
+  whites: ReturnType<typeof readFactors>['whites'];
+  whiteCount: number | null;
   rankScore: number | null;
   isBorrowed: boolean;
 }
@@ -592,6 +602,7 @@ export interface CoachingInsight {
 }
 
 export interface RunAnalysisReport {
+  potentialLevel: number | undefined;
   runId: string;
   cardId: number;
   scenarioId: number;
@@ -675,6 +686,23 @@ export function extractDeckWithLimitBreaks(
   summaryMetrics?: unknown,
   turnLog?: unknown
 ): DeckCardSlot[] {
+  const deck = capturedDeck(rawDeck, summaryMetrics, turnLog);
+  const recorded = parseDeckSlots(asRec(summaryMetrics)?.deck_limit_breaks);
+  if (!recorded.length) return deck;
+
+  // Match by card ID because the server can return a partial list in a different order.
+  for (const slot of deck) {
+    const match = recorded.find((card) => card.card_id === slot.card_id);
+    if (!match || match.assumedLimitBreak) continue;
+
+    slot.limit_break = match.limit_break;
+    delete slot.assumedLimitBreak;
+  }
+
+  return deck;
+}
+
+function capturedDeck(rawDeck: unknown, summaryMetrics: unknown, turnLog: unknown) {
   const base = parseDeckSlots(rawDeck);
   const positioned: Array<{ pos: number; slot: DeckCardSlot }> = [];
 
@@ -712,10 +740,12 @@ export function extractDeckWithLimitBreaks(
 
   if (positioned.length === 0) return base;
   positioned.sort((a, b) => a.pos - b.pos);
-  const ordered =
-    base.length === 0 || positioned.length === base.length
-      ? positioned.map((item) => item.slot)
-      : base;
+  const hasCompletePositions =
+    base.length === positioned.length &&
+    positioned.every((card) => card.pos !== 99) &&
+    base.every((card) => positioned.some(({ slot }) => slot.card_id === card.card_id));
+  const ordered = !base.length || hasCompletePositions ? positioned.map((item) => item.slot) : base;
+
   return ordered.map((slot) => {
     const stored = base.find((item) => item.card_id === slot.card_id);
     const captured = positioned.find((item) => item.slot.card_id === slot.card_id)?.slot;
@@ -766,11 +796,11 @@ function num(val: unknown, fallback = 0): number {
 
 function readDeckSlot(item: unknown): DeckCardSlot | null {
   const rec = asRec(item);
-  const id = num(rec?.support_card_id ?? rec?.card_id ?? rec?.id ?? item);
-  if (id <= 0) return null;
+  const id = rec?.support_card_id ?? rec?.card_id ?? rec?.id ?? item;
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
 
-  const lb = num(rec?.limit_break ?? rec?.limit_break_count ?? rec?.lb, -1);
-  const known = lb >= 0 && lb <= 4;
+  const lb = rec?.limit_break_count ?? rec?.limit_break ?? rec?.lb;
+  const known = typeof lb === 'number' && Number.isInteger(lb) && lb >= 0 && lb <= 4;
   const slot: DeckCardSlot = { card_id: id, limit_break: known ? lb : 4 };
   if (!known) slot.assumedLimitBreak = true;
   const level = num(rec?.level ?? rec?.lv);
@@ -837,6 +867,7 @@ export function analyzeTrainingRun(
   const rawTurns = extractRawTurnList(run.turn_log);
 
   interface RawParsedTurn {
+    gainRecord: GainRecord;
     scenario: ScenarioSnapshot | null;
     recorded: RecordedFields;
     turn: number;
@@ -1012,6 +1043,7 @@ export function analyzeTrainingRun(
           : null;
       parsed.push({
         turn,
+        gainRecord: readGainRecord(rec, payload),
         scenario: readScenario(run.scenario_id, facilities, home, common, payload),
         recorded: {
           stats: [
@@ -1026,6 +1058,7 @@ export function analyzeTrainingRun(
           mood: Number.isFinite(chara.motivation),
           fans: Number.isFinite(chara.fans),
           skills: Array.isArray(chara.skill_array),
+          hints: tips !== null,
           conditions: Array.isArray(chara.chara_effect_id_array)
         },
         stats: [
@@ -1115,6 +1148,7 @@ export function analyzeTrainingRun(
         : [payload.speed, payload.stamina, payload.power, payload.guts, payload.wit ?? payload.wiz];
       parsed.push({
         turn,
+        gainRecord: readGainRecord(rec, payload),
         scenario: readScenario(run.scenario_id, facilities, payload),
         recorded: {
           stats: rawStats.length >= 5 && rawStats.slice(0, 5).every(Number.isFinite),
@@ -1123,6 +1157,7 @@ export function analyzeTrainingRun(
           mood: Number.isFinite(payload.mood),
           fans: Number.isFinite(payload.fans),
           skills: Array.isArray(payload.skills),
+          hints: Array.isArray(payload.skill_tips_array),
           conditions: Array.isArray(payload.conditions)
         },
         stats,
@@ -1621,6 +1656,7 @@ export function analyzeTrainingRun(
       cur.evalVal && cur.evalVal > 0 ? cur.evalVal : computeBaseStatRating(cur.stats);
 
     turns.push({
+      gainRecord: cur.gainRecord,
       scenario: cur.scenario,
       recorded: cur.recorded,
       learned: cur.learnedSkills,
@@ -1735,19 +1771,26 @@ export function analyzeTrainingRun(
       if (!rec) return null;
       const cid = num(rec.card_id);
       if (cid <= 0) return null;
-      const hasCounts =
-        rec.blue_stars !== undefined ||
-        rec.pink_stars !== undefined ||
-        rec.green_stars !== undefined ||
-        rec.white_count !== undefined;
-      const fallback = hasCounts ? null : readFactors(rec.factor_id_array ?? rec.factor_info_array);
+      const factors = readFactors(rec.factor_id_array ?? rec.factor_info_array);
+      const whiteCount = factors.found && factors.complete ? factors.whiteCount : null;
       const rawRank = rec.rank_score ?? rec.rank;
       return {
         cardId: cid,
-        blueStars: hasCounts ? num(rec.blue_stars) : (fallback?.blueStars ?? 0),
-        pinkStars: hasCounts ? num(rec.pink_stars) : (fallback?.pinkStars ?? 0),
-        greenStars: hasCounts ? num(rec.green_stars) : (fallback?.greenStars ?? 0),
-        whiteCount: hasCounts ? num(rec.white_count) : (fallback?.whiteCount ?? 0),
+        potentialLevel: readTraineeLevel(rec.talent_level),
+        positionId: typeof rec.position_id === 'number' ? rec.position_id : null,
+        blueStat: factors.blueStat,
+        pinkType: factors.pinkType,
+        greenId: factors.greenId,
+        whites: factors.whites,
+        blueStars: num(rec.blue_stars, factors.blueStars),
+        pinkStars: num(rec.pink_stars, factors.pinkStars),
+        greenStars: num(rec.green_stars, factors.greenStars),
+        whiteCount:
+          typeof rec.white_count === 'number' &&
+          Number.isSafeInteger(rec.white_count) &&
+          rec.white_count >= 0
+            ? rec.white_count
+            : whiteCount,
         rankScore: typeof rawRank === 'number' ? Math.trunc(rawRank) : null,
         isBorrowed: Boolean(rec.is_borrowed)
       };
@@ -1886,6 +1929,7 @@ export function analyzeTrainingRun(
 
   return {
     runId: run.run_id,
+    potentialLevel: readTraineeLevel(summaryRec.talent_level),
     cardId: run.card_id ?? 0,
     scenarioId: run.scenario_id,
     runMode: run.run_mode,

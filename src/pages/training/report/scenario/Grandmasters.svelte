@@ -55,7 +55,7 @@
           wins. Equal counts trigger a 50/50 roll.
         </p>
         <p>
-          Expected uses count guaranteed results plus half the ties. A cross marks a lost tie.
+          Expected uses count guaranteed results plus half the ties. Won and lost mark 50/50 rolls.
           Select a goddess for her effects and turns.
         </p>
       </InspectPopover>
@@ -65,9 +65,9 @@
       <p>This log has no Insight Tree snapshots. Shards and Wisdom rolls are unavailable.</p>
     {:else}
       <div class="results">
-        <div class="wisdom-line heading">
+        <div class="wisdom-line heading table-heading">
           <span>Goddess</span>
-          <span>Activations by turn</span>
+          <span>Uses and 50/50 rolls</span>
           <span>Used</span>
           <span>Expected</span>
           <span>Ties won</span>
@@ -84,11 +84,11 @@
                   name="chevron"
                   size={13}
                 /><Artwork
+                  unframed
                   src={characterIcon(portrait[s.color])}
                   kind="character"
                   alt=""
                   size="sm"
-                  shape="circle"
                 />{goddess[s.color]}
                 {#if s.level != null}<small>Lv{s.level}</small>{/if}
               </span>
@@ -98,17 +98,18 @@
               >
                 {#each report.history as event}
                   {@const active = event.outcome === s.color}
-                  {@const contested =
-                    event.roll?.options.length === 2 && event.roll.options.includes(s.color)}
-                  <span
-                    class:active
-                    class:lost={contested && !active}
-                    title={active || contested
-                      ? 'T' + event.step.row.turn + ' / ' + (event.roll?.reason ?? 'Unknown')
-                      : undefined}
-                  >
-                    {#if active}T{event.step.row.turn}{:else if contested}×{/if}
-                  </span>
+                  {@const lost = event.opponent === s.color}
+                  {#if active || lost}
+                    <span
+                      class:active
+                      class:lost
+                      title={event.outcome
+                        ? goddess[event.outcome] + ' / ' + (event.roll?.reason ?? 'Unknown roll')
+                        : undefined}
+                    >
+                      T{event.step.row.turn}{#if event.opponent}{lost ? ' lost' : ' won'}{/if}
+                    </span>
+                  {/if}
                 {/each}
               </span>
               <strong data-label="Used">{s.uses}</strong>
@@ -135,7 +136,7 @@
                 </p>
               {:else}<p>No confirmed coin flips for {goddess[s.color]}.</p>{/if}
               <div class="links">
-                {#each report.history.filter((e) => e.outcome === s.color || e.roll?.options.includes(s.color)) as e}
+                {#each report.history.filter((e) => e.outcome === s.color || e.opponent === s.color) as e}
                   <button onclick={() => inspect(e.step.row.turn)}>
                     T{e.step.row.turn} / {e.outcome === s.color ? 'Used' : 'Lost tie'}
                   </button>
@@ -159,7 +160,7 @@
           <span>{report.history.length} uses / Net change to next turn</span>
         </header>
         <div class="results">
-          <div class="history heading">
+          <div class="history heading table-heading">
             <span>Turn</span>
             <span>Shards</span>
             <span>Decided by</span>
@@ -176,7 +177,10 @@
             >
               <strong>T{step.row.turn}</strong>
               <Shards slots={event.board} />
-              <span class="reason">{event.roll?.reason ?? '-'}</span>
+              <span class="reason">
+                {event.roll?.reason ?? '-'}
+                {#if event.opponent}<small>vs {goddess[event.opponent]}</small>{/if}
+              </span>
               <strong data-color={event.outcome}>
                 {event.outcome ? goddess[event.outcome] : '-'}{#if !event.confirmed}
                   (level up){/if}
@@ -237,7 +241,7 @@
       </header>
       {#if rows.some((r) => r.total)}
         <div class="results">
-          <div class="row odds heading">
+          <div class="row odds heading table-heading">
             <span>{rows[0]?.total} offers</span>
             <span>Seen</span>
             <span>Expected</span>
@@ -380,4 +384,5 @@
 
 <style>
   @import './grandmasters.css';
+  @import '@/components/data/table-heading.css';
 </style>

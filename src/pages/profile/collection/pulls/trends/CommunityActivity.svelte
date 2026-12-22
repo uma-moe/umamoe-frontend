@@ -4,7 +4,8 @@
   import Card from '@/components/cards/Card.svelte';
   import PickupImages from '@/components/cards/PickupImages.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
+  import Icon from '@/components/Icon.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
@@ -12,27 +13,37 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { bannerName, type PullCatalog } from '../pull-data';
-  import type { Samples } from '../pull-history';
+  import type { Pull, Samples } from '../pull-history';
   import {
     bannerMonths,
     bannerTotals,
     matchedVolume,
+    personalBanners,
     rankBanners,
     standardPrice,
     type Activity,
     type Unit
   } from './pull-stats';
 
-  let { catalog, samples }: { catalog: PullCatalog; samples: Samples } = $props();
+  interface Props {
+    catalog: PullCatalog;
+    samples: Samples;
+    pulls: Pull[];
+    select: (banner: number) => void;
+  }
+  let { catalog, samples, pulls, select }: Props = $props();
   const pageSize = 12;
   const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
   let attempt = $state(0);
   let filter = $state('all');
   let month = $state('all');
+  let query = $state('');
+  const search = $derived(query.trim().toLowerCase());
   let unit = $state<Unit>('carats');
   let limit = $state(pageSize);
   let expanded = $state<string>();
 
+  const personal = $derived(personalBanners(pulls, month));
   const request = $derived.by(() => {
     attempt;
     return recordsRepository.scoutActivity(getAbortSignal());
@@ -72,6 +83,13 @@
   {@const labels = new Map(months.map((m) => [m.value, m.label]))}
   {@const banners = activity ? bannerTotals(activity, month) : matchedVolume(samples)}
   {@const ranked = rankBanners(banners, filter, metric)}
+  {@const matches = search
+    ? ranked.filter(
+        (row) =>
+          bannerName(row.banner, catalog).toLowerCase().includes(search) ||
+          String(row.banner) === search
+      )
+    : ranked}
   {@const carats = metric === 'carats'}
   {@const caratLabel = matched ? 'Full price' : 'Est. carats'}
   {#if !matched || banners.length}
@@ -101,8 +119,8 @@
                 </p>
               {/if}
               <p>
-                Share uses all banners in the selected results. Bars compare each banner with the
-                top one.
+                Share uses all banners for the selected month and scout type. Searching keeps the
+                original ranks and shares. Bars compare each banner with the top one.
               </p>
             </InspectPopover>
           </div>
@@ -118,6 +136,18 @@
               onchange={changeMetric}
             />
           {/if}
+          <div class="search">
+            <TextField
+              id="community-banner-search"
+              label="Search community banners"
+              hideLabel
+              type="search"
+              prefixIcon="search"
+              placeholder="Find a banner"
+              bind:value={query}
+              oninput={resetList}
+            />
+          </div>
           <div class="filters">
             <SegmentedControl
               compact
@@ -144,14 +174,21 @@
             {/if}
           </div>
         </header>
-        {#if !ranked.length}
+        {#if ranked.length && !matches.length}
           <EmptyState
+            compact
+            title="No matching banners"
+            description="Try another banner name or clear the search."
+          />
+        {:else if !ranked.length}
+          <EmptyState
+            compact
             title="No published banners for this selection"
             description="Try another month or scout type."
           />
         {:else}
           <div
-            class="entry labels"
+            class="entry labels table-heading"
             aria-hidden="true"
           >
             <span>#</span>
@@ -162,9 +199,10 @@
             <span class="primary">{carats ? caratLabel : 'Pulls'}</span>
           </div>
           <ol>
-            {#each ranked.slice(0, limit) as row, index (row.type + '/' + row.banner)}
+            {#each matches.slice(0, limit) as row (row.type + '/' + row.banner)}
               {@const key = row.type + '/' + row.banner}
               {@const name = bannerName(row.banner, catalog)}
+              {@const mine = personal.get(key)}
               {@const banner = catalog.banners.get(row.banner)}
               {@const isOpen = expanded === key}
               {@const pickup = banner?.pickups?.[0]}
@@ -172,9 +210,15 @@
               {@const start = publishedMonths[0]?.month}
               {@const end = publishedMonths.at(-1)?.month}
               <li>
-                <div class="entry">
-                  <span class="rank">{index + 1}</span>
-                  <div class="identity">
+                <button
+                  class="entry"
+                  type="button"
+                  aria-label={'Details for ' + name}
+                  aria-expanded={isOpen}
+                  onclick={() => (expanded = isOpen ? undefined : key)}
+                >
+                  <span class="rank">{row.rank}</span>
+                  <span class="identity">
                     {#if banner?.image}
                       <img
                         src={banner.image}
@@ -194,10 +238,13 @@
                         onerror={(e) => e.currentTarget.setAttribute('hidden', '')}
                       />
                     {/if}
-                    <div class="copy">
+                    <span class="copy">
                       <strong title={name}>{name}</strong>
                       <small>
                         {row.type === 'character' ? 'Trainee' : 'Support'}
+                        {#if mine}
+                          <span class="personal">You pulled {mine.pulls.toLocaleString()}</span>
+                        {/if}
                         <span class="meta">
                           {#if row.source === 'matched'}{row.trainers.toLocaleString()} trainers
                           {:else if carats}{row.pulls.toLocaleString()} pulls
@@ -213,20 +260,20 @@
                           </span>
                         {/if}
                       </small>
-                    </div>
-                  </div>
-                  <div class="share">
-                    <div
+                    </span>
+                  </span>
+                  <span class="share">
+                    <span
                       class="meter"
                       aria-hidden="true"
                     >
-                      <div style:width={row.relative * 100 + '%'}></div>
-                    </div>
+                      <span style:width={row.relative * 100 + '%'}></span>
+                    </span>
                     <span>
                       <span class="sr-only">Share of {metric}</span>
                       {shareLabel(row.share)}
                     </span>
-                  </div>
+                  </span>
                   <span class="extra">
                     <span class="sr-only">{matched ? 'Trainers' : 'Free pulls'}</span>
                     {(row.source === 'matched' ? row.trainers : row.free).toLocaleString()}
@@ -240,15 +287,12 @@
                     {row[metric].toLocaleString()}
                   </strong>
                   <span class="detail-action">
-                    <IconButton
-                      size="sm"
-                      icon="chevron"
-                      label={'Details for ' + name}
-                      ariaExpanded={isOpen}
-                      onclick={() => (expanded = isOpen ? undefined : key)}
+                    <Icon
+                      name="chevron"
+                      size={16}
                     />
                   </span>
-                </div>
+                </button>
                 {#if isOpen}
                   <div class="detail">
                     <div class="about">
@@ -259,7 +303,24 @@
                           onerror={(e) => e.currentTarget.setAttribute('hidden', '')}
                         />{/if}
                       <div>
-                        <strong>{name}</strong>
+                        {#if !mine}<strong>{name}</strong>{/if}
+                        {#if mine}
+                          <div class="my-pulls">
+                            <span>
+                              {mine.pulls.toLocaleString()}
+                              {mine.pulls === 1 ? 'pull' : 'pulls'} / {mine.carats.toLocaleString()} est.
+                              carats
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              ariaLabel={'View my pulls on ' + name}
+                              onclick={() => select(row.banner)}
+                            >
+                              My pulls
+                            </Button>
+                          </div>
+                        {/if}
                         {#if banner?.pickups?.length}<PickupImages
                             items={banner.pickups}
                             wrap
@@ -274,7 +335,7 @@
                     {:else}
                       <table aria-label={'Monthly pulls for ' + name}>
                         <thead>
-                          <tr>
+                          <tr class="table-heading">
                             <th>Month</th>
                             <th>Trainers</th>
                             <th>Pulls</th>
@@ -289,7 +350,14 @@
                                 {labels.get(part.month)}
                               </th>
                               <td>{part.trainers.toLocaleString()}</td>
-                              <td>{part.pulls.toLocaleString()}</td>
+                              <td>
+                                {part.pulls.toLocaleString()}
+                                <span class="mean">
+                                  {(part.pulls / part.trainers).toLocaleString('en-US', {
+                                    maximumFractionDigits: 1
+                                  })} per trainer
+                                </span>
+                              </td>
                               <td>{part.free.toLocaleString()}</td>
                               <td>{part.carats.toLocaleString()}</td>
                             </tr>
@@ -302,13 +370,13 @@
               </li>
             {/each}
           </ol>
-          {#if ranked.length > limit}
+          {#if matches.length > limit}
             <Button
               size="sm"
               variant="secondary"
               onclick={() => (limit += pageSize)}
             >
-              Show {Math.min(ranked.length - limit, pageSize)} more
+              Show {Math.min(matches.length - limit, pageSize)} more
             </Button>
           {/if}
         {/if}
@@ -353,4 +421,5 @@
 
 <style>
   @import './community.css';
+  @import '@/components/data/table-heading.css';
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readBoardFilters, bestRunSearch } from '@/pages/rankings/records/record-boards';
   import { router } from './router';
 
   $effect(() => {
@@ -12,6 +13,12 @@
       void router.navigate('/veterans/:accountId', {
         params: { accountId: router.route.params.accountId },
         replace: true
+      });
+    } else if (pathname === '/rankings/runs') {
+      const filters = readBoardFilters(location.search);
+      void router.navigate('/training', {
+        replace: true,
+        search: '?' + bestRunSearch(filters, filters.page)
       });
     } else if (pathname === '/simulator' || pathname === '/simulator/') {
       void router.navigate('/simulator/hp', { replace: true, search: location.search });

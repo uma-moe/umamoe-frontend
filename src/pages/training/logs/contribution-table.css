@@ -33,18 +33,13 @@ p {
   gap: 1px;
 }
 .pair {
-  border-top: 1px solid var(--border-primary);
+  border-top: 1px solid var(--color-border);
 }
 .pair:hover {
-  background: var(--surface-1);
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 .row.b {
   --side: var(--run-b);
-}
-.heading {
-  font-size: var(--font-xs);
-  background: var(--surface-1);
-  color: var(--text-secondary);
 }
 .row > :first-child {
   padding-left: 12px;

@@ -24,10 +24,18 @@
   let view = $state('gain');
   let width = $state(800);
   let hover = $state<ComparedTurn>();
+  const nearbyLabels = {
+    training: 'Train',
+    rest: 'Rest',
+    race: 'Race',
+    recreation: 'Date',
+    infirmary: 'Heal',
+    unknown: '-'
+  };
   const height = 120;
-  const start = 46;
-  const end = $derived(Math.max(start + 1, width - 12));
   const totals = $derived(view === 'totals');
+  const start = $derived(width < 500 && !totals ? 36 : 46);
+  const end = $derived(Math.max(start + 1, width - 12));
   const averaging = $derived(view === 'average');
   const lines = $derived(totals || averaging);
   const points = $derived.by(() => {
@@ -176,7 +184,7 @@
       options={[
         { value: 'lead', label: 'Lead' },
         { value: 'gain', label: 'Gains' },
-        ...(rows.length > 5 ? [{ value: 'average', label: '5-turn avg' }] : []),
+        ...(rows.length > 5 ? [{ value: 'average', label: '5-turn avg', short: '5T avg' }] : []),
         { value: 'totals', label: 'Totals' }
       ]}
       bind:value={view}
@@ -185,11 +193,11 @@
       <span>{when} T{selected.turn}</span>
       <strong class="a">
         A {format(focus.a)}
-        <span>{selected.a.action ?? '-'}</span>
+        <span title={selected.a.action ?? undefined}>{selected.a.action ?? '-'}</span>
       </strong>
       <strong class="b">
         B {format(focus.b)}
-        <span>{selected.b.action ?? '-'}</span>
+        <span title={selected.b.action ?? undefined}>{selected.b.action ?? '-'}</span>
       </strong>
       <span>
         A - B <strong>{signed(focus.gap)}</strong>
@@ -198,6 +206,7 @@
   </div>
   <div
     class="plot"
+    style:--axis-width={start + 'px'}
     bind:clientWidth={width}
   >
     <svg
@@ -429,7 +438,9 @@
                 height="17"
               />
             {:else}
-              <span title={outcome.action ?? '-'}>{outcome.action?.slice(0, 3) ?? '-'}</span>
+              <span title={outcome.action ?? '-'}>
+                {outcome.row ? nearbyLabels[outcome.row.action] : '-'}
+              </span>
             {/if}
           {/each}
         </button>

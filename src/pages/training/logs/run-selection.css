@@ -1,0 +1,66 @@
+.comparison {
+  position: sticky;
+  top: var(--utility-height);
+  z-index: 3;
+  --control-height: 34px;
+}
+.comparison :global(.card) {
+  padding: var(--space-2) var(--space-3);
+}
+.compare-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+}
+.first small {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+.compare-bar :global(.ui-button) {
+  width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0;
+  flex: none;
+}
+.first {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  margin-right: auto;
+}
+.first strong,
+.first small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.first strong,
+.choose {
+  font-size: var(--font-sm);
+}
+.first strong span {
+  color: var(--color-accent);
+  margin-right: var(--space-1);
+}
+.choose {
+  color: var(--text-secondary);
+  margin-right: var(--space-1);
+}
+@container (max-width: 560px) {
+  .comparison :global(.card) {
+    padding: var(--space-2);
+  }
+  .compare-bar {
+    gap: var(--space-1);
+  }
+  .choose {
+    flex: none;
+    font-size: var(--font-xs);
+  }
+}
+@media (max-width: 767px) {
+  .comparison {
+    --control-height: 32px;
+  }
+}

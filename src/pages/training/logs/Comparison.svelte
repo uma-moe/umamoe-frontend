@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { loadPace } from '../report/pace-resource.svelte';
+  import type { LogScores } from './log-scores.svelte';
   import { paceReport } from '../report/pace';
   import { defaultPreference } from '../report/placement-luck';
   import RiskReport from '../report/RiskReport.svelte';
   import { statIcon } from '@/lib/game-assets/art-links';
+  import type { IconName } from '@/components/icon-types';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { copyText } from '@/lib/clipboard';
@@ -19,10 +20,12 @@
   } from './compare';
   import TurnChart from './TurnChart.svelte';
   import TurnDetail from './TurnDetail.svelte';
+  import CareerGains from '../report/gains/CareerGains.svelte';
+  import { careerGains } from '../report/gains/career-gains';
   import ContributionTable from './ContributionTable.svelte';
   import BuildComparison from './BuildComparison.svelte';
 
-  let { a, b, catalog }: { a: Log; b: Log; catalog: Catalog } = $props();
+  let { a, b, catalog, scores }: { a: Log; b: Log; catalog: Catalog; scores: LogScores } = $props();
   let preference = $state<number>();
   let phase = $state('All');
   const commonStat = $derived(
@@ -34,6 +37,12 @@
   let copy = $state('Copy comparison');
   let inspector = $state<HTMLElement>();
   let list = $state<HTMLElement>();
+  const copyIcon = $derived.by<IconName>(() => {
+    if (copy === 'Copied') return 'check';
+    if (copy === 'Copy failed') return 'warning';
+
+    return 'share';
+  });
   const rows = $derived(compareTurns(a.report, b.report));
   const maxGain = $derived(
     Math.max(
@@ -58,12 +67,12 @@
   });
   const selected = $derived(visible.find((row) => row.turn === turn) ?? visible[0]);
   const hasBoth = $derived(a.report.turns.length > 0 && b.report.turns.length > 0);
-  const paceData = loadPace(() => {
-    if (!hasBoth || a.example !== b.example || a.run.scenario_id !== b.run.scenario_id) return null;
-    return { id: a.run.scenario_id, example: a.example };
-  });
-  const paceA = $derived(paceReport(a.report.turns, paceData.scenario).turns);
-  const paceB = $derived(paceReport(b.report.turns, paceData.scenario).turns);
+  const samePool = $derived(
+    hasBoth && a.example === b.example && a.run.scenario_id === b.run.scenario_id
+  );
+  const paceData = $derived(samePool ? scores.scenario(a.run.scenario_id, a.example) : null);
+  const paceA = $derived(paceReport(a.report.turns, paceData?.scenario).turns);
+  const paceB = $derived(paceReport(b.report.turns, paceData?.scenario).turns);
   const inferred = $derived(rows.some((row) => row.a.row?.inferred || row.b.row?.inferred));
 
   function centerSelection() {
@@ -87,13 +96,7 @@
 
   async function inspect(item: ComparedTurn) {
     await select(item);
-    if (
-      inspector &&
-      list &&
-      inspector.getBoundingClientRect().bottom <= list.getBoundingClientRect().top
-    ) {
-      inspector.scrollIntoView({ block: 'nearest' });
-    }
+    inspector?.scrollIntoView({ block: 'nearest' });
   }
 
   async function jumpToRoll(n: number) {
@@ -137,8 +140,12 @@
     differ.
   </p>
 {/if}
-<div class="bar">
+<div
+  class="bar"
+  class:gains={tab === 'gains'}
+>
   <SegmentedControl
+    compact
     label="Comparison view"
     options={[
       { value: 'turns', label: 'Timeline', disabled: !hasBoth },
@@ -155,14 +162,14 @@
   />
   {#if (a.publicLog && b.publicLog) || (a.example && b.example)}
     <Button
-      icon="share"
+      icon={copyIcon}
       size="sm"
       variant="secondary"
       onclick={copyPair}
       ariaLabel={copy}
       title={copy}
     >
-      <span class:copy-label={copy === 'Copy comparison'}>{copy}</span>
+      {copy}
     </Button>
   {:else}
     <span class="note privacy">Only public pairs can be shared.</span>
@@ -192,25 +199,42 @@
       />{/each}
   </div>
 {:else if tab === 'gains'}
+  <CareerGains
+    a={careerGains(a.report.turns, a.run)}
+    b={careerGains(b.report.turns, b.run)}
+  />
   <ContributionTable
     {rows}
     {catalog}
   />
 {:else}
   <div class="jumps">
-    <button
+    <Button
+      size="sm"
+      variant="secondary"
       disabled={!changes.length}
+      ariaLabel={changes[0]
+        ? 'First different choice, turn ' +
+          changes[0].turn +
+          ', ' +
+          changes[0].a.action +
+          ' / ' +
+          changes[0].b.action
+        : 'First different choice, none recorded'}
       onclick={() => select(changes[0])}
     >
-      <span>First different choice</span>
+      <span class="label">First different choice</span>
+      <span class="brief">First difference</span>
       {#if changes[0]}
         <strong>T{changes[0].turn}</strong>
         <span>{changes[0].a.action} / {changes[0].b.action}</span>
       {:else}
         <strong>None recorded</strong>
       {/if}
-    </button>
-    <button
+    </Button>
+    <Button
+      size="sm"
+      variant="secondary"
       disabled={!peak}
       onclick={() => select(peak)}
     >
@@ -218,13 +242,17 @@
       {#if peak && peak.swing !== null}
         <strong>T{peak.turn}</strong>
         <span class={peak.swing > 0 ? 'a' : 'b'}>
-          {peak.swing > 0 ? 'A' : 'B'} gained {Math.abs(peak.swing)} more
+          {peak.swing > 0 ? 'A' : 'B'} +{Math.abs(peak.swing)} stats
         </span>
       {:else}
         <strong>No swing</strong>
       {/if}
-    </button>
-    <button onclick={() => (tab = 'build')}>
+    </Button>
+    <Button
+      size="sm"
+      variant="secondary"
+      onclick={() => (tab = 'build')}
+    >
       <span>Final rating</span>
       {#if a.run.rank_score != null && b.run.rank_score != null}
         {@const margin = a.run.rank_score - b.run.rank_score}
@@ -240,7 +268,7 @@
         <strong>-</strong>
       {/if}
       <span>View builds</span>
-    </button>
+    </Button>
   </div>
   {#if selected}
     <TurnChart
@@ -252,6 +280,46 @@
       <p class="note">* Estimated decision based on the change before the next turn.</p>
     {/if}
     <div class="workbench">
+      <section
+        bind:this={inspector}
+        class="inspector"
+        aria-label="Turn comparison"
+      >
+        <div class="toolbar">
+          <h2>
+            Turn {selected.turn}
+            <small>{selected.calendar}</small>
+          </h2>
+          <div class="arrows">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={selected === visible[0]}
+              onclick={() => step(-1)}
+              ariaLabel="Previous turn"
+            >
+              Prev
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={selected === visible.at(-1)}
+              onclick={() => step(1)}
+              ariaLabel="Next turn"
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+        <TurnDetail
+          paceA={paceA.get(selected.turn)}
+          paceB={paceB.get(selected.turn)}
+          row={selected}
+          {a}
+          {b}
+          {catalog}
+        />
+      </section>
       <section
         class="decisions"
         aria-label="Turn decisions"
@@ -274,7 +342,7 @@
             }}
           />
         </div>
-        <div class="row heading">
+        <div class="row heading table-heading">
           <span>Turn</span>
           <span class="a">A</span>
           <span>Stats</span>
@@ -327,60 +395,20 @@
           {/each}
         </div>
       </section>
-      <section
-        bind:this={inspector}
-        class="inspector"
-        aria-label="Turn comparison"
-      >
-        <div class="toolbar">
-          <h2>
-            Turn {selected.turn}
-            <small>{selected.calendar}</small>
-          </h2>
-          <div class="arrows">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={selected === visible[0]}
-              onclick={() => step(-1)}
-              ariaLabel="Previous turn"
-            >
-              Prev
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={selected === visible.at(-1)}
-              onclick={() => step(1)}
-              ariaLabel="Next turn"
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-        <TurnDetail
-          paceA={paceA.get(selected.turn)}
-          paceB={paceB.get(selected.turn)}
-          row={selected}
-          {a}
-          {b}
-          {catalog}
-        />
-      </section>
     </div>
     <p class="note">
       Changes include events before the next turn. A dash means data is missing.
-      {#if paceData.status === 'error'}Stat comparison unavailable. <Button
+      {#if !paceData}Stat percentiles require two logs from the same scenario and comparison set.
+      {:else if paceData.status === 'error'}Stat comparison unavailable. <Button
           size="sm"
           variant="ghost"
-          onclick={paceData.retry}
+          onclick={scores.retry}
         >
           Retry
         </Button>
       {:else if paceData.status === 'loading'}Loading stat pace...
-      {:else if paceData.status === 'inactive'}Stat percentiles require two logs from the same
-        scenario and comparison set.
-      {:else if paceData.scenario}Stat pace compares starting stats on the same turn.{/if}
+      {:else if paceData.scenario}Stat pace compares starting stats on the same turn.
+      {:else}There are too few runs for a stat comparison.{/if}
     </p>
   {:else}
     <Button
@@ -395,4 +423,5 @@
 
 <style>
   @import './comparison.css';
+  @import '@/components/data/table-heading.css';
 </style>

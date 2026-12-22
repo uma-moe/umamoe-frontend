@@ -39,7 +39,7 @@
 {/if}
 {#if entries.length}
   <div class="table">
-    <div class="row heading">
+    <div class="row heading table-heading">
       <span>{heading[group]}</span>
       <span>Run</span>
       <span>Turns</span>
@@ -109,4 +109,5 @@
 
 <style>
   @import './contribution-table.css';
+  @import '@/components/data/table-heading.css';
 </style>

@@ -1,0 +1,27 @@
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.sort-arrow {
+  opacity: 0.5;
+}
+
+.sort:hover {
+  color: var(--color-text);
+}
+
+.sort:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+}

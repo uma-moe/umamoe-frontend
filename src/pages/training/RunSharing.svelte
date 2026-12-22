@@ -83,7 +83,7 @@
     {:else}
       <p>
         Anyone can see your trainer ID, profile, trainee, score, deck, parents, skills and sparks.
-        Your best eligible result appears in run rankings.
+        Your highest rated public run appears under Best per trainer in Training Logs.
       </p>
       {#if run.visibility === 'unlisted'}<p>
           People with your existing link will also see these details.

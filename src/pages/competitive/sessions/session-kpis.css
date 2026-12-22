@@ -53,6 +53,13 @@
 .kpi.tinted .kpi-headline strong {
   color: color-mix(in srgb, var(--kpi-color) 62%, var(--text-primary));
 }
+.kpi-description {
+  display: block;
+  max-width: 32ch;
+  font-size: var(--font-sm);
+  line-height: 1.45;
+  white-space: normal;
+}
 .kpi-action {
   flex: none;
 }

@@ -58,7 +58,7 @@ table {
 th,
 td {
   text-align: right;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
   padding: 5px 8px;
 }
@@ -69,13 +69,18 @@ th:first-child {
   background: var(--surface-1);
   z-index: 1;
 }
-thead,
 .pairs span {
   color: var(--color-text-muted);
 }
 thead th {
-  font-weight: 500;
-  font-size: var(--font-xs);
+  height: 34px;
+  font-weight: inherit;
+}
+thead th:first-child {
+  background: var(--table-pinned-bg, var(--color-surface-2));
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 .tracks td,
 .tracks th:not(:first-child) {
@@ -266,15 +271,22 @@ dd {
   font-weight: 600;
   color: var(--color-text);
 }
+.net {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
 .shine dd {
   color: var(--color-warning);
 }
 .bond {
+  text-decoration: underline;
+  text-underline-offset: 2px;
   padding: 0 2px;
   border-radius: var(--radius-sm);
   margin-right: -2px;
 }
-@container (max-width:760px) {
+@container (max-width:825px) {
   .lineup {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     row-gap: 12px;

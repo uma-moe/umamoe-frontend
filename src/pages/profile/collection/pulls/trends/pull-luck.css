@@ -1,7 +1,13 @@
+p {
+  margin: var(--space-1) 0;
+  font-size: var(--font-xs);
+}
+.empty {
+  margin: auto;
+}
 table {
   border-collapse: collapse;
   width: 100%;
-  table-layout: fixed;
   font-variant-numeric: tabular-nums;
   font-size: var(--font-sm);
   white-space: nowrap;
@@ -10,21 +16,35 @@ table {
 }
 th,
 td {
-  padding: 1px var(--space-1);
-  text-align: right;
+  padding: 2px var(--space-1);
+  text-align: center;
 }
 th:first-child {
-  width: 22%;
+  width: 21%;
   text-align: left;
 }
 thead th {
-  color: var(--color-text-muted);
-  font-weight: 600;
-  padding-bottom: 2px;
-  border-bottom: 1px solid var(--border-subtle);
+  height: 34px;
+  border-bottom: 1px solid var(--color-border);
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+}
+tbody tr + tr > * {
+  border-top: 1px solid var(--color-border);
+}
+tr > :nth-child(2) {
+  width: 23%;
+  background: rgb(var(--accent-warning-rgb) / 0.07);
+}
+tr > :last-child {
+  width: 25%;
 }
 tbody tr:first-child > * {
-  padding-top: 2px;
+  padding-top: 3px;
+}
+tbody tr:last-child > * {
+  padding-bottom: 3px;
 }
 tbody td:nth-child(2) {
   font-weight: 700;
@@ -35,8 +55,8 @@ p,
   color: var(--color-text-muted);
 }
 tfoot tr > * {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 2px;
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-1);
   font-weight: 700;
 }
 .you,
@@ -54,7 +74,7 @@ thead th:not(:first-child) span::before {
   content: '';
   display: inline-block;
   vertical-align: middle;
-  width: 12px;
+  width: 15px;
   margin-right: var(--space-1);
   border-top: 2px solid currentColor;
 }
@@ -63,6 +83,7 @@ thead th.community:not(:first-child) span::before {
 }
 thead th.game:not(:first-child) span::before {
   border-top-style: dashed;
+  min-width: 13px;
 }
 @container (max-width:435px) {
   table {
@@ -70,20 +91,21 @@ thead th.game:not(:first-child) span::before {
   }
   th,
   td {
-    padding-inline: 1px;
+    padding-inline: 2px;
   }
   thead th:not(:first-child) span::before {
-    display: none;
-  }
-  th:nth-child(3) {
-    width: 33%;
+    width: 10px;
+    margin-right: 3px;
   }
 }
 @container (max-width:335px) {
   table {
     font-size: 11px;
   }
-  th:nth-child(3) {
-    width: 34%;
+  tr > :nth-child(2) {
+    width: 18%;
+  }
+  thead th:not(:first-child) span::before {
+    margin-right: 2px;
   }
 }

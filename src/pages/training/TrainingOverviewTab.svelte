@@ -3,7 +3,7 @@
   import Button from '@/components/controls/Button.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
   import RankBadge from '@/components/game/RankBadge.svelte';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { umaOutfitIcon } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { theme } from '@/stores/theme';
@@ -190,7 +190,7 @@
           >
             <span class="entity-cell">
               <img
-                src={umaPortrait(run.card_id)}
+                src={umaOutfitIcon(run.card_id, 'normal')}
                 alt={traineeName(run.card_id)}
                 loading="lazy"
               />
@@ -241,7 +241,7 @@
           >
             <span class="entity-cell">
               <img
-                src={umaPortrait(run.card_id)}
+                src={umaOutfitIcon(run.card_id, 'normal')}
                 alt={traineeName(run.card_id)}
                 loading="lazy"
               />

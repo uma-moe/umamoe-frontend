@@ -1,3 +1,4 @@
+import { readTraineeLevel } from '@/lib/game-data/cards/trainee-upgrades';
 import { loadTrainingCatalog } from '@/lib/game-data/training-catalog';
 import { appHttp } from '@/services/http/app-http';
 import {
@@ -7,7 +8,13 @@ import {
 import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
 import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
 import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
-import { analyzeTrainingRun, supportCardTypeToIndex } from '../training-analysis';
+import {
+  analyzeTrainingRun,
+  extractDeckWithLimitBreaks,
+  supportCardTypeToIndex
+} from '../training-analysis';
+import type { DeckCardSlot } from '../training-types';
+import { careerSkills, finalSkillIds } from '../report/effective-sp';
 import { ownerRunPath, sharedRunPath, buildDetailFromShared } from '../run-links';
 
 export type LogSource = { kind: 'public' } | { kind: 'owner'; account: string };
@@ -57,7 +64,7 @@ function count(value: unknown) {
   return value;
 }
 
-function finalStats(raw: unknown) {
+export function finalStats(raw: unknown) {
   if (!raw || typeof raw !== 'object') return null;
 
   const values = new Map<string, unknown>(Object.entries(raw));
@@ -75,31 +82,41 @@ function finalStats(raw: unknown) {
   return stats.map(count);
 }
 
-function deckCards(raw: unknown) {
-  if (!Array.isArray(raw)) return [];
-
-  const cards: { id: number; lb: number | null }[] = [];
-  for (const entry of raw.slice(0, 6)) {
-    if (typeof entry === 'number' && entry > 0 && Number.isSafeInteger(entry)) {
-      cards.push({ id: entry, lb: null });
-      continue;
-    }
-
-    if (!entry || typeof entry !== 'object') continue;
-    const data = new Map<string, unknown>(Object.entries(entry));
-    const id = data.get('support_card_id') ?? data.get('card_id') ?? data.get('id');
-    const lb = data.get('limit_break_count') ?? data.get('limit_break') ?? data.get('lb');
-    if (typeof id !== 'number' || id <= 0 || !Number.isSafeInteger(id)) continue;
-
-    cards.push({
-      id,
-      lb: typeof lb === 'number' && Number.isInteger(lb) && lb >= 0 && lb <= 4 ? lb : null
-    });
-  }
-  return cards;
+function deckCards(slots: readonly DeckCardSlot[]) {
+  return slots.slice(0, 6).map((slot) => ({
+    id: slot.card_id,
+    lb: slot.assumedLimitBreak ? null : slot.limit_break
+  }));
 }
 
-function summary(record: unknown, source: LogSource) {
+function runCompletion(
+  status: unknown,
+  date: unknown
+): {
+  date: string | null;
+  unfinished?: 'in_progress' | 'abandoned';
+} {
+  if (status === 'in_progress' || status === 'abandoned') {
+    return { date: null, unfinished: status };
+  }
+
+  return { date: typeof date === 'string' ? date : null };
+}
+
+export function readLogBuild(fields: ReadonlyMap<string, unknown>, includeFullBuild = true) {
+  return {
+    potentialLevel: includeFullBuild ? readTraineeLevel(fields.get('talent_level')) : undefined,
+    skillIds: includeFullBuild ? finalSkillIds(fields.get('final_skill_ids')) : null,
+    stats: finalStats(fields.get('final_stats')),
+    deck: deckCards(extractDeckWithLimitBreaks(fields.get('deck'), fields.get('summary_metrics')))
+  };
+}
+
+export function traineeFallback(card: number | null) {
+  return card === null ? 'Unknown trainee' : 'Trainee #' + card;
+}
+
+export function summarizeLog(record: unknown, source: LogSource) {
   if (
     typeof record !== 'object' ||
     !record ||
@@ -114,28 +131,33 @@ function summary(record: unknown, source: LogSource) {
       ? { kind: 'shared', share: ref }
       : { kind: 'owner', account: source.account, run: ref };
   const fields = new Map<string, unknown>(Object.entries(record));
-  const card = fields.get('card_id');
+  const cardId = fields.get('card_id');
+  const card = cardId == null ? null : count(cardId);
   const name = fields.get('name');
   const score = fields.get('rank_score');
-  const date = fields.get('completed_at');
+  const hasTurnLog = fields.get('has_turn_log');
   const region = fields.get('region');
   return {
     key: logKey(target),
-    stats: finalStats(fields.get('final_stats')),
-    deck: deckCards(fields.get('deck')),
-    fallback: card == null ? 'Unknown trainee' : 'Trainee #' + count(card),
+    ...readLogBuild(fields),
+    fallback: traineeFallback(card),
     href: source.kind === 'owner' ? ownerRunPath(source.account, ref) : sharedRunPath(ref),
     name: typeof name === 'string' && name.trim() ? name : null,
-    card: card == null ? null : count(card),
+    card,
     scenario: count(fields.get('scenario_id')),
     turns: count(fields.get('turn_count')),
+    hasTurnLog: typeof hasTurnLog === 'boolean' ? hasTurnLog : null,
     score: score == null ? null : count(score),
     region: typeof region === 'string' ? region.toUpperCase() : '-',
-    date: typeof date === 'string' ? date : null
+    ...runCompletion(fields.get('status'), fields.get('completed_at'))
   };
 }
 
-export type RunSummary = Omit<ReturnType<typeof summary>, 'href'> & { href: string | null };
+export type RunSummary = Omit<ReturnType<typeof summarizeLog>, 'href' | 'turns'> & {
+  href: string | null;
+  turns: number | null;
+  ranking?: { rank: number; total: number; account: string | null; analytics: string | null };
+};
 
 export function describeRun(log: Log): RunSummary {
   const { report, run } = log;
@@ -148,11 +170,14 @@ export function describeRun(log: Log): RunSummary {
     href: log.path,
     name,
     card: report.cardId,
+    potentialLevel: report.potentialLevel,
     scenario: report.scenarioId,
     turns: run.turn_count,
+    hasTurnLog: run.has_turn_log,
     score: run.rank_score,
     region: run.region.toUpperCase(),
-    date: run.completed_at,
+    ...runCompletion(run.status, run.completed_at),
+    skillIds: log.buildSkills.map((skill) => skill.skillId),
     stats: log.stats,
     deck: log.deck,
     fallback: log.example ? 'Grass Wonder' : 'Trainee #' + report.cardId
@@ -166,32 +191,42 @@ export async function listLogs(source: LogSource, filter: LogFilter, signal: Abo
     signal
   });
   if (!Array.isArray(data)) throw new Error('Invalid log list');
-  return data.map((row) => summary(row, source));
+  return data.map((row) => summarizeLog(row, source));
+}
+
+export async function loadRunDirectory() {
+  const [characters, supports, abilities] = await Promise.allSettled([
+    loadCharacters(),
+    loadSupportCards(),
+    loadSkills()
+  ]);
+  const rows = supports.status === 'fulfilled' ? supports.value : [];
+
+  return {
+    characters:
+      characters.status === 'fulfilled' ? characters.value : new Map<number, CharacterData>(),
+    skills: abilities.status === 'fulfilled' ? abilities.value : new Map<number, SkillData>(),
+    supports: new Map(rows.map((card) => [Number(card.id), card])),
+    incomplete:
+      characters.status === 'rejected' ||
+      supports.status === 'rejected' ||
+      abilities.status === 'rejected'
+  };
 }
 
 export async function loadCatalog() {
-  const [trainees, support, abilities, training] = await Promise.allSettled([
-    loadCharacters(),
-    loadSupportCards(),
-    loadSkills(),
-    loadTrainingCatalog()
+  const [directory, training] = await Promise.all([
+    loadRunDirectory(),
+    loadTrainingCatalog().catch(() => undefined)
   ]);
-
-  const characters =
-    trainees.status === 'fulfilled' ? trainees.value : new Map<number, CharacterData>();
-  const cards = support.status === 'fulfilled' ? support.value : [];
-  const skills = abilities.status === 'fulfilled' ? abilities.value : new Map<number, SkillData>();
-  const incomplete = [trainees, support, abilities, training].some(
-    (result) => result.status === 'rejected'
-  );
+  const types = new Map<number, number>();
+  for (const [id, card] of directory.supports) types.set(id, supportCardTypeToIndex(card.type));
 
   return {
-    characters,
-    skills,
-    incomplete,
-    training: training.status === 'fulfilled' ? training.value : undefined,
-    supports: new Map(cards.map((c) => [Number(c.id), c])),
-    types: new Map(cards.map((c) => [Number(c.id), supportCardTypeToIndex(c.type)]))
+    ...directory,
+    types,
+    incomplete: directory.incomplete || training === undefined,
+    training
   };
 }
 
@@ -224,8 +259,23 @@ export async function loadLog(key: string, verified: readonly string[], catalog:
   if (target.kind === 'owner') path = ownerRunPath(target.account, target.run);
   if (target.kind === 'shared') path = sharedRunPath(target.share);
   const stats = finalStats(run.final_stats);
-  const deck = deckCards(run.deck);
-  return { key, report, run, path, publicLog, stats, deck, example: target.kind === 'example' };
+  const deck = deckCards(report.deck);
+  const buildSkills = careerSkills(
+    finalSkillIds(run.summary_metrics?.final_skill_ids),
+    report.learnedSkills
+  );
+
+  return {
+    key,
+    report,
+    run,
+    path,
+    publicLog,
+    stats,
+    deck,
+    buildSkills,
+    example: target.kind === 'example'
+  };
 }
 
 export type Log = Awaited<ReturnType<typeof loadLog>>;

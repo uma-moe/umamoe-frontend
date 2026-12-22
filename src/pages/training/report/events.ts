@@ -1,22 +1,46 @@
+import { decodeFactor } from '@/lib/game-data/factors/factors';
+import type { InheritanceEvent } from './inheritance/activations';
 import { hintLabel } from '../training-analysis';
 import { signed } from '../logs/compare';
 import { scenarioNotes } from './scenario/grandmasters';
 import type { CareerStep } from './turns';
+
+export interface EventFilters {
+  query: string;
+  type: string;
+  year: string;
+}
+
 interface EventLabels {
+  inheritance?: InheritanceEvent[];
   conditionName: (id: number) => string;
   skillName: (id: number) => string;
   cardName: (id: number) => string;
 }
-export function eventLog(steps: CareerStep[], { conditionName, skillName, cardName }: EventLabels) {
-  return steps.flatMap((step, index) => {
+
+export function eventLog(
+  steps: CareerStep[],
+  { conditionName, skillName, cardName, inheritance }: EventLabels
+) {
+  return steps.map((step, index) => {
     const { row, action, risk, failure, chosen } = step;
-    const items: { kind: string; text: string }[] = [];
-    const add = (kind: string, text: string) => items.push({ kind, text });
-    const partners = chosen?.partners.flatMap((p) => (p.cardId ? [cardName(p.cardId)] : [])) ?? [];
-    const notes = [action + (row.inferred ? ' (inferred)' : ''), ...partners];
-    if (risk !== null) notes.push(risk + '% risk');
+    const groups = new Map<string, Map<string, number>>();
+
+    function add(kind: string, text: string) {
+      const counts = groups.get(kind) ?? new Map<string, number>();
+      counts.set(text, (counts.get(text) ?? 0) + 1);
+      groups.set(kind, counts);
+    }
+
+    const notes = chosen?.partners.flatMap((p) => (p.cardId ? [cardName(p.cardId)] : [])) ?? [];
+
+    if (row.inferred) notes.unshift('Inferred');
+    if (risk !== null && risk > 0) notes.push(risk + '% risk');
     if (failure) notes.push(row.outcome === null ? 'Likely failed' : 'Failed');
-    add('Action', notes.join(' / '));
+
+    const actionText = [action, ...notes].join(' / ');
+    const actionNotes = notes.join(' / ');
+
     for (const note of scenarioNotes(step)) add('Scenario', note);
     for (const f of row.offeredFacilities) {
       for (const partner of f.partners) {
@@ -24,9 +48,19 @@ export function eventLog(steps: CareerStep[], { conditionName, skillName, cardNa
         const name = cardName(partner.cardId);
         const result = f.isChosen ? 'taken' : 'offered';
         if (partner.isRainbow) add('Friendship', name + ' / ' + result);
-        if (partner.hasHint) add('Hint offered', name + ' / ' + result);
+        if (partner.hasHint) add('Hint offered', f.isChosen ? name + ' / taken' : name);
       }
     }
+
+    const inspiration = inheritance?.find((entry) => entry.turn === row.turn);
+    if (inspiration?.complete && !inspiration.hits.length)
+      add('Inheritance', 'No sparks activated');
+
+    for (const hit of inspiration?.hits ?? []) {
+      const spark = decodeFactor(hit.encodedId);
+      add('Inheritance', spark.level + '★ ' + (spark.type < 0 ? 'Unknown spark' : spark.name));
+    }
+
     for (const hint of row.hintsGained)
       add('Hint gained', [skillName(hint.skillId), hintLabel(hint)].join(' ').trim());
     for (const skill of step.skills) add('Skill', skillName(skill.skillId) + ' Lv' + skill.level);
@@ -36,19 +70,34 @@ export function eventLog(steps: CareerStep[], { conditionName, skillName, cardNa
     for (const id of step.removed) add('Condition', 'Removed ' + conditionName(id));
     if (row.isSummerCamp && !steps[index - 1]?.row.isSummerCamp)
       add('Calendar', 'Summer camp starts');
-    return items.map((item) => ({
-      ...item,
-      step,
-      search: (
-        'T' +
-        row.turn +
-        ' ' +
-        row.calendarLabel +
-        ' ' +
-        item.kind +
-        ' ' +
-        item.text
-      ).toLowerCase()
+
+    const details = Array.from(groups, ([kind, counts]) => ({
+      kind,
+      text: Array.from(counts, ([text, count]) => (count === 1 ? text : count + ' × ' + text)).join(
+        ', '
+      )
     }));
+    const search = [
+      'T' + row.turn,
+      row.calendarLabel,
+      actionText,
+      ...details.map((item) => item.kind + ' ' + item.text)
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    return { step, actionText, actionNotes, details, search };
+  });
+}
+
+export function filterEvents(turns: ReturnType<typeof eventLog>, filters: EventFilters) {
+  const search = filters.query.trim().toLowerCase();
+  return turns.filter(({ step, details, search: text }) => {
+    if (filters.year && filters.year !== step.row.phase) return false;
+    if (search && !text.includes(search)) return false;
+    if (filters.type === 'Race') return step.row.action === 'race';
+    if (filters.type === 'Failed training') return step.failure === true;
+
+    return !filters.type || details.some((event) => event.kind === filters.type);
   });
 }

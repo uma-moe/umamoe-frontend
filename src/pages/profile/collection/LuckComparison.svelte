@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { CharacterData } from '@/lib/game-data/characters';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Card from '@/components/cards/Card.svelte';
   import RewardHistory from './rewards/RewardHistory.svelte';
   import RollingSparks from './RollingSparks.svelte';
@@ -11,7 +13,10 @@
   import { percent, recordLabel } from '../records/records-data';
   import { compareLuck, type Metric } from './luck';
 
-  let { accountId, refresh }: { accountId: string; refresh: number } = $props();
+  let {
+    accountId,
+    characters
+  }: { accountId: string; characters: ReadonlyMap<number, CharacterData> } = $props();
   let showGroups = $state(false);
   let attempt = $state(0);
   const metrics: Metric[] = ['blue', 'pink'];
@@ -23,13 +28,11 @@
   };
   const request = $derived.by(() => {
     attempt;
-    refresh;
     return recordsRepository.luck(accountId, 'training');
   });
 
   const history = $derived.by(() => {
     attempt;
-    refresh;
     return companionRepository
       .listRuns(accountId, { status: 'completed', limit: 100 })
       .catch(() => null);
@@ -59,11 +62,30 @@
         </p>
       {:else if recent.length}
         <RollingSparks
+          {characters}
           {recent}
           {samples}
           {accountId}
+          refresh={() => attempt++}
         />
       {:else}
+        <EmptyState
+          compact
+          icon="activity"
+          title="No completed runs yet"
+          description="Finish a career and sync it to see your training and spark trends."
+        >
+          {#snippet actions()}
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="refresh"
+              onclick={() => attempt++}
+            >
+              Refresh
+            </Button>
+          {/snippet}
+        </EmptyState>
         <RewardHistory
           account={accountId}
           recent={[]}
@@ -79,19 +101,20 @@
   {@render rolling(samples)}
   {#if samples.length}
     <Card padding="sm">
-      <section aria-label="All recorded sparks">
+      <section aria-label="Blue and pink sparks across all runs">
         <div
           class="toolbar"
           class:expanded={showGroups}
         >
-          <h2>All recorded sparks</h2>
+          <h2>Lifetime 3★ rates</h2>
           <InspectPopover label="How community rates are calculated">
             {#snippet trigger()}<InfoIcon />{/snippet}
             <strong>Community rates</strong>
             <p>
               Expected counts use community rates weighted by your runs in each region, scenario and
               mode. Only groups with at least 10 participating trainers are compared. Spark outcomes
-              also depend on your build.
+              also depend on your build. The bar shows your 3★ rate in matched runs. The marker
+              shows the expected rate for those runs.
             </p>
           </InspectPopover>
 
@@ -99,11 +122,13 @@
             size="sm"
             variant="secondary"
             icon="chevron"
+            ariaLabel="Rates by scenario"
             ariaExpanded={showGroups}
             ariaControls="compare-training"
             onclick={() => (showGroups = !showGroups)}
           >
-            Rates by scenario
+            <span class="full-label">Rates by scenario</span>
+            <span class="short-label">Scenarios</span>
           </Button>
         </div>
         <div class="comparisons">
@@ -128,7 +153,9 @@
                 </div>
                 {#if stats.compared}
                   <div>
-                    <strong>{stats.comparedHits} / {stats.expected.toFixed(1)}</strong>
+                    <strong>
+                      {stats.comparedHits.toLocaleString()} / {stats.expected.toFixed(1)}
+                    </strong>
                     <small>Seen / expected</small>
                   </div>
                   <div>
@@ -140,6 +167,18 @@
                     </strong>
                     <small>{stats.compared.toLocaleString()} matched</small>
                   </div>
+                  <div
+                    class="matched-rates"
+                    aria-hidden="true"
+                    title={'Matched runs, ' +
+                      percent(stats.comparedHits, stats.compared) +
+                      ' seen / ' +
+                      percent(stats.expected, stats.compared) +
+                      ' expected'}
+                  >
+                    <span style:width={(100 * stats.comparedHits) / stats.compared + '%'}></span>
+                    <i style:left={(100 * stats.expected) / stats.compared + '%'}></i>
+                  </div>
                 {:else}
                   <span class="basis">Waiting for 10 trainers in a matching group</span>
                 {/if}
@@ -148,21 +187,21 @@
           {/each}
         </div>
 
-        {#if showGroups}<div id="compare-training">
+        {#if showGroups}
+          <div id="compare-training">
             <div class="detail">
               <span>Group</span>
               <span>You</span>
               <span>Community</span>
             </div>
             {#each samples as row}
+              {@const scenario = scenarioLabel(row.group) ?? 'Scenario #' + row.group}
+              {@const mode = recordLabel(row.mode) + ' / ' + row.region.toUpperCase()}
               <div class="detail">
                 <span>
-                  <strong>
-                    {scenarioLabel(row.group) ?? 'Scenario #' + row.group}
-                  </strong>
-                  <small>
-                    {names[row.metric]} / {recordLabel(row.mode)} / {row.region.toUpperCase()}
-                  </small>
+                  <strong title={scenario}>{scenario}</strong>
+                  <small>{names[row.metric]}</small>
+                  <small>{mode}</small>
                 </span>
                 <span>
                   {percent(row.hits, row.attempts)}
@@ -182,7 +221,8 @@
                 </span>
               </div>
             {/each}
-          </div>{/if}
+          </div>
+        {/if}
       </section>
     </Card>
   {/if}

@@ -145,8 +145,9 @@ export function rankBanners(
 
   const total = rows.reduce((sum, row) => sum + row[unit], 0);
   const largest = rows[0]?.[unit] ?? 0;
-  return rows.map((row) => ({
+  return rows.map((row, index) => ({
     ...row,
+    rank: index + 1,
     share: total ? row[unit] / total : null,
     relative: largest ? row[unit] / largest : 0
   }));
@@ -178,32 +179,76 @@ function orderedBuckets(values: Map<string, Volume>, interval: Interval) {
   return buckets;
 }
 
+function dayOfPull(pull: Pull) {
+  const date = new Date(pull.date);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.getUTCFullYear() < 2000 ||
+    date.getUTCFullYear() > 2099
+  ) {
+    return null;
+  }
+
+  return date.toISOString().slice(0, 10);
+}
+
+export function personalBanners(rows: Pull[], month: string) {
+  const totals = new Map<string, Volume>();
+  for (const pull of rows) {
+    if (pull.banner === null) continue;
+    if (month !== 'all' && dayOfPull(pull)?.slice(0, 7) !== month) continue;
+
+    const key = pull.type + '/' + pull.banner;
+    const total = totals.get(key) ?? volume();
+    add(total, volume(1, Number(pull.free)));
+    totals.set(key, total);
+  }
+
+  return totals;
+}
+
+function scoutLabel(type: string) {
+  if (type === 'character') return 'Trainees';
+  if (type === 'support') return 'Supports';
+  return 'Other';
+}
+
 export function personalVolume(rows: Pull[]) {
   const days = new Map<string, Volume>();
+  const byType = { Trainees: volume(), Supports: volume(), Other: volume() };
   const total = volume();
   let undated = 0;
   for (const pull of rows) {
     const next = volume(1, Number(pull.free));
     add(total, next);
-    const date = new Date(pull.date);
-    if (
-      !Number.isFinite(date.getTime()) ||
-      date.getUTCFullYear() < 2000 ||
-      date.getUTCFullYear() > 2099
-    ) {
+
+    add(byType[scoutLabel(pull.type)], next);
+
+    const key = dayOfPull(pull);
+    if (!key) {
       undated++;
       continue;
     }
-    const key = date.toISOString().slice(0, 10);
+
     const day = days.get(key) ?? volume();
     add(day, next);
     days.set(key, day);
   }
+
+  const breakdown = Object.entries(byType)
+    .map(([label, counts]) => ({ label, ...counts }))
+    .filter((row) => row.pulls > 0);
   const dates = [...days.keys()].sort();
   const first = dates[0],
     last = dates.at(-1);
   if (!first || !last || Date.parse(last) - Date.parse(first) < 60 * 86400000)
-    return { total, undated, interval: 'day' as const, buckets: orderedBuckets(days, 'day') };
+    return {
+      total,
+      breakdown,
+      undated,
+      interval: 'day' as const,
+      buckets: orderedBuckets(days, 'day')
+    };
 
   const months = new Map<string, Volume>();
   for (const [day, value] of days) {
@@ -212,7 +257,13 @@ export function personalVolume(rows: Pull[]) {
     add(month, value);
     months.set(key, month);
   }
-  return { total, undated, interval: 'month' as const, buckets: orderedBuckets(months, 'month') };
+  return {
+    total,
+    breakdown,
+    undated,
+    interval: 'month' as const,
+    buckets: orderedBuckets(months, 'month')
+  };
 }
 
 export interface Bucket extends Volume {

@@ -30,6 +30,7 @@ export const iconPaths: Record<IconName, string[]> = {
     'm7 12.2 2.1-2.3 2 1.6 3-3.4'
   ],
   'arrow-right': ['M4 12h16', 'm14 6 6 6-6 6'],
+  enter: ['M11 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8', 'M3 12h12', 'm10 7 5 5-5 5'],
   gift: [
     'M3 8h18v4H3z',
     'M5 12v9h14v-9',

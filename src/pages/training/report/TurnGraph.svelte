@@ -18,6 +18,7 @@
 
   interface Props {
     example: boolean;
+    fullReport: boolean;
     scenario: string;
     steps: CareerStep[];
     active: number;
@@ -27,7 +28,8 @@
     select: (turn: number) => void;
   }
 
-  let { steps, example, scenario, active, pace, luck, switchView, select }: Props = $props();
+  let { steps, example, fullReport, scenario, active, pace, luck, switchView, select }: Props =
+    $props();
   const id = $props.id();
   const zoom = new PlotZoom({ x: true, y: false });
   const options = metrics.map((value) => ({
@@ -80,7 +82,9 @@
   const gainBottom = $derived(hasRank ? bottom - (bottom - top) * 0.34 - 12 : bottom);
   const rankTop = $derived(hasGain ? gainBottom + 24 : top);
   const stride = $derived((right - left) / (domain.max - domain.min));
-  const tickStep = $derived([1, 2, 3, 4, 6, 8, 12, 24].find((step) => step * stride >= 33) ?? 24);
+  const tickStep = $derived(
+    [1, 2, 3, 4, 6, 8, 12, 24].find((step) => step * stride >= (fullReport ? 45 : 33)) ?? 24
+  );
   const ticks = $derived.by(() => {
     const turns: number[] = [];
     for (let turn = Math.ceil(domain.min); turn <= domain.max; turn++) {
@@ -202,7 +206,7 @@
   expandable
   maximize
   bind:expanded
-  description={`Gains include events before the next turn. The line averages five consecutive changes. Stat pace compares starting stats on the same turn in ${scenario}. P90 means top 10%. Rise and drop reflect the change at the next turn. ${example ? 'These example percentiles are illustrative.' : 'Each turn needs at least 10 runs.'} Friendship luck ranks on-stat offers against expected placements. Diamonds mark the luckiest and unluckiest turns. Select a turn to inspect it.`}
+  description={`${fullReport ? 'The blue column marks the selected turn. ' : ''}Gains include events before the next turn. The line averages five consecutive changes. Stat pace compares starting stats on the same turn in ${scenario}. P90 means top 10%. Rise and drop reflect the change at the next turn. ${example ? 'These example percentiles are illustrative.' : 'Each turn needs at least 10 runs.'} Friendship luck ranks on-stat offers against expected placements. Diamonds mark the luckiest and unluckiest turns. Select a turn to inspect it.`}
 >
   {#snippet titleActions()}
     {#if !expanded}
@@ -238,6 +242,7 @@
 
   <div
     class="turn-graph"
+    class:full-report={fullReport}
     bind:clientWidth={width}
   >
     {#if point && step}
@@ -251,14 +256,21 @@
             class="series"
             style:--color-accent={colors[key]}
           >
-            <Checkbox
-              id={id + '-' + key}
-              {label}
-              checked={tracks.some((item) => item.key === key)}
-              disabled={tracks.length === 1 && tracks[0]?.key === key}
-              description={readout(key, point)}
-              onchange={(v) => toggleSeries(key, v)}
-            />
+            {#if series.length === 1}
+              <span class="single-series">
+                {label}
+                <strong>{readout(key, point)}</strong>
+              </span>
+            {:else}
+              <Checkbox
+                id={id + '-' + key}
+                {label}
+                checked={tracks.some((item) => item.key === key)}
+                disabled={tracks.length === 1 && tracks[0]?.key === key}
+                description={readout(key, point)}
+                onchange={(v) => toggleSeries(key, v)}
+              />
+            {/if}
           </div>
         {/each}
       </div>
@@ -378,6 +390,16 @@
                 />
               {/if}
             {/each}
+            {#if fullReport && points[active]}
+              <rect
+                x={x(points[active].turn - 0.5)}
+                y={top}
+                width={stride}
+                height={bottom - top}
+                fill="var(--color-accent)"
+                opacity=".12"
+              />
+            {/if}
             {#each paths as { key, line, fill, singles }}
               {#if fill}<path
                   d={fill}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { awardsPath } from '@/routes/ranking-links';
   import { recordsAccess } from '@/services/auth/auth-state';
   import { onDestroy } from 'svelte';
   import FeatureLink from '@/components/cards/FeatureLink.svelte';
@@ -39,7 +40,7 @@
     if (cheerTimer) clearTimeout(cheerTimer);
   });
 
-  const links = [
+  const links = $derived([
     {
       href: '/database',
       icon: 'database' as const,
@@ -62,11 +63,11 @@
       description: 'Replay and Compare Races'
     },
     {
-      href: '/training',
+      href: '/logs',
       icon: 'chart' as const,
       accent: 'primary',
-      title: 'Training Logs',
-      description: 'Compare turns and final builds'
+      title: 'Logs',
+      description: 'CM, LoH and training reports'
     },
     {
       href: '/simulator/race',
@@ -98,13 +99,13 @@
       description: 'Clubs and Fan Progression'
     },
     {
-      href: '/rankings',
+      href: $recordsAccess ? awardsPath : '/rankings',
       icon: 'rankings' as const,
       accent: 'warning',
       title: 'Rankings',
-      description: 'Fans, training runs and achievements'
+      description: $recordsAccess ? 'Titles, trophies and Completionists' : 'Trainer fan rankings'
     }
-  ];
+  ]);
 </script>
 
 <svelte:head><title>{pages['/'].title}</title></svelte:head>
@@ -154,13 +155,8 @@
     </div>
   {/snippet}
   {#each links as link}
-    {#if link.href !== '/training' || $recordsAccess}
-      <FeatureLink
-        {...link}
-        description={link.href === '/rankings' && !$recordsAccess
-          ? 'Trainer fan rankings'
-          : link.description}
-      />
+    {#if link.href !== '/logs' || $recordsAccess}
+      <FeatureLink {...link} />
     {/if}
   {/each}
 </LandingPage>

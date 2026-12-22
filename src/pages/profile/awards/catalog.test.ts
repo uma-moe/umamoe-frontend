@@ -5,6 +5,8 @@ import { it, expect } from 'vitest';
 import {
   catalogProgress,
   completionRate,
+  completionistWins,
+  completionist,
   entriesFor,
   filterCatalog,
   type Progress,
@@ -190,4 +192,59 @@ it('rejects unexpected award and reward artwork locations', () => {
   expect(() => readProfileCatalog({ ...profileFixture, titles: [title] })).toThrow('artwork');
   expect(() => readProfileCatalog({ ...profileFixture, trophies: [trophy] })).toThrow('artwork');
   expect(() => readMissionCatalog([{ ...missionFixture[0], reward }])).toThrow('artwork');
+});
+
+it('puts unfinished open missions first by deadline even with old and earned missions', () => {
+  const entries = [
+    { id: 1, window: { start: 0, end: 10 } },
+    { id: 2, window: { start: 0, end: 12 } },
+    { id: 3, window: { start: 0, end: 21 } },
+    { id: 4, window: { start: 11, end: 13 } },
+    { id: 5, window: { start: 0, end: 19 } }
+  ].map((item) => ({ ...item, name: 'Win', group: 'Events', detail: '' }));
+  const progress = new Map([
+    [1, { complete: false, progress: 1, date: '' }],
+    [2, { complete: true, progress: null, date: '' }],
+    [3, { complete: false, progress: 1, date: '' }]
+  ]);
+  const selection = {
+    query: '',
+    group: '',
+    status: 'all',
+    population: { status: 'loading' } as const,
+    now: 10,
+    winnerName: () => ''
+  };
+
+  const defaultOrder = filterCatalog({ entries, progress }, { ...selection, sort: 'id' });
+  const byDeadline = filterCatalog({ entries, progress }, { ...selection, sort: 'deadline' });
+
+  expect(defaultOrder.slice(0, 2).map((row) => row.id)).toEqual([3, 1]);
+  expect(byDeadline.map((row) => row.id)).toEqual([5, 3, 1, 2, 4]);
+});
+
+it('counts recorded winners against the same races as Completionist tracking', () => {
+  const withHardVariant = readProfileCatalog({
+    ...profileFixture,
+    trophies: [...profileFixture.trophies, { ...profileFixture.trophies[0], id: 5001 }]
+  });
+  const shared = { kind: 'trophy' as const, id: 1019, date: '', winners: [1011, 1067], step: null };
+  const hard = { ...shared, id: 5001 };
+  const unknown = { ...shared, id: 1001, winners: [] };
+  const records = recordsByKind({ awards: [shared, hard, unknown], missions: new Map() }, 'trophy');
+
+  const counts = completionistWins(withHardVariant, records);
+  const all = entriesFor({ kind: 'trophy', catalog: withHardVariant }, records);
+  const tracked = completionist(all, 1011);
+
+  expect(counts.unknown).toBe(1);
+  expect(counts.total).toBe(2);
+  expect(counts.byTrainee).toEqual(
+    new Map([
+      [1011, 1],
+      [1067, 1]
+    ])
+  );
+  expect(tracked.entries).toHaveLength(counts.total);
+  expect(tracked.progress.size).toBe(counts.byTrainee.get(1011));
 });

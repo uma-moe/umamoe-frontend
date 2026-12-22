@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { browseFilters, browsePath } from './browse-filters';
+  import LogsNavigation from '@/pages/logs/LogsNavigation.svelte';
   import RunAnalysisView from '../RunAnalysisView.svelte';
   import SourcePage from '@/layouts/SourcePage.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import RunLine from './RunLine.svelte';
+  import { loadLogScores } from './log-scores.svelte';
   import { router } from '@/routes/router';
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { authRepository } from '@/services/auth/auth-repository';
@@ -20,6 +23,7 @@
   import LogBrowser from './LogBrowser.svelte';
   import Comparison from './Comparison.svelte';
 
+  const filters = $derived(browseFilters(router.route.search));
   const statistics = $derived(router.route.search.view === 'statistics');
   let retry = $state(0);
   const reportKey = $derived(
@@ -29,6 +33,8 @@
   );
   const left = $derived(reportKey || String(router.route.search.a ?? ''));
   const right = $derived(String(router.route.search.b ?? ''));
+  const examplesOnly = $derived(left.startsWith('example.') && right.startsWith('example.'));
+  const scores = loadLogScores(() => !statistics && !reportKey && !examplesOnly);
   const catalog = $derived.by(() => {
     retry;
     return loadCatalog();
@@ -93,6 +99,7 @@
   {:else if log}
     <RunLine
       item={describeRun(log)}
+      {scores}
       catalog={assets}
       side={label}
     >
@@ -100,10 +107,10 @@
         variant="secondary"
         size="sm"
         href={remove}
+        icon="swap"
+        title={'Change run ' + label}
         ariaLabel={'Change run ' + label}
-      >
-        Change
-      </Button>
+      />
     </RunLine>
   {/if}
 {/snippet}
@@ -115,17 +122,18 @@
   adsEnabled={false}
 >
   <div class="logs">
-    <header>
-      <h1>
-        {#if statistics}Global analytics{:else if reportKey}Career report{:else}{left && right
-            ? 'Run comparison'
-            : 'Training Logs'}{/if}
-        {#if left.startsWith('example.') || right.startsWith('example.')}
-          <small>Example data</small>
-        {/if}
-      </h1>
-      <div class="tools">
-        {#if left || right || statistics}
+    <LogsNavigation current={statistics ? 'analytics' : 'training'} />
+    {#if !statistics && (left || right)}
+      <header>
+        <h1>
+          {#if reportKey}Career report{:else if left && right}Run comparison{:else}Choose run {left
+              ? 'B'
+              : 'A'}{/if}
+          {#if left.startsWith('example.') || right.startsWith('example.')}
+            <small>Example data</small>
+          {/if}
+        </h1>
+        <div class="tools">
           {#if reportKey}<Button
               size="sm"
               variant="secondary"
@@ -137,7 +145,7 @@
             <Button
               size="sm"
               variant="ghost"
-              href={comparisonPath(right, left)}
+              href={browsePath(filters, right, left)}
             >
               Swap A / B
             </Button>
@@ -145,34 +153,13 @@
           <Button
             size="sm"
             variant="secondary"
-            href="/training"
+            href={browsePath(filters)}
           >
             Browse runs
           </Button>
-        {:else}
-          <Button
-            size="sm"
-            variant="secondary"
-            href="/training?view=statistics"
-          >
-            Global analytics
-          </Button><Button
-            size="sm"
-            variant="ghost"
-            href="/rankings/runs"
-          >
-            Run rankings
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            href={comparisonPath('example.a', 'example.b')}
-          >
-            View example
-          </Button>
-        {/if}
-      </div>
-    </header>
+        </div>
+      </header>
+    {/if}
     {#if !request}
       <Spinner
         centered
@@ -188,11 +175,11 @@
         {#if (!reportKey && (first || second)) || first === 'unavailable'}
           <div class="pair">
             <RunLine catalog={assets} />
-            {@render slot('A', first, comparisonPath(undefined, right), assets)}
-            {@render slot('B', second, comparisonPath(left), assets)}
+            {@render slot('A', first, browsePath(filters, undefined, right), assets)}
+            {@render slot('B', second, browsePath(filters, left), assets)}
           </div>
         {/if}
-        {#if assets.incomplete}
+        {#if assets.incomplete && !(router.route.search.view === 'best' && !assets.characters.size)}
           <p>
             Some names are unavailable. Showing game IDs. <Button
               variant="ghost"
@@ -214,10 +201,14 @@
             </Button>
           </p>
         {/if}
-        {#if statistics}<CommunityStats
-            characters={assets.characters}
-          />{:else if reportKey && first && first !== 'unavailable'}
+        {#if statistics}
+          <CommunityStats
+            catalog={assets}
+            accounts={user.ids}
+          />
+        {:else if reportKey && first && first !== 'unavailable'}
           {#key first.key}<RunAnalysisView
+              fullReport
               example={first.example}
               run={first.run}
               training={assets.training}
@@ -232,6 +223,7 @@
           {:else}
             {#key first.key + '|' + second.key}
               <Comparison
+                {scores}
                 a={first}
                 b={second}
                 catalog={assets}
@@ -240,10 +232,12 @@
           {/if}
         {:else if first !== 'unavailable' && second !== 'unavailable'}
           <LogBrowser
+            {scores}
             {left}
             {right}
             catalog={assets}
             accounts={user.ids}
+            retryCatalog={() => retry++}
             selected={first ?? second}
           />
         {/if}

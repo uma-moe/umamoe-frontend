@@ -29,15 +29,23 @@ const loadClubDetailsPage: PageLoader = () => import('@/pages/clubs/ClubDetailsP
 const loadActivityPage: PageLoader = () => import('@/pages/activity/ActivityPage.svelte');
 const loadBoardPage: PageLoader = () => import('@/pages/rankings/records/RecordsPage.svelte');
 const loadRunPage: PageLoader = () => import('@/pages/training/RunPage.svelte');
+const loadSharedReplayPage: PageLoader = () =>
+  import('@/pages/profile/collection/replays/SharedReplayPage.svelte');
 const loadRecordsPage: PageLoader = () => import('@/pages/profile/ProfileRecordsPage.svelte');
 const loadSettingsPage: PageLoader = () => import('@/pages/settings/SettingsPage.svelte');
 const loadLegacyRedirectPage: PageLoader = () => import('./LegacyRedirectPage.svelte');
+// Keep old run links behind the records gate, which checks loader identity.
+const loadRunRankingRedirect: PageLoader = () => import('./LegacyRedirectPage.svelte');
 
+const loadLogsPage: PageLoader = () => import('@/pages/logs/LogsPage.svelte');
 const loadTrainingPage: PageLoader = () => import('@/pages/training/logs/TrainingLogsPage.svelte');
 const recordsPages = new Set<PageLoader>([
+  loadLogsPage,
   loadTrainingPage,
   loadBoardPage,
+  loadRunRankingRedirect,
   loadRunPage,
+  loadSharedReplayPage,
   loadRecordsPage
 ]);
 
@@ -58,7 +66,7 @@ const pageModules = {
   '/circles': () => import('@/pages/clubs/ClubsPage.svelte'),
   '/circles/:id/:exportFormat': loadClubDetailsPage,
   '/circles/:id': loadClubDetailsPage,
-  '/rankings/runs': loadBoardPage,
+  '/rankings/runs': loadRunRankingRedirect,
   '/rankings/achievements': loadBoardPage,
   '/rankings': () => import('@/pages/rankings/RankingsPage.svelte'),
   '/activity/:viewerId': loadActivityPage,
@@ -82,6 +90,14 @@ const pageModules = {
   '/profile/:accountId/supports': loadRecordsPage,
   '/profile/:accountId/scouts': loadRecordsPage,
   '/training/runs/:shareId': loadRunPage,
+  '/replays/:shareId': loadSharedReplayPage,
+  '/logs': loadLogsPage,
+  '/logs/cm/current': loadLogsPage,
+  '/logs/loh/current': loadLogsPage,
+  '/logs/cm/:accountId/:eventId': loadLogsPage,
+  '/logs/loh/:accountId/:eventId': loadLogsPage,
+  '/logs/cm': loadLogsPage,
+  '/logs/loh': loadLogsPage,
   '/training': loadTrainingPage,
   '/profile/:accountId/run/:runId': loadRunPage,
   '/profile/:accountId/runs': loadRecordsPage,

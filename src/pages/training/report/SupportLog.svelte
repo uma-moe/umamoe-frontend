@@ -41,15 +41,16 @@
         <InspectPopover label="How support contributions are counted">
           {#snippet trigger()}<InfoIcon />{/snippet}
           <p>
-            Training and friendship show turns taken out of offers. Hints count offers, including
-            those you passed up.
+            Training, friendship and hints show how often you chose a facility with that offer.
+            Choosing a hint does not guarantee a skill.
           </p>
           <p>
-            Net stats measure changes after training with this card, including events. A shared turn
-            counts for each support. Bond shows the first turn at 80 and the value on turn 24.
+            Stats and SP are net changes on recorded turns with that support, including events and
+            SP spent. Each support on a shared turn counts that turn. Select the peak to inspect its
+            largest stat gain.
           </p>
         </InspectPopover>
-        <span>{placement.turns.length} training boards</span>
+        <span>Chosen / offered</span>
       {/if}
     </div>
     <div class="lineup">
@@ -91,7 +92,9 @@
               </div>
               <div>
                 <dt>Hints</dt>
-                <dd>{card.hints}</dd>
+                <dd>
+                  {#if card.hints != null}{card.takenHints}/{card.hints}{:else}-{/if}
+                </dd>
               </div>
               <div>
                 <dt>80 bond</dt>
@@ -109,6 +112,30 @@
               <div>
                 <dt>Bond T24</dt>
                 <dd>{data?.bondAtTurn24 ?? '-'}</dd>
+              </div>
+              <div class="net">
+                <dt>Net SP</dt>
+                <dd>{signed(card.netSp)}</dd>
+              </div>
+              <div>
+                <dt>Peak stats</dt>
+                <dd>
+                  {#if card.best}
+                    {@const best = card.best}
+                    <button
+                      class="bond"
+                      title={'Inspect turn ' + best.turn}
+                      aria-label={cardName(card.id) +
+                        ' peak stats ' +
+                        signed(best.stats) +
+                        ' on turn ' +
+                        best.turn}
+                      onclick={() => inspect(best.turn)}
+                    >
+                      {signed(best.stats)}
+                    </button>
+                  {:else}-{/if}
+                </dd>
               </div>
             </dl>
           {/if}
@@ -135,7 +162,7 @@
       </div>
       <div class="scroll">
         <table class="tracks">
-          <thead>
+          <thead class="table-heading">
             <tr>
               <th>{phase}</th>
               {#each entries as step}<th>
@@ -246,4 +273,5 @@
 
 <style>
   @import './support-log.css';
+  @import '@/components/data/table-heading.css';
 </style>

@@ -8,6 +8,7 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import { itemIcon } from '@/lib/game-assets/art-links';
   import type { TrainingRunRow } from '@/pages/companion/companion-repository';
+  import { getParseTier } from '@/pages/training/training-analysis';
   import { ownerRunPath } from '@/pages/training/run-links';
   import { chanceLabel } from '@/pages/training/report/rolls';
   import { focusAdjacentPoint } from '@/pages/training/report/chart-navigation';
@@ -38,9 +39,8 @@
   let choice = $state('');
   let selectedItem = $state('');
   let offset = $state(0);
-  let active = $state<number>();
+  let active = $state.raw<string | RewardResult>();
   let more = $state(false);
-  const size = $derived(runWindow ?? Number(localWindow));
   const region = $derived(runs.at(-1)?.region ?? recent[0]?.region ?? 'global');
   const request = loadPayouts(() => ({ account, region }));
   const payouts = $derived(request.records);
@@ -59,6 +59,7 @@
       'races'
   );
   const racing = $derived(source === 'races');
+  const size = $derived(racing && runWindow != null ? runWindow : Number(localWindow));
   const history = $derived(payouts.filter((p) => p.source === source).slice(0, 150));
   const start = $derived(Math.min(offset, Math.max(0, history.length - size)));
   const rows = $derived<RewardResult[]>(
@@ -78,13 +79,22 @@
   const luck = $derived(dropLuck(rows, id, prior));
   const reference = $derived(luck.kind === 'unrated' ? null : luck.percentile);
   const units = $derived.by(() => {
-    if (!racing)
-      return rows.map((row) => ({ time: row.time, rows: [row], amount: row.items.get(id) ?? 0 }));
+    if (!racing) {
+      // A single payout can contain several results with identical timestamps.
+      return rows.map((row) => ({
+        key: row,
+        time: row.time,
+        rows: [row],
+        amount: row.items.get(id) ?? 0
+      }));
+    }
+
     return eligible.flatMap((run) => {
       const receipts = races?.get(run.run_id);
       if (!receipts?.[0]) return [];
       return [
         {
+          key: run.run_id,
           time: receipts[0].time,
           rows: receipts,
           amount: receipts.reduce((n, r) => n + (r.items.get(id) ?? 0), 0)
@@ -93,7 +103,7 @@
     });
   });
   const peak = $derived(Math.max(1, ...units.map((u) => u.amount)));
-  const selected = $derived((active != null ? units[active] : undefined) ?? units.at(-1));
+  const selected = $derived(units.find((unit) => unit.key === active) ?? units.at(-1));
 
   function changeSource(value: string) {
     choice = value;
@@ -120,6 +130,10 @@
     active = undefined;
     more = false;
   }
+
+  $effect(() => {
+    if (active !== undefined && selected?.key !== active) active = undefined;
+  });
 </script>
 
 <Card padding="sm">
@@ -156,7 +170,8 @@
             value={source}
             onchange={changeSource}
           />
-          {#if options.length}<SelectField
+          {#if options.length}
+            <SelectField
               id="play-item"
               hideLabel
               label="Reward item"
@@ -166,11 +181,12 @@
                 selectedItem = v;
                 active = undefined;
               }}
-            />{/if}
+            />
+          {/if}
         </div>
       {/if}
     </header>
-    {#if runWindow == null && payouts.length}
+    {#if !racing && payouts.length}
       <SegmentedControl
         compact
         label="Results per window"
@@ -186,10 +202,12 @@
     {#if rows.length && options.length}
       <div class="content">
         <div class="summary">
-          <div class="stats">
+          <div class="metrics">
             <span>
               {luck.kind === 'history' ? 'Personal rank' : 'Drop luck'}
-              <b>{reference == null ? '-' : 'P' + Math.round(100 * reference)}</b>
+              <b style:color={reference == null ? undefined : getParseTier(reference * 100).color}>
+                {reference == null ? '-' : 'P' + Math.round(100 * reference)}
+              </b>
             </span>
             <span>
               Received
@@ -251,7 +269,7 @@
             </span>
           </div>
           <div class="columns">
-            {#each units as unit, i}
+            {#each units as unit (unit.key)}
               {@const text =
                 recordDate(unit.time) + ' / ' + number(unit.amount) + ' ' + itemLabel(id)}
               <button
@@ -260,11 +278,14 @@
                 title={text}
                 aria-label={text}
                 aria-pressed={unit === selected}
+                tabindex={unit === selected ? 0 : -1}
                 onkeydown={focusAdjacentPoint}
-                onclick={() => (active = i)}
-                onfocus={() => (active = i)}
+                onclick={() => (active = unit.key)}
+                onfocus={() => (active = unit.key)}
               >
-                {#if units.length <= 10}<span>{number(unit.amount)}</span>{/if}
+                {#if units.length <= 10}
+                  <span>{number(unit.amount)}</span>
+                {/if}
                 <i
                   class:empty={unit.amount === 0}
                   style:height={Math.max(2, (unit.amount / peak) * 40) + 'px'}
@@ -277,13 +298,36 @@
       {#if selected}
         {@const first = selected.rows[0]}
         {@const link = first && report(first)}
+        {@const paged = !racing && history.length > size}
         <div class="detail">
-          {#if link}<a href={link}>{recordDate(selected.time)}</a>{:else}<strong>
+          {#if link}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="enter"
+              href={link}
+              title="Open training run"
+              ariaLabel={'Open training run / ' + recordDate(selected.time)}
+            >
               {recordDate(selected.time)}
-            </strong>{/if}
-          <span>{itemLabel(id)} ×{number(selected.amount)}</span>
-          {#if !racing && history.length > size}
-            <div class="actions">
+            </Button>
+          {:else}
+            <time>{recordDate(selected.time)}</time>
+          {/if}
+          <span>
+            <span
+              class="item"
+              title={itemLabel(id)}
+            >
+              {itemLabel(id)}
+            </span>
+            <strong>×{number(selected.amount)}</strong>
+          </span>
+          <div
+            class="actions"
+            class:paged
+          >
+            {#if paged}
               <Button
                 variant="ghost"
                 size="sm"
@@ -300,16 +344,16 @@
               >
                 Newer
               </Button>
-            </div>
-          {/if}
-          <Button
-            size="sm"
-            variant="secondary"
-            ariaExpanded={more}
-            onclick={() => (more = !more)}
-          >
-            {more ? 'Hide drops' : 'All drops'}
-          </Button>
+            {/if}
+            <Button
+              size="sm"
+              variant="secondary"
+              ariaExpanded={more}
+              onclick={() => (more = !more)}
+            >
+              {more ? 'Hide drops' : 'All drops'}
+            </Button>
+          </div>
         </div>
         {#if more}
           <div class="totals">
@@ -355,5 +399,6 @@
 </Card>
 
 <style>
+  @import '../window-metrics.css';
   @import './reward-history.css';
 </style>

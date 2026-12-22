@@ -8,6 +8,24 @@ export interface TurnPace {
   gap: number;
 }
 
+export function nextRatingTarget(scenario: PaceScenario, rating: number, rank: number) {
+  const { anchors, percentiles } = scenario.rating;
+  const targets = percentiles ? [25, 50, 75, 90, 95, 99, 100].map((p) => percentiles[p]) : anchors;
+
+  for (const cutoff of targets) {
+    if (cutoff == null || cutoff <= rating) continue;
+
+    // Rounded ratings and ties can move the displayed percentile across a cutoff.
+    const score = Math.ceil(cutoff);
+    const target = parseRank(score, scenario.rating);
+    if (target !== null && target >= 25 && target > rank) {
+      return { rank: target, rating: score, gap: score - rating };
+    }
+  }
+
+  return null;
+}
+
 export function paceReport(rows: AnalyzedTurnRow[], scenario: PaceScenario | undefined) {
   const turns = new Map<number, TurnPace>();
   let peak: { turn: number; rank: number } | undefined;
