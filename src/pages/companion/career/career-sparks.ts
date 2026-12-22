@@ -2986,7 +2986,14 @@ export function computeSparkRerollOdds(params: {
   })();
 
   const rerollsUsed = Math.max(candidateRoll ? 1 : 0, Math.trunc(factors.reroll_count));
-  const maxRerolls = Math.max(rerollsUsed, Math.trunc(factors.max_reroll_count ?? 1));
+  // The game assigns trained_chara_id when the player confirms the sparks, and sends no reroll limit.
+  const isConfirmed =
+    factors.stage === 'finish' && factors.trained_chara_id > 0 && factors.max_reroll_count === null;
+  const unknownRerollLimit = isConfirmed ? 0 : 1;
+  const maxRerolls = Math.max(
+    rerollsUsed,
+    Math.trunc(factors.max_reroll_count ?? unknownRerollLimit)
+  );
   const rerollsRemaining = Math.max(0, maxRerolls - rerollsUsed);
 
   const preset = getSparkLoopPreset(loopRole);

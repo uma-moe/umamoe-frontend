@@ -47,7 +47,11 @@
   import { openSimulatorHandoff } from '@/pages/simulator/simulator-handoff';
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import { inspectLiveCareerPresence } from '../companion-career-session';
-  import type { LiveCareerEventPayload, LiveSkillPayload } from '../companion-live-state';
+  import {
+    extractPacketWinSaddleIds,
+    type LiveCareerEventPayload,
+    type LiveSkillPayload
+  } from '../companion-live-state';
   import { companionRepository, type AnalyticsRollupEntry } from '../companion-repository';
   import type { CompanionStageLayout } from '../companion-scale';
   import CompanionIntegrationsBar from '../CompanionIntegrationsBar.svelte';
@@ -60,7 +64,6 @@
     buildCareerSimulatorHandoff,
     buildCareerSimulatorUma,
     buildLiveCareerViewModel,
-    extractPacketWinSaddleIds,
     resolveNpcInfo,
     SAMPLE_CAREER_PACKET,
     SAMPLE_CAREER_TURN,

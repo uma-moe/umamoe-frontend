@@ -879,6 +879,72 @@ describe('CompanionBridgeSession', () => {
     session.stop();
   });
 
+  it('fills a sparse career.factors from the latest packet instead of an older training.turn', async () => {
+    const transport = new FakeTransport();
+    const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.activate();
+    await session.connect({
+      endpoint: 'ws://127.0.0.1:42420/ws',
+      token: 'tok-sparse-factors',
+      ttlMinutes: 15
+    });
+    const emit = (
+      type: ClientEnvelope['type'],
+      sequence: number,
+      payload: Record<string, unknown>
+    ) => {
+      transport.emit({
+        protocolVersion: 1,
+        messageId: `sparse-${sequence}`,
+        sequence,
+        timestamp: '2026-12-16T01:00:00Z',
+        type,
+        mode: 'snapshot',
+        payload: { capture_id: `cap-${sequence}`, card_id: 100601, scenario_id: 5, ...payload }
+      });
+    };
+    const finalStats = { speed: 1200, stamina: 800, power: 1000, guts: 500, wiz: 700 };
+
+    emit('training.turn', 1, {
+      turn: 77,
+      stats: [1100, 700, 900, 400, 600],
+      skills: [{ skill_id: 200331, level: 1 }]
+    });
+    emit('career.packet', 2, {
+      turn: 77,
+      kind: 'home',
+      data: { chara_info: finalStats, race_history: [], win_saddle_id_array: [11, 12] }
+    });
+    emit('career.packet', 3, {
+      turn: 78,
+      kind: 'home',
+      data: {
+        chara_info: { ...finalStats, skill_array: [{ skill_id: 200331 }, { skill_id: 200532 }] }
+      }
+    });
+    emit('career.factors', 4, {
+      card_id: 0,
+      scenario_id: 0,
+      rank_score: 18420,
+      stats: [0, 0, 0, 0, 0],
+      factors: [401, 2201],
+      skill_ids: [],
+      win_saddle_ids: [],
+      stage: 'finish'
+    });
+
+    expect(session.liveFactors).toMatchObject({
+      card_id: 100601,
+      scenario_id: 5,
+      stats: [1200, 800, 1000, 500, 700],
+      skill_ids: [200331, 200532],
+      win_saddle_ids: [11, 12]
+    });
+
+    session.stop();
+  });
+
   it('ends the live career when veterans.delta adds its card and keeps the finish sparks', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));

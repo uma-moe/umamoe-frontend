@@ -102,11 +102,12 @@ import {
 import { createTrainee, RUNNING_STYLES, type RunningStyle } from '@/pages/simulator/setup/trainee';
 import type { SimulatorHandoff } from '@/pages/simulator/simulator-handoff';
 import { createSimulatorUma, type SimulatorUma } from '@/pages/simulator/simulator-uma';
-import type {
-  ChoiceRewardOptionPayload,
-  LiveCareerPacketPayload,
-  LiveSkillShopOverlay,
-  LiveTrainingTurnPayload
+import {
+  extractPacketWinSaddleIds,
+  type ChoiceRewardOptionPayload,
+  type LiveCareerPacketPayload,
+  type LiveSkillShopOverlay,
+  type LiveTrainingTurnPayload
 } from '../companion-live-state';
 import type { TurnHistoryEntry } from '../companion-bridge.svelte';
 import { careerRaceReservations } from './live-race-reservations';
@@ -747,21 +748,6 @@ function extractPacketAptitudes(
     distance: [short ?? 1, mile ?? 1, middle ?? 1, long ?? 1],
     style: [nige ?? 1, senko ?? 1, sashi ?? 1, oikomi ?? 1]
   };
-}
-
-export function extractPacketWinSaddleIds(
-  packet: LiveCareerPacketPayload | null | undefined
-): number[] {
-  if (!packet || !isRecord(packet.data)) return [];
-  const data = packet.data;
-  const common = isRecord(data.single_mode_load_common) ? data.single_mode_load_common : null;
-  const charaInfo = isRecord(data.chara_info)
-    ? data.chara_info
-    : isRecord(common?.chara_info)
-      ? common.chara_info
-      : null;
-  if (!charaInfo || !Array.isArray(charaInfo.win_saddle_id_array)) return [];
-  return charaInfo.win_saddle_id_array.map((v) => asInt(v)).filter((v) => v > 0);
 }
 
 function extractPacketOverlay(packet: LiveCareerPacketPayload | null): PacketOverlay | null {

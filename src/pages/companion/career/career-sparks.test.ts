@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import { careerPacketLineage, type LiveCareerPacketPayload } from '../companion-live-state';
-import { extractPacketWinSaddleIds } from './career-helper';
+import {
+  careerPacketLineage,
+  extractPacketWinSaddleIds,
+  type LiveCareerPacketPayload
+} from '../companion-live-state';
 import type { MasterFactorEntry } from './local-master';
 import {
   applySparkLoopPreset,
@@ -640,9 +643,9 @@ describe('career-sparks scoring, readiness, reroll odds, and comparison', () => 
       career_static: {},
       data: {
         single_mode_load_common: {
-          chara_info: {
-            win_saddle_id_array: [10, 11, 14, 15, 27]
-          }
+          chara_info: { card_id: 100601 },
+          race_history: [],
+          win_saddle_id_array: [10, 11, 14, 15, 27]
         }
       }
     };

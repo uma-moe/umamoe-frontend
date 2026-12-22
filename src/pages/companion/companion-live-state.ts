@@ -369,8 +369,10 @@ export interface LiveCareerPacketPayload {
     chara_info?: Record<string, unknown>;
   };
   data: Record<string, unknown>;
-  // chara_info from a later same-turn event packet. The view reads only energy and max energy from it.
+  // chara_info from a later same-turn event packet. It can hold only some of the fields.
   event_chara_info?: Record<string, unknown>;
+  // Latest wins known for this run, kept because only race results and career loads send them.
+  win_saddle_ids?: number[];
   region?: string;
 }
 
@@ -555,7 +557,48 @@ export function withEventCharaInfo(
       : null;
   if (!eventCharaInfo) return null;
 
-  return { ...current, event_chara_info: eventCharaInfo };
+  const winSaddleIds = readWinSaddleIds(incoming.data);
+
+  return {
+    ...current,
+    event_chara_info: eventCharaInfo,
+    ...(winSaddleIds && { win_saddle_ids: winSaddleIds })
+  };
+}
+
+// Returns null when the packet omits the wins, which does not mean the run has none.
+function readWinSaddleIds(data: Record<string, unknown>): number[] | null {
+  const common = isRecord(data.single_mode_load_common) ? data.single_mode_load_common : null;
+  const sources = [data, common, data.chara_info, common?.chara_info];
+
+  for (const source of sources) {
+    if (isRecord(source) && Array.isArray(source.win_saddle_id_array)) {
+      return parseIntList(source.win_saddle_id_array);
+    }
+  }
+
+  return null;
+}
+
+export function extractPacketWinSaddleIds(
+  packet: LiveCareerPacketPayload | null | undefined
+): number[] {
+  if (!packet) return [];
+
+  return packet.win_saddle_ids ?? readWinSaddleIds(packet.data) ?? [];
+}
+
+/** Carries the known wins over to a later packet of the same run that omits them. */
+export function withKnownWinSaddleIds(
+  current: LiveCareerPacketPayload | null,
+  incoming: LiveCareerPacketPayload
+): LiveCareerPacketPayload {
+  if (readWinSaddleIds(incoming.data)) return incoming;
+
+  const knownIds = extractPacketWinSaddleIds(current);
+  if (knownIds.length === 0) return incoming;
+
+  return { ...incoming, win_saddle_ids: knownIds };
 }
 
 export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionStatus | null {
@@ -1041,6 +1084,44 @@ export function careerPacketLineage(packet: LiveCareerPacketPayload | null | und
   return undefined;
 }
 
+function parseCharaStats(chara: Record<string, unknown>): LiveCareerFactorsPayload['stats'] {
+  return [
+    asInt(chara.speed),
+    asInt(chara.stamina),
+    asInt(chara.power),
+    asInt(chara.guts),
+    asInt(chara.wiz, asInt(chara.wisdom))
+  ];
+}
+
+function parseSkillIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .map((skill) => (isRecord(skill) ? asInt(skill.skill_id, asInt(skill.id)) : asInt(skill)))
+    .filter((id) => id > 0);
+}
+
+/** Reads the trainee's latest stats, aptitudes and skills. Missing values are null or empty. */
+export function careerPacketTrainee(packet: LiveCareerPacketPayload) {
+  const common = packet.data.single_mode_load_common;
+  const sources = [
+    packet.event_chara_info,
+    packet.data.chara_info,
+    isRecord(common) ? common.chara_info : null
+  ].filter(isRecord);
+
+  const statSource = sources.find((chara) => parseCharaStats(chara).some((stat) => stat > 0));
+  const skillSource = sources.find((chara) => parseSkillIds(chara.skill_array).length > 0);
+  const aptitudeSource = sources.find((chara) => parseAptitudesField(chara) !== null);
+
+  return {
+    stats: statSource ? parseCharaStats(statSource) : null,
+    aptitudes: parseAptitudesField(aptitudeSource),
+    skillIds: parseSkillIds(skillSource?.skill_array)
+  };
+}
+
 export function parseLiveCareerFactors(envelope: ClientEnvelope): LiveCareerFactorsPayload | null {
   if (envelope.type !== 'career.factors' || !isRecord(envelope.payload)) return null;
   const p = envelope.payload;
@@ -1070,6 +1151,27 @@ export function parseLiveCareerFactors(envelope: ClientEnvelope): LiveCareerFact
       : [],
     stage
   };
+}
+
+/** The sparks screen sends trained_chara_id 0, so the card and the roll have to tell runs apart. */
+export function isSameSparkRun(
+  previous: LiveCareerFactorsPayload,
+  incoming: LiveCareerFactorsPayload
+): boolean {
+  const hasTrainedIds = previous.trained_chara_id > 0 && incoming.trained_chara_id > 0;
+  if (hasTrainedIds && previous.trained_chara_id === incoming.trained_chara_id) return true;
+
+  const hasCardIds = previous.card_id > 0 && incoming.card_id > 0;
+  if (hasCardIds && previous.card_id !== incoming.card_id) return false;
+
+  if (incoming.trained_chara_id > 0) return hasCardIds && incoming.stage === 'reroll';
+  if (incoming.stage !== 'finish') return true;
+
+  // Only a repeated frame shows the same first roll again. A different one is the next run.
+  return (
+    previous.factors.length === incoming.factors.length &&
+    previous.factors.every((factorId, index) => factorId === incoming.factors[index])
+  );
 }
 
 function veteransDeltaEntries(payload: unknown): Record<string, unknown>[] {
@@ -1119,23 +1221,12 @@ export function parseCareerFactorsFromVeteransDelta(
         asInt(matched.stats.guts),
         asInt(matched.stats.wisdom, asInt(matched.stats.wiz))
       ]
-    : [
-        asInt(matched.speed),
-        asInt(matched.stamina),
-        asInt(matched.power),
-        asInt(matched.guts),
-        asInt(matched.wiz, asInt(matched.wisdom))
-      ];
+    : parseCharaStats(matched);
   if (stats.every((v) => v <= 0)) return null;
 
-  const rawSkills = Array.isArray(matched.skill_array)
-    ? matched.skill_array
-    : Array.isArray(matched.skills)
-      ? matched.skills
-      : [];
-  const skillIds = rawSkills
-    .map((s) => (isRecord(s) ? asInt(s.skill_id, asInt(s.id)) : asInt(s)))
-    .filter((id) => id > 0);
+  const skillIds = parseSkillIds(
+    Array.isArray(matched.skill_array) ? matched.skill_array : matched.skills
+  );
   const winSaddleIds = Array.isArray(matched.win_saddle_id_array)
     ? matched.win_saddle_id_array.map((v) => asInt(v)).filter((v) => v > 0)
     : [];
