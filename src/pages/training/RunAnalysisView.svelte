@@ -78,7 +78,8 @@
     buildTurnTrajectoryChart,
     type TrajectoryMetric
   } from './training-charts';
-  import { finalStanding, ratingBound } from './turn-pace';
+  import { ratingBound } from './turn-pace';
+  import { formatLockDate, resolveLogScore, storedLogScoreFromRow } from './logs/log-score-state';
   import { careerSkills, effectiveSp, finalSkillIds, spExplanation } from './report/effective-sp';
   import { loadPace } from './report/pace-resource.svelte';
   import { nextRatingTarget, paceReport } from './report/pace';
@@ -315,8 +316,18 @@
   );
 
   const pace = $derived(paceReport(report.turns, paceScenario));
-  const standing = $derived(finalStanding(run.rank_score, paceScenario));
-  const bound = $derived(fullReport ? ratingBound(run.rank_score, paceScenario) : null);
+  const standing = $derived(
+    resolveLogScore({
+      score: run.rank_score,
+      scenario: paceScenario,
+      stored: storedLogScoreFromRow(run),
+      example
+    })
+  );
+  const lockedDate = $derived(formatLockDate(standing?.lockedAt ?? null));
+  const bound = $derived(
+    fullReport && !standing ? ratingBound(run.rank_score, paceScenario) : null
+  );
   const target = $derived(
     fullReport && standing && paceScenario && run.rank_score != null
       ? nextRatingTarget(paceScenario, run.rank_score, standing.rank)
@@ -750,6 +761,35 @@
                       <p>This example uses illustrative ratings.</p>
                     {:else if run.rank_score == null || run.rank_score <= 0}
                       <p>Only recorded final ratings can be ranked. Stat estimates are excluded.</p>
+                    {:else if standing?.locked}
+                      <p>
+                        Current log score P{standing.rank} updates once daily at 08:00 UTC as new completed
+                        runs are submitted.
+                      </p>
+                      {#if standing.historicalRank !== null}
+                        <p>
+                          Historical log score P{standing.historicalRank}
+                          {#if lockedDate || standing.historicalRuns != null}
+                            locked on {[
+                              lockedDate,
+                              standing.historicalRuns != null
+                                ? 'across ' +
+                                  standing.historicalRuns.toLocaleString('en-US') +
+                                  ' runs'
+                                : null
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}.
+                          {:else}
+                            does not change after locking.
+                          {/if}
+                        </p>
+                      {/if}
+                    {:else if standing?.preliminary}
+                      <p>
+                        Preliminary score estimated from the latest daily cutoffs. Final current and
+                        historical log scores lock at the next 08:00 UTC daily calculation.
+                      </p>
                     {/if}
                     {#if target}
                       <p>
@@ -760,7 +800,10 @@
                   </InspectPopover>
                 </span>
               {:else}
-                <span>Log score</span>
+                <span>
+                  Log score{#if standing?.preliminary}
+                    (prelim){/if}
+                </span>
               {/if}
               <div>
                 {#if standing}
@@ -781,9 +824,16 @@
                     : 'Bottom ' + Math.max(1, standing.rank)}%
                 </strong>
                 <span>
-                  {standing.runs.toLocaleString('en-US')}
-                  {#if example}<span class="sample-label">example</span>{/if}
-                  runs
+                  {#if standing.preliminary}
+                    <span class="score-state-note">Prelim</span>
+                  {:else if standing.locked && standing.historicalRank !== null && standing.historicalRank !== standing.rank}
+                    <span class="score-state-note">Was P{standing.historicalRank}</span>
+                  {/if}
+                  {#if standing.runs != null}
+                    {standing.runs.toLocaleString('en-US')}
+                    {#if example}<span class="sample-label">example</span>{/if}
+                    runs
+                  {/if}
                 </span>
               </div>
               <div

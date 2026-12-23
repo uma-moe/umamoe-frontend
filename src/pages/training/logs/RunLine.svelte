@@ -18,7 +18,8 @@
   import { scoreDifference } from '@/pages/rankings/records/record-boards';
   import { completion } from './completion';
   import { getParseTier } from '../training-analysis';
-  import { finalStanding, ratingBound } from '../turn-pace';
+  import { ratingBound } from '../turn-pace';
+  import { formatLockDate, resolveLogScore } from './log-score-state';
   import type { LogScores } from './log-scores.svelte';
   import { effectiveSp, spExplanation } from '../report/effective-sp';
   import { statNames } from './compare';
@@ -53,9 +54,31 @@
   );
   const example = $derived(item?.key.startsWith('example.') ?? false);
   const reference = $derived(item && scores ? scores.scenario(item.scenario, example) : null);
-  const standing = $derived(finalStanding(item?.score, reference?.scenario));
-  const bound = $derived(ratingBound(item?.score, reference?.scenario));
-  const scoreLabel = $derived(standing ? 'P' + standing.rank : (bound?.label ?? '-'));
+  const resolvedScore = $derived(
+    item
+      ? resolveLogScore({
+          score: item.score,
+          scenario: reference?.scenario,
+          stored: item,
+          example
+        })
+      : null
+  );
+  const bound = $derived(resolvedScore ? null : ratingBound(item?.score, reference?.scenario));
+  const scoreLabel = $derived(resolvedScore ? 'P' + resolvedScore.rank : (bound?.label ?? '-'));
+  const lockedDate = $derived(formatLockDate(resolvedScore?.lockedAt ?? null));
+  const scoreSublabel = $derived.by(() => {
+    if (!resolvedScore || example) return null;
+    if (resolvedScore.preliminary) return 'Prelim';
+    if (
+      resolvedScore.locked &&
+      resolvedScore.historicalRank !== null &&
+      resolvedScore.historicalRank !== resolvedScore.rank
+    ) {
+      return 'Was P' + resolvedScore.historicalRank;
+    }
+    return null;
+  });
   const skillCost = $derived(item ? effectiveSp(catalog.skills, item.skillIds) : null);
   const summaryOnly = $derived(Boolean(item?.href) && item?.hasTurnLog === false);
   const ranking = $derived(item?.ranking);
@@ -285,13 +308,16 @@
       >
         {#snippet trigger()}
           <span class="compact score-label">Log score</span>
-          {#if standing}
+          {#if resolvedScore}
             <strong
               class="percentile"
-              style:color={summaryOnly ? undefined : getParseTier(standing.rank).color}
+              style:color={summaryOnly ? undefined : getParseTier(resolvedScore.rank).color}
             >
               {scoreLabel}
             </strong>
+            {#if scoreSublabel}
+              <small class="score-sub">{scoreSublabel}</small>
+            {/if}
           {:else if bound}
             <strong class="bound">{bound.label}</strong>
           {:else}
@@ -308,17 +334,50 @@
           {#if ratingGap}
             <span>{ratingGap}</span>
           {/if}
-          {#if standing}
-            <b>{scoreLabel} / {scenario}</b>
-            <span>
-              Final rating compared with {standing.runs.toLocaleString('en-US')}
-              {example ? 'example' : 'completed'} runs in this scenario.
-            </span>
+          {#if resolvedScore}
+            <b>
+              {scoreLabel}{resolvedScore.preliminary ? ' (preliminary)' : ''} / {scenario}
+            </b>
+            {#if resolvedScore.locked}
+              <span>
+                Current daily log score
+                {#if resolvedScore.runs != null}
+                  across {resolvedScore.runs.toLocaleString('en-US')} completed runs.
+                {/if}
+                Updates once daily at 08:00 UTC as new runs are submitted.
+              </span>
+              {#if resolvedScore.historicalRank !== null}
+                <span>
+                  Historical log score <b>P{resolvedScore.historicalRank}</b>
+                  {#if lockedDate || resolvedScore.historicalRuns != null}
+                    (locked {[
+                      lockedDate,
+                      resolvedScore.historicalRuns != null
+                        ? resolvedScore.historicalRuns.toLocaleString('en-US') + ' runs'
+                        : null
+                    ]
+                      .filter(Boolean)
+                      .join(', ')})
+                  {/if}
+                </span>
+              {/if}
+            {:else if resolvedScore.runs != null}
+              <span>
+                Final rating compared with {resolvedScore.runs.toLocaleString('en-US')}
+                {example ? 'example' : 'completed'} runs in this scenario.
+              </span>
+              {#if resolvedScore.preliminary}
+                <span>
+                  Preliminary score. Final current and historical scores lock at the next 08:00 UTC
+                  daily calculation.
+                </span>
+              {/if}
+            {/if}
             {#if !example}
               <span>Includes all regions and training modes.</span>
             {/if}
-            {#if standing.difference != null && item.score != null}
-              {@const median = item.score - standing.difference}
+            {#if resolvedScore.difference != null && item.score != null}
+              {@const median = item.score - resolvedScore.difference}
               <span>
                 Median rating <b>{median.toLocaleString('en-US')}</b>
               </span>

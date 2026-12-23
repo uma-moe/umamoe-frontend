@@ -92,6 +92,11 @@
       description: 'Sync Training Challenge, Team Building, Challenge Match, Story, and Raid data.'
     },
     {
+      key: 'sync_economy',
+      label: 'Economy and currency balances',
+      description: 'Privately track carat, monies, support points, and item balances over time.'
+    },
+    {
       key: 'allow_anon_aggregates',
       label: 'Anonymous community aggregates',
       description:
@@ -145,6 +150,7 @@
         sync_replays: prefs.sync_replays,
         sync_events: prefs.sync_events,
         sync_trainees: prefs.sync_trainees ?? true,
+        sync_economy: prefs.sync_economy ?? true,
         sync_profile_live: prefs.sync_profile_live,
         allow_anon_aggregates: prefs.allow_anon_aggregates
       });

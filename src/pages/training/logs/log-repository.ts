@@ -16,6 +16,7 @@ import {
 import type { DeckCardSlot } from '../training-types';
 import { careerSkills, finalSkillIds } from '../report/effective-sp';
 import { ownerRunPath, sharedRunPath, buildDetailFromShared } from '../run-links';
+import { readStoredLogScore, storedLogScoreFromRow } from './log-score-state';
 
 export type LogSource = { kind: 'public' } | { kind: 'owner'; account: string };
 export type LogTarget =
@@ -148,6 +149,7 @@ export function summarizeLog(record: unknown, source: LogSource) {
     turns: count(fields.get('turn_count')),
     hasTurnLog: typeof hasTurnLog === 'boolean' ? hasTurnLog : null,
     score: score == null ? null : count(score),
+    ...readStoredLogScore(fields),
     region: typeof region === 'string' ? region.toUpperCase() : '-',
     ...runCompletion(fields.get('status'), fields.get('completed_at'))
   };
@@ -175,6 +177,7 @@ export function describeRun(log: Log): RunSummary {
     turns: run.turn_count,
     hasTurnLog: run.has_turn_log,
     score: run.rank_score,
+    ...storedLogScoreFromRow(run),
     region: run.region.toUpperCase(),
     ...runCompletion(run.status, run.completed_at),
     skillIds: log.buildSkills.map((skill) => skill.skillId),

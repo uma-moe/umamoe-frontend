@@ -745,4 +745,131 @@ describe('CompanionIngestForwarder', () => {
       expect(traineeReplaceAll).toEqual([true, false]);
     });
   });
+
+  describe('expanded telemetry forwarding and gacha rarity inference', () => {
+    it('routes economy, play rewards, missions, CM stats, LoH, TT cutoffs, and events through batch ingest', async () => {
+      const batchPoster = vi.fn(async (items: Array<{ type: string; payload: unknown }>) => ({
+        status: 'ok' as const,
+        total: items.length,
+        succeeded: items.length,
+        skipped: 0,
+        failed: 0,
+        results: items.map((item, index) => ({ index, type: item.type, ok: true, status: 200 }))
+      }));
+      const forwarder = new CompanionIngestForwarder({ batchPoster, batchWindowMs: 0 });
+      forwarder.setAccountId('280420104509');
+
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 1,
+          type: 'account.economy',
+          payload: { carats: 12000, monies: 500000, support_pt: 80000, items: { '59': 4 } }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 2,
+          type: 'account.play_rewards',
+          payload: {
+            capture_id: 'pr-1',
+            source: 'team_trials',
+            results: [{ '59': 200 }]
+          }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 3,
+          type: 'account.missions',
+          payload: [{ mission_id: 901, completed: true, progress: 5 }]
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 4,
+          type: 'cm.chara_stats',
+          payload: { cm_id: 22, entries: [{ trained_chara_id: 1001, wins: 3, races: 5 }] }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 5,
+          type: 'loh.result',
+          payload: { heroes_id: 4, league_score: 18500 }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 6,
+          type: 'loh.rankings',
+          payload: { heroes_id: 4, entries: [{ rank: 96, score: 31200 }] }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 7,
+          type: 'team_trials.cutoff',
+          payload: { term_id: 145, team_class: 6, promotion_point: 520000 }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 8,
+          type: 'events.record',
+          payload: { event_type: 'story', event_id: 401, score: 90000 }
+        })
+      );
+
+      await forwarder.flush();
+
+      const sentTypes = batchPoster.mock.calls.flatMap(([items]) => items.map((i) => i.type));
+      expect(sentTypes).toEqual([
+        'economy',
+        'play_rewards',
+        'achievements',
+        'cm_chara_stats',
+        'loh_result',
+        'loh_rankings',
+        'tt_cutoff',
+        'event_record'
+      ]);
+    });
+
+    it('infers support rarity from card ID tier and never inflates unknown character rarity to 3', async () => {
+      const poster = vi.fn<IngestPoster>(async () => ({
+        status: 'ok',
+        skipped: false,
+        inserted: 3,
+        updated: 0,
+        deleted: 0,
+        total: 3
+      }));
+      const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+      forwarder.setAccountId('280420104509');
+
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 1,
+          type: 'gacha.pull',
+          payload: {
+            capture_id: 'g-rarity',
+            gacha_id: 30071,
+            cards: [
+              { card_id: 100101, card_type: 1 },
+              { card_id: 30028, card_type: 2, pity_count: 10 },
+              { card_id: 20015, card_type: 2 }
+            ]
+          }
+        })
+      );
+
+      await forwarder.flush();
+
+      const body = poster.mock.calls[0]?.[2] as { pulls: Array<Record<string, unknown>> };
+      expect(body.pulls[0]?.rarity).toBe(1);
+      expect(body.pulls[1]?.rarity).toBe(3);
+      expect(body.pulls[1]?.pity_count).toBe(10);
+      expect(body.pulls[2]?.rarity).toBe(2);
+    });
+  });
 });
