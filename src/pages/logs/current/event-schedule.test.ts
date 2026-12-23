@@ -15,6 +15,7 @@ describe('current competition', () => {
     const data: CompetitionResults = {
       kind: 'meetings',
       runnersUnavailable: false,
+      source: 'synced',
       phases: [
         { ...round, phase: 2, start: 2000, end: 2999 },
         { ...round, id: 3, start: 3000, end: 3400 },
@@ -41,6 +42,7 @@ describe('current competition', () => {
     const data: CompetitionResults = {
       kind: 'meetings',
       runnersUnavailable: false,
+      source: 'synced',
       phases: [round, jp],
       catalog: new Map(),
       items: meetingResults(rounds, [], new Map()),

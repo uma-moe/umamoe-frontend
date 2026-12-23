@@ -8,6 +8,7 @@ import { HttpError } from '@/services/http/http-client';
 import { companionRepository, type GameRegion } from '@/pages/companion/companion-repository';
 import {
   fields,
+  type Round,
   readAwards,
   readEvents,
   readLeagues,
@@ -19,7 +20,7 @@ import {
 
 export const scoutPageSize = 500;
 
-function canShowRoundsWithoutRunners(error: unknown) {
+function recoverableMeetingError(error: unknown) {
   if (error instanceof HttpError) {
     return error.status === 404 || error.status >= 500;
   }
@@ -85,14 +86,20 @@ export const recordsRepository = {
       missions: readMissions(records, catalog.routineDailies)
     };
   },
-  async meetings(accountId: string, signal?: AbortSignal) {
+  async meetings(accountId: string, signal?: AbortSignal, ownerRounds?: Round[]) {
     const url = '/api/v4/companion/cm/' + encodeURIComponent(accountId);
-    const [results, stats] = await Promise.all([
-      appHttp.request<unknown>(url, { signal, cache: 'no-store' }).then(readRounds),
+    const [rounds, stats] = await Promise.all([
+      appHttp
+        .request<unknown>(url, { signal, cache: 'no-store' })
+        .then(readRounds, (error: unknown) => {
+          if (!recoverableMeetingError(error) || ownerRounds === undefined) throw error;
+
+          return null;
+        }),
       appHttp.request<unknown>(url + '/chara-stats', { signal, cache: 'no-store' }).then(
         (data) => ({ available: true as const, runners: readRunners(data, 'cm') }),
         (error: unknown) => {
-          if (!canShowRoundsWithoutRunners(error)) throw error;
+          if (!recoverableMeetingError(error)) throw error;
 
           return { available: false as const, error };
         }
@@ -100,11 +107,19 @@ export const recordsRepository = {
     ]);
     signal?.throwIfAborted();
 
-    // Runner history can be the only source of a cup. Never show an empty list after a partial failure.
-    if (!stats.available && !results.length) throw stats.error;
+    // Only the owner has a separate recovery path through private recordings.
+    if (!stats.available && !rounds?.length && ownerRounds === undefined) throw stats.error;
+
+    let source: 'synced' | 'profile' | 'unavailable' = rounds === null ? 'unavailable' : 'synced';
+    let results = rounds ?? [];
+    if (!results.length && ownerRounds?.length) {
+      source = 'profile';
+      results = ownerRounds;
+    }
 
     return {
       results,
+      source,
       runners: stats.available ? stats.runners : [],
       runnersUnavailable: !stats.available
     };

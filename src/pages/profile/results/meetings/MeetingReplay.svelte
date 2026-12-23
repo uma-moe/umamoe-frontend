@@ -5,13 +5,17 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
-  import { readMeetingReplay, type MeetingPlayback, type MeetingReplayRef } from './meeting-replay';
+  import { readMeetingReplay, type MeetingPlayback, type ReplaySource } from './meeting-replay';
 
   type Props = {
     onclose: () => void;
     focus?: { runner: number; time?: number };
   } & (
-    | { race: MeetingReplayRef; accountId: string; characters: ReadonlyMap<number, CharacterData> }
+    | {
+        race: ReplaySource & { title?: string };
+        accountId: string;
+        characters: ReadonlyMap<number, CharacterData>;
+      }
     | { playback: MeetingPlayback; title: string }
   );
 
@@ -20,7 +24,7 @@
   const title = $derived.by(() => {
     const race = 'playback' in props ? props.playback.lobby : props.race;
     const cup = 'playback' in props ? props.title : (props.race.title ?? 'Champions Meeting');
-    if (!race) return cup;
+    if (!race || !('round' in race)) return cup;
     if (race.round === 0) return cup + ' / Race ' + race.race;
 
     const stage = race.round === 3 ? 'Final' : 'Round ' + race.round;

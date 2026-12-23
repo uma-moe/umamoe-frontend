@@ -27,8 +27,8 @@
     characters: ReadonlyMap<number, CharacterData>;
     outcomes: ReadonlyMap<string, LobbyOutcome>;
     open: (id: string, title: string) => void;
-    search: string;
-    clear: () => void;
+    search?: string;
+    clear?: () => void;
     sortKey: string;
     sortDirection: 'ascending' | 'descending';
   }
@@ -42,7 +42,7 @@
     open,
     characters,
     outcomes,
-    search,
+    search = '',
     clear,
     sortKey = $bindable(),
     sortDirection = $bindable()
@@ -410,7 +410,7 @@
       {/snippet}
     </DataTable>
   </div>
-{:else}
+{:else if clear}
   <EmptyState
     compact
     title="No matches on this page"

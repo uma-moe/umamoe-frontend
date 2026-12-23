@@ -15,8 +15,12 @@ describe('companionRepository', () => {
   it('calls companion backend prefs, runs, and share endpoints with encoded paths', async () => {
     const { companionRepository } = await import('./companion-repository');
 
-    await companionRepository.getPrefs('123456');
-    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/prefs/123456');
+    const signal = new AbortController().signal;
+    await companionRepository.getPrefs('123456', signal);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/prefs/123456', {
+      signal,
+      cache: 'no-store'
+    });
 
     await companionRepository.listRuns('123456', { run_mode: 'manual', limit: 25 });
     expect(request).toHaveBeenLastCalledWith('/api/v4/companion/runs/123456', {

@@ -72,7 +72,7 @@
     checking = true;
 
     try {
-      const updated = await loadCompetition(kind, accountId, controller.signal);
+      const updated = await loadCompetition(kind, accountId, { signal: controller.signal });
       if (controller.signal.aborted) return;
 
       results = updated;

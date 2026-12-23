@@ -32,6 +32,7 @@
   } from './win-rates';
   import MeetingAnalysis from './MeetingAnalysis.svelte';
   import MeetingReplay from './MeetingReplay.svelte';
+  import MeetingRecordings from './MeetingRecordings.svelte';
   import type { MeetingReplayRef } from './meeting-replay';
   import SavedRaces from './SavedRaces.svelte';
   import MeetingComparison from './MeetingComparison.svelte';
@@ -39,6 +40,8 @@
   interface Props {
     phases: CompetitionPhase[];
     onrefresh: (event: number) => void;
+    reload: () => void;
+    roundsUnavailable: boolean;
     isOwner: boolean;
     accountId: string;
     characters: ReadonlyMap<number, CharacterData>;
@@ -57,6 +60,8 @@
     isOwner,
     phases,
     onrefresh,
+    reload,
+    roundsUnavailable,
     accountId,
     characters,
     meetings,
@@ -160,38 +165,26 @@
 {/snippet}
 
 {#if !items.length && reportEventId === undefined}
-  {#if loadState === 'loading'}<p role="status">Checking uploaded races...</p>
+  {#if loadState === 'loading'}
+    <p role="status">Checking uploaded races...</p>
+  {:else if isOwner}
+    {#key accountId}
+      <MeetingRecordings
+        {accountId}
+        {characters}
+        {catalog}
+        {roundsUnavailable}
+        onrefresh={reload}
+        onmatch={loadState === 'ready' ? () => (matching = null) : undefined}
+      />
+    {/key}
   {:else}
     <Card padding="sm">
       <EmptyState
-        title={isOwner ? 'No CM rounds synced' : 'No meetings recorded'}
+        title="No meetings recorded"
         icon="trophy"
-        description={isOwner
-          ? 'Companion syncs completed races from the current round. Older races may be saved as replays.'
-          : 'No Champions Meeting results have been shared.'}
-      >
-        {#snippet actions()}
-          {#if isOwner}
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="play"
-              href={'/profile/' + accountId + '/replays?source=cm'}
-            >
-              View CM replays
-            </Button>
-          {/if}
-          {#if isOwner && loadState === 'ready'}
-            <Button
-              size="sm"
-              variant="secondary"
-              onclick={() => (matching = null)}
-            >
-              Match replays
-            </Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
+        description="No Champions Meeting results have been shared."
+      />
       {@render offline()}
     </Card>
   {/if}

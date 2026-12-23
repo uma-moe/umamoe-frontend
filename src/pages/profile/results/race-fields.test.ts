@@ -3,6 +3,7 @@ import {
   fieldRounds,
   opponentResults,
   readArchive,
+  readTrainerArchive,
   mergeFields,
   readFields,
   raceWinner
@@ -24,6 +25,70 @@ it('keeps teams, positions and round numbers without disclosing trainer identifi
 it('rejects a different meeting and does not invent opponents from scalar placements', () => {
   expect(() => readArchive({ cm_id: 1, races: [race] }, 2, '7')).toThrow();
   expect(readFields([1, 4, 0, { rank: 3 }])).toEqual([]);
+});
+
+it('opens a trainer history without a selected meeting and deduplicates repeated fields', () => {
+  const envelope = {
+    type: 'cm.race_history',
+    payload: { cm_id: 3, races: [race, race, { ...race, round_no: 2 }] }
+  };
+
+  const history = readTrainerArchive(envelope, '7');
+
+  expect(history.meeting).toBe(3);
+  expect(history.fields).toHaveLength(2);
+  expect(history.fields.map((field) => field.round)).toEqual([null, 2]);
+  expect(history.fields[0]?.entrants[0]).toMatchObject({ own: true, card: 100101 });
+});
+
+it('preserves unknown cups, rounds and results in Companion race history', () => {
+  const runners = [{ trainer_id: 7, team_id: 0, card_id: 100101, rank: 0 }];
+  const envelope = {
+    type: 'cm.race_history',
+    payload: { cm_id: null, races: [{ race_num: 1, runners }] }
+  };
+
+  const history = readTrainerArchive(envelope, '7');
+  const groups = fieldRounds(history.fields, 3);
+
+  expect(history.meeting).toBeNull();
+  expect(groups[0]).toMatchObject({ round: null, entries: [{ won: null, best: null }] });
+});
+
+it('requires a matching trainer ID when opening a file without a selected meeting', () => {
+  const anonymous = { race_num: 1, runners: [{ team_id: 1, card_id: 100101, is_self: true }] };
+  const archive = { cm_id: 3, races: [anonymous] };
+
+  expect(() => readTrainerArchive(archive, '7')).toThrow('No races for this trainer');
+  expect(() => readTrainerArchive({ races: [race] }, '9')).toThrow('No races for this trainer');
+  expect(readArchive(archive, 3, '7')).toHaveLength(1);
+});
+
+it('does not coerce malformed archive trainer IDs into a match', () => {
+  const runners = [{ trainer_id: [7], team_id: 0, card_id: 100101, is_self: true }];
+  const archive = { races: [{ race_num: 1, runners }] };
+
+  expect(() => readTrainerArchive(archive, '7')).toThrow('No races for this trainer');
+});
+
+it('rejects a trainer assigned to multiple teams or conflicting trainer IDs on one team', () => {
+  const otherTeam = { team_id: 1, card_id: 100301, trainer_id: '7' };
+  const rivalOnTeam = { team_id: 0, card_id: 100301, trainer_id: '9' };
+
+  for (const conflicting of [otherTeam, rivalOnTeam]) {
+    const conflict = { ...race, runners: [...race.runners, conflicting] };
+
+    expect(() => readTrainerArchive({ races: [conflict] }, '7')).toThrow('conflicting teams');
+  }
+});
+
+it('rejects unrelated envelopes and malformed meeting IDs', () => {
+  const payload = { cm_id: 3, races: [race] };
+
+  expect(() => readTrainerArchive({ type: 'cm.result', payload }, '7')).toThrow(
+    'race-history.json'
+  );
+  expect(() => readTrainerArchive({ ...payload, cm_id: -1 }, '7')).toThrow('invalid meeting ID');
 });
 
 it('groups fields by the recorded round and leaves unknown finishes blank', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getAbortSignal } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import RunnerReport from './runners/RunnerReport.svelte';
   import Card from '@/components/cards/Card.svelte';
@@ -67,7 +68,9 @@
       return { kind: 'events' as const, events: await recordsRepository.events(id) };
     }
 
-    return loadCompetition(section, id);
+    const ownCM = section === 'cm' && isOwner && profile.trainer.account_id === id;
+    const ownerRounds = ownCM ? (profile.highlights?.meetings ?? []) : undefined;
+    return loadCompetition(section, id, { signal: getAbortSignal(), ownerRounds });
   }
 
   function retryResults() {
@@ -201,13 +204,20 @@
 {:then data}
   {@const calendarError = data.kind !== 'events' && data.unavailable && !tracker}
   {@const runnerError = data.kind === 'meetings' && data.runnersUnavailable}
-  {#if calendarError || runnerError}
+  {@const snapshot = data.kind === 'meetings' && data.source === 'profile'}
+  {@const roundError = data.kind === 'meetings' && data.source === 'unavailable'}
+  {#if calendarError || runnerError || snapshot || roundError}
     <div
       class="results-error"
       role="status"
     >
       {#if calendarError}
         Event calendar unavailable
+      {/if}
+      {#if snapshot}
+        Showing the last rounds saved on your profile
+      {:else if roundError}
+        Round results unavailable
       {/if}
       {#if runnerError}
         Runner stats unavailable
@@ -226,6 +236,8 @@
     <EventHistory eventRows={data.events} />
   {:else if data.kind === 'meetings'}
     <MeetingHistory
+      reload={retryResults}
+      roundsUnavailable={data.source === 'unavailable'}
       {isOwner}
       {accountId}
       {characters}

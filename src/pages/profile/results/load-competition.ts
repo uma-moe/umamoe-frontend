@@ -1,10 +1,15 @@
 import { loadProfileCatalog, type MeetingCatalog } from '@/lib/game-data/profile/profile-catalog';
+import type { Round } from '../records/records-data';
 import { recordsRepository } from '../records/records-repository';
 import { meetingResults, leagueResults } from './results';
 
 const emptyMeetings: MeetingCatalog = new Map();
 
-export async function loadCompetition(section: 'cm' | 'loh', id: string, signal?: AbortSignal) {
+export async function loadCompetition(
+  section: 'cm' | 'loh',
+  id: string,
+  { signal, ownerRounds }: { signal?: AbortSignal; ownerRounds?: Round[] } = {}
+) {
   const catalogRequest = loadProfileCatalog().then(
     (catalog) => ({
       phases: catalog.competitions,
@@ -28,8 +33,8 @@ export async function loadCompetition(section: 'cm' | 'loh', id: string, signal?
     };
   }
 
-  const [{ results, runners, runnersUnavailable }, catalog] = await Promise.all([
-    recordsRepository.meetings(id, signal),
+  const [{ results, runners, runnersUnavailable, source }, catalog] = await Promise.all([
+    recordsRepository.meetings(id, signal, ownerRounds),
     catalogRequest
   ]);
   const region = results.find((row) => row.region)?.region;
@@ -38,6 +43,7 @@ export async function loadCompetition(section: 'cm' | 'loh', id: string, signal?
   return {
     kind: 'meetings' as const,
     runnersUnavailable,
+    source,
     phases: catalog.phases,
     unavailable: catalog.unavailable,
     catalog: meetings,

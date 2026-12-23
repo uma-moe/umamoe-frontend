@@ -73,9 +73,6 @@ p {
   margin: 0;
   line-height: 1.5;
 }
-[role='alert'] {
-  color: var(--accent-error);
-}
 .round-select {
   width: 146px;
 }

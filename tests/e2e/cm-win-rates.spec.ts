@@ -1,6 +1,6 @@
 import { captureFile } from './fixtures/race-capture';
 import { expect, test, type Page } from './fixtures/test';
-import { accountId, mockOwnerProfile } from './fixtures/api';
+import { accountId, mockOwnerProfile, profile } from './fixtures/api';
 
 const cm = '**/api/v4/companion/cm/' + accountId;
 const report = '/profile/' + accountId + '/cm?event=1';
@@ -334,4 +334,175 @@ test('owners can find their CM recordings even when the simulations API is offli
 
   await expect(page).toHaveURL('/profile/' + accountId + '/replays?source=cm');
   await expect(page.getByRole('radio', { name: 'Champions Meeting' })).toBeChecked();
+});
+
+async function mockMissingRounds(page: Page) {
+  await mockOwnerProfile(page, []);
+  await page.route(cm, (route) => route.fulfill({ json: [] }));
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ json: [] }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route('**/api/v4/companion/prefs/' + accountId, (route) =>
+    route.fulfill({ json: { account_id: accountId, sync_cm_results: false } })
+  );
+}
+
+test('CM shows verified replay results without rounds or the simulation service', async ({
+  page
+}) => {
+  await mockMissingRounds(page);
+  const url = '**/api/v4/companion/replays/' + accountId;
+  const row = {
+    account_id: accountId,
+    recorded_at: '2026-10-12T08:30:00Z',
+    cm_id: 1,
+    visibility: 'private'
+  };
+  const payloads: string[] = [];
+  await page.route(url + '?*', (route) => {
+    const race_kind = new URL(route.request().url()).searchParams.get('race_kind');
+    if (race_kind === 'champions_meeting') {
+      return route.fulfill({ json: [{ ...row, race_kind, replay_id: 'legacy', summary: {} }] });
+    }
+
+    return route.fulfill({
+      json: [
+        {
+          ...row,
+          race_kind,
+          replay_id: 'win',
+          summary: { overview: { best_rank: 1, best_card_id: 101101, winner_card_id: 101101 } }
+        },
+        {
+          ...row,
+          race_kind,
+          replay_id: 'loss',
+          summary: { overview: { best_rank: 4, best_card_id: 100101, winner_card_id: 101101 } }
+        },
+        { ...row, race_kind, account_id: '9999', replay_id: 'wrong' }
+      ]
+    });
+  });
+  await page.route(url + '/*?include_payload=true', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1) ?? '';
+    payloads.push(id);
+    return route.fulfill({
+      json: {
+        account_id: accountId,
+        replay_id: id,
+        payload: JSON.parse(captureFile('fixture.json').buffer.toString())
+      }
+    });
+  });
+
+  await page.goto('/profile/' + accountId + '/cm');
+  const panel = page.getByRole('region', { name: 'CM recordings' });
+  await expect(panel).toContainText('2 of 3 results known');
+  await expect(panel).toContainText('50% WR');
+  await expect(panel).toContainText('1W / 1L');
+  await expect(panel.getByRole('button', { name: /Open replay for/ })).toHaveCount(3);
+  expect(payloads).toEqual([]);
+
+  await panel.getByRole('button', { name: 'Read finishes' }).click();
+  await expect(panel).toContainText('could not be verified');
+  await expect(panel).toContainText('1W / 1L');
+  expect(payloads).toEqual(['legacy']);
+
+  await panel
+    .getByRole('button', { name: /Open replay for/ })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog', { name: /Taurus Cup/ })).toContainText('Saved recording');
+});
+
+test('owner can inspect a local CM archive with no synced cup and refresh into a real result', async ({
+  page
+}) => {
+  await mockMissingRounds(page);
+  await page.route('**/api/v4/companion/replays/' + accountId + '?*', (route) =>
+    route.fulfill({ json: [] })
+  );
+  await page.goto('/profile/' + accountId + '/cm');
+  const panel = page.getByRole('region', { name: 'CM recordings' });
+  await expect(panel).toContainText('results sync is off');
+  const input = panel.locator('input[type="file"]');
+  const race = {
+    race_num: 1,
+    runners: [
+      { card_id: 101101, trainer_id: accountId, team_id: 1, rank: 2 },
+      { card_id: 100101, trainer_id: '999', team_id: 2, rank: 1 },
+      { card_id: 100201, trainer_id: '998', team_id: 3, rank: 3 }
+    ]
+  };
+  await input.setInputFiles({
+    name: 'race-history.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({ type: 'cm.race_history', payload: { cm_id: 1, races: [race, race] } })
+    )
+  });
+  await expect(page.getByText('Local history')).toBeVisible();
+  await expect(page.getByText('0W / 1L', { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Race history' }).getByRole('radio', { name: 'Losses 1' })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Close file' }).click();
+
+  await page.route(cm, (route) =>
+    route.fulfill({ json: [{ cm_id: 1, round_no: 1, wins: 4, losses: 1 }] })
+  );
+  await panel.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('row', { name: 'Round 1 4W / 1L 80%' })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+});
+
+test('visitors never request private CM recordings or sync settings', async ({ page }) => {
+  await mockMissingRounds(page);
+  await page.route('**/api/auth/accounts', (route) => route.fulfill({ json: [] }));
+  const privateReads: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/companion\/(replays|prefs)\//.test(path)) privateReads.push(path);
+  });
+
+  await page.goto('/profile/' + accountId + '/cm');
+  await expect(page.getByText('No meetings recorded')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open history' })).toHaveCount(0);
+  expect(privateReads).toEqual([]);
+});
+
+test('the verified trainer can still see the rounds delivered by their profile during a CM API outage', async ({
+  page
+}) => {
+  await mockMissingRounds(page);
+  const rounds = [{ account_id: accountId, cm_id: 1, round_no: 1, wins: 2, losses: 3 }];
+  await page.route('**/api/v4/user/profile/' + accountId, (route) =>
+    route.fulfill({ json: { ...profile, cm_results: rounds } })
+  );
+  await page.route(cm, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ status: 404, json: {} }));
+
+  await page.goto('/profile/' + accountId + '/cm');
+  await expect(
+    page.getByText('Showing the last rounds saved on your profile', { exact: false })
+  ).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Round 1 2W / 3L 40%' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'CM recordings' })).toHaveCount(0);
+});
+
+test('a denied CM request cannot expose cached rounds or private replays', async ({ page }) => {
+  await mockMissingRounds(page);
+  const rounds = [{ account_id: accountId, cm_id: 1, round_no: 1, wins: 5, losses: 0 }];
+  await page.route('**/api/v4/user/profile/' + accountId, (route) =>
+    route.fulfill({ json: { ...profile, cm_results: rounds } })
+  );
+  await page.route(cm, (route) => route.fulfill({ status: 403, json: {} }));
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/companion/replays/')) reads.push(request.url());
+  });
+
+  await page.goto('/profile/' + accountId + '/cm');
+  await expect(page.getByText('Private records', { exact: true })).toBeVisible();
+  await expect(page.getByText('5W / 0L')).toHaveCount(0);
+  expect(reads).toEqual([]);
 });

@@ -11,6 +11,7 @@
   import { umaPortrait } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { ordinalPlace } from '@/lib/race/replay/race-display';
+  import OpenHistory from './OpenHistory.svelte';
   import RaceStandings from './RaceStandings.svelte';
   import RaceLineup from '@/pages/competitive/sessions/races/RaceLineup.svelte';
   import { replayTeamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
@@ -20,7 +21,6 @@
     fieldRounds,
     opponentResults,
     raceWinner,
-    readArchive,
     type Field,
     type Entrant
   } from './race-fields';
@@ -56,10 +56,7 @@
 
   const firstPage = 10;
   const panelId = $props.id();
-  let file = $state<HTMLInputElement>();
   let local = $state.raw<Field[]>();
-  let busy = $state(false);
-  let error = $state('');
   let selection = $state(0);
   let outcome = $state('all');
   let chosenRound = $state('');
@@ -237,34 +234,10 @@
     details?.scrollIntoView({ block: 'nearest' });
   }
 
-  function closeFile() {
-    local = undefined;
+  function setHistory(history: Field[] | undefined) {
+    local = history;
     chosenRound = '';
-    error = '';
     filterResults('all');
-  }
-
-  async function open() {
-    const source = file?.files?.[0];
-    if (!source || busy) return;
-
-    error = '';
-    busy = true;
-    try {
-      if (source.size > 5000000) throw new Error('Choose a file smaller than 5 MB.');
-
-      local = readArchive(JSON.parse(await source.text()), meeting, accountId);
-      chosenRound = '';
-      filterResults('all');
-    } catch (reason) {
-      error =
-        reason instanceof Error && !(reason instanceof SyntaxError)
-          ? reason.message
-          : 'Could not read the race archive.';
-    } finally {
-      busy = false;
-      if (file) file.value = '';
-    }
   }
 </script>
 
@@ -354,36 +327,23 @@
             </div>
           {/if}
           {#if canImport}
-            <input
-              type="file"
-              hidden
-              accept=".json,application/json"
-              bind:this={file}
-              onchange={open}
-            />
             {#if local}
               <Button
                 size="sm"
                 variant="secondary"
-                onclick={closeFile}
+                onclick={() => setHistory(undefined)}
               >
                 Close file
               </Button>
             {:else}
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="upload"
-                loading={busy}
-                title="Open race-history.json from Companion. The file stays in your browser."
-                onclick={() => file?.click()}
-              >
-                Open history
-              </Button>
+              <OpenHistory
+                {meeting}
+                {accountId}
+                onopen={(history) => setHistory(history.fields)}
+              />
             {/if}
           {/if}
         </header>
-        {#if error}<p role="alert">{error}</p>{/if}
         {#if summaries.length}
           <DataTable
             compact

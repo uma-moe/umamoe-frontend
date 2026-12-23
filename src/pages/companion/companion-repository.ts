@@ -290,8 +290,11 @@ export interface RunListFilters {
 const enc = (value: string) => encodeURIComponent(value);
 
 export const companionRepository = {
-  getPrefs: (accountId: string) =>
-    appHttp.request<CompanionSyncPrefs>(`/api/v4/companion/prefs/${enc(accountId)}`),
+  getPrefs: (accountId: string, signal?: AbortSignal) =>
+    appHttp.request<CompanionSyncPrefs>(`/api/v4/companion/prefs/${enc(accountId)}`, {
+      signal,
+      cache: 'no-store'
+    }),
 
   updatePrefs: (accountId: string, body: UpdateCompanionSyncPrefs) =>
     appHttp.request<CompanionSyncPrefs>(`/api/v4/companion/prefs/${enc(accountId)}`, {

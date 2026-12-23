@@ -93,31 +93,92 @@ export function mergeFields(groups: Field[][]) {
   return result.sort((a, b) => (a.round ?? 0) - (b.round ?? 0) || a.number - b.number);
 }
 
-export function readArchive(data: unknown, meeting: number, account: string) {
+function historyPayload(data: unknown): { cmId: unknown; races: unknown[] } {
   const payload = object(data) && object(data.payload) ? data.payload : data;
-  if (!object(payload) || payload.cm_id !== meeting)
-    throw new Error('Choose race-history.json for this meeting.');
-  const fields: Field[] = [];
-  if (Array.isArray(payload.races)) {
-    for (const race of payload.races) {
-      const [field] = readFields([race], account);
-      if (!field || !field.entrants.some((entry) => entry.own)) continue;
+  if (!object(payload) || !Array.isArray(payload.races)) {
+    throw new Error('Choose race-history.json from Companion.');
+  }
 
-      const local = object(race) && object(race.capture) ? race.capture : race;
-      if (
-        object(local) &&
-        Array.isArray(local.race_horse_data_array) &&
-        typeof local.race_scenario === 'string' &&
-        local.race_scenario.length > 0
-      ) {
-        field.replay = { meeting, round: field.round ?? 0, race: field.number, localPayload: race };
-      }
+  return { cmId: payload.cm_id, races: payload.races };
+}
 
-      fields.push(field);
+export function readArchive(data: unknown, meeting: number, account: string) {
+  const { cmId, races } = historyPayload(data);
+  if (cmId !== meeting) throw new Error('Choose race-history.json for this meeting.');
+
+  return archiveFields(races, meeting, account);
+}
+
+export function readTrainerArchive(data: unknown, account: string) {
+  if (object(data) && data.type !== undefined && data.type !== 'cm.race_history') {
+    throw new Error('Choose race-history.json from Companion.');
+  }
+
+  const { cmId, races } = historyPayload(data);
+  const meeting = positive(cmId);
+  if (cmId != null && meeting === null) {
+    throw new Error('The race archive has an invalid meeting ID.');
+  }
+
+  const matches = races.filter((race) => {
+    if (!object(race) || !Array.isArray(race.runners) || race.runners.length > 18) return false;
+
+    return hasTrainerTeam(race.runners, account);
+  });
+
+  return { meeting, fields: archiveFields(matches, meeting, account) };
+}
+
+function archiveTrainerId(id: unknown) {
+  if (typeof id === 'string' && /^[1-9]\d*$/.test(id)) return id;
+
+  return positive(id)?.toString();
+}
+
+// Companion keeps one archive per cup, shared by every account on the device.
+function hasTrainerTeam(runners: unknown[], account: string) {
+  const entries = runners.filter(object);
+  const trainer = entries.find(
+    (entry) => archiveTrainerId(entry.trainer_id) === account && positive(entry.card_id)
+  );
+  const team = trainer?.team_id;
+  if (typeof team !== 'number' || !Number.isSafeInteger(team) || team < 0) return false;
+
+  for (const runner of entries) {
+    const id = archiveTrainerId(runner.trainer_id);
+    const onTeam = runner.team_id === team;
+    const conflictingId = id !== undefined && (id === account) !== onTeam;
+    if (conflictingId || (runner.is_self === true && !onTeam)) {
+      throw new Error('The archive identifies conflicting teams for this trainer.');
     }
   }
+
+  return true;
+}
+
+function archiveFields(races: unknown[], meeting: number | null, account: string) {
+  const fields: Field[] = [];
+  for (const race of races) {
+    const [field] = readFields([race], account);
+    if (!field || !field.entrants.some((entry) => entry.own)) continue;
+
+    const local = object(race) && object(race.capture) ? race.capture : race;
+    if (
+      meeting !== null &&
+      object(local) &&
+      Array.isArray(local.race_horse_data_array) &&
+      typeof local.race_scenario === 'string' &&
+      local.race_scenario.length > 0
+    ) {
+      field.replay = { meeting, round: field.round ?? 0, race: field.number, localPayload: race };
+    }
+
+    fields.push(field);
+  }
+
   if (!fields.length) throw new Error('No races for this trainer were found in the file.');
-  return fields;
+
+  return mergeFields([fields]);
 }
 
 interface Opponent {
