@@ -34,7 +34,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Builds run on our own server. Pull requests from forks build on GitHub, because the server must not
+    # run code from strangers. The server also enforces this itself.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.BUILD_RUNNER || 'ubuntu-latest' }}
     outputs:
       build_script: ${{ steps.plan.outputs.build_script }}
       deploy_target: ${{ steps.plan.outputs.deploy_target }}
@@ -44,6 +46,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Check shell deployment rules
         run: node scripts/test-deploy-assets.cjs
@@ -129,7 +136,9 @@ jobs:
           echo "turnstile_site_key_sha=$(printf '%s' "$BETA_TURNSTILE_SITE_KEY" | sha256sum | awk '{print $1}')" >> "$GITHUB_OUTPUT"
           echo "frontend_config_sha=$(printf '%s:%s' "$BETA_TURNSTILE_SITE_KEY" "$GOOGLE_ANALYTICS_MEASUREMENT" | sha256sum | awk '{print $1}')" >> "$GITHUB_OUTPUT"
 
+      # Our own server builds with its Docker directly and keeps the build cache on disk.
       - name: Set up Docker Buildx
+        if: runner.environment == 'github-hosted'
         uses: docker/setup-buildx-action@v3
 
       - name: Prepare beta app version
@@ -154,12 +163,13 @@ jobs:
             APP_BUILD_VERSION=${{ steps.app_version.outputs.version }}
             APP_BUILD_COMMIT=${{ github.sha }}
             APP_BUILD_ENVIRONMENT=beta
+          # Pull requests are never deployed, so they do not need source maps in Sentry.
           secrets: |
-            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
-            sentry_org=${{ secrets.SENTRY_ORG }}
-          outputs: type=local,dest=${{ runner.temp }}/shell-export
-          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
-          cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
+            sentry_auth_token=${{ github.event_name != 'pull_request' && secrets.SENTRY_AUTH_TOKEN || '' }}
+            sentry_org=${{ github.event_name != 'pull_request' && secrets.SENTRY_ORG || '' }}
+          outputs: type=local,dest=shell-export
+          cache-from: ${{ runner.environment == 'github-hosted' && format('type=gha,scope={0}', env.CACHE_SCOPE) || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && format('type=gha,mode=max,scope={0}', env.CACHE_SCOPE) || '' }}
 
       - name: Verify shell artifact frontend config
         shell: bash
@@ -170,14 +180,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ -n "$SENTRY_ORG" ]] && grep -RFq -- "$SENTRY_ORG" "${{ runner.temp }}/shell-export"; then
+          if [[ -n "$SENTRY_ORG" ]] && grep -RFq -- "$SENTRY_ORG" "shell-export"; then
             echo "::error::The shell artifact contains a private monitoring identifier."
             exit 1
           fi
 
           expected_hash="$(printf '%s' "$BETA_TURNSTILE_SITE_KEY" | sha256sum | awk '{print $1}')"
           found_expected=false
-          mapfile -t built_site_keys < <(find "${{ runner.temp }}/shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/siteKey:\s*"([^"]*)"/g) { print "$1\n" }')
+          mapfile -t built_site_keys < <(find "shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/siteKey:\s*"([^"]*)"/g) { print "$1\n" }')
 
           if [[ ${#built_site_keys[@]} -eq 0 ]]; then
             echo "::error title=Missing BETA Turnstile site key in artifact::No compiled siteKey value was found in the exported JavaScript."
@@ -207,7 +217,7 @@ jobs:
 
           expected_ga_hash="$(printf '%s' "$GOOGLE_ANALYTICS_MEASUREMENT" | sha256sum | awk '{print $1}')"
           found_expected_ga=false
-          mapfile -t built_ga_ids < <(find "${{ runner.temp }}/shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/measurementId:\s*"([^"]*)"/g) { print "$1\n" }')
+          mapfile -t built_ga_ids < <(find "shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/measurementId:\s*"([^"]*)"/g) { print "$1\n" }')
 
           if [[ ${#built_ga_ids[@]} -eq 0 ]]; then
             echo "::error title=Missing BETA Google Analytics measurement ID in artifact::No compiled measurementId value was found in the exported JavaScript."
@@ -226,7 +236,7 @@ jobs:
           fi
 
           expected_app_version="${{ steps.app_version.outputs.version }}"
-          shell_root="${{ runner.temp }}/shell-export/var/www/html/umamoe"
+          shell_root="shell-export/var/www/html/umamoe"
           if [[ ! -f "$shell_root/version.json" ]]; then
             echo "::error title=Missing BETA version manifest::The beta shell artifact does not include version.json."
             exit 1
@@ -245,28 +255,37 @@ jobs:
       # to the path it was saved from, so the deploy jobs read these export paths. Keys have no
       # attempt number, so re-running only a deploy job finds the bundles of its run. GitHub evicts
       # entries unused for 7 days: approve production within that, or re-run the whole workflow.
+      # The path is relative, because the cache only matches if it is the same on both machines.
       - name: Hand the shell bundle to the deploy jobs
         if: github.event_name != 'pull_request'
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/shell-export/var/www/html/umamoe
+          path: shell-export/var/www/html/umamoe
           key: shell-site-${{ github.run_id }}
 
   build_production:
     name: Build Production Shell
-    # The production bundle has its own build:prod config. It is built while beta waits for approval,
-    # so a failing production build shows up before any deploy and the production deploy only ships it.
-    if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta' && (github.ref_name == 'main' || github.ref_name == 'master')
-    needs: build
-    runs-on: ubuntu-latest
+    # The production bundle has its own build:prod config. It is built next to the beta bundle, so the
+    # production deploy only ships it. That deploy also needs the build job, which runs the checks.
+    if: github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'master')
+    # Builds run on our own server. Pull requests from forks build on GitHub, because the server must not
+    # run code from strangers. The server also enforces this itself.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.BUILD_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      # Our own server builds with its Docker directly and keeps the build cache on disk.
       - name: Set up Docker Buildx
+        if: runner.environment == 'github-hosted'
         uses: docker/setup-buildx-action@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Prepare production app version
         id: production_app_version
@@ -354,6 +373,7 @@ jobs:
           pull: true
           build-args: |
             BUILD_SCRIPT=build:prod
+            CHECKS=skip
             FRONTEND_CONFIG_FINGERPRINT=${{ steps.production_frontend_config.outputs.frontend_config_sha }}
             APP_BUILD_VERSION=${{ steps.production_app_version.outputs.version }}
             APP_BUILD_COMMIT=${{ github.sha }}
@@ -361,9 +381,9 @@ jobs:
           secrets: |
             sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
             sentry_org=${{ secrets.SENTRY_ORG }}
-          outputs: type=local,dest=${{ runner.temp }}/production-shell-export
-          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
-          cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
+          outputs: type=local,dest=production-shell-export
+          cache-from: ${{ runner.environment == 'github-hosted' && format('type=gha,scope={0}', env.CACHE_SCOPE) || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && format('type=gha,mode=max,scope={0}', env.CACHE_SCOPE) || '' }}
 
       - name: Verify production API target
         shell: bash
@@ -374,24 +394,24 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ -n "$SENTRY_ORG" ]] && grep -RFq -- "$SENTRY_ORG" "${{ runner.temp }}/production-shell-export"; then
+          if [[ -n "$SENTRY_ORG" ]] && grep -RFq -- "$SENTRY_ORG" "production-shell-export"; then
             echo "::error::The shell artifact contains a private monitoring identifier."
             exit 1
           fi
 
-          if grep -R "https://beta.uma.moe" "${{ runner.temp }}/production-shell-export/var/www/html/umamoe"; then
+          if grep -R "https://beta.uma.moe" "production-shell-export/var/www/html/umamoe"; then
             echo "::error title=Production artifact points to beta::The production shell bundle contains beta.uma.moe URLs."
             exit 1
           fi
 
-          if ! grep -R "https://uma.moe" "${{ runner.temp }}/production-shell-export/var/www/html/umamoe" >/dev/null; then
+          if ! grep -R "https://uma.moe" "production-shell-export/var/www/html/umamoe" >/dev/null; then
             echo "::error title=Production API URL missing::The production shell bundle does not contain the expected uma.moe URL."
             exit 1
           fi
 
           expected_hash="$(printf '%s' "$PROD_TURNSTILE_SITE_KEY" | sha256sum | awk '{print $1}')"
           found_expected=false
-          mapfile -t built_site_keys < <(find "${{ runner.temp }}/production-shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/siteKey:\s*"([^"]*)"/g) { print "$1\n" }')
+          mapfile -t built_site_keys < <(find "production-shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/siteKey:\s*"([^"]*)"/g) { print "$1\n" }')
 
           if [[ ${#built_site_keys[@]} -eq 0 ]]; then
             echo "::error title=Missing PROD Turnstile site key in artifact::No compiled siteKey value was found in the exported JavaScript."
@@ -421,7 +441,7 @@ jobs:
 
           expected_ga_hash="$(printf '%s' "$GOOGLE_ANALYTICS_MEASUREMENT" | sha256sum | awk '{print $1}')"
           found_expected_ga=false
-          mapfile -t built_ga_ids < <(find "${{ runner.temp }}/production-shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/measurementId:\s*"([^"]*)"/g) { print "$1\n" }')
+          mapfile -t built_ga_ids < <(find "production-shell-export/var/www/html/umamoe" -type f -name '*.js' -print0 | xargs -0 perl -ne 'while (/measurementId:\s*"([^"]*)"/g) { print "$1\n" }')
 
           if [[ ${#built_ga_ids[@]} -eq 0 ]]; then
             echo "::error title=Missing PROD Google Analytics measurement ID in artifact::No compiled measurementId value was found in the exported JavaScript."
@@ -440,7 +460,7 @@ jobs:
           fi
 
           expected_app_version="${{ steps.production_app_version.outputs.version }}"
-          shell_root="${{ runner.temp }}/production-shell-export/var/www/html/umamoe"
+          shell_root="production-shell-export/var/www/html/umamoe"
           if [[ ! -f "$shell_root/version.json" ]]; then
             echo "::error title=Missing PROD version manifest::The production shell artifact does not include version.json."
             exit 1
@@ -455,10 +475,11 @@ jobs:
           fi
 
       # Cached like the beta bundles; the cache keeps dotfiles, so --delete removes nothing new.
+      # The path is relative, because the cache only matches if it is the same on both machines.
       - name: Hand the production shell bundle to the deploy job
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/production-shell-export/var/www/html/umamoe
+          path: production-shell-export/var/www/html/umamoe
           key: production-shell-site-${{ github.run_id }}
 
   deploy_beta:
@@ -471,7 +492,7 @@ jobs:
       - name: Take the shell bundle from the build job
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/shell-export/var/www/html/umamoe
+          path: shell-export/var/www/html/umamoe
           key: shell-site-${{ github.run_id }}
           fail-on-cache-miss: true
 
@@ -548,7 +569,7 @@ jobs:
             --exclude 'assets/' \
             --exclude 'statistics/' \
             -e "ssh -o LogLevel=ERROR -p $DEPLOY_PORT" \
-            "${{ runner.temp }}/shell-export/var/www/html/umamoe/" \
+            "shell-export/var/www/html/umamoe/" \
             "$DEPLOY_USER@$DEPLOY_HOST:${{ env.BETA_REMOTE_SHELL_DIR }}/"
 
   deploy_production:
@@ -563,7 +584,7 @@ jobs:
       - name: Take the production shell bundle from the build job
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/production-shell-export/var/www/html/umamoe
+          path: production-shell-export/var/www/html/umamoe
           key: production-shell-site-${{ github.run_id }}
           fail-on-cache-miss: true
 
@@ -638,5 +659,5 @@ jobs:
             --exclude 'assets/' \
             --exclude 'statistics/' \
             -e "ssh -o LogLevel=ERROR -p $DEPLOY_PORT" \
-            "${{ runner.temp }}/production-shell-export/var/www/html/umamoe/" \
+            "production-shell-export/var/www/html/umamoe/" \
             "$DEPLOY_USER@$DEPLOY_HOST:${{ env.PROD_REMOTE_SHELL_DIR }}/"
