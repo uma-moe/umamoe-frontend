@@ -51,12 +51,10 @@
         ? companionRepository
             .getRunDetail(route.accountId, route.runId, true)
             .then((run) => ({ run, isOwner: true }))
-        : companionRepository
-            .getPublicRunShare(route.shareId, true)
-            .then((shared) => ({
-              run: buildDetailFromShared(shared),
-              isOwner: shared.is_owner === true
-            }));
+        : companionRepository.getPublicRunShare(route.shareId, true).then((shared) => ({
+            run: buildDetailFromShared(shared),
+            isOwner: shared.is_owner === true
+          }));
     const [{ run, isOwner }, catalog] = await Promise.all([record, loadCatalog()]);
 
     return {
