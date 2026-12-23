@@ -10,6 +10,7 @@ const outcome: LobbyOutcome = {
   won: false,
   teamWins: 1000,
   canDrawMoods: false,
+  detailsVisible: true,
   replayId: 'race',
   field: {
     round: 3,

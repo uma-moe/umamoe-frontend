@@ -357,7 +357,7 @@
             <span class="date">Updated</span>
             <span></span>
           </div>
-          {#each reports.slice(0, limit) as item (item.account + '/' + item.event)}
+          {#each reports.slice(0, limit) as item, index ((item.account ?? 'anon-' + index) + '/' + item.event + '/' + item.date)}
             {@const title = eventName(item.event)}
             {@const team = lineup(item.cards)}
             {@const live = !item.finished && activePhase(current, item.event, item.region)}
@@ -428,7 +428,7 @@
                 {/if}
               </div>
               <div class="numbers rate">
-                {#if item.kind === 'cm' && item.record}
+                {#if item.kind === 'cm' && item.record && item.account}
                   <Button
                     size="sm"
                     variant="secondary"
@@ -480,14 +480,18 @@
                 {/if}
               </div>
               <span class="date">{recordDate(item.date)}</span>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="enter"
-                href={item.href}
-                ariaLabel={'Open ' + item.name + ' / ' + title}
-                title={team ? 'Open results / ' + team : 'Open results'}
-              />
+              {#if item.href}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="enter"
+                  href={item.href}
+                  ariaLabel={'Open ' + item.name + ' / ' + title}
+                  title={team ? 'Open results / ' + team : 'Open results'}
+                />
+              {:else}
+                <span></span>
+              {/if}
             </div>
           {/each}
         {:else}
@@ -545,7 +549,7 @@
   </section>
 </Card>
 
-{#if aggregate}
+{#if aggregate && aggregate.account}
   <AggregatedWinRate
     {characters}
     title={aggregate.name + ' / ' + eventName(aggregate.event)}

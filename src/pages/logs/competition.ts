@@ -21,11 +21,13 @@ function readReport(row: unknown, kind: Competition) {
   if (
     !fields(row) ||
     row.kind !== kind ||
-    typeof row.account_id !== 'string' ||
-    !/^\d{1,20}$/.test(row.account_id) ||
     !Array.isArray(row.cards) ||
     typeof row.updated_at !== 'string'
   )
+    throw new Error('Invalid competition report');
+
+  const anonymous = kind === 'cm' && row.account_id == null;
+  if (!anonymous && (typeof row.account_id !== 'string' || !/^\d{1,20}$/.test(row.account_id)))
     throw new Error('Invalid competition report');
 
   const event = integer(row.event, 1);
@@ -34,19 +36,22 @@ function readReport(row: unknown, kind: Competition) {
   }
 
   const region: CompetitionRegion = row.region === 'jp' ? 'jp' : 'global';
+  const account = anonymous ? null : (row.account_id as string);
   const summary = {
     event,
     finished: row.final_played === true || (optionalCount(row.final) ?? 0) > 0,
-    account: row.account_id,
-    name:
-      typeof row.name === 'string' && row.name.trim()
+    anonymous,
+    account,
+    name: anonymous
+      ? 'Anonymous'
+      : typeof row.name === 'string' && row.name.trim()
         ? row.name.trim()
-        : 'Trainer ' + row.account_id,
+        : 'Trainer ' + account,
     date: row.updated_at,
     cards: row.cards.slice(0, 3).map((id: unknown) => integer(id, 1)),
-    href:
-      `/logs/${kind}/${row.account_id}/${event}` +
-      (kind === 'cm' && region === 'jp' ? '?region=jp' : ''),
+    href: account
+      ? `/logs/${kind}/${account}/${event}` + (kind === 'cm' && region === 'jp' ? '?region=jp' : '')
+      : null,
     record: teamRecord(row.wins, row.losses)
   };
   if (kind === 'cm') {

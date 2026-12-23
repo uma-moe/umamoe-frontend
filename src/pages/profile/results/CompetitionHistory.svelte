@@ -27,7 +27,7 @@
     items: RaceResult[];
     runnerName: (r: Runner) => string;
     runnerCard: (r: Runner) => number | undefined;
-    onrunner: (event: RaceResult, runner: Runner) => void;
+    onrunner?: (event: RaceResult, runner: Runner) => void;
     initialEventId?: number;
     reportEventId?: number;
     characters: ReadonlyMap<number, CharacterData>;
@@ -358,14 +358,16 @@
                 <small>Finish order unavailable</small>
               {/if}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              ariaLabel={'Details for ' + runnerName(row)}
-              onclick={() => onrunner(event, row)}
-            >
-              Details
-            </Button>
+            {#if onrunner}
+              <Button
+                variant="secondary"
+                size="sm"
+                ariaLabel={'Details for ' + runnerName(row)}
+                onclick={() => onrunner(event, row)}
+              >
+                Details
+              </Button>
+            {/if}
           </div>
         {:else}
           <EmptyState

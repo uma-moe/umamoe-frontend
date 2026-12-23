@@ -197,7 +197,7 @@
     {characters}
     {runnerName}
     {runnerCard}
-    onrunner={runnerReport}
+    onrunner={isOwner ? runnerReport : undefined}
     {reportEventId}
     {initialEventId}
   >
@@ -280,14 +280,17 @@
         {#if item.runners.length}
           {@render runnerStats({ ...item, fields })}
         {/if}
-        {#if fields.length || item.rounds.length || isOwner}
+        {#if fields.length || item.rounds.some((row) => row.round > 0) || isOwner}
           {#key item.id}
             <RaceFields
               bind:lobby={
                 () =>
                   selectedLobby?.meeting === item.id
                     ? selectedLobby
-                    : mostUnexpected(outcomes, moods.mode),
+                    : mostUnexpected(
+                        outcomes.filter((row) => row.detailsVisible),
+                        moods.mode
+                      ),
                 (value) => (selectedLobby = value)
               }
               {fields}

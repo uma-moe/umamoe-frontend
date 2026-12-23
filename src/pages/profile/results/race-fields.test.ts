@@ -148,6 +148,14 @@ it('connects each lineup to its recorded round and leaves unlabelled races separ
   expect(groups[3]).toMatchObject({ entries: [{ index: 0 }] });
 });
 
+it('labels round 0 with recorded wins or losses as Recorded races', () => {
+  const replayRecap = readRounds([{ cm_id: 3, round_no: 0, wins: 35, losses: 25 }]);
+  const registration = readRounds([{ cm_id: 3, round_no: 0, wins: 0, losses: 0 }]);
+
+  expect(fieldRounds([], 3, replayRecap)[0]?.label).toBe('Recorded races');
+  expect(fieldRounds([], 3, registration)[0]?.label).toBe('Registration');
+});
+
 it('counts each opposing outfit once per race and links only their own wins', () => {
   const ownWin = {
     race_num: 1,

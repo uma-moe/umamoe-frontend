@@ -182,6 +182,36 @@ it('retains the recorded places and separates equal race numbers in different ro
   expect(recorded.entrants[0]?.gate).toBeUndefined();
 });
 
+it('keeps aggregate odds while hiding individual race details when race_details_visible is false', () => {
+  const outcomes = readOutcomes([
+    {
+      ...race,
+      round_no: 1,
+      race_num: 1,
+      team_wins: 600,
+      dealt_team_wins: 500,
+      won: true,
+      race_details_visible: false,
+      replay_available: true,
+      replay_id: 'secret-id',
+      runners: [{ team_id: 1, card_id: 101101, is_self: true, rank: 1 }]
+    }
+  ]);
+
+  expect(outcomes[0]).toMatchObject({
+    detailsVisible: false,
+    replayId: undefined,
+    canReconstruct: false,
+    field: undefined
+  });
+  expect(compareWins(outcomes, 'dealt')).toMatchObject({
+    races: 1,
+    wins: 1,
+    calculated: '50%'
+  });
+  expect(meetingFields([], outcomes, 'dealt')).toEqual([]);
+});
+
 it('combines the specific odds of each matched race and counts tied totals in both tails', () => {
   const outcomes = readOutcomes([
     { ...race, team_wins: 200, won: true },

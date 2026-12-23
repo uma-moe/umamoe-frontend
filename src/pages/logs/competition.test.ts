@@ -67,6 +67,22 @@ describe('competition uploads', () => {
     expect(() => readReports([{ ...row, cards: [null] }], 'cm')).toThrow();
   });
 
+  it('accepts anonymous CM reports without a trainer link', () => {
+    const [anon] = readReports(
+      [{ ...row, account_id: null, name: null, cards: [], anonymous: true }],
+      'cm'
+    );
+    expect(anon).toMatchObject({
+      anonymous: true,
+      account: null,
+      name: 'Anonymous',
+      href: null,
+      cards: [],
+      record: { rate: '0%' }
+    });
+    expect(() => readReports([{ ...row, kind: 'loh', account_id: null }], 'loh')).toThrow();
+  });
+
   it('keeps Logs routes out of search and accepts only known login destinations', () => {
     for (const path of [
       '/logs',
