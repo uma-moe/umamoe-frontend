@@ -39,6 +39,7 @@ import {
   parseFollowedFriendRentalList,
   parseLiveCareerEvent,
   careerPacketLineage,
+  careerPacketRunId,
   careerPacketTrainee,
   extractPacketWinSaddleIds,
   parseLiveCareerFactors,
@@ -94,6 +95,7 @@ import {
   isLateCareerSessionFrame,
   readCareerSessionState,
   transitionCareerSession,
+  type CareerSessionFrame,
   type CareerSessionState
 } from './companion-career-session';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './companion-worker';
@@ -1008,6 +1010,8 @@ export class CompanionBridgeSession {
   }
 
   #endFinishedCareer(cardId: number): void {
+    const runId = careerPacketRunId(this.livePacket);
+
     this.liveTurn = null;
     this.liveTurnAt = null;
     this.livePacket = null;
@@ -1025,13 +1029,14 @@ export class CompanionBridgeSession {
     this.liveTurnHistory = [];
     this.careerSession = transitionCareerSession(this.careerSession, {
       type: 'career-finished',
-      cardId
+      cardId,
+      runId
     });
   }
 
-  // Late frames of a finished career must not bring it back. A new career starts at turn 0 or 1.
-  #isLateFrameOfFinishedCareer(cardId: number, turn: number): boolean {
-    return isLateCareerSessionFrame(this.careerSession, cardId, turn);
+  // Late frames of a finished career must not bring it back.
+  #isLateFrameOfFinishedCareer(frame: CareerSessionFrame): boolean {
+    return isLateCareerSessionFrame(this.careerSession, frame);
   }
 
   #clearStaleRacePreview(turn: number): void {
@@ -1046,7 +1051,12 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
-    if (this.#isLateFrameOfFinishedCareer(turn.card_id, turn.turn)) return;
+    const isLateFrame = this.#isLateFrameOfFinishedCareer({
+      cardId: turn.card_id,
+      turn: turn.turn,
+      runId: null
+    });
+    if (isLateFrame) return;
 
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     this.#clearStaleRacePreview(turn.turn);
@@ -1131,7 +1141,12 @@ export class CompanionBridgeSession {
 
   // Returns whether the live packet changed.
   #receiveLivePacket(packet: LiveCareerPacketPayload, timestamp: string): boolean {
-    if (this.#isLateFrameOfFinishedCareer(packet.card_id, packet.turn)) return false;
+    const isLateFrame = this.#isLateFrameOfFinishedCareer({
+      cardId: packet.card_id,
+      turn: packet.turn,
+      runId: careerPacketRunId(packet)
+    });
+    if (isLateFrame) return false;
 
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     if (shouldAcceptCareerPacket(this.livePacket, packet)) {
@@ -1528,7 +1543,12 @@ export class CompanionBridgeSession {
   }
 
   #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
-    if (this.#isLateFrameOfFinishedCareer(phasePayload.card_id, phasePayload.turn)) return;
+    const isLateFrame = this.#isLateFrameOfFinishedCareer({
+      cardId: phasePayload.card_id,
+      turn: phasePayload.turn,
+      runId: null
+    });
+    if (isLateFrame) return;
 
     this.#clearStaleRacePreview(phasePayload.turn);
     if (

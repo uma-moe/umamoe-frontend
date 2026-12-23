@@ -72,6 +72,26 @@ async function connectSession(token: string) {
   return { transport, session };
 }
 
+function lastTurnPacketEnvelope(messageId: string, runId: number): ClientEnvelope {
+  return {
+    protocolVersion: 1,
+    messageId,
+    sequence: 1,
+    timestamp: '2026-12-16T01:00:00Z',
+    type: 'career.packet',
+    mode: 'snapshot',
+    payload: {
+      capture_id: `cap-${messageId}`,
+      turn: 78,
+      card_id: 100601,
+      scenario_id: 5,
+      kind: 'home',
+      career_static: { chara_info: { single_mode_chara_id: runId } },
+      data: {}
+    }
+  };
+}
+
 function finishSparksEnvelope(messageId: string, cardId: number): ClientEnvelope {
   return {
     protocolVersion: 1,
@@ -1041,7 +1061,7 @@ describe('CompanionBridgeSession', () => {
     expect(session.livePacket).toBeNull();
     expect(session.livePhase).toBeNull();
     expect(session.liveFactors).toBeNull();
-    expect(session.careerSession).toEqual({ kind: 'finished', finishedCardId: 100601 });
+    expect(session.careerSession).toMatchObject({ kind: 'finished', finishedCardId: 100601 });
 
     transport.emit(homePacket('late-home', 78));
     transport.emit({
@@ -1076,7 +1096,7 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveTurn).toBeNull();
     expect(session.liveEvent).toBeNull();
     expect(session.livePhase).toBeNull();
-    expect(session.careerSession).toEqual({ kind: 'finished', finishedCardId: 100601 });
+    expect(session.careerSession).toMatchObject({ kind: 'finished', finishedCardId: 100601 });
 
     transport.emit(homePacket('next-career', 1));
     expect(session.livePacket?.turn).toBe(1);
@@ -1085,6 +1105,23 @@ describe('CompanionBridgeSession', () => {
 
     session.stop();
     expect(session.careerSession).toEqual({ kind: 'none' });
+  });
+
+  it('shows a second idle run of the same trainee and still rejects late frames of the first', async () => {
+    const { transport, session } = await connectSession('tok-back-to-back');
+    transport.emit(lastTurnPacketEnvelope('first-run', 1720));
+    transport.emit(veteranDeltaEnvelope('first-finish', { card_id: 100601 }));
+
+    transport.emit(lastTurnPacketEnvelope('first-late', 1720));
+    expect(session.livePacket).toBeNull();
+
+    transport.emit(lastTurnPacketEnvelope('second-run', 1721));
+    expect(session.livePacket?.capture_id).toBe('cap-second-run');
+    expect(session.careerSession).toEqual({ kind: 'none' });
+
+    transport.emit(veteranDeltaEnvelope('second-finish', { card_id: 100601 }));
+    expect(session.livePacket).toBeNull();
+    session.stop();
   });
 
   it('ignores a borrowed parent that arrives as the only new veteran', async () => {

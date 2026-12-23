@@ -15,9 +15,14 @@ describe('career session state machine', () => {
 
     const finished = transitionCareerSession(INITIAL_CAREER_SESSION, {
       type: 'career-finished',
-      cardId: 100601
+      cardId: 100601,
+      runId: 1720
     });
-    expect(finished).toEqual({ kind: 'finished', finishedCardId: 100601 });
+    expect(finished).toEqual({
+      kind: 'finished',
+      finishedCardId: 100601,
+      finishedRunId: 1720
+    });
     expect(isCareerSessionFinished(finished)).toBe(true);
     expect(isCareerSessionFinished(INITIAL_CAREER_SESSION)).toBe(false);
   });
@@ -25,7 +30,8 @@ describe('career session state machine', () => {
   it('clears the finished marker on a new run frame or clear', () => {
     const finished = transitionCareerSession(INITIAL_CAREER_SESSION, {
       type: 'career-finished',
-      cardId: 100601
+      cardId: 100601,
+      runId: 1720
     });
 
     expect(transitionCareerSession(finished, { type: 'run-frame' })).toEqual({ kind: 'none' });
@@ -39,24 +45,41 @@ describe('career session state machine', () => {
   });
 
   it('treats only later frames of the finished card or cardless frames as late', () => {
-    const finished: CareerSessionState = { kind: 'finished', finishedCardId: 100601 };
+    const finished: CareerSessionState = {
+      kind: 'finished',
+      finishedCardId: 100601,
+      finishedRunId: null
+    };
+    const lateFrame = { cardId: 100601, turn: 78, runId: null };
 
-    expect(isLateCareerSessionFrame({ kind: 'none' }, 100601, 78)).toBe(false);
-    expect(isLateCareerSessionFrame(finished, 100601, 78)).toBe(true);
-    expect(isLateCareerSessionFrame(finished, 0, 78)).toBe(true);
-    expect(isLateCareerSessionFrame(finished, 100601, 1)).toBe(false);
-    expect(isLateCareerSessionFrame(finished, 100602, 78)).toBe(false);
+    expect(isLateCareerSessionFrame({ kind: 'none' }, lateFrame)).toBe(false);
+    expect(isLateCareerSessionFrame(finished, lateFrame)).toBe(true);
+    expect(isLateCareerSessionFrame(finished, { ...lateFrame, cardId: 0 })).toBe(true);
+    expect(isLateCareerSessionFrame(finished, { ...lateFrame, turn: 1 })).toBe(false);
+    expect(isLateCareerSessionFrame(finished, { ...lateFrame, cardId: 100602 })).toBe(false);
+  });
+
+  it('accepts a last-turn frame of the same card only when its run id differs', () => {
+    const finished: CareerSessionState = {
+      kind: 'finished',
+      finishedCardId: 100601,
+      finishedRunId: 1720
+    };
+    const lastTurnFrame = { cardId: 100601, turn: 78 };
+
+    expect(isLateCareerSessionFrame(finished, { ...lastTurnFrame, runId: 1721 })).toBe(false);
+    expect(isLateCareerSessionFrame(finished, { ...lastTurnFrame, runId: 1720 })).toBe(true);
+    expect(isLateCareerSessionFrame(finished, { ...lastTurnFrame, runId: null })).toBe(true);
   });
 
   it('reads mirrored session state and falls back to none for missing or malformed values', () => {
+    const finished = { kind: 'finished', finishedCardId: 100601, finishedRunId: 1720 };
+    expect(readCareerSessionState(finished)).toEqual(finished);
     expect(readCareerSessionState({ kind: 'finished', finishedCardId: 100601 })).toEqual({
-      kind: 'finished',
-      finishedCardId: 100601
+      ...finished,
+      finishedRunId: null
     });
-    expect(readCareerSessionState({ kind: 'finished', finishedCardId: 100601.9 })).toEqual({
-      kind: 'finished',
-      finishedCardId: 100601
-    });
+    expect(readCareerSessionState({ ...finished, finishedCardId: 100601.9 })).toEqual(finished);
     expect(readCareerSessionState({ kind: 'none' })).toBe(INITIAL_CAREER_SESSION);
     expect(readCareerSessionState({ kind: 'live' })).toBe(INITIAL_CAREER_SESSION);
     expect(readCareerSessionState(undefined)).toBe(INITIAL_CAREER_SESSION);

@@ -1069,6 +1069,11 @@ function parseFactorEntries(raw: unknown): number[] {
   return ids;
 }
 
+export function careerPacketRunId(packet: LiveCareerPacketPayload | null): number | null {
+  const runId = asInt(packet?.career_static.chara_info?.single_mode_chara_id);
+  return runId > 0 ? runId : null;
+}
+
 export function careerPacketLineage(packet: LiveCareerPacketPayload | null | undefined) {
   if (!packet) return;
 
