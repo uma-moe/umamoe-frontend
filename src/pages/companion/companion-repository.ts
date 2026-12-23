@@ -115,8 +115,14 @@ export interface RaceReplayRow {
   race_kind: string;
   race_id: number | null;
   cm_id: number | null;
-  r2_key: string;
+  round_no?: number | null;
+  race_num?: number | null;
+  room_id?: number | null;
+  course_id?: number | null;
+  random_seed?: number | null;
+  r2_key: string | null;
   r2_size_bytes: number | null;
+  sim_status?: string | null;
   summary: Record<string, unknown>;
   share_id: string | null;
   visibility: 'private' | 'unlisted' | 'public';

@@ -747,7 +747,7 @@ describe('CompanionIngestForwarder', () => {
   });
 
   describe('expanded telemetry forwarding and gacha rarity inference', () => {
-    it('routes economy, play rewards, missions, CM stats, LoH, TT cutoffs, and events through batch ingest', async () => {
+    it('routes economy, play rewards, missions, CM stats, LoH, TT cutoffs, events, and races through batch ingest with exact schemas', async () => {
       const batchPoster = vi.fn(async (items: Array<{ type: string; payload: unknown }>) => ({
         status: 'ok' as const,
         total: items.length,
@@ -763,7 +763,15 @@ describe('CompanionIngestForwarder', () => {
         makeEnvelope({
           sequence: 1,
           type: 'account.economy',
-          payload: { carats: 12000, monies: 500000, support_pt: 80000, items: { '59': 4 } }
+          payload: {
+            capture_id: 'eco-1',
+            day: '2026-12-23',
+            observed_at: '2026-12-23T09:00:00Z',
+            kind: 'delta',
+            source: 'gacha',
+            deltas: { carats_free: -1500, monies: 2500 },
+            balances: { carats_free: 10500, monies: 502500 }
+          }
         })
       );
       forwarder.ingestEnvelope(
@@ -788,7 +796,10 @@ describe('CompanionIngestForwarder', () => {
         makeEnvelope({
           sequence: 4,
           type: 'cm.chara_stats',
-          payload: { cm_id: 22, entries: [{ trained_chara_id: 1001, wins: 3, races: 5 }] }
+          payload: {
+            cm_id: 22,
+            stats: [{ trained_chara_id: 1001, win_count: 3, race_count: 5 }]
+          }
         })
       );
       forwarder.ingestEnvelope(
@@ -802,7 +813,11 @@ describe('CompanionIngestForwarder', () => {
         makeEnvelope({
           sequence: 6,
           type: 'loh.rankings',
-          payload: { heroes_id: 4, entries: [{ rank: 96, score: 31200 }] }
+          payload: {
+            heroes_id: 4,
+            borders: [{ ranking_range_id: 96, league_score: 31200 }],
+            ranking_entries: [{ rank: 1, viewer_id: 999, league_score: 33000, snapshot_id: 1 }]
+          }
         })
       );
       forwarder.ingestEnvelope(
@@ -816,14 +831,32 @@ describe('CompanionIngestForwarder', () => {
         makeEnvelope({
           sequence: 8,
           type: 'events.record',
-          payload: { event_type: 'story', event_id: 401, score: 90000 }
+          payload: { event_type: 'story_event', event_id: 401, score: 90000 }
+        })
+      );
+      forwarder.ingestEnvelope(
+        makeEnvelope({
+          sequence: 9,
+          type: 'race.data',
+          payload: {
+            capture_id: 'race-cap-1',
+            race_kind: 'cm',
+            active: true,
+            captured_at_ms: 1798000000000,
+            replay_id: '08d78028-5df6-5314-af28-41095ddeec2f',
+            race_id: 600027,
+            cm_id: 23,
+            course_id: 10504,
+            summary: { round_no: 2, race_num: 3, room_id: 777, random_seed: 42 },
+            payload: { race_horse_data_array: [{ frame_order: 1, card_id: 100101 }] }
+          }
         })
       );
 
       await forwarder.flush();
 
-      const sentTypes = batchPoster.mock.calls.flatMap(([items]) => items.map((i) => i.type));
-      expect(sentTypes).toEqual([
+      const sentItems = batchPoster.mock.calls.flatMap(([items]) => items);
+      expect(sentItems.map((i) => i.type)).toEqual([
         'economy',
         'play_rewards',
         'achievements',
@@ -831,8 +864,40 @@ describe('CompanionIngestForwarder', () => {
         'loh_result',
         'loh_rankings',
         'tt_cutoff',
-        'event_record'
+        'event_record',
+        'race_replay'
       ]);
+
+      const eco = sentItems[0]?.payload as Record<string, unknown>;
+      expect(eco.capture_id).toBe('eco-1');
+      expect(eco.kind).toBe('daily_delta');
+      expect(eco.totals).toEqual({ carats_free_out: 1500, monies_in: 2500 });
+      expect(Array.isArray(eco.carat_deltas)).toBe(true);
+
+      const ach = sentItems[2]?.payload as { items: Array<Record<string, unknown>> };
+      expect(ach.items[0]).toMatchObject({
+        kind: 'achievement',
+        item_id: 901,
+        meta_json: { category: 'mission', completed: true, progress: 5 }
+      });
+
+      const cmStats = sentItems[3]?.payload as Record<string, unknown>;
+      expect(Array.isArray(cmStats.stats)).toBe(true);
+      expect(cmStats.entries).toBeUndefined();
+
+      const lohRank = sentItems[5]?.payload as Record<string, unknown>;
+      expect(Array.isArray(lohRank.borders)).toBe(true);
+      expect(Array.isArray(lohRank.ranking_entries)).toBe(true);
+      expect(lohRank.entries).toBeUndefined();
+
+      const race = sentItems[8]?.payload as Record<string, unknown>;
+      expect(race.replay_id).toBe('08d78028-5df6-5314-af28-41095ddeec2f');
+      expect(race.race_kind).toBe('cm');
+      expect(race.cm_id).toBe(23);
+      expect(race.round_no).toBe(2);
+      expect(race.race_num).toBe(3);
+      expect(race.course_id).toBe(10504);
+      expect(race.random_seed).toBe(42);
     });
 
     it('infers support rarity from card ID tier and never inflates unknown character rarity to 3', async () => {
