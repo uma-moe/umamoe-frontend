@@ -6,30 +6,10 @@
     fluid?: boolean;
   }
 
-  /** Below this width a traced outline is thinner than a pixel, so the mark sweeps its fill instead. */
-  const FILL_ONLY_WIDTH = 40;
-
   let { size = 36, label = 'uma.moe', animated = false, fluid = false }: Props = $props();
-  let renderedWidth = $state(0);
   let motionAllowed = $state(false);
   let drawing: SVGSVGElement | undefined = $state();
   const id = $props.id();
-  const fillOnly = $derived((renderedWidth || size) < FILL_ONLY_WIDTH);
-
-  function measureMark(mark: HTMLElement) {
-    // Let the loading frame settle before observing marks that may disappear on first paint.
-    const observer = new ResizeObserver(() => (renderedWidth = mark.clientWidth));
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => observer.observe(mark));
-    });
-
-    return {
-      destroy() {
-        cancelAnimationFrame(frame);
-        observer.disconnect();
-      }
-    };
-  }
 
   $effect(() => {
     if (!animated) return;
@@ -52,11 +32,9 @@
 {#if animated}
   <span
     class="mark loading-mark"
-    class:fill-only={fillOnly}
-    use:measureMark
     style:width={fluid ? '100%' : size + 'px'}
     style:height={fluid ? '100%' : size + 'px'}
-    style:--logo-stroke={Math.max(6, 900 / (renderedWidth || size))}
+    style:--logo-stroke={Math.max(6, 900 / size)}
     style:--logo-paint={'url(#' + id + '-paint)'}
     role={label ? 'img' : undefined}
     aria-label={label || undefined}
@@ -138,7 +116,7 @@
         <use href={'#' + id + '-head'} />
         <use href={'#' + id + '-mane'} />
       </g>
-      {#if motionAllowed && !fillOnly}
+      {#if motionAllowed}
         <g
           class="outline"
           clip-path={'url(#' + id + '-outline-clip)'}
@@ -198,6 +176,9 @@
     flex: none;
     object-fit: contain;
   }
+  .loading-mark {
+    container: loading-mark / inline-size;
+  }
   .art {
     display: block;
     width: 100%;
@@ -205,6 +186,7 @@
     fill: var(--logo-paint);
     stroke: var(--logo-paint);
     stroke-width: var(--logo-stroke);
+    stroke-width: max(6, calc(900px / 100cqw));
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -219,18 +201,25 @@
   :global(:root[data-theme='light']) .trace-ink {
     stroke: #000;
   }
-  /* A sub-pixel stroke only blurs a small mark's edge. */
-  .fill-only .art {
-    stroke: none;
-  }
-  /* The faint silhouette keeps the mark in view while the trace and fill sweep across it. */
   @media (prefers-reduced-motion: no-preference) {
     .base {
       opacity: 0.16;
     }
-    .fill-only .base {
-      fill: currentColor;
-      opacity: 0.3;
+  }
+
+  /* At small sizes a subpixel outline blurs the edge of the mark. */
+  @container loading-mark (width < 40px) {
+    .art {
+      stroke: none;
+    }
+    .outline {
+      display: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .base {
+        fill: currentColor;
+        opacity: 0.3;
+      }
     }
   }
 </style>
