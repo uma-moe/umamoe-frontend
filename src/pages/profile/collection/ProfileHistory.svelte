@@ -60,7 +60,7 @@
   let historySection: HTMLDivElement;
   let offset = $state(0);
   let pageSearch = $state('');
-  let source = $state('');
+  let source = $derived<string>(router.route.search.source === 'cm' ? 'cm' : '');
   const replayKinds = new SvelteSet<string>();
   let replayResults = $state.raw<ReadonlyMap<string, LobbyOutcome>>(new Map());
   const hasMeetings = $derived(replayKinds.has('cm') || replayKinds.has('champions_meeting'));
@@ -137,6 +137,12 @@
     source = value;
     pageSearch = '';
     offset = 0;
+
+    const url = new URL(location.href);
+    if (value === 'cm') url.searchParams.set('source', value);
+    else url.searchParams.delete('source');
+
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   }
 
   function toggleSort(column: RunColumn) {

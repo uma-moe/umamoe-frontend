@@ -164,11 +164,23 @@
   {:else}
     <Card padding="sm">
       <EmptyState
-        title="No meetings recorded"
+        title={isOwner ? 'No CM rounds synced' : 'No meetings recorded'}
         icon="trophy"
-        description="No Champions Meeting results have been shared."
+        description={isOwner
+          ? 'Companion syncs completed races from the current round. Older races may be saved as replays.'
+          : 'No Champions Meeting results have been shared.'}
       >
         {#snippet actions()}
+          {#if isOwner}
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="play"
+              href={'/profile/' + accountId + '/replays?source=cm'}
+            >
+              View CM replays
+            </Button>
+          {/if}
           {#if isOwner && loadState === 'ready'}
             <Button
               size="sm"

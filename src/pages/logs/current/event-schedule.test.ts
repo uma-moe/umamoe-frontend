@@ -14,6 +14,7 @@ describe('current competition', () => {
     ]);
     const data: CompetitionResults = {
       kind: 'meetings',
+      runnersUnavailable: false,
       phases: [
         { ...round, phase: 2, start: 2000, end: 2999 },
         { ...round, id: 3, start: 3000, end: 3400 },
@@ -39,6 +40,7 @@ describe('current competition', () => {
     const rounds = readRounds([{ cm_id: 2, round_no: 1, region: 'jp', wins: 3, losses: 2 }]);
     const data: CompetitionResults = {
       kind: 'meetings',
+      runnersUnavailable: false,
       phases: [round, jp],
       catalog: new Map(),
       items: meetingResults(rounds, [], new Map()),

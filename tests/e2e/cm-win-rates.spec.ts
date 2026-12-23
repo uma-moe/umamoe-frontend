@@ -290,3 +290,48 @@ test('CM losses show all teams, and open the exact seeded race from its own play
   await expect(build).toContainText(/1,?200/);
   expect(requests).toHaveLength(2);
 });
+
+test('synced rounds survive a missing runner endpoint and retry restores runner details', async ({
+  page
+}) => {
+  await mockOwnerProfile(page, []);
+  await page.route(cm, (route) =>
+    route.fulfill({ json: [{ cm_id: 1, round_no: 1, wins: 3, losses: 2 }] })
+  );
+  await page.route(cm + '/chara-stats', (route) =>
+    route.fulfill({
+      json: [{ cm_id: 1, trained_chara_id: 11, card_id: 101101, race_count: 5, win_count: 3 }]
+    })
+  );
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ status: 404, json: {} }), {
+    times: 1
+  });
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ status: 404, json: {} }));
+
+  await page.goto(report);
+  const history = page.getByRole('region', { name: 'Competition history' });
+  await expect(history.getByRole('row', { name: 'Round 1 3W / 2L 60%' })).toBeVisible();
+  const error = page.getByRole('status').filter({ hasText: 'Runner stats unavailable' });
+  await error.getByRole('button', { name: 'Retry' }).click();
+
+  await expect(error).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Runner performance' })).toBeVisible();
+});
+
+test('owners can find their CM recordings even when the simulations API is offline', async ({
+  page
+}) => {
+  await mockOwnerProfile(page, []);
+  await page.route(cm, (route) => route.fulfill({ json: [] }));
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ json: [] }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route('**/api/v4/companion/replays/' + accountId + '**', (route) =>
+    route.fulfill({ json: [] })
+  );
+
+  await page.goto(report);
+  await page.getByRole('link', { name: 'View CM replays' }).click();
+
+  await expect(page).toHaveURL('/profile/' + accountId + '/replays?source=cm');
+  await expect(page.getByRole('radio', { name: 'Champions Meeting' })).toBeChecked();
+});

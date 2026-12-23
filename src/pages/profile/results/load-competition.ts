@@ -28,7 +28,7 @@ export async function loadCompetition(section: 'cm' | 'loh', id: string, signal?
     };
   }
 
-  const [{ results, runners }, catalog] = await Promise.all([
+  const [{ results, runners, runnersUnavailable }, catalog] = await Promise.all([
     recordsRepository.meetings(id, signal),
     catalogRequest
   ]);
@@ -37,6 +37,7 @@ export async function loadCompetition(section: 'cm' | 'loh', id: string, signal?
 
   return {
     kind: 'meetings' as const,
+    runnersUnavailable,
     phases: catalog.phases,
     unavailable: catalog.unavailable,
     catalog: meetings,

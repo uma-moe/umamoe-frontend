@@ -4,6 +4,7 @@ import { readActivity } from '../collection/pulls/trends/pull-stats';
 import { readLuck, readPullComparison } from '../collection/luck';
 import { readPopulation, type PopulationKind } from './collection-progress';
 import { appHttp } from '@/services/http/app-http';
+import { HttpError } from '@/services/http/http-client';
 import { companionRepository, type GameRegion } from '@/pages/companion/companion-repository';
 import {
   fields,
@@ -17,6 +18,14 @@ import {
 } from './records-data';
 
 export const scoutPageSize = 500;
+
+function canShowRoundsWithoutRunners(error: unknown) {
+  if (error instanceof HttpError) {
+    return error.status === 404 || error.status >= 500;
+  }
+
+  return error instanceof TypeError;
+}
 
 export const recordsRepository = {
   async replay(accountId: string, replayId: string, signal: AbortSignal) {
@@ -78,11 +87,27 @@ export const recordsRepository = {
   },
   async meetings(accountId: string, signal?: AbortSignal) {
     const url = '/api/v4/companion/cm/' + encodeURIComponent(accountId);
-    const [results, runners] = await Promise.all([
-      appHttp.request<unknown>(url, { signal }),
-      appHttp.request<unknown>(url + '/chara-stats', { signal })
+    const [results, stats] = await Promise.all([
+      appHttp.request<unknown>(url, { signal, cache: 'no-store' }).then(readRounds),
+      appHttp.request<unknown>(url + '/chara-stats', { signal, cache: 'no-store' }).then(
+        (data) => ({ available: true as const, runners: readRunners(data, 'cm') }),
+        (error: unknown) => {
+          if (!canShowRoundsWithoutRunners(error)) throw error;
+
+          return { available: false as const, error };
+        }
+      )
     ]);
-    return { results: readRounds(results), runners: readRunners(runners, 'cm') };
+    signal?.throwIfAborted();
+
+    // Runner history can be the only source of a cup. Never show an empty list after a partial failure.
+    if (!stats.available && !results.length) throw stats.error;
+
+    return {
+      results,
+      runners: stats.available ? stats.runners : [],
+      runnersUnavailable: !stats.available
+    };
   },
   async leagues(accountId: string) {
     const data = await companionRepository.getLohResults(accountId);

@@ -70,6 +70,12 @@
     return loadCompetition(section, id);
   }
 
+  function retryResults() {
+    if (tracker) return tracker.refresh();
+
+    attempt++;
+  }
+
   function refresh(event: number) {
     if (tracker) return tracker.refresh();
 
@@ -193,17 +199,24 @@
     label="Loading results"
   />
 {:then data}
-  {#if data.kind !== 'events' && data.unavailable && !tracker}
+  {@const calendarError = data.kind !== 'events' && data.unavailable && !tracker}
+  {@const runnerError = data.kind === 'meetings' && data.runnersUnavailable}
+  {#if calendarError || runnerError}
     <div
-      class="calendar-error"
+      class="results-error"
       role="status"
     >
-      Event calendar unavailable
+      {#if calendarError}
+        Event calendar unavailable
+      {/if}
+      {#if runnerError}
+        Runner stats unavailable
+      {/if}
       <Button
         variant="ghost"
         size="sm"
         icon="refresh"
-        onclick={() => attempt++}
+        onclick={retryResults}
       >
         Retry
       </Button>
@@ -277,7 +290,7 @@
   <Card padding="sm">
     <RecordError
       {error}
-      retry={() => attempt++}
+      retry={retryResults}
     />
   </Card>
 {/await}
