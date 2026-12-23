@@ -2,6 +2,7 @@ import { contentUrl } from '@/lib/content-html';
 import { loadCharacterNames } from '@/lib/game-data/characters';
 import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
 import { timelineImage } from '@/lib/game-assets/timeline-artwork';
+import { readScoutBanners } from '@/lib/timeline/events/scout-banners';
 import {
   timelinePickups,
   type TimelinePickupCatalog
@@ -62,6 +63,7 @@ interface RawTimelineEvent {
 }
 
 interface TimelineResource {
+  scout_banners?: unknown;
   events?: RawTimelineEvent[];
   anniversaries?: {
     index?: number;
@@ -333,6 +335,7 @@ export const timelineRepository = {
         return {
           events,
           anniversaries,
+          scoutBanners: readScoutBanners(resource.scout_banners),
           calculation: toTimelineCalculation(resource.calculation),
           preliminary: toTimelinePreliminarySummary(resource.preliminary),
           catalog

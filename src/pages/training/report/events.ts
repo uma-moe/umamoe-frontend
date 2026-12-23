@@ -42,15 +42,26 @@ export function eventLog(
     const actionNotes = notes.join(' / ');
 
     for (const note of scenarioNotes(step)) add('Scenario', note);
+
+    const taken: string[] = [];
+    const offered: string[] = [];
     for (const f of row.offeredFacilities) {
       for (const partner of f.partners) {
         if (!partner.cardId) continue;
         const name = cardName(partner.cardId);
-        const result = f.isChosen ? 'taken' : 'offered';
-        if (partner.isRainbow) add('Friendship', name + ' / ' + result);
+        if (partner.isRainbow) {
+          const group = f.isChosen ? taken : offered;
+          group.push(name);
+        }
+
         if (partner.hasHint) add('Hint offered', f.isChosen ? name + ' / taken' : name);
       }
     }
+
+    const friendships = [];
+    if (taken.length) friendships.push('Taken ' + taken.join(', '));
+    if (offered.length) friendships.push('Offered ' + offered.join(', '));
+    if (friendships.length) add('Friendship', friendships.join(' / '));
 
     const inspiration = inheritance?.find((entry) => entry.turn === row.turn);
     if (inspiration?.complete && !inspiration.hits.length)

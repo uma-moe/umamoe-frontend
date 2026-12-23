@@ -21,7 +21,7 @@ function plot(dark: boolean, labels: string[], format: (i: number) => string) {
   return {
     ...baseChartOption(dark),
     animation: false,
-    grid: { left: 4, right: 12, top: 12, bottom: 3, containLabel: true },
+    grid: { left: 4, right: 12, top: 12, bottom: 3, outerBoundsMode: 'same' },
     tooltip: {
       ...chartTooltipStyle(dark),
       trigger: 'axis',
@@ -117,7 +117,10 @@ export function volumeOption({
     barWidth: '64%',
     itemStyle: { color: palette.community, borderRadius: [2, 2, 0, 0] }
   };
-  if (showBars) return { ...option, series: [perPeriod] };
+  if (showBars) {
+    // Without a right axis, reserve half a date label at the last bar.
+    return { ...option, grid: { ...option.grid, right: 22 }, series: [perPeriod] };
+  }
 
   const dotSize = buckets.length > 18 ? 0 : 5;
   const last = cumulative.length - 1;
@@ -211,7 +214,15 @@ export function luckOption(
       minInterval: 0.01,
       axisLabel: { ...option.yAxis.axisLabel, formatter: (n: number) => Number(n.toFixed(2)) }
     },
-    xAxis: { ...option.xAxis, boundaryGap: trend.length < 2 },
+    xAxis: {
+      ...option.xAxis,
+      boundaryGap: trend.length < 2,
+      axisLabel: {
+        ...option.xAxis.axisLabel,
+        showMaxLabel: true,
+        alignMaxLabel: trend.length > 1 ? 'right' : 'center'
+      }
+    },
     series: [
       {
         type: 'line',
@@ -271,13 +282,16 @@ export function distributionOption(
   const start = points[0]?.average ?? 1;
   const end = points.at(-1)?.average ?? 3;
   const position = Math.min(end, Math.max(start, average));
-  const relative = (position - start) / (end - start);
-  let align = 'center';
-  if (relative < 0.33) align = 'left';
-  if (relative > 0.67) align = 'right';
   const discrete = distribution.count < 8;
-  if (discrete && relative < 0.37) align = 'left';
-  if (discrete && relative > 0.63) align = 'right';
+  const halfBin = discrete ? 0.5 / distribution.count : 0;
+  const min = start - halfBin;
+  const max = end + halfBin;
+  const fraction = max > min ? (position - min) / (max - min) : 0.5;
+
+  // Anchor the same fraction of the label as the marker so even P100 fits at the edge.
+  const labelWidth = 152;
+  const labelOffset = (0.5 - fraction) * labelWidth;
+
   const markerIndex = points.findIndex((point) => point.average === average);
   const marker = points[markerIndex];
   const reference = benchmarks(dark, community, [start, end]);
@@ -293,8 +307,8 @@ export function distributionOption(
       ...option.xAxis,
       type: 'value',
       data: undefined,
-      min: discrete ? start - 0.45 / distribution.count : start,
-      max: discrete ? end + 0.45 / distribution.count : end,
+      min,
+      max,
       splitNumber: 5,
       splitLine: { show: false },
       axisLabel: {
@@ -335,7 +349,8 @@ export function distributionOption(
               label: {
                 show: true,
                 formatter: 'P' + rank + ' vs standard singles',
-                align,
+                align: 'center',
+                offset: [labelOffset, 0],
                 position: 'end',
                 fontWeight: 700,
                 fontSize: 12,

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Icon from '@/components/Icon.svelte';
+  import { statIcon } from '@/lib/game-assets/art-links';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { watchFactors, factorLoadingState } from '@/lib/game-data/factors/factors';
   import type { InheritanceEvent } from './inheritance/activations';
-  import { signed } from '../logs/compare';
+  import { signed, statNames } from '../logs/compare';
   import { eventLog, filterEvents, type EventFilters } from './events';
   import TextField from '@/components/controls/TextField.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
@@ -27,6 +29,7 @@
     cardName: (id: number) => string;
     inspect: (n: number) => void;
   } = $props();
+  const id = $props.id();
   const events = $derived.by(() => {
     if (inheritance.length) $factorLoadingState;
     return eventLog(steps, { conditionName, skillName, cardName, inheritance });
@@ -41,6 +44,12 @@
     return [...kinds].sort();
   });
   const metrics = ['Stats', 'SP', 'Energy'] as const;
+  const actionIcons = {
+    rest: 'moon',
+    recreation: 'heart',
+    race: 'flag',
+    infirmary: 'monitor-heart'
+  } as const;
 
   onMount(() => (inheritance.length ? watchFactors() : undefined));
 </script>
@@ -96,25 +105,56 @@
     <span class="detail-heading">Events</span>
     {#each metrics as metric}<span class="number">{metric}</span>{/each}
   </div>
-  {#each filtered as turn}
+  {#each filtered as turn (turn.step.row.turn)}
     {@const step = turn.step}
+    {@const { action, facility } = step.row}
+    {@const stat = action === 'training' && facility !== null ? statNames[facility] : undefined}
+    {@const detailsId = id + '-events-' + step.row.turn}
     <button
+      type="button"
       onclick={() => inspect(step.row.turn)}
+      aria-describedby={turn.details.length ? detailsId : undefined}
       aria-label={'Inspect turn ' + step.row.turn + ', ' + turn.actionText}
     >
-      <span class="date">
-        <strong>T{step.row.turn}</strong>
+      <span
+        class="date"
+        title={step.row.calendarLabel}
+      >
+        <strong>
+          T{step.row.turn}<Icon
+            name="chevron"
+            size={14}
+          />
+        </strong>
         <small>{step.row.calendarLabel}</small>
       </span>
       <span class="action">
-        <b>{step.action}</b>
+        <b class:failed={step.failure}>
+          {#if stat}
+            <img
+              src={statIcon(stat)}
+              width="16"
+              height="16"
+              alt=""
+            />
+          {:else if action !== 'training' && action !== 'unknown'}
+            <Icon
+              name={actionIcons[action]}
+              size={16}
+            />
+          {/if}
+          {step.action}
+        </b>
         {#if turn.actionNotes}<small>{turn.actionNotes}</small>{/if}
       </span>
-      <span class="details">
+      <span
+        class="details"
+        id={detailsId}
+      >
         {#each turn.details as detail}
           <span>
             <small class:matched={detail.kind === filters.type}>{detail.kind}</small>
-            {detail.text}
+            <span>{detail.text}</span>
           </span>
         {/each}
       </span>
@@ -123,6 +163,8 @@
         <span
           class="number"
           class:quiet={value === 0 || value === null}
+          class:increase={value !== null && value > 0}
+          class:failed={value !== null && value < 0 && metric !== 'Energy'}
         >
           {signed(value)}
         </span>

@@ -1,6 +1,6 @@
 .replays {
   min-width: 0;
-  --control-height: 28px;
+  --control-height: 32px;
   --access-width: 134px;
   --action-width: 42px;
   --play-width: var(--action-width);
@@ -32,6 +32,7 @@
 .replays :global(th[aria-label='Lineup']) {
   width: var(--lineup-width);
 }
+.replays :global(th[aria-label='Best finish']),
 .replays :global(th[aria-label='Your best']) {
   width: var(--best-width);
 }
@@ -39,6 +40,8 @@
   width: var(--average-width);
 }
 @container (min-width: 681px) {
+  .replays :global(.table-wrap.compact th[aria-label='Best finish']),
+  .replays :global(.table-wrap.compact td[data-label='Best finish']),
   .replays :global(.table-wrap.compact th[aria-label='Your best']),
   .replays :global(.table-wrap.compact td[data-label='Your best']),
   .replays :global(.table-wrap.compact th[aria-label='Avg. finish']),
@@ -46,7 +49,8 @@
     text-align: left;
   }
 }
-.replays :global(.table-wrap.compact :is(th, td):nth-last-child(-n + 2)) {
+.replays :global(.table-wrap.compact :is(th, td):last-child),
+.replays:not(.visitor) :global(.table-wrap.compact :is(th, td):nth-last-child(2)) {
   padding-inline: 0;
   width: var(--action-width);
   text-align: center;
@@ -59,7 +63,7 @@
   text-align: left;
   width: var(--recorded-width);
 }
-.replays :global(.table-wrap.compact :is(th, td):nth-last-child(3)) {
+.replays:not(.visitor) :global(.table-wrap.compact :is(th, td):nth-last-child(3)) {
   padding-inline: 0;
   width: var(--access-width);
 }
@@ -85,18 +89,10 @@
 }
 .race,
 .lineup,
-.source,
-.access {
+.source {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-.access {
-  --menu-width: 120px;
-}
-.access :global(.trigger) {
-  padding-inline: var(--space-2);
-  font-size: var(--font-xs);
 }
 .recorded {
   display: grid;
@@ -200,7 +196,6 @@
     gap: 2px;
   }
   .replays {
-    --control-height: 32px;
     --access-width: 60px;
     --action-width: 38px;
     --lineup-width: 140px;
@@ -217,19 +212,9 @@
   .replays :global(.label-short) {
     display: inline;
   }
-  .replays :global(.table-wrap.compact th:nth-last-child(3)) {
+  .replays:not(.visitor) :global(.table-wrap.compact th:nth-last-child(3)) {
     text-align: center;
   }
-  .access {
-    justify-content: center;
-    --menu-width: 46px;
-  }
-  .access :global(.trigger) {
-    padding-inline: var(--space-1);
-    gap: var(--space-1);
-    justify-content: center;
-  }
-  .access :global(.trigger > span),
   .source {
     display: none;
   }
@@ -284,6 +269,7 @@
         [aria-label='Lineup'],
         [aria-label='Winner'],
         [aria-label='Your best'],
+        [aria-label='Best finish'],
         [aria-label='Avg. finish']
       )
     ),
@@ -294,7 +280,12 @@
   .replays
     :global(
       .table-wrap.compact
-        td:is([data-label='Lineup'], [data-label='Your best'], [data-label='Avg. finish'])
+        td:is(
+          [data-label='Lineup'],
+          [data-label='Your best'],
+          [data-label='Best finish'],
+          [data-label='Avg. finish']
+        )
     ) {
     grid-row: 2;
     padding: 0 0 var(--space-1);
@@ -302,12 +293,34 @@
   .replays :global(td[data-label='Lineup']) {
     grid-column: 1;
   }
+  .replays :global(td[data-label='Best finish']),
   .replays :global(td[data-label='Your best']) {
     grid-column: 2 / 4;
     text-align: center;
   }
   .replays :global(td[data-label='Avg. finish']) {
     grid-column: 4 / -1;
+  }
+  .replays.visitor :global(tr) {
+    grid-template-columns: minmax(0, 1fr) 84px 56px var(--play-width);
+  }
+  .replays.visitor :global(:is(td[data-label='Recorded'], th[aria-label='Recorded'])) {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .replays.visitor :global(:is(td[data-label='Play'], th[aria-label='Play'])) {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .replays.visitor :global(td[data-label='Best finish']) {
+    grid-column: 2;
+  }
+  .replays.visitor :global(td[data-label='Avg. finish']) {
+    grid-column: 3 / -1;
+  }
+  .replays :global(tbody tr:last-child) {
+    border-bottom: 0;
   }
   .best-label,
   .average-label {

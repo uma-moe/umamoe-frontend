@@ -264,7 +264,7 @@
                 <button
                   type="button"
                   class="identify"
-                  title={row.label}
+                  title={'View distribution for ' + row.label}
                   aria-label={row.label}
                   onclick={() => inspect(row)}
                 >

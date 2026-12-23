@@ -125,9 +125,24 @@ describe('trainer records', () => {
     expect(() => readScouts({})).toThrow();
   });
 
-  it('only links private pages for owners and shares the award visibility key', () => {
-    expect(profileGroups('1', false).map((tab) => tab.id)).toEqual(['results', 'awards']);
-    expect(profileGroups('1', true).at(-1)?.href).toBe('/profile/1/collection');
+  it('links the first visible collection page and keeps Rolling luck separate from Runs', () => {
+    expect(profileGroups('1', null).map((tab) => tab.id)).toEqual(['results', 'awards']);
+    expect(profileGroups('1', []).at(-1)).toMatchObject({
+      label: 'Collection',
+      href: '/profile/1/collection'
+    });
+    const hidden = ['trainees', 'support_cards', 'pulls', 'runs', 'replays'];
+    expect(profileGroups('1', hidden).at(-1)?.href).toBe('/profile/1/runs?view=luck');
+    expect(sectionLinks('1', 'collection', true, hidden).map((tab) => tab.id)).toEqual(['luck']);
+    expect(profileGroups('1', [...hidden, 'rolling_luck']).map((tab) => tab.id)).toEqual([
+      'results',
+      'awards'
+    ]);
+    expect(profileSection('/profile/1/runs', 'luck').visibility).toBe('rolling_luck');
+    expect(profileSection('/profile/1/runs').visibility).toBe('runs');
+  });
+
+  it('shares the award visibility key', () => {
     expect(profileSection('/profile/1/titles')).toMatchObject({ visibility: 'achievements' });
     expect(profileSection('/profile/1/achievements')).toMatchObject({ visibility: 'achievements' });
   });

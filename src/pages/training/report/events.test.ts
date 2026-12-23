@@ -35,3 +35,32 @@ it('filters by event while keeping the action and context of the turn', () => {
   expect(results[0]?.actionText).toBeTruthy();
   expect(filterEvents(events, { type: 'Inheritance', query: '', year: 'Junior' })).toHaveLength(0);
 });
+
+it('groups friendship offers by choice and keeps every support searchable', () => {
+  const turns = analyzeTrainingRun(exampleRun('gm'), null).turns;
+  const step = careerSteps(turns)[0];
+  const [chosen, other] = step?.row.offeredFacilities ?? [];
+  if (!step || !chosen || !other) throw new Error('Expected at least two training options');
+
+  const rainbow = (cardId: number) => ({
+    cardId,
+    targetId: cardId,
+    slotIdx: null,
+    isRainbow: true,
+    hasHint: false,
+    bond: 90
+  });
+  step.row.offeredFacilities = [
+    { ...chosen, isChosen: true, partners: [rainbow(1), rainbow(2)] },
+    { ...other, isChosen: false, partners: [rainbow(3), rainbow(4)] }
+  ];
+
+  const events = eventLog([step], { skillName: String, cardName: String, conditionName: String });
+  const result = filterEvents(events, { type: 'Friendship', query: 'offered 3', year: '' });
+
+  expect(result).toHaveLength(1);
+  expect(result[0]?.details).toContainEqual({
+    kind: 'Friendship',
+    text: 'Taken 1, 2 / Offered 3, 4'
+  });
+});

@@ -1,4 +1,5 @@
 section {
+  --control-height: 32px;
   --segmented-compact-height: var(--control-height);
   min-width: 0;
   display: grid;
@@ -39,6 +40,8 @@ h2 {
 .totals {
   color: var(--color-text-muted);
   gap: var(--space-3);
+  flex-wrap: wrap;
+  white-space: nowrap;
 }
 
 .totals strong {
@@ -146,7 +149,7 @@ h2 {
   }
 }
 
-@container competition (max-width:825px) {
+@container competition (max-width:660px) {
   .tools > .totals {
     flex-basis: 100%;
     justify-content: space-between;
@@ -157,6 +160,8 @@ h2 {
     min-width: 0;
     flex: 1;
   }
+}
+@container competition (max-width:825px) {
   .competition-selector {
     grid-auto-columns: minmax(138px, 1fr);
   }
@@ -263,9 +268,18 @@ h2 {
   display: grid;
   align-items: center;
   grid-template-columns: minmax(175px, 1.3fr) 88px 50px 120px minmax(0, 3fr) auto;
-  gap: var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border-subtle);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+@container competition (min-width:826px) {
+  .runner-line:not(:has(.finishes)) {
+    grid-template-columns: minmax(175px, 2fr) 1fr 1fr 2fr auto;
+  }
+}
+.runner-line :global(.ui-button) {
+  min-height: var(--control-height);
+  padding-inline: var(--space-2);
 }
 .runner-line:first-child {
   padding-top: 0;
@@ -322,7 +336,10 @@ h2 {
   .runner-line {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
-  .runner-line :global(.ui-button) {
+  .runner-line:not(:has(.finishes)) {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+  .runner-line:has(.finishes) :global(.ui-button) {
     grid-row: 2;
   }
   .finishes {

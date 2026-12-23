@@ -4,6 +4,7 @@ import { readPullComparison } from '../../luck';
 import {
   baseOdds,
   communityRates,
+  luckSelection,
   pullResults,
   pullDistribution,
   pullTrend,
@@ -16,6 +17,47 @@ function history(rarities: (number | null)[]) {
     pulls: rarities.map((rarity) => ({ rarity, gacha_type: 'support', banner_id: 1 }))
   }).pulls;
 }
+
+it('filters guaranteed and unknown scouts before rolling over the latest 50 standard draws', () => {
+  const ordinary = {
+    name: 'Spotlight',
+    standard: true,
+    featured: new Set<number>(),
+    pool: 'support' as const
+  };
+  const guaranteed = { ...ordinary, name: 'Guaranteed SSR', standard: false };
+  const catalog = new Map([
+    [1, ordinary],
+    [2, guaranteed]
+  ]);
+  const [ticket, unknown, missing, ...normal] = history([
+    3,
+    3,
+    null,
+    ...Array<number>(50).fill(1),
+    2
+  ]);
+  if (!ticket || !unknown || !missing) throw new Error('Missing fixture pulls');
+  const pulls = [{ ...ticket, banner: 2 }, { ...unknown, banner: 99 }, missing, ...normal];
+
+  const { draws, standard, excluded } = luckSelection(pulls, catalog);
+  const recent = pullResults(draws, true);
+  const trend = pullTrend(draws, true);
+
+  expect(standard).toBe(true);
+  expect(excluded).toBe(3);
+  expect(draws).toHaveLength(51);
+  expect(recent.odds?.average).toBe(1);
+  expect(trend.at(-1)?.average).toBe(1);
+});
+
+it('keeps unverified results available without a standard benchmark', () => {
+  const pulls = history([3, 3, 3]);
+  const selection = luckSelection(pulls, new Map());
+
+  expect(selection.standard).toBe(false);
+  expect(selection.draws).toEqual(pulls);
+});
 
 it('uses all rarities in the average and keeps unknown pulls out of the denominator', () => {
   const results = pullResults(history([1, 1, 2, 3, null]), false);
@@ -69,8 +111,9 @@ it('uses all eligible community pulls by default and the matching pool or banner
     personal: [sample],
     community: [{ ...sample, second_hits: 26 }],
     community_totals: {
-      character: { attempts: 300, hits: 15, second_hits: 54 },
-      support: { attempts: 100, hits: 5, second_hits: 20 }
+      all: { attempts: 500, hits: 120, second_hits: 74 },
+      standard_character: { attempts: 300, hits: 15, second_hits: 54 },
+      standard_support: { attempts: 100, hits: 5, second_hits: 20 }
     }
   });
   expect(communityRates(comparison)).toMatchObject({
@@ -90,7 +133,7 @@ it('calculates odds from combined community counts when the snapshot has no prep
   const comparison = readPullComparison({
     personal: [],
     community: [],
-    community_totals: { all: { attempts: 100, hits: 3, second_hits: 20 } }
+    community_totals: { standard_all: { attempts: 100, hits: 3, second_hits: 20 } }
   });
 
   const overall = communityRates(comparison);
@@ -101,6 +144,17 @@ it('calculates odds from combined community counts when the snapshot has no prep
     odds: { high: 0.03, middle: 0.2, low: 0.77, average: 1.26 }
   });
   expect(communityRates({ ...comparison, pool: 'character' }).odds).toBeNull();
+});
+
+it('ignores legacy totals containing special banners in both community windows', () => {
+  const mixed = {
+    community: [],
+    community_totals: { all: { attempts: 500, hits: 150, second_hits: 79 } }
+  };
+  const comparison = readPullComparison({ personal: [], ...mixed, last_30_days: mixed });
+
+  expect(comparison.population).toBeUndefined();
+  expect(comparison.rolling?.population).toBeUndefined();
 });
 
 it('does not fill missing community tiers with game odds or use small groups', () => {
@@ -133,7 +187,10 @@ it('selects prepared community rates independently for the trailing window and b
   const comparison = readPullComparison({
     personal: [sample],
     community: [],
-    last_30_days: { community: [support], community_totals: { all, support } }
+    last_30_days: {
+      community: [support],
+      community_totals: { standard_all: all, standard_support: support }
+    }
   });
 
   expect(communityRates(comparison).odds).toBeNull();

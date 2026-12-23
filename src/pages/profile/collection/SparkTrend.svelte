@@ -1,9 +1,14 @@
 <script lang="ts">
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import { ownerRunPath } from '@/pages/training/run-links';
+  import { careerPath, type CollectionViewer } from './collection-access';
   import type { compareSparkRolls } from '@/pages/training/report/sparks';
   import { recordDate } from '../records/records-data';
-  let { rows, account }: { rows: ReturnType<typeof compareSparkRolls>; account: string } = $props();
+  let {
+    rows,
+    account,
+    viewer
+  }: { viewer: CollectionViewer; rows: ReturnType<typeof compareSparkRolls>; account: string } =
+    $props();
   let preference = $state('total');
   let active = $state<string>();
   const options = $derived([
@@ -108,7 +113,7 @@
         </svg>
         {#each series as p}
           <a
-            href={ownerRunPath(account, p.id) + '#build'}
+            href={careerPath(viewer, account, p.id) + '#build'}
             aria-label={p.label}
             onmouseenter={() => (active = p.id)}
             onmouseleave={() => (active = undefined)}

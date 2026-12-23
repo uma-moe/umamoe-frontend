@@ -17,12 +17,11 @@ button {
   cursor: pointer;
   padding: var(--space-2) var(--space-1);
 }
-button:hover {
-  background: var(--surface-1);
+button:is(:hover, :focus-visible) {
+  background: var(--surface-2);
 }
 button[aria-pressed='true'] {
   background: var(--color-accent-soft);
-  box-shadow: inset 0 -2px var(--color-accent);
 }
 .label,
 .value,

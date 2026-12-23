@@ -52,7 +52,7 @@ p {
 h3,
 h4 {
   margin: 0;
-  font-size: var(--font-base);
+  font-size: var(--font-md);
 }
 [data-color='yellow'] {
   color: var(--color-warning);
@@ -75,25 +75,48 @@ summary {
 .results {
   min-width: 0;
 }
-.row,
+.wisdom-line,
+.odds,
 .history,
 .turn {
   display: grid;
   width: 100%;
-  gap: 6px;
-  grid-template-columns: minmax(140px, 2fr) repeat(5, minmax(0, 1fr)) minmax(100px, 1.9fr);
+  gap: var(--space-2);
   text-align: right;
   align-items: center;
-  min-height: 32px;
-  padding: 4px;
+  min-height: 42px;
+  padding: 5px var(--space-1);
 }
-.row > :first-child,
+.wisdom-line {
+  grid-template-columns: minmax(174px, 1.65fr) minmax(0, 3.8fr) 0.5fr 0.7fr 0.85fr 0.8fr minmax(
+      100px,
+      1.3fr
+    );
+}
+.hideSequence .wisdom-line {
+  grid-template-columns: minmax(174px, 1.65fr) repeat(4, 1fr) minmax(100px, 1.3fr);
+}
+.odds {
+  grid-template-columns: minmax(174px, 2fr) repeat(5, 1fr) minmax(100px, 1.3fr);
+}
+.odds > :first-child,
+.wisdom-line > :first-child,
 .history,
 .turn {
   text-align: left;
 }
+.title,
+.winner,
+.turn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .title {
   font-weight: 600;
+}
+.title small {
+  font-weight: 400;
 }
 .heading {
   min-height: 34px;
@@ -101,9 +124,9 @@ summary {
 .results > * + * {
   border-top: 1px solid var(--color-border);
 }
-button:hover,
+button:is(:hover, :focus-visible),
 details[open] summary,
-summary:hover {
+summary:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
 summary {
@@ -112,20 +135,70 @@ summary {
 summary::-webkit-details-marker {
   display: none;
 }
+details[open] .title :global(svg),
+button[aria-expanded='true'] .title :global(svg) {
+  transform: rotate(180deg);
+}
+.title :global(svg) {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.sequence {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  text-align: center;
+  gap: 2px;
+  font-size: var(--font-xs);
+}
+.hideSequence .sequence {
+  display: none;
+}
+summary .sequence > span {
+  padding: 5px 0;
+  color: var(--color-border-strong);
+}
+.sequence > .active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-weight: 600;
+}
+summary .sequence > .active {
+  color: inherit;
+}
+summary .sequence > .lost {
+  color: var(--color-text-muted);
+}
 .history {
-  grid-template-columns: 48px 195px 1fr 1.4fr 1.4fr 54px 48px;
+  grid-template-columns:
+    minmax(96px, 1fr) minmax(156px, 1.25fr) minmax(216px, 1.6fr) minmax(122px, 1.15fr)
+    minmax(0, 1.25fr) 50px 48px;
+  --shard-size: 24px;
 }
 .history > :nth-last-child(-n + 2) {
   text-align: right;
 }
-button.history > :first-child,
-.turn > :first-child,
+.turn-link,
 .links button,
 a {
   color: var(--color-accent);
 }
+.turn-link {
+  gap: 2px;
+}
+.turn-link :global(svg) {
+  transform: rotate(-90deg);
+}
+button:is(:hover, :focus-visible) .turn-link {
+  text-decoration: underline;
+}
 small {
   display: block;
+}
+.increase {
+  color: var(--color-success);
+}
+.quiet {
+  color: var(--color-text-muted);
 }
 .turn {
   grid-template-columns: 48px 195px 1fr 1fr;
@@ -146,98 +219,187 @@ small {
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
 }
-
+.percentile small,
 .number small {
   display: none;
 }
-@container (max-width:810px) {
-  .history {
-    grid-template-columns: 35px 154px 1fr 1.4fr 1.65fr 35px 30px;
-    --shard-size: 17px;
-    font-size: var(--font-xs);
+.method {
+  margin-top: 6px;
+}
+header :global(.segments) {
+  margin-left: auto;
+}
+@container (max-width:1070px) {
+  .wisdom-line,
+  .hideSequence .wisdom-line {
+    grid-template-columns: minmax(174px, 1.6fr) repeat(4, 1fr) minmax(110px, 1.3fr);
   }
-  .turn {
-    grid-template-columns: 38px 165px 1fr 1fr;
-    --shard-size: 17px;
+  .sequence {
+    display: none;
   }
 }
-@container (max-width:690px) {
+@container (max-width:900px) {
+  .history {
+    grid-template-columns: 48px minmax(136px, 1fr) 174px minmax(115px, 1fr) minmax(0, 1fr) 38px 35px;
+    --shard-size: 19px;
+  }
+  .date small {
+    display: none;
+  }
   .results {
     font-size: var(--font-xs);
   }
-  .history.heading {
+  .title,
+  .winner {
+    gap: var(--space-1);
+  }
+  .title :global(.art),
+  .winner :global(.art) {
+    width: 32px;
+    height: 32px;
+  }
+  .turn {
+    grid-template-columns: 42px 165px 1fr 1fr;
+    --shard-size: 17px;
+  }
+}
+@container (max-width:715px) {
+  .wisdom-line.heading,
+  .history.heading,
+  .odds.heading {
     display: none;
   }
-  button.history {
-    grid-template-columns: 30px minmax(0, 1.3fr) minmax(0, 1fr) 42px 38px;
-    gap: 3px 6px;
-    padding: 6px 0;
-    --shard-size: 16px;
+  .results > :nth-child(2) {
+    border-top: 0;
   }
-  .history > :first-child {
-    grid-row: 1/3;
+  summary.wisdom-line,
+  .hideSequence summary.wisdom-line,
+  button.odds {
+    padding: var(--space-2) 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px var(--space-1);
+    text-align: left;
+  }
+  button.odds {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .title {
+    grid-column: 1/3;
+    font-size: var(--font-sm);
+  }
+  .odds .title {
+    grid-column: 1/4;
+  }
+  .percentile {
+    grid-column: -3/-1;
+    grid-row: 1;
+    text-align: right;
+  }
+  .results [data-label] {
+    grid-row: 2;
+    font-weight: 600;
+  }
+  .results [data-label]::before {
+    content: attr(data-label);
+    font-size: 11px;
+    display: block;
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .percentile small {
+    display: block;
+    margin-bottom: 2px;
+  }
+  .results small {
+    font-size: 11px;
+  }
+  button.history {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(135px, 0.7fr) 38px 34px;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+    --shard-size: clamp(16px, 3cqw, 20px);
+  }
+  .winner {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .date {
+    grid-column: 1;
+    grid-row: 1;
   }
   .history :global(.shards) {
     grid-column: 2;
     grid-row: 2;
   }
-  .history .reason {
+  .decision {
     grid-column: 3;
+    grid-row: 1;
+  }
+  .reason {
+    grid-column: 3/-1;
     grid-row: 2;
-    color: var(--color-text-muted);
+  }
+  .reason small {
+    display: inline;
+    margin-left: var(--space-1);
   }
   .number {
-    grid-row: 1/3;
-    grid-column: 4;
-  }
-  .number:last-child {
-    grid-column: 5;
+    grid-row: 1;
   }
   .number small {
     display: block;
-    font-weight: 400;
   }
   .turn {
-    grid-template-columns: 30px 135px 1fr 1fr;
+    grid-template-columns: 42px 135px 1fr 1fr;
     --shard-size: 14px;
   }
 }
-@container (max-width:510px) {
+@container (max-width:530px) {
   button.history {
-    grid-template-columns: 30px minmax(0, 1fr) 49px 40px;
-    --shard-size: clamp(12px, 4cqw, 16px);
-    gap: 3px;
+    grid-template-columns: 35px 32px minmax(0, 1fr) repeat(2, 50px);
+    --shard-size: clamp(16px, 5cqw, 21px);
+    gap: 0 var(--space-1);
+  }
+  .history .date {
+    grid-row: 1/3;
+  }
+  .winner {
+    display: contents;
+  }
+  .winner :global(.art) {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .winner > span {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: end;
   }
   .history .decision {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 2;
+    align-self: start;
     color: var(--color-text-muted);
   }
   .history :global(.shards) {
-    grid-column: 2;
+    grid-column: 1/4;
     grid-row: 3;
+    margin-block: 4px 3px;
   }
-  .history > :first-child {
-    grid-row: 1/4;
-    align-self: start;
-  }
-  .history .reason small {
-    font-size: 10px;
-  }
-  .history .reason {
-    grid-column: 3/5;
+  .reason {
+    grid-column: 4/6;
     grid-row: 3;
     text-align: right;
   }
-  .number {
-    grid-column: 3;
-    align-self: start;
+  .reason small {
+    display: block;
+    margin: 0;
   }
-  .number:last-child {
-    grid-column: 4;
+  .number {
+    grid-row: 1/3;
   }
   .turn {
-    grid-template-columns: 26px minmax(121px, 1fr) 1fr;
+    grid-template-columns: 38px minmax(121px, 1fr) 1fr;
     padding-inline: 0;
     --shard-size: 12px;
   }
@@ -245,167 +407,36 @@ small {
     display: none;
   }
 }
-@container (max-width:565px) {
-  .odds {
-    grid-template-columns: minmax(108px, 1.7fr) 0.6fr 0.92fr 0.5fr 0.8fr 0.85fr;
-    gap: 3px;
-    padding: 6px 0;
-  }
-}
-@container (max-width:380px) {
+@container (max-width:365px) {
   .title {
-    gap: 3px;
+    font-size: var(--font-xs);
+    gap: 2px;
   }
-  .odds.heading {
-    display: none;
+  summary.wisdom-line,
+  .hideSequence summary.wisdom-line {
+    grid-template-columns: 0.7fr 1fr 1.25fr 0.95fr;
   }
-  .row.odds {
-    grid-template-columns: repeat(5, 1fr);
-    gap: 5px 2px;
-    padding: 7px 0;
+
+  button.odds {
+    grid-template-columns: 0.8fr 1.15fr 0.7fr 1fr 1fr;
   }
-  .odds .title {
+  .history .reason small {
+    line-height: 1.2;
+  }
+  .history-tools :global(.segments) {
+    width: 100%;
+  }
+}
+
+@container (max-width:332px) {
+  .wisdom-line .title {
     grid-column: 1/4;
-    font-size: var(--font-sm);
   }
-  .row.odds > .percentile {
-    grid-column: 4/6;
-    grid-row: 1;
-    display: block;
+  .wisdom-line .percentile {
+    grid-column: 4;
   }
-  .row.odds > :nth-child(n + 2):nth-child(-n + 6) {
-    grid-row: 2;
-    text-align: left;
-  }
-  .row.odds [data-label]::before {
-    content: attr(data-label);
-    font-size: 11px;
-    color: var(--color-text-muted);
-    display: block;
-    font-weight: 400;
-  }
-}
-details[open] .title :global(svg),
-button[aria-expanded='true'] .title :global(svg) {
-  transform: rotate(180deg);
-}
-.title :global(svg) {
-  flex: none;
-  color: var(--color-text-muted);
-}
-@container (min-width:381px) and (max-width:660px) {
-  .percentile {
+  .wisdom-line .percentile :global(.track),
+  .offer-count {
     display: none;
   }
-}
-@container (min-width:566px) and (max-width:660px) {
-  .row {
-    grid-template-columns: minmax(135px, 2fr) repeat(5, minmax(0, 1fr));
-  }
-}
-
-.wisdom-line {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(197px, 1.6fr) minmax(0, 3.8fr) 0.55fr 0.86fr 0.8fr 1.25fr;
-  gap: 8px;
-  padding: 5px 4px;
-  text-align: right;
-}
-.wisdom-line > :first-child,
-.wisdom-line > :nth-child(2) {
-  text-align: left;
-}
-.wisdom-line .title {
-  flex-wrap: wrap;
-  gap: 2px 6px;
-}
-.sequence {
-  display: flex;
-  gap: 3px;
-  flex-wrap: wrap;
-}
-.sequence > span {
-  display: grid;
-  place-items: center;
-  min-height: 23px;
-  padding-inline: 6px;
-  min-width: 36px;
-  background: var(--surface-1);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: var(--font-xs);
-}
-.sequence .active {
-  background: color-mix(in srgb, currentColor 16%, transparent);
-}
-.sequence .lost {
-  color: var(--color-text-muted);
-  background: var(--surface-3);
-}
-.history .reason small {
-  display: block;
-}
-.method {
-  margin-top: 6px;
-}
-@container (max-width:840px) {
-  .wisdom-line.heading {
-    display: none;
-  }
-  .wisdom-line {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(72px, 1.2fr);
-    text-align: left;
-    gap: 5px;
-    font-size: var(--font-xs);
-    padding-inline: 0;
-  }
-  .wisdom-line .title {
-    grid-column: 1/3;
-    font-size: var(--font-sm);
-  }
-  .wisdom-line .sequence {
-    grid-column: 1/-1;
-    grid-row: 3;
-  }
-  .wisdom-line [data-label] {
-    grid-row: 2;
-  }
-  .wisdom-line [data-label]::before {
-    content: attr(data-label);
-    color: var(--color-text-muted);
-    font-weight: 400;
-    margin-right: 4px;
-  }
-  .wisdom-line [data-label='Luck'] {
-    grid-column: 3/5;
-    grid-row: 1;
-    text-align: right;
-  }
-  .wisdom-line [data-label='Luck']::before {
-    display: none;
-  }
-  .wisdom-line [data-label='Ties won'] {
-    grid-column: 3/5;
-    text-align: right;
-  }
-}
-@container (max-width:500px) {
-  .wisdom-line {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
-  }
-  .wisdom-line .title {
-    gap: 3px;
-    font-size: var(--font-xs);
-  }
-  .wisdom-line [data-label='Luck'] {
-    grid-column: 3;
-  }
-  .wisdom-line [data-label='Ties won'] {
-    grid-column: 3;
-  }
-}
-
-header :global(.segments) {
-  margin-left: auto;
 }

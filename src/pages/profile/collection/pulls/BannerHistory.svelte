@@ -36,13 +36,16 @@
       const { banner, type, date, pity, uid } = pool.pull;
       const comparison = rates.get(type + '/' + banner);
       const kind = type === 'support' ? 'Support' : 'Trainee';
+      const oddsLabel = banner === null ? undefined : catalog.banners.get(banner)?.oddsLabel;
       const recordedPity = pity === null ? '' : ' / Pity ' + pity;
 
       return {
         id: uid,
         banner: banner ?? '',
         name: bannerName(banner, catalog),
-        detail: kind + ' / ' + recordDate(date, 'short') + recordedPity,
+        detail: [kind, oddsLabel, recordDate(date, 'short') + recordedPity]
+          .filter(Boolean)
+          .join(' / '),
         pulls: pool.count.toLocaleString(),
         rares: pool.rares,
         rarity: rarityLabel(type, 3),
@@ -77,6 +80,7 @@
     >
       <header>
         <h3 title={detail?.name}>{bannerName(selected, catalog)}</h3>
+        {#if detail?.oddsLabel}<span>{detail.oddsLabel}</span>{/if}
         {#if detail}<span>#{selected}</span>{/if}
       </header>
       {#if detail?.image}<img

@@ -1,0 +1,16 @@
+.sharing {
+  display: grid;
+  gap: var(--space-3);
+  text-align: left;
+  white-space: normal;
+  font-size: var(--font-sm);
+  font-weight: normal;
+  font-style: normal;
+}
+.sharing p {
+  margin: 0;
+  line-height: 1.5;
+}
+.sharing p[role='alert'] {
+  color: var(--color-danger);
+}

@@ -12,7 +12,7 @@ export function isReplayVisibility(value: unknown): value is ReplayVisibility {
   return value === 'private' || value === 'public' || value === 'unlisted';
 }
 
-function validShareId(value: unknown): value is string {
+export function validShareId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 }
 

@@ -1,18 +1,11 @@
 <script lang="ts">
+  import Icon from '@/components/Icon.svelte';
+  import { actionIcons, decisionSymbol } from './decision-symbols';
   import { gainScale, rollingGains } from '../report/turn-graph';
   import { statIcon } from '@/lib/game-assets/art-links';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
-  import {
-    metrics,
-    statNames,
-    valueAt,
-    difference,
-    signed,
-    type Outcome,
-    type ComparedTurn,
-    type Metric
-  } from './compare';
+  import { metrics, valueAt, difference, signed, type ComparedTurn, type Metric } from './compare';
 
   let {
     rows,
@@ -24,14 +17,12 @@
   let view = $state('gain');
   let width = $state(800);
   let hover = $state<ComparedTurn>();
-  const nearbyLabels = {
-    training: 'Train',
-    rest: 'Rest',
-    race: 'Race',
-    recreation: 'Date',
-    infirmary: 'Heal',
-    unknown: '-'
-  };
+  const legend = $derived.by(() => {
+    const used = new Set(
+      rows.flatMap(({ a, b }) => [decisionSymbol(a.row), decisionSymbol(b.row)])
+    );
+    return Object.values(actionIcons).filter((symbol) => used.has(symbol));
+  });
   const height = 120;
   const totals = $derived(view === 'totals');
   const start = $derived(width < 500 && !totals ? 36 : 46);
@@ -97,25 +88,6 @@
       (best, row) => (Math.abs(row.turn - goal) < Math.abs(best.turn - goal) ? row : best),
       selected
     );
-  }
-
-  function actionColor(result: Outcome) {
-    if (!result.row) return 'transparent';
-    switch (result.row.action) {
-      case 'race':
-        return 'var(--accent-warning)';
-      case 'rest':
-        return 'var(--text-muted)';
-      case 'recreation':
-        return 'var(--accent-purple)';
-      case 'infirmary':
-        return 'var(--accent-error)';
-      case 'training': {
-        const stat = statNames[result.row.facility ?? -1];
-        if (stat) return 'var(--stat-' + stat.toLowerCase() + ')';
-      }
-    }
-    return 'var(--surface-4)';
   }
 
   function point(row: ComparedTurn) {
@@ -323,36 +295,35 @@
           </text>
           {#each rows as row}
             {@const outcome = index === 0 ? row.a : row.b}
-            {@const stat = statNames[outcome.row?.facility ?? -1]}
+            {@const symbol = decisionSymbol(outcome.row)}
             {@const left = x(row.turn) - tile / 2}
-            {#if stat && tile >= 12}
+            {@const iconTop = top + (17 - tile) / 2}
+            {#if typeof symbol === 'string'}
               <image
-                href={statIcon(stat)}
+                href={statIcon(symbol)}
                 x={left}
-                y={top + (17 - tile) / 2}
+                y={iconTop}
                 width={tile}
                 height={tile}
               />
+            {:else if symbol}
+              <g
+                transform={'translate(' + left + ' ' + iconTop + ')'}
+                style:color={symbol.color}
+              >
+                <Icon
+                  name={symbol.icon}
+                  size={tile}
+                />
+              </g>
             {:else}
-              <rect
-                x={left}
-                y={top}
-                width={tile}
-                height="17"
-                rx={tile > 8 ? 2 : 0}
-                style:color={actionColor(outcome)}
-                class:active={row.turn === selected.turn}
-              />
-              {#if tile >= 12 && outcome.action}
-                <text
-                  class="code"
-                  x={x(row.turn)}
-                  y={top + 12}
-                  text-anchor="middle"
-                >
-                  {outcome.row?.action === 'rest' ? 'Z' : outcome.action.charAt(0)}
-                </text>
-              {/if}
+              <text
+                x={x(row.turn)}
+                y={top + 12}
+                text-anchor="middle"
+              >
+                -
+              </text>
             {/if}
           {/each}
         {/each}
@@ -401,7 +372,12 @@
       max={last}
       step="1"
       value={selected.turn}
-      aria-valuetext={'Turn ' + selected.turn}
+      aria-valuetext={'Turn ' +
+        selected.turn +
+        ', A ' +
+        (selected.a.action ?? 'unknown') +
+        ', B ' +
+        (selected.b.action ?? 'unknown')}
       onkeydown={navigate}
       oninput={scrub}
     />
@@ -429,23 +405,49 @@
         >
           T{row.turn}
           {#each [row.a, row.b] as outcome}
-            {@const stat = statNames[outcome.row?.facility ?? -1]}
-            {#if stat}
+            {@const symbol = decisionSymbol(outcome.row)}
+            {#if typeof symbol === 'string'}
               <img
-                src={statIcon(stat)}
-                alt={stat}
+                src={statIcon(symbol)}
+                alt={symbol}
                 width="17"
                 height="17"
               />
-            {:else}
-              <span title={outcome.action ?? '-'}>
-                {outcome.row ? nearbyLabels[outcome.row.action] : '-'}
+            {:else if symbol}
+              <span
+                style:color={symbol.color}
+                title={outcome.action ?? symbol.label}
+              >
+                <Icon
+                  name={symbol.icon}
+                  size={17}
+                />
               </span>
+            {:else}
+              <span>-</span>
             {/if}
           {/each}
         </button>
       {/each}
     </div>
+  {/if}
+  {#if legend.length}
+    <ul
+      class="legend"
+      aria-label="Turn actions"
+    >
+      {#each legend as symbol}
+        <li>
+          <span style:color={symbol.color}>
+            <Icon
+              name={symbol.icon}
+              size={15}
+            />
+          </span>
+          {symbol.label}
+        </li>
+      {/each}
+    </ul>
   {/if}
 </section>
 

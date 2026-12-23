@@ -16,7 +16,7 @@ header,
   min-width: 0;
 }
 h3 {
-  font-size: var(--font-base);
+  font-size: var(--font-md);
   margin: 0;
 }
 header :global(.inspect) {

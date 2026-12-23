@@ -171,7 +171,7 @@ test('Profile keeps light filters and complete veteran information, with a stand
   for (const [label, path] of [
     ['Results', 'cm'],
     ['Catalog', 'achievements'],
-    ['My records', 'collection']
+    ['Collection', 'collection']
   ] as const) {
     await expect(tabs.getByRole('link', { name: label, exact: true })).toHaveAttribute(
       'href',

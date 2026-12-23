@@ -1,3 +1,4 @@
+import type { CollectionViewer } from '../collection-access';
 import type { CharacterData } from '@/lib/game-data/characters';
 import {
   matchesSupportSearch,
@@ -12,15 +13,22 @@ import { recordsRepository } from '../../records/records-repository';
 import { collectionProgress, type Population } from '../../records/collection-progress';
 
 interface RosterRequest {
+  viewer?: CollectionViewer;
   accountId: string;
   region: GameRegion;
   characters: ReadonlyMap<number, CharacterData>;
   supports: boolean;
 }
 
-export async function loadRoster({ accountId, region, characters, supports }: RosterRequest) {
+export async function loadRoster({
+  accountId,
+  region,
+  characters,
+  supports,
+  viewer = 'owner'
+}: RosterRequest) {
   if (!supports) {
-    const rows = await recordsRepository.trainees(accountId, region);
+    const rows = await recordsRepository.trainees(accountId, region, viewer);
     const catalog: number[] = [];
 
     for (const [id, card] of characters) {
@@ -51,7 +59,9 @@ export async function loadRoster({ accountId, region, characters, supports }: Ro
   }
 
   const [rows, cards, setup] = await Promise.all([
-    companionRepository.getSupportRoster(accountId, region),
+    viewer === 'owner'
+      ? companionRepository.getSupportRoster(accountId, region)
+      : recordsRepository.publicSupports(accountId, region),
     loadSupportCards(),
     loadSetupCatalog('', region)
   ]);

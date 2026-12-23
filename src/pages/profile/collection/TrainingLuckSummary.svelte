@@ -154,6 +154,12 @@
             <span>{tick}</span>
           </div>
         {/each}
+        {#if range.bottom < 50 && range.top > 50}
+          <div
+            class="baseline"
+            style:top={heightPercent(50) + '%'}
+          ></div>
+        {/if}
         <div
           class="mean"
           style:top={heightPercent(overall.average) + '%'}
@@ -187,6 +193,7 @@
             onkeydown={focusAdjacentPoint}
             aria-label={title}
             style:--y={point.y + '%'}
+            style:--score-color={getParseTier(point.value).color}
             onfocus={() => (inspectedId = point.id)}
             onmouseenter={() => (inspectedId = point.id)}
           >

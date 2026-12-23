@@ -353,11 +353,13 @@ export const companionRepository = {
 
   getPublicRunShare: (shareId: string, includeLog = true) =>
     appHttp.request<PublicRunShareResponse>(`/api/v4/companion/shares/runs/${enc(shareId)}`, {
+      cache: 'no-store',
       query: { include_log: includeLog ? 'true' : undefined }
     }),
 
   listRuns: (accountId: string, filters: RunListFilters = {}) =>
     appHttp.request<TrainingRunRow[]>(`/api/v4/companion/runs/${enc(accountId)}`, {
+      cache: 'no-store',
       query: {
         scenario_id: filters.scenario_id,
         region: filters.region,
@@ -371,6 +373,7 @@ export const companionRepository = {
 
   getRunDetail: (accountId: string, runId: string, includeLog = false) =>
     appHttp.request<TrainingRunDetail>(`/api/v4/companion/runs/${enc(accountId)}/${enc(runId)}`, {
+      cache: 'no-store',
       query: { include_log: includeLog ? 'true' : undefined }
     }),
 

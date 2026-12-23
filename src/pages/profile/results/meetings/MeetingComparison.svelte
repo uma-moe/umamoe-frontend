@@ -272,8 +272,13 @@
                   </strong>
                 </span>
               {:else}
-                <strong>{percent(selectedWins, drawsPerRace)} calculated WR</strong>
-                <span>{selectedWins} / 1,000 simulated wins</span>
+                <span class="active">
+                  Calculated WR <strong>{percent(selectedWins, drawsPerRace)}</strong>
+                </span>
+                <span>
+                  <strong>{selectedWins} / 1,000</strong>
+                  <span>simulated wins</span>
+                </span>
               {/if}
             </div>
 

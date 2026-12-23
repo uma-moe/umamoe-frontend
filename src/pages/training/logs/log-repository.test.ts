@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { summarizeLog } from './log-repository';
+import { describe, expect, it, vi } from 'vitest';
+import { appHttp } from '@/services/http/app-http';
+import { listTrainerRuns, summarizeLog } from './log-repository';
 
 describe('support card limit breaks in log rows', () => {
   const owner = { kind: 'owner', account: '12345' } as const;
@@ -66,5 +67,55 @@ describe('support card limit breaks in log rows', () => {
       { id: 30107, lb: null },
       { id: 30037, lb: null }
     ]);
+  });
+});
+
+describe('run sharing in the directory', () => {
+  const record = {
+    account_id: '12345',
+    reference: 'first',
+    scenario_id: 5,
+    turn_count: 72,
+    name: 'Sora',
+    visibility: 'unlisted',
+    run_mode: 'manual',
+    has_turn_log: true,
+    share_id: 'public-token',
+    share_scope: 'summary_only',
+    redact_trainer: true
+  };
+
+  it('only creates sharing controls from complete owner settings and the verified source', () => {
+    const source = { kind: 'owner', account: '456' } as const;
+
+    const owner = summarizeLog(record, source);
+    const incomplete = summarizeLog({ ...record, share_scope: undefined }, source);
+    const visitor = summarizeLog(record, { kind: 'public' });
+
+    expect(owner.sharing).toMatchObject({
+      account_id: '456',
+      run_id: 'first',
+      share_id: 'public-token',
+      visibility: 'unlisted'
+    });
+    expect(incomplete.sharing).toBeUndefined();
+    expect(visitor.sharing).toBeUndefined();
+    expect(visitor.trainerAccount).toBeUndefined();
+    expect(visitor.name).toBeNull();
+  });
+
+  it('does not show unrelated or redacted records on a trainer profile', async () => {
+    const request = vi.spyOn(appHttp, 'request');
+    const signal = new AbortController().signal;
+
+    try {
+      request.mockResolvedValueOnce([{ ...record, redact_trainer: false }]);
+      await expect(listTrainerRuns('456', 0, signal)).rejects.toThrow('Invalid public run');
+
+      request.mockResolvedValueOnce([record]);
+      await expect(listTrainerRuns('12345', 0, signal)).rejects.toThrow('Invalid public run');
+    } finally {
+      request.mockRestore();
+    }
   });
 });

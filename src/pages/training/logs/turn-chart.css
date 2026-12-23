@@ -2,13 +2,13 @@
   display: flex;
   gap: 2px;
   align-items: flex-end;
-  margin-top: 6px;
+  margin-top: var(--space-1);
 }
 .nearby button,
 .labels {
   display: grid;
   justify-items: center;
-  gap: 3px;
+  gap: 2px;
   line-height: 17px;
   font-size: 11px;
   padding: 3px 0;
@@ -19,6 +19,7 @@
 }
 .nearby button {
   flex: 1;
+  min-width: 0;
   background: transparent;
   color: var(--text-secondary);
   border: 1px solid transparent;
@@ -35,7 +36,7 @@
 }
 
 section {
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--card-surface-border);
   background: var(--card-surface-bg);
   border-radius: var(--radius-lg);
@@ -49,10 +50,25 @@ section {
 .numbers strong span {
   font-weight: 500;
 }
-text.code {
-  fill: var(--bg-primary);
-  font-weight: 700;
-  font-size: 10px;
+.legend,
+.legend li,
+.legend span,
+.nearby button span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.legend {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  gap: var(--space-1) var(--space-3);
+  flex-wrap: wrap;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.legend li {
+  gap: var(--space-1);
 }
 text.a,
 text.b {
@@ -76,9 +92,11 @@ rect.mark {
   flex-wrap: wrap;
 }
 .numbers {
-  flex: 1 1 440px;
+  min-width: 0;
+  margin-left: auto;
+  gap: var(--space-4);
   white-space: nowrap;
-  justify-content: space-between;
+  justify-content: flex-end;
   font-size: var(--font-sm);
   color: var(--color-text-muted);
 }
@@ -87,7 +105,7 @@ rect.mark {
 }
 .plot {
   position: relative;
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 .tooltip {
   position: absolute;
@@ -168,9 +186,14 @@ input {
   }
   .numbers {
     flex-basis: 100%;
+    justify-content: space-between;
+    gap: var(--space-2);
   }
 }
 @container (max-width:600px) {
+  section {
+    padding: var(--space-2);
+  }
   .numbers strong span {
     display: none;
   }

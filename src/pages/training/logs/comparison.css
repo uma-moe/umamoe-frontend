@@ -26,8 +26,29 @@
   flex: 1;
   font-size: var(--font-sm);
 }
-.arrows {
-  gap: 4px;
+.arrows :global(.ui-button) {
+  width: var(--control-height);
+  padding: 0;
+}
+.arrows h2 {
+  text-align: center;
+}
+@container (max-width: 540px) {
+  .arrows {
+    gap: var(--space-1);
+  }
+  .arrows h2 {
+    font-size: var(--font-sm);
+  }
+  .arrows small {
+    display: block;
+  }
+}
+@container (max-width: 350px) {
+  .arrows {
+    justify-content: space-between;
+    width: 100%;
+  }
 }
 h2 {
   font-size: var(--font-md);
@@ -89,7 +110,7 @@ button.row:hover {
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .inspector {
   scroll-margin-top: calc(var(--utility-height) + var(--space-3));
@@ -108,7 +129,8 @@ button.row:hover {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
-.row .choice img {
+.row .choice img,
+.row .action-icon {
   display: inline-block;
   width: 16px;
   height: 16px;
@@ -134,11 +156,24 @@ button.row:hover {
   background: var(--run-b);
 }
 .list {
+  --decision-height: 32px;
   position: relative;
-  flex: 1 1 0;
-  min-height: min(50vh, 420px);
-  overflow: auto;
-  overscroll-behavior: contain;
+  max-height: calc(9 * var(--decision-height));
+  overflow-y: auto;
+}
+.list .row {
+  height: var(--decision-height);
+  padding-block: 0;
+}
+.list .row:last-child {
+  border-bottom: 0;
+}
+.list .row > :first-child {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+.list .row:is(:hover, :focus-visible) > :first-child {
+  text-decoration: underline;
 }
 .row {
   display: grid;
@@ -181,24 +216,25 @@ button.row:hover {
   }
 }
 @container (max-width:500px) {
-  .row .choice img {
+  .row .choice img,
+  .row .action-icon {
     margin-right: 3px;
   }
   .row .gain {
-    padding: 2px 0;
+    padding: 2px 1px;
     font-size: var(--font-xs);
   }
   .toolbar {
     padding-inline: var(--space-2);
   }
   .row {
-    grid-template-columns: 28px repeat(2, minmax(0, 1fr) minmax(32px, 0.6fr)) 38px;
-    gap: 3px;
+    grid-template-columns: 25px repeat(2, minmax(0, 1fr) minmax(30px, 0.5fr)) 38px;
+    gap: var(--space-1);
     padding-inline: 5px;
     font-size: var(--font-xs);
   }
   .row > :nth-child(4) {
-    padding-left: 3px;
+    padding-left: var(--space-2);
   }
   h2 small {
     display: block;
@@ -224,13 +260,15 @@ button.row:hover {
 }
 
 @container (max-width:380px) {
-  .row .choice img {
+  .row .choice img,
+  .row .action-icon {
     display: none;
   }
 }
 
 .risks {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-2);
@@ -248,10 +286,6 @@ button.row:hover {
     padding-inline: 5px;
     font-size: var(--font-xs);
   }
-}
-.decisions {
-  display: flex;
-  flex-direction: column;
 }
 @container (max-width:545px) {
   .decisions-label {

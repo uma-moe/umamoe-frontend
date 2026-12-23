@@ -5,7 +5,8 @@ import {
 } from '@/pages/training/report/rewards/receipts';
 import { appHttp } from '@/services/http/app-http';
 import type { TrainingRunRow } from '@/pages/companion/companion-repository';
-import { loadCatalog } from '@/pages/training/logs/log-repository';
+import { collectionPath, type CollectionViewer } from './collection-access';
+import { loadCatalog, summarizeLog } from '@/pages/training/logs/log-repository';
 import { fields } from '../records/records-data';
 import { careerLuck, type CareerLuck } from './career-luck';
 
@@ -163,8 +164,64 @@ function isDerivedEndpointMissing(error: unknown): boolean {
   return error.status === 404 || error.status === 405 || error.status === 501;
 }
 
+export async function publicLuckRuns(
+  accountId: string,
+  signal: AbortSignal
+): Promise<TrainingRunRow[]> {
+  const data = await appHttp.request<unknown>(
+    collectionPath('luck', accountId, 'visitor') + '/runs',
+    { signal, cache: 'no-store' }
+  );
+  if (!Array.isArray(data)) throw new Error('Invalid public training history');
+
+  return data.map((record: unknown) => {
+    if (!fields(record)) throw new Error('Invalid public training run');
+    const row = summarizeLog(record, { kind: 'public' });
+    const mode = record.run_mode;
+    const token = record.reference;
+    if (row.trainerAccount !== accountId || typeof token !== 'string' || row.hasTurnLog === null)
+      throw new Error('Unexpected public training run');
+    if (mode !== 'manual' && mode !== 'independent') throw new Error('Unknown training mode');
+
+    // Public history uses the share token as its local key. Owner IDs are never requested.
+    return {
+      account_id: accountId,
+      run_id: token,
+      share_id: token,
+      visibility: 'public',
+      redact_trainer: false,
+      share_scope: row.hasTurnLog ? 'full_replay' : 'summary_only',
+      status: 'completed',
+      run_mode: mode,
+      has_turn_log: row.hasTurnLog,
+      turn_count: row.turns,
+      last_turn: row.turns,
+      card_id: row.card,
+      scenario_id: row.scenario,
+      rank_score: row.score,
+      region: row.region.toLowerCase(),
+      completed_at: row.date,
+      deck: Array.isArray(record.deck) ? record.deck : [],
+      sparks: fields(record.sparks) ? record.sparks : {},
+      final_stats: fields(record.final_stats) ? record.final_stats : {},
+      summary_metrics: {},
+      parents: [],
+      trained_chara_id: null,
+      luck_score: null,
+      started_at: null,
+      r2_key: null,
+      r2_prefix: null,
+      r2_turns_prefix: null,
+      r2_archived_key: null,
+      r2_size_bytes: null,
+      created_at: row.date ?? '',
+      updated_at: row.date ?? ''
+    };
+  });
+}
+
 export async function collectLuck(
-  account: string,
+  source: { account: string; viewer: CollectionViewer },
   runs: TrainingRunRow[],
   cache: Map<string, CareerLuck>,
   signal: AbortSignal,
@@ -176,7 +233,8 @@ export async function collectLuck(
 
   const catalog = await loadCatalog();
   const fallbackRuns: TrainingRunRow[] = [];
-  let derivedAvailable = true;
+  // Derived summaries are owner-only. Visitors use share tokens on the public history route.
+  let derivedAvailable = source.viewer === 'owner';
 
   for (let start = 0; start < missing.length; start += DERIVED_BATCH_SIZE) {
     signal.throwIfAborted();
@@ -189,7 +247,7 @@ export async function collectLuck(
     let data: unknown;
     try {
       data = await appHttp.request<unknown>(
-        '/api/v4/companion/training-derived/' + encodeURIComponent(account),
+        '/api/v4/companion/training-derived/' + encodeURIComponent(source.account),
         {
           query: { ids: batch.map((r) => r.run_id).join(',') },
           signal
@@ -239,8 +297,9 @@ export async function collectLuck(
     signal.throwIfAborted();
     const batch = fallbackRuns.slice(start, start + RAW_HISTORY_BATCH_SIZE);
     const data = await appHttp.request<unknown>(
-      '/api/v4/companion/training-history/' + encodeURIComponent(account),
+      collectionPath('training-history', source.account, source.viewer),
       {
+        cache: 'no-store',
         query: { ids: batch.map((r) => r.run_id).join(',') },
         signal
       }

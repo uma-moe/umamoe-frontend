@@ -419,8 +419,9 @@
                         onclick={() => inspect(entry.index)}
                       >
                         <span class="race-number">
-                          #{entry.number}<Icon
-                            name="arrow-right"
+                          #{entry.number}
+                          <Icon
+                            name="chevron"
                             size={14}
                           />
                         </span>

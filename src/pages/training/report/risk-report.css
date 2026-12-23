@@ -20,16 +20,13 @@
 }
 h3,
 h4 {
+  font-size: var(--font-md);
   font-weight: 700;
   color: var(--color-text);
   margin: 0;
 }
-h3 {
-  font-size: var(--font-lg);
-}
 h4 {
   margin: 16px 0 6px;
-  font-size: var(--font-md);
 }
 select,
 button {
@@ -72,7 +69,7 @@ button {
   color: var(--color-text-muted);
   margin: 8px 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .figures strong {
   display: block;
@@ -312,9 +309,6 @@ button:hover {
 .framed .analysis:has(:global([aria-expanded='true'])) {
   align-items: start;
 }
-.framed .analysis :global(.placements h4) {
-  font-size: var(--font-lg);
-}
 .title {
   display: flex;
   align-items: center;
@@ -322,7 +316,6 @@ button:hover {
 }
 .framed h4 {
   margin: 0;
-  font-size: var(--font-lg);
 }
 .framed .roll-heading h4 {
   font-size: var(--font-sm);
@@ -338,7 +331,7 @@ button:hover {
   padding: var(--space-1) 0;
 }
 .framed .series {
-  height: 96px;
+  height: 116px;
 }
 .framed .histogram {
   gap: var(--space-1);

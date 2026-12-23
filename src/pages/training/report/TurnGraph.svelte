@@ -1,9 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { innerHeight } from 'svelte/reactivity/window';
   import { statIcon } from '@/lib/game-assets/art-links';
   import { chanceLabel } from './rolls';
-  import { untrack } from 'svelte';
   import ChartFrame from '@/components/charts/ChartFrame.svelte';
   import PlotZoomControls from '@/components/charts/PlotZoomControls.svelte';
   import { PlotZoom, ZOOM_STEP } from '@/components/charts/plot-zoom.svelte';
@@ -11,10 +10,19 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import { metrics, statNames, signed, type Metric } from '../logs/compare';
+  import { getParseTier } from '../training-analysis';
   import type { CareerStep } from './turns';
   import type { TurnPace } from './pace';
   import type { luckMoments } from './moments';
-  import { gainScale, graphPoints, seriesPath, type Series, type GraphPoint } from './turn-graph';
+  import {
+    friendshipBar,
+    gainScale,
+    graphPoints,
+    seriesPath,
+    turnTracks,
+    type Series,
+    type GraphPoint
+  } from './turn-graph';
 
   interface Props {
     example: boolean;
@@ -63,14 +71,17 @@
   const enabled = $derived(series.filter((item) => visible[item.key]));
   const tracks = $derived(enabled.length ? enabled : series);
   const hasGain = $derived(tracks.some((item) => item.key === 'gain' || item.key === 'mean'));
-  const hasRank = $derived(tracks.some((item) => item.key === 'rank' || item.key === 'luck'));
+  const hasRank = $derived(tracks.some((item) => item.key === 'rank'));
+  const hasLuck = $derived(tracks.some((item) => item.key === 'luck'));
   const focus = $derived(hovered ?? active);
   const point = $derived(points[focus]);
   const step = $derived(steps[focus]);
   const first = $derived(points[0]?.turn ?? 1);
   const last = $derived(points.at(-1)?.turn ?? first);
   const domain = $derived(zoom.visible('x', first - 0.5, last + 0.5));
-  const normalHeight = $derived(width < 500 ? 210 : 270);
+  const normalHeight = $derived(
+    (width < 500 ? 216 : 270) + (hasGain && hasRank && hasLuck ? 76 : 0)
+  );
   const height = $derived(
     expanded ? Math.max(270, (innerHeight.current ?? 720) - 250) : normalHeight
   );
@@ -79,9 +90,14 @@
   const right = $derived(Math.max(left + 1, width - 8));
   const top = 23;
   const bottom = $derived(height - 24);
-  const gainBottom = $derived(hasRank ? bottom - (bottom - top) * 0.34 - 12 : bottom);
-  const rankTop = $derived(hasGain ? gainBottom + 24 : top);
+  const layout = $derived(turnTracks({ top, bottom, gain: hasGain, rank: hasRank, luck: hasLuck }));
+  const percentileTracks = $derived(tracks.filter(({ key }) => key === 'rank' || key === 'luck'));
   const stride = $derived((right - left) / (domain.max - domain.min));
+  const barWidth = $derived(Math.min(36, stride * 0.76));
+  const firstRoll = $derived(points.find((sample) => sample.luck !== null)?.turn);
+  const emptyStart = $derived(
+    firstRoll === undefined ? 0 : Math.min(right, x(firstRoll - 0.5)) - left
+  );
   const tickStep = $derived(
     [1, 2, 3, 4, 6, 8, 12, 24].find((step) => step * stride >= (fullReport ? 45 : 33)) ?? 24
   );
@@ -117,8 +133,17 @@
   }
 
   function y(key: Series, value: number) {
-    if (key === 'rank' || key === 'luck') return bottom - ((bottom - rankTop) * value) / 100;
+    const { rankBottom, rankTop, gainBottom, luckTop } = layout;
+    if (key === 'rank') return rankBottom - ((rankBottom - rankTop) * value) / 100;
+    if (key === 'luck') return bottom - ((bottom - luckTop) * value) / 100;
+
     return gainBottom - ((gainBottom - top) * (value - scale.min)) / (scale.max - scale.min);
+  }
+
+  function luckColor(value: number) {
+    if (value === 50) return 'var(--color-text-muted)';
+
+    return value > 50 ? colors.luck : 'var(--color-danger)';
   }
 
   function readout(key: Series, sample: GraphPoint) {
@@ -206,7 +231,7 @@
   expandable
   maximize
   bind:expanded
-  description={`${fullReport ? 'The blue column marks the selected turn. ' : ''}Gains include events before the next turn. The line averages five consecutive changes. Stat pace compares starting stats on the same turn in ${scenario}. P90 means top 10%. Rise and drop reflect the change at the next turn. ${example ? 'These example percentiles are illustrative.' : 'Each turn needs at least 10 runs.'} Friendship luck ranks on-stat offers against expected placements. Diamonds mark the luckiest and unluckiest turns. Select a turn to inspect it.`}
+  description={`${fullReport ? 'The blue column marks the selected turn. ' : ''}Gains include events before the next turn. The line averages five consecutive changes. Stat pace compares starting stats on the same turn in ${scenario}. P90 means top 10%. Rise and drop reflect the change at the next turn. ${example ? 'These example percentiles are illustrative.' : 'Each turn needs at least 10 runs.'} Friendship bars rise above P50 for better rolls and fall below for worse rolls. Gaps mean no eligible placement data. Diamonds mark the luckiest and unluckiest turns. Select a turn to inspect it.`}
 >
   {#snippet titleActions()}
     {#if !expanded}
@@ -255,6 +280,9 @@
           <div
             class="series"
             style:--color-accent={colors[key]}
+            style:--reading={key === 'luck' && point.luck !== null
+              ? getParseTier(point.luck).color
+              : colors[key]}
           >
             {#if series.length === 1}
               <span class="single-series">
@@ -291,6 +319,7 @@
             point?.turn +
             ', ' +
             step?.action +
+            (hasLuck && point ? ', friendship luck ' + readout('luck', point) : '') +
             '. Arrows preview turns. Enter opens details. Plus and minus zoom. Home resets.'}
           onblur={() => (hovered = undefined)}
           onpointermove={(event) => {
@@ -329,9 +358,19 @@
               </text>
             {/each}
           {/if}
-          {#if hasRank}
+          {#each percentileTracks as { key, label }}
+            {@const start = y(key, 100)}
+            {#if start > top}
+              <text
+                class="track-label"
+                x={left}
+                y={start - 7}
+              >
+                {label}
+              </text>
+            {/if}
             {#each [0, 50, 100] as tick}
-              {@const py = y('rank', tick)}
+              {@const py = y(key, tick)}
               <line
                 class="rule"
                 class:median={tick === 50}
@@ -348,7 +387,7 @@
                 P{tick}
               </text>
             {/each}
-          {/if}
+          {/each}
           {#each ticks as turn}
             <text
               x={Math.min(right - 6, x(turn))}
@@ -420,32 +459,40 @@
                   fill={colors[key]}
                 />{/each}
             {/each}
-            {#if tracks.some((item) => item.key === 'luck')}
+            {#if hasLuck}
+              {#if emptyStart >= 84}
+                <text
+                  x={left + emptyStart / 2}
+                  y={y('luck', 50) - 6}
+                  text-anchor="middle"
+                >
+                  No estimate
+                </text>
+              {/if}
               {#each points as p}
                 {#if p.luck !== null}
-                  <circle
-                    cx={x(p.turn)}
-                    cy={y('luck', p.luck)}
-                    r={Math.min(3.2, Math.max(1.7, stride * 0.25))}
-                    fill={colors.luck}
-                    opacity=".84"
+                  {@const bar = friendshipBar(p.luck, layout.luckTop, bottom)}
+                  <rect
+                    x={x(p.turn) - barWidth / 2}
+                    y={bar.y}
+                    width={barWidth}
+                    height={bar.height}
+                    fill={luckColor(p.luck)}
+                    opacity={p.turn === point?.turn ? 1 : 0.85}
+                  />
+                {/if}
+              {/each}
+              {#each [luck.lucky, luck.unlucky] as moment}
+                {#if moment}
+                  <path
+                    transform={'translate(' + x(moment.turn) + ' ' + (layout.luckTop + 1) + ')'}
+                    d="M0 -4L4 0L0 4L-4 0Z"
+                    fill={moment.lucky ? 'var(--color-success)' : 'var(--color-danger)'}
+                    stroke="var(--color-surface-1)"
                   />
                 {/if}
               {/each}
             {/if}
-            {#each [luck.lucky, luck.unlucky] as moment}
-              {#if moment}
-                <path
-                  transform={'translate(' +
-                    x(moment.turn) +
-                    ' ' +
-                    (hasGain && hasRank ? gainBottom + 12 : bottom + 6) +
-                    ')'}
-                  d="M0 -5L5 0L0 5L-5 0Z"
-                  fill={moment.lucky ? 'var(--color-success)' : 'var(--color-danger)'}
-                />
-              {/if}
-            {/each}
             {#if point}
               <line
                 class="cursor"
@@ -461,7 +508,7 @@
                     cx={x(point.turn)}
                     cy={y(key, value)}
                     r="4"
-                    fill={colors[key]}
+                    fill={key === 'luck' ? luckColor(value) : colors[key]}
                     stroke="var(--color-surface-1)"
                     stroke-width="1.5"
                   />
@@ -471,7 +518,10 @@
           </g>
         </svg>
         {#if showDetail && point && step}
-          {@const marker = luck.moments.find((moment) => moment.turn === point.turn)}
+          {@const board = luck.boards.get(point.turn)}
+          {@const training = luck.moments.find(
+            (moment) => moment.turn === point.turn && moment.kind === 'training'
+          )}
           {@const rankAfter = pace.get(point.turn + 1)}
           {@const rightSide = x(point.turn) > width / 2}
           <div
@@ -510,8 +560,22 @@
             {#if point.rank !== null && rankAfter}
               <div>Stat pace P{point.rank} to P{rankAfter.rank}</div>
             {/if}
-            {#if marker}
-              <div>{marker.label} ({chanceLabel(marker.chance)})</div>
+            {#if hasLuck && board}
+              <div class="resources">
+                <strong style:color={getParseTier(board.percentile).color}>
+                  Friendship P{board.percentile}
+                </strong>
+                <span>{board.hits} of {board.ready} on stat</span>
+              </div>
+              <div>{board.expected.toFixed(2)} expected / {board.taken} taken</div>
+              <div>
+                {chanceLabel(board.tail)} chance of {board.hits} or {board.high ? 'more' : 'fewer'}
+              </div>
+            {:else if hasLuck}
+              <div>No friendship estimate this turn</div>
+            {/if}
+            {#if training}
+              <div>{training.label} ({chanceLabel(training.chance)})</div>
             {/if}
           </div>
         {/if}

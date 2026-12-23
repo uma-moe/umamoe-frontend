@@ -2,27 +2,26 @@
   import Tabs from '@/components/navigation/Tabs.svelte';
   import Menu from '@/components/navigation/Menu.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { router } from '@/routes/router';
   import { profileGroups, sectionLinks, type ProfileSection } from './profile-navigation';
 
   interface Props {
     accountId: string;
     isOwner: boolean;
+    hiddenCollection: readonly string[] | null;
     section?: ProfileSection;
   }
 
-  let { accountId, isOwner, section }: Props = $props();
+  let { accountId, isOwner, section, hiddenCollection }: Props = $props();
   let width = $state(0);
-  const groups = $derived(profileGroups(accountId, isOwner));
+  const groups = $derived(profileGroups(accountId, hiddenCollection));
   const links = $derived([
     { id: 'overview', label: 'Overview', href: '/profile/' + accountId, icon: 'user' as const },
     ...groups
   ]);
   const active = $derived(groups.find((group) => group.id === section?.group));
-  const luck = $derived(section?.id === 'runs' && router.route.search.view === 'luck');
   const shortcuts = $derived(
     groups.flatMap((group, groupIndex) =>
-      sectionLinks(accountId, group.id).map((link, index) => ({
+      sectionLinks(accountId, group.id, false, hiddenCollection).map((link, index) => ({
         ...link,
         separator: groupIndex > 0 && index === 0
       }))
@@ -51,7 +50,7 @@
 </script>
 
 <div
-  class="profile-tabs"
+  class="profile-tabs record-navigation"
   data-profile-tabs
   bind:clientWidth={width}
 >
@@ -61,7 +60,7 @@
     {@const showTracker = tracking && width >= 980}
     {@const menuLinks =
       tracking && !showTracker ? [...links, { ...tracking, separator: true }] : links}
-    {@const short = width < 780}
+    {@const short = active.id === 'collection' ? width < 780 : width < 515}
     {@const small = width < 320 || (active.id === 'collection' && width < 450)}
     <Menu
       label={active.label}
@@ -72,9 +71,9 @@
     />
     <Tabs
       label="Record categories"
-      items={sectionLinks(accountId, active.id, short)}
-      value={luck ? 'luck' : section.id}
-      compact={short}
+      items={sectionLinks(accountId, active.id, short, hiddenCollection)}
+      value={section.id}
+      compact
     />
     {#if showTracker && tracking}
       <Button
@@ -102,7 +101,8 @@
     <Tabs
       label="Trainer profile sections"
       items={links}
-      value="overview"
+      value={section ? '' : 'overview'}
+      compact
     />
     <Menu
       label="Jump to"
@@ -114,5 +114,6 @@
 </div>
 
 <style>
+  @import '../../../components/navigation/record-navigation.css';
   @import './profile-directory.css';
 </style>

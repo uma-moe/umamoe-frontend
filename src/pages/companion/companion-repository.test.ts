@@ -24,6 +24,7 @@ describe('companionRepository', () => {
 
     await companionRepository.listRuns('123456', { run_mode: 'manual', limit: 25 });
     expect(request).toHaveBeenLastCalledWith('/api/v4/companion/runs/123456', {
+      cache: 'no-store',
       query: {
         scenario_id: undefined,
         region: undefined,

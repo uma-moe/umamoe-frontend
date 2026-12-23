@@ -3,7 +3,10 @@
   import { shardName } from './grandmasters';
   import type { Shard } from './snapshot';
 
-  let { slots }: { slots: (Shard | null)[] | null } = $props();
+  let {
+    slots,
+    showContenders = false
+  }: { slots: (Shard | null)[] | null; showContenders?: boolean } = $props();
   const icons = ['speed', 'stamina', 'power', 'guts', 'wit'] as const;
 </script>
 
@@ -15,6 +18,7 @@
       <span
         data-color={shard?.color}
         class:split={i === 4}
+        class:contender={showContenders && (i === 0 || i === 4)}
         title={name}
       >
         {#if icon}<img
@@ -62,6 +66,9 @@
   }
   .split {
     margin-left: 3px;
+  }
+  .contender {
+    box-shadow: 0 3px 0 currentColor;
   }
   img {
     width: calc(var(--shard-size, 20px) - 5px);

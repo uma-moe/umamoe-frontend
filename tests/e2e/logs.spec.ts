@@ -177,9 +177,12 @@ test('cup WR opens the aggregate for just that upload and preserves the feed', a
 
   await page.goto('/logs/cm?event=1');
   const button = page.getByRole('button', { name: /Aggregated WR \/ Parity Trainer/ });
-  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(button).toHaveAccessibleName(/83\.3% .*5W \/ 1L/);
+  await expect(button).toHaveCSS('border-top-width', '0px');
   expect(loads).toBe(0);
-  await button.click();
+
+  await button.getByText('5W / 1L').click();
 
   const dialog = page.getByRole('dialog', { name: 'Aggregated WR' });
   await expect(dialog).toContainText('5W / 1L');
@@ -278,7 +281,7 @@ test('scenario filter opens matching training runs with their score and ordering
   const section = page.getByRole('region', { name: 'Community training runs' });
   await expect(section.getByRole('link', { name: 'Grass Wonder', exact: true })).toHaveAttribute(
     'href',
-    '/training/runs/latest'
+    '/run/latest'
   );
   const completion = 'time[datetime="2026-12-17"]:visible';
   await expect(section.locator(completion)).toContainText('17 Dec 2026');

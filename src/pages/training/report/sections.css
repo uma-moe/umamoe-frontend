@@ -1,21 +1,23 @@
-.career-build,
 .log-section {
   container-type: inline-size;
+}
+.career-build,
+.log-section {
   font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 }
-.career-build,
-.build-column {
+.career-build {
+  container-type: inline-size;
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .career-build h4,
 .log-section h3 {
   margin: 0;
-  font-size: var(--font-base);
+  font-size: var(--font-md);
 }
 .run-learned-box .chip-row {
   margin-top: 6px;
@@ -53,11 +55,17 @@
 .green-spark {
   color: var(--color-success);
 }
-.build-column:empty {
-  display: none;
+.veteran-stats {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
 }
-.build-lists:has(.build-column:empty) {
-  grid-template-columns: minmax(0, 1fr);
+.veteran-stats .run-learned-box:not(:first-child) {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+.build-lists > :global(.card:only-child) {
+  grid-column: 1 / -1;
 }
 .legacy-parent > div {
   min-width: 0;
@@ -85,12 +93,12 @@
 }
 .build-lists {
   display: grid;
-  align-items: start;
+  min-width: 0;
   gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .build-lists h4 {
-  line-height: 30px;
+  line-height: 1.4;
 }
 .run-hints-head {
   justify-content: space-between;
@@ -121,11 +129,33 @@
   cursor: default;
   min-height: 34px;
 }
-button.race-result:hover {
+button.race-result:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+}
+button.race-result:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
 }
-.race-result span:nth-last-child(-n + 2) {
+.race-result > span:nth-last-child(-n + 2) {
   text-align: right;
+}
+.race-name > span {
+  display: none;
+}
+@container (min-width: 550px) {
+  .race-result {
+    grid-template-columns: 36px minmax(0, 1fr) 80px 84px;
+    min-height: 34px;
+    gap: var(--space-2);
+  }
+  .race-name {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 120px;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .race-name > span {
+    display: block;
+  }
 }
 .run-hint-item {
   grid-template-columns: 36px minmax(0, 1fr) auto;
@@ -174,7 +204,7 @@ button.race-result:hover {
   cursor: pointer;
 }
 .turn-ledger .is-clickable:hover,
-.build-lists button:hover {
+.run-hint-item:hover {
   background: var(--surface-2);
 }
 .turn-ledger .log-hints {
@@ -353,7 +383,7 @@ button.race-result:hover {
   }
 }
 @container (max-width:440px) {
-  .build-column > :global(.card),
+  .build-lists > :global(.card),
   .career-build > :global(.card) {
     padding: 8px;
   }

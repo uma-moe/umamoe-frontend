@@ -83,7 +83,7 @@ test('choose two careers and jump from a different decision into the individual 
   await expect(page.locator('.list button')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Inspect A' })).toHaveAttribute(
     'href',
-    '/training/runs/first#t=2'
+    '/run/first#t=2'
   );
   await page.getByRole('link', { name: 'Swap A / B' }).click();
   await expect(page.getByRole('button', { name: /First different choice/ })).toContainText(
@@ -113,6 +113,8 @@ test('the example links to a turn, charts gains, and compares final builds on a 
   await page.goto('/training');
   await page.getByRole('link', { name: 'View example' }).click();
   await expect(page.getByRole('heading', { name: /Turn 9/ })).toBeVisible();
+  const legend = page.getByRole('list', { name: 'Turn actions' });
+  await expect(legend.getByRole('listitem')).toHaveText(['Rest', 'Race']);
   await page
     .getByRole('group', { name: 'Nearby decisions' })
     .getByRole('button', { name: /Turn 10,/ })
@@ -122,6 +124,7 @@ test('the example links to a turn, charts gains, and compares final builds on a 
   await page.getByRole('button', { name: /Biggest stat swing/ }).click();
   const scrubber = page.getByRole('slider', { name: 'Inspect turn' });
   await expect(scrubber).toHaveValue('37');
+  await expect(scrubber).toHaveAttribute('aria-valuetext', /Turn 37, A .+, B .+/);
   await expect(page.getByRole('region', { name: 'Progress by turn' })).toContainText('A +79');
   await scrubber.press('ArrowRight');
   await expect(page.getByRole('heading', { name: /Turn 38/ })).toBeVisible();
@@ -184,6 +187,28 @@ test('the example links to a turn, charts gains, and compares final builds on a 
   await expect(page.getByRole('heading', { name: /Turn 42/ })).toBeVisible();
 });
 
+test('desktop compares the same stats in aligned A and B rows with a gain difference', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/training?a=example.a&b=example.b#turn=42');
+
+  const matrix = page.locator('.inspector .matrix');
+  await expect(matrix.getByRole('link', { name: 'Inspect A' })).toHaveAttribute('href', /#t=42$/);
+  await expect(matrix.getByRole('link', { name: 'Inspect B' })).toHaveAttribute('href', /#t=42$/);
+  const stats = matrix.locator('.line.total');
+  await expect(stats.locator('b')).toHaveText(['+38', '+36']);
+  await expect(stats.locator('strong')).toHaveText('+2');
+
+  const actions = matrix.locator('.choice');
+  const first = await actions.first().boundingBox();
+  const second = await actions.last().boundingBox();
+  if (!first || !second) throw new Error('Both turns must be visible');
+
+  expect(first.x).toBe(second.x);
+  expect(first.y).toBeLessThan(second.y);
+});
+
 test('opening a pair from Runs keeps the unfinished status in comparison', async ({ page }) => {
   await mockOwnerProfile(page, []);
   const runs = [
@@ -206,6 +231,69 @@ test('opening a pair from Runs keeps the unfinished status in comparison', async
   await expect(page.getByText('Abandoned', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Log score for Grass Wonder/ })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Copy comparison' })).toHaveCount(0);
+});
+
+test('My logs exposes saved sharing settings, public rows link to the named trainer’s runs', async ({
+  page
+}) => {
+  await mockOwnerProfile(page, []);
+  await mockPublicLogs(page);
+  await page.route(api + 'training-logs*', (route) =>
+    route.fulfill({
+      json: [
+        { ...records[0], account_id: accountId },
+        { ...records[1], name: null }
+      ]
+    })
+  );
+  await page.route(api + 'training-logs/' + accountId + '*', (route) =>
+    route.fulfill({ json: [{ ...career('first'), visibility: 'unlisted', redact_trainer: true }] })
+  );
+
+  await page.goto('/training');
+  await expect(page.getByRole('link', { name: 'Sora', exact: true })).toHaveAttribute(
+    'href',
+    '/profile/' + accountId + '/runs'
+  );
+  await expect(page.getByRole('link', { name: 'Anonymous', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Share .*run/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Visibility for .*run/i })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'My logs' }).click();
+  const visibility = page.getByRole('button', { name: /^Visibility for .*run, /i });
+  const copy = page.getByRole('button', { name: /^Copy link for .*run/i });
+  await expect(visibility).toHaveAccessibleName(/Unlisted$/);
+  await expect(copy).toBeVisible();
+  await visibility.click();
+  await expect(page.getByRole('menuitemradio', { checked: true })).toHaveAccessibleName('Unlisted');
+  await page.getByRole('menuitem', { name: 'Sharing options' }).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: /Include full turn history/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Show trainer profile/ })).not.toBeChecked();
+  await page.keyboard.press('Escape');
+
+  await page.route(api + 'runs/' + accountId + '/first/share', (route) =>
+    route.fulfill({ status: 409, json: {} })
+  );
+  await visibility.click();
+  await page.getByRole('menuitemradio', { name: 'Private', exact: true }).click();
+  await expect(page.getByText(/Could not confirm visibility/)).toBeVisible();
+  await expect(visibility).toHaveAccessibleName(/Unlisted$/);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async () => {
+          throw new Error('Denied');
+        }
+      }
+    });
+    document.execCommand = () => false;
+  });
+  await copy.click();
+  await expect(dialog.getByRole('textbox', { name: 'Run link' })).toHaveValue(
+    new URL('/run/first', page.url()).href
+  );
 });
 
 test('private logs require verified access and cannot be shared through the comparison', async ({
@@ -278,7 +366,7 @@ test('recover from unavailable benchmarks and show only exact measured turn rank
   await page.route('**/assets/training/benchmarks.json.gz', (route) =>
     available ? route.fulfill({ json: dataset }) : route.fulfill({ status: 404 })
   );
-  await page.goto('/training/runs/first#t=2');
+  await page.goto('/run/first#t=2');
   await expect(page.getByText('Stat pace unavailable.')).toBeVisible();
   await expect(page.locator('.finish')).toContainText('Comparison unavailable');
   await expect(page.locator('.finish .rating-parse')).toHaveCount(0);
@@ -342,7 +430,7 @@ test('open a run directly, keep its effective SP and use the prepared log score 
   await expect(section.locator('.sp strong')).toContainText('520');
   await section.getByRole('link', { name: /Open run for Grass Wonder/ }).click();
 
-  await expect(page).toHaveURL('/training/runs/first');
+  await expect(page).toHaveURL('/run/first');
   await expect(page.locator('.rating-parse')).toHaveText('90');
   await expect(page.locator('.effective-sp strong')).toHaveText('520');
   await expect(page.getByRole('radio', { name: 'Stat pace' })).toHaveCount(0);
@@ -465,11 +553,11 @@ test('log scores stay visible in a comparison and use a single scenario request'
   await expect(page.locator('.pair .standing strong')).toHaveText(['P90', 'P95']);
   await expect(page.getByRole('link', { name: /Open run for .*\(A\)/ })).toHaveAttribute(
     'href',
-    '/training/runs/first'
+    '/run/first'
   );
   await expect(page.getByRole('link', { name: /Open run for .*\(B\)/ })).toHaveAttribute(
     'href',
-    '/training/runs/second'
+    '/run/second'
   );
   expect(queries).toBe(1);
 });

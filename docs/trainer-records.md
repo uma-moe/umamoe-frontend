@@ -4,9 +4,13 @@
 
 The website reads `records_access` from `/api/auth/me`. Access requires a signed-in website user with an active Companion ingest token used at least once. After syncing, refresh to check access. A revoked token no longer qualifies. Each records API checks the session on the server. Linked account ownership and visibility are separate checks. The public profile overview and fan rankings remain available.
 
-## My records
+## Collection and sharing
 
-The signed-in owner can browse synced runs, rewards, pulls, trainees, support cards and replays from the profile. Opening a replay requests that recording for the linked account. The viewer reads it locally and lets the owner select a race if the recording contains several. A history entry can remain available even if its recording is missing or unsupported.
+Open Settings / Linked accounts / Manage visibility to choose which Collection pages other Companion users can see. Each of Trainees, Support cards, Pulls, Runs, Rolling luck and Replays has its own switch. Owners can also use the eye on each page. Hiding a page removes the listing. Set a run or replay to Private to revoke its link.
+
+In the private alpha, new completed runs and uploaded replays are public by default for verified, visible profiles. In Global settings or Manage visibility, choose Public, Unlisted or Private once for both new runs and new replays. If earlier defaults differ, the more private choice applies to both. Each existing record keeps its own setting. Public records can appear on the trainer's profile. Unlisted records open only by link. Shared runs use `/run/{shareId}` and full manual logs include recorded turns. Runs without a turn log show a summary. Replays use `/replays/{shareId}` and open the race viewer.
+
+The API migration `20261223000006_record_sharing.sql` leaves automatic sharing disabled. Only the private alpha uses `scripts/alpha_record_sharing.sql` to enable it and initialize historical records. Existing links and explicit overrides saved under the new API are preserved.
 
 ## Mission sync
 

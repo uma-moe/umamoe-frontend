@@ -14,18 +14,18 @@
   import { completion } from '@/pages/training/logs/completion';
   import { recordLabel } from '../../records/records-data';
   import { replaySourceName } from './replay-sources';
-  import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import RecordVisibility from '../../records/RecordVisibility.svelte';
   import type { ReplaySharing } from './replay-access.svelte';
-  import { isReplayVisibility, replayLink, type ReplayVisibility } from './replay-sharing';
+  import { isReplayVisibility, replayLink } from './replay-sharing';
 
   interface Props {
     rows: ReplayListEntry[];
     loadingId?: string;
     deleteCloud?: (id: string) => void;
-    sharing: ReplaySharing;
+    sharing?: ReplaySharing;
     meetings: MeetingCatalog;
     characters: ReadonlyMap<number, CharacterData>;
-    outcomes: ReadonlyMap<string, LobbyOutcome>;
+    outcomes?: ReadonlyMap<string, LobbyOutcome>;
     open: (id: string, title: string) => void;
     search?: string;
     clear?: () => void;
@@ -41,7 +41,7 @@
     sharing,
     open,
     characters,
-    outcomes,
+    outcomes = new Map(),
     search = '',
     clear,
     sortKey = $bindable(),
@@ -51,12 +51,6 @@
   let courses = $state.raw<ReadonlyMap<string, string>>(new Map());
 
   const storageLabels = { local: '', cloud: 'Cloud', both: 'Local + cloud' };
-
-  const accessOptions = [
-    { id: 'private', label: 'Private', icon: 'lock' },
-    { id: 'unlisted', label: 'Unlisted', icon: 'eye-off' },
-    { id: 'public', label: 'Public', icon: 'eye' }
-  ] satisfies (MenuItem & { id: ReplayVisibility })[];
 
   const summaries = $derived(rows.map((row) => ({ row, ...replaySummary({ row, outcomes }) })));
 
@@ -76,7 +70,7 @@
       const race = item.race_id == null ? '' : ' #' + item.race_id;
       const when = completion(item.recorded_at);
       const course = courses.get(item.replay_id) || courseLabel(meeting) || distance;
-      const change = sharing.changes.get(item.replay_id);
+      const change = sharing?.changes.get(item.replay_id);
       const access = change?.visibility ?? item.visibility;
       const shareId = change ? change.shareId : item.share_id;
       const visibility = access == null ? 'Local' : recordLabel(access);
@@ -145,19 +139,27 @@
     }
 
     if (summaries.some((row) => row.ownerBest != null)) {
-      result.push({ key: 'best', label: 'Your best', short: 'Best', numeric: true });
+      result.push({
+        key: 'best',
+        label: sharing ? 'Your best' : 'Best finish',
+        short: 'Best',
+        numeric: true
+      });
     }
 
     if (summaries.some((row) => row.averageFinishMs != null)) {
       result.push({ key: 'average', label: 'Avg. finish', short: 'Avg.', numeric: true });
     }
 
-    result.push(
-      { key: 'recorded', label: 'Recorded', short: 'Date', numeric: true },
-      { key: 'visibility', label: 'Visibility', short: 'Access' },
-      { key: 'share', label: 'Share', sortable: false },
-      { key: 'play', label: 'Play', sortable: false }
-    );
+    result.push({ key: 'recorded', label: 'Recorded', short: 'Date', numeric: true });
+    if (sharing) {
+      result.push(
+        { key: 'visibility', label: 'Visibility', short: 'Access' },
+        { key: 'share', label: 'Share', sortable: false }
+      );
+    }
+
+    result.push({ key: 'play', label: 'Play', sortable: false });
     return result;
   });
 
@@ -168,17 +170,13 @@
     return name + ', ' + ordinalPlace(rank) + ' place';
   }
 
-  function changeVisibility(row: Record<string, string | number>, value: string) {
-    if (!isReplayVisibility(value) || row.access === value) return;
-
-    return sharing.change({ id: String(row.id), title: String(row.title), visibility: value });
-  }
-
   function watch(row: Record<string, string | number>) {
     open(String(row.id), String(row.title));
   }
 
   async function share(row: Record<string, string | number>) {
+    if (!sharing) return;
+
     const target = { id: String(row.id), title: String(row.title) };
     if (row.link) {
       await sharing.copy(target, String(row.link));
@@ -220,6 +218,7 @@
   <div
     class="replays"
     class:archive={!!deleteCloud}
+    class:visitor={!sharing}
   >
     <DataTable
       plain
@@ -309,14 +308,14 @@
                 class="best-label"
                 aria-hidden="true"
               >
-                Your best
+                {sharing ? 'Your best' : 'Best'}
               </span>
-              <span class="sr-only">Your best finish</span>
+              <span class="sr-only">{sharing ? 'Your best finish' : 'Trainer’s best finish'}</span>
               {#if best.card != null}
                 {@render portrait(
                   best.card,
                   best.rank,
-                  characters.get(best.card)?.name ?? 'Your runner'
+                  characters.get(best.card)?.name ?? 'Runner'
                 )}
               {/if}
               <strong>{ordinalPlace(best.rank)}</strong>
@@ -354,23 +353,15 @@
           >
             Local
           </span>
-        {:else if column.key === 'visibility'}
-          {@const pending = sharing.pending.has(String(row.id))}
-          {@const access = accessOptions.find((option) => option.id === row.access)}
-          <div class="access">
-            <Menu
-              label={pending ? 'Saving' : String(row.visibility)}
-              icon={pending ? 'hourglass' : access?.icon}
-              ariaLabel={'Visibility for ' + row.title + ', ' + row.visibility}
-              items={accessOptions.map((option) => ({
-                ...option,
-                checked: option.id === row.access,
-                disabled: pending
-              }))}
-              onselect={(value) => changeVisibility(row, value)}
-            />
-          </div>
-        {:else if column.key === 'share' && row.access !== 'local'}
+        {:else if column.key === 'visibility' && sharing && isReplayVisibility(row.access)}
+          <RecordVisibility
+            title={String(row.title)}
+            visibility={row.access}
+            pending={sharing.pending.has(String(row.id))}
+            change={(visibility) =>
+              sharing?.change({ id: String(row.id), title: String(row.title), visibility })}
+          />
+        {:else if column.key === 'share' && sharing && row.access !== 'local'}
           {@const label = (row.link ? 'Copy link for ' : 'Share ') + row.title}
           <Button
             size="sm"
@@ -391,10 +382,11 @@
                 loading={row.id === loadingId}
                 ariaLabel={'Open replay for ' + row.title}
                 title={'Open replay for ' + row.title}
-                onclick={() => watch(row)}
+                href={sharing ? undefined : '/replays/' + row.id}
+                onclick={sharing ? () => watch(row) : undefined}
               />
             </span>
-            {#if deleteCloud && row.access !== 'local'}
+            {#if sharing && deleteCloud && row.access !== 'local'}
               <Button
                 size="sm"
                 variant="ghost"

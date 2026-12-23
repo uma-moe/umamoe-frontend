@@ -1069,8 +1069,10 @@ export class CompanionIngestForwarder {
   #handleRaceData(envelope: ClientEnvelope): void {
     if (!isRecord(envelope.payload)) return;
     const p = envelope.payload;
-    const replayId = typeof p.replay_id === 'string' && p.replay_id.trim() ? p.replay_id.trim() : '';
-    const raceKind = typeof p.race_kind === 'string' && p.race_kind.trim() ? p.race_kind.trim() : '';
+    const replayId =
+      typeof p.replay_id === 'string' && p.replay_id.trim() ? p.replay_id.trim() : '';
+    const raceKind =
+      typeof p.race_kind === 'string' && p.race_kind.trim() ? p.race_kind.trim() : '';
     if (!replayId || !isRecord(p.payload)) return;
     if (
       raceKind !== 'cm' &&
@@ -1330,11 +1332,7 @@ export class CompanionIngestForwarder {
     if (!isRecord(envelope.payload)) return;
     const p = envelope.payload;
     const cmId = asInt(p.cm_id);
-    const stats = Array.isArray(p.stats)
-      ? p.stats
-      : Array.isArray(p.entries)
-        ? p.entries
-        : [];
+    const stats = Array.isArray(p.stats) ? p.stats : Array.isArray(p.entries) ? p.entries : [];
     if (cmId === null || cmId <= 0 || stats.length === 0) return;
 
     this.#enqueue({
@@ -1380,7 +1378,11 @@ export class CompanionIngestForwarder {
       : Array.isArray(p.entries)
         ? p.entries
         : [];
-    if (heroesId === null || heroesId <= 0 || (borders.length === 0 && rankingEntries.length === 0)) {
+    if (
+      heroesId === null ||
+      heroesId <= 0 ||
+      (borders.length === 0 && rankingEntries.length === 0)
+    ) {
       return;
     }
 

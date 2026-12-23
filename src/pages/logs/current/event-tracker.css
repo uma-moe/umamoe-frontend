@@ -12,6 +12,7 @@ section {
 }
 .toolbar strong {
   font-size: var(--font-md);
+  text-wrap: balance;
 }
 .region,
 .checked,
@@ -56,6 +57,11 @@ li.active small {
 }
 section :global(.ui-button) {
   min-height: var(--control-height);
+  padding-inline: var(--space-2);
+}
+.toolbar :global(.icon-button) {
+  width: var(--control-height);
+  height: var(--control-height);
 }
 @container (max-width:900px) {
   li {
@@ -67,12 +73,11 @@ section :global(.ui-button) {
   .toolbar strong {
     font-size: var(--font-sm);
     margin-right: auto;
+    flex: 1;
+    min-width: 110px;
   }
   .checked {
     display: none;
-  }
-  .region {
-    font-size: var(--font-xs);
   }
   .toolbar {
     gap: var(--space-1);

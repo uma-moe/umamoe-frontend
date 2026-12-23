@@ -9,18 +9,15 @@
 .profile-tabs :global(.ui-button) {
   flex: none;
 }
+.profile-tabs :global(.menu > .trigger) {
+  min-height: var(--control-height);
+}
 .profile-tabs :global(.ui-button) {
   min-height: var(--control-height);
   margin-left: auto;
 }
 .profile-tabs :global(.ui-button + .ui-button) {
   margin-left: 0;
-}
-.profile-tabs :global(.tabs) {
-  min-width: 0;
-}
-.profile-tabs :global(.tabs.compact .tab) {
-  min-height: calc(var(--control-height) - 6px);
 }
 @container directory (max-width: 819px) {
   .profile-tabs :global(.ui-button) {
@@ -29,28 +26,14 @@
   }
 }
 @container directory (max-width: 779px) {
-  .profile-tabs :global(.tabs) {
+  .profile-tabs :global(.tabs.compact) {
     flex: 1;
-  }
-  .profile-tabs :global(.tabs .tab) {
-    flex: 1;
-    min-width: max-content;
-    padding-inline: var(--space-1);
-  }
-}
-@container directory (max-width: 559px) {
-  .profile-tabs :global(.tabs + .menu) {
-    --menu-width: var(--control-height);
+    width: auto;
   }
 }
 @container directory (max-width: 455px) {
-  .profile-tabs :global(.tabs .tab) {
-    min-height: calc(var(--control-height) - 8px);
-    padding-inline: 2px;
-    font-size: var(--font-xs);
-  }
   .profile-tabs :global(.tabs.compact .tab) {
-    min-height: calc(var(--control-height) - 6px);
+    padding-inline: 2px;
   }
 }
 @container profile (max-width: 480px) {

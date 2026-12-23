@@ -107,6 +107,7 @@
   ]);
 
   const hasChart = $derived(windows.length > 1);
+  const hasWisdoms = $derived(scoped.some((step) => step.row.scenario?.tree));
 
   function turnLabel(s: CareerStep) {
     return 'T' + s.row.turn + ' / ' + s.action + ' / ' + signed(s.gain('Stats')) + ' stats';
@@ -515,21 +516,15 @@
       {@render panel(highlightsList)}
     {/if}
   </div>
-  {#if (!framed || !openScenario) && scoped.some((s) => s.row.scenario?.tree)}
-    {#if openScenario}<Button
-        size="sm"
-        variant="secondary"
-        onclick={openScenario}
-      >
-        View shard and Wisdom luck
-      </Button>
-    {:else}<Grandmasters
-        compact
-        steps={scoped}
-        {inspect}
-      />{/if}
+  {#if !framed && openScenario && hasWisdoms}
+    <Button
+      size="sm"
+      variant="secondary"
+      onclick={openScenario}
+    >
+      View shard and Wisdom luck
+    </Button>
   {/if}
-
   <div class="analysis">
     {@render panel(supportPlacements)}
     {@render panel(trainingFailures)}
@@ -543,6 +538,13 @@
       {@render panel(energy)}
     {/if}
   </div>
+  {#if !openScenario && hasWisdoms}
+    <Grandmasters
+      compact
+      steps={scoped}
+      {inspect}
+    />
+  {/if}
 </section>
 
 <style>

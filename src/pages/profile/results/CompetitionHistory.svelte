@@ -290,6 +290,7 @@
     </Card>
   {:else}
     {@const event = active}
+    {@const hasFinishes = event.runners.some((runner) => runner.finishes.length > 0)}
     <Card padding="sm">
       <div class="runner-history">
         {#if !multiple}
@@ -338,26 +339,28 @@
                 </span>
               {/each}
             </div>
-            <div class="finishes">
-              {#if row.finishes.length}
-                <div
-                  class="ranks"
-                  aria-label="Finishing positions"
-                >
-                  {#each row.finishes as rank, index}
-                    <b
-                      title={'Start ' + (index + 1) + ' / Place ' + rank}
-                      class:win={rank === 1}
-                      class:placed={rank === 2 || rank === 3}
-                    >
-                      {rank}
-                    </b>
-                  {/each}
-                </div>
-              {:else}
-                <small>Finish order unavailable</small>
-              {/if}
-            </div>
+            {#if hasFinishes}
+              <div class="finishes">
+                {#if row.finishes.length}
+                  <div
+                    class="ranks"
+                    aria-label="Finishing positions"
+                  >
+                    {#each row.finishes as rank, index}
+                      <b
+                        title={'Start ' + (index + 1) + ' / Place ' + rank}
+                        class:win={rank === 1}
+                        class:placed={rank === 2 || rank === 3}
+                      >
+                        {rank}
+                      </b>
+                    {/each}
+                  </div>
+                {:else}
+                  <small>Finish order unavailable</small>
+                {/if}
+              </div>
+            {/if}
             {#if onrunner}
               <Button
                 variant="secondary"

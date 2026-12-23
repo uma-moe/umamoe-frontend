@@ -17,7 +17,7 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import type { TrainingRunRow } from '@/pages/companion/companion-repository';
   import { getParseTier } from '@/pages/training/training-analysis';
-  import { ownerRunPath } from '@/pages/training/run-links';
+  import { careerPath, type CollectionViewer } from './collection-access';
   import { chanceLabel } from '@/pages/training/report/rolls';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { recordDate, percent } from '../records/records-data';
@@ -30,12 +30,14 @@
     characters,
     samples,
     accountId,
+    viewer,
     refresh
   }: {
     recent: TrainingRunRow[];
     characters: ReadonlyMap<number, CharacterData>;
     samples: ReturnType<typeof readLuck>;
     accountId: string;
+    viewer: CollectionViewer;
     refresh: () => void;
   } = $props();
   const hasLogs = $derived(recent.some((run) => run.has_turn_log));
@@ -163,6 +165,7 @@
     {#if hasLogs}
       {#key accountId}
         <TrainingHistory
+          {viewer}
           account={accountId}
           {characters}
           runs={windowRuns}
@@ -258,6 +261,7 @@
             {/if}
           </div>
           <SparkTrend
+            {viewer}
             rows={combined.rows}
             account={accountId}
           />
@@ -404,7 +408,7 @@
                 (row.stars ?? '-') +
                 '★'}
               <a
-                href={ownerRunPath(accountId, row.run.run_id) + '#build'}
+                href={careerPath(viewer, accountId, row.run.run_id) + '#build'}
                 class:hit={row.stars === 3}
                 title={label}
                 aria-label={label}
@@ -452,7 +456,7 @@
               variant="secondary"
               icon="enter"
               title="Open the last build in this window"
-              href={ownerRunPath(accountId, point.end.run.run_id) + '#build'}
+              href={careerPath(viewer, accountId, point.end.run.run_id) + '#build'}
             >
               Open build
               <span class="action-date">/ {runDate(point.end.run)}</span>
@@ -461,13 +465,15 @@
         </div>
       </div>
     </Card>
-    <RewardHistory
-      account={accountId}
-      {recent}
-      runs={windowRuns}
-      {races}
-      size={Number(size)}
-    />
+    {#if viewer === 'owner'}
+      <RewardHistory
+        account={accountId}
+        {recent}
+        runs={windowRuns}
+        {races}
+        size={Number(size)}
+      />
+    {/if}
   </section>
 {/if}
 

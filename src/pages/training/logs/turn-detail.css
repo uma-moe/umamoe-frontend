@@ -1,5 +1,5 @@
 .data {
-  padding: 0 var(--space-3) var(--space-2);
+  padding: 0 var(--space-3);
 }
 .chosen {
   background: var(--color-accent-soft);
@@ -15,7 +15,8 @@ h3 {
   grid-template-columns: minmax(78px, 0.9fr) 1.3fr 1.3fr 0.8fr;
   gap: 6px;
   align-items: center;
-  padding: var(--space-2) var(--space-1);
+  padding: var(--space-1) 0;
+  min-height: 28px;
   border-bottom: 1px solid var(--color-border);
   font-size: var(--font-sm);
   text-align: right;
@@ -38,6 +39,20 @@ small {
   color: var(--color-text-muted);
 }
 .choice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.choice :global(.ui-button) {
+  padding: 0;
+  width: var(--control-height);
+  min-width: var(--control-height);
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.action {
   display: grid;
   min-width: 0;
   gap: 2px;
@@ -104,40 +119,124 @@ b.down {
   }
 }
 
-.lead,
-.support-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  font-size: var(--font-xs);
-  padding-block: var(--space-2);
-  gap: 4px;
+@container (min-width: 1030px) {
+  .matrix {
+    display: grid;
+    grid-template-columns: minmax(164px, 1.8fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    font-variant-numeric: tabular-nums;
+  }
+  .matrix .line:not(.extras) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: 1 / 5;
+    gap: 0;
+    border: 0;
+    padding: 0;
+    align-items: stretch;
+  }
+  .matrix .line:not(.extras) > * {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 32px;
+    padding-block: var(--space-1);
+    border-top: 1px solid var(--color-border);
+  }
+  .matrix .line:not(.extras) > :first-child {
+    color: var(--color-text-muted);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    border: 0;
+  }
+  .matrix .line.heading {
+    background: transparent;
+    font-size: var(--font-sm);
+    letter-spacing: normal;
+    text-transform: none;
+    text-align: left;
+  }
+  .matrix .line.heading > * {
+    justify-content: flex-start;
+  }
+  .matrix .line.heading > .choice {
+    justify-content: space-between;
+  }
+  .matrix .line.extras {
+    grid-row: 5;
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--color-border);
+  }
 }
-.lead span {
+
+.turn-tools,
+.lead {
   display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.turn-tools {
+  padding-block: var(--space-2);
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
+  column-gap: var(--space-4);
+}
+.turn-tools :global(.segments) {
+  margin-left: auto;
+}
+.lead {
   color: var(--text-secondary);
+  font-size: var(--font-sm);
 }
 .lead strong {
   color: var(--color-text);
-  font-size: var(--font-sm);
+}
+.support-row {
+  display: grid;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-xs);
+  grid-template-columns: minmax(0, 1.8fr) 1fr 1fr 1fr;
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
 }
 .support-row span:not(:first-child) {
   text-align: right;
 }
-.lead {
-  column-gap: var(--space-5);
-  padding-block: var(--space-2);
+@container (max-width:760px) {
+  .turn-tools {
+    column-gap: var(--space-1);
+  }
+  .turn-tools :global(.segments) {
+    width: 100%;
+  }
+  .lead {
+    gap: var(--space-1);
+    font-size: var(--font-xs);
+  }
+  .choice {
+    gap: var(--space-1);
+  }
 }
-.data :global(.segments) {
-  width: 100%;
-}
-.support-row {
-  grid-template-columns: minmax(0, 1.8fr) 1fr 1fr 1fr;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
+@container (max-width:365px) {
+  .lead {
+    margin-inline: auto;
+  }
+  .choice {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .action {
+    width: 100%;
+  }
+  .action strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .muted {
   color: var(--color-text-muted);
@@ -212,9 +311,6 @@ tbody tr:hover {
   }
   .data :global(.segments button) {
     padding-inline: 3px;
-  }
-  .lead {
-    column-gap: var(--space-3);
   }
 }
 

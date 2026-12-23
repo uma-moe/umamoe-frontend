@@ -172,9 +172,19 @@ test('mission IDs count completions separately from in-progress missions', async
   await expect(page.locator('.catalog .value')).toContainText('Complete');
   await expect(page.locator('.catalog')).toContainText('45.2%');
   await page.goto('/rankings/achievements?view=catalog');
-  await page.getByRole('radio', { name: 'Missions' }).click();
+  await page.getByRole('radio', { name: 'Missions', exact: true }).click();
   await expect(page.getByText('Across 42 synced trainers')).toBeVisible();
   await expect(page.locator('.catalog')).toContainText('Global catalog');
+  await expect(page).toHaveURL(/view=catalog&kind=mission/);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Missions', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  await page.getByRole('radio', { name: 'Trophies', exact: true }).click();
+  await expect(
+    page.locator('.page-heading').getByRole('link', { name: 'Rankings' })
+  ).toHaveAttribute('href', '/rankings/achievements?category=trophies');
 });
 test('drill into race history and keep competition counts separate from individual starts', async ({
   page
@@ -526,6 +536,11 @@ test('the entire turn log follows page scroll and keeps each column aligned', as
   await expect(table.locator('tbody tr')).toHaveCount(72);
   const headers = await table.locator('thead th').count();
   await expect(table.locator('tbody tr').first().locator('td')).toHaveCount(headers);
+  await expect(page.locator('.card .turn-ledger')).toBeVisible();
+  await expect(table.getByRole('button', { name: /^Inspect turn 1,/ })).toHaveCSS(
+    'border-top-width',
+    '0px'
+  );
   const wrapper = page.locator('.audit-table-scroll');
   expect(await wrapper.evaluate((el) => el.clientHeight >= el.scrollHeight)).toBe(true);
   await page.setViewportSize({ width: 320, height: 800 });
@@ -750,6 +765,11 @@ test('inspect the build and its possible rewards at phone width', async ({ page 
   const build = page.locator('.career-build');
   await expect(build).toContainText('21★ total');
   await expect(build).toContainText('2.00★');
+  await expect(build.getByRole('region', { name: 'Run lineage' })).toBeVisible();
+  const rewardsToggle = build.getByRole('button', { name: 'Rewards and drop rates' });
+  await expect(rewardsToggle).toHaveAttribute('aria-expanded', 'false');
+  await rewardsToggle.click();
+
   const rewards = page.getByRole('region', { name: 'Career rewards' });
   const drops = page.getByRole('region', { name: 'Recorded drops' });
   await expect(drops).toContainText('9 recorded results');
@@ -771,6 +791,7 @@ test('inspect the build and its possible rewards at phone width', async ({ page 
   await rewards.getByRole('radio', { name: 'Other' }).click();
   await expect(rewards).toContainText('Team rating milestones');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await build.getByRole('button', { name: 'Skill hints', exact: true }).click();
   await build
     .getByRole('region', { name: 'Skill hints' })
     .getByRole('button', { name: /^T11\b/ })

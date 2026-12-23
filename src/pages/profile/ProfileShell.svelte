@@ -88,6 +88,16 @@
 
   let session: ProfileSession | undefined;
 
+  const accessError = $derived(
+    ownershipFailed || (!isOwner && !visibilityReady && Boolean(visibilityError))
+  );
+  const hiddenCollection = $derived.by(() => {
+    if (isOwner) return [];
+    if (!visibilityReady || visibility.profile_hidden) return null;
+
+    return visibility.hidden_sections;
+  });
+
   function isCurrent(request: ProfileSession): boolean {
     return (
       session === request && accountId === request.accountId && getAuthToken() === request.token
@@ -103,7 +113,7 @@
   }
 
   function sectionVisible(section: string): boolean {
-    return isOwner || !visibility.hidden_sections.includes(section);
+    return isOwner || (!visibility.profile_hidden && !visibility.hidden_sections.includes(section));
   }
 
   async function loadProfile(request: ProfileSession): Promise<void> {
@@ -154,7 +164,7 @@
     }
 
     ownershipReady = true;
-    if (isOwner) await loadVisibility(request);
+    if (isOwner || $recordsAccess) await loadVisibility(request);
   }
 
   async function loadVisibility(request = session): Promise<void> {
@@ -167,10 +177,8 @@
       visibility = result;
       request.confirmed = result;
       visibilityReady = true;
-    } catch (reason) {
-      if (!isCurrent(request)) return;
-      if (reason instanceof HttpError && reason.status === 404) visibilityReady = true;
-      else visibilityError = 'Visibility settings could not be loaded. Retry before changing them.';
+    } catch {
+      if (isCurrent(request)) visibilityError = 'Could not load profile visibility.';
     }
   }
 
@@ -205,6 +213,17 @@
   }
 
   onMount(watchFactors);
+
+  onMount(() =>
+    profileRepository.watchVisibility((id, saved) => {
+      if (!session || session.accountId !== id || !isOwner || savingVisibility) return;
+
+      session.confirmed = saved;
+      visibility = saved;
+      visibilityReady = true;
+      visibilityError = '';
+    })
+  );
 
   $effect(() => {
     const id = accountId,
@@ -267,7 +286,7 @@
         <span>{error}</span>
         <a href="/">Back to Home</a>
       </div>
-    {:else if hidden}
+    {:else if hidden || (visibilityReady && visibility.profile_hidden && !isOwner)}
       <div class="hidden-profile">
         <Icon
           name="eye-off"
@@ -419,6 +438,7 @@
               {/if}
               {#if $recordsAccess}
                 <ProfileDirectory
+                  {hiddenCollection}
                   {accountId}
                   {section}
                   {isOwner}
@@ -446,7 +466,7 @@
                       <span>{visibility.profile_hidden ? 'Profile hidden' : 'Public profile'}</span>
                     </Button>
                   {/if}
-                  {#if section && section.group !== 'collection' && visibilityReady}
+                  {#if section && visibilityReady}
                     {@const sectionHidden =
                       visibility.profile_hidden ||
                       visibility.hidden_sections.includes(section.visibility)}
@@ -519,15 +539,17 @@
           </div>
           {#if isOwner && visibilityReady && visibilityOpen}
             <ProfileVisibilityDialog
+              collectionAccount={$recordsAccess ? accountId : undefined}
               {visibility}
               {savingVisibility}
               {visibilityError}
               {toggleSection}
+              saveVisibility={persistVisibility}
               onclose={() => (visibilityOpen = false)}
             />
           {/if}
           <div class="profile-main">
-            {#if !ownershipFailed || section?.group !== 'collection'}
+            {#if !accessError || section?.group !== 'collection'}
               {@render children({
                 profile,
                 isOwner,

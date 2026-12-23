@@ -46,7 +46,8 @@ export function rankedLog(raw: unknown, index: number, filters: RunFilters): Run
     region: region === 'all' ? '-' : region.toUpperCase(),
     turns: typeof turns === 'number' && Number.isSafeInteger(turns) && turns >= 0 ? turns : null,
     date: typeof date === 'string' ? date : null,
-    ranking: { rank: row.rank, total: row.total, account: row.account, analytics },
+    trainerAccount: row.account ?? undefined,
+    ranking: { rank: row.rank, total: row.total, analytics },
     ...readLogBuild(fields, row.fullLog)
   };
 }

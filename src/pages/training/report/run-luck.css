@@ -5,11 +5,10 @@
   font-variant-numeric: tabular-nums;
 }
 header {
-  --control-height: 28px;
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 28px;
+  min-height: var(--control-height);
   margin-bottom: var(--space-1);
 }
 header :global(.ui-button) {
@@ -18,7 +17,7 @@ header :global(.ui-button) {
 }
 h3 {
   margin: 0;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
 }
 dl {
   margin: 0;
@@ -26,13 +25,13 @@ dl {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(var(--rows), auto);
   grid-auto-flow: column;
-  column-gap: var(--space-5);
+  column-gap: var(--space-4);
 }
 dl > div {
   display: grid;
   align-items: center;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  min-height: 24px;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  min-height: 26px;
 }
 dt {
   line-height: 1.2;
@@ -63,9 +62,6 @@ section + section {
   dl {
     column-gap: var(--space-3);
   }
-  dl > div {
-    grid-template-columns: 7.5rem minmax(0, 1fr);
-  }
 }
 @container (max-width: 535px) or (760px <= width < 960px) {
   dl {
@@ -75,12 +71,12 @@ section + section {
     position: relative;
     grid-template-columns: minmax(0, 1fr) auto;
     font-size: var(--font-sm);
-    min-height: 33px;
-    padding-bottom: 11px;
+    min-height: 38px;
+    padding-bottom: 14px;
   }
   dd :global(.compact .track) {
     position: absolute;
-    inset: auto 0 6px;
+    inset: auto 0 8px;
   }
   dd :global(.compact b) {
     min-width: 0;

@@ -8,7 +8,7 @@ export function ownerRunPath(accountId: string, runId: string) {
 }
 
 export function sharedRunPath(shareId: string) {
-  return '/training/runs/' + encodeURIComponent(shareId);
+  return '/run/' + encodeURIComponent(shareId);
 }
 
 export function buildDetailFromShared(shared: PublicRunShareResponse): TrainingRunDetail {

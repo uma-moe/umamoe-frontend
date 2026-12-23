@@ -2,7 +2,7 @@
   --run-selection-height: calc(40px + 2 * var(--space-2) + 2px);
 }
 .history-controls {
-  --control-height: 34px;
+  --control-height: 32px;
   --segmented-compact-height: var(--control-height);
 }
 .history-controls :global(.card) {
@@ -26,10 +26,5 @@
 @container (max-width: 560px) {
   .history-controls :global(.card) {
     padding: var(--space-2);
-  }
-}
-@media (max-width: 767px) {
-  .history-controls {
-    --control-height: 32px;
   }
 }

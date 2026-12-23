@@ -1,0 +1,25 @@
+.record-navigation {
+  --tab-btn-color: var(--text-secondary);
+}
+
+.record-navigation :global(.tabs.compact) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.record-navigation :global(.tabs.compact .tab) {
+  min-height: 26px;
+  font-size: var(--font-sm);
+}
+
+@container (max-width: 779px) {
+  .record-navigation :global(.tabs.compact) {
+    width: 100%;
+  }
+
+  .record-navigation :global(.tabs.compact .tab) {
+    flex: 1 0 auto;
+    padding-inline: var(--space-1);
+    font-size: var(--font-xs);
+  }
+}

@@ -3,7 +3,7 @@
   import IconButton from '@/components/controls/IconButton.svelte';
   import { getParseTier } from '@/pages/training/training-analysis';
   import { chanceLabel } from '@/pages/training/report/rolls';
-  import { ownerRunPath } from '@/pages/training/run-links';
+  import { careerPath, type CollectionViewer } from '../collection-access';
   import { fewerIsBetter } from '../career-luck';
   import {
     scoreStretches,
@@ -17,11 +17,13 @@
   let {
     points,
     account,
+    viewer,
     date,
     metric
   }: {
     points: RunRolls[];
     account: string;
+    viewer: CollectionViewer;
     date: (id: string, short?: boolean) => string;
     metric: string;
   } = $props();
@@ -58,7 +60,7 @@
   const earned = $derived(milestones.flat().filter((m) => m.count).length);
 
   function turnLink(ref: Stretch['first']) {
-    return ownerRunPath(account, ref.id) + '#t=' + ref.turn;
+    return careerPath(viewer, account, ref.id) + '#t=' + ref.turn;
   }
 
   function describe(s: Stretch) {

@@ -8,6 +8,7 @@
 }
 
 .toolbar {
+  --control-height: 32px;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-2);

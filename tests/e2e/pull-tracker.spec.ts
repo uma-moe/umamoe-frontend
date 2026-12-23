@@ -11,6 +11,10 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/resources/**/banner_timeline.json*', (route) =>
     route.fulfill({
       json: {
+        scout_banners: {
+          '200': { name: 'Spring Scout', kind: 'standard', card_type: 2 },
+          '201': { name: 'Trainee Spotlight', kind: 'paid', card_type: 1, guaranteed_rarity: 3 }
+        },
         events: [
           {
             id: 'a',
@@ -47,7 +51,7 @@ test('the full history determines recent pulls and banner filters without reload
         personal: [],
         community: [],
         community_totals: {
-          all: {
+          standard_all: {
             attempts: 100,
             hits: 3,
             second_hits: 20,
@@ -57,7 +61,7 @@ test('the full history determines recent pulls and banner filters without reload
         last_30_days: {
           community: [],
           community_totals: {
-            all: {
+            standard_all: {
               attempts: 100,
               hits: 6,
               second_hits: 12,
@@ -118,8 +122,9 @@ test('the full history determines recent pulls and banner filters without reload
 
   await expect(page.getByRole('button', { name: /Filter by banner/ })).toHaveCount(0);
   await expect(
-    page.getByRole('figure', { name: /Average rarity distribution for 502 pulls/ })
+    page.getByRole('figure', { name: /Average rarity distribution for 501 pulls/ })
   ).toBeVisible();
+  await expect(page.getByText('Standard banners only. 1 pull excluded from luck.')).toBeVisible();
   const rates = page.getByRole('table', { name: 'Rarity odds' });
   const topRate = rates.locator('tbody tr:first-child td').nth(1);
   await expect(topRate).toHaveText('3%');
@@ -476,8 +481,8 @@ test('all rarities compare personal, community and game rates and follow banner 
         personal: [{ ...sample, trainers: 1, attempts: 4, hits: 1, second_hits: 2 }],
         community: [sample],
         community_totals: {
-          support: { attempts: 1000, hits: 40, second_hits: 190 },
-          character: { attempts: 1000, hits: 20, second_hits: 210 }
+          standard_support: { attempts: 1000, hits: 40, second_hits: 190 },
+          standard_character: { attempts: 1000, hits: 20, second_hits: 210 }
         }
       }
     })

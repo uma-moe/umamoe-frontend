@@ -20,6 +20,7 @@
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { router } from '@/routes/router';
   import RunAnalysisView from './RunAnalysisView.svelte';
+  import { ownerRunPath, sharedRunPath } from './run-links';
   import { formatCountdownHm, msUntilDailyReset } from './training-analysis';
   import {
     buildPreviewTurnLog,
@@ -36,14 +37,14 @@
 
   function initialTabFromPath(pathname: string): TrainingTab {
     if (pathname.startsWith('/training/decks')) return 'decks';
-    if (pathname.startsWith('/training/runs')) return 'runs';
+    if (pathname.startsWith('/run/') || pathname.startsWith('/training/runs')) return 'runs';
     if (pathname.startsWith('/training/cards')) return 'cards';
     if (pathname.startsWith('/training/schedule')) return 'schedule';
     return 'overview';
   }
 
   function runIdFromPath(pathname: string): string | null {
-    const match = pathname.match(/^\/training\/runs\/([^/?#]+)$/);
+    const match = pathname.match(/^\/(?:run|training\/runs)\/([^/?#]+)$/);
     if (!match?.[1]) return null;
     try {
       return decodeURIComponent(match[1]);
@@ -150,7 +151,8 @@
 
   $effect(() => {
     const pathname = router.route.pathname;
-    if (!pathname.startsWith('/training') || pathname === lastRouterPath) return;
+    if (!pathname.startsWith('/training') && !pathname.startsWith('/run/')) return;
+    if (pathname === lastRouterPath) return;
     lastRouterPath = pathname;
     const nextRunId = runIdFromPath(pathname);
     activeTab = initialTabFromPath(pathname);
@@ -350,8 +352,10 @@
     routeRunId = row.run_id;
     lastResolvedRouteKey = `${row.run_id}:${accountId}`;
     if (typeof window !== 'undefined') {
-      if (updateUrl) {
-        const target = `/training/runs/${encodeURIComponent(row.run_id)}`;
+      if (updateUrl && (row.share_id || (row.is_mine && accountId))) {
+        const target = row.share_id
+          ? sharedRunPath(row.share_id)
+          : ownerRunPath(accountId, row.run_id);
         lastRouterPath = target;
         if (window.location.pathname !== target) {
           window.history.pushState(null, '', target);

@@ -2,7 +2,8 @@
   import AppPage from '@/layouts/AppPage.svelte';
   import { loadCharacterNames } from '@/lib/game-data/characters';
   import AwardCatalog from '@/pages/profile/awards/AwardCatalog.svelte';
-  import { awardBoard } from '@/routes/ranking-links';
+  import type { Kind } from '@/pages/profile/awards/catalog';
+  import { awardBoard, awardsPath } from '@/routes/ranking-links';
   import { router } from '@/routes/router';
   import RankingsNavigation from '../RankingsNavigation.svelte';
   import BoardResults from './BoardResults.svelte';
@@ -11,6 +12,13 @@
   const browsing = $derived(router.route.search.view === 'catalog');
   const board = $derived(awardBoard(router.route.search.category));
   const page = $derived(boardPage(router.route.search.page));
+
+  const catalogKind = $derived.by<Kind>(() => {
+    const kind = router.route.search.kind;
+    if (kind === 'mission' || kind === 'trophy') return kind;
+
+    return 'title';
+  });
 
   const names = $derived.by(() => {
     return !browsing && board === 'completionists' ? loadCharacterNames().catch(() => null) : null;
@@ -21,7 +29,7 @@
     if (board !== 'awards') search.set('category', board);
     if (next > 1) search.set('page', String(next));
 
-    void router.navigate('/rankings/achievements', {
+    void router.navigate(awardsPath, {
       search: search.size ? '?' + search.toString() : '',
       replace: true
     });
@@ -39,14 +47,20 @@
   compactHeading
 >
   {#snippet actions()}
-    <RankingsNavigation current={browsing ? 'catalog' : board} />
+    {#if browsing}
+      <RankingsNavigation
+        current="catalog"
+        kind={catalogKind}
+      />
+    {:else}
+      <RankingsNavigation current={board} />
+    {/if}
   {/snippet}
   {#if browsing}
-    <AwardCatalog />
+    {#key catalogKind}
+      <AwardCatalog kind={catalogKind} />
+    {/key}
   {:else}
-    {#if board === 'completionists'}
-      <p>Win every G1, G2 and G3 trophy with the same trainee to earn her Completionist title.</p>
-    {/if}
     <BoardResults
       {board}
       {names}
@@ -55,11 +69,3 @@
     />
   {/if}
 </AppPage>
-
-<style>
-  p {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-  }
-</style>

@@ -35,20 +35,19 @@
   } from './catalog';
 
   interface Props {
-    kind?: Kind;
+    kind: Kind;
     accountId?: string;
     catalog?: ProfileCatalog;
     records?: ReadonlyMap<number, Progress>;
     characters?: ReadonlyMap<number, CharacterData>;
     wins?: CompletionistWins;
   }
-  let { accountId, kind: section, records, characters, catalog, wins }: Props = $props();
+  let { accountId, kind, records, characters, catalog, wins }: Props = $props();
   let width = $state(0);
   let catalogTop: HTMLDivElement;
   const unavailable = new SvelteSet<string>();
   const heroBase = '/art/ui/titles/heroes/base.webp';
   let trainee = $state(String(router.route.search.trainee ?? ''));
-  let category = $state<Kind>('title');
   let scope = $state<MissionScope>('all');
   let now = $state(Date.now());
   let status = $state(router.route.search.status === 'complete' ? 'complete' : '');
@@ -59,7 +58,6 @@
   let retry = $state(0);
   let selected = $state<{ item: Award; entry: Entry; earned: boolean }>();
   let winnerSearch = $state('');
-  const kind = $derived(section ?? category);
   const mission = $derived(kind === 'mission');
   const label = $derived(labels[kind].toLowerCase());
   const placeholders = {
@@ -142,19 +140,6 @@
     selected = { item, entry, earned: award != null };
   }
 
-  function change(value: string) {
-    if (value !== 'mission' && value !== 'title' && value !== 'trophy') return;
-
-    trainee = '';
-    category = value;
-    scope = 'all';
-    status = 'all';
-    sort = 'id';
-    query = '';
-    group = '';
-    limit = 48;
-  }
-
   function changeScope(value: string) {
     if (value !== 'available' && value !== 'all') return;
 
@@ -226,29 +211,7 @@
   bind:this={catalogTop}
   bind:clientWidth={width}
 >
-  <h2 class="sr-only">{section ? 'Collection catalog' : 'Global catalog'}</h2>
-  {#if !section}
-    <div class="toolbar catalog-nav">
-      <SegmentedControl
-        compact
-        label="Collection catalog"
-        value={kind}
-        onchange={change}
-        options={[
-          { value: 'title', label: 'Titles' },
-          { value: 'trophy', label: 'Trophies' },
-          { value: 'mission', label: 'Missions' }
-        ]}
-      />
-      <Button
-        size="sm"
-        variant="ghost"
-        href="/rankings/achievements"
-      >
-        Rankings
-      </Button>
-    </div>
-  {/if}
+  <h2 class="sr-only">{accountId ? 'Collection catalog' : 'Global catalog'}</h2>
   {#await request}
     <Spinner
       centered
@@ -297,7 +260,7 @@
       {changeScope}
     />
     <Card padding="sm">
-      {#if !known && section}
+      {#if !known && accountId}
         {#if tracking && data.progress.size}
           <p>These trophies have no recorded winning trainees. Showing all races.</p>
         {:else}
@@ -553,93 +516,101 @@
               </div>
             {/if}
 
-            {#if showProgress}
-              <div class="value">
-                {#if award?.kind === 'trophy' && award.winners.length}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    ariaLabel={'Winning trainees for ' + item.name}
-                    title={'See all winning trainees for ' + item.name}
-                    onclick={() => showAward(item, award)}
-                  >
-                    <span class="portraits">
-                      {#if tracking}
-                        {#if current?.complete}
-                          <b>Won</b>
+            <div class="outcome">
+              {#if showProgress}
+                <div class="value">
+                  {#if award?.kind === 'trophy' && award.winners.length}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      ariaLabel={'Winning trainees for ' + item.name}
+                      title={'See all winning trainees for ' + item.name}
+                      onclick={() => showAward(item, award)}
+                    >
+                      <span class="portraits">
+                        {#if tracking}
+                          {#if current?.complete}
+                            <b>Won</b>
+                          {:else}
+                            No win
+                          {/if}
                         {:else}
-                          No win
+                          {#each award.winners.slice(0, width > 740 ? 2 : 1) as id (id)}
+                            <Artwork
+                              src={characterIcon(id)}
+                              alt={winnerName(id)}
+                              size="xs"
+                              shape="circle"
+                            />
+                          {/each}
+                          <strong>
+                            {award.winners.length}{#if width > 1100}{award.winners.length === 1
+                                ? ' winner'
+                                : ' winners'}{/if}
+                          </strong>
                         {/if}
-                      {:else}
-                        {#each award.winners.slice(0, width > 740 ? 2 : 1) as id (id)}
-                          <Artwork
-                            src={characterIcon(id)}
-                            alt={winnerName(id)}
-                            size="xs"
-                            shape="circle"
-                          />
-                        {/each}
-                        <strong>
-                          {award.winners.length}{#if width > 1100}{award.winners.length === 1
-                              ? ' winner'
-                              : ' winners'}{/if}
-                        </strong>
-                      {/if}
-                      <Icon
-                        name="arrow-right"
-                        size={13}
-                      />
-                    </span>
-                  </Button>
-                {:else if tracking}
-                  {#if award}
-                    <span title="Trophy earned, winning trainee unknown">Unknown</span>
-                  {:else}
-                    <span>No win</span>
-                  {/if}
-                {:else if current?.complete}
-                  <b>{mission ? 'Complete' : 'Earned'}</b>
-                  {#if current.date}
-                    <small>{recordDate(current.date)}</small>
-                  {/if}
-                {:else if goal}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    ariaLabel={'Track ' + goal.label + ' trophies'}
-                    href={trophyLink(goal.value, 'progress')}
-                  >
-                    {#if wins && wins.byTrainee.size}
-                      {wins.byTrainee.get(Number(goal.value)) ?? 0}/{wins.total} wins
+                        <Icon
+                          name="arrow-right"
+                          size={13}
+                        />
+                      </span>
+                    </Button>
+                  {:else if tracking}
+                    {#if award}
+                      <span title="Trophy earned, winning trainee unknown">Unknown</span>
                     {:else}
-                      Track wins
+                      <span>No win</span>
                     {/if}
-                  </Button>
-                {:else if current?.progress != null}
-                  {current.progress}
-                  {#if item.goal}
-                    {' / ' + item.goal}
-                    <progress
-                      aria-label={item.name}
-                      value={Math.min(current.progress, item.goal)}
-                      max={item.goal}
-                    ></progress>
+                  {:else if current?.complete}
+                    <b>{mission ? 'Complete' : 'Earned'}</b>
+                    {#if current.date}
+                      <small>{recordDate(current.date)}</small>
+                    {/if}
+                  {:else if goal}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      ariaLabel={'Track ' + goal.label + ' trophies'}
+                      href={trophyLink(goal.value, 'progress')}
+                    >
+                      {#if wins && wins.byTrainee.size}
+                        {wins.byTrainee.get(Number(goal.value)) ?? 0}/{wins.total} wins
+                      {:else}
+                        Track wins
+                      {/if}
+                    </Button>
+                  {:else if current?.progress != null}
+                    {current.progress}
+                    {#if item.goal}
+                      {' / ' + item.goal}
+                      <progress
+                        aria-label={item.name}
+                        value={Math.min(current.progress, item.goal)}
+                        max={item.goal}
+                      ></progress>
+                    {/if}
+                  {:else if current}
+                    In progress
+                  {:else}
+                    <span>{known ? 'Missing' : '-'}</span>
                   {/if}
-                {:else if current}
-                  In progress
-                {:else}
-                  <span>{known ? 'Missing' : '-'}</span>
-                {/if}
-              </div>
-            {/if}
-            {#if population.value.status === 'ready'}
-              <OwnerRate
-                population={population.value}
-                id={item.id}
-              />
-            {:else}
-              <span>-</span>
-            {/if}
+                </div>
+              {/if}
+              {#if population.value.status === 'ready'}
+                <span class="reach">
+                  <Icon
+                    name="users"
+                    size={13}
+                  />
+                  <OwnerRate
+                    population={population.value}
+                    id={item.id}
+                  />
+                </span>
+              {:else}
+                <span>-</span>
+              {/if}
+            </div>
           </div>
         {/each}
         {#if shown.length > limit}<div class="more">

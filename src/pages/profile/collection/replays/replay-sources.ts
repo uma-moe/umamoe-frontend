@@ -44,7 +44,10 @@ export function replaySourceName(kind: string): ReplaySource {
   return { value: kind, label, short: label, icon: 'race' };
 }
 
-export function replaySources(kinds: ReadonlySet<string>, completeHistory?: RaceReplayRow[]) {
+export function replaySources(
+  kinds: ReadonlySet<string>,
+  completeHistory?: Pick<RaceReplayRow, 'race_kind'>[]
+) {
   const options: Segment[] = [{ value: '', label: 'All sources', short: 'All' }];
   const other = new Set(kinds);
 
@@ -91,9 +94,25 @@ export function replayPages({ accountId, first, pageSize, source }: ReplayHistor
     return companionRepository.listReplays(accountId, query);
   }
 
+  return replayPagesBySource({ first, source, pageSize, load });
+}
+
+interface SourcePages<T> {
+  first: Promise<T[]>;
+  source: string;
+  pageSize: number;
+  load: (kind: string, offset: number) => Promise<T[]>;
+}
+
+export function replayPagesBySource<T extends Pick<RaceReplayRow, 'race_kind' | 'recorded_at'>>({
+  first,
+  source,
+  pageSize,
+  load
+}: SourcePages<T>) {
   // The API accepts one exact source key. Merge both spellings before cutting a page.
   const { alias } = replaySourceName(source);
-  const pages: RaceReplayRow[][] = [];
+  const pages: T[][] = [];
   let consumed = 0;
   let aliasConsumed = 0;
   let hasMore = true;

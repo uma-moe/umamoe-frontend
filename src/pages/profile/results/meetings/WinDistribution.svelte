@@ -160,7 +160,9 @@
       ></div>
     </div>
     <div class="readout">
-      <span><strong>{active.wins}/{summary.races} wins</strong></span>
+      <span>
+        Wins <strong>{active.wins}/{summary.races}</strong>
+      </span>
       <span>
         Exactly <strong>{odds(active.chance)}</strong>
       </span>

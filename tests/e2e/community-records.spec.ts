@@ -13,6 +13,9 @@ const run = {
   turn_count: 72,
   has_turn_log: true,
   visibility: 'private',
+  share_scope: 'summary_only',
+  share_id: null,
+  redact_trainer: true,
   region: 'global',
   rank_score: 15460,
   final_stats: { speed: 1200, stamina: 780, power: 1130, guts: 600, wit: 1002 },
@@ -237,14 +240,16 @@ test('ranking links respect anonymous entries and shared summaries cannot show t
     'href',
     '/training?view=statistics&mode=manual&card=101101&scenario=2&region=global&rating=15460'
   );
-  await expect(page.getByText('Anonymous', { exact: true })).toBeVisible();
-  await expect(page.getByText('Hidden name', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/\bAnonymous$/)).toBeVisible();
+  await expect(page.getByText('Hidden name')).toHaveCount(0);
   const links = page.getByRole('link', { name: 'Summary', exact: true });
   await expect(links).toHaveCount(1);
   await links.click();
   await expect(page.getByText('The trainer shared the summary only.')).toBeVisible();
   await expect(page.locator('.turn-cell')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Publish run' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Share .*run/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Visibility for .*run/i })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Trainer runs' })).toHaveCount(0);
 });
 
 test('pull luck is computed across all pages and filtered by selected banner', async ({ page }) => {
@@ -314,39 +319,71 @@ test('switching award rankings updates scores and links to the selected record',
   await expect(page.getByRole('cell', { name: '10', exact: true })).toHaveClass(/primary/);
 });
 
-test('a verified owner can publish a full log and then take it private', async ({ page }) => {
+test('share a run summary from Profile Runs, copy its unlisted link and retry a failed change', async ({
+  page
+}) => {
   await mockOwnerProfile(page, []);
-  const updates: unknown[] = [];
-  let published = false;
-  await page.route(api + 'prefs/*', (route) =>
-    route.fulfill({ json: { allow_anon_aggregates: true } })
-  );
-  await page.route(api + 'runs/**', (route) => {
-    if (route.request().method() === 'PATCH') {
-      updates.push(route.request().postDataJSON());
-      published = updates.length === 1;
-    }
-
-    return route.fulfill({
-      json: {
-        ...run,
-        visibility: published ? 'public' : 'private',
-        share_id: published ? 'public-link' : null
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value: string) => sessionStorage.setItem('copied', value)
       }
     });
   });
-  await page.goto(trainer + '/run/demo');
-  await page.getByRole('button', { name: 'Publish run' }).click();
-  const fullLog = page.getByRole('checkbox', { name: /Include full turn history/ });
-  await expect(fullLog).not.toBeChecked();
-  await fullLog.check();
-  await page.getByRole('button', { name: 'Publish publicly' }).click();
-  await page.getByRole('button', { name: 'Make run private' }).click();
-  await page.getByRole('button', { name: 'Make private' }).click();
-  await expect(page.getByRole('button', { name: 'Publish run' })).toBeVisible();
+  const updates: unknown[] = [];
+  const rows = [run, { ...run, run_id: 'other', run_mode: 'independent', has_turn_log: false }];
+  await page.route(api + 'runs/' + accountId + '?*', (route) => route.fulfill({ json: rows }));
+  await page.route(api + 'runs/' + accountId + '/demo/share', (route) => {
+    const body = route.request().postDataJSON();
+    updates.push(body);
+    if (updates.length === 2) return route.fulfill({ status: 409, json: {} });
+
+    return route.fulfill({ json: { run_id: 'demo', ...body, share_id: 'shared-demo' } });
+  });
+
+  await page.goto(trainer + '/runs');
+  const share = page.getByRole('button', { name: /^Share .*run/i });
+  const visibility = page.getByRole('button', { name: /^Visibility for .*run, Unlisted$/i });
+  const dialog = page.getByRole('dialog');
+  const trainerOption = dialog.getByRole('checkbox', { name: /Show trainer profile/ });
+  const historyOption = dialog.getByRole('checkbox', { name: /Include full turn history/ });
+  await expect(share).toHaveCount(2);
+  await page
+    .locator('.line:not(.summary-only)')
+    .getByRole('button', { name: /^Share .*run/i })
+    .click();
+  await expect(dialog).toHaveAccessibleName(/^Share .*run/i);
+  await expect(trainerOption).not.toBeChecked();
+  await expect(historyOption).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Create and copy link' }).click();
+
+  const url = new URL('/run/shared-demo', page.url()).href;
+  const clipboard = () => page.evaluate(() => sessionStorage.getItem('copied'));
+  await expect.poll(clipboard).toBe(url);
+  await expect(visibility).toBeVisible();
+  await expect(share).toHaveCount(1);
+  await share.click();
+  await expect(dialog).toBeVisible();
+  await expect(historyOption).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  await visibility.click();
+  await page.getByRole('menuitem', { name: 'Sharing options' }).click();
+  await trainerOption.check();
+  const save = dialog.getByRole('button', { name: 'Save changes' });
+  await save.click();
+  await expect(dialog.getByText(/Could not save sharing settings/)).toBeVisible();
+  await expect(trainerOption).toBeChecked();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.evaluate(() => sessionStorage.removeItem('copied'));
+  await page.getByRole('button', { name: /^Copy link for .*run/i }).click();
+  await expect.poll(clipboard).toBe(url);
   expect(updates).toEqual([
-    { visibility: 'public', share_scope: 'full_replay', redact_trainer: false },
-    { visibility: 'private', share_scope: 'summary_only', redact_trainer: true }
+    { visibility: 'unlisted', share_scope: 'summary_only', redact_trainer: true },
+    { visibility: 'unlisted', share_scope: 'summary_only', redact_trainer: false },
+    { visibility: 'unlisted', share_scope: 'summary_only', redact_trainer: false }
   ]);
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CollectionViewer } from './collection-access';
   import { outfitFrame } from '@/lib/game-data/cards/trainee-upgrades';
   import Card from '@/components/cards/Card.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -36,12 +37,13 @@
   import { loadCardSkills } from './roster/card-skills';
 
   interface Props {
+    viewer: CollectionViewer;
     accountId: string;
     characters: ReadonlyMap<number, CharacterData>;
     supports: boolean;
   }
 
-  let { accountId, characters, supports }: Props = $props();
+  let { accountId, characters, supports, viewer }: Props = $props();
 
   const pageSize = 48;
   const baseRarities = [
@@ -154,7 +156,7 @@
   const label = $derived(supports ? 'Support cards' : 'Trainees');
   const request = $derived.by(() => {
     retry;
-    return loadRoster({ accountId, region, characters, supports });
+    return loadRoster({ accountId, region, characters, supports, viewer });
   });
 
   function describeRosterItem(item: RosterEntry, detail: string, owned: boolean) {
@@ -335,6 +337,7 @@
               variant="secondary"
               icon="filter"
               ariaLabel="Collection filters"
+              title="Collection filters"
               ariaExpanded={showFilters}
               onclick={() => (showFilters = !showFilters)}
             >
@@ -345,6 +348,7 @@
               variant="secondary"
               icon="chart"
               ariaLabel="Collection stats"
+              title="Collection stats"
               ariaExpanded={showStats}
               onclick={() => (showStats = !showStats)}
             >

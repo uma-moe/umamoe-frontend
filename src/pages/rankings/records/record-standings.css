@@ -263,7 +263,7 @@
 }
 
 .completionists .row {
-  grid-template-columns: 64px minmax(0, 1fr) 132px minmax(0, 3fr) 60px 110px;
+  grid-template-columns: 64px minmax(0, 1fr) 132px minmax(0, 3fr) 60px 112px;
 }
 
 .lineup {
@@ -285,26 +285,30 @@
 
 @container standings (max-width: 830px) {
   .completionists .row {
-    grid-template-columns: 56px minmax(100px, 1fr) 128px minmax(0, 2fr) 52px 90px;
+    grid-template-columns: 56px minmax(100px, 1fr) 134px minmax(0, 2fr) 52px 106px;
   }
 }
 
 @container standings (max-width: 670px) {
   .completionists .row {
-    grid-template-columns: 32px minmax(80px, 1fr) 48px minmax(0, 1.5fr) 90px;
+    grid-template-columns: 32px minmax(80px, 1fr) 48px minmax(0, 1.5fr) 106px;
   }
 }
 
-@container standings (max-width: 440px) {
+@container standings (max-width: 490px) {
   .completionists .row {
-    grid-template-columns: 32px minmax(0, 1fr) 48px 86px;
+    grid-template-columns: 32px minmax(74px, 1fr) 44px minmax(0, 1.3fr) 32px;
   }
 
   .completionists .primary {
     text-align: center;
   }
 
-  .lineup {
+  .title-link :global(.ui-button) {
+    padding: 0;
+  }
+  .title-link .label,
+  .title-link :global(.ui-button > span) {
     display: none;
   }
 }

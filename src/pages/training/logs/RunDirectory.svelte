@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { SvelteMap } from 'svelte/reactivity';
+  import RunSharing from '../RunSharing.svelte';
+  import type { SavedRunShare } from '../run-sharing';
   import type { Snippet } from 'svelte';
   import {
     nextOrder,
@@ -32,6 +35,8 @@
     actions
   }: Props = $props();
 
+  const savedShares = new SvelteMap<string, SavedRunShare>();
+  const ownerActions = $derived(runs.some((run) => run.sharing !== undefined));
   let pageOrder = $state<RunOrder>({ column: 'Newest' });
   const headers = $derived(sorting ?? { order: pageOrder, toggle: sortPage });
   const displayed = $derived(sorting ? runs : orderedRuns(runs, pageOrder, { catalog, scores }));
@@ -44,6 +49,7 @@
 <div class="results">
   <RunLine
     {catalog}
+    {ownerActions}
     {profileHistory}
     sorting={headers}
   />
@@ -53,12 +59,22 @@
       : item.fallback}
     <RunLine
       {catalog}
+      {ownerActions}
       {item}
       {scores}
       {profileHistory}
       picked={selectedKey === item.key}
       {comparisonScore}
     >
+      {#snippet sharing()}
+        {#if item.sharing}
+          <RunSharing
+            title={name + ' run'}
+            run={{ ...item.sharing, ...savedShares.get(item.key) }}
+            updated={(share) => savedShares.set(item.key, share)}
+          />
+        {/if}
+      {/snippet}
       {@render actions(item, name)}
     </RunLine>
   {/each}

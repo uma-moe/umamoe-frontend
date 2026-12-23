@@ -39,7 +39,7 @@
   font-size: var(--font-sm);
 }
 .single-series strong {
-  color: var(--color-accent);
+  color: var(--reading);
 }
 .series :global(.checkbox) {
   grid-template-columns: 18px minmax(0, 1fr);
@@ -56,7 +56,7 @@
   color: var(--color-text-muted);
 }
 .series :global(.copy small) {
-  color: var(--color-accent);
+  color: var(--reading);
   font-weight: 700;
   font-size: var(--font-sm);
 }
@@ -80,7 +80,8 @@ text {
   fill: var(--text-secondary);
   font-size: var(--font-xs);
 }
-.phase {
+.phase,
+.track-label {
   fill: var(--color-text);
   font-weight: 600;
 }

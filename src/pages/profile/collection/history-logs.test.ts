@@ -35,8 +35,31 @@ function makeRunRow(runId: string): TrainingRunRow {
 }
 
 describe('collectLuck derived fast path', () => {
+  const owner = { account: '280420104509', viewer: 'owner' } as const;
+
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('only requests public history with share tokens for visitors', async () => {
+    const run = makeRunRow('public-share');
+    const request = vi.spyOn(appHttp, 'request').mockResolvedValue({ [run.run_id]: { turns: [] } });
+    const signal = new AbortController().signal;
+
+    await collectLuck(
+      { account: owner.account, viewer: 'visitor' },
+      [run],
+      new Map(),
+      signal,
+      vi.fn()
+    );
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('/api/v4/companion/training-history/public/280420104509', {
+      cache: 'no-store',
+      query: { ids: 'public-share' },
+      signal
+    });
   });
 
   it('expands compact luck_summary and race_receipts identically to raw turn logs without hitting training-history', async () => {
@@ -129,7 +152,7 @@ describe('collectLuck derived fast path', () => {
     const races = new Map<string, RaceReceipt[]>();
     const progress = vi.fn();
 
-    await collectLuck('280420104509', [run], cache, new AbortController().signal, progress, races);
+    await collectLuck(owner, [run], cache, new AbortController().signal, progress, races);
 
     expect(requestSpy).toHaveBeenCalledTimes(1);
     expect(requestSpy.mock.calls[0]?.[0]).toBe('/api/v4/companion/training-derived/280420104509');
@@ -185,7 +208,7 @@ describe('collectLuck derived fast path', () => {
 
     const cache = new Map<string, CareerLuck>();
     await collectLuck(
-      '280420104509',
+      owner,
       [compacted, uncompacted, truncated],
       cache,
       new AbortController().signal,
@@ -208,7 +231,7 @@ describe('collectLuck derived fast path', () => {
       .mockResolvedValueOnce({ [run.run_id]: { turns: [] } });
 
     const cache = new Map<string, CareerLuck>();
-    await collectLuck('280420104509', [run], cache, new AbortController().signal, vi.fn());
+    await collectLuck(owner, [run], cache, new AbortController().signal, vi.fn());
 
     expect(requestSpy).toHaveBeenCalledTimes(2);
     expect(requestSpy.mock.calls[1]?.[0]).toBe('/api/v4/companion/training-history/280420104509');

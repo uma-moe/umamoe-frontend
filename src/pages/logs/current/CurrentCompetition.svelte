@@ -139,12 +139,12 @@
   }
   header :global(.ui-button) {
     min-height: var(--control-height);
+    padding-inline: var(--space-2);
     flex-shrink: 0;
   }
   @container (max-width:700px) {
     header {
       flex-wrap: wrap;
-      gap: var(--space-1);
     }
     h2 {
       font-size: var(--font-md);

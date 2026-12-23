@@ -3,11 +3,10 @@ header {
   align-items: center;
   gap: var(--space-1);
   white-space: nowrap;
-  --segmented-compact-height: 30px;
 }
 h3 {
   margin: 0;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
 }
 header :global(.segments),
 .source {
@@ -68,9 +67,6 @@ p {
   td {
     height: 29px;
     font-size: var(--font-xs);
-  }
-  h3 {
-    font-size: var(--font-md);
   }
 }
 @container (max-width: 360px) {

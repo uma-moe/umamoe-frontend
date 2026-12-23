@@ -4,8 +4,11 @@
   gap: var(--space-2);
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
-  --control-height: 34px;
+  --control-height: 32px;
   --segmented-compact-height: var(--control-height);
+}
+.tracker > :global(.card:has(> .heading)) {
+  padding-block: var(--space-2);
 }
 .tracker :global(details + details) {
   margin-top: 0;
@@ -23,7 +26,7 @@ h2 {
   flex-wrap: wrap;
 }
 h2 {
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
   white-space: nowrap;
   margin: 0;
   scroll-margin-top: 84px;
@@ -89,11 +92,6 @@ h2 span,
 }
 .tracker :global(.chart-frame .segments) {
   min-height: var(--control-height);
-}
-@media (max-width: 767px) {
-  .tracker {
-    --control-height: 32px;
-  }
 }
 @container (max-width:365px) {
   h2 {

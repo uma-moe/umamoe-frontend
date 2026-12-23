@@ -17,7 +17,7 @@ interface BannerResults {
   gaps: number[];
 }
 
-function knownRarity(pull: Pull) {
+export function knownRarity(pull: Pull) {
   return pull.rarity === 1 || pull.rarity === 2 || pull.rarity === 3;
 }
 

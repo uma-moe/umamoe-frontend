@@ -169,6 +169,10 @@ footer .estimate {
 .estimate span {
   white-space: nowrap;
 }
+footer .actions :global(.ui-button) {
+  min-height: var(--control-height);
+  padding-inline: var(--space-2);
+}
 footer .actions {
   display: flex;
   gap: var(--space-1);
@@ -194,13 +198,7 @@ footer .actions {
     align-items: baseline;
   }
 }
-@container chance (max-width: 875px) {
-  .estimate span:has(strong) {
-    display: grid;
-    gap: 2px;
-  }
-}
-@container chance (max-width: 610px) {
+@container chance (max-width: 720px) {
   .races {
     --columns: 5;
   }
@@ -212,6 +210,7 @@ footer .actions {
     order: 1;
     flex-basis: 100%;
     margin-left: 0;
+    justify-content: space-between;
   }
 }
 @container chance (max-width: 440px) {
@@ -225,8 +224,18 @@ footer .actions {
   .legend {
     gap: var(--space-2);
   }
-  footer .estimate {
-    justify-content: space-between;
+  footer .estimate > span {
+    display: grid;
+    gap: 2px;
+  }
+  footer .estimate > span:last-child {
+    text-align: right;
+  }
+  footer .estimate span span::first-letter {
+    text-transform: uppercase;
+  }
+  footer .estimate strong {
+    grid-row: 2;
   }
   .race :global(.ui-button) {
     padding-inline: 3px;

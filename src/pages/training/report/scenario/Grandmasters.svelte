@@ -3,7 +3,7 @@
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
-  import { characterIcon } from '@/lib/game-assets/art-links';
+  import { characterIcon, statIcon } from '@/lib/game-assets/art-links';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import RollPercentile from '../RollPercentile.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -22,9 +22,19 @@
   }
   let { steps, inspect, compact = false }: Props = $props();
   let mode = $state('color');
+  let historyFilter = $state('all');
   let expanded = $state<string>();
   const report = $derived(grandmasters(steps));
   const rows = $derived(mode === 'color' ? report.offers.slice(0, 3) : report.offers.slice(3));
+  const guaranteed = $derived(report.history.filter((event) => event.roll?.options.length === 1));
+  const coinFlips = $derived(report.history.filter((event) => event.opponent));
+  const history = $derived.by(() => {
+    if (historyFilter === 'guaranteed') return guaranteed;
+    if (historyFilter === 'ties') return coinFlips;
+
+    return report.history;
+  });
+  const metrics = ['Stats', 'SP'] as const;
   const portrait = { red: 9040, blue: 9041, yellow: 9042 };
   const effects = {
     red: 'Restores 50 energy, sets mood to Great, upgrades facilities and adds 35% race bonus.',
@@ -32,17 +42,42 @@
     yellow:
       'All supports at the chosen facility trigger friendship, even below 80 bond or off specialty.'
   };
+
   function activation(step: CareerStep, color: Color) {
     const partners = step.chosen?.partners.filter((p) => p.cardId != null) ?? [];
     if (color === 'yellow' && partners.length)
-      return step.action + ' / ' + partners.length + ' friendship';
+      return (
+        step.action +
+        ' / ' +
+        partners.length +
+        (partners.length === 1 ? ' friendship' : ' friendships')
+      );
     if (color === 'blue' && partners.length)
-      return step.action + ' / ' + partners.length + ' hints';
+      return step.action + ' / ' + partners.length + (partners.length === 1 ? ' hint' : ' hints');
     if (color === 'red' && step.row.action === 'race') return 'Race / +35% bonus';
 
     return step.action;
   }
 </script>
+
+{#snippet goddessPortrait(color: Color)}
+  <Artwork
+    unframed
+    src={characterIcon(portrait[color])}
+    kind="character"
+    alt=""
+    size="sm"
+  />
+{/snippet}
+
+{#snippet turnLink(turn: number)}
+  <strong class="turn-link">
+    T{turn}<Icon
+      name="chevron"
+      size={14}
+    />
+  </strong>
+{/snippet}
 
 <div class="mechanics">
   <Card padding="sm">
@@ -55,42 +90,47 @@
           wins. Equal counts trigger a 50/50 roll.
         </p>
         <p>
-          Expected uses count guaranteed results plus half the ties. Won and lost mark 50/50 rolls.
-          Select a goddess for her effects and turns.
+          Expected uses count guaranteed results plus half the ties. Tie luck compares wins on those
+          rolls with a fair coin. P50 is typical. Select a goddess for her effects and turns.
         </p>
       </InspectPopover>
-      <span>{report.additions} shards gained / {report.history.length} Wisdoms</span>
+      <span>{report.history.length} Wisdoms / {report.additions} shards</span>
     </header>
     {#if !report.turns.length}
       <p>This log has no Insight Tree snapshots. Shards and Wisdom rolls are unavailable.</p>
     {:else}
-      <div class="results">
+      <div
+        class="results"
+        class:hideSequence={!report.history.length || report.history.length > 12}
+      >
         <div class="wisdom-line heading table-heading">
           <span>Goddess</span>
-          <span>Uses and 50/50 rolls</span>
+          <span class="sequence">
+            {#each report.history as event}
+              <span>T{event.step.row.turn}</span>
+            {/each}
+          </span>
           <span>Used</span>
           <span>Expected</span>
-          <span>Ties won</span>
+          <span>Guaranteed</span>
+          <span>50/50 wins</span>
           <span>Tie luck</span>
         </div>
         {#each report.summary as s}
           <details>
             <summary class="wisdom-line">
-              <span
-                class="title"
-                data-color={s.color}
-              >
+              <span class="title">
                 <Icon
                   name="chevron"
-                  size={13}
-                /><Artwork
-                  unframed
-                  src={characterIcon(portrait[s.color])}
-                  kind="character"
-                  alt=""
-                  size="sm"
-                />{goddess[s.color]}
-                {#if s.level != null}<small>Lv{s.level}</small>{/if}
+                  size={14}
+                />
+                {@render goddessPortrait(s.color)}
+                <span>
+                  <strong data-color={s.color}>{goddess[s.color]}</strong>
+                  {#if s.level != null}
+                    <small>Lv {s.level} / +{[0, 5, 8, 11, 13, 15][s.level]}% training</small>
+                  {/if}
+                </span>
               </span>
               <span
                 class="sequence"
@@ -99,34 +139,34 @@
                 {#each report.history as event}
                   {@const active = event.outcome === s.color}
                   {@const lost = event.opponent === s.color}
-                  {#if active || lost}
-                    <span
-                      class:active
-                      class:lost
-                      title={event.outcome
-                        ? goddess[event.outcome] + ' / ' + (event.roll?.reason ?? 'Unknown roll')
-                        : undefined}
-                    >
-                      T{event.step.row.turn}{#if event.opponent}{lost ? ' lost' : ' won'}{/if}
-                    </span>
-                  {/if}
+                  <span
+                    class:active
+                    class:lost
+                  >
+                    {#if active || lost}
+                      <span class="sr-only">T{event.step.row.turn}</span>
+                      {#if lost}Lost{:else if event.opponent}Won{:else if event.roll}Used{:else}Used*{/if}
+                    {:else}-{/if}
+                  </span>
                 {/each}
               </span>
               <strong data-label="Used">{s.uses}</strong>
               <span data-label="Expected">
                 {s.ties || s.caused ? (s.caused + s.roll.expected).toFixed(1) : '-'}
               </span>
-              <span data-label="Ties won">{s.ties ? s.wins + ' / ' + s.ties : '-'}</span>
-              <span data-label="Luck">
-                <RollPercentile value={s.ties ? s.roll.percentile : null} />
+              <span data-label="Guaranteed">{s.caused}</span>
+              <span data-label="50/50 wins">{s.ties ? s.wins + ' / ' + s.ties : '-'}</span>
+              <span class="percentile">
+                <small>Tie luck</small>
+                <RollPercentile
+                  compact
+                  value={s.ties ? s.roll.percentile : null}
+                />
               </span>
             </summary>
             <div class="detail">
               <strong>{effects[s.color]}</strong>
               <p>{s.caused} guaranteed / {s.wins} won on a tie</p>
-              {#if s.level != null}<p>
-                  Insight Lv{s.level} / +{[0, 5, 8, 11, 13, 15][s.level]}% training bonus
-                </p>{/if}
               {#if s.ties}
                 <p>
                   {s.wins} of {s.ties} coin flips went to {goddess[s.color]}. The chance of {s.wins} or
@@ -138,7 +178,8 @@
               <div class="links">
                 {#each report.history.filter((e) => e.outcome === s.color || e.opponent === s.color) as e}
                   <button onclick={() => inspect(e.step.row.turn)}>
-                    T{e.step.row.turn} / {e.outcome === s.color ? 'Used' : 'Lost tie'}
+                    T{e.step.row.turn} /
+                    {#if !e.opponent}Used{:else if e.outcome === s.color}Won tie{:else}Lost tie{/if}
                   </button>
                 {/each}
               </div>
@@ -148,58 +189,113 @@
       </div>
 
       {#if report.unresolved}<p>
-          {report.unresolved} activations lack a matching full tree and only count toward uses.
+          * {report.unresolved} without a matching full tree. Included in uses only.
         </p>{/if}
     {/if}
   </Card>
   {#if report.turns.length}
     {#if !compact && report.history.length}
       <Card padding="sm">
-        <header>
+        <header class="history-tools">
           <h4>Wisdom history</h4>
-          <span>{report.history.length} uses / Net change to next turn</span>
+          <InspectPopover label="Reading Wisdom history">
+            {#snippet trigger()}<InfoIcon />{/snippet}
+            <p>
+              The underlined shards in slots 1 and 5 pick the contenders. A match guarantees that
+              color. Otherwise the more common contender wins, with a 50/50 draw if tied.
+            </p>
+            <p>
+              Stats and SP show the net change to the next recorded turn. Level increases reveal
+              some activations when the exact turn is unknown. Select a row to inspect that turn.
+            </p>
+          </InspectPopover>
+          {#if guaranteed.length || coinFlips.length}
+            <SegmentedControl
+              compact
+              label="Filter Wisdom history"
+              options={[
+                { value: 'all', label: 'All ' + report.history.length },
+                {
+                  value: 'guaranteed',
+                  label: 'Guaranteed ' + guaranteed.length,
+                  disabled: guaranteed.length === 0
+                },
+                {
+                  value: 'ties',
+                  label: '50/50 ' + coinFlips.length,
+                  disabled: coinFlips.length === 0
+                }
+              ]}
+              bind:value={historyFilter}
+            />
+          {/if}
         </header>
         <div class="results">
           <div class="history heading table-heading">
             <span>Turn</span>
-            <span>Shards</span>
-            <span>Decided by</span>
             <span>Wisdom</span>
+            <span>Shards</span>
+            <span>Chance</span>
             <span>Action</span>
             <span>Stats</span>
             <span>SP</span>
           </div>
-          {#each report.history as event}
+          {#each history as event}
             {@const step = event.step}
             <button
+              type="button"
               class="history"
               onclick={() => inspect(step.row.turn)}
             >
-              <strong>T{step.row.turn}</strong>
-              <Shards slots={event.board} />
-              <span class="reason">
-                {event.roll?.reason ?? '-'}
-                {#if event.opponent}<small>vs {goddess[event.opponent]}</small>{/if}
+              <span class="date">
+                {@render turnLink(step.row.turn)}
+                <small>{step.row.calendarLabel}</small>
               </span>
-              <strong data-color={event.outcome}>
-                {event.outcome ? goddess[event.outcome] : '-'}{#if !event.confirmed}
-                  (level up){/if}
-              </strong>
+              <span class="winner">
+                {#if event.outcome}
+                  {@render goddessPortrait(event.outcome)}
+                  <span>
+                    <strong data-color={event.outcome}>{goddess[event.outcome]}</strong>
+                    {#if !event.confirmed}
+                      <small>From level up</small>
+                    {:else if event.ready != null && event.ready < step.row.turn}
+                      <small>Ready T{event.ready}</small>
+                    {/if}
+                  </span>
+                {:else}-{/if}
+              </span>
+              <Shards
+                slots={event.board}
+                showContenders
+              />
+              <span class="reason">
+                {#if event.opponent}
+                  <b>50/50</b>
+                  <small>vs {goddess[event.opponent]}</small>
+                {:else if event.roll}
+                  <b>100%</b>
+                  <small>
+                    {event.roll.reason === 'Same color'
+                      ? 'Slots 1 and 5 match'
+                      : event.roll.reason + ' shards'}
+                  </small>
+                {:else}<small>Unknown</small>{/if}
+              </span>
               <span class="decision">
                 {event.outcome && event.confirmed ? activation(step, event.outcome) : step.action}
                 {step.row.inferred ? ' (est.)' : ''}
-                {#if event.ready != null && event.ready < step.row.turn}<small>
-                    Ready T{event.ready}
-                  </small>{/if}
               </span>
-              <span class="number">
-                {signed(step.gain('Stats'))}
-                <small>Stats</small>
-              </span>
-              <span class="number">
-                {signed(step.gain('SP'))}
-                <small>SP</small>
-              </span>
+              {#each metrics as metric}
+                {@const value = step.gain(metric)}
+                <span
+                  class="number"
+                  class:increase={value != null && value > 0}
+                  class:quiet={value === 0 || value === null}
+                >
+                  {signed(value)}
+                  <small>{metric}</small>
+                </span>
+              {/each}
             </button>
           {/each}
         </div>
@@ -212,8 +308,8 @@
         <InspectPopover label="How shard estimates work">
           {#snippet trigger()}<InfoIcon />{/snippet}
           <p>
-            Doubles count once. Estimated picks are listed separately. Gained counts new shards from
-            all sources on consecutive turns.
+            {rows[0]?.total ?? 0} eligible offers. Doubles count once. Estimated picks are listed separately.
+            Gained counts new shards from all sources on consecutive turns.
           </p>
           <p>
             Expected counts use <a
@@ -228,6 +324,7 @@
             with the same opportunities and count half of tied results.
           </p>
         </InspectPopover>
+        {#if rows[0]?.total}<span class="offer-count">{rows[0].total} offers</span>{/if}
         <SegmentedControl
           compact
           label="Group shards by"
@@ -242,7 +339,7 @@
       {#if rows.some((r) => r.total)}
         <div class="results">
           <div class="row odds heading table-heading">
-            <span>{rows[0]?.total} offers</span>
+            <span>{mode === 'color' ? 'Goddess' : 'Stat'}</span>
             <span>Seen</span>
             <span>Expected</span>
             <span>×2</span>
@@ -251,6 +348,8 @@
             <span class="percentile">Offer luck</span>
           </div>
           {#each rows as row, i}
+            {@const color = mode === 'color' ? report.summary[i]?.color : undefined}
+            {@const stat = statNames[i]}
             <button
               class="row odds"
               aria-expanded={expanded === row.name}
@@ -258,12 +357,23 @@
             >
               <span
                 class="title"
-                data-color={mode === 'color' ? report.summary[i]?.color : undefined}
+                data-color={color}
               >
                 <Icon
                   name="chevron"
-                  size={13}
-                />{row.name}
+                  size={14}
+                />
+                {#if color}
+                  {@render goddessPortrait(color)}
+                {:else if stat}
+                  <img
+                    src={statIcon(stat)}
+                    width="18"
+                    height="18"
+                    alt=""
+                  />
+                {/if}
+                {row.name}
               </span>
               <strong data-label="Seen">{row.hits.length}</strong>
               <span data-label="Expected">{row.expected.toFixed(1)}</span>
@@ -272,7 +382,13 @@
                 {row.picked}{#if row.inferred}<small>+{row.inferred} est.</small>{/if}
               </span>
               <strong data-label="Gained">{row.collected}</strong>
-              <span class="percentile"><RollPercentile value={row.percentile} /></span>
+              <span class="percentile">
+                <small>Offer luck</small>
+                <RollPercentile
+                  compact
+                  value={row.percentile}
+                />
+              </span>
             </button>
             {#if expanded === row.name}
               <div class="detail">
@@ -364,7 +480,7 @@
               class="turn"
               onclick={() => inspect(turn.step.row.turn)}
             >
-              <strong>T{turn.step.row.turn}</strong>
+              {@render turnLink(turn.step.row.turn)}
               <Shards slots={turn.tree.slots} />
               <span>{turn.step.action}{turn.step.row.inferred ? ' (est.)' : ''}</span>
               {#if turn.tree.active}<strong data-color={turn.tree.active}>

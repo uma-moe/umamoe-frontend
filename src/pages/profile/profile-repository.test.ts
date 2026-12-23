@@ -50,6 +50,13 @@ it('does not reuse a previous sign-in session or cache its late profile response
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+it('rejects incomplete visibility data instead of treating hidden pages as public', async () => {
+  vi.spyOn(appHttp, 'request').mockResolvedValue({ profile_hidden: false });
+  await expect(profileRepository.visibility('first')).rejects.toThrow(
+    'Invalid hidden profile sections'
+  );
+});
+
 it('orders immutable visibility writes per account and waits for them before a new read', async () => {
   let release!: (value: ProfileVisibility) => void;
   const delayed = new Promise<ProfileVisibility>((resolve) => (release = resolve)),

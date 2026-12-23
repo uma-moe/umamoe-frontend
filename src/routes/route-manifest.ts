@@ -55,6 +55,8 @@ function pathMatches(routePath: string, pathname: string): boolean {
 }
 
 export function routeDefinitionForPath(pathname: string): AppRouteDefinition | undefined {
+  if (pathname.startsWith('/run/')) return appRoutes.find((route) => route.id === 'training');
+
   return [...appRoutes]
     .sort((left, right) => right.path.length - left.path.length)
     .find((definition) => pathMatches(definition.path, pathname));
@@ -154,7 +156,10 @@ export function navigationForPath(
     badge: navigationBadges[plannerHref]
   };
 
-  const training = pathMatches('/training', pathname) || pathname === '/rankings/runs';
+  const training =
+    pathname.startsWith('/run/') ||
+    pathMatches('/training', pathname) ||
+    pathname === '/rankings/runs';
   const context = { pathname, search: params, planner };
   const main = routesByIds(mainRouteIds)
     .filter((route) => recordsAccess || route.id !== 'logs')

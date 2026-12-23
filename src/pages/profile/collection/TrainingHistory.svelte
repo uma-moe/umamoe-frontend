@@ -16,7 +16,7 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { statNames } from '@/pages/training/logs/compare';
-  import { ownerRunPath } from '@/pages/training/run-links';
+  import { careerPath, type CollectionViewer } from './collection-access';
   import type { TrainingRunRow } from '@/pages/companion/companion-repository';
   import { recordDate, percent } from '../records/records-data';
   import { stretchSize } from './stretches/stretches';
@@ -34,12 +34,14 @@
     runs,
     characters,
     account,
+    viewer,
     races
   }: {
     characters: ReadonlyMap<number, CharacterData>;
     races: Map<string, RaceReceipt[]>;
     runs: TrainingRunRow[];
     account: string;
+    viewer: CollectionViewer;
   } = $props();
   const chartId = $props.id();
   let chart = $state<HTMLDivElement>();
@@ -133,7 +135,7 @@
   }
 
   function report(id: string, section: 'rng' | 'scenario' = 'rng') {
-    return ownerRunPath(account, id) + '#' + section;
+    return careerPath(viewer, account, id) + '#' + section;
   }
 
   $effect(() => {
@@ -141,13 +143,13 @@
     const controller = new AbortController();
     const signal = controller.signal;
     const batch = runs;
-    const trainer = account;
+    const source = { account, viewer };
     failed = false;
     busy = true;
     const timer = setTimeout(async () => {
       try {
         await collectLuck(
-          trainer,
+          source,
           batch,
           cache,
           signal,
@@ -496,6 +498,7 @@
               <LuckStretches
                 points={selected.points}
                 {account}
+                {viewer}
                 {date}
                 metric={selected.metric}
               />

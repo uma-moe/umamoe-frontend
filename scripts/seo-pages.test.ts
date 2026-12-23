@@ -102,6 +102,7 @@ describe('crawlable route HTML', () => {
       '/profile/123/scouts',
       '/profile/123/runs',
       '/profile/123/run/example',
+      '/run/example',
       '/training/runs/example',
       '/veterans/123',
       '/activity/123'

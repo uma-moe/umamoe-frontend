@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { getAbortSignal } from 'svelte';
+  import { publicLuckRuns } from './history-logs';
+  import type { CollectionViewer } from './collection-access';
   import type { CharacterData } from '@/lib/game-data/characters';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Card from '@/components/cards/Card.svelte';
@@ -15,8 +18,13 @@
 
   let {
     accountId,
+    viewer = 'owner',
     characters
-  }: { accountId: string; characters: ReadonlyMap<number, CharacterData> } = $props();
+  }: {
+    viewer?: CollectionViewer;
+    accountId: string;
+    characters: ReadonlyMap<number, CharacterData>;
+  } = $props();
   let showGroups = $state(false);
   let attempt = $state(0);
   const metrics: Metric[] = ['blue', 'pink'];
@@ -28,11 +36,13 @@
   };
   const request = $derived.by(() => {
     attempt;
-    return recordsRepository.luck(accountId, 'training');
+    return recordsRepository.luck(accountId, 'training', getAbortSignal(), viewer);
   });
 
   const history = $derived.by(() => {
     attempt;
+    if (viewer === 'visitor') return publicLuckRuns(accountId, getAbortSignal()).catch(() => null);
+
     return companionRepository
       .listRuns(accountId, { status: 'completed', limit: 100 })
       .catch(() => null);
@@ -64,6 +74,7 @@
         <RollingSparks
           {characters}
           {recent}
+          {viewer}
           {samples}
           {accountId}
           refresh={() => attempt++}
@@ -72,8 +83,10 @@
         <EmptyState
           compact
           icon="activity"
-          title="No completed runs yet"
-          description="Finish a career and sync it to see your training and spark trends."
+          title={viewer === 'owner' ? 'No completed runs yet' : 'No public runs'}
+          description={viewer === 'owner'
+            ? 'Finish a career and sync it to see your training and spark trends.'
+            : 'There are no shared runs to compare.'}
         >
           {#snippet actions()}
             <Button
@@ -86,10 +99,12 @@
             </Button>
           {/snippet}
         </EmptyState>
-        <RewardHistory
-          account={accountId}
-          recent={[]}
-        />
+        {#if viewer === 'owner'}
+          <RewardHistory
+            account={accountId}
+            recent={[]}
+          />
+        {/if}
       {/if}
     {/await}
   {/if}
@@ -106,15 +121,15 @@
           class="toolbar"
           class:expanded={showGroups}
         >
-          <h2>Lifetime 3★ rates</h2>
+          <h2>{viewer === 'visitor' ? 'Public run 3★ rates' : 'Lifetime 3★ rates'}</h2>
           <InspectPopover label="How community rates are calculated">
             {#snippet trigger()}<InfoIcon />{/snippet}
             <strong>Community rates</strong>
             <p>
-              Expected counts use community rates weighted by your runs in each region, scenario and
-              mode. Only groups with at least 10 participating trainers are compared. Spark outcomes
-              also depend on your build. The bar shows your 3★ rate in matched runs. The marker
-              shows the expected rate for those runs.
+              Expected counts use community rates weighted by the recorded runs in each region,
+              scenario and mode. Only groups with at least 10 participating trainers are compared.
+              Spark outcomes also depend on the build. The bar shows the 3★ rate in matched runs.
+              The marker shows the expected rate for those runs.
             </p>
           </InspectPopover>
 

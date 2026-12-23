@@ -6,7 +6,7 @@
 }
 .ledger-title h3 {
   margin: 0;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
 }
 .ledger-tools,
 .ledger-title,
@@ -119,14 +119,25 @@ tbody tr.active {
   width: 56px;
   text-align: center;
 }
-.turn :global(.ui-button.ui-button--sm) {
+.turn button {
   padding: 0;
   min-height: 28px;
-  height: 28px;
   width: 100%;
-  font-size: var(--font-xs);
+  font: inherit;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--color-accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+tr:hover .turn button,
+.turn button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+tbody tr:last-child td {
+  border-bottom: none;
 }
 .calendar,
 .choice,

@@ -2,7 +2,7 @@
   display: grid;
   align-items: center;
   grid-template-columns: minmax(172px, 0.75fr) minmax(0, 3fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .split {
   grid-template-columns: minmax(172px, 0.85fr) minmax(0, 3fr) clamp(230px, 24%, 320px);
@@ -86,10 +86,11 @@ progress::-moz-progress-bar {
 }
 .categories :global(.ui-button) {
   flex: 1;
-  padding: var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
 }
 .categories :global(.ui-button[aria-pressed='true']) {
-  background: rgb(var(--accent-primary-rgb) / 0.12);
+  background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 .categories :global(.ui-button > span) {
@@ -102,6 +103,7 @@ progress::-moz-progress-bar {
   font-weight: 400;
 }
 .split-label strong {
+  line-height: 1.2;
   color: var(--color-text);
   font-size: var(--font-sm);
 }
@@ -117,7 +119,7 @@ progress::-moz-progress-bar {
 .meter {
   display: block;
   height: 4px;
-  margin-top: var(--space-1);
+  margin-top: 2px;
 }
 .meter > span {
   display: block;
@@ -158,6 +160,9 @@ progress::-moz-progress-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .progress-label {
     gap: var(--space-2);
   }
   .total-bar {

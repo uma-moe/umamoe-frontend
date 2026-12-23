@@ -2,6 +2,7 @@
   import { getAbortSignal, onDestroy } from 'svelte';
   import Card from '@/components/cards/Card.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
   import type { MeetingCatalog } from '@/lib/game-data/profile/profile-catalog';
@@ -104,22 +105,29 @@
     <Button
       size="sm"
       variant="secondary"
+      icon="connect"
       onclick={onmatch}
     >
       Match replays
     </Button>
   {/if}
-  <Button
-    size="sm"
-    variant="ghost"
-    icon="refresh"
-    onclick={onrefresh}
-  >
-    Refresh
-  </Button>
 {/snippet}
 
-{#snippet syncHelp()}
+{#snippet refresh()}
+  <IconButton
+    size="sm"
+    icon="refresh"
+    label="Refresh"
+    title="Refresh CM results"
+    onclick={onrefresh}
+  />
+{/snippet}
+
+{#snippet syncHelp(title: string)}
+  <header>
+    <h3>{title}</h3>
+    {@render refresh()}
+  </header>
   {#await prefs then sync}
     {#if !sync}
       <p>
@@ -136,9 +144,10 @@
     </p>
   {/await}
   <p>
-    For past races, open <strong>race-history.json</strong>
-    from Documents / uma-moe / cm / your cup. The file stays in this browser.
+    Open <strong>race-history.json</strong>
+    from your cup folder in Documents / uma-moe / cm. The file stays in this browser.
   </p>
+  <footer>{@render controls()}</footer>
 {/snippet}
 
 {#if history}
@@ -213,6 +222,7 @@
               replayIds={rows.map((entry) => entry.replay_id).reverse()}
               title="Recent CM replays"
             />
+            {@render refresh()}
           </header>
           {#if checked && missing.length && !reading}
             <p role="status">
@@ -244,14 +254,12 @@
             {@render controls()}
           </footer>
         {:else}
-          <h3>{roundsUnavailable ? 'No saved CM replays' : 'No CM rounds or replays synced'}</h3>
-          {@render syncHelp()}
-          <footer>{@render controls()}</footer>
+          {@render syncHelp(
+            roundsUnavailable ? 'No saved CM replays' : 'No CM rounds or replays synced'
+          )}
         {/if}
       {:catch}
-        <h3>Could not load CM recordings</h3>
-        {@render syncHelp()}
-        <footer>{@render controls()}</footer>
+        {@render syncHelp('Could not load CM recordings')}
       {/await}
     </section>
   </Card>
@@ -268,33 +276,5 @@
 {/if}
 
 <style>
-  section {
-    display: grid;
-    gap: var(--space-2);
-    min-width: 0;
-    container-type: inline-size;
-  }
-  header,
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: center;
-  }
-  p,
-  span {
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-  }
-  h3,
-  p {
-    margin: 0;
-  }
-  h3 {
-    font-size: var(--font-md);
-  }
-  header span:last-of-type,
-  footer span {
-    margin-right: auto;
-  }
+  @import './meeting-recordings.css';
 </style>

@@ -1,10 +1,15 @@
 .roster {
+  --control-height: 32px;
   --segmented-compact-height: var(--control-height);
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   font-variant-numeric: tabular-nums;
+}
+
+.roster > :global(.card:has(> .toolbar)) {
+  padding-block: var(--space-2);
 }
 
 .toolbar {
@@ -17,6 +22,7 @@
 .title {
   grid-area: 1 / 1;
   justify-self: start;
+  white-space: nowrap;
 }
 .sort :global(.select-control) {
   font-size: var(--font-sm);
@@ -37,7 +43,7 @@
 h2 {
   margin: 0;
   white-space: nowrap;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
 }
 
 small,
@@ -610,8 +616,5 @@ small,
   }
   .long-label {
     display: none;
-  }
-  .title h2 {
-    font-size: var(--font-md);
   }
 }

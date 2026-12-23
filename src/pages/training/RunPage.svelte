@@ -1,7 +1,5 @@
 <script lang="ts">
   import LogsNavigation from '@/pages/logs/LogsNavigation.svelte';
-  import { loadTrainingCatalog } from '@/lib/game-data/training-catalog';
-
   import { router } from '@/routes/router';
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { authRepository } from '@/services/auth/auth-repository';
@@ -10,12 +8,13 @@
   import Button from '@/components/controls/Button.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import { loadCharacters } from '@/lib/game-data/characters';
-  import { loadSkills } from '@/lib/game-data/skills/skills';
-  import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
-  import { companionRepository } from '@/pages/companion/companion-repository';
+  import {
+    companionRepository,
+    type TrainingRunDetail
+  } from '@/pages/companion/companion-repository';
+  import type { SavedRunShare } from './run-sharing';
   import { buildDetailFromShared } from './run-links';
-  import { comparisonPath, finalStats, logKey } from './logs/log-repository';
+  import { comparisonPath, finalStats, loadCatalog, logKey } from './logs/log-repository';
   import { effectiveSp, finalSkillIds } from './report/effective-sp';
   import RunSharing from './RunSharing.svelte';
   import RunAnalysisView from './RunAnalysisView.svelte';
@@ -23,6 +22,7 @@
   type Target =
     { kind: 'shared'; shareId: string } | { kind: 'owner'; accountId: string; runId: string };
   let attempt = $state(0);
+  let saved = $state.raw<{ source: TrainingRunDetail; settings: SavedRunShare }>();
   const target = $derived.by((): Target => {
     const params = router.route.params;
     if (params.shareId) return { kind: 'shared', shareId: params.shareId };
@@ -50,21 +50,15 @@
       route.kind === 'owner'
         ? companionRepository.getRunDetail(route.accountId, route.runId, true)
         : companionRepository.getPublicRunShare(route.shareId, true).then(buildDetailFromShared);
-    const [run, characters, skills, cards, training] = await Promise.all([
-      record,
-      loadCharacters(),
-      loadSkills(),
-      loadSupportCards(),
-      loadTrainingCatalog()
-    ]);
+    const [run, catalog] = await Promise.all([record, loadCatalog()]);
 
     return {
       kind: 'run' as const,
       run,
-      characters,
-      training,
-      skills,
-      supportCards: new Map(cards.map((card) => [Number(card.id), card]))
+      characters: catalog.characters,
+      training: catalog.training,
+      skills: catalog.skills,
+      supportCards: catalog.supports
     };
   }
 </script>
@@ -113,6 +107,8 @@
           </EmptyState>
         {:else}
           {#key result.run}
+            {@const run =
+              saved?.source === result.run ? { ...result.run, ...saved.settings } : result.run}
             <div class="sharing">
               {#if target.kind === 'owner'}
                 <Button
@@ -125,30 +121,39 @@
                 >
                   Training runs
                 </Button>
+              {:else if !run.redact_trainer && /^\d{1,20}$/.test(run.account_id)}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="user"
+                  href={'/profile/' + run.account_id + '/runs'}
+                >
+                  Trainer runs
+                </Button>
               {/if}
               <h2>{target.kind === 'owner' ? 'Run details' : 'Shared run'}</h2>
               <Button
                 size="sm"
                 variant="ghost"
                 linkState={JSON.stringify({
-                  finalStats: finalStats(result.run.final_stats),
+                  finalStats: finalStats(run.final_stats),
                   effectiveSp: effectiveSp(
                     result.skills,
-                    finalSkillIds(result.run.summary_metrics?.final_skill_ids)
+                    finalSkillIds(run.summary_metrics?.final_skill_ids)
                   )
                 })}
                 href={'/training?view=statistics&region=' +
-                  encodeURIComponent(result.run.region) +
+                  encodeURIComponent(run.region) +
                   '&mode=' +
-                  encodeURIComponent(result.run.run_mode) +
+                  encodeURIComponent(run.run_mode) +
                   '&scenario=' +
-                  Number(result.run.scenario_id) +
-                  (result.run.card_id ? '&card=' + result.run.card_id : '') +
-                  (result.run.rank_score ? '&rating=' + result.run.rank_score : '')}
+                  Number(run.scenario_id) +
+                  (run.card_id ? '&card=' + run.card_id : '') +
+                  (run.rank_score ? '&rating=' + run.rank_score : '')}
               >
                 Global analytics
               </Button>
-              {#if result.run.has_turn_log}
+              {#if run.has_turn_log}
                 {@const key =
                   target.kind === 'owner'
                     ? logKey({ kind: 'owner', account: target.accountId, run: target.runId })
@@ -164,15 +169,15 @@
               {/if}
               {#if target.kind === 'owner'}
                 <RunSharing
-                  run={result.run}
-                  updated={() => attempt++}
+                  {run}
+                  updated={(settings) => (saved = { source: result.run, settings })}
                 />
               {/if}
             </div>
             <RunAnalysisView
               fullReport
               training={result.training}
-              run={result.run}
+              {run}
               characters={result.characters}
               skills={result.skills}
               supportCards={result.supportCards}

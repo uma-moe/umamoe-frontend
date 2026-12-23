@@ -2,7 +2,7 @@ section {
   container-type: inline-size;
 }
 h3 {
-  font-size: var(--font-base);
+  font-size: var(--font-md);
   margin: 0;
 }
 .branches {

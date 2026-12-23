@@ -11,6 +11,8 @@
   import {
     baseOdds,
     communityRates,
+    isStandardScout,
+    luckSelection,
     percentileLabel,
     pullDistribution,
     pullResults,
@@ -53,37 +55,41 @@
   );
   let mode = $state('total');
   let timeline = $state(false);
-  const recent = $derived(mode === 'recent' && pulls.length > 50);
-  const personal = $derived(pullResults(pulls, recent));
-  const community = $derived(
-    communityRates({
-      samples: recent ? recentSamples : samples,
-      population: recent ? recentPopulation : population,
-      pool,
-      banner
-    })
-  );
-  const reference = $derived(community.odds?.average ?? null);
-  const standard = $derived.by(() => {
-    if (banner !== undefined) return catalog.banners.get(banner)?.standard === true;
+  const selection = $derived(luckSelection(pulls, catalog.banners));
+  const standard = $derived(selection.standard);
+  const recent = $derived(mode === 'recent' && selection.draws.length > 50);
+  const personal = $derived(pullResults(selection.draws, recent));
+  const community = $derived.by(() => {
+    const groups = recent ? recentSamples : samples;
+    if (banner !== undefined) return communityRates({ samples: groups, pool, banner });
+    if (!standard) return communityRates({ samples: [] });
 
-    const window = recent ? pulls.slice(0, 50) : pulls;
-    return window.some(
-      (row) => row.banner === null || catalog.banners.get(row.banner)?.standard !== false
+    const totals = recent ? recentPopulation : population;
+    if (totals) return communityRates({ samples: [], pool, population: totals });
+
+    // Older snapshots only support comparisons on matching standard banners.
+    const eligible = groups.filter((row) =>
+      isStandardScout(catalog.banners.get(row.group), row.metric)
     );
+    return communityRates({ samples: eligible, pool });
   });
-  const showTrend = $derived(timeline || !standard);
-  const distribution = $derived(standard && !timeline ? pullDistribution(personal) : null);
-  const trend = $derived(pullTrend(pulls, recent));
+  const reference = $derived(community.odds?.average ?? null);
+  const showTrend = $derived((timeline && selection.draws.length > 1) || !standard);
+  const distribution = $derived(standard && !showTrend ? pullDistribution(personal) : null);
+  const trend = $derived(pullTrend(selection.draws, recent));
   const matched = $derived(!community.general && banner === undefined && community.attempts > 0);
   const communityLabel = $derived(matched ? 'Matched' : 'Community');
   const sources = $derived([
     { name: 'You', key: 'you', odds: personal.odds },
-    { name: recent ? 'Community 30d' : communityLabel, key: 'community', odds: community.odds },
+    {
+      name: recent ? communityLabel + ' 30d' : communityLabel,
+      key: 'community',
+      odds: community.odds
+    },
     { name: 'Game odds', key: 'game', odds: standard ? baseOdds : null }
   ]);
   const description = $derived.by(() => {
-    const scope = matched ? 'banners you pulled on' : 'eligible banners';
+    const scope = matched ? 'standard banners you pulled on' : 'eligible standard banners';
     const where = banner === undefined ? scope : 'this banner';
     const known = personal.count.toLocaleString() + ' pulls with known rarity. ';
     const covered =
@@ -102,7 +108,7 @@
       scoring +
       graph +
       (standard
-        ? 'The benchmark uses standard single pulls. Guarantees and special rates can change your results.'
+        ? 'The benchmark uses standard single pulls. We exclude special banners, unverified banners and pulls with unknown rarity before selecting the last 50.'
         : 'Standard odds do not apply to this selection, so no percentile is shown.')
     );
   });
@@ -117,7 +123,7 @@
   compact
 >
   {#snippet actions()}
-    {#if pulls.length > 50}
+    {#if selection.draws.length > 50}
       <SegmentedControl
         compact
         label="Luck window"
@@ -128,7 +134,7 @@
         bind:value={mode}
       />
     {/if}
-    {#if standard && pulls.length > 1}
+    {#if standard && selection.draws.length > 1}
       <IconButton
         icon="trending-up"
         label="Luck timeline"
@@ -161,7 +167,12 @@
       <p class="empty">No pulls with known rarity.</p>
     {/if}
     {#if !standard}
-      <p>Showing recorded rates only. No standard odds for this selection.</p>
+      <p>Recorded rates only. No verified standard pulls in this selection.</p>
+    {:else if selection.excluded}
+      <p>
+        Standard banners only. {selection.excluded.toLocaleString()}
+        {selection.excluded === 1 ? 'pull' : 'pulls'} excluded from luck.
+      </p>
     {/if}
     <table aria-label="Rarity odds">
       <thead>
@@ -171,7 +182,7 @@
             <th
               scope="col"
               aria-label={source.key === 'community' && recent
-                ? 'Community, last 30 days'
+                ? communityLabel + ', last 30 days'
                 : undefined}
               class={source.key}
             >
@@ -211,9 +222,6 @@
       </tfoot>
     </table>
   </div>
-  {#if personal.excluded}<p>
-      {personal.excluded.toLocaleString()} excluded due to unknown rarity.
-    </p>{/if}
 </ChartFrame>
 
 <style>

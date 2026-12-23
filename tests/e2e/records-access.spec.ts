@@ -21,6 +21,7 @@ test('anonymous deep links stop before records load and preserve the sign-in des
     '/logs/cm/current',
     '/logs/loh/current',
     '/training',
+    '/run/sample',
     '/training/runs/sample',
     '/rankings/runs',
     '/rankings/achievements',

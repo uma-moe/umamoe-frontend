@@ -48,7 +48,10 @@
     <div class="explanation">
       {#if board === 'completionists'}
         <b>Completionist titles</b>
-        <p>Each trainee counts once, even across different outfits.</p>
+        <p>
+          Win every G1, G2 and G3 trophy with the same trainee to earn her Completionist title. Each
+          trainee counts once across all outfits.
+        </p>
       {:else}
         <b>Titles and trophies</b>
         <p>
@@ -223,8 +226,9 @@
             <span
               role="columnheader"
               class="title-link"
+              aria-label="Profile"
             >
-              Profile
+              <span class="label">Profile</span>
             </span>
           {/if}
         </div>
@@ -291,9 +295,10 @@
                   variant="secondary"
                   href={'/profile/' + row.account + '/titles?q=Completionist&status=complete'}
                   ariaLabel={'View titles earned by ' + (row.name ?? 'trainer at rank ' + row.rank)}
+                  icon="enter"
                   title="View earned Completionist titles"
                 >
-                  View titles
+                  <span class="label">View titles</span>
                 </Button>
               {:else}
                 <span class="anonymous">-</span>

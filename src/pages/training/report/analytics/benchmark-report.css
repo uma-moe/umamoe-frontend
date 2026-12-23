@@ -13,11 +13,11 @@ form {
   gap: var(--space-2);
 }
 .choices {
-  gap: var(--space-4);
+  align-items: flex-start;
   margin-bottom: var(--space-2);
 }
 h3 {
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
   margin: 0;
   white-space: nowrap;
 }
@@ -25,12 +25,12 @@ h3 {
   margin-right: auto;
 }
 .heading {
+  min-height: var(--control-height);
   gap: var(--space-1);
 }
 .basis {
   color: var(--text-secondary);
   font-size: var(--font-xs);
-  margin-top: var(--space-1);
   white-space: nowrap;
 }
 .method {
@@ -39,8 +39,7 @@ h3 {
   line-height: 1.45;
 }
 .group {
-  align-self: start;
-  flex: 0 1 32%;
+  flex: 1 1 0;
   min-width: 0;
 }
 .group :global(input) {
@@ -80,9 +79,13 @@ h3 {
   white-space: nowrap;
   min-height: var(--control-height);
 }
+.actions :global(.ui-button:not(:has(> span))) {
+  width: var(--control-height);
+  padding: 0;
+}
 .standing {
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding-block: var(--space-2);
   margin-bottom: var(--space-2);
   border-block: 1px solid var(--border-subtle);
@@ -152,18 +155,8 @@ form :global(.field) {
     grid-area: 1/2;
     justify-self: end;
   }
-  .standing {
-    gap: var(--space-3);
-    justify-content: space-between;
-  }
-  .standing > :global(.ui-button) {
-    margin-left: 0;
-  }
 }
 @container (max-width:860px) {
-  h3 {
-    font-size: var(--font-md);
-  }
   .standing {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -171,9 +164,6 @@ form :global(.field) {
   }
   .standing > :global(.ui-button) {
     justify-self: start;
-  }
-  .rating :global(svg) {
-    display: none;
   }
   .rating :global(.rank--sm) {
     width: 22px;
@@ -206,7 +196,15 @@ form :global(.field) {
 }
 @container (max-width:555px) {
   .choices {
+    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--space-1);
+  }
+  .actions :global(.ui-button) {
+    width: var(--control-height);
+    padding: 0;
+  }
+  .actions :global(.ui-button > span) {
+    display: none;
   }
   .group {
     grid-column: 1/-1;
@@ -217,6 +215,9 @@ form :global(.field) {
   }
   .group :global(.field) {
     min-width: 0;
+  }
+  .group:not(:has(.caption)) {
+    grid-template-columns: minmax(0, 1fr);
   }
   .caption {
     line-height: 1.3;
@@ -243,13 +244,7 @@ form :global(.field) {
     column-gap: var(--space-1);
   }
 }
-@container (max-width:520px) {
-  .actions :global(.ui-button:first-child:nth-last-child(3)) {
-    display: none;
-  }
-}
 @container (max-width:385px) {
-  .actions :global(.ui-button:not(:last-child)),
   .rating :global(.rank--sm) {
     display: none;
   }
@@ -260,7 +255,8 @@ form :global(.field) {
   .rating span {
     font-size: 11px;
   }
-  .caption {
+  .caption,
+  .basis {
     font-size: 11px;
   }
 }

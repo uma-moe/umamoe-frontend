@@ -1,7 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { gainScale, rollingGains, seriesPath, traceSegments } from './turn-graph';
+import {
+  friendshipBar,
+  gainScale,
+  rollingGains,
+  seriesPath,
+  traceSegments,
+  turnTracks
+} from './turn-graph';
 
 describe('career graph', () => {
+  it('gives pace and friendship separate tracks and reclaims hidden space', () => {
+    const bounds = { top: 20, bottom: 304 };
+    const full = turnTracks({ ...bounds, gain: true, rank: true, luck: true });
+    const noRank = turnTracks({ ...bounds, gain: true, rank: false, luck: true });
+    const luckOnly = turnTracks({ ...bounds, gain: false, rank: false, luck: true });
+
+    expect(full.rankTop).toBeGreaterThan(full.gainBottom);
+    expect(full.luckTop).toBeGreaterThan(full.rankBottom);
+    expect(noRank.gainBottom).toBeGreaterThan(full.gainBottom);
+    expect(noRank.luckTop).toBeLessThan(full.luckTop);
+    expect(luckOnly.luckTop).toBe(bounds.top);
+  });
+
+  it('draws luck relative to P50 with a visible mark for exact ties', () => {
+    expect(friendshipBar(100, 100, 200)).toEqual({ y: 100, height: 50 });
+    expect(friendshipBar(75, 100, 200)).toEqual({ y: 125, height: 25 });
+    expect(friendshipBar(0, 100, 200)).toEqual({ y: 150, height: 50 });
+
+    const tie = friendshipBar(50, 100, 200);
+    expect(tie.y + tie.height / 2).toBe(150);
+    expect(tie.height).toBeGreaterThan(0);
+  });
+
   it('averages five turns ending on the inspected action, including rests and losses', () => {
     const samples = [10, 0, 20, -5, 15, 25].map((value, i) => ({ turn: i + 1, value }));
 

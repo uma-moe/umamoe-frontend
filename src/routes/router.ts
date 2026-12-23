@@ -94,6 +94,7 @@ const pageModules = {
   '/profile/:accountId/collection': loadRecordsPage,
   '/profile/:accountId/supports': loadRecordsPage,
   '/profile/:accountId/scouts': loadRecordsPage,
+  '/run/:shareId': loadRunPage,
   '/training/runs/:shareId': loadRunPage,
   '/replays/:shareId': loadSharedReplayPage,
   '/logs': loadLogsPage,

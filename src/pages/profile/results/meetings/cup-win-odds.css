@@ -6,6 +6,8 @@
   gap: var(--space-2);
 }
 .forecast {
+  --control-height: 32px;
+  --segmented-compact-height: var(--control-height);
   container: forecast / inline-size;
   font-variant-numeric: tabular-nums;
 }
@@ -21,6 +23,11 @@
   flex-wrap: wrap;
   color: var(--text-secondary);
   font-size: var(--font-xs);
+}
+.controls :global(.ui-button),
+.overview :global(.kpi-action .ui-button) {
+  min-height: var(--control-height);
+  padding-inline: var(--space-2);
 }
 .mood-detail {
   display: grid;
@@ -128,6 +135,11 @@
     column-gap: var(--space-1);
   }
 }
+@container forecast (min-width: 560px) and (max-width: 760px) {
+  .forecast:not(.full) .overview:not(.solo) :global(.kpis) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 @container forecast (min-width: 761px) {
   .forecast:not(.full) .overview:not(.solo) {
     grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
@@ -156,11 +168,18 @@
   .coverage + .aggregate-toggle {
     margin-left: auto;
   }
-  .aggregate-toggle :global(.ui-button) {
-    padding-inline: var(--space-2);
+  .controls > span:not(.coverage),
+  .controls > :global(.ui-button) {
+    order: 1;
+  }
+  .controls > :global(.ui-button) {
+    margin-left: auto;
   }
 }
 @container forecast (max-width: 355px) {
+  .aggregate-toggle :global(.ui-button) {
+    padding-inline: var(--space-1);
+  }
   .mood-detail {
     gap: var(--space-1);
   }

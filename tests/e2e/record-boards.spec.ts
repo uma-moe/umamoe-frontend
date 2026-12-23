@@ -96,10 +96,10 @@ test('open a published run directly or select two full reports to compare', asyn
   const reports = board.getByRole('link', { name: 'Open run for Grass Wonder', exact: true });
   await expect(reports).toHaveCount(2);
   await expect(reports.first()).toBeVisible();
-  await expect(reports.first()).toHaveAttribute('href', '/training/runs/first');
+  await expect(reports.first()).toHaveAttribute('href', '/run/first');
   await expect(board.getByRole('link', { name: 'Summary', exact: true })).toHaveAttribute(
     'href',
-    '/training/runs/summary'
+    '/run/summary'
   );
   const anonymousLinks = board
     .locator('.line:not(.header)')
@@ -122,7 +122,7 @@ test('open a published run directly or select two full reports to compare', asyn
     'href',
     '/training?a=public.first&b=public.second&region=global&order=best'
   );
-  await expect(reports.last()).toHaveAttribute('href', '/training/runs/second');
+  await expect(reports.last()).toHaveAttribute('href', '/run/second');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()?.width ?? 0
   );
@@ -368,10 +368,7 @@ test('Best per trainer can switch off without any filters', async ({ page }) => 
   await expect(page.getByRole('radio', { name: 'Newest' })).toBeChecked();
 });
 
-test('Completionists link to each public trainer’s earned titles only', async ({
-  page,
-  isMobile
-}) => {
+test('Completionists link to each public trainer’s earned titles only', async ({ page }) => {
   await page.route('**/api/v4/companion/rankings*', (route) =>
     route.fulfill({
       json: [
@@ -415,11 +412,10 @@ test('Completionists link to each public trainer’s earned titles only', async 
   await expect(page.getByRole('columnheader', { name: 'Completionist titles' })).toBeVisible();
   const trainer = page.getByRole('link', { name: 'Sora', exact: true });
   await expect(trainer).toHaveAttribute('href', '/profile/123456789012');
-  if (!isMobile) {
-    const row = page.getByRole('row').filter({ has: trainer });
-    await expect(row.locator('img')).toHaveCount(2);
-    await expect(row.locator('img').last()).toHaveAttribute('src', /\/umas\/106801\/icon\.webp$/);
-  }
+  const row = page.getByRole('row').filter({ has: trainer });
+  await expect(row.locator('img')).toHaveCount(2);
+  await expect(row.locator('img').last()).toHaveAttribute('src', /\/umas\/106801\/icon\.webp$/);
+  await expect(row.locator('img').last()).toBeInViewport({ ratio: 1 });
 
   await expect(page.getByRole('link', { name: 'View titles earned by Sora' })).toHaveAttribute(
     'href',

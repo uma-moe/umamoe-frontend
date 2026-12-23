@@ -132,9 +132,25 @@ p {
   }
 }
 @container browser (max-width: 800px) {
-  .source h2:not(.personal) {
+  .source h2:not(.personal),
+  .order :global(a.ui-button span) {
     display: none;
   }
+  .order :global(a.ui-button) {
+    width: var(--control-height);
+    padding: 0;
+  }
+  .filters :global(input),
+  .filters :global(.select-control) {
+    font-size: var(--font-xs);
+  }
+  .source,
+  .order,
+  .filters {
+    gap: var(--space-1);
+  }
+}
+@container browser (max-width: 641px) {
   .filters,
   .filters.mine {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -152,7 +168,7 @@ p {
     flex: 1;
   }
 }
-@container browser (max-width: 660px) {
+@container browser (max-width: 591px) {
   .source,
   .order {
     width: 100%;
@@ -177,18 +193,8 @@ p {
   .source :global(.ui-button) {
     flex: 1;
   }
-  .toolbar,
-  .order,
-  .source,
-  .filters {
+  .toolbar {
     gap: var(--space-1);
-  }
-  .order :global(a.ui-button) {
-    width: var(--control-height);
-    padding: 0;
-  }
-  .order :global(a.ui-button span) {
-    display: none;
   }
   .source:has(.personal) {
     flex-wrap: wrap;
@@ -213,9 +219,6 @@ p {
   .filters.mine > :global(.field),
   .filters.mine :global(.segments) {
     grid-column: auto;
-  }
-  .filters :global(input) {
-    font-size: var(--font-xs);
   }
   .filters :global(input:not(.with-image):not(.has-prefix)) {
     padding-inline: var(--space-1);

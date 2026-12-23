@@ -3,20 +3,34 @@
 
   let { current }: { current: 'overview' | 'cm' | 'loh' | 'training' | 'analytics' } = $props();
   let width = $state(0);
-  const compact = $derived(width > 0 && width < 935);
+  const compact = $derived(width > 0 && width < 700);
   const items = $derived<TabItem[]>([
     {
       id: 'overview',
+      ariaLabel: 'Latest uploads',
       label: compact ? 'Latest' : 'Latest uploads',
       href: '/logs',
       icon: 'activity'
     },
-    { id: 'cm', label: compact ? 'CM' : 'Champions Meeting', href: '/logs/cm', icon: 'trophy' },
-    { id: 'loh', label: compact ? 'LoH' : 'League of Heroes', href: '/logs/loh', icon: 'stadium' },
+    {
+      id: 'cm',
+      ariaLabel: 'Champions Meeting',
+      label: compact ? 'CM' : 'Champions Meeting',
+      href: '/logs/cm',
+      icon: 'trophy'
+    },
+    {
+      id: 'loh',
+      ariaLabel: 'League of Heroes',
+      label: compact ? 'LoH' : 'League of Heroes',
+      href: '/logs/loh',
+      icon: 'stadium'
+    },
     { id: 'training', label: 'Training', href: '/training', icon: 'book' },
     {
       id: 'analytics',
-      label: compact ? 'Stats' : 'Analytics',
+      ariaLabel: 'Analytics',
+      label: width > 0 && width < 365 ? 'Stats' : 'Analytics',
       href: '/training?view=statistics',
       icon: 'chart'
     }
@@ -25,7 +39,7 @@
 
 <header bind:clientWidth={width}>
   <h1>Logs</h1>
-  <div class="links">
+  <div class="links record-navigation">
     <Tabs
       label="Log sections"
       {items}
@@ -36,6 +50,8 @@
 </header>
 
 <style>
+  @import '../../components/navigation/record-navigation.css';
+
   header {
     display: flex;
     align-items: center;
@@ -46,30 +62,18 @@
     font-size: var(--font-xl);
   }
   .links {
-    --tab-btn-color: var(--text-secondary);
+    container-type: inline-size;
+    flex: 1;
     min-width: 0;
-    margin-right: auto;
   }
-  .links :global(.tabs.compact .tab) {
-    min-height: calc(var(--control-height) - 6px);
-    font-size: var(--font-sm);
-  }
-  @container (max-width: 690px) {
+  @container (max-width: 484px) {
     header {
-      flex-wrap: wrap;
-      justify-content: space-between;
+      flex-direction: column;
+      align-items: stretch;
       gap: var(--space-2);
     }
     .links {
-      order: 1;
-      width: 100%;
-    }
-    .links :global(.tabs.compact) {
-      width: 100%;
-    }
-    .links :global(.tabs.compact .tab) {
-      flex: 1 0 auto;
-      padding-inline: var(--space-1);
+      flex: auto;
     }
   }
 </style>

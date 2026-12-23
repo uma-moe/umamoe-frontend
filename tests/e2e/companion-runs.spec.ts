@@ -13,6 +13,9 @@ const run = {
   turn_count: 72,
   has_turn_log: true,
   visibility: 'private',
+  share_scope: 'summary_only',
+  share_id: null,
+  redact_trainer: true,
   region: 'global',
   rank_score: 15460,
   final_stats: { speed: 1200, stamina: 780, power: 1130, guts: 600, wit: 1002 },
@@ -88,44 +91,76 @@ test('a shared summary never displays the private turn history or owner controls
     })
   );
 
-  await page.goto('/training/runs/shared');
+  await page.goto('/run/shared');
 
   await expect(page.getByText('The trainer shared the summary only.')).toBeVisible();
   await expect(page.locator('.turn-cell')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Publish run' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Share .*run/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Visibility for .*run/i })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Trainer runs' })).toHaveCount(0);
 });
 
-test('a verified owner can publish a full log and then take it private', async ({ page }) => {
+test('the owner can publish a full log and revoke the shared URL without leaving the turn', async ({
+  page
+}) => {
   await mockOwnerProfile(page, []);
   const updates: unknown[] = [];
-  let published = false;
   await page.route(api + 'prefs/*', (route) =>
     route.fulfill({ json: { allow_anon_aggregates: true } })
   );
   await page.route(api + 'runs/**', (route) => {
-    if (route.request().method() === 'PATCH') {
-      updates.push(route.request().postDataJSON());
-      published = updates.length === 1;
-    }
+    if (route.request().method() !== 'PATCH') return route.fulfill({ json: run });
 
+    const body = route.request().postDataJSON();
+    updates.push(body);
     return route.fulfill({
       json: {
-        ...run,
-        visibility: published ? 'public' : 'private',
-        share_id: published ? 'public-link' : null
+        run_id: 'demo',
+        ...body,
+        share_id: body.visibility === 'public' ? 'public-link' : null
       }
     });
   });
-  await page.goto(trainer + '/run/demo');
-  await page.getByRole('button', { name: 'Publish run' }).click();
-  const fullLog = page.getByRole('checkbox', { name: /Include full turn history/ });
+
+  await page.goto(trainer + '/run/demo#t=15');
+  const visibility = page.getByRole('button', { name: /^Visibility for .*run, /i });
+  const share = page.getByRole('button', { name: /^Share .*run/i });
+  const copy = page.getByRole('button', { name: /^Copy link for .*run/i });
+  await expect(share).toBeVisible();
+  await expect(copy).toHaveCount(0);
+  await visibility.click();
+  await expect(page.getByRole('menuitemradio')).toHaveText(['Private', 'Unlisted', 'Public']);
+  await expect(page.getByRole('menuitemradio', { checked: true })).toHaveAccessibleName('Private');
+  await page.getByRole('menuitemradio', { name: 'Public', exact: true }).click();
+
+  await expect(visibility).toHaveAccessibleName(/Public$/);
+  await expect(share).toHaveCount(0);
+  await expect(copy).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy shared link' })).toHaveCount(0);
+  await visibility.click();
+  const options = page.getByRole('menuitem', { name: 'Sharing options' });
+  await options.click();
+  const dialog = page.getByRole('dialog');
+  const fullLog = dialog.getByRole('checkbox', { name: /Include full turn history/ });
   await expect(fullLog).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Show trainer profile/ })).toBeChecked();
   await fullLog.check();
-  await page.getByRole('button', { name: 'Publish publicly' }).click();
-  await page.getByRole('button', { name: 'Make run private' }).click();
-  await page.getByRole('button', { name: 'Make private' }).click();
-  await expect(page.getByRole('button', { name: 'Publish run' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await visibility.click();
+  await options.click();
+  await expect(fullLog).toBeChecked();
+  await page.keyboard.press('Escape');
+  await visibility.click();
+  await page.getByRole('menuitemradio', { name: 'Private', exact: true }).click();
+
+  await expect(visibility).toHaveAccessibleName(/Private$/);
+  await expect(share).toBeVisible();
+  await expect(copy).toHaveCount(0);
+  await expect(page).toHaveURL(/#t=15$/);
   expect(updates).toEqual([
+    { visibility: 'public', share_scope: 'summary_only', redact_trainer: false },
     { visibility: 'public', share_scope: 'full_replay', redact_trainer: false },
     { visibility: 'private', share_scope: 'summary_only', redact_trainer: true }
   ]);

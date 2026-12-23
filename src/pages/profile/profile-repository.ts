@@ -2,11 +2,14 @@ import { RequestCache } from '@/services/cache/request-cache';
 import { appHttp } from '@/services/http/app-http';
 import { getAuthToken } from '@/services/auth/auth-token';
 
-import { readHighlights, type ProfileHighlights } from './records/records-data';
+import { fields, readHighlights, type ProfileHighlights } from './records/records-data';
 
 const cache = new RequestCache();
 let cacheToken: string | undefined;
 const visibilityWrites = new Map<string, Promise<ProfileVisibility>>();
+type VisibilityListener = (accountId: string, visibility: ProfileVisibility) => void;
+const visibilityListeners = new Set<VisibilityListener>();
+
 function sessionCache(): RequestCache {
   const token = getAuthToken();
   if (token !== cacheToken) {
@@ -239,6 +242,17 @@ export interface ProfileVisibility {
   hidden_sections: string[];
 }
 
+function readVisibility(data: unknown): ProfileVisibility {
+  if (!fields(data) || typeof data.profile_hidden !== 'boolean')
+    throw new Error('Invalid profile visibility.');
+  const sections = data.hidden_sections;
+  if (!Array.isArray(sections) || !sections.every((key) => typeof key === 'string')) {
+    throw new Error('Invalid hidden profile sections.');
+  }
+
+  return { profile_hidden: data.profile_hidden, hidden_sections: sections };
+}
+
 export interface VeteranIngestResult {
   inserted: number;
   updated: number;
@@ -312,14 +326,20 @@ export const profileRepository = {
       cache.isPending(key) || cache.remainingMs(key) > profileTtlMs - currentProfileMs;
     return profileRepository.load(accountId, !readRecently, includeCircleDetails);
   },
+  watchVisibility(listener: VisibilityListener) {
+    visibilityListeners.add(listener);
+    return () => {
+      visibilityListeners.delete(listener);
+    };
+  },
   async visibility(accountId: string): Promise<ProfileVisibility> {
     sessionCache();
     const token = getAuthToken();
     await visibilityWrites.get(accountId)?.catch(() => {});
     if (getAuthToken() !== token) throw new Error('Your sign-in session changed.');
-    return appHttp.request<ProfileVisibility>(
-      `/api/v4/user/profile/${encodeURIComponent(accountId)}/visibility`
-    );
+    return appHttp
+      .request<unknown>(`/api/v4/user/profile/${encodeURIComponent(accountId)}/visibility`)
+      .then(readVisibility);
   },
   updateVisibility(accountId: string, visibility: ProfileVisibility): Promise<ProfileVisibility> {
     sessionCache();
@@ -333,10 +353,18 @@ export const profileRepository = {
       .catch(() => {})
       .then(() => {
         if (getAuthToken() !== token) throw new Error('Your sign-in session changed.');
-        return appHttp.request<ProfileVisibility>(
-          `/api/v4/user/profile/${encodeURIComponent(accountId)}/visibility`,
-          { method: 'PUT', body }
-        );
+        return appHttp
+          .request<unknown>(`/api/v4/user/profile/${encodeURIComponent(accountId)}/visibility`, {
+            method: 'PUT',
+            body
+          })
+          .then(readVisibility)
+          .then((saved) => {
+            if (getAuthToken() === token) {
+              for (const listener of visibilityListeners) listener(accountId, saved);
+            }
+            return saved;
+          });
       });
 
     visibilityWrites.set(accountId, request);

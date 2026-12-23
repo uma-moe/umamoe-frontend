@@ -1,15 +1,16 @@
 .logs {
+  --control-height: 32px;
   --segmented-compact-height: var(--control-height);
   --run-a: var(--stat-speed);
   --run-b: var(--stat-power);
   container-type: inline-size;
   min-width: 0;
-  padding: var(--space-3) var(--page-gutter-current);
+  padding-block: var(--space-3);
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 767px) {
-  .logs:has(:global(.run-list)) {
-    padding-inline: 0;
+@container app-viewport (min-width: 768px) {
+  .logs {
+    padding-inline: var(--page-gutter-current);
   }
 }
 header,

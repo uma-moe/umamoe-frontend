@@ -23,9 +23,6 @@ h3 {
   font-size: var(--font-md);
   white-space: nowrap;
 }
-.window h2 {
-  font-size: var(--font-lg);
-}
 .rolling > :global(.card:has(> .window)) {
   padding-block: var(--space-2);
 }
@@ -154,8 +151,9 @@ button span {
   height: 4px;
 }
 .active span {
-  width: 9px;
-  height: 9px;
+  width: min(9px, 100%);
+  height: auto;
+  aspect-ratio: 1;
   background: var(--color-text);
 }
 .dates {

@@ -19,6 +19,7 @@
   gap: var(--space-3);
 }
 .profile-header {
+  --control-height: 32px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -246,7 +247,7 @@ h1 a:is(:hover, :focus-visible),
 @container profile (max-width: 825px) {
   .profile-header {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .profile-header :global(.profile-tabs) {
     grid-column: 1 / -1;
@@ -268,9 +269,6 @@ h1 a:is(:hover, :focus-visible),
   }
 }
 @container profile (max-width: 600px) {
-  .profile-header {
-    gap: var(--space-2);
-  }
   .owner-controls {
     align-self: start;
     gap: var(--space-1);
@@ -329,10 +327,11 @@ h1 a:is(:hover, :focus-visible),
 }
 @media (max-width: 767px) {
   .profile-page {
-    padding: var(--space-1) 0 var(--space-6);
+    padding: var(--space-2) 0 var(--space-6);
   }
-  .profile-layout {
-    gap: var(--space-3);
+  .profile-layout,
+  .trainer-summary {
+    gap: var(--space-2);
   }
   .browser-heading {
     align-items: start;

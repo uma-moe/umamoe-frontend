@@ -3,6 +3,8 @@
   import { paceReport } from '../report/pace';
   import { defaultPreference } from '../report/placement-luck';
   import RiskReport from '../report/RiskReport.svelte';
+  import Icon from '@/components/Icon.svelte';
+  import { decisionSymbol } from './decision-symbols';
   import { statIcon } from '@/lib/game-assets/art-links';
   import type { IconName } from '@/components/icon-types';
   import Button from '@/components/controls/Button.svelte';
@@ -10,14 +12,7 @@
   import { copyText } from '@/lib/clipboard';
   import { onMount, tick } from 'svelte';
   import type { Log, Catalog } from './log-repository';
-  import {
-    leadChanges,
-    statNames,
-    biggestSwing,
-    compareTurns,
-    signed,
-    type ComparedTurn
-  } from './compare';
+  import { leadChanges, biggestSwing, compareTurns, signed, type ComparedTurn } from './compare';
   import TurnChart from './TurnChart.svelte';
   import TurnDetail from './TurnDetail.svelte';
   import CareerGains from '../report/gains/CareerGains.svelte';
@@ -77,12 +72,14 @@
 
   function centerSelection() {
     const selectedRow = list?.querySelector<HTMLElement>('[aria-pressed=true]');
-    if (list && selectedRow) {
-      const y = selectedRow.offsetTop;
-      if (y < list.scrollTop || y + selectedRow.offsetHeight > list.scrollTop + list.clientHeight) {
-        list.scrollTop = y - list.clientHeight / 2 + selectedRow.offsetHeight / 2;
-      }
-    }
+    if (!list || !selectedRow?.offsetHeight) return;
+
+    const y = selectedRow.offsetTop;
+    const visibleBottom = list.scrollTop + list.clientHeight;
+    if (y >= list.scrollTop && y + selectedRow.offsetHeight <= visibleBottom) return;
+
+    const rowsAbove = Math.floor(list.clientHeight / (2 * selectedRow.offsetHeight));
+    list.scrollTop = y - rowsAbove * selectedRow.offsetHeight;
   }
 
   async function select(item: ComparedTurn | undefined) {
@@ -285,32 +282,6 @@
         class="inspector"
         aria-label="Turn comparison"
       >
-        <div class="toolbar">
-          <h2>
-            Turn {selected.turn}
-            <small>{selected.calendar}</small>
-          </h2>
-          <div class="arrows">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={selected === visible[0]}
-              onclick={() => step(-1)}
-              ariaLabel="Previous turn"
-            >
-              Prev
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={selected === visible.at(-1)}
-              onclick={() => step(1)}
-              ariaLabel="Next turn"
-            >
-              Next
-            </Button>
-          </div>
-        </div>
         <TurnDetail
           paceA={paceA.get(selected.turn)}
           paceB={paceB.get(selected.turn)}
@@ -318,7 +289,34 @@
           {a}
           {b}
           {catalog}
-        />
+        >
+          {#snippet navigation()}
+            <div class="arrows">
+              <Button
+                icon="arrow-left"
+                size="sm"
+                variant="secondary"
+                disabled={selected === visible[0]}
+                onclick={() => step(-1)}
+                ariaLabel="Previous turn"
+                title="Previous turn"
+              />
+              <h2>
+                Turn {selected.turn}
+                <small>{selected.calendar}</small>
+              </h2>
+              <Button
+                icon="arrow-right"
+                size="sm"
+                variant="secondary"
+                disabled={selected === visible.at(-1)}
+                onclick={() => step(1)}
+                ariaLabel="Next turn"
+                title="Next turn"
+              />
+            </div>
+          {/snippet}
+        </TurnDetail>
       </section>
       <section
         class="decisions"
@@ -357,21 +355,32 @@
           {#each visible as item (item.turn)}
             <button
               class="row"
+              title={'Inspect turn ' + item.turn}
               aria-pressed={selected === item}
               onclick={() => inspect(item)}
             >
               <span>T{item.turn}</span>
               {#each [item.a, item.b] as result}
-                {@const stat = statNames[result.row?.facility ?? -1]}
+                {@const symbol = decisionSymbol(result.row)}
                 <strong
                   class="choice"
                   title={result.action ?? 'Unknown'}
                 >
-                  {#if stat}
+                  {#if typeof symbol === 'string'}
                     <img
                       alt=""
-                      src={statIcon(stat)}
+                      src={statIcon(symbol)}
                     />
+                  {:else if symbol}
+                    <span
+                      class="action-icon"
+                      style:color={symbol.color}
+                    >
+                      <Icon
+                        name={symbol.icon}
+                        size={16}
+                      />
+                    </span>
                   {/if}
                   {result.action ?? '-'}{result.row?.inferred ? '*' : ''}
                 </strong>

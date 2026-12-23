@@ -17,8 +17,10 @@
   let {
     accountId,
     highlights,
+    canOpenRuns,
     isOwner
-  }: { accountId: string; highlights: ProfileHighlights; isOwner: boolean } = $props();
+  }: { accountId: string; highlights: ProfileHighlights; canOpenRuns: boolean; isOwner: boolean } =
+    $props();
   let catalog = $state.raw<ProfileCatalog>();
   const cm = $derived(highlights.meetings[0]);
   const meetings = $derived(cm?.region === 'jp' ? catalog?.meetingsJp : catalog?.meetings);
@@ -206,7 +208,11 @@
             {/if}
           </div>
         {/snippet}
-        {@render row(isOwner ? base + '/runs' : undefined, 'Open training runs', trainingSummary)}
+        {@render row(
+          canOpenRuns ? base + '/runs' : undefined,
+          isOwner ? 'Open training runs' : 'Open public training runs',
+          trainingSummary
+        )}
       {/if}
     </div>
   </section>

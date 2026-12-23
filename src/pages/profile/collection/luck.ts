@@ -97,7 +97,8 @@ function readWindow(value: unknown) {
 
   const population = [];
   for (const metric of ['all', 'character', 'support'] as const) {
-    const row = totals[metric];
+    // Legacy totals mix guaranteed scouts with ordinary draws.
+    const row = totals['standard_' + metric];
     if (row === undefined) continue;
     if (!fields(row)) throw new Error('Invalid community sample.');
     const counts = readCounts(row);
@@ -105,7 +106,8 @@ function readWindow(value: unknown) {
       throw new Error('Incomplete community rates.');
     population.push({ metric, ...counts });
   }
-  return { samples, population };
+
+  return { samples, population: population.length ? population : undefined };
 }
 
 export function readPullComparison(value: unknown) {

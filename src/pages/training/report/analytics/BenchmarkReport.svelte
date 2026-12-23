@@ -284,6 +284,9 @@
           <Button
             size="sm"
             variant="ghost"
+            icon="rankings"
+            title="Best per trainer"
+            ariaLabel="Best per trainer"
             href={'/training?view=best&' + reportQuery(main, region, mode)}
           >
             Best per trainer
@@ -292,6 +295,9 @@
             <Button
               size="sm"
               variant="secondary"
+              icon="trophy"
+              title="Top ratings"
+              ariaLabel="Top ratings"
               href={'/training?' + reportQuery(main, region, mode) + '&order=best'}
             >
               Top ratings
@@ -301,10 +307,11 @@
             <Button
               size="sm"
               variant="secondary"
+              icon="enter"
+              title="Open run"
+              ariaLabel="Open run"
               href={run.href}
-            >
-              Open run
-            </Button>
+            />
           {/if}
         </div>
       </div>

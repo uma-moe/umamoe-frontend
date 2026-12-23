@@ -44,6 +44,37 @@ export function graphPoints(
 export type GraphPoint = ReturnType<typeof graphPoints>[number];
 export type Series = Exclude<keyof GraphPoint, 'turn'>;
 
+interface TrackLayout {
+  top: number;
+  bottom: number;
+  gain: boolean;
+  rank: boolean;
+  luck: boolean;
+}
+
+export function turnTracks({ top, bottom, gain, rank, luck }: TrackLayout) {
+  const count = Number(gain) + Number(rank) + Number(luck);
+  const gap = 22;
+  const available = bottom - top - gap * Math.max(0, count - 1);
+  // A gain trace needs twice the height of a percentile track to keep its scale legible.
+  const unit = available / Math.max(1, count + Number(gain));
+  const gainBottom = gain ? top + 2 * unit : top;
+  const rankTop = gain ? gainBottom + gap : top;
+  const rankBottom = rankTop + unit;
+  const luckTop = rank ? rankBottom + gap : rankTop;
+
+  return { gainBottom, rankTop, rankBottom, luckTop };
+}
+
+export function friendshipBar(percentile: number, top: number, bottom: number) {
+  const baseline = (top + bottom) / 2;
+  const offset = ((percentile - 50) * (bottom - top)) / 100;
+  const height = Math.max(1.5, Math.abs(offset));
+  if (percentile === 50) return { y: baseline - height / 2, height };
+
+  return { y: percentile > 50 ? baseline - height : baseline, height };
+}
+
 export function traceSegments(points: GraphPoint[], key: Series) {
   const segments: { turn: number; value: number }[][] = [];
   for (const point of points) {

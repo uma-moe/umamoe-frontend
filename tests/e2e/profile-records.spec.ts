@@ -38,6 +38,168 @@ test('verified owners see the sharing dialog and edit the backend section keys',
   await expect(dialog).toHaveCount(0);
 });
 
+test('collection pages save independently', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockOwnerProfile(page, writes);
+  await page.route(companion + 'runs/' + accountId + '*', (route) => route.fulfill({ json: [] }));
+  await page.goto(trainer + '/runs');
+
+  const toggle = page.getByRole('button', { name: 'Runs public', exact: true });
+  await toggle.click();
+  await expect
+    .poll(() => writes.at(-1))
+    .toEqual({ profile_hidden: false, hidden_sections: ['runs'] });
+  await expect(page.getByRole('button', { name: 'Runs hidden', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Manage visibility' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Manage visibility' });
+  await expect(dialog.getByRole('checkbox', { name: 'Runs', exact: true })).not.toBeChecked();
+  const extra = [
+    ['Trainees', 'trainees'],
+    ['Support cards', 'support_cards'],
+    ['Pulls', 'pulls'],
+    ['Rolling luck', 'rolling_luck'],
+    ['Replays', 'replays']
+  ] as const;
+  const hidden = ['runs'];
+  for (const [name, key] of extra) {
+    const checkbox = dialog.getByRole('checkbox', { name, exact: true });
+    await expect(checkbox).toBeChecked();
+    await checkbox.uncheck();
+    hidden.push(key);
+    await expect
+      .poll(() => writes.at(-1))
+      .toEqual({ profile_hidden: false, hidden_sections: hidden });
+  }
+  await dialog.getByRole('checkbox', { name: 'Runs', exact: true }).check();
+  await expect
+    .poll(() => writes.at(-1))
+    .toEqual({ profile_hidden: false, hidden_sections: hidden.slice(1) });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(toggle).toBeVisible();
+});
+
+test('one default visibility applies to new runs and replays', async ({ page }) => {
+  const writes: unknown[] = [];
+  await mockOwnerProfile(page, writes);
+  await page.goto(trainer + '?visibility=1');
+  const dialog = page.getByRole('dialog', { name: 'Manage visibility' });
+  await expect(dialog.getByRole('heading', { name: 'Default visibility' })).toBeVisible();
+
+  const control = dialog.getByRole('radiogroup', {
+    name: 'Default visibility for runs and replays'
+  });
+  await expect(dialog.getByRole('radiogroup')).toHaveCount(1);
+  await expect(control.getByRole('radio')).toHaveText(['Public', 'Unlisted', 'Private']);
+  await expect(control.getByRole('radio', { name: 'Public' })).toBeChecked();
+
+  const changes = [
+    ['Unlisted', ['unlisted_new_uploads']],
+    ['Private', ['private_new_uploads']],
+    ['Public', []]
+  ] as const;
+  for (const [index, [name, hidden]] of changes.entries()) {
+    const option = control.getByRole('radio', { name });
+    await option.click();
+    await expect.poll(() => writes.length).toBe(index + 1);
+    await expect(option).toBeEnabled();
+    await expect(option).toBeChecked();
+    expect(writes[index]).toEqual({ profile_hidden: false, hidden_sections: hidden });
+  }
+
+  await control.getByRole('radio', { name: 'Public' }).click();
+  expect(writes).toHaveLength(changes.length);
+});
+
+test('default visibility resolves conflicts to private and restores failed changes', async ({
+  page
+}) => {
+  const writes: unknown[] = [];
+  await mockOwnerProfile(page, writes);
+  const url = '**/api/v4/user/profile/' + accountId + '/visibility';
+  await page.route(
+    url,
+    (route) =>
+      route.fulfill({
+        json: {
+          profile_hidden: false,
+          hidden_sections: [
+            'events',
+            'private_new_runs',
+            'unlisted_new_runs',
+            'unlisted_new_replays'
+          ]
+        }
+      }),
+    { times: 1 }
+  );
+  await page.goto(trainer + '?visibility=1');
+  const dialog = page.getByRole('dialog', { name: 'Manage visibility' });
+  const control = dialog.getByRole('radiogroup', {
+    name: 'Default visibility for runs and replays'
+  });
+  await expect(control.getByRole('radio', { name: 'Private' })).toBeChecked();
+  await control.getByRole('radio', { name: 'Unlisted' }).click();
+  await expect
+    .poll(() => writes)
+    .toEqual([
+      {
+        profile_hidden: false,
+        hidden_sections: ['events', 'unlisted_new_uploads']
+      }
+    ]);
+
+  await page.route(url, (route) => route.fulfill({ status: 403, json: {} }), { times: 1 });
+  await control.getByRole('radio', { name: 'Public' }).click();
+  await expect(dialog.getByText(/Visibility changes could not be saved/)).toBeVisible();
+  await expect(control.getByRole('radio', { name: 'Unlisted' })).toBeChecked();
+});
+
+test('a failed settings read keeps owner visibility controls locked until retry', async ({
+  page
+}) => {
+  const writes: unknown[] = [];
+  await mockOwnerProfile(page, writes);
+  await page.route(
+    '**/api/v4/user/profile/' + accountId + '/visibility',
+    (route) => route.fulfill({ status: 404, json: {} }),
+    { times: 1 }
+  );
+  await page.goto(trainer);
+  const settings = page.getByRole('button', { name: 'Manage visibility' });
+  await expect(page.getByText('Could not load profile visibility.')).toBeVisible();
+  await expect(settings).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Retry visibility' }).click();
+  await expect(settings).toBeEnabled();
+  expect(writes).toEqual([]);
+});
+
+test('visitor collection waits for valid visibility before loading public data', async ({
+  page
+}) => {
+  const paths: string[] = [];
+  await page.route('**/api/v4/user/profile/' + accountId, (route) =>
+    route.fulfill({ json: profile })
+  );
+  await page.route(
+    '**/api/v4/user/profile/' + accountId + '/visibility',
+    (route) => route.fulfill({ status: 404, json: {} }),
+    { times: 1 }
+  );
+  await page.route(companion + 'training-logs/public/' + accountId + '*', (route) => {
+    paths.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(trainer + '/runs');
+  await expect(page.getByText('Could not load profile visibility.')).toBeVisible();
+  expect(paths).toEqual([]);
+
+  await page.getByRole('button', { name: 'Retry visibility' }).click();
+  await expect(page.getByText('No public runs', { exact: true })).toBeVisible();
+  expect(paths).toEqual(['/api/v4/companion/training-logs/public/' + accountId]);
+});
+
 test('public profile previews link to complete results and the trophy winners', async ({
   page,
   isMobile
@@ -89,7 +251,10 @@ test('public profile previews link to complete results and the trophy winners', 
   await expect(league).toContainText('60% WR');
   await expect(league).toContainText('12W / 8L');
   await expect(highlights).toContainText('10 manual');
-  await expect(page.getByRole('link', { name: 'My records', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Collection', exact: true })).toHaveAttribute(
+    'href',
+    trainer + '/collection'
+  );
   await meeting.click();
   await expect(page.getByText('7W / 3L')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Parity Trainer', exact: true })).toHaveAttribute(
@@ -99,7 +264,10 @@ test('public profile previews link to complete results and the trophy winners', 
   await expect(page.getByRole('table', { name: 'Runner results' })).toContainText('70%');
 
   await page.getByRole('button', { name: 'Profile section, Results' }).click();
-  await expect(page.getByRole('menuitem', { name: 'My records' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Collection', exact: true })).toHaveAttribute(
+    'href',
+    trainer + '/collection'
+  );
   await page.getByRole('menuitem', { name: 'Catalog', exact: true }).click();
   await expect(page.locator('.cup img')).toHaveAttribute(
     'src',
@@ -121,6 +289,9 @@ test('public profile previews link to complete results and the trophy winners', 
 test('private routes and hidden records stay private on direct navigation', async ({ page }) => {
   let privateRequests = 0;
   await mockOwnerProfile(page, []);
+  await page.route('**/api/v4/user/profile/' + accountId + '/visibility', (route) =>
+    route.fulfill({ json: { profile_hidden: false, hidden_sections: ['trainees'] } })
+  );
   await page.route('**/api/auth/accounts', (r) =>
     r.fulfill({ json: [{ account_id: accountId, verification_status: 'pending' }] })
   );
@@ -130,7 +301,8 @@ test('private routes and hidden records stay private on direct navigation', asyn
   });
 
   await page.goto(trainer + '/collection');
-  await expect(page.getByText('Private collection')).toBeVisible();
+  await expect(page.getByText('Private records')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Trainees', exact: true })).toHaveCount(0);
   expect(privateRequests).toBe(0);
   await expect(page.getByRole('button', { name: 'Manage visibility' })).toHaveCount(0);
   await page.goto(trainer + '/titles');

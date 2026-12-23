@@ -13,6 +13,7 @@ import {
   extractDeckWithLimitBreaks,
   supportCardTypeToIndex
 } from '../training-analysis';
+import type { ShareableRun } from '../run-sharing';
 import type { DeckCardSlot } from '../training-types';
 import { careerSkills, finalSkillIds } from '../report/effective-sp';
 import { ownerRunPath, sharedRunPath, buildDetailFromShared } from '../run-links';
@@ -117,6 +118,39 @@ export function traineeFallback(card: number | null) {
   return card === null ? 'Unknown trainee' : 'Trainee #' + card;
 }
 
+function ownerSharing(
+  fields: ReadonlyMap<string, unknown>,
+  target: Extract<LogTarget, { kind: 'owner' }>
+): ShareableRun | undefined {
+  const visibility = fields.get('visibility');
+  const scope = fields.get('share_scope');
+  const redact = fields.get('redact_trainer');
+  const share = fields.get('share_id') ?? null;
+  const mode = fields.get('run_mode');
+  const status = fields.get('status') ?? 'completed';
+  const hasLog = fields.get('has_turn_log');
+
+  if (visibility !== 'private' && visibility !== 'unlisted' && visibility !== 'public') return;
+  if (scope !== 'summary_only' && scope !== 'full_replay') return;
+  if (typeof redact !== 'boolean' || typeof status !== 'string') return;
+  if (mode !== 'manual' && mode !== 'independent') return;
+  if (typeof hasLog !== 'boolean') return;
+  if (share !== null && (typeof share !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(share))) return;
+
+  return {
+    run_id: target.run,
+    account_id: target.account,
+    visibility,
+    share_id: visibility === 'private' ? null : share,
+    share_scope: scope,
+    redact_trainer: redact,
+    status,
+    run_mode: mode,
+    has_turn_log: hasLog,
+    turn_count: count(fields.get('turn_count'))
+  };
+}
+
 export function summarizeLog(record: unknown, source: LogSource) {
   if (
     typeof record !== 'object' ||
@@ -138,12 +172,21 @@ export function summarizeLog(record: unknown, source: LogSource) {
   const score = fields.get('rank_score');
   const hasTurnLog = fields.get('has_turn_log');
   const region = fields.get('region');
+  const account = fields.get('account_id');
+  const redacted = source.kind === 'public' && fields.get('redact_trainer') === true;
+  const identified = source.kind === 'public' && !redacted;
+  const trainerAccount =
+    identified && typeof account === 'string' && /^\d{1,20}$/.test(account) ? account : undefined;
+  const sharing = target.kind === 'owner' ? ownerSharing(fields, target) : undefined;
+
   return {
+    ...(trainerAccount && { trainerAccount }),
+    ...(sharing && { sharing }),
     key: logKey(target),
     ...readLogBuild(fields),
     fallback: traineeFallback(card),
     href: source.kind === 'owner' ? ownerRunPath(source.account, ref) : sharedRunPath(ref),
-    name: typeof name === 'string' && name.trim() ? name : null,
+    name: !redacted && typeof name === 'string' && name.trim() ? name : null,
     card,
     scenario: count(fields.get('scenario_id')),
     turns: count(fields.get('turn_count')),
@@ -158,7 +201,7 @@ export function summarizeLog(record: unknown, source: LogSource) {
 export type RunSummary = Omit<ReturnType<typeof summarizeLog>, 'href' | 'turns'> & {
   href: string | null;
   turns: number | null;
-  ranking?: { rank: number; total: number; account: string | null; analytics: string | null };
+  ranking?: { rank: number; total: number; analytics: string | null };
 };
 
 export function describeRun(log: Log): RunSummary {
@@ -190,11 +233,38 @@ export function describeRun(log: Log): RunSummary {
 export async function listLogs(source: LogSource, filter: LogFilter, signal: AbortSignal) {
   const suffix = source.kind === 'owner' ? '/' + encodeURIComponent(source.account) : '';
   const data = await appHttp.request<unknown>('/api/v4/companion/training-logs' + suffix, {
+    cache: 'no-store',
     query: { ...filter },
     signal
   });
   if (!Array.isArray(data)) throw new Error('Invalid log list');
   return data.map((row) => summarizeLog(row, source));
+}
+
+export async function listTrainerRuns(
+  accountId: string,
+  offset: number,
+  signal: AbortSignal
+): Promise<RunSummary[]> {
+  if (!/^\d{1,20}$/.test(accountId)) throw new Error('Invalid trainer account');
+
+  const data = await appHttp.request<unknown>(
+    '/api/v4/companion/training-logs/public/' + encodeURIComponent(accountId),
+    {
+      cache: 'no-store',
+      query: { offset },
+      signal
+    }
+  );
+  if (!Array.isArray(data)) throw new Error('Invalid public run list');
+
+  return data.map((record) => {
+    const row = summarizeLog(record, { kind: 'public' });
+    if (row.trainerAccount !== accountId || row.hasTurnLog === null)
+      throw new Error('Invalid public run');
+
+    return row;
+  });
 }
 
 export async function loadRunDirectory() {

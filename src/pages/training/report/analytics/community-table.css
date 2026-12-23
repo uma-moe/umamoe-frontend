@@ -10,7 +10,7 @@
   margin-bottom: var(--space-2);
 }
 h3 {
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
   margin: 0 auto 0 0;
   white-space: nowrap;
 }
@@ -91,8 +91,10 @@ small {
   overflow: hidden;
   white-space: nowrap;
 }
-.identify:hover strong {
+.identify strong {
   color: var(--color-accent);
+}
+.identify:is(:hover, :focus-visible) strong {
   text-decoration: underline;
 }
 small,
@@ -157,7 +159,7 @@ small {
   gap: var(--space-1);
 }
 .links :global(.ui-button) {
-  min-height: 32px;
+  min-height: var(--control-height);
   font-size: var(--font-sm);
   padding-inline: 7px;
 }
@@ -259,9 +261,6 @@ small {
   .identify img {
     max-width: 34px;
     --logo-height: 28px;
-  }
-  .toolbar h3 {
-    font-size: var(--font-md);
   }
   .toolbar :global(.segments) {
     flex: 1;

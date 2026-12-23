@@ -1,5 +1,12 @@
 import type { PullComparison } from '../../luck';
-import { minimumCommunityTrainers, type Pull, type Samples, type PoolType } from '../pull-history';
+import type { Banner } from '../pull-data';
+import {
+  knownRarity,
+  minimumCommunityTrainers,
+  type Pull,
+  type Samples,
+  type PoolType
+} from '../pull-history';
 import { STANDARD_PREDICTED_GACHA_RATES as standard } from '@/lib/carat-planner/gacha/planner-gacha-rates';
 
 interface Counts {
@@ -24,6 +31,25 @@ export const baseOdds = {
   low: standard.rRarityRate,
   average: 1 + standard.srRarityRate + 2 * standard.topRarityRate
 };
+
+export function isStandardScout(banner: Banner | undefined, pool: string) {
+  return banner?.standard === true && banner.pool === pool;
+}
+
+export function luckSelection(pulls: Pull[], banners: ReadonlyMap<number, Banner>) {
+  // Select before slicing so a guaranteed pull never displaces a standard draw in Last 50.
+  const eligible = pulls.filter((row) => {
+    if (row.banner === null || !knownRarity(row)) return false;
+
+    return isStandardScout(banners.get(row.banner), row.type);
+  });
+
+  if (!eligible.length) {
+    return { standard: false, draws: pulls.filter(knownRarity), excluded: 0 };
+  }
+
+  return { standard: true, draws: eligible, excluded: pulls.length - eligible.length };
+}
 
 interface CommunitySelection {
   samples: Samples;

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { distributionOption, volumeOption } from './pull-charts';
+import { distributionOption, luckOption, volumeOption } from './pull-charts';
 import { volume } from './pull-stats';
 
 const buckets = [
@@ -41,6 +41,26 @@ it('keeps bars on a single scale for one period or the explicit bars view', () =
   expect(periods.series).toMatchObject([{ type: 'bar', data: [3, 0, 5] }]);
   expect(single.yAxis).toMatchObject({ type: 'value' });
   expect(periods.yAxis).toMatchObject({ type: 'value' });
+});
+
+it('keeps the final pull number inside the timeline and centers an isolated pull', () => {
+  const trend = [99999, 100000].map((pull) => ({
+    pull,
+    date: '2026-03-01',
+    count: pull,
+    average: 1.24
+  }));
+
+  const timeline = luckOption(trend, true, null, true);
+  const single = luckOption(trend.slice(0, 1), true, null, true);
+
+  expect(timeline.xAxis).toMatchObject({
+    axisLabel: { showMaxLabel: true, alignMaxLabel: 'right' }
+  });
+  expect(single.xAxis).toMatchObject({
+    boundaryGap: true,
+    axisLabel: { alignMaxLabel: 'center' }
+  });
 });
 
 const distribution = {
@@ -97,6 +117,7 @@ it('shades the full visible curve when the personal average exceeds the plotted 
 it('keeps discrete pull probabilities as bars without curve shading', () => {
   const chart = distributionOption({ ...distribution, count: 4 }, true, null);
 
+  expect(chart.xAxis).toMatchObject({ min: 0.875, max: 1.625 });
   expect(chart.series).toMatchObject([{ type: 'bar' }, { type: 'scatter' }]);
 });
 

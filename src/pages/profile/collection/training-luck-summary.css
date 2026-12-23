@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: var(--run-width) minmax(0, 1fr);
   grid-template-areas: 'score trend' 'outliers trend' 'detail detail';
-  gap: var(--space-3) var(--space-4);
+  gap: var(--space-2) var(--space-4);
   align-items: center;
   font-size: var(--font-xs);
   color: var(--text-secondary);
@@ -13,6 +13,7 @@
 }
 .score {
   grid-area: score;
+  align-self: start;
   display: grid;
   gap: var(--space-1);
 }
@@ -30,8 +31,8 @@ h3 {
   font-size: var(--font-md);
   margin: 0;
 }
-.score-heading h3 {
-  font-size: var(--font-lg);
+.score-heading {
+  min-height: 32px;
 }
 .score-line {
   gap: var(--space-1);
@@ -83,6 +84,7 @@ h3 {
   height: clamp(112px, 10cqi, 144px);
 }
 .tick,
+.baseline,
 .mean,
 .plot svg {
   position: absolute;
@@ -96,6 +98,9 @@ h3 {
   position: absolute;
   right: calc(100% + var(--space-2));
   transform: translateY(-55%);
+}
+.baseline {
+  border-top: 1px solid var(--border-primary);
 }
 .mean {
   border-top: 1px dashed var(--color-text-muted);
@@ -120,8 +125,8 @@ h3 {
   width: min(8px, 80%);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--card-surface-bg);
+  background: var(--score-color);
+  border: 1px solid var(--card-surface-bg);
 }
 .plot a span {
   position: absolute;
@@ -148,7 +153,7 @@ h3 {
 .plot a.inspected i,
 .plot a:is(:hover, :focus-visible) i {
   background: var(--text-primary);
-  width: 10px;
+  width: min(10px, 100%);
 }
 .axis {
   margin: var(--space-3) 0 0 32px;
@@ -242,7 +247,7 @@ h3 {
   gap: var(--space-1);
 }
 .outliers :global(.ui-button) {
-  height: 38px;
+  height: 34px;
   min-width: 0;
   padding: 2px var(--space-2);
   font-size: var(--font-xs);
@@ -332,8 +337,8 @@ h3 {
   .score-line {
     grid-area: auto;
   }
-  .score-heading h3 {
-    font-size: var(--font-md);
+  .score-heading {
+    min-height: 0;
   }
   .toolbar {
     gap: var(--space-2);

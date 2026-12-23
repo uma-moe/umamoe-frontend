@@ -35,7 +35,7 @@ export function safeAuthReturnTo(raw: string | null): string | null {
     )
   )
     return raw;
-  if (/^\/training\/runs\/[\w-]+$/.test(raw)) return raw;
+  if (/^\/(?:run|training\/runs)\/[\w-]{1,128}$/.test(raw)) return raw;
 
   return SAFE_RETURN_PATHS.has(raw) ? raw : null;
 }

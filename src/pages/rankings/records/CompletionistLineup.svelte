@@ -11,7 +11,7 @@
   let { trainees, names }: Props = $props();
 
   let width = $state(0);
-  const portraitSlot = 36;
+  const portraitSlot = $derived(width < 185 ? 28 : 36);
   const capacity = $derived(Math.floor(width / portraitSlot));
   const limit = $derived(trainees.length <= capacity ? capacity : Math.max(0, capacity - 1));
 </script>
@@ -22,7 +22,7 @@
   bind:clientWidth={width}
 >
   {#await names}
-    <span>Loading trainees...</span>
+    <span class="sr-only">Loading trainees</span>
   {:then characters}
     {#each trainees.slice(0, limit) as id}
       {@const name = characters?.[id]?.name ?? 'Trainee #' + id}
@@ -56,7 +56,7 @@
   }
 
   .portraits :global(.art) {
-    width: 32px;
-    height: 32px;
+    width: calc(var(--slot-width) - 4px);
+    height: calc(var(--slot-width) - 4px);
   }
 </style>

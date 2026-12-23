@@ -1437,6 +1437,12 @@ export async function mockResources(target: Page | BrowserContext): Promise<void
 }
 
 export async function mockRecordsAccess(page: Page, access = true) {
+  await page.route('**/api/v4/user/profile/*/visibility', (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+
+    return route.fulfill({ json: { profile_hidden: false, hidden_sections: [] } });
+  });
+
   await page.addInitScript(() => localStorage.setItem('auth_token', 'records-test-token'));
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({

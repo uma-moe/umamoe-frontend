@@ -120,8 +120,9 @@
             pulls count.
           </p>
           <p>
-            Community rates pool eligible banners with at least 10 trainers. Select a banner to
-            compare only that scout. Recorded pulls include guarantees.
+            Luck compares standard banners with at least 10 trainers in the community sample.
+            History and volume include all scouts. Select a special banner to see its recorded
+            rates.
           </p>
         </InspectPopover>
       {/if}

@@ -1,12 +1,14 @@
+import type { CollectionViewer } from '../collection-access';
 import { recordsRepository } from '../../records/records-repository';
-import type { Pull, Samples } from './pull-history';
+import type { PoolType, Pull, Samples } from './pull-history';
+import type { ScoutBanner } from '@/lib/timeline/events/scout-banners';
 import { timelineRepository, type TimelineRecord } from '@/pages/timeline/timeline-repository';
 import { loadSupportCards } from '@/lib/game-data/support-cards/support-cards';
 import type { CharacterData } from '@/lib/game-data/characters';
 import { supportCardHalf, umaOutfitIcon } from '@/lib/game-assets/art-links';
 
-export async function loadPulls(accountId: string, signal: AbortSignal) {
-  const first = await recordsRepository.scouts(accountId, 0, signal);
+export async function loadPulls(accountId: string, signal: AbortSignal, viewer: CollectionViewer) {
+  const first = await recordsRepository.scouts(accountId, 0, signal, viewer);
   const { pulls, total } = first;
   if (!Number.isSafeInteger(total) || total < pulls.length) throw new Error('Invalid pull count');
   if (!pulls.length || pulls.length === total) return first;
@@ -14,7 +16,7 @@ export async function loadPulls(accountId: string, signal: AbortSignal) {
   const seen = new Set(pulls.map((item) => item.uid));
   while (pulls.length < total) {
     signal.throwIfAborted();
-    const page = await recordsRepository.scouts(accountId, pulls.length, signal);
+    const page = await recordsRepository.scouts(accountId, pulls.length, signal, viewer);
     if (page.total !== total || !page.pulls.length || pulls.length + page.pulls.length > total) {
       throw new Error('Pull history changed while loading');
     }
@@ -34,24 +36,68 @@ export interface Banner {
   image?: string;
   pickups?: TimelineRecord['pickups'];
   standard: boolean;
+  pool?: PoolType;
+  oddsLabel?: string;
   featured: ReadonlySet<number>;
 }
 
-export function indexBanners(events: TimelineRecord[]) {
+function specialOdds(banner: ScoutBanner): string | undefined {
+  const { kind, pool, guaranteedRarity } = banner;
+  if (kind === 'boosted') return 'Boosted rates';
+  if (kind === 'special') return 'Special scout';
+  if (kind !== 'ticket' && kind !== 'paid') return undefined;
+  if (!pool || !guaranteedRarity) return kind === 'ticket' ? 'Ticket scout' : 'Paid scout';
+
+  const grades = pool === 'support' ? { 2: 'SR+', 3: 'SSR' } : { 2: '2★+', 3: '3★' };
+  const grade = grades[guaranteedRarity];
+  return kind === 'ticket' ? grade + ' ticket' : grade + ' guaranteed slot';
+}
+
+export function indexBanners(
+  events: TimelineRecord[],
+  scouts: ReadonlyMap<number, ScoutBanner> = new Map()
+) {
   const banners = new Map<number, Banner>();
+  const noPickups = new Set<number>();
+
+  for (const [id, scout] of scouts) {
+    banners.set(id, {
+      name: scout.name,
+      pool: scout.pool,
+      standard: scout.kind === 'standard' && scout.pool !== undefined,
+      oddsLabel: specialOdds(scout),
+      featured: noPickups
+    });
+  }
+
   for (const event of events) {
     if (event.predicted || event.preliminary) continue;
     const ids = new Set(event.gachaIds);
     if (event.gachaId !== undefined) ids.add(event.gachaId);
     if (!ids.size) continue;
+
     const names = event.pickups?.map((item) => item.name) ?? [];
-    const name = names.length > 0 && names.length <= 2 ? names.join(' / ') : event.title;
-    const standard =
-      event.gachaType === 3 &&
-      (event.eventType === 'character_banner' || event.eventType === 'support_card_banner');
-    const featured = new Set(standard ? event.pickupCardIds : []);
-    for (const id of ids)
-      banners.set(id, { name, image: event.image, pickups: event.pickups, standard, featured });
+    const pickupName = names.length > 0 && names.length <= 2 ? names.join(' / ') : undefined;
+    const cardEvent =
+      event.eventType === 'character_banner' || event.eventType === 'support_card_banner';
+    const spotlight = cardEvent && event.gachaType === 3;
+    const featured = new Set(event.pickupCardIds);
+
+    for (const id of ids) {
+      const banner = banners.get(id);
+      // Type 3 includes boosted scouts, so the calendar alone cannot confirm the odds.
+      const standard = banner?.standard === true;
+      const usePickups = spotlight && (!banner || standard);
+      const name = usePickups ? (pickupName ?? event.title) : (banner?.name ?? event.title);
+      banners.set(id, {
+        ...banner,
+        name,
+        image: event.image,
+        pickups: event.pickups,
+        standard,
+        featured: usePickups ? featured : noPickups
+      });
+    }
   }
 
   return banners;
@@ -63,7 +109,7 @@ export async function loadPullCatalog(characters: ReadonlyMap<number, CharacterD
     return {
       characters,
       supports: timeline.catalog.supports,
-      banners: indexBanners(timeline.events)
+      banners: indexBanners(timeline.events, timeline.scoutBanners)
     };
   } catch {
     // Older resource catalogs may not have a banner timeline.

@@ -41,7 +41,7 @@
 
 .training-stack .training-card-head h3 {
   margin: 0;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
 }
 
 .training-stack .training-muted {

@@ -67,6 +67,7 @@
 
 <style>
   .logs {
+    --control-height: 32px;
     --segmented-compact-height: var(--control-height);
     display: grid;
     grid-template-columns: minmax(0, 1fr);

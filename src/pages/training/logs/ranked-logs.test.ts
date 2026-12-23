@@ -53,7 +53,8 @@ describe('ranked training logs', () => {
       stats: null,
       deck: [],
       hasTurnLog: false,
-      ranking: { account: null, analytics: null, rank: 1 }
+      trainerAccount: undefined,
+      ranking: { analytics: null, rank: 1 }
     });
     expect(first.potentialLevel).toBeUndefined();
     expect(first.key).not.toBe(second.key);
@@ -63,7 +64,7 @@ describe('ranked training logs', () => {
     const summary = rankedLog({ ...winner, full_log: false }, 0, filters);
 
     expect(summary.stats).toEqual(winner.final_stats);
-    expect(summary.href).toBe('/training/runs/race-1');
+    expect(summary.href).toBe('/run/race-1');
     expect(summary.hasTurnLog).toBe(false);
     expect(summary.skillIds).toBeNull();
     expect(summary.potentialLevel).toBeUndefined();

@@ -1,3 +1,4 @@
+import { collectionPath, type CollectionViewer } from '../collection/collection-access';
 import { loadProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
 import { readMissions } from '../awards/missions';
 import { readActivity } from '../collection/pulls/trends/pull-stats';
@@ -60,18 +61,25 @@ export const recordsRepository = {
     const data = await appHttp.request<unknown>('/api/v4/companion/scout-activity', { signal });
     return readActivity(data);
   },
-  async pullComparison(accountId: string, signal: AbortSignal) {
-    const data = await appHttp.request<unknown>(
-      '/api/v4/companion/luck/' + encodeURIComponent(accountId),
-      { query: { kind: 'pulls' }, signal }
-    );
+  async pullComparison(accountId: string, signal: AbortSignal, viewer: CollectionViewer = 'owner') {
+    const data = await appHttp.request<unknown>(collectionPath('luck', accountId, viewer), {
+      cache: 'no-store',
+      query: { kind: 'pulls' },
+      signal
+    });
     return readPullComparison(data);
   },
-  async luck(accountId: string, kind: 'training', signal?: AbortSignal) {
-    const data = await appHttp.request<unknown>(
-      '/api/v4/companion/luck/' + encodeURIComponent(accountId),
-      { query: { kind }, signal }
-    );
+  async luck(
+    accountId: string,
+    kind: 'training',
+    signal?: AbortSignal,
+    viewer: CollectionViewer = 'owner'
+  ) {
+    const data = await appHttp.request<unknown>(collectionPath('luck', accountId, viewer), {
+      cache: 'no-store',
+      query: { kind },
+      signal
+    });
     return readLuck(data);
   },
   async catalog(accountId: string) {
@@ -131,18 +139,57 @@ export const recordsRepository = {
   async events(accountId: string) {
     return readEvents(await companionRepository.getEvents(accountId));
   },
-  async trainees(accountId: string, region: GameRegion) {
-    const records = await appHttp.request<unknown>(
-      '/api/v4/companion/trainees/' + encodeURIComponent(accountId),
-      { query: { region } }
-    );
+  async publicSupports(accountId: string, region: GameRegion) {
+    const data = await appHttp.request<unknown>(collectionPath('roster', accountId, 'visitor'), {
+      query: { region },
+      cache: 'no-store'
+    });
+    if (!Array.isArray(data)) throw new Error('Invalid support cards');
+
+    return data.map((record: unknown) => {
+      if (!fields(record)) throw new Error('Invalid support card');
+      const { support_card_id, limit_break, level, experience } = record;
+
+      if (
+        typeof support_card_id !== 'number' ||
+        !Number.isSafeInteger(support_card_id) ||
+        support_card_id <= 0
+      )
+        throw new Error('Invalid support card ID');
+      if (
+        typeof limit_break !== 'number' ||
+        !Number.isInteger(limit_break) ||
+        limit_break < 0 ||
+        limit_break > 4
+      )
+        throw new Error('Invalid limit break');
+
+      return {
+        support_card_id,
+        limit_break,
+        level: typeof level === 'number' ? level : null,
+        experience: typeof experience === 'number' ? experience : null
+      };
+    });
+  },
+  async trainees(accountId: string, region: GameRegion, viewer: CollectionViewer = 'owner') {
+    const records = await appHttp.request<unknown>(collectionPath('trainees', accountId, viewer), {
+      cache: 'no-store',
+      query: { region }
+    });
     return readTrainees(records);
   },
-  async scouts(accountId: string, offset: number, signal: AbortSignal) {
-    const result = await appHttp.request<unknown>(
-      '/api/v4/companion/gacha/' + encodeURIComponent(accountId),
-      { query: { limit: scoutPageSize, offset }, signal }
-    );
+  async scouts(
+    accountId: string,
+    offset: number,
+    signal: AbortSignal,
+    viewer: CollectionViewer = 'owner'
+  ) {
+    const result = await appHttp.request<unknown>(collectionPath('gacha', accountId, viewer), {
+      cache: 'no-store',
+      query: { limit: scoutPageSize, offset },
+      signal
+    });
     return readScouts(result);
   }
 };

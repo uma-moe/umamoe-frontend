@@ -241,14 +241,6 @@
               LoH #{stage.id} / {stage.region.toUpperCase()} / {phaseLabel(kind, stage.phase)}
             </Button>
           {/each}
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="refresh"
-            title="Refresh uploads"
-            ariaLabel="Refresh uploads"
-            onclick={() => attempt++}
-          />
         </div>
       {/if}
       {#if cm}
@@ -298,16 +290,14 @@
             maxlength={80}
             bind:value={trainer}
           />
-          {#if cm}
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="refresh"
-              title="Refresh uploads"
-              ariaLabel="Refresh uploads"
-              onclick={() => attempt++}
-            />
-          {/if}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="refresh"
+            title="Refresh uploads"
+            ariaLabel="Refresh uploads"
+            onclick={() => attempt++}
+          />
           {#if filtered}
             <Button
               variant="ghost"
@@ -427,33 +417,35 @@
                   <small class="live">In progress</small>
                 {/if}
               </div>
-              <div class="numbers rate">
-                {#if item.kind === 'cm' && item.record && item.account}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="chart"
-                    title="Aggregated WR"
-                    ariaLabel={'Aggregated WR / ' +
-                      item.name +
-                      ' / ' +
-                      title +
-                      ' / ' +
-                      item.record.rate}
-                    onclick={(click) => openAggregate(click.currentTarget, item)}
-                  >
-                    {item.record.rate}
-                  </Button>
-                {:else}
+              {#if item.kind === 'cm' && item.record && item.account}
+                <button
+                  type="button"
+                  class="numbers rate"
+                  title="View aggregated win rate"
+                  aria-haspopup="dialog"
+                  aria-label={[
+                    'Aggregated WR',
+                    item.name,
+                    title,
+                    item.record.rate,
+                    item.record.label
+                  ].join(' / ')}
+                  onclick={(click) => openAggregate(click.currentTarget, item)}
+                >
+                  <strong>{item.record.rate}</strong>
+                  <small>{item.record.label}</small>
+                </button>
+              {:else}
+                <div class="numbers rate">
                   <strong>
                     <span class="sr-only">Win rate</span>
                     {item.record?.rate ?? '-'}
                   </strong>
-                {/if}
-                {#if item.record}
-                  <small>{item.record.label}</small>
-                {/if}
-              </div>
+                  {#if item.record}
+                    <small>{item.record.label}</small>
+                  {/if}
+                </div>
+              {/if}
               <div class="numbers standing">
                 {#if item.kind === 'cm'}
                   {#if standing}

@@ -61,6 +61,7 @@ describe('Application route manifest', () => {
       '/logs/cm',
       '/logs/loh',
       '/training',
+      '/run/first',
       '/training/runs/first',
       '/rankings/runs'
     ]) {

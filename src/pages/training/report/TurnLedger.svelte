@@ -234,10 +234,9 @@
               onclick={(event) => openTurn(event, row.turn)}
             >
               <td class="turn">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  ariaLabel={'Inspect turn ' +
+                <button
+                  type="button"
+                  aria-label={'Inspect turn ' +
                     row.turn +
                     ', ' +
                     row.calendarLabel +
@@ -247,7 +246,7 @@
                   onclick={() => inspect(row.turn)}
                 >
                   T{row.turn}
-                </Button>
+                </button>
               </td>
               <td class="calendar">{row.calendarLabel}</td>
               <td

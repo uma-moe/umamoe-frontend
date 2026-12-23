@@ -29,22 +29,26 @@
   let {
     catalog,
     profileHistory = false,
+    ownerActions = false,
     sorting,
     picked = false,
     comparisonScore,
     item,
     side,
     scores,
+    sharing,
     children
   }: {
     catalog: Pick<Catalog, 'characters' | 'supports' | 'skills'>;
     profileHistory?: boolean;
+    ownerActions?: boolean;
     sorting?: RunSorting;
     picked?: boolean;
     comparisonScore?: number | null;
     item?: RunSummary;
     side?: string;
     scores?: LogScores;
+    sharing?: Snippet;
     children?: Snippet;
   } = $props();
   const trainee = $derived(item?.card ? catalog.characters.get(item.card) : null);
@@ -94,7 +98,9 @@
   );
   const courseDetails = $derived([scenario, runDetails].filter(Boolean).join(' / '));
   const analyticsLabel = $derived('Analytics for ' + traineeName + ' in ' + scenario);
-  const openTitle = $derived(summaryOnly ? 'Open summary / No turn log recorded' : 'Open run');
+  const publicSummary = $derived(summaryOnly && Boolean(item?.trainerAccount));
+  const summaryDescription = $derived(publicSummary ? 'Summary only' : 'No turn log recorded');
+  const openTitle = $derived(summaryOnly ? 'Open summary / ' + summaryDescription : 'Open run');
   const scoreName = $derived(ranking ? 'rank ' + ranking.rank : traineeName);
   const completed = $derived(completion(item?.date ?? null));
   const total = $derived(item?.stats?.reduce((sum, value) => sum + value, 0));
@@ -105,7 +111,7 @@
     const action = 'Open ' + outfit + ' career report';
 
     const date = completed ? [completed.day, completed.time].filter(Boolean).join(' ') : null;
-    const coverage = summaryOnly ? 'No turn log recorded' : runDetails;
+    const coverage = summaryOnly ? summaryDescription : runDetails;
     return [action, scenario, item.name, coverage, date].filter(Boolean).join(' / ');
   });
 </script>
@@ -177,6 +183,7 @@
 <div
   class="line parse-colors"
   class:header={!item}
+  class:owner-actions={ownerActions}
   class:table-heading={!item}
   class:summary-only={summaryOnly}
   class:ranking-only={rankingOnly}
@@ -205,7 +212,7 @@
           >
             {traineeName}
             {#if summaryOnly}
-              <span class="sr-only">No turn log recorded</span>
+              <span class="sr-only">{summaryDescription}</span>
             {/if}
           </a>
         {:else}
@@ -236,16 +243,15 @@
               >
                 #{ranking.rank}
               </b>
-              {#if ranking.account}
-                <a
-                  class="profile-link"
-                  href={'/profile/' + ranking.account}
-                >
-                  {item.name ?? 'Trainer'}
-                </a>
-              {:else}
-                <span>Anonymous</span>
-              {/if}
+            {/if}
+            {#if item.trainerAccount}
+              <a
+                class="profile-link"
+                href={'/profile/' + item.trainerAccount + '/runs'}
+                title={'View public runs for ' + (item.name ?? 'trainer')}
+              >
+                {item.name ?? 'Trainer'}
+              </a>
             {:else}
               {item.name ?? 'Anonymous'}
             {/if}
@@ -489,6 +495,7 @@
       class="actions"
       class:summary-action={sharedSummary}
     >
+      {@render sharing?.()}
       {#if sharedSummary && item.href}
         <Button
           size="sm"
@@ -509,14 +516,14 @@
         />
       {/if}
       {@render children?.()}
-      {#if summaryOnly}
-        <small>No turn log</small>
+      {#if summaryOnly && !sharedSummary}
+        <small title={summaryDescription}>{publicSummary ? 'Summary' : 'No turn log'}</small>
       {/if}
     </div>
   {:else}
     <div class="deck">{@render heading('Support deck')}</div>
     <div class="date">{@render heading('Completed')}</div>
-    <span></span>
+    {#if ownerActions}<span class="access-heading">Visibility</span>{:else}<span></span>{/if}
   {/if}
 </div>
 

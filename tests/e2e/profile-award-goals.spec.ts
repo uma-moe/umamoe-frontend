@@ -162,8 +162,7 @@ test('do not report zero Completionist progress when the winning trainee is unkn
 
 for (const owner of [true, false]) {
   test(
-    'profile highlights open the specific award and protect owner runs, ' +
-      (owner ? 'owner' : 'visitor'),
+    'profile highlights open the specific award and trainer runs, ' + (owner ? 'owner' : 'visitor'),
     async ({ page }) => {
       if (owner) await mockOwnerProfile(page, []);
       await page.route('**/api/v4/user/profile/' + accountId, (route) =>
@@ -184,9 +183,10 @@ for (const owner of [true, false]) {
       await page.goto(trainer);
       const highlights = page.getByRole('region', { name: 'Trainer highlights' });
       await expect(highlights).toContainText('Trusted Trainer');
-      const runs = highlights.getByRole('link', { name: 'Open training runs' });
-      if (owner) await expect(runs).toHaveAttribute('href', trainer + '/runs');
-      else await expect(runs).toHaveCount(0);
+      const runs = highlights.getByRole('link', {
+        name: owner ? 'Open training runs' : 'Open public training runs'
+      });
+      await expect(runs).toHaveAttribute('href', trainer + '/runs');
 
       await highlights.getByRole('link', { name: 'Open collection catalog' }).click();
       await expect(page.getByRole('searchbox', { name: 'Search titles' })).toHaveValue(

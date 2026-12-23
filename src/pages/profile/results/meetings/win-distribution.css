@@ -191,8 +191,4 @@ strong {
   .legend {
     flex-wrap: wrap;
   }
-  .readout span:first-child strong {
-    white-space: normal;
-    width: 5ch;
-  }
 }

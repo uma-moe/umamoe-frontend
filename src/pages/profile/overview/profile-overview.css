@@ -1,18 +1,19 @@
 .content-container {
+  --control-height: 32px;
   min-width: 0;
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .activity-section {
   display: grid;
   min-width: 0;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .activity-row {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .activity-row.with-gains {
   grid-template-columns: minmax(0, 1fr) clamp(180px, 18%, 240px);
@@ -32,7 +33,6 @@
   .activity-row.with-highlights {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    gap: var(--space-3);
   }
   .activity-row.with-highlights :global(.fan-activity),
   .activity-row.with-highlights .rolling-gains {
@@ -47,7 +47,7 @@
 .profile-collection {
   min-width: 0;
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .fan-metrics {
   display: grid;

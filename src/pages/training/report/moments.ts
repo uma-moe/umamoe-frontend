@@ -2,6 +2,7 @@ import { defaultPreference, placementLuck, type StatSupport } from './placement-
 import type { CareerStep } from './turns';
 
 interface Moment {
+  kind: 'friendship' | 'training';
   turn: number;
   step: CareerStep;
   label: string;
@@ -25,7 +26,15 @@ export function luckMoments(
       const label =
         board.hits === 0 ? 'No friendships' : board.hits + ' of ' + board.ready + ' on stat';
       const cause = board.expected.toFixed(2) + ' expected / ' + board.taken + ' taken';
-      moments.push({ turn, step, label, cause, chance: board.tail, lucky: board.high });
+      moments.push({
+        kind: 'friendship',
+        turn,
+        step,
+        label,
+        cause,
+        chance: board.tail,
+        lucky: board.high
+      });
     }
 
     const { row, risk } = step;
@@ -45,7 +54,7 @@ export function luckMoments(
 
     const label = step.action + (failed ? ' failed' : ' succeeded');
     const cause = risk + '% failure risk';
-    moments.push({ turn, step, label, cause, chance, lucky: !failed });
+    moments.push({ kind: 'training', turn, step, label, cause, chance, lucky: !failed });
   }
 
   moments.sort((a, b) => a.chance - b.chance || a.turn - b.turn);

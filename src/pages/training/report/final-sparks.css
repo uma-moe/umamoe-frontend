@@ -12,7 +12,7 @@ header,
   flex-wrap: wrap;
 }
 h3 {
-  font-size: var(--font-base);
+  font-size: var(--font-md);
   margin: 0;
 }
 header strong,

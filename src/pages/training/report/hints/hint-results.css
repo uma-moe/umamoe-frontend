@@ -27,7 +27,7 @@ header,
 }
 h3 {
   margin: 0;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
 }
 .summary,
 .placement,

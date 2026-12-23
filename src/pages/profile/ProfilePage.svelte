@@ -91,6 +91,8 @@
           >
             {#if hasHighlights && highlights}
               <ProfileHighlights
+                canOpenRuns={context.isOwner ||
+                  (context.visibilityReady && context.sectionVisible('runs'))}
                 isOwner={context.isOwner}
                 {accountId}
                 {highlights}
