@@ -290,6 +290,7 @@ export interface PublicRunShareResponse {
   summary_metrics: Record<string, unknown>;
   completed_at: string | null;
   cdn_url: string;
+  is_owner?: boolean;
   turn_log?: unknown;
 }
 

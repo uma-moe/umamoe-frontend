@@ -3,8 +3,8 @@ import type {
   TrainingRunDetail
 } from '@/pages/companion/companion-repository';
 
-export function ownerRunPath(accountId: string, runId: string) {
-  return '/profile/' + encodeURIComponent(accountId) + '/run/' + encodeURIComponent(runId);
+export function ownerRunPath(_accountId: string, runId: string) {
+  return sharedRunPath(runId);
 }
 
 export function sharedRunPath(shareId: string) {
@@ -12,12 +12,17 @@ export function sharedRunPath(shareId: string) {
 }
 
 export function buildDetailFromShared(shared: PublicRunShareResponse): TrainingRunDetail {
-  const full = shared.share_scope === 'full_replay';
+  const owner = shared.is_owner === true;
+  const full = owner || shared.share_scope === 'full_replay';
+  const visibility =
+    shared.visibility === 'public' || shared.visibility === 'private'
+      ? shared.visibility
+      : 'unlisted';
   return {
     ...shared,
-    account_id: shared.redact_trainer ? '' : (shared.account_id ?? ''),
-    share_scope: full ? 'full_replay' : 'summary_only',
-    visibility: shared.visibility === 'public' ? 'public' : 'unlisted',
+    account_id: owner || !shared.redact_trainer ? (shared.account_id ?? '') : '',
+    share_scope: shared.share_scope === 'full_replay' ? 'full_replay' : 'summary_only',
+    visibility,
     has_turn_log: full && shared.has_turn_log,
     turn_log: full && shared.has_turn_log ? shared.turn_log : undefined,
     last_turn: shared.turn_count,

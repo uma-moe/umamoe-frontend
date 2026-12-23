@@ -30,8 +30,8 @@
   });
   const request = $derived.by(() => {
     attempt;
-    if (target.kind === 'owner' && !$authReady) return null;
-    return load(target, target.kind === 'owner' ? $authUser?.id : undefined);
+    if (!$authReady) return null;
+    return load(target, $authUser?.id);
   });
 
   async function load(route: Target, userId?: string) {
@@ -48,13 +48,19 @@
 
     const record =
       route.kind === 'owner'
-        ? companionRepository.getRunDetail(route.accountId, route.runId, true)
-        : companionRepository.getPublicRunShare(route.shareId, true).then(buildDetailFromShared);
-    const [run, catalog] = await Promise.all([record, loadCatalog()]);
+        ? companionRepository
+            .getRunDetail(route.accountId, route.runId, true)
+            .then((run) => ({ run, isOwner: true }))
+        : companionRepository.getPublicRunShare(route.shareId, true).then((shared) => ({
+            run: buildDetailFromShared(shared),
+            isOwner: shared.is_owner === true
+          }));
+    const [{ run, isOwner }, catalog] = await Promise.all([record, loadCatalog()]);
 
     return {
       kind: 'run' as const,
       run,
+      isOwner,
       characters: catalog.characters,
       training: catalog.training,
       skills: catalog.skills,
@@ -109,15 +115,17 @@
           {#key result.run}
             {@const run =
               saved?.source === result.run ? { ...result.run, ...saved.settings } : result.run}
+            {@const isOwner = result.isOwner}
+            {@const ownerAccount = target.kind === 'owner' ? target.accountId : run.account_id}
             <div class="sharing">
-              {#if target.kind === 'owner'}
+              {#if isOwner && /^\d{1,20}$/.test(ownerAccount)}
                 <Button
                   size="sm"
                   variant="ghost"
                   icon="arrow-left"
                   href={router.route.search.from === 'companion'
                     ? '/companion/runs'
-                    : '/profile/' + target.accountId + '/runs'}
+                    : '/profile/' + ownerAccount + '/runs'}
                 >
                   Training runs
                 </Button>
@@ -131,7 +139,7 @@
                   Trainer runs
                 </Button>
               {/if}
-              <h2>{target.kind === 'owner' ? 'Run details' : 'Shared run'}</h2>
+              <h2>{isOwner ? 'Run details' : 'Shared run'}</h2>
               <Button
                 size="sm"
                 variant="ghost"
@@ -155,9 +163,12 @@
               </Button>
               {#if run.has_turn_log}
                 {@const key =
-                  target.kind === 'owner'
-                    ? logKey({ kind: 'owner', account: target.accountId, run: target.runId })
-                    : logKey({ kind: 'shared', share: target.shareId })}
+                  isOwner && /^\d{1,20}$/.test(ownerAccount)
+                    ? logKey({ kind: 'owner', account: ownerAccount, run: run.run_id })
+                    : logKey({
+                        kind: 'shared',
+                        share: target.kind === 'shared' ? target.shareId : run.run_id
+                      })}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -167,7 +178,7 @@
                   Compare
                 </Button>
               {/if}
-              {#if target.kind === 'owner'}
+              {#if isOwner}
                 <RunSharing
                   {run}
                   updated={(settings) => (saved = { source: result.run, settings })}
@@ -181,7 +192,7 @@
               characters={result.characters}
               skills={result.skills}
               supportCards={result.supportCards}
-              sharedView={target.kind === 'shared'}
+              sharedView={!isOwner}
             />
           {/key}
         {/if}
