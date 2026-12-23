@@ -84,7 +84,7 @@
     /** Spreads lanes to twice their width so a packed field stays readable. */
     doubledLanes?: boolean;
     selected?: string;
-    onseekdistance: (distance: number) => void;
+    onseekdistance?: (distance: number) => void;
     onselectcourse: () => void;
     /** Drawn over the stage and left out of clips, such as the clip's crop window. */
     overlay?: Snippet;

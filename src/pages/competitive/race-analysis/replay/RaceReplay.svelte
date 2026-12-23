@@ -127,7 +127,7 @@
   let currentSection = $state<string>(untrack(() => (replayFirst ? 'replay' : 'results')));
 
   // The tallest the runner analysis has been for this race at this width: a shorter runner never shrinks the page under the reader.
-  let analysisHeight = $state(0),
+  let analysisSize = $state<ReadonlyArray<ResizeObserverSize>>(),
     analysisWidth = $state(0),
     analysisMinHeight = $state(0);
 
@@ -512,10 +512,14 @@
   });
 
   $effect(() => {
-    const height = analysisHeight;
-    untrack(() => {
+    const height = analysisSize?.[0]?.blockSize;
+    if (!height) return;
+
+    // Apply the minimum after the observer has finished measuring the layout.
+    const frame = requestAnimationFrame(() => {
       if (height > analysisMinHeight) analysisMinHeight = height;
     });
+    return () => cancelAnimationFrame(frame);
   });
 
   async function loadGeometry() {
@@ -834,7 +838,7 @@
         data-report-section="runner"
         aria-label="Runner analysis section"
         style:min-height={analysisMinHeight ? analysisMinHeight + 'px' : undefined}
-        bind:offsetHeight={analysisHeight}
+        bind:borderBoxSize={analysisSize}
         bind:clientWidth={analysisWidth}
       >
         {#if replay.runner}

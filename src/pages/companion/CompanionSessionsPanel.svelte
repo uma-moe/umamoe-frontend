@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hideRecords, recheckRecordsAccess } from '@/services/auth/auth-state';
   import { onMount } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -148,7 +149,7 @@
         storedSession = null;
         onTokenChanged?.(null);
       }
-      await refreshSessions();
+      await Promise.all([refreshSessions(), recheckRecordsAccess()]);
     } catch (reason: unknown) {
       actionError =
         reason instanceof Error ? reason.message : 'Could not revoke companion session.';
@@ -163,6 +164,7 @@
     actionError = '';
     try {
       await companionRepository.revokeAllSessions();
+      hideRecords();
       clearStoredCompanionSession();
       storedSession = null;
       newlyMintedToken = null;

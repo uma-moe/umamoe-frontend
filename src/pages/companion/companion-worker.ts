@@ -28,6 +28,8 @@ import {
   parseLiveEventEffects,
   parseLiveFollowedFriendRentals,
   parseLivePreCareerState,
+  parseLiveRaceData,
+  parseLiveRaceLifecycle,
   parseLiveRaceResult,
   parseLiveTeamTrialMatch,
   parseLiveTrainingSelect,
@@ -46,6 +48,8 @@ import {
   type LiveEventEffectsPayload,
   type LiveFollowedFriendRentalPayload,
   type LivePreCareerStatePayload,
+  type LiveRaceDataPayload,
+  type LiveRaceLifecyclePayload,
   type LiveRaceResultPayload,
   type LiveTeamTrialMatchPayload,
   type LiveTrainingSelectPayload,
@@ -99,6 +103,8 @@ export type WorkerOutboundMessage =
       timestamp: string;
     }
   | { type: 'team-trials-match'; match: LiveTeamTrialMatchPayload; timestamp: string }
+  | { type: 'race-data'; race: LiveRaceDataPayload; timestamp: string }
+  | { type: 'race-lifecycle'; lifecycle: LiveRaceLifecyclePayload; timestamp: string }
   | { type: 'screenshot-request'; request: ScreenshotRenderRequestPayload }
   | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
   | { type: 'session-unauthorized' }
@@ -243,6 +249,16 @@ transport.subscribe((envelope) => {
     const parsedMatch = parseLiveTeamTrialMatch(envelope);
     if (parsedMatch) {
       post({ type: 'team-trials-match', match: parsedMatch, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'race.data') {
+    const parsedRace = parseLiveRaceData(envelope);
+    if (parsedRace) {
+      post({ type: 'race-data', race: parsedRace, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'race.lifecycle') {
+    const parsedLifecycle = parseLiveRaceLifecycle(envelope);
+    if (parsedLifecycle) {
+      post({ type: 'race-lifecycle', lifecycle: parsedLifecycle, timestamp: envelope.timestamp });
     }
   } else if (envelope.type === 'screenshot.request') {
     const parsedReq = parseScreenshotRenderRequest(envelope);

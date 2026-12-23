@@ -10,6 +10,13 @@ type ReplayMetadata = Pick<
   'account_id' | 'cm_id' | 'race_kind' | 'summary' | 'replay_id'
 >;
 
+export type ReplayListEntry = ReplayMetadata &
+  Pick<RaceReplayRow, 'recorded_at' | 'race_id'> &
+  (
+    | (Pick<RaceReplayRow, 'visibility' | 'share_id'> & { storage?: 'cloud' | 'both' })
+    | { storage: 'local'; visibility: null; share_id: null }
+  );
+
 function integer(value: unknown, min = 1, max = Number.MAX_SAFE_INTEGER) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
     ? value

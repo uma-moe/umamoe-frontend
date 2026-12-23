@@ -1,19 +1,38 @@
-import { derived, writable } from 'svelte/store';
+import { authReady, authUser } from './auth-session';
+export { authReady, authUser, recordsAccess } from './auth-session';
 import { authRepository } from './auth-repository';
 import { clearAuthToken, getAuthToken, setAuthToken } from './auth-token';
 import type { AuthUser } from './auth-types';
 import { setAccountWorkspaces } from '@/lib/workspaces/workspace-state';
 import { HttpError } from '@/services/http/http-client';
 
-export const authUser = writable<AuthUser | null>(null);
-export const authReady = writable(false);
-export const recordsAccess = derived(
-  [authReady, authUser],
-  ([ready, user]) => ready && user?.records_access === true
-);
+let accessRevision = 0;
+
+export function hideRecords(): void {
+  accessRevision += 1;
+  authUser.update((user) => (user?.records_access ? { ...user, records_access: false } : user));
+}
+
+export async function recheckRecordsAccess(): Promise<void> {
+  const token = getAuthToken();
+  hideRecords();
+  const revision = accessRevision;
+  if (!token) return;
+
+  try {
+    const current = await authRepository.me();
+    if (revision !== accessRevision || getAuthToken() !== token) return;
+
+    authUser.update((user) => (user?.id === current.id ? current : user));
+  } catch {
+    // Stay locked until the next successful sign-in or refresh.
+    if (revision === accessRevision) hideRecords();
+  }
+}
 
 export async function initializeAuth(): Promise<void> {
   if (!getAuthToken()) {
+    authUser.set(null);
     authReady.set(true);
     return;
   }
@@ -53,6 +72,7 @@ const SAFE_RETURN_PATHS = new Set([
   '/companion',
   '/companion/career',
   '/companion/planner',
+  '/companion/races',
   '/companion/runs',
   '/companion/sync',
   '/companion/setup',
@@ -61,6 +81,7 @@ const SAFE_RETURN_PATHS = new Set([
 
 export function safeAuthReturnTo(raw: string | null): string | null {
   if (!raw) return null;
+  if (/^\/replays\/[a-zA-Z0-9_-]{1,128}$/.test(raw)) return raw;
   if (/^\/logs\/(cm|loh)\/\d{1,20}\/[1-9]\d{0,9}$/.test(raw)) return raw;
   if (
     /^\/profile\/\d+\/(?:cm|loh|events|achievements|titles|missions|collection|supports|scouts|runs|replays|run\/[\w.-]+)$/.test(
@@ -114,6 +135,7 @@ export async function completeLogin(token: string): Promise<AuthUser> {
 }
 
 export function logout(): void {
+  authUser.set(null);
   clearAuthToken();
   window.location.assign('/');
 }

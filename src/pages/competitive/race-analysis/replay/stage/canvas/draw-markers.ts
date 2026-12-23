@@ -328,6 +328,14 @@ let dimLayer: OffscreenCanvas | undefined;
 
 // Dimming fades the marker as one picture, so its overlapping parts do not show through each other.
 function drawDimmed(context: Paint2D, draw: (layer: Paint2D) => void) {
+  if (typeof OffscreenCanvas === 'undefined') {
+    context.save();
+    context.globalAlpha *= DIM_OPACITY;
+    draw(context);
+    context.restore();
+    return;
+  }
+
   const transform = context.getTransform();
   const scale = transform.a;
   const reach = { left: 160, right: 160, top: 220, bottom: 60 };

@@ -120,6 +120,13 @@ export interface RaceReplayRow {
   updated_at: string;
 }
 
+export interface ReplayListFilters {
+  race_kind?: string;
+  cm_id?: number;
+  limit?: number;
+  offset?: number;
+}
+
 export interface AnalyticsRollupEntry {
   scenario_id: number;
   run_mode: 'manual' | 'independent';
@@ -335,10 +342,21 @@ export const companionRepository = {
       { method: 'DELETE' }
     ),
 
-  listReplays: (accountId: string, page: { limit?: number; offset?: number } = {}) =>
+  listReplays: (accountId: string, filters: ReplayListFilters = {}) =>
     appHttp.request<RaceReplayRow[]>(`/api/v4/companion/replays/${enc(accountId)}`, {
-      query: page
+      query: {
+        race_kind: filters.race_kind,
+        cm_id: filters.cm_id,
+        limit: filters.limit,
+        offset: filters.offset
+      }
     }),
+
+  deleteReplay: (accountId: string, replayId: string) =>
+    appHttp.request<{ deleted: boolean; replay_id: string }>(
+      `/api/v4/companion/replays/${enc(accountId)}/${enc(replayId)}`,
+      { method: 'DELETE' }
+    ),
 
   getAttestation: (accountId: string) =>
     appHttp.request<AutomationAttestationStatus>(

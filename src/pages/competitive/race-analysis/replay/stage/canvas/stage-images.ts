@@ -1,4 +1,5 @@
 import { jpArtLink } from '@/lib/game-assets/art-trees';
+import { createScratchCanvas } from '../../ensemble/ensemble-dots';
 import { drawIcon, type Paint2D } from './canvas-paint';
 import type { StagePalette } from './stage-palette';
 
@@ -28,7 +29,7 @@ function tileDensity(context: Paint2D) {
 export class StageImages {
   #images = new Map<string, LoadedImage>();
   #pending = new Map<string, Promise<void>>();
-  #tiles = new Map<string, OffscreenCanvas>();
+  #tiles = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
   #onload: () => void;
 
   /** `onload` runs as each image arrives, so the views waiting on it redraw. */
@@ -135,6 +136,8 @@ export class StageImages {
     let tile = this.#tiles.get(key);
     if (!tile) {
       tile = this.#drawTile({ image, size, shape, radius, density, palette });
+      if (!tile) return;
+
       this.#tiles.set(key, tile);
     }
 
@@ -157,7 +160,9 @@ export class StageImages {
     palette: StagePalette;
   }) {
     const pixels = Math.ceil(size * density);
-    const tile = new OffscreenCanvas(pixels, pixels);
+    const tile = createScratchCanvas(pixels, pixels);
+    if (!tile) return;
+
     const context = tile.getContext('2d');
     if (!context) return tile;
 

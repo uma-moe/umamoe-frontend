@@ -236,6 +236,10 @@ export const router = createRouter({
     __APP_ENVIRONMENT__ === 'production'
       ? companionRoute
       : deferredRoute(() => import('@/pages/companion/alpha/CompanionAlphaPage.svelte')),
+  '/companion/races': {
+    ...companionRoute,
+    meta: { ...companionRoute.meta, records: true }
+  },
   '/companion/:tab': companionRoute,
   '/career-plans/:shareId': deferredRoute(
     () => import('@/pages/companion/career/SharedCareerPlanPage.svelte')

@@ -70,6 +70,60 @@ function estimateArrayBytes(arr: unknown[]): number {
   return Math.round((sampleBytes / sampleCount) * len) + len;
 }
 
+function formatRaceDataPreview(payload: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const raceKind =
+    typeof payload.race_kind === 'string' && payload.race_kind.trim()
+      ? payload.race_kind.trim()
+      : 'other';
+  parts.push(raceKind);
+  parts.push(payload.active === false ? 'inactive' : 'active');
+
+  if (typeof payload.course_id === 'number' && Number.isFinite(payload.course_id)) {
+    parts.push(`course ${Math.trunc(payload.course_id)}`);
+  }
+
+  if (typeof payload.cm_id === 'number' && Number.isFinite(payload.cm_id)) {
+    parts.push(`cm ${Math.trunc(payload.cm_id)}`);
+  }
+
+  if (typeof payload.race_id === 'number' && Number.isFinite(payload.race_id)) {
+    parts.push(`race ${Math.trunc(payload.race_id)}`);
+  }
+
+  if (typeof payload.capture_id === 'string' && payload.capture_id.trim()) {
+    parts.push(`capture ${payload.capture_id.trim()}`);
+  }
+
+  return truncatePreview(`race (${parts.join(', ')})`);
+}
+
+function formatRaceLifecyclePreview(payload: Record<string, unknown>): string {
+  const state =
+    typeof payload.state === 'string' && payload.state.trim()
+      ? payload.state.trim()
+      : payload.cleared === true
+        ? 'ended'
+        : 'unknown';
+  const details: string[] = [];
+
+  if (payload.cleared === true) {
+    details.push('cleared');
+  }
+
+  if (typeof payload.race_kind === 'string' && payload.race_kind.trim()) {
+    details.push(payload.race_kind.trim());
+  }
+
+  if (typeof payload.capture_id === 'string' && payload.capture_id.trim()) {
+    details.push(`capture ${payload.capture_id.trim()}`);
+  }
+
+  return truncatePreview(
+    details.length > 0 ? `lifecycle ${state} (${details.join(', ')})` : `lifecycle ${state}`
+  );
+}
+
 export function summarizeEnvelope(envelope: ClientEnvelope): CompanionEnvelopeSummary {
   const payload = envelope.payload;
   let byteSize = 2;
@@ -88,12 +142,18 @@ export function summarizeEnvelope(envelope: ClientEnvelope): CompanionEnvelopeSu
     );
   } else if (isRecord(payload)) {
     const entries = Object.entries(payload);
-    const parts: string[] = [];
-    for (const [k, v] of entries.slice(0, 10)) {
-      parts.push(`${k}: ${summarizeScalar(v)}`);
+    if (envelope.type === 'race.data') {
+      preview = formatRaceDataPreview(payload);
+    } else if (envelope.type === 'race.lifecycle') {
+      preview = formatRaceLifecyclePreview(payload);
+    } else {
+      const parts: string[] = [];
+      for (const [k, v] of entries.slice(0, 10)) {
+        parts.push(`${k}: ${summarizeScalar(v)}`);
+      }
+      if (entries.length > 10) parts.push(`+${entries.length - 10} more`);
+      preview = truncatePreview(`{ ${parts.join(', ')} }`);
     }
-    if (entries.length > 10) parts.push(`+${entries.length - 10} more`);
-    preview = truncatePreview(`{ ${parts.join(', ')} }`);
 
     // Estimate size cheaply without serializing huge nested arrays if avoidable
     let estimated = 2;

@@ -3,10 +3,28 @@
   --control-height: 28px;
   --access-width: 134px;
   --action-width: 42px;
+  --play-width: var(--action-width);
   --recorded-width: 154px;
   --lineup-width: 154px;
   --best-width: 122px;
   --average-width: 124px;
+}
+.replays.archive {
+  --play-width: calc(var(--action-width) * 2);
+}
+.play-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+.archive .play-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  justify-items: center;
+}
+.local {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
 }
 .replays :global(table) {
   table-layout: fixed;
@@ -32,6 +50,9 @@
   padding-inline: 0;
   width: var(--action-width);
   text-align: center;
+}
+.replays :global(.table-wrap.compact :is(th, td):last-child) {
+  width: var(--play-width);
 }
 .replays :global(.table-wrap.compact th[aria-label='Recorded']),
 .replays :global(.table-wrap.compact td[data-label='Recorded']) {
@@ -246,10 +267,9 @@
   }
   .replays :global(tr) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--recorded-width) var(--access-width) repeat(
-        2,
-        var(--action-width)
-      );
+    grid-template-columns:
+      minmax(0, 1fr) var(--recorded-width) var(--access-width) var(--action-width)
+      var(--play-width);
     align-items: center;
     border-bottom: 1px solid var(--color-border);
   }

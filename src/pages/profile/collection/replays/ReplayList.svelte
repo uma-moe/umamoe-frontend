@@ -5,12 +5,11 @@
   import { umaPortrait } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
   import type { LobbyOutcome } from '../../results/meetings/win-rates';
-  import { replayCourses, replaySummary } from './replay-summary';
+  import { replayCourses, replaySummary, type ReplayListEntry } from './replay-summary';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import DataTable, { type TableColumn } from '@/components/data/DataTable.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
-  import type { RaceReplayRow } from '@/pages/companion/companion-repository';
   import { courseLabel, type MeetingCatalog } from '@/lib/game-data/profile/profile-catalog';
   import { completion } from '@/pages/training/logs/completion';
   import { recordLabel } from '../../records/records-data';
@@ -20,7 +19,9 @@
   import { isReplayVisibility, replayLink, type ReplayVisibility } from './replay-sharing';
 
   interface Props {
-    rows: RaceReplayRow[];
+    rows: ReplayListEntry[];
+    loadingId?: string;
+    deleteCloud?: (id: string) => void;
     sharing: ReplaySharing;
     meetings: MeetingCatalog;
     characters: ReadonlyMap<number, CharacterData>;
@@ -34,6 +35,8 @@
 
   let {
     rows,
+    loadingId,
+    deleteCloud,
     meetings,
     sharing,
     open,
@@ -46,6 +49,8 @@
   }: Props = $props();
 
   let courses = $state.raw<ReadonlyMap<string, string>>(new Map());
+
+  const storageLabels = { local: '', cloud: 'Cloud', both: 'Local + cloud' };
 
   const accessOptions = [
     { id: 'private', label: 'Private', icon: 'lock' },
@@ -74,9 +79,12 @@
       const change = sharing.changes.get(item.replay_id);
       const access = change?.visibility ?? item.visibility;
       const shareId = change ? change.shareId : item.share_id;
-      const visibility = recordLabel(access);
+      const visibility = access == null ? 'Local' : recordLabel(access);
+      const storage = item.storage ? storageLabels[item.storage] : '';
       const title = name + race;
-      const compactSource = meetingId == null && (source.short === 'CM' || source.short === 'LoH');
+      const compactSource =
+        meetingId == null &&
+        (item.storage != null || source.short === 'CM' || source.short === 'LoH');
       const terms = [
         title,
         lineupNames,
@@ -89,7 +97,8 @@
         course,
         when?.day,
         when?.time,
-        visibility
+        visibility,
+        storage
       ]
         .join(' ')
         .toLowerCase();
@@ -108,7 +117,8 @@
         average: averageFinishMs ?? Number.NaN,
         course,
         visibility,
-        access,
+        storage,
+        access: access ?? 'local',
         link: access === 'private' ? '' : (replayLink(shareId) ?? ''),
         shortDate: when?.day.replace(/ \d{4}$/, '') ?? '-',
         date: when?.day ?? '-',
@@ -207,7 +217,10 @@
 {/snippet}
 
 {#if matches.length}
-  <div class="replays">
+  <div
+    class="replays"
+    class:archive={!!deleteCloud}
+  >
     <DataTable
       plain
       compact
@@ -244,11 +257,17 @@
                 <strong class="full">{row.title}</strong>
                 <strong class="short">{row.shortTitle}</strong>
               {/if}
-              {#if row.course}
+              {#if row.course || row.storage}
                 <span
                   class="course"
-                  title={String(row.course)}
+                  title={[row.storage, row.course].filter(Boolean).join(' / ')}
                 >
+                  {#if row.storage}
+                    <span>{row.storage}</span>
+                    {#if row.course}
+                      /
+                    {/if}
+                  {/if}
                   {row.course}
                 </span>
               {/if}
@@ -328,6 +347,13 @@
               <span class="time">{row.time}</span>
             {/if}
           </span>
+        {:else if column.key === 'visibility' && row.access === 'local'}
+          <span
+            class="local"
+            title="Only on this device"
+          >
+            Local
+          </span>
         {:else if column.key === 'visibility'}
           {@const pending = sharing.pending.has(String(row.id))}
           {@const access = accessOptions.find((option) => option.id === row.access)}
@@ -344,7 +370,7 @@
               onselect={(value) => changeVisibility(row, value)}
             />
           </div>
-        {:else if column.key === 'share'}
+        {:else if column.key === 'share' && row.access !== 'local'}
           {@const label = (row.link ? 'Copy link for ' : 'Share ') + row.title}
           <Button
             size="sm"
@@ -356,16 +382,30 @@
             onclick={() => share(row)}
           />
         {:else if column.key === 'play'}
-          <span data-replay-id={row.id}>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="play"
-              ariaLabel={'Open replay for ' + row.title}
-              title={'Open replay for ' + row.title}
-              onclick={() => watch(row)}
-            />
-          </span>
+          <div class="play-actions">
+            <span data-replay-id={row.id}>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="play"
+                loading={row.id === loadingId}
+                ariaLabel={'Open replay for ' + row.title}
+                title={'Open replay for ' + row.title}
+                onclick={() => watch(row)}
+              />
+            </span>
+            {#if deleteCloud && row.access !== 'local'}
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="trash"
+                disabled={sharing.pending.has(String(row.id)) || row.id === loadingId}
+                title={'Delete cloud replay for ' + row.title}
+                ariaLabel={'Delete cloud replay for ' + row.title}
+                onclick={() => deleteCloud?.(String(row.id))}
+              />
+            {/if}
+          </div>
         {/if}
       {/snippet}
     </DataTable>

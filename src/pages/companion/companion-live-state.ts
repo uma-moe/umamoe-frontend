@@ -1725,3 +1725,133 @@ export function parseScreenshotRenderRequest(
     trainerName: asString(p.trainerName ?? p.trainer_name).trim()
   };
 }
+
+export type LiveRaceKind = 'career' | 'cm' | 'room_match' | 'tt' | 'other';
+
+export interface LiveRaceDataPayload {
+  capture_id: string;
+  race_kind: LiveRaceKind;
+  active: boolean;
+  captured_at_ms: number;
+  replay_id: string | null;
+  race_id: number | null;
+  cm_id: number | null;
+  course_id: number | null;
+  summary: Record<string, unknown>;
+  payload: Record<string, unknown>;
+}
+
+export interface LiveRaceLifecyclePayload {
+  state: 'active' | 'ended';
+  cleared: boolean;
+  capture_id: string | null;
+  race_kind: LiveRaceKind | null;
+  captured_at_ms: number | null;
+}
+
+function parseLiveRaceKind(raw: unknown): LiveRaceKind | null {
+  if (typeof raw !== 'string') return null;
+
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized) return null;
+
+  switch (normalized) {
+    case 'career':
+      return 'career';
+    case 'cm':
+    case 'champions_meeting':
+    case 'champions-meeting':
+      return 'cm';
+    case 'room_match':
+    case 'room-match':
+    case 'room':
+      return 'room_match';
+    case 'tt':
+    case 'team_trials':
+    case 'team-trials':
+    case 'team_stadium':
+      return 'tt';
+    case 'other':
+      return 'other';
+    default:
+      return 'other';
+  }
+}
+
+function asOptionalPositiveInt(value: unknown): number | null {
+  const parsed = asOptionalInt(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
+}
+
+function asOptionalNonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function parseLiveRaceData(envelope: ClientEnvelope): LiveRaceDataPayload | null {
+  if (envelope.type !== 'race.data' || !isRecord(envelope.payload)) return null;
+
+  const p = envelope.payload;
+  const hasRaceFields =
+    'race_kind' in p ||
+    'raceKind' in p ||
+    'capture_id' in p ||
+    'captureId' in p ||
+    'active' in p ||
+    'payload' in p ||
+    'summary' in p ||
+    'race_id' in p ||
+    'raceId' in p ||
+    'course_id' in p ||
+    'courseId' in p;
+  if (!hasRaceFields) return null;
+
+  const captureId = asOptionalNonEmptyString(p.capture_id ?? p.captureId) ?? envelope.messageId;
+  const parsedTimestamp = Date.parse(envelope.timestamp);
+  const rawCapturedAt = asOptionalInt(p.captured_at_ms ?? p.capturedAtMs);
+  const capturedAtMs =
+    rawCapturedAt !== null && rawCapturedAt > 0
+      ? rawCapturedAt
+      : Number.isFinite(parsedTimestamp)
+        ? parsedTimestamp
+        : 0;
+
+  return {
+    capture_id: captureId,
+    race_kind: parseLiveRaceKind(p.race_kind ?? p.raceKind) ?? 'other',
+    active: asBool(p.active, true),
+    captured_at_ms: capturedAtMs,
+    replay_id: asOptionalNonEmptyString(p.replay_id ?? p.replayId),
+    race_id: asOptionalPositiveInt(p.race_id ?? p.raceId),
+    cm_id: asOptionalPositiveInt(p.cm_id ?? p.cmId),
+    course_id: asOptionalPositiveInt(p.course_id ?? p.courseId),
+    summary: isRecord(p.summary) ? p.summary : {},
+    payload: isRecord(p.payload) ? p.payload : {}
+  };
+}
+
+export function parseLiveRaceLifecycle(envelope: ClientEnvelope): LiveRaceLifecyclePayload | null {
+  if (envelope.type !== 'race.lifecycle' || !isRecord(envelope.payload)) return null;
+
+  const p = envelope.payload;
+  const cleared = asBool(p.cleared, false);
+  const rawState = asString(p.state).trim().toLowerCase();
+
+  let state: 'active' | 'ended';
+  if (rawState === 'active' && !cleared) {
+    state = 'active';
+  } else if (rawState === 'ended' || rawState === 'cleared' || cleared) {
+    state = 'ended';
+  } else {
+    return null;
+  }
+
+  return {
+    state,
+    cleared,
+    capture_id: asOptionalNonEmptyString(p.capture_id ?? p.captureId),
+    race_kind: parseLiveRaceKind(p.race_kind ?? p.raceKind),
+    captured_at_ms: asOptionalPositiveInt(p.captured_at_ms ?? p.capturedAtMs)
+  };
+}

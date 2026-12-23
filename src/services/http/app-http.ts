@@ -1,3 +1,4 @@
+import { authUser } from '@/services/auth/auth-session';
 import { createHttpClient, type HttpRequestOptions } from './http-client';
 import { clearAuthToken, getAuthToken } from '@/services/auth/auth-token';
 import { browserProofPort } from './browser-proof';
@@ -10,7 +11,10 @@ const client = createHttpClient({
   fetcher: pageFetch,
   getAuthToken,
   browserProof: browserProofPort,
-  onUnauthorized: clearAuthToken,
+  onUnauthorized: () => {
+    clearAuthToken();
+    authUser.set(null);
+  },
   onRateLimit: (notice) =>
     window.dispatchEvent(new CustomEvent('uma:rate-limit', { detail: notice }))
 });

@@ -13,6 +13,9 @@ const COMPANION_COMPONENTS = [
   'src/pages/companion/CompanionSessionsPanel.svelte',
   'src/pages/companion/CompanionSyncPanel.svelte',
   'src/pages/companion/CompanionRunsPanel.svelte',
+  'src/pages/companion/races/CompanionRacesPanel.svelte',
+  'src/pages/companion/races/CompanionLiveRaceWatch.svelte',
+  'src/pages/companion/races/CompanionRaceViewer.svelte',
   'src/pages/companion/CompanionIntegrationsBar.svelte',
   'src/pages/companion/career/CareerHelperPanel.svelte',
   'src/pages/companion/career/panel/CareerDemoBar.svelte',
@@ -98,7 +101,7 @@ describe('Companion R2 navigation, route, and label renames', () => {
       'utf8'
     );
     expect(headerSource).toContain(
-      "export type CompanionTab = 'settings' | 'career' | 'setup' | 'runs' | 'sync';"
+      "export type CompanionTab = 'settings' | 'career' | 'setup' | 'races' | 'runs' | 'sync';"
     );
     expect(headerSource).toContain(
       "{ id: 'career', label: 'Career Helper', href: '/companion/career' }"
@@ -107,6 +110,7 @@ describe('Companion R2 navigation, route, and label renames', () => {
     expect(headerSource).toContain(
       "{ id: 'settings', label: 'Settings', href: '/companion/settings' }"
     );
+    expect(headerSource).toContain("{ id: 'races', label: 'Races', href: '/companion/races' }");
     expect(headerSource).toContain("{ id: 'runs', label: 'Runs', href: '/companion/runs' }");
     expect(headerSource).toContain("{ id: 'sync', label: 'Sync', href: '/companion/sync' }");
     expect(headerSource).not.toContain("label: 'Planner'");
@@ -130,9 +134,13 @@ describe('Companion R2 navigation, route, and label renames', () => {
     expect(pageSource).toContain(
       "if (pathname === '/companion/settings') return { tab: 'settings', explicit: true };"
     );
+    expect(pageSource).toContain(
+      "if (pathname === '/companion/races') return { tab: 'races', explicit: true };"
+    );
     expect(pageSource).toContain("return 'Career Helper - Companion - uma.moe';");
     expect(pageSource).toContain("return 'Setup - Companion - uma.moe';");
     expect(pageSource).toContain("return 'Settings - Companion - uma.moe';");
+    expect(pageSource).toContain("return 'Races - Companion - uma.moe';");
     expect(pageSource).toContain("return 'Runs - Companion - uma.moe';");
     expect(pageSource).toContain("return 'Sync - Companion - uma.moe';");
     expect(pageSource).toContain("onOpenSettings={() => selectTab('settings')}");
@@ -205,6 +213,7 @@ describe('Companion R2 navigation, route, and label renames', () => {
 
     expect(authSource).toContain("'/companion/setup'");
     expect(authSource).toContain("'/companion/settings'");
+    expect(authSource).toContain("'/companion/races'");
     expect(authSource).toContain("'/companion/planner'");
     expect(loginSource).toContain("'/companion/setup'");
     expect(loginSource).not.toContain("'/companion/planner'");
@@ -250,5 +259,21 @@ describe('Companion Document PiP and capability gating integration', () => {
     expect(pageSource).toContain("'pagehide'");
     expect(pageSource).toContain('Companion is floating');
     expect(pageSource).toContain('Return here');
+  });
+
+  it('routes /companion/races manually without fixed-stage constraint or live-race auto-switching', () => {
+    const pageSource = readFileSync(
+      path.resolve('src/pages/companion/CompanionPage.svelte'),
+      'utf8'
+    );
+    expect(pageSource).toContain(
+      "if (pathname === '/companion/races') return { tab: 'races', explicit: true };"
+    );
+    expect(pageSource).toContain("return 'Races - Companion - uma.moe';");
+    expect(pageSource).toContain(
+      "const useFixedStage = $derived(activeTab === 'runs' || activeTab === 'sync' || fitViewportHeight);"
+    );
+    expect(pageSource).not.toMatch(/activeTab\s*=\s*'races'/);
+    expect(pageSource).toContain('<CompanionRacesPanel');
   });
 });

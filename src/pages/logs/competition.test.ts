@@ -74,6 +74,7 @@ describe('competition uploads', () => {
       '/logs/loh',
       '/logs/cm/current',
       '/logs/loh/current',
+      '/replays/sample_ID-42',
       '/logs/cm/123/5'
     ]) {
       expect(metadataForPath(path).index).toBe(false);
@@ -81,5 +82,6 @@ describe('competition uploads', () => {
     }
     expect(safeAuthReturnTo('/logs/cm/1/../../settings')).toBeNull();
     expect(safeAuthReturnTo('/logs/other/123/5')).toBeNull();
+    expect(safeAuthReturnTo('/replays/../settings')).toBeNull();
   });
 });

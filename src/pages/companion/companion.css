@@ -123,6 +123,17 @@
   gap: var(--space-2);
 }
 
+.companion-shell--races {
+  --control-height: 32px;
+  --touch-target: 32px;
+  --font-sm: inherit;
+  --font-md: inherit;
+  --segmented-compact-height: 32px;
+  width: 100%;
+  max-width: var(--page-content-wide);
+  gap: var(--space-3);
+}
+
 .companion-shell--planning :global(.ui-button--sm),
 .companion-shell--planning :global(.menu > .trigger) {
   height: var(--control-height);

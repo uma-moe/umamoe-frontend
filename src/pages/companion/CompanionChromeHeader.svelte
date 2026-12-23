@@ -6,7 +6,7 @@
   import LogoMark from '@/components/LogoMark.svelte';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
   import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
-  import { authReady, authUser } from '@/services/auth/auth-state';
+  import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import type { ClientConnectionState } from '@/services/client/client-types';
   import { theme, toggleTheme } from '@/stores/theme';
@@ -16,7 +16,7 @@
     type DesktopWindowAction
   } from './companion-live-state';
 
-  export type CompanionTab = 'settings' | 'career' | 'setup' | 'runs' | 'sync';
+  export type CompanionTab = 'settings' | 'career' | 'setup' | 'races' | 'runs' | 'sync';
 
   interface Props {
     activeTab?: CompanionTab | '';
@@ -64,6 +64,7 @@
     { id: 'career', label: 'Career Helper', href: '/companion/career' },
     { id: 'setup', label: 'Setup', href: '/companion/setup' },
     { id: 'settings', label: 'Settings', href: '/companion/settings' },
+    { id: 'races', label: 'Races', href: '/companion/races' },
     { id: 'runs', label: 'Runs', href: '/companion/runs' },
     { id: 'sync', label: 'Sync', href: '/companion/sync' }
   ];
@@ -71,20 +72,24 @@
   let headerWidth = $state(0);
 
   const companionTabItems = $derived<TabItem[]>(
-    navTabs.map((tab) => ({
-      id: tab.id,
-      label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
-      href: navigationLinks ? tab.href : undefined,
-      badge:
-        tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
-          ? `T${liveTurnNumber}`
-          : undefined
-    }))
+    navTabs
+      .filter((tab) => tab.id !== 'races' || $recordsAccess)
+      .map((tab) => ({
+        id: tab.id,
+        label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
+        href: navigationLinks ? tab.href : undefined,
+        badge:
+          tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
+            ? `T${liveTurnNumber}`
+            : undefined
+      }))
   );
 
   const condensed = $derived(headerWidth > 0 && headerWidth < 890);
   const singleRowWidth = $derived(
-    (verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555) + (showFloatControl ? 90 : 0)
+    (verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555) +
+      ($recordsAccess ? 55 : 0) +
+      (showFloatControl ? 90 : 0)
   );
   const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
 

@@ -1,0 +1,84 @@
+.race-viewer {
+  container: race-viewer / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.race-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.race-viewer-heading {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.race-viewer-heading strong,
+.race-viewer-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.race-viewer-heading strong {
+  font-size: var(--font-sm);
+}
+
+.race-viewer-heading span {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.race-viewer-rounds {
+  --segmented-compact-height: 36px;
+  max-width: 50%;
+  min-width: 0;
+}
+
+@container race-viewer (max-width: 920px) {
+  .race-viewer-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+}
+
+@container race-viewer (max-width: 700px) {
+  .race-viewer-bar {
+    flex-wrap: wrap;
+  }
+
+  .back-label {
+    display: none;
+  }
+
+  .race-viewer-rounds {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .race-viewer-rounds :global(.segments) {
+    width: 100%;
+  }
+
+  .race-viewer-rounds :global(button) {
+    flex: 1 0 auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .race-viewer-rounds {
+    --segmented-compact-height: 28px;
+  }
+}

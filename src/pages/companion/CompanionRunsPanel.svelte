@@ -175,14 +175,29 @@
 
   onMount(() => {
     let active = true;
+    void loadCharacters()
+      .then((data) => {
+        if (active) characters = data;
+      })
+      .catch(() => {
+        if (active) characters = new Map();
+      });
+
+    return () => {
+      active = false;
+    };
+  });
+
+  $effect(() => {
+    if (!$recordsAccess || !selectedRunDetail) return;
+
+    let active = true;
     void Promise.allSettled([
-      loadCharacters(),
       loadSupportCards(),
       loadSkills(),
       trainingRepository.loadDataset(false)
-    ]).then(([charRes, suppRes, skillRes, benchRes]) => {
+    ]).then(([suppRes, skillRes, benchRes]) => {
       if (!active) return;
-      if (charRes.status === 'fulfilled') characters = charRes.value;
       if (suppRes.status === 'fulfilled') {
         supportCards = new Map(suppRes.value.map((c) => [Number(c.id), c]));
       }
@@ -598,7 +613,7 @@
                   loading={busyRunId === run.run_id}
                   onclick={() => void inspectRunLog(run)}
                 >
-                  Quick view
+                  {$recordsAccess ? 'Quick view' : 'View JSON'}
                 </Button>
                 {#if $recordsAccess}
                   <Button
@@ -626,15 +641,17 @@
 
       {#if selectedRunDetail}
         <div style="margin-top: var(--space-3);">
-          <RunAnalysisView
-            run={selectedRunDetail}
-            benchmark={scenarioBenchmarks.get(selectedRunDetail.scenario_id) ?? null}
-            {characters}
-            {supportCards}
-            {skills}
-            syncHash={false}
-            onClose={() => (selectedRunDetail = null)}
-          />
+          {#if $recordsAccess}
+            <RunAnalysisView
+              run={selectedRunDetail}
+              benchmark={scenarioBenchmarks.get(selectedRunDetail.scenario_id) ?? null}
+              {characters}
+              {supportCards}
+              {skills}
+              syncHash={false}
+              onClose={() => (selectedRunDetail = null)}
+            />
+          {/if}
           <Disclosure
             id="raw-run-json-inspect"
             title="Raw Run JSON"

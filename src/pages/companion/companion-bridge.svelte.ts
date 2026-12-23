@@ -50,6 +50,8 @@ import {
   parseLiveEventEffects,
   parseLiveFollowedFriendRentals,
   parseLivePreCareerState,
+  parseLiveRaceData,
+  parseLiveRaceLifecycle,
   parseLiveRaceResult,
   parseLiveTeamTrialMatch,
   parseLiveTrainingSelect,
@@ -74,6 +76,8 @@ import {
   type LiveEventEffectsPayload,
   type LiveFollowedFriendRentalPayload,
   type LivePreCareerStatePayload,
+  type LiveRaceDataPayload,
+  type LiveRaceLifecyclePayload,
   type LiveRaceResultPayload,
   type LiveSkillShopOverlay,
   type LiveSkillTipPayload,
@@ -182,6 +186,7 @@ interface MirroredBridgeState {
   liveTrainingSelect: LiveTrainingSelectPayload | null;
   liveFactors: LiveCareerFactorsPayload | null;
   liveRacePreview: LiveCareerRacePreviewPayload | null;
+  liveRace: LiveRaceDataPayload | null;
   lastRaceResult: LiveRaceResultPayload | null;
   inspirationEvents: Array<[number, LiveCareerInspirationPayload]>;
   livePhase: LiveCareerPhasePayload | null;
@@ -233,6 +238,7 @@ export class CompanionBridgeSession {
   liveTrainingSelect = $state.raw<LiveTrainingSelectPayload | null>(null);
   liveFactors = $state.raw<LiveCareerFactorsPayload | null>(null);
   liveRacePreview = $state.raw<LiveCareerRacePreviewPayload | null>(null);
+  liveRace = $state.raw<LiveRaceDataPayload | null>(null);
   lastRaceResult = $state.raw<LiveRaceResultPayload | null>(null);
   inspirationEventsByTurn = $state.raw<ReadonlyMap<number, LiveCareerInspirationPayload>>(
     new Map()
@@ -529,6 +535,7 @@ export class CompanionBridgeSession {
     this.liveTrainingSelect = null;
     this.liveFactors = null;
     this.liveRacePreview = null;
+    this.liveRace = null;
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
     this.livePhase = null;
@@ -602,6 +609,9 @@ export class CompanionBridgeSession {
             void this.#refreshFollowedFriendRentals();
           } else {
             this.#handedOffToken = null;
+            if (value === 'not-installed' || value === 'detected' || value === 'cloud-fallback') {
+              this.liveRace = null;
+            }
           }
         }),
         clientLastEvent.subscribe((value) => {
@@ -682,6 +692,16 @@ export class CompanionBridgeSession {
             const parsedMatch = parseLiveTeamTrialMatch(envelope);
             if (parsedMatch) {
               this.#applyLiveTeamTrial(parsedMatch);
+            }
+          } else if (envelope.type === 'race.data') {
+            const parsedRace = parseLiveRaceData(envelope);
+            if (parsedRace) {
+              this.#applyLiveRaceData(parsedRace);
+            }
+          } else if (envelope.type === 'race.lifecycle') {
+            const parsedLifecycle = parseLiveRaceLifecycle(envelope);
+            if (parsedLifecycle) {
+              this.#applyLiveRaceLifecycle(parsedLifecycle);
             }
           } else if (envelope.type === 'screenshot.request') {
             const parsedReq = parseScreenshotRenderRequest(envelope);
@@ -825,10 +845,12 @@ export class CompanionBridgeSession {
     this.#clearAutoPairTimer();
     this.lastError = '';
     this.#handedOffToken = null;
+    this.liveRace = null;
     if (this.#bridge) {
       this.#bridge.disconnect();
     } else if (this.#worker) {
       this.#postToWorker({ type: 'disconnect' });
+      this.#scheduleStateBroadcast();
     } else if (this.standbyOtherTab) {
       this.#postChannel({ type: 'proxy-disconnect' });
     }
@@ -849,10 +871,12 @@ export class CompanionBridgeSession {
     this.#clearAutoPairTimer();
     this.lastError = '';
     this.#handedOffToken = null;
+    this.liveRace = null;
     if (this.#bridge) {
       this.#bridge.useCloudFallback();
     } else {
       this.#postToWorker({ type: 'use-cloud-fallback' });
+      this.#scheduleStateBroadcast();
     }
   }
 
@@ -931,6 +955,7 @@ export class CompanionBridgeSession {
     this.liveTrainingSelect = null;
     this.liveFactors = null;
     this.liveRacePreview = null;
+    this.liveRace = null;
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
     this.livePhase = null;
@@ -1450,6 +1475,32 @@ export class CompanionBridgeSession {
     this.liveRacePreview = preview;
   }
 
+  #applyLiveRaceData(race: LiveRaceDataPayload): void {
+    if (race.active) {
+      this.liveRace = race;
+      return;
+    }
+
+    if (this.liveRace && this.liveRace.capture_id === race.capture_id) {
+      this.liveRace = null;
+    }
+  }
+
+  #applyLiveRaceLifecycle(lifecycle: LiveRaceLifecyclePayload): void {
+    if (lifecycle.cleared) {
+      this.liveRace = null;
+      return;
+    }
+
+    if (
+      lifecycle.state === 'ended' &&
+      this.liveRace &&
+      (!lifecycle.capture_id || this.liveRace.capture_id === lifecycle.capture_id)
+    ) {
+      this.liveRace = null;
+    }
+  }
+
   #applyLiveRaceResult(result: LiveRaceResultPayload): void {
     if (isCareerSessionFinished(this.careerSession)) return;
 
@@ -1739,6 +1790,7 @@ export class CompanionBridgeSession {
       liveTrainingSelect: this.liveTrainingSelect,
       liveFactors: this.liveFactors,
       liveRacePreview: this.liveRacePreview,
+      liveRace: this.liveRace,
       lastRaceResult: this.lastRaceResult,
       inspirationEvents: Array.from(this.inspirationEventsByTurn.entries()),
       livePhase: this.livePhase,
@@ -1792,6 +1844,7 @@ export class CompanionBridgeSession {
     this.liveTrainingSelect = state.liveTrainingSelect;
     this.liveFactors = state.liveFactors;
     this.liveRacePreview = state.liveRacePreview;
+    this.liveRace = state.liveRace;
     this.lastRaceResult = state.lastRaceResult;
     this.inspirationEventsByTurn = new Map(state.inspirationEvents);
     this.livePhase = state.livePhase;
@@ -1954,6 +2007,13 @@ export class CompanionBridgeSession {
         case 'connection': {
           const becameConnected = msg.state === 'connected' && this.connectionState !== 'connected';
           this.#setConnectionState(msg.state);
+          if (
+            msg.state === 'not-installed' ||
+            msg.state === 'detected' ||
+            msg.state === 'cloud-fallback'
+          ) {
+            this.liveRace = null;
+          }
           if (msg.timestamp) {
             this.lastEventAt = msg.timestamp;
             clientLastEvent.set(msg.timestamp);
@@ -2039,6 +2099,14 @@ export class CompanionBridgeSession {
           break;
         case 'team-trials-match':
           this.#applyLiveTeamTrial(msg.match);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'race-data':
+          this.#applyLiveRaceData(msg.race);
+          this.#scheduleStateBroadcast();
+          break;
+        case 'race-lifecycle':
+          this.#applyLiveRaceLifecycle(msg.lifecycle);
           this.#scheduleStateBroadcast();
           break;
         case 'screenshot-request':

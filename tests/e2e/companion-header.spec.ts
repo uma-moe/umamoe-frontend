@@ -16,6 +16,7 @@ async function checkHeader(page: Page) {
 
   const tabs = bar.getByLabel('Companion sections').locator('.tab');
   await expect(tabs).toHaveCount(5);
+  await expect(tabs.filter({ hasText: 'Races' })).toHaveCount(0);
   for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 });
 
   expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);

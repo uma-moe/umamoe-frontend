@@ -4,7 +4,7 @@
   import Banner from '@/components/feedback/Banner.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
-  import { authReady, authUser } from '@/services/auth/auth-state';
+  import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import { getAuthToken } from '@/services/auth/auth-token';
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
@@ -56,6 +56,7 @@
   import { readStoredCompanionSession } from './companion-sessions';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
   import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
+  import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
   import { runOneShotHeadlessScreenshot } from './screenshot-worker';
@@ -73,6 +74,7 @@
     if (pathname === '/companion/setup') return { tab: 'setup', explicit: true };
     if (pathname === '/companion/planner') return { tab: 'setup', explicit: true };
     if (pathname === '/companion/settings') return { tab: 'settings', explicit: true };
+    if (pathname === '/companion/races') return { tab: 'races', explicit: true };
     if (pathname === '/companion/runs') return { tab: 'runs', explicit: true };
     if (pathname === '/companion/sync') return { tab: 'sync', explicit: true };
     return { tab: 'career', explicit: false };
@@ -250,6 +252,8 @@
         return 'Setup - Companion - uma.moe';
       case 'settings':
         return 'Settings - Companion - uma.moe';
+      case 'races':
+        return 'Races - Companion - uma.moe';
       case 'runs':
         return 'Runs - Companion - uma.moe';
       case 'sync':
@@ -367,18 +371,33 @@
   });
 
   $effect(() => {
+    // The replay viewer sizes itself and can change height during playback.
+    if (activeTab === 'races') return;
+
     const viewport = viewportEl;
     const stage = stageEl;
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      measureViewport();
-      measureStage();
-    });
+    // Measurements can resize the fixed stage. Keep those writes out of observer delivery.
+    let pending = 0;
+    function scheduleMeasurement() {
+      if (pending) return;
+
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        measureViewport();
+        measureStage();
+      });
+    }
+
+    const ro = new ResizeObserver(scheduleMeasurement);
     if (viewport) ro.observe(viewport);
     if (stage) ro.observe(stage);
-    measureViewport();
-    measureStage();
-    return () => ro.disconnect();
+    scheduleMeasurement();
+
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(pending);
+    };
   });
 
   function handlePipClosed(): void {
@@ -570,7 +589,13 @@
     selectTab('setup');
   }
 
+  $effect(() => {
+    if (activeTab === 'races' && $authReady && !$recordsAccess) selectTab('settings');
+  });
+
   function selectTab(next: CompanionTab): void {
+    if (next === 'races' && !$recordsAccess) return;
+
     if (next !== 'setup') {
       setupStep = null;
       setupDraft = null;
@@ -588,9 +613,11 @@
           ? '/companion/setup'
           : next === 'settings'
             ? '/companion/settings'
-            : next === 'runs'
-              ? '/companion/runs'
-              : '/companion/sync';
+            : next === 'races'
+              ? '/companion/races'
+              : next === 'runs'
+                ? '/companion/runs'
+                : '/companion/sync';
     const params = new URLSearchParams(window.location.search);
     if (next !== 'settings') params.delete('setup');
     const query = params.toString();
@@ -660,7 +687,8 @@
           bind:this={stageEl}
           bind:offsetHeight={stageHeight}
           class="companion-shell"
-          class:companion-shell--planning={!useFixedStage}
+          class:companion-shell--planning={!useFixedStage && activeTab !== 'races'}
+          class:companion-shell--races={activeTab === 'races'}
           data-companion-stage
           style:font-size-adjust={readingStyle.adjust}
           style:font-weight={readingStyle.weight}
@@ -794,6 +822,17 @@
               onCockpitActiveChange={(active) => (careerCockpitActive = active)}
               onCareerEndViewChange={(view) => (careerEndView = view)}
             />
+          {:else if activeTab === 'races'}
+            {#if $recordsAccess}
+              {#key selectedAccountId}
+                <CompanionRacesPanel
+                  {session}
+                  accountId={selectedAccountId}
+                  isSignedIn={Boolean($authUser)}
+                  onOpenSettings={() => selectTab('settings')}
+                />
+              {/key}
+            {/if}
           {:else if activeTab === 'runs'}
             <CompanionRunsPanel
               accountId={selectedAccountId}
