@@ -86,12 +86,16 @@
     attempt++;
   }
 
+  const canInspectRunner = $derived(isOwner || mode !== 'cm');
+
   function onrunner(event: RaceResult, runner: Runner) {
+    if (!canInspectRunner) return;
+
     selected = { event, runner };
   }
 
   function inspectRow(event: RaceResult, id: number | string | undefined) {
-    if (typeof id !== 'number') return;
+    if (!canInspectRunner || typeof id !== 'number') return;
 
     const runner = event.runners.find((row) => row.veteran === id);
     if (runner) onrunner(event, runner);
@@ -118,7 +122,7 @@
         plain
         caption="Runner results"
         rowKey="veteran"
-        onrowclick={(row) => inspectRow(event, row.veteran)}
+        onrowclick={canInspectRunner ? (row) => inspectRow(event, row.veteran) : undefined}
         columns={[
           { key: 'name', label: 'Runner' },
           {
@@ -136,7 +140,7 @@
           { key: 'wins', label: '1st', numeric: true },
           { key: 'second', label: '2nd', numeric: true },
           { key: 'third', label: '3rd', numeric: true },
-          { key: 'action', label: 'Details', sortable: false }
+          ...(canInspectRunner ? [{ key: 'action', label: 'Details', sortable: false }] : [])
         ]}
         rows={event.runners.map((r) => ({
           veteran: r.veteran,
@@ -307,7 +311,7 @@
   </Card>
 {/await}
 
-{#if selected}
+{#if selected && canInspectRunner}
   {@const { event, runner } = selected}
   <RunnerReport
     {event}

@@ -14,6 +14,7 @@ export interface Lobby {
 export interface LobbyOutcome extends Lobby {
   replayId?: string;
   canReconstruct?: boolean;
+  detailsVisible: boolean;
   field?: Field;
   teamWins: number;
   dealtTeamWins?: number;
@@ -64,14 +65,17 @@ export function readOutcome(value: unknown): LobbyOutcome {
     throw new Error('Invalid recording reference.');
   }
 
+  const detailsVisible = value.race_details_visible !== false;
+
   return {
     ...simulation,
     dealtTeamWins: dealtWins ?? undefined,
     canDrawMoods: simulation.round !== 3 && dealtWins == null && value.can_draw_moods === true,
     won: value.won,
-    replayId: replayId ?? undefined,
-    canReconstruct: value.replay_available === true,
-    field: readFields([value])[0]
+    detailsVisible,
+    replayId: detailsVisible ? (replayId ?? undefined) : undefined,
+    canReconstruct: detailsVisible && value.replay_available === true,
+    field: detailsVisible ? readFields([value])[0] : undefined
   };
 }
 
@@ -179,6 +183,7 @@ export function meetingFields(
 
   const result = fields.slice();
   for (const row of outcomes) {
+    if (!row.detailsVisible) continue;
     const index = result.findIndex(
       (field) => field.round === row.round && field.number === row.race
     );

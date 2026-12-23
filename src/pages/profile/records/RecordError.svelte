@@ -8,8 +8,8 @@
 {#if error instanceof HttpError && error.status === 403}
   <EmptyState
     icon="lock"
-    title="Private records"
-    description="This trainer has hidden this section."
+    title="Not sharing"
+    description="This trainer is not sharing this section."
   />
 {:else}
   <EmptyState

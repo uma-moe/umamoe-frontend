@@ -263,7 +263,11 @@ export function fieldRounds(
   }
 
   for (const summary of summaries) {
-    roundGroup(summary.round).summary = summary;
+    const group = roundGroup(summary.round);
+    group.summary = summary;
+    if (summary.round === 0 && ((summary.wins ?? 0) > 0 || (summary.losses ?? 0) > 0)) {
+      group.label = 'Recorded races';
+    }
   }
 
   for (const [index, race] of races.entries()) {

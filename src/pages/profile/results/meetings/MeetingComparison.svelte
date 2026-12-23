@@ -68,9 +68,10 @@
       return [{ round, rows, record }];
     })
   );
+  const visibleOutcomes = $derived(outcomes.filter((row) => row.detailsVisible));
   const selected = $derived(
-    outcomes.find((row) => selection && sameLobby(row, selection)) ??
-      mostUnexpected(outcomes, moods.mode)
+    visibleOutcomes.find((row) => selection && sameLobby(row, selection)) ??
+      mostUnexpected(visibleOutcomes, moods.mode)
   );
   const lineup = $derived(
     selected &&
@@ -93,10 +94,7 @@
   }
 </script>
 
-{#if selected}
-  {@const selectedWins = simulatedWins(selected, moods.mode)}
-  {@const replay = replayFor(selected)}
-  {@const before = estimateBeforeRace(outcomes, selected)}
+{#if outcomes.length}
   <section aria-label="Win rate comparison">
     <CupWinOdds
       {outcomes}
@@ -112,7 +110,7 @@
     <Card padding="sm">
       <div class="history">
         <header>
-          <h3>Race odds</h3>
+          <h3>{visibleOutcomes.length ? 'Race odds' : 'Round odds'}</h3>
           <InspectPopover label="How calculated WR works">
             {#snippet trigger()}<InfoIcon />{/snippet}
             <div class="help">
@@ -138,24 +136,27 @@
           <span class="coverage">
             {total && total >= outcomes.length ? outcomes.length + ' of ' + total : outcomes.length} matched
           </span>
-          <div class="legend">
-            <span class="win">
-              <Icon
-                name="check"
-                size={14}
-              />Win
-            </span>
-            <span class="loss">
-              <Icon
-                name="close"
-                size={14}
-              />Loss
-            </span>
-          </div>
+          {#if visibleOutcomes.length}
+            <div class="legend">
+              <span class="win">
+                <Icon
+                  name="check"
+                  size={14}
+                />Win
+              </span>
+              <span class="loss">
+                <Icon
+                  name="close"
+                  size={14}
+                />Loss
+              </span>
+            </div>
+          {/if}
         </header>
         {#each rounds as group (group.round)}
           {@const roundLabel = group.round === 3 ? 'Final' : 'Round ' + group.round}
           {@const { record } = group}
+          {@const visibleRows = group.rows.filter((row) => row.detailsVisible)}
           <div
             class="round"
             role="group"
@@ -184,119 +185,127 @@
                 </strong>
               </div>
             </div>
-            <div
-              class="races"
-              class:solo={group.rows.length === 1}
-              style:--count={group.rows.length}
-            >
-              {#each group.rows as row (row.race)}
-                {@const label = description(row)}
-                {@const wins = simulatedWins(row, moods.mode)}
-                <div
-                  class="race"
-                  class:loss={!row.won}
-                  class:win={row.won}
-                >
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    ariaPressed={row === selected}
-                    ariaLabel={label}
-                    title={label}
-                    onclick={() =>
-                      (selection = { meeting: row.meeting, round: row.round, race: row.race })}
+            {#if visibleRows.length}
+              <div
+                class="races"
+                class:solo={visibleRows.length === 1}
+                style:--count={visibleRows.length}
+              >
+                {#each visibleRows as row (row.race)}
+                  {@const label = description(row)}
+                  {@const wins = simulatedWins(row, moods.mode)}
+                  <div
+                    class="race"
+                    class:loss={!row.won}
+                    class:win={row.won}
                   >
-                    <span class="outcome">
-                      <Icon
-                        name={row.won ? 'check' : 'close'}
-                        size={14}
-                      />
-                      {#if group.round === 3}
-                        {row.won ? 'Won' : 'Lost'}
-                      {:else}
-                        #{row.race}
-                      {/if}
-                    </span>
-                    <strong>{percent(wins, drawsPerRace)}</strong>
-                    <span
-                      class="track"
-                      aria-hidden="true"
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      ariaPressed={row === selected}
+                      ariaLabel={label}
+                      title={label}
+                      onclick={() =>
+                        (selection = { meeting: row.meeting, round: row.round, race: row.race })}
                     >
-                      <span style:width={(100 * wins) / drawsPerRace + '%'}></span>
-                    </span>
-                  </Button>
-                </div>
-              {/each}
-            </div>
+                      <span class="outcome">
+                        <Icon
+                          name={row.won ? 'check' : 'close'}
+                          size={14}
+                        />
+                        {#if group.round === 3}
+                          {row.won ? 'Won' : 'Lost'}
+                        {:else}
+                          #{row.race}
+                        {/if}
+                      </span>
+                      <strong>{percent(wins, drawsPerRace)}</strong>
+                      <span
+                        class="track"
+                        aria-hidden="true"
+                      >
+                        <span style:width={(100 * wins) / drawsPerRace + '%'}></span>
+                      </span>
+                    </Button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/each}
-        <footer>
-          <strong>
-            {selected.round === 3
-              ? 'Final'
-              : 'Round ' + selected.round + ' / Race ' + selected.race}
-          </strong>
-          <b
-            class:positive={selected.won}
-            class:negative={!selected.won}
-          >
-            {selected.won ? 'Won' : 'Lost'}
-          </b>
-          <div class="estimate">
-            <span title={before.races + ' earlier results in this cup'}>
-              Pre-race <strong>{before.rate}</strong>
-            </span>
-            {#if moods.paired && selected.round !== 3 && selected.dealtTeamWins != null}
-              {@const effect = (100 * (selected.teamWins - selected.dealtTeamWins)) / drawsPerRace}
-              <span class:active={moods.mode === 'dealt'}>
-                Random <strong>{percent(selected.dealtTeamWins, drawsPerRace)}</strong>
+        {#if selected}
+          {@const selectedWins = simulatedWins(selected, moods.mode)}
+          {@const replay = replayFor(selected)}
+          {@const before = estimateBeforeRace(outcomes, selected)}
+          <footer>
+            <strong>
+              {selected.round === 3
+                ? 'Final'
+                : 'Round ' + selected.round + ' / Race ' + selected.race}
+            </strong>
+            <b
+              class:positive={selected.won}
+              class:negative={!selected.won}
+            >
+              {selected.won ? 'Won' : 'Lost'}
+            </b>
+            <div class="estimate">
+              <span title={before.races + ' earlier results in this cup'}>
+                Pre-race <strong>{before.rate}</strong>
               </span>
-              <span class:active={moods.mode === 'captured'}>
-                Recorded <strong>{percent(selected.teamWins, drawsPerRace)}</strong>
-              </span>
-              <span>
-                Mood effect
-                <strong
-                  class:positive={effect > 0}
-                  class:negative={effect < 0}
-                >
-                  {signed(effect)} pp
-                </strong>
-              </span>
-            {:else}
-              <strong>{percent(selectedWins, drawsPerRace)} calculated WR</strong>
-              <span>{selectedWins} / 1,000 simulated wins</span>
-            {/if}
-          </div>
+              {#if moods.paired && selected.round !== 3 && selected.dealtTeamWins != null}
+                {@const effect =
+                  (100 * (selected.teamWins - selected.dealtTeamWins)) / drawsPerRace}
+                <span class:active={moods.mode === 'dealt'}>
+                  Random <strong>{percent(selected.dealtTeamWins, drawsPerRace)}</strong>
+                </span>
+                <span class:active={moods.mode === 'captured'}>
+                  Recorded <strong>{percent(selected.teamWins, drawsPerRace)}</strong>
+                </span>
+                <span>
+                  Mood effect
+                  <strong
+                    class:positive={effect > 0}
+                    class:negative={effect < 0}
+                  >
+                    {signed(effect)} pp
+                  </strong>
+                </span>
+              {:else}
+                <strong>{percent(selectedWins, drawsPerRace)} calculated WR</strong>
+                <span>{selectedWins} / 1,000 simulated wins</span>
+              {/if}
+            </div>
 
-          <div class="actions">
-            {#if replay}
-              <Button
-                icon="play"
-                size="sm"
-                variant="secondary"
-                onclick={() => onwatch(replay)}
-              >
-                Replay
-              </Button>
-            {/if}
-          </div>
-        </footer>
-        {#if lineup?.entrants.length}
-          <div
-            role="region"
-            aria-label="Selected race teams"
-          >
-            <RaceStandings
-              race={lineup}
-              {accountId}
-              {characters}
-              name={runnerName}
-              teamsOnly
-            />
-          </div>
-        {:else}
-          <p class="missing">No lineup recorded for this race.</p>
+            <div class="actions">
+              {#if replay}
+                <Button
+                  icon="play"
+                  size="sm"
+                  variant="secondary"
+                  onclick={() => onwatch(replay)}
+                >
+                  Replay
+                </Button>
+              {/if}
+            </div>
+          </footer>
+          {#if lineup?.entrants.length}
+            <div
+              role="region"
+              aria-label="Selected race teams"
+            >
+              <RaceStandings
+                race={lineup}
+                {accountId}
+                {characters}
+                name={runnerName}
+                teamsOnly
+              />
+            </div>
+          {:else}
+            <p class="missing">No lineup recorded for this race.</p>
+          {/if}
         {/if}
       </div>
     </Card>
