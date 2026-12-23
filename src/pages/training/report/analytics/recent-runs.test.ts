@@ -50,7 +50,7 @@ it('orders completed careers across distinct verified accounts by completion tim
     'mine.101.undated'
   ]);
   expect(result.runs[0]).toMatchObject({
-    href: '/profile/102/run/career',
+    href: '/run/career',
     day: '18 Dec 2026',
     region: 'jp',
     mode: 'independent',

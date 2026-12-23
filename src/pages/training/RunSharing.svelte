@@ -36,9 +36,7 @@
   let prompt = $state<Prompt>();
   let notice = $state<Toast>();
   let active = true;
-  const link = $derived(
-    run.visibility !== 'private' && run.share_id ? runLink(run.share_id) : null
-  );
+  const link = $derived(run.visibility !== 'private' ? runLink(run.run_id) : null);
   const label = $derived((link ? 'Copy link for ' : 'Share ') + title);
 
   function runLink(id: string) {
@@ -114,14 +112,14 @@
       const saved = confirmedShare(run.run_id, settings, result);
       updated(saved);
 
-      if (current?.kind === 'create' && saved.share_id && prompt === current) {
-        await copy(runLink(saved.share_id));
+      if (current?.kind === 'create' && saved.visibility !== 'private' && prompt === current) {
+        await copy(runLink(run.run_id));
         return;
       }
 
       prompt = undefined;
       if (saved.visibility === 'private') {
-        notify('Run link revoked');
+        notify('Run is private');
       } else if (saved.visibility === 'unlisted') {
         notify('Run is unlisted');
       } else {
@@ -221,7 +219,8 @@
       <div class="sharing">
         {#if prompt.kind === 'create'}
           <p>
-            People with Companion access can open this unlisted link. It stays out of public lists.
+            Change visibility to unlisted so people with Companion access can open this run link. It
+            stays out of public lists.
           </p>
         {:else if run.visibility === 'public'}
           <p>Public runs can appear on your profile when you show your trainer profile.</p>
@@ -274,7 +273,7 @@
           loading={pending}
           onclick={confirm}
         >
-          {prompt?.kind === 'create' ? 'Create and copy link' : 'Save changes'}
+          {prompt?.kind === 'create' ? 'Save and copy link' : 'Save changes'}
         </Button>
       {/if}
     {/snippet}

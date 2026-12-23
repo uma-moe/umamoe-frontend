@@ -72,7 +72,6 @@
       const course = courses.get(item.replay_id) || courseLabel(meeting) || distance;
       const change = sharing?.changes.get(item.replay_id);
       const access = change?.visibility ?? item.visibility;
-      const shareId = change ? change.shareId : item.share_id;
       const visibility = access == null ? 'Local' : recordLabel(access);
       const storage = item.storage ? storageLabels[item.storage] : '';
       const title = name + race;
@@ -113,7 +112,7 @@
         visibility,
         storage,
         access: access ?? 'local',
-        link: access === 'private' ? '' : (replayLink(shareId) ?? ''),
+        link: access === 'private' ? '' : (replayLink(item.replay_id) ?? ''),
         shortDate: when?.day.replace(/ \d{4}$/, '') ?? '-',
         date: when?.day ?? '-',
         time: when?.time ?? '',

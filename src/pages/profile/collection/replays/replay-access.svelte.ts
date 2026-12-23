@@ -56,11 +56,11 @@ export class ReplaySharing {
       });
       this.changes.set(id, result);
 
-      const link = replayLink(result.shareId);
+      const link = replayLink(result.shareId ?? id);
       if (target.copyLink && link && this.prompt?.id === id) {
         await this.copy(target, link);
       } else if (result.visibility === 'private') {
-        this.notify('Replay link revoked');
+        this.notify('Replay is private');
       } else {
         this.notify(result.visibility === 'public' ? 'Replay is public' : 'Replay is unlisted');
       }

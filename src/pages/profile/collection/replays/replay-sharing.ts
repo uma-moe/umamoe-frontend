@@ -71,7 +71,9 @@ export async function getSharedReplay(shareId: string, signal: AbortSignal) {
     !fields(data) ||
     data.share_id !== shareId ||
     typeof data.race_kind !== 'string' ||
-    (data.visibility !== 'unlisted' && data.visibility !== 'public')
+    (data.visibility !== 'unlisted' &&
+      data.visibility !== 'public' &&
+      !(data.visibility === 'private' && data.is_owner === true))
   ) {
     throw new Error('Invalid shared recording');
   }

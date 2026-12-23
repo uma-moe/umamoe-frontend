@@ -154,9 +154,7 @@
   let hintSearch = $state('');
   let copyStatus = $state('');
   let resetCopy: ReturnType<typeof setTimeout> | undefined;
-  const sharedLink = $derived(
-    run.visibility !== 'private' && run.share_id ? sharedRunPath(run.share_id) : null
-  );
+  const sharedLink = $derived(run.visibility !== 'private' ? sharedRunPath(run.run_id) : null);
   const copyLabel = $derived(example ? 'Copy example link' : 'Copy shared link');
 
   const cardTypeMap = $derived.by(() => {

@@ -52,7 +52,7 @@
           loading={pending}
           onclick={() => sharing.change({ ...prompt, visibility: 'unlisted', copyLink: true })}
         >
-          Create and copy link
+          Save and copy link
         </Button>
       {:else}
         <Button
