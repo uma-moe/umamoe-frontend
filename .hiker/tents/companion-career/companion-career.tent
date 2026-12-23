@@ -3,8 +3,8 @@
 
 // The companion session tracks whether a career has finished.
 // none     - no finished career is held. A run frame or clear returns here.
-// finished - veterans.delta recorded the career as finished. Late frames of
-//            that card are rejected while the finish factors stay on screen.
+// finished - veterans.delta recorded the career as finished and cleared it,
+//            finish factors included. Late frames of that card are rejected.
 machine career_session {
   states none, finished
   initial none

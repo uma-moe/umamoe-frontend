@@ -62,6 +62,87 @@ class FakeTransport implements ClientTransport {
   }
 }
 
+async function connectSession(token: string) {
+  const transport = new FakeTransport();
+  const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
+  const session = new CompanionBridgeSession(transport, false, fetcher);
+  session.activate();
+  await session.connect({ endpoint: 'ws://127.0.0.1:42420/ws', token, ttlMinutes: 15 });
+
+  return { transport, session };
+}
+
+function lastTurnPacketEnvelope(messageId: string, runId: number): ClientEnvelope {
+  return {
+    protocolVersion: 1,
+    messageId,
+    sequence: 1,
+    timestamp: '2026-12-16T01:00:00Z',
+    type: 'career.packet',
+    mode: 'snapshot',
+    payload: {
+      capture_id: `cap-${messageId}`,
+      turn: 78,
+      card_id: 100601,
+      scenario_id: 5,
+      kind: 'home',
+      career_static: { chara_info: { single_mode_chara_id: runId } },
+      data: {}
+    }
+  };
+}
+
+function finishSparksEnvelope(messageId: string, cardId: number): ClientEnvelope {
+  return {
+    protocolVersion: 1,
+    messageId,
+    sequence: 1,
+    timestamp: '2026-12-16T01:00:30Z',
+    type: 'career.factors',
+    mode: 'snapshot',
+    payload: {
+      capture_id: `cap-${messageId}`,
+      trained_chara_id: 0,
+      card_id: cardId,
+      scenario_id: 5,
+      rank_score: 18420,
+      rarity: 5,
+      stats: [1200, 800, 1000, 500, 700],
+      factors: [401, 2201],
+      stage: 'finish'
+    }
+  };
+}
+
+function veteranDeltaEnvelope(
+  messageId: string,
+  veteran: { card_id: number; use_type?: number }
+): ClientEnvelope {
+  return {
+    protocolVersion: 1,
+    messageId,
+    sequence: 2,
+    timestamp: '2026-12-16T01:01:00Z',
+    type: 'veterans.delta',
+    mode: 'event',
+    payload: {
+      veterans: [
+        {
+          trained_chara_id: 4098,
+          scenario_id: 2,
+          speed: 1146,
+          stamina: 727,
+          power: 767,
+          guts: 601,
+          wiz: 725,
+          factor_info_array: [{ factor_id: 401, level: 1 }],
+          ...veteran
+        }
+      ]
+    }
+  };
+}
+
 describe('CompanionBridgeSession', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
@@ -659,7 +740,7 @@ describe('CompanionBridgeSession', () => {
     session.stop();
   });
 
-  it('tracks live career.factors, career.race_result, and veterans.delta fallback without overwriting direct factor captures', async () => {
+  it('tracks live career.factors and career.race_result until a new career starts', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
     const session = new CompanionBridgeSession(transport, false, fetcher);
@@ -826,34 +907,6 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveFactors?.rarity).toBe(4);
     expect(session.liveFactors?.max_reroll_count).toBe(1);
 
-    // A veterans.delta for the same trained_chara_id must not clobber the direct reroll state.
-    transport.emit({
-      protocolVersion: 1,
-      messageId: 'vet-1',
-      sequence: 4,
-      timestamp: '2026-12-06T01:05:01Z',
-      type: 'veterans.delta',
-      mode: 'delta',
-      payload: {
-        upserts: [
-          {
-            trained_chara_id: 501,
-            card_id: 100601,
-            scenario_id: 5,
-            rank_score: 18420,
-            rarity: 4,
-            speed: 1180,
-            stamina: 640,
-            power: 1120,
-            guts: 480,
-            wiz: 760,
-            factor_info_array: [{ factor_id: 401, level: 1 }]
-          }
-        ]
-      }
-    });
-    expect(session.liveFactors?.candidate_factors).toEqual([103, 3202]);
-
     // Starting a new career (turn 1 home packet) clears stale post-career factors.
     transport.emit({
       protocolVersion: 1,
@@ -945,7 +998,7 @@ describe('CompanionBridgeSession', () => {
     session.stop();
   });
 
-  it('ends the live career when veterans.delta adds its card and keeps the finish sparks', async () => {
+  it('clears the live career and its sparks when veterans.delta adds its card', async () => {
     const transport = new FakeTransport();
     const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
     const session = new CompanionBridgeSession(transport, false, fetcher);
@@ -977,7 +1030,10 @@ describe('CompanionBridgeSession', () => {
     });
 
     transport.emit(homePacket('final-turn', 78));
+    transport.emit(finishSparksEnvelope('final-sparks', 100601));
+    expect(session.liveFactors?.card_id).toBe(100601);
     expect(session.careerSession).toEqual({ kind: 'none' });
+
     transport.emit({
       protocolVersion: 1,
       messageId: 'vet-finish',
@@ -1004,8 +1060,8 @@ describe('CompanionBridgeSession', () => {
 
     expect(session.livePacket).toBeNull();
     expect(session.livePhase).toBeNull();
-    expect(session.liveFactors?.trained_chara_id).toBe(777);
-    expect(session.careerSession).toEqual({ kind: 'finished', finishedCardId: 100601 });
+    expect(session.liveFactors).toBeNull();
+    expect(session.careerSession).toMatchObject({ kind: 'finished', finishedCardId: 100601 });
 
     transport.emit(homePacket('late-home', 78));
     transport.emit({
@@ -1040,7 +1096,7 @@ describe('CompanionBridgeSession', () => {
     expect(session.liveTurn).toBeNull();
     expect(session.liveEvent).toBeNull();
     expect(session.livePhase).toBeNull();
-    expect(session.careerSession).toEqual({ kind: 'finished', finishedCardId: 100601 });
+    expect(session.careerSession).toMatchObject({ kind: 'finished', finishedCardId: 100601 });
 
     transport.emit(homePacket('next-career', 1));
     expect(session.livePacket?.turn).toBe(1);
@@ -1049,6 +1105,43 @@ describe('CompanionBridgeSession', () => {
 
     session.stop();
     expect(session.careerSession).toEqual({ kind: 'none' });
+  });
+
+  it('shows a second idle run of the same trainee and still rejects late frames of the first', async () => {
+    const { transport, session } = await connectSession('tok-back-to-back');
+    transport.emit(lastTurnPacketEnvelope('first-run', 1720));
+    transport.emit(veteranDeltaEnvelope('first-finish', { card_id: 100601 }));
+
+    transport.emit(lastTurnPacketEnvelope('first-late', 1720));
+    expect(session.livePacket).toBeNull();
+
+    transport.emit(lastTurnPacketEnvelope('second-run', 1721));
+    expect(session.livePacket?.capture_id).toBe('cap-second-run');
+    expect(session.careerSession).toEqual({ kind: 'none' });
+
+    transport.emit(veteranDeltaEnvelope('second-finish', { card_id: 100601 }));
+    expect(session.livePacket).toBeNull();
+    session.stop();
+  });
+
+  it('ignores a borrowed parent that arrives as the only new veteran', async () => {
+    const { transport, session } = await connectSession('tok-borrowed-parent');
+
+    transport.emit(veteranDeltaEnvelope('borrowed', { card_id: 106801, use_type: 1 }));
+
+    expect(session.liveFactors).toBeNull();
+    session.stop();
+  });
+
+  it('clears sparks that arrived without a live career once their veteran is added', async () => {
+    const { transport, session } = await connectSession('tok-sparks-only');
+    transport.emit(finishSparksEnvelope('sparks-only', 100601));
+    expect(session.liveFactors?.card_id).toBe(100601);
+
+    transport.emit(veteranDeltaEnvelope('sparks-only-finish', { card_id: 100601 }));
+
+    expect(session.liveFactors).toBeNull();
+    session.stop();
   });
 
   it('tracks career.training_select, merges enriched career.event metadata, clears dismissed events, and parses Discord preview metadata', async () => {

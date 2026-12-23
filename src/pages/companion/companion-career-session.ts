@@ -1,7 +1,17 @@
-export type CareerSessionState = { kind: 'none' } | { kind: 'finished'; finishedCardId: number };
+// runId is the game's id for one career. It is null when the frame does not carry one.
+export interface CareerSessionFrame {
+  cardId: number;
+  turn: number;
+  runId: number | null;
+}
+
+export type CareerSessionState =
+  { kind: 'none' } | { kind: 'finished'; finishedCardId: number; finishedRunId: number | null };
 
 export type CareerSessionEvent =
-  { type: 'run-frame' } | { type: 'career-finished'; cardId: number } | { type: 'cleared' };
+  | { type: 'run-frame' }
+  | { type: 'career-finished'; cardId: number; runId: number | null }
+  | { type: 'cleared' };
 
 export const INITIAL_CAREER_SESSION: CareerSessionState = { kind: 'none' };
 
@@ -11,10 +21,15 @@ export function isCareerSessionFinished(state: CareerSessionState): boolean {
 
 export function isLateCareerSessionFrame(
   state: CareerSessionState,
-  cardId: number,
-  turn: number
+  { cardId, turn, runId }: CareerSessionFrame
 ): boolean {
   if (state.kind !== 'finished' || turn <= 1) return false;
+
+  // Idle training delivers a whole career at its last turn, so only the run id tells two apart.
+  const isAnotherRun =
+    runId !== null && state.finishedRunId !== null && runId !== state.finishedRunId;
+  if (isAnotherRun) return false;
+
   return cardId === 0 || cardId === state.finishedCardId;
 }
 
@@ -55,7 +70,16 @@ export function readCareerSessionState(value: unknown): CareerSessionState {
     typeof record.finishedCardId === 'number' &&
     Number.isFinite(record.finishedCardId)
   ) {
-    return { kind: 'finished', finishedCardId: Math.trunc(record.finishedCardId) };
+    const finishedRunId =
+      typeof record.finishedRunId === 'number' && Number.isFinite(record.finishedRunId)
+        ? Math.trunc(record.finishedRunId)
+        : null;
+
+    return {
+      kind: 'finished',
+      finishedCardId: Math.trunc(record.finishedCardId),
+      finishedRunId
+    };
   }
   return INITIAL_CAREER_SESSION;
 }
@@ -69,6 +93,6 @@ export function transitionCareerSession(
     case 'cleared':
       return state.kind === 'none' ? state : INITIAL_CAREER_SESSION;
     case 'career-finished':
-      return { kind: 'finished', finishedCardId: event.cardId };
+      return { kind: 'finished', finishedCardId: event.cardId, finishedRunId: event.runId };
   }
 }

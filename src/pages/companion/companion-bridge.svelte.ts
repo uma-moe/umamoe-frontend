@@ -34,12 +34,12 @@ import {
 import {
   isClearedCareerRacePreview,
   isSameSparkRun,
-  parseCareerFactorsFromVeteransDelta,
   veteransDeltaCardIds,
   parseDesktopCompanionStatus,
   parseFollowedFriendRentalList,
   parseLiveCareerEvent,
   careerPacketLineage,
+  careerPacketRunId,
   careerPacketTrainee,
   extractPacketWinSaddleIds,
   parseLiveCareerFactors,
@@ -95,6 +95,7 @@ import {
   isLateCareerSessionFrame,
   readCareerSessionState,
   transitionCareerSession,
+  type CareerSessionFrame,
   type CareerSessionState
 } from './companion-career-session';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './companion-worker';
@@ -286,7 +287,6 @@ export class CompanionBridgeSession {
   #manualDisconnect = false;
   #initialSearch = '';
   #activationGeneration = 0;
-  #liveFactorsFromDirect = false;
   #pendingRaceResult: LiveRaceResultPayload | null = null;
 
   constructor(
@@ -502,7 +502,6 @@ export class CompanionBridgeSession {
 
   dismissLiveFactors(): void {
     this.liveFactors = null;
-    this.#liveFactorsFromDirect = false;
     this.#scheduleStateBroadcast();
   }
 
@@ -544,7 +543,6 @@ export class CompanionBridgeSession {
     this.liveSkillShopOverlay = null;
     this.liveTeamTrial = null;
     this.teamTrialArchiveCount = 0;
-    this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'cleared' });
@@ -652,7 +650,7 @@ export class CompanionBridgeSession {
           } else if (envelope.type === 'career.factors') {
             const parsedFactors = parseLiveCareerFactors(envelope);
             if (parsedFactors) {
-              this.#applyLiveFactors(parsedFactors, false);
+              this.#applyLiveFactors(parsedFactors);
             }
           } else if (envelope.type === 'career.race_preview') {
             if (isClearedCareerRacePreview(envelope)) {
@@ -713,12 +711,6 @@ export class CompanionBridgeSession {
               );
             }
           } else if (envelope.type === 'veterans.delta') {
-            const activeCard = this.livePacket?.card_id ?? this.liveTurn?.card_id ?? null;
-            const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(envelope, activeCard);
-            if (parsedDeltaFactors) {
-              this.#applyLiveFactors(parsedDeltaFactors, true);
-            }
-
             this.#handleVeteransAdded(veteransDeltaCardIds(envelope));
           }
 
@@ -964,7 +956,6 @@ export class CompanionBridgeSession {
     this.liveSkillShopOverlay = null;
     this.liveTeamTrial = null;
     this.teamTrialArchiveCount = 0;
-    this.#liveFactorsFromDirect = false;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'cleared' });
@@ -1007,15 +998,20 @@ export class CompanionBridgeSession {
   #handleVeteransAdded(veteranCardIds: number[]): boolean {
     // card_id 0 means the frame did not carry one.
     const liveCardId =
-      this.livePacket?.card_id || this.liveTurn?.card_id || this.livePhase?.card_id || 0;
+      this.livePacket?.card_id ||
+      this.liveTurn?.card_id ||
+      this.livePhase?.card_id ||
+      this.liveFactors?.card_id ||
+      0;
     if (liveCardId <= 0 || !veteranCardIds.includes(liveCardId)) return false;
 
     this.#endFinishedCareer(liveCardId);
     return true;
   }
 
-  // Keeps liveFactors so the finish sparks stay on screen until the next career starts.
   #endFinishedCareer(cardId: number): void {
+    const runId = careerPacketRunId(this.livePacket);
+
     this.liveTurn = null;
     this.liveTurnAt = null;
     this.livePacket = null;
@@ -1023,6 +1019,7 @@ export class CompanionBridgeSession {
     this.liveEvent = null;
     this.liveEventEffects = null;
     this.liveTrainingSelect = null;
+    this.liveFactors = null;
     this.liveRacePreview = null;
     this.lastRaceResult = null;
     this.inspirationEventsByTurn = new Map();
@@ -1032,13 +1029,14 @@ export class CompanionBridgeSession {
     this.liveTurnHistory = [];
     this.careerSession = transitionCareerSession(this.careerSession, {
       type: 'career-finished',
-      cardId
+      cardId,
+      runId
     });
   }
 
-  // Late frames of a finished career must not bring it back. A new career starts at turn 0 or 1.
-  #isLateFrameOfFinishedCareer(cardId: number, turn: number): boolean {
-    return isLateCareerSessionFrame(this.careerSession, cardId, turn);
+  // Late frames of a finished career must not bring it back.
+  #isLateFrameOfFinishedCareer(frame: CareerSessionFrame): boolean {
+    return isLateCareerSessionFrame(this.careerSession, frame);
   }
 
   #clearStaleRacePreview(turn: number): void {
@@ -1053,7 +1051,12 @@ export class CompanionBridgeSession {
   }
 
   #applyLiveTurn(turn: LiveTrainingTurnPayload, timestamp: string): void {
-    if (this.#isLateFrameOfFinishedCareer(turn.card_id, turn.turn)) return;
+    const isLateFrame = this.#isLateFrameOfFinishedCareer({
+      cardId: turn.card_id,
+      turn: turn.turn,
+      runId: null
+    });
+    if (isLateFrame) return;
 
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     this.#clearStaleRacePreview(turn.turn);
@@ -1082,7 +1085,6 @@ export class CompanionBridgeSession {
         (turn.turn <= 72 && turn.card_id > 0 && turn.card_id !== this.liveFactors.card_id))
     ) {
       this.liveFactors = null;
-      this.#liveFactorsFromDirect = false;
     }
     const levels: [number, number, number, number, number] = [0, 0, 0, 0, 0];
     const offered: Array<[number, number, number, number, number]> = [
@@ -1139,7 +1141,12 @@ export class CompanionBridgeSession {
 
   // Returns whether the live packet changed.
   #receiveLivePacket(packet: LiveCareerPacketPayload, timestamp: string): boolean {
-    if (this.#isLateFrameOfFinishedCareer(packet.card_id, packet.turn)) return false;
+    const isLateFrame = this.#isLateFrameOfFinishedCareer({
+      cardId: packet.card_id,
+      turn: packet.turn,
+      runId: careerPacketRunId(packet)
+    });
+    if (isLateFrame) return false;
 
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     if (shouldAcceptCareerPacket(this.livePacket, packet)) {
@@ -1179,7 +1186,6 @@ export class CompanionBridgeSession {
       }
       if (this.liveFactors && (packet.turn <= 72 || packet.card_id !== this.liveFactors.card_id)) {
         this.liveFactors = null;
-        this.#liveFactorsFromDirect = false;
       }
     }
     const common =
@@ -1364,24 +1370,7 @@ export class CompanionBridgeSession {
     }
   }
 
-  #applyLiveFactors(factors: LiveCareerFactorsPayload, fromVeteransDelta: boolean): void {
-    if (fromVeteransDelta && this.#liveFactorsFromDirect && this.liveFactors) {
-      if (
-        this.liveFactors.trained_chara_id > 0 &&
-        factors.trained_chara_id > 0 &&
-        this.liveFactors.trained_chara_id === factors.trained_chara_id
-      ) {
-        if (factors.lineage && !this.liveFactors.lineage) {
-          this.liveFactors = { ...this.liveFactors, lineage: factors.lineage };
-        }
-
-        return;
-      }
-      if (this.liveFactors.card_id === factors.card_id) {
-        return;
-      }
-    }
-
+  #applyLiveFactors(factors: LiveCareerFactorsPayload): void {
     const prev = this.liveFactors;
     let merged: LiveCareerFactorsPayload = factors;
     if (prev && isSameSparkRun(prev, factors)) {
@@ -1420,7 +1409,6 @@ export class CompanionBridgeSession {
 
     this.liveFactors = merged;
     this.liveRacePreview = null;
-    this.#liveFactorsFromDirect = !fromVeteransDelta;
   }
 
   // The spark screen response can carry only the rank score and the rolled factors.
@@ -1555,7 +1543,12 @@ export class CompanionBridgeSession {
   }
 
   #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
-    if (this.#isLateFrameOfFinishedCareer(phasePayload.card_id, phasePayload.turn)) return;
+    const isLateFrame = this.#isLateFrameOfFinishedCareer({
+      cardId: phasePayload.card_id,
+      turn: phasePayload.turn,
+      runId: null
+    });
+    if (isLateFrame) return;
 
     this.#clearStaleRacePreview(phasePayload.turn);
     if (
@@ -1567,7 +1560,6 @@ export class CompanionBridgeSession {
       this.liveSkillShopOverlay = null;
       this.inspirationEventsByTurn = new Map();
       this.liveFactors = null;
-      this.#liveFactorsFromDirect = false;
     }
     this.livePhase = phasePayload;
     if (phasePayload.phase === 'training') {
@@ -2065,7 +2057,7 @@ export class CompanionBridgeSession {
           this.#scheduleStateBroadcast();
           break;
         case 'career-factors':
-          this.#applyLiveFactors(msg.factors, Boolean(msg.fromVeteransDelta));
+          this.#applyLiveFactors(msg.factors);
           this.#scheduleStateBroadcast();
           break;
         case 'career-race-preview':

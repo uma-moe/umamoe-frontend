@@ -7,9 +7,10 @@ future changes keep the state vocabulary explicit.
 
 The companion session tracks only whether a live career has finished.
 `careerSession` is `none` until a `veterans.delta` frame records the live card
-as a newly added veteran. The `finished` state blocks late frames of that
-career while the finish factors stay on screen, and the first frame of the next
-career (turn 0 or 1) or a clear returns the session to `none`.
+as a newly added veteran. That frame clears the whole live career, finish factors
+included. The `finished` state blocks late frames of that career, and the first
+frame of the next career (turn 0 or 1, or a packet with another run id) or a
+clear returns the session to `none`.
 
 Career model presence is inspected separately by `inspectLiveCareerPresence`.
 `hasModel` drives `CareerHelperPanel` (turn or packet exists), `hasActivity`
@@ -28,12 +29,16 @@ dismissal and Demo Mode each have their own state in the modules listed below.
 | From | To | Trigger |
 | --- | --- | --- |
 | none | none | run frame or clear with no finished career |
-| none | finished | `veterans.delta` adds the live card, including when only phase data names the card |
+| none | finished | `veterans.delta` adds the live card, including when only phase data or finish factors name the card |
 | finished | finished | late frames of the finished card are rejected, factors keep updating |
-| finished | none | next career run frame at turn 0 or 1, or a clear or stop |
+| finished | none | next career run frame at turn 0 or 1, a packet with another run id, or a clear or stop |
 
 The late-frame guard treats a frame as late when the session is finished, the
-frame turn is above 1, and the card id is 0 or the finished career card.
+frame turn is above 1, and the card id is 0 or the finished career card. A
+packet whose `single_mode_chara_id` differs from the finished run is never late.
+Idle training delivers a whole career at its last turn, so two runs in a row with
+the same trainee can only be told apart that way. Turn and phase frames carry no
+run id, so they stay late until the first packet of the new run arrives.
 The state is mirrored to standby tabs and `readCareerSessionState` falls back
 to `none` for missing or malformed mirrored values.
 

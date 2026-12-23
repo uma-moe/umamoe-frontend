@@ -17,7 +17,6 @@ import {
 } from './companion-ingest-forwarder';
 import {
   isClearedCareerRacePreview,
-  parseCareerFactorsFromVeteransDelta,
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
   parseLiveCareerFactors,
@@ -85,7 +84,6 @@ export type WorkerOutboundMessage =
       type: 'career-factors';
       factors: LiveCareerFactorsPayload;
       timestamp: string;
-      fromVeteransDelta?: boolean;
     }
   | {
       type: 'career-race-preview';
@@ -266,19 +264,6 @@ transport.subscribe((envelope) => {
       post({ type: 'screenshot-request', request: parsedReq });
     }
   } else if (envelope.type === 'veterans.delta') {
-    const parsedDeltaFactors = parseCareerFactorsFromVeteransDelta(
-      envelope,
-      latestCareerPacket?.card_id ?? null
-    );
-    if (parsedDeltaFactors) {
-      post({
-        type: 'career-factors',
-        factors: parsedDeltaFactors,
-        timestamp: envelope.timestamp,
-        fromVeteransDelta: true
-      });
-    }
-
     const veteranCardIds = veteransDeltaCardIds(envelope);
     if (veteranCardIds.length > 0) {
       if (latestCareerPacket && veteranCardIds.includes(latestCareerPacket.card_id)) {
