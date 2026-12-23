@@ -42,6 +42,7 @@ export interface CompanionSyncPrefs {
   sync_replays: boolean;
   sync_events: boolean;
   sync_trainees?: boolean;
+  sync_economy?: boolean;
   sync_profile_live: boolean;
   allow_anon_aggregates: boolean;
   updated_at: string;
@@ -64,10 +65,15 @@ export interface TrainingRunRow {
   r2_key: string | null;
   r2_prefix: string | null;
   r2_turns_prefix: string | null;
+  r2_log_key?: string | null;
   r2_archived_key: string | null;
   r2_size_bytes: number | null;
   rank_score: number | null;
   luck_score: number | null;
+  historical_log_score?: number | null;
+  historical_log_score_runs?: number | null;
+  current_log_score?: number | null;
+  log_score_locked_at?: string | null;
   final_stats: Record<string, unknown>;
   deck: unknown[];
   parents: unknown[];
@@ -267,6 +273,10 @@ export interface PublicRunShareResponse {
   redact_trainer: boolean;
   rank_score: number | null;
   luck_score: number | null;
+  historical_log_score?: number | null;
+  historical_log_score_runs?: number | null;
+  current_log_score?: number | null;
+  log_score_locked_at?: string | null;
   final_stats: Record<string, unknown>;
   deck: unknown[];
   parents: unknown[];
@@ -275,6 +285,31 @@ export interface PublicRunShareResponse {
   completed_at: string | null;
   cdn_url: string;
   turn_log?: unknown;
+}
+
+export interface TrainingRunDerivedEntry {
+  run_id: string;
+  schema_version: number;
+  luck_summary: Record<string, unknown>;
+  race_receipts: unknown[];
+  updated_at: string;
+}
+
+export interface EconomySnapshotEntry {
+  region: string;
+  carats: number;
+  monies: number;
+  support_pt: number;
+  friend_pt: number;
+  club_pt: number;
+  items: Record<string, unknown>;
+  captured_at: string;
+}
+
+export interface EconomyResponse {
+  account_id: string;
+  latest: EconomySnapshotEntry[];
+  history: EconomySnapshotEntry[];
 }
 
 export interface RunListFilters {
@@ -331,6 +366,21 @@ export const companionRepository = {
   getRunDetail: (accountId: string, runId: string, includeLog = false) =>
     appHttp.request<TrainingRunDetail>(`/api/v4/companion/runs/${enc(accountId)}/${enc(runId)}`, {
       query: { include_log: includeLog ? 'true' : undefined }
+    }),
+
+  getTrainingDerived: (accountId: string, runIds: readonly string[], signal?: AbortSignal) =>
+    appHttp.request<Record<string, TrainingRunDerivedEntry>>(
+      `/api/v4/companion/training-derived/${enc(accountId)}`,
+      {
+        query: { ids: runIds.join(',') },
+        signal
+      }
+    ),
+
+  getEconomy: (accountId: string, region?: GameRegion, signal?: AbortSignal) =>
+    appHttp.request<EconomyResponse>(`/api/v4/companion/economy/${enc(accountId)}`, {
+      query: { region },
+      signal
     }),
 
   updateRunShare: (accountId: string, runId: string, body: UpdateRunShareRequest) =>

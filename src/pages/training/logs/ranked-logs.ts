@@ -6,6 +6,7 @@ import {
 } from '@/pages/rankings/records/record-boards';
 import { sharedRunPath } from '../run-links';
 import { logKey, readLogBuild, traineeFallback, type RunSummary } from './log-repository';
+import { readStoredLogScore } from './log-score-state';
 
 export function rankedLog(raw: unknown, index: number, filters: RunFilters): RunSummary {
   const row = readStanding(raw);
@@ -40,6 +41,7 @@ export function rankedLog(raw: unknown, index: number, filters: RunFilters): Run
     card: row.card,
     scenario: row.scenario ?? 0,
     score: row.score,
+    ...readStoredLogScore(fields),
     hasTurnLog: row.fullLog,
     region: region === 'all' ? '-' : region.toUpperCase(),
     turns: typeof turns === 'number' && Number.isSafeInteger(turns) && turns >= 0 ? turns : null,

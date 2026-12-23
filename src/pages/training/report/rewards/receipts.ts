@@ -104,15 +104,8 @@ function raceItems(raw: unknown) {
   return items;
 }
 
-function raceChances(name: string, info: Record<string, unknown>, rank: unknown, items: Items) {
+function raceChancesFor(name: string, rank: unknown, items: Items) {
   const chances = new Map<number, number>();
-  const campaigns = info.campaign_id_array;
-  if (
-    info.race_reward_limit != null ||
-    (campaigns != null && (!Array.isArray(campaigns) || campaigns.length))
-  )
-    return chances;
-
   const drops = raceRewards(name)?.drops ?? [];
   const eligible = drops.filter((drop) => !drop.win || !positive(rank) || rank === 1);
   for (const drop of eligible) {
@@ -124,6 +117,17 @@ function raceChances(name: string, info: Record<string, unknown>, rank: unknown,
     chances.set(drop.id, drop.percent / 100);
   }
   return chances;
+}
+
+function raceChances(name: string, info: Record<string, unknown>, rank: unknown, items: Items) {
+  const campaigns = info.campaign_id_array;
+  if (
+    info.race_reward_limit != null ||
+    (campaigns != null && (!Array.isArray(campaigns) || campaigns.length))
+  )
+    return new Map<number, number>();
+
+  return raceChancesFor(name, rank, items);
 }
 
 type RunIdentity = Pick<TrainingRunRow, 'run_id' | 'completed_at' | 'created_at' | 'region'>;
@@ -187,5 +191,42 @@ export function raceReceipts(run: RunIdentity, log: unknown) {
       for (const event of payload.events) packet(event, turn);
     }
   }
+  return [...receipts.values()].sort((a, b) => a.turn - b.turn);
+}
+
+export function compactRaceReceipts(run: RunIdentity, raw: unknown): RaceReceipt[] | null {
+  if (!Array.isArray(raw)) return null;
+
+  const receipts = new Map<number, RaceReceipt>();
+  for (const entry of raw) {
+    const row = asRec(entry);
+    if (!row || !positive(row.turn)) return null;
+
+    const rawItems = asRec(row.items);
+    if (!rawItems) return null;
+
+    const items = new Map<number, number>();
+    for (const [key, amount] of Object.entries(rawItems)) {
+      const id = Number(key);
+      if (!positive(id) || String(id) !== key || !positive(amount)) return null;
+      items.set(id, amount);
+    }
+
+    const program = row.program_id;
+    const known = run.region === 'global' && positive(program) ? programNames[program] : undefined;
+    const name = known ?? 'Race';
+    const restricted = row.restricted === true;
+
+    receipts.set(row.turn, {
+      source: 'races',
+      runId: run.run_id,
+      turn: row.turn,
+      name,
+      time: run.completed_at ?? run.created_at,
+      items,
+      chances: restricted ? new Map<number, number>() : raceChancesFor(name, row.result_rank, items)
+    });
+  }
+
   return [...receipts.values()].sort((a, b) => a.turn - b.turn);
 }

@@ -68,6 +68,13 @@ const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
   '/ingest/trainees': 'trainees',
   '/ingest/gacha-pulls': 'gacha_pulls',
   '/ingest/cm-result': 'cm_result',
+  '/ingest/cm-chara-stats': 'cm_chara_stats',
+  '/ingest/loh-result': 'loh_result',
+  '/ingest/loh-rankings': 'loh_rankings',
+  '/ingest/tt-cutoff': 'tt_cutoff',
+  '/ingest/event-record': 'event_record',
+  '/ingest/play-rewards': 'play_rewards',
+  '/ingest/economy': 'economy',
   '/ingest/achievements': 'achievements'
 };
 
@@ -235,12 +242,19 @@ function summarizeRunSparks(factors: unknown, threeStarCount: number): Record<st
 }
 
 function compactAchievementMeta(
-  kind: 'trophy' | 'title',
+  kind: 'trophy' | 'title' | 'mission',
   entry: Record<string, unknown>
 ): Record<string, unknown> {
   if (kind === 'title') {
     const step = asInt(entry.step);
     return step !== null && step > 0 ? { step } : {};
+  }
+  if (kind === 'mission') {
+    const progress = asInt(entry.progress);
+    return {
+      ...(typeof entry.completed === 'boolean' ? { completed: entry.completed } : {}),
+      ...(progress !== null && progress >= 0 ? { progress } : {})
+    };
   }
   const ids = new Set<number>();
   if (Array.isArray(entry.chara_ids)) {
@@ -251,6 +265,15 @@ function compactAchievementMeta(
   }
   if (ids.size === 0) return {};
   return { chara_ids: [...ids].sort((a, b) => a - b) };
+}
+
+function inferGachaCardRarity(cardType: number, itemId: number, explicit: number | null): number {
+  if (explicit !== null && explicit >= 1 && explicit <= 3) return explicit;
+  if (cardType === 2) {
+    if (itemId >= 30_000) return 3;
+    if (itemId >= 20_000) return 2;
+  }
+  return 1;
 }
 
 function compactRunParents(raw: unknown): unknown[] {
@@ -552,6 +575,7 @@ export class CompanionIngestForwarder {
         this.#handleTrainingTurn(envelope);
         break;
       case 'training.run':
+      case 'training.independent_run':
         this.#handleTrainingRun(envelope);
         break;
       case 'veterans.delta':
@@ -569,11 +593,35 @@ export class CompanionIngestForwarder {
       case 'characters.snapshot':
         this.#handleTrainees(envelope);
         break;
+      case 'account.economy':
+        this.#handleEconomy(envelope);
+        break;
+      case 'account.play_rewards':
+        this.#handlePlayRewards(envelope);
+        break;
+      case 'account.missions':
+        this.#handleAchievements(envelope, 'mission');
+        break;
       case 'gacha.pull':
         this.#handleGachaPull(envelope);
         break;
       case 'cm.result':
         this.#handleCmResult(envelope);
+        break;
+      case 'cm.chara_stats':
+        this.#handleCmCharaStats(envelope);
+        break;
+      case 'loh.result':
+        this.#handleLohResult(envelope);
+        break;
+      case 'loh.rankings':
+        this.#handleLohRankings(envelope);
+        break;
+      case 'team_trials.cutoff':
+        this.#handleTtCutoff(envelope);
+        break;
+      case 'events.record':
+        this.#handleEventRecord(envelope);
         break;
       case 'achievements.snapshot':
         this.#handleAchievements(envelope, 'trophy');
@@ -726,7 +774,10 @@ export class CompanionIngestForwarder {
     const explicitMode =
       payload.run_mode === 'independent' || payload.run_mode === 'manual' ? payload.run_mode : null;
     const inferredIndependent =
-      envelope.source === 'idle-export' || payload.auto === true || payload.is_independent === true;
+      envelope.type === 'training.independent_run' ||
+      envelope.source === 'idle-export' ||
+      payload.auto === true ||
+      payload.is_independent === true;
     const runMode: 'manual' | 'independent' =
       explicitMode ?? (inferredIndependent ? 'independent' : 'manual');
 
@@ -953,14 +1004,16 @@ export class CompanionIngestForwarder {
         const itemId = asInt(card.card_id);
         if (itemId === null) return null;
         const cardType = asInt(card.card_type) ?? 1;
+        const pityCount = asInt(card.pity_count);
         return {
           pull_uid: `${captureId}:${idx}`,
           banner_id: bannerId,
           gacha_type: cardType === 2 ? 'support' : 'character',
-          rarity: asInt(card.rarity) ?? 3,
+          rarity: inferGachaCardRarity(cardType, itemId, asInt(card.rarity)),
           item_id: itemId,
           is_pickup: Boolean(card.is_pickup),
           is_free: Boolean(card.is_free),
+          ...(pityCount !== null && pityCount >= 0 ? { pity_count: pityCount } : {}),
           pulled_at: envelope.timestamp
         };
       })
@@ -985,31 +1038,196 @@ export class CompanionIngestForwarder {
 
     const wins = asInt(p.wins) ?? 0;
     const races = asInt(p.races) ?? wins;
+    const groupId = typeof p.group_id === 'string' && p.group_id ? p.group_id : undefined;
+    const finalRank = asInt(p.final_rank);
     this.#enqueue({
       dedupeKey: `cm:${cmId}:${roundNo}:${envelope.messageId}`,
       endpointPath: '/ingest/cm-result',
       accountId: this.#accountId,
       attempt: 1,
       body: {
+        region: normalizeRegion(p.region ?? envelope.region),
         cm_id: cmId,
         round_no: roundNo,
         league: typeof p.league === 'string' && p.league ? p.league : 'graded',
+        ...(groupId ? { group_id: groupId } : {}),
         wins,
         losses: Math.max(0, races - wins),
+        ...(finalRank !== null && finalRank > 0 ? { final_rank: finalRank } : {}),
         team_json: Array.isArray(p.team_trained_chara_ids) ? p.team_trained_chara_ids : [],
         recorded_at: envelope.timestamp
       }
     });
   }
 
-  #handleAchievements(envelope: ClientEnvelope, kind: 'trophy' | 'title'): void {
+  #handleEconomy(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const items = isRecord(p.items) ? p.items : {};
+    this.#enqueue({
+      dedupeKey: `economy:${envelope.messageId}`,
+      endpointPath: '/ingest/economy',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        region: normalizeRegion(p.region ?? envelope.region),
+        carats: Math.max(0, asInt(p.carats) ?? 0),
+        monies: Math.max(0, asInt(p.monies) ?? 0),
+        support_pt: Math.max(0, asInt(p.support_pt) ?? 0),
+        friend_pt: Math.max(0, asInt(p.friend_pt) ?? 0),
+        club_pt: Math.max(0, asInt(p.club_pt) ?? 0),
+        items,
+        captured_at: typeof p.captured_at === 'string' ? p.captured_at : envelope.timestamp
+      }
+    });
+  }
+
+  #handlePlayRewards(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const source = typeof p.source === 'string' ? p.source : '';
+    const results = Array.isArray(p.results) ? p.results : [];
+    if (!source || results.length === 0) return;
+
+    const captureId =
+      typeof p.capture_id === 'string' && p.capture_id ? p.capture_id : envelope.messageId;
+    const trainedCharaId = asInt(p.trained_chara_id);
+    this.#enqueue({
+      dedupeKey: `play-rewards:${captureId}`,
+      endpointPath: '/ingest/play-rewards',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        capture_id: captureId,
+        region: normalizeRegion(p.region ?? envelope.region),
+        source,
+        ...(trainedCharaId !== null && trainedCharaId > 0
+          ? { trained_chara_id: trainedCharaId }
+          : {}),
+        results,
+        observed_at: typeof p.observed_at === 'string' ? p.observed_at : envelope.timestamp
+      }
+    });
+  }
+
+  #handleCmCharaStats(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const cmId = asInt(p.cm_id);
+    const entries = Array.isArray(p.entries) ? p.entries : [];
+    if (cmId === null || entries.length === 0) return;
+
+    this.#enqueue({
+      dedupeKey: `cm-stats:${cmId}:${envelope.messageId}`,
+      endpointPath: '/ingest/cm-chara-stats',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        cm_id: cmId,
+        region: normalizeRegion(p.region ?? envelope.region),
+        entries
+      }
+    });
+  }
+
+  #handleLohResult(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const heroesId = asInt(p.heroes_id);
+    if (heroesId === null || heroesId <= 0) return;
+
+    this.#enqueue({
+      dedupeKey: `loh-result:${heroesId}:${envelope.messageId}`,
+      endpointPath: '/ingest/loh-result',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        ...p,
+        heroes_id: heroesId,
+        region: normalizeRegion(p.region ?? envelope.region),
+        recorded_at: typeof p.recorded_at === 'string' ? p.recorded_at : envelope.timestamp
+      }
+    });
+  }
+
+  #handleLohRankings(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const heroesId = asInt(p.heroes_id);
+    const entries = Array.isArray(p.entries) ? p.entries : [];
+    if (heroesId === null || heroesId <= 0 || entries.length === 0) return;
+
+    this.#enqueue({
+      dedupeKey: `loh-rankings:${heroesId}:${envelope.messageId}`,
+      endpointPath: '/ingest/loh-rankings',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        heroes_id: heroesId,
+        region: normalizeRegion(p.region ?? envelope.region),
+        entries,
+        observed_at: typeof p.observed_at === 'string' ? p.observed_at : envelope.timestamp
+      }
+    });
+  }
+
+  #handleTtCutoff(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const termId = asInt(p.term_id);
+    const teamClass = asInt(p.team_class);
+    if (termId === null || teamClass === null) return;
+
+    this.#enqueue({
+      dedupeKey: `tt-cutoff:${termId}:${teamClass}:${envelope.messageId}`,
+      endpointPath: '/ingest/tt-cutoff',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        ...p,
+        term_id: termId,
+        team_class: teamClass,
+        region: normalizeRegion(p.region ?? envelope.region),
+        observed_at: typeof p.observed_at === 'string' ? p.observed_at : envelope.timestamp
+      }
+    });
+  }
+
+  #handleEventRecord(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const eventType = typeof p.event_type === 'string' ? p.event_type : '';
+    const eventId = asInt(p.event_id);
+    if (!eventType || eventId === null || eventId <= 0) return;
+
+    this.#enqueue({
+      dedupeKey: `event:${eventType}:${eventId}:${envelope.messageId}`,
+      endpointPath: '/ingest/event-record',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        ...p,
+        event_type: eventType,
+        event_id: eventId,
+        region: normalizeRegion(p.region ?? envelope.region),
+        recorded_at: typeof p.recorded_at === 'string' ? p.recorded_at : envelope.timestamp
+      }
+    });
+  }
+
+  #handleAchievements(envelope: ClientEnvelope, kind: 'trophy' | 'title' | 'mission'): void {
     const raw = Array.isArray(envelope.payload) ? envelope.payload : [];
     if (raw.length === 0) return;
 
     const items = raw
       .map((entry) => {
         if (!isRecord(entry)) return null;
-        const itemId = kind === 'title' ? asInt(entry.title_id) : asInt(entry.trophy_id);
+        const itemId =
+          kind === 'title'
+            ? asInt(entry.title_id)
+            : kind === 'mission'
+              ? asInt(entry.mission_id)
+              : asInt(entry.trophy_id);
         if (itemId === null) return null;
         return {
           kind,

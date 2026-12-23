@@ -1,8 +1,9 @@
 import { scenarioLabel } from '@/lib/game-data/scenarios';
 import { effectiveSp } from '../report/effective-sp';
-import { finalStanding, ratingBound } from '../turn-pace';
+import { ratingBound } from '../turn-pace';
 import { statNames } from './compare';
 import type { Catalog, RunSummary } from './log-repository';
+import { resolveLogScore } from './log-score-state';
 import type { LogScores } from './log-scores.svelte';
 
 export const runColumns = [
@@ -50,9 +51,10 @@ const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 function logScoreKey(run: RunSummary, scores: RunSortData['scores']) {
   if (run.unfinished || run.score == null) return null;
 
-  const scenario = scores.scenario(run.scenario, run.key.startsWith('example.')).scenario;
-  const standing = finalStanding(run.score, scenario);
-  if (standing) return standing.rank;
+  const example = run.key.startsWith('example.');
+  const scenario = scores.scenario(run.scenario, example).scenario;
+  const resolved = resolveLogScore({ score: run.score, scenario, stored: run, example });
+  if (resolved) return resolved.rank;
 
   // Keep the two open-ended buckets together just outside the published anchors.
   const bound = ratingBound(run.score, scenario);

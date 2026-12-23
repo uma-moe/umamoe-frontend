@@ -39,6 +39,12 @@
 .percentile {
   display: block;
 }
+.score-sub {
+  display: block;
+  font-size: 10px;
+  line-height: 1.15;
+  color: var(--text-secondary);
+}
 .percentile::first-letter {
   font-size: var(--font-sm);
   margin-right: 1px;

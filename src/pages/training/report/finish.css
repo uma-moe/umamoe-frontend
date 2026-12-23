@@ -159,6 +159,11 @@
   overflow: hidden;
   gap: 5px;
 }
+.score-state-note {
+  margin-right: 6px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
 .comparison-name {
   overflow: hidden;
   text-overflow: ellipsis;
