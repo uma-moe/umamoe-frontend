@@ -83,7 +83,7 @@ test('hidden public replays show the privacy message instead of falling back to 
   });
 
   await page.goto(path);
-  await expect(page.getByText('Private records', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /Open replay for/ })).toHaveCount(0);
   expect(reads).toEqual([endpoint]);
 });

@@ -42,9 +42,9 @@
         />
       {:else if section.group === 'collection' && !context.sectionVisible(section.visibility)}
         <EmptyState
-          title="Private records"
+          title="Not sharing"
           icon="lock"
-          description="This trainer has hidden this section."
+          description="This trainer is not sharing this section."
         />
       {:else if section.id === 'runs' && !context.isOwner}
         <PublicRuns {accountId} />

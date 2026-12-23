@@ -301,12 +301,12 @@ test('private routes and hidden records stay private on direct navigation', asyn
   });
 
   await page.goto(trainer + '/collection');
-  await expect(page.getByText('Private records')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Trainees', exact: true })).toHaveCount(0);
   expect(privateRequests).toBe(0);
   await expect(page.getByRole('button', { name: 'Manage visibility' })).toHaveCount(0);
   await page.goto(trainer + '/titles');
-  await expect(page.getByText('Private records')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
 });
 
 test('a failed account check can be retried before loading private records', async ({ page }) => {

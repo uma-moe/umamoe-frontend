@@ -118,7 +118,7 @@ test('public runs stay empty without shared records and respect hidden sections'
 
   await page.route(publicRuns, (route) => route.fulfill({ status: 403, json: {} }));
   await page.getByRole('button', { name: 'Refresh public runs' }).click();
-  await expect(page.getByText('Private records', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
 });
 
 test('hidden rolling luck and hidden profiles never load training records', async ({ page }) => {
@@ -131,7 +131,7 @@ test('hidden rolling luck and hidden profiles never load training records', asyn
     route.fulfill({ json: { profile_hidden: false, hidden_sections: ['rolling_luck'] } })
   );
   await page.goto(trainer + '/runs?view=luck');
-  await expect(page.getByText('Private records')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Rolling luck', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Runs', exact: true })).toBeVisible();
 

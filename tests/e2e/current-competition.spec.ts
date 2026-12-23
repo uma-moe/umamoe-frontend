@@ -198,7 +198,7 @@ test('LoH waits for the selected league, displays partial points and retains the
 
   await page.route(league, (r) => r.fulfill({ status: 403, json: {} }));
   await refresh.click();
-  await expect(page.getByText('Private records', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
   await expect(summary).toHaveCount(0);
 });
 

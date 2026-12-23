@@ -502,7 +502,7 @@ test('a denied CM request cannot expose cached rounds or private replays', async
   });
 
   await page.goto('/profile/' + accountId + '/cm');
-  await expect(page.getByText('Private records', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
   await expect(page.getByText('5W / 0L')).toHaveCount(0);
   expect(reads).toEqual([]);
 });

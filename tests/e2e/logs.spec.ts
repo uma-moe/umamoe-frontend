@@ -460,7 +460,15 @@ for (const kind of ['cm', 'loh'] as const) {
       await expect(summary).toContainText('0% WR');
       const publicSummary = await summary.innerText();
       await page.getByRole('radio', { name: 'Runners', exact: true }).click();
-      await expect(page.getByRole('button', { name: /Details for/ })).toBeVisible();
+      const runner = page.locator('.runner-line');
+      await expect(runner).toHaveCount(1);
+      const details = runner.getByRole('button', { name: /Details for/ });
+      if (cm) {
+        await expect(details).toHaveCount(0);
+      } else {
+        await expect(details).toBeVisible();
+      }
+
       await page.getByRole('link', { name: 'Profile', exact: true }).click();
       await expect(page).toHaveURL('/profile/' + accountId + '/' + kind + '?event=' + event);
       await expect(summary).toContainText('In progress / ' + phase);
