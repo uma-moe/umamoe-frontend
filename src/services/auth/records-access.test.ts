@@ -1,12 +1,7 @@
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  authReady,
-  authUser,
-  hideRecords,
-  recheckRecordsAccess,
-  recordsAccess
-} from './auth-state';
+import { authReady, authUser, recordsAccess } from './auth-state';
+import { hideRecords, recheckRecordsAccess } from './records-access';
 import { authRepository } from './auth-repository';
 import { clearAuthToken, setAuthToken } from './auth-token';
 import type { AuthUser } from './auth-types';

@@ -2,15 +2,14 @@
   import { authReady, recordsAccess } from '@/services/auth/auth-state';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import AppPage from '@/layouts/AppPage.svelte';
-  import { router } from './router';
+  import { loadRecordsAccessPage, router } from './router';
   import { routeDefinitionForPath } from './route-manifest';
   import RouteLoadErrorPage from './RouteLoadErrorPage.svelte';
   import { afterPagePaint } from './after-page-paint';
   import { withPageRequest } from '@/services/http/page-request';
 
-  const loadAccessPage = () => import('./RecordsAccessPage.svelte');
   const blocked = $derived(router.route.meta.records && !$recordsAccess);
-  const loader = $derived(blocked ? loadAccessPage : router.route.meta.loadPage!);
+  const loader = $derived(blocked ? loadRecordsAccessPage : router.route.meta.loadPage!);
 
   // Query changes keep the existing page and its local state mounted.
   const page = $derived(

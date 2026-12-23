@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hideRecords, recheckRecordsAccess } from '@/services/auth/auth-state';
+  import { hideRecords, recheckRecordsAccess } from '@/services/auth/records-access';
   import { onMount } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';

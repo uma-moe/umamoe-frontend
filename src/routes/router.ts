@@ -24,6 +24,11 @@ if (typeof location !== 'undefined' && location.pathname !== '/signin') {
 
 export const pendingRoute = writable<string | null>(null);
 
+// sv-router scans component source for lazy imports, so keep this loader outside DeferredPage.
+export function loadRecordsAccessPage() {
+  return import('./RecordsAccessPage.svelte');
+}
+
 const loadResearchPage: PageLoader = () => import('@/pages/research-notes/ResearchPage.svelte');
 const loadClubDetailsPage: PageLoader = () => import('@/pages/clubs/ClubDetailsPage.svelte');
 const loadActivityPage: PageLoader = () => import('@/pages/activity/ActivityPage.svelte');

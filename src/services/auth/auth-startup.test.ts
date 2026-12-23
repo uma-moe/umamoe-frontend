@@ -57,7 +57,8 @@ it('finishes startup and keeps sign-in and logout usable when storage access is 
     throw new DOMException('Storage blocked', 'SecurityError');
   });
 
-  const { initializeAuth, completeLogin, authReady } = await import('./auth-state');
+  const { initializeAuth, authReady } = await import('./auth-state');
+  const { completeLogin } = await import('./auth-login');
   const { getAuthToken, clearAuthToken } = await import('./auth-token');
   await initializeAuth();
   expect(get(authReady)).toBe(true);

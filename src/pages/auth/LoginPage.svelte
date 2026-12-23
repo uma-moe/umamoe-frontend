@@ -7,7 +7,7 @@
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { router } from '@/routes/router';
   import { authRepository } from '@/services/auth/auth-repository';
-  import { beginLogin, completeLogin, safeAuthReturnTo } from '@/services/auth/auth-state';
+  import { beginLogin, completeLogin, safeAuthReturnTo } from '@/services/auth/auth-login';
   import type { DevLoginAccount } from '@/services/auth/auth-types';
 
   let loading = $state<'google' | 'discord' | 'dev' | ''>('');

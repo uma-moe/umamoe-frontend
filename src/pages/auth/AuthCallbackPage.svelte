@@ -2,7 +2,7 @@
   import AppPage from '@/layouts/AppPage.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import { completeLogin, safeAuthReturnTo } from '@/services/auth/auth-state';
+  import { completeLogin, safeAuthReturnTo } from '@/services/auth/auth-login';
   import { router } from '@/routes/router';
   import Button from '@/components/controls/Button.svelte';
   import { onMount } from 'svelte';

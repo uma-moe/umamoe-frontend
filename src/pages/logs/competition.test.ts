@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readReports } from './competition';
-import { safeAuthReturnTo } from '@/services/auth/auth-state';
+import { safeAuthReturnTo } from '@/services/auth/auth-login';
 import { metadataForPath } from '@/services/site/seo';
 
 const row = {
