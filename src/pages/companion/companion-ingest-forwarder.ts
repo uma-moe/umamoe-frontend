@@ -75,6 +75,7 @@ const ENDPOINT_TO_BATCH_TYPE: Record<string, string> = {
   '/ingest/event-record': 'event_record',
   '/ingest/play-rewards': 'play_rewards',
   '/ingest/economy': 'economy',
+  '/ingest/race-replay': 'race_replay',
   '/ingest/achievements': 'achievements'
 };
 
@@ -252,7 +253,8 @@ function compactAchievementMeta(
   if (kind === 'mission') {
     const progress = asInt(entry.progress);
     return {
-      ...(typeof entry.completed === 'boolean' ? { completed: entry.completed } : {}),
+      category: 'mission',
+      completed: entry.completed === true,
       ...(progress !== null && progress >= 0 ? { progress } : {})
     };
   }
@@ -628,6 +630,9 @@ export class CompanionIngestForwarder {
         break;
       case 'titles.snapshot':
         this.#handleAchievements(envelope, 'title');
+        break;
+      case 'race.data':
+        this.#handleRaceData(envelope);
         break;
       default:
         break;
@@ -1054,8 +1059,63 @@ export class CompanionIngestForwarder {
         wins,
         losses: Math.max(0, races - wins),
         ...(finalRank !== null && finalRank > 0 ? { final_rank: finalRank } : {}),
+        ...(p.is_partial === true ? { is_partial: true } : {}),
         team_json: Array.isArray(p.team_trained_chara_ids) ? p.team_trained_chara_ids : [],
         recorded_at: envelope.timestamp
+      }
+    });
+  }
+
+  #handleRaceData(envelope: ClientEnvelope): void {
+    if (!isRecord(envelope.payload)) return;
+    const p = envelope.payload;
+    const replayId = typeof p.replay_id === 'string' && p.replay_id.trim() ? p.replay_id.trim() : '';
+    const raceKind = typeof p.race_kind === 'string' && p.race_kind.trim() ? p.race_kind.trim() : '';
+    if (!replayId || !isRecord(p.payload)) return;
+    if (
+      raceKind !== 'cm' &&
+      raceKind !== 'champions_meeting' &&
+      raceKind !== 'room_match' &&
+      raceKind !== 'tt' &&
+      raceKind !== 'team_trials' &&
+      raceKind !== 'loh' &&
+      raceKind !== 'league_of_heroes'
+    ) {
+      return;
+    }
+
+    const summary = isRecord(p.summary) ? p.summary : {};
+    const raceId = asInt(p.race_id) ?? asInt(summary.race_instance_id);
+    const cmId = asInt(p.cm_id) ?? asInt(summary.cm_id);
+    const roundNo = asInt(summary.round_no);
+    const raceNum = asInt(summary.race_num);
+    const roomId = asInt(summary.room_id);
+    const courseId = asInt(p.course_id) ?? asInt(summary.course_id);
+    const randomSeed = asInt(summary.random_seed);
+    const capturedAtMs = asInt(p.captured_at_ms);
+    const recordedAt =
+      capturedAtMs !== null && capturedAtMs > 0
+        ? new Date(capturedAtMs).toISOString()
+        : envelope.timestamp;
+
+    this.#enqueue({
+      dedupeKey: `race:${replayId}`,
+      endpointPath: '/ingest/race-replay',
+      accountId: this.#accountId,
+      attempt: 1,
+      body: {
+        replay_id: replayId,
+        race_kind: raceKind,
+        ...(raceId !== null && raceId > 0 ? { race_id: raceId } : {}),
+        ...(cmId !== null && cmId > 0 ? { cm_id: cmId } : {}),
+        ...(roundNo !== null && roundNo >= 1 && roundNo <= 3 ? { round_no: roundNo } : {}),
+        ...(raceNum !== null && raceNum >= 1 && raceNum <= 40 ? { race_num: raceNum } : {}),
+        ...(roomId !== null && roomId > 0 ? { room_id: roomId } : {}),
+        ...(courseId !== null && courseId > 0 ? { course_id: courseId } : {}),
+        ...(randomSeed !== null ? { random_seed: randomSeed } : {}),
+        summary,
+        replay_payload: p.payload,
+        recorded_at: recordedAt
       }
     });
   }
@@ -1063,21 +1123,177 @@ export class CompanionIngestForwarder {
   #handleEconomy(envelope: ClientEnvelope): void {
     if (!isRecord(envelope.payload)) return;
     const p = envelope.payload;
-    const items = isRecord(p.items) ? p.items : {};
+    const captureId =
+      typeof p.capture_id === 'string' && p.capture_id.trim()
+        ? p.capture_id.trim()
+        : envelope.messageId;
+    const observedAt =
+      typeof p.observed_at === 'string' && p.observed_at.trim()
+        ? p.observed_at.trim()
+        : typeof p.captured_at === 'string' && p.captured_at.trim()
+          ? p.captured_at.trim()
+          : envelope.timestamp;
+    const day =
+      typeof p.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.day.trim())
+        ? p.day.trim()
+        : observedAt.slice(0, 10);
+    const region = normalizeRegion(p.region ?? envelope.region);
+    const rawKind = typeof p.kind === 'string' ? p.kind : '';
+    const balances = isRecord(p.balances) ? p.balances : undefined;
+
+    if (rawKind === 'snapshot') {
+      if (!balances || Object.keys(balances).length === 0) return;
+      this.#enqueue({
+        dedupeKey: `economy:${captureId}`,
+        endpointPath: '/ingest/economy',
+        accountId: this.#accountId,
+        attempt: 1,
+        body: {
+          capture_id: captureId,
+          day,
+          observed_at: observedAt,
+          region,
+          kind: 'snapshot',
+          carat_deltas: [],
+          balances
+        }
+      });
+      return;
+    }
+
+    if (rawKind === 'daily_delta' || isRecord(p.totals)) {
+      const totals = isRecord(p.totals) ? p.totals : undefined;
+      const caratDeltas = Array.isArray(p.carat_deltas) ? p.carat_deltas : [];
+      if (!totals && caratDeltas.length === 0 && !balances) return;
+      this.#enqueue({
+        dedupeKey: `economy:${captureId}`,
+        endpointPath: '/ingest/economy',
+        accountId: this.#accountId,
+        attempt: 1,
+        body: {
+          capture_id: captureId,
+          day,
+          observed_at: observedAt,
+          region,
+          kind: 'daily_delta',
+          ...(totals ? { totals } : {}),
+          carat_deltas: caratDeltas,
+          ...(balances ? { balances } : {})
+        }
+      });
+      return;
+    }
+
+    if (rawKind === 'delta' && isRecord(p.deltas)) {
+      const d = p.deltas;
+      const totals: Record<string, unknown> = {};
+      const addSigned = (rawVal: unknown, inKey: string, outKey: string) => {
+        const v = asInt(rawVal);
+        if (v === null || v === 0) return;
+        if (v > 0) totals[inKey] = v;
+        else totals[outKey] = Math.abs(v);
+      };
+      addSigned(d.carats_free, 'carats_free_in', 'carats_free_out');
+      addSigned(d.carats_paid, 'carats_paid_in', 'carats_paid_out');
+      addSigned(d.monies, 'monies_in', 'monies_out');
+      addSigned(d.support_points, 'support_points_in', 'support_points_out');
+      addSigned(d.friend_points, 'friend_points_in', 'friend_points_out');
+      addSigned(d.club_points, 'club_points_in', 'club_points_out');
+      const tpDelta = asInt(d.tp);
+      if (tpDelta !== null && tpDelta !== 0) {
+        if (tpDelta < 0) totals.tp_used = Math.abs(tpDelta);
+        else totals.tp_recovered = tpDelta;
+      }
+      const rpDelta = asInt(d.rp);
+      if (rpDelta !== null && rpDelta !== 0) {
+        if (rpDelta < 0) totals.rp_used = Math.abs(rpDelta);
+        else totals.rp_recovered = rpDelta;
+      }
+      const fansDelta = asInt(d.fans);
+      if (fansDelta !== null && fansDelta > 0) totals.fans_gained = fansDelta;
+      if (isRecord(d.items)) {
+        const itemsIn: Record<string, number> = {};
+        const itemsOut: Record<string, number> = {};
+        for (const [k, rawVal] of Object.entries(d.items)) {
+          const v = asInt(rawVal);
+          if (v === null || v === 0) continue;
+          if (v > 0) itemsIn[k] = v;
+          else itemsOut[k] = Math.abs(v);
+        }
+        if (Object.keys(itemsIn).length > 0) totals.items_in = itemsIn;
+        if (Object.keys(itemsOut).length > 0) totals.items_out = itemsOut;
+      }
+      const caratFreeDelta = asInt(d.carats_free);
+      const caratPaidDelta = asInt(d.carats_paid);
+      const caratDeltas =
+        (caratFreeDelta !== null && caratFreeDelta !== 0) ||
+        (caratPaidDelta !== null && caratPaidDelta !== 0)
+          ? [
+              {
+                observed_at: observedAt,
+                source: typeof p.source === 'string' && p.source ? p.source : 'other',
+                ...(caratFreeDelta !== null && caratFreeDelta !== 0
+                  ? { free: caratFreeDelta }
+                  : {}),
+                ...(caratPaidDelta !== null && caratPaidDelta !== 0
+                  ? { paid: caratPaidDelta }
+                  : {}),
+                ...(balances && asInt(balances.carats_free) !== null
+                  ? { after_free: asInt(balances.carats_free) }
+                  : {}),
+                ...(balances && asInt(balances.carats_paid) !== null
+                  ? { after_paid: asInt(balances.carats_paid) }
+                  : {})
+              }
+            ]
+          : [];
+      if (Object.keys(totals).length === 0 && caratDeltas.length === 0 && !balances) return;
+      this.#enqueue({
+        dedupeKey: `economy:${captureId}`,
+        endpointPath: '/ingest/economy',
+        accountId: this.#accountId,
+        attempt: 1,
+        body: {
+          capture_id: captureId,
+          day,
+          observed_at: observedAt,
+          region,
+          kind: 'daily_delta',
+          ...(Object.keys(totals).length > 0 ? { totals } : {}),
+          carat_deltas: caratDeltas,
+          ...(balances ? { balances } : {})
+        }
+      });
+      return;
+    }
+
+    const legacyBalances: Record<string, unknown> = {};
+    const carats = asInt(p.carats);
+    if (carats !== null && carats >= 0) legacyBalances.carats_free = carats;
+    const monies = asInt(p.monies);
+    if (monies !== null && monies >= 0) legacyBalances.monies = monies;
+    const supportPt = asInt(p.support_pt) ?? asInt(p.support_points);
+    if (supportPt !== null && supportPt >= 0) legacyBalances.support_points = supportPt;
+    const friendPt = asInt(p.friend_pt) ?? asInt(p.friend_points);
+    if (friendPt !== null && friendPt >= 0) legacyBalances.friend_points = friendPt;
+    const clubPt = asInt(p.club_pt) ?? asInt(p.club_points);
+    if (clubPt !== null && clubPt >= 0) legacyBalances.club_points = clubPt;
+    if (isRecord(p.items) && Object.keys(p.items).length > 0) legacyBalances.items = p.items;
+    if (Object.keys(legacyBalances).length === 0) return;
+
     this.#enqueue({
-      dedupeKey: `economy:${envelope.messageId}`,
+      dedupeKey: `economy:${captureId}`,
       endpointPath: '/ingest/economy',
       accountId: this.#accountId,
       attempt: 1,
       body: {
-        region: normalizeRegion(p.region ?? envelope.region),
-        carats: Math.max(0, asInt(p.carats) ?? 0),
-        monies: Math.max(0, asInt(p.monies) ?? 0),
-        support_pt: Math.max(0, asInt(p.support_pt) ?? 0),
-        friend_pt: Math.max(0, asInt(p.friend_pt) ?? 0),
-        club_pt: Math.max(0, asInt(p.club_pt) ?? 0),
-        items,
-        captured_at: typeof p.captured_at === 'string' ? p.captured_at : envelope.timestamp
+        capture_id: captureId,
+        day,
+        observed_at: observedAt,
+        region,
+        kind: 'snapshot',
+        carat_deltas: [],
+        balances: legacyBalances
       }
     });
   }
@@ -1114,8 +1330,12 @@ export class CompanionIngestForwarder {
     if (!isRecord(envelope.payload)) return;
     const p = envelope.payload;
     const cmId = asInt(p.cm_id);
-    const entries = Array.isArray(p.entries) ? p.entries : [];
-    if (cmId === null || entries.length === 0) return;
+    const stats = Array.isArray(p.stats)
+      ? p.stats
+      : Array.isArray(p.entries)
+        ? p.entries
+        : [];
+    if (cmId === null || cmId <= 0 || stats.length === 0) return;
 
     this.#enqueue({
       dedupeKey: `cm-stats:${cmId}:${envelope.messageId}`,
@@ -1125,7 +1345,7 @@ export class CompanionIngestForwarder {
       body: {
         cm_id: cmId,
         region: normalizeRegion(p.region ?? envelope.region),
-        entries
+        stats
       }
     });
   }
@@ -1154,8 +1374,15 @@ export class CompanionIngestForwarder {
     if (!isRecord(envelope.payload)) return;
     const p = envelope.payload;
     const heroesId = asInt(p.heroes_id);
-    const entries = Array.isArray(p.entries) ? p.entries : [];
-    if (heroesId === null || heroesId <= 0 || entries.length === 0) return;
+    const borders = Array.isArray(p.borders) ? p.borders : [];
+    const rankingEntries = Array.isArray(p.ranking_entries)
+      ? p.ranking_entries
+      : Array.isArray(p.entries)
+        ? p.entries
+        : [];
+    if (heroesId === null || heroesId <= 0 || (borders.length === 0 && rankingEntries.length === 0)) {
+      return;
+    }
 
     this.#enqueue({
       dedupeKey: `loh-rankings:${heroesId}:${envelope.messageId}`,
@@ -1165,7 +1392,8 @@ export class CompanionIngestForwarder {
       body: {
         heroes_id: heroesId,
         region: normalizeRegion(p.region ?? envelope.region),
-        entries,
+        borders,
+        ranking_entries: rankingEntries,
         observed_at: typeof p.observed_at === 'string' ? p.observed_at : envelope.timestamp
       }
     });
@@ -1230,7 +1458,7 @@ export class CompanionIngestForwarder {
               : asInt(entry.trophy_id);
         if (itemId === null) return null;
         return {
-          kind,
+          kind: kind === 'mission' ? 'achievement' : kind,
           item_id: itemId,
           meta_json: compactAchievementMeta(kind, entry),
           unlocked_at: typeof entry.unlocked_at === 'string' ? entry.unlocked_at : undefined
