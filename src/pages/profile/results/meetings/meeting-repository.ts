@@ -100,12 +100,12 @@ export function readSavedRaces(value: unknown, account: string) {
 }
 
 export async function savedRaces(account: string, offset: number, signal: AbortSignal) {
-  // Include older CM recordings that have no cup ID or use the long source name.
+  // Backend matches both 'cm' and legacy 'champions_meeting' when race_kind=cm.
   const limit = 200;
   const response = await appHttp.request<unknown>(
     '/api/v4/companion/replays/' + encodeURIComponent(account),
     {
-      query: { limit, offset },
+      query: { race_kind: 'cm', limit, offset },
       signal,
       cache: 'no-store'
     }
