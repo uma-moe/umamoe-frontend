@@ -79,6 +79,7 @@
   let moreAside = $state(false);
 
   const pinnedCount = $derived(pinnedColumns ?? rowHeadingCount(columns) ?? 0);
+  const awaitingFirstRows = $derived(rows.length > 0 && virtualRange.end === 0);
 
   const ordered = $derived.by(() => {
     const column = columns.find((c) => c.key === sortKey);
@@ -124,7 +125,7 @@
   $effect(() => {
     const wrap = container;
     const table = tableElement;
-    if (!wrap || !table) return;
+    if (!wrap || !table || awaitingFirstRows) return;
 
     const phone = matchMedia(PHONE_QUERY);
 

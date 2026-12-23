@@ -105,6 +105,12 @@
     offset = 0;
   }
 
+  function openAggregate(trigger: EventTarget | null, upload: CupUpload) {
+    if (trigger instanceof HTMLButtonElement) trigger.focus({ preventScroll: true });
+
+    aggregate = upload;
+  }
+
   function clear() {
     event = '';
     trainer = '';
@@ -434,7 +440,7 @@
                       title +
                       ' / ' +
                       item.record.rate}
-                    onclick={() => (aggregate = item)}
+                    onclick={(click) => openAggregate(click.currentTarget, item)}
                   >
                     {item.record.rate}
                   </Button>

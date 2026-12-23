@@ -87,6 +87,14 @@
     };
   }
 
+  function toggleAggregate(event: MouseEvent) {
+    if (event.currentTarget instanceof HTMLButtonElement) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+
+    expandedCup = expanded ? undefined : cup;
+  }
+
   function collapse(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented || !expanded) return;
     if (!(event.target instanceof Element) || !container?.contains(event.target)) return;
@@ -216,7 +224,7 @@
               ariaExpanded={expanded}
               ariaControls={overviewId}
               icon="chart"
-              onclick={() => (expandedCup = expanded ? undefined : cup)}
+              onclick={toggleAggregate}
             >
               {expanded ? 'Collapse' : 'Aggregated WR'}
             </Button>

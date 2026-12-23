@@ -15,6 +15,22 @@
   let drawing: SVGSVGElement | undefined = $state();
   const id = $props.id();
   const fillOnly = $derived((renderedWidth || size) < FILL_ONLY_WIDTH);
+
+  function measureMark(mark: HTMLElement) {
+    // Let the loading frame settle before observing marks that may disappear on first paint.
+    const observer = new ResizeObserver(() => (renderedWidth = mark.clientWidth));
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => observer.observe(mark));
+    });
+
+    return {
+      destroy() {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      }
+    };
+  }
+
   $effect(() => {
     if (!animated) return;
     const preference = window.matchMedia('(prefers-reduced-motion: no-preference)');
@@ -37,7 +53,7 @@
   <span
     class="mark loading-mark"
     class:fill-only={fillOnly}
-    bind:clientWidth={renderedWidth}
+    use:measureMark
     style:width={fluid ? '100%' : size + 'px'}
     style:height={fluid ? '100%' : size + 'px'}
     style:--logo-stroke={Math.max(6, 900 / (renderedWidth || size))}

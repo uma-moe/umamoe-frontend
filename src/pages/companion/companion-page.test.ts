@@ -208,7 +208,7 @@ describe('Companion R2 navigation, route, and label renames', () => {
   });
 
   it('keeps /companion/setup, /companion/settings, and /companion/planner in SAFE_RETURN_PATHS and defaults LoginPage to /companion/setup', () => {
-    const authSource = readFileSync(path.resolve('src/services/auth/auth-state.ts'), 'utf8');
+    const authSource = readFileSync(path.resolve('src/services/auth/auth-login.ts'), 'utf8');
     const loginSource = readFileSync(path.resolve('src/pages/auth/LoginPage.svelte'), 'utf8');
 
     expect(authSource).toContain("'/companion/setup'");

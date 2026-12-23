@@ -184,6 +184,7 @@ a.trainee::after {
   z-index: 1;
   justify-self: end;
   --action-size: 30px;
+  --control-height: var(--action-size);
   --actions-width: calc(2 * var(--action-size) + var(--space-1));
   min-width: var(--actions-width);
 }
