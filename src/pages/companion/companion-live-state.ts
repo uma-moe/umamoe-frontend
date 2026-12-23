@@ -1201,61 +1201,6 @@ export function veteransDeltaCardIds(envelope: ClientEnvelope): number[] {
     .filter((cardId) => cardId > 0);
 }
 
-export function parseCareerFactorsFromVeteransDelta(
-  envelope: ClientEnvelope,
-  activeCardId?: number | null
-): LiveCareerFactorsPayload | null {
-  if (envelope.type !== 'veterans.delta') return null;
-  const list = veteransDeltaEntries(envelope.payload);
-  if (list.length === 0 || list.length > 3) return null;
-
-  const matched =
-    (activeCardId && activeCardId > 0
-      ? list.find((v) => asInt(v.card_id, asInt(v.cardId)) === activeCardId)
-      : undefined) ?? (list.length === 1 ? list[0] : undefined);
-  if (!matched) return null;
-
-  const factors = parseFactorEntries(matched.factor_info_array ?? matched.factors);
-  if (factors.length === 0) return null;
-
-  const stats: [number, number, number, number, number] = isRecord(matched.stats)
-    ? [
-        asInt(matched.stats.speed),
-        asInt(matched.stats.stamina),
-        asInt(matched.stats.power),
-        asInt(matched.stats.guts),
-        asInt(matched.stats.wisdom, asInt(matched.stats.wiz))
-      ]
-    : parseCharaStats(matched);
-  if (stats.every((v) => v <= 0)) return null;
-
-  const skillIds = parseSkillIds(
-    Array.isArray(matched.skill_array) ? matched.skill_array : matched.skills
-  );
-  const winSaddleIds = Array.isArray(matched.win_saddle_id_array)
-    ? matched.win_saddle_id_array.map((v) => asInt(v)).filter((v) => v > 0)
-    : [];
-
-  return {
-    capture_id: envelope.messageId,
-    lineage: parseSparkLineage(matched.succession_chara_array ?? matched.parents),
-    trained_chara_id: asInt(matched.trained_chara_id, asInt(matched.trainedCharaId)),
-    card_id: asInt(matched.card_id, asInt(matched.cardId)),
-    scenario_id: asInt(matched.scenario_id, asInt(matched.scenarioId, 1)),
-    rank_score: asInt(matched.rank_score, asInt(matched.rankScore)),
-    rarity: Math.max(1, asInt(matched.rarity, 3)),
-    stats,
-    aptitudes: parseAptitudesField(matched.aptitudes ?? matched),
-    factors,
-    candidate_factors: [],
-    reroll_count: 0,
-    max_reroll_count: null,
-    skill_ids: skillIds,
-    win_saddle_ids: winSaddleIds,
-    stage: 'finish'
-  };
-}
-
 export function parseLiveRaceResult(envelope: ClientEnvelope): LiveRaceResultPayload | null {
   if (envelope.type !== 'career.race_result' || !isRecord(envelope.payload)) return null;
   const p = envelope.payload;

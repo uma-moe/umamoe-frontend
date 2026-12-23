@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
-import {
-  parseCareerFactorsFromVeteransDelta,
-  parseLiveCareerFactors,
-  parseLiveRaceResult
-} from '../companion-live-state';
+import { parseLiveCareerFactors, parseLiveRaceResult } from '../companion-live-state';
 import {
   analyzeEventChoicesForCareer,
   buildPreviewSpPlan,
@@ -933,7 +929,7 @@ describe('career-sparks: mid-run readiness and exact post-career reroll odds', (
 });
 
 describe('wire parsers and master catalog enrichment', () => {
-  it('parses career.factors, career.race_result, and veterans.delta fallback cleanly', () => {
+  it('parses career.factors and career.race_result cleanly', () => {
     const factorsEnv: ClientEnvelope = {
       protocolVersion: 1,
       messageId: 'm1',
@@ -984,50 +980,6 @@ describe('wire parsers and master catalog enrichment', () => {
     const parsedRace = parseLiveRaceResult(raceEnv);
     expect(parsedRace?.skill_points).toBe(67);
     expect(parsedRace?.fans).toBe(24000);
-
-    const deltaEnv: ClientEnvelope = {
-      protocolVersion: 1,
-      messageId: 'm3',
-      sequence: 3,
-      timestamp: '2026-12-06T00:00:02Z',
-      type: 'veterans.delta',
-      mode: 'delta',
-      payload: {
-        upserts: [
-          {
-            trained_chara_id: 77,
-            card_id: 100601,
-            scenario_id: 1,
-            rank_score: 16200,
-            rarity: 3,
-            speed: 1120,
-            stamina: 620,
-            power: 900,
-            guts: 450,
-            wiz: 650,
-            proper_ground_turf: 7,
-            proper_ground_dirt: 6,
-            proper_distance_short: 3,
-            proper_distance_mile: 7,
-            proper_distance_middle: 7,
-            proper_distance_long: 6,
-            proper_running_style_nige: 3,
-            proper_running_style_senko: 7,
-            proper_running_style_sashi: 7,
-            proper_running_style_oikomi: 4,
-            factor_info_array: [
-              { factor_id: 501, level: 0 },
-              { factor_id: 2201, level: 0 }
-            ],
-            skill_array: [{ skill_id: 200332, level: 1 }],
-            win_saddle_id_array: [1001, 1002]
-          }
-        ]
-      }
-    };
-    const fromDelta = parseCareerFactorsFromVeteransDelta(deltaEnv, 100601);
-    expect(fromDelta?.factors).toEqual([501, 2201]);
-    expect(fromDelta?.stats).toEqual([1120, 620, 900, 450, 650]);
   });
 
   it('parses enriched support effects, race course fields, and factors from master catalog wire JSON', () => {
