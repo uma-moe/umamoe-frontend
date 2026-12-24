@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import { readTraineeLevel } from '@/lib/game-data/cards/trainee-upgrades';
 import { loadTrainingCatalog } from '@/lib/game-data/training-catalog';
 import { appHttp } from '@/services/http/app-http';
@@ -178,6 +179,10 @@ export function summarizeLog(record: unknown, source: LogSource) {
   const trainerAccount =
     identified && typeof account === 'string' && /^\d{1,20}$/.test(account) ? account : undefined;
   const sharing = target.kind === 'owner' ? ownerSharing(fields, target) : undefined;
+  const playerName =
+    source.kind === 'owner'
+      ? 'You'
+      : trainerDisplayName(typeof name === 'string' ? name : null, trainerAccount, '');
 
   return {
     ...(trainerAccount && { trainerAccount }),
@@ -186,7 +191,7 @@ export function summarizeLog(record: unknown, source: LogSource) {
     ...readLogBuild(fields),
     fallback: traineeFallback(card),
     href: source.kind === 'owner' ? ownerRunPath(source.account, ref) : sharedRunPath(ref),
-    name: !redacted && typeof name === 'string' && name.trim() ? name : null,
+    name: redacted ? null : playerName || null,
     card,
     scenario: count(fields.get('scenario_id')),
     turns: count(fields.get('turn_count')),
@@ -207,7 +212,8 @@ export type RunSummary = Omit<ReturnType<typeof summarizeLog>, 'href' | 'turns'>
 export function describeRun(log: Log): RunSummary {
   const { report, run } = log;
   let name = run.redact_trainer ? null : report.playerLabel;
-  if (log.key === 'example.gm') name = 'Grandmasters example';
+  if (log.key.startsWith('mine.')) name = 'You';
+  else if (log.key === 'example.gm') name = 'Grandmasters example';
   else if (log.example) name = log.key === 'example.a' ? 'Example 1' : 'Example 2';
 
   return {

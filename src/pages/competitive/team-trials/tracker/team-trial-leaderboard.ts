@@ -6,6 +6,7 @@ import {
 } from '@/lib/race/capture/team-trial-capture';
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
 import { raceRunnerKey } from '@/lib/race/multi-race-analysis';
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import { scenarioName } from '@/lib/profile/profile-display';
 import { runningStyleName } from '@/lib/race/replay/race-display';
 
@@ -785,6 +786,7 @@ export function buildTeamTrialLeaderboard(
   for (let seq = 0; seq < ttCaptures.length; seq += 1) {
     const { capture, raceIndex } = ttCaptures[seq]!;
     const tt = capture.teamTrial!;
+    const opponent = trainerDisplayName(tt.opponent, undefined, 'Opponent');
     const matchKey = tt.matchKey ?? capture.fileName.replace(/\s+·\s+Race\s+\d+$/, '');
 
     if (tt.unmatchedTeam) {
@@ -977,7 +979,7 @@ export function buildTeamTrialLeaderboard(
         matchKey,
         date: tt.matchDate ?? null,
         dateSource: tt.dateSource ?? null,
-        opponent: tt.opponent ?? 'Unknown opponent',
+        opponent,
         round: tt.round,
         distance,
         distanceCategory,

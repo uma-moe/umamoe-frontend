@@ -295,7 +295,7 @@
               <Button
                 icon="arrow-left"
                 size="sm"
-                variant="secondary"
+                variant="toolbar"
                 disabled={selected === visible[0]}
                 onclick={() => step(-1)}
                 ariaLabel="Previous turn"
@@ -308,7 +308,7 @@
               <Button
                 icon="arrow-right"
                 size="sm"
-                variant="secondary"
+                variant="toolbar"
                 disabled={selected === visible.at(-1)}
                 onclick={() => step(1)}
                 ariaLabel="Next turn"

@@ -5,7 +5,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
-  import MeetingReplay from './MeetingReplay.svelte';
+  import { RaceLauncher } from '../../collection/replays/race-launcher.svelte';
   import {
     readMeetingReplay,
     uniqueReplays,
@@ -35,7 +35,8 @@
   let open = $state(false);
   let attempt = $state(0);
   let checked = $state(0);
-  let selected = $state<{ index: number; focus?: { runner: number; time?: number } }>();
+  const launcher = new RaceLauncher();
+  let selected = $state<number>();
 
   const meeting = $derived(
     open
@@ -109,8 +110,13 @@
     };
   }
 
-  function showRace(index: number, runner?: number, time?: number) {
-    selected = { index, focus: runner == null ? undefined : { runner, time } };
+  function showRace(entries: MeetingPlayback[], index: number, runner?: number, time?: number) {
+    const playback = entries[index];
+    if (!playback) return;
+
+    selected = index;
+    const focus = runner == null ? undefined : { runner, time };
+    void launcher.open(async () => playback.capture, focus);
   }
 </script>
 
@@ -169,21 +175,13 @@
         <Analysis
           captures={result.captures}
           raceContext={result.raceContext}
-          activeRaceIndex={selected?.index}
-          onselectrace={showRace}
-          onreplay={showRace}
+          activeRaceIndex={selected}
+          onselectrace={(index, runner) => showRace(result.entries, index, runner)}
+          onreplay={(index, runner, time) => showRace(result.entries, index, runner, time)}
         />
 
-        {#if selected}
-          {@const playback = result.entries[selected.index]}
-          {#if playback}
-            <MeetingReplay
-              {playback}
-              title={playback.lobby ? title : title + ' / Race ' + (selected.index + 1)}
-              focus={selected.focus}
-              onclose={() => (selected = undefined)}
-            />
-          {/if}
+        {#if launcher.error}
+          <p role="alert">{launcher.error}</p>
         {/if}
       {:else}
         <EmptyState

@@ -87,6 +87,44 @@ describe('trainer records', () => {
     expect(percent(0, 0)).toBe('-');
   });
 
+  it.each([4, 5, 6])(
+    'counts a legacy group %i and its replay as one final in either order',
+    (group) => {
+      const raw = {
+        cm_id: 3,
+        round_no: group,
+        league: 'graded',
+        final_rank: 3,
+        wins: 0,
+        losses: 1
+      };
+      const replay = { cm_id: 3, round_no: 3, wins: 0, losses: 1 };
+      const otherCup = { ...raw, cm_id: 1 };
+
+      for (const pair of [
+        [raw, replay],
+        [replay, raw]
+      ]) {
+        const rounds = readRounds([...pair, otherCup]);
+        const cups = meetingResults(rounds, [], catalog.meetings);
+
+        expect(rounds).toHaveLength(2);
+        expect(cups[0]?.rounds).toMatchObject([{ round: 3, final: 3, league: 'graded' }]);
+        expect(cups[0]?.record).toMatchObject({ races: 1, label: '0W / 1L' });
+        expect(cups[1]?.rounds).toMatchObject([{ round: 3 }]);
+      }
+    }
+  );
+
+  it('keeps canonical final results and recovers missing placement without combining totals', () => {
+    const rounds = readRounds([
+      { cm_id: 3, round_no: 3, wins: 1, losses: 0 },
+      { cm_id: 3, round_no: 5, wins: 0, losses: 1, final_rank: 1 }
+    ]);
+
+    expect(rounds).toMatchObject([{ round: 3, wins: 1, losses: 0, final: 1 }]);
+  });
+
   it('counts unplaced finishes in League of Heroes race totals', () => {
     const records = readLeagues([{ heroes_id: 7, league_score: 24500, ranking: 72 }]);
     const runners = readRunners(

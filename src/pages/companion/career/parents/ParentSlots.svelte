@@ -175,7 +175,6 @@
   {#if pins.slot2?.trainerId && !pins.slot2.isFollowed}
     {@const trainerId = pins.slot2.trainerId}
     <div class="rental">
-      <span>{trainerId}</span>
       <Button
         size="sm"
         variant="secondary"

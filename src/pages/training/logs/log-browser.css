@@ -137,6 +137,7 @@ p {
     display: none;
   }
   .order :global(a.ui-button) {
+    --button-icon-size: 18px;
     width: var(--control-height);
     padding: 0;
   }

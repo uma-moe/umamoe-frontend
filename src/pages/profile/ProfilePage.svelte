@@ -40,10 +40,9 @@
 </script>
 
 <svelte:head>
-  <title>Trainer {accountId} / uma.moe</title>
   <meta
     name="description"
-    content={`Uma Musume trainer profile for ${accountId}.`}
+    content="Umamusume profile, fan history and shared veterans."
   />
 </svelte:head>
 

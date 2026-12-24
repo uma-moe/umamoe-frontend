@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { finishGapLabel } from './replay-results';
+import { capture, runner } from '../simulation/race-simulation-fixtures';
+import { finishGapLabel, raceResultRows } from './replay-results';
+
+it('omits a captured owner ID from race results and keeps the other username', () => {
+  const race = capture([
+    runner(0, { raw: { owner_viewer_id: 123456789012 }, trainerName: '123456789012' }),
+    runner(1, { trainerName: 'Kaori' })
+  ]);
+
+  const rows = raceResultRows(race, new Map());
+
+  expect(rows.map((row) => row.trainer)).toEqual(['', 'Kaori']);
+});
 
 describe('finishGapLabel', () => {
   it('keeps one decimal for gaps of a metre or more', () => {

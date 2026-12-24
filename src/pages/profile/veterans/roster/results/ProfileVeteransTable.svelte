@@ -193,6 +193,7 @@
           </td>
           <td class="table-details">
             <IconButton
+              variant="toolbar"
               icon="arrow-right"
               label={'Open ' + item.name + ' details'}
               onclick={() => ondetails(item.veteran)}

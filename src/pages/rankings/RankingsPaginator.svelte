@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Icon from '@/components/Icon.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import type { PagedResult } from '@/pages/clubs/community-types';
   import { pageSizeOptions } from './rankings-options';
@@ -30,29 +30,20 @@
       ? `${(page - 1) * Number(pageSize) + 1}–${Math.min(page * Number(pageSize), result.total)} of ${result.total}`
       : '0 of 0'}
   </strong>
-  <button
-    type="button"
-    aria-label="Previous page"
+  <IconButton
+    variant="toolbar"
+    icon="arrow-left"
+    label="Previous page"
     disabled={page <= 1}
     onclick={() => onpage(page - 1)}
-  >
-    <Icon
-      name="chevron"
-      size={17}
-    />
-  </button>
-  <button
-    class="next"
-    type="button"
-    aria-label="Next page"
+  />
+  <IconButton
+    variant="toolbar"
+    icon="arrow-right"
+    label="Next page"
     disabled={page >= (result?.totalPages ?? 1)}
     onclick={() => onpage(page + 1)}
-  >
-    <Icon
-      name="chevron"
-      size={17}
-    />
-  </button>
+  />
 </div>
 
 <style>
@@ -75,29 +66,10 @@
     font-weight: 500;
     text-align: center;
   }
-  .mat-paginator > button {
-    width: 42px;
-    height: 42px;
-    display: grid;
-    place-items: center;
-    border: 0;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-  .mat-paginator > button:first-of-type :global(svg) {
-    transform: rotate(90deg);
-  }
-  .mat-paginator > button.next :global(svg) {
-    transform: rotate(-90deg);
-  }
-  .mat-paginator > button:disabled {
-    opacity: 0.28;
-  }
   @media (max-width: 768px) {
     .mat-paginator {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 44px 44px;
+      grid-template-columns: minmax(0, 1fr) repeat(2, var(--control-height));
       gap: 4px;
       padding: 8px 12px;
     }
@@ -113,10 +85,6 @@
       grid-column: 1;
       text-align: right;
       padding-right: 16px;
-    }
-    .mat-paginator > button {
-      width: var(--touch-target);
-      height: var(--touch-target);
     }
   }
 </style>

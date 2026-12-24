@@ -85,19 +85,69 @@ it('combines fresh qualifier odds with the same final and measures the effect of
   expect(captured?.observed.atLeast).toBeCloseTo(0.5);
 });
 
-it('keeps the whole cup on captured odds until every matched qualifier has fresh draws', () => {
+it('compares the same qualifiers and fixed final when only some have random moods', () => {
   const outcomes = readOutcomes([
-    { ...race, dealt_team_wins: 0, can_draw_moods: true },
-    { ...race, race_num: 2, dealt_team_wins: null, can_draw_moods: true },
-    { ...race, race_num: 3 }
+    { ...race, team_wins: 600, dealt_team_wins: 0, can_draw_moods: true },
+    { ...race, race_num: 2, dealt_team_wins: null, can_draw_moods: true, won: true },
+    { ...race, race_num: 3, can_draw_moods: false, won: true },
+    { ...race, round_no: 3, team_wins: 400, won: true }
+  ]);
+
+  const random = cupMoods(outcomes, 'dealt');
+  const recorded = cupMoods(outcomes, 'captured');
+  const all = cupMoods(outcomes, 'all');
+
+  expect(random).toMatchObject({ paired: true, partial: true, missing: 2, moodGap: 30 });
+  expect(random.pending).toEqual([outcomes[1]]);
+  expect(random.sample).toEqual([outcomes[0], outcomes[3]]);
+  expect(recorded.sample).toEqual(random.sample);
+  expect(compareWins(random.sample, random.mode)).toMatchObject({
+    races: 2,
+    wins: 1,
+    calculated: '20%'
+  });
+  expect(compareWins(recorded.sample, recorded.mode)).toMatchObject({
+    races: 2,
+    wins: 1,
+    calculated: '50%'
+  });
+  expect(all.sample).toEqual(outcomes);
+  expect(all.moodGap).toBeNull();
+  expect(compareWins(all.sample, all.mode)).toMatchObject({ races: 4, wins: 3, calculated: '25%' });
+  expect(() => compareWins(outcomes, 'dealt')).toThrow('Missing CM mood draws');
+});
+
+it('keeps recorded WR and skips recovery without explicit permission to draw', () => {
+  const outcomes = readOutcomes([
+    { ...race, team_wins: 800, replay_available: true },
+    { ...race, race_num: 2, can_draw_moods: false, replay_id: 'saved' }
   ]);
 
   const moods = cupMoods(outcomes, 'dealt');
 
-  expect(moods).toMatchObject({ paired: false, mode: 'captured', missing: 2, moodGap: null });
-  expect(moods.pending).toEqual([outcomes[1]]);
-  expect(compareWins(outcomes, moods.mode)?.races).toBe(3);
-  expect(() => compareWins(outcomes, 'dealt')).toThrow('Missing CM mood draws');
+  expect(moods).toMatchObject({
+    paired: false,
+    mode: 'captured',
+    missing: 2,
+    moodGap: null,
+    pending: []
+  });
+  expect(compareWins(moods.sample, moods.mode)?.calculated).toBe('40%');
+});
+
+it('preserves replays without displaying recorded win rates as random estimates', () => {
+  const outcomes = readOutcomes([
+    { ...race, dealt_team_wins: 0, replay_available: true },
+    { ...race, race_num: 2, team_wins: 900, replay_available: true }
+  ]);
+
+  const random = meetingFields([], outcomes, 'dealt');
+  const recorded = meetingFields([], outcomes, 'captured');
+
+  expect(random[0]?.winChance).toBe(0);
+  expect(random[1]?.winChance).toBeUndefined();
+  expect(random[1]?.replay).toMatchObject({ round: 2, race: 2 });
+  expect(recorded[1]?.winChance).toBe(0.9);
 });
 
 it('uses only recorded odds when a cup has just a final', () => {

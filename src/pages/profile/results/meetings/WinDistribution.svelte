@@ -22,6 +22,7 @@
   const active = $derived(visible[highlighted - first] ?? summary.observed);
   const maximum = $derived(Math.max(...visible.map((row) => row.chance)));
   const expectedPosition = $derived((100 * (summary.expected - first + 0.5)) / visible.length);
+  const crowded = $derived(!full && visible.length > 12);
   const detail = $derived(
     (active.wins === 1 ? '1 win' : active.wins + ' wins') +
       ', exactly ' +
@@ -73,6 +74,7 @@
 <ChartFrame
   {id}
   title="Win totals"
+  plain
   description="Each bar shows the probability of a win total across the matched races. The dashed line marks expected wins. Standard deviation measures how much the win count typically varies. The focused range keeps at least 99.9% of the probability and the recorded result."
   compact
 >
@@ -111,6 +113,7 @@
   <div
     class="chart"
     class:full
+    class:crowded
   >
     <div
       class="scale"

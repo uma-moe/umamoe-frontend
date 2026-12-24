@@ -45,12 +45,9 @@ small {
   gap: var(--space-2);
   min-width: 0;
 }
-.choice :global(.ui-button) {
-  padding: 0;
-  width: var(--control-height);
-  min-width: var(--control-height);
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
+.choice :global(.row-action) {
+  --action-size: var(--control-height);
+  flex: none;
 }
 .action {
   display: grid;

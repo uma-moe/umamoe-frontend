@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import type { ActivityScore } from '@/lib/activity/activity-types';
   import {
     averageCareersPerDay,
@@ -19,6 +20,7 @@
 
   let { score }: { score: ActivityScore } = $props();
 
+  const name = $derived(trainerDisplayName(score.trainer_name, score.viewer_id));
   const date = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
@@ -44,8 +46,7 @@
   <header>
     <div class="trainer">
       <div>
-        <h2 title={score.trainer_name ?? undefined}>{score.trainer_name || 'Unknown Trainer'}</h2>
-        <span>ID {score.viewer_id}</span>
+        <h2 title={name}>{name}</h2>
       </div>
       <div>
         {#if score.circle_id != null}

@@ -136,8 +136,11 @@ test('retry resumes at the first missing qualifier after a mood draw fails', asy
 
   await page.goto(report);
   await page.getByRole('button', { name: 'Calculate mood draws' }).click();
-  await expect(page.getByText('Mood draws stopped. Completed races are saved.')).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Recorded moods' })).toBeChecked();
+  await expect(
+    page.getByText('Could not draw moods for 1 race. Completed draws are saved.')
+  ).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Random moods' })).toBeChecked();
+  await expect(page.getByRole('region', { name: 'Matched races' })).toContainText('2 of 2 won');
   await page.getByRole('button', { name: 'Retry mood draws' }).click();
 
   await expect(page.getByRole('radio', { name: 'Random moods' })).toBeChecked();
@@ -214,7 +217,7 @@ test('CM Logs show the teams from the chosen race and clear them for missing lin
   await page.getByRole('button', { name: /Aggregated WR \/ Parity Trainer/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Aggregated WR' });
   const teams = dialog.getByRole('region', { name: 'Selected race teams' });
-  const trainer = teams.getByRole('group', { name: 'Trainer team' });
+  const trainer = teams.getByRole('group', { name: 'Parity Trainer' });
 
   await dialog.getByRole('button', { name: /Round 1 \/ Race 1 \/ Win/ }).click();
   await expect(teams.getByRole('group')).toHaveCount(3);
@@ -243,10 +246,93 @@ test('eligible owners can complete mood draws from the Logs dialog', async ({ pa
   await page.goto('/logs/cm?event=1');
   await page.getByRole('button', { name: /Aggregated WR \/ Parity Trainer/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Aggregated WR' });
-  await expect(dialog.getByRole('radio', { name: 'Recorded moods' })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Random moods' })).toBeChecked();
+  await expect(dialog.getByText('1 of 2 qualifiers paired')).toBeVisible();
   await dialog.getByRole('button', { name: 'Calculate mood draws' }).click();
 
   await expect(dialog.getByRole('radio', { name: 'Random moods' })).toBeChecked();
   await expect(dialog.getByRole('region', { name: 'Matched win rates' })).toContainText('40%');
   await expect(dialog.getByRole('slider')).toHaveAttribute('aria-valuetext', /exactly 32\.00%/i);
+});
+
+test('partial draws compare identical races and keep every recorded result accessible', async ({
+  page
+}) => {
+  await communityCup(page);
+  await page.route(cm + '/win-rates*', (route) =>
+    route.fulfill({ json: [simulated[0], second, final] })
+  );
+
+  await page.goto('/logs/cm?event=1');
+  await page.getByRole('button', { name: /Aggregated WR \/ Parity Trainer/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Aggregated WR' });
+  const totals = dialog.getByRole('region', { name: 'Matched win rates' });
+  const rate = totals.locator('.kpi').filter({ hasText: 'Calculated WR' });
+  const missingRace = dialog.getByRole('button', { name: /Round 2 \/ Race 1 \/ Loss/ });
+  await expect(dialog.getByText('1 of 2 qualifiers paired')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Calculate mood draws' })).toHaveCount(0);
+  await expect(totals).toContainText('2 of 2 won');
+  await expect(rate).toContainText('20%');
+  await expect(missingRace).toHaveCount(0);
+
+  await dialog.getByRole('radio', { name: 'Recorded moods' }).click();
+  await expect(totals).toContainText('2 of 2 won');
+  await expect(rate).toContainText('50%');
+  await expect(missingRace).toHaveCount(0);
+
+  await dialog.getByRole('radio', { name: 'All recorded' }).click();
+  await expect(totals).toContainText('2 of 3 won');
+  await expect(missingRace).toBeVisible();
+  await expect(dialog.getByText('Recorded mood effect')).toHaveCount(0);
+});
+
+test('one invalid race does not block later qualifiers or send completed draws again', async ({
+  page
+}) => {
+  await ownerCup(page);
+  const pending = [first, second].map((row) => ({ ...row, can_draw_moods: true }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: [...pending, final] }));
+  const requests: number[] = [];
+  await page.route(cm + '/win-rates/**/mood-draws', (route) => {
+    const round = Number(new URL(route.request().url()).pathname.split('/').at(-3));
+    requests.push(round);
+    if (requests.length === 1) return route.fulfill({ status: 400 });
+
+    return route.fulfill({ json: simulated[round - 1] });
+  });
+
+  await page.goto(report);
+  await page.getByRole('button', { name: 'Calculate mood draws' }).click();
+  await expect(page.getByText('1 of 2 qualifiers paired')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Matched races' })).toContainText('1 of 2 won');
+  await page.getByRole('button', { name: 'Retry mood draws' }).click();
+
+  await expect(page.getByRole('region', { name: 'Matched races' })).toContainText('2 of 3 won');
+  await expect(page.getByRole('radio', { name: 'All recorded' })).toHaveCount(0);
+  expect(requests).toEqual([1, 2, 1]);
+});
+
+test('repeated simulator failures pause a long batch without substituting recorded moods', async ({
+  page
+}) => {
+  await ownerCup(page);
+  const pending = Array.from({ length: 10 }, (_, index) => ({
+    ...first,
+    race_num: index + 1,
+    can_draw_moods: true
+  }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: pending }));
+  let requests = 0;
+  await page.route(cm + '/win-rates/**/mood-draws', (route) => {
+    requests++;
+    return route.fulfill({ status: 503 });
+  });
+
+  await page.goto(report);
+  await page.getByRole('button', { name: 'Calculate mood draws' }).click();
+
+  await expect(page.getByText(/Paused after 3 failed draws/)).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Random moods' })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Recorded moods' })).toBeChecked();
+  expect(requests).toBe(3);
 });

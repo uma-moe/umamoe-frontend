@@ -67,6 +67,7 @@
       onchange={(value) => (unit = value === 'carats' ? 'carats' : 'pulls')}
     />
     {#if buckets.length > 1}<IconButton
+        variant="toolbar"
         icon="chart"
         label="Volume bars"
         title={bars ? 'Show running total' : 'Show volume per ' + period}

@@ -166,7 +166,7 @@ test("a named public report links back to the same trainer's shared runs", async
   await page.goto(trainer + '/runs');
   await page.getByRole('link', { name: /^Open run for / }).click();
   await expect(page).toHaveURL('/run/shared-one');
-  const back = page.getByRole('link', { name: 'Trainer runs', exact: true });
+  const back = page.getByRole('link', { name: 'More runs', exact: true });
   await expect(back).toHaveAttribute('href', trainer + '/runs');
   await back.click();
   await expect(page.getByRole('heading', { name: 'Public runs' })).toBeVisible();

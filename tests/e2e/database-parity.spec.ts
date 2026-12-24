@@ -7,7 +7,7 @@ test('Database keeps populated Angular results, filter modes, sharing, and Train
   isMobile
 }) => {
   await mockDatabase(page);
-  await page.route(gameArt('support-cards/30189/half.webp'), (route) =>
+  await page.route('**/art/support-cards/30189/half.webp', (route) =>
     route.fulfill({ status: 404, body: '' })
   );
 
@@ -20,7 +20,7 @@ test('Database keeps populated Angular results, filter modes, sharing, and Train
   await page.goto('/database?trainer_id=123456789012');
   await expect(page.getByText('Parity Trainer').first()).toBeVisible();
   await expect(page.getByText('25 records found')).toBeVisible();
-  await expect(page.getByTitle('Copy trainer ID 123456789012')).toBeVisible();
+  await expect(page.getByTitle('Copy trainer ID').first()).toBeVisible();
   await page.locator('.support-card-section').scrollIntoViewIfNeeded();
   await expect(page.locator('.support-card-section img')).toHaveAttribute(
     'src',
@@ -803,7 +803,7 @@ test('Database retains the P1–P2 race summary and support limit breaks without
 
   await page.goto(`/database?filters=${encodeURIComponent(filters)}`);
   const cards = page.locator('.inheritance-card');
-  const first = cards.filter({ has: page.getByTitle('Copy trainer ID 123456789012') });
+  const first = cards.first();
   const summary = first.getByLabel('Inheritance summary');
   const crossRace = summary.locator('.cross-race');
   await expect(crossRace.locator('strong')).toHaveText('3');

@@ -1,0 +1,51 @@
+.races {
+  display: grid;
+  --columns: 5;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--space-1);
+}
+.race :global(.ui-button) {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--result) 5%, var(--factor-field-bg));
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.race :global(.ui-button > span) {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
+}
+.outcome {
+  justify-content: space-between;
+  width: min(100%, 42px);
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+.history .race :global(.ui-button:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--result) 13%, var(--factor-field-bg));
+  border-color: var(--border-strong);
+}
+.history .race :global(.ui-button[aria-pressed='true']:enabled) {
+  background: color-mix(in srgb, var(--result) 20%, var(--factor-field-bg));
+  border-color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+}
+@container chance (min-width: 530px) {
+  .races:not(.solo) {
+    --columns: 10;
+  }
+}
+@container chance (min-width: 1100px) {
+  .races:not(.solo) {
+    --columns: 20;
+  }
+}

@@ -23,10 +23,10 @@
       .map((member) => runningStyleName(member.result?.runningStyle, true))
       .join(' / ');
     const record = `${percent(team.wins, team.races.length)} (${team.wins}/${team.races.length})`;
-    const label = team.isPlayer ? `${team.trainer} (Your team)` : team.trainer;
+
     return {
       value: team.id,
-      label,
+      label: team.trainer,
       image: portrait(team.members[0]?.cardId),
       description: `${styles}, ${record}`
     };

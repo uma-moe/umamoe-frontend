@@ -1,8 +1,16 @@
 import { createRequestPacer } from '@/services/http/request-pacer';
 import { appHttp } from '@/services/http/app-http';
+import { meetingRound } from '../race-fields';
 import { fields } from '../../records/records-data';
 import type { MatchupUpload } from './matchup-input';
-import { readOutcome, readOutcomes, readSimulation, sameLobby, type Lobby } from './win-rates';
+import {
+  readOutcome,
+  readOutcomes,
+  readSimulation,
+  sameLobby,
+  type Lobby,
+  type LobbyOutcome
+} from './win-rates';
 
 function url(account: string) {
   return '/api/v4/companion/cm/' + encodeURIComponent(account) + '/win-rates';
@@ -40,7 +48,7 @@ export async function forecastMatchup(account: string, input: MatchupUpload, sig
   return forecast.teamWins;
 }
 
-export async function drawRaceMoods(account: string, lobby: Lobby, signal: AbortSignal) {
+export async function drawRaceMoods(account: string, lobby: LobbyOutcome, signal: AbortSignal) {
   const path = [url(account), lobby.meeting, lobby.round, lobby.race, 'mood-draws'].join('/');
   const result = await simulationRequests.send(
     () =>
@@ -54,11 +62,12 @@ export async function drawRaceMoods(account: string, lobby: Lobby, signal: Abort
   );
 
   const row = readOutcome(result);
-  if (!sameLobby(row, lobby) || row.dealtTeamWins == null) {
+  const sameResult = row.won === lobby.won && row.teamWins === lobby.teamWins;
+  if (!sameLobby(row, lobby) || !sameResult || row.dealtTeamWins == null) {
     throw new Error('Unexpected CM mood simulation result.');
   }
 
-  return row;
+  return { ...lobby, dealtTeamWins: row.dealtTeamWins, canDrawMoods: false };
 }
 
 export interface SavedRace {
@@ -87,11 +96,12 @@ export function readSavedRaces(value: unknown, account: string) {
       continue;
 
     const summary = fields(entry.summary) ? entry.summary : {};
+    const round = raceNumber(summary.round_no);
     rows.push({
       id: entry.replay_id,
       recorded: entry.recorded_at,
       meeting: raceNumber(entry.cm_id) ?? raceNumber(summary.cm_id),
-      round: raceNumber(summary.round_no),
+      round: round == null ? undefined : meetingRound(round),
       race: raceNumber(summary.race_num)
     });
   }

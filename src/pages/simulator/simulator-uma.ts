@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import type { ProfileVeteran } from '@/pages/profile/profile-repository';
 import type { Build, Summary } from '@/pages/competitive/hakuraku-types';
 import {
@@ -262,7 +263,7 @@ function simulatorUmaFromRaceRunner(runner: RaceRunner, teamIds: number[]): Simu
     teamId: teamIndex >= 0 ? teamIndex + 1 : undefined,
     frameOrder: capturedNumber(raw, 'frame_order'),
     fanCount: capturedNumber(raw, 'fan_count'),
-    source: runner.trainerName ?? 'Race analysis',
+    source: trainerDisplayName(runner.trainerName, undefined, 'Race analysis'),
     skills: capturedSkills(raw, runner.cardId),
     trainee: createTrainee({
       speed,

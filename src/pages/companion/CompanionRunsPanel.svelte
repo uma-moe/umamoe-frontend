@@ -553,8 +553,7 @@
 
       {#if !runs.length}
         <p class="runs-muted">
-          No training runs stored for account {accountId} yet. Runs upload automatically while the companion
-          is running.
+          No training runs yet. Runs upload automatically while Companion is running.
         </p>
       {:else}
         <div class="run-list">

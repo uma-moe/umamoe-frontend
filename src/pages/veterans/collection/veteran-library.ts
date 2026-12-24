@@ -150,7 +150,7 @@ export async function importVeteranFiles(files: FileList | File[], accountId = '
     await loadVeteranDrafts(request.scope);
     if (accountId) {
       const count = await sync(accountId, request);
-      return `${count} veteran${count === 1 ? '' : 's'} synced to ${get(workspaces).find((w) => w.accountId === accountId)?.label ?? accountId}.`;
+      return `${count} veteran${count === 1 ? '' : 's'} synced to ${get(workspaces).find((w) => w.accountId === accountId)?.label ?? 'your account'}.`;
     }
 
     return `${total} veteran${total === 1 ? '' : 's'} saved on this device. ${request.userId ? 'Select a linked account to sync your collection.' : 'Sign in to sync them to your account.'}`;
@@ -171,6 +171,6 @@ export async function syncVeteranDrafts(accountId: string, includeLocal = false)
     }
 
     const count = await sync(accountId, request);
-    return `${count} veteran${count === 1 ? '' : 's'} synced to ${get(workspaces).find((w) => w.accountId === accountId)?.label ?? accountId}.${includeLocal ? ' Your device copy is kept.' : ''}`;
+    return `${count} veteran${count === 1 ? '' : 's'} synced to ${get(workspaces).find((w) => w.accountId === accountId)?.label ?? 'your account'}.${includeLocal ? ' Your device copy is kept.' : ''}`;
   });
 }

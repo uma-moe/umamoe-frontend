@@ -271,6 +271,7 @@
     display: none;
   }
   .run-hero-actions :global(.ui-button) {
+    --button-icon-size: 18px;
     padding: 0;
     width: var(--control-height);
   }

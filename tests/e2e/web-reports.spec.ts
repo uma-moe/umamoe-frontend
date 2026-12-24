@@ -436,7 +436,7 @@ test('read a CM final and open an archived race for the same trainer', async ({ 
   await expect(page.locator('.lineup')).toHaveCount(2);
   await expect(page.locator('.lineup').last()).toContainText('#2');
   await page.getByRole('radio', { name: 'Finish order', exact: true }).click();
-  await expect(page.locator('.finish-order li').first()).toContainText('Trainer team');
+  await expect(page.locator('.finish-order li').first()).toContainText('You');
   await expect(page.locator('.finish-order li').last()).toContainText('Team 2');
   await page.getByRole('button', { name: 'Close file' }).click();
   await expect(page.locator('.lineup')).toHaveCount(0);

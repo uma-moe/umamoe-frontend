@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './fixtures/test';
 import catalog from '../fixtures/resources/profile_catalog.json' with { type: 'json' };
 import { accountId, mockRecordsAccess, profile } from './fixtures/api';
+import { captureFile } from './fixtures/race-capture';
 
 const api = '**/api/v4/companion/';
 const meeting = {
@@ -483,3 +484,282 @@ for (const kind of ['cm', 'loh'] as const) {
     }
   );
 }
+
+test('one public final has one result and a full lineup without simulation data', async ({
+  page,
+  context
+}) => {
+  await mockRecordsAccess(context);
+  const cm = api + 'cm/' + accountId;
+  const final = { cm_id: 1, round_no: 3, wins: 0, losses: 1 };
+  await page.route(cm, (route) =>
+    route.fulfill({ json: [final, { ...final, round_no: 5, final_rank: 3 }] })
+  );
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: [] }));
+  const replay = {
+    share_id: 'final-share',
+    race_kind: 'cm',
+    recorded_at: '2026-12-24T00:08:00Z',
+    cm_id: 1,
+    race_id: 600039,
+    summary: {
+      round_no: 3,
+      race_num: 1,
+      overview: {
+        winner_card_id: 100601,
+        lineup_card_ids: [100101, 100201, 101101, 100301, 100501, 100701, 100801, 100601],
+        lineup_ranks: [2, 3, 4, 5, 6, 7, 8, 9],
+        best_rank: 3,
+        best_card_id: 100201
+      }
+    }
+  };
+  const requests: string[] = [];
+  await page.route(api + 'replays/**', (route) => {
+    const url = new URL(route.request().url());
+    requests.push(url.pathname);
+    if (url.searchParams.get('cm_id') !== '1') return route.fulfill({ status: 403 });
+
+    return route.fulfill({ json: [replay, { ...replay, share_id: 'other-cup', cm_id: 3 }] });
+  });
+  let reads = 0;
+  await context.route(api + 'shares/replays/final-share?include_payload=true', (route) => {
+    reads++;
+    const payload: unknown = JSON.parse(captureFile('final.json').buffer.toString());
+    return route.fulfill({ json: { ...replay, visibility: 'public', payload } });
+  });
+  const path = '/logs/cm/' + accountId + '/1';
+  await page.goto(path);
+
+  const rounds = page.getByRole('table', { name: 'Round results' });
+  await expect(rounds.getByRole('row')).toHaveCount(2);
+  await expect(rounds).toContainText('Final');
+  await expect(rounds).toContainText('3rd / 0W / 1L');
+  await expect(page.getByText('0W / 2L')).toHaveCount(0);
+  const finalReport = page.getByRole('region', { name: 'Final', exact: true });
+  await expect(finalReport).toContainText('3rd');
+  await expect(finalReport).toContainText('Lost');
+  await expect(finalReport.getByRole('link', { name: 'Open replay for Final' })).toHaveAttribute(
+    'target',
+    '_blank'
+  );
+  const races = page.getByRole('table', { name: 'Race replays' });
+  await expect(races.locator('[data-label="Lineup"] .runner')).toHaveCount(9);
+  await expect(races.getByRole('link')).toHaveCount(1);
+
+  const link = races.getByRole('link', { name: 'Open replay for Final' });
+  await expect(link).toHaveAttribute('target', '_blank');
+  expect(requests).toEqual(['/api/v4/companion/replays/public/' + accountId]);
+  expect(reads).toBe(0);
+  expect(
+    await races
+      .locator('[data-label="Lineup"]')
+      .evaluate((cell) => cell.scrollWidth - cell.clientWidth)
+  ).toBeLessThanOrEqual(1);
+  const opened = page.waitForEvent('popup');
+  await link.click();
+  const analysis = await opened;
+  await expect(analysis).toHaveURL('/competitive/race-analysis?share=final-share');
+  await expect(analysis.getByRole('slider', { name: 'Replay time', exact: true })).toBeVisible();
+  expect(reads).toBe(1);
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('private replays leave qualifying and final results visible without race details', async ({
+  page
+}) => {
+  const cm = api + 'cm/' + accountId;
+  await page.route(cm + '/win-rates', (route) =>
+    route.fulfill({
+      json: [
+        {
+          cm_id: 1,
+          round_no: 3,
+          race_num: 1,
+          runs: 1000,
+          team_wins: 400,
+          won: true,
+          race_details_visible: false,
+          replay_available: true
+        }
+      ]
+    })
+  );
+  const reads: string[] = [];
+  await page.route(api + 'replays/**', (route) => {
+    reads.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 403, json: {} });
+  });
+
+  await page.goto('/logs/cm/' + accountId + '/1');
+  const rounds = page.getByRole('table', { name: 'Round results' });
+  await expect(rounds).toContainText('Round 1');
+  await expect(rounds).toContainText('4W / 1L');
+  await expect(rounds).toContainText('1st / 1W / 0L');
+  const finalReport = page.getByRole('region', { name: 'Final', exact: true });
+  await expect(finalReport).toContainText('1st');
+  await expect(finalReport).toContainText('Won');
+  await expect(finalReport.getByRole('group')).toHaveCount(0);
+  await expect(finalReport.locator('a,button')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Win rate comparison' })).toBeVisible();
+  await expect(page.getByText('Loading public replays...')).toHaveCount(0);
+  expect(reads).toEqual(['/api/v4/companion/replays/public/' + accountId]);
+  await expect(page.getByRole('table', { name: 'Race replays' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Selected race teams' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Replay', exact: true })).toHaveCount(0);
+});
+
+test('CM reports lead with round performance, keep opposing trainers distinct and link public recordings', async ({
+  page
+}) => {
+  const cm = api + 'cm/' + accountId;
+  await page.route(cm, (route) =>
+    route.fulfill({
+      json: [
+        { cm_id: 1, round_no: 1, wins: 1, losses: 1 },
+        { cm_id: 1, round_no: 3, final_rank: 3, wins: 0, losses: 1 }
+      ]
+    })
+  );
+  const races = [1, 2].map((race_num) => ({
+    cm_id: 1,
+    round_no: 1,
+    race_num,
+    runs: 1000,
+    team_wins: 650,
+    won: race_num === 1,
+    replay_share_id: 'public-' + race_num,
+    runners: [101101, 100101, 100201, 106701, 100301, 100601, 100501, 100701, 100801].map(
+      (card_id, index) => ({
+        card_id,
+        frame_order: index + 1,
+        rank: ((index + (race_num === 1 ? 0 : 6)) % 9) + 1,
+        team_id: Math.floor(index / 3) + 1,
+        is_self: index < 3,
+        trainer_id:
+          index < 3 ? undefined : String(index < 6 ? 230001000002 : 550001000000 + race_num),
+        trainer_name: index < 3 ? undefined : 'Mio',
+        has_profile: index >= 3 && index < 6
+      })
+    )
+  }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: races }));
+  await page.route(api + 'replays/**', (route) => route.fulfill({ json: [] }));
+
+  await page.goto('/logs/cm/' + accountId + '/1');
+  const rounds = page.getByRole('table', { name: 'Round results' });
+  await expect(rounds).toContainText('1W / 1L');
+  await expect(rounds).toContainText('3rd / 0W / 1L');
+  const finalReport = page.getByRole('region', { name: 'Final', exact: true });
+  await expect(finalReport).toContainText('3rd');
+  await expect(finalReport.getByRole('group')).toHaveCount(0);
+  await expect(rounds.getByRole('img', { name: 'Grass Wonder' })).toBeVisible();
+  await expect(page.getByText('2 of 3 races with results')).toBeVisible();
+  const runners = page.getByRole('table', { name: 'Runner results' });
+  await expect(runners).toContainText('Grass Wonder');
+  await expect(runners).toContainText('50%');
+
+  const finishes = runners.locator('td[data-label="Avg. finish"]');
+  const sortByFinish = runners.getByRole('button', { name: 'Avg. finish' });
+  await expect(finishes).toHaveText(['4.0', '5.0', '6.0']);
+  await sortByFinish.click();
+  await expect(finishes).toHaveText(['6.0', '5.0', '4.0']);
+  await sortByFinish.click();
+  await expect(finishes).toHaveText(['4.0', '5.0', '6.0']);
+
+  const results = page.getByRole('region', { name: 'Race results' });
+  await expect(page.getByRole('heading', { name: 'Parity Trainer’s performance' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(/123\s*456\s*789\s*012/);
+  await expect(results.getByRole('group', { name: 'Parity Trainer', exact: true })).toBeVisible();
+  await expect(results).not.toContainText(/230\s*001\s*000\s*002/);
+
+  await results.getByRole('radio', { name: 'Finish order' }).click();
+  await expect(results.locator('.finish-order .own .team').first()).toHaveText('Parity Trainer');
+  await results.getByRole('radio', { name: 'Teams', exact: true }).click();
+  await results.getByRole('button', { name: 'Opponent results' }).click();
+  await expect(results).not.toContainText(/230\s*001\s*000\s*002/);
+  await expect(results.getByRole('radio', { name: 'Trainers 3' })).toBeChecked();
+  const search = results.getByRole('searchbox', { name: 'Find opponent' });
+  await search.fill('230 001');
+  await expect(results.getByRole('link', { name: 'Open profile for Mio' })).toHaveAttribute(
+    'href',
+    '/profile/230001000002'
+  );
+  await results.getByRole('button', { name: 'Races against Mio' }).click();
+  const replay = results.getByRole('link', { name: 'Watch Round 1 / Race 2' });
+  await expect(replay).toHaveAttribute('href', '/competitive/race-analysis?share=public-2');
+  await expect(replay).toHaveAttribute('target', '_blank');
+  await results.getByRole('button', { name: 'View lineup for Mio / Round 1 / Race 1' }).click();
+  await expect(results.getByRole('heading', { name: 'Round 1 / Race 1' })).toBeVisible();
+  await expect(results.getByRole('link', { name: 'Open profile for Mio' })).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    page.viewportSize()?.width
+  );
+});
+
+test('LoH separates Main Stage placement points from the recorded Extra Stage race', async ({
+  page
+}) => {
+  const finishes = [
+    [1, 2, 3],
+    [2, 4, 6]
+  ];
+  const cards = [101101, 100101, 100201];
+  const final = {
+    stage1_rank: 24,
+    race_group_id: 1,
+    race_num: 3,
+    final_rank: 2,
+    index_chara_array: [{ card_id: 101101, rank: 24, group_id: 1, race_num: 3 }]
+  };
+
+  await page.route(api + 'loh/' + accountId, (route) =>
+    route.fulfill({
+      json: {
+        results: [
+          {
+            heroes_id: 3,
+            account_id: accountId,
+            league_score: 31800,
+            ranking: 30,
+            league_rank: 44,
+            final_info_json: final
+          }
+        ],
+        chara_stats: cards.map((card_id, index) => ({
+          heroes_id: 3,
+          trained_chara_id: index + 1,
+          card_id,
+          race_history_json: finishes.map((ranks, i) => ({
+            race_num: i + 1,
+            rank: ranks[index],
+            league_rank: 44
+          }))
+        }))
+      }
+    })
+  );
+
+  await page.goto('/logs/loh/' + accountId + '/3');
+  const score = page.getByText('31,800 pts', { exact: true });
+  await expect(score).toBeVisible();
+  await expect(page.getByText('Rank #24', { exact: true })).toBeVisible();
+  const extra = page.getByRole('region', { name: 'Extra Stage' });
+  await expect(extra).toContainText('2nd');
+  await expect(extra).toContainText('Group A');
+  await expect(extra).toContainText('Race 3');
+  await expect(extra).toContainText('Grass Wonder');
+  await expect(extra).not.toContainText('24th');
+
+  const races = page.getByRole('region', { name: 'Main stage races' });
+  await expect(races).toContainText('Avg. points 150.0 / 200');
+  await expect(races.getByRole('button', { name: /Race 2 .* 100 points/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await races.getByRole('button', { name: /Race 1 .* 200 points/ }).click();
+  await expect(races).toContainText(/1st\s*Grass Wonder/);
+  await expect(races).toContainText('+100');
+  await expect(score).toHaveText('31,800 pts');
+});

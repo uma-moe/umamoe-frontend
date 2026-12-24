@@ -152,16 +152,15 @@ test('Profile keeps light filters and complete veteran information, with a stand
   await expect(historyButton).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('table', { name: 'Fan History', exact: true })).toBeHidden();
   await expect(historyButton).toBeFocused();
-  await page.evaluate(() =>
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: async (text: string) => sessionStorage.setItem('header-copy', text) }
-    })
-  );
+  const header = page.locator('.profile-header');
+  await expect(
+    header.getByRole('heading', { name: profile.trainer.name, exact: true })
+  ).toBeVisible();
+  await expect(header).not.toContainText(accountId);
+  await expect(header).not.toContainText(accountId.replace(/(\d{3})(?=\d)/g, '$1 '));
+  await expect(header.getByRole('button', { name: /Copy trainer ID/i })).toHaveCount(0);
+  await expect(page).toHaveTitle(profile.trainer.name + ' / uma.moe');
 
-  await page.getByRole('button', { name: `Copy trainer ID ${accountId}`, exact: true }).click();
-  await expect(page.getByText(`Trainer ID copied: ${accountId}`, { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem('header-copy'))).toBe(accountId);
   const tabs = page.getByRole('navigation', { name: 'Trainer profile sections' });
   await expect(tabs.getByRole('link', { name: 'Overview' })).toHaveAttribute(
     'aria-current',

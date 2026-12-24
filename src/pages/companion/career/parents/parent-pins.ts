@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import type { PreCareerHighlightCommandPayload } from '../../companion-live-state';
 import type {
   PreCareerPinMember,
@@ -45,8 +46,10 @@ export function shortFactorName(name: string): string {
 
 export function parentIdentity(slot: PreCareerPinSlot): string {
   if (slot.isFriend) {
-    if (!slot.trainerName) return '';
-    return slot.isFollowed ? `Following ${slot.trainerName}` : slot.trainerName;
+    const name = trainerDisplayName(slot.trainerName, slot.trainerId ?? slot.viewerId, '');
+    if (!name) return '';
+
+    return slot.isFollowed ? 'Following ' + name : name;
   }
 
   const marker =
@@ -187,6 +190,12 @@ export function buildHighlightCommand(
   state: PreCareerPinState,
   connected: boolean
 ): PreCareerHighlightCommandPayload {
+  const partner = state.slot2;
+  const partnerName = trainerDisplayName(
+    partner?.trainerName,
+    partner?.trainerId ?? partner?.viewerId,
+    ''
+  );
   const active = connected && state.highlightEnabled && Boolean(state.slot1 || state.slot2);
   return {
     active,
@@ -204,8 +213,8 @@ export function buildHighlightCommand(
           trainedCharaId: state.slot2.trainedCharaId,
           viewerId: state.slot2.viewerId,
           cardId: state.slot2.cardId,
-          label: state.slot2.trainerName
-            ? `P2 ${state.slot2.label} (${state.slot2.trainerName})`
+          label: partnerName
+            ? `P2 ${state.slot2.label} (${partnerName})`
             : `P2 ${state.slot2.label}`,
           isFriend: state.slot2.isFriend
         }

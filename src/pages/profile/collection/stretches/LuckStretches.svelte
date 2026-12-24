@@ -243,6 +243,7 @@
     <div class="range">
       {#if complete.length > pageSize}
         <IconButton
+          variant="toolbar"
           label="Older stretches"
           icon="arrow-left"
           size="sm"
@@ -255,6 +256,7 @@
       <span>{visible.at(-1)?.end.toLocaleString()}</span>
       {#if complete.length > pageSize}
         <IconButton
+          variant="toolbar"
           label="Newer stretches"
           icon="arrow-right"
           size="sm"

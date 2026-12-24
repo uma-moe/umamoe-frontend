@@ -7,13 +7,13 @@
   let { scores, trainers }: { scores?: CmScores; trainers?: number } = $props();
 </script>
 
-<InspectPopover label={scores ? 'How CM scores work' : 'How team win rate works'}>
+<InspectPopover label={scores ? 'How CM scores work' : 'How League of Heroes scores work'}>
   {#snippet trigger()}<InfoIcon />{/snippet}
   {#if scores}
     <strong>CM score</strong>
     <p>
-      Your win rate counts every race equally. P90 means your score ranks around the top 10% in the
-      same server, cup and league.
+      Each race counts equally. P90 places a team in roughly the top 10% on the same server, cup and
+      league.
     </p>
     <p>
       A 5/5 start carries less weight than 40/40. We compare the lower end of the 95% Wilson
@@ -37,11 +37,15 @@
       <p>Percentiles need at least 10 trainers and a range of results.</p>
     {/if}
   {:else}
-    <strong>Team win rate</strong>
-    <p>Each race counts once. A win means one of your three runners finished first.</p>
+    <strong>League score</strong>
     <p>
-      We divide all runner starts by three, including substitutions. Incomplete results have no team
-      win rate.
+      All three runners earn points for their finishing positions in the Main Stage. Placement
+      points show what they earned before score limits. The league score and rank come from the
+      game.
+    </p>
+    <p>Extra Stage races have their own results and do not add league points.</p>
+    <p>
+      Team WR counts each recorded race once. The team wins when one of its runners finishes first.
     </p>
   {/if}
 </InspectPopover>

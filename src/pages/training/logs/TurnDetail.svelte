@@ -130,7 +130,7 @@
             <Button
               size="sm"
               icon="enter"
-              variant="secondary"
+              variant="row-accent"
               href={slot.path + '#t=' + row.turn}
               title={'Open run ' + slot.key + ' at turn ' + row.turn}
               ariaLabel={'Inspect ' + slot.key}

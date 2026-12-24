@@ -2,7 +2,7 @@
   container: fields / inline-size;
   min-width: 0;
   font-variant-numeric: tabular-nums;
-  --segmented-compact-height: 32px;
+  --segmented-compact-height: 30px;
 }
 .browser {
   display: grid;
@@ -10,11 +10,22 @@
   align-items: start;
   gap: var(--space-2);
 }
+@container fields (max-width: 969px) {
+  .with-odds .details {
+    order: -1;
+    border-top: 0;
+    border-bottom: 1px solid var(--border-primary);
+    padding-bottom: var(--space-2);
+  }
+}
 @container fields (min-width: 970px) {
   .browser.split {
-    grid-template-columns: minmax(0, 1.9fr) minmax(358px, 1fr);
+    grid-template-columns: minmax(0, 1.8fr) minmax(355px, 1fr);
+    gap: var(--space-4);
   }
   .details {
+    border-left: 1px solid var(--border-primary);
+    padding-left: var(--space-4);
     position: sticky;
     top: calc(var(--header-height, 60px) + 8px);
   }
@@ -23,23 +34,20 @@
 .race-report {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
 }
 .history-head,
 .details-head,
 .picker,
-.result-meta,
-.roster,
+.views,
 .round-title,
-.round-score,
 .play {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
-.details-head,
 .history-head {
   flex-wrap: wrap;
   justify-content: space-between;
@@ -50,14 +58,27 @@ h4 {
   margin: 0;
   line-height: 1.35;
 }
-h3 {
+.history-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
   margin-right: auto;
+}
+.history-title :global(.ui-button) {
+  color: var(--accent-primary);
+}
+
+h3 small {
+  margin-left: var(--space-2);
+  font-weight: 400;
 }
 h4 {
   font-size: var(--font-sm);
   white-space: nowrap;
 }
 .details {
+  min-width: 0;
+  container: details / inline-size;
   scroll-margin-block-start: calc(var(--header-height, 60px) + 8px);
 }
 h4:focus {
@@ -73,33 +94,27 @@ p {
   line-height: 1.5;
 }
 .round-select {
-  width: 146px;
+  width: 126px;
 }
 .round-select :global(.select-control),
 .history-head :global(.ui-button),
 .details-head :global(.ui-button),
-.result-meta :global(.ui-button) {
-  height: 32px;
-  min-height: 32px;
+.views :global(.ui-button) {
+  height: 30px;
+  min-height: 30px;
   font-size: var(--font-sm);
   padding-inline: var(--space-2);
 }
 .picker {
-  gap: 4px;
-}
-.picker :global(.icon-button) {
-  width: 28px;
-  height: 28px;
+  --control-height: 30px;
+  gap: var(--space-1);
 }
 .rounds-report {
   container: race-history / inline-size;
 }
-.roster {
-  gap: 2px;
-}
 .results {
-  --label: 48px;
-  --pictures: minmax(0, 1.95fr);
+  --label: 58px;
+  --pictures: minmax(0, 1.55fr);
   --winner: minmax(118px, 1fr);
   --best: 48px;
   --odds: 0px;
@@ -122,24 +137,34 @@ p {
   align-items: center;
 }
 .labels {
-  min-height: 35px;
+  min-height: 30px;
   border-bottom: 1px solid var(--color-border);
 }
 .round-title {
-  grid-column: 1 / 3;
-  gap: var(--space-3);
+  white-space: nowrap;
+}
+.team-headings,
+.lineup-title {
+  max-width: 340px;
+  text-align: center;
+}
+.team-headings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+}
+.team-headings span:first-child {
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-primary);
 }
 .race-row + .labels {
   margin-top: var(--space-2);
 }
-.round-score {
-  gap: 6px;
-}
-.round-score b {
-  font-weight: 500;
-}
 .race-row {
-  min-height: 46px;
+  min-height: 40px;
   font-size: var(--font-sm);
   border-bottom: 1px solid var(--color-border);
 }
@@ -166,7 +191,7 @@ p {
   color: inherit;
   font: inherit;
   cursor: pointer;
-  padding: 2px 0 6px;
+  padding: 2px 0;
 }
 .inspect:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -176,22 +201,26 @@ p {
 .race-number {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-right: var(--space-1);
-  font-variant-numeric: tabular-nums;
+  justify-content: flex-start;
+  padding-left: var(--space-1);
+  gap: var(--space-1);
   font-weight: 600;
   color: var(--text-secondary);
 }
 .race-number :global(svg) {
   flex: none;
-  transform: rotate(-90deg);
-  color: var(--color-accent);
+  stroke-width: 3;
+}
+.win :global(svg) {
+  color: var(--accent-primary);
+}
+.loss :global(svg) {
+  color: var(--accent-warning);
 }
 .inspect:is(:hover, :focus-visible, [aria-pressed='true']) .race-number {
-  color: var(--color-accent);
+  color: var(--text-primary);
 }
-.victor,
-.result-meta strong {
+.victor {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -222,39 +251,69 @@ button .victor.own {
   justify-content: center;
   grid-column: 6;
 }
-.play :global(.ui-button) {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  justify-content: center;
-}
 .unavailable {
   color: var(--text-muted);
 }
-.result-meta {
-  white-space: nowrap;
-  font-size: var(--font-sm);
+.picker h4 {
+  font-size: var(--font-md);
+  margin-right: var(--space-1);
 }
-.result-meta strong {
-  margin-right: auto;
+.details-head,
+.views {
+  justify-content: space-between;
 }
-.result-meta :global(.ui-button) {
-  margin-left: auto;
+.views :global(.ui-button),
+.details-head :global(.ui-button) {
   flex: none;
+}
+.views :global(.segments) {
+  flex: 1;
+  min-width: 0;
+}
+.race-report {
+  gap: var(--space-2);
+}
+.coverage {
+  flex-basis: 100%;
+  order: 4;
+}
+@container fields (min-width: 970px) {
+  .balanced {
+    align-items: stretch;
+  }
+  .balanced .rounds-report {
+    grid-template-rows: auto 1fr;
+    grid-auto-rows: auto;
+  }
+  .balanced .results:last-child {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+  .balanced .race-row {
+    flex: 1;
+    min-height: 38px;
+  }
+  .balanced .race-report {
+    height: 100%;
+    grid-template-rows: auto auto 1fr;
+    --standings-height: 100%;
+  }
 }
 .no-replay {
   line-height: 1.45;
 }
-.race-report :global(.segments) {
-  width: 100%;
+.rounds-report > :global(.ui-button) {
+  justify-self: center;
+  min-height: 28px;
+  color: var(--accent-primary);
 }
-.race-report :global(.segments button) {
+.views :global(.segments button) {
   flex: 1;
 }
 @container (max-width:680px) {
   .results {
-    --label: 42px;
+    --label: 52px;
     --winner: 0px;
     --pictures: minmax(0, 1fr);
   }
@@ -288,14 +347,14 @@ button .victor.own {
   .best {
     display: none;
   }
-  .result-meta,
+  .views,
   .picker {
     gap: 4px;
   }
 }
 @container (max-width:440px) {
   .results {
-    --label: 40px;
+    --label: 46px;
     --odds: 0px;
   }
   .chance,
@@ -303,15 +362,18 @@ button .victor.own {
     display: none;
   }
   .round-title {
-    grid-column: 1 / -1;
-    justify-content: space-between;
+    font-size: 10px;
+  }
+  .team-headings {
+    font-size: 10px;
   }
   .race-number {
     font-size: var(--font-xs);
-    margin-right: 2px;
+    gap: 1px;
+    padding-left: 0;
   }
   .inspect {
-    padding: 3px 0 6px;
+    padding: 2px 0;
   }
   .history-head :global(.segments button) {
     padding-inline: 3px;
@@ -337,28 +399,23 @@ button .victor.own {
     font-size: var(--font-xs);
     padding-inline: 6px;
   }
-  .details-head :global(.ui-button svg) {
-    display: none;
-  }
-  .picker :global(.icon-button) {
-    width: 22px;
-  }
   .picker h4 {
     font-size: var(--font-xs);
   }
   .round-select {
     width: 105px;
   }
-  .result-meta {
-    flex-wrap: wrap;
+  .views {
+    gap: var(--space-1);
   }
-  .result-meta strong {
-    max-width: 44%;
+  .views :global(.segments button) {
+    padding-inline: var(--space-1);
   }
-  .roster {
-    gap: 0;
+  .views :global(.ui-button) {
+    padding-inline: 6px;
+    font-size: var(--font-xs);
   }
-  .roster span + span {
-    margin-left: -9px;
+  .views :global(.ui-button svg) {
+    display: none;
   }
 }

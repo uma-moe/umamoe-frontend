@@ -10,6 +10,7 @@
   import { loadLogScores } from './log-scores.svelte';
   import { router } from '@/routes/router';
   import { authReady, authUser } from '@/services/auth/auth-state';
+  import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
   import { authRepository } from '@/services/auth/auth-repository';
   import {
     describeRun,
@@ -42,14 +43,14 @@
   const accounts = $derived.by(() => {
     retry;
     if (!$authReady) return null;
-    if (!$authUser) return Promise.resolve({ ids: [], failed: false });
+    if (!$authUser) return Promise.resolve({ options: [], ids: [], failed: false });
     return authRepository
       .linkedAccounts()
-      .then((rows) => ({
-        ids: rows.filter((r) => r.verification_status === 'verified').map((r) => r.account_id),
-        failed: false
-      }))
-      .catch(() => ({ ids: [], failed: true }));
+      .then((rows) => {
+        const options = verifiedTrainerOptions(rows);
+        return { options, ids: options.map((option) => option.value), failed: false };
+      })
+      .catch(() => ({ options: [], ids: [], failed: true }));
   });
   const context = $derived(accounts ? Promise.all([catalog, accounts]) : null);
   const a = $derived(loadSelection(left, context));
@@ -104,7 +105,7 @@
       side={label}
     >
       <Button
-        variant="secondary"
+        variant="row"
         size="sm"
         href={remove}
         icon="swap"
@@ -236,7 +237,7 @@
             {left}
             {right}
             catalog={assets}
-            accounts={user.ids}
+            accounts={user.options}
             retryCatalog={() => retry++}
             selected={first ?? second}
           />

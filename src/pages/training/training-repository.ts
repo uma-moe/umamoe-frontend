@@ -588,7 +588,7 @@ export function buildPreviewTrainingDataset(): TrainingAnalyticsDataset {
     {
       run_id: 'preview-gm-1',
       share_id: null,
-      player_label: 'Trainer #4a91f2',
+      player_label: 'Sora',
       card_id: 100601,
       scenario_id: 5,
       region: 'global',
@@ -612,7 +612,7 @@ export function buildPreviewTrainingDataset(): TrainingAnalyticsDataset {
     {
       run_id: 'preview-gc-2',
       share_id: null,
-      player_label: 'Trainer #7c20e1',
+      player_label: 'Haruka',
       card_id: 102401,
       scenario_id: 3,
       region: 'global',
@@ -636,7 +636,7 @@ export function buildPreviewTrainingDataset(): TrainingAnalyticsDataset {
     {
       run_id: 'preview-gm-3',
       share_id: null,
-      player_label: 'Trainer #b91c04',
+      player_label: 'Hana',
       card_id: 100401,
       scenario_id: 5,
       region: 'global',
@@ -660,7 +660,7 @@ export function buildPreviewTrainingDataset(): TrainingAnalyticsDataset {
     {
       run_id: 'preview-gm-4',
       share_id: null,
-      player_label: 'Trainer #10ef3a',
+      player_label: 'Neon',
       card_id: 106101,
       scenario_id: 5,
       region: 'global',

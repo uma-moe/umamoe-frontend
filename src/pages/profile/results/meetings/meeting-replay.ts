@@ -3,6 +3,7 @@ import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
 import { runnerName } from '@/pages/competitive/race-analysis/race-character-display';
 import { appHttp } from '@/services/http/app-http';
 import { fields } from '../../records/records-data';
+import { getSharedReplay } from '../../collection/replays/replay-sharing';
 import { recordsRepository } from '../../records/records-repository';
 import type { Lobby } from './win-rates';
 
@@ -11,7 +12,7 @@ export interface MeetingReplayRef extends Lobby {
   canReconstruct?: boolean;
   localCapture?: ParsedRaceCapture;
   localPayload?: unknown;
-  title?: string;
+  shareId?: string;
 }
 
 export type ReplaySource = MeetingReplayRef | { replayId: string };
@@ -36,8 +37,8 @@ export function uniqueReplays(races: MeetingReplayRef[], replayIds: string[]) {
   const ids = new Set<string>();
   const lobbies = new Set<string>();
   for (const race of races) {
-    if (!race.canReconstruct && !race.replayId && !race.localCapture && race.localPayload == null)
-      continue;
+    const stored = race.replayId || race.shareId || race.canReconstruct;
+    if (!stored && !race.localCapture && race.localPayload == null) continue;
 
     const lobby = [race.meeting, race.round, race.race].join('/');
     if (lobbies.has(lobby) || (race.replayId && ids.has(race.replayId))) continue;
@@ -120,15 +121,6 @@ async function resolvePlayback(
   parser: Parser
 ): Promise<MeetingPlayback> {
   const race = 'meeting' in source ? source : undefined;
-  if (race?.canReconstruct) {
-    try {
-      return { kind: 'seed', capture: await reconstruct(accountId, race, parser, signal) };
-    } catch (error) {
-      signal.throwIfAborted();
-      if (!race.localCapture && race.localPayload == null && !source.replayId) throw error;
-    }
-  }
-
   if (race?.localCapture || race?.localPayload != null) {
     const local = race.localCapture;
     if (local && !local.detailed) return { kind: 'local', capture: local };
@@ -136,12 +128,26 @@ async function resolvePlayback(
     return { kind: 'local', capture: recording(local?.original ?? race.localPayload, parser) };
   }
 
-  if (!source.replayId) throw new Error('No recording for this race.');
+  if (source.replayId || race?.shareId) {
+    try {
+      const payload = source.replayId
+        ? await recordsRepository.replay(accountId, source.replayId, signal)
+        : (await getSharedReplay(race?.shareId ?? '', signal)).payload;
+      signal.throwIfAborted();
 
-  const payload = await recordsRepository.replay(accountId, source.replayId, signal);
-  signal.throwIfAborted();
+      const capture = recording(payload, parser);
+      if (!capture.frames.length) throw new Error('Incomplete recording.');
 
-  return { kind: 'recording', capture: recording(payload, parser) };
+      return { kind: 'recording', capture };
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!race?.canReconstruct || race.shareId) throw error;
+    }
+  }
+
+  if (!race?.canReconstruct) throw new Error('No recording for this race.');
+
+  return { kind: 'seed', capture: await reconstruct(accountId, race, parser, signal) };
 }
 
 export async function readMeetingReplay(request: ReplayRequest): Promise<MeetingPlayback> {

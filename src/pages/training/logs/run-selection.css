@@ -17,12 +17,6 @@
   color: var(--color-text-muted);
   font-size: var(--font-xs);
 }
-.compare-bar :global(.ui-button) {
-  width: var(--control-height);
-  min-height: var(--control-height);
-  padding: 0;
-  flex: none;
-}
 .first {
   display: grid;
   min-width: 0;

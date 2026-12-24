@@ -248,6 +248,7 @@
           </div>
         {/if}
         <IconButton
+          variant="toolbar"
           icon="refresh"
           label="Reset zoom"
           title="Reset zoom"
@@ -361,10 +362,6 @@
   }
   .visibility :global(.ui-button) {
     min-height: var(--control-height);
-  }
-  .chart-period :global(.icon-button) {
-    width: var(--control-height);
-    height: var(--control-height);
   }
   .chart-period {
     display: flex;

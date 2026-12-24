@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import type { CompetitionRegion } from '@/lib/game-data/profile/profile-catalog';
 import { appHttp } from '@/services/http/app-http';
 import { teamRecord } from '@/pages/profile/results/team-record';
@@ -27,7 +28,8 @@ function readReport(row: unknown, kind: Competition) {
     throw new Error('Invalid competition report');
 
   const anonymous = kind === 'cm' && row.account_id == null;
-  if (!anonymous && (typeof row.account_id !== 'string' || !/^\d{1,20}$/.test(row.account_id)))
+  const account = typeof row.account_id === 'string' ? row.account_id : null;
+  if (!anonymous && (account == null || !/^\d{1,20}$/.test(account)))
     throw new Error('Invalid competition report');
 
   const event = integer(row.event, 1);
@@ -36,17 +38,15 @@ function readReport(row: unknown, kind: Competition) {
   }
 
   const region: CompetitionRegion = row.region === 'jp' ? 'jp' : 'global';
-  const account = anonymous ? null : (row.account_id as string);
+  const name = typeof row.name === 'string' ? row.name : null;
+  const final = optionalCount(row.final);
+  const finalRank = final === 0 ? null : final;
   const summary = {
     event,
-    finished: row.final_played === true || (optionalCount(row.final) ?? 0) > 0,
+    finished: row.final_played === true || finalRank != null,
     anonymous,
     account,
-    name: anonymous
-      ? 'Anonymous'
-      : typeof row.name === 'string' && row.name.trim()
-        ? row.name.trim()
-        : 'Trainer ' + account,
+    name: anonymous ? 'Anonymous' : trainerDisplayName(name, account),
     date: row.updated_at,
     cards: row.cards.slice(0, 3).map((id: unknown) => integer(id, 1)),
     href: account
@@ -70,6 +70,8 @@ function readReport(row: unknown, kind: Competition) {
     kind,
     phase: optionalCount(row.stage),
     step: optionalCount(row.stage_step),
+    finalist: row.finalist === true || finalRank != null,
+    finalRank,
     score: optionalCount(row.score),
     rank: row.ranking == null || row.ranking === 0 ? null : integer(row.ranking, 1),
     region: typeof row.region === 'string' ? row.region.toUpperCase() : ''
@@ -77,6 +79,7 @@ function readReport(row: unknown, kind: Competition) {
 }
 
 export type CupUpload = Extract<ReturnType<typeof readReport>, { kind: 'cm' }>;
+export type LeagueUpload = Extract<ReturnType<typeof readReport>, { kind: 'loh' }>;
 
 export function readReports(rows: unknown, kind: Competition) {
   if (!Array.isArray(rows)) throw new Error('Invalid community reports');

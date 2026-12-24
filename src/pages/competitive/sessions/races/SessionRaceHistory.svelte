@@ -8,6 +8,7 @@
   import { hpReport } from '@/pages/competitive/race-analysis/diagnostics/report/hp-report';
   import { defaultReplayRunner } from '@/pages/competitive/race-analysis/replay/default-replay-runner';
   import { teamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
+  import { teamTrainerName } from '../../analysis-view';
   import { raceTeams, runnerTeamId, type FocusedRace } from '../team/session-team-focus';
   import RaceLineup from './RaceLineup.svelte';
 
@@ -25,7 +26,7 @@
   let {
     races,
     activeRaceIndex,
-    focusLabel = 'You',
+    focusLabel,
     skillCatalog,
     compact = false,
     onselectrace,
@@ -63,10 +64,12 @@
     const teams = groups.map((group) => {
       const first = group[0];
       const own = group.some((runner) => focusedIds.has(runner.index));
+      const name = teamTrainerName(group);
+      const focus = focusLabel ?? (name || 'You');
 
       return {
         own,
-        label: own ? focusLabel : (first?.trainerName ?? 'Opponent team'),
+        label: own ? focus : name || 'Opponent team',
         color: first ? teamColor(first) : undefined,
         runners: group.map((runner) => ({
           index: runner.index,
@@ -183,8 +186,17 @@
           class="own-legend"
           title="The outlined first team in each race"
         >
-          <span class="own-team">{focusLabel}</span>
-          <span>first team</span>
+          {#if focusLabel}
+            <span
+              class="own-team"
+              title={focusLabel}
+            >
+              {focusLabel}
+            </span>
+            <span>first team</span>
+          {:else}
+            <span>First team outlined</span>
+          {/if}
         </span>
       </div>
       {#if hasHp}

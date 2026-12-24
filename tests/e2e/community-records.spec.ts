@@ -196,7 +196,11 @@ test('review an opponent win without losing the meeting record', async ({ page }
   await results.getByRole('button', { name: /win \/ Round 1 \/ Race 2/ }).click();
 
   await expect(results.getByRole('heading', { name: 'Round 1 / Race 2' })).toBeFocused();
-  await expect(results).toContainText('Winner / Team 2');
+  const winningTeam = results
+    .getByRole('region', { name: 'Race results' })
+    .getByRole('group', { name: 'Team 2', exact: true });
+  await expect(winningTeam.getByText('Winner', { exact: true })).toBeVisible();
+  await expect(winningTeam).toContainText(/#1\s*Special Week/);
   await expect(results).toContainText('50% WR');
   await expect(results.getByRole('button', { name: 'Opponent results' })).toHaveAttribute(
     'aria-expanded',
@@ -249,7 +253,7 @@ test('ranking links respect anonymous entries and shared summaries cannot show t
   await expect(page.locator('.turn-cell')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Share .*run/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Visibility for .*run/i })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Trainer runs' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'More runs' })).toHaveCount(0);
 });
 
 test('pull luck is computed across all pages and filtered by selected banner', async ({ page }) => {

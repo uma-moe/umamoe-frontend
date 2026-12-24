@@ -54,7 +54,7 @@
         <h2>Public runs</h2>
         <Button
           size="sm"
-          variant="secondary"
+          variant="toolbar"
           icon="refresh"
           ariaLabel="Refresh public runs"
           title="Refresh public runs"
@@ -107,7 +107,7 @@
               {#if selected && selected.run.key !== item.key}
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="row"
                   icon="add"
                   title={'Use ' + name + ' as run B'}
                   ariaLabel={'Use as B to compare ' + selected.name + ' with ' + name}
@@ -116,7 +116,7 @@
               {:else}
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="row"
                   ariaLabel={selected ? 'Run A, remove ' + name : 'Compare ' + name}
                   icon={selected ? 'check' : 'swap'}
                   title={selected ? 'Remove run A' : 'Compare runs'}

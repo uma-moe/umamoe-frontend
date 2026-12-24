@@ -1,4 +1,5 @@
 import type { Runner } from '../../records/records-data';
+import { averageFinish, type FinishPosition } from '../finish-position';
 import type { Entrant, Field } from '../race-fields';
 import type { RaceResult } from '../results';
 
@@ -34,10 +35,25 @@ export function runnerStarts(
 
     const label = 'Race ' + race.number;
     let stage = '';
-    if (race.round != null)
-      stage = event.kind === 'cm' && race.round === 3 ? 'Final' : 'Round ' + race.round;
+    if (race.round != null) {
+      stage = (event.kind === 'loh' ? 'Set ' : 'Round ') + race.round;
+      if (event.kind === 'cm' && race.round === 3) stage = 'Final';
+    }
+
     starts.push({ race, entry, label: stage ? stage + ' / ' + label : label });
   }
 
   return starts;
+}
+
+export function runnerFinish(
+  runner: Runner,
+  starts: readonly RunnerStart[]
+): FinishPosition | undefined {
+  const lineup = averageFinish(starts.map((start) => start.entry.rank));
+  if (runner.finishes.length <= (lineup?.count ?? 0)) return lineup;
+
+  // Per-runner history can overlap with visible lineups, so use the more complete source.
+  const history = averageFinish(runner.finishes);
+  return (history?.count ?? 0) > (lineup?.count ?? 0) ? history : lineup;
 }

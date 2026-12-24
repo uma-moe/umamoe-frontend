@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { readRounds, readRunners } from '../../records/records-data';
 import { meetingResults } from '../results';
-import { runnerStarts } from './runner-starts';
+import { runnerFinish, runnerStarts } from './runner-starts';
 import { meetingFields, readOutcome } from '../meetings/win-rates';
 
 const own = { team_id: 1, card_id: 100101, is_self: true, rank: 2 };
@@ -56,4 +56,31 @@ it('keeps the recorded veteran when adding the seeded race to an event', () => {
   expect(starts).toMatchObject([
     { entry: { veteran: 47 }, race: { replay: { canReconstruct: true } } }
   ]);
+});
+
+it('uses the longer runner history without counting the same race twice', () => {
+  const { event, runner } = cup([47]);
+  const starts = runnerStarts(event, runner, own.card_id);
+
+  const finish = runnerFinish({ ...runner, finishes: [2, 5] }, starts);
+
+  expect(finish).toEqual({ average: 3.5, count: 2 });
+});
+
+it('prefers the matched lineup when both sources have the same number of valid positions', () => {
+  const { event, runner } = cup([47]);
+  const starts = runnerStarts(event, runner, own.card_id);
+
+  const finish = runnerFinish({ ...runner, finishes: [4, 0] }, starts);
+
+  expect(finish).toEqual({ average: 2, count: 1 });
+});
+
+it('leaves the average unknown for ambiguous veterans with only podium totals', () => {
+  const { event, runner } = cup([47, 48]);
+  const starts = runnerStarts(event, runner, own.card_id);
+
+  const finish = runnerFinish({ ...runner, wins: 1, races: 4 }, starts);
+
+  expect(finish).toBeUndefined();
 });

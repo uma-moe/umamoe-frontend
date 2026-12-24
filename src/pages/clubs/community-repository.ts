@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import { RequestCache } from '@/services/cache/request-cache';
 import { appHttp } from '@/services/http/app-http';
 import type {
@@ -57,7 +58,7 @@ function clubFrom(raw: ClubRecord): ClubSummary {
     circleId: raw.circle_id,
     name: raw.name,
     comment: raw.comment ?? '',
-    leaderName: raw.leader_name ?? String(raw.leader_viewer_id ?? 'Unknown'),
+    leaderName: trainerDisplayName(raw.leader_name, raw.leader_viewer_id),
     members: raw.member_count ?? 0,
     joinStyle: raw.join_style === 2 || raw.join_style === 3 ? raw.join_style : 1,
     policy: raw.policy ?? 0,
@@ -249,7 +250,7 @@ export const communityRepository = {
         const raw = (response.rankings ?? []) as RawRanking[];
         const entries = raw.map((entry) => ({
           viewerId: entry.viewer_id,
-          name: entry.trainer_name || 'Unknown trainer',
+          name: trainerDisplayName(entry.trainer_name, entry.viewer_id),
           circleId: entry.circle_id ?? undefined,
           circleName: entry.circle_name ?? undefined,
           rank: rankingRank(entry, query),
@@ -282,6 +283,7 @@ export const communityRepository = {
           members: ((response.members ?? []) as ClubDetails['members']).map((member) => ({
             ...member,
             viewer_id: Number(member.viewer_id),
+            trainer_name: trainerDisplayName(member.trainer_name, member.viewer_id),
             year: Number(member.year),
             month: Number(member.month),
             daily_fans: member.daily_fans ?? []

@@ -136,6 +136,7 @@
     {/if}
     {#if standard && selection.draws.length > 1}
       <IconButton
+        variant="toolbar"
         icon="trending-up"
         label="Luck timeline"
         title={timeline ? 'Show probability curve' : 'Show luck timeline'}

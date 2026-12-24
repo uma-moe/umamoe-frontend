@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { recordsAccess } from '@/services/auth/auth-state';
   import RankingsNavigation from './RankingsNavigation.svelte';
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
@@ -252,7 +253,7 @@
             aria-hidden="true"
           >
             <span>Rank</span>
-            <span>Trainer</span>
+            <span>Name</span>
             <div class="labels">
               {#each result.items[0]?.stats ?? [] as stat}
                 <span
@@ -288,7 +289,7 @@
               <LeaderboardRow
                 {sharedHeadings}
                 rank={entry.rank}
-                name={entry.name}
+                name={trainerDisplayName(entry.name, entry.viewerId)}
                 group={entry.circleId ? entry.circleName || 'Club' : undefined}
                 groupHref={entry.circleId ? `/circles/${entry.circleId}` : undefined}
                 stats={entry.stats}

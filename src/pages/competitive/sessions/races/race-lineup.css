@@ -25,6 +25,9 @@
 }
 .own-tag {
   position: absolute;
+  max-width: calc(100% - 10px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   top: -7px;
   left: 5px;
   padding: 0 4px;
@@ -168,8 +171,7 @@ button.race-runner {
   width: 22px;
   height: 22px;
 }
-.compact .race-place,
-.fit .race-place {
+.compact .race-place {
   bottom: -2px;
   padding: 0 2px;
   font-size: 8px;
@@ -186,16 +188,13 @@ button.race-runner {
   justify-content: center;
   box-shadow: none;
 }
-.compact.teams .race-group,
-.fit.teams .race-group {
+.compact.teams .race-group {
   background: color-mix(in srgb, var(--team, var(--text-secondary)) 15%, transparent);
 }
-.compact.teams .race-group.won,
-.fit.teams .race-group.won {
+.compact.teams .race-group.won {
   background: color-mix(in srgb, var(--team, var(--accent-warning)) 48%, transparent);
 }
-.compact.teams .race-runner:not(.podium) :global(.art),
-.fit.teams .race-runner:not(.podium) :global(.art) {
+.compact.teams .race-runner:not(.podium) :global(.art) {
   opacity: 0.6;
   filter: none;
 }
@@ -203,23 +202,56 @@ button.race-runner {
 .race-groups.fit {
   display: grid;
   grid-template-columns: repeat(var(--group-count), minmax(0, 1fr));
+  max-width: 340px;
   width: 100%;
-  gap: 3px;
-  padding-top: 7px;
+  gap: 0;
+  isolation: isolate;
 }
 .fit .race-group {
-  display: grid;
-  grid-template-columns: repeat(var(--group-size), minmax(0, 1fr));
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  gap: 1px;
+  gap: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.fit .race-group + .race-group {
+  border-left: 1px solid var(--border-primary);
+}
+.fit .race-entry {
+  width: min(30px, calc(108% / var(--group-size)));
+}
+.fit .race-entry + .race-entry {
+  margin-left: -5px;
 }
 .fit .race-runner {
   width: 100%;
-  max-width: 32px;
-  margin: auto;
 }
 .fit .race-runner :global(.art) {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
+  border: 2px solid var(--medal, var(--card-surface-bg));
+}
+.fit .race-runner:not(.podium) :global(.art) {
+  filter: none;
+  opacity: 0.85;
+}
+.fit [data-place='1'] {
+  --medal: var(--color-gold);
+  z-index: 3;
+}
+.fit [data-place='2'] {
+  --medal: #c0c0c0;
+  z-index: 2;
+}
+.fit [data-place='3'] {
+  --medal: #cd7f32;
+  z-index: 1;
+}
+.fit .race-runner:hover {
+  z-index: 4;
 }

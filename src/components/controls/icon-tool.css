@@ -1,0 +1,31 @@
+.icon-tool {
+  flex: none;
+  width: var(--icon-tool-size, var(--control-height));
+  height: var(--icon-tool-size, var(--control-height));
+  min-height: var(--icon-tool-size, var(--control-height));
+  padding: 0;
+  gap: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--border-primary), var(--border-secondary));
+  background: var(--bg-tertiary);
+  color: var(--icon-tool-color, var(--text-secondary));
+  transition:
+    background var(--duration-fast),
+    color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+.icon-tool > :global(svg) {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.icon-tool:is(:hover, :focus-visible):where(:not(:disabled, [aria-disabled='true'])) {
+  color: var(--icon-tool-hover, var(--color-text));
+  border-color: var(--border-secondary);
+  background: var(--icon-tool-hover-bg, var(--surface-3));
+}
+.icon-tool:is([aria-pressed='true'], [aria-expanded='true']),
+.icon-tool:active:not(:disabled, [aria-disabled='true']) {
+  color: var(--icon-tool-hover, var(--color-accent));
+  background: var(--icon-tool-hover-bg, var(--color-accent-soft));
+}

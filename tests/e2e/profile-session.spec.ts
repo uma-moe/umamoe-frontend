@@ -133,6 +133,24 @@ test('every owner visibility pill reflects its saved state and can be restored w
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('a placeholder profile name shows You only for the verified owner', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  for (const id of [accountId, otherId]) {
+    const trainer = { ...otherProfile.trainer, account_id: id, name: 'Trainer ' + id };
+    await page.route('**/api/v4/user/profile/' + id, (route) =>
+      route.fulfill({ json: { ...otherProfile, trainer } })
+    );
+  }
+
+  await page.goto('/profile/' + accountId);
+  await expect(page.getByRole('heading', { name: 'You', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('You / uma.moe');
+
+  await follow(page, '/profile/' + otherId);
+  await expect(page.getByRole('heading', { name: 'Unknown', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Unknown / uma.moe');
+});
+
 for (const response of ['profile', 'hidden'] as const)
   test(`late ${response} responses cannot overwrite the next profile`, async ({ page }) => {
     await twoAccounts(page);
@@ -158,7 +176,8 @@ for (const response of ['profile', 'hidden'] as const)
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { name: 'Other Trainer', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'This profile is hidden' })).toHaveCount(0);
-    await expect(page.locator('.profile-header .id-number').first()).toHaveText(
+    await expect(page).toHaveTitle('Other Trainer / uma.moe');
+    await expect(page.locator('.profile-header')).not.toContainText(
       otherId.replace(/(\d{3})(?=\d)/g, '$1 ')
     );
   });

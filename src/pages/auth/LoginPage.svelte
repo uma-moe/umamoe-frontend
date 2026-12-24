@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import TextField from '@/components/controls/TextField.svelte';
@@ -194,9 +195,11 @@
                     onclick={() => void signInLocal({ user_id: account.user_id })}
                   >
                     <span class="dev-login__name">
-                      {account.trainer_name || account.display_name || 'Trainer'}
+                      {trainerDisplayName(
+                        account.trainer_name || account.display_name,
+                        account.account_id
+                      )}
                     </span>
-                    <span class="dev-login__id">{account.account_id}</span>
                   </button>
                 </li>
               {/each}
@@ -360,13 +363,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 500;
-  }
-  .dev-login__id {
-    flex: none;
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
   }
   .dev-login__empty {
     margin: 0;

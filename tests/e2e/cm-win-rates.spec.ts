@@ -58,6 +58,7 @@ test('matched races set the denominator and runner history follows the selected 
   await expect(aggregate).toBeFocused();
 
   const table = page.getByRole('table', { name: 'Runner results' });
+  await expect(table.locator('td[data-label="Avg. finish"]')).toHaveText('3.0');
   const details = table.getByRole('button', { name: 'Details for Grass Wonder' });
   await expect(details).toBeVisible();
   await details.focus();
@@ -65,6 +66,7 @@ test('matched races set the denominator and runner history follows the selected 
   const dialog = page.getByRole('dialog', { name: 'Grass Wonder' });
   await expect(dialog).toContainText('Taurus Cup');
   await expect(dialog).toContainText('4 recorded');
+  await expect(dialog).toContainText(/Avg\. finish\s*3\.0/);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(details).toBeFocused();
@@ -84,6 +86,46 @@ test('matched races set the denominator and runner history follows the selected 
   await page.getByRole('radio', { name: 'Overview', exact: true }).click();
   await expect(comparison).toContainText('+60.0 pp');
   await expect(comparison).not.toContainText('55%');
+});
+
+test('a rotating CM roster sorts every runner and expands beyond three visible rows', async ({
+  page
+}) => {
+  await mockOwnerProfile(page, []);
+  const cards = [101101, 100101, 100201, 100301, 100401, 101101];
+  const roster = cards.map((card_id, index) => ({
+    cm_id: 1,
+    trained_chara_id: 100 + index,
+    card_id,
+    race_count: index === 5 ? 13 : 10,
+    win_count: 5 - index
+  }));
+  await page.route(cm, (route) =>
+    route.fulfill({ json: [{ cm_id: 1, round_no: 1, wins: 15, losses: 6 }] })
+  );
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ json: roster }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: [first] }));
+  await page.goto(report);
+  const runners = page.getByRole('table', { name: 'Runner results' });
+  const expand = page.getByRole('button', { name: 'Show all 6 runners' });
+  const positions = runners.locator('tbody tr[data-virtual-index]');
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(positions.first()).toContainText('#100');
+  const comparisonHeading = page.getByRole('heading', { name: 'Win rate comparison' });
+  const trainerHeading = page.getByRole('heading', { name: 'Your performance' });
+  const top = await comparisonHeading.evaluate((node) => node.getBoundingClientRect().top);
+  const performanceTop = await trainerHeading.evaluate((node) => node.getBoundingClientRect().top);
+  expect(top).toBeLessThan(performanceTop);
+
+  await runners.getByRole('columnheader', { name: 'Starts' }).getByRole('button').click();
+  await expect(positions.first()).toContainText('#105');
+  await expand.click();
+
+  await expect(positions).toHaveCount(6);
+  await expect(positions.last()).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse runner list' }).click();
+  await expect(positions.first()).toContainText('#105');
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('owner matches a stored recording with only race keys and opens analysis on demand', async ({
@@ -135,6 +177,19 @@ test('owner matches a stored recording with only race keys and opens analysis on
   await expect.poll(() => reads).toBe(1);
 });
 
+function raceLineup(won: boolean) {
+  return [101101, 100101, 100201, 106701, 100301, 100601, 100501, 100701, 100801].map(
+    (card_id, index) => ({
+      card_id,
+      team_id: Math.floor(index / 3) + 1,
+      is_self: index < 3,
+      rank: won ? index + 1 : ((index + 6) % 9) + 1,
+      frame_order: index + 1,
+      running_style: (index % 4) + 1
+    })
+  );
+}
+
 async function cupWithReplay(page: Page) {
   await mockOwnerProfile(page, []);
   await page.route(cm, (route) =>
@@ -147,23 +202,14 @@ async function cupWithReplay(page: Page) {
   );
   await page.route(cm + '/chara-stats', (route) => route.fulfill({ json: [] }));
 
-  const runners = [101101, 100101, 100201, 106701, 100301, 100601, 100501, 100701, 100801].map(
-    (card_id, index) => ({
-      card_id,
-      team_id: Math.floor(index / 3) + 1,
-      is_self: index < 3,
-      rank: ((index + 6) % 9) + 1,
-      frame_order: index + 1,
-      running_style: (index % 4) + 1
-    })
-  );
+  const runners = raceLineup(false);
   const loss = { ...first, round_no: 2, won: false, team_wins: 875, runners };
   await page.route(cm + '/win-rates', (route) =>
     route.fulfill({
       json: [
         {
           ...first,
-          runners: runners.map((runner, index) => ({ ...runner, rank: index + 1 })),
+          runners: raceLineup(true),
           replay_available: true
         },
         { ...loss, replay_available: true },
@@ -215,16 +261,22 @@ test('race odds show all teams and keep the selected race in sync with race hist
 }) => {
   const requests = await cupWithReplay(page);
   const comparison = page.getByRole('region', { name: 'Win rate comparison' });
-  const teams = comparison.getByRole('region', { name: 'Selected race teams' });
-  const trainer = teams.getByRole('group', { name: 'Trainer team' });
   const results = page.getByRole('region', { name: 'Race results' });
+  const teams = results.locator('.positions');
+  const trainer = teams.getByRole('group', { name: 'You' });
+
+  await expect(page.getByRole('group', { name: 'You' })).toHaveCount(1);
 
   await expect(results.getByRole('heading', { name: 'Round 2 / Race 1' })).toBeVisible();
   await expect(trainer).toContainText(/#7\s*Grass Wonder/);
+  await expect(trainer.getByTitle('Front Runner')).toBeVisible();
+  await expect(teams.locator('.average strong')).toHaveText(['8.0', '2.0', '5.0']);
 
   await comparison.getByRole('button', { name: /Round 1 \/ Race 1 \/ Win/ }).click();
   await expect(teams.getByRole('group')).toHaveCount(3);
   await expect(trainer).toContainText(/#1\s*Grass Wonder/);
+  await expect(teams.locator('.average strong')).toHaveText(['2.0', '5.0', '8.0']);
+  await expect(trainer.getByText('Winner', { exact: true })).toBeVisible();
   await expect(results.getByRole('heading', { name: 'Round 1 / Race 1' })).toBeVisible();
 
   await comparison.getByRole('button', { name: /Round 2 \/ Race 1 \/ Loss/ }).click();
@@ -249,6 +301,61 @@ test('race odds show all teams and keep the selected race in sync with race hist
   await expect(teams.getByRole('button', { name: /^Details for/ })).toHaveCount(0);
 });
 
+test('selecting race odds reveals the shared lineup even outside a history filter', async ({
+  page
+}) => {
+  await cupWithReplay(page);
+  const history = page.getByRole('region', { name: 'Race history' });
+  const results = page.getByRole('region', { name: 'Race results' });
+  const comparison = page.getByRole('region', { name: 'Win rate comparison' });
+  await history.getByRole('radio', { name: 'Losses 2' }).click();
+  await results.getByRole('radio', { name: 'Finish order' }).click();
+
+  await comparison.getByRole('button', { name: /Round 1 \/ Race 1 \/ Win/ }).click();
+
+  await expect(history.getByRole('radio', { name: /^All / })).toBeChecked();
+  await expect(results.getByRole('heading', { name: 'Round 1 / Race 1' })).toBeVisible();
+  await expect(results.getByRole('radio', { name: 'Teams' })).toBeChecked();
+  await expect(page.getByRole('group', { name: 'You' })).toHaveCount(1);
+});
+
+test('late selections fill the last eleven rows and keep the active race when collapsed', async ({
+  page
+}) => {
+  await mockOwnerProfile(page, []);
+  const rows = Array.from({ length: 32 }, (_, index) => ({
+    ...first,
+    runners: raceLineup(true),
+    race_num: index + 1,
+    replay_available: true
+  }));
+  await page.route(cm, (route) =>
+    route.fulfill({ json: [{ cm_id: 1, round_no: 1, wins: 32, losses: 0 }] })
+  );
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ json: [] }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: rows }));
+  await page.goto(report);
+  const history = page.getByRole('region', { name: 'Race history' });
+  const selected = history.getByRole('button', { name: /^Round 1 \/ Race 23 \// });
+
+  await page.getByRole('button', { name: /Round 1 \/ Race 23 \/ Win/ }).click();
+
+  await expect(history.getByRole('heading', { name: /22-32 of 32/ })).toBeVisible();
+  await expect(history.getByRole('button', { name: /^Watch / })).toHaveCount(11);
+  const historyBox = await history.locator('.race-row').last().boundingBox();
+  const standingsBox = await page.getByRole('region', { name: 'Race results' }).boundingBox();
+  if (historyBox && standingsBox && standingsBox.x > historyBox.x + historyBox.width) {
+    const bottom = historyBox.y + historyBox.height;
+    const standingsBottom = standingsBox.y + standingsBox.height;
+    expect(Math.abs(bottom - standingsBottom)).toBeLessThanOrEqual(1);
+  }
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+  await history.getByRole('button', { name: 'Show all 32 races' }).click();
+  await expect(history.getByRole('button', { name: /^Watch / })).toHaveCount(32);
+  await history.getByRole('button', { name: 'Show fewer races' }).click();
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('CM losses show all teams, and open the exact seeded race from its own play button', async ({
   page
 }) => {
@@ -264,13 +371,15 @@ test('CM losses show all teams, and open the exact seeded race from its own play
   await expect(history.getByRole('button', { name: /^Watch / })).toHaveCount(1);
   expect(requests).toEqual([]);
 
+  const opened = page.waitForEvent('popup');
   await history.getByRole('button', { name: 'Watch Round 2 / Race 1' }).click();
-  const dialog = page.getByRole('dialog', { name: /Taurus Cup .*Round 2 \/ Race 1/ });
-  await expect(dialog).toContainText('Reconstructed from seed 0');
-  await expect(dialog.getByRole('slider', { name: 'Replay time', exact: true })).toBeVisible();
+  const analysis = await opened;
+  await expect(analysis).toHaveURL('/competitive/race-analysis');
+  await expect(analysis.getByText('Reconstructed from seed 0', { exact: true })).toBeVisible();
+  await expect(analysis.getByRole('slider', { name: 'Replay time', exact: true })).toBeVisible();
   expect(requests).toEqual(['/api/v4/companion/cm/' + accountId + '/win-rates/1/2/1/replay']);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await analysis.close();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(history.getByRole('radio', { name: 'Losses 2' })).toBeChecked();
   await history.getByRole('button', { name: /Round 2 \/ Race 2 \/ Best/ }).click();
   await expect(page.getByText(/Replay unavailable\. Reconstructing/)).toBeVisible();
@@ -407,11 +516,15 @@ test('CM shows verified replay results without rounds or the simulation service'
   await expect(panel).toContainText('1W / 1L');
   expect(payloads).toEqual(['legacy']);
 
+  const opened = page.waitForEvent('popup');
   await panel
     .getByRole('button', { name: /Open replay for/ })
     .first()
     .click();
-  await expect(page.getByRole('dialog', { name: /Taurus Cup/ })).toContainText('Saved recording');
+  const analysis = await opened;
+  await expect(analysis).toHaveURL('/competitive/race-analysis');
+  await expect(analysis.getByRole('slider', { name: 'Replay time', exact: true })).toBeVisible();
+  await expect(panel).toBeVisible();
 });
 
 test('owner can inspect a local CM archive with no synced cup and refresh into a real result', async ({
@@ -505,4 +618,59 @@ test('a denied CM request cannot expose cached rounds or private replays', async
   await expect(page.getByRole('heading', { name: 'Not sharing', exact: true })).toBeVisible();
   await expect(page.getByText('5W / 0L')).toHaveCount(0);
   expect(reads).toEqual([]);
+});
+
+test('CM uses recorded places across views and shows Runaway without a badge', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  const runners = [
+    { card_id: 101101, rank: 1, running_style: 5 },
+    { card_id: 100101, rank: 4, running_style: 1 },
+    { card_id: 100201, rank: null, running_style: 3 }
+  ].map((runner, index) => ({
+    ...runner,
+    is_self: true,
+    team_id: 1,
+    trained_chara_id: index + 10
+  }));
+  const roster = runners.map(({ card_id, trained_chara_id, rank }) => ({
+    cm_id: 1,
+    card_id,
+    trained_chara_id,
+    race_count: 3,
+    win_count: rank === 1 ? 1 : 0
+  }));
+  await page.route(cm, (route) =>
+    route.fulfill({ json: [{ cm_id: 1, round_no: 1, wins: 1, losses: 2 }] })
+  );
+  await page.route(cm + '/chara-stats', (route) => route.fulfill({ json: roster }));
+  await page.route(cm + '/win-rates', (route) => route.fulfill({ json: [{ ...first, runners }] }));
+
+  await page.goto(report);
+  const team = page
+    .getByRole('region', { name: 'Race results' })
+    .getByRole('group', { name: 'You' });
+  await expect(team).toContainText(/Avg\. finish\s*2\.5\s*\(2\/3\)/);
+  await expect(team.getByText('Runaway', { exact: true })).toBeVisible();
+
+  const table = page.getByRole('table', { name: 'Runner results' });
+  const grass = table.getByRole('row').filter({ hasText: 'Grass Wonder' });
+  await expect(grass.locator('[data-label="Avg. finish"]')).toHaveText(/1\.0\s*1 recorded/);
+  const missing = table.getByRole('row').filter({ hasText: 'Silence Suzuka' });
+  await expect(missing.locator('[data-label="Avg. finish"]')).toHaveText('-');
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  const overflow = await table.evaluate((element) => {
+    const wrapper = element.closest('.table-wrap');
+    if (!wrapper) throw new Error('Missing runner table container');
+
+    return wrapper.scrollWidth - wrapper.clientWidth;
+  });
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  await page.getByRole('radio', { name: 'Runners', exact: true }).click();
+  const runner = page.locator('.runner-line').filter({ hasText: 'Grass Wonder' });
+  await expect(runner).toContainText(/Avg\. finish\s*1\.0\s*\(1 recorded\)/);
+  await runner.getByRole('button', { name: 'Details for Grass Wonder' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Grass Wonder' });
+  await expect(dialog).toContainText(/Avg\. finish\s*1\.0\s*\(1 recorded\)/);
 });

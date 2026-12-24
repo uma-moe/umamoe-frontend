@@ -1,0 +1,40 @@
+section {
+  min-width: 0;
+  container: chance / inline-size;
+}
+header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--font-sm);
+}
+h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+.placement {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-lg);
+}
+.first {
+  color: var(--accent-warning);
+}
+.podium {
+  color: var(--accent-primary);
+}
+small {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+@container chance (max-width: 440px) {
+  header {
+    gap: var(--space-1) var(--space-2);
+  }
+  header small:last-of-type {
+    order: 1;
+  }
+}

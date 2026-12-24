@@ -8,7 +8,8 @@
   import Artwork from '@/components/game/Artwork.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import { umaPortrait } from '@/lib/game-assets/art-links';
-  import { runningStyleName } from '@/lib/profile/profile-display';
+  import RunningStyle from './RunningStyle.svelte';
+  import { runnerFinish, runnerStarts } from './runners/runner-starts';
   import { percent, type Runner } from '../records/records-data';
   import type { CompetitionPhase } from '@/lib/game-data/profile/profile-catalog';
   import type { CharacterData } from '@/lib/game-data/characters';
@@ -35,7 +36,7 @@
     phases: CompetitionPhase[];
     onrefresh: (event: number) => void;
     actions?: Snippet<[RaceResult]>;
-    report: Snippet<[RaceResult]>;
+    report: Snippet<[RaceResult, Snippet, Snippet<[RaceResult]> | undefined]>;
   }
 
   let {
@@ -96,7 +97,7 @@
   const hasRunners = $derived(Boolean(active?.runners.length) || view === 'runners');
   const multiple = $derived(!embedded && items.length > 1);
   const showPicker = $derived(!embedded && (multiple || (!active && items.length > 0)));
-  const historyTitle = $derived(items[0]?.kind === 'cm' ? 'Champions Meeting' : 'League of Heroes');
+  const leagueHistory = $derived(items[0]?.kind === 'loh');
 
   function inspect(id: number) {
     selectedEvent = id;
@@ -135,6 +136,16 @@
 
 {#snippet selection(item: RaceResult)}
   {@const selected = active?.id === item.id}
+  {@const league = item.kind === 'loh' ? item.league : undefined}
+  {@const points = league?.score?.toLocaleString('en-US')}
+  {@const rank = league?.rank?.toLocaleString('en-US')}
+  {@const result = [
+    points && points + ' points',
+    rank && 'Rank #' + rank,
+    item.record && item.record.rate + ' win rate, ' + item.record.label
+  ]
+    .filter(Boolean)
+    .join(' / ')}
   {@const snapshot = reportProgress(item)}
   {@const live = !snapshot.finished && activePhase(current, item.id, snapshot.region)}
   <div
@@ -148,9 +159,9 @@
         item.title +
         (live ? ' / In progress' : '') +
         ' / ' +
-        (item.record ? item.record.rate + ' win rate, ' + item.record.label : 'No team record')}
+        (result || 'No team record')}
       ariaPressed={selected}
-      title={[item.title, item.subtitle, item.record?.label].filter(Boolean).join(' / ')}
+      title={[item.title, item.subtitle, result].filter(Boolean).join(' / ')}
       onclick={() => inspect(item.id)}
     >
       <span class="team">
@@ -165,6 +176,9 @@
             />
           {/if}
         {/each}
+        {#if item.runners.length > 3}
+          <small>+{item.runners.length - 3}</small>
+        {/if}
       </span>
       <span class="competition-name">
         <span>{shortName(item)}</span>
@@ -175,11 +189,16 @@
         {/if}
       </span>
       <span class="results">
-        {#if item.record}
+        {#if item.kind === 'loh'}
+          <strong>{points ?? '-'}</strong>
+          {#if rank}
+            <small>Rank #{rank}</small>
+          {:else if item.record}
+            <small>{item.record.rate} WR</small>
+          {/if}
+        {:else if item.record}
           <strong>{item.record.rate}</strong>
           <small>{item.record.label}</small>
-        {:else if item.kind === 'loh' && item.league?.score != null}
-          <strong>{item.league.score.toLocaleString('en-US')} pts</strong>
         {:else}
           <strong>-</strong>
           <small>No team record</small>
@@ -199,13 +218,28 @@
   {#if showPicker}
     <Card padding="sm">
       <div class="tools">
-        {#if overall && multiple}
+        {#if leagueHistory}
           <div
             class="totals"
             role="group"
             aria-label="Team totals"
           >
-            <strong>All {items[0]?.kind === 'cm' ? 'cups' : 'leagues'} / {overall.rate} WR</strong>
+            <h2>League points</h2>
+            {#if overall}
+              <span>
+                Team WR {overall.rate} across
+                {recorded === items.length ? recorded : recorded + ' of ' + items.length}
+                {items.length === 1 ? 'event' : 'events'}
+              </span>
+            {/if}
+          </div>
+        {:else if overall && multiple}
+          <div
+            class="totals"
+            role="group"
+            aria-label="Team totals"
+          >
+            <strong>All cups / {overall.rate} WR</strong>
             <span>{overall.label}</span>
             <span>{overall.races} {overall.races === 1 ? 'race' : 'races'}</span>
             <span>
@@ -213,7 +247,7 @@
             </span>
           </div>
         {:else}
-          <h2>{historyTitle}</h2>
+          <h2>Champions Meeting</h2>
         {/if}
         {#if multiple}
           <div class="search">
@@ -234,7 +268,7 @@
           class="competition-selector"
           bind:this={eventStrip}
           role="group"
-          aria-label="Win rate by event"
+          aria-label={leagueHistory ? 'League points by event' : 'Win rate by event'}
         >
           {#each matches as item (item.id)}
             {@render selection(item)}
@@ -244,35 +278,37 @@
     </Card>
   {/if}
 
-  {#if active}
-    <CompetitionSummary
-      item={active}
-      {current}
-      {characters}
-      {scores}
-      {onrefresh}
-    >
-      {#snippet actions(item)}
-        {@render eventActions?.(item)}
-        {#if hasRunners}
-          <SegmentedControl
-            compact
-            label="Competition history"
-            options={[
-              { value: 'events', label: 'Overview' },
-              { value: 'runners', label: 'Runners' }
-            ]}
-            value={view}
-            onchange={changeView}
-          />
-        {/if}
-      {/snippet}
-    </CompetitionSummary>
-  {/if}
+  {#snippet summary()}
+    {#if active}
+      <CompetitionSummary
+        item={active}
+        {current}
+        {characters}
+        {scores}
+        {onrefresh}
+      >
+        {#snippet actions(item)}
+          {@render eventActions?.(item)}
+          {#if hasRunners}
+            <SegmentedControl
+              compact
+              label="Competition history"
+              options={[
+                { value: 'events', label: 'Overview' },
+                { value: 'runners', label: 'Runners' }
+              ]}
+              value={view}
+              onchange={changeView}
+            />
+          {/if}
+        {/snippet}
+      </CompetitionSummary>
+    {/if}
+  {/snippet}
 
-  {#if view === 'events' && active}
-    {@render report(active)}
-  {:else if !active}
+  {#if active}
+    {@render report(active, summary, view === 'runners' ? runnerHistory : undefined)}
+  {:else}
     <Card padding="sm">
       {#if search}
         <EmptyState
@@ -288,8 +324,12 @@
         />
       {/if}
     </Card>
-  {:else}
-    {@const event = active}
+  {/if}
+
+  {#snippet runnerHistory(event: RaceResult)}
+    <Card padding="sm">
+      {@render summary()}
+    </Card>
     {@const hasFinishes = event.runners.some((runner) => runner.finishes.length > 0)}
     <Card padding="sm">
       <div class="runner-history">
@@ -308,6 +348,7 @@
         {/if}
         {#each runners as row}
           {@const card = runnerCard(row)}
+          {@const finish = runnerFinish(row, runnerStarts(event, row, card))}
           <div class="runner-line">
             <div class="runner">
               {#if card}<Artwork
@@ -318,7 +359,20 @@
                 />{/if}
               <div>
                 <strong title={runnerName(row)}>{runnerName(row)}</strong>
-                <small>{row.style ? runningStyleName(row.style) : 'Runner'} / #{row.veteran}</small>
+                <small>
+                  {#if row.style}
+                    <RunningStyle style={row.style} />
+                  {:else}
+                    Runner
+                  {/if}
+                  / #{row.veteran}
+                </small>
+                {#if finish}
+                  <small class="average">
+                    Avg. finish <strong>{finish.average.toFixed(1)}</strong>
+                    {#if finish.count !== row.races}({finish.count} recorded){/if}
+                  </small>
+                {/if}
               </div>
             </div>
             <div class="runner-wins">
@@ -363,13 +417,13 @@
             {/if}
             {#if onrunner}
               <Button
-                variant="secondary"
+                variant="row-accent"
                 size="sm"
+                icon="enter"
+                title={'Details for ' + runnerName(row)}
                 ariaLabel={'Details for ' + runnerName(row)}
                 onclick={() => onrunner(event, row)}
-              >
-                Details
-              </Button>
+              />
             {/if}
           </div>
         {:else}
@@ -381,7 +435,7 @@
         {/each}
       </div>
     </Card>
-  {/if}
+  {/snippet}
 </section>
 
 <style>

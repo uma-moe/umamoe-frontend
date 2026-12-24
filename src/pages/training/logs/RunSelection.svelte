@@ -59,7 +59,7 @@
       <strong class="choose">Choose run B</strong>
       <Button
         size="sm"
-        variant="secondary"
+        variant="toolbar"
         href={browseHref}
         icon="search"
         ariaLabel={browseLabel}
@@ -67,7 +67,7 @@
       />
       <Button
         size="sm"
-        variant="secondary"
+        variant="toolbar"
         icon="close"
         ariaLabel={cancelLabel}
         title={cancelLabel}

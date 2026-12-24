@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -214,13 +215,7 @@
     return items;
   });
 
-  const accountOptions = $derived(
-    verifiedAccounts.map((account) => ({
-      value: account.account_id,
-      label: account.trainer_name || account.account_id,
-      description: account.account_id
-    }))
-  );
+  const accountOptions = $derived(verifiedTrainerOptions(verifiedAccounts));
 </script>
 
 <header

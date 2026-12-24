@@ -375,6 +375,7 @@
     display: none;
   }
   .training-stack .turn-inspector-nav :global(.ui-button) {
+    --button-icon-size: 18px;
     padding: 4px;
     width: 32px;
   }

@@ -153,6 +153,7 @@
         </Combobox>
         {#if tracking}
           <IconButton
+            variant="toolbar"
             icon="close"
             label="All trainees"
             title="All trainees"

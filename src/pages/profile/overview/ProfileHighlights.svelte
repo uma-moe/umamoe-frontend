@@ -22,6 +22,7 @@
   }: { accountId: string; highlights: ProfileHighlights; canOpenRuns: boolean; isOwner: boolean } =
     $props();
   let catalog = $state.raw<ProfileCatalog>();
+  const heading = $derived(isOwner ? 'Your highlights' : 'Highlights');
   const cm = $derived(highlights.meetings[0]);
   const meetings = $derived(cm?.region === 'jp' ? catalog?.meetingsJp : catalog?.meetings);
   const latestMeeting = $derived(cm && meetings?.get(cm.id));
@@ -97,8 +98,8 @@
 {/snippet}
 
 <Card padding="sm">
-  <section aria-label="Trainer highlights">
-    <h2>Trainer highlights</h2>
+  <section aria-label={heading}>
+    <h2>{heading}</h2>
     <div class="entries">
       {#if cm}
         {@const name = latestMeeting?.name ?? 'CM #' + cm.id}

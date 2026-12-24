@@ -47,7 +47,7 @@
   }: {
     scores: LogScores;
     retryCatalog: () => void;
-    accounts: string[];
+    accounts: { value: string; label: string }[];
     catalog: Catalog;
     left: string;
     right: string;
@@ -87,9 +87,12 @@
   );
   const sources = $derived([
     { label: 'Public', value: 'public' },
-    ...accounts.map((id) => ({ label: accounts.length === 1 ? 'My logs' : id, value: id }))
+    ...accounts.map(({ label, value }) => ({
+      label: accounts.length === 1 ? 'My logs' : label,
+      value
+    }))
   ]);
-  const privateId = $derived(accounts.includes(source) ? source : null);
+  const privateId = $derived(accounts.find(({ value }) => value === source)?.value ?? null);
   const grouped = $derived(!selected && !privateId && router.route.search.view === 'best');
   let mode = $derived(router.route.search.mode === 'independent' ? 'independent' : 'manual');
   let rankedPage = $derived(boardPage(router.route.search.page));
@@ -446,7 +449,7 @@
           {#if filtered}
             <Button
               size="sm"
-              variant="secondary"
+              variant="toolbar"
               icon="close"
               ariaLabel={grouped ? 'Clear filters' : 'Clear'}
               title="Clear filters"
@@ -455,7 +458,7 @@
           {/if}
           <Button
             size="sm"
-            variant="secondary"
+            variant="toolbar"
             icon="refresh"
             ariaLabel="Refresh"
             title="Refresh"
@@ -510,7 +513,7 @@
                   {#if runA?.key === item.key}
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="row"
                       icon="check"
                       ariaPressed
                       title="Remove run A"
@@ -520,7 +523,7 @@
                   {:else if runA}
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="row"
                       icon="add"
                       title={'Use ' + name + ' as run B'}
                       href={browsePath(comparisonFilters, runA.key, item.key)}
@@ -529,7 +532,7 @@
                   {:else}
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="row"
                       icon="swap"
                       title="Compare runs"
                       ariaLabel={'Select ' + name + ' at rank ' + item.ranking.rank + ' as run A'}
@@ -542,7 +545,7 @@
               {:else}
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="row"
                   icon={selected ? 'add' : 'swap'}
                   title={selected ? 'Use ' + name + ' as run ' + target : 'Compare runs'}
                   ariaLabel={'Select ' + name + ' as run ' + target}

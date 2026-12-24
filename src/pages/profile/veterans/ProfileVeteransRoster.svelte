@@ -292,7 +292,7 @@
             bind:value={filters.query}
           />
           <Button
-            variant="ghost"
+            variant="toolbar"
             icon="download"
             ariaLabel="Export veterans"
             disabled={!collection.filtered.length}

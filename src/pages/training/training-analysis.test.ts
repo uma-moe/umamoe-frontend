@@ -15,6 +15,7 @@ import {
   filterDecks,
   filterSupportCards,
   formatCountdownHm,
+  feedPlayerName,
   getParseTier,
   interpolatePercentile,
   matchesHintSkill,
@@ -44,6 +45,16 @@ describe('Training analytics Svelte 5 components compile cleanly with zero warni
       expect(compiled.warnings).toEqual([]);
     });
   }
+});
+
+describe('run feed names', () => {
+  it('distinguishes an owner from anonymous community records without displaying a legacy ID', () => {
+    const run = { player_label: 'Trainer #4a91f2' };
+
+    expect(feedPlayerName(run)).toBe('Anonymous');
+    expect(feedPlayerName({ ...run, is_mine: true })).toBe('You');
+    expect(feedPlayerName({ player_label: 'Sora' })).toBe('Sora');
+  });
 });
 
 describe('parse tiering & percentile interpolation', () => {

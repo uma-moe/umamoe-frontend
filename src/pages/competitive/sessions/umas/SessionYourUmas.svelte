@@ -38,7 +38,6 @@
 
   const allRuns = $derived(records.flatMap((record) => record.runs));
   const conditions = $derived(runConditions(survivalTolerance));
-  const focusLabel = $derived(scope.isPlayerFocus || scope.isAllTeams ? 'You' : 'Selected');
 
   const kpis = $derived.by(() => {
     const list: SessionKpi[] = [];
@@ -56,11 +55,7 @@
 
     list.push({
       id: 'team-wins',
-      label: scope.isAllTeams
-        ? 'Your teams won'
-        : scope.isPlayerFocus
-          ? 'Your team won'
-          : `${scope.label} won`,
+      label: scope.isAllTeams ? 'Your teams won' : `${scope.label} won`,
       value: formatRate(winRate),
       comparison,
       tone: comparison?.tone,
@@ -163,7 +158,7 @@
   <SessionRaceHistory
     races={scope.races}
     {activeRaceIndex}
-    {focusLabel}
+    focusLabel={scope.team?.trainer}
     {skillCatalog}
     {onselectrace}
     {onbuild}

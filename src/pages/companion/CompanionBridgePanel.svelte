@@ -407,7 +407,7 @@
       const linked = await authRepository.linkAccount(trimmed);
       linkingAccount = linked;
       if (linked.verification_status === 'verified') {
-        linkFeedback = `Trainer ID ${linked.account_id} is already verified.`;
+        linkFeedback = 'This account is already verified.';
         await onAccountVerified?.(linked.account_id);
       } else {
         linkFeedback =
@@ -434,12 +434,12 @@
       if ('account_id' in result) {
         linkingAccount = result;
         if (result.verification_status === 'verified') {
-          linkFeedback = `Verified Trainer ID ${result.account_id}.`;
+          linkFeedback = 'Account verified.';
           await onAccountVerified?.(result.account_id);
           return;
         }
       } else if (result.status === 'verified') {
-        linkFeedback = `Verified Trainer ID ${targetId}.`;
+        linkFeedback = 'Account verified.';
         await onAccountVerified?.(targetId);
         return;
       }
@@ -705,7 +705,7 @@
             {:else if !accountId}
               Link and verify your Trainer ID below.
             {:else}
-              Trainer ID {accountId} verified.
+              Account verified.
             {/if}
           </p>
         </div>
@@ -767,10 +767,9 @@
       </div>
       <p class="setup-muted">
         {#if session.accountNotLinked}
-          Uploads for Trainer ID {session.accountNotLinked.accountId} are paused until it is verified
-          on this account.
+          Uploads are paused until you verify this account.
         {:else if detectedAccountCandidate}
-          Detected Trainer ID {detectedAccountCandidate} from the live companion stream.
+          Companion detected your account.
         {:else}
           Link and verify your Trainer ID to attribute companion uploads to your uma.moe profile.
         {/if}

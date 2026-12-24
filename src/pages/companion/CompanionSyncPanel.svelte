@@ -368,7 +368,7 @@
         <Checkbox
           id="sync-policy-risk"
           label="I acknowledge experimental automation is at my own risk (v1.0)"
-          description={`Records a one-way hashed attestation for account ${accountId}.`}
+          description="Records a one-way hashed attestation for this account."
           variant="field"
           bind:checked={acceptPolicyRisk}
         />
@@ -428,9 +428,9 @@
 
         <TextField
           id="delete-confirm-account"
-          label={`Type Trainer ID (${accountId}) to enable delete`}
+          label="Type your Trainer ID to enable delete"
           bind:value={deleteConfirmText}
-          placeholder={accountId}
+          placeholder="Trainer ID"
         />
 
         <div class="sync-actions">

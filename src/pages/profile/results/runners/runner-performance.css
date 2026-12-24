@@ -1,0 +1,182 @@
+.performance {
+  min-width: 0;
+  container: runners / inline-size;
+}
+header,
+.runner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+header {
+  justify-content: space-between;
+  min-height: 30px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+h3 {
+  font-size: var(--font-md);
+  margin: 0;
+}
+small {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.runner {
+  min-height: 32px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.runner strong {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.performance :global(.ui-button:not(.row-action)) {
+  padding-inline: var(--space-2);
+  min-height: 30px;
+}
+.performance :global(.compact th) {
+  height: 31px;
+  padding-block: 2px;
+}
+.performance :global(.metric.compact) {
+  grid-template-columns: minmax(0, 1fr) 49px;
+  max-width: 170px;
+  margin-left: auto;
+}
+.performance :global(.metric.compact output) {
+  font-size: var(--font-sm);
+}
+.average {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+@container runners (max-width: 830px) {
+  .averages :global(.metric.compact .track) {
+    display: none;
+  }
+  .averages :global(.metric.compact) {
+    display: block;
+    min-width: 0;
+  }
+}
+@container runners (max-width: 710px) {
+  .runner small:not(.identity),
+  .performance :global(.metric.compact .track) {
+    display: none;
+  }
+  .performance :global(.metric.compact) {
+    display: block;
+    min-width: 0;
+  }
+}
+@container runners (max-width: 570px) {
+  .runner {
+    gap: var(--space-1);
+  }
+  .runner strong {
+    max-width: clamp(72px, 30cqw, 145px);
+  }
+  .performance :global(.compact :is(th, td)) {
+    padding-inline: 4px;
+    font-size: var(--font-xs);
+  }
+  .performance :global(.ui-button:not(.row-action)) {
+    padding-inline: 5px;
+    font-size: var(--font-xs);
+  }
+}
+@container runners (max-width: 760px) {
+  .averages
+    :global(:is([data-label='2nd'], [aria-label='2nd'], [data-label='3rd'], [aria-label='3rd'])) {
+    display: none;
+  }
+}
+@container runners (max-width: 540px) {
+  .averages :global(:is([data-label='Top 3 %'], [aria-label='Top 3 %'])) {
+    display: none;
+  }
+}
+@container runners (max-width: 430px) {
+  .performance
+    :global(
+      :is(
+        [data-label='Top 3 %'],
+        [aria-label='Top 3 %'],
+        [data-label='2nd'],
+        [aria-label='2nd'],
+        [data-label='3rd'],
+        [aria-label='3rd']
+      )
+    ) {
+    display: none;
+  }
+  .runner :global(.art) {
+    height: 30px;
+    width: 30px;
+  }
+}
+
+header :global(.ui-button) {
+  min-height: 30px;
+  padding-inline: var(--space-1);
+  font-size: var(--font-xs);
+  color: var(--accent-primary);
+}
+.performance :global(.compact td) {
+  padding-block: 3px;
+  height: 39px;
+}
+.performance :global(.compact .sort) {
+  min-height: 24px;
+}
+.performance :global(.compact td[data-label='Details']) {
+  text-align: center;
+}
+.performance :global(.bounded th) {
+  background: var(--card-surface-bg);
+}
+@container runners (max-width: 460px) {
+  header:has(:global(.ui-button)) small {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .runner:has(.identity) {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 0 4px;
+    line-height: 1.15;
+  }
+  .runner .identity {
+    grid-column: 2;
+  }
+  .runner:has(.identity) strong {
+    grid-column: 2;
+  }
+  .runner:has(.identity) :global(.art) {
+    grid-row: 1/3;
+  }
+}
+
+header :global(.ui-button[aria-expanded='true'] svg) {
+  transform: rotate(180deg);
+}
+
+@container runners (max-width: 350px) {
+  .averages :global(.compact :is(th, td)) {
+    padding-inline: 2px;
+  }
+  .averages .runner strong {
+    max-width: 28cqw;
+  }
+  .averages .runner :global(.art) {
+    width: 26px;
+    height: 26px;
+  }
+  .averages :global(:is([data-label='Starts'], [aria-label='Starts'])) {
+    display: none;
+  }
+}

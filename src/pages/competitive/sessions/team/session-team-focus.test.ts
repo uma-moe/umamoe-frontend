@@ -201,6 +201,21 @@ describe('session team detection and scoping', () => {
     ).toBe(true);
   });
 
+  it('keeps viewer IDs for team matching without using them as names', () => {
+    const race = makeRace('labels.json', [
+      { teamId: 1, viewerId: 123456789012, trainer: 'Trainer', isPlayer: true },
+      { teamId: 2, viewerId: 234567890123, trainer: '234567890123' },
+      { teamId: 3, viewerId: 345678901234, trainer: 'Kaori' }
+    ]);
+
+    const context = buildSessionTeamContext([race]);
+    const names = new Map(context.teams.map((team) => [team.viewerId, team.trainer]));
+
+    expect(names.get(123456789012)).toBe('You');
+    expect(names.get(234567890123)).toBe('Team 2');
+    expect(names.get(345678901234)).toBe('Kaori');
+  });
+
   it('treats solo captures without team metadata as the player side', () => {
     const solo = makeRace('solo.json', [{ teamId: 0, viewerId: 0, trainer: '', winner: true }]);
     solo.runners = [

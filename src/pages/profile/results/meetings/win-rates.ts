@@ -1,4 +1,5 @@
-import { readFields, type Field } from '../race-fields';
+import { validShareId } from '../../collection/replays/replay-sharing';
+import { readMeetingFields, trainersForLineup, type Field } from '../race-fields';
 import type { MeetingReplayRef } from './meeting-replay';
 import { chanceLabel, trialDistribution } from '@/pages/training/report/rolls';
 import { fields, percent } from '../../records/records-data';
@@ -13,6 +14,7 @@ export interface Lobby {
 }
 export interface LobbyOutcome extends Lobby {
   replayId?: string;
+  shareId?: string;
   canReconstruct?: boolean;
   detailsVisible: boolean;
   field?: Field;
@@ -74,12 +76,21 @@ export function readOutcome(value: unknown): LobbyOutcome {
     won: value.won,
     detailsVisible,
     replayId: detailsVisible ? (replayId ?? undefined) : undefined,
+    shareId:
+      detailsVisible && !replayId && validShareId(value.replay_share_id)
+        ? value.replay_share_id
+        : undefined,
     canReconstruct: detailsVisible && value.replay_available === true,
-    field: detailsVisible ? readFields([value])[0] : undefined
+    field: detailsVisible ? readMeetingFields([value])[0] : undefined
   };
 }
 
 export type MoodMode = 'dealt' | 'captured';
+export type MoodView = MoodMode | 'all';
+
+function hasMoodComparison(row: LobbyOutcome) {
+  return row.round === 3 || row.dealtTeamWins != null;
+}
 
 export function simulatedWins(row: LobbyOutcome, mode: MoodMode) {
   if (mode === 'captured' || row.round === 3) return row.teamWins;
@@ -101,7 +112,7 @@ export function mostUnexpected(rows: LobbyOutcome[], mode: MoodMode) {
 }
 
 // Keep the same matched races under both models, including any fixed final.
-export function cupMoods(outcomes: LobbyOutcome[], preferred: MoodMode) {
+export function cupMoods(outcomes: LobbyOutcome[], preferred: MoodView) {
   let difference = 0;
   let missing = 0;
   let qualifying = 0;
@@ -120,20 +131,27 @@ export function cupMoods(outcomes: LobbyOutcome[], preferred: MoodMode) {
     difference += row.teamWins - row.dealtTeamWins;
   }
 
-  const paired = qualifying > 0 && missing === 0;
-  const mode: MoodMode = paired ? preferred : 'captured';
-  const moodGap = paired ? (100 * difference) / (outcomes.length * drawsPerRace) : null;
+  const paired = qualifying > missing;
+  const partial = paired && missing > 0;
+  let view = preferred;
+  if (!paired || (view === 'all' && !partial)) view = 'captured';
 
-  return { mode, paired, missing, qualifying, pending, moodGap };
+  const mode: MoodMode = view === 'dealt' ? 'dealt' : 'captured';
+  const sample = partial && view !== 'all' ? outcomes.filter(hasMoodComparison) : outcomes;
+  const moodGap =
+    paired && view !== 'all' ? (100 * difference) / (sample.length * drawsPerRace) : null;
+
+  return { view, mode, sample, paired, partial, missing, qualifying, pending, moodGap };
 }
 
 export type CupMoods = ReturnType<typeof cupMoods>;
 
 export function replayFor(row: LobbyOutcome): MeetingReplayRef | undefined {
-  if (!row.canReconstruct && !row.replayId) return undefined;
+  if (!row.detailsVisible || (!row.canReconstruct && !row.replayId && !row.shareId))
+    return undefined;
 
-  const { meeting, round, race, canReconstruct, replayId } = row;
-  return { meeting, round, race, canReconstruct, replayId };
+  const { meeting, round, race, canReconstruct, replayId, shareId } = row;
+  return { meeting, round, race, canReconstruct, replayId, shareId };
 }
 
 // Prefer recorded finishes when the seed only identifies the winner.
@@ -146,7 +164,12 @@ function combinedField(recorded: Field | undefined, row: LobbyOutcome, mode: Moo
     original.length > entrants.length || (original.length === entrants.length && moreResults);
   const runners = useOriginal
     ? original.map((entry) => {
-        const matched = entrants.find((r) => r.team === entry.team && r.card === entry.card);
+        const matched = entrants.find((runner) => {
+          if (runner.card !== entry.card) return false;
+          if (entry.gate != null && runner.gate != null) return runner.gate === entry.gate;
+
+          return runner.team === entry.team;
+        });
         if (!matched) return entry;
 
         return {
@@ -168,8 +191,14 @@ function combinedField(recorded: Field | undefined, row: LobbyOutcome, mode: Moo
     round: row.round,
     number: row.race,
     entrants: runners,
+    trainers: useOriginal
+      ? trainersForLineup(recorded, row.field)
+      : trainersForLineup(row.field, recorded),
     teamWon: row.won,
-    winChance: simulatedWins(row, mode) / drawsPerRace,
+    winChance:
+      mode === 'dealt' && !hasMoodComparison(row)
+        ? undefined
+        : simulatedWins(row, mode) / drawsPerRace,
     replay: replayFor(row)
   };
 }
@@ -183,10 +212,14 @@ export function meetingFields(
 
   const result = fields.slice();
   for (const row of outcomes) {
-    if (!row.detailsVisible) continue;
     const index = result.findIndex(
       (field) => field.round === row.round && field.number === row.race
     );
+    if (!row.detailsVisible) {
+      if (index >= 0) result.splice(index, 1);
+      continue;
+    }
+
     const field = combinedField(result[index], row, mode);
     if (index >= 0) result[index] = field;
     else if (field.entrants.length || field.replay) result.push(field);

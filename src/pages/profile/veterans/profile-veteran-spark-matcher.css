@@ -19,7 +19,7 @@
 .rule-heading {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 118px 26px;
+  grid-template-columns: minmax(0, 1fr) 118px 28px;
   align-items: center;
   gap: 4px;
 }
@@ -158,16 +158,10 @@
   background: var(--surface-3);
   color: var(--color-text);
 }
-.rule-remove :global(.icon-button) {
-  width: 26px;
-  height: 28px;
-}
-.rule-remove :global(svg) {
-  width: 14px;
-  height: 14px;
-}
-.rule-remove :global(.icon-button:hover) {
-  color: var(--accent-error);
+.rule-remove {
+  --icon-tool-size: 28px;
+  --icon-tool-hover: var(--accent-error);
+  --icon-tool-hover-bg: var(--color-danger-soft);
 }
 .factor-range {
   min-width: 0;
@@ -191,15 +185,6 @@
 .factor-range :global(.labels span.active) {
   font-weight: 500;
 }
-.spark-browser > header :global(.icon-button) {
-  width: 26px;
-  height: 28px;
-  min-height: 28px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-}
 .spark-browser {
   min-width: 0;
   display: grid;
@@ -221,9 +206,8 @@ button:focus-visible {
   .rule-heading {
     grid-template-columns: minmax(0, 1fr) 132px 32px;
   }
-  .rule-remove :global(.icon-button) {
-    width: 32px;
-    height: var(--touch-target);
+  .rule-remove {
+    --icon-tool-size: 32px;
   }
   .rule-menu :global(.trigger),
   .rule-scope :global(.select-control),
@@ -234,10 +218,6 @@ button:focus-visible {
   }
   .rule-join :global(.segments button) {
     min-height: 28px;
-  }
-  .spark-browser > header :global(.icon-button) {
-    width: var(--touch-target);
-    height: var(--touch-target);
   }
   .advanced-spark h4 {
     margin-right: 36px;

@@ -441,13 +441,14 @@ test('profile inheritance shares borrow tracking, copy feedback, cooldown and fa
       support_card_id: 30291
     });
 
-    await card.getByTitle(`Copy trainer ID ${accountId}`).click();
+    await expect(card).not.toContainText(accountId.replace(/(\d{3})(?=\d)/g, '$1 '));
+    await card.getByTitle('Copy trainer ID', { exact: true }).click();
     await expect(card.locator('.copy-stat b')).toHaveText('20');
-    await expect(page.getByText(`Trainer ID copied: ${accountId}`, { exact: true })).toBeVisible();
+    await expect(page.getByText('Trainer ID copied', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem('test-copied-text'))).toBe(accountId);
     release();
     await expect(card.locator('.copy-stat b')).toHaveText('24');
-    await card.getByTitle(`Copy trainer ID ${accountId}`).click();
+    await card.getByTitle('Copy trainer ID', { exact: true }).click();
     await expect(card.locator('.copy-stat b')).toHaveText('24');
     expect(copies).toBe(1);
     await page.evaluate(() => {
@@ -455,7 +456,7 @@ test('profile inheritance shares borrow tracking, copy feedback, cooldown and fa
         if (key.startsWith('uma.borrow.copy.')) sessionStorage.removeItem(key);
     });
 
-    await card.getByTitle(`Copy trainer ID ${accountId}`).click();
+    await card.getByTitle('Copy trainer ID', { exact: true }).click();
     await expect.poll(() => copies).toBe(2);
     await expect(card.locator('.copy-stat b')).toHaveText('24');
     await card.getByRole('button', { name: 'Share', exact: true }).click();

@@ -1,21 +1,20 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { getAbortSignal } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
+  import RunnerPerformance from './runners/RunnerPerformance.svelte';
   import RunnerReport from './runners/RunnerReport.svelte';
   import Card from '@/components/cards/Card.svelte';
   import MeetingHistory from './meetings/MeetingHistory.svelte';
+  import LeagueRaces from './leagues/LeagueRaces.svelte';
+  import LeagueExtra from './leagues/LeagueExtra.svelte';
   import RaceFields from './RaceFields.svelte';
   import { loadCompetition, type CompetitionResults } from './load-competition';
   import EventHistory from './EventHistory.svelte';
   import CompetitionHistory from './CompetitionHistory.svelte';
-  import MetricBar from '@/components/data/MetricBar.svelte';
-  import DataTable from '@/components/data/DataTable.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
-  import Artwork from '@/components/game/Artwork.svelte';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
-  import { runningStyleName } from '@/lib/profile/profile-display';
   import type { ProfileResponse } from '../profile-repository';
   import type { Runner } from '../records/records-data';
   import { recordsRepository } from '../records/records-repository';
@@ -47,6 +46,7 @@
   let refreshed = $state<{ mode: Props['mode']; event: number }>();
   let selected = $state.raw<{ event: RaceResult; runner: Runner }>();
 
+  const teamName = $derived(isOwner ? 'You' : trainerDisplayName(profile.trainer.name, accountId));
   const currentEventId = $derived(refreshed?.mode === mode ? refreshed.event : initialEventId);
   const request = $derived.by(() => {
     attempt;
@@ -94,13 +94,6 @@
     selected = { event, runner };
   }
 
-  function inspectRow(event: RaceResult, id: number | string | undefined) {
-    if (!canInspectRunner || typeof id !== 'number') return;
-
-    const runner = event.runners.find((row) => row.veteran === id);
-    if (runner) onrunner(event, runner);
-  }
-
   function runnerCard(runner: Runner) {
     return runner.card ?? veteranCards.get(runner.veteran) ?? undefined;
   }
@@ -112,93 +105,6 @@
     return characters.get(card)?.name ?? 'Uma #' + card;
   }
 </script>
-
-{#snippet runnerStats(event: RaceResult)}
-  <Card padding="sm">
-    <div class="performance">
-      <h3>Runner performance</h3>
-      <DataTable
-        compact
-        plain
-        caption="Runner results"
-        rowKey="veteran"
-        onrowclick={canInspectRunner ? (row) => inspectRow(event, row.veteran) : undefined}
-        columns={[
-          { key: 'name', label: 'Runner' },
-          {
-            key: 'rate',
-            label: 'Win %',
-            numeric: true
-          },
-          { key: 'races', label: 'Starts', numeric: true },
-          {
-            key: 'podium',
-            label: 'Top 3 %',
-            numeric: true,
-            priority: 'secondary'
-          },
-          { key: 'wins', label: '1st', numeric: true },
-          { key: 'second', label: '2nd', numeric: true },
-          { key: 'third', label: '3rd', numeric: true },
-          ...(canInspectRunner ? [{ key: 'action', label: 'Details', sortable: false }] : [])
-        ]}
-        rows={event.runners.map((r) => ({
-          veteran: r.veteran,
-          name: runnerName(r),
-          card: runnerCard(r) ?? 0,
-          races: r.races ?? '-',
-          wins: r.wins,
-          second: r.second,
-          third: r.third,
-          style: r.style ? runningStyleName(r.style) : '',
-          podium: r.races ? (r.wins + r.second + r.third) / r.races : '-',
-          rate: r.races ? r.wins / r.races : '-'
-        }))}
-      >
-        {#snippet cell(row, col)}
-          {#if col.key === 'name'}
-            <span class="runner">
-              {#if row.card}
-                <Artwork
-                  size="sm"
-                  shape="circle"
-                  alt=""
-                  src={umaPortrait(Number(row.card))}
-                />
-              {/if}
-              <strong title={String(row.name)}>{row.name}</strong>
-              {#if row.style}
-                <small>{row.style}</small>
-              {/if}
-            </span>
-          {:else if col.key === 'action'}
-            <Button
-              variant="secondary"
-              size="sm"
-              ariaLabel={'Details for ' + row.name}
-              onclick={() => inspectRow(event, row.veteran)}
-            >
-              Details
-            </Button>
-          {:else if col.key === 'rate' || col.key === 'podium'}
-            {@const value = row[col.key]}
-            {#if typeof value === 'number' && value >= 0}
-              <MetricBar
-                compact
-                value={Math.round(value * 1000) / 10}
-                tone={col.key === 'rate' ? 'accent' : 'success'}
-              />
-            {:else}
-              -
-            {/if}
-          {:else}
-            {row[col.key]}
-          {/if}
-        {/snippet}
-      </DataTable>
-    </div>
-  </Card>
-{/snippet}
 
 {#await request}
   <Spinner
@@ -240,6 +146,7 @@
     <EventHistory eventRows={data.events} />
   {:else if data.kind === 'meetings'}
     <MeetingHistory
+      {teamName}
       reload={retryResults}
       roundsUnavailable={data.source === 'unavailable'}
       {isOwner}
@@ -253,7 +160,6 @@
       meetings={data.items}
       {runnerName}
       {runnerCard}
-      {runnerStats}
       {onrunner}
       {veteranCards}
     />
@@ -278,25 +184,53 @@
         onrefresh={refresh}
         {reportEventId}
       >
-        {#snippet report(item)}
-          {#if item.runners.length}
-            {@render runnerStats(item)}
-          {/if}
-          {#if item.fields.length}
-            {#key item.id}
-              <RaceFields
-                fields={item.fields}
-                totalRaces={item.record?.races}
-                rounds={item.rounds}
-                lookupCard={(veteran) =>
-                  item.runners.find((r) => r.veteran === veteran)?.card ??
-                  veteranCards.get(veteran)}
+        {#snippet report(item, summary, runnerHistory)}
+          {#if runnerHistory}
+            {@render runnerHistory(item)}
+          {:else}
+            <Card padding="sm">
+              {@render summary()}
+            </Card>
+            {#if item.kind === 'loh' && item.league?.extra}
+              <LeagueExtra
+                result={item.league.extra}
+                {teamName}
                 {accountId}
                 {characters}
-                meeting={item.id}
-                canImport={false}
+              />
+            {/if}
+            {#if item.runners.length}
+              <Card padding="sm">
+                <RunnerPerformance
+                  event={item}
+                  {runnerName}
+                  {runnerCard}
+                  {onrunner}
+                />
+              </Card>
+            {/if}
+            {#key item.id}
+              <LeagueRaces
+                runners={item.runners}
+                {runnerName}
+                {runnerCard}
               />
             {/key}
+            {#if item.fields.length}
+              {#key item.id}
+                <RaceFields
+                  league
+                  {teamName}
+                  fields={item.fields}
+                  totalRaces={item.record?.races}
+                  rounds={item.rounds}
+                  {accountId}
+                  {characters}
+                  meeting={item.id}
+                  canImport={false}
+                />
+              {/key}
+            {/if}
           {/if}
         {/snippet}
       </CompetitionHistory>

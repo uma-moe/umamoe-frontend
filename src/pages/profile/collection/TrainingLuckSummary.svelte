@@ -272,7 +272,7 @@
           {#if points.length > 1}
             <div class="step">
               <Button
-                variant="secondary"
+                variant="toolbar"
                 size="sm"
                 icon="arrow-left"
                 title="Previous scored run"
@@ -281,7 +281,7 @@
                 onclick={() => (inspectedId = overall.scores[inspectedIndex - 1]?.id)}
               />
               <Button
-                variant="secondary"
+                variant="toolbar"
                 size="sm"
                 icon="arrow-right"
                 title="Next scored run"
@@ -345,7 +345,7 @@
           {/each}
         </div>
         <Button
-          variant="secondary"
+          variant="row-accent"
           size="sm"
           icon="enter"
           href={report(inspected.id)}

@@ -24,7 +24,14 @@
   import RunnerLineage from '../../runners/RunnerLineage.svelte';
   import RunnerSupportDeck from '../../runners/RunnerSupportDeck.svelte';
   import { raceAptitudes, type RaceContext } from '../../runners/race-aptitudes';
-  import { portrait, rate, skillPointsStat, stats, styleColors } from '../../analysis-view';
+  import {
+    capturedTrainerName,
+    portrait,
+    rate,
+    skillPointsStat,
+    stats,
+    styleColors
+  } from '../../analysis-view';
   import { formatRate } from '../session-insights';
   import { rateClass } from '../session-kpis';
   import type { FocusedRace } from '../team/session-team-focus';
@@ -99,6 +106,7 @@
   );
 
   const runner = $derived(record?.representative);
+  const trainer = $derived(capturedTrainerName(runner));
   const styleColor = $derived(styleColors[record?.style ?? 0] ?? styleColors[0]);
   const styleBadge = $derived(record ? runningStyleIcon(record.style) : undefined);
   const skillPoints = $derived(
@@ -291,8 +299,8 @@
               />
               <div>
                 <h3>{record.name}</h3>
-                {#if runner.trainerName}
-                  <p class="trainer">{runner.trainerName}</p>
+                {#if trainer}
+                  <p class="trainer">{trainer}</p>
                 {/if}
               </div>
               {#if styleBadge}

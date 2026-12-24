@@ -70,12 +70,12 @@ interface ReplayRunner {
   rank?: number;
 }
 
-function recordedLineup(cards: unknown, ranks: unknown): ReplayRunner[] {
+function recordedLineup(cards: unknown, ranks: unknown, limit: number): ReplayRunner[] {
   if (!Array.isArray(cards)) return [];
 
   const places = Array.isArray(ranks) && ranks.length === cards.length ? ranks : [];
   const runners: ReplayRunner[] = [];
-  for (const [index, raw] of cards.slice(0, 5).entries()) {
+  for (const [index, raw] of cards.slice(0, limit).entries()) {
     const card = integer(raw);
     if (card == null) continue;
 
@@ -86,7 +86,11 @@ function recordedLineup(cards: unknown, ranks: unknown): ReplayRunner[] {
   return runners;
 }
 
-function fieldLineup(entrants: Entrant[], winner: number | undefined): ReplayRunner[] {
+function fieldLineup(
+  entrants: Entrant[],
+  winner: number | undefined,
+  limit: number
+): ReplayRunner[] {
   const first =
     entrants.find((runner) => runner.rank === 1 && runner.card === winner) ??
     entrants.find((runner) => runner.rank == null && runner.card === winner);
@@ -94,7 +98,7 @@ function fieldLineup(entrants: Entrant[], winner: number | undefined): ReplayRun
   return entrants
     .filter((runner) => runner !== first)
     .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER))
-    .slice(0, 5)
+    .slice(0, limit)
     .map(({ card, rank }) => ({ card, rank: integer(rank, 2, 18) }));
 }
 
@@ -125,11 +129,12 @@ function ownerFinish(data: Record<string, unknown>, entrants: Entrant[], lineup:
 }
 
 interface SummaryInput {
+  cupView?: boolean;
   row: ReplayMetadata;
   outcomes: ReadonlyMap<string, LobbyOutcome>;
 }
 
-export function replaySummary({ row, outcomes }: SummaryInput) {
+export function replaySummary({ row, outcomes, cupView = false }: SummaryInput) {
   const source = replaySourceName(row.race_kind);
   const { summary, data, distance } = readOverview(row);
   const recordedMeeting = integer(row.cm_id) ?? integer(summary.cm_id);
@@ -142,9 +147,11 @@ export function replaySummary({ row, outcomes }: SummaryInput) {
   const winner =
     integer(data.winner_card_id ?? summary.winner_card_id) ?? (duplicate ? undefined : first?.card);
   const bundle = source.value === 'team_trials' && data.rounds !== 1;
-  let lineup = recordedLineup(data.lineup_card_ids, bundle ? undefined : data.lineup_ranks);
+  const fieldSize = winner == null ? 9 : 8;
+  const limit = cupView ? fieldSize : 5;
+  let lineup = recordedLineup(data.lineup_card_ids, bundle ? undefined : data.lineup_ranks, limit);
   if (!bundle) {
-    if (!lineup.length) lineup = fieldLineup(entrants, winner);
+    if (!lineup.length) lineup = fieldLineup(entrants, winner, limit);
     if (winner != null) lineup.unshift({ card: winner, rank: 1 });
   }
 

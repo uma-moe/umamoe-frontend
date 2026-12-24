@@ -90,6 +90,23 @@
               >
                 {member.name}
               </a>
+              <div class="identity-tools">
+                <button
+                  type="button"
+                  class="member-id"
+                  title="Copy trainer ID"
+                  aria-label={'Copy trainer ID for ' + member.name}
+                  onclick={() => oncopy(member)}
+                >
+                  <Icon
+                    name="copy"
+                    size={13}
+                  />
+                </button>
+                {#if !member.active}
+                  <small>Left</small>
+                {/if}
+              </div>
               <button
                 class="member-expand"
                 type="button"
@@ -108,17 +125,6 @@
                   size={14}
                 />
               </button>
-            </div>
-            <div class="identity-tools">
-              <button
-                class="member-id"
-                onclick={() => oncopy(member)}
-              >
-                ID {member.viewerId}
-              </button>
-              {#if !member.active}
-                <small>Left</small>
-              {/if}
             </div>
           </td>
           {#if config.showRole}
@@ -157,10 +163,13 @@
               <div class="member-detail-heading">
                 <strong>{member.name}</strong>
                 <button
+                  type="button"
                   class="member-id"
+                  title="Copy trainer ID"
+                  aria-label={'Copy trainer ID for ' + member.name}
                   onclick={() => oncopy(member)}
                 >
-                  ID {member.viewerId}<Icon
+                  <Icon
                     name="copy"
                     size={12}
                   />

@@ -130,11 +130,6 @@ h2 span,
   gap: var(--space-1);
   flex-wrap: nowrap;
 }
-.tracker :global(.chart-actions .icon-button) {
-  width: var(--control-height);
-  height: var(--control-height);
-  border-color: var(--card-surface-border);
-}
 @container chart-frame (max-width:355px) {
   .tracker :global(.chart-actions .segments button) {
     padding-inline: 4px;

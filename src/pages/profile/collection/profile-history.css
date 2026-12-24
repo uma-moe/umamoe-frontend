@@ -71,11 +71,15 @@
   }
 }
 @container (max-width: 560px) {
+  .toolbar.replay-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .toolbar h2,
   .toolbar :global(.ui-button[aria-controls='scenario-totals'] span) {
     display: none;
   }
   .toolbar :global(.ui-button[aria-controls='scenario-totals']) {
+    --button-icon-size: 18px;
     width: var(--control-height);
     padding: 0;
   }

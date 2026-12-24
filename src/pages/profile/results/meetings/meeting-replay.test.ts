@@ -46,10 +46,10 @@ beforeEach(() => {
 });
 
 it.each([0, -2147483648])(
-  'uses the original race seed %i before trying a saved replay',
+  'uses the original race seed %i when no recording exists',
   async (seed) => {
     vi.mocked(appHttp.request).mockResolvedValue(reconstruction(seed));
-    const source = { ...lobby, replayId: 'saved', canReconstruct: true };
+    const source = { ...lobby, canReconstruct: true };
 
     const result = await readMeetingReplay({ ...owner, source });
 
@@ -80,14 +80,14 @@ it('rejects a reroll or a different course for the selected race', async () => {
   await expect(readMeetingReplay({ ...owner, source })).rejects.toThrow('course');
 });
 
-it('falls back to the original recording without labeling it as a seeded race', async () => {
-  vi.mocked(appHttp.request).mockRejectedValue(new Error('Unavailable'));
+it('prefers a full recording over a reconstruction', async () => {
   vi.mocked(recordsRepository.replay).mockResolvedValue(payload);
   const source = { ...lobby, replayId: 'recording', canReconstruct: true };
 
   const result = await readMeetingReplay({ ...owner, source });
 
   expect(result.kind).toBe('recording');
+  expect(appHttp.request).not.toHaveBeenCalled();
   expect(result.capture.detailed).toBeUndefined();
   expect(recordsRepository.replay).toHaveBeenCalledWith(owner.accountId, 'recording', owner.signal);
 });
@@ -117,10 +117,21 @@ it('plays an imported archive entry containing a nested capture without a reroll
   expect(appHttp.request).not.toHaveBeenCalled();
 });
 
-it('cancels the seed request without starting a fallback download', async () => {
+it('falls back to the saved seed for a missing owner recording', async () => {
+  vi.mocked(recordsRepository.replay).mockRejectedValue(new Error('Missing'));
+  vi.mocked(appHttp.request).mockResolvedValue(reconstruction(34));
+  const source = { ...lobby, replayId: 'saved', canReconstruct: true };
+
+  const result = await readMeetingReplay({ ...owner, source });
+
+  expect(result.kind).toBe('seed');
+  expect(result.capture.randomSeed).toBe(34);
+});
+
+it('cancels an owner download without triggering a fallback simulation', async () => {
   const controller = new AbortController();
   const source = { ...lobby, replayId: 'saved', canReconstruct: true };
-  vi.mocked(appHttp.request).mockImplementation(async () => {
+  vi.mocked(recordsRepository.replay).mockImplementation(async () => {
     controller.abort();
     throw new Error('Request interrupted.');
   });
@@ -128,7 +139,26 @@ it('cancels the seed request without starting a fallback download', async () => 
   await expect(
     readMeetingReplay({ ...owner, source, signal: controller.signal })
   ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(appHttp.request).not.toHaveBeenCalled();
+});
+
+it('reads a full public race for analysis, respecting revoked shares', async () => {
+  const source = { ...lobby, shareId: 'public-cm', canReconstruct: true };
+  vi.mocked(appHttp.request)
+    .mockResolvedValueOnce({
+      share_id: source.shareId,
+      visibility: 'public',
+      race_kind: 'cm',
+      payload
+    })
+    .mockRejectedValueOnce(new Error('Revoked'));
+
+  const result = await readMeetingReplay({ ...owner, source });
+
+  expect(result.kind).toBe('recording');
+  await expect(readMeetingReplay({ ...owner, source })).rejects.toThrow('Revoked');
   expect(recordsRepository.replay).not.toHaveBeenCalled();
+  expect(appHttp.request).toHaveBeenCalledTimes(2);
 });
 
 it('keeps repeated race numbers in separate rounds but counts each race and saved ID once', () => {

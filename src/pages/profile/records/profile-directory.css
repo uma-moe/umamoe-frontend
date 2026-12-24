@@ -19,12 +19,6 @@
 .profile-tabs :global(.ui-button + .ui-button) {
   margin-left: 0;
 }
-@container directory (max-width: 819px) {
-  .profile-tabs :global(.ui-button) {
-    padding: 0;
-    width: var(--control-height);
-  }
-}
 @container directory (max-width: 779px) {
   .profile-tabs :global(.tabs.compact) {
     flex: 1;

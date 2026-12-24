@@ -38,6 +38,10 @@
 }
 .own-team {
   flex: none;
+  max-width: 16ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 1px 6px;
   border: 1px solid rgb(var(--accent-primary-rgb) / 0.35);
   border-radius: var(--radius-sm);

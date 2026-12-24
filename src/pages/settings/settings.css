@@ -95,15 +95,6 @@
   font-size: 1.05rem;
   font-weight: 600;
 }
-.settings-page .info-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--surface-4);
-}
-.settings-page .account-id {
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
 .settings-page .account-badge {
   min-height: 24px;
   display: inline-flex;

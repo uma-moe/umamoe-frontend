@@ -181,7 +181,9 @@ for (const owner of [true, false]) {
       );
 
       await page.goto(trainer);
-      const highlights = page.getByRole('region', { name: 'Trainer highlights' });
+      const highlights = page.getByRole('region', {
+        name: owner ? 'Your highlights' : 'Highlights'
+      });
       await expect(highlights).toContainText('Trusted Trainer');
       const runs = highlights.getByRole('link', {
         name: owner ? 'Open training runs' : 'Open public training runs'

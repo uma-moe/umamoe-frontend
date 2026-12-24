@@ -14,6 +14,7 @@
   import Icon from '@/components/Icon.svelte';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { ordinalPlace } from '@/lib/race/replay/race-display';
   import {
     loadProfileCatalog,
     courseLabel,
@@ -32,7 +33,8 @@
     fetchReports,
     reportPageSize,
     type Competition,
-    type CupUpload
+    type CupUpload,
+    type LeagueUpload
   } from './competition';
 
   let { kind, preview = false }: { kind: Competition; preview?: boolean } = $props();
@@ -84,6 +86,13 @@
   function eventName(id: number) {
     if (!cm) return 'League of Heroes #' + id;
     return meetings?.get(id)?.name ?? 'CM #' + id;
+  }
+
+  function leagueStage(item: LeagueUpload) {
+    if (item.finalRank != null) return 'Extra stage / ' + ordinalPlace(item.finalRank);
+    if (item.finalist) return 'Extra stage finalist';
+
+    return phaseLabel('loh', item.phase, item.step);
   }
 
   function selectRegion(value: string) {
@@ -205,6 +214,7 @@
 <Card padding="sm">
   <section
     class="parse-colors"
+    class:league={!cm}
     aria-label={label + ' uploads'}
   >
     <header class:preview>
@@ -292,7 +302,7 @@
           />
           <Button
             size="sm"
-            variant="ghost"
+            variant="toolbar"
             icon="refresh"
             title="Refresh uploads"
             ariaLabel="Refresh uploads"
@@ -300,7 +310,7 @@
           />
           {#if filtered}
             <Button
-              variant="ghost"
+              variant="toolbar"
               size="sm"
               icon="close"
               onclick={clear}
@@ -331,8 +341,11 @@
         />
       {:then reports}
         {#if reports.length}
+          {@const uploads = reports.slice(0, limit)}
+          {@const showRecord = cm || uploads.some((item) => item.record)}
           <div
             class="row heading table-heading"
+            class:points-only={!showRecord}
             aria-hidden="true"
           >
             <span>Trainer</span>
@@ -341,19 +354,29 @@
               <span class="runner-label">Top runners</span>
               <span class="short-label">Runners</span>
             </span>
-            <span class="numbers attempts">Races</span>
-            <span class="numbers">{cm ? 'Cup WR' : 'Team WR'}</span>
-            <span class="numbers">{cm ? 'CM score' : 'Points'}</span>
+            {#if !cm}
+              <span class="numbers">Points</span>
+            {/if}
+            {#if showRecord}
+              <span class="numbers attempts">Races</span>
+              <span class="numbers">{cm ? 'Cup WR' : 'Team WR'}</span>
+            {/if}
+            {#if cm}
+              <span class="numbers">CM score</span>
+            {/if}
             <span class="date">Updated</span>
             <span></span>
           </div>
-          {#each reports.slice(0, limit) as item, index ((item.account ?? 'anon-' + index) + '/' + item.event + '/' + item.date)}
+          {#each uploads as item, index ((item.account ?? 'anon-' + index) + '/' + item.event + '/' + item.date)}
             {@const title = eventName(item.event)}
             {@const team = lineup(item.cards)}
             {@const live = !item.finished && activePhase(current, item.event, item.region)}
             {@const course = cm ? courseLabel(meetings?.get(item.event)) : ''}
             {@const standing = item.kind === 'cm' ? cmStanding(item, scores.benchmarks) : null}
-            <div class="row entry">
+            <div
+              class="row entry"
+              class:points-only={!showRecord}
+            >
               <div class="trainer">
                 <strong title={item.name}>{item.name}</strong>
                 <small class="updated">{recordDate(item.date, 'short')}</small>
@@ -361,7 +384,14 @@
                   class="short-label"
                   class:live
                 >
-                  {cm ? title : 'LoH #' + item.event}
+                  {#if item.kind === 'loh'}
+                    LoH #{item.event}
+                    {#if item.finalRank != null}
+                      / Extra {ordinalPlace(item.finalRank)}
+                    {/if}
+                  {:else}
+                    {title}
+                  {/if}
                 </small>
               </div>
               <div class="event">
@@ -374,23 +404,30 @@
                     <span class="league-short">LoH #{item.event}</span>
                   {/if}
                 </strong>
-                {#if live && preview && !cm}
-                  <small
-                    class="live"
-                    title={course || item.region}
-                  >
-                    In progress / {phaseLabel(kind, live.phase)}
-                  </small>
-                {:else if item.kind === 'cm'}
+                {#if item.kind === 'cm'}
                   <small title={course}>
                     {[recordLabel(item.league), course].filter(Boolean).join(' / ')}
                   </small>
                 {:else}
-                  <small>
-                    {[item.region, phaseLabel('loh', item.phase, item.step)]
-                      .filter(Boolean)
-                      .join(' / ')}
-                  </small>
+                  {@const stage = leagueStage(item) || (live && phaseLabel('loh', live.phase))}
+                  {@const details = [item.region, stage].filter(Boolean).join(' / ')}
+                  {#if details}
+                    <small
+                      class:live
+                      title={details}
+                    >
+                      <span class="league-full">{details}</span>
+                      <span class="league-short">
+                        {#if item.finalRank != null}
+                          Extra {ordinalPlace(item.finalRank)}
+                        {:else if item.finalist}
+                          Finalist
+                        {:else}
+                          {stage || item.region}
+                        {/if}
+                      </span>
+                    </small>
+                  {/if}
                 {/if}
               </div>
               <div
@@ -409,45 +446,57 @@
                   <span>-</span>
                 {/each}
               </div>
-              <div class="numbers attempts">
-                <strong>{item.record?.races ?? '-'}</strong>
-                {#if item.kind === 'cm' && item.fullEntry && item.record}
-                  <small>Full entry</small>
-                {:else if cm && live}
-                  <small class="live">In progress</small>
-                {/if}
-              </div>
-              {#if item.kind === 'cm' && item.record && item.account}
-                <button
-                  type="button"
-                  class="numbers rate"
-                  title="View aggregated win rate"
-                  aria-haspopup="dialog"
-                  aria-label={[
-                    'Aggregated WR',
-                    item.name,
-                    title,
-                    item.record.rate,
-                    item.record.label
-                  ].join(' / ')}
-                  onclick={(click) => openAggregate(click.currentTarget, item)}
-                >
-                  <strong>{item.record.rate}</strong>
-                  <small>{item.record.label}</small>
-                </button>
-              {:else}
-                <div class="numbers rate">
-                  <strong>
-                    <span class="sr-only">Win rate</span>
-                    {item.record?.rate ?? '-'}
+              {#if item.kind === 'loh'}
+                <div class="numbers standing">
+                  <strong class="points">
+                    {item.score == null ? '-' : item.score.toLocaleString('en-US') + ' pts'}
                   </strong>
-                  {#if item.record}
-                    <small>{item.record.label}</small>
+                  {#if item.rank != null}
+                    <small>Rank #{item.rank.toLocaleString('en-US')}</small>
                   {/if}
                 </div>
               {/if}
-              <div class="numbers standing">
-                {#if item.kind === 'cm'}
+              {#if showRecord}
+                <div class="numbers attempts">
+                  <strong>{item.record?.races ?? '-'}</strong>
+                  {#if item.kind === 'cm' && item.fullEntry && item.record}
+                    <small>Full entry</small>
+                  {:else if cm && live}
+                    <small class="live">In progress</small>
+                  {/if}
+                </div>
+                {#if item.kind === 'cm' && item.record && item.account}
+                  <button
+                    type="button"
+                    class="numbers rate"
+                    title="View aggregated win rate"
+                    aria-haspopup="dialog"
+                    aria-label={[
+                      'Aggregated WR',
+                      item.name,
+                      title,
+                      item.record.rate,
+                      item.record.label
+                    ].join(' / ')}
+                    onclick={(click) => openAggregate(click.currentTarget, item)}
+                  >
+                    <strong>{item.record.rate}</strong>
+                    <small>{item.record.label}</small>
+                  </button>
+                {:else}
+                  <div class="numbers rate">
+                    <strong>
+                      <span class="sr-only">Win rate</span>
+                      {item.record?.rate ?? '-'}
+                    </strong>
+                    {#if item.record}
+                      <small>{item.record.label}</small>
+                    {/if}
+                  </div>
+                {/if}
+              {/if}
+              {#if item.kind === 'cm'}
+                <div class="numbers standing">
                   {#if standing}
                     <strong
                       class="parse"
@@ -464,18 +513,13 @@
                     <strong>-</strong>
                     {#if scores.status === 'error'}<small>Offline</small>{/if}
                   {/if}
-                {:else}
-                  <strong>
-                    {item.score == null ? '-' : item.score.toLocaleString('en-US') + ' pts'}
-                  </strong>
-                  {#if item.rank}<small>Rank #{item.rank.toLocaleString('en-US')}</small>{/if}
-                {/if}
-              </div>
+                </div>
+              {/if}
               <span class="date">{recordDate(item.date)}</span>
               {#if item.href}
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="row-accent"
                   icon="enter"
                   href={item.href}
                   ariaLabel={'Open ' + item.name + ' / ' + title}
@@ -544,6 +588,7 @@
 {#if aggregate && aggregate.account}
   <AggregatedWinRate
     {characters}
+    teamName={aggregate.name}
     title={aggregate.name + ' / ' + eventName(aggregate.event)}
     event={aggregate.event}
     record={aggregate.record}

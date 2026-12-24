@@ -307,7 +307,7 @@
               <Button
                 size="sm"
                 icon="close"
-                variant="secondary"
+                variant="toolbar"
                 ariaLabel="Clear collection filters"
                 title="Clear collection filters"
                 onclick={reset}

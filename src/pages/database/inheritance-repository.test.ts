@@ -42,6 +42,26 @@ describe('inheritance search cache', () => {
     await expect(preload).resolves.toMatchObject({ total: 0 });
   });
 
+  it('reloads only the pages that contain a reported account', async () => {
+    const repository = await freshRepository();
+    const first = firstPage();
+    const second = { ...first, page: 1 };
+    const item = {
+      account_id: '123',
+      trainer_name: 'Akira',
+      inheritance: { inheritance_id: 7, main_parent_id: 1010 }
+    };
+    request.mockResolvedValueOnce({ ...emptyPage, total: 1, items: [item] });
+    request.mockResolvedValueOnce(emptyPage);
+    await repository.search(first);
+    await repository.search(second);
+
+    await repository.reportUnavailable(item.account_id);
+
+    expect(repository.cachedSearch(first)).toBeUndefined();
+    expect(repository.cachedSearch(second)).toBeDefined();
+  });
+
   it('sends a new search for a different page', async () => {
     request.mockResolvedValue(emptyPage);
     const repository = await freshRepository();

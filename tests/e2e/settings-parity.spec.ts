@@ -140,12 +140,13 @@ test('Settings preserves linked-account, verification, identity, and API-key wor
   await expect(page.getByText('UMA-VERIFY', { exact: true })).toBeVisible();
   await expect(page.locator('.identity-list').getByText('Google', { exact: true })).toBeVisible();
   await expect(page.locator('.identity-list').getByText('Discord', { exact: true })).toBeVisible();
+  await expect(page.locator('.account-list')).not.toContainText('111222333444');
   const accountInput = page.getByLabel('12-digit Account / Viewer ID');
   await accountInput.fill('987654321098');
   await expect(accountInput).toHaveValue('987654321098');
   await page.getByRole('button', { name: 'Link Account' }).click();
   await expect(
-    page.getByText('Account 987654321098 linked! Follow the verification steps below.')
+    page.getByText('Account linked. Follow the verification steps below.')
   ).toBeVisible();
   expect(mutations.find((item) => item.path === '/api/auth/link')?.body).toEqual({
     account_id: 987654321098

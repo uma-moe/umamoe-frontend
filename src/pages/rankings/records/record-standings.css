@@ -305,6 +305,7 @@
   }
 
   .title-link :global(.ui-button) {
+    --button-icon-size: 18px;
     padding: 0;
   }
   .title-link .label,

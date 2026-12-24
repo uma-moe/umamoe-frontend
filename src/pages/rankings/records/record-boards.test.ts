@@ -32,6 +32,13 @@ describe('trainer record boards', () => {
     expect(invalid).toMatchObject({ share: null, fullLog: false });
   });
 
+  it('keeps a public profile link when the stored name is an account ID', () => {
+    const [standing] = readStandings([{ ...fullRun, name: fullRun.account_id }]);
+
+    expect(standing?.name).toBe('Unknown');
+    expect(standing?.account).toBe(fullRun.account_id);
+  });
+
   it('discards the trainer and report link when a ranking is anonymous', () => {
     const [anonymous] = readStandings([{ ...fullRun, account_id: null }]);
 

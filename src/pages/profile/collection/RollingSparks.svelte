@@ -111,7 +111,7 @@
         <div class="range">
           {#if points.length > 1}
             <Button
-              variant="secondary"
+              variant="toolbar"
               icon="arrow-left"
               size="sm"
               title="Previous run window"
@@ -123,7 +123,7 @@
           <span class="dates-label">{selectedDates || windowRuns.length + ' runs'}</span>
           {#if points.length > 1}
             <Button
-              variant="secondary"
+              variant="toolbar"
               icon="arrow-right"
               size="sm"
               title="Next run window"
@@ -153,7 +153,7 @@
           }}
         />
         <Button
-          variant="secondary"
+          variant="toolbar"
           icon="refresh"
           size="sm"
           title="Refresh"

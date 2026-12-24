@@ -306,7 +306,7 @@
           {#if run}
             <Button
               size="sm"
-              variant="secondary"
+              variant="row-accent"
               icon="enter"
               title="Open run"
               ariaLabel="Open run"

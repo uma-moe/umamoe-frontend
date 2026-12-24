@@ -41,7 +41,7 @@
     if (!record.accountId) return notify('No Trainer ID to copy', 'warning');
     if (!(await copyText(record.accountId))) return notify('Failed to copy Trainer ID', 'danger');
     if (accountId !== profile.trainer.account_id) return;
-    notify(`Trainer ID copied: ${record.accountId}`, 'success');
+    notify('Trainer ID copied', 'success');
     const pending = trackBorrowCopy(borrowSnapshot(profile, record));
     if (!pending) return;
     borrowCopies = { profile, count: record.borrowCopies + 1 };
@@ -88,7 +88,7 @@
   async function requestInheritanceUpdate(record: InheritanceRecord): Promise<void> {
     if (
       !confirm(
-        `Report trainer ${record.accountId}'s inheritance as outdated and queue a refresh? It can take up to 5 minutes to update in the database.`
+        'Report this inheritance as outdated and request a refresh? The update can take up to 5 minutes.'
       )
     )
       return;

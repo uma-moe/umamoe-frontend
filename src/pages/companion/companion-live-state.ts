@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import {
   readTraineeLevel,
   readTraineeUpgrades,
@@ -1580,7 +1581,10 @@ export function parseFollowedFriendRentalList(raw: unknown): LiveFollowedFriendR
       typeof lastLoginRaw === 'string' && lastLoginRaw.trim() ? lastLoginRaw.trim() : null;
     out.push({
       trainerViewerId,
-      trainerName: asString(item.trainerName ?? item.trainer_name, `Trainer ${trainerViewerId}`),
+      trainerName: trainerDisplayName(
+        asString(item.trainerName ?? item.trainer_name, ''),
+        trainerViewerId
+      ),
       isFollowed: item.isFollowed !== false && item.is_followed !== false,
       supportCardId: supportCardId && supportCardId > 0 ? supportCardId : null,
       supportCardLb: supportCardLb !== null && supportCardLb >= 0 ? supportCardLb : null,

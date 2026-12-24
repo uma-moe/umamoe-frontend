@@ -67,3 +67,21 @@ it('offers details only for a playable source belonging to the selected race', (
     raceBuilds({ ...input, race: { ...race, replay: { ...replay, round: 2, replayId: 'wrong' } } })
   ).toBeUndefined();
 });
+
+it('accepts a renumbered team only after matching all three gates and cards', () => {
+  const entrants = [
+    first,
+    { ...first, gate: 3, card: 100201 },
+    { ...first, gate: 8, card: 100301 }
+  ];
+  const runners = entrants.map((member) => ({
+    ...runner,
+    cardId: member.card,
+    raw: { frame_order: member.gate, team_id: 0 }
+  }));
+
+  expect(matchRaceRunner(first, entrants, runners)).toBe(runners[0]);
+  expect(matchRaceRunner(first, entrants, runners.slice(0, 2))).toBeUndefined();
+  const changed = runners.map((item, index) => (index === 1 ? { ...item, cardId: 106701 } : item));
+  expect(matchRaceRunner(first, entrants, changed)).toBeUndefined();
+});

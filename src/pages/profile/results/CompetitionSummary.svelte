@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Card from '@/components/cards/Card.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import { characterIcon } from '@/lib/game-assets/art-links';
@@ -12,6 +11,7 @@
   import type { CmScores } from './cm-scores.svelte';
   import CompetitionMethod from './CompetitionMethod.svelte';
   import { activePhase, scheduleTime, phaseLabel, reportProgress } from './competition-progress';
+  import { leagueTier } from './leagues/league-score';
   import { leagueProgress, type RaceResult } from './results';
 
   interface Props {
@@ -37,10 +37,10 @@
   const live = $derived(!synced.finished && activePhase(current, item.id, synced.region));
   const phase = $derived(live ? phaseLabel(item.kind, live.phase) : synced.phase);
   const date = $derived(recordDate(synced.updated));
-  const wrLabel = $derived(item.record ? item.record.rate + ' WR' : '-');
   const details = $derived(
     [
       item.subtitle,
+      league?.leagueRank != null && league.leagueRank > 0 && leagueTier(league.leagueRank),
       live && 'Ends ' + scheduleTime(live.end + 1),
       live && synced.phase && synced.phase !== phase && 'Recorded ' + synced.phase,
       !live && date !== '-' && 'Updated ' + date
@@ -48,133 +48,137 @@
   );
 </script>
 
-<Card padding="sm">
-  <div class="report-summary parse-colors">
-    <div class="heading">
-      <div class="identity">
-        <h2 title={item.title}>{item.title}</h2>
-        {#if live}
-          <strong
-            class="status"
-            title={date === '-' ? undefined : 'Updated ' + date}
-          >
-            In progress / {phase}
-          </strong>
-        {:else if phase && !synced.finished}
-          <span class="phase">{phase}</span>
-        {/if}
-      </div>
-      {#if details.length}
-        <small title={details.join(' / ')}>
-          {#each details as detail}
-            <span>{detail}</span>
-          {/each}
-        </small>
+<div class="report-summary parse-colors">
+  <div class="heading">
+    <div class="identity">
+      <h2 title={item.title}>{item.title}</h2>
+      {#if live}
+        <strong
+          class="status"
+          title={date === '-' ? undefined : 'Updated ' + date}
+        >
+          In progress / {phase}
+        </strong>
+      {:else if phase && !synced.finished}
+        <span class="phase">{phase}</span>
       {/if}
     </div>
-    <div class="actions">
-      {@render actions?.(item)}
-    </div>
-    <div class="metrics">
+    {#if details.length}
+      <small title={details.join(' / ')}>
+        {#each details as detail}
+          <span>{detail}</span>
+        {/each}
+      </small>
+    {/if}
+  </div>
+  <div class="metrics">
+    {#if item.kind === 'loh'}
+      <div>
+        <div class="value">
+          <strong class="primary">
+            {league?.score == null ? '-' : numberFormat.format(league.score) + ' pts'}
+          </strong>
+          <CompetitionMethod />
+        </div>
+        <small>
+          {league?.rank != null ? 'Rank #' + numberFormat.format(league.rank) : 'League score'}
+        </small>
+      </div>
+    {:else if item.record}
+      <div>
+        <strong>{item.record.label}</strong>
+        <small>Record</small>
+      </div>
+    {/if}
+    {#if item.kind === 'cm' || item.record}
       <div>
         <strong>{item.record?.races ?? '-'}</strong>
         <small>{item.record?.races === 1 ? 'Race' : 'Races'}</small>
       </div>
       <div>
-        <div class="value">
-          <strong class="wr">{wrLabel}</strong>
-          {#if item.kind === 'loh'}<CompetitionMethod />{/if}
-        </div>
-        <small>{item.record?.label ?? 'Team WR'}</small>
+        <strong class:primary={item.kind === 'cm'}>
+          {item.record ? item.record.rate + ' WR' : '-'}
+        </strong>
+        <small>{item.kind === 'cm' ? 'Whole cup' : item.record?.label}</small>
       </div>
-      {#if item.kind === 'cm' && scores}
-        <div>
-          <div class="value">
-            <strong style:color={standing ? getParseTier(standing.rank).color : undefined}>
-              {standing ? 'P' + standing.rank : '-'}
-            </strong>
-            <CompetitionMethod
-              {scores}
-              trainers={standing?.trainers}
-            />
-          </div>
-          <small>{standing?.provisional ? 'Provisional' : 'CM score'}</small>
-        </div>
-      {:else if item.kind === 'loh'}
-        <div>
-          <strong>
-            {league?.score == null ? '-' : numberFormat.format(league.score) + ' pts'}
+    {/if}
+    {#if item.kind === 'cm' && scores && (standing || scores.status === 'error')}
+      <div>
+        <div class="value">
+          <strong style:color={standing ? getParseTier(standing.rank).color : undefined}>
+            {standing ? 'P' + standing.rank : '-'}
           </strong>
-          <small>
-            {league?.rank ? 'Rank #' + numberFormat.format(league.rank) : 'League points'}
-          </small>
-        </div>
-      {/if}
-    </div>
-    <div class="refresh">
-      <IconButton
-        icon="refresh"
-        label="Refresh results"
-        title="Refresh results"
-        size="sm"
-        onclick={() => onrefresh(item.id)}
-      />
-    </div>
-  </div>
-  {#if progress}
-    <div class="perfect">
-      <span>
-        Perfect score <strong>{numberFormat.format(progress.perfect)}</strong>
-      </span>
-      <progress
-        value={progress.score}
-        max={progress.perfect}
-        aria-label="Points toward perfect score"
-      ></progress>
-      <b>{percent(progress.score, progress.perfect)}</b>
-      <span>
-        <strong>{numberFormat.format(progress.shortfall)}</strong>
-        {progress.shortfall === 1 ? 'point' : 'points'} short
-      </span>
-    </div>
-  {/if}
-  {#if league}
-    <div class="league">
-      {#if league.honor}
-        <span>
-          <Artwork
-            size="xs"
-            shape="circle"
-            alt=""
-            src={characterIcon(league.honor)}
+          <CompetitionMethod
+            {scores}
+            trainers={standing?.trainers}
           />
-          Hero
-          <strong>{characters.get(league.honor * 100 + 1)?.name ?? '#' + league.honor}</strong>
-        </span>
-      {/if}
-      {#if league.leagueRank != null}
-        <span>
-          League rank <strong>{league.leagueRank}</strong>
-        </span>
-      {/if}
-      {#if league.perfect != null && !progress}
-        <span>
-          Perfect score <strong>{numberFormat.format(league.perfect)}</strong>
-        </span>
-      {/if}
-      {#if league.gauge != null}
-        <span>
-          Hero gauge <strong>{league.gauge}</strong>
-        </span>
-      {/if}
-    </div>
-  {/if}
-  {#if !item.runners.length && !item.record && !item.fields.length && !item.rounds.length && item.kind === 'loh'}
-    <small class="waiting">
-      {live ? 'Waiting for the first race results.' : 'No individual race results recorded.'}
-    </small>
-  {/if}
-</Card>
+        </div>
+        <small>{standing?.provisional ? 'Provisional' : 'CM score'}</small>
+      </div>
+    {/if}
+  </div>
+  <div class="actions">
+    {@render actions?.(item)}
+  </div>
+  <div class="refresh">
+    <IconButton
+      variant="toolbar"
+      icon="refresh"
+      label="Refresh results"
+      title="Refresh results"
+      size="sm"
+      onclick={() => onrefresh(item.id)}
+    />
+  </div>
+</div>
+{#if progress}
+  <div class="perfect">
+    <span>
+      Perfect score <strong>{numberFormat.format(progress.perfect)}</strong>
+    </span>
+    <progress
+      value={progress.score}
+      max={progress.perfect}
+      aria-label="Points toward perfect score"
+    ></progress>
+    <b>{percent(progress.score, progress.perfect)}</b>
+    <span>
+      <strong>{numberFormat.format(progress.shortfall)}</strong>
+      {progress.shortfall === 1 ? 'point' : 'points'} short
+    </span>
+  </div>
+{/if}
+{#if league}
+  <div class="league">
+    {#if league.honor}
+      <span>
+        <Artwork
+          size="xs"
+          shape="circle"
+          alt=""
+          src={characterIcon(league.honor)}
+        />
+        Hero
+        <strong>{characters.get(league.honor * 100 + 1)?.name ?? '#' + league.honor}</strong>
+      </span>
+    {/if}
+    {#if league.perfect != null && !progress}
+      <span>
+        Perfect score <strong>{numberFormat.format(league.perfect)}</strong>
+      </span>
+    {/if}
+    {#if league.gauge != null}
+      <span>
+        Hero gauge <strong>{league.gauge}</strong>
+      </span>
+    {/if}
+  </div>
+{/if}
+{#if item.kind === 'loh' && !league?.extra && !item.runners.length && !item.record && !item.fields.length}
+  <small class="waiting">
+    {live ? 'Waiting for the first race results.' : 'No individual race results recorded.'}
+  </small>
+{/if}
 
 <style>
   @import '../../training/report/parse-colors.css';

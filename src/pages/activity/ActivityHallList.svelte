@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import type { ActivityHall, ActivitySort } from '@/lib/activity/activity-types';
   import {
@@ -45,6 +46,7 @@
 >
   {#each hall.entries.slice(virtualRange.start, virtualRange.end) as entry, localIndex (entry.viewer_id)}
     {@const index = virtualRange.start + localIndex}
+    {@const name = trainerDisplayName(entry.trainer_name, entry.viewer_id)}
     {@const href = `/activity/${entry.viewer_id}${typeof window === 'undefined' ? '' : window.location.search}`}
     {@const reasons = entry.evidence?.reasons
       ?.slice(0, 2)
@@ -73,11 +75,10 @@
             <a
               {href}
               use:hoverIntentPreload
-              title={entry.trainer_name ?? undefined}
+              title={name}
             >
-              {entry.trainer_name || 'Unknown Trainer'}
+              {name}
             </a>
-            <span>ID {entry.viewer_id}</span>
           </div>
           <div class="club">
             {#if entry.circle_id != null}
@@ -140,10 +141,10 @@
 
         <div class="open">
           <Button
-            variant="ghost"
+            variant="row-accent"
             icon="arrow-right"
             {href}
-            ariaLabel={`Open activity report for ${entry.trainer_name || entry.viewer_id}`}
+            ariaLabel={`Open activity report for ${name}`}
           />
         </div>
       </article>

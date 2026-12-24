@@ -248,9 +248,9 @@
               <a
                 class="profile-link"
                 href={'/profile/' + item.trainerAccount + '/runs'}
-                title={'View public runs for ' + (item.name ?? 'trainer')}
+                title={item.name ? 'View public runs for ' + item.name : 'View public runs'}
               >
-                {item.name ?? 'Trainer'}
+                {item.name ?? 'Unknown'}
               </a>
             {:else}
               {item.name ?? 'Anonymous'}
@@ -509,7 +509,7 @@
         <Button
           size="sm"
           icon="enter"
-          variant="secondary"
+          variant="row-accent"
           title={openTitle}
           ariaLabel={'Open run for ' + traineeName + (side ? ' (' + side + ')' : '')}
           href={item.href}

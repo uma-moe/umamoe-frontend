@@ -87,7 +87,7 @@
           <div class="paging">
             <Button
               icon="arrow-left"
-              variant="secondary"
+              variant="toolbar"
               size="sm"
               ariaLabel={'Newer ' + top + ' pulls'}
               disabled={start === 0}
@@ -98,7 +98,7 @@
             </span>
             <Button
               icon="arrow-right"
-              variant="secondary"
+              variant="toolbar"
               size="sm"
               ariaLabel={'Older ' + top + ' pulls'}
               disabled={start + pageSize >= pool.recent.length}

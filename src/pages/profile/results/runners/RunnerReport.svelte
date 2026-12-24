@@ -12,6 +12,7 @@
     skillRarity
   } from '@/lib/game-data/skills/skills';
   import { encodedSkills } from '@/lib/profile/veterans/profile-veterans';
+  import RunningStyle from '../RunningStyle.svelte';
   import { runningStyleName } from '@/lib/profile/profile-display';
   import { ordinalPlace } from '@/lib/race/replay/race-display';
   import { statFields } from '../../veterans/roster/roster-options';
@@ -21,8 +22,8 @@
   import { percent, type Runner } from '../../records/records-data';
   import type { RaceResult } from '../results';
   import RaceRunnerBuild from '../RaceRunnerBuild.svelte';
-  import MeetingReplay from '../meetings/MeetingReplay.svelte';
-  import { runnerStarts, type RunnerStart } from './runner-starts';
+  import { RaceLauncher } from '../../collection/replays/race-launcher.svelte';
+  import { runnerFinish, runnerStarts, type RunnerStart } from './runner-starts';
 
   interface Props {
     event: RaceResult;
@@ -36,8 +37,10 @@
   }
 
   let { event, runner, card, name, veteran, accountId, characters, onclose }: Props = $props();
-  let selected = $state.raw<{ view: 'build' | 'replay'; start: RunnerStart }>();
+  const launcher = new RaceLauncher();
+  let selected = $state.raw<RunnerStart>();
   const starts = $derived(runnerStarts(event, runner, card));
+  const finish = $derived(runnerFinish(runner, starts));
   const topThree = $derived(runner.wins + runner.second + runner.third);
   const unplaced = $derived(
     runner.races != null && runner.races >= topThree ? runner.races - topThree : null
@@ -89,7 +92,15 @@
         </div>{/if}
     </dl>
     <section>
-      <h3>Placements</h3>
+      <h3 class="placement-heading">
+        Placements
+        {#if finish}
+          <small>
+            Avg. finish <strong>{finish.average.toFixed(1)}</strong>
+            {#if finish.count !== runner.races}({finish.count} recorded){/if}
+          </small>
+        {/if}
+      </h3>
       <div
         class="placements"
         aria-hidden="true"
@@ -184,16 +195,15 @@
                 <strong>{label}</strong>
                 {#if entry.gate || entry.style}
                   <small>
-                    {[
-                      entry.gate && 'Gate ' + entry.gate,
-                      entry.style && runningStyleName(entry.style)
-                    ]
-                      .filter(Boolean)
-                      .join(' / ')}
+                    {#if entry.gate}Gate {entry.gate}{/if}
+                    {#if entry.style}<RunningStyle style={entry.style} />{/if}
                   </small>
                 {/if}
               </div>
-              <strong class:win={entry.rank === 1}>
+              <strong
+                class:win={entry.rank === 1}
+                class:podium={entry.rank === 2 || entry.rank === 3}
+              >
                 {entry.rank ? ordinalPlace(entry.rank) : '-'}
               </strong>
               {#if race.replay}
@@ -201,7 +211,7 @@
                   size="sm"
                   variant="secondary"
                   ariaLabel={'Build for ' + label}
-                  onclick={() => (selected = { view: 'build', start })}
+                  onclick={() => (selected = start)}
                 >
                   Build
                 </Button>
@@ -210,7 +220,8 @@
                   variant="secondary"
                   icon="play"
                   ariaLabel={'Replay ' + label}
-                  onclick={() => (selected = { view: 'replay', start })}
+                  onclick={() =>
+                    race.replay && launcher.meeting(race.replay, accountId, characters)}
                 >
                   Replay
                 </Button>
@@ -223,21 +234,17 @@
       <small>Individual finishes weren’t recorded for this runner.</small>
     {/if}
   </div>
+  {#if launcher.error}
+    <p role="alert">{launcher.error}</p>
+  {/if}
 </Dialog>
 
-{#if selected?.view === 'build'}
+{#if selected}
   <RaceRunnerBuild
     {accountId}
     {characters}
-    race={selected.start.race}
-    entry={selected.start.entry}
-    onclose={() => (selected = undefined)}
-  />
-{:else if selected?.view === 'replay' && selected.start.race.replay}
-  <MeetingReplay
-    {accountId}
-    {characters}
-    race={{ ...selected.start.race.replay, title: event.title }}
+    race={selected.race}
+    entry={selected.entry}
     onclose={() => (selected = undefined)}
   />
 {/if}

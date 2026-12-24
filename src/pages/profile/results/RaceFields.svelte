@@ -1,39 +1,39 @@
 <script lang="ts">
+  import { sharedRaceAnalysisHref } from '@/pages/competitive/race-analysis/race-handoff';
   import { tick } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Card from '@/components/cards/Card.svelte';
-  import DataTable from '@/components/data/DataTable.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
-  import Artwork from '@/components/game/Artwork.svelte';
-  import { umaPortrait } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { ordinalPlace } from '@/lib/race/replay/race-display';
   import OpenHistory from './OpenHistory.svelte';
+  import { fieldPoints } from './leagues/league-score';
   import RaceStandings from './RaceStandings.svelte';
   import RaceLineup from '@/pages/competitive/sessions/races/RaceLineup.svelte';
-  import { replayTeamColors } from '@/pages/competitive/race-analysis/replay/team-colors';
-  import { teamRecord } from './team-record';
-  import { recordDate, percent, type Round } from '../records/records-data';
+  import { percent, type Round } from '../records/records-data';
   import {
     fieldRounds,
     opponentResults,
+    opponentName,
     raceWinner,
     type Field,
     type Entrant
   } from './race-fields';
   import type { Lobby } from './meetings/win-rates';
   import type { MeetingReplayRef } from './meetings/meeting-replay';
+  import { opposingTrainers } from './meetings/meeting-performance';
   import OpponentResults from './OpponentResults.svelte';
 
   interface Props {
     fields: Field[];
+    league?: boolean;
     lobby?: Lobby;
     rounds: Round[];
     totalRaces?: number;
-    lookupCard: (veteran: number) => number | null | undefined;
+    teamName: string;
     accountId: string;
     meeting: number;
     characters: ReadonlyMap<number, CharacterData>;
@@ -43,10 +43,11 @@
 
   let {
     fields,
+    league = false,
     lobby = $bindable(),
     rounds,
     totalRaces,
-    lookupCard,
+    teamName,
     accountId,
     meeting,
     characters,
@@ -54,7 +55,7 @@
     onwatch
   }: Props = $props();
 
-  const firstPage = 10;
+  const pageSize = 11;
   const panelId = $props.id();
   let local = $state.raw<Field[]>();
   let selection = $state(0);
@@ -70,59 +71,66 @@
   const finalRound = $derived(
     rounds.findLast((r) => r.final != null && r.final > 0)?.round ?? (onwatch ? 3 : undefined)
   );
-  const groups = $derived(fieldRounds(races, finalRound, rounds));
+  const groups = $derived.by(() => {
+    const groups = fieldRounds(races, finalRound, rounds);
+    if (!league) return groups;
+
+    for (const group of groups) {
+      group.label = group.round ? 'Set ' + group.round : 'Race';
+    }
+
+    return groups;
+  });
+  const points = $derived(league ? races.map(fieldPoints) : []);
+  const hasPoints = $derived(points.some((value) => value != null));
   const opponents = $derived(opponentResults(races));
+  const trainers = $derived(opposingTrainers(races));
   const scopedRounds = $derived(
     chosenRound ? groups.filter((group) => String(group.round) === chosenRound) : groups
   );
-  const summaries = $derived.by(() => {
-    if (outcome !== 'all' || !scopedRounds.some((group) => group.summary && !group.entries.length))
-      return [];
-
-    return scopedRounds.flatMap((group) => {
-      const row = group.summary;
-      if (!row) return [];
-
-      const record = teamRecord(row.wins, row.losses);
-      const finish = row.final != null && row.final > 0 ? ordinalPlace(row.final) : null;
-      const noRaces = row.wins === 0 && row.losses === 0;
-      const hasTeam = row.team.some((id) => lookupCard(id));
-
-      return [
-        {
-          id: row.round,
-          round: group.label,
-          group: row.group || '-',
-          date: recordDate(row.date),
-          team: hasTeam ? row.round : '-',
-          result: record?.label ?? finish ?? (noRaces ? 'No races' : '-'),
-          rate: record?.rate ?? '-'
-        }
-      ];
-    });
-  });
-  const summaryColumns = $derived.by(() => {
-    const columns = [
-      { key: 'round', label: 'Round', sortable: false },
-      { key: 'group', label: 'Group', sortable: false },
-      { key: 'date', label: 'Recorded', sortable: false, priority: 'secondary' },
-      { key: 'team', label: 'Team', sortable: false },
-      { key: 'result', label: 'Result', numeric: true, sortable: false },
-      { key: 'rate', label: 'WR', numeric: true, sortable: false }
-    ] as const;
-
-    return columns.filter(
-      ({ key }) => key === 'result' || summaries.some((row) => row[key] !== '-')
-    );
-  });
   const entries = $derived(scopedRounds.flatMap((group) => group.entries));
-  const wins = $derived(entries.filter((entry) => entry.won === true).length);
-  const losses = $derived(entries.filter((entry) => entry.won === false).length);
-  const unknown = $derived(entries.length - wins - losses);
+  function outcomeFor(index: number, won: boolean | null) {
+    if (!league) {
+      if (won === null) return 'unknown';
+
+      return won ? 'wins' : 'losses';
+    }
+
+    const value = points[index];
+    if (value == null) return 'unknown';
+
+    return value === 200 ? 'perfect' : 'dropped';
+  }
+
+  const filters = $derived.by(() => {
+    const options = league
+      ? [
+          { value: 'perfect', label: 'Perfect' },
+          { value: 'dropped', label: 'Below 200' }
+        ]
+      : [
+          { value: 'wins', label: 'Wins' },
+          { value: 'losses', label: 'Losses' }
+        ];
+    const results = entries.map((entry) => outcomeFor(entry.index, entry.won));
+    if (results.includes('unknown') || outcome === 'unknown')
+      options.push({ value: 'unknown', label: 'Unknown' });
+
+    return [
+      { value: 'all', label: 'All ' + entries.length },
+      ...options.map(({ value, label }) => ({
+        value,
+        label: label + ' ' + results.filter((result) => result === value).length
+      }))
+    ];
+  });
+  const showFilters = $derived(
+    outcome !== 'all' || entries.some((entry) => outcomeFor(entry.index, entry.won) !== 'unknown')
+  );
   const hasEstimates = $derived(races.some((field) => field.winChance != null));
   const hasReplays = $derived(Boolean(onwatch) && races.some((field) => field.replay));
   const roundOptions = $derived([
-    { value: '', label: 'All rounds' },
+    { value: '', label: league ? 'All sets' : 'All rounds' },
     ...groups.flatMap((group) =>
       group.entries.length ? [{ value: String(group.round), label: group.label }] : []
     )
@@ -131,10 +139,9 @@
     if (outcome === 'all') return scopedRounds;
 
     return scopedRounds.flatMap((group) => {
-      const matches = group.entries.filter((entry) => {
-        if (outcome === 'unknown') return entry.won === null;
-        return entry.won === (outcome === 'wins');
-      });
+      const matches = group.entries.filter(
+        (entry) => outcomeFor(entry.index, entry.won) === outcome
+      );
       return matches.length ? [{ ...group, entries: matches }] : [];
     });
   });
@@ -147,24 +154,40 @@
         return field?.number === current.race && field.round === current.round;
       });
       if (match != null) return match;
+
+      // An odds-only race may have no recorded lineup or replay.
+      if (!races.some((field) => field.number === current.race && field.round === current.round))
+        return undefined;
     }
 
     return sequence.includes(selection) ? selection : sequence[0];
   });
   const position = $derived(active === undefined ? -1 : sequence.indexOf(active));
   const race = $derived(active === undefined ? undefined : races[active]);
-  const pageSize = $derived(expanded ? sequence.length : Math.max(firstPage, position + 1));
+  const showCoverage = $derived(
+    !local && opponents.recorded > 0 && totalRaces != null && totalRaces > opponents.recorded
+  );
+  const pageStart = $derived.by(() => {
+    if (expanded || sequence.length <= pageSize) return 0;
+
+    const start = Math.floor(Math.max(position, 0) / pageSize) * pageSize;
+    return Math.min(start, sequence.length - pageSize);
+  });
+  const pageEnd = $derived(
+    expanded ? sequence.length : Math.min(sequence.length, pageStart + pageSize)
+  );
   const visible = $derived.by(() => {
-    if (pageSize >= sequence.length) return filtered;
-    let left = pageSize;
+    if (expanded || sequence.length <= pageSize) return filtered;
+
+    let offset = 0;
     return filtered.flatMap((group) => {
-      if (!left) return [];
-      const shown = group.entries.slice(0, left);
-      left -= shown.length;
-      return [{ ...group, entries: shown }];
+      const start = Math.max(0, pageStart - offset);
+      const end = Math.max(0, pageEnd - offset);
+      offset += group.entries.length;
+      const entries = group.entries.slice(start, end);
+      return entries.length ? [{ ...group, entries }] : [];
     });
   });
-  const winner = $derived(race && raceWinner(race));
 
   function name(card: number) {
     return characters.get(card)?.name ?? 'Uma #' + card;
@@ -173,6 +196,7 @@
   function raceLabel(field: Field) {
     const suffix = 'Race ' + field.number;
     if (field.round == null) return suffix;
+    if (league) return 'Set ' + field.round + ' / ' + suffix;
 
     const label = field.round === finalRound ? 'Final' : 'Round ' + field.round;
     return label + ' / ' + suffix;
@@ -184,6 +208,13 @@
     return field.teamWon ? 'Won' : 'Lost';
   }
 
+  function hasThreeTeams(index: number) {
+    const entrants = races[index]?.entrants;
+    if (!entrants?.[0]?.own) return false;
+
+    return new Set(entrants.map((entry) => entry.team)).size === 3;
+  }
+
   function lineup(field: Field) {
     const teams = new Map<number, Entrant[]>();
     for (const entry of field.entrants) {
@@ -191,12 +222,16 @@
       if (team) team.push(entry);
       else teams.set(entry.team, [entry]);
     }
-    return Array.from(teams, ([team, members], index) => {
+    return Array.from(teams, ([team, members]) => {
       const own = members.some((entry) => entry.own);
       return {
         own,
-        label: own ? 'Trainer' : 'Team ' + team,
-        color: replayTeamColors[index % replayTeamColors.length],
+        label: own
+          ? teamName
+          : opponentName(
+              field.trainers?.find((row) => row.team === team),
+              team
+            ),
         runners: members.map((entry) => ({
           cardId: entry.card,
           name: name(entry.card),
@@ -211,6 +246,27 @@
     selection = -1;
     showOpponents = false;
     expanded = false;
+
+    const nextIndex = active ?? sequence[0];
+    if (nextIndex != null) select(nextIndex);
+  }
+
+  export function hasLocalHistory() {
+    return local != null;
+  }
+
+  export function revealLobby(target: Lobby) {
+    if (local) return;
+
+    showOpponents = false;
+    grouping = 'teams';
+    const index = fields.findIndex(
+      (field) => field.round === target.round && field.number === target.race
+    );
+    if (index >= 0 && !sequence.includes(index)) {
+      chosenRound = '';
+      outcome = 'all';
+    }
   }
 
   function select(index: number) {
@@ -241,34 +297,18 @@
   }
 </script>
 
-{#snippet roster(summary: Round)}
-  <div class="roster">
-    {#each summary.team as veteran}
-      {@const card = lookupCard(veteran)}
-      {#if card}
-        <span title={name(card)}>
-          <Artwork
-            size="xs"
-            shape="circle"
-            src={umaPortrait(card)}
-            alt={name(card)}
-          />
-        </span>
-      {/if}
-    {/each}
-  </div>
-{/snippet}
-
 {#snippet watch(field: Field, full = false)}
   {@const replay = field.replay}
   {#if replay && onwatch}
     <Button
       size="sm"
       icon="play"
-      variant={full ? 'primary' : 'secondary'}
+      variant={full ? 'secondary' : 'row-accent'}
       title={'Watch ' + raceLabel(field)}
       ariaLabel={(full ? 'Replay selected race / ' : 'Watch ') + raceLabel(field)}
-      onclick={() => onwatch(replay)}
+      href={replay.shareId ? sharedRaceAnalysisHref(replay.shareId) : undefined}
+      target={replay.shareId ? '_blank' : undefined}
+      onclick={replay.shareId ? undefined : () => onwatch(replay)}
     >
       {#if full}Replay{/if}
     </Button>
@@ -283,30 +323,61 @@
   {/if}
 {/snippet}
 
+{#snippet opponentToggle()}
+  {#if opponents.recorded >= 2 || trainers.length}
+    <Button
+      size="sm"
+      variant="secondary"
+      icon={showOpponents ? 'arrow-left' : 'users'}
+      ariaLabel="Opponent results"
+      ariaExpanded={showOpponents}
+      onclick={() => (showOpponents = !showOpponents)}
+    >
+      {showOpponents ? 'Lineup' : 'Opponents'}
+    </Button>
+  {/if}
+{/snippet}
+
 <div class="field-view">
-  <div
-    class="browser"
-    class:split={race !== undefined}
-  >
-    <Card padding="sm">
+  <Card padding="sm">
+    <div
+      class="browser"
+      class:split={race !== undefined}
+      class:balanced={!expanded &&
+        !showOpponents &&
+        sequence.length >= pageSize &&
+        (race?.entrants.length === 9 || race?.entrants.length === 12)}
+      class:with-odds={!local && hasEstimates}
+    >
       <section
         class="rounds-report"
         aria-label="Race history"
       >
         <header class="history-head">
-          <h3>{!races.length && summaries.length ? 'Rounds' : 'Races'}</h3>
-          {#if races.length && (wins || losses || outcome !== 'all')}
+          <div class="history-title">
+            <h3>
+              Races
+              {#if !expanded && sequence.length > pageSize}
+                <small>{pageStart + 1}-{pageEnd} of {sequence.length}</small>
+              {/if}
+            </h3>
+            {#if !expanded && sequence.length > pageSize}
+              <Button
+                size="sm"
+                variant="secondary"
+                ariaExpanded={false}
+                ariaLabel={'Show all ' + sequence.length + ' races'}
+                onclick={() => (expanded = true)}
+              >
+                Show all
+              </Button>
+            {/if}
+          </div>
+          {#if races.length && showFilters}
             <SegmentedControl
               label="Filter race results"
               compact
-              options={[
-                { value: 'all', label: 'All ' + entries.length },
-                { value: 'wins', label: 'Wins ' + wins },
-                { value: 'losses', label: 'Losses ' + losses },
-                ...(unknown || outcome === 'unknown'
-                  ? [{ value: 'unknown', label: 'Unknown ' + unknown }]
-                  : [])
-              ]}
+              options={filters}
               value={outcome}
               onchange={filterResults}
             />
@@ -315,7 +386,7 @@
             <div class="round-select">
               <SelectField
                 id={panelId + '-round'}
-                label="Round"
+                label={league ? 'Set' : 'Round'}
                 hideLabel
                 options={roundOptions}
                 value={chosenRound}
@@ -343,30 +414,15 @@
               />
             {/if}
           {/if}
-        </header>
-        {#if summaries.length}
-          <DataTable
-            compact
-            plain
-            caption="Round results"
-            rows={summaries}
-            columns={summaryColumns}
-            pinnedColumns={1}
-          >
-            {#snippet cell(row, column)}
-              {#if column.key === 'team' && row.team !== '-'}
-                {@const summary = rounds.find((round) => round.round === row.team)}
-                {#if summary}
-                  {@render roster(summary)}
-                {/if}
-              {:else if column.key === 'round' || column.key === 'rate'}
-                <strong>{row[column.key]}</strong>
-              {:else}
-                {row[column.key]}
+          {#if showCoverage}
+            <small class="coverage">
+              {opponents.recorded} of {totalRaces} races recorded
+              {#if !league}
+                / {opponents.losses} {opponents.losses === 1 ? 'loss' : 'losses'}
               {/if}
-            {/snippet}
-          </DataTable>
-        {/if}
+            </small>
+          {/if}
+        </header>
         {#if visible.length && sequence.length}
           <div
             class="results"
@@ -374,24 +430,19 @@
             class:playable={hasReplays}
           >
             {#each visible as group}
-              {@const summary = group.summary}
-              {@const record = teamRecord(summary?.wins ?? null, summary?.losses ?? null)}
               {#if group.entries.length}
                 <div class="race-grid labels table-heading">
-                  <span class="round-title">
-                    <strong>{group.label}</strong>
-                    {#if !summaries.length}
-                      <span class="round-score">
-                        {#if summary?.group}Group {summary.group}{/if}
-                        {#if record}
-                          <span>{record.label}</span>
-                          <b>{record.rate} WR</b>
-                        {/if}
-                      </span>
-                    {/if}
-                  </span>
+                  <strong class="round-title">{group.label}</strong>
+                  {#if !league && group.entries.every((entry) => hasThreeTeams(entry.index))}
+                    <span class="team-headings">
+                      <span title={teamName}>{teamName}</span>
+                      <span>Opponents</span>
+                    </span>
+                  {:else}
+                    <span class="lineup-title">Lineup</span>
+                  {/if}
                   <span class="victor">Winner</span>
-                  <span class="best">Best</span>
+                  <span class="best">{hasPoints ? 'Points' : 'Best'}</span>
                   {#if hasEstimates}<span class="chance">Calc. WR</span>{/if}
                   {#if hasReplays}<span class="play-label">Replay</span>{/if}
                 </div>
@@ -399,6 +450,7 @@
                   {@const field = races[entry.index]}
                   {#if field}
                     {@const first = raceWinner(field)}
+                    {@const score = points[entry.index]}
                     {@const label = raceLabel(field)}
                     {@const action = field.entrants.length ? 'View lineup' : 'View result'}
                     <div
@@ -418,12 +470,18 @@
                         title={action + ' for ' + label}
                         onclick={() => inspect(entry.index)}
                       >
-                        <span class="race-number">
+                        <span
+                          class="race-number"
+                          class:win={league ? score === 200 : entry.won === true}
+                          class:loss={!league && entry.won === false}
+                        >
+                          {#if !league && entry.won != null}
+                            <Icon
+                              name={entry.won ? 'check' : 'close'}
+                              size={14}
+                            />
+                          {/if}
                           #{entry.number}
-                          <Icon
-                            name="chevron"
-                            size={14}
-                          />
                         </span>
                         {#if field.entrants.length}
                           <RaceLineup
@@ -442,9 +500,13 @@
                         </span>
                         <strong
                           class="best"
-                          class:gold={entry.best === 1}
+                          class:gold={hasPoints ? score === 200 : entry.best === 1}
                         >
-                          {entry.best ? ordinalPlace(entry.best) : '-'}
+                          {#if hasPoints}
+                            {score ?? '-'}
+                          {:else}
+                            {entry.best ? ordinalPlace(entry.best) : '-'}
+                          {/if}
                         </strong>
                         {#if hasEstimates}<span class="chance">
                             {field.winChance != null ? percent(field.winChance, 1) : '-'}
@@ -457,21 +519,12 @@
               {/if}
             {/each}
           </div>
-          {#if pageSize < sequence.length}
-            <Button
-              size="sm"
-              variant="secondary"
-              onclick={() => (expanded = true)}
-            >
-              Show all {sequence.length} races
-            </Button>
-          {/if}
         {/if}
 
         {#if !races.length}
           {#if canImport}
             <p>Open race-history.json from Companion to see opponent lineups.</p>
-          {:else if !summaries.length}
+          {:else}
             <p>No race lineups recorded.</p>
           {/if}
         {:else if !sequence.length}
@@ -487,32 +540,30 @@
             Show all races
           </Button>
         {/if}
+        {#if expanded && sequence.length > pageSize}
+          <Button
+            size="sm"
+            variant="secondary"
+            ariaExpanded={true}
+            onclick={() => (expanded = false)}
+          >
+            Show fewer races
+          </Button>
+        {/if}
       </section>
-    </Card>
 
-    {#if race && active != null}
-      <div
-        class="details"
-        bind:this={details}
-        id={panelId}
-      >
-        <Card padding="sm">
+      {#if race && active != null}
+        <div
+          class="details"
+          bind:this={details}
+          id={panelId}
+        >
           <section
             class="race-report"
             aria-label="Race results"
           >
             <header class="details-head">
               <div class="picker">
-                {#if sequence.length > 1 && !showOpponents}
-                  <IconButton
-                    size="sm"
-                    label="Previous race"
-                    title="Previous race"
-                    icon="arrow-left"
-                    disabled={position <= 0}
-                    onclick={() => select(sequence[position - 1] ?? active)}
-                  />
-                {/if}
                 <h4
                   aria-live="polite"
                   tabindex="-1"
@@ -522,31 +573,33 @@
                 </h4>
                 {#if sequence.length > 1 && !showOpponents}
                   <IconButton
+                    variant="toolbar"
+                    size="sm"
+                    label="Previous race"
+                    icon="arrow-left"
+                    disabled={position <= 0}
+                    onclick={() => select(sequence[position - 1] ?? active)}
+                  />
+                  <IconButton
+                    variant="toolbar"
                     size="sm"
                     label="Next race"
-                    title="Next race"
                     icon="arrow-right"
                     disabled={position === sequence.length - 1}
                     onclick={() => select(sequence[position + 1] ?? active)}
                   />
                 {/if}
               </div>
-              {#if opponents.recorded >= 2}
-                <Button
-                  size="sm"
-                  variant={showOpponents ? 'primary' : 'secondary'}
-                  icon={showOpponents ? 'arrow-left' : 'users'}
-                  ariaLabel="Opponent results"
-                  ariaExpanded={showOpponents}
-                  onclick={() => (showOpponents = !showOpponents)}
-                >
-                  {showOpponents ? 'Lineup' : 'Opponents'}
-                </Button>
+              {#if showOpponents}
+                {@render opponentToggle()}
+              {:else}
+                {@render watch(race, true)}
               {/if}
             </header>
             {#if showOpponents}
               <OpponentResults
                 {opponents}
+                {trainers}
                 {races}
                 {characters}
                 {raceLabel}
@@ -554,21 +607,32 @@
                 watch={onwatch ? watch : undefined}
               />
             {:else}
-              <div class="result-meta">
-                {#if winner}
-                  <small>{winner.own ? 'Winning runner' : 'Winner / Team ' + winner.team}</small>
-                  <strong class="gold">{name(winner.card)}</strong>
+              <div class="views">
+                {#if race.entrants.length}
+                  <SegmentedControl
+                    compact
+                    label="Group race results"
+                    options={[
+                      { value: 'teams', label: 'Teams' },
+                      { value: 'order', label: 'Finish order' }
+                    ]}
+                    bind:value={grouping}
+                  />
                 {:else}
-                  <span>{resultLabel(race)}</span>
+                  <strong>{resultLabel(race)}</strong>
                 {/if}
-                {@render watch(race, true)}
+                {@render opponentToggle()}
               </div>
+              {#if race.entrants.length && !raceWinner(race)}
+                <small>{resultLabel(race)}</small>
+              {/if}
               <RaceStandings
+                {teamName}
                 {accountId}
                 {characters}
                 {race}
                 {name}
-                bind:grouping
+                finishOrder={grouping === 'order'}
               />
               {#if !race.replay && onwatch}
                 <small class="no-replay">
@@ -577,17 +641,11 @@
                 </small>
               {/if}
             {/if}
-            {#if opponents.recorded && !local && totalRaces && totalRaces > opponents.recorded}
-              <small>
-                {opponents.recorded} of {totalRaces} races recorded / {opponents.losses}
-                {opponents.losses === 1 ? 'loss' : 'losses'}
-              </small>
-            {/if}
           </section>
-        </Card>
-      </div>
-    {/if}
-  </div>
+        </div>
+      {/if}
+    </div>
+  </Card>
 </div>
 
 <style>

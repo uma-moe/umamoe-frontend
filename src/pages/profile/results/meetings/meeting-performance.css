@@ -1,0 +1,103 @@
+.performance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+@container competition (min-width: 930px) {
+  .performance.split {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: var(--space-4);
+  }
+  .split .report {
+    padding-right: var(--space-4);
+    border-right: 1px solid var(--border-primary);
+  }
+}
+.report {
+  container: performance / inline-size;
+  min-width: 0;
+}
+h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+.report > h3 {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  overflow-wrap: anywhere;
+}
+.leader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.stage {
+  min-height: 32px;
+  line-height: 1.15;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+}
+small {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+.leader span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: clamp(85px, 22cqw, 160px);
+}
+.report :global(.metric.compact) {
+  grid-template-columns: minmax(0, 1fr) 49px;
+  max-width: 150px;
+  margin-left: auto;
+}
+.report :global(.metric.compact output) {
+  font-size: var(--font-sm);
+}
+@container performance (max-width: 535px) {
+  .report :global(.metric.compact) {
+    display: block;
+    min-width: 0;
+  }
+  .report :global(.metric.compact .track) {
+    display: none;
+  }
+}
+.leader b {
+  color: var(--accent-warning);
+  margin-left: auto;
+}
+.report :global(.compact th) {
+  height: 31px;
+}
+@container performance (max-width: 495px) {
+  .leader span {
+    display: none;
+  }
+}
+@container performance (max-width: 480px) {
+  .report :global(.compact th),
+  .report :global(.compact td) {
+    padding-inline: 4px;
+    font-size: var(--font-xs);
+  }
+  .leader {
+    gap: 4px;
+  }
+}
+
+.report :global(.compact td) {
+  padding-block: 3px;
+  height: 39px;
+}
+.leader :global(.art + .art) {
+  margin-left: -12px;
+}
+@container performance (max-width: 400px) {
+  .leader :global(.art) {
+    width: 23px;
+    height: 23px;
+  }
+}

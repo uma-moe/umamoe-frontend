@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import { moodName, type MoodName } from '@/lib/race/replay/race-display';
 import type { MatchupUpload } from './meetings/matchup-input';
 import type { Round } from '../records/records-data';
@@ -14,7 +15,19 @@ export interface Entrant {
   own: boolean;
 }
 
+export interface RaceTrainer {
+  team: number;
+  id: string;
+  name?: string;
+  hasProfile: boolean;
+}
+
+export function opponentName(trainer: RaceTrainer | undefined, team: number) {
+  return trainerDisplayName(trainer?.name, trainer?.id, 'Team ' + team);
+}
+
 export interface Field {
+  trainers?: RaceTrainer[];
   number: number;
   round: number | null;
   entrants: Entrant[];
@@ -32,7 +45,44 @@ function positive(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-export function readFields(value: unknown, account?: string) {
+function readTrainers(runners: unknown[], entrants: Entrant[]) {
+  const trainers: RaceTrainer[] = [];
+  const rows = runners.filter(object);
+  for (const team of new Set(entrants.map((runner) => runner.team))) {
+    const members = rows.filter((row) => row.team_id === team);
+    const ids = new Set(members.map((row) => archiveTrainerId(row.trainer_id)).filter(Boolean));
+    const [id] = ids;
+    if (!id || ids.size !== 1) continue;
+
+    const names = new Set<string>();
+    for (const member of members) {
+      if (archiveTrainerId(member.trainer_id) !== id || typeof member.trainer_name !== 'string')
+        continue;
+
+      const name = member.trainer_name.trim();
+      if (name && name.length <= 64) names.add(name);
+    }
+
+    const [name] = names;
+    const hasProfile = members.some((member) => member.has_profile === true);
+    trainers.push({ team, id, name: names.size === 1 ? name : undefined, hasProfile });
+  }
+
+  return trainers.filter(
+    (trainer) => !trainers.some((other) => other.team !== trainer.team && other.id === trainer.id)
+  );
+}
+
+// Legacy CM group IDs 4 to 6 refer to the same final.
+export function meetingRound(round: number) {
+  return round === 4 || round === 5 || round === 6 ? 3 : round;
+}
+
+export function readMeetingFields(value: unknown, account?: string, fallbackRound?: number) {
+  return readFields(value, account, { fallbackRound });
+}
+
+export function readFields(value: unknown, account?: string, meeting?: { fallbackRound?: number }) {
   const races = object(value) ? value.races : value;
   const fields: Field[] = [];
   if (!Array.isArray(races)) return fields;
@@ -61,7 +111,7 @@ export function readFields(value: unknown, account?: string) {
         ...(veteran ? { veteran } : {}),
         ...(mood ? { mood } : {}),
         ...(gate && gate <= 18 ? { gate } : {}),
-        ...(style && style <= 4 ? { style } : {}),
+        ...(style && style <= 5 ? { style } : {}),
         card,
         rank: rank !== null && rank <= 18 ? rank : null,
         team,
@@ -74,7 +124,17 @@ export function readFields(value: unknown, account?: string) {
     entrants.sort(
       (a, b) => Number(b.own) - Number(a.own) || a.team - b.team || (a.rank ?? 99) - (b.rank ?? 99)
     );
-    fields.push({ number, round: positive(race.round_no), entrants });
+    const round = positive(race.round_no) ?? meeting?.fallbackRound ?? null;
+    const field: Field = { number, round, entrants };
+    if (meeting) {
+      if (round !== null) field.round = meetingRound(round);
+      if (field.round === 3) field.number = 1;
+
+      const trainers = readTrainers(race.runners.slice(0, 9), entrants);
+      if (trainers.length) field.trainers = trainers;
+    }
+
+    fields.push(field);
   }
   return fields;
 }
@@ -91,6 +151,56 @@ export function mergeFields(groups: Field[][]) {
     }
   }
   return result.sort((a, b) => (a.round ?? 0) - (b.round ?? 0) || a.number - b.number);
+}
+
+// Simulations can renumber the teams. Only carry an identity across matching three-runner lineups.
+export function trainersForLineup(lineup?: Field, other?: Field) {
+  if (!lineup || !other?.trainers?.length) return lineup?.trainers;
+
+  const trainers = [...(lineup.trainers ?? [])];
+  for (const trainer of other.trainers) {
+    const source = other.entrants.filter((runner) => runner.team === trainer.team);
+    if (source.length !== 3 || source.some((runner) => runner.own || runner.gate == null)) continue;
+    if (new Set(source.map((runner) => runner.gate)).size !== 3) continue;
+
+    const matches = lineup.entrants.filter(
+      (entry) =>
+        !entry.own &&
+        source.some((runner) => runner.gate === entry.gate && runner.card === entry.card)
+    );
+    const team = matches[0]?.team;
+    if (team == null || matches.length !== 3 || matches.some((runner) => runner.team !== team))
+      continue;
+    if (new Set(matches.map((runner) => runner.gate)).size !== 3) continue;
+    if (trainers.some((known) => known.id === trainer.id || known.team === team)) continue;
+
+    trainers.push({ ...trainer, team });
+  }
+
+  return trainers.length ? trainers : undefined;
+}
+
+export function mergeMeetingFields(groups: Field[][]) {
+  const slots = new Map<string, Field>();
+  const unassigned: Field[] = [];
+  for (const field of mergeFields(groups)) {
+    if (field.round == null) {
+      unassigned.push(field);
+      continue;
+    }
+
+    const slot = field.round + '/' + field.number;
+    const previous = slots.get(slot);
+    if (
+      !previous ||
+      field.replay ||
+      (!previous.replay && field.entrants.length > previous.entrants.length)
+    ) {
+      slots.set(slot, field);
+    }
+  }
+
+  return [...unassigned, ...slots.values()];
 }
 
 function historyPayload(data: unknown): { cmId: unknown; races: unknown[] } {
@@ -130,7 +240,7 @@ export function readTrainerArchive(data: unknown, account: string) {
 }
 
 function archiveTrainerId(id: unknown) {
-  if (typeof id === 'string' && /^[1-9]\d*$/.test(id)) return id;
+  if (typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id)) return id;
 
   return positive(id)?.toString();
 }
@@ -159,7 +269,7 @@ function hasTrainerTeam(runners: unknown[], account: string) {
 function archiveFields(races: unknown[], meeting: number | null, account: string) {
   const fields: Field[] = [];
   for (const race of races) {
-    const [field] = readFields([race], account);
+    const [field] = readMeetingFields([race], account);
     if (!field || !field.entrants.some((entry) => entry.own)) continue;
 
     const local = object(race) && object(race.capture) ? race.capture : race;
@@ -178,7 +288,7 @@ function archiveFields(races: unknown[], meeting: number | null, account: string
 
   if (!fields.length) throw new Error('No races for this trainer were found in the file.');
 
-  return mergeFields([fields]);
+  return mergeMeetingFields([fields]);
 }
 
 interface Opponent {

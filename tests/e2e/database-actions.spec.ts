@@ -167,9 +167,7 @@ test('Database report retains confirmation, failure recovery, and server-owned r
   const before = searches;
   const report = page.getByTitle('Report this trainer as unavailable');
   page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toBe(
-      'Report trainer 123456789012 as unavailable or friend list full?'
-    );
+    expect(dialog.message()).toBe('Report Parity Trainer as unavailable or friend list full?');
     await dialog.dismiss();
   });
 
@@ -178,7 +176,7 @@ test('Database report retains confirmation, failure recovery, and server-owned r
   page.once('dialog', (dialog) => dialog.accept());
   await report.click();
   await expect(
-    page.getByText('Could not report this trainer. Please try again.', { exact: true })
+    page.getByText('Could not report Parity Trainer. Please try again.', { exact: true })
   ).toBeVisible();
 
   const failure = page.locator('.toast--danger');
@@ -197,7 +195,9 @@ test('Database report retains confirmation, failure recovery, and server-owned r
   expect(searches).toBe(before);
   page.once('dialog', (dialog) => dialog.accept());
   await report.click();
-  await expect(page.getByText('Trainer reported as unavailable', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Reported Parity Trainer as unavailable', { exact: true })
+  ).toBeVisible();
   await expect(page.getByText('Refreshed Trainer', { exact: true })).toBeVisible();
   await expect(page.getByText('1 records found')).toBeVisible();
   expect(reports).toBe(2);
@@ -264,16 +264,19 @@ test('Database copy preserves clipboard, optimistic counts, rejection rollback a
     await page.goto('/database');
     const cards = page.locator('.inheritance-card');
     await expect(cards).toHaveCount(3);
-    await page.getByTitle(`Copy trainer ID ${ids[0]}`).click();
+    await expect(cards.first().getByTitle('Copy trainer ID')).not.toContainText(
+      /\d{3}\s?\d{3}\s?\d{3}\s?\d{3}/
+    );
+    await cards.nth(0).getByTitle('Copy trainer ID').click();
     await expect(cards.nth(0).locator('.copy-stat b')).toHaveText('8');
     expect(await page.evaluate(() => sessionStorage.getItem('test-copied-text'))).toBe(ids[0]);
     release();
     await expect(cards.nth(0).locator('.copy-stat b')).toHaveText('12');
-    await page.getByTitle(`Copy trainer ID ${ids[0]}`).click();
+    await cards.nth(0).getByTitle('Copy trainer ID').click();
     await expect(cards.nth(0).locator('.copy-stat b')).toHaveText('12');
     expect(copies).toBe(1);
     for (const index of [1, 2]) {
-      await page.getByTitle(`Copy trainer ID ${ids[index]}`).click();
+      await cards.nth(index).getByTitle('Copy trainer ID').click();
       await expect.poll(() => copies).toBe(index + 1);
       await expect(cards.nth(index).locator('.copy-stat b')).toHaveText('7');
     }

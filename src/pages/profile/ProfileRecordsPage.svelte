@@ -15,7 +15,6 @@
 </script>
 
 <svelte:head>
-  <title>{section.label} / Trainer {accountId} / uma.moe</title>
   <meta
     name="robots"
     content="noindex"

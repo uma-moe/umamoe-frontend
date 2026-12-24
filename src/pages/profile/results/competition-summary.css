@@ -59,7 +59,7 @@ small,
 .status {
   color: var(--color-success);
 }
-.wr,
+.primary,
 .perfect b {
   color: var(--color-accent);
 }
@@ -68,7 +68,7 @@ small,
   display: none;
 }
 .metrics {
-  grid-column: 3;
+  grid-area: 1 / 3;
   gap: var(--space-4);
 }
 .metrics > div {
@@ -81,12 +81,11 @@ small,
 .value {
   gap: var(--space-1);
 }
-.refresh {
-  grid-column: 4;
+.actions {
+  grid-area: 1 / 2;
 }
-.refresh :global(.icon-button) {
-  width: var(--control-height);
-  height: var(--control-height);
+.refresh {
+  grid-area: 1 / 4;
 }
 .perfect,
 .league,
@@ -117,6 +116,31 @@ small,
 .actions :global(.ui-button) {
   min-height: var(--control-height);
   padding-inline: var(--space-2);
+}
+@container competition (min-width: 1001px) {
+  .report-summary {
+    grid-template-columns: minmax(0, max-content) 1fr auto auto;
+    column-gap: var(--space-3);
+  }
+  .metrics {
+    grid-column: 2;
+    gap: 0;
+    margin-left: var(--space-3);
+  }
+  .metrics > div {
+    padding-inline: var(--space-5);
+    border-left: 1px solid var(--border-primary);
+    justify-items: start;
+  }
+  .actions {
+    grid-column: 3;
+  }
+}
+.metrics .primary {
+  font-size: 1.25rem;
+}
+h2 {
+  font-size: 1.125rem;
 }
 @container competition (min-width: 561px) and (max-width: 1000px) {
   .actions:has(:global(.ui-button)) {
@@ -162,6 +186,12 @@ small,
   h2,
   .metrics strong {
     font-size: var(--font-md);
+  }
+}
+@container competition (max-width: 420px) {
+  .metrics .primary,
+  .metrics strong {
+    font-size: var(--font-sm);
   }
 }
 @container competition (max-width: 450px) {

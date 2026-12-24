@@ -55,10 +55,11 @@
 {#snippet face(runner: LineupRunner, podium: boolean)}
   <Artwork
     src={portrait(runner.cardId)}
+    shape={fit ? 'circle' : 'square'}
     alt=""
     size="xs"
   />
-  {#if podium && runner.place !== undefined}
+  {#if !fit && podium && runner.place !== undefined}
     <b class="race-place race-place-{runner.place}">{ordinalPlace(runner.place)}</b>
   {/if}
 {/snippet}
@@ -92,7 +93,7 @@
       style:--team={team.color}
       title={team.label}
     >
-      {#if team.own}
+      {#if team.own && !fit}
         <span
           class="own-tag"
           aria-hidden="true"
@@ -109,6 +110,7 @@
             <button
               type="button"
               class="race-runner"
+              data-place={place}
               class:podium
               aria-label={'Inspect ' + runner.name + ' build'}
               {title}
@@ -119,6 +121,7 @@
           {:else}
             <span
               class="race-runner"
+              data-place={place}
               class:podium
               role="img"
               aria-label="{team.label}, {title}"

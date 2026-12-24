@@ -1,0 +1,117 @@
+.history {
+  container: chance / inline-size;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
+}
+header,
+h4,
+.finish {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+header {
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+header strong,
+h3,
+h4 {
+  color: var(--text-primary);
+}
+header span:first-of-type {
+  margin-right: auto;
+}
+h3,
+h4 {
+  margin: 0;
+}
+h3 {
+  font-size: var(--font-md);
+}
+h4 {
+  font-size: var(--font-sm);
+}
+.help {
+  max-width: 310px;
+  font-size: var(--font-sm);
+  line-height: 1.45;
+}
+.tier,
+.details {
+  border-top: 1px solid var(--border-primary);
+  padding-top: var(--space-2);
+  margin-top: var(--space-2);
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tier {
+  grid-template-columns: minmax(0, 1fr);
+}
+.race {
+  --result: var(--accent-primary);
+}
+.perfect {
+  --result: var(--accent-success);
+}
+.perfect strong {
+  color: var(--accent-success);
+}
+.outcome {
+  text-align: center;
+}
+h4 strong,
+.podium {
+  color: var(--accent-primary);
+}
+.first {
+  color: var(--accent-warning);
+}
+.finish strong:first-child {
+  min-width: 3ch;
+  text-align: right;
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.finish b {
+  margin-left: auto;
+}
+.details h4 {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+@container chance (min-width: 820px) {
+  .details {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .details h4 {
+    grid-column: 1 / -1;
+    justify-content: start;
+  }
+  .finish + .finish {
+    padding-left: var(--space-2);
+    border-left: 1px solid var(--border-primary);
+  }
+}
+@container chance (min-width: 1100px) {
+  .tier {
+    grid-template-columns: 90px minmax(0, 1fr);
+  }
+  .details {
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .details h4 {
+    grid-column: auto;
+  }
+  .finish,
+  .finish + .finish {
+    border-left: 1px solid var(--border-primary);
+    padding-left: var(--space-4);
+  }
+}

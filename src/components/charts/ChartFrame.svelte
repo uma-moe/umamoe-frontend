@@ -473,6 +473,7 @@
     }
     /* A narrow card keeps Expand to its icon; the button's label stays its accessible name. */
     .chart-tools > :global(.ui-button) {
+      --button-icon-size: 18px;
       width: var(--control-height);
       padding: 0;
     }

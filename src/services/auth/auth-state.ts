@@ -1,3 +1,4 @@
+import { trainerWorkspaces } from '@/lib/profile/trainer-name';
 import { authReady, authUser } from './auth-session';
 export { authReady, authUser, recordsAccess } from './auth-session';
 import { authRepository } from './auth-repository';
@@ -13,14 +14,7 @@ export async function loadSignedInUser(): Promise<AuthUser> {
   authUser.set(user);
 
   const accounts = await accountsRequest;
-  setAccountWorkspaces(
-    accounts
-      .filter((account) => account.verification_status === 'verified')
-      .map((account) => ({
-        accountId: account.account_id,
-        label: account.trainer_name || account.account_id
-      }))
-  );
+  setAccountWorkspaces(trainerWorkspaces(accounts));
 
   return user;
 }

@@ -22,8 +22,8 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 5px;
-  width: fit-content;
-  max-width: 100%;
+  justify-content: center;
+  width: 24px;
   min-height: 24px;
   padding: 2px 5px;
   border: 1px solid var(--border-subtle);

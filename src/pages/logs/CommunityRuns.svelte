@@ -188,7 +188,7 @@
               {#snippet actions(item, name)}
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="row"
                   icon="swap"
                   title="Compare runs"
                   ariaLabel={'Compare ' + name}

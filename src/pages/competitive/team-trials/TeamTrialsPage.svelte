@@ -29,6 +29,7 @@
   import { runnerName } from '../race-analysis/race-character-display';
   import RaceReplay from '../race-analysis/replay/RaceReplay.svelte';
   import { loadReplayCourses, type CourseData } from '../race-analysis/replay/replay-course';
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { activeWorkspace } from '@/lib/workspaces/workspace-state';
   import type { ProfileResponse } from '@/pages/profile/profile-repository';
   import { consumePendingTeamTrialsFiles } from './team-trials-handoff';
@@ -151,7 +152,8 @@
     const distance = activeReplayCapture.raceDistance
       ? ` (${activeReplayCapture.raceDistance}m)`
       : '';
-    return `Round ${tt.round} vs ${tt.opponent ?? 'Opponent'}${distance}`;
+    const opponent = trainerDisplayName(tt.opponent, undefined, 'Opponent');
+    return `Round ${tt.round} vs ${opponent}${distance}`;
   });
 
   function captureKey(capture: ParsedRaceCapture): string {

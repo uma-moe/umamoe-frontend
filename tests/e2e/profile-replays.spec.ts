@@ -26,7 +26,9 @@ async function mockReplayCourses(page: Page) {
     gunzipSync(readFileSync('tests/e2e/fixtures/replay-courses.json.gz')).toString()
   );
   for (const [name, json] of Object.entries(courses)) {
-    await page.route('**/resources/**/' + name + '.json*', (route) => route.fulfill({ json }));
+    await page
+      .context()
+      .route('**/resources/**/' + name + '.json*', (route) => route.fulfill({ json }));
   }
 }
 
@@ -123,7 +125,7 @@ test('open a synced private race in both replay views without uploading or shari
   let reads = 0;
   let simulations = 0;
   const payload: unknown = JSON.parse(captureFile('owner.json').buffer.toString());
-  await page.route('**/api/sim/race', (route) => {
+  await page.context().route('**/api/sim/race', (route) => {
     simulations++;
     return route.abort();
   });
@@ -135,27 +137,29 @@ test('open a synced private race in both replay views without uploading or shari
   const button = page.getByRole('button', { name: open });
   await expect(button).toBeVisible();
   expect(reads).toBe(0);
+  const opened = page.waitForEvent('popup');
   await button.click();
+  const analysis = await opened;
+  await expect(analysis).toHaveURL('/competitive/race-analysis');
 
-  await expect(page.getByRole('slider', { name: 'Replay time', exact: true })).toBeVisible();
-  const track = page.getByRole('region', { name: 'Race replay section' });
-  const results = page.getByRole('region', { name: 'Race results section' });
+  await expect(analysis.getByRole('slider', { name: 'Replay time', exact: true })).toBeVisible();
+  const track = analysis.getByRole('region', { name: 'Race replay section' });
+  const results = analysis.getByRole('region', { name: 'Race results section' });
   await expect(track).toBeInViewport();
   const trackTop = await track.evaluate((node) => node.getBoundingClientRect().top);
   const resultsTop = await results.evaluate((node) => node.getBoundingClientRect().top);
   expect(trackTop).toBeLessThan(resultsTop);
 
-  await page.getByRole('radio', { name: 'Course map', exact: true }).click();
-  await expect(page.locator('.map-markers .replay-marker')).toHaveCount(1);
-  await page.getByRole('radio', { name: 'Race positions', exact: true }).click();
-  await expect(page.getByRole('radio', { name: 'Race positions', exact: true })).toHaveAttribute(
-    'aria-checked',
-    'true'
-  );
+  await analysis.getByRole('radio', { name: 'Course map', exact: true }).click();
+  await expect(analysis.locator('.map-markers .replay-marker')).toHaveCount(1);
+  await analysis.getByRole('radio', { name: 'Race positions', exact: true }).click();
+  await expect(
+    analysis.getByRole('radio', { name: 'Race positions', exact: true })
+  ).toHaveAttribute('aria-checked', 'true');
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .poll(() => analysis.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
-  await page.getByRole('button', { name: 'All replays' }).click();
+  await analysis.close();
   await expect(button).toBeVisible();
   expect(reads).toBe(1);
   expect(simulations).toBe(0);
@@ -170,10 +174,11 @@ test('recover from a missing recording and reject the wrong trainer', async ({ p
   });
   await page.goto('/profile/' + accountId + '/replays');
   await page.getByRole('button', { name: open }).click();
-  await expect(page.getByText('Records unavailable')).toBeVisible();
-  await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(page.getByText('Recording unavailable')).toBeVisible();
-  await page.getByRole('button', { name: 'All replays' }).click();
+  const error = page.getByRole('alert').filter({ hasText: 'Replay unavailable' });
+  await expect(error).toBeVisible();
+  await page.getByRole('button', { name: open }).click();
+  await expect.poll(() => attempt).toBe(2);
+  await expect(error).toBeVisible();
   await expect(page.getByRole('button', { name: open })).toBeVisible();
 });
 
@@ -277,9 +282,7 @@ test('filtering a paged replay list includes older uploads and carries the sourc
   expect(requests.sort()).toEqual(['all/0', 'team_stadium/0', 'team_trials/0', 'team_trials/24']);
 });
 
-test('returning from a row keeps the source, search, sort and keyboard position', async ({
-  page
-}) => {
+test('an unavailable recording keeps the source, search and sort', async ({ page }) => {
   const replays = [
     entry,
     { ...entry, replay_id: 'other', race_id: 8 },
@@ -300,10 +303,7 @@ test('returning from a row keeps the source, search, sort and keyboard position'
   await expect(reports.getByRole('row').nth(1)).toContainText('Room Match #8');
   await reports.getByText('Room Match #22', { exact: true }).click();
 
-  await expect(page.getByText('Recording unavailable')).toBeVisible();
-  await page.getByRole('button', { name: 'All replays' }).click();
-
-  await expect(reports.getByRole('button', { name: open })).toBeFocused();
+  await expect(page.getByRole('alert').filter({ hasText: 'Replay unavailable' })).toBeVisible();
   await expect(source).toHaveAttribute('aria-checked', 'true');
   await expect(search).toHaveValue('private room');
   await expect(reports.getByRole('columnheader', { name: 'Race' })).toHaveAttribute(

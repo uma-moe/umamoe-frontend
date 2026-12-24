@@ -1,3 +1,4 @@
+import { capturedTrainerName } from '../../analysis-view';
 import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
 import { raceFrameAtTime } from '@/lib/race/replay/race-replay';
 import {
@@ -78,7 +79,7 @@ export function raceResultRows(capture: ParsedRaceCapture, catalog: Map<number, 
         place: result?.finishOrder ?? place + 1,
         gate: r.index + 1,
         name: r.name,
-        trainer: r.trainerName ?? '',
+        trainer: capturedTrainerName(r),
         grade: Number(r.raw.final_grade ?? r.raw.finalGrade) || '—',
         time: end ?? '—',
         gap: h ? (h.finishDistanceToPrevious ?? '—') : (recordedGap ?? '—'),

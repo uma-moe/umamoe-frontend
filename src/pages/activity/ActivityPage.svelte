@@ -101,7 +101,7 @@
 </script>
 
 <svelte:head>
-  <title>{viewerId ? `Activity report ${viewerId}` : 'Activity Reports'} | uma.moe</title>
+  <title>{viewerId ? 'Activity report' : 'Activity Reports'} | uma.moe</title>
   <meta
     name="description"
     content="Reconstructed activity signals for accounts observed in top Uma Musume clubs."
@@ -216,7 +216,7 @@
         <EmptyState
           icon="activity"
           title="No activity report"
-          description={`Viewer ${viewerId} is missing from the retained Top 100 club snapshots.`}
+          description="This account is missing from the retained Top 100 club snapshots."
         />
       {/if}
     {:else if hall}

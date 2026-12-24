@@ -304,7 +304,7 @@ small {
   width: 62%;
   height: 62%;
 }
-.actions > :global(.ui-button) {
+.actions > :global(.ui-button:not(.row-action)) {
   width: var(--action-size);
   min-height: var(--action-size);
   padding: 0;
@@ -334,13 +334,6 @@ time {
 }
 .line:not(.header) .sum strong {
   font-weight: 750;
-}
-.actions > :global(.ui-button--secondary:first-child) {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-.actions > :global(.ui-button--secondary:first-child:hover) {
-  background: color-mix(in srgb, var(--color-accent) 24%, var(--bg-secondary));
 }
 .compact {
   display: none;
@@ -516,10 +509,6 @@ time {
 }
 .sort:focus-visible {
   outline-offset: -2px;
-}
-.actions > :global([aria-pressed='true']) {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
 }
 .summary-only {
   color: var(--text-secondary);

@@ -134,6 +134,11 @@ export const inheritanceRepository = {
       method: 'POST',
       body: {}
     });
+
+    for (const [path, { result }] of searchResults) {
+      if (result.records.some((record) => record.accountId === trainerId))
+        searchResults.delete(path);
+    }
   },
   async bookmarks(): Promise<InheritanceRecord[]> {
     return normalizeBookmarks(await appHttp.request<BookmarkPayload[]>('/api/auth/bookmarks'));

@@ -34,18 +34,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.trainer-copy span {
-  height: 24px;
+.trainer-copy .copy-icon {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-inline: 6px;
-  border-radius: var(--radius-xs);
-  background: transparent;
+  height: 24px;
+  padding-inline: 4px;
   color: var(--text-secondary);
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-  line-height: 1;
 }
 .record-alert {
   min-height: 22px;
@@ -201,7 +195,7 @@
   .trainer-copy strong {
     font-size: 0.78rem;
   }
-  .trainer-copy span {
+  .trainer-copy .copy-icon {
     font-size: 0.7rem;
   }
 }
@@ -294,17 +288,8 @@
     max-width: 100%;
     font-size: 11px;
   }
-  .trainer-copy > span {
-    flex: none;
-    height: auto;
-    margin: 0;
+  .trainer-copy .copy-icon {
     padding: 0;
-    font-size: 9px;
-    white-space: nowrap;
-  }
-  .trainer-copy > span :global(svg) {
-    width: 10px;
-    height: 10px;
   }
   .record-alert {
     grid-column: 1/-1;

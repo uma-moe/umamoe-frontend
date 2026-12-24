@@ -22,7 +22,7 @@ const race = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await mockRecordsAccess(page);
+  await mockRecordsAccess(page.context());
   await page.route('**/api/v4/user/profile/' + accountId, (route) =>
     route.fulfill({ json: profile })
   );
@@ -32,7 +32,7 @@ test('visitors can filter and play public replays without owner controls or priv
   page
 }) => {
   const reads: string[] = [];
-  page.on('request', (request) => {
+  page.context().on('request', (request) => {
     const { pathname } = new URL(request.url());
     if (
       pathname.startsWith('/api/v4/companion/replays/') ||
@@ -47,13 +47,15 @@ test('visitors can filter and play public replays without owner controls or priv
       json: [race, { ...race, share_id: 'another', race_kind: 'team_trials', race_id: 23 }]
     })
   );
-  await page.route('**/api/v4/companion/shares/replays/sample-share*', (route) =>
-    route.fulfill({ status: 404, json: {} })
-  );
+  await page
+    .context()
+    .route('**/api/v4/companion/shares/replays/sample-share*', (route) =>
+      route.fulfill({ status: 404, json: {} })
+    );
 
   await page.goto(path);
   const play = page.getByRole('link', { name: 'Open replay for Room Match #22' });
-  await expect(play).toHaveAttribute('href', '/replays/sample-share');
+  await expect(play).toHaveAttribute('href', '/competitive/race-analysis?share=sample-share');
   await expect(
     page.getByRole('button', { name: /^(Visibility for|Share |Copy link for|Delete cloud replay)/ })
   ).toHaveCount(0);
@@ -68,8 +70,12 @@ test('visitors can filter and play public replays without owner controls or priv
   await expect(region.getByText('2:22.139', { exact: false })).toBeVisible();
   expect(await region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 
+  const opened = page.waitForEvent('popup');
   await play.click();
-  await expect(page).toHaveURL('/replays/sample-share');
+  const analysis = await opened;
+  await expect(analysis).toHaveURL('/competitive/race-analysis?share=sample-share');
+  await expect(analysis.getByText('Replay unavailable')).toBeVisible();
+  await expect(page).toHaveURL(path);
   await expect.poll(() => reads).toContain('/api/v4/companion/shares/replays/sample-share');
 });
 
@@ -119,12 +125,12 @@ test('public replay pages load further public results and return to the start', 
 
   await page.goto(path);
   const replay = page.getByRole('link', { name: /Open replay for/ });
-  await expect(replay.first()).toHaveAttribute('href', '/replays/share-0');
+  await expect(replay.first()).toHaveAttribute('href', '/competitive/race-analysis?share=share-0');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(replay).toHaveCount(1);
-  await expect(replay).toHaveAttribute('href', '/replays/share-25');
+  await expect(replay).toHaveAttribute('href', '/competitive/race-analysis?share=share-25');
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(
     page.getByRole('link', { name: 'Open replay for Room Match #1', exact: true })
-  ).toHaveAttribute('href', '/replays/share-0');
+  ).toHaveAttribute('href', '/competitive/race-analysis?share=share-0');
 });

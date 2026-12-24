@@ -17,7 +17,14 @@
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import Icon from '@/components/Icon.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
-  import { portrait, rate, skillPointsStat, stats, styleColors } from '../../analysis-view';
+  import {
+    capturedTrainerName,
+    portrait,
+    rate,
+    skillPointsStat,
+    stats,
+    styleColors
+  } from '../../analysis-view';
   import { formatRate, isSmallSample } from '../session-insights';
   import { rateClass } from '../session-kpis';
   import {
@@ -53,7 +60,8 @@
 
   const conditions = $derived(runConditions(survivalTolerance));
   const hasMultipleTrainers = $derived(
-    new Set(records.map((record) => record.representative.trainerName).filter(Boolean)).size > 1
+    new Set(records.map((record) => capturedTrainerName(record.representative)).filter(Boolean))
+      .size > 1
   );
   const hasDownhill = $derived(
     records.some((record) => record.runs.some((run) => run.downhill !== undefined))
@@ -151,9 +159,8 @@
 
   function runnerSubline(record: UmaRecord, avgFinish: unknown): string {
     const parts: string[] = [];
-    if (hasMultipleTrainers && record.representative.trainerName) {
-      parts.push(`[${record.representative.trainerName}]`);
-    }
+    const trainer = capturedTrainerName(record.representative);
+    if (hasMultipleTrainers && trainer) parts.push(`[${trainer}]`);
 
     if (typeof avgFinish === 'number') {
       parts.push(`Avg. #${avgFinish.toFixed(1)}`);

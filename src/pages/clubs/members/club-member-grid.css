@@ -22,8 +22,9 @@
   font-weight: 700;
 }
 .name-block {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   flex: 1;
 }
@@ -40,7 +41,8 @@
   flex: none;
 }
 .name-block .member-id {
-  min-height: 18px;
+  flex: none;
+  min-height: 24px;
   padding: 1px 4px;
   line-height: 1.2;
 }

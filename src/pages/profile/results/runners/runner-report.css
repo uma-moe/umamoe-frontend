@@ -171,3 +171,13 @@ small {
     font-size: var(--font-lg);
   }
 }
+
+.placement-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.placement-heading strong {
+  font-size: var(--font-md);
+  color: var(--text-primary);
+}

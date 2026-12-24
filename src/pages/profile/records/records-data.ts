@@ -1,6 +1,7 @@
+import { leagueDetails, leagueStarts } from '../results/leagues/league-records';
 import type { CompetitionRegion } from '@/lib/game-data/profile/profile-catalog';
 import { readTraineeLevel, readTraineeUpgrades } from '@/lib/game-data/cards/trainee-upgrades';
-import { readFields, type Field } from '../results/race-fields';
+import { meetingRound, readMeetingFields, readFields, type Field } from '../results/race-fields';
 type Fields = Record<string, unknown>;
 
 export function fields(value: unknown): value is Fields {
@@ -73,14 +74,35 @@ export interface Round {
   fields?: Field[];
 }
 
+function mergeFinal(preferred: Round, fallback: Round): Round {
+  const hasRecord =
+    preferred.wins != null && preferred.losses != null && preferred.wins + preferred.losses > 0;
+  const hasFallback = fallback.wins != null && fallback.losses != null;
+  const record = !hasRecord && hasFallback ? fallback : preferred;
+
+  return {
+    ...preferred,
+    wins: record.wins,
+    losses: record.losses,
+    final: preferred.final != null && preferred.final > 0 ? preferred.final : fallback.final,
+    date: preferred.date || fallback.date,
+    league: preferred.league || fallback.league,
+    group: preferred.group || fallback.group,
+    team: preferred.team.length ? preferred.team : fallback.team,
+    fields: preferred.fields?.length ? preferred.fields : fallback.fields
+  };
+}
+
 export function readRounds(value: unknown) {
   const rounds: Round[] = [];
+  const finals = new Map<number, number>();
   for (const row of rows(value)) {
     const id = number(row.cm_id);
-    const round = number(row.round_no);
-    if (!id || round === null) continue;
+    const stage = number(row.round_no);
+    if (!id || stage === null) continue;
 
-    rounds.push({
+    const round = meetingRound(stage);
+    const result: Round = {
       id,
       round,
       region: row.region === 'jp' || row.region === 'global' ? row.region : undefined,
@@ -92,22 +114,24 @@ export function readRounds(value: unknown) {
       date: text(row.recorded_at),
       updated: text(row.updated_at),
       team: ids(fields(row.team_json) ? row.team_json.team : row.team_json),
-      fields: readFields(row.team_json, text(row.account_id)).map((r) => ({
-        ...r,
-        round: r.round ?? round
-      }))
-    });
+      fields: readMeetingFields(row.team_json, text(row.account_id), round)
+    };
+
+    if (round === 3) {
+      const index = finals.get(id);
+      const existing = index === undefined ? undefined : rounds[index];
+      if (index !== undefined && existing) {
+        rounds[index] = stage === 3 ? mergeFinal(result, existing) : mergeFinal(existing, result);
+        continue;
+      }
+
+      finals.set(id, rounds.length);
+    }
+
+    rounds.push(result);
   }
 
   return rounds;
-}
-
-function leagueFinalRank(info: unknown) {
-  if (!fields(info)) return null;
-
-  const rank = info.final_rank;
-  if (typeof rank === 'string' && /^[1-9]\d{0,3}$/.test(rank)) return Number(rank);
-  return number(rank);
 }
 
 export function readLeagues(value: unknown) {
@@ -120,14 +144,12 @@ export function readLeagues(value: unknown) {
         id,
         team: text(row.team_name),
         region: text(row.region),
-        rank: number(row.ranking),
-        finalRank: leagueFinalRank(row.final_info_json),
+        ...leagueDetails(row),
         score: number(row.league_score),
         leagueRank: number(row.league_rank),
         perfect: number(row.perfect_league_score),
         wins: number(row.wins),
         losses: number(row.losses),
-        fields: readFields(row.final_info_json, text(row.account_id)),
         updated: text(row.updated_at),
         stage: number(row.stage),
         stageStep: number(row.stage_step),
@@ -155,25 +177,34 @@ export function readRunners(value: unknown, mode: 'cm' | 'loh') {
         : wins + second + third + (number(row.rank_count_unplaced) ?? 0);
 
     const raw = mode === 'cm' ? row.history_json : row.race_history_json;
+    const trained =
+      mode === 'loh' && fields(row.trained_chara_json) ? row.trained_chara_json : undefined;
+    const maxPlace = mode === 'loh' ? 12 : 18;
     const finishes = Array.isArray(raw)
       ? raw.flatMap((item) => {
           const rank = fields(item)
             ? number(item.rank ?? item.finish_order ?? item.result_rank)
             : number(item);
-          return rank !== null && Number.isInteger(rank) && rank > 0 && rank <= 18 ? [rank] : [];
+          return rank !== null && Number.isInteger(rank) && rank > 0 && rank <= maxPlace
+            ? [rank]
+            : [];
         })
       : [];
     return [
       {
         event,
         veteran,
-        card: number(row.card_id),
+        card: number(row.card_id) ?? number(trained?.card_id),
+        leagueStarts: mode === 'loh' ? leagueStarts(raw) : undefined,
         wins,
         second,
         third,
         races,
         finishes,
-        fields: readFields(raw, text(row.account_id)),
+        fields:
+          mode === 'cm'
+            ? readMeetingFields(raw, text(row.account_id))
+            : readFields(raw, text(row.account_id)),
         style: number(row.running_style)
       }
     ];

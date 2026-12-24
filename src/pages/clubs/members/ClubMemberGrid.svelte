@@ -67,9 +67,11 @@
           <button
             type="button"
             class="member-id"
+            title="Copy trainer ID"
+            aria-label={'Copy trainer ID for ' + member.name}
             onclick={() => oncopy(member)}
           >
-            ID {member.viewerId}<Icon
+            <Icon
               name="copy"
               size={12}
             />

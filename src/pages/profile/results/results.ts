@@ -1,5 +1,5 @@
 import { meetingRecord, teamRecord, type TeamRecord } from './team-record';
-import { mergeFields, type Field } from './race-fields';
+import { mergeFields, mergeMeetingFields, type Field } from './race-fields';
 import {
   courseLabel,
   type CompetitionRegion,
@@ -22,7 +22,7 @@ export type MeetingResult = CompetitionResult & {
   meeting: { event: number; league: string; fullEntry: boolean; region: CompetitionRegion };
 };
 
-type LeagueResult = CompetitionResult & { kind: 'loh'; league: League | undefined };
+export type LeagueResult = CompetitionResult & { kind: 'loh'; league: League | undefined };
 
 export type RaceResult = MeetingResult | LeagueResult;
 
@@ -56,7 +56,10 @@ export function meetingResults(
       subtitle: [league && recordLabel(league), courseLabel(meeting)].filter(Boolean).join(' / '),
       record,
       meeting: { event: id, league, fullEntry, region },
-      fields: mergeFields([...rows.map((r) => r.fields ?? []), ...team.map((r) => r.fields)]),
+      fields: mergeMeetingFields([
+        ...rows.map((r) => r.fields ?? []),
+        ...team.map((r) => r.fields)
+      ]),
       rounds: rows,
       runners: team
     };
@@ -66,7 +69,12 @@ export function meetingResults(
 export function leagueResults(leagues: League[], runners: Runner[]): LeagueResult[] {
   return eventIds(leagues, runners).map((id) => {
     const league = leagues.find((row) => row.id === id);
-    const team = runners.filter((r) => r.event === id);
+    const team = runners
+      .filter((r) => r.event === id)
+      .map((runner) => {
+        const card = league?.cards.get(runner.veteran);
+        return card && !runner.card ? { ...runner, card } : runner;
+      });
 
     return {
       id,

@@ -7,9 +7,7 @@
   import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import { getAuthToken } from '@/services/auth/auth-token';
   import { HttpError } from '@/services/http/http-client';
-  import { copyText } from '@/lib/clipboard';
-  import ToastRegion, { type Toast } from '@/components/feedback/ToastRegion.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import Icon from '@/components/Icon.svelte';
   import ProfileDirectory from './records/ProfileDirectory.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
@@ -49,21 +47,6 @@
   let { accountId, current, children }: Props = $props();
   const section = $derived(typeof current === 'string' ? undefined : current);
 
-  let toasts = $state<Toast[]>([]);
-
-  async function copyTrainerId(): Promise<void> {
-    const id = accountId;
-    const copied = await copyText(id);
-    toasts = [
-      ...toasts,
-      {
-        id: crypto.randomUUID(),
-        title: copied ? `Trainer ID copied: ${id}` : 'Failed to copy Trainer ID',
-        tone: copied ? ('success' as const) : ('danger' as const)
-      }
-    ].slice(-3);
-  }
-
   let profile = $state.raw<ProfileResponse>();
   let characters = $state<Map<number, CharacterData>>(new Map());
   let loading = $state(true);
@@ -88,6 +71,14 @@
 
   let session: ProfileSession | undefined;
 
+  const trainerName = $derived(
+    trainerDisplayName(profile?.trainer.name, accountId, isOwner ? 'You' : 'Unknown')
+  );
+  const privateProfile = $derived(
+    hidden || (visibilityReady && visibility.profile_hidden && !isOwner)
+  );
+  const pageName = $derived(profile && !privateProfile ? trainerName : 'Profile');
+  const sectionName = $derived(current === 'veterans' ? 'Veterans' : section?.label);
   const accessError = $derived(
     ownershipFailed || (!isOwner && !visibilityReady && Boolean(visibilityError))
   );
@@ -266,9 +257,13 @@
   });
 </script>
 
+<svelte:head>
+  <title>{sectionName ? sectionName + ' / ' : ''}{pageName} / uma.moe</title>
+</svelte:head>
+
 <SourcePage
   routeId={current === 'veterans' ? 'veterans' : 'profile'}
-  title={profile?.trainer.name || `Trainer ${accountId}`}
+  title={pageName}
   width="wide"
 >
   <div class="profile-page">
@@ -286,7 +281,7 @@
         <span>{error}</span>
         <a href="/">Back to Home</a>
       </div>
-    {:else if hidden || (visibilityReady && visibility.profile_hidden && !isOwner)}
+    {:else if privateProfile}
       <div class="hidden-profile">
         <Icon
           name="eye-off"
@@ -300,9 +295,8 @@
       {#if current === 'veterans'}
         <header class="browser-heading">
           <div>
-            <span class="eyebrow">Trainer collection</span>
             <h1>Veterans</h1>
-            <h2>{profile.trainer.name || accountId}</h2>
+            <h2>{trainerName}</h2>
           </div>
           <div>
             <Button
@@ -318,7 +312,7 @@
               icon="user"
               size="sm"
             >
-              Trainer profile
+              Profile
             </Button>
           </div>
         </header>
@@ -334,7 +328,6 @@
           toggleSection
         })}
       {:else}
-        {@const trainerName = profile.trainer.name || 'Unknown Trainer'}
         <div class="profile-layout">
           <div class="trainer-summary">
             <header
@@ -344,7 +337,7 @@
               <div class="identity">
                 <Artwork
                   src={profile.inheritance ? image(profile.inheritance.main_parent_id) : undefined}
-                  alt="Trainer's shared character"
+                  alt="Shared character"
                   size="lg"
                   shape="circle"
                 />
@@ -375,20 +368,8 @@
                       </a>
                     {/if}
                   </div>
-                  <div class="trainer-meta">
-                    <div class="trainer-id">
-                      <span class="id-number">
-                        {profile.trainer.account_id.replace(/(\d{3})(?=\d)/g, '$1 ')}
-                      </span>
-                      <IconButton
-                        icon="copy"
-                        size="sm"
-                        label={`Copy trainer ID ${profile.trainer.account_id}`}
-                        title="Copy trainer ID"
-                        onclick={() => void copyTrainerId()}
-                      />
-                    </div>
-                    {#if !section}
+                  {#if !section && (profile.trainer.follower_num != null || profile.trainer.own_follow_num != null)}
+                    <div class="trainer-meta">
                       {#if profile.trainer.follower_num != null}
                         <span>
                           <b>{format(profile.trainer.follower_num)}</b>
@@ -401,8 +382,8 @@
                           following
                         </span>
                       {/if}
-                    {/if}
-                  </div>
+                    </div>
+                  {/if}
                   {#if !section && profile.trainer.comment}
                     <p class="comment">{profile.trainer.comment}</p>
                   {/if}
@@ -463,7 +444,7 @@
                           profile_hidden: !visibility.profile_hidden
                         })}
                     >
-                      <span>{visibility.profile_hidden ? 'Profile hidden' : 'Public profile'}</span>
+                      {visibility.profile_hidden ? 'Profile hidden' : 'Public profile'}
                     </Button>
                   {/if}
                   {#if section && visibilityReady}
@@ -484,7 +465,7 @@
                         : 'Hide ' + scope + ' from profile'}
                       onclick={() => toggleSection(section.visibility)}
                     >
-                      <span>{sectionHidden ? 'Hidden' : 'Public'}</span>
+                      {sectionHidden ? 'Hidden' : 'Public'}
                     </Button>
                   {/if}
                   <Button
@@ -496,7 +477,7 @@
                     disabled={!visibilityReady}
                     onclick={() => (visibilityOpen = true)}
                   >
-                    <span class="visibility-label">Manage visibility</span>
+                    Manage visibility
                   </Button>
                   {#if savingVisibility}
                     <Spinner size={14} />
@@ -568,10 +549,6 @@
     {/if}
   </div>
 </SourcePage>
-<ToastRegion
-  {toasts}
-  ondismiss={(id) => (toasts = toasts.filter((toast) => toast.id !== id))}
-/>
 
 <style>
   @import './profile-shell.css';

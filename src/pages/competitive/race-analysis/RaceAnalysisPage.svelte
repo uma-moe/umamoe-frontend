@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { getAbortSignal, onDestroy, onMount, tick, untrack } from 'svelte';
+  import { authReady, recordsAccess } from '@/services/auth/auth-state';
+  import { router } from '@/routes/router';
+  import Spinner from '@/components/feedback/Spinner.svelte';
+  import EmptyState from '@/components/feedback/EmptyState.svelte';
+  import { receiveRaceAnalysis, sharedRaceAnalysis, takeRaceToken } from './race-handoff';
   import AppPage from '@/layouts/AppPage.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
@@ -26,6 +31,15 @@
   import RaceSimulationMenu from './simulation/RaceSimulationMenu.svelte';
   import RaceWinRates from './simulation/win-rates/RaceWinRates.svelte';
 
+  const token = takeRaceToken();
+  const share = $derived(router.route.search.share);
+  let attempt = $state(0);
+  let incoming = $state<'waiting' | 'error' | 'denied' | null>(
+    token || location.search.includes('share=') ? 'waiting' : null
+  );
+
+  // Course resolution makes shallow copies, so identify original recordings by their frame arrays.
+  const recordings = new WeakSet<ParsedRaceCapture['frames']>();
   let courses = $state<CourseData>();
 
   onMount(() => {
@@ -104,7 +118,9 @@
   const shownEstimate = $derived(ofActive(simulation.estimate));
   const shown = $derived(shownRerun?.capture ?? active);
 
-  const resimulable = $derived(captures.filter((capture) => capture.original));
+  const resimulable = $derived(
+    captures.filter((capture) => capture.original && !recordings.has(capture.frames))
+  );
   const sessionProgress = $derived.by(() => {
     const finished = resimulable.filter(
       (capture) => capture.detailed || simulationFailures.has(capture.original)
@@ -130,6 +146,9 @@
         status: 'unavailable',
         reason: 'Demo races are synthetic, so they have no detailed simulation.'
       };
+
+    if (recordings.has(active.frames))
+      return { status: 'unavailable', reason: 'This replay uses the original recording.' };
 
     if (!active.original) return { status: 'unavailable', reason: missingSimulationInput };
 
@@ -188,10 +207,11 @@
 
   async function commitCaptures(
     loaded: ParsedRaceCapture[],
-    options: { replace: boolean; resimulate: boolean; scrollTop?: boolean }
+    options: { replace: boolean; resimulate: boolean; scrollTop?: boolean; signal?: AbortSignal }
   ) {
     if (!loaded.length) return;
     await hydrateCaptures(loaded);
+    options.signal?.throwIfAborted();
 
     uploadsOpen = false;
     captures = options.replace ? loaded : [...captures, ...loaded];
@@ -331,7 +351,10 @@
 
   function awaitsSimulation(capture: ParsedRaceCapture) {
     return (
-      Boolean(capture.original) && !capture.detailed && !simulationFailures.has(capture.original)
+      Boolean(capture.original) &&
+      !recordings.has(capture.frames) &&
+      !capture.detailed &&
+      !simulationFailures.has(capture.original)
     );
   }
 
@@ -374,6 +397,44 @@
       }
     }
   }
+
+  async function openRecording(signal: AbortSignal, shareId: string) {
+    try {
+      const recording = token
+        ? await receiveRaceAnalysis(token, signal)
+        : await sharedRaceAnalysis(shareId, signal);
+
+      signal.throwIfAborted();
+      for (const race of recording.captures) recordings.add(race.frames);
+      await commitCaptures(recording.captures, { replace: true, resimulate: false, signal });
+      if (signal.aborted) return;
+
+      replayFocus = recording.focus;
+      incoming = null;
+    } catch {
+      if (!signal.aborted) incoming = 'error';
+    }
+  }
+
+  $effect(() => {
+    const shareId = token ? undefined : share;
+    if (!token && shareId == null) {
+      incoming = null;
+      return;
+    }
+
+    attempt;
+    untrack(clear);
+    incoming = 'waiting';
+    if (!token && !$authReady) return;
+    if (!token && !$recordsAccess) {
+      incoming = 'denied';
+      return;
+    }
+
+    void openRecording(getAbortSignal(), typeof shareId === 'string' ? shareId : '');
+    return () => untrack(clear);
+  });
 
   function retrySimulation() {
     if (!active?.original) return;
@@ -491,7 +552,38 @@
           </ul>
         </Banner>
       {/if}
-      {#if captures.length}
+      {#if incoming === 'waiting'}
+        <Spinner
+          centered
+          showLabel
+          label="Opening recorded race"
+        />
+      {:else if incoming === 'denied'}
+        <EmptyState
+          title="Companion access required"
+          description="Sign in with a Companion account to view this replay."
+        />
+      {:else if incoming === 'error'}
+        <EmptyState
+          title="Replay unavailable"
+          description={token
+            ? 'Open the race again from the original tab.'
+            : 'This replay may be private or no longer shared.'}
+        >
+          {#snippet actions()}
+            {#if !token}
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                onclick={() => attempt++}
+              >
+                Retry
+              </Button>
+            {/if}
+          {/snippet}
+        </EmptyState>
+      {:else if captures.length}
         <RaceUploadDialog
           bind:open={uploadsOpen}
           {loading}
@@ -507,7 +599,17 @@
           onexample={examples}
         />
       {/if}
-      {#if captures.length && active}
+      {#if !incoming && captures.length && active}
+        {@const recorded = recordings.has(active.frames)}
+        {#if recorded && !shownRerun && active.detailed && active.randomSeed != null}
+          <Banner
+            title={'Reconstructed from seed ' + active.randomSeed}
+            tone="warning"
+            reportable={false}
+          >
+            Playback may differ from the recorded result.
+          </Banner>
+        {/if}
         <div
           class="analysis-workspace"
           aria-label="Race analysis report"
@@ -518,6 +620,7 @@
             skillNames={demo ? demoSkills : skillNames}
             skillCatalog={demo ? undefined : skillCatalog}
             hasSession={captures.length > 1}
+            replayFirst={recorded}
             focus={replayFocus}
             simulation={activeSimulation}
             onretrysimulation={retrySimulation}

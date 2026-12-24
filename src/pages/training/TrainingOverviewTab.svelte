@@ -7,7 +7,7 @@
   import type { CharacterData } from '@/lib/game-data/characters';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
   import { theme } from '@/stores/theme';
-  import { getParseTier } from './training-analysis';
+  import { feedPlayerName, getParseTier } from './training-analysis';
   import { buildPersonalTrendChart } from './training-charts';
   import type { TrainingOverviewOutput, TrainingRunFeedRow, TrainingTab } from './training-types';
 
@@ -197,7 +197,7 @@
               <span class="entity-cell-text">
                 <strong>{traineeName(run.card_id)}</strong>
                 <small>
-                  {formatScenario(run.scenario_id)}, {run.races_run} races, {run.player_label}
+                  {formatScenario(run.scenario_id)}, {run.races_run} races, {feedPlayerName(run)}
                 </small>
               </span>
             </span>

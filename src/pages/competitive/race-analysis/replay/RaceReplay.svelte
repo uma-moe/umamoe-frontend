@@ -13,7 +13,7 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import ToggleButton from '@/components/controls/ToggleButton.svelte';
-  import { portrait } from '@/pages/competitive/analysis-view';
+  import { capturedTrainerName, portrait } from '@/pages/competitive/analysis-view';
   import ReplayResults from '../results/ReplayResults.svelte';
   import {
     loadReplayCourses,
@@ -140,12 +140,16 @@
     finishOrder.findIndex((runner) => runner.index === Number(selected))
   );
   const runnerChoices = $derived(
-    finishOrder.map((runner, index) => ({
-      value: String(runner.index),
-      label: `${runner.result?.finishOrder ?? index + 1}. ${runner.name}`,
-      image: portrait(runner.cardId),
-      description: `Gate ${runner.index + 1}${runner.trainerName ? ' · ' + runner.trainerName : ''}`
-    }))
+    finishOrder.map((runner, index) => {
+      const trainer = capturedTrainerName(runner);
+      const gate = 'Gate ' + (runner.index + 1);
+      return {
+        value: String(runner.index),
+        label: `${runner.result?.finishOrder ?? index + 1}. ${runner.name}`,
+        image: portrait(runner.cardId),
+        description: trainer ? gate + ' / ' + trainer : gate
+      };
+    })
   );
 
   const trackId = $derived(trackOverride || String(capture.courseId ?? ''));
@@ -635,13 +639,16 @@
     </div>
   {/if}
   <div class="race-panels">
-    {#if !overviewOnly && hasSession}
+    {#snippet sessionAnalysis()}
       <div
         class="session-report"
         data-report-section="session"
       >
         {@render sessionReport?.()}
       </div>
+    {/snippet}
+    {#if !overviewOnly && hasSession && !replayFirst}
+      {@render sessionAnalysis()}
     {/if}
     {#snippet raceResults()}
       <section
@@ -885,6 +892,9 @@
           </ReplayRunnerAnalysis>
         {/if}
       </section>
+      {#if hasSession && replayFirst}
+        {@render sessionAnalysis()}
+      {/if}
     {/if}
   </div>
   <ReplayBuildDialog

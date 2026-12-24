@@ -1,5 +1,5 @@
 import type { ParsedRaceCapture, RaceRunner } from '@/lib/race/capture/race-capture-parser';
-import { statKeys } from '../../analysis-view';
+import { statKeys, teamTrainerName } from '../../analysis-view';
 
 export const ALL_UPLOADED_TEAMS = 'all';
 
@@ -46,7 +46,6 @@ export interface TeamFocusScope {
   selectionId: string;
   label: string;
   isAllTeams: boolean;
-  isPlayerFocus: boolean;
   team?: FocusedTeamOption;
   /** Every race in the active scope, carrying its original session index and scoped `isPlayer` flags. */
   races: FocusedRace[];
@@ -280,9 +279,9 @@ export function buildSessionTeamContext(captures: ParsedRaceCapture[]): SessionT
       const isPlayer = ordered.some((runner) => runner.isPlayer);
       const viewerId = ordered.map(runnerViewerId).find((value) => value !== undefined);
       const hasTeamIdOne = ordered.some((runner) => runnerTeamId(runner) === 1);
-      const trainer =
-        ordered.find((runner) => runner.trainerName)?.trainerName ??
-        (isPlayer ? 'Your team' : 'Team ' + (runnerTeamId(ordered[0]!) ?? byKey.size + 1));
+      const first = ordered[0];
+      const teamNumber = (first && runnerTeamId(first)) ?? byKey.size + 1;
+      const trainer = teamTrainerName(ordered) || (isPlayer ? 'You' : 'Team ' + teamNumber);
 
       const team = byKey.get(key) ?? {
         id: 'team:' + key,
@@ -418,7 +417,6 @@ export function scopeToTeamFocus(context: SessionTeamContext, selectedId: string
     selectionId: effectiveId,
     label,
     isAllTeams,
-    isPlayerFocus: isAllTeams ? context.playerTeams.length > 0 : Boolean(selectedTeam?.isPlayer),
     team: selectedTeam,
     races,
     playerRaces,

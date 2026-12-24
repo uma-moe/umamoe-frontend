@@ -41,10 +41,13 @@ test('mobile Database groups display settings and keeps cards compact without lo
       2
     );
     const name = (await card.locator('.trainer-copy strong').boundingBox())!;
-    const id = (await card.locator('.trainer-copy > span').boundingBox())!;
-    expect(name.x + name.width).toBeLessThan(id.x);
-    expect(Math.abs(name.y + name.height / 2 - id.y - id.height / 2)).toBeLessThan(2);
-    expect(id.x + id.width).toBeLessThan(actions.x);
+    const copy = await card.locator('.trainer-copy .copy-icon').boundingBox();
+    if (!copy) throw new Error('Missing copy icon');
+
+    await expect(card.locator('.trainer-copy strong')).toHaveText('Parity Trainer');
+    expect(name.x + name.width).toBeLessThan(copy.x);
+    expect(Math.abs(name.y + name.height / 2 - copy.y - copy.height / 2)).toBeLessThan(2);
+    expect(copy.x + copy.width).toBeLessThan(actions.x);
     await expect(card.getByRole('button', { name: 'Save', exact: true })).toHaveCSS(
       'color',
       'rgb(255, 215, 0)'
@@ -124,7 +127,7 @@ test('mobile Database groups display settings and keeps cards compact without lo
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByRole('button', { name: 'Display options', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Display options', exact: true }).click();
   await expect(page.locator('#database-display-options')).toBeVisible();
   await expect(card.locator('.lineage-main .art')).toHaveCSS('width', '80px');
   await card

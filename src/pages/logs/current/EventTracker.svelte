@@ -143,6 +143,7 @@
         </Button>
         {#if !tracker}
           <IconButton
+            variant="toolbar"
             icon="refresh"
             label="Refresh results"
             size="sm"

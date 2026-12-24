@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import Artwork from '@/components/game/Artwork.svelte';
-  import { portrait } from '@/pages/competitive/analysis-view';
+  import { capturedTrainerName, portrait } from '@/pages/competitive/analysis-view';
   import { runnerName } from './diagnostics-format';
 
   let {
@@ -33,7 +33,7 @@
     />
     <span class="runner-label">
       {!showTrainer && value === index ? 'Self' : runnerName(capture, value)}
-      {#if showTrainer}<span>[{runner?.trainerName?.trim() || 'Gate ' + (value + 1)}]</span>{/if}
+      {#if showTrainer}<span>[{capturedTrainerName(runner) || 'Gate ' + (value + 1)}]</span>{/if}
     </span>
   </button>
 {:else}

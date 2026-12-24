@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerWorkspaces } from '@/lib/profile/trainer-name';
   import { onMount, untrack, type Snippet } from 'svelte';
   import { authReady, authUser } from '@/services/auth/auth-state';
   import { authRepository } from '@/services/auth/auth-repository';
@@ -88,14 +89,7 @@
     try {
       const accounts = await authRepository.linkedAccounts();
       if (!live || token !== getAuthToken() || user.id !== $authUser?.id) return;
-      setAccountWorkspaces(
-        accounts
-          .filter((account) => account.verification_status === 'verified')
-          .map((account) => ({
-            accountId: account.account_id,
-            label: account.trainer_name || account.account_id
-          }))
-      );
+      setAccountWorkspaces(trainerWorkspaces(accounts));
 
       if (preferredAccountId)
         selectWorkspace(
@@ -217,7 +211,9 @@
           size={18}
         />
         <strong>{accountId ? $activeWorkspace.label : 'On this device'}</strong>
-        <span>{accountId ? `Trainer ${accountId}` : 'No sign-in needed'}</span>
+        {#if !accountId}
+          <span>No sign-in needed</span>
+        {/if}
       </div>
       {#if !empty || compact}
         <Button
@@ -420,7 +416,9 @@
             size={18}
           />
           <strong>{accountId ? $activeWorkspace.label : 'On this device'}</strong>
-          <span>{accountId ? `Trainer ${accountId}` : 'No sign-in needed'}</span>
+          {#if !accountId}
+            <span>No sign-in needed</span>
+          {/if}
         </div>
       </div>
     {/if}

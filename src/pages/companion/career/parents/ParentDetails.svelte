@@ -403,10 +403,10 @@
                   variant="ghost"
                   icon="copy"
                   ariaLabel="Copy trainer ID"
-                  title={'Copy trainer ID ' + id}
+                  title="Copy trainer ID"
                   onclick={() => copyTrainer(id)}
                 >
-                  {copyLabel || id}
+                  {copyLabel || 'Copy ID'}
                 </Button>
               {/if}
             </div>

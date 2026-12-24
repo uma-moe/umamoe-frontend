@@ -40,13 +40,13 @@
       hideLabel
       type="search"
       prefixIcon="search"
-      placeholder="Trainer, viewer ID or club"
+      placeholder="Name or club"
       bind:value={search}
       oninput={onsearch}
     />
     {#if search}
       <Button
-        variant="secondary"
+        variant="toolbar"
         size="sm"
         icon="close"
         title="Clear search"
@@ -120,11 +120,6 @@
   .search,
   .search :global(.field) {
     flex: 1;
-  }
-  .search :global(.ui-button) {
-    width: var(--control-height);
-    min-height: var(--control-height);
-    padding: 0;
   }
   .search :global(input) {
     text-overflow: ellipsis;

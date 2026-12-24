@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 export interface TeamTrialScore {
   rawScoreId: number;
   count: number;
@@ -134,7 +135,11 @@ export function teamTrialRaceInputs(
     const teamId = finiteNumber(horse.team_id);
     return teamId !== undefined && teamId !== 0 && teamId !== MY_TEAM_ID;
   });
-  const opponent = trimmedText(opponentHorse?.trainer_name) ?? 'Unknown opponent';
+  const opponent = trainerDisplayName(
+    trimmedText(opponentHorse?.trainer_name),
+    finiteNumber(opponentHorse?.viewer_id),
+    'Unknown opponent'
+  );
   const myHorses = firstHorses.filter((horse) => finiteNumber(horse.team_id) === MY_TEAM_ID);
   const myViewerIds = new Set(
     myHorses.map((horse) => horse.viewer_id).filter((id) => id !== undefined && id !== null)

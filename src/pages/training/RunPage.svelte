@@ -136,7 +136,7 @@
                   icon="user"
                   href={'/profile/' + run.account_id + '/runs'}
                 >
-                  Trainer runs
+                  More runs
                 </Button>
               {/if}
               <h2>{isOwner ? 'Run details' : 'Shared run'}</h2>

@@ -189,7 +189,8 @@ test('LoH waits for the selected league, displays partial points and retains the
   await refresh.click();
   const summary = page.locator('.report-summary');
   await expect(summary).toContainText('1,705 pts');
-  await expect(summary).toContainText('Team WR');
+  await expect(summary).toContainText('League score');
+  await expect(summary).not.toContainText('Team WR');
   await expect(summary).not.toContainText('0% WR');
   await page.route(league, (r) => r.fulfill({ status: 503, json: {} }));
   await refresh.click();

@@ -16,8 +16,7 @@
   import { opponentResults, type Field } from '../race-fields';
   import { teamRecord } from '../team-record';
   import MeetingAnalysis from './MeetingAnalysis.svelte';
-  import MeetingReplay from './MeetingReplay.svelte';
-  import type { ReplaySource } from './meeting-replay';
+  import { RaceLauncher } from '../../collection/replays/race-launcher.svelte';
   import { readFinishes, recentRecordings, recordedResults } from './recorded-results';
 
   interface Props {
@@ -32,7 +31,7 @@
   let { accountId, characters, catalog, onmatch, onrefresh, roundsUnavailable }: Props = $props();
 
   let history = $state.raw<{ meeting: number | null; fields: Field[] }>();
-  let watching = $state.raw<ReplaySource & { title?: string }>();
+  const launcher = new RaceLauncher();
 
   let sortKey = $state('recorded');
   let sortDirection = $state<'ascending' | 'descending'>('descending');
@@ -115,6 +114,7 @@
 
 {#snippet refresh()}
   <IconButton
+    variant="toolbar"
     size="sm"
     icon="refresh"
     label="Refresh"
@@ -169,14 +169,14 @@
     </Button>
   </header>
   <RaceFields
+    teamName="You"
     fields={history.fields}
     rounds={[]}
-    lookupCard={() => undefined}
     {accountId}
     {characters}
     meeting={history.meeting ?? 0}
     canImport={false}
-    onwatch={(race) => (watching = { ...race, title: cup?.name })}
+    onwatch={(race) => launcher.meeting(race, accountId, characters)}
   />
 {:else}
   <Card padding="sm">
@@ -238,7 +238,8 @@
             meetings={catalog}
             {characters}
             {outcomes}
-            open={(replayId, title) => (watching = { replayId, title })}
+            open={(id, title) => launcher.recorded(accountId, id, title)}
+            loadingId={launcher.loadingId}
             bind:sortKey
             bind:sortDirection
           />
@@ -266,13 +267,8 @@
   <ReplaySharePrompt {sharing} />
 {/if}
 
-{#if watching}
-  <MeetingReplay
-    {accountId}
-    {characters}
-    race={watching}
-    onclose={() => (watching = undefined)}
-  />
+{#if launcher.error}
+  <p role="alert">{launcher.error}</p>
 {/if}
 
 <style>

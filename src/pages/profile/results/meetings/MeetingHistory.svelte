@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte';
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Card from '@/components/cards/Card.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
@@ -16,6 +16,7 @@
   import { nextLobby } from './race-forecast';
   import CupWinOdds from './CupWinOdds.svelte';
   import CompetitionHistory from '../CompetitionHistory.svelte';
+  import { mergeMeetingFields } from '../race-fields';
   import RaceFields from '../RaceFields.svelte';
   import { meetingResults, type MeetingResult, type RaceResult } from '../results';
   import { winRates } from './meeting-repository';
@@ -28,12 +29,15 @@
     sameLobby,
     type Lobby,
     type LobbyOutcome,
-    type MoodMode
+    type MoodView
   } from './win-rates';
+  import MeetingPerformance from './MeetingPerformance.svelte';
+  import { meetingFinal } from './final/meeting-final';
+  import MeetingFinal from './final/MeetingFinal.svelte';
+  import MeetingReplays from './MeetingReplays.svelte';
   import MeetingAnalysis from './MeetingAnalysis.svelte';
-  import MeetingReplay from './MeetingReplay.svelte';
+  import { RaceLauncher } from '../../collection/replays/race-launcher.svelte';
   import MeetingRecordings from './MeetingRecordings.svelte';
-  import type { MeetingReplayRef } from './meeting-replay';
   import SavedRaces from './SavedRaces.svelte';
   import MeetingComparison from './MeetingComparison.svelte';
 
@@ -43,6 +47,7 @@
     reload: () => void;
     roundsUnavailable: boolean;
     isOwner: boolean;
+    teamName: string;
     accountId: string;
     characters: ReadonlyMap<number, CharacterData>;
     meetings: MeetingResult[];
@@ -50,7 +55,6 @@
     runnerName: (r: Runner) => string;
     runnerCard: (r: Runner) => number | undefined;
     veteranCards: ReadonlyMap<number, number>;
-    runnerStats: Snippet<[RaceResult]>;
     onrunner: (event: RaceResult, runner: Runner) => void;
     initialEventId?: number;
     reportEventId?: number;
@@ -62,13 +66,13 @@
     onrefresh,
     reload,
     roundsUnavailable,
+    teamName,
     accountId,
     characters,
     meetings,
     catalog,
     runnerName,
     runnerCard,
-    runnerStats,
     onrunner,
     veteranCards,
     initialEventId,
@@ -78,9 +82,10 @@
   let loadState = $state<'loading' | 'ready' | 'error'>('loading');
   let retry = $state(0);
   let selectedLobby = $state<Lobby>();
+  let raceHistory = $state<RaceFields>();
   let matching = $state<MeetingResult | null>();
-  let watching = $state.raw<MeetingReplayRef>();
-  let preferredMood = $state<MoodMode>('dealt');
+  const launcher = new RaceLauncher();
+  let preferredMood = $state<MoodView>('dealt');
   const moodDraws = createMoodDraws(() => accountId, addResult);
   const scores = loadCmScores(() => true);
   const items = $derived.by(() => {
@@ -106,10 +111,9 @@
     return activePhase(current, item.id, item.meeting.region)?.phase;
   }
 
-  function runnerReport(item: RaceResult, runner: Runner) {
-    const outcomes = rates.filter((row) => row.meeting === item.id);
-    const moods = cupMoods(outcomes, preferredMood);
-    onrunner({ ...item, fields: meetingFields(item.fields, outcomes, moods.mode) }, runner);
+  function selectOdds(lobby: Lobby | undefined) {
+    selectedLobby = lobby;
+    if (lobby) raceHistory?.revealLobby(lobby);
   }
 
   function addResult(result: LobbyOutcome) {
@@ -197,7 +201,7 @@
     {characters}
     {runnerName}
     {runnerCard}
-    onrunner={isOwner ? runnerReport : undefined}
+    onrunner={isOwner ? onrunner : undefined}
     {reportEventId}
     {initialEventId}
   >
@@ -230,94 +234,140 @@
         {/if}
       {/if}
     {/snippet}
-    {#snippet report(item)}
+    {#snippet report(item, summary, runnerHistory)}
       {#if item.kind === 'cm'}
-        {@const outcomes = rates.filter((row) => row.meeting === item.id)}
-        {@const moods = cupMoods(outcomes, preferredMood)}
-        {@const fields = meetingFields(item.fields, outcomes, moods.mode)}
-        {@const phase = livePhase(item)}
-        {@const upcoming =
-          isOwner && loadState === 'ready'
-            ? nextLobby({
-                account: accountId,
-                meeting: item.id,
-                region: item.meeting.region,
-                phase,
-                rounds: item.rounds,
-                outcomes
-              })
-            : undefined}
-        {@render offline()}
-        {#if loadState === 'loading'}
-          <small role="status">Loading win rates...</small>
-        {:else if outcomes.length}
-          <MeetingComparison
-            {outcomes}
-            {moods}
-            draws={isOwner ? moodDraws : undefined}
-            onmood={(mode) => (preferredMood = mode)}
-            {fields}
-            record={item.record}
-            {phase}
-            {upcoming}
+        {#key item.id}
+          <MeetingReplays
             {accountId}
+            {isOwner}
             {characters}
-            bind:selection={selectedLobby}
-            onwatch={(race) => (watching = { ...race, title: item.title })}
-          />
-        {:else if phase}
-          <CupWinOdds
-            {characters}
-            {outcomes}
-            {moods}
-            {phase}
-            {upcoming}
-            record={item.record}
-            onmood={(mode) => (preferredMood = mode)}
-          />
-        {/if}
+            {catalog}
+            meeting={item}
+            showAdditional={!runnerHistory}
+            outcomes={rates.filter((row) => row.meeting === item.id)}
+          >
+            {#snippet children(outcomes, recordings, overview)}
+              {@const moods = cupMoods(outcomes, preferredMood)}
+              {@const recorded = recordings.length
+                ? mergeMeetingFields([item.fields, recordings])
+                : item.fields}
+              {@const fields = meetingFields(recorded, outcomes, moods.mode)}
+              {@const event = { ...item, fields }}
+              {#if runnerHistory}
+                {@render runnerHistory(event)}
+              {:else}
+                {@const final = meetingFinal({ meeting: event, outcomes, overview })}
+                {@const onlyFinal = final?.field != null && fields.length === 1}
+                {@const phase = final ? undefined : livePhase(item)}
+                {@const upcoming =
+                  isOwner && loadState === 'ready'
+                    ? nextLobby({
+                        account: accountId,
+                        meeting: item.id,
+                        region: item.meeting.region,
+                        phase,
+                        rounds: item.rounds,
+                        outcomes
+                      })
+                    : undefined}
+                <Card padding="sm">
+                  {@render summary()}
+                </Card>
+                {#snippet performance()}
+                  <MeetingPerformance
+                    {isOwner}
+                    {teamName}
+                    meeting={event}
+                    {characters}
+                    {runnerName}
+                    {runnerCard}
+                    onrunner={isOwner ? onrunner : undefined}
+                    lookupCard={(veteran) =>
+                      item.runners.find((r) => r.veteran === veteran)?.card ??
+                      veteranCards.get(veteran)}
+                  />
+                {/snippet}
+                {@render offline()}
+                {#if loadState === 'loading'}
+                  <small role="status">Loading win rates...</small>
+                {:else if outcomes.length}
+                  <MeetingComparison
+                    {teamName}
+                    {performance}
+                    {outcomes}
+                    {moods}
+                    draws={isOwner ? moodDraws : undefined}
+                    onmood={(mode) => (preferredMood = mode)}
+                    {fields}
+                    record={item.record}
+                    {phase}
+                    {upcoming}
+                    {accountId}
+                    {characters}
+                    inlineLineup={raceHistory?.hasLocalHistory()}
+                    bind:selection={() => selectedLobby, selectOdds}
+                    onwatch={(race) => launcher.meeting(race, accountId, characters)}
+                  />
+                {:else if phase}
+                  <CupWinOdds
+                    {characters}
+                    {outcomes}
+                    {moods}
+                    {phase}
+                    {upcoming}
+                    record={item.record}
+                    onmood={(mode) => (preferredMood = mode)}
+                  />
+                {/if}
 
-        {#if item.runners.length}
-          {@render runnerStats({ ...item, fields })}
-        {/if}
-        {#if fields.length || item.rounds.some((row) => row.round > 0) || isOwner}
-          {#key item.id}
-            <RaceFields
-              bind:lobby={
-                () =>
-                  selectedLobby?.meeting === item.id
-                    ? selectedLobby
-                    : mostUnexpected(
-                        outcomes.filter((row) => row.detailsVisible),
-                        moods.mode
-                      ),
-                (value) => (selectedLobby = value)
-              }
-              {fields}
-              rounds={item.rounds}
-              totalRaces={item.record?.races}
-              lookupCard={(veteran) =>
-                item.runners.find((r) => r.veteran === veteran)?.card ?? veteranCards.get(veteran)}
-              {accountId}
-              {characters}
-              meeting={item.id}
-              canImport={isOwner}
-              onwatch={(race) => (watching = { ...race, title: item.title })}
-            />
-          {/key}
-        {/if}
+                {#if loadState === 'loading' || !outcomes.length}
+                  {@render performance()}
+                {/if}
+                {#if final}
+                  <MeetingFinal
+                    result={final}
+                    {teamName}
+                    {characters}
+                    {catalog}
+                    {accountId}
+                    showTeams={!onlyFinal || !isOwner}
+                    onwatch={(race) => launcher.meeting(race, accountId, characters)}
+                  />
+                {/if}
+                {#if launcher.error}
+                  <p role="alert">{launcher.error}</p>
+                {/if}
+                {#if isOwner || (fields.length && !onlyFinal)}
+                  <RaceFields
+                    {teamName}
+                    bind:this={raceHistory}
+                    bind:lobby={
+                      () =>
+                        selectedLobby?.meeting === item.id
+                          ? selectedLobby
+                          : mostUnexpected(
+                              moods.sample.filter((row) => row.detailsVisible),
+                              moods.mode
+                            ),
+                      (value) => (selectedLobby = value)
+                    }
+                    {fields}
+                    rounds={item.rounds}
+                    totalRaces={item.record?.races}
+                    {accountId}
+                    {characters}
+                    meeting={item.id}
+                    canImport={isOwner}
+                    onwatch={(race) => launcher.meeting(race, accountId, characters)}
+                  />
+                {/if}
+              {/if}
+            {/snippet}
+          </MeetingReplays>
+        {/key}
       {/if}
     {/snippet}
   </CompetitionHistory>
-{/if}
-
-{#if watching}
-  <MeetingReplay
-    {accountId}
-    {characters}
-    race={watching}
-    onclose={() => (watching = undefined)}
-  />
 {/if}
 
 {#if matching !== undefined && isOwner}

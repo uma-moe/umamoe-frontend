@@ -4,8 +4,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
   import MeetingComparison from './MeetingComparison.svelte';
-  import MeetingReplay from './MeetingReplay.svelte';
-  import type { MeetingReplayRef } from './meeting-replay';
+  import { RaceLauncher } from '../../collection/replays/race-launcher.svelte';
   import CupWinOdds from './CupWinOdds.svelte';
   import { createMoodDraws } from './mood-draws.svelte';
   import type { TeamRecord } from '../team-record';
@@ -15,10 +14,11 @@
     meetingFields,
     sameLobby,
     type LobbyOutcome,
-    type MoodMode
+    type MoodView
   } from './win-rates';
 
   let {
+    teamName,
     title,
     event,
     phase,
@@ -27,6 +27,7 @@
     characters = new Map(),
     onclose
   }: {
+    teamName: string;
     title: string;
     event: number;
     phase?: number;
@@ -39,10 +40,10 @@
   type FeedState =
     { kind: 'loading' } | { kind: 'ready'; rows: LobbyOutcome[] } | { kind: 'error' };
 
-  let watching = $state.raw<MeetingReplayRef>();
+  const launcher = new RaceLauncher();
   let retry = $state(0);
   let feed = $state.raw<FeedState>({ kind: 'loading' });
-  let preferredMood = $state<MoodMode>('dealt');
+  let preferredMood = $state<MoodView>('dealt');
   const feedDraws = createMoodDraws(
     () => account,
     (result) => {
@@ -78,6 +79,7 @@
   {@const moods = cupMoods(matched, preferredMood)}
   {#if matched.length}
     <MeetingComparison
+      {teamName}
       outcomes={matched}
       {moods}
       draws={feedDraws}
@@ -88,7 +90,7 @@
       {characters}
       accountId={account}
       fields={meetingFields([], matched, moods.mode)}
-      onwatch={(race) => (watching = { ...race, title })}
+      onwatch={(race) => launcher.meeting(race, account, characters)}
     />
   {:else}
     <CupWinOdds
@@ -144,16 +146,10 @@
       </div>
     {/if}
   </div>
+  {#if launcher.error}
+    <p role="alert">{launcher.error}</p>
+  {/if}
 </Dialog>
-
-{#if watching}
-  <MeetingReplay
-    accountId={account}
-    {characters}
-    race={watching}
-    onclose={() => (watching = undefined)}
-  />
-{/if}
 
 <style>
   .aggregate {

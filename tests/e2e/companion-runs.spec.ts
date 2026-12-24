@@ -97,7 +97,7 @@ test('a shared summary never displays the private turn history or owner controls
   await expect(page.locator('.turn-cell')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Share .*run/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Visibility for .*run/i })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Trainer runs' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'More runs' })).toHaveCount(0);
 });
 
 test('the owner can publish a full log and revoke the shared URL without leaving the turn', async ({

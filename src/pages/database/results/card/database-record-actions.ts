@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import type { Toast } from '@/components/feedback/ToastRegion.svelte';
 import type { InheritanceRecord } from '@/lib/inheritance/search/inheritance-search';
 import { copyText } from '@/lib/clipboard';
@@ -26,7 +27,7 @@ export class DatabaseRecordActions {
     const { notify } = this.#source;
     if (!record.accountId) return notify('No Trainer ID to copy', 'warning');
     if (!(await copyText(record.accountId))) return notify('Failed to copy Trainer ID', 'danger');
-    notify(`Trainer ID copied: ${record.accountId}`, 'success');
+    notify('Trainer ID copied', 'success');
     const pendingCount = trackBorrowCopy(record);
     if (!pendingCount) return;
     this.#setBorrowCopies(record, record.borrowCopies + 1);
@@ -65,15 +66,16 @@ export class DatabaseRecordActions {
   report = async (record: InheritanceRecord): Promise<void> => {
     const { bookmarks, search, notify } = this.#source;
     if (!record.accountId || bookmarks.busyIds.includes(record.accountId)) return;
-    if (!window.confirm(`Report trainer ${record.accountId} as unavailable or friend list full?`))
-      return;
+    const name = trainerDisplayName(record.trainerName, record.accountId, 'this account');
+    if (!window.confirm('Report ' + name + ' as unavailable or friend list full?')) return;
+
     bookmarks.setBusy(record.accountId, true);
     try {
       await inheritanceRepository.reportUnavailable(record.accountId);
-      notify('Trainer reported as unavailable', 'success');
+      notify('Reported ' + name + ' as unavailable', 'success');
       search.schedule(true);
     } catch {
-      notify('Could not report this trainer. Please try again.', 'danger');
+      notify('Could not report ' + name + '. Please try again.', 'danger');
     } finally {
       bookmarks.setBusy(record.accountId, false);
     }

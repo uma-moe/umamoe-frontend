@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { namedTrainerAccounts, trainerWorkspaces } from '@/lib/profile/trainer-name';
   import { onMount, onDestroy } from 'svelte';
   import { copyText } from '@/lib/clipboard';
   import { loadCharacterImages } from '@/lib/game-data/characters';
@@ -46,14 +47,7 @@
       const result = await authRepository.linkedAccounts(true);
       if (request === accountsRequest) {
         accounts = result;
-        setAccountWorkspaces(
-          result
-            .filter((account) => account.verification_status === 'verified')
-            .map((account) => ({
-              accountId: account.account_id,
-              label: account.trainer_name || account.account_id
-            }))
-        );
+        setAccountWorkspaces(trainerWorkspaces(result));
       }
     } catch (reason) {
       if (request === accountsRequest) loadError = message(reason);
@@ -75,9 +69,9 @@
     const accountId = newAccountId;
     busy['link'] = true;
     try {
-      const account = await authRepository.linkAccount(accountId);
+      await authRepository.linkAccount(accountId);
       newAccountId = '';
-      linkSuccess = `Account ${account.account_id || accountId} linked! Follow the verification steps below.`;
+      linkSuccess = 'Account linked. Follow the verification steps below.';
       await loadAccounts();
     } catch (reason) {
       linkError = message(reason);
@@ -215,7 +209,7 @@
     {/if}
     {#if !loading && !loadError && accounts.length > 0}
       <div class="account-list">
-        {#each accounts as account (account.account_id)}
+        {#each namedTrainerAccounts(accounts) as { account, label } (account.account_id)}
           <article class="account-row">
             <div class="account-header">
               <div class="account-info">
@@ -233,11 +227,7 @@
                     />
                   </span>
                 {/if}
-                {#if account.trainer_name}
-                  <span class="trainer-name">{account.trainer_name}</span>
-                  <span class="info-divider"></span>
-                {/if}
-                <code class="account-id">{account.account_id}</code>
+                <span class="trainer-name">{label}</span>
                 <span
                   class:verified={account.verification_status === 'verified'}
                   class:pending={account.verification_status !== 'verified'}

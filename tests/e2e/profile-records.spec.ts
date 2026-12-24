@@ -231,7 +231,7 @@ test('public profile previews link to complete results and the trophy winners', 
   await page.route(companion + 'achievements/' + accountId, (r) => r.fulfill({ json: awards }));
 
   await page.goto(trainer);
-  const highlights = page.getByRole('region', { name: 'Trainer highlights' });
+  const highlights = page.getByRole('region', { name: 'Highlights' });
   await expect(highlights).toContainText('Taurus Cup');
   const chart = page.getByRole('figure', { name: 'Fan activity' });
   const chartBox = await chart.boundingBox();
@@ -492,8 +492,30 @@ test('run rows keep the outfit, scenario and actions visible on narrow and wide 
       width === 320 ? 60 : 90
     );
     await expect(course).toHaveText('');
-    await expect(open.locator('svg')).toBeVisible();
-    await expect(compare.locator('svg')).toBeVisible();
+    for (const action of [open, compare]) {
+      await expect(action).toHaveCSS('border-top-style', 'solid');
+      await expect(action).toHaveCSS('border-top-width', '1px');
+      await expect(action).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+      await expect(action.locator('svg')).toBeVisible();
+
+      const bounds = await action.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector('svg')?.getBoundingClientRect();
+        if (!icon) throw new Error('Missing action icon');
+
+        return {
+          width: box.width,
+          height: box.height,
+          offsetX: icon.x + icon.width / 2 - (box.x + box.width / 2),
+          offsetY: icon.y + icon.height / 2 - (box.y + box.height / 2)
+        };
+      });
+
+      expect(bounds.width).toBeGreaterThanOrEqual(28);
+      expect(bounds.width).toBe(bounds.height);
+      expect(Math.abs(bounds.offsetX)).toBeLessThan(1);
+      expect(Math.abs(bounds.offsetY)).toBeLessThan(1);
+    }
   }
 });
 

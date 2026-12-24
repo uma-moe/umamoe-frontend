@@ -5,6 +5,7 @@ import {
 } from '@/lib/race/capture/race-capture-parser';
 import type { MonteCarloResult } from '@/pages/simulator/simulator-repository';
 import { simulatorResults } from '@/pages/simulator/simulator-results';
+import { teamTrainerName } from '../../../analysis-view';
 import { runnerTeam } from '../race-simulation';
 
 export interface RunnerOdds {
@@ -74,12 +75,13 @@ function teamOdds(options: {
 }): TeamOdds {
   const { result, team, runners, position } = options;
   const members = new Set(runners.map((entry) => entry.source));
+  const name = teamTrainerName(runners.flatMap((entry) => entry.runner ?? []));
   const wins = result.finish_order.filter((order) => members.has(order[0]!)).length;
 
   return {
     kind: 'team',
     team,
-    label: runners[0]?.runner?.trainerName ?? 'Team ' + (position + 1),
+    label: name || 'Team ' + (position + 1),
     own: runners.some((entry) => entry.runner?.isPlayer),
     wins,
     winRate: result.runs ? (wins / result.runs) * 100 : 0,

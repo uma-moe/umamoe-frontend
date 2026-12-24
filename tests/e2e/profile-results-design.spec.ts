@@ -60,7 +60,7 @@ test('missing league report offers other seasons without silently showing a diff
     route.fulfill({
       json: {
         results: [
-          { heroes_id: 1, wins: 3, losses: 2, league_score: 24500 },
+          { heroes_id: 1, wins: 3, losses: 2, league_score: 24500, league_rank: 41, ranking: 24 },
           { heroes_id: 2, league_score: 25100 }
         ],
         chara_stats: []
@@ -72,9 +72,16 @@ test('missing league report offers other seasons without silently showing a diff
   const history = page.getByRole('region', { name: 'Competition history' });
   await expect(history.getByText('Report unavailable')).toBeVisible();
   await expect(history.getByRole('group', { name: 'Team totals' })).toContainText('1 of 2 events');
-  await history.getByRole('button', { name: /Open League of Heroes #1/ }).click();
+  const picker = history.getByRole('group', { name: 'League points by event' });
+  const firstLeague = picker.getByRole('button', { name: /Open League of Heroes #1/ });
+  await expect(firstLeague).toHaveAccessibleName(/24,500 points .* Rank #24/);
+  await firstLeague.click();
   await expect(page).toHaveURL(trainer + '/loh?event=1');
-  await expect(history.getByText('24,500 pts', { exact: true })).toBeVisible();
+  const summary = history.locator('.report-summary');
+  await expect(summary.getByText('24,500 pts', { exact: true })).toBeVisible();
+  await expect(summary).toContainText('Rank #24');
+  await expect(summary).toContainText('Platinum 1');
+  await expect(summary).toContainText('60% WR');
 });
 
 test('event type and search narrow the history together', async ({ page }) => {

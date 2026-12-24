@@ -49,7 +49,7 @@ export function reportProgress(item: RaceResult) {
     return {
       region: league?.region,
       phase: phaseLabel('loh', league?.stage ?? null, league?.stageStep),
-      finished: league?.finalRank != null && league.finalRank > 0,
+      finished: league?.finalRank != null || Boolean(league?.extra?.finishes.length),
       updated: league?.updated ?? ''
     };
   }

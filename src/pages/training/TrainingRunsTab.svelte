@@ -10,6 +10,7 @@
   import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
   import {
     defaultDeckAndRunFilters,
+    feedPlayerName,
     filterRuns,
     getParseTier,
     type DeckAndRunFilters
@@ -238,10 +239,7 @@
               onclick={() => onInspectRun(run)}
             >
               <td>
-                <strong>{run.player_label}</strong>
-                {#if run.is_mine}
-                  <Badge tone="success">You</Badge>
-                {/if}
+                <strong>{feedPlayerName(run)}</strong>
               </td>
               <td>
                 <span class="entity-cell">

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { sharedRaceAnalysisHref } from '@/pages/competitive/race-analysis/race-handoff';
   import Icon from '@/components/Icon.svelte';
   import Card from '@/components/cards/Card.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -14,7 +16,7 @@
     mostUnexpected,
     simulatedWins,
     type CupMoods,
-    type MoodMode,
+    type MoodView,
     drawsPerRace,
     replayFor,
     sameLobby,
@@ -36,31 +38,36 @@
     phase,
     upcoming,
     fields,
+    teamName,
     accountId,
     characters,
     full = false,
+    inlineLineup = full,
+    performance,
     selection = $bindable(),
     onwatch
   }: {
     outcomes: LobbyOutcome[];
     moods: CupMoods;
     draws?: MoodDraws;
-    onmood: (mode: MoodMode) => void;
+    onmood: (mode: MoodView) => void;
     record?: TeamRecord | null;
     phase?: number;
     upcoming?: UpcomingRace;
     fields: Field[];
+    teamName: string;
     accountId: string;
     characters: ReadonlyMap<number, CharacterData>;
     full?: boolean;
+    inlineLineup?: boolean;
+    performance?: Snippet;
     selection?: Lobby;
     onwatch: (race: MeetingReplayRef) => void;
   } = $props();
 
-  const total = $derived(record?.races);
   const rounds = $derived(
     [1, 2, 3].flatMap((round) => {
-      const rows = outcomes.filter((row) => row.round === round);
+      const rows = moods.sample.filter((row) => row.round === round);
       const record = compareWins(rows, moods.mode);
 
       if (!record) return [];
@@ -68,11 +75,15 @@
       return [{ round, rows, record }];
     })
   );
-  const visibleOutcomes = $derived(outcomes.filter((row) => row.detailsVisible));
-  const selected = $derived(
-    visibleOutcomes.find((row) => selection && sameLobby(row, selection)) ??
-      mostUnexpected(visibleOutcomes, moods.mode)
-  );
+  const visibleOutcomes = $derived(moods.sample.filter((row) => row.detailsVisible));
+  const selected = $derived.by(() => {
+    const current = selection;
+    if (!current || current.meeting !== outcomes[0]?.meeting) {
+      return mostUnexpected(visibleOutcomes, moods.mode);
+    }
+
+    return visibleOutcomes.find((row) => sameLobby(row, current));
+  });
   const lineup = $derived(
     selected &&
       fields.find((field) => field.round === selected.round && field.number === selected.race)
@@ -107,6 +118,7 @@
       {full}
       {characters}
     />
+    {@render performance?.()}
     <Card padding="sm">
       <div class="history">
         <header>
@@ -133,10 +145,8 @@
               </p>
             </div>
           </InspectPopover>
-          <span class="coverage">
-            {total && total >= outcomes.length ? outcomes.length + ' of ' + total : outcomes.length} matched
-          </span>
           {#if visibleOutcomes.length}
+            <span class="coverage">Calculated WR per race</span>
             <div class="legend">
               <span class="win">
                 <Icon
@@ -189,7 +199,6 @@
               <div
                 class="races"
                 class:solo={visibleRows.length === 1}
-                style:--count={visibleRows.length}
               >
                 {#each visibleRows as row (row.race)}
                   {@const label = description(row)}
@@ -209,23 +218,17 @@
                         (selection = { meeting: row.meeting, round: row.round, race: row.race })}
                     >
                       <span class="outcome">
-                        <Icon
-                          name={row.won ? 'check' : 'close'}
-                          size={14}
-                        />
                         {#if group.round === 3}
                           {row.won ? 'Won' : 'Lost'}
                         {:else}
                           #{row.race}
                         {/if}
+                        <Icon
+                          name={row.won ? 'check' : 'close'}
+                          size={15}
+                        />
                       </span>
                       <strong>{percent(wins, drawsPerRace)}</strong>
-                      <span
-                        class="track"
-                        aria-hidden="true"
-                      >
-                        <span style:width={(100 * wins) / drawsPerRace + '%'}></span>
-                      </span>
                     </Button>
                   </div>
                 {/each}
@@ -282,25 +285,28 @@
               {/if}
             </div>
 
-            <div class="actions">
-              {#if replay}
+            {#if inlineLineup && replay}
+              <div class="actions">
                 <Button
                   icon="play"
                   size="sm"
                   variant="secondary"
-                  onclick={() => onwatch(replay)}
+                  href={replay.shareId ? sharedRaceAnalysisHref(replay.shareId) : undefined}
+                  target={replay.shareId ? '_blank' : undefined}
+                  onclick={replay.shareId ? undefined : () => onwatch(replay)}
                 >
                   Replay
                 </Button>
-              {/if}
-            </div>
+              </div>
+            {/if}
           </footer>
-          {#if lineup?.entrants.length}
+          {#if inlineLineup && lineup?.entrants.length}
             <div
               role="region"
               aria-label="Selected race teams"
             >
               <RaceStandings
+                {teamName}
                 race={lineup}
                 {accountId}
                 {characters}
@@ -308,7 +314,7 @@
                 teamsOnly
               />
             </div>
-          {:else}
+          {:else if !lineup?.entrants.length}
             <p class="missing">No lineup recorded for this race.</p>
           {/if}
         {/if}
@@ -318,5 +324,6 @@
 {/if}
 
 <style>
+  @import '../race-grid.css';
   @import './meeting-comparison.css';
 </style>

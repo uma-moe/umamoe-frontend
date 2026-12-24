@@ -26,11 +26,6 @@ h3 {
 .rolling > :global(.card:has(> .window)) {
   padding-block: var(--space-2);
 }
-.window :global(.ui-button:not(:has(span))) {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-}
 .range {
   gap: var(--space-1);
 }
@@ -56,7 +51,7 @@ h3 {
 .strip-label .order {
   margin-right: auto;
 }
-.window :global(.ui-button),
+.window :global(.ui-button:not(.icon-tool)),
 .actions :global(.ui-button) {
   min-height: 32px;
   padding: 3px 8px;

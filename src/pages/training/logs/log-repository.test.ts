@@ -85,6 +85,16 @@ describe('run sharing in the directory', () => {
     redact_trainer: true
   };
 
+  it('uses You for unnamed owner records and keeps IDs out of public names', () => {
+    const row = { ...record, name: record.account_id, redact_trainer: false };
+    const owner = summarizeLog(row, { kind: 'owner', account: row.account_id });
+    const visitor = summarizeLog(row, { kind: 'public' });
+
+    expect(owner.name).toBe('You');
+    expect(visitor.name).toBeNull();
+    expect(visitor.trainerAccount).toBe(row.account_id);
+  });
+
   it('only creates sharing controls from complete owner settings and the verified source', () => {
     const source = { kind: 'owner', account: '456' } as const;
 

@@ -4,6 +4,7 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
+  import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
   import { activeWorkspace } from '@/lib/workspaces/workspace-state';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authUser } from '@/services/auth/auth-state';
@@ -18,13 +19,7 @@
   const label = $derived(kind === 'cm' ? 'Champions Meeting' : 'League of Heroes');
   const accounts = $derived.by(() => {
     $authUser;
-    return authRepository
-      .linkedAccounts(retry > 0)
-      .then((links) =>
-        links
-          .filter((link) => link.verification_status === 'verified')
-          .map((link) => ({ value: link.account_id, label: link.trainer_name || link.account_id }))
-      );
+    return authRepository.linkedAccounts(retry > 0).then(verifiedTrainerOptions);
   });
 </script>
 

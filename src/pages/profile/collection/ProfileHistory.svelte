@@ -1,13 +1,13 @@
 <script lang="ts">
   import { fitScenarioLogo } from '@/lib/game-assets/fit-scenario-logo';
-  import { getAbortSignal, tick } from 'svelte';
+  import { getAbortSignal } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { router } from '@/routes/router';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { winRates } from '../results/meetings/meeting-repository';
   import type { LobbyOutcome } from '../results/meetings/win-rates';
-  import RecordedReplay from './replays/RecordedReplay.svelte';
+  import { RaceLauncher } from './replays/race-launcher.svelte';
   import Card from '@/components/cards/Card.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
@@ -54,7 +54,7 @@
     { value: '', label: 'All scenarios' },
     ...scenarios.map(({ id, label, image }) => ({ value: String(id), label, image }))
   ];
-  let replay = $state<{ id: string; title: string; scroll: number } | null>(null);
+  const launcher = new RaceLauncher();
   let replaySort = $state('recorded');
   let replayDirection = $state<'ascending' | 'descending'>('descending');
   let historySection: HTMLDivElement;
@@ -108,30 +108,6 @@
     attempt;
     return mode === 'runs' && showHistory ? companionRepository.getAnalytics(accountId) : null;
   });
-
-  async function openReplay(id: string, title: string) {
-    replay = { id, title, scroll: window.scrollY };
-    await tick();
-
-    historySection?.scrollIntoView({ block: 'start', behavior: 'instant' });
-  }
-
-  async function closeReplay() {
-    if (!replay) return;
-
-    const { id, scroll } = replay;
-    replay = null;
-    await tick();
-
-    if (!historySection?.isConnected) return;
-
-    window.scrollTo({ top: scroll, behavior: 'instant' });
-    const button = historySection.querySelector<HTMLButtonElement>(
-      '[data-replay-id="' + CSS.escape(id) + '"] button'
-    );
-    button?.focus({ preventScroll: true });
-    button?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }
 
   function changeSource(value: string) {
     source = value;
@@ -320,7 +296,7 @@
       {#if filtered || pageSearch}
         <Button
           icon="close"
-          variant="secondary"
+          variant="toolbar"
           size="sm"
           ariaLabel="Clear run filters"
           title="Clear run filters"
@@ -370,7 +346,7 @@
       </div>
     {/if}
     <Button
-      variant="secondary"
+      variant="toolbar"
       size="sm"
       icon="refresh"
       ariaLabel="Refresh"
@@ -410,14 +386,7 @@
   class:run-list={mode === 'runs'}
   bind:this={historySection}
 >
-  {#if replay}
-    <RecordedReplay
-      {replay}
-      {accountId}
-      {characters}
-      close={closeReplay}
-    />
-  {:else if view === 'runs'}
+  {#if view === 'runs'}
     <div class="history-controls">
       <Card padding="sm">{@render toolbar()}</Card>
     </div>
@@ -444,7 +413,7 @@
   {/if}
   {#if showHistory}
     <div
-      hidden={view === 'luck' || replay !== null}
+      hidden={view === 'luck'}
       class="history-sections"
     >
       <Card padding="sm">
@@ -519,7 +488,7 @@
                   {#if selected && selected.run.key !== item.key}
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="row"
                       icon="add"
                       title={'Use ' + name + ' as run B'}
                       ariaLabel={'Use as B to compare ' + selected.name + ' with ' + name}
@@ -528,7 +497,7 @@
                   {:else}
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="row"
                       ariaLabel={selected ? 'Run A, remove ' + name : 'Compare ' + name}
                       icon={selected ? 'check' : 'swap'}
                       title={selected ? 'Remove run A' : 'Compare runs'}
@@ -557,11 +526,15 @@
               </EmptyState>
             {/if}
           {:else}
+            {#if launcher.error}
+              <p role="alert">{launcher.error}</p>
+            {/if}
             <ReplayList
               {sharing}
               rows={history.rows.slice(0, pageSize)}
               meetings={history.meetings}
-              open={openReplay}
+              loadingId={launcher.loadingId}
+              open={(id, title) => launcher.recorded(accountId, id, title)}
               outcomes={replayResults}
               {characters}
               bind:sortKey={replaySort}

@@ -37,6 +37,18 @@ describe('competition uploads', () => {
     expect(partial?.record).toBeNull();
   });
 
+  it('keeps main ranking separate from Extra Stage entry and finish', () => {
+    const league = { ...row, kind: 'loh', ranking: 17, stage: 2, score: 32900 };
+    const [spectator, entrant, finisher] = readReports(
+      [league, { ...league, finalist: true, final: 0 }, { ...league, final: 2 }],
+      'loh'
+    );
+
+    expect(spectator).toMatchObject({ rank: 17, finalist: false, finalRank: null });
+    expect(entrant).toMatchObject({ rank: 17, finalist: true, finalRank: null, finished: false });
+    expect(finisher).toMatchObject({ rank: 17, finalist: true, finalRank: 2, finished: true });
+  });
+
   it('accepts pending points and distinguishes zeroes from missing results', () => {
     const [pending, started] = readReports(
       [
@@ -66,6 +78,15 @@ describe('competition uploads', () => {
     expect(() => readReports([row], 'loh')).toThrow();
     expect(() => readReports([{ ...row, cards: [null] }], 'cm')).toThrow();
   });
+
+  it.each([null, '123', 'Trainer 123'])(
+    'keeps links usable without exposing an ID for %s',
+    (name) => {
+      const [report] = readReports([{ ...row, name }], 'cm');
+
+      expect(report).toMatchObject({ name: 'Unknown', href: '/logs/cm/123/4' });
+    }
+  );
 
   it('accepts anonymous CM reports without a trainer link', () => {
     const [anon] = readReports(

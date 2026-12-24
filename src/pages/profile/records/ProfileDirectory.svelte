@@ -88,7 +88,7 @@
     {#if showLink}
       <Button
         size="sm"
-        variant="secondary"
+        variant={width >= 820 ? 'secondary' : 'toolbar'}
         icon={related.icon}
         title={related.label}
         ariaLabel={related.label}

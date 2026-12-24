@@ -229,7 +229,7 @@ test('My event receives the first lineup without an existing race or manual impo
   await expect(forecast).toContainText('61.5%');
   const trainer = page
     .getByRole('region', { name: 'Upcoming teams' })
-    .getByRole('group', { name: 'Trainer team' });
+    .getByRole('group', { name: 'You' });
   await expect(trainer.getByRole('button', { name: /gate 2/ })).toBeVisible();
 });
 

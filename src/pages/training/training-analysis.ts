@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import { readTraineeLevel } from '@/lib/game-data/cards/trainee-upgrades';
 import scenarioCaps from './report/scenario/global-caps.json';
 import { readFactors } from './report/sparks';
@@ -338,6 +339,10 @@ export function filterDecks(
   });
 }
 
+export function feedPlayerName(run: Pick<TrainingRunFeedRow, 'player_label' | 'is_mine'>) {
+  return run.is_mine ? 'You' : trainerDisplayName(run.player_label, null, 'Anonymous');
+}
+
 export function filterRuns(
   runs: readonly TrainingRunFeedRow[],
   filters: DeckAndRunFilters,
@@ -369,7 +374,7 @@ export function filterRuns(
     if (q) {
       const trainee = nameLookup?.traineeName?.(run.card_id) ?? String(run.card_id);
       const cards = deckCardIds.map((id) => nameLookup?.cardName?.(id) ?? String(id)).join(' ');
-      const hay = `${run.player_label} ${run.deck_hash} ${trainee} ${cards}`.toLowerCase();
+      const hay = `${feedPlayerName(run)} ${run.deck_hash} ${trainee} ${cards}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1922,10 +1927,8 @@ export function analyzeTrainingRun(
     });
   }
 
-  const playerLabel =
-    typeof summaryRec.player_label === 'string' && summaryRec.player_label.trim()
-      ? summaryRec.player_label.trim()
-      : null;
+  const rawName = typeof summaryRec.player_label === 'string' ? summaryRec.player_label : null;
+  const playerLabel = trainerDisplayName(rawName, run.account_id, '') || null;
 
   return {
     runId: run.run_id,

@@ -200,6 +200,7 @@ form :global(.field) {
     column-gap: var(--space-1);
   }
   .actions :global(.ui-button) {
+    --button-icon-size: 18px;
     width: var(--control-height);
     padding: 0;
   }

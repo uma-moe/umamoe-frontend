@@ -112,6 +112,7 @@
       <header>
         <span>{filters.length ? 'Add another spark' : 'Choose a spark'}</span>
         <IconButton
+          variant="toolbar"
           icon="close"
           label="Close spark choices"
           onclick={() => (category = 'all')}
@@ -237,6 +238,7 @@
             </div>
             <span class="rule-remove">
               <IconButton
+                variant="toolbar"
                 icon="trash"
                 size="sm"
                 label={'Remove rule ' + (index + 1)}

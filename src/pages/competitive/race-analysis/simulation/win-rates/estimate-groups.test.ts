@@ -29,6 +29,22 @@ describe('odds by team', () => {
     ]);
   });
 
+  it('finds a username on a teammate when the first runner has a placeholder', () => {
+    const race = capture([
+      runner(0, { raw: { team_id: 5 }, trainerName: 'Trainer' }),
+      runner(1, { raw: { team_id: 2 } }),
+      runner(2, { raw: { team_id: 5 }, trainerName: 'Kaori' }),
+      runner(3, { raw: { team_id: 2 } })
+    ]);
+
+    const groups = oddsGroups(race, result);
+
+    expect(groups.flatMap((group) => (group.kind === 'team' ? group.label : []))).toEqual([
+      'Kaori',
+      'Team 1'
+    ]);
+  });
+
   it('keeps each team’s members in the capture’s order with their own finishes', () => {
     const [aoi] = oddsGroups(race, result);
 

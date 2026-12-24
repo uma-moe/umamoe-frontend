@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
   import { onMount } from 'svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -38,12 +39,7 @@
       const accounts = await authRepository.linkedAccounts();
       if (!active) return;
 
-      trainers = accounts
-        .filter((item) => item.verification_status === 'verified')
-        .map((item) => ({
-          value: item.account_id,
-          label: item.trainer_name || item.account_id
-        }));
+      trainers = verifiedTrainerOptions(accounts);
       const current = router.route.params.accountId;
       const selected = trainers.find((item) => item.value === current) ?? trainers[0];
       if (selected) await selectTrainer(selected.value);

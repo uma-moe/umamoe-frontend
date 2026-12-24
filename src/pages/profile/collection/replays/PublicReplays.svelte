@@ -74,10 +74,6 @@
     changePage(0);
     attempt++;
   }
-
-  function open(shareId: string) {
-    router.navigate('/replays/:shareId', { params: { shareId } });
-  }
 </script>
 
 <div
@@ -128,7 +124,7 @@
       </div>
       <Button
         size="sm"
-        variant="secondary"
+        variant="toolbar"
         icon="refresh"
         ariaLabel="Refresh"
         title="Refresh"
@@ -150,7 +146,6 @@
           {characters}
           {search}
           clear={() => (search = '')}
-          {open}
           bind:sortKey
           bind:sortDirection
         />

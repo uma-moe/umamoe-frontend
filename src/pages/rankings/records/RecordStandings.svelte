@@ -83,8 +83,8 @@
       -
     {:else if row.account && board !== kind}
       <a
-        aria-label={count.toLocaleString('en-US') + ' ' + kind + ' / ' + (row.name ?? 'Trainer')}
-        title={'Open ' + (row.name ?? 'trainer') + ' / ' + kind}
+        aria-label={count.toLocaleString('en-US') + ' ' + kind + ' / ' + (row.name ?? 'Anonymous')}
+        title={'Open ' + (row.name ?? 'Anonymous') + ' / ' + kind}
         href={'/profile/' + row.account + (kind === 'titles' ? '/titles' : '/achievements')}
       >
         {count.toLocaleString('en-US')}
@@ -169,7 +169,7 @@
             role="columnheader"
             class="trainer"
           >
-            <span>Trainer</span>
+            <span>Name</span>
             <span class="total">({reference.total.toLocaleString('en-US')})</span>
             {@render rules()}
           </div>
@@ -294,7 +294,7 @@
                   size="sm"
                   variant="secondary"
                   href={'/profile/' + row.account + '/titles?q=Completionist&status=complete'}
-                  ariaLabel={'View titles earned by ' + (row.name ?? 'trainer at rank ' + row.rank)}
+                  ariaLabel={'View titles earned by ' + (row.name ?? 'Anonymous')}
                   icon="enter"
                   title="View earned Completionist titles"
                 >

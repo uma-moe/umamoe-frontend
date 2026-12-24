@@ -1,0 +1,9 @@
+.won {
+  color: var(--accent-success);
+}
+.lost {
+  color: var(--accent-warning);
+}
+header :global(.ui-button) {
+  margin-left: auto;
+}

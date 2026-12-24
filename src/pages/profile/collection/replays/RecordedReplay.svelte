@@ -1,54 +1,44 @@
 <script lang="ts">
-  import { getAbortSignal, onMount } from 'svelte';
-  import Button from '@/components/controls/Button.svelte';
+  import { getAbortSignal } from 'svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
   import { runnerName } from '@/pages/competitive/race-analysis/race-character-display';
-  import { recordsRepository } from '../../records/records-repository';
   import RecordError from '../../records/RecordError.svelte';
 
-  type Props = {
+  let {
+    characters,
+    shared
+  }: {
     characters: ReadonlyMap<number, CharacterData>;
-  } & (
-    | {
-        shared?: never;
-        accountId: string;
-        replay: { id: string; title: string };
-        close: () => void;
-      }
-    | { shared: { title: string; payload: unknown } }
-  );
+    shared: { title: string; payload: unknown };
+  } = $props();
 
-  let props: Props = $props();
-  let heading: HTMLElement;
   let attempt = $state(0);
   let selected = $state('0');
 
-  const title = $derived(props.shared ? props.shared.title : props.replay.title);
+  const title = $derived(shared.title);
   const request = $derived.by(() => {
     attempt;
     return loadReplay(getAbortSignal());
   });
 
   async function loadReplay(signal: AbortSignal) {
-    const recording = props.shared
-      ? props.shared.payload
-      : recordsRepository.replay(props.accountId, props.replay.id, signal);
-    const [payload, viewer, parser, courses] = await Promise.all([
-      recording,
+    const payload = shared.payload;
+    const [viewer, parser, courses] = await Promise.all([
       import('@/pages/competitive/race-analysis/replay/RaceReplay.svelte'),
       import('@/lib/race/capture/race-capture-parser'),
       import('@/pages/competitive/race-analysis/replay/replay-course')
     ]);
+    signal.throwIfAborted();
     if (payload === null) return { kind: 'missing' as const };
 
     const captures = parse(payload, parser.parseRaceCaptures);
     if (!captures.length) return { kind: 'unsupported' as const };
 
     for (const capture of captures) {
-      for (const runner of capture.runners) runner.name = runnerName(runner, props.characters);
+      for (const runner of capture.runners) runner.name = runnerName(runner, characters);
     }
 
     await courses.resolveReplayCourses(captures);
@@ -65,28 +55,10 @@
       return [];
     }
   }
-
-  onMount(() => {
-    if (!props.shared) heading.querySelector('button')?.focus({ preventScroll: true });
-  });
 </script>
 
 <section aria-label="Recorded replay">
-  <header bind:this={heading}>
-    {#if props.shared}
-      <h1>{title}</h1>
-    {:else}
-      <Button
-        size="sm"
-        variant="secondary"
-        icon="arrow-left"
-        onclick={props.close}
-      >
-        All replays
-      </Button>
-      <h2>{title}</h2>
-    {/if}
-  </header>
+  <header><h1>{title}</h1></header>
   {#await request}
     <Spinner
       centered
@@ -150,8 +122,7 @@
     margin-bottom: var(--space-2);
     font-size: var(--font-sm);
   }
-  h1,
-  h2 {
+  h1 {
     margin: 0;
     font-size: var(--font-md);
     min-width: 0;

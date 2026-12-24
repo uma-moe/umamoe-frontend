@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import type { ParsedRaceCapture, RaceRunner } from '@/lib/race/capture/race-capture-parser';
 import { umaPortrait, SKILL_POINTS_ICON, statIcon } from '@/lib/game-assets/art-links';
 import type { StatStripItem } from '@/components/game/StatStrip.svelte';
@@ -32,6 +33,24 @@ export const skillPointsStat = (
   icon: SKILL_POINTS_ICON
 });
 
+export function capturedTrainerName(runner?: RaceRunner) {
+  if (!runner) return '';
+
+  const { raw } = runner;
+  const viewer = raw.owner_viewer_id ?? raw.ownerViewerId ?? raw.viewer_id ?? raw.viewerId;
+  const id = typeof viewer === 'number' || typeof viewer === 'string' ? viewer : undefined;
+  return trainerDisplayName(runner.trainerName, id, '');
+}
+
+export function teamTrainerName(members: readonly RaceRunner[]) {
+  for (const runner of members) {
+    const name = capturedTrainerName(runner);
+    if (name) return name;
+  }
+
+  return '';
+}
+
 export const identity = (runner: RaceRunner) => ({
   id: String(runner.cardId ?? runner.index),
   name: runner.name,
@@ -43,7 +62,7 @@ export const identity = (runner: RaceRunner) => ({
     Number(runner.raw.analysisStyle) === 6
       ? 'Debuffer'
       : runningStyleName(runner.result?.runningStyle ?? Number(runner.raw.runningStyle)),
-  scenario: runner.trainerName
+  scenario: capturedTrainerName(runner)
 });
 
 /** One runner's build: trainer, card, style, stats, skills and aptitudes. */
@@ -95,7 +114,7 @@ export function teamBuilds(captures: ParsedRaceCapture[]) {
       const key = teamBuildKey(members);
       const team = teams.get(key) ?? {
         key,
-        trainer: members[0]?.trainerName ?? 'Unknown trainer',
+        trainer: teamTrainerName(members) || 'Unknown',
         members,
         appearances: 0,
         wins: 0,

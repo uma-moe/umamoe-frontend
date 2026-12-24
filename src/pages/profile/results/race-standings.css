@@ -1,107 +1,159 @@
-small {
-  color: var(--text-secondary);
-  font-size: var(--font-xs);
+.positions:not(.teams-only),
+.positions:not(.teams-only) .lineup,
+.finish-order {
+  display: flex;
+  flex-direction: column;
 }
-.name {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.positions:not(.teams-only) {
+  height: var(--standings-height, auto);
 }
-.mood {
-  max-width: 100%;
-  object-fit: contain;
-}
-.gold {
-  color: var(--accent-warning);
-}
-.own .column-labels strong,
-.finish-order .own,
-.finish-order .own .team {
-  color: var(--accent-primary);
+.lineup,
+.member,
+.finish-order,
+.finish-order li {
+  flex-grow: 1;
 }
 .positions {
   container: standings / inline-size;
   font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
   --style: 0px;
   --gate: 0px;
   --team: 0px;
   --action: 0px;
-  font-size: var(--font-sm);
 }
 .styles {
-  --style: 52px;
+  --style: 54px;
 }
 .gates {
-  --gate: 34px;
+  --gate: 44px;
 }
 .inspectable {
-  --action: 70px;
+  --action: 40px;
 }
-.finish-order {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.positions > .column-labels,
-.finish-order {
-  --team: 82px;
-}
-.lineup + .lineup {
-  margin-top: var(--space-2);
+.ordered {
+  --team: 90px;
 }
 .column-labels,
 .member,
 .finish-order li {
   display: grid;
   align-items: center;
-  grid-template-columns: 28px 34px minmax(0, 1fr) var(--style) var(--gate) var(--team) var(--action);
-  min-height: 35px;
-  padding-inline: var(--space-2);
+  grid-template-columns: 48px 36px minmax(0, 1fr) var(--style) var(--gate) var(--team) var(--action);
+  padding-right: var(--space-1);
 }
 .column-labels {
-  border-bottom: 1px solid var(--color-border);
+  min-height: 26px;
+  border-bottom: 1px solid var(--border-primary);
 }
-.member:hover,
-.finish-order li:hover {
-  background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+.column-labels > :first-child,
+.place,
+.gate {
+  text-align: center;
 }
-.column-labels strong {
-  grid-column: 1/4;
+.runner-label {
+  grid-column: 2 / 4;
 }
-.style,
-.gate,
+.team-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--bg-tertiary);
+  padding: var(--space-1) var(--space-2);
+  min-height: 30px;
+}
+.own .team-head {
+  background: var(--color-accent-soft);
+}
+.own .trainer,
+.finish-order .own .team,
+.podium {
+  color: var(--accent-primary);
+}
+.trainer,
+.name,
 .team {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.average,
+.winner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  font-size: var(--font-xs);
+}
+.average {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.average strong {
+  color: var(--text-primary);
+  font-size: var(--font-md);
   text-align: right;
+  min-width: 3ch;
+}
+.average small {
+  font-size: inherit;
+}
+.winner,
+.place {
+  font-weight: 700;
+}
+.gold {
+  color: var(--accent-warning);
+}
+.member,
+.finish-order li {
+  min-height: 37px;
+  padding-block: 3px;
+}
+.member + .member,
+.finish-order li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+.member:is(:hover, :focus-within),
+.finish-order li:is(:hover, :focus-within) {
+  background: var(--factor-option-hover);
+}
+.mood {
+  justify-self: center;
+}
+.member :global(.art),
+.finish-order :global(.art) {
+  width: 28px;
+  height: 28px;
+}
+.name {
+  font-weight: 600;
 }
 .style {
   grid-column: 4;
+  justify-self: center;
 }
 .gate {
   grid-column: 5;
 }
 .team {
-  grid-row: 1;
   grid-column: 6;
+  grid-row: 1;
+  text-align: right;
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
 }
 .positions :global(.ui-button) {
   grid-column: 7;
   justify-self: end;
-  min-height: 26px;
-  padding: 0 var(--space-2);
-  font-size: var(--font-xs);
 }
-.member + .member,
-.finish-order li + li {
-  border-top: 1px solid var(--color-border);
+.finish-order {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.member b,
-.finish-order b {
-  font-weight: 600;
-  font-size: var(--font-xs);
-}
-
-@container standings (max-width: 435px) {
+@container standings (max-width: 455px) {
   .positions > .column-labels,
   .finish-order {
     --team: 0px;
@@ -116,7 +168,7 @@ small {
   .finish-order li .team {
     grid-column: 3;
     text-align: left;
-    line-height: 1.15;
+    line-height: 1.2;
   }
   .finish-order li .name {
     grid-row: 1;
@@ -127,35 +179,30 @@ small {
     align-self: start;
   }
 }
-
-@container standings (max-width:365px) {
+@container standings (max-width: 365px) {
   .column-labels,
   .member,
   .finish-order li {
-    font-size: var(--font-xs);
-    padding-inline: var(--space-1);
-    grid-template-columns: 22px 33px minmax(0, 1fr) var(--style) var(--gate) var(--team) var(
+    grid-template-columns: 43px 33px minmax(0, 1fr) var(--style) var(--gate) var(--team) var(
         --action
       );
+    padding-right: 0;
   }
-  .styles :is(.lineup, .finish-order, .column-labels) {
-    --style: 35px;
+  .styles :is(.member, .finish-order, .column-labels) {
+    --style: 38px;
   }
-  .gates :is(.lineup, .finish-order, .column-labels) {
-    --gate: 30px;
+  .runaway :is(.member, .finish-order, .column-labels) {
+    --style: 54px;
   }
-  .inspectable :is(.lineup, .finish-order, .column-labels) {
-    --action: 57px;
+  .gates :is(.member, .finish-order, .column-labels) {
+    --gate: 32px;
   }
-  .positions :global(.ui-button) {
-    padding-inline: var(--space-1);
+  .inspectable :is(.member, .finish-order, .column-labels) {
+    --action: 35px;
   }
 }
 .teams-only {
   margin-top: var(--space-1);
-}
-.teams-only .column-labels {
-  min-height: 28px;
 }
 @container chance (min-width: 846px) {
   .teams-only {
@@ -163,29 +210,18 @@ small {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: var(--space-3);
   }
-  .teams-only .lineup + .lineup {
-    margin-top: 0;
+  .teams-only .lineup {
+    container: standings / inline-size;
+    min-width: 0;
   }
 }
-@container chance (min-width: 846px) and (max-width: 1080px) {
-  .teams-only.gates .lineup {
-    --gate: 30px;
+@container chance (min-width: 846px) {
+  .teams-only.four-teams {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .teams-only.styles .lineup {
-    --style: 35px;
-  }
-  .teams-only.inspectable .lineup {
-    --action: 58px;
-  }
-  .teams-only .lineup :global(.ui-button) {
-    padding-inline: var(--space-1);
-  }
-  .teams-only .column-labels,
-  .teams-only .member {
-    grid-template-columns: 21px 30px minmax(0, 1fr) var(--style) var(--gate) var(--team) var(
-        --action
-      );
-    padding-inline: var(--space-1);
-    font-size: var(--font-xs);
+}
+@container chance (min-width: 1140px) {
+  .teams-only.four-teams {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

@@ -588,7 +588,9 @@ small,
     display: none;
   }
   .options :global(.ui-button) {
+    --button-icon-size: 18px;
     width: var(--control-height);
+    padding: 0;
   }
   .options {
     justify-self: end;

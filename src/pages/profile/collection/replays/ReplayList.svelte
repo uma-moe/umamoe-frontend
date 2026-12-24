@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getAbortSignal } from 'svelte';
+  import { sharedRaceAnalysisHref } from '@/pages/competitive/race-analysis/race-handoff';
   import Artwork from '@/components/game/Artwork.svelte';
   import { formatRaceTime, ordinalPlace } from '@/lib/race/replay/race-display';
   import { umaPortrait } from '@/lib/game-assets/art-links';
@@ -13,6 +14,7 @@
   import { courseLabel, type MeetingCatalog } from '@/lib/game-data/profile/profile-catalog';
   import { completion } from '@/pages/training/logs/completion';
   import { recordLabel } from '../../records/records-data';
+  import { meetingReplayLabel } from './public-replays';
   import { replaySourceName } from './replay-sources';
   import RecordVisibility from '../../records/RecordVisibility.svelte';
   import type { ReplaySharing } from './replay-access.svelte';
@@ -20,13 +22,14 @@
 
   interface Props {
     rows: ReplayListEntry[];
+    cupView?: boolean;
     loadingId?: string;
     deleteCloud?: (id: string) => void;
     sharing?: ReplaySharing;
     meetings: MeetingCatalog;
     characters: ReadonlyMap<number, CharacterData>;
     outcomes?: ReadonlyMap<string, LobbyOutcome>;
-    open: (id: string, title: string) => void;
+    open?: (id: string, title: string) => void;
     search?: string;
     clear?: () => void;
     sortKey: string;
@@ -35,6 +38,7 @@
 
   let {
     rows,
+    cupView = false,
     loadingId,
     deleteCloud,
     meetings,
@@ -52,7 +56,9 @@
 
   const storageLabels = { local: '', cloud: 'Cloud', both: 'Local + cloud' };
 
-  const summaries = $derived(rows.map((row) => ({ row, ...replaySummary({ row, outcomes }) })));
+  const summaries = $derived(
+    rows.map((row) => ({ row, ...replaySummary({ row, outcomes, cupView }) }))
+  );
 
   const replays = $derived(
     summaries.map((summary, index) => {
@@ -74,7 +80,7 @@
       const access = change?.visibility ?? item.visibility;
       const visibility = access == null ? 'Local' : recordLabel(access);
       const storage = item.storage ? storageLabels[item.storage] : '';
-      const title = name + race;
+      const title = cupView ? meetingReplayLabel(item) : name + race;
       const compactSource =
         meetingId == null &&
         (item.storage != null || source.short === 'CM' || source.short === 'LoH');
@@ -146,7 +152,7 @@
       });
     }
 
-    if (summaries.some((row) => row.averageFinishMs != null)) {
+    if (!cupView && summaries.some((row) => row.averageFinishMs != null)) {
       result.push({ key: 'average', label: 'Avg. finish', short: 'Avg.', numeric: true });
     }
 
@@ -170,7 +176,12 @@
   }
 
   function watch(row: Record<string, string | number>) {
-    open(String(row.id), String(row.title));
+    if (open) {
+      open(String(row.id), String(row.title));
+      return;
+    }
+
+    window.open(sharedRaceAnalysisHref(String(row.id)), '_blank', 'noopener,noreferrer');
   }
 
   async function share(row: Record<string, string | number>) {
@@ -186,6 +197,8 @@
   }
 
   $effect(() => {
+    if (cupView) return;
+
     const signal = getAbortSignal();
     void replayCourses(rows)
       .then((labels) => {
@@ -218,6 +231,7 @@
     class="replays"
     class:archive={!!deleteCloud}
     class:visitor={!sharing}
+    class:cup={cupView}
   >
     <DataTable
       plain
@@ -230,7 +244,9 @@
       onrowclick={watch}
     >
       {#snippet cell(row, column)}
-        {#if column.key === 'title'}
+        {#if column.key === 'title' && cupView}
+          <strong>{row.title}</strong>
+        {:else if column.key === 'title'}
           {@const source = replaySourceName(String(row.kind))}
           <div class="race">
             <span
@@ -309,7 +325,7 @@
               >
                 {sharing ? 'Your best' : 'Best'}
               </span>
-              <span class="sr-only">{sharing ? 'Your best finish' : 'Trainer’s best finish'}</span>
+              <span class="sr-only">{sharing ? 'Your best finish' : 'Best finish'}</span>
               {#if best.card != null}
                 {@render portrait(
                   best.card,
@@ -364,7 +380,7 @@
           {@const label = (row.link ? 'Copy link for ' : 'Share ') + row.title}
           <Button
             size="sm"
-            variant="secondary"
+            variant="row"
             icon={row.link ? 'copy' : 'share'}
             ariaLabel={label}
             title={label}
@@ -376,19 +392,20 @@
             <span data-replay-id={row.id}>
               <Button
                 size="sm"
-                variant="secondary"
+                variant="row-accent"
                 icon="play"
                 loading={row.id === loadingId}
                 ariaLabel={'Open replay for ' + row.title}
-                title={'Open replay for ' + row.title}
-                href={sharing ? undefined : '/replays/' + row.id}
-                onclick={sharing ? () => watch(row) : undefined}
+                title={'Open ' + row.title + ' in Race Analysis'}
+                href={open ? undefined : sharedRaceAnalysisHref(String(row.id))}
+                target={open ? undefined : '_blank'}
+                onclick={open ? () => watch(row) : undefined}
               />
             </span>
             {#if sharing && deleteCloud && row.access !== 'local'}
               <Button
                 size="sm"
-                variant="ghost"
+                variant="row"
                 icon="trash"
                 disabled={sharing.pending.has(String(row.id)) || row.id === loadingId}
                 title={'Delete cloud replay for ' + row.title}

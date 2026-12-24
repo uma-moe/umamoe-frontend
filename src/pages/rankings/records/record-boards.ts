@@ -1,3 +1,4 @@
+import { trainerDisplayName } from '@/lib/profile/trainer-name';
 import { awardBoard, type AwardBoard } from '@/routes/ranking-links';
 import { appHttp } from '@/services/http/app-http';
 
@@ -29,7 +30,8 @@ export function readStanding(value: unknown) {
   const fields = new Map<string, unknown>(Object.entries(value));
   const id = fields.get('account_id');
   const account = typeof id === 'string' && /^\d+$/.test(id) ? id : null;
-  const name = fields.get('name');
+  const rawName = fields.get('name');
+  const name = typeof rawName === 'string' ? rawName : undefined;
   const rawShare = fields.get('share_id');
   const share =
     account && typeof rawShare === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(rawShare)
@@ -45,7 +47,7 @@ export function readStanding(value: unknown) {
     total: count(fields.get('total')),
     score: count(fields.get('score')),
     account,
-    name: account && typeof name === 'string' && name.trim() ? name : null,
+    name: account ? trainerDisplayName(name, account) : null,
     share,
     fullLog: share !== null && fields.get('full_log') === true,
     card: card == null ? null : count(card),

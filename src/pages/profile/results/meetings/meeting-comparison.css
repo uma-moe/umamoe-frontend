@@ -20,7 +20,7 @@ footer,
   gap: var(--space-2);
 }
 header {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 h3 {
   margin: 0;
@@ -68,83 +68,47 @@ footer span,
 }
 .round {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
   padding-block: var(--space-2);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-primary);
 }
 .summary {
-  display: grid;
-  grid-template-columns: 1fr 0.8fr 1fr 1fr;
-  gap: var(--space-2);
-  align-items: center;
-  text-align: right;
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
   white-space: nowrap;
 }
 .summary > div {
-  display: grid;
-  grid-template-rows: 18px 18px;
-  align-items: center;
-}
-.round-name {
-  text-align: left;
-}
-.races {
-  display: grid;
-  --columns: 10;
-  grid-template-columns: repeat(min(var(--count), var(--columns)), minmax(0, 1fr));
+  display: flex;
+  align-items: baseline;
   gap: var(--space-1);
 }
-.race :global(.ui-button) {
-  width: 100%;
-  min-width: 0;
-  padding: 5px 6px 6px;
-  line-height: 1.15;
-  font-size: var(--font-sm);
+.summary .round-name {
+  margin-right: auto;
+  gap: var(--space-2);
 }
-.race :global(.ui-button > span) {
-  display: grid;
-  justify-items: center;
-  align-items: center;
-  gap: 3px;
-  width: 100%;
-}
-.race :global(.ui-button[aria-pressed='true']) {
-  background: var(--factor-option-selected-bg);
-  border-color: var(--border-strong);
-}
-.history .race :global(.ui-button:hover:not(:disabled)) {
-  background: var(--color-surface-3);
-  border-color: var(--border-strong);
-}
-.outcome {
-  color: var(--text-secondary);
-  font-size: var(--font-xs);
-  font-weight: 500;
-}
-.track {
-  display: block;
-  width: 100%;
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--radius-xs);
-  background: var(--border-primary);
-}
-.track span {
-  display: block;
-  height: 100%;
-  background: var(--result);
+.solo {
+  grid-template-columns: minmax(0, 126px);
 }
 .solo .race :global(.ui-button > span) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-3);
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
 }
-.solo .track {
-  grid-area: 1 / 2;
+.solo .outcome {
+  width: auto;
+  color: var(--result);
 }
-.solo .race :global(.ui-button) {
-  padding: 8px var(--space-3);
+@container chance (min-width: 660px) {
+  .round:has(.solo) {
+    grid-template-columns: minmax(0, 1fr) 126px;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .solo .race :global(.ui-button) {
+    min-height: var(--control-height);
+  }
 }
 .positive {
   color: var(--accent-success);
@@ -153,8 +117,8 @@ footer span,
   color: var(--accent-warning);
 }
 footer {
-  min-height: 32px;
-  padding-top: var(--space-2);
+  min-height: 24px;
+  padding-top: var(--space-1);
   border-top: 1px solid var(--border-subtle);
   flex-wrap: wrap;
 }
@@ -178,30 +142,7 @@ footer .actions {
   gap: var(--space-1);
   margin-left: auto;
 }
-@container chance (min-width: 1440px) {
-  .races {
-    --columns: 20;
-  }
-}
-@container chance (max-width: 886px) {
-  .round {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-  .summary {
-    grid-template-columns: 1fr auto auto auto;
-    gap: var(--space-3);
-  }
-  .summary > div {
-    display: flex;
-    gap: var(--space-1);
-    align-items: baseline;
-  }
-}
 @container chance (max-width: 720px) {
-  .races {
-    --columns: 5;
-  }
   footer {
     font-size: var(--font-xs);
     gap: var(--space-1);
@@ -219,7 +160,13 @@ footer .actions {
   }
   .summary > div {
     display: grid;
-    gap: 0;
+    gap: 2px;
+  }
+  .summary > div:not(.round-name) {
+    justify-items: end;
+  }
+  .coverage {
+    display: none;
   }
   .legend {
     gap: var(--space-2);
@@ -238,7 +185,6 @@ footer .actions {
     grid-row: 2;
   }
   .race :global(.ui-button) {
-    padding-inline: 3px;
     font-size: var(--font-xs);
   }
 }
@@ -255,8 +201,5 @@ footer .actions {
   }
   footer .estimate {
     column-gap: var(--space-1);
-  }
-  .race :global(.ui-button) {
-    padding-inline: 1px;
   }
 }

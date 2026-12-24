@@ -44,6 +44,9 @@ strong {
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
+.chart.crowded .bin:not(.selected, .observed, .tick) .chance {
+  display: none;
+}
 .chart.full {
   height: clamp(165px, 36dvh, 360px);
   flex: none;
@@ -142,6 +145,12 @@ strong {
 @container bin (max-width: 39px) {
   .chance {
     display: none;
+  }
+}
+@container bin (min-width: 23px) and (max-width: 39px) {
+  .chart.crowded .bin.selected .chance,
+  .chart.crowded .bin.tick:not(:has(+ .selected), .selected + .tick) .chance {
+    display: block;
   }
 }
 @container bin (max-width: 17px) {

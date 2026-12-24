@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import type { IconName } from '@/components/icon-types';
   import Icon from '@/components/Icon.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -56,14 +57,16 @@
       class="trainer-copy"
       type="button"
       onclick={oncopy}
-      title={`Copy trainer ID ${record.accountId}`}
+      title="Copy trainer ID"
+      disabled={!record.accountId}
     >
-      <strong>{record.trainerName || 'Unknown Trainer'}</strong>
-      <span>
+      <strong>{trainerDisplayName(record.trainerName, record.accountId)}</strong>
+      <span class="copy-icon">
+        <span class="sr-only">Copy trainer ID</span>
         <Icon
           name="copy"
-          size={13}
-        />{record.accountId.replace(/(\d{3})(?=\d)/g, '$1 ') || 'N/A'}
+          size={14}
+        />
       </span>
     </button>
     {#if record.followerCount === 1000}

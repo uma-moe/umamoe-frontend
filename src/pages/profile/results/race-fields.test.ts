@@ -17,7 +17,7 @@ const race = {
     { team_id: 1, card_id: 100201, trainer_id: '8', rank: 1 }
   ]
 };
-it('keeps teams, positions and round numbers without disclosing trainer identifiers', () => {
+it('keeps positions and groups trainer identifiers separately from individual runners', () => {
   const data = readArchive({ payload: { cm_id: 3, races: [race] } }, 3, '7');
   expect(data[0]?.entrants[0]).toEqual({ team: 0, rank: 4, own: true, card: 100101 });
   expect(mergeFields([data, data, readFields([{ ...race, round_no: 2 }], '7')])).toHaveLength(2);

@@ -186,7 +186,7 @@
 />
 <Button
   size="sm"
-  variant="secondary"
+  variant="row"
   icon={link ? 'copy' : 'share'}
   ariaLabel={label}
   title={label}

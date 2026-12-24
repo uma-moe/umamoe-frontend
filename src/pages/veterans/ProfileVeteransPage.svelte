@@ -7,10 +7,9 @@
 </script>
 
 <svelte:head>
-  <title>Veterans · Trainer {accountId} · uma.moe</title>
   <meta
     name="description"
-    content={`Veteran roster for trainer ${accountId}.`}
+    content="Shared veteran roster."
   />
 </svelte:head>
 

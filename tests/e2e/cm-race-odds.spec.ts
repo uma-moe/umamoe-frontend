@@ -78,22 +78,34 @@ test('full cup odds fit every race and keep the selected race when moods change'
   await mockFullCup(page);
   await page.goto('/profile/' + accountId + '/cm?event=1');
   const board = page.getByRole('region', { name: 'Win rate comparison' }).locator('.history');
-  const race = board.getByRole('button', { name: /^Round 2 \/ Race 38 \// });
+  const wonRace = board.getByRole('button', { name: /^Round 2 \/ Race 37 \/ Win \// });
+  const lostRace = board.getByRole('button', { name: /^Round 2 \/ Race 38 \/ Loss \// });
 
   await expect(page.getByRole('radio', { name: 'Random moods' })).toBeChecked();
-  await expect(race).toContainText('99.9%');
+  await expect(lostRace).toContainText('99.9%');
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
   await expectReadableOdds(board);
 
-  await race.click();
-  await expect(race).toHaveAttribute('aria-pressed', 'true');
+  await wonRace.click();
+  await expect(wonRace).toHaveAttribute('aria-pressed', 'true');
+  await expect(lostRace).toHaveAttribute('aria-pressed', 'false');
+
+  for (const cell of [wonRace, lostRace]) {
+    await expect(cell).toHaveCSS('border-top-style', 'solid');
+    await expect(cell).not.toHaveCSS('border-top-width', '0px');
+    await expect(cell).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  }
+
+  await lostRace.click();
+  await expect(wonRace).toHaveAttribute('aria-pressed', 'false');
+  await expect(lostRace).toHaveAttribute('aria-pressed', 'true');
   await expect(board.locator('footer')).toContainText('Round 2 / Race 38');
 
   await page.getByRole('radio', { name: 'Recorded moods' }).click();
-  await expect(race).toContainText('100%');
-  await expect(race).toHaveAttribute('aria-pressed', 'true');
+  await expect(lostRace).toContainText('100%');
+  await expect(lostRace).toHaveAttribute('aria-pressed', 'true');
   await expect(board.locator('footer')).toContainText('Round 2 / Race 38');
   await expectReadableOdds(board);
 });

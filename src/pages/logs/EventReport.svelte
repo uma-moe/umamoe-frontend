@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { router } from '@/routes/router';
   import Artwork from '@/components/game/Artwork.svelte';
   import { umaPortrait } from '@/lib/game-assets/art-links';
@@ -33,19 +34,17 @@
       label="Loading trainer"
     />
   {:then [profile, characters]}
+    {@const name = trainerDisplayName(profile.trainer.name, accountId)}
     <div class="trainer">
       <Artwork
         src={profile.inheritance?.main_parent_id
           ? umaPortrait(profile.inheritance.main_parent_id)
           : undefined}
         alt=""
-        size="md"
+        size="sm"
         shape="circle"
       />
-      <div class="identity">
-        <h2 title={profile.trainer.name}>{profile.trainer.name || 'Trainer ' + accountId}</h2>
-        <small>{accountId.replace(/(\d{3})(?=\d)/g, '$1 ')}</small>
-      </div>
+      <h2 title={name}>{name}</h2>
       <Button
         size="sm"
         variant="ghost"
@@ -91,16 +90,9 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .identity {
-    margin-right: auto;
-    min-width: 0;
-  }
-  small {
-    color: var(--color-text-muted);
-    font-size: var(--font-xs);
-  }
   h2 {
-    margin: 0;
+    margin: 0 auto 0 0;
+    min-width: 0;
     font-size: var(--font-lg);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -116,9 +108,6 @@
     }
     h2 {
       font-size: var(--font-md);
-    }
-    small {
-      display: none;
     }
   }
   .trainer :global(.ui-button) {
