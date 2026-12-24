@@ -336,6 +336,20 @@ describe('parent sources', () => {
     expect(merged[1]?.card_id).toBe(100301);
   });
 
+  it('leaves borrowed parents out of the own veterans', () => {
+    const roster = companionParents(
+      {
+        veterans: [
+          { card_id: 100201, trained_chara_id: 1, use_type: 0 },
+          { card_id: 100301, trained_chara_id: 2, use_type: 1 }
+        ]
+      },
+      'test'
+    );
+
+    expect(roster.map((parent) => parent.trained_chara_id)).toEqual([1]);
+  });
+
   it('avoids the relaxed rental lookup if the picker has closed', async () => {
     const controller = new AbortController();
     const request = vi.spyOn(inheritanceRepository, 'search').mockResolvedValue({

@@ -393,6 +393,44 @@ describe('CompanionIngestForwarder', () => {
     expect(trophyBatch1.items[1]?.meta_json).toEqual({});
   });
 
+  it.each([
+    ['veterans.delta', '/ingest/veteran/append'],
+    ['veterans.snapshot', '/ingest/veteran']
+  ] as const)('leaves borrowed parents out of %s uploads', async (type, path) => {
+    const poster = vi.fn<IngestPoster>(async () => ({
+      status: 'ok',
+      skipped: false,
+      inserted: 1,
+      updated: 0,
+      deleted: 0,
+      total: 1
+    }));
+    const forwarder = new CompanionIngestForwarder({ poster, retryDelayMs: 0 });
+    forwarder.setAccountId('123456789012');
+    const own = { trained_chara_id: 1, card_id: 100201, use_type: 0 };
+    const borrowed = { trained_chara_id: 2, card_id: 100301, use_type: 1 };
+
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 1,
+        messageId: 'mixed',
+        type,
+        payload: { capture_id: 'mixed', veterans: [own, borrowed] }
+      })
+    );
+    forwarder.ingestEnvelope(
+      makeEnvelope({
+        sequence: 2,
+        messageId: 'borrowed-only',
+        type,
+        payload: { capture_id: 'borrowed-only', veterans: [borrowed] }
+      })
+    );
+    await forwarder.flush();
+
+    expect(poster.mock.calls).toEqual([[path, '123456789012', [own]]]);
+  });
+
   it('finalizes runs from veterans.delta with structured sparks, 3-star level counts, and parent star summaries', async () => {
     const poster = vi.fn<IngestPoster>(async () => ({
       status: 'ok',

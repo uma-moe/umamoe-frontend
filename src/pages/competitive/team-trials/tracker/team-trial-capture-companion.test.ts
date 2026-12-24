@@ -183,6 +183,16 @@ describe('Companion origin probing and veterans endpoint', () => {
       Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWindow });
     }
   });
+
+  it('leaves borrowed parents out of the own veterans', async () => {
+    const own = { trained_chara_id: 1, card_id: 100101, use_type: 0 };
+    const borrowed = { trained_chara_id: 2, card_id: 100201, use_type: 1 };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ veterans: [own, borrowed] }));
+
+    const veterans = await fetchCompanionVeterans('http://127.0.0.1:42420', { fetcher });
+
+    expect(veterans).toEqual([own]);
+  });
 });
 
 describe('team-trials-handoff', () => {
