@@ -10,14 +10,14 @@
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import Icon from '@/components/Icon.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
+  import SelectField, { type SelectOption } from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
 
   interface Props {
     target: PlannerTarget;
     stepUp?: PlannerStepUp;
-    stepOptions: { value: string; label: string }[];
+    stepOptions: SelectOption[];
     maxPulls: number;
     paidOnly: boolean;
     cardKind: 'support' | 'character';

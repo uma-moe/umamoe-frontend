@@ -60,6 +60,14 @@ test('Large pickup lists stay bounded, searchable and selectable without hiding 
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   await expect(picker.getByRole('searchbox')).toHaveValue('');
   await picker.screenshot({ path: info.outputPath('large-pickup-picker.png') });
+  await page.keyboard.press('Escape');
+  await target.locator('.pickup-summary').click();
+
+  await expect(target.locator('.goal-preview')).toHaveCount(2);
+  await expect(target.locator('.joint')).toContainText('All 3');
+  await expect(target.locator('.pickup-summary')).toContainText('+1');
+  await target.locator('.pickup-summary').click();
+  await expect(target.locator('.selected-goal')).toHaveCount(3);
 });
 
 test('Select banners cap rate-up picks and count only the picks in the pool', async ({
@@ -156,6 +164,62 @@ test('The closed row shows both pickup chances before sharing the spark and upda
   await expect(target.locator('.joint')).not.toContainText('spark');
   await expect(target.locator('.goal-workspace')).toHaveCount(0);
   expect(await target.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+});
+
+test('A second pickup fits the same closed banner height from phones to desktop', async ({
+  page,
+  isMobile
+}) => {
+  await mockPlannerGoals(page);
+  await page.goto('/timeline?tab=carat-planner');
+  const target = page.locator('[data-target-id="support-goals"]');
+  const widths = isMobile
+    ? [320, 359, 360, 390, 430, 520]
+    : [768, 812, 1024, 1272, 1280, 1440, 1920];
+
+  async function measureRows() {
+    const heights = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      const bounds = await target.evaluate((row) => {
+        const { height, left, right, top, bottom } = row.getBoundingClientRect();
+        const contents = row.querySelectorAll(
+          '.goal-preview, .draw-odds, .joint, .target-controls, .banner-actions, .funding'
+        );
+        const fits = Array.from(contents).every((item) => {
+          const box = item.getBoundingClientRect();
+          return (
+            box.width > 0 &&
+            box.height > 0 &&
+            box.left >= left &&
+            box.right <= right &&
+            box.top >= top &&
+            box.bottom <= bottom
+          );
+        });
+
+        return { height, fits: fits && row.scrollWidth <= row.clientWidth };
+      });
+
+      expect(bounds.fits, 'Content fits at ' + width).toBe(true);
+      heights.push(bounds.height);
+    }
+
+    return heights;
+  }
+
+  await expect(target.locator('.goal-preview')).toHaveCount(2);
+  const twoPickups = await measureRows();
+
+  await target.locator('.pickup-summary').click();
+  await target
+    .getByRole('button', { name: 'Remove Kitasan Black from rate-up goals', exact: true })
+    .click();
+  await target.locator('.pickup-summary').click();
+  await expect(target.locator('.goal-preview')).toHaveCount(1);
+
+  const onePickup = await measureRows();
+  expect(twoPickups).toEqual(onePickup);
 });
 
 test('Planner rate-up goals preserve copies, crystal details and shared odds across picker changes and reload', async ({

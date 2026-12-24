@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { itemIcon } from '@/lib/game-assets/art-links';
   import { isPaidBanner, plannerCardKind } from '@/lib/carat-planner/gacha/planner-paid-banners';
   import { selectBannerPickLimit } from '@/lib/carat-planner/gacha/planner-select-banners';
   import {
@@ -59,6 +60,7 @@
     gacha?.provenance === 'global_early_master' || gacha?.confidence === 'preliminary'
   );
   const multiple = $derived(goals.length > 1);
+  const extraGoals = $derived(Math.max(0, goals.length - 2));
   const usesSpark = $derived(
     projection.sparkCopies > 0 && goals.some((goal) => goal.option.exchangeable)
   );
@@ -98,41 +100,71 @@
   />
   <div class="pickup-cell">
     {#if goals.length}
-      <div class="goal-previews">
-        {#each goals.slice(0, 3) as goal (goal.pickupId)}
+      <div
+        class="goal-previews"
+        class:multiple
+        class:recorded={hasResults}
+      >
+        {#each goals.slice(0, 2) as goal (goal.pickupId)}
           {@const drawChance = goal.odds?.drawProbability}
+          {@const copies = goal.odds?.copiesNeededFromPulls ?? goal.desiredCopies}
+          {@const copyLabel =
+            goal.actualCopies === undefined
+              ? requirement(goal)
+              : goal.desiredCopies + ' planned, ' + goal.actualCopies + ' actual'}
           <div
             class="goal-preview"
             data-pickup-id={goal.pickupId}
           >
             <PlannerPickupArt
               option={goal.option}
-              size={32}
+              size={multiple ? 20 : 32}
             />
             <span class="goal-identity">
               <strong title={goal.option.name}>{goal.option.name}</strong>
-              <small>
-                {#if goal.actualCopies !== undefined}
-                  {goal.desiredCopies} planned, {goal.actualCopies} actual
-                {:else}
-                  {requirement(goal)}
-                {/if}
-              </small>
+              {#if multiple}
+                <small
+                  class="goal-copies"
+                  title={copyLabel}
+                >
+                  <span class="sr-only">{copyLabel}</span>
+                  <span aria-hidden="true">
+                    {#if goal.actualCopies !== undefined}
+                      {goal.actualCopies}/{copies}
+                    {:else}
+                      ×{copies}
+                      {#if goal.odds?.crystalCopiesApplied}
+                        + {goal.odds.crystalCopiesApplied}
+                        <img
+                          src={itemIcon(goal.odds.crystalKind === 'gold' ? 145 : 144)}
+                          width="12"
+                          height="12"
+                          alt=""
+                        />
+                      {/if}
+                    {/if}
+                  </span>
+                </small>
+              {:else}
+                <small title={copyLabel}>{copyLabel}</small>
+              {/if}
             </span>
             {#if hasResults}
-              <strong
-                class="outcome"
-                class:met={goal.met}
-              >
-                {goal.actualCopies === undefined ? '-' : resultLabel(goal)}
-              </strong>
+              {#if multiple}
+                <strong
+                  class="outcome"
+                  class:met={goal.met}
+                >
+                  {goal.actualCopies === undefined ? '-' : resultLabel(goal)}
+                </strong>
+              {/if}
             {:else}
               <span
                 class="draw-odds"
                 class:goal-chance={!multiple}
               >
                 {#if drawChance === undefined}
-                  <small>Rates unavailable</small>
+                  <small title="Rates unavailable">{multiple ? '-' : 'Rates unavailable'}</small>
                 {:else}
                   <strong title={rateNote || undefined}>
                     <span class="sr-only">{rateNote} Draw chance</span>
@@ -149,19 +181,19 @@
           </div>
         {/each}
         {#if hasResults || multiple}
-          <span class="goal-chance joint">
-            {#if goals.length > 3}
-              <small>+{goals.length - 3} more</small>
-            {/if}
+          <span
+            class="goal-chance joint"
+            title={oddsBasis}
+          >
             {#if hasResults}
               <strong class:met={metGoals === goals.length}>{resultSummary}</strong>
             {:else}
               <small>
                 {goals.length === 2 ? 'Both' : 'All ' + goals.length}
                 {#if usesSpark}
-                  with {sparkLabel}
+                  <span>with {sparkLabel}</span>
                 {:else}
-                  / {oddsBasis}
+                  <span class="sr-only">in {oddsBasis}</span>
                 {/if}
               </small>
               <strong>
@@ -186,13 +218,15 @@
         <Button
           variant="secondary"
           size="sm"
-          icon="chevron"
+          icon={extraGoals ? undefined : 'chevron'}
           ariaLabel={'Pickup goals for ' + target.title}
           title={expanded ? 'Close pickup details' : 'Choose pickups and view detailed odds'}
           ariaExpanded={expanded}
           onclick={() => (expanded = !expanded)}
         >
-          {#if !goals.length}
+          {#if extraGoals}
+            <span title={extraGoals + ' more pickups'}>+{extraGoals}</span>
+          {:else if !goals.length}
             <span class="goal-chance">Choose pickups</span>
           {/if}
         </Button>

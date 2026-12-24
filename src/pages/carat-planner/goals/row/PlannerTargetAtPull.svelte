@@ -32,6 +32,7 @@
 
   interface Props {
     target: PlannerTarget;
+    bannerDates: string;
     projection: TargetProjection;
     gacha?: PlannerGachaEntry;
     paidOnly: boolean;
@@ -39,7 +40,7 @@
     onupdate?: (mutator: (target: PlannerTarget) => void) => void;
   }
 
-  let { target, projection, gacha, paidOnly, cardKind, onupdate }: Props = $props();
+  let { target, projection, bannerDates, gacha, paidOnly, cardKind, onupdate }: Props = $props();
 
   const stepUp = $derived(gacha?.step_up);
   const ticketKind = $derived(
@@ -141,6 +142,7 @@
       {/snippet}
       <div class="pull-date-popover">
         <strong>Pull date</strong>
+        <small>{bannerDates}</small>
         <SegmentedControl
           label={`Pull timing for ${target.title}`}
           compact
@@ -176,6 +178,7 @@
         <span class="balance-label">Carats before and after</span>
         <span
           class="carat-balance"
+          class:large={caratsBefore >= 100000}
           title={caratLabel}
         >
           <img
@@ -340,59 +343,81 @@
   .carat-balance {
     font-size: 12px;
     padding: 1px 0;
+    row-gap: 0;
+    line-height: 1.15;
+    text-align: right;
     background: transparent;
   }
   .carat-balance b {
     color: var(--text-secondary);
     font-weight: 500;
   }
-  @container planner-targets (min-width: 1190px) {
+  @container planner-targets (min-width: 1160px) {
     .at-pull {
       display: grid;
       grid-template-columns: var(--timing-columns);
     }
+  }
+  @container planner-targets (width < 870px) or (width >= 1160px) {
     .balance-label {
       display: none;
     }
   }
-  @container planner-targets (max-width: 800px) {
-    .at-pull {
-      display: grid;
-    }
-    .balance-label {
-      display: none;
-    }
-    .pull-date-trigger {
-      min-height: 24px;
-    }
-  }
-  @container planner-targets (max-width: 700px) {
-    .at-pull {
-      display: flex;
-    }
-    .pull-date-trigger {
-      min-height: 32px;
-    }
-    .carat-balance {
-      font-size: 11px;
-    }
-    .at-pull :global(.inspect .trigger) {
-      min-width: 0;
-      min-height: 32px;
-    }
-  }
-  @container planner-targets (max-width: 350px) or ((min-width: 1190px) and (max-width: 1283px)) {
+  @container planner-targets (width < 870px) or (1160px <= width < 1248px) {
     .timing-long {
       display: none;
     }
     .timing-short {
       display: inline;
     }
-  }
-  @container planner-targets (max-width: 350px) {
+    .carat-balance {
+      font-size: 11px;
+    }
     .carat-balance img {
       width: 14px;
       height: 14px;
+    }
+  }
+  .carat-balance.large {
+    display: grid;
+  }
+  .carat-balance img,
+  .carat-balance :global(svg) {
+    grid-row: 1 / 3;
+  }
+  .carat-balance em {
+    grid-area: 2 / 2;
+  }
+  @container planner-targets (336px <= width < 410px) {
+    .at-pull {
+      gap: 2px;
+    }
+    .pull-date-trigger {
+      padding-inline: 4px;
+    }
+    .carat-balance {
+      display: grid;
+    }
+    .carat-balance :global(svg) {
+      display: none;
+    }
+  }
+  @container planner-targets (336px <= width < 370px) {
+    .carat-balance.large {
+      font-size: 10px;
+      gap: 0;
+    }
+    .carat-balance.large img {
+      display: none;
+    }
+    .carat-balance.large b {
+      grid-area: 1 / 2;
+    }
+  }
+  @container planner-targets (width < 700px) {
+    .at-pull :global(.inspect .trigger) {
+      min-width: 0;
+      min-height: 32px;
     }
   }
 </style>

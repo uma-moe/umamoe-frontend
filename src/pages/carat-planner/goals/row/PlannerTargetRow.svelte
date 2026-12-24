@@ -161,7 +161,7 @@
     class="target-title"
     class:has-image={Boolean(bannerImage)}
     class:repeated-title={repeatsPickupNames}
-    title={displayTitle}
+    title={displayTitle + ', ' + bannerDates}
   >
     <div class="banner-media">
       {#if bannerImage}
@@ -191,7 +191,8 @@
                   size={17}
                 />
               </span>
-            {/if}{displayTitle}
+            {/if}
+            <span class="banner-name">{displayTitle}</span>
           </strong>
           {#if isPreliminary}
             <Badge tone="warning">Preliminary confirmed</Badge>
@@ -205,46 +206,6 @@
             size={13}
           />{bannerDates}
         </small>
-        {#if preliminarySummary}
-          <div class="preliminary-row-note">
-            <Icon
-              name="warning"
-              size={13}
-            />
-            <span>
-              Preliminary confirmed. Dates, pickups, and free pulls are still subject to change by
-              Cygames before official release.
-            </span>
-            {#if onopenpreliminary}
-              <button
-                type="button"
-                class="preliminary-row-link"
-                onclick={onopenpreliminary}
-              >
-                View changes
-              </button>
-            {/if}
-          </div>
-        {:else if mergedInto}
-          <div class="preliminary-row-note">
-            <Icon
-              name="warning"
-              size={13}
-            />
-            <span>
-              {`Absorbed into ${timelineDisplayTitle(mergedInto)} in preliminary data. Subject to change by Cygames.`}
-            </span>
-            {#if onswitchmerged}
-              <button
-                type="button"
-                class="preliminary-row-link"
-                onclick={() => onswitchmerged(target.id, mergedInto)}
-              >
-                Switch to merged banner
-              </button>
-            {/if}
-          </div>
-        {/if}
       </div>
       {#if target.notes}
         <span
@@ -260,6 +221,7 @@
     <PlannerTargetAtPull
       {target}
       {projection}
+      {bannerDates}
       {gacha}
       {paidOnly}
       {cardKind}
@@ -269,7 +231,7 @@
   <div class="target-controls">
     <div class="pull-count">
       <div class="pull-heading">
-        <span>Planned pulls</span>
+        <span>Pulls</span>
       </div>
       {#if stepUp}
         <SelectField
@@ -357,6 +319,43 @@
     {onremove}
     showCrystals={cardKind === 'support' && !stepUp}
   />
+  {#if preliminarySummary}
+    <div class="preliminary-row-note">
+      <Icon
+        name="warning"
+        size={13}
+      />
+      <span>Dates, pickups and free pulls may change before release.</span>
+      {#if onopenpreliminary}
+        <button
+          type="button"
+          class="preliminary-row-link"
+          onclick={onopenpreliminary}
+        >
+          View changes
+        </button>
+      {/if}
+    </div>
+  {:else if mergedInto}
+    <div class="preliminary-row-note">
+      <Icon
+        name="warning"
+        size={13}
+      />
+      <span>
+        {`Absorbed into ${timelineDisplayTitle(mergedInto)} in preliminary data. Subject to change by Cygames.`}
+      </span>
+      {#if onswitchmerged}
+        <button
+          type="button"
+          class="preliminary-row-link"
+          onclick={() => onswitchmerged(target.id, mergedInto)}
+        >
+          Switch to merged banner
+        </button>
+      {/if}
+    </div>
+  {/if}
   {#if past}
     <div
       class="past-note"

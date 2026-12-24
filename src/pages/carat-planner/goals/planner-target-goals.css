@@ -29,7 +29,9 @@ small {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.2;
 }
 .goal-preview {
   min-width: 0;
@@ -37,43 +39,78 @@ small {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
 }
 .goal-identity {
   min-width: 0;
   display: grid;
-  line-height: 1.3;
+  gap: 2px;
 }
-.goal-identity > strong {
+.goal-identity > strong,
+.goal-identity > small {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .draw-odds {
   display: grid;
+  gap: 2px;
   text-align: right;
   font-size: 14px;
   color: var(--accent-primary);
-}
-.draw-odds > small {
-  font-size: 11px;
+  white-space: nowrap;
 }
 .spark,
 .met {
   color: var(--color-success);
 }
+.multiple,
+.recorded {
+  grid-template-columns: minmax(0, 1fr) 66px;
+  gap: 2px 6px;
+}
+.multiple .goal-preview {
+  gap: 4px;
+  grid-column: 1;
+}
+.multiple .goal-identity {
+  grid-template-columns: minmax(0, auto) auto;
+  justify-content: start;
+  gap: 6px;
+  align-items: center;
+}
+.goal-copies > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.multiple .draw-odds,
+.outcome {
+  font-size: 12px;
+  min-width: 44px;
+  text-align: right;
+}
 .joint {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  column-gap: 6px;
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 3px;
+  grid-area: 1 / 2 / -1;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  gap: 2px;
+  padding-left: 5px;
+  min-height: 32px;
+  border-left: 1px solid var(--border-subtle);
   font-size: 12px;
 }
-.joint > small:first-child {
-  margin-right: auto;
+.joint small > span:not(.sr-only) {
+  display: block;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.multiple {
+  grid-template-rows: repeat(2, 20px);
+}
+.recorded .joint,
+.joint > strong:only-child {
+  font-size: 11px;
 }
 .goal-workspace {
   grid-column: 1/-1;
@@ -83,9 +120,37 @@ small {
   grid-template-columns: minmax(270px, 0.58fr) minmax(0, 1.42fr);
   border-top: 1px solid var(--border-subtle);
 }
-@container planner-targets (min-width: 1190px) {
-  .pickup-cell {
-    padding-right: 12px;
+@container planner-targets (width < 380px) or (1160px <= width < 1240px) {
+  .multiple .goal-identity > strong,
+  .multiple .draw-odds {
+    font-size: 11px;
+  }
+  .multiple,
+  .recorded {
+    column-gap: 4px;
+    grid-template-columns: minmax(0, 1fr) 62px;
+  }
+}
+@container planner-targets (width < 336px) {
+  .goal-identity > strong,
+  .joint strong {
+    font-size: 11px;
+  }
+  .joint {
+    padding-left: 2px;
+  }
+  .multiple .goal-preview {
+    gap: 3px;
+  }
+  .multiple .goal-identity {
+    gap: 3px;
+  }
+  .multiple .draw-odds {
+    font-size: 11px;
+    min-width: 40px;
+  }
+  .draw-odds small {
+    font-size: 10px;
   }
 }
 @media (max-width: 1100px) {
@@ -96,11 +161,5 @@ small {
 @media (max-width: 768px) {
   .goal-workspace {
     display: block;
-  }
-}
-@container planner-targets (max-width: 700px) {
-  .pickup-cell {
-    border-top: 1px solid var(--border-subtle);
-    padding-top: 6px;
   }
 }

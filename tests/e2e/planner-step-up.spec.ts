@@ -119,7 +119,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   const progress = target.getByRole('combobox', { name: 'Step-up progress', exact: true });
   await progress.click();
   await target
-    .getByRole('option', { name: 'Step 2 (20 pulls, 1,200 paid Carats)', exact: true })
+    .getByRole('option', { name: 'Step 2 (20 pulls) 1,200 paid Carats', exact: true })
     .click();
 
   await expect(target.locator('.funding')).toContainText('20 planned pulls');
@@ -130,7 +130,8 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
     'Free Carats left'
   );
   await page.reload();
-  await expect(progress).toContainText('Step 2 (20 pulls');
+  await expect(progress).toContainText('Step 2 (20 pulls)');
+  await expect(progress).toContainText('1,200 paid Carats');
   await expect(target.locator('.funding')).toContainText('20 planned pulls');
   await expect(target.locator('.goal-previews')).toContainText('2 copies required');
   await target.getByLabel(`Pickup goals for ${event.title}`, { exact: true }).click();
@@ -155,7 +156,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
 
   await target.getByRole('combobox', { name: 'Actual step-up progress', exact: true }).click();
   await target
-    .getByRole('option', { name: 'Step 1 (10 pulls, 500 paid Carats)', exact: true })
+    .getByRole('option', { name: 'Step 1 (10 pulls) 500 paid Carats', exact: true })
     .click();
 
   await expect(target.locator('.funding')).toContainText('10 / 20 done');
@@ -173,7 +174,8 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.locator('.goal-chance > strong')).toHaveText('0/1 goals met');
   await actualCopies.fill('');
   await expect(target.locator('.goal-chance > strong')).toHaveText('Copies not recorded');
-  await expect(progress).toContainText('Step 2 (20 pulls');
+  await expect(progress).toContainText('Step 2 (20 pulls)');
+  await expect(progress).toContainText('1,200 paid Carats');
   await target
     .getByRole('dialog', { name: 'Actual results', exact: true })
     .screenshot({ path: info.outputPath('actual-step-up.png') });

@@ -4,12 +4,12 @@
   grid-template-areas: 'title pickups balance pulls funding records actions';
   grid-template-columns: var(--banner-columns);
   align-items: center;
-  padding: 8px 10px;
+  padding: 5px 10px;
   column-gap: 8px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-1);
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 76px;
+  contain-intrinsic-block-size: auto 56px;
 }
 .target:has(:global([aria-expanded='true'])) {
   content-visibility: visible;
@@ -91,7 +91,7 @@
 .banner-identity {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 .banner-heading {
   display: flex;
@@ -101,9 +101,16 @@
   min-width: 0;
 }
 .banner-heading > strong {
-  font-size: 0.84rem;
+  min-width: 0;
+  font-size: 12px;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+}
+.banner-name {
+  display: block;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .banner-heading > strong.paid {
   display: flex;
@@ -112,6 +119,7 @@
   color: var(--color-gold);
 }
 .preliminary-row-note {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -140,11 +148,13 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.paid > span {
+.paid > span[aria-label] {
   display: flex;
   flex: none;
 }
 .date {
+  white-space: nowrap;
+  line-height: 13px;
   display: flex;
   align-items: center;
   gap: 3px 5px;
@@ -159,6 +169,7 @@
   grid-area: pulls;
   min-width: 0;
   --control-height: 32px;
+  --select-description-color: var(--text-secondary);
 }
 .pull-count {
   min-width: 0;
@@ -185,7 +196,7 @@
 .stepper :global(.ui-button:last-child) {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
-@container planner-targets (min-width: 701px) {
+@container planner-targets (min-width: 700px) {
   .stepper :global(.ui-button:nth-child(-n + 2)) {
     border-right: 0;
   }
@@ -220,84 +231,87 @@
 .past-note small {
   font-size: 10px;
 }
-@container planner-targets (min-width: 1190px) {
-  .pull-heading,
-  .repeated-title .banner-heading {
+.pull-heading {
+  display: none;
+}
+.repeated-title .banner-heading {
+  display: none;
+}
+@container planner-targets (min-width: 1160px) {
+  .has-image:not(.repeated-title) .date {
     display: none;
   }
   .target-title.has-image {
     grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
+    gap: 1px;
   }
   .banner-media {
-    max-width: 154px;
-  }
-  .banner-identity {
-    gap: 2px;
+    max-width: 124px;
   }
   .banner-heading > strong {
-    font-size: 12px;
+    line-height: 13px;
+  }
+  .target {
+    min-height: 56px;
   }
 }
-@container planner-targets (max-width: 1189px) {
-  .date :global(svg) {
+@container planner-targets (width < 1160px) {
+  .target-title:not(.repeated-title) .date :global(svg) {
     display: none;
   }
+  .repeated-title .date {
+    font-size: 11px;
+  }
   .target {
     grid-template-areas:
-      'title title balance records actions'
-      'pulls funding pickups pickups pickups';
-    grid-template-columns: 222px minmax(0, 1fr) 276px 68px 68px;
-    row-gap: 6px;
+      'title pickups pickups records'
+      'balance pulls funding actions';
+    grid-template-columns: minmax(220px, 1.15fr) minmax(202px, 1fr) minmax(150px, 0.8fr) 68px;
+    grid-template-rows: minmax(42px, auto) auto;
+    row-gap: 4px;
+    contain-intrinsic-block-size: auto 92px;
   }
   .target-title {
-    gap: 8px;
-    grid-template-columns: 132px minmax(0, 1fr);
+    gap: 6px;
+    grid-template-columns: clamp(94px, 13cqi, 146px) minmax(0, 1fr);
+  }
+  .pull-count {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .stepper,
+  .pull-count :global(.field) {
+    flex: 1;
+    min-width: 0;
   }
 }
-@container planner-targets (max-width: 800px) {
-  .target {
-    grid-template-areas:
-      'title title balance records actions'
-      'pulls funding pickups pickups pickups';
-    grid-template-columns: 202px minmax(0, 1fr) 196px 68px 68px;
-  }
-  .target-title {
-    grid-template-columns: 116px minmax(0, 1fr);
+@container planner-targets (870px <= width < 1160px) {
+  .target:not(.step-up) .pull-heading {
+    display: block;
   }
 }
-@container planner-targets (max-width: 700px) {
+@container planner-targets (width < 700px) {
   .target {
     grid-template-areas:
-      'title title records'
-      'balance balance actions'
-      'pulls funding funding'
-      'pickups pickups pickups';
-    grid-template-columns: 80px minmax(0, 1fr) 84px;
-    gap: 5px 6px;
-    padding: 8px;
+      'title title records actions'
+      'balance pulls funding funding'
+      'pickups pickups pickups pickups';
+    grid-template-columns: minmax(192px, 1fr) 80px 68px 68px;
+    grid-template-rows: auto auto minmax(42px, auto);
+    gap: 4px 6px;
+    padding: 6px 8px;
+    contain-intrinsic-block-size: auto 130px;
   }
   .target.step-up {
-    grid-template-areas:
-      'title title records'
-      'balance balance actions'
-      'pulls pulls pulls'
-      'funding funding funding'
-      'pickups pickups pickups';
+    grid-template-columns: minmax(192px, 1fr) minmax(118px, 0.75fr) 68px 68px;
   }
   .target-title {
-    grid-template-columns: clamp(72px, 22cqi, 126px) minmax(0, 1fr);
-    gap: 6px;
+    grid-template-columns: clamp(62px, calc(100cqi - 274px), 126px) minmax(0, 1fr);
     min-height: 32px;
   }
   .banner-media > img {
     border: 0;
-  }
-  .banner-identity {
-    gap: 2px;
-  }
-  .banner-heading > strong {
-    font-size: 12px;
   }
   .stepper {
     display: block;
@@ -312,9 +326,62 @@
     padding: 6px 0;
   }
 }
+@container planner-targets (width < 496px) {
+  .repeated-title .date :global(svg) {
+    display: none;
+  }
+  .target {
+    grid-template-areas:
+      'title title records'
+      'balance balance actions'
+      'pulls funding funding'
+      'pickups pickups pickups';
+    grid-template-columns: 122px minmax(0, 1fr) 68px;
+    grid-template-rows: auto auto auto minmax(42px, auto);
+    contain-intrinsic-block-size: auto 164px;
+  }
+  .target.step-up {
+    grid-template-columns: minmax(126px, 0.9fr) minmax(0, 1fr) 68px;
+  }
+  .target.step-up .target-title.has-image {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+  .step-up .target-controls {
+    --select-label-size: 11px;
+  }
+  .step-up .target-controls :global(.select-control) {
+    padding-inline: 5px;
+    gap: 2px;
+  }
+}
+@container planner-targets (336px <= width < 496px) {
+  /* The 80px pull field and the 68px pair of actions share a grid track. */
+  .target:not(.step-up) {
+    grid-template-areas:
+      'title title records records actions'
+      'balance pulls pulls funding funding'
+      'pickups pickups pickups pickups pickups';
+    grid-template-columns: minmax(0, 1fr) 44px 30px 32px 68px;
+    grid-template-rows: auto auto minmax(42px, auto);
+    contain-intrinsic-block-size: auto 128px;
+  }
+}
+@container planner-targets (width < 336px) {
+  .target:not(.step-up) .pull-heading {
+    display: block;
+  }
+  .target-controls .stepper {
+    flex: 0 0 80px;
+  }
+}
+@container planner-targets (width < 700px) {
+  .target.past {
+    grid-template-rows: auto;
+  }
+}
 @media (max-width: 767px) {
   .target {
-    margin-bottom: 6px;
+    margin-bottom: 5px;
     border: 1px solid var(--border-primary);
     border-radius: var(--radius-md);
   }

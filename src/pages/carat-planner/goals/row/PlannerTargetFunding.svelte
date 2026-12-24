@@ -68,6 +68,7 @@
 <span
   class="funding"
   class:short={projection.shortfallJewels > 0}
+  class:large={projection.plannedPulls >= 1000}
 >
   <Icon
     name={projection.shortfallJewels > 0 ? 'warning' : 'check'}
@@ -170,9 +171,14 @@
       font-size: 10px;
     }
   }
-  @container planner-targets (max-width: 370px) {
+  @container planner-targets (width < 496px) {
     .funding :global(svg) {
       display: none;
+    }
+  }
+  @container planner-targets (336px <= width < 496px) or (1160px <= width < 1248px) {
+    .funding.large strong {
+      font-size: 11px;
     }
   }
 </style>
