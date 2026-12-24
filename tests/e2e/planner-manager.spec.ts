@@ -7,12 +7,13 @@ test('Planner menus retain source actions, keyboard navigation, selected plans a
 }) => {
   await mockPlannerControls(page);
   await page.goto('/timeline?tab=carat-planner');
-  const picker = page.getByRole('button', { name: 'Selected plan', exact: true }),
+  const planName = page.getByRole('textbox', { name: 'Plan name', exact: true });
+  const picker = page.getByRole('button', { name: 'Plans', exact: true }),
     more = page.getByRole('button', { name: 'More plan actions', exact: true });
 
   if (page.viewportSize()!.width > 768) {
     const selectBox = await picker.boundingBox(),
-      nameBox = await page.getByRole('textbox', { name: 'Plan name', exact: true }).boundingBox();
+      nameBox = await planName.boundingBox();
 
     expect(selectBox!.y).toBeCloseTo(nameBox!.y, 1);
     expect(selectBox!.height).toBe(nameBox!.height);
@@ -28,6 +29,7 @@ test('Planner menus retain source actions, keyboard navigation, selected plans a
     'Delete plan'
   ]);
   await expect(menu.getByRole('menuitem', { name: 'Delete plan' })).toBeDisabled();
+  await expect(menu.getByRole('menuitem', { name: 'Share plan' })).toBeFocused();
   await page.keyboard.press('End');
   await expect(menu.getByRole('menuitem', { name: 'Import plan' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -45,12 +47,12 @@ test('Planner menus retain source actions, keyboard navigation, selected plans a
 
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
-  await expect(picker).toHaveText('New plan');
+  await expect(planName).toHaveValue('New plan');
   await expect(picker).toBeFocused();
-  await page.getByRole('textbox', { name: 'Plan name', exact: true }).fill('My second plan');
+  await planName.fill('My second plan');
   await more.click();
   await menu.getByRole('menuitem', { name: 'Duplicate plan' }).click();
-  await expect(picker).toHaveText('My second plan copy');
+  await expect(planName).toHaveValue('My second plan copy');
   const saved = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('carat-planner-plans-v1')!));
 
@@ -68,7 +70,7 @@ test('Planner menus retain source actions, keyboard navigation, selected plans a
   page.once('dialog', (dialog) => void dialog.accept());
   await menu.getByRole('menuitem', { name: 'Delete plan' }).click();
   await expect.poll(async () => (await saved()).plans.length).toBe(2);
-  await expect(picker).toHaveText('Controls plan');
+  await expect(planName).toHaveValue('Controls plan');
   if (page.viewportSize()!.width < 600) await page.setViewportSize({ width: 320, height: 844 });
   await more.click();
   const bounds = await menu.boundingBox();

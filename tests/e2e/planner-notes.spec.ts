@@ -66,7 +66,7 @@ test('Banner notes save while typing and survive closing, reload, JSON export/im
     .locator('input[type="file"]')
     .setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from(json) });
 
-  await expect(page.getByRole('button', { name: 'Selected plan', exact: true })).toHaveText(
+  await expect(page.getByRole('textbox', { name: 'Plan name', exact: true })).toHaveValue(
     'Controls plan 2'
   );
 

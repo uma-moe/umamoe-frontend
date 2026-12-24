@@ -2,7 +2,7 @@
   container: forecast / inline-size;
   min-width: 0;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--surface-1);
 }
 .forecast.open {
@@ -210,5 +210,16 @@
   }
   .forecast-mode :global(.segments button) {
     flex: 1;
+  }
+}
+@container forecast (max-width: 355px) {
+  .forecast-shortfall {
+    white-space: normal;
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .shortfall-banner {
+    max-width: 100%;
+    white-space: nowrap;
   }
 }

@@ -453,6 +453,16 @@
       />
     </PlannerManager>
     <PlannerProjectionSummary {projection} />
+    <PlannerSetup
+      {plan}
+      {events}
+      {resources}
+      {effectiveRewards}
+      {incomeGroups}
+      income={incomeProjection}
+      loading={loader.loading}
+      oncommit={commit}
+    />
   </section>
   {#if cloudStatus.kind === 'reverted'}
     <div
@@ -552,16 +562,6 @@
       {/if}
     </section>
   {/if}
-  <PlannerSetup
-    {plan}
-    {events}
-    {resources}
-    {effectiveRewards}
-    {incomeGroups}
-    income={incomeProjection}
-    loading={loader.loading}
-    oncommit={commit}
-  />
   {#if activeTargets.length && forecastPlacement === 'above'}
     <PlannerForecastChart
       {plan}

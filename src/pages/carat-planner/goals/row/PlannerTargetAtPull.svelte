@@ -183,7 +183,6 @@
         />
         <b>{caratsBefore.toLocaleString()}</b>
         <em>→ {caratsAfter.toLocaleString()}</em>
-        <span>left</span>
         <Icon
           name="chevron"
           size={12}
@@ -266,8 +265,7 @@
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
     color: var(--text-secondary);
-    font-size: 11px;
-    min-height: 28px;
+    font-size: 10px;
     font-weight: 700;
     line-height: 1.25;
     white-space: nowrap;
@@ -291,33 +289,10 @@
     font-size: 11px;
     line-height: 1.35;
   }
-  .carat-balance {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 28px;
-    padding: 2px 6px;
-    border: 1px solid var(--factor-field-border);
-    border-radius: var(--radius-sm);
-    background: var(--factor-field-bg);
-    white-space: nowrap;
-    font-size: 12px;
-  }
   .carat-balance:hover {
-    border-color: var(--border-secondary);
+    color: var(--accent-primary);
   }
-  .carat-balance > span {
-    color: var(--text-secondary);
-    font-size: 11px;
-  }
-  .carat-balance b {
-    font-weight: 500;
-    color: var(--text-secondary);
-  }
-  .carat-balance em {
-    font-weight: 700;
-    color: var(--text-primary);
-  }
+  .carat-balance,
   .at-pull > span {
     display: inline-flex;
     align-items: center;
@@ -331,6 +306,7 @@
     object-fit: contain;
   }
   .at-pull em {
+    color: var(--text-secondary);
     font-style: normal;
   }
   @media (max-width: 767px) {
@@ -338,15 +314,11 @@
       grid-column: 1/-1;
       grid-row: 2;
       margin-top: 2px;
+      gap: 3px;
+      font-size: 10px;
     }
     .at-pull :global(.inspect .trigger) {
       min-width: 0;
-      min-height: var(--touch-target);
-    }
-    .carat-balance,
-    .pull-date-trigger {
-      gap: 3px;
-      padding-inline: 4px;
       min-height: var(--touch-target);
     }
   }

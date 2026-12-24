@@ -311,13 +311,13 @@ test('Carats at pull shows actual spending after tickets and respects the paid C
   await page.goto('/timeline?tab=carat-planner');
   const row = page.locator('[data-target-id="first"]');
   const balance = row.locator('.carat-balance');
-  await expect(balance).toHaveText('1,800 → 300 left');
+  await expect(balance).toHaveText('1,800 → 300');
   await expect(balance).toHaveAttribute('title', /1,500 spent.*Paid Carats are reserved/);
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('5');
-  await expect(balance).toHaveText('1,800 → 1,800 left');
+  await expect(balance).toHaveText('1,800 → 1,800');
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('20');
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await row.getByRole('checkbox', { name: 'Allow paid Carats', exact: true }).check();
-  await expect(balance).toHaveText('1,800 → 0 left');
+  await expect(balance).toHaveText('1,800 → 0');
   await expect(balance).toHaveAttribute('title', /1,800 spent/);
 });

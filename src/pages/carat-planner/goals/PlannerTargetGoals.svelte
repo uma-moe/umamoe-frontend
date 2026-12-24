@@ -179,52 +179,51 @@
         </small>
       </span>
     </span>
-    <small class="goals-label">Goals</small>
-    <span class="goal-previews">
-      {#each goals.slice(0, 3) as goal (goal.pickupId)}
-        <span class="goal-preview">
-          <PlannerPickupArt
-            option={goal.option}
-            size={30}
-            fallbackImage={target.imagePath}
-          />
-          <span>
-            <span>{goal.option.name}</span>
-            <small>
-              {#if goal.actualCopies !== undefined}
-                {goal.desiredCopies} planned,
-                <strong class="actual-copies">
-                  {goal.actualCopies} actual
-                </strong>
-              {:else}
-                {requirement(goal)}
-              {/if}
-            </small>
+    {#if goals.length}
+      <small class="goals-label">Goals</small>
+      <span class="goal-previews">
+        {#each goals.slice(0, 3) as goal (goal.pickupId)}
+          <span class="goal-preview">
+            <PlannerPickupArt
+              option={goal.option}
+              size={30}
+              fallbackImage={target.imagePath}
+            />
+            <span>
+              <span>{goal.option.name}</span>
+              <small>
+                {#if goal.actualCopies !== undefined}
+                  {goal.desiredCopies} planned,
+                  <strong class="actual-copies">
+                    {goal.actualCopies} actual
+                  </strong>
+                {:else}
+                  {requirement(goal)}
+                {/if}
+              </small>
+            </span>
+            <b
+              class:met={hasResults && goal.met}
+              aria-label={hasResults
+                ? `${goal.option.name}: ${resultLabel(goal)}`
+                : oddsLabel(goal.option.name, goal.odds)}
+            >
+              {hasResults
+                ? goal.actualCopies === undefined
+                  ? '-'
+                  : resultLabel(goal)
+                : percent(goal.odds?.probability)}
+            </b>
           </span>
-          <b
-            class:met={hasResults && goal.met}
-            aria-label={hasResults
-              ? `${goal.option.name}: ${resultLabel(goal)}`
-              : oddsLabel(goal.option.name, goal.odds)}
-          >
-            {hasResults
-              ? goal.actualCopies === undefined
-                ? '-'
-                : resultLabel(goal)
-              : percent(goal.odds?.probability)}
-          </b>
-        </span>
-      {/each}
-      {#if !goals.length}
-        <small>Choose featured pickups</small>
-      {/if}
-      {#if goals.length > 3}
-        <small class="more-desktop">+{goals.length - 3} more</small>
-      {/if}
-      {#if goals.length > 1}
-        <small class="more-mobile">+{goals.length - 1} more</small>
-      {/if}
-    </span>
+        {/each}
+        {#if goals.length > 3}
+          <small class="more-desktop">+{goals.length - 3} more</small>
+        {/if}
+        {#if goals.length > 1}
+          <small class="more-mobile">+{goals.length - 1} more</small>
+        {/if}
+      </span>
+    {/if}
     <span
       class="goal-chance"
       class:strong={hasResults

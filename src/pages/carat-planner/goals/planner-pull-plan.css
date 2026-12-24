@@ -318,6 +318,14 @@
     align-items: center;
     gap: 6px;
   }
+  .targets > header:has(.era-filter-control):not(:has(.era-mode-control)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 48%);
+  }
+  .era-toolbar:not(:has(.era-mode-control)) {
+    grid-column: 2;
+    grid-row: 1;
+  }
   .anniversary-marker {
     flex-wrap: wrap;
     gap: 4px 8px;
@@ -337,10 +345,15 @@
     justify-content: space-between;
   }
   .plan-heading {
-    width: 100%;
-    justify-content: space-between;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .plan-heading span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .target-bulk {
+    grid-column: 1 / -1;
     width: 100%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

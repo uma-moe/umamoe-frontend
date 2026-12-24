@@ -1,28 +1,20 @@
 .manager {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 12px;
+  grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .identity {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   gap: 8px;
 }
 .plan-picker {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
   --menu-width: 100%;
-}
-.plan-picker > span {
-  color: var(--color-text);
-  font-size: var(--font-sm);
-  font-weight: 600;
-  line-height: 1.2;
 }
 .actions {
   min-width: 0;
@@ -53,7 +45,7 @@
 .file {
   display: none;
 }
-@container planner-workbench (max-width: 880px) {
+@container planner-workbench (max-width: 760px) {
   .manager {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
@@ -85,7 +77,13 @@
     min-width: var(--control-height);
   }
 }
-@container planner-workbench (max-width: 360px) {
+@container planner-workbench (max-width: 440px) {
+  .identity {
+    gap: 6px;
+  }
+  .identity :global(input) {
+    text-overflow: ellipsis;
+  }
   .plan-picker :global(.trigger > svg:first-child) {
     display: none;
   }

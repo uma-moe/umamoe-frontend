@@ -81,9 +81,7 @@ test('Planner names remain drafts until blur, normalize once and retain the orig
   await expect(name).toHaveAttribute('maxlength', '80');
   await expect(name).toHaveAttribute('autocomplete', 'off');
   await name.fill('  My new name  ');
-  await expect(page.getByRole('button', { name: 'Selected plan', exact: true })).toHaveText(
-    'My new name'
-  );
+  await expect(name).toHaveValue('  My new name  ');
 
   expect(await stored(page)).toEqual(before);
   expect(saves).toHaveLength(savedCount);

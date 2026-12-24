@@ -36,12 +36,6 @@
 </script>
 
 <div class="picker">
-  <span
-    class="picker-label"
-    aria-hidden="true"
-  >
-    Add a banner
-  </span>
   <Combobox
     id="planner-banner"
     label="Search character, support, or paid banners"
@@ -52,7 +46,7 @@
     batchSize={40}
     bind:query
     options={bannerOptions}
-    placeholder="Search names, banner types, or reruns…"
+    placeholder="Search for a banner to add…"
     clearLabel="Clear banner search"
     emptyText={events.length
       ? 'No banners match this search and type.'
@@ -104,11 +98,6 @@
     display: grid;
     gap: 6px;
   }
-  .picker-label {
-    font-size: var(--font-sm);
-    font-weight: 600;
-    line-height: 1.2;
-  }
   .picker :global(.combo-panel) {
     max-height: min(320px, 46dvh);
   }
@@ -157,12 +146,9 @@
     color: var(--accent-primary);
     font-size: 10px;
   }
-  @container planner-workbench (max-width: 880px) {
+  @container planner-workbench (max-width: 760px) {
     .picker {
       grid-column: 1 / -1;
-    }
-    .picker-label {
-      display: none;
     }
   }
   @media (max-width: 680px) {

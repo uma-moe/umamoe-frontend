@@ -84,6 +84,7 @@
   }: Props = $props();
 
   const event = $derived(findPlannerTargetEvent(target, events));
+  const bannerImage = $derived(event?.image ?? target.imagePath);
   const mergedInto = $derived(
     event ? undefined : findMergedPlannerTarget(target, events)?.destination
   );
@@ -139,12 +140,12 @@
 >
   <div
     class="target-title"
-    class:has-image={Boolean(target.imagePath)}
+    class:has-image={Boolean(bannerImage)}
   >
     <div class="banner-media">
-      {#if target.imagePath}
+      {#if bannerImage}
         <img
-          src={target.imagePath}
+          src={bannerImage}
           width="512"
           height="125"
           loading="lazy"

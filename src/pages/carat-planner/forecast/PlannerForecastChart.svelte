@@ -162,6 +162,11 @@
       : undefined
   );
 
+  const plotHeight = $derived.by(() => {
+    if (chartExpanded) return 460;
+    return compact ? 174 : 208;
+  });
+
   const throughDate = $derived(forecast ? forecastDate.format(forecast.endTimestamp) : '');
 
   const shortfallSummary = $derived.by(() => {
@@ -407,7 +412,7 @@
             <LazyEChartsSurface
               option={chartOption}
               label={chartLabel}
-              height={chartExpanded ? 460 : compact ? 205 : 240}
+              height={plotHeight}
               dismissTouchTooltip
               onaxishover={(value) => (hoveredTimestamp = value)}
               onaxisclick={handleAxisClick}

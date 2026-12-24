@@ -1,13 +1,11 @@
 .setup {
   container: assumptions / inline-size;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
+  border-top: 1px solid var(--border-subtle);
 }
 .assumption-bar {
   width: 100%;
-  min-height: 48px;
+  min-height: 42px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -19,6 +17,13 @@
   text-align: left;
   cursor: pointer;
 }
+.assumption-bar:hover {
+  background: var(--surface-2);
+}
+.assumption-bar:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
 .assumption-title {
   min-width: 0;
   display: flex;
@@ -29,7 +34,7 @@
   color: var(--accent-primary);
 }
 .assumption-title strong {
-  font-size: 14px;
+  font-size: 13px;
 }
 .preset,
 .assumption-summary {

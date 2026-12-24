@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures/test';
-import { mockTimeline } from './fixtures/api';
+import { mockTimeline, mockGameArt } from './fixtures/api';
 import { mockPlannerControls, plannerControlsPlan } from './fixtures/planner-controls';
 
 test('Planner Balance keeps Angular resource groups, editable values and compact mobile controls', async ({
@@ -594,6 +594,7 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   isMobile
 }, testInfo) => {
   await mockTimeline(page);
+  await mockGameArt(page);
   await page.route('**/resources/test/banner_timeline.json*', (route) =>
     route.fulfill({
       json: {
@@ -611,6 +612,7 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
             id: 'b1',
             type: 'character_banner',
             title: 'Banner Alpha',
+            image_path: 'assets/images/character/banner/2021_30006.webp',
             global_release_date: '2026-09-15T00:00:00Z',
             jp_release_date: '2026-09-15T00:00:00Z',
             estimated_end_date: '2026-09-25T00:00:00Z',
@@ -620,6 +622,7 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
             id: 'b2',
             type: 'support_card_banner',
             title: 'Banner Beta',
+            image_path: 'assets/images/support/banner/2021_30011.webp',
             global_release_date: '2026-10-15T00:00:00Z',
             jp_release_date: '2026-10-15T00:00:00Z',
             estimated_end_date: '2026-10-25T00:00:00Z',
@@ -686,6 +689,19 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   }, plan);
 
   await page.goto('/timeline?tab=carat-planner');
+  const firstBanner = page.locator('[data-target-id="t1"]');
+  const artwork = firstBanner.locator('.banner-media img');
+  await expect(artwork).toBeVisible();
+  await expect(artwork).toHaveAttribute('src', /character\/banner\/2021_30006\.webp$/);
+  await expect(page.locator('[data-target-id="t2"] .banner-media img')).toBeVisible();
+  await expect(page.locator('[data-target-id="t3"] .banner-media')).toBeHidden();
+
+  const imageBox = await artwork.boundingBox();
+  const headingBox = await firstBanner.locator('.banner-heading').boundingBox();
+  if (!imageBox || !headingBox) throw new Error('Missing banner artwork or title');
+
+  expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(headingBox.x);
+
   const forecast = page.getByRole('region', { name: 'Carat forecast', exact: true });
   await expect(forecast).toBeVisible();
   await expect(forecast.locator('svg').first()).toBeVisible();

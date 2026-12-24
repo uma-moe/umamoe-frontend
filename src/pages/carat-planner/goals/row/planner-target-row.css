@@ -67,8 +67,9 @@
 }
 .banner-media > img {
   display: block;
-  width: 148px;
-  height: 48px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 512 / 138;
   object-fit: contain;
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
@@ -271,9 +272,6 @@
   .target-title {
     grid-template-columns: 128px minmax(0, 1fr);
   }
-  .banner-media > img {
-    width: 128px;
-  }
   .target-controls {
     border-left: 0;
     border-top: 1px solid var(--border-subtle);
@@ -316,8 +314,6 @@
     grid-row: 1;
   }
   .banner-media > img {
-    width: 80px;
-    height: 32px;
     border: 0;
     border-radius: 5px;
   }

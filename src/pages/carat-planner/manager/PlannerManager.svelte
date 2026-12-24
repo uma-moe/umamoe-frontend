@@ -146,10 +146,8 @@
 <header class="manager">
   <div class="identity">
     <div class="plan-picker">
-      <span>Selected plan</span>
       <Menu
-        label={displayedName}
-        ariaLabel="Selected plan"
+        label="Plans"
         menuLabel="Select a plan"
         icon="book"
         items={planOptions}
@@ -159,6 +157,9 @@
     <TextField
       id="planner-name"
       label="Plan name"
+      hideLabel
+      suffixIcon="edit"
+      placeholder="Plan name"
       maxlength={80}
       autocomplete="off"
       value={displayedName}

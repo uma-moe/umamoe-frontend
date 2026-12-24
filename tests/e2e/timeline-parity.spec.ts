@@ -153,7 +153,7 @@ test('Timeline and Planner preserve configured pulls and goals through remove, r
     .click();
 
   await expect(target).toHaveCount(0);
-  await expect(page.getByText('Your plan is ready for its first banner')).toBeVisible();
+  await expect(page.getByText('Add your first banner', { exact: true })).toBeVisible();
   await page
     .getByRole('combobox', { name: 'Search character, support, or paid banners' })
     .fill('McQueen');
@@ -207,6 +207,7 @@ test('Planner search re-enables rewards inferred from the shared resource and re
   );
 
   const initial = createPlan('Reward plan');
+  initial.projectionStartDate = '2026-09-01';
   initial.disabledRewardIds = ['banner-gift'];
   initial.disabledEventIds = ['detail-banner'];
   await page.addInitScript(
@@ -296,7 +297,7 @@ for (const change of ['none', 'disable', 'switch plan'] as const) {
     ).toBeVisible();
 
     if (change === 'switch plan') {
-      await page.getByRole('button', { name: 'Selected plan', exact: true }).click();
+      await page.getByRole('button', { name: 'Plans', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Add plan', exact: true }).click();
     }
 
@@ -407,7 +408,7 @@ test('Carat Planner accepts the compatible banner query and remains contained on
   ).toBeVisible();
 
   await page.getByRole('tab', { name: 'Income', exact: true }).click();
-  await expect(page.getByText('Daily login')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Daily login / })).toBeVisible();
   const account = page.getByRole('button', { name: /^Account & recurring/ });
   await expect(account).toHaveAttribute('aria-expanded', 'false');
   await account.click();
