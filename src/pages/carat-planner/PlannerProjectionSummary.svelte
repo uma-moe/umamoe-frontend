@@ -36,7 +36,11 @@
       {/if}
     </span>
   </div>
-  <div>
+  <div
+    title={projection.balances.paidJewels > 0
+      ? `${projection.balances.freeJewels.toLocaleString()} free Carats, ${projection.balances.paidJewels.toLocaleString()} paid Carats remaining`
+      : undefined}
+  >
     <Icon
       name="diamond"
       size={18}

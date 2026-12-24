@@ -46,8 +46,10 @@
   const pickLimit = $derived(selectBannerPickLimit(gacha));
   const options = $derived(plannerGoalOptions(target, gacha, cardKind, events, catalog));
   const goals = $derived(plannerGoalViews(target, stepUp, options, projection));
-  const hasResults = $derived(target.actualPulls !== undefined || Boolean(target.actualCopies));
+  const isCompleted = $derived(Boolean(projection.completed));
   const recordedGoals = $derived(goals.filter((goal) => goal.actualCopies !== undefined).length);
+  const hasResults = $derived(isCompleted || recordedGoals > 0);
+  const inProgress = $derived(!isCompleted && projection.actualPulls !== undefined);
   const metGoals = $derived(goals.filter((goal) => goal.met).length);
   const ratesAvailable = $derived(
     goals.length > 0 && goals.every((goal) => goal.odds?.pickupRate !== undefined)
@@ -92,6 +94,15 @@
   const savedPulls = $derived(
     projection.plannedPulls - (projection.actualPulls ?? projection.plannedPulls)
   );
+
+  const alreadyAccountedInBalance = $derived(
+    isCompleted &&
+      projection.freeJewelPulls === 0 &&
+      projection.paidJewelPulls === 0 &&
+      projection.ticketPulls === 0 &&
+      projection.freePullsUsed === 0 &&
+      (projection.actualPulls === undefined || projection.actualPulls > 0)
+  );
 </script>
 
 <svelte:window bind:innerWidth={viewportWidth} />
@@ -114,9 +125,13 @@
       />
       <span>
         <strong>
-          {#if projection.actualPulls !== undefined}
+          {#if isCompleted && projection.actualPulls !== undefined}
             {projection.actualPulls} actual / {projection.plannedPulls}
             planned
+          {:else if isCompleted}
+            Completed
+          {:else if inProgress}
+            {projection.actualPulls} / {projection.plannedPulls} done
           {:else if paidOnly}
             {projection.plannedPulls} planned pulls
           {:else}
@@ -126,7 +141,7 @@
           {/if}
         </strong>
         <small>
-          {#if projection.actualPulls !== undefined}
+          {#if isCompleted && projection.actualPulls !== undefined}
             <span
               class="result-delta"
               class:saved={savedPulls > 0}
@@ -139,7 +154,24 @@
                   : 'As planned'}
             </span>
             ,
-          {/if}{fundingLabel}{#if !paidOnly && projection.rewardCaratsGained > 0}
+            {#if alreadyAccountedInBalance}
+              no further pulls deducted
+            {:else}
+              {fundingLabel}
+            {/if}
+          {:else if isCompleted && alreadyAccountedInBalance}
+            {projection.allGoalsMet
+              ? 'All goals met, no further pulls deducted'
+              : 'Marked done, no further pulls deducted'}
+          {:else if inProgress}
+            <span>
+              {projection.remainingPulls ?? 0}
+              {(projection.remainingPulls ?? 0) === 1 ? 'pull' : 'pulls'} left,
+            </span>
+            {fundingLabel}
+          {:else}
+            {fundingLabel}
+          {/if}{#if !paidOnly && !alreadyAccountedInBalance && projection.rewardCaratsGained > 0}
             <span class="reward-contribution">
               {', +' + projection.rewardCaratsGained.toLocaleString() + ' from rewards'}
             </span>
@@ -177,7 +209,7 @@
           >
             {hasResults
               ? goal.actualCopies === undefined
-                ? '—'
+                ? '-'
                 : resultLabel(goal)
               : percent(goal.odds?.probability)}
           </b>
@@ -205,11 +237,13 @@
             Results
           {:else}
             All goals{#if inferred}
-              (estimated)
+              {' '}(estimated)
             {:else if preliminary}
-              (preliminary)
+              {' '}(preliminary)
             {:else if projection.sparkCopies}
-              with {projection.sparkCopies} shared spark{projection.sparkCopies === 1 ? '' : 's'}
+              {' '}with {projection.sparkCopies} shared spark{projection.sparkCopies === 1
+                ? ''
+                : 's'}
             {/if}
           {/if}
         </small>

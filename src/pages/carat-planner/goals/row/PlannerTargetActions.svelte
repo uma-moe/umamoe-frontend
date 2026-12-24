@@ -51,7 +51,12 @@
         ]}
         value={target.pullTiming}
         onchange={(value) =>
-          onupdate((item) => (item.pullTiming = value as PlannerTarget['pullTiming']))}
+          onupdate((item) => {
+            item.pullTiming = value as PlannerTarget['pullTiming'];
+            if (value === 'custom' && !item.customPullDate) {
+              item.customPullDate = item.bannerStart ?? item.bannerEnd;
+            }
+          })}
       />{#if target.pullTiming === 'custom'}
         <TextField
           id={`pull-date-${target.id}`}

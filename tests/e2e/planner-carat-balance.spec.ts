@@ -250,7 +250,7 @@ test('daily pack changes funded banner balances and Carats left while paid Carat
   const caratsLeft = page.getByText('Carats left', { exact: true }).locator('..').locator('strong');
   await expect(balance).toHaveAttribute(
     'title',
-    /23,400 free, 0 paid.*10,950 spent; 12,450 remaining/
+    /23,400 free, 0 paid.*10,950 spent, 12,450 remaining/
   );
   await expect(caratsLeft).toHaveText('12,450');
   await page.getByRole('button', { name: /Plan assumptions/ }).click();
@@ -260,7 +260,7 @@ test('daily pack changes funded banner balances and Carats left while paid Carat
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(balance).toHaveAttribute(
     'title',
-    /27,400 free, 1,500 paid.*10,950 spent; 17,950 remaining/
+    /27,400 free, 1,500 paid.*10,950 spent, 17,950 remaining/
   );
   await expect(caratsLeft).toHaveText('16,450');
   await toggle.click();
@@ -294,7 +294,7 @@ test('Carats at pull shows actual spending after tickets and respects the paid C
   const row = page.locator('[data-target-id="first"]');
   const balance = row.locator('.carat-balance');
   await expect(balance).toHaveText('1,800→ 300');
-  await expect(balance).toHaveAttribute('title', /1,500 spent.*paid Carats are reserved/);
+  await expect(balance).toHaveAttribute('title', /1,500 spent.*Paid Carats are reserved/);
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('5');
   await expect(balance).toHaveText('1,800→ 1,800');
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('20');

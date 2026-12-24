@@ -283,4 +283,63 @@ describe('Angular planner reward groups', () => {
 
     expect(groups[0]).toMatchObject({ title: 'Campaign rewards', isPast: true });
   });
+
+  it('shows remaining days and Carats for in-progress staggered login bonuses and archives them once all login days finish', () => {
+    const plan = plannerRewardsPlan();
+    plan.scenarioSelections.limited_login_rewards = 'include';
+    const reward = {
+      id: 'anni-login',
+      event_id: 'anni-campaign',
+      label: 'Anniversary login bonus',
+      currency: 'free_jewels' as const,
+      amount: 3_000,
+      available_at: '2026-09-01',
+      available_until: '2026-09-20',
+      default_enabled: true,
+      assumption: 'all_login_days_global',
+      evidence: '10 days × 300 Carats = 3,000 Carats'
+    };
+
+    const midGroups = buildPlannerRewardGroups(
+      [reward],
+      [],
+      [],
+      [],
+      [],
+      '2026-09-05',
+      '2026-09-05',
+      plan
+    );
+
+    expect(midGroups).toHaveLength(1);
+    expect(midGroups[0]?.isPast).toBe(false);
+    expect(midGroups[0]?.benefits[0]).toMatchObject({
+      amount: 1_800,
+      text: '6 of 10 days left × 300 Carats = 1,800 Carats'
+    });
+    expect(midGroups[0]?.breakdownTooltip).toContain(
+      'Anniversary login bonus: 1,800 Carats (6 of 10 login days left, Sep 5 to Sep 10)'
+    );
+    expect(plannerRewardSummary(plan, midGroups, [])).toEqual({
+      count: 1,
+      totalLabel: '1,800 Carats'
+    });
+
+    const finishedGroups = buildPlannerRewardGroups(
+      [reward],
+      [],
+      [],
+      [],
+      [],
+      '2026-09-11',
+      '2026-09-11',
+      plan
+    );
+
+    expect(finishedGroups[0]?.isPast).toBe(true);
+    expect(plannerRewardSummary(plan, finishedGroups, [])).toEqual({
+      count: 0,
+      totalLabel: ''
+    });
+  });
 });

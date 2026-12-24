@@ -1,5 +1,6 @@
 import { plannerCardKind } from '../gacha/planner-paid-banners';
 import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
+import type { TimelineAnniversary } from '@/lib/timeline/board/timeline-layout';
 import {
   bannerKind,
   enabledPlannerTargets,
@@ -10,7 +11,8 @@ import {
   resolvePlannerPullDate,
   type CaratPlan,
   type PlannerGachaEntry,
-  type PlannerTarget
+  type PlannerTarget,
+  type TargetProjection
 } from '../carat-planner';
 import {
   pickupRarityRank,
@@ -156,92 +158,286 @@ export function filterPlannerBanners(
     });
 }
 
-interface AnniversaryMarker {
+export type PlannerEraMode = 'anniversary' | 'scenario' | 'both';
+
+export interface PlannerMilestone {
   id: string;
-  kind: 'anniversary';
+  kind: 'anniversary' | 'scenario';
   date: string;
   label: string;
 }
 
-export type PlannerPullPlanItem =
-  | AnniversaryMarker
-  | { id: string; kind: 'target'; date: string; target: PlannerTarget; past: boolean };
+export interface PlannerEraHeader {
+  id: string;
+  kind: 'anniversary' | 'scenario' | 'era';
+  date: string;
+  label: string;
+  targetIds: string[];
+}
+
+export interface PlannerPullTargetItem {
+  id: string;
+  kind: 'target';
+  date: string;
+  target: PlannerTarget;
+  past: boolean;
+  completed: boolean;
+  eraId?: string;
+}
+
+export type PlannerPullPlanItem = PlannerEraHeader | PlannerPullTargetItem;
+
+export interface PlannerPullPlanOptions {
+  mode?: PlannerEraMode;
+  anniversaries?: readonly TimelineAnniversary[];
+  completedTargetIds?: ReadonlySet<string>;
+}
+
+export interface PlannerEraSummary {
+  id: string;
+  kind: PlannerEraHeader['kind'];
+  label: string;
+  date: string;
+  bannerCount: number;
+  pulls: number;
+  shortfallJewels: number;
+  endingFreeCarats: number;
+  endingPaidCarats: number;
+}
+
+function anniversaryNumber(label: string): number | undefined {
+  if (/\bhalf[-\s]+anniversary\b/i.test(label)) return 0.5;
+  const match = label.match(
+    /\b(\d+(?:\.\d+)?)\s*(?:st|nd|rd|th)?(?:\s*-?\s*year)?\s+anniversary\b/i
+  );
+
+  const value = Number(match?.[1]);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function anniversaryLabel(value: number): string {
+  const remainder = value % 100;
+  const suffix =
+    remainder >= 11 && remainder <= 13
+      ? 'th'
+      : value % 10 === 1
+        ? 'st'
+        : value % 10 === 2
+          ? 'nd'
+          : value % 10 === 3
+            ? 'rd'
+            : 'th';
+
+  return Number.isInteger(value) ? `${value}${suffix} Anniversary` : `${value}-Year Anniversary`;
+}
+
+export function plannerAnniversaryMilestones(
+  events: readonly TimelineRecord[],
+  anniversaries?: readonly TimelineAnniversary[]
+): PlannerMilestone[] {
+  if (anniversaries?.length) {
+    const unique = new Map<string, PlannerMilestone>();
+    for (const item of anniversaries) {
+      const date = item.date.toISOString().slice(0, 10);
+      const number = anniversaryNumber(item.label);
+      const id = number !== undefined ? `anniversary:${number}` : `anniversary:${date}`;
+      const existing = unique.get(id);
+      if (existing && existing.date <= date) continue;
+      unique.set(id, { id, kind: 'anniversary', date, label: item.label });
+    }
+
+    return [...unique.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  const milestones = new Map<number, PlannerMilestone>();
+  for (const event of events) {
+    const value = anniversaryNumber(event.title);
+    if (value === undefined) continue;
+    const date = event.date.toISOString().slice(0, 10);
+    if ((milestones.get(value)?.date ?? '9999') <= date) continue;
+    milestones.set(value, {
+      id: `anniversary:${value}`,
+      kind: 'anniversary',
+      date,
+      label: anniversaryLabel(value)
+    });
+  }
+
+  return [...milestones.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function plannerScenarioMilestones(events: readonly TimelineRecord[]): PlannerMilestone[] {
+  const milestones = new Map<string, PlannerMilestone>();
+  for (const event of events) {
+    if (event.eventType !== 'scenario_release') continue;
+    const date = event.date.toISOString().slice(0, 10);
+    const key = searchKey(event.title) || event.id;
+    const existing = milestones.get(key);
+    if (existing && existing.date <= date) continue;
+    milestones.set(key, {
+      id: `scenario:${event.id}`,
+      kind: 'scenario',
+      date,
+      label: event.title
+    });
+  }
+
+  return [...milestones.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function latestMilestone(
+  milestones: readonly PlannerMilestone[],
+  date: string
+): PlannerMilestone | undefined {
+  let latest: PlannerMilestone | undefined;
+  for (const milestone of milestones) {
+    if (milestone.date <= date) latest = milestone;
+    else break;
+  }
+
+  return latest;
+}
+
+function eraForTarget(
+  date: string,
+  mode: PlannerEraMode,
+  anniversaries: readonly PlannerMilestone[],
+  scenarios: readonly PlannerMilestone[]
+): Omit<PlannerEraHeader, 'targetIds'> | undefined {
+  const anniversary =
+    mode === 'anniversary' || mode === 'both' ? latestMilestone(anniversaries, date) : undefined;
+  const scenario =
+    mode === 'scenario' || mode === 'both' ? latestMilestone(scenarios, date) : undefined;
+
+  if (anniversary && scenario) {
+    return {
+      id: `era:${anniversary.id}+${scenario.id}`,
+      kind: 'era',
+      date: anniversary.date >= scenario.date ? anniversary.date : scenario.date,
+      label: `${anniversary.label} / ${scenario.label}`
+    };
+  }
+
+  if (anniversary) return anniversary;
+  if (scenario) return scenario;
+  return undefined;
+}
 
 export function plannerPullPlanItems(
   plan: CaratPlan,
   events: readonly TimelineRecord[],
-  today = new Date().toISOString().slice(0, 10)
+  today = new Date().toISOString().slice(0, 10),
+  options?: PlannerPullPlanOptions
 ): PlannerPullPlanItem[] {
-  const milestones = new Map<number, AnniversaryMarker>();
-  for (const event of events) {
-    const match = event.title.match(
-      /\b(\d+(?:\.\d+)?)\s*(?:st|nd|rd|th)?(?:\s*-?\s*year)?\s+anniversary\b/i
-    );
+  const mode = options?.mode ?? 'anniversary';
+  const anniversaries = plannerAnniversaryMilestones(events, options?.anniversaries);
+  const scenarios = plannerScenarioMilestones(events);
+  const completedIds = options?.completedTargetIds;
 
-    const anniversary = /\bhalf[-\s]+anniversary\b/i.test(event.title) ? 0.5 : Number(match?.[1]);
-    if (!Number.isFinite(anniversary) || anniversary <= 0) continue;
-    const date = event.date.toISOString().slice(0, 10);
-    if ((milestones.get(anniversary)?.date ?? '9999') <= date) continue;
-    const remainder = anniversary % 100;
-    const suffix =
-      remainder >= 11 && remainder <= 13
-        ? 'th'
-        : anniversary % 10 === 1
-          ? 'st'
-          : anniversary % 10 === 2
-            ? 'nd'
-            : anniversary % 10 === 3
-              ? 'rd'
-              : 'th';
-
-    milestones.set(anniversary, {
-      id: `anniversary:${anniversary}`,
-      kind: 'anniversary',
-      date,
-      label: Number.isInteger(anniversary)
-        ? `${anniversary}${suffix} Anniversary`
-        : `${anniversary}-Year Anniversary`
-    });
-  }
-
-  const markers = [...milestones.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const targets = enabledPlannerTargets(plan)
+  const targets: PlannerPullTargetItem[] = enabledPlannerTargets(plan)
     .map((target) => {
       const date = resolvePlannerPullDate(target, today);
+      const past = Boolean(plan.projectionStartDate && date < plan.projectionStartDate);
+      const completed = Boolean(completedIds?.has(target.id));
       return {
         id: `target:${target.id}`,
         kind: 'target' as const,
         date,
         target,
-        past: Boolean(plan.projectionStartDate && date < plan.projectionStartDate)
+        past,
+        completed
       };
     })
-    .sort(
-      (a, b) =>
-        Number(a.past) - Number(b.past) ||
-        (a.past ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) ||
+    .sort((a, b) => {
+      const aArchived = Number(a.past || a.completed);
+      const bArchived = Number(b.past || b.completed);
+      return (
+        aArchived - bArchived ||
+        (aArchived ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) ||
         a.target.id.localeCompare(b.target.id)
-    );
+      );
+    });
 
   const items: PlannerPullPlanItem[] = [];
-  let previousPullDate = '';
-  for (const target of targets) {
-    if (!target.past) {
-      const preceding = markers
-        .filter(
-          (marker) =>
-            (!plan.projectionStartDate || marker.date >= plan.projectionStartDate) &&
-            (!previousPullDate || marker.date > previousPullDate) &&
-            marker.date <= target.date
-        )
-        .at(-1);
+  let currentHeader: PlannerEraHeader | undefined;
+  for (const item of targets) {
+    if (!item.past && !item.completed) {
+      const era = eraForTarget(item.date, mode, anniversaries, scenarios);
+      if (era) {
+        if (currentHeader?.id !== era.id) {
+          currentHeader = { ...era, targetIds: [] };
+          items.push(currentHeader);
+        }
 
-      if (preceding) items.push(preceding);
-      previousPullDate = target.date;
+        currentHeader.targetIds.push(item.target.id);
+        item.eraId = currentHeader.id;
+      } else {
+        item.eraId = 'era:initial';
+      }
     }
 
-    items.push(target);
+    items.push(item);
   }
 
   return items;
+}
+
+export function plannerEraSummaries(
+  items: readonly PlannerPullPlanItem[],
+  projectionByTarget: ReadonlyMap<string, TargetProjection>
+): PlannerEraSummary[] {
+  const targetItems = items.filter(
+    (item): item is PlannerPullTargetItem => item.kind === 'target' && !item.past && !item.completed
+  );
+
+  if (!targetItems.length) return [];
+
+  const headerById = new Map<string, PlannerEraHeader>();
+  for (const item of items) {
+    if (item.kind !== 'target') headerById.set(item.id, item);
+  }
+
+  const order: string[] = [];
+  const grouped = new Map<string, PlannerPullTargetItem[]>();
+  for (const item of targetItems) {
+    const id = item.eraId ?? 'era:initial';
+    if (!grouped.has(id)) {
+      order.push(id);
+      grouped.set(id, []);
+    }
+
+    grouped.get(id)!.push(item);
+  }
+
+  const firstHeader = items.find((item): item is PlannerEraHeader => item.kind !== 'target');
+  return order.map((id) => {
+    const header = headerById.get(id);
+    const group = grouped.get(id)!;
+    let pulls = 0;
+    let shortfallJewels = 0;
+    let endingFreeCarats = 0;
+    let endingPaidCarats = 0;
+
+    for (const item of group) {
+      const projection = projectionByTarget.get(item.target.id);
+      pulls += projection?.remainingPulls ?? item.target.plannedPulls;
+      shortfallJewels += projection?.shortfallJewels ?? 0;
+      if (projection) {
+        endingFreeCarats = projection.freeJewelsAfter;
+        endingPaidCarats = projection.paidJewelsAfter;
+      }
+    }
+
+    return {
+      id,
+      kind: header?.kind ?? 'era',
+      label: header?.label ?? (firstHeader ? `Before ${firstHeader.label}` : 'Current period'),
+      date: header?.date ?? group[0]!.date,
+      bannerCount: group.length,
+      pulls,
+      shortfallJewels,
+      endingFreeCarats,
+      endingPaidCarats
+    };
+  });
 }

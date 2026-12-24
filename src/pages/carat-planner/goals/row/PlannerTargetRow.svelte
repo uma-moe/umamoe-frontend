@@ -19,6 +19,7 @@
   import { itemIcon } from '@/lib/game-assets/art-links';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
   import {
+    arePlannerTargetGoalsMet,
     findGacha,
     findMergedPlannerTarget,
     findPlannerTargetEvent,
@@ -47,6 +48,9 @@
   interface Props {
     target: PlannerTarget;
     past?: boolean;
+    completed?: boolean;
+    highlighted?: boolean;
+    isActiveNow?: boolean;
     projection?: TargetProjection;
     resources: PlannerDataBundle;
     events: TimelineRecord[];
@@ -54,6 +58,7 @@
     preliminary?: TimelinePreliminarySummary | null;
     onopenpreliminary?: () => void;
     onswitchmerged?: (oldTargetId: string, destination: TimelineRecord) => void;
+    oneditoropenchange?: (open: boolean) => void;
     pickupCopyMemory: Map<string, number>;
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
     onremove: () => void;
@@ -62,6 +67,9 @@
   let {
     target,
     past = false,
+    completed = false,
+    highlighted = false,
+    isActiveNow = false,
     projection,
     resources,
     events,
@@ -69,6 +77,7 @@
     preliminary = null,
     onopenpreliminary,
     onswitchmerged,
+    oneditoropenchange,
     pickupCopyMemory,
     onupdate,
     onremove
@@ -99,6 +108,10 @@
   const stepUp = $derived(gacha?.step_up);
   const pickupOptions = $derived(plannerPickupOptions(target, gacha, events, catalog));
   const stepOptions = $derived(plannerStepOptions(stepUp));
+  const allGoalsMet = $derived(
+    projection?.allGoalsMet ??
+      arePlannerTargetGoalsMet(target, gacha, resources.supportCardRarities)
+  );
 
   function dateLabel(value?: string): string {
     const date = new Date(`${value}T00:00:00Z`);
@@ -119,6 +132,8 @@
 <article
   class="target"
   class:past
+  class:completed={completed && !past}
+  class:highlighted
   class:is-preliminary={isPreliminary || Boolean(mergedInto)}
   data-target-id={target.id}
 >
@@ -217,6 +232,9 @@
         {paidOnly}
         {cardKind}
         {pickupOptions}
+        {allGoalsMet}
+        {isActiveNow}
+        {oneditoropenchange}
         {onupdate}
       />
       {#if projection}
@@ -226,6 +244,7 @@
           {gacha}
           {paidOnly}
           {cardKind}
+          {onupdate}
         />
       {/if}
       {#if target.notes}
@@ -383,6 +402,20 @@
       <span>
         <strong>Before plan start</strong>
         <small>Kept for editing, but excluded from this projection.</small>
+      </span>
+    </div>
+  {:else if completed && isActiveNow}
+    <div
+      class="past-note"
+      role="note"
+    >
+      <Icon
+        name="check"
+        size={16}
+      />
+      <span>
+        <strong>{allGoalsMet ? 'All goals met' : 'Done pulling'}</strong>
+        <small>Excluded from active spending while kept here for editing and history.</small>
       </span>
     </div>
   {/if}

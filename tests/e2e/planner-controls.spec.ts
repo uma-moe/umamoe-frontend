@@ -216,9 +216,10 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await expect(pulls).toHaveValue('10');
   await expect(row.locator('.at-pull')).toHaveAttribute(
     'aria-label',
-    /7 support tickets available at pull; 7 used and 0 remaining/
+    /7 support tickets available on Sep 10, 2026, 7 used and 0 remaining/
   );
-  await expect(row.getByTitle('Rainbow Uncap Crystals available at pull')).toHaveText('2');
+  await expect(row.getByTitle('Rainbow Uncap Crystals available on Sep 10, 2026')).toHaveText('2');
+  await expect(row.locator('.pull-date-trigger')).toContainText('At end (Sep 10)');
   await expect
     .poll(() =>
       row
@@ -257,6 +258,8 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   for (const color of ['Rainbow', 'Gold']) {
     const fewer = row.getByRole('button', { name: `Use one fewer ${color} Uncap Crystal` });
     const more = row.getByRole('button', { name: `Use one more ${color} Uncap Crystal` });
+    await expect(fewer).toHaveCSS('border-top-width', '0px');
+    await expect(more).toHaveCSS('border-top-width', '0px');
     await expect(fewer).toBeDisabled();
     await more.click();
     await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveText(
@@ -289,6 +292,21 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await options.screenshot({ path: testInfo.outputPath('planner-target-options.png') });
   await page.keyboard.press('Escape');
   await expect(options).toBeHidden();
+  await expect(row.locator('.pull-date-trigger')).toContainText('Pull on Sep 9');
+  await row
+    .getByRole('button', { name: 'Pull date for Kitasan Black Support Pickup', exact: true })
+    .click();
+  const pullDateDialog = row.getByRole('dialog', {
+    name: 'Pull date for Kitasan Black Support Pickup',
+    exact: true
+  });
+  await expect(pullDateDialog).toBeVisible();
+  await pullDateDialog.getByRole('radio', { name: 'Banner start', exact: true }).click();
+  await expect(row.locator('.pull-date-trigger')).toContainText('At start (Sep 1)');
+  await pullDateDialog.getByRole('radio', { name: 'Custom date', exact: true }).click();
+  await pullDateDialog.getByLabel('Pull date', { exact: true }).fill('2026-09-09');
+  await page.keyboard.press('Escape');
+  await expect(pullDateDialog).toBeHidden();
   await page.reload();
   await expect(pulls).toHaveValue('330');
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
@@ -407,4 +425,313 @@ test('Planner action combobox supports Added rows, keyboard selection, clear, es
       )
     )
   ).toContain('banner-42');
+});
+
+test('Planner supports Anniversary, Scenario, and Both era views with summaries and filtering', async ({
+  page
+}, testInfo) => {
+  await mockTimeline(page);
+  await page.route('**/resources/test/banner_timeline.json*', (route) =>
+    route.fulfill({
+      json: {
+        anniversaries: [
+          {
+            index: 1.5,
+            label: '1.5-Year Anniversary',
+            global_date: '2026-09-01T00:00:00Z',
+            jp_date: '2022-08-24T00:00:00Z',
+            is_confirmed: true
+          },
+          {
+            index: 2,
+            label: '2nd Anniversary',
+            global_date: '2027-02-24T00:00:00Z',
+            jp_date: '2023-02-24T00:00:00Z',
+            is_confirmed: false
+          }
+        ],
+        events: [
+          {
+            id: 'sc-gl',
+            type: 'scenario_release',
+            title: 'Grand Concert',
+            global_release_date: '2026-08-25T00:00:00Z',
+            jp_release_date: '2022-08-24T00:00:00Z',
+            is_confirmed: true
+          },
+          {
+            id: 'sc-gm',
+            type: 'scenario_release',
+            title: 'Grandmasters',
+            global_release_date: '2027-02-24T00:00:00Z',
+            jp_release_date: '2023-02-24T00:00:00Z',
+            is_confirmed: false
+          },
+          {
+            id: 'sc-larc',
+            type: 'scenario_release',
+            title: "Project L'Arc",
+            global_release_date: '2027-06-01T00:00:00Z',
+            jp_release_date: '2023-08-24T00:00:00Z',
+            is_confirmed: false
+          },
+          {
+            id: 'b1',
+            type: 'character_banner',
+            title: 'Banner One',
+            global_release_date: '2026-09-10T00:00:00Z',
+            jp_release_date: '2022-09-10T00:00:00Z',
+            estimated_end_date: '2026-09-20T00:00:00Z',
+            planner_data_available: true
+          },
+          {
+            id: 'b2',
+            type: 'support_card_banner',
+            title: 'Banner Two',
+            global_release_date: '2027-03-01T00:00:00Z',
+            jp_release_date: '2023-03-01T00:00:00Z',
+            estimated_end_date: '2027-03-10T00:00:00Z',
+            planner_data_available: true
+          },
+          {
+            id: 'b3',
+            type: 'character_banner',
+            title: 'Banner Three',
+            global_release_date: '2027-06-10T00:00:00Z',
+            jp_release_date: '2023-06-10T00:00:00Z',
+            estimated_end_date: '2027-06-20T00:00:00Z',
+            planner_data_available: true
+          }
+        ]
+      }
+    })
+  );
+
+  for (const resource of ['planner_income', 'planner_rewards'])
+    await page.route(`**/resources/test/${resource}.json*`, (route) =>
+      route.fulfill({ json: { rules: [], rewards: [] } })
+    );
+
+  const plan = plannerControlsPlan();
+  plan.projectionStartDate = '2026-09-01';
+  plan.balances.freeJewels = 60_000;
+  plan.disabledEventIds = [];
+  plan.targets = [
+    {
+      ...plan.targets[0]!,
+      id: 't1',
+      eventId: 'b1',
+      title: 'Banner One',
+      bannerStart: '2026-09-10',
+      bannerEnd: '2026-09-20',
+      plannedPulls: 200
+    },
+    {
+      ...plan.targets[0]!,
+      id: 't2',
+      eventId: 'b2',
+      title: 'Banner Two',
+      bannerKind: 'support',
+      bannerStart: '2027-03-01',
+      bannerEnd: '2027-03-10',
+      plannedPulls: 200
+    },
+    {
+      ...plan.targets[0]!,
+      id: 't3',
+      eventId: 'b3',
+      title: 'Banner Three',
+      bannerStart: '2027-06-10',
+      bannerEnd: '2027-06-20',
+      plannedPulls: 200
+    }
+  ];
+
+  await page.addInitScript((value) => {
+    if (!localStorage.getItem('carat-planner-plans-v1'))
+      localStorage.setItem(
+        'carat-planner-plans-v1',
+        JSON.stringify({ version: 1, activePlanId: value.id, plans: [value] })
+      );
+  }, plan);
+
+  await page.goto('/timeline?tab=carat-planner');
+  const eraToolbar = page.getByRole('group', { name: 'Plan milestones and era filter' });
+  await expect(eraToolbar).toBeVisible();
+  await expect(
+    page.getByRole('separator', { name: /1\.5-Year Anniversary \/ Grand Concert/ })
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole('separator', { name: /2nd Anniversary \/ Grandmasters/ })
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole('separator', { name: /2nd Anniversary \/ Project L'Arc/ })
+  ).toHaveCount(1);
+
+  await eraToolbar.getByRole('radio', { name: 'Scenarios', exact: true }).click();
+  await expect(page.getByRole('separator', { name: /^Grand Concert on/ })).toHaveCount(1);
+  await expect(page.getByRole('separator', { name: /^Grandmasters on/ })).toHaveCount(1);
+  await expect(page.getByRole('separator', { name: /^Project L'Arc on/ })).toHaveCount(1);
+
+  await eraToolbar.getByRole('radio', { name: 'Anniversaries', exact: true }).click();
+  await expect(page.getByRole('separator', { name: /^1\.5-Year Anniversary on/ })).toHaveCount(1);
+  await expect(page.getByRole('separator', { name: /^2nd Anniversary on/ })).toHaveCount(1);
+
+  const eraFilter = eraToolbar.getByRole('combobox', { name: 'Era', exact: true });
+  await eraFilter.click();
+  await eraToolbar.getByRole('option', { name: /2nd Anniversary/ }).click();
+  await expect(page.locator('.target')).toHaveCount(2);
+  await page
+    .locator('.targets')
+    .screenshot({ path: testInfo.outputPath('planner-era-filtered.png') });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    page.viewportSize()!.width
+  );
+});
+
+test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, placement and collapse state', async ({
+  page,
+  isMobile
+}, testInfo) => {
+  await mockTimeline(page);
+  await page.route('**/resources/test/banner_timeline.json*', (route) =>
+    route.fulfill({
+      json: {
+        anniversaries: [
+          {
+            index: 2,
+            label: '2nd Anniversary',
+            global_date: '2026-11-01T00:00:00Z',
+            jp_date: '2023-02-24T00:00:00Z',
+            is_confirmed: false
+          }
+        ],
+        events: [
+          {
+            id: 'b1',
+            type: 'character_banner',
+            title: 'Banner Alpha',
+            global_release_date: '2026-09-15T00:00:00Z',
+            jp_release_date: '2026-09-15T00:00:00Z',
+            estimated_end_date: '2026-09-25T00:00:00Z',
+            planner_data_available: true
+          },
+          {
+            id: 'b2',
+            type: 'support_card_banner',
+            title: 'Banner Beta',
+            global_release_date: '2026-10-15T00:00:00Z',
+            jp_release_date: '2026-10-15T00:00:00Z',
+            estimated_end_date: '2026-10-25T00:00:00Z',
+            planner_data_available: true
+          },
+          {
+            id: 'b3',
+            type: 'character_banner',
+            title: 'Banner Gamma',
+            global_release_date: '2026-11-15T00:00:00Z',
+            jp_release_date: '2026-11-15T00:00:00Z',
+            estimated_end_date: '2026-11-25T00:00:00Z',
+            planner_data_available: true
+          }
+        ]
+      }
+    })
+  );
+
+  const plan = plannerControlsPlan();
+  plan.projectionStartDate = '2026-09-01';
+  plan.balances.freeJewels = 36_000;
+  plan.balances.umaTickets = 15;
+  plan.balances.supportTickets = 5;
+  plan.enabledIncomeRuleIds = ['daily-login'];
+  plan.disabledEventIds = [];
+  plan.targets = [
+    {
+      ...plan.targets[0]!,
+      id: 't1',
+      eventId: 'b1',
+      title: 'Banner Alpha',
+      bannerStart: '2026-09-15',
+      bannerEnd: '2026-09-25',
+      plannedPulls: 200
+    },
+    {
+      ...plan.targets[0]!,
+      id: 't2',
+      eventId: 'b2',
+      title: 'Banner Beta',
+      bannerKind: 'support',
+      bannerStart: '2026-10-15',
+      bannerEnd: '2026-10-25',
+      plannedPulls: 200
+    },
+    {
+      ...plan.targets[0]!,
+      id: 't3',
+      eventId: 'b3',
+      title: 'Banner Gamma',
+      bannerStart: '2026-11-15',
+      bannerEnd: '2026-11-25',
+      plannedPulls: 100
+    }
+  ];
+
+  await page.addInitScript((value) => {
+    if (!localStorage.getItem('carat-planner-plans-v1'))
+      localStorage.setItem(
+        'carat-planner-plans-v1',
+        JSON.stringify({ version: 1, activePlanId: value.id, plans: [value] })
+      );
+  }, plan);
+
+  await page.goto('/timeline?tab=carat-planner');
+  const forecast = page.getByRole('region', { name: 'Carat forecast', exact: true });
+  await expect(forecast).toBeVisible();
+  await expect(forecast.locator('svg').first()).toBeVisible();
+  await expect(forecast.locator('.forecast-shortfall')).toContainText('Banner Beta');
+  await expect(forecast.locator('.chart-host svg')).toBeVisible();
+  await forecast.screenshot({ path: testInfo.outputPath('planner-forecast-carats.png') });
+
+  // Switch to Pulls mode and verify legend updates to Uma / Support pulls.
+  await forecast.getByRole('radio', { name: 'Pulls', exact: true }).click();
+  await expect(forecast.getByRole('checkbox', { name: /Uma/ })).toBeChecked();
+  await expect(forecast.getByRole('checkbox', { name: /Support/ })).toBeChecked();
+  await forecast.screenshot({ path: testInfo.outputPath('planner-forecast-pulls.png') });
+
+  // Move below pull plan and verify order persists across reload.
+  await forecast
+    .getByRole('button', { name: 'Move Carat forecast below pull plan', exact: true })
+    .click();
+  const orderAfterMove = await page.evaluate(() => {
+    const chart = document.querySelector('section.forecast');
+    const targets = document.querySelector('section.targets');
+    return Boolean(
+      chart && targets && targets.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+  expect(orderAfterMove).toBe(true);
+
+  await page.reload();
+  await expect(forecast).toBeVisible();
+  await expect(forecast.getByRole('radio', { name: 'Pulls', exact: true })).toBeChecked();
+  await expect(
+    forecast.getByRole('button', { name: 'Move Carat forecast above pull plan', exact: true })
+  ).toBeVisible();
+
+  // Collapse and expand cleanly.
+  await forecast.getByRole('button', { name: 'Collapse Carat forecast', exact: true }).click();
+  await expect(forecast.locator('.forecast-collapsed-bar')).toBeVisible();
+  await forecast.locator('.forecast-collapsed-bar').click();
+  await expect(forecast.locator('.chart-host svg')).toBeVisible();
+
+  if (isMobile) {
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await forecast.screenshot({ path: testInfo.outputPath('planner-forecast-320.png') });
+  } else {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()!.width
+    );
+  }
 });

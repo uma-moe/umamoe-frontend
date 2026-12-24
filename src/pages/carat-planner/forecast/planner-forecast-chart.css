@@ -1,0 +1,169 @@
+.forecast {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+.forecast.open {
+  padding: 10px 12px;
+}
+.forecast-collapsed-bar {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.forecast-collapsed-bar:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+.forecast-collapsed-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.forecast-collapsed-title :global(svg) {
+  color: var(--accent-primary);
+  flex: none;
+}
+.forecast-collapsed-title strong {
+  font-size: 12px;
+}
+.forecast-collapsed-summary {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.forecast-collapsed-summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forecast-collapsed-summary.short {
+  color: var(--accent-error);
+  font-weight: 600;
+}
+.forecast-collapsed-summary :global(svg) {
+  flex: none;
+}
+.forecast-shortfall {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-error);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.forecast-shortfall :global(svg) {
+  flex: none;
+}
+.forecast-mode :global(.segments) {
+  --segmented-compact-height: var(--control-height);
+}
+.forecast :global(.chart-actions > .ui-button) {
+  min-height: var(--control-height);
+}
+.forecast :global(.chart-actions > .ui-button[aria-label='Collapse Carat forecast']) {
+  width: var(--control-height);
+  padding: 0;
+}
+.forecast :global(.chart-actions > .ui-button[aria-label='Collapse Carat forecast'] svg) {
+  transform: rotate(180deg);
+}
+.forecast-body {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.forecast-plot {
+  min-width: 0;
+}
+.forecast-legend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+.forecast-legend[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.forecast-legend[data-count='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.legend-item {
+  min-width: 0;
+}
+.legend-item :global(.checkbox) {
+  min-height: 30px;
+  align-items: center;
+  gap: 7px;
+}
+.legend-item :global(.checkbox-text) {
+  min-width: 0;
+}
+.legend-item :global(.checkbox-label),
+.legend-item :global(.checkbox-description) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.legend-item :global(.checkbox-label) {
+  font-size: 11px;
+}
+.legend-item :global(.checkbox-description) {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .forecast.open {
+    padding: 8px;
+  }
+  .forecast-collapsed-bar {
+    padding: 8px;
+    gap: 8px;
+  }
+  .forecast-mode :global(.segments) {
+    --segmented-compact-height: 32px;
+  }
+  .forecast :global(.chart-actions > .ui-button),
+  .forecast :global(.chart-tools > .ui-button) {
+    min-height: 32px;
+  }
+  .forecast :global(.chart-actions > .ui-button[aria-label='Collapse Carat forecast']) {
+    width: 32px;
+  }
+  .forecast-legend[data-count='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .forecast-legend[data-count='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 6px;
+  }
+}
+@media (max-width: 560px) {
+  .placement-label {
+    display: none;
+  }
+  .forecast :global(.chart-actions > .ui-button:has(.placement-label)) {
+    width: 32px;
+    padding: 0;
+  }
+}

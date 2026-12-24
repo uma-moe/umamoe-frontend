@@ -1,8 +1,6 @@
 import { savedTimelineImage } from '@/lib/game-assets/timeline-artwork';
-import {
-  plannerRewardAvailabilityWindow,
-  timelineEventIndex
-} from './rewards/planner-reward-availability';
+import { timelineEventIndex } from './rewards/planner-reward-availability';
+import { resolvePlannerRewardSchedule } from './rewards/planner-reward-schedule';
 import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
 import {
   parseResourceDate,
@@ -97,6 +95,13 @@ export interface PlannerSourceItem {
   bonus?: number;
 }
 
+export interface PlannerRewardScheduleGrant {
+  date?: string;
+  day?: number;
+  amount: number;
+  currency?: PlannerCurrency;
+}
+
 export interface PlannerRewardEntry {
   id: string;
   label: string;
@@ -106,6 +111,10 @@ export interface PlannerRewardEntry {
   amount?: number | null;
   available_at: string;
   available_until?: string;
+  login_days?: number;
+  daily_amount?: number;
+  daily_amounts?: number[];
+  schedule?: PlannerRewardScheduleGrant[];
   category?: string;
   default_enabled?: boolean;
   full_completion?: boolean;
@@ -292,6 +301,7 @@ export interface PlannerTarget {
   plannedPulls: number;
   actualPulls?: number;
   actualCopies?: Record<string, number>;
+  pullCompleted?: boolean;
   desiredCopies: number;
   pickupId?: number;
   pickupGoals?: PlannerPickupGoal[];
@@ -365,6 +375,9 @@ export interface TargetProjection {
   fundedPulls: number;
   plannedPulls: number;
   actualPulls?: number;
+  remainingPulls?: number;
+  completed?: boolean;
+  allGoalsMet?: boolean;
   shortfallJewels: number;
   freePullsUsed: number;
   freeJewelPulls: number;
@@ -509,6 +522,7 @@ function target(value: unknown): PlannerTarget | null {
     plannedPulls: number(item.plannedPulls, 5000),
     actualPulls: recordedPlannerCount(item.actualPulls),
     actualCopies: recordedCopies(item.actualCopies),
+    ...(item.pullCompleted === true ? { pullCompleted: true } : {}),
     desiredCopies,
     pickupId,
     pickupGoals: Array.isArray(item.pickupGoals)
@@ -1194,6 +1208,9 @@ export function mergeTargetIntoBanner(
       destTarget.actualCopies = mergedCopies;
     }
 
+    if (destTarget.pullCompleted && oldTarget.pullCompleted) destTarget.pullCompleted = true;
+    else delete destTarget.pullCompleted;
+
     const mergedGoals = plannerPickupGoals(destTarget).map((goal) => ({ ...goal }));
     for (const goal of oldGoals) {
       const current = mergedGoals.find((item) => item.pickupId === goal.pickupId);
@@ -1235,6 +1252,8 @@ export function mergeTargetIntoBanner(
 
     destTarget.actualPulls = oldTarget.actualPulls;
     destTarget.actualCopies = oldTarget.actualCopies ? { ...oldTarget.actualCopies } : undefined;
+    if (oldTarget.pullCompleted) destTarget.pullCompleted = true;
+    else delete destTarget.pullCompleted;
     if (oldGoals.length) {
       destTarget.pickupGoals = oldGoals.map((goal) => ({ ...goal }));
       destTarget.pickupId = oldGoals[0]!.pickupId;
@@ -1437,28 +1456,22 @@ export function buildPlannerLedger(
   });
 
   for (const reward of plannerRewardBundles(activeRewards)) {
-    const window = plannerRewardAvailabilityWindow(reward.eventId, [reward.availableAt], events, [
-      reward.availableUntil
-    ]);
-
-    const date = window
-      ? window.startsAt < dayKey(start) && window.endsAt >= dayKey(start)
-        ? dayKey(start)
-        : window.startsAt
-      : reward.availableAt;
-
-    const day = utcDay(date);
-    if (day === undefined || day < start || day > through) continue;
-    for (const [currency, amount] of reward.totals)
-      if (amount !== 0)
-        entries.push({
-          id: `reward:${reward.id}:${currency}`,
-          label: reward.label,
-          date: dayKey(day),
-          currency,
-          amount,
-          source: 'reward'
-        });
+    const schedule = resolvePlannerRewardSchedule(reward, events, dayKey(start));
+    if (!schedule) continue;
+    for (const grant of schedule.grants) {
+      const day = utcDay(grant.date);
+      if (day === undefined || day < start || day > through) continue;
+      entries.push({
+        id: schedule.staggered
+          ? `reward:${reward.id}:${grant.currency}:${grant.date}`
+          : `reward:${reward.id}:${grant.currency}`,
+        label: reward.label,
+        date: grant.date,
+        currency: grant.currency,
+        amount: grant.amount,
+        source: 'reward'
+      });
+    }
   }
 
   if (bundle) entries.push(...competitionIncomeEntries(plan, bundle, start - 1, through));
@@ -1514,12 +1527,18 @@ export function findGacha(
   );
 }
 
+interface TargetFreePullInfo {
+  total: number;
+  pullsPerDay?: number;
+  stockable?: boolean;
+}
+
 function freePullsByTarget(
   plan: CaratPlan,
   bundle: PlannerDataBundle | undefined,
   ordered: readonly PlannerTarget[]
-): Map<string, number> {
-  const result = new Map<string, number>();
+): Map<string, TargetFreePullInfo> {
+  const result = new Map<string, TargetFreePullInfo>();
   for (const campaign of bundle?.rewards.free_pull_campaigns ?? []) {
     const total = number(campaign.total_pulls, 10_000);
     const defaults = (campaign.default_allocations ?? []).filter(
@@ -1543,6 +1562,7 @@ function freePullsByTarget(
         ? [{ ...stockDestination, pulls: total }]
         : defaults;
 
+    const pullsPerDay = number(campaign.pulls_per_day, 1000) || undefined;
     let remaining = total;
     const claimed = new Set<string>();
     for (const allocation of allocations) {
@@ -1559,7 +1579,15 @@ function freePullsByTarget(
 
       if (!target || !pulls) continue;
       claimed.add(target.id);
-      result.set(target.id, (result.get(target.id) ?? 0) + pulls);
+      const previous = result.get(target.id);
+      result.set(target.id, {
+        total: (previous?.total ?? 0) + pulls,
+        pullsPerDay:
+          previous?.pullsPerDay || pullsPerDay
+            ? (previous?.pullsPerDay ?? 0) + (pullsPerDay ?? 0)
+            : undefined,
+        stockable: Boolean(previous?.stockable || supportsStock)
+      });
     }
   }
 
@@ -1616,6 +1644,96 @@ export function plannerPickupGoals(
   }));
 }
 
+export function plannerTargetGoalRequirements(
+  target: PlannerTarget,
+  gacha?: PlannerGachaEntry,
+  supportCardRarities?: Readonly<Record<string, number>>
+): { key: string; pickupId: number; desiredCopies: number; requiredCopies: number }[] {
+  const stepUp = gacha?.step_up;
+  const cardKind = plannerCardKind(target, gacha);
+  const goals = stepUp
+    ? [
+        {
+          pickupId: 0,
+          desiredCopies: Math.max(1, number(target.desiredCopies, cardKind === 'support' ? 5 : 20))
+        }
+      ]
+    : selectBannerGoals(
+        plannerPickupGoals(
+          { ...target, bannerKind: cardKind },
+          target.pickupId ?? gacha?.pickups?.[0]?.pickup_id
+        ),
+        gacha
+      );
+
+  let rainbowPlannedUsed = 0;
+  let goldPlannedUsed = 0;
+  return goals.map((goal) => {
+    const rarity =
+      !stepUp && cardKind === 'support' ? supportCardRarities?.[String(goal.pickupId)] : undefined;
+
+    let plannedCrystals = 0;
+    if (rarity === 2) {
+      plannedCrystals = Math.max(
+        0,
+        Math.min(goal.desiredCopies - 1, number(target.goldCrystalsPlanned, 20) - goldPlannedUsed)
+      );
+      goldPlannedUsed += plannedCrystals;
+    } else if (!stepUp && cardKind === 'support' && rarity !== 1) {
+      plannedCrystals = Math.max(
+        0,
+        Math.min(
+          goal.desiredCopies - 1,
+          number(target.rainbowCrystalsPlanned, 20) - rainbowPlannedUsed
+        )
+      );
+      rainbowPlannedUsed += plannedCrystals;
+    }
+
+    return {
+      key: stepUp ? 'chosen' : String(goal.pickupId),
+      pickupId: goal.pickupId,
+      desiredCopies: goal.desiredCopies,
+      requiredCopies: Math.max(1, goal.desiredCopies - plannedCrystals)
+    };
+  });
+}
+
+export function arePlannerTargetGoalsMet(
+  target: PlannerTarget,
+  gacha?: PlannerGachaEntry,
+  supportCardRarities?: Readonly<Record<string, number>>
+): boolean {
+  const requirements = plannerTargetGoalRequirements(target, gacha, supportCardRarities);
+  if (!requirements.length) return false;
+  return requirements.every((goal) => {
+    const recorded = target.actualCopies?.[goal.key];
+    return recorded !== undefined && recorded >= goal.requiredCopies;
+  });
+}
+
+export function isPlannerTargetCompleted(
+  target: PlannerTarget,
+  gacha?: PlannerGachaEntry,
+  supportCardRarities?: Readonly<Record<string, number>>
+): boolean {
+  return (
+    target.pullCompleted === true || arePlannerTargetGoalsMet(target, gacha, supportCardRarities)
+  );
+}
+
+export function isPlannerTargetActive(
+  target: PlannerTarget,
+  projectionStartDate: string,
+  today = new Date().toISOString().slice(0, 10)
+): boolean {
+  const start = utcDay(projectionStartDate);
+  const targetPullDay = utcDay(resolvePlannerPullDate(target, today));
+  if (start === undefined || targetPullDay === undefined || targetPullDay < start) return false;
+  const targetStartDay = utcDay(target.bannerStart) ?? targetPullDay;
+  return targetStartDay <= start;
+}
+
 export function projectPlan(
   plan: CaratPlan,
   costOrBundle: number | PlannerDataBundle = 150,
@@ -1632,9 +1750,23 @@ export function projectPlan(
     .filter((target) => pullDay(target) >= projectionStart)
     .sort((left, right) => pullDay(left) - pullDay(right) || left.id.localeCompare(right.id));
 
-  const campaignPulls = freePullsByTarget(plan, bundle, ordered);
+  const targetMeta = ordered.map((target) => {
+    const gacha = findGacha(target, bundle);
+    const targetDay = pullDay(target);
+    const targetStartDay = utcDay(target.bannerStart) ?? targetDay;
+    const isActiveNow = targetStartDay <= projectionStart;
+    const allGoalsMet = arePlannerTargetGoalsMet(target, gacha, bundle?.supportCardRarities);
+    const completed = target.pullCompleted === true || allGoalsMet;
+    return { target, gacha, targetDay, targetStartDay, isActiveNow, allGoalsMet, completed };
+  });
+
+  const activeSpendingTargets = targetMeta
+    .filter((item) => !(item.isActiveNow && item.completed))
+    .map((item) => item.target);
+
+  const campaignPulls = freePullsByTarget(plan, bundle, activeSpendingTargets);
   const current: PlannerBalances = balances(plan.balances);
-  const pullDates = ordered.map((target) => resolvePlannerPullDate(target));
+  const pullDates = activeSpendingTargets.map((target) => resolvePlannerPullDate(target));
   const ledger =
     preparedLedger ??
     buildPlannerLedger(plan, bundle, pullDates.at(-1) ?? plan.projectionStartDate, pullDates);
@@ -1645,52 +1777,78 @@ export function projectPlan(
   let requiredPaidJewels = 0;
   let rewardCaratsGained = 0;
   let plannedPulls = 0;
-  for (const target of ordered) {
-    const targetDay = pullDay(target);
+  for (const {
+    target,
+    gacha,
+    targetDay,
+    targetStartDay,
+    isActiveNow,
+    allGoalsMet,
+    completed
+  } of targetMeta) {
+    const isCompletedActive = isActiveNow && completed;
     const income: PlannerLedgerEntry[] = [];
     const pullDate = dayKey(targetDay);
-    while (ledgerIndex < ledger.length && ledger[ledgerIndex]!.date <= pullDate) {
-      const entry = ledger[ledgerIndex++]!;
-      addCurrency(current, entry.currency, entry.amount);
-      income.push(entry);
-      if (
-        entry.source === 'reward' &&
-        (entry.currency === 'free_jewels' || entry.currency === 'paid_jewels')
-      )
-        rewardCaratsGained += entry.amount;
+    if (!isCompletedActive) {
+      while (ledgerIndex < ledger.length && ledger[ledgerIndex]!.date <= pullDate) {
+        const entry = ledger[ledgerIndex++]!;
+        addCurrency(current, entry.currency, entry.amount);
+        income.push(entry);
+        if (
+          entry.source === 'reward' &&
+          (entry.currency === 'free_jewels' || entry.currency === 'paid_jewels')
+        )
+          rewardCaratsGained += entry.amount;
+      }
     }
 
     const balanceBefore = { ...current };
 
-    const gacha = findGacha(target, bundle);
     const stepUp = gacha?.step_up;
     const steps = paidBannerSteps(gacha);
     const paidOnly = isPaidBanner(target, gacha);
     const cardKind = plannerCardKind(target, gacha);
+    const maxPaidPulls = steps.reduce((sum, step) => sum + step.pulls, 0);
     const planned = paidOnly
-      ? Math.min(
-          Math.floor(number(target.plannedPulls, 5000) / 10) * 10,
-          steps.reduce((sum, step) => sum + step.pulls, 0)
-        )
+      ? Math.min(Math.floor(number(target.plannedPulls, 5000) / 10) * 10, maxPaidPulls)
       : number(target.plannedPulls, 5000);
 
-    plannedPulls += planned;
+    if (!isCompletedActive) plannedPulls += planned;
     const actualPulls = recordedPlannerCount(target.actualPulls);
-    const spendingPulls =
+    const recordedPulls =
       actualPulls === undefined
-        ? planned
+        ? undefined
         : paidOnly
-          ? Math.min(
-              Math.floor(actualPulls / 10) * 10,
-              steps.reduce((sum, step) => sum + step.pulls, 0)
-            )
+          ? Math.min(Math.floor(actualPulls / 10) * 10, maxPaidPulls)
           : actualPulls;
 
-    const freePullsAvailable = campaignPulls.has(target.id)
-      ? campaignPulls.get(target.id)!
-      : number(gacha?.free_pulls, 5000);
+    const isInProgressActive = isActiveNow && !completed && recordedPulls !== undefined;
+    const spendingPulls = isCompletedActive
+      ? 0
+      : completed
+        ? (recordedPulls ?? planned)
+        : isInProgressActive
+          ? Math.max(0, planned - recordedPulls)
+          : Math.max(planned, recordedPulls ?? 0);
 
-    const freePullsUsed = paidOnly ? 0 : Math.min(spendingPulls, freePullsAvailable);
+    const remainingPulls = completed
+      ? 0
+      : recordedPulls === undefined
+        ? planned
+        : Math.max(0, planned - recordedPulls);
+
+    const freeInfo = campaignPulls.get(target.id) ?? { total: number(gacha?.free_pulls, 5000) };
+    const daysElapsed = Math.max(1, projectionStart - targetStartDay + 1);
+    const usedFreePulls = isInProgressActive
+      ? freeInfo.pullsPerDay
+        ? Math.min(recordedPulls, freeInfo.total, daysElapsed * freeInfo.pullsPerDay)
+        : Math.min(recordedPulls, freeInfo.total)
+      : 0;
+
+    const freePullsAvailable = Math.max(0, freeInfo.total - usedFreePulls);
+    const freePullsUsed =
+      paidOnly || isCompletedActive ? 0 : Math.min(spendingPulls, freePullsAvailable);
+
     let remaining = spendingPulls - freePullsUsed;
     const ticketCurrency =
       gacha?.ticket_currency ??
@@ -1702,23 +1860,30 @@ export function projectPlan(
 
     const ticketKey = ticketCurrency ? balanceKey(ticketCurrency) : undefined;
     const availableTickets =
-      !paidOnly && target.useTickets && ticketKey
+      !paidOnly && !isCompletedActive && target.useTickets && ticketKey
         ? Math.min(current[ticketKey], target.ticketLimit ?? Number.MAX_SAFE_INTEGER, remaining)
         : 0;
 
     if (ticketKey) current[ticketKey] -= availableTickets;
     remaining -= availableTickets;
     const jewelCost = Math.max(1, number(gacha?.jewel_cost_per_pull ?? defaultJewelCost));
-    const freeJewelPulls = paidOnly
-      ? 0
-      : Math.min(remaining, Math.floor(current.freeJewels / jewelCost));
+    const freeJewelPulls =
+      paidOnly || isCompletedActive
+        ? 0
+        : Math.min(remaining, Math.floor(current.freeJewels / jewelCost));
 
     current.freeJewels -= freeJewelPulls * jewelCost;
     remaining -= freeJewelPulls;
     let paidJewelPulls = 0;
     let paidCost = 0;
-    if (paidOnly) {
+    if (paidOnly && !isCompletedActive) {
+      let skipped = isInProgressActive ? recordedPulls : 0;
       for (const step of steps) {
+        if (skipped >= step.pulls) {
+          skipped -= step.pulls;
+          continue;
+        }
+
         if (paidJewelPulls + step.pulls > spendingPulls) break;
         paidJewelPulls += step.pulls;
         paidCost += step.cost;
@@ -1726,7 +1891,7 @@ export function projectPlan(
 
       // Paid banners assume the missing currency will be supplied by their pull date.
       current.paidJewels = Math.max(0, current.paidJewels - paidCost);
-    } else {
+    } else if (!isCompletedActive) {
       paidJewelPulls = target.allowPaidJewels
         ? Math.min(remaining, Math.floor(current.paidJewels / jewelCost))
         : 0;
@@ -1734,7 +1899,13 @@ export function projectPlan(
     }
 
     remaining -= paidJewelPulls;
-    const fundedPulls = spendingPulls - remaining;
+    const fundedSpendingPulls = spendingPulls - remaining;
+    const fundedPulls = isCompletedActive
+      ? (recordedPulls ?? planned)
+      : isInProgressActive
+        ? recordedPulls + fundedSpendingPulls
+        : fundedSpendingPulls;
+
     const sparkPulls = number(
       gacha?.spark_pulls ?? (paidOnly ? 0 : (bundle?.core.default_spark_pulls ?? 200))
     );
@@ -1775,23 +1946,31 @@ export function projectPlan(
 
       let crystalCopies = 0;
       if (rarity === 2) {
+        const cap = isCompletedActive
+          ? Infinity
+          : availableCrystals(current.goldFullCrystals, current.goldCrystals) - goldCrystalsUsed;
+
         crystalCopies = Math.max(
           0,
           Math.min(
             desiredCopies - 1,
             number(target.goldCrystalsPlanned, 20) - goldCrystalsUsed,
-            availableCrystals(current.goldFullCrystals, current.goldCrystals) - goldCrystalsUsed
+            cap
           )
         );
         goldCrystalsUsed += crystalCopies;
       } else if (!stepUp && cardKind === 'support' && rarity !== 1) {
+        const cap = isCompletedActive
+          ? Infinity
+          : availableCrystals(current.rainbowFullCrystals, current.rainbowCrystals) -
+            rainbowCrystalsUsed;
+
         crystalCopies = Math.max(
           0,
           Math.min(
             desiredCopies - 1,
             number(target.rainbowCrystalsPlanned, 20) - rainbowCrystalsUsed,
-            availableCrystals(current.rainbowFullCrystals, current.rainbowCrystals) -
-              rainbowCrystalsUsed
+            cap
           )
         );
         rainbowCrystalsUsed += crystalCopies;
@@ -1812,7 +1991,7 @@ export function projectPlan(
       };
     });
 
-    if (cardKind === 'support') {
+    if (cardKind === 'support' && !isCompletedActive) {
       consumeCrystals(current, 'rainbow', rainbowCrystalsUsed);
       consumeCrystals(current, 'gold', goldCrystalsUsed);
     }
@@ -1849,9 +2028,11 @@ export function projectPlan(
     const ratesAvailable =
       pickupGoals.length > 0 && pickupGoals.every((goal) => goal.pickupRate !== undefined);
 
-    const shortfallJewels = paidOnly
-      ? Math.max(0, paidCost - balanceBefore.paidJewels)
-      : remaining * jewelCost;
+    const shortfallJewels = isCompletedActive
+      ? 0
+      : paidOnly
+        ? Math.max(0, paidCost - balanceBefore.paidJewels)
+        : remaining * jewelCost;
 
     totalShortfallJewels += shortfallJewels;
     if (paidOnly) requiredPaidJewels += shortfallJewels;
@@ -1862,7 +2043,10 @@ export function projectPlan(
       balanceBefore,
       fundedPulls,
       plannedPulls: planned,
-      ...(actualPulls === undefined ? {} : { actualPulls: spendingPulls }),
+      ...(recordedPulls === undefined ? {} : { actualPulls: recordedPulls }),
+      remainingPulls,
+      completed,
+      allGoalsMet,
       shortfallJewels,
       freePullsUsed,
       freeJewelPulls,
@@ -1873,8 +2057,8 @@ export function projectPlan(
       ticketsAfter: ticketKey ? current[ticketKey] : 0,
       rewardCaratsGained,
       sparkCopies: sparkPulls > 0 ? Math.floor(fundedPulls / sparkPulls) : 0,
-      rainbowCrystalsUsed,
-      goldCrystalsUsed,
+      rainbowCrystalsUsed: isCompletedActive ? 0 : rainbowCrystalsUsed,
+      goldCrystalsUsed: isCompletedActive ? 0 : goldCrystalsUsed,
       pickupProbability,
       pickupGoals,
       ratesAvailable,

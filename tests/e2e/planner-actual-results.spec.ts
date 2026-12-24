@@ -87,7 +87,11 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(pulls).toHaveValue('');
   await expect(pulls).toBeFocused();
   await pulls.fill('50');
-  await expect(row.locator('.goal-chance > strong')).toHaveText('Copies not recorded');
+  // Partial pulls without Done keep remaining planned pulls budgeted and keep odds visible.
+  await expect(row.locator('.funding')).toContainText('50 / 200 done');
+  await expect(row.locator('.funding')).toContainText('150 pulls left');
+  await expect(row.locator('.goal-chance > strong')).toContainText('%');
+  await expect(next.locator('.carat-balance b')).toHaveText(before.toLocaleString('en-US'));
   await expect(resultsButton).toHaveClass(/recorded/);
   await expect(resultsButton).not.toHaveCSS('background-color', neutralBackground);
   await expect(resultsButton.locator('svg')).toBeVisible();
@@ -97,10 +101,15 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(row.locator('.goal-previews')).not.toContainText('%');
   await otherCopies.fill('2');
   await expect(row.locator('.goal-chance > strong')).toHaveText('All goals met');
+  await expect(row.getByRole('checkbox', { name: 'Done pulling on this banner' })).toBeChecked();
+  await expect(row.getByRole('checkbox', { name: 'Done pulling on this banner' })).toBeDisabled();
   await copies.fill('1');
   await expect(row.locator('.goal-chance > strong')).toHaveText('All goals met'); // Two planned Uncap Crystals cover the remaining copies.
   await copies.fill('0');
   await expect(row.locator('.goal-chance > strong')).toHaveText('1/2 goals met');
+  await expect(
+    row.getByRole('checkbox', { name: 'Done pulling on this banner' })
+  ).not.toBeChecked();
   await copies.fill('4');
   await expect(row.locator('.funding')).toContainText('50 actual / 200 planned');
   await expect(row.locator('.result-delta')).toHaveText('150 pulls saved');
@@ -117,7 +126,12 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(editor).toContainText('3 planned copies');
   await copies.press('Escape');
   await expect(editor).not.toBeVisible();
-  await expect(edit).toBeFocused();
+  // Once closed, a completed banner moves into the collapsed Completed and past section.
+  const completedDrawer = page.locator('.completed-section');
+  await expect(completedDrawer).toBeVisible();
+  await expect(completedDrawer).not.toHaveAttribute('open');
+  await completedDrawer.locator('.completed-summary').click();
+  await expect(completedDrawer).toHaveAttribute('open');
   await expect(row.locator('.goal-previews')).toContainText('3 planned, 4 actual');
   await row.getByLabel('Pickup goals for Kitasan Black Support', { exact: true }).click();
   await expect(row.locator('.selected-goal[data-pickup-id="30028"] .individual-chance')).toHaveText(
@@ -132,10 +146,12 @@ test('actual results preserve the plan and carry savings forward through edits a
   await row.screenshot({ path: info.outputPath('recorded-goals-expanded.png'), scale: 'css' });
   await row.getByLabel('Pickup goals for Kitasan Black Support', { exact: true }).click();
   await page
-    .locator('.target-list')
+    .locator('.targets')
     .screenshot({ path: info.outputPath('actual-results.png'), scale: 'css' });
 
   await page.reload();
+  await expect(completedDrawer).not.toHaveAttribute('open');
+  await completedDrawer.locator('.completed-summary').click();
   await expect(row.locator('.funding')).toContainText('50 actual / 200 planned');
   await expect(row.locator('.goal-chance > strong')).toHaveText('All goals met');
   await edit.click();
@@ -252,6 +268,82 @@ test('actual results preserve the plan and carry savings forward through edits a
     expect(await next.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await page
       .locator('.target-list')
+      .first()
       .screenshot({ path: info.outputPath(`banner-actions-${width}.png`), scale: 'css' });
   }
+});
+
+test('Active banner hides into Completed drawer when all goals are met and stops deducting pulls regardless of pull timing', async ({
+  page
+}) => {
+  await mockPlannerGoals(page);
+  await page.addInitScript(() => {
+    const collection = JSON.parse(localStorage.getItem('carat-planner-plans-v1')!);
+    const plan = collection.plans[0];
+    if (plan.targets.some((target: { id: string }) => target.id === 'next-banner')) return;
+    plan.projectionStartDate = '2026-09-15';
+    plan.balances.freeJewels = 30_000;
+    plan.targets.push({
+      ...plan.targets[0],
+      id: 'next-banner',
+      eventId: 'detail-banner',
+      title: 'Mejiro McQueen Pickup',
+      bannerKind: 'character',
+      gachaId: 9001,
+      gachaIds: undefined,
+      pickupId: 101301,
+      pickupGoals: [{ pickupId: 101301, desiredCopies: 1 }],
+      pullTiming: 'custom',
+      customPullDate: '2026-10-01'
+    });
+
+    localStorage.setItem('carat-planner-plans-v1', JSON.stringify(collection));
+  });
+
+  await page.goto('/timeline?tab=carat-planner');
+  const activeRow = page.locator('[data-target-id="support-goals"]');
+  const nextRow = page.locator('[data-target-id="next-banner"]');
+
+  const before = Number(
+    (await nextRow.locator('.carat-balance b').textContent())!.replaceAll(',', '')
+  );
+  const restored = (before + 30_000).toLocaleString('en-US');
+
+  await activeRow
+    .getByRole('button', { name: 'Actual results for Kitasan Black Support', exact: true })
+    .click();
+  await activeRow
+    .getByRole('spinbutton', { name: 'Actual copies of Kitasan Black', exact: true })
+    .fill('3');
+  await activeRow
+    .getByRole('spinbutton', { name: 'Actual copies of Special Week', exact: true })
+    .fill('2');
+
+  // Active banner stops spending immediately and restores 30,000 for next banner.
+  await expect(nextRow.locator('.carat-balance b')).toHaveText(restored);
+  await page.keyboard.press('Escape');
+
+  // Completed active banner moves out of the active list into the collapsed drawer.
+  const drawer = page.locator('.completed-section');
+  await expect(drawer).toBeVisible();
+  await expect(drawer).not.toHaveAttribute('open');
+  await expect(
+    page.locator('.target-list').locator('[data-target-id="support-goals"]')
+  ).toHaveCount(0);
+  await expect(nextRow.locator('.carat-balance b')).toHaveText(restored);
+
+  // Switching the active banner between Banner start and Banner end keeps next-banner balance identical.
+  await drawer.locator('.completed-summary').click();
+  await expect(drawer).toHaveAttribute('open');
+  await activeRow.getByRole('button', { name: 'Target options', exact: true }).click();
+  const pullTiming = activeRow.getByRole('combobox', { name: 'Pull on', exact: true });
+  await pullTiming.click();
+  await activeRow.getByRole('option', { name: 'Banner start', exact: true }).click();
+  await expect(nextRow.locator('.carat-balance b')).toHaveText(restored);
+  await pullTiming.click();
+  await activeRow.getByRole('option', { name: 'Banner end', exact: true }).click();
+  await expect(nextRow.locator('.carat-balance b')).toHaveText(restored);
+  await expect(
+    page.locator('.target-list').locator('[data-target-id="support-goals"]')
+  ).toHaveCount(0);
 });

@@ -481,8 +481,8 @@ test('Planner income matches Angular sections, preset outcomes, grouped selectio
   await page.getByRole('combobox', { name: 'Frequency', exact: true }).click();
   await page.getByRole('option', { name: 'Monthly', exact: true }).click();
   await page.getByRole('combobox', { name: 'Resource', exact: true }).click();
-  await expect(page.getByRole('option')).toHaveCount(7);
-  await page.getByRole('option', { name: 'Carats', exact: true }).click();
+  await expect(page.getByRole('option')).toHaveCount(8);
+  await page.getByRole('option', { name: 'Free Carats', exact: true }).click();
   await panel.getByLabel('Starts', { exact: true }).fill('2026-09-02');
   const saved = await page.evaluate(
     () => JSON.parse(localStorage.getItem('carat-planner-plans-v1')!).plans[0]
@@ -496,6 +496,24 @@ test('Planner income matches Angular sections, preset outcomes, grouped selectio
     startDate: '2026-09-02',
     every: 1
   });
+
+  await page.getByRole('combobox', { name: 'Resource', exact: true }).click();
+  await page.getByRole('option', { name: 'Paid Carats', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('carat-planner-plans-v1')!).plans[0].customIncome[0]
+            .currency
+      )
+    )
+    .toBe('paid_jewels');
+
+  await expect(
+    page
+      .getByRole('region', { name: 'Projected income', exact: true })
+      .locator('[data-currency="paid_jewels"] dd')
+  ).toHaveText('+500');
 
   expect(saved.scenarioSelections).toMatchObject({
     story_event_rewards: 'none',

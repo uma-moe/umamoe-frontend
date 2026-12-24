@@ -308,6 +308,7 @@ function compactTarget(target: PlannerTarget, disabled: boolean): CompactTarget 
   if (target.notes) flags |= 1 << 10;
   if (target.actualPulls !== undefined) flags |= 1 << 11;
   if (target.actualCopies && Object.keys(target.actualCopies).length) flags |= 1 << 12;
+  if (target.pullCompleted) flags |= 1 << 13;
   const values: CompactTarget = [
     target.eventId,
     target.gachaId ?? 0,
@@ -457,6 +458,7 @@ function expandTarget(
       ...(notes ? { notes } : {}),
       ...(actualPulls === undefined ? {} : { actualPulls }),
       ...(actualCopies ? { actualCopies } : {}),
+      ...((flags & (1 << 13)) !== 0 ? { pullCompleted: true } : {}),
       desiredCopies: firstGoal?.desiredCopies ?? 1,
       ...(firstGoal ? { pickupId: firstGoal.pickupId } : {}),
       pickupGoals,

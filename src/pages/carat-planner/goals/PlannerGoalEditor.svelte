@@ -293,7 +293,7 @@
         >
           {hasResults
             ? goal.actualCopies === undefined
-              ? '—'
+              ? '-'
               : resultLabel(goal)
             : percent(goal.odds?.probability)}
         </strong>

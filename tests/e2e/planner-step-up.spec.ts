@@ -156,6 +156,8 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
     .getByRole('option', { name: 'Step 1 (10 pulls, 500 paid Carats)', exact: true })
     .click();
 
+  await expect(target.locator('.funding')).toContainText('10 / 20 done');
+  await target.getByRole('checkbox', { name: 'Done pulling on this banner' }).check();
   await expect(target.locator('.result-delta')).toHaveText('10 pulls saved');
   await expect(target.locator('.goal-chance > strong')).toHaveText('Copies not recorded');
   const actualCopies = target.getByRole('spinbutton', {
@@ -171,7 +173,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.locator('.goal-chance > strong')).toHaveText('Copies not recorded');
   await expect(progress).toContainText('Step 2 (20 pulls');
   await target
-    .getByRole('dialog', { name: `Actual results for ${event.title}`, exact: true })
+    .getByRole('dialog', { name: 'Actual results', exact: true })
     .screenshot({ path: info.outputPath('actual-step-up.png') });
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
