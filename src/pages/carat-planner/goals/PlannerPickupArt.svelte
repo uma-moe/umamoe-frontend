@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { umaCardIcon } from '@/lib/game-assets/art-links';
   import type { PlannerGoalOption } from './planner-goal-view';
   import Icon from '@/components/Icon.svelte';
 
@@ -10,11 +11,16 @@
 
   let { option, size, fallbackImage }: Props = $props();
 
+  const cardIcon = $derived(
+    option.kind === 'character' && option.pickupId > 0 ? umaCardIcon(option.pickupId) : undefined
+  );
+  const fallback = $derived(cardIcon ? option.image : fallbackImage);
+
   function imageError(event: Event): void {
     const image = event.currentTarget as HTMLImageElement;
-    if (!image.dataset.fallback && fallbackImage && image.getAttribute('src') !== fallbackImage) {
+    if (!image.dataset.fallback && fallback && image.getAttribute('src') !== fallback) {
       image.dataset.fallback = 'true';
-      image.src = fallbackImage;
+      image.src = fallback;
     } else image.hidden = true;
   }
 </script>
@@ -27,7 +33,7 @@
 >
   {#if option.image}
     <img
-      src={option.image}
+      src={cardIcon ?? option.image}
       width={size}
       height={size}
       alt=""

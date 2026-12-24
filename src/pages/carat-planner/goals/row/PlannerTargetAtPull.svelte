@@ -346,7 +346,7 @@
     color: var(--text-secondary);
     font-weight: 500;
   }
-  @container planner-targets (min-width: 1111px) {
+  @container planner-targets (min-width: 1190px) {
     .at-pull {
       display: grid;
       grid-template-columns: var(--timing-columns);
@@ -381,7 +381,7 @@
       min-height: 32px;
     }
   }
-  @container planner-targets (max-width: 350px) or ((min-width: 1111px) and (max-width: 1283px)) {
+  @container planner-targets (max-width: 350px) or ((min-width: 1190px) and (max-width: 1283px)) {
     .timing-long {
       display: none;
     }

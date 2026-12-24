@@ -126,6 +126,38 @@ test('Select banners cap rate-up picks and count only the picks in the pool', as
   );
 });
 
+test('The closed row shows both pickup chances before sharing the spark and updates with the pull budget', async ({
+  page,
+  isMobile
+}) => {
+  await mockPlannerGoals(page);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/timeline?tab=carat-planner');
+  const target = page.locator('[data-target-id="support-goals"]');
+  const kitasan = target.locator('.goal-preview[data-pickup-id="30028"]');
+  const specialWeek = target.locator('.goal-preview[data-pickup-id="30001"]');
+
+  await expect(target.locator('.goal-workspace')).toHaveCount(0);
+  await expect(kitasan.getByText('Kitasan Black', { exact: true })).toBeVisible();
+  await expect(specialWeek.getByText('Special Week', { exact: true })).toBeVisible();
+  await expect(kitasan.locator('.draw-odds')).toBeVisible();
+  await expect(specialWeek.locator('.draw-odds')).toBeVisible();
+  await expect(kitasan.locator('.draw-odds')).toContainText('77.8%');
+  await expect(specialWeek.locator('.draw-odds')).toContainText('44.3%');
+  await expect(target.locator('.joint')).toContainText('Both with 1 spark');
+
+  const pulls = target.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
+  await pulls.fill('100');
+  await pulls.blur();
+
+  await expect(kitasan.locator('.draw-odds')).toContainText('52.9%');
+  await expect(specialWeek.locator('.draw-odds')).toContainText('17.3%');
+  await expect(target.locator('.joint')).toContainText('100 pulls');
+  await expect(target.locator('.joint')).not.toContainText('spark');
+  await expect(target.locator('.goal-workspace')).toHaveCount(0);
+  expect(await target.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+});
+
 test('Planner rate-up goals preserve copies, crystal details and shared odds across picker changes and reload', async ({
   page,
   isMobile
@@ -139,6 +171,7 @@ test('Planner rate-up goals preserve copies, crystal details and shared odds acr
   await target.locator('.pickup-summary').click();
   const selected = target.locator('.selected-goal');
   await expect(selected).toHaveCount(2);
+  await expect(selected.first().locator('.individual-chance')).toHaveText('77.8%');
   expect(
     await target.locator('.pickup-art img').evaluateAll((images) =>
       images.every((image) => {
@@ -227,7 +260,8 @@ test('Planner rate-up goals preserve copies, crystal details and shared odds acr
   await picker.getByRole('button', { name: 'Remove Special Week', exact: true }).click();
   await picker.getByRole('button', { name: 'Close Choose rate-ups', exact: true }).click();
   await expect(selected).toHaveCount(0);
-  await expect(target.locator('.goal-chance')).toHaveText('Pickups');
+  await expect(target.locator('.goal-chance')).toHaveText('Choose pickups');
+  await expect(target.locator('.goal-preview')).toHaveCount(0);
   await expect(detailed).toHaveCount(0);
   await page.reload();
   await target.locator('.pickup-summary').click();

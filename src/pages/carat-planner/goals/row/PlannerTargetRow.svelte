@@ -22,6 +22,7 @@
     findGacha,
     findMergedPlannerTarget,
     findPlannerTargetEvent,
+    plannerPickupGoals,
     type PlannerDataBundle,
     type PlannerTarget,
     type TargetProjection
@@ -107,6 +108,20 @@
 
   const stepUp = $derived(gacha?.step_up);
   const pickupOptions = $derived(plannerPickupOptions(target, gacha, events, catalog));
+  const repeatsPickupNames = $derived.by(() => {
+    if (!bannerImage || past || !projection || paidOnly || isPreliminary || mergedInto)
+      return false;
+
+    const selected = plannerPickupGoals(target);
+    if (!selected.length || selected.length > 2) return false;
+
+    const names = pickupOptions
+      .filter((option) => selected.some((goal) => goal.pickupId === option.pickupId))
+      .map((option) => option.name);
+
+    return names.length === selected.length && displayTitle === names.join(' & ');
+  });
+
   const stepOptions = $derived(plannerStepOptions(stepUp));
   const allGoalsMet = $derived(
     projection?.allGoalsMet ??
@@ -145,6 +160,8 @@
   <div
     class="target-title"
     class:has-image={Boolean(bannerImage)}
+    class:repeated-title={repeatsPickupNames}
+    title={displayTitle}
   >
     <div class="banner-media">
       {#if bannerImage}

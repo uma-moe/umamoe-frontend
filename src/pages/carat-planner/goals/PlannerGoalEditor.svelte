@@ -291,11 +291,11 @@
             ? `${goal.option.name}: ${resultLabel(goal)}`
             : oddsLabel(goal.option.name, goal.odds)}
         >
-          {hasResults
-            ? goal.actualCopies === undefined
-              ? '-'
-              : resultLabel(goal)
-            : percent(goal.odds?.probability)}
+          {#if hasResults}
+            {goal.actualCopies === undefined ? '-' : resultLabel(goal)}
+          {:else}
+            {percent(goal.odds?.drawProbability)}
+          {/if}
         </strong>
         {#if !stepUp}
           <Button

@@ -1,7 +1,7 @@
 .target {
   min-width: 0;
   display: grid;
-  grid-template-areas: 'title balance pulls funding pickups records actions';
+  grid-template-areas: 'title pickups balance pulls funding records actions';
   grid-template-columns: var(--banner-columns);
   align-items: center;
   padding: 8px 10px;
@@ -220,21 +220,29 @@
 .past-note small {
   font-size: 10px;
 }
-@container planner-targets (min-width: 1111px) {
-  .pull-heading {
+@container planner-targets (min-width: 1190px) {
+  .pull-heading,
+  .repeated-title .banner-heading {
     display: none;
   }
+  .target-title.has-image {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .banner-media {
+    max-width: 154px;
+  }
+  .banner-identity {
+    gap: 2px;
+  }
+  .banner-heading > strong {
+    font-size: 12px;
+  }
 }
-@container planner-targets (max-width: 1280px) {
+@container planner-targets (max-width: 1189px) {
   .date :global(svg) {
     display: none;
   }
-  .target-title {
-    grid-template-columns: 105px minmax(0, 1fr);
-    gap: 8px;
-  }
-}
-@container planner-targets (max-width: 1110px) {
   .target {
     grid-template-areas:
       'title title balance records actions'
@@ -243,15 +251,16 @@
     row-gap: 6px;
   }
   .target-title {
+    gap: 8px;
     grid-template-columns: 132px minmax(0, 1fr);
   }
 }
 @container planner-targets (max-width: 800px) {
   .target {
     grid-template-areas:
-      'title title records actions'
-      'balance pulls funding pickups';
-    grid-template-columns: minmax(0, 1fr) 218px 148px 130px;
+      'title title balance records actions'
+      'pulls funding pickups pickups pickups';
+    grid-template-columns: 202px minmax(0, 1fr) 196px 68px 68px;
   }
   .target-title {
     grid-template-columns: 116px minmax(0, 1fr);
@@ -262,7 +271,8 @@
     grid-template-areas:
       'title title records'
       'balance balance actions'
-      'pulls funding pickups';
+      'pulls funding funding'
+      'pickups pickups pickups';
     grid-template-columns: 80px minmax(0, 1fr) 84px;
     gap: 5px 6px;
     padding: 8px;
@@ -272,7 +282,8 @@
       'title title records'
       'balance balance actions'
       'pulls pulls pulls'
-      'funding funding pickups';
+      'funding funding funding'
+      'pickups pickups pickups';
   }
   .target-title {
     grid-template-columns: clamp(72px, 22cqi, 126px) minmax(0, 1fr);

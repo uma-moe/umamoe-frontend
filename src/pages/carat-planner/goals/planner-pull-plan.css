@@ -195,8 +195,9 @@
 }
 .target-list,
 .completed-list {
-  --banner-columns: minmax(0, 1fr) 258px 222px 156px 116px 68px 68px;
-  --timing-columns: 110px minmax(0, 1fr);
+  --banner-columns: minmax(175px, 0.62fr) minmax(295px, 1fr) minmax(252px, 0.78fr)
+    minmax(206px, 0.67fr) minmax(146px, 0.54fr) 68px 68px;
+  --timing-columns: 106px minmax(0, 1fr);
   container: planner-targets / inline-size;
   display: grid;
   gap: 0;
@@ -207,11 +208,11 @@
 @container pull-plan (max-width: 1285px) {
   .target-list,
   .completed-list {
-    --banner-columns: minmax(0, 1fr) 212px 206px 140px 104px 68px 68px;
+    --banner-columns: 164px minmax(0, 1fr) 212px 202px 134px 68px 68px;
     --timing-columns: 68px minmax(0, 1fr);
   }
 }
-@container planner-targets (min-width: 1111px) {
+@container planner-targets (min-width: 1190px) {
   .banner-headings {
     display: grid;
     grid-template-columns: var(--banner-columns);
@@ -226,12 +227,17 @@
     text-transform: uppercase;
   }
   .timing-heading {
+    white-space: nowrap;
     display: grid;
     grid-template-columns: var(--timing-columns);
     gap: 8px;
   }
-  .banner-headings > span:nth-child(3),
-  .banner-headings > span:nth-child(5),
+  .pickup-heading {
+    display: flex;
+    justify-content: space-between;
+    padding-right: 50px;
+  }
+  .banner-headings > span:nth-child(4),
   .actions-heading {
     text-align: center;
   }

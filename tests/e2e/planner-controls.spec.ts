@@ -721,7 +721,16 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   const headingBox = await firstBanner.locator('.banner-heading').boundingBox();
   if (!imageBox || !headingBox) throw new Error('Missing banner artwork or title');
 
-  expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(headingBox.x);
+  if (await page.locator('.target-list .banner-headings').isVisible()) {
+    const pickupBox = await firstBanner.locator('.pickup-cell').boundingBox();
+    if (!pickupBox) throw new Error('Missing pickup column');
+
+    expect(imageBox.x).toBe(headingBox.x);
+    expect(imageBox.y + imageBox.height).toBeLessThanOrEqual(headingBox.y);
+    expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(pickupBox.x);
+  } else {
+    expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(headingBox.x);
+  }
 
   const forecast = page.getByRole('region', { name: 'Carat forecast', exact: true });
   await expect(forecast).toBeVisible();

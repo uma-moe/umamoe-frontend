@@ -380,6 +380,10 @@ test('Carat Planner accepts the compatible banner query and remains contained on
   await expect(page.getByText('Pull plan')).toBeVisible();
   await expect(page.getByText('200 / 200 funded', { exact: true })).toBeVisible();
   await expect(page.locator('.target .funding')).toContainText('10 free');
+  const pickup = page.locator('.target .goal-preview');
+  await expect(pickup.locator('.goal-identity')).toContainText('Mejiro McQueen');
+  await expect(pickup.locator('.draw-odds > strong')).toContainText('86.6%');
+  await expect(pickup.locator('.spark')).toHaveText('100.0% with 1 spark');
   await page.locator('.target .pickup-summary').click();
   await expect(page.getByText('Rate-up goals', { exact: true })).toBeVisible();
   await expect(page.getByText('Detailed odds')).toBeVisible();

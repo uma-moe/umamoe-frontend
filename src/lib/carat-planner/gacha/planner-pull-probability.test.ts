@@ -16,10 +16,28 @@ describe('shared pickup and spark probability', () => {
       200
     );
 
+    const chanceToDrawOne = 1 - (1 - 0.0075) ** 200;
+    for (const goal of result.goals) {
+      expect(goal.drawProbability).toBeCloseTo(chanceToDrawOne, 10);
+      expect(goal.probability).toBe(1);
+    }
+
     expect(result.sparkCopiesAvailable).toBe(1);
     expect(result.jointProbabilityExact).toBe(true);
     expect(result.jointProbability).toBeGreaterThan(0.6);
     expect(result.jointProbability).toBeLessThan(1);
+  });
+
+  it('uses the guaranteed draw rates before applying an exchange', () => {
+    const result = calculateMultiPickupProbability(
+      2,
+      [{ pickupId: 1, rate: 0.1, requestedCopies: 2 }],
+      2,
+      [[0.1], [1]]
+    );
+
+    expect(result.goals[0]?.drawProbability).toBeCloseTo(0.1);
+    expect(result.goals[0]?.probability).toBe(1);
   });
 
   it('honors non-exchangeable goals', () => {

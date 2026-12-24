@@ -265,13 +265,16 @@
     aria-hidden="true"
   >
     <span>Banner</span>
+    <span class="pickup-heading">
+      <span>Pickup goal</span>
+      <span>Draw chance</span>
+    </span>
     <span class="timing-heading">
       <span>Pull date</span>
       <span>Carats before / after</span>
     </span>
     <span>Planned pulls</span>
     <span>Budget</span>
-    <span>Pickup goals</span>
     <span class="actions-heading">Actions</span>
   </div>
 {/snippet}

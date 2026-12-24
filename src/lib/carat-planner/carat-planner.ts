@@ -355,6 +355,7 @@ export interface PlannerGoalProjection {
   crystalCopiesApplied: number;
   crystalKind?: 'rainbow' | 'gold';
   pickupRate?: number;
+  drawProbability?: number;
   probability?: number;
 }
 
@@ -2021,6 +2022,7 @@ export function projectPlan(
         crystalCopiesApplied: goal.crystalCopiesApplied,
         crystalKind: goal.crystalKind,
         pickupRate: odds?.pickupRate,
+        drawProbability: odds?.drawProbability,
         probability: odds?.probability
       };
     });

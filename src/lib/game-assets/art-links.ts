@@ -31,6 +31,10 @@ export function umaStand(cardId: number): string {
   return artLink(`umas/${cardId}/stand.webp`);
 }
 
+export function umaCardIcon(cardId: number): string {
+  return artLink('umas/' + cardId + '/icon.webp');
+}
+
 export function supportCardHalf(cardId: number | string): string {
   return artLink(`support-cards/${cardId}/half.webp`);
 }

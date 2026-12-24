@@ -10,7 +10,6 @@
   import type { TimelinePickupCatalog } from '@/lib/timeline/events/timeline-pickups';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
   import {
-    oddsLabel,
     percent,
     plannerGoalOptions,
     plannerGoalViews,
@@ -22,7 +21,6 @@
   import PlannerPickupArt from './PlannerPickupArt.svelte';
   import PlannerTargetFunding from './row/PlannerTargetFunding.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import Icon from '@/components/Icon.svelte';
 
   interface Props {
     target: PlannerTarget;
@@ -60,29 +58,34 @@
   const preliminary = $derived(
     gacha?.provenance === 'global_early_master' || gacha?.confidence === 'preliminary'
   );
-  const totalLabel = $derived.by(() => {
-    if (!goals.length) return 'Pickups';
+  const multiple = $derived(goals.length > 1);
+  const usesSpark = $derived(
+    projection.sparkCopies > 0 && goals.some((goal) => goal.option.exchangeable)
+  );
+  const sparkLabel = $derived(
+    projection.sparkCopies === 1 ? '1 spark' : projection.sparkCopies + ' sparks'
+  );
+  const oddsBasis = $derived.by(() => {
+    if (paidOnly && projection.shortfallJewels) return 'If paid';
 
-    if (hasResults) {
-      if (!recordedGoals) return 'Copies not recorded';
-      if (recordedGoals < goals.length) return recordedGoals + '/' + goals.length + ' recorded';
-      if (metGoals === goals.length) return 'All goals met';
-
-      return metGoals + '/' + goals.length + ' goals met';
-    }
-
-    return ratesAvailable ? percent(projection.pickupProbability) : 'Rates unavailable';
+    const unit = projection.fundedPulls === 1 ? 'pull' : 'pulls';
+    const funded = projection.shortfallJewels ? 'funded ' : '';
+    return projection.fundedPulls + ' ' + funded + unit;
   });
 
-  const oddsLabelDetail = $derived.by(() => {
-    if (hasResults || !ratesAvailable) return '';
-    if (inferred) return 'Estimated';
-    if (preliminary) return 'Preliminary';
-    if (projection.sparkCopies) {
-      return projection.sparkCopies + (projection.sparkCopies === 1 ? ' spark' : ' sparks');
-    }
+  const rateNote = $derived.by(() => {
+    if (inferred) return 'Estimated from standard rates';
+    if (preliminary) return 'Preliminary rates';
 
-    return 'All goals';
+    return '';
+  });
+
+  const resultSummary = $derived.by(() => {
+    if (!recordedGoals) return 'Copies not recorded';
+    if (recordedGoals < goals.length) return recordedGoals + '/' + goals.length + ' recorded';
+    if (metGoals === goals.length) return 'All goals met';
+
+    return metGoals + '/' + goals.length + ' goals met';
   });
 </script>
 
@@ -93,76 +96,111 @@
     {projection}
     {paidOnly}
   />
-  <div class="pickup-summary">
-    <Button
-      variant="secondary"
-      size="sm"
-      ariaLabel={'Pickup goals for ' + target.title}
-      ariaExpanded={expanded}
-      onclick={() => (expanded = !expanded)}
-    >
-      <span
-        class="goal-chance"
-        class:strong={hasResults
-          ? goals.length > 0 && metGoals === goals.length
-          : (projection.pickupProbability ?? 0) >= 0.5}
-      >
-        {#if oddsLabelDetail}
-          <small>{oddsLabelDetail}</small>
-        {/if}
-        <strong>{totalLabel}</strong>
-      </span>
-      <Icon
-        name="chevron"
-        size={16}
-      />
-    </Button>
-  </div>
-  {#if goals.length}
-    <div class="goal-previews">
-      <small>Pickups</small>
-      {#each goals.slice(0, 3) as goal (goal.pickupId)}
-        <span class="goal-preview">
-          <PlannerPickupArt
-            option={goal.option}
-            size={30}
-            fallbackImage={target.imagePath}
-          />
-          <span>
-            <span>{goal.option.name}</span>
-            <small>
-              {#if goal.actualCopies !== undefined}
-                {goal.desiredCopies} planned,
-                <strong class="actual-copies">
-                  {goal.actualCopies} actual
-                </strong>
-              {:else}
-                {requirement(goal)}
-              {/if}
-            </small>
-          </span>
-          <b
-            class:met={hasResults && goal.met}
-            aria-label={hasResults
-              ? `${goal.option.name}: ${resultLabel(goal)}`
-              : oddsLabel(goal.option.name, goal.odds)}
+  <div class="pickup-cell">
+    {#if goals.length}
+      <div class="goal-previews">
+        {#each goals.slice(0, 3) as goal (goal.pickupId)}
+          {@const drawChance = goal.odds?.drawProbability}
+          <div
+            class="goal-preview"
+            data-pickup-id={goal.pickupId}
           >
-            {hasResults
-              ? goal.actualCopies === undefined
-                ? '-'
-                : resultLabel(goal)
-              : percent(goal.odds?.probability)}
-          </b>
-        </span>
-      {/each}
-      {#if goals.length > 3}
-        <small class="more-desktop">+{goals.length - 3} more</small>
-      {/if}
-      {#if goals.length > 1}
-        <small class="more-mobile">+{goals.length - 1} more</small>
-      {/if}
-    </div>
-  {/if}
+            <PlannerPickupArt
+              option={goal.option}
+              size={32}
+            />
+            <span class="goal-identity">
+              <strong title={goal.option.name}>{goal.option.name}</strong>
+              <small>
+                {#if goal.actualCopies !== undefined}
+                  {goal.desiredCopies} planned, {goal.actualCopies} actual
+                {:else}
+                  {requirement(goal)}
+                {/if}
+              </small>
+            </span>
+            {#if hasResults}
+              <strong
+                class="outcome"
+                class:met={goal.met}
+              >
+                {goal.actualCopies === undefined ? '-' : resultLabel(goal)}
+              </strong>
+            {:else}
+              <span
+                class="draw-odds"
+                class:goal-chance={!multiple}
+              >
+                {#if drawChance === undefined}
+                  <small>Rates unavailable</small>
+                {:else}
+                  <strong title={rateNote || undefined}>
+                    <span class="sr-only">{rateNote} Draw chance</span>
+                    {rateNote ? '≈' : ''}{percent(drawChance)}
+                  </strong>
+                  {#if !multiple && usesSpark}
+                    <small class="spark">{percent(goal.odds?.probability)} with {sparkLabel}</small>
+                  {:else if !multiple}
+                    <small>{oddsBasis}</small>
+                  {/if}
+                {/if}
+              </span>
+            {/if}
+          </div>
+        {/each}
+        {#if hasResults || multiple}
+          <span class="goal-chance joint">
+            {#if goals.length > 3}
+              <small>+{goals.length - 3} more</small>
+            {/if}
+            {#if hasResults}
+              <strong class:met={metGoals === goals.length}>{resultSummary}</strong>
+            {:else}
+              <small>
+                {goals.length === 2 ? 'Both' : 'All ' + goals.length}
+                {#if usesSpark}
+                  with {sparkLabel}
+                {:else}
+                  / {oddsBasis}
+                {/if}
+              </small>
+              <strong>
+                {#if !ratesAvailable}
+                  Rates unavailable
+                {:else if projection.pickupProbability === undefined}
+                  Odds unavailable
+                {:else}
+                  {rateNote ? '≈' : ''}{percent(projection.pickupProbability)}
+                {/if}
+              </strong>
+            {/if}
+          </span>
+        {/if}
+      </div>
+    {/if}
+    {#if options.length > 0 || goals.length}
+      <div
+        class="pickup-summary"
+        class:compact={goals.length > 0}
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="chevron"
+          ariaLabel={'Pickup goals for ' + target.title}
+          title={expanded ? 'Close pickup details' : 'Choose pickups and view detailed odds'}
+          ariaExpanded={expanded}
+          onclick={() => (expanded = !expanded)}
+        >
+          {#if !goals.length}
+            <span class="goal-chance">Choose pickups</span>
+          {/if}
+        </Button>
+      </div>
+    {:else}
+      <small>No pickup data</small>
+    {/if}
+  </div>
 
   {#if expanded}
     <div class="goal-workspace">

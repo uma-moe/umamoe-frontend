@@ -70,7 +70,13 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
 
     const actions = (await target.locator('.banner-actions').boundingBox())!;
     expect(actions.x).toBeGreaterThanOrEqual(boxes[1].right);
-    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    if (await page.locator('.target-list .banner-headings').isVisible()) {
+      expect(boxes[0].left).toBe(boxes[1].left);
+      expect(boxes[0].bottom).toBeLessThanOrEqual(boxes[1].top);
+    } else {
+      expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    }
+
     expect(boxes[1].right).toBeLessThanOrEqual(width);
     const header = (await target.locator('.target-title').boundingBox())!;
     expect(boxes[1].width).toBeGreaterThan(100);
