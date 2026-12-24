@@ -247,7 +247,10 @@ test('daily pack changes funded banner balances and Carats left while paid Carat
 
   await page.goto('/timeline?tab=carat-planner');
   const balance = page.locator('.target .carat-balance');
-  const caratsLeft = page.getByText('Carats left', { exact: true }).locator('..').locator('strong');
+  const caratsLeft = page
+    .getByText('Free Carats left', { exact: true })
+    .locator('..')
+    .locator('strong');
   await expect(balance).toHaveAttribute(
     'title',
     /23,400 free, 0 paid.*10,950 spent, 12,450 remaining/
@@ -263,7 +266,22 @@ test('daily pack changes funded banner balances and Carats left while paid Carat
     /27,400 free, 1,500 paid.*10,950 spent, 17,950 remaining/
   );
   await expect(caratsLeft).toHaveText('16,450');
+  const paidLeft = page.getByText('1,500 paid left', { exact: true });
+  await expect(paidLeft).toBeVisible();
+
+  await balance.click();
+  const breakdown = page.getByRole('dialog', { name: /Carat breakdown for/ });
+  await expect(breakdown.getByRole('row', { name: 'Free 27,400 10,950 16,450' })).toBeVisible();
+  await expect(breakdown.getByRole('row', { name: 'Paid 1,500 0 1,500' })).toBeVisible();
+  await expect(breakdown.getByRole('row', { name: 'Total 28,900 10,950 17,950' })).toBeVisible();
+  await expect(breakdown).toContainText('Paid Carats are reserved.');
+  await expect(breakdown).toContainText('+4,000 Free Carats');
+  await expect(breakdown).toContainText('+1,500 Paid Carats');
+  await breakdown.getByRole('button', { name: /Close Carat breakdown/ }).click();
+  await expect(breakdown).not.toBeVisible();
+
   await toggle.click();
+  await expect(paidLeft).not.toBeVisible();
   await expect(balance).toHaveAttribute('title', /23,400 free, 0 paid.*12,450 remaining/);
   await expect(caratsLeft).toHaveText('12,450');
 });
@@ -293,13 +311,13 @@ test('Carats at pull shows actual spending after tickets and respects the paid C
   await page.goto('/timeline?tab=carat-planner');
   const row = page.locator('[data-target-id="first"]');
   const balance = row.locator('.carat-balance');
-  await expect(balance).toHaveText('1,800→ 300');
+  await expect(balance).toHaveText('1,800 → 300 left');
   await expect(balance).toHaveAttribute('title', /1,500 spent.*Paid Carats are reserved/);
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('5');
-  await expect(balance).toHaveText('1,800→ 1,800');
+  await expect(balance).toHaveText('1,800 → 1,800 left');
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('20');
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await row.getByRole('checkbox', { name: 'Allow paid Carats', exact: true }).check();
-  await expect(balance).toHaveText('1,800→ 0');
+  await expect(balance).toHaveText('1,800 → 0 left');
   await expect(balance).toHaveAttribute('title', /1,800 spent/);
 });

@@ -3,51 +3,74 @@
   import { availableCrystals, type PlanProjection } from '@/lib/carat-planner/carat-planner';
   import Icon from '@/components/Icon.svelte';
 
+  interface CrystalBalance {
+    item: number;
+    rarity: 'SSR' | 'SR';
+    crystals: number;
+    shards: number;
+  }
+
   let { projection }: { projection: PlanProjection } = $props();
+
+  const balances = $derived(projection.balances);
+  const paidShortfall = $derived(projection.requiredPaidJewels);
+  const totalShortfall = $derived(projection.totalShortfallJewels);
 </script>
+
+{#snippet crystalBalance({ item, rarity, crystals, shards }: CrystalBalance)}
+  <span class="crystal">
+    <img
+      src={itemIcon(item)}
+      alt=""
+    />
+    <b>{rarity}</b>
+    <strong>{availableCrystals(crystals, shards)}</strong>
+    <small>({Math.trunc(Math.max(0, shards)) % 20}/20)</small>
+  </span>
+{/snippet}
 
 <div
   class="overview"
   role="group"
   aria-label="Projection summary"
 >
-  <div class:short={projection.totalShortfallJewels > 0}>
-    <Icon name={projection.totalShortfallJewels ? 'warning' : 'check'} />
+  <div
+    class="funding"
+    class:short={totalShortfall > 0}
+  >
+    <Icon
+      name={totalShortfall > 0 ? 'warning' : 'check'}
+      size={19}
+    />
     <span>
-      <strong>
-        {projection.requiredPaidJewels
-          ? projection.requiredPaidJewels.toLocaleString()
-          : projection.totalShortfallJewels
-            ? projection.totalShortfallJewels.toLocaleString()
-            : 'Funded'}
-      </strong>
-      <small>
-        {projection.requiredPaidJewels
-          ? 'Requires paid Carats'
-          : projection.totalShortfallJewels
-            ? 'Carats short'
-            : 'Plan status'}
-      </small>
-      {#if projection.requiredPaidJewels && projection.totalShortfallJewels > projection.requiredPaidJewels}
-        <small>
-          Plus {(projection.totalShortfallJewels - projection.requiredPaidJewels).toLocaleString()} Carats
-          short
-        </small>
+      {#if paidShortfall > 0}
+        <strong>{paidShortfall.toLocaleString()}</strong>
+        <small>Requires paid Carats</small>
+        {#if totalShortfall > paidShortfall}
+          <small>
+            Plus {(totalShortfall - paidShortfall).toLocaleString()} for regular banners
+          </small>
+        {/if}
+      {:else if totalShortfall > 0}
+        <strong>{totalShortfall.toLocaleString()}</strong>
+        <small>Carats short in total</small>
+      {:else}
+        <strong>Funded</strong>
+        <small>Plan status</small>
       {/if}
     </span>
   </div>
-  <div
-    title={projection.balances.paidJewels > 0
-      ? `${projection.balances.freeJewels.toLocaleString()} free Carats, ${projection.balances.paidJewels.toLocaleString()} paid Carats remaining`
-      : undefined}
-  >
+  <div>
     <Icon
       name="diamond"
       size={18}
     />
     <span>
-      <strong>{projection.balances.freeJewels.toLocaleString()}</strong>
-      <small>Carats left</small>
+      <strong>{balances.freeJewels.toLocaleString()}</strong>
+      <small>Free Carats left</small>
+      {#if balances.paidJewels > 0}
+        <small>{balances.paidJewels.toLocaleString()} paid left</small>
+      {/if}
     </span>
   </div>
   <div>
@@ -56,47 +79,28 @@
       size={18}
     />
     <span>
-      <strong>
-        {(projection.balances.umaTickets + projection.balances.supportTickets).toLocaleString()}
-      </strong>
+      <strong>{(balances.umaTickets + balances.supportTickets).toLocaleString()}</strong>
       <small>Tickets left</small>
     </span>
   </div>
   <div
     class="crystals"
+    role="group"
     aria-label="Uncap crystals"
-    title="Completed Uncap Crystals plus progress toward the next one. Every 20/20 shards crafts one more crystal."
+    title="Uncap Crystals and shards toward the next crystal. Every 20 shards makes one crystal."
   >
-    <span
-      class="crystal-art"
-      aria-hidden="true"
-    >
-      <img
-        src={itemIcon(144)}
-        alt=""
-      />
-      <img
-        src={itemIcon(145)}
-        alt=""
-      />
-    </span>
-    <strong class="crystal-values">
-      <span>
-        <b>SSR</b>
-        {availableCrystals(
-          projection.balances.rainbowFullCrystals,
-          projection.balances.rainbowCrystals
-        )}
-        <small>
-          ({Math.trunc(Math.max(0, projection.balances.rainbowCrystals)) % 20}/20)
-        </small>
-      </span>
-      <span>
-        <b>SR</b>
-        {availableCrystals(projection.balances.goldFullCrystals, projection.balances.goldCrystals)}
-        <small>({Math.trunc(Math.max(0, projection.balances.goldCrystals)) % 20}/20)</small>
-      </span>
-    </strong>
+    {@render crystalBalance({
+      item: 144,
+      rarity: 'SSR',
+      crystals: balances.rainbowFullCrystals,
+      shards: balances.rainbowCrystals
+    })}
+    {@render crystalBalance({
+      item: 145,
+      rarity: 'SR',
+      crystals: balances.goldFullCrystals,
+      shards: balances.goldCrystals
+    })}
   </div>
   <div>
     <Icon

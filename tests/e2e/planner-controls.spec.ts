@@ -722,6 +722,17 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   // Collapse and expand cleanly.
   await forecast.getByRole('button', { name: 'Collapse Carat forecast', exact: true }).click();
   await expect(forecast.locator('.forecast-collapsed-bar')).toBeVisible();
+  const shortfall = forecast.locator('.forecast-shortfall');
+  await expect(shortfall).toContainText('First shortfall');
+  await expect(shortfall.locator('strong')).toHaveText('15,450 Carats');
+  await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
+    '27,150 Carats short in total'
+  );
+  if (isMobile) {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expect(shortfall.locator('strong')).toBeInViewport({ ratio: 1 });
+  }
+
   await forecast.locator('.forecast-collapsed-bar').click();
   await expect(forecast.locator('.chart-host svg')).toBeVisible();
 

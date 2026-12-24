@@ -442,8 +442,7 @@
       bind:importError
       onpublish={publish}
       oncommit={commit}
-    />
-    <div class="workbench">
+    >
       <PlannerBannerPicker
         {events}
         projectionStart={plan.projectionStartDate}
@@ -452,8 +451,8 @@
         bind:query={eventSearch}
         onadd={addEvent}
       />
-      <PlannerProjectionSummary {projection} />
-    </div>
+    </PlannerManager>
+    <PlannerProjectionSummary {projection} />
   </section>
   {#if cloudStatus.kind === 'reverted'}
     <div

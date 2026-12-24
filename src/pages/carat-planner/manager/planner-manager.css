@@ -1,16 +1,15 @@
 .manager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 48px;
-  padding: 6px 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .identity {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 190px) minmax(0, 280px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .plan-picker {
@@ -34,16 +33,13 @@
 }
 .sync {
   min-width: 0;
-  max-width: 210px;
-  height: 30px;
+  max-width: 180px;
+  height: var(--control-height);
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 0 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .sync > span {
@@ -57,29 +53,40 @@
 .file {
   display: none;
 }
-@media (max-width: 768px) {
+@container planner-workbench (max-width: 880px) {
   .manager {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 7px 6px 8px;
-  }
-  .identity {
-    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
   }
   .actions {
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 6px;
-    width: var(--touch-target);
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@container planner-workbench (max-width: 556px) {
+  .sync > span {
+    display: none;
   }
   .sync {
-    width: var(--touch-target);
-    padding: 0;
-    justify-content: center;
+    height: var(--touch-target);
   }
-  .sync > span {
+  .plan-picker :global(.trigger) {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+
+@media (width: 768px) {
+  .manager :global(.trigger) {
+    min-height: var(--control-height);
+  }
+  .manager :global(.trigger.icon-only) {
+    min-width: var(--control-height);
+  }
+}
+@container planner-workbench (max-width: 360px) {
+  .plan-picker :global(.trigger > svg:first-child) {
     display: none;
   }
 }

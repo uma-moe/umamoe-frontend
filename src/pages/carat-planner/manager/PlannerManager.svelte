@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import {
     clonePlanCollection,
     createPlan,
@@ -20,6 +20,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
 
   interface Props {
+    children: Snippet;
     active: boolean;
     collection: CaratPlanCollection;
     plan: CaratPlan;
@@ -31,6 +32,7 @@
   }
 
   let {
+    children,
     active,
     collection,
     plan,
@@ -173,6 +175,7 @@
       }}
     />
   </div>
+  {@render children()}
   <div
     class="actions"
     role="group"

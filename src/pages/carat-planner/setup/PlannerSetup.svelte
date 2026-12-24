@@ -9,6 +9,7 @@
     buildPlannerRewardGroups,
     plannerRewardSummary
   } from '@/lib/carat-planner/rewards/planner-reward-groups';
+  import { PLANNER_INCOME_PRESETS } from '@/lib/carat-planner/income/planner-income-presets';
   import { buildPlannerCampaigns } from '@/lib/carat-planner/rewards/planner-campaigns';
   import {
     activeIncomeAssumptionCount,
@@ -82,6 +83,12 @@
   );
 
   const rewardSummary = $derived(plannerRewardSummary(plan, rewardGroups, rewardCampaigns));
+  const startingCarats = $derived(plan.balances.freeJewels + plan.balances.paidJewels);
+  const preset = $derived(PLANNER_INCOME_PRESETS.find((item) => item.id === plan.incomePresetId));
+  const presetLabel = $derived.by(() => {
+    if (!preset) return 'Custom';
+    return plan.incomePresetEdited ? preset.label + ' (edited)' : preset.label;
+  });
   const incomeCount = $derived(activeIncomeAssumptionCount(plan, resources.income.rules));
   const incomePeriod = $derived(
     income.preview
@@ -101,7 +108,7 @@
       label: 'Balance',
       icon: 'paid',
       description:
-        plan.balances.freeJewels.toLocaleString('en-US') +
+        startingCarats.toLocaleString('en-US') +
         ' Carats on ' +
         new Intl.DateTimeFormat('en-US', {
           month: 'short',
@@ -142,26 +149,24 @@
   >
     <span class="assumption-title">
       <Icon name="tune" />
-      <span>
-        <strong>Plan assumptions</strong>
-        <small>Balance, income and automatically counted rewards</small>
-      </span>
+      <strong>Plan assumptions</strong>
+      <span class="preset">{presetLabel}</span>
     </span>
-    <span
-      class="assumption-summary"
-      aria-hidden="true"
-    >
+    <span class="assumption-summary">
       <span>
-        <strong>{plan.balances.freeJewels.toLocaleString('en-US')}</strong>
+        <strong>{startingCarats.toLocaleString('en-US')}</strong>
         starting Carats
       </span>
       <span>
-        <strong>{incomeCount}</strong>
-        income settings
+        {#if loading}
+          Loading income…
+        {:else}
+          <strong>{income.carats.toLocaleString('en-US', { signDisplay: 'exceptZero' })}</strong>
+          <span>Carats {incomePeriod}</span>
+        {/if}
       </span>
-      <span>
-        <strong>{rewardSummary.count}</strong>
-        rewards counted
+      <span class="counts">
+        {incomeCount} income settings, {rewardSummary.count} rewards counted
       </span>
     </span>
     <Icon name="chevron" />

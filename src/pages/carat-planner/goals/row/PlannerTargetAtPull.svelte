@@ -25,6 +25,7 @@
     type TargetProjection
   } from '@/lib/carat-planner/carat-planner';
   import Icon from '@/components/Icon.svelte';
+  import PlannerCaratBreakdown from './PlannerCaratBreakdown.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -98,8 +99,11 @@
     (projection.freeJewelsAfter ?? 0) + (projection.paidJewelsAfter ?? 0)
   );
 
+  const paidReserved = $derived(
+    !paidOnly && !target.allowPaidJewels && projection.balanceBefore.paidJewels > 0
+  );
   const caratLabel = $derived(
-    `${caratsBefore.toLocaleString()} Carats through ${timingDescription} (${projection.balanceBefore.freeJewels.toLocaleString()} free, ${projection.balanceBefore.paidJewels.toLocaleString()} paid), ${(caratsBefore - caratsAfter).toLocaleString()} spent, ${caratsAfter.toLocaleString()} remaining${!paidOnly && !target.allowPaidJewels && projection.balanceBefore.paidJewels > 0 ? '. Paid Carats are reserved and will not be spent.' : ''}`
+    `${caratsBefore.toLocaleString()} Carats through ${timingDescription} (${projection.balanceBefore.freeJewels.toLocaleString()} free, ${projection.balanceBefore.paidJewels.toLocaleString()} paid), ${(caratsBefore - caratsAfter).toLocaleString()} spent, ${caratsAfter.toLocaleString()} remaining${paidReserved ? '. Paid Carats are reserved and will not be spent.' : ''}`
   );
 
   function setPullTiming(value: string): void {
@@ -165,19 +169,34 @@
   {:else}
     <small>{timingLabel}</small>
   {/if}
-  <span
-    class="carat-balance"
-    title={caratLabel}
-  >
-    <img
-      src={itemIcon(43)}
-      width="18"
-      height="18"
-      alt="Carats"
+  <InspectPopover label={'Carat breakdown for ' + target.title}>
+    {#snippet trigger()}
+      <span
+        class="carat-balance"
+        title={caratLabel}
+      >
+        <img
+          src={itemIcon(43)}
+          width="18"
+          height="18"
+          alt="Carats"
+        />
+        <b>{caratsBefore.toLocaleString()}</b>
+        <em>→ {caratsAfter.toLocaleString()}</em>
+        <span>left</span>
+        <Icon
+          name="chevron"
+          size={12}
+        />
+      </span>
+    {/snippet}
+    <PlannerCaratBreakdown
+      {projection}
+      {fullPullDate}
+      {paidOnly}
+      {paidReserved}
     />
-    <b>{caratsBefore.toLocaleString()}</b>
-    <em>→ {caratsAfter.toLocaleString()}</em>
-  </span>
+  </InspectPopover>
   {#if !paidOnly}
     <span title={ticketLabel}>
       <img
@@ -226,7 +245,10 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 5px;
-    font-size: 10px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    --inspect-popover-width: 360px;
+    --inspect-popover-padding: 10px;
   }
   .at-pull > small {
     text-transform: uppercase;
@@ -244,7 +266,8 @@
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
     color: var(--text-secondary);
-    font-size: 9.5px;
+    font-size: 11px;
+    min-height: 28px;
     font-weight: 700;
     line-height: 1.25;
     white-space: nowrap;
@@ -268,6 +291,33 @@
     font-size: 11px;
     line-height: 1.35;
   }
+  .carat-balance {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 2px 6px;
+    border: 1px solid var(--factor-field-border);
+    border-radius: var(--radius-sm);
+    background: var(--factor-field-bg);
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .carat-balance:hover {
+    border-color: var(--border-secondary);
+  }
+  .carat-balance > span {
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  .carat-balance b {
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .carat-balance em {
+    font-weight: 700;
+    color: var(--text-primary);
+  }
   .at-pull > span {
     display: inline-flex;
     align-items: center;
@@ -282,7 +332,6 @@
   }
   .at-pull em {
     font-style: normal;
-    color: var(--text-secondary);
   }
   @media (max-width: 767px) {
     .at-pull {
@@ -292,7 +341,13 @@
     }
     .at-pull :global(.inspect .trigger) {
       min-width: 0;
-      min-height: 24px;
+      min-height: var(--touch-target);
+    }
+    .carat-balance,
+    .pull-date-trigger {
+      gap: 3px;
+      padding-inline: 4px;
+      min-height: var(--touch-target);
     }
   }
 </style>

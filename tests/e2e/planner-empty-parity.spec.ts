@@ -28,9 +28,10 @@ test('Planner empty layout stays compact and its tab counts selected banners, no
 
   await expect(plannerTab).toHaveText('Carat Planner');
   const empty = page.locator('.empty-targets');
-  await expect(empty).toHaveText(
-    'Your plan is ready for its first bannerSearch above to add one. We will start with 200 pulls at banner end and select the first featured rate-up for you.'
-  );
+  await expect(empty).toContainText('Add your first banner');
+  await expect(empty).toContainText('Regular banners start at 200 pulls');
+  await expect(empty).toContainText('paid banners at one draw and Step-Ups at one round');
+
   const dimensions = await empty.evaluate((element) => {
     const panel = element.getBoundingClientRect(),
       icon = element.firstElementChild!.getBoundingClientRect(),

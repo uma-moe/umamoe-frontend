@@ -1,4 +1,5 @@
 .setup {
+  container: assumptions / inline-size;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -8,9 +9,9 @@
   width: 100%;
   min-height: 48px;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   padding: 8px 12px;
   border: 0;
   background: transparent;
@@ -27,31 +28,22 @@
 .assumption-title > :global(svg) {
   color: var(--accent-primary);
 }
-.assumption-title > span {
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
 .assumption-title strong {
-  font-size: 12px;
+  font-size: 14px;
 }
-.assumption-title small {
-  overflow: hidden;
-  font-size: 10px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.assumption-bar small {
-  display: block;
+.preset,
+.assumption-summary {
   color: var(--text-secondary);
+  font-size: 11px;
 }
 .assumption-summary {
   display: flex;
   align-items: center;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  font-size: 10px;
   font-variant-numeric: tabular-nums;
+}
+.assumption-summary strong {
+  color: var(--text-primary);
+  font-size: 12px;
 }
 .assumption-summary > span {
   padding-inline: 10px;
@@ -70,31 +62,44 @@
   min-width: 0;
   padding: 12px;
 }
-@media (max-width: 680px) {
+@container assumptions (max-width: 980px) {
+  .assumption-summary .counts {
+    display: none;
+  }
+}
+@container assumptions (max-width: 730px) {
   .assumption-bar {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 8px;
   }
   .assumption-summary {
     grid-column: 1/-1;
     grid-row: 2;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+    justify-content: space-between;
   }
   .assumption-summary > span {
-    padding-inline: 6px;
+    padding: 0;
   }
-  .assumption-summary > span:first-child {
-    padding-left: 0;
+  .assumption-summary > span + span {
+    border-left: none;
+    text-align: right;
   }
-  .assumption-bar > :global(svg:last-child) {
-    grid-column: 2;
-    grid-row: 1;
+  .assumption-title {
+    gap: 6px;
   }
-  .assumption-title small {
-    display: none;
+  .preset {
+    margin-left: auto;
   }
   .setup-workspace {
-    padding-inline: 4px;
+    padding: 8px;
+  }
+}
+@container assumptions (max-width: 440px) {
+  .assumption-summary strong {
+    display: block;
+    font-size: 13px;
+  }
+  .assumption-title > :global(svg) {
+    display: none;
   }
 }

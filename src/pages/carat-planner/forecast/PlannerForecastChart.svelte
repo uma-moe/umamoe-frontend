@@ -2,6 +2,13 @@
   module
   lang="ts"
 >
+  const forecastDate = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC'
+  });
+
   const FORECAST_PREFS_KEY = 'carat-planner-forecast-v1';
 
   export type PlannerForecastPlacement = 'above' | 'below';
@@ -155,9 +162,12 @@
       : undefined
   );
 
+  const throughDate = $derived(forecast ? forecastDate.format(forecast.endTimestamp) : '');
+
   const shortfallSummary = $derived.by(() => {
     const first = forecast?.firstShortfall;
-    if (!forecast || !first) return '';
+    if (!forecast || !first) return undefined;
+
     const amount = Math.max(
       first.shortfallJewels,
       first.paidOnly
@@ -165,17 +175,12 @@
         : Math.abs(Math.min(0, first.freeAfter))
     );
     const unit = first.paidOnly ? 'paid Carats' : 'Carats';
-    const extra =
-      forecast.shortfallBannerCount > 1 ? ` (+${forecast.shortfallBannerCount - 1} more)` : '';
-    return `Short by ${amount.toLocaleString('en-US')} ${unit} at ${first.title}${extra}`;
-  });
 
-  const collapsedSummary = $derived.by(() => {
-    if (!forecast) return '';
-    if (shortfallSummary) return shortfallSummary;
-    const ending = forecast.ending.freeCarats.toLocaleString('en-US');
-    const banners = forecast.banners.length;
-    return `${ending} Carats projected, ${banners} ${banners === 1 ? 'banner' : 'banners'}`;
+    return {
+      amount: amount.toLocaleString('en-US') + ' ' + unit,
+      banner: first.title,
+      otherBanners: forecast.shortfallBannerCount - 1
+    };
   });
 
   const chartLabel = $derived(
@@ -288,6 +293,22 @@
   }
 </script>
 
+{#snippet firstShortfall()}
+  {#if shortfallSummary}
+    <span
+      class="forecast-shortfall"
+      title={shortfallSummary.banner}
+    >
+      <span>First shortfall</span>
+      <strong>{shortfallSummary.amount}</strong>
+      <span class="shortfall-banner">at {shortfallSummary.banner}</span>
+      {#if shortfallSummary.otherBanners > 0}
+        <span class="other-banners">+{shortfallSummary.otherBanners} more</span>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
 {#if forecast && chartOption}
   <section
     class="forecast"
@@ -308,18 +329,18 @@
             size={16}
           />
           <strong>Carat forecast</strong>
+          <span class="forecast-date">Through {throughDate}</span>
         </span>
-        <span
-          class="forecast-collapsed-summary"
-          class:short={Boolean(shortfallSummary)}
-        >
+        <span class="forecast-collapsed-summary">
           {#if shortfallSummary}
-            <Icon
-              name="warning"
-              size={14}
-            />
+            {@render firstShortfall()}
+          {:else}
+            <strong>{forecast.ending.freeCarats.toLocaleString('en-US')} free Carats</strong>
+            <span>
+              {forecast.banners.length}
+              {forecast.banners.length === 1 ? 'banner' : 'banners'}
+            </span>
           {/if}
-          <span>{collapsedSummary}</span>
         </span>
         <Icon
           name="chevron"
@@ -330,7 +351,7 @@
       <ChartFrame
         id="carat-forecast"
         title="Carat forecast"
-        description="Projected daily balance across recurring income, staggered login rewards, and planned banner pulls. Click any banner dot to jump to its row. Banner-specific free pulls are excluded in Pulls mode."
+        description="The chart assumes you make every planned pull. Negative balances show what you would need to cover. Select a banner dot to see its plan. Pulls mode counts free Carats and matching tickets, excluding banner-specific free pulls."
         plain
         compact
         expandable
@@ -338,18 +359,8 @@
         bind:expanded={chartExpanded}
       >
         {#snippet titleActions()}
-          {#if shortfallSummary}
-            <span
-              class="forecast-shortfall"
-              role="status"
-            >
-              <Icon
-                name="warning"
-                size={13}
-              />
-              <span>{shortfallSummary}</span>
-            </span>
-          {/if}
+          <span class="forecast-date">Through {throughDate}</span>
+          {@render firstShortfall()}
         {/snippet}
         {#snippet actions()}
           <div class="forecast-mode">
