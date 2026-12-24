@@ -69,12 +69,11 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
 
     const actions = (await target.locator('.banner-actions').boundingBox())!;
-    if (isMobile) expect(actions.y).toBeGreaterThanOrEqual(boxes[1].bottom);
-    else expect(actions.x).toBeGreaterThanOrEqual(boxes[1].right);
+    expect(actions.x).toBeGreaterThanOrEqual(boxes[1].right);
     expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
     expect(boxes[1].right).toBeLessThanOrEqual(width);
     const header = (await target.locator('.target-title').boundingBox())!;
-    expect(header.x + header.width - actions.x - actions.width).toBeCloseTo(10, 0);
+    expect(boxes[1].width).toBeGreaterThan(100);
     expect(
       boxes[2].x >= header.x + header.width - 1 || boxes[2].y >= header.y + header.height - 1
     ).toBe(true);

@@ -40,7 +40,6 @@
   import { withCurrentPlan } from './planner-collection';
   import { plannerCloudSync, startPlannerCloudSync } from './planner-state';
   import PlannerBannerPicker from './PlannerBannerPicker.svelte';
-  import PlannerProjectionSummary from './PlannerProjectionSummary.svelte';
   import PlannerManager from './manager/PlannerManager.svelte';
   import PlannerSetup from './setup/PlannerSetup.svelte';
   import PlannerForecastChart, {
@@ -452,8 +451,8 @@
         onadd={addEvent}
       />
     </PlannerManager>
-    <PlannerProjectionSummary {projection} />
     <PlannerSetup
+      {projection}
       {plan}
       {events}
       {resources}

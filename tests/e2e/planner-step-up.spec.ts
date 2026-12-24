@@ -78,11 +78,11 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.locator('.funding')).toContainText('50 planned pulls');
   await expect(target.locator('.funding')).toContainText('Requires 2,801 paid Carats');
   await expect(
-    page.getByRole('group', { name: 'Projection summary' }).locator('strong').first()
+    page.getByRole('group', { name: 'Projection summary' }).locator('.funding strong')
   ).toHaveText('2,801');
 
   await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
-    'Requires paid Carats'
+    'Includes 2,801 paid'
   );
 
   await expect(target.locator('.pickup-details')).toHaveCount(1);
@@ -126,7 +126,9 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.locator('.funding')).toContainText('Paid cost covered');
   await expect(advanced).toContainText('do not reach a guaranteed card choice');
   await expect(target.locator('.goal-chance')).toContainText('0.2%');
-  await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText('Funded');
+  await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
+    'Free Carats left'
+  );
   await page.reload();
   await expect(progress).toContainText('Step 2 (20 pulls');
   await expect(target.locator('.funding')).toContainText('20 planned pulls');
@@ -243,14 +245,14 @@ test('ordinary paid banners can be added, show paid shortfalls and respect their
   await page.goto('/timeline?tab=carat-planner');
   const target = page.locator('article.target');
   await expect(target.locator('.funding')).toContainText('10 planned pulls');
-  await expect(target.locator('.funding')).toContainText('Requires 1 paid Carats');
+  await expect(target.locator('.funding')).toContainText('Requires 1 paid Carat');
   await expect(target.locator('.goal-chance')).toContainText('56.4%');
   await expect(
-    page.getByRole('group', { name: 'Projection summary' }).locator('strong').first()
+    page.getByRole('group', { name: 'Projection summary' }).locator('.funding strong')
   ).toHaveText('1');
 
   await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
-    'Requires paid Carats'
+    'Includes 1 paid'
   );
 
   await expect(target.getByLabel('Paid banner', { exact: true })).toBeVisible();
@@ -270,7 +272,7 @@ test('ordinary paid banners can be added, show paid shortfalls and respect their
   await page.reload();
   await expect(target.locator('.funding')).toContainText('Requires 1,500 paid Carats');
   await expect(
-    page.getByRole('group', { name: 'Projection summary' }).locator('strong').first()
+    page.getByRole('group', { name: 'Projection summary' }).locator('.funding strong')
   ).toHaveText('1,500');
 
   await expect(target.locator('.goal-chance')).toContainText('56.4%');

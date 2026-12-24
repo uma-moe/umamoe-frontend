@@ -227,7 +227,7 @@ test('Planner rate-up goals preserve copies, crystal details and shared odds acr
   await picker.getByRole('button', { name: 'Remove Special Week', exact: true }).click();
   await picker.getByRole('button', { name: 'Close Choose rate-ups', exact: true }).click();
   await expect(selected).toHaveCount(0);
-  await expect(target.locator('.goal-chance')).toHaveText('Choose pickups');
+  await expect(target.locator('.goal-chance')).toHaveText('Pickups');
   await expect(detailed).toHaveCount(0);
   await page.reload();
   await target.locator('.pickup-summary').click();

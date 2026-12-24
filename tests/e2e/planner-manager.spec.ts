@@ -73,6 +73,7 @@ test('Planner menus retain source actions, keyboard navigation, selected plans a
   await expect(planName).toHaveValue('Controls plan');
   if (page.viewportSize()!.width < 600) await page.setViewportSize({ width: 320, height: 844 });
   await more.click();
+  await expect(menu).toBeInViewport({ ratio: 1 });
   const bounds = await menu.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -92,7 +93,7 @@ test('Planner menus retain source actions, keyboard navigation, selected plans a
   );
 });
 
-test('Planner overview includes craftable crystals, shard progress and the source mobile stat order', async ({
+test('Planner budget includes craftable crystals and shard progress when expanded', async ({
   page
 }) => {
   await mockPlannerControls(page);
@@ -119,6 +120,8 @@ test('Planner overview includes craftable crystals, shard progress and the sourc
   const summary = page.getByRole('group', { name: 'Projection summary' }),
     crystals = summary.locator('.crystals');
 
+  await expect(crystals).toHaveCount(0);
+  await page.getByRole('button', { name: /Edit budget/ }).click();
   await expect(crystals).toContainText('SSR 4 (9/20)');
   await expect(crystals).toContainText('SR 2 (5/20)');
   await expect
@@ -131,7 +134,6 @@ test('Planner overview includes craftable crystals, shard progress and the sourc
         )
     )
     .toBe(true);
-  await page.getByRole('button', { name: /Plan assumptions/ }).click();
   await page
     .getByRole('group', { name: 'Crystal shards', exact: true })
     .getByRole('spinbutton', { name: 'Rainbow', exact: true })
@@ -139,17 +141,13 @@ test('Planner overview includes craftable crystals, shard progress and the sourc
 
   await expect(crystals).toContainText('SSR 3 (0/20)');
   if (page.viewportSize()!.width < 600) {
-    const boxes = await summary.locator(':scope>div').evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const r = node.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width };
-      })
+    await page.setViewportSize({ width: 320, height: 844 });
+    const figures = summary.locator('.figures > div');
+    const positions = await figures.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().y)
     );
-
-    expect(boxes[0]!.width).toBeGreaterThan(boxes[1]!.width * 1.9);
-    expect(boxes[1]!.y).toBe(boxes[2]!.y);
-    expect(boxes[3]!.y).toBe(boxes[4]!.y);
-    expect(boxes[3]!.x).toBe(boxes[1]!.x);
+    expect(positions).toHaveLength(2);
+    expect(new Set(positions).size).toBe(1);
   }
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(

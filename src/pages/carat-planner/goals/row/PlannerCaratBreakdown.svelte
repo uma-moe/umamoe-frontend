@@ -62,6 +62,12 @@
       {paidOnly ? 'paid Carats' : 'Carats'} short
     </strong>
   {/if}
+  {#if projection.shortfallJewels > 0 && !paidOnly && !projection.completed && projection.actualPulls === undefined}
+    <span>
+      The balance covers {projection.fundedPulls} of {projection.plannedPulls} planned pulls. Only funded
+      pulls are deducted.
+    </span>
+  {/if}
   <strong>Scheduled before this pull</strong>
   {#if income.sources.length}
     <dl>

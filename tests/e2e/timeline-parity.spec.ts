@@ -124,7 +124,7 @@ test('Timeline and Planner preserve configured pulls and goals through remove, r
   await target.getByRole('checkbox', { name: 'Use tickets first' }).uncheck();
   await target.getByRole('checkbox', { name: 'Allow paid Carats' }).check();
   await target.getByRole('button', { name: 'Close Target options', exact: true }).click();
-  await target.locator('summary').click();
+  await target.getByRole('button', { name: /Pickup goals for/ }).click();
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose rate-ups', exact: true })
@@ -378,8 +378,8 @@ test('Carat Planner accepts the compatible banner query and remains contained on
   await expect(page.getByRole('region', { name: 'Planner controls and projection' })).toBeVisible();
   await expect(page.getByText('Mejiro McQueen Pickup')).toBeVisible();
   await expect(page.getByText('Pull plan')).toBeVisible();
-  await expect(page.getByText('200 funded', { exact: true })).toBeVisible();
-  await expect(page.locator('.target .funding')).toContainText('190 from resources, 10 free');
+  await expect(page.getByText('200 / 200 funded', { exact: true })).toBeVisible();
+  await expect(page.locator('.target .funding')).toContainText('10 free');
   await page.locator('.target .pickup-summary').click();
   await expect(page.getByText('Rate-up goals', { exact: true })).toBeVisible();
   await expect(page.getByText('Detailed odds')).toBeVisible();

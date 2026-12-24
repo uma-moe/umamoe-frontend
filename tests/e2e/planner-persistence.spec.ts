@@ -229,7 +229,7 @@ test('Planner preserves a name being edited when delayed banner resources arrive
     const name = page.getByRole('textbox', { name: 'Plan name', exact: true });
     await name.fill('My edited copy');
     release();
-    await expect(page.locator('.target .date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+    await expect(page.locator('.target .date')).toHaveText('Sep 1 – 10, 2026');
     await expect(name).toHaveValue('My edited copy');
     await name.blur();
     await expect(name).toHaveValue('My edited copy');
@@ -279,7 +279,7 @@ for (const format of ['compact', 'cloud'] as const) {
 
     await page.goto(url);
     await expect(page.getByText(/Opened Controls plan \(shared\) 2/)).toBeVisible();
-    await expect(page.locator('.target .date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+    await expect(page.locator('.target .date')).toHaveText('Sep 1 – 10, 2026');
     const name = page.getByRole('textbox', { name: 'Plan name', exact: true });
     const pulls = page.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
     await name.fill('My edited copy');
@@ -301,7 +301,7 @@ for (const format of ['compact', 'cloud'] as const) {
     await expect(page.locator('#timeline-event-character-1')).toBeVisible();
     await page.goto(url);
     await expect(page.getByText(/Opened My edited copy/)).toBeVisible();
-    await expect(page.locator('.target .date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+    await expect(page.locator('.target .date')).toHaveText('Sep 1 – 10, 2026');
     await expect(name).toHaveValue('My edited copy');
     await expect(pulls).toHaveValue('333');
     const reopened = await page.evaluate(() =>

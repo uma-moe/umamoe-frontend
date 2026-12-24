@@ -72,7 +72,7 @@ test('Planner import reports failures without data loss and round-trips Angular 
   await expect(planName).toHaveValue('Controls plan 2');
   await expect(page.getByRole('alert')).toHaveCount(0);
   const row = page.locator('[data-target-id="imported-target"]');
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
   await expect(row.getByRole('spinbutton', { name: 'Planned pulls', exact: true })).toHaveValue(
     '222'
   );
@@ -108,7 +108,7 @@ test('Planner import reports failures without data loss and round-trips Angular 
   expect(saved.activePlanId).not.toBe('export-id');
   await page.reload();
   await expect(planName).toHaveValue('Controls plan 2 2');
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
 });
 
 test('Planner refreshes stored banner metadata without losing choices or writing on resource arrival', async ({
@@ -147,8 +147,8 @@ test('Planner refreshes stored banner metadata without losing choices or writing
   await page.goto('/timeline?tab=carat-planner');
   const row = page.locator('[data-target-id="saved"]');
   await expect(row.locator('.target-title strong')).toHaveText('Mejiro McQueen Pickup');
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
-  await row.locator('summary').click();
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
+  await row.getByRole('button', { name: /Pickup goals for/ }).click();
   const selectedGoal = row.getByRole('article', { name: 'Mejiro McQueen', exact: true });
   await expect(selectedGoal).toContainText('1.00% estimated per pull');
   await expect(selectedGoal.getByRole('status')).toHaveText('2');
@@ -178,7 +178,7 @@ test('Planner refreshes stored banner metadata without losing choices or writing
   expect(saved.targets[0].bannerStart).toBeUndefined();
   expect(saved.targets[0].bannerEnd).toBeUndefined();
   await page.reload();
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
   await expect(row.getByRole('spinbutton', { name: 'Planned pulls', exact: true })).toHaveValue(
     '123'
   );
@@ -282,8 +282,8 @@ test('Planner loads absent imported targets, ignores old plan requests, and retr
     await select.click();
     await page.getByRole('menuitemradio', { name: 'Plan 1', exact: true }).click();
     const current = page.locator('[data-target-id="target-1"]');
-    await expect(current.locator('.date')).toHaveText('Sep 25, 2026 – Oct 3, 2026');
-    await current.locator('summary').click();
+    await expect(current.locator('.date')).toHaveText('Sep 25 – Oct 3, 2026');
+    await current.getByRole('button', { name: /Pickup goals for/ }).click();
     await expect(
       current.getByRole('article', { name: 'Current plan pickup', exact: true })
     ).toBeVisible();
@@ -303,8 +303,8 @@ test('Planner loads absent imported targets, ignores old plan requests, and retr
     repaired = true;
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     const fixed = page.locator('[data-target-id="target-2"]');
-    await expect(fixed.locator('.date')).toHaveText('Sep 25, 2026 – Oct 3, 2026');
-    await fixed.locator('summary').click();
+    await expect(fixed.locator('.date')).toHaveText('Sep 25 – Oct 3, 2026');
+    await fixed.getByRole('button', { name: /Pickup goals for/ }).click();
     await expect(
       fixed.getByRole('article', { name: 'Repaired pickup', exact: true })
     ).toBeVisible();

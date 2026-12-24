@@ -1,50 +1,36 @@
 .pickup-details {
-  grid-column: 1/-1;
-  min-width: 0;
-  border-top: 1px solid var(--border-subtle);
+  display: contents;
 }
 small {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
 }
 .pickup-summary {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto 16px;
-  align-items: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 6px 10px;
+  grid-area: pickups;
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
 }
-.pickup-summary:not(:has(.goal-previews)) {
-  grid-template-columns: minmax(0, 1fr) auto 16px;
+.pickup-summary :global(.ui-button) {
+  min-height: 32px;
+  height: auto;
+  max-width: 100%;
+  padding: 3px 7px;
 }
-.pickup-details[open] > .pickup-summary > :global(svg:last-child) {
-  transform: rotate(180deg);
-}
-.funding {
+.pickup-summary :global(.ui-button > span) {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
-.funding > span {
-  display: grid;
+.pickup-summary :global(.ui-button[aria-expanded='true'] svg) {
+  transform: rotate(180deg);
 }
-.funding :global(svg) {
-  padding: 2px;
-  border-radius: 50%;
-  background: var(--color-success);
-  color: var(--color-canvas);
+.pickup-summary :global(svg) {
   flex: none;
 }
-.funding.short {
-  color: var(--accent-error);
-}
-.funding.short :global(svg) {
-  background: none;
-  color: var(--accent-error);
-  padding: 0;
-}
 .goal-previews {
+  grid-column: 1/-1;
+  padding-top: 6px;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -81,12 +67,9 @@ small {
 }
 .goal-chance {
   display: grid;
-  text-align: right;
-  white-space: nowrap;
+  text-align: center;
+  white-space: normal;
   color: var(--accent-primary);
-}
-.reward-contribution {
-  color: var(--accent-secondary);
 }
 .actual-copies {
   color: var(--text-primary);
@@ -94,13 +77,9 @@ small {
 .goal-preview > b.met {
   color: var(--color-success);
 }
-.result-delta.saved {
-  color: var(--color-success);
-}
-.result-delta.over {
-  color: var(--accent-warning);
-}
 .goal-workspace {
+  grid-column: 1/-1;
+  margin-top: 6px;
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(270px, 0.58fr) minmax(0, 1.42fr);
@@ -109,26 +88,24 @@ small {
 .goal-chance.strong > strong {
   color: var(--accent-secondary);
 }
+@container planner-targets (min-width: 1111px) {
+  .pickup-summary {
+    justify-self: center;
+  }
+}
 @media (max-width: 1100px) {
   .goal-workspace {
     grid-template-columns: minmax(250px, 0.65fr) minmax(0, 1.35fr);
   }
 }
 @media (max-width: 768px) {
-  .pickup-summary {
-    grid-template-columns: minmax(0, 1fr) auto 16px;
-    gap: 6px;
-    padding: 6px;
-  }
-  .goals-label,
   .more-desktop {
     display: none;
   }
   .goal-previews {
-    grid-column: 1/-1;
-    grid-row: 2;
+    gap: 6px;
   }
-  .goal-preview:not(:first-child),
+  .goal-preview ~ .goal-preview,
   .goal-preview > b {
     display: none;
   }
@@ -140,12 +117,21 @@ small {
     font-size: 9px;
   }
   .goal-chance small {
-    font-size: 9px;
+    font-size: 10px;
   }
   .goal-workspace {
     display: block;
   }
-  .goal-chance > small {
-    display: none;
+}
+@container planner-targets (max-width: 700px) {
+  .pickup-summary {
+    width: 84px;
+  }
+  .pickup-summary :global(.ui-button) {
+    width: 100%;
+    padding-inline: 3px;
+  }
+  .goal-chance {
+    font-size: 11px;
   }
 }

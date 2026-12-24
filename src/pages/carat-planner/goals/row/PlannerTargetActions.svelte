@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PlannerTarget } from '@/lib/carat-planner/carat-planner';
+  import { itemIcon } from '@/lib/game-assets/art-links';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -10,11 +11,12 @@
   interface Props {
     target: PlannerTarget;
     paidOnly: boolean;
+    showCrystals: boolean;
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
     onremove: () => void;
   }
 
-  let { target, paidOnly, onupdate, onremove }: Props = $props();
+  let { target, paidOnly, showCrystals, onupdate, onremove }: Props = $props();
 </script>
 
 <div
@@ -27,7 +29,10 @@
     align="end"
   >
     {#snippet trigger()}
-      <span class="options-trigger">
+      <span
+        class="options-trigger"
+        title={showCrystals ? 'Pull settings and Uncap Crystals' : 'Pull settings'}
+      >
         <Icon
           name="tune"
           size={16}
@@ -36,11 +41,9 @@
     {/snippet}
     <div class="target-options">
       <strong>Target options</strong>
-      <small>
-        {paidOnly
-          ? 'This banner uses paid Carats only.'
-          : 'The recommended defaults use tickets first and pull at banner end.'}
-      </small>
+      {#if paidOnly}
+        <small>This banner uses paid Carats only.</small>
+      {/if}
       <SelectField
         id={`timing-${target.id}`}
         label="Pull on"
@@ -57,7 +60,8 @@
               item.customPullDate = item.bannerStart ?? item.bannerEnd;
             }
           })}
-      />{#if target.pullTiming === 'custom'}
+      />
+      {#if target.pullTiming === 'custom'}
         <TextField
           id={`pull-date-${target.id}`}
           label="Pull date"
@@ -68,18 +72,21 @@
               (value) => (value.customPullDate = (event.currentTarget as HTMLInputElement).value)
             )}
         />
-      {/if}{#if !paidOnly}
+      {/if}
+      {#if !paidOnly}
         <Checkbox
           id={`tickets-${target.id}`}
           label="Use tickets first"
           checked={target.useTickets}
           onchange={(checked) => onupdate((value) => (value.useTickets = checked))}
-        /><Checkbox
+        />
+        <Checkbox
           id={`paid-${target.id}`}
           label="Allow paid Carats"
           checked={target.allowPaidJewels}
           onchange={(checked) => onupdate((value) => (value.allowPaidJewels = checked))}
-        />{#if target.useTickets}
+        />
+        {#if target.useTickets}
           <TextField
             id={`ticket-limit-${target.id}`}
             label="Ticket limit"
@@ -98,6 +105,63 @@
           />
         {/if}
       {/if}
+      {#if showCrystals}
+        <div
+          class="crystal-plan"
+          role="group"
+          aria-label="Uncap Crystals to use on this banner"
+        >
+          <span title="Replace extra copies after the first">
+            <strong>Uncap crystals</strong>
+            <small>Replace extra copies after the first</small>
+          </span>
+          <div class="crystal-controls">
+            {#each ['rainbow', 'gold'] as kind}
+              {@const name = kind === 'rainbow' ? 'Rainbow' : 'Gold'}
+              {@const key = kind === 'rainbow' ? 'rainbowCrystalsPlanned' : 'goldCrystalsPlanned'}
+              <div class="crystal-control">
+                <span>
+                  <img
+                    src={itemIcon(kind === 'rainbow' ? 144 : 145)}
+                    width="24"
+                    height="24"
+                    alt=""
+                  />
+                  <span>
+                    <strong>{name}</strong>
+                    <small>{kind === 'rainbow' ? 'SSR' : 'SR'} cards</small>
+                  </span>
+                </span>
+                <div
+                  class="crystal-stepper"
+                  role="group"
+                  aria-label={`${name} Uncap Crystals to use on this banner`}
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="minus"
+                    ariaLabel={`Use one fewer ${name} Uncap Crystal`}
+                    disabled={!target[key]}
+                    onclick={() =>
+                      onupdate((value) => (value[key] = Math.max(0, (value[key] ?? 0) - 1)))}
+                  />
+                  <output aria-label={`${name} Uncap Crystals planned`}>{target[key] ?? 0}</output>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="add"
+                    ariaLabel={`Use one more ${name} Uncap Crystal`}
+                    disabled={(target[key] ?? 0) >= 20}
+                    onclick={() =>
+                      onupdate((value) => (value[key] = Math.min(20, (value[key] ?? 0) + 1)))}
+                  />
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
   </InspectPopover>
   <Button
@@ -110,50 +174,5 @@
 </div>
 
 <style>
-  .target-actions {
-    grid-column: 3;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-  }
-  .target-options > small {
-    color: var(--text-secondary);
-    font-size: 10px;
-  }
-  .target-actions > :global(.ui-button) {
-    width: 36px;
-    padding: 0;
-  }
-  .options-trigger {
-    width: 36px;
-    height: 36px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--factor-field-border);
-    border-radius: var(--radius-sm);
-    color: var(--text-secondary);
-    background: var(--factor-field-bg);
-  }
-  .target-options {
-    display: grid;
-    gap: 8px;
-  }
-  @container planner-targets (max-width:720px) {
-    .target-actions {
-      grid-column: 2;
-      grid-row: 1;
-    }
-  }
-  @media (max-width: 767px) {
-    .target-actions {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .options-trigger,
-    .target-actions > :global(.ui-button) {
-      width: var(--touch-target);
-      height: var(--touch-target);
-    }
-  }
+  @import './planner-target-actions.css';
 </style>

@@ -31,6 +31,7 @@
 </script>
 
 <script lang="ts">
+  import Button from '@/components/controls/Button.svelte';
   import LazyContent from '@/components/LazyContent.svelte';
   import type { TimelineAnniversary } from '@/lib/timeline/board/timeline-layout';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
@@ -94,6 +95,7 @@
   const pickupCopyMemory = new Map<string, number>();
 
   let eraMode = $state<PlannerEraMode>(loadEraMode());
+  let settingsOpen = $state(false);
   let selectedEraId = $state('');
   let editingUpcomingIds = $state(new Set<string>());
   let editingArchivedIds = $state(new Set<string>());
@@ -176,7 +178,7 @@
 
   const targetCountLabel = $derived.by(() => {
     if (!archivedTargets.length) {
-      return `${activeTargets.length} ${activeTargets.length === 1 ? 'target' : 'targets'}`;
+      return `${activeTargets.length} ${activeTargets.length === 1 ? 'banner' : 'banners'}`;
     }
 
     const parts = [`${upcomingTargetCount} upcoming`];
@@ -257,6 +259,23 @@
   }
 </script>
 
+{#snippet bannerHeadings()}
+  <div
+    class="banner-headings"
+    aria-hidden="true"
+  >
+    <span>Banner</span>
+    <span class="timing-heading">
+      <span>Pull date</span>
+      <span>Carats before / after</span>
+    </span>
+    <span>Planned pulls</span>
+    <span>Budget</span>
+    <span>Pickup goals</span>
+    <span class="actions-heading">Actions</span>
+  </div>
+{/snippet}
+
 <section class="targets">
   <header>
     <div class="plan-heading">
@@ -264,6 +283,34 @@
       <span>{targetCountLabel}</span>
     </div>
     {#if activeTargets.length}
+      {#if activeEraId && !settingsOpen}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="close"
+          ariaLabel="Show all eras"
+          onclick={() => (selectedEraId = '')}
+        >
+          All eras
+        </Button>
+      {/if}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="tune"
+        ariaExpanded={settingsOpen}
+        ariaControls="planner-banner-settings"
+        onclick={() => (settingsOpen = !settingsOpen)}
+      >
+        Banner settings
+      </Button>
+    {/if}
+  </header>
+  {#if activeTargets.length}
+    <div
+      id="planner-banner-settings"
+      hidden={!settingsOpen}
+    >
       <div
         class="target-bulk"
         role="group"
@@ -302,43 +349,43 @@
           onchange={applyGlobalPaidCarats}
         />
       </div>
-    {/if}
-    {#if upcomingTargetCount > 0 && (showEraMode || eraSummaries.length > 1)}
-      <div
-        class="era-toolbar"
-        role="group"
-        aria-label="Plan milestones and era filter"
-      >
-        {#if showEraMode}
-          <div class="era-mode-control">
-            <span class="era-control-label">Plan by</span>
-            <SegmentedControl
-              label="Plan milestones"
-              compact
-              options={[
-                { value: 'anniversary', label: 'Anniversaries', short: 'Anni' },
-                { value: 'scenario', label: 'Scenarios', short: 'Scenario' },
-                { value: 'both', label: 'Both', short: 'Both' }
-              ]}
-              value={eraMode}
-              onchange={setEraMode}
-            />
-          </div>
-        {/if}
-        {#if eraSummaries.length > 1}
-          <div class="era-filter-control">
-            <SelectField
-              id="planner-era-filter"
-              label="Era"
-              options={eraFilterOptions}
-              value={activeEraId}
-              onchange={(value) => (selectedEraId = value)}
-            />
-          </div>
-        {/if}
-      </div>
-    {/if}
-  </header>
+      {#if upcomingTargetCount > 0 && (showEraMode || eraSummaries.length > 1)}
+        <div
+          class="era-toolbar"
+          role="group"
+          aria-label="Plan milestones and era filter"
+        >
+          {#if showEraMode}
+            <div class="era-mode-control">
+              <span class="era-control-label">Plan by</span>
+              <SegmentedControl
+                label="Plan milestones"
+                compact
+                options={[
+                  { value: 'anniversary', label: 'Anniversaries', short: 'Anni' },
+                  { value: 'scenario', label: 'Scenarios', short: 'Scenario' },
+                  { value: 'both', label: 'Both', short: 'Both' }
+                ]}
+                value={eraMode}
+                onchange={setEraMode}
+              />
+            </div>
+          {/if}
+          {#if eraSummaries.length > 1}
+            <div class="era-filter-control">
+              <SelectField
+                id="planner-era-filter"
+                label="Era"
+                options={eraFilterOptions}
+                value={activeEraId}
+                onchange={(value) => (selectedEraId = value)}
+              />
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
   {#if !activeTargets.length}
     <div class="empty-targets">
       <span>
@@ -358,6 +405,7 @@
   {:else}
     {#if visibleUpcomingItems.length}
       <div class="target-list">
+        {@render bannerHeadings()}
         {#each visibleUpcomingItems as item, index (item.id)}
           {#if item.kind !== 'target'}
             {@const summary = eraSummaryById.get(item.id)}
@@ -399,7 +447,7 @@
             </div>
           {:else}
             {@const target = item.target}<LazyContent
-              height={150}
+              height={86}
               eager={index < 2}
             >
               <PlannerTargetRow
@@ -453,6 +501,7 @@
           />
         </summary>
         <div class="completed-list">
+          {@render bannerHeadings()}
           {#each archivedTargets as item (item.id)}
             {@const target = item.target}
             <PlannerTargetRow

@@ -39,7 +39,7 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(row.locator('.target-controls .banner-actions')).toHaveCount(0);
   await expect(
     row
-      .locator('.target-title')
+      .locator('.banner-actions')
       .getByRole('button', { name: 'Actual results for Kitasan Black Support', exact: true })
   ).toBeVisible();
 
@@ -224,44 +224,30 @@ test('actual results preserve the plan and carry savings forward through edits a
       .getByRole('button', { name: 'Actual results for Mejiro McQueen Pickup', exact: true })
       .boundingBox())!;
 
-    const controls = (await row.locator('.target-controls').boundingBox())!;
     const actions = (await row.locator('.target-actions').boundingBox())!;
-    expect(controls.x + controls.width - actions.x - actions.width).toBeCloseTo(10, 0);
+    const rowBox = (await row.boundingBox())!;
+    const rightInset = rowBox.x + rowBox.width - actions.x - actions.width;
+    const inset = rowBox.width <= 700 ? 8 : 10;
+    expect(rightInset).toBeCloseTo(inset + (isMobile ? 1 : 0), 0);
+    await expect(row.locator('.notes-trigger svg')).toBeVisible();
+    expect(supportButton.width).toBe(32);
+    expect(supportButton.height).toBe(32);
+    const planned = row.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
+    const nextPlanned = next.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
+    const plannedBox = (await planned.boundingBox())!;
+    expect(plannedBox.x).toBeCloseTo((await nextPlanned.boundingBox())!.x, 0);
     if (isMobile) {
-      await expect(row.locator('.notes-trigger svg')).toBeVisible();
-      expect(supportButton.width).toBe(32);
-      expect(supportButton.height).toBe(32);
-      const planned = (await row
-        .getByRole('spinbutton', { name: 'Planned pulls', exact: true })
-        .boundingBox())!;
-
-      expect(planned.width).toBe(80);
-      expect(planned.height).toBe(32);
-      const counters = await row
-        .locator('.crystal-stepper')
-        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-
-      expect(counters[0].y).toBe(counters[1].y);
-      for (const counter of counters) expect(counter.width).toBeLessThanOrEqual(70);
-    } else {
-      const pulls = (await row.locator('.pull-count').boundingBox())!;
-      const crystals = (await row.locator('.crystal-plan').boundingBox())!;
-      if ((await row.boundingBox())!.width > 720) {
-        expect(crystals.x).toBeGreaterThanOrEqual(pulls.x + pulls.width);
-        expect(crystals.y + crystals.height).toBeCloseTo(pulls.y + pulls.height, 0);
-      }
+      expect(plannedBox.width).toBe(80);
+      expect(plannedBox.height).toBe(32);
     }
 
-    for (const [banner, button] of [
-      [row, supportButton],
-      [next, characterButton]
-    ] as const) {
-      const header = (await banner.locator('.target-title').boundingBox())!;
+    expect(supportButton.x).toBeCloseTo(characterButton.x, 0);
+    for (const banner of [row, next]) {
       const identity = (await banner.locator('.banner-identity').boundingBox())!;
       const editors = (await banner.locator('.banner-actions').boundingBox())!;
-      expect(header.x + header.width - button.x - button.width).toBeCloseTo(10, 0);
       expect(editors.x).toBeGreaterThanOrEqual(identity.x + identity.width);
-      if (isMobile) expect(editors.y).toBeCloseTo(identity.y, 0);
+      expect(identity.width).toBeGreaterThan(100);
+      expect(editors.x + editors.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
     }
 
     expect(await row.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);

@@ -1,0 +1,94 @@
+.target-actions {
+  grid-area: actions;
+  --inspect-popover-width: 334px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.target-options > small {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.target-actions > :global(.ui-button) {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.options-trigger {
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--factor-field-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: var(--factor-field-bg);
+}
+.target-options {
+  display: grid;
+  gap: 8px;
+}
+.crystal-plan {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+  display: grid;
+  gap: 5px;
+}
+.crystal-plan > span {
+  display: grid;
+  font-size: 11px;
+}
+.crystal-plan small {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.crystal-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.crystal-control {
+  display: grid;
+  gap: 4px;
+}
+.crystal-control > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.crystal-control > span > span {
+  display: grid;
+  font-size: 11px;
+}
+.crystal-control img {
+  object-fit: contain;
+}
+.crystal-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid var(--factor-field-border);
+  border-radius: var(--radius-sm);
+}
+.crystal-stepper :global(.ui-button) {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.crystal-stepper :global(.ui-button:hover:not(:disabled)) {
+  border-color: transparent;
+}
+.crystal-stepper :global(.ui-button:focus-visible) {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+.crystal-stepper output {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
+}

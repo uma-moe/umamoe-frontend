@@ -131,7 +131,8 @@
           class="pull-date-trigger"
           title={`Projected through ${timingDescription}. Click to change pull date.`}
         >
-          <span>{timingLabel}</span>
+          <span class="timing-long">{timingLabel}</span>
+          <span class="timing-short">{shortPullDate}</span>
           <Icon
             name="chevron"
             size={11}
@@ -171,22 +172,25 @@
   {/if}
   <InspectPopover label={'Carat breakdown for ' + target.title}>
     {#snippet trigger()}
-      <span
-        class="carat-balance"
-        title={caratLabel}
-      >
-        <img
-          src={itemIcon(43)}
-          width="18"
-          height="18"
-          alt="Carats"
-        />
-        <b>{caratsBefore.toLocaleString()}</b>
-        <em>→ {caratsAfter.toLocaleString()}</em>
-        <Icon
-          name="chevron"
-          size={12}
-        />
+      <span class="balance-trigger">
+        <span class="balance-label">Carats before and after</span>
+        <span
+          class="carat-balance"
+          title={caratLabel}
+        >
+          <img
+            src={itemIcon(43)}
+            width="18"
+            height="18"
+            alt="Carats"
+          />
+          <b>{caratsBefore.toLocaleString()}</b>
+          <em>→ {caratsAfter.toLocaleString()}</em>
+          <Icon
+            name="chevron"
+            size={12}
+          />
+        </span>
       </span>
     {/snippet}
     <PlannerCaratBreakdown
@@ -195,55 +199,60 @@
       {paidOnly}
       {paidReserved}
     />
-  </InspectPopover>
-  {#if !paidOnly}
-    <span title={ticketLabel}>
-      <img
-        src={itemIcon(ticketKind === 'support' ? 111 : 41)}
-        width="18"
-        height="18"
-        alt=""
-      />
-      <b>{ticketCount}</b>
-      {#if projection.ticketPulls}
-        <em>→ {ticketCount - projection.ticketPulls}</em>
-      {/if}
-    </span>
-    {#if cardKind === 'support' && !stepUp}
-      {#each ['rainbow', 'gold'] as kind}
-        <span
-          title={`${kind === 'rainbow' ? 'Rainbow' : 'Gold'} Uncap Crystals available on ${fullPullDate}`}
-        >
+    {#if !paidOnly}
+      <div class="resource-details">
+        <span title={ticketLabel}>
           <img
-            src={itemIcon(kind === 'rainbow' ? 144 : 145)}
+            src={itemIcon(ticketKind === 'support' ? 111 : 41)}
             width="18"
             height="18"
             alt=""
           />
-          <b>
-            {kind === 'rainbow'
-              ? availableCrystals(
-                  projection.balanceBefore.rainbowFullCrystals,
-                  projection.balanceBefore.rainbowCrystals
-                )
-              : availableCrystals(
-                  projection.balanceBefore.goldFullCrystals,
-                  projection.balanceBefore.goldCrystals
-                )}
-          </b>
+          <span>{ticketKind === 'support' ? 'Support' : 'Trainee'} tickets</span>
+          <b>{ticketCount}</b>
+          {#if projection.ticketPulls}
+            <em>→ {ticketCount - projection.ticketPulls}</em>
+          {/if}
         </span>
-      {/each}
+        {#if cardKind === 'support' && !stepUp}
+          {#each ['rainbow', 'gold'] as kind}
+            <span
+              title={`${kind === 'rainbow' ? 'Rainbow' : 'Gold'} Uncap Crystals available on ${fullPullDate}`}
+            >
+              <img
+                src={itemIcon(kind === 'rainbow' ? 144 : 145)}
+                width="18"
+                height="18"
+                alt=""
+              />
+              <b>
+                {kind === 'rainbow'
+                  ? availableCrystals(
+                      projection.balanceBefore.rainbowFullCrystals,
+                      projection.balanceBefore.rainbowCrystals
+                    )
+                  : availableCrystals(
+                      projection.balanceBefore.goldFullCrystals,
+                      projection.balanceBefore.goldCrystals
+                    )}
+              </b>
+            </span>
+          {/each}
+        {/if}
+      </div>
     {/if}
-  {/if}
+  </InspectPopover>
 </div>
 
 <style>
   .at-pull {
-    grid-column: 1/-1;
+    grid-area: balance;
+    min-width: 0;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px 8px;
+    justify-content: space-between;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     --inspect-popover-width: 360px;
@@ -260,7 +269,9 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    padding: 2px 6px;
+    min-height: 32px;
+    padding-inline: 6px;
+    box-sizing: border-box;
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
@@ -272,6 +283,9 @@
     transition:
       border-color var(--duration-fast),
       color var(--duration-fast);
+  }
+  .timing-short {
+    display: none;
   }
   .pull-date-trigger:hover {
     border-color: var(--border-secondary);
@@ -289,11 +303,25 @@
     font-size: 11px;
     line-height: 1.35;
   }
+  .balance-trigger {
+    display: grid;
+    gap: 3px;
+  }
+  .balance-label {
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  .resource-details {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
   .carat-balance:hover {
     color: var(--accent-primary);
   }
   .carat-balance,
-  .at-pull > span {
+  .resource-details > span {
     display: inline-flex;
     align-items: center;
     gap: 3px;
@@ -306,20 +334,65 @@
     object-fit: contain;
   }
   .at-pull em {
-    color: var(--text-secondary);
     font-style: normal;
+    font-weight: 700;
   }
-  @media (max-width: 767px) {
+  .carat-balance {
+    font-size: 12px;
+    padding: 1px 0;
+    background: transparent;
+  }
+  .carat-balance b {
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  @container planner-targets (min-width: 1111px) {
     .at-pull {
-      grid-column: 1/-1;
-      grid-row: 2;
-      margin-top: 2px;
-      gap: 3px;
-      font-size: 10px;
+      display: grid;
+      grid-template-columns: var(--timing-columns);
+    }
+    .balance-label {
+      display: none;
+    }
+  }
+  @container planner-targets (max-width: 800px) {
+    .at-pull {
+      display: grid;
+    }
+    .balance-label {
+      display: none;
+    }
+    .pull-date-trigger {
+      min-height: 24px;
+    }
+  }
+  @container planner-targets (max-width: 700px) {
+    .at-pull {
+      display: flex;
+    }
+    .pull-date-trigger {
+      min-height: 32px;
+    }
+    .carat-balance {
+      font-size: 11px;
     }
     .at-pull :global(.inspect .trigger) {
       min-width: 0;
-      min-height: var(--touch-target);
+      min-height: 32px;
+    }
+  }
+  @container planner-targets (max-width: 350px) or ((min-width: 1111px) and (max-width: 1283px)) {
+    .timing-long {
+      display: none;
+    }
+    .timing-short {
+      display: inline;
+    }
+  }
+  @container planner-targets (max-width: 350px) {
+    .carat-balance img {
+      width: 14px;
+      height: 14px;
     }
   }
 </style>

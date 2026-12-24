@@ -1,93 +1,145 @@
 .overview {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr 1.1fr 1fr;
-  align-items: stretch;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
-.overview > div {
-  min-width: 0;
-  display: flex;
+.budget {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
   padding: 8px 12px;
 }
-.overview > div + div {
-  border-left: 1px solid var(--border-subtle);
+.budget.preview {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-.overview > div > span {
+.figures {
   display: grid;
-  align-items: baseline;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.preview .figures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.figures > div,
+.funding > span {
+  display: grid;
   gap: 2px;
 }
-.overview > div:not(.funding) :global(svg) {
-  color: var(--text-secondary);
+.figures > div + div,
+.funding {
+  padding-left: 12px;
+  border-left: 1px solid var(--border-subtle);
 }
-.overview strong {
+.budget strong {
   font-size: 16px;
   line-height: 1.2;
 }
-.overview small {
+.budget small {
   color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.3;
 }
+.short-date {
+  display: none;
+}
 .funding {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--accent-secondary);
 }
 .funding.short {
   color: var(--accent-error);
 }
-.overview .crystals {
-  display: grid;
-  align-content: center;
-  gap: 2px;
+.funding :global(svg) {
+  flex: none;
 }
-.overview .crystals .crystal {
-  grid-template-columns: 18px 24px auto 1fr;
+.resources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border-block: 1px solid var(--border-subtle);
+  font-size: 11px;
+}
+.resources > span,
+.crystal {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+.resources > .crystals {
+  gap: 12px;
 }
 .crystal img {
   width: 18px;
   height: 18px;
   object-fit: contain;
 }
-.crystal b {
+.crystal b,
+.crystal small {
   color: var(--text-secondary);
   font-size: 11px;
 }
-.crystal strong {
-  font-size: 13px;
-}
-@container planner-workbench (max-width: 780px) {
-  .overview {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container assumptions (max-width: 860px) {
+  .budget {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 8px;
   }
-  .overview > div {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-  .overview > .funding {
+  .figures {
     grid-column: 1 / -1;
-    min-height: 38px;
-    padding-block: 8px;
+    grid-template-columns: 1fr 1.35fr 1fr;
+    text-align: center;
   }
-  .overview .funding > span {
+  .figures > div + div {
+    padding-left: 0;
+  }
+  .budget strong {
+    font-size: 14px;
+  }
+  .budget.preview .figures {
+    grid-column: 1;
+  }
+  .funding {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .funding > span {
     display: flex;
+    align-items: baseline;
     flex-wrap: wrap;
-    gap: 3px 6px;
+    gap: 2px 6px;
   }
-  .overview .funding small {
-    white-space: nowrap;
+  .paid {
+    flex-basis: 100%;
   }
-  .overview > div + div {
-    border-top: 1px solid var(--border-subtle);
-    border-left: none;
+  .resources {
+    padding-inline: 8px;
   }
-  .overview > div:nth-child(odd):not(:first-child) {
-    border-left: 1px solid var(--border-subtle);
+}
+@container assumptions (max-width: 440px) {
+  .full-date {
+    display: none;
   }
-  .overview .crystals {
-    gap: 0;
+  .short-date {
+    display: inline;
+  }
+  .budget.preview .figures {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1.25fr;
+  }
+  .budget.preview {
+    grid-template-columns: auto;
+  }
+  .budget.preview :global(.ui-button) {
+    width: 100%;
+  }
+}
+@container assumptions (max-width: 335px) {
+  .budget small {
+    font-size: 10px;
+  }
+  .budget {
+    column-gap: 4px;
   }
 }

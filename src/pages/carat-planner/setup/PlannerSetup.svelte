@@ -2,6 +2,7 @@
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
   import type {
     CaratPlan,
+    PlanProjection,
     PlannerDataBundle,
     PlannerRewardResource
   } from '@/lib/carat-planner/carat-planner';
@@ -19,11 +20,13 @@
   import PlannerIncomePanel from '../income/PlannerIncomePanel.svelte';
   import PlannerRewardsPanel from '../rewards/PlannerRewardsPanel.svelte';
   import PlannerBalancePanel from './PlannerBalancePanel.svelte';
-  import Icon from '@/components/Icon.svelte';
+  import PlannerProjectionSummary from '../PlannerProjectionSummary.svelte';
+  import Button from '@/components/controls/Button.svelte';
   import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
 
   interface Props {
     plan: CaratPlan;
+    projection: PlanProjection;
     events: TimelineRecord[];
     resources: PlannerDataBundle;
     effectiveRewards: PlannerRewardResource;
@@ -35,6 +38,7 @@
 
   let {
     plan,
+    projection,
     events,
     resources,
     effectiveRewards,
@@ -90,17 +94,16 @@
     return plan.incomePresetEdited ? preset.label + ' (edited)' : preset.label;
   });
   const incomeCount = $derived(activeIncomeAssumptionCount(plan, resources.income.rules));
-  const incomePeriod = $derived(
-    income.preview
-      ? 'in a 30-day preview'
-      : 'through ' +
-          new Intl.DateTimeFormat('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            timeZone: 'UTC'
-          }).format(new Date(income.through + 'T00:00:00Z'))
+  const lastPull = $derived(
+    new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(income.through + 'T00:00:00Z'))
   );
+
+  const incomePeriod = $derived(income.preview ? 'in a 30-day preview' : 'through ' + lastPull);
 
   const setupTabs: TabItem[] = $derived([
     {
@@ -137,41 +140,36 @@
 
 <section
   class="setup"
-  class:open={Boolean(setup)}
   aria-label="Plan assumptions"
 >
-  <button
-    class="assumption-bar"
-    type="button"
-    aria-expanded={Boolean(setup)}
-    aria-controls="planner-setup-workspace"
-    onclick={() => (setup = setup ? '' : 'resources')}
+  <PlannerProjectionSummary
+    {projection}
+    {startingCarats}
+    {income}
+    {lastPull}
+    {loading}
+    expanded={Boolean(setup)}
   >
-    <span class="assumption-title">
-      <Icon name="tune" />
-      <strong>Plan assumptions</strong>
-      <span class="preset">{presetLabel}</span>
-    </span>
-    <span class="assumption-summary">
-      <span>
-        <strong>{startingCarats.toLocaleString('en-US')}</strong>
-        starting Carats
-      </span>
-      <span>
-        {#if loading}
-          Loading income…
-        {:else}
-          <strong>{income.carats.toLocaleString('en-US', { signDisplay: 'exceptZero' })}</strong>
-          <span>Carats {incomePeriod}</span>
-        {/if}
-      </span>
-      <span class="counts">
-        {incomeCount} income settings, {rewardSummary.count} rewards counted
-      </span>
-    </span>
-    <Icon name="chevron" />
-  </button>
+    <div class="assumption-bar">
+      <Button
+        size="sm"
+        variant="secondary"
+        icon={setup ? 'close' : 'tune'}
+        ariaLabel={(setup ? 'Close budget' : 'Edit budget') + ', Plan assumptions'}
+        ariaExpanded={Boolean(setup)}
+        ariaControls="planner-setup-workspace"
+        onclick={() => (setup = setup ? '' : 'resources')}
+      >
+        {setup ? 'Close budget' : 'Edit budget'}
+      </Button>
+    </div>
+  </PlannerProjectionSummary>
   {#if setup}
+    <div class="assumption-summary">
+      <strong>{presetLabel}</strong>
+      <span>{incomeCount} income settings</span>
+      <span>{rewardSummary.count} rewards counted</span>
+    </div>
     <Tabs
       id="planner-assumptions-tabs"
       controls="planner-setup-workspace"

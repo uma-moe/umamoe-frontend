@@ -1,21 +1,20 @@
 .target {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'title balance pulls funding pickups records actions';
+  grid-template-columns: var(--banner-columns);
+  align-items: center;
+  padding: 8px 10px;
+  column-gap: 8px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-1);
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 150px;
+  contain-intrinsic-block-size: auto 76px;
 }
 .target:has(:global([aria-expanded='true'])) {
   content-visibility: visible;
   position: relative;
   z-index: 2;
-}
-.step-progress {
-  min-width: 0;
-  width: 320px;
-  max-width: 100%;
 }
 .target.past,
 .target.completed {
@@ -29,7 +28,7 @@
   transition: background var(--duration-normal);
 }
 .pull-heading > span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 .banner-media {
@@ -52,12 +51,12 @@
 }
 .target-title {
   min-width: 0;
-  min-height: 66px;
+  grid-area: title;
+  min-height: 42px;
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);
   align-items: center;
   gap: 11px;
-  padding: 7px 10px;
 }
 .target-title:not(.has-image) {
   grid-template-columns: minmax(0, 1fr);
@@ -69,7 +68,7 @@
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 512 / 138;
+  aspect-ratio: 512 / 125;
   object-fit: contain;
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
@@ -78,8 +77,7 @@
 .target-info {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 11px;
+  gap: 4px;
 }
 .note-preview {
   grid-column: 1/-1;
@@ -149,7 +147,6 @@
 .date {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 3px 5px;
   color: var(--text-secondary);
   font-size: 10px;
@@ -159,93 +156,51 @@
   flex: none;
 }
 .target-controls {
-  display: grid;
-  grid-template-columns: auto auto auto;
-  align-items: end;
-  gap: 8px;
-  padding: 8px 10px;
-  border-left: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--surface-2) 58%, transparent);
+  grid-area: pulls;
+  min-width: 0;
+  --control-height: 32px;
 }
 .pull-count {
-  grid-column: 1;
-  grid-row: 1;
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 3px;
 }
 .stepper {
   display: grid;
-  grid-template-columns: 48px 42px minmax(80px, 92px) 42px 48px;
-  gap: 3px;
+  grid-template-columns: 35px 29px minmax(0, 1fr) 29px 35px;
   align-items: stretch;
+  gap: 0;
 }
 .stepper :global(.ui-button) {
-  min-width: 0;
-  min-height: var(--control-height);
-  padding-inline: 4px;
-}
-
-.crystal-plan {
-  grid-column: 2;
-  grid-row: 1;
-  display: grid;
-  gap: 5px;
-}
-.crystal-plan > span {
-  display: grid;
-  font-size: 10px;
-}
-.crystal-plan small {
-  color: var(--text-secondary);
-  font-size: 9px;
-}
-.crystal-controls {
-  display: flex;
-  gap: 8px;
-}
-.crystal-control {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.crystal-control > span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.crystal-control > span > span {
-  display: grid;
-  font-size: 10px;
-}
-.crystal-control img {
-  object-fit: contain;
-}
-.crystal-stepper {
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  border: 1px solid var(--factor-field-border);
-  border-radius: var(--radius-sm);
-}
-.crystal-stepper :global(.ui-button) {
-  width: 28px;
-  min-height: 34px;
-  padding: 0;
-  border: 0;
+  min-height: 32px;
   border-radius: 0;
+  color: var(--text-secondary);
+  min-width: 0;
+  padding-inline: 1px;
+  font-size: 11px;
 }
-.crystal-stepper :global(.ui-button:hover:not(:disabled)) {
-  border-color: transparent;
+.stepper :global(.ui-button:first-child) {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
-.crystal-stepper :global(.ui-button:focus-visible) {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: -2px;
+.stepper :global(.ui-button:last-child) {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
-.crystal-stepper output {
-  min-width: 20px;
-  text-align: center;
-  font-weight: 700;
+@container planner-targets (min-width: 701px) {
+  .stepper :global(.ui-button:nth-child(-n + 2)) {
+    border-right: 0;
+  }
+  .stepper :global(.ui-button:nth-last-child(-n + 2)) {
+    border-left: 0;
+  }
+  .stepper :global(input[type='number']) {
+    border-radius: 0;
+    text-align: center;
+  }
+}
+.stepper :global(input[type='number']) {
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 28px;
 }
 .past-note {
   grid-column: 1/-1;
@@ -265,93 +220,73 @@
 .past-note small {
   font-size: 10px;
 }
-@container planner-targets (max-width:1150px) {
-  .target {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .target-title {
-    grid-template-columns: 128px minmax(0, 1fr);
-  }
-  .target-controls {
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
+@container planner-targets (min-width: 1111px) {
+  .pull-heading {
+    display: none;
   }
 }
-@container planner-targets (max-width:720px) {
-  .target-controls {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .crystal-plan {
-    grid-column: 1/-1;
-    grid-row: 2;
-    justify-self: start;
-  }
-  .pull-count {
-    justify-self: start;
-  }
-}
-@media (max-width: 767px) {
-  .target {
-    grid-template-columns: minmax(0, 1fr);
-    margin-bottom: 8px;
-    border: 1px solid var(--border-primary);
-    border-radius: var(--radius-md);
+@container planner-targets (max-width: 1280px) {
+  .date :global(svg) {
+    display: none;
   }
   .target-title {
-    grid-template-columns: 80px minmax(0, 1fr) auto;
-    min-height: 0;
-    padding: 10px;
+    grid-template-columns: 105px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+@container planner-targets (max-width: 1110px) {
+  .target {
+    grid-template-areas:
+      'title title balance records actions'
+      'pulls funding pickups pickups pickups';
+    grid-template-columns: 222px minmax(0, 1fr) 276px 68px 68px;
+    row-gap: 6px;
+  }
+  .target-title {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+}
+@container planner-targets (max-width: 800px) {
+  .target {
+    grid-template-areas:
+      'title title records actions'
+      'balance pulls funding pickups';
+    grid-template-columns: minmax(0, 1fr) 218px 148px 130px;
+  }
+  .target-title {
+    grid-template-columns: 116px minmax(0, 1fr);
+  }
+}
+@container planner-targets (max-width: 700px) {
+  .target {
+    grid-template-areas:
+      'title title records'
+      'balance balance actions'
+      'pulls funding pickups';
+    grid-template-columns: 80px minmax(0, 1fr) 84px;
+    gap: 5px 6px;
+    padding: 8px;
+  }
+  .target.step-up {
+    grid-template-areas:
+      'title title records'
+      'balance balance actions'
+      'pulls pulls pulls'
+      'funding funding pickups';
+  }
+  .target-title {
+    grid-template-columns: clamp(72px, 22cqi, 126px) minmax(0, 1fr);
     gap: 6px;
-  }
-  .target-title:not(.has-image) {
-    grid-template-columns: 0 minmax(0, 1fr) auto;
-  }
-  .target-title:not(.has-image) .banner-identity {
-    grid-column: 1 / 3;
-  }
-  .banner-media {
-    grid-column: 1;
-    grid-row: 1;
+    min-height: 32px;
   }
   .banner-media > img {
     border: 0;
-    border-radius: 5px;
-  }
-  .target-info {
-    display: contents;
   }
   .banner-identity {
-    grid-column: 2;
-    grid-row: 1;
+    gap: 2px;
   }
-  .note-preview {
-    grid-row: 3;
-  }
-  .date {
-    display: block;
-  }
-  .date :global(svg) {
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: 4px;
-  }
-  .target-controls {
-    grid-template-columns: minmax(0, 1fr) auto;
-    border-left: 0;
-    padding: 6px 10px;
-    gap: 6px;
-  }
-  .pull-count {
-    justify-self: stretch;
-  }
-  .pull-count:not(.step-progress) {
-    grid-template-columns: auto 80px;
-    justify-content: start;
-    align-items: center;
-    gap: 8px;
-  }
-  .pull-heading > span {
-    font-size: 11px;
+  .banner-heading > strong {
+    font-size: 12px;
   }
   .stepper {
     display: block;
@@ -359,65 +294,17 @@
   .stepper :global(.ui-button) {
     display: none;
   }
-  .stepper :global(.field) {
-    --control-height: var(--touch-target);
-  }
-
-  .step-progress {
-    width: auto;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .step-progress :global(.field) {
-    --control-height: var(--touch-target);
-  }
   .target-controls :global(input) {
     font-size: 16px;
   }
-  .crystal-stepper :global(.ui-button) {
-    width: 24px;
-    min-height: var(--touch-target);
-  }
-  .crystal-stepper output {
-    min-width: 18px;
-  }
-  .crystal-plan {
-    grid-column: 1/-1;
-    grid-row: 2;
-    display: grid;
-    gap: 5px;
-    justify-self: stretch;
-  }
-  .crystal-plan > span {
-    width: auto;
-  }
-  .crystal-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-  }
-  .crystal-control {
-    gap: 4px;
-  }
-  .crystal-control > span {
-    gap: 3px;
-  }
-  .crystal-control img {
-    width: 18px;
-    height: 18px;
-  }
-  .crystal-control > span > span {
-    font-size: 9px;
-  }
-  .crystal-control small,
-  .crystal-plan > span > small {
-    display: none;
-  }
   .past-note {
-    padding: 8px 6px;
+    padding: 6px 0;
   }
-  .past-note span {
-    display: grid;
-    gap: 3px;
+}
+@media (max-width: 767px) {
+  .target {
+    margin-bottom: 6px;
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
   }
 }

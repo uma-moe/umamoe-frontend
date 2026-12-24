@@ -22,7 +22,7 @@
   }
 
   const DEFAULT_PREFS: ForecastPrefs = {
-    open: true,
+    open: false,
     placement: 'above',
     mode: 'carats',
     showLabels: true,

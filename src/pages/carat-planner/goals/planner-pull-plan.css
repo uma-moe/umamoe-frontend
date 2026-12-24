@@ -11,7 +11,25 @@
   gap: 8px;
 }
 .targets > header {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  flex-wrap: nowrap;
+}
+.plan-heading {
+  min-width: 0;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.plan-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#planner-banner-settings:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
 }
 .plan-heading {
   margin-right: auto;
@@ -177,9 +195,49 @@
 }
 .target-list,
 .completed-list {
+  --banner-columns: minmax(0, 1fr) 258px 222px 156px 116px 68px 68px;
+  --timing-columns: 110px minmax(0, 1fr);
   container: planner-targets / inline-size;
   display: grid;
   gap: 0;
+}
+.banner-headings {
+  display: none;
+}
+@container pull-plan (max-width: 1285px) {
+  .target-list,
+  .completed-list {
+    --banner-columns: minmax(0, 1fr) 212px 206px 140px 104px 68px 68px;
+    --timing-columns: 68px minmax(0, 1fr);
+  }
+}
+@container planner-targets (min-width: 1111px) {
+  .banner-headings {
+    display: grid;
+    grid-template-columns: var(--banner-columns);
+    gap: 8px;
+    align-items: center;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 8px 10px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .timing-heading {
+    display: grid;
+    grid-template-columns: var(--timing-columns);
+    gap: 8px;
+  }
+  .banner-headings > span:nth-child(3),
+  .banner-headings > span:nth-child(5),
+  .actions-heading {
+    text-align: center;
+  }
+  .actions-heading {
+    grid-column: span 2;
+  }
 }
 .all-completed-note {
   display: flex;
@@ -318,13 +376,8 @@
     align-items: center;
     gap: 6px;
   }
-  .targets > header:has(.era-filter-control):not(:has(.era-mode-control)) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 48%);
-  }
-  .era-toolbar:not(:has(.era-mode-control)) {
-    grid-column: 2;
-    grid-row: 1;
+  .era-toolbar {
+    width: 100%;
   }
   .anniversary-marker {
     flex-wrap: wrap;
@@ -344,14 +397,6 @@
     width: 100%;
     justify-content: space-between;
   }
-  .plan-heading {
-    flex-wrap: nowrap;
-    white-space: nowrap;
-  }
-  .plan-heading span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .target-bulk {
     grid-column: 1 / -1;
     width: 100%;
@@ -368,5 +413,17 @@
   }
   .target-bulk :global(label) {
     white-space: normal;
+  }
+}
+
+@container pull-plan (max-width: 420px) {
+  .plan-heading span {
+    display: none;
+  }
+  .targets > header {
+    gap: 4px;
+  }
+  .targets > header :global(.ui-button) {
+    padding-inline: 5px;
   }
 }

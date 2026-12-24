@@ -118,6 +118,9 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   );
 
   await expect(page.getByText('Before plan start', { exact: true })).toHaveCount(2);
+  const settings = page.getByRole('button', { name: 'Banner settings', exact: true });
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await settings.click();
   const bulk = page.getByRole('group', { name: 'Apply settings to every planned banner' });
   const timing = bulk.getByRole('combobox', { name: 'Pull on', exact: true });
   const paid = bulk.getByRole('combobox', { name: 'Paid Carats', exact: true });
@@ -165,6 +168,7 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   await timing.click();
   await bulk.getByRole('option', { name: 'Banner end', exact: true }).click();
   await page.reload();
+  await settings.click();
   await expect(timing).toHaveText('Banner end');
   await expect(paid).toHaveText('Mixed');
   await page
@@ -218,7 +222,9 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
     'aria-label',
     /7 support tickets available on Sep 10, 2026, 7 used and 0 remaining/
   );
+  await row.getByRole('button', { name: /Carat breakdown for/ }).click();
   await expect(row.getByTitle('Rainbow Uncap Crystals available on Sep 10, 2026')).toHaveText('2');
+  await page.keyboard.press('Escape');
   await expect(row.locator('.pull-date-trigger')).toContainText('At end (Sep 10)');
   await expect
     .poll(() =>
@@ -255,6 +261,14 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   if (!isMobile) await expect(row.getByRole('button', { name: 'Remove 100 pulls' })).toBeDisabled();
   await pulls.fill('330');
   await pulls.blur();
+  await row.getByRole('button', { name: 'Target options', exact: true }).click();
+  const crystalCounters = row.locator('.crystal-stepper');
+  await expect(crystalCounters).toHaveCount(2);
+  const counters = await crystalCounters.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON())
+  );
+  expect(counters[0].y).toBe(counters[1].y);
+  expect(counters[0].right).toBeLessThan(counters[1].left);
   for (const color of ['Rainbow', 'Gold']) {
     const fewer = row.getByRole('button', { name: `Use one fewer ${color} Uncap Crystal` });
     const more = row.getByRole('button', { name: `Use one more ${color} Uncap Crystal` });
@@ -279,7 +293,6 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
     await expect(more).toBeDisabled();
   }
 
-  await row.getByRole('button', { name: 'Target options', exact: true }).click();
   const options = row.getByRole('dialog', { name: 'Target options', exact: true });
   const timing = options.getByRole('combobox', { name: 'Pull on', exact: true });
   await timing.click();
@@ -314,11 +327,11 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await expect(options.getByLabel('Pull date', { exact: true })).toHaveValue('2026-09-09');
   await expect(options.getByRole('checkbox', { name: 'Allow paid Carats' })).toBeChecked();
   await expect(options.getByRole('spinbutton', { name: 'Ticket limit' })).toHaveValue('3');
-  await options.getByRole('button', { name: 'Close Target options' }).click();
   for (const color of ['Rainbow', 'Gold'])
     await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveText(
       '20'
     );
+  await options.getByRole('button', { name: 'Close Target options' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     page.viewportSize()!.width
   );
@@ -411,11 +424,18 @@ test('Planner action combobox supports Added rows, keyboard selection, clear, es
   expect(await options.count()).toBeLessThan(40);
   const active = page.locator('#planner-banner-option-42');
   await expect(active).toBeVisible();
-  const bounds = await active.boundingBox(),
-    listBounds = await panel.boundingBox();
+  await expect
+    .poll(() =>
+      active.evaluate((option) => {
+        const list = option.closest('[role="listbox"]');
+        if (!list) throw new Error('Banner list is missing');
 
-  expect(bounds!.y).toBeGreaterThanOrEqual(listBounds!.y - 1);
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(listBounds!.y + listBounds!.height + 1);
+        const item = option.getBoundingClientRect();
+        const viewport = list.getBoundingClientRect();
+        return Math.max(viewport.top - item.top, item.bottom - viewport.bottom);
+      })
+    )
+    .toBeLessThanOrEqual(1);
   await panel.screenshot({ path: testInfo.outputPath('planner-banner-search.png') });
   await input.press('Enter');
   expect(
@@ -556,6 +576,7 @@ test('Planner supports Anniversary, Scenario, and Both era views with summaries 
   }, plan);
 
   await page.goto('/timeline?tab=carat-planner');
+  await page.getByRole('button', { name: 'Banner settings', exact: true }).click();
   const eraToolbar = page.getByRole('group', { name: 'Plan milestones and era filter' });
   await expect(eraToolbar).toBeVisible();
   await expect(
@@ -704,6 +725,9 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
 
   const forecast = page.getByRole('region', { name: 'Carat forecast', exact: true });
   await expect(forecast).toBeVisible();
+  await expect(forecast.locator('.forecast-collapsed-bar')).toBeVisible();
+  await expect(forecast.locator('.forecast-shortfall')).toContainText('Banner Beta');
+  await forecast.locator('.forecast-collapsed-bar').click();
   await expect(forecast.locator('svg').first()).toBeVisible();
   await expect(forecast.locator('.forecast-shortfall')).toContainText('Banner Beta');
   await expect(forecast.locator('.chart-host svg')).toBeVisible();
