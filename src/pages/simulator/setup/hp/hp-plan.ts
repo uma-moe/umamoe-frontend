@@ -158,8 +158,12 @@ export function supportsPositionFight(runningStyle: string): boolean {
   return runningStyle === 'Nige' || runningStyle === 'Oonige';
 }
 
-/** Chance in percent that she gets rushed in a race, from her wit. */
-export const rushChance = (wit: number) => (6.5 / Math.log10(0.1 * Math.max(1, wit) + 1)) ** 2;
+/** Whole percent chance that she gets rushed, from her wit. The game rolls an integer, so any fraction rounds up. */
+export function rushChance(wit: number): number {
+  const exactPercent = (6.5 / Math.log10(0.1 * Math.max(1, wit) + 1)) ** 2;
+
+  return Math.min(100, Math.ceil(exactPercent));
+}
 
 export function uniqueRecovery(plan: HpPlan): number {
   return (
@@ -342,12 +346,12 @@ export function planEvents(
     situation('positionFight', 150, { spotStruggle: true }, 'Position fight');
   }
 
-  const chance = Math.min(100, rushChance(wit));
+  const chancePercent = rushChance(wit);
   situation(
     'rushed',
     (distance * 2) / 24,
-    { rushed: true, chance: Math.round(chance * 10) / 1000 },
-    'Rushed in ' + Math.round(chance) + '% of races, early to mid race',
+    { rushed: true, chance: chancePercent / 100 },
+    'Rushed in ' + chancePercent + '% of races, early to mid race',
     place((distance * 7) / 24, distance)
   );
 

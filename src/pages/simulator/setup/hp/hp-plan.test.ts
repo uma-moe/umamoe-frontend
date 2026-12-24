@@ -5,6 +5,7 @@ import {
   effectTriggers,
   planEvents,
   planStats,
+  rushChance,
   situationSeconds,
   uniqueRecovery
 } from './hp-plan';
@@ -147,6 +148,22 @@ describe('HP calculator plan', () => {
     ]);
   });
 
+  it.each([
+    { wit: 300, percent: 19 },
+    { wit: 600, percent: 14 },
+    { wit: 900, percent: 12 },
+    { wit: 1200, percent: 10 }
+  ])(
+    'rounds the rushed chance up to $percent% at $wit wit, as the game does',
+    ({ wit, percent }) => {
+      expect(rushChance(wit)).toBe(percent);
+    }
+  );
+
+  it('caps the rushed chance at 100% for very low wit', () => {
+    expect(rushChance(1)).toBe(100);
+  });
+
   it('defaults to position fight, rushed, duel and downhill with their usual durations', () => {
     const plan = createHpPlan();
 
@@ -159,12 +176,12 @@ describe('HP calculator plan', () => {
       spotStruggle: true
     });
 
-    // Rushed in sections 2 to 9 of 24, by wit: about 10.5% of races at 1,000 wit.
+    // Rushed in sections 2 to 9 of 24, by wit: 10.52% rounds up to 11% of races at 1,000 wit.
     expect(states).toContainEqual({
       startDistanceM: 200,
       durationSeconds: 5.2,
       rushed: true,
-      chance: 0.105,
+      chance: 0.11,
       startSpreadM: 700
     });
 
