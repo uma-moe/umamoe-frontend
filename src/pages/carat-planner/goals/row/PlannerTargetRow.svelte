@@ -83,8 +83,11 @@
     onremove
   }: Props = $props();
 
+  let unavailableImage = $state<string>();
+
   const event = $derived(findPlannerTargetEvent(target, events));
-  const bannerImage = $derived(event?.image ?? target.imagePath);
+  const imageSource = $derived(event?.image ?? target.imagePath);
+  const bannerImage = $derived(imageSource === unavailableImage ? undefined : imageSource);
   const mergedInto = $derived(
     event ? undefined : findMergedPlannerTarget(target, events)?.destination
   );
@@ -151,6 +154,7 @@
 <article
   class="target"
   class:past
+  class:projected={Boolean(projection)}
   class:completed={completed && !past}
   class:step-up={Boolean(stepUp)}
   class:highlighted
@@ -168,54 +172,54 @@
         <img
           src={bannerImage}
           width="512"
-          height="125"
+          height="138"
           loading="lazy"
-          alt=""
+          alt={displayTitle}
+          onerror={() => (unavailableImage = bannerImage)}
         />
       {/if}
       {#if isPreliminary}
         <span class="preliminary-media-pill">PRELIMINARY</span>
       {/if}
     </div>
-    <div class="target-info">
-      <div class="banner-identity">
-        <div class="banner-heading">
-          <strong class:paid={paidOnly}>
-            {#if paidOnly}
-              <span
-                aria-label="Paid banner"
-                title="Paid banner"
-              >
-                <Icon
-                  name="paid"
-                  size={17}
-                />
-              </span>
-            {/if}
-            <span class="banner-name">{displayTitle}</span>
-          </strong>
-          {#if isPreliminary}
-            <Badge tone="warning">Preliminary confirmed</Badge>
-          {:else if mergedInto}
-            <Badge tone="warning">Merged in preliminary data</Badge>
-          {/if}
-        </div>
-        <small class="date">
-          <Icon
-            name="calendar"
-            size={13}
-          />{bannerDates}
-        </small>
+    {#if paidOnly}
+      <span
+        class="paid-icon"
+        aria-label="Paid banner"
+        title="Paid banner"
+      >
+        <Icon
+          name="paid"
+          size={17}
+        />
+      </span>
+    {/if}
+    <div class="banner-identity">
+      <div class="banner-heading">
+        <strong class:paid={paidOnly}>
+          {displayTitle}
+        </strong>
+        {#if isPreliminary}
+          <Badge tone="warning">Preliminary confirmed</Badge>
+        {:else if mergedInto}
+          <Badge tone="warning">Merged in preliminary data</Badge>
+        {/if}
       </div>
-      {#if target.notes}
-        <span
-          class="note-preview"
-          title={target.notes}
-        >
-          {target.notes}
-        </span>
-      {/if}
+      <small class="date">
+        <Icon
+          name="calendar"
+          size={13}
+        />{bannerDates}
+      </small>
     </div>
+    {#if target.notes}
+      <span
+        class="note-preview"
+        title={target.notes}
+      >
+        {target.notes}
+      </span>
+    {/if}
   </div>
   {#if projection}
     <PlannerTargetAtPull

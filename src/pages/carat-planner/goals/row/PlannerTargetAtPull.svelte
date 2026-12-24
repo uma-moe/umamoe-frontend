@@ -251,11 +251,10 @@
   .at-pull {
     grid-area: balance;
     min-width: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: var(--timing-columns);
     align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    justify-content: space-between;
+    gap: 8px;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     --inspect-popover-width: 360px;
@@ -352,12 +351,6 @@
     color: var(--text-secondary);
     font-weight: 500;
   }
-  @container planner-targets (min-width: 1160px) {
-    .at-pull {
-      display: grid;
-      grid-template-columns: var(--timing-columns);
-    }
-  }
   @container planner-targets (width < 870px) or (width >= 1160px) {
     .balance-label {
       display: none;
@@ -388,30 +381,22 @@
   .carat-balance em {
     grid-area: 2 / 2;
   }
-  @container planner-targets (336px <= width < 410px) {
+  @container planner-targets (width < 1160px) {
     .at-pull {
-      gap: 2px;
+      display: contents;
     }
-    .pull-date-trigger {
-      padding-inline: 4px;
+    .at-pull > :global(:first-child) {
+      grid-area: title;
+      justify-self: end;
     }
-    .carat-balance {
-      display: grid;
-    }
-    .carat-balance :global(svg) {
-      display: none;
+    .at-pull > :global(:last-child) {
+      grid-area: balance;
+      justify-self: start;
     }
   }
-  @container planner-targets (336px <= width < 370px) {
-    .carat-balance.large {
-      font-size: 10px;
-      gap: 0;
-    }
-    .carat-balance.large img {
-      display: none;
-    }
-    .carat-balance.large b {
-      grid-area: 1 / 2;
+  @container planner-targets (width < 870px) {
+    .pull-date-trigger {
+      padding-inline: 4px;
     }
   }
   @container planner-targets (width < 700px) {

@@ -195,8 +195,8 @@
 }
 .target-list,
 .completed-list {
-  --banner-columns: minmax(142px, 0.48fr) minmax(304px, 1fr) minmax(252px, 0.8fr)
-    minmax(202px, 0.65fr) minmax(144px, 0.53fr) 68px 68px;
+  --banner-columns: 178px minmax(284px, 1fr) minmax(244px, 0.8fr) minmax(194px, 0.65fr)
+    minmax(144px, 0.53fr) 68px 68px;
   --timing-columns: 106px minmax(0, 1fr);
   container: planner-targets / inline-size;
   display: grid;
@@ -208,8 +208,8 @@
 @container pull-plan (width < 1250px) {
   .target-list,
   .completed-list {
-    --banner-columns: 132px minmax(0, 1fr) 212px 200px 132px 68px 68px;
-    --timing-columns: 68px minmax(0, 1fr);
+    --banner-columns: 164px minmax(0, 1fr) 196px 188px 132px 68px 68px;
+    --timing-columns: 62px minmax(0, 1fr);
   }
 }
 @container planner-targets (min-width: 1160px) {

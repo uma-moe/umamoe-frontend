@@ -61,31 +61,64 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
   await expect
     .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
     .toBe(true);
-  for (const width of isMobile ? [390, 320] : [1536, 1301, 1024, 768]) {
+  await expect(image).toHaveAttribute('alt', 'Featured banner');
+  const widths = isMobile ? [390, 360, 320] : [1920, 1536, 1301, 1280, 1024, 820, 768];
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expect(image).toHaveCSS('object-fit', 'contain');
-    const boxes = await target
-      .locator('.banner-media > img,.banner-identity,.target-controls')
-      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
 
-    const actions = (await target.locator('.banner-actions').boundingBox())!;
-    expect(actions.x).toBeGreaterThanOrEqual(boxes[1].right);
-    if (await page.locator('.target-list .banner-headings').isVisible()) {
-      expect(boxes[0].left).toBe(boxes[1].left);
-      expect(boxes[0].bottom).toBeLessThanOrEqual(boxes[1].top);
-    } else {
-      expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    const bounds = await target.evaluate((row) => {
+      function rect(selector: string) {
+        const node = row.querySelector(selector);
+        if (!node) throw new Error('Missing ' + selector);
+
+        const { left, right, top, bottom, width, height } = node.getBoundingClientRect();
+        return { left, right, top, bottom, width, height };
+      }
+
+      return {
+        artwork: rect('.banner-media img'),
+        title: rect('.target-title'),
+        date: rect('.date'),
+        timing: rect('.pull-date-trigger'),
+        pickups: rect('.pickup-cell'),
+        actions: rect('.banner-actions'),
+        controls: rect('.target-controls'),
+        fits: row.scrollWidth <= row.clientWidth,
+        height: row.getBoundingClientRect().height
+      };
+    });
+
+    const { artwork, title, date, timing, pickups, actions, controls } = bounds;
+    expect(artwork.left).toBe(title.left);
+    expect(artwork.width).toBeGreaterThan(100);
+    expect(artwork.right).toBeLessThanOrEqual(timing.left);
+    expect(timing.top).toBeLessThan(artwork.bottom);
+    expect(timing.bottom).toBeGreaterThan(artwork.top);
+    expect(timing.right).toBeLessThanOrEqual(actions.left);
+    if (date.width > 0) {
+      expect(date.left).toBeGreaterThanOrEqual(artwork.right);
+      expect(date.right).toBeLessThanOrEqual(timing.left);
     }
 
-    expect(boxes[1].right).toBeLessThanOrEqual(width);
-    const header = (await target.locator('.target-title').boundingBox())!;
-    expect(boxes[1].width).toBeGreaterThan(100);
-    expect(
-      boxes[2].x >= header.x + header.width - 1 || boxes[2].y >= header.y + header.height - 1
-    ).toBe(true);
-    expect(await target.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    if (await page.locator('.target-list .banner-headings').isVisible()) {
+      expect(artwork.width).toBeGreaterThanOrEqual(160);
+      expect(artwork.height).toBeGreaterThanOrEqual(42);
+      expect(artwork.right).toBeLessThanOrEqual(pickups.left);
+      expect(bounds.height).toBeLessThanOrEqual(56);
+    } else {
+      expect(controls.top).toBeGreaterThanOrEqual(artwork.bottom);
+      expect(artwork.height).toBeGreaterThanOrEqual(32);
+    }
+
+    expect(bounds.fits).toBe(true);
     await target.screenshot({ path: info.outputPath(`planner-banner-${width}.png`), scale: 'css' });
   }
+
+  await image.dispatchEvent('error');
+  await expect(image).toHaveCount(0);
+  await expect(target.getByText('Featured banner', { exact: true })).toBeVisible();
+  await expect(target.locator('.date')).toBeVisible();
 });
 
 test('Timeline preserves grouped-event expansion, marker order, spacing and the mobile filter sheet', async ({

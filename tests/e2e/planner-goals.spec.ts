@@ -209,6 +209,7 @@ test('A second pickup fits the same closed banner height from phones to desktop'
   }
 
   await expect(target.locator('.goal-preview')).toHaveCount(2);
+  await expect(target.locator('.banner-media img')).toBeVisible();
   const twoPickups = await measureRows();
 
   await target.locator('.pickup-summary').click();

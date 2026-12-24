@@ -6,6 +6,7 @@ small {
   font-size: 11px;
 }
 .pickup-cell {
+  container: pickup-goals / inline-size;
   grid-area: pickups;
   display: flex;
   align-items: center;
@@ -120,7 +121,10 @@ small {
   grid-template-columns: minmax(270px, 0.58fr) minmax(0, 1.42fr);
   border-top: 1px solid var(--border-subtle);
 }
-@container planner-targets (width < 380px) or (1160px <= width < 1240px) {
+@container pickup-goals (width < 312px) {
+  .joint {
+    padding-left: 2px;
+  }
   .multiple .goal-identity > strong,
   .multiple .draw-odds {
     font-size: 11px;
@@ -131,13 +135,10 @@ small {
     grid-template-columns: minmax(0, 1fr) 62px;
   }
 }
-@container planner-targets (width < 336px) {
+@container pickup-goals (width < 300px) {
   .goal-identity > strong,
   .joint strong {
     font-size: 11px;
-  }
-  .joint {
-    padding-left: 2px;
   }
   .multiple .goal-preview {
     gap: 3px;

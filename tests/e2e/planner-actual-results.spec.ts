@@ -243,7 +243,7 @@ test('actual results preserve the plan and carry savings forward through edits a
 
     expect(supportButton.x).toBeCloseTo(characterButton.x, 0);
     for (const banner of [row, next]) {
-      const identity = (await banner.locator('.banner-identity').boundingBox())!;
+      const identity = (await banner.locator('.target-title').boundingBox())!;
       const editors = (await banner.locator('.banner-actions').boundingBox())!;
       expect(editors.x).toBeGreaterThanOrEqual(identity.x + identity.width);
       expect(identity.width).toBeGreaterThan(100);

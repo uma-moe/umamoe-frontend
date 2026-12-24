@@ -34,6 +34,7 @@
 .banner-media {
   position: relative;
   min-width: 0;
+  flex: 0 1 var(--art-width);
 }
 .preliminary-media-pill {
   position: absolute;
@@ -50,16 +51,15 @@
   line-height: 1.25;
 }
 .target-title {
+  --art-width: 178px;
+  --art-height: 48px;
+  container: banner / inline-size;
   min-width: 0;
   grid-area: title;
-  min-height: 42px;
-  display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 11px;
-}
-.target-title:not(.has-image) {
-  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 6px;
+  flex-wrap: wrap;
 }
 .target-title:not(.has-image) .banner-media {
   display: none;
@@ -67,20 +67,25 @@
 .banner-media > img {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 512 / 125;
+  height: var(--art-height);
   object-fit: contain;
-  border: 1px solid var(--border-subtle);
-  border-radius: 3px;
-  background: var(--surface-2);
+  object-position: left center;
 }
-.target-info {
-  min-width: 0;
-  display: grid;
-  gap: 4px;
+.paid-icon {
+  display: flex;
+  flex: none;
+  color: var(--color-gold);
+}
+@container banner (width < 256px) {
+  .has-image .banner-identity {
+    display: none;
+  }
+  .has-image:has(.paid-icon) .banner-media {
+    max-width: calc(100% - 23px);
+  }
 }
 .note-preview {
-  grid-column: 1/-1;
+  flex-basis: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -89,6 +94,7 @@
   font-size: 12px;
 }
 .banner-identity {
+  flex: 1;
   min-width: 0;
   display: grid;
   gap: 2px;
@@ -104,18 +110,11 @@
   min-width: 0;
   font-size: 12px;
   line-height: 1.25;
-}
-.banner-name {
-  display: block;
   white-space: nowrap;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .banner-heading > strong.paid {
-  display: flex;
-  align-items: center;
-  gap: 5px;
   color: var(--color-gold);
 }
 .preliminary-row-note {
@@ -148,12 +147,7 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.paid > span[aria-label] {
-  display: flex;
-  flex: none;
-}
 .date {
-  white-space: nowrap;
   line-height: 13px;
   display: flex;
   align-items: center;
@@ -238,25 +232,18 @@
   display: none;
 }
 @container planner-targets (min-width: 1160px) {
-  .has-image:not(.repeated-title) .date {
-    display: none;
-  }
-  .target-title.has-image {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1px;
-  }
-  .banner-media {
-    max-width: 124px;
-  }
-  .banner-heading > strong {
-    line-height: 13px;
-  }
   .target {
+    padding-block: 3px;
     min-height: 56px;
   }
 }
+@container planner-targets (1160px <= width < 1248px) {
+  .stepper {
+    grid-template-columns: 32px 26px minmax(0, 1fr) 26px 32px;
+  }
+}
 @container planner-targets (width < 1160px) {
-  .target-title:not(.repeated-title) .date :global(svg) {
+  .date :global(svg) {
     display: none;
   }
   .repeated-title .date {
@@ -271,9 +258,13 @@
     row-gap: 4px;
     contain-intrinsic-block-size: auto 92px;
   }
+  /* Leave the end of the title track for the pull date. */
+  .projected .target-title {
+    margin-inline-end: 64px;
+  }
   .target-title {
-    gap: 6px;
-    grid-template-columns: clamp(94px, 13cqi, 146px) minmax(0, 1fr);
+    --art-width: 156px;
+    --art-height: 42px;
   }
   .pull-count {
     display: flex;
@@ -287,6 +278,9 @@
   }
 }
 @container planner-targets (870px <= width < 1160px) {
+  .projected .target-title {
+    margin-inline-end: 110px;
+  }
   .target:not(.step-up) .pull-heading {
     display: block;
   }
@@ -299,19 +293,17 @@
       'pickups pickups pickups pickups';
     grid-template-columns: minmax(192px, 1fr) 80px 68px 68px;
     grid-template-rows: auto auto minmax(42px, auto);
-    gap: 4px 6px;
-    padding: 6px 8px;
+    gap: 3px 6px;
+    padding: 3px 8px 4px;
     contain-intrinsic-block-size: auto 130px;
   }
   .target.step-up {
     grid-template-columns: minmax(192px, 1fr) minmax(118px, 0.75fr) 68px 68px;
   }
   .target-title {
-    grid-template-columns: clamp(62px, calc(100cqi - 274px), 126px) minmax(0, 1fr);
-    min-height: 32px;
-  }
-  .banner-media > img {
-    border: 0;
+    --art-width: 145px;
+    --art-height: 39px;
+    min-height: var(--art-height);
   }
   .stepper {
     display: block;
@@ -327,9 +319,6 @@
   }
 }
 @container planner-targets (width < 496px) {
-  .repeated-title .date :global(svg) {
-    display: none;
-  }
   .target {
     grid-template-areas:
       'title title records'
@@ -342,9 +331,6 @@
   }
   .target.step-up {
     grid-template-columns: minmax(126px, 0.9fr) minmax(0, 1fr) 68px;
-  }
-  .target.step-up .target-title.has-image {
-    grid-template-columns: 80px minmax(0, 1fr);
   }
   .step-up .target-controls {
     --select-label-size: 11px;

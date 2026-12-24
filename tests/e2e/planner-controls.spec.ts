@@ -717,20 +717,20 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   await expect(page.locator('[data-target-id="t2"] .banner-media img')).toBeVisible();
   await expect(page.locator('[data-target-id="t3"] .banner-media')).toBeHidden();
 
-  const imageBox = await artwork.boundingBox();
-  const headingBox = await firstBanner.locator('.banner-heading').boundingBox();
-  if (!imageBox || !headingBox) throw new Error('Missing banner artwork or title');
+  await expect(artwork).toHaveAttribute('alt', 'Banner Alpha');
+  await expect(firstBanner.locator('.date')).toBeHidden();
+  const fallback = page.locator('[data-target-id="t3"] .banner-identity');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toContainText('Banner Gamma');
 
-  if (await page.locator('.target-list .banner-headings').isVisible()) {
-    const pickupBox = await firstBanner.locator('.pickup-cell').boundingBox();
-    if (!pickupBox) throw new Error('Missing pickup column');
-
-    expect(imageBox.x).toBe(headingBox.x);
-    expect(imageBox.y + imageBox.height).toBeLessThanOrEqual(headingBox.y);
-    expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(pickupBox.x);
-  } else {
-    expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(headingBox.x);
-  }
+  const pullDate = firstBanner.getByRole('button', {
+    name: 'Pull date for Banner Alpha',
+    exact: true
+  });
+  await pullDate.click();
+  await expect(firstBanner.locator('.pull-date-popover')).toContainText('Sep 15 – 25, 2026');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(0, 0);
 
   const forecast = page.getByRole('region', { name: 'Carat forecast', exact: true });
   await expect(forecast).toBeVisible();
