@@ -1521,6 +1521,18 @@ export interface LivePreCareerStatePayload {
   visibleItemCount: number;
 }
 
+export type LiveIdleTrainingState = 'idle' | 'running' | 'finished' | 'collected' | 'unknown';
+
+export interface LiveIdleTrainingPayload {
+  state: LiveIdleTrainingState;
+  /** Unix seconds. */
+  endTime: number;
+  /** Null when the game only names the character, not the outfit. */
+  cardId: number | null;
+  charaId: number | null;
+  traineeName: string;
+}
+
 export interface PreCareerHighlightTargetCommand {
   trainedCharaId: number | null;
   viewerId: string | null;
@@ -1651,6 +1663,34 @@ export function parseLivePreCareerState(
     selectedP2ViewerId,
     selectedSupportCardIds: parseIntList(p.selectedSupportCardIds ?? p.selected_support_card_ids),
     visibleItemCount: Math.max(0, asInt(p.visibleItemCount ?? p.visible_item_count))
+  };
+}
+
+function parseIdleTrainingState(raw: unknown): LiveIdleTrainingState {
+  switch (raw) {
+    case 'idle':
+    case 'running':
+    case 'finished':
+    case 'collected':
+      return raw;
+    default:
+      return 'unknown';
+  }
+}
+
+export function parseLiveIdleTraining(envelope: ClientEnvelope): LiveIdleTrainingPayload | null {
+  if (envelope.type !== 'career.idle_training' || !isRecord(envelope.payload)) return null;
+
+  const p = envelope.payload;
+  const cardId = asOptionalInt(p.card_id);
+  const charaId = asOptionalInt(p.chara_id);
+
+  return {
+    state: parseIdleTrainingState(p.state),
+    endTime: asInt(p.end_time),
+    cardId: cardId && cardId > 0 ? cardId : null,
+    charaId: charaId && charaId > 0 ? charaId : null,
+    traineeName: asString(p.trainee_name).trim()
   };
 }
 

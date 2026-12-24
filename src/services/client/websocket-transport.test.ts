@@ -160,6 +160,16 @@ it('forwards the career detail frames and the characters snapshot', async () => 
       payload: { capture_id: 'r1', turn: 3, program_id: 101, result_rank: 1 }
     },
     {
+      type: 'career.pre_career',
+      mode: 'snapshot',
+      payload: { screen: 'chara', selectedCardId: 100101 }
+    },
+    {
+      type: 'career.idle_training',
+      mode: 'snapshot',
+      payload: { state: 'running', card_id: 100101 }
+    },
+    {
       type: 'characters.snapshot',
       mode: 'snapshot',
       payload: [{ card_id: 100101, talent_level: 3 }]
@@ -180,6 +190,8 @@ it('forwards the career detail frames and the characters snapshot', async () => 
   expect(received.map((entry) => entry.type)).toEqual([
     'career.factors',
     'career.race_result',
+    'career.pre_career',
+    'career.idle_training',
     'characters.snapshot'
   ]);
 

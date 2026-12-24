@@ -26,6 +26,7 @@ import {
   parseLiveCareerRacePreview,
   parseLiveEventEffects,
   parseLiveFollowedFriendRentals,
+  parseLiveIdleTraining,
   parseLivePreCareerState,
   parseLiveRaceData,
   parseLiveRaceLifecycle,
@@ -46,6 +47,7 @@ import {
   type LiveCareerRacePreviewPayload,
   type LiveEventEffectsPayload,
   type LiveFollowedFriendRentalPayload,
+  type LiveIdleTrainingPayload,
   type LivePreCareerStatePayload,
   type LiveRaceDataPayload,
   type LiveRaceLifecyclePayload,
@@ -94,6 +96,7 @@ export type WorkerOutboundMessage =
   | { type: 'career-inspiration'; inspiration: LiveCareerInspirationPayload; timestamp: string }
   | { type: 'career-phase'; phase: LiveCareerPhasePayload; timestamp: string }
   | { type: 'career-pre-career'; state: LivePreCareerStatePayload; timestamp: string }
+  | { type: 'career-idle-training'; training: LiveIdleTrainingPayload; timestamp: string }
   | { type: 'veterans-added'; cardIds: number[] }
   | {
       type: 'friends-rentals';
@@ -237,6 +240,15 @@ transport.subscribe((envelope) => {
     const parsedPreCareer = parseLivePreCareerState(envelope);
     if (parsedPreCareer) {
       post({ type: 'career-pre-career', state: parsedPreCareer, timestamp: envelope.timestamp });
+    }
+  } else if (envelope.type === 'career.idle_training') {
+    const parsedTraining = parseLiveIdleTraining(envelope);
+    if (parsedTraining) {
+      post({
+        type: 'career-idle-training',
+        training: parsedTraining,
+        timestamp: envelope.timestamp
+      });
     }
   } else if (envelope.type === 'friends.rentals_snapshot') {
     const parsedRentals = parseLiveFollowedFriendRentals(envelope);
