@@ -38,6 +38,7 @@ export interface ClientEnvelope {
     | "career.inspiration"
     | "career.phase"
     | "career.pre_career"
+    | "career.idle_training"
     | "friends.rentals_snapshot"
     | "account.economy"
     | "account.play_rewards"

@@ -56,6 +56,7 @@
   } from './setup/setup-library';
   import { summarizeParentBranch, type LineageBranchSummary } from './setup/setup-parent-lineage';
   import type { DemoLaunchTarget } from './career-demo';
+  import IdleTrainingCard from './IdleTrainingCard.svelte';
   import PreCareerDeckCheck from './PreCareerDeckCheck.svelte';
   import './setup/career-setup-binder.css';
 
@@ -642,6 +643,12 @@
       onselect={handleToolsSelect}
     />
   </header>
+  {#if session.liveIdleTraining}
+    <IdleTrainingCard
+      training={session.liveIdleTraining}
+      {characters}
+    />
+  {/if}
   {#if quickStart}
     <CareerStart
       {region}

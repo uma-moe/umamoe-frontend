@@ -49,6 +49,7 @@ import {
   parseLiveCareerRacePreview,
   parseLiveEventEffects,
   parseLiveFollowedFriendRentals,
+  parseLiveIdleTraining,
   parseLivePreCareerState,
   parseLiveRaceData,
   parseLiveRaceLifecycle,
@@ -75,6 +76,7 @@ import {
   type LiveCareerRacePreviewPayload,
   type LiveEventEffectsPayload,
   type LiveFollowedFriendRentalPayload,
+  type LiveIdleTrainingPayload,
   type LivePreCareerStatePayload,
   type LiveRaceDataPayload,
   type LiveRaceLifecyclePayload,
@@ -192,6 +194,7 @@ interface MirroredBridgeState {
   inspirationEvents: Array<[number, LiveCareerInspirationPayload]>;
   livePhase: LiveCareerPhasePayload | null;
   livePreCareer: LivePreCareerStatePayload | null;
+  liveIdleTraining: LiveIdleTrainingPayload | null;
   followedFriendRentals: LiveFollowedFriendRentalPayload[];
   liveSkillShopOverlay: LiveSkillShopOverlay | null;
   liveTeamTrial: LiveTeamTrialMatchPayload | null;
@@ -246,6 +249,7 @@ export class CompanionBridgeSession {
   );
   livePhase = $state.raw<LiveCareerPhasePayload | null>(null);
   livePreCareer = $state.raw<LivePreCareerStatePayload | null>(null);
+  liveIdleTraining = $state.raw<LiveIdleTrainingPayload | null>(null);
   followedFriendRentals = $state.raw<LiveFollowedFriendRentalPayload[]>([]);
   liveSkillShopOverlay = $state.raw<LiveSkillShopOverlay | null>(null);
   liveTeamTrial = $state.raw<LiveTeamTrialMatchPayload | null>(null);
@@ -681,6 +685,11 @@ export class CompanionBridgeSession {
             if (parsedPreCareer) {
               this.livePreCareer = parsedPreCareer;
             }
+          } else if (envelope.type === 'career.idle_training') {
+            const parsedTraining = parseLiveIdleTraining(envelope);
+            if (parsedTraining) {
+              this.liveIdleTraining = parsedTraining;
+            }
           } else if (envelope.type === 'friends.rentals_snapshot') {
             const parsedRentals = parseLiveFollowedFriendRentals(envelope);
             if (parsedRentals) {
@@ -959,6 +968,7 @@ export class CompanionBridgeSession {
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'cleared' });
+    this.liveIdleTraining = null;
     this.desktopStatus = null;
     this.desktopHandlesUploads = false;
     this.tokenHandedOff = false;
@@ -1787,6 +1797,7 @@ export class CompanionBridgeSession {
       inspirationEvents: Array.from(this.inspirationEventsByTurn.entries()),
       livePhase: this.livePhase,
       livePreCareer: this.livePreCareer,
+      liveIdleTraining: this.liveIdleTraining,
       followedFriendRentals: this.followedFriendRentals,
       liveSkillShopOverlay: this.liveSkillShopOverlay,
       liveTeamTrial: this.liveTeamTrial,
@@ -1841,6 +1852,7 @@ export class CompanionBridgeSession {
     this.inspirationEventsByTurn = new Map(state.inspirationEvents);
     this.livePhase = state.livePhase;
     this.livePreCareer = state.livePreCareer;
+    this.liveIdleTraining = state.liveIdleTraining;
     this.followedFriendRentals = state.followedFriendRentals;
     this.liveSkillShopOverlay = state.liveSkillShopOverlay;
     this.liveTeamTrial = state.liveTeamTrial;
@@ -2078,6 +2090,10 @@ export class CompanionBridgeSession {
           break;
         case 'career-pre-career':
           this.livePreCareer = msg.state;
+          this.#scheduleStateBroadcast();
+          break;
+        case 'career-idle-training':
+          this.liveIdleTraining = msg.training;
           this.#scheduleStateBroadcast();
           break;
         case 'veterans-added':

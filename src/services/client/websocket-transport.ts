@@ -26,6 +26,8 @@ const ALLOWED_ENVELOPE_TYPES = new Set<string>([
   'career.race_result',
   'career.inspiration',
   'career.phase',
+  'career.pre_career',
+  'career.idle_training',
   'gacha.pull',
   'profile.sync',
   'support_roster.snapshot',
