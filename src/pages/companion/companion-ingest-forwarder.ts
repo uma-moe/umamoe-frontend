@@ -1,3 +1,4 @@
+import { isBorrowedVeteran } from '@/lib/veterans/records/borrowed-veteran';
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
 import {
   postIngestBatchDirect,
@@ -845,7 +846,7 @@ export class CompanionIngestForwarder {
   }
 
   #handleVeteransDelta(envelope: ClientEnvelope): void {
-    const veterans = extractVeteransList(envelope.payload);
+    const veterans = ownVeterans(envelope.payload);
     if (veterans.length === 0) return;
 
     const captureId =
@@ -896,7 +897,7 @@ export class CompanionIngestForwarder {
   }
 
   #handleVeteransSnapshot(envelope: ClientEnvelope): void {
-    const veterans = extractVeteransList(envelope.payload);
+    const veterans = ownVeterans(envelope.payload);
     if (veterans.length === 0) return;
 
     const captureId =
@@ -1703,6 +1704,10 @@ function extractVeteransList(payload: unknown): unknown[] {
   if (Array.isArray(payload)) return payload;
   if (isRecord(payload) && Array.isArray(payload.veterans)) return payload.veterans;
   return [];
+}
+
+function ownVeterans(payload: unknown): unknown[] {
+  return extractVeteransList(payload).filter((veteran) => !isBorrowedVeteran(veteran));
 }
 
 function sleep(ms: number): Promise<void> {

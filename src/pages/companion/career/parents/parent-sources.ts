@@ -1,5 +1,6 @@
 import type { InheritanceRecord } from '@/lib/inheritance/search/inheritance-search';
 import { accountParent, type SelectableParent } from '@/lib/veterans/parents/parent-picker';
+import { isBorrowedVeteran } from '@/lib/veterans/records/borrowed-veteran';
 import { normalizeVeteranRecord } from '@/lib/veterans/records/veteran-normalizer';
 import { veteranProfile } from '@/lib/veterans/records/veteran-profile';
 import { inheritanceRepository } from '@/pages/database/inheritance-repository';
@@ -18,6 +19,8 @@ export function companionParents(data: unknown, account: string): SelectablePare
   const entries: unknown[] = data.veterans;
   for (const raw of entries) {
     if (!raw || typeof raw !== 'object' || !('card_id' in raw)) continue;
+    if (isBorrowedVeteran(raw)) continue;
+
     const cardId = raw.card_id;
     if (typeof cardId !== 'number' || !Number.isSafeInteger(cardId) || cardId <= 0) continue;
 

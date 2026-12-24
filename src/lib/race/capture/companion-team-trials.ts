@@ -1,4 +1,5 @@
 import * as pako from 'pako';
+import { isBorrowedVeteran } from '@/lib/veterans/records/borrowed-veteran';
 import {
   loadReplayCourses,
   resolveReplayCourses
@@ -279,7 +280,7 @@ export async function fetchCompanionVeterans(
     rememberCompanionHttpOrigin(targetOrigin);
     const body = (await response.json()) as { veterans?: unknown };
     if (!Array.isArray(body?.veterans)) return [];
-    return body.veterans.filter(isRecord);
+    return body.veterans.filter(isRecord).filter((veteran) => !isBorrowedVeteran(veteran));
   } catch {
     return null;
   } finally {
