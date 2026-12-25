@@ -134,6 +134,15 @@
   gap: var(--space-3);
 }
 
+.companion-shell--records {
+  --font-xs: 0.75rem;
+  max-width: var(--page-content-normal);
+}
+
+.companion-shell--records :global(.ui-button--sm) {
+  font-size: var(--font-sm);
+}
+
 .companion-shell--planning :global(.ui-button--sm),
 .companion-shell--planning :global(.menu > .trigger) {
   height: var(--control-height);

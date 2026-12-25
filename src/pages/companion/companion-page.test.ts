@@ -270,9 +270,7 @@ describe('Companion Document PiP and capability gating integration', () => {
       "if (pathname === '/companion/races') return { tab: 'races', explicit: true };"
     );
     expect(pageSource).toContain("return 'Races - Companion - uma.moe';");
-    expect(pageSource).toContain(
-      "const useFixedStage = $derived(activeTab === 'runs' || activeTab === 'sync' || fitViewportHeight);"
-    );
+    expect(pageSource).toContain('style:zoom={fitViewportHeight ? stageScale : undefined}');
     expect(pageSource).not.toMatch(/activeTab\s*=\s*'races'/);
     expect(pageSource).toContain('<CompanionRacesPanel');
   });
