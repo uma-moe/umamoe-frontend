@@ -19,7 +19,8 @@ function target(id: number, label: string): SetupTargetCoverageItem {
     parentSlots: [],
     deckCardIds: [],
     eventCardIds: [],
-    tier: 'core'
+    tier: 'core',
+    isGold: false
   };
 }
 

@@ -68,6 +68,11 @@ export function availableParentSkills(candidates: readonly LineageCandidate[]) {
   return skills;
 }
 
+/** Parents never pass on gold skills as sparks, so only the other targets can depend on them. */
+export function parentTargets(coverage: SetupTargetCoverageSummary) {
+  return coverage.items.filter((item) => !item.isGold);
+}
+
 export function parentFit({
   candidate,
   mode,
@@ -90,9 +95,8 @@ export function parentFit({
   const lost: SetupTargetCoverageItem[] = [];
   const gainedCore: LineageTargetBreakdown[] = [];
   const gained: LineageTargetBreakdown[] = [];
-  const skills = new Map(
-    coverage.items.map((skill) => [normalizeSkillSparkName(skill.label), skill])
-  );
+  const targets = parentTargets(coverage);
+  const skills = new Map(targets.map((skill) => [normalizeSkillSparkName(skill.label), skill]));
   const known = !missingPartner && !coverage.deckDataMissing;
   const comparable = known && !coverage.parentDataMissing;
 
@@ -131,7 +135,7 @@ export function parentFit({
   );
 
   return {
-    projected: known ? coverage.totalCount - gaps.length - lost.length : null,
+    projected: known ? targets.length - gaps.length - lost.length : null,
     missingCore,
     gained: gainedCore.concat(gained),
     lost,

@@ -119,6 +119,36 @@ describe('parent fit', () => {
     expect(fit.missing.map((skill) => skill.label)).toEqual(['Shake It Out', 'Sympathy']);
   });
 
+  it('leaves gold skills out because parents cannot give them', () => {
+    const { first, second } = veterans();
+    const coverage = computeSetupTargetCoverage({
+      coreSkillIds: [1, 2],
+      bonusSkillIds: [3],
+      whiteFactorIds: [],
+      slot1: null,
+      slot2: null,
+      deckSlots: [],
+      supportCardHintSkills: null,
+      skillCatalog: new Map([
+        [1, { skill_id: 1, name: 'In Body and Mind', rarity: 2, icon: '' }],
+        [2, { skill_id: 2, name: 'Sympathy', rarity: 1, icon: '' }],
+        [3, { skill_id: 3, name: 'Groundwork', rarity: 1, icon: '' }]
+      ])
+    });
+
+    const fit = parentFit({
+      candidate: pair(first, second),
+      mode: 'pairs',
+      coverage,
+      missingPartner: false
+    });
+
+    expect(coverage.uncoveredItems.map((item) => item.label)).toContain('In Body and Mind');
+    expect(fit.missing.map((skill) => skill.label)).toEqual(['Sympathy']);
+    expect(fit.missingCore).toBe(1);
+    expect(fit.projected).toBe(1);
+  });
+
   it('counts shared skills once and distinguishes retained, gained, lost and missing sources', () => {
     const { candidate, coverage } = comparison();
 

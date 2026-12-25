@@ -9,7 +9,7 @@ import {
 } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import { resolvePresetSkillMeta } from '../spark-presets';
-import { deckSkillCarriers, type DraftDeckSlot } from './career-setup-state';
+import { deckSkillCarriers, skillChipRarity, type DraftDeckSlot } from './career-setup-state';
 import type {
   PreCareerPinSlot,
   PreCareerPinState,
@@ -25,6 +25,7 @@ export interface SetupTargetCoverageItem {
   skillId: number | null;
   label: string;
   tier: 'core' | 'bonus' | 'spark';
+  isGold: boolean;
   parentSlots: ('P1' | 'P2')[];
   deckCardIds: number[];
   /** The part of `deckCardIds` that gives the skill through card events, not training hints. */
@@ -173,6 +174,7 @@ export function computeSetupTargetCoverage(params: {
       skillId: spark ? null : id,
       label,
       tier,
+      isGold: !spark && skillChipRarity(skillCatalog?.get(id)) === 'gold',
       parentSlots,
       deckCardIds: [...hintCardIds, ...eventCardIds],
       eventCardIds
