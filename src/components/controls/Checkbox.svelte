@@ -158,7 +158,7 @@
     min-height: 34px;
     grid-template-columns: 18px minmax(0, 1fr);
     gap: 8px;
-    padding-inline: 10px;
+    padding: 4px 10px;
     border: 1px solid var(--factor-field-border);
     border-radius: 8px;
     background: var(--factor-field-bg);
@@ -172,11 +172,11 @@
     height: 18px;
   }
   .field strong {
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.2;
   }
   .field small {
-    font-size: 9px;
+    font-size: 12px;
     line-height: 1.2;
   }
   .field.active small {

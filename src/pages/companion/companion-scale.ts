@@ -48,8 +48,7 @@ export function chooseCompanionStageLayout(
  * Computes a proportional scale-to-fit zoom factor for the fixed-layout companion stage.
  * - Career cockpit (`fitHeight: true`): fits both width and height cleanly into the viewport
  *   without collapsing into mobile breakpoints, scaling up to fill 1440p and 4K monitors.
- * - Setup / Runs / Sync (`fitHeight: false`): scales proportionally to viewport width and
- *   scrolls vertically.
+ * - Without `fitHeight`: fits the width only and lets the height scroll.
  */
 export function computeCompanionScale(input: CompanionScaleInput): number {
   const designWidth = input.designWidth ?? COMPANION_DESIGN_WIDTH;

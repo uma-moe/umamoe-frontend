@@ -456,6 +456,7 @@
 
 <style>
   .sync-stack {
+    container: sync / inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -503,6 +504,13 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3);
     align-items: start;
+  }
+
+  @container sync (max-width: 799px) {
+    .sync-checks,
+    .sync-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .sync-actions {

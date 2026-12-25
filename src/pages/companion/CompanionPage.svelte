@@ -228,12 +228,12 @@
       designWidth: stageMinDesignWidth
     })
   );
-  const useFixedStage = $derived(activeTab === 'runs' || activeTab === 'sync' || fitViewportHeight);
+  const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const editingLayout = $derived(layoutDraft !== null);
   const previewingVisibility = $derived(editingLayout && displayDraft !== null);
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived.by(() => {
-    if (!useFixedStage) return 1;
+    if (!fitViewportHeight) return 1;
     if (!previewingVisibility || !viewportBox || !stageHeight) return stageGeometry.scale;
 
     // Fit the existing grid beside the dialog without switching layouts or moving panels.
@@ -687,16 +687,19 @@
           bind:this={stageEl}
           bind:offsetHeight={stageHeight}
           class="companion-shell"
-          class:companion-shell--planning={!useFixedStage && activeTab !== 'races'}
+          class:companion-shell--planning={!fitViewportHeight &&
+            !recordsTab &&
+            activeTab !== 'races'}
           class:companion-shell--races={activeTab === 'races'}
+          class:companion-shell--records={recordsTab}
           data-companion-stage
           style:font-size-adjust={readingStyle.adjust}
           style:font-weight={readingStyle.weight}
           style:-webkit-text-stroke-width={readingStyle.stroke}
           data-stage-layout={stageLayout}
           data-scale={stageScale}
-          style:width={useFixedStage ? `${stageWidth}px` : '100%'}
-          style:zoom={useFixedStage ? stageScale : undefined}
+          style:width={fitViewportHeight ? `${stageWidth}px` : '100%'}
+          style:zoom={fitViewportHeight ? stageScale : undefined}
         >
           {#if pipError}
             <Banner
