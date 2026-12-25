@@ -65,6 +65,32 @@ test('a verified owner can open a full run and return to Companion history', asy
   await expect(page.getByRole('link', { name: 'Full run' })).toBeVisible();
 });
 
+test('the run list shows turns for manual runs only', async ({ page }) => {
+  const independentRun = {
+    ...run,
+    run_id: 'independent',
+    run_mode: 'independent',
+    turn_count: 0,
+    has_turn_log: false,
+    turn_log: null
+  };
+  await mockOwnerProfile(page, []);
+  await page.route(api + 'replays/*', (route) => route.fulfill({ json: [] }));
+  await page.route(api + 'tt/**', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route(api + 'analytics/*', (route) =>
+    route.fulfill({ json: { manual: [], independent: [] } })
+  );
+  await page.route(api + 'runs/**', (route) => route.fulfill({ json: [run, independentRun] }));
+
+  await page.goto('/companion/runs');
+
+  const details = page.locator('.run-identity-text span');
+  await expect(details).toHaveText([
+    'manual, GLOBAL, 72 turns, private',
+    'independent, GLOBAL, private'
+  ]);
+});
+
 test('a private run never requests data for an unverified visitor', async ({ page }) => {
   let requests = 0;
   await page.route(api + 'runs/**', (r) => {
