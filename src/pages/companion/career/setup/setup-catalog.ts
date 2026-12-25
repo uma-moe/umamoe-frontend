@@ -1,3 +1,4 @@
+import { loadProviderCatalog } from '@/pages/tools/skill-explorer/skill-card/skill-providers';
 import { fetchJsonResource } from '@/services/resources/json-response';
 import type { GameRegion } from '../../companion-live-state';
 import {
@@ -105,6 +106,34 @@ function loadBundledSupports(region: GameRegion) {
     });
   bundledCatalogs.set(region, request);
   return request;
+}
+
+/** Every skill a Global support card can give, with training hints and card events mixed. */
+export async function loadSupportCardSkills(): Promise<Map<number, number[]>> {
+  const { supports } = await loadProviderCatalog();
+  return new Map(supports.map((card) => [card.cardId, card.skills]));
+}
+
+/**
+ * Skills each card gives only through its events. A card without event skills keeps an empty list,
+ * so a card absent from the map has unknown events. Without hints, events cannot be told apart.
+ */
+export function supportEventSkills(
+  cardSkills: ReadonlyMap<number, number[]> | null,
+  hints: ReadonlyMap<number, number[]> | null
+): Map<number, number[]> | null {
+  if (!cardSkills || !hints?.size) return null;
+
+  const events = new Map<number, number[]>();
+  for (const [cardId, skillIds] of cardSkills) {
+    const cardHints = new Set(hints.get(cardId));
+    events.set(
+      cardId,
+      skillIds.filter((skillId) => !cardHints.has(skillId))
+    );
+  }
+
+  return events;
 }
 
 export async function loadSetupCatalog(origin: string, region: GameRegion): Promise<SetupCatalog> {

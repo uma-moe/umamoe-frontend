@@ -928,17 +928,18 @@ export function computeSetupDeckBonuses(params: {
   });
 }
 
-export function deckSkillHintCarriers(
+/** Maps each skill to the deck cards that list it in `skillsByCard` (hints or event skills). */
+export function deckSkillCarriers(
   slots: readonly DraftDeckSlot[],
-  hintMap: ReadonlyMap<number, number[]> | null
+  skillsByCard: ReadonlyMap<number, number[]> | null
 ): Map<number, number[]> {
   const result = new Map<number, number[]>();
-  if (!hintMap || hintMap.size === 0) return result;
+  if (!skillsByCard || skillsByCard.size === 0) return result;
   for (const slot of slots) {
     if (slot.supportCardId === null) continue;
-    const hints = hintMap.get(slot.supportCardId);
-    if (!hints) continue;
-    for (const skillId of hints) {
+    const skillIds = skillsByCard.get(slot.supportCardId);
+    if (!skillIds) continue;
+    for (const skillId of skillIds) {
       const existing = result.get(skillId);
       if (existing) {
         if (!existing.includes(slot.supportCardId)) existing.push(slot.supportCardId);
@@ -962,7 +963,7 @@ export function deckHintPoolSkills(
   catalog: ReadonlyMap<number, SkillData> | null,
   pickedIds: ReadonlySet<number>
 ): DeckHintPoolEntry[] {
-  const carriers = deckSkillHintCarriers(slots, hintMap);
+  const carriers = deckSkillCarriers(slots, hintMap);
   const items: DeckHintPoolEntry[] = [];
   for (const [skillId, carrierIds] of carriers.entries()) {
     if (pickedIds.has(skillId)) continue;

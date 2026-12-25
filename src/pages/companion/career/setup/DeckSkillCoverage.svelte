@@ -20,7 +20,9 @@
   const previewLimit = 6;
   let expanded = $state(false);
   const missing = $derived(coverage.uncoveredItems);
-  const incomplete = $derived(coverage.deckDataMissing || coverage.parentDataMissing);
+  const incomplete = $derived(
+    coverage.deckDataMissing || coverage.parentDataMissing || coverage.eventDataMissing
+  );
   const visible = $derived(expanded ? missing : missing.slice(0, previewLimit));
 
   function normalizeName(name: string): string {
@@ -60,7 +62,7 @@
     <h4>
       {#if missing.length}
         {incomplete ? 'Unconfirmed sources' : 'Missing sources'}
-      {:else if incomplete}
+      {:else if incomplete && coverage.coveredCount < coverage.totalCount}
         Partial source data
       {:else}
         All targets have a source

@@ -56,10 +56,10 @@
   } from './setup-library';
   import { normalizeSkillSparkName } from './skill-sparks';
   import DeckSuggestions from './coverage/DeckSuggestions.svelte';
-  import { deckHintCandidates } from './coverage/deck-suggestions';
+  import { deckCardCandidates } from './coverage/deck-suggestions';
   import DeckSkillCoverage from './DeckSkillCoverage.svelte';
   import SetupPresetField from './library/SetupPresetField.svelte';
-  import type { SetupTargetCoverageSummary } from './setup-coverage';
+  import type { SetupTargetCoverageItem, SetupTargetCoverageSummary } from './setup-coverage';
 
   interface Props {
     name: string;
@@ -71,6 +71,7 @@
     defaultStyle?: SetupStyle | null;
     supportCardEffects?: ReadonlyMap<number, MasterSupportCardEffects> | null;
     supportCardHintSkills?: ReadonlyMap<number, number[]> | null;
+    supportCardEventSkills?: ReadonlyMap<number, number[]> | null;
     supportCardLevels?: ReadonlyMap<number, number[]> | null;
     usageCount?: number;
     isArmed?: boolean;
@@ -100,6 +101,7 @@
     defaultStyle = null,
     supportCardEffects = null,
     supportCardHintSkills = null,
+    supportCardEventSkills = null,
     supportCardLevels = null,
     usageCount = 0,
     isArmed = false,
@@ -223,10 +225,11 @@
   );
 
   const suggestions = $derived(
-    deckHintCandidates({
+    deckCardCandidates({
       targets: coverage?.items ?? [],
       slots: data.slots,
       hints: supportCardHintSkills,
+      events: supportCardEventSkills,
       skills: skillCatalog,
       cards: cardById,
       roster: rosterById,
@@ -284,12 +287,18 @@
     return supportCardHintSkills?.get(supportCardId) ?? [];
   }
 
-  function slotHints(cardId: number) {
+  function eventSkillsFor(supportCardId: number): number[] {
+    return supportCardEventSkills?.get(supportCardId) ?? [];
+  }
+
+  function splitTargetSkills(
+    skillIds: readonly number[],
+    matches: readonly SetupTargetCoverageItem[]
+  ) {
     const target: number[] = [];
     const other: number[] = [];
-    const matches = coverage?.items.filter((item) => item.deckCardIds.includes(cardId)) ?? [];
 
-    for (const id of hintSkillsFor(cardId)) {
+    for (const id of skillIds) {
       const label = skillCatalog?.get(id)?.name;
       const match = matches.find(
         (item) =>
@@ -301,11 +310,20 @@
       else other.push(id);
     }
 
-    let count: number | null = target.length + other.length;
-    if (hasTargets) count = coverage ? matches.length : target.length;
+    return { target, other };
+  }
+
+  function slotSkills(cardId: number) {
+    const matches = coverage?.items.filter((item) => item.deckCardIds.includes(cardId)) ?? [];
+    const hints = splitTargetSkills(hintSkillsFor(cardId), matches);
+    const events = splitTargetSkills(eventSkillsFor(cardId), matches);
+    const targetCount = hints.target.length + events.target.length;
+
+    let count: number | null = targetCount + hints.other.length + events.other.length;
+    if (hasTargets) count = coverage ? matches.length : targetCount;
     if (!supportCardHintSkills?.size) count = null;
 
-    return { target, other, count };
+    return { hints, events, targetCount, count };
   }
 
   function handleSlotAction(index: number, action: string) {
@@ -561,13 +579,13 @@
   </div>
 {/snippet}
 
-{#snippet skillHints(label: string, hints: number[])}
+{#snippet skillSection(label: string, skillIds: number[])}
   <div class="setup-inspect-section">
     <span class="setup-inspect-section__label">
-      {label} ({hints.length})
+      {label} ({skillIds.length})
     </span>
     <div class="recipe-chips">
-      {#each hints as skillId (skillId)}
+      {#each skillIds as skillId (skillId)}
         {@const skill = skillCatalog?.get(skillId)}
         <SkillChip
           name={skill?.name ?? `Skill ${skillId}`}
@@ -833,7 +851,7 @@
             {@const rarity = cardRarityOf(card)}
             {@const typeIcon = card?.type ? statIconByName(card.type) : undefined}
             {@const passive = deckBonuses.perCard.get(cardId)}
-            {@const hints = slotHints(cardId)}
+            {@const skills = slotSkills(cardId)}
             {@const live = liveSupportSet.has(cardId)}
             <div class="card-art">
               <div class="card-options">
@@ -983,13 +1001,22 @@
                   {#if passive}
                     {@render cardBonuses(passive)}
                   {/if}
-                  {#if hints.target.length}
-                    {@render skillHints('Target hints', hints.target)}
+                  {#if skills.hints.target.length}
+                    {@render skillSection('Target hints', skills.hints.target)}
                   {/if}
-                  {#if hints.other.length}
-                    {@render skillHints(
-                      hints.target.length ? 'Other hints' : 'Hint skills',
-                      hints.other
+                  {#if skills.events.target.length}
+                    {@render skillSection('Target event skills', skills.events.target)}
+                  {/if}
+                  {#if skills.hints.other.length}
+                    {@render skillSection(
+                      skills.hints.target.length ? 'Other hints' : 'Hint skills',
+                      skills.hints.other
+                    )}
+                  {/if}
+                  {#if skills.events.other.length}
+                    {@render skillSection(
+                      skills.events.target.length ? 'Other event skills' : 'Event skills',
+                      skills.events.other
                     )}
                   {/if}
                 </div>
@@ -1004,10 +1031,12 @@
                 Race <strong>{passive ? '+' + passive.raceBonusPct + '%' : '-'}</strong>
               </span>
               <span
-                class:matched={hints.target.length > 0}
-                title={hasTargets ? 'Target skill hints' : 'All skill hints'}
+                class:matched={skills.targetCount > 0}
+                title={hasTargets
+                  ? 'Target skills from hints and events'
+                  : 'All skills from hints and events'}
               >
-                Hints <strong>{hints.count ?? '-'}</strong>
+                Skills <strong>{skills.count ?? '-'}</strong>
               </span>
             </span>
           {:else}
@@ -1292,7 +1321,8 @@
           {@const meta = catalogEntries.metaById.get(option.id)}
           {@const cardId = Number(option.id)}
           {@const hints = hintSkillsFor(cardId)}
-          {#if hints.length > 0 || meta?.passive}
+          {@const events = eventSkillsFor(cardId)}
+          {#if hints.length > 0 || events.length > 0 || meta?.passive}
             <InspectPopover
               label={`Inspect ${option.title}`}
               align="end"
@@ -1326,7 +1356,10 @@
                     {@render cardBonuses(meta.passive)}
                   {/if}
                   {#if hints.length}
-                    {@render skillHints('Hint skills', hints)}
+                    {@render skillSection('Hint skills', hints)}
+                  {/if}
+                  {#if events.length}
+                    {@render skillSection('Event skills', events)}
                   {/if}
                 </div>
               {/snippet}

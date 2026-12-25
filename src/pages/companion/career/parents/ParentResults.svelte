@@ -25,7 +25,13 @@
   } from '../setup/setup-parent-lineage';
   import { isPinned, type ParentMode } from './parent-pins';
   import { pairPreview } from './parent-candidates';
-  import { availableParentSkills, parentFit, sparkDisplay, whiteMetric } from './parent-fit';
+  import {
+    availableParentSkills,
+    parentFit,
+    parentTargets,
+    sparkDisplay,
+    whiteMetric
+  } from './parent-fit';
 
   interface Props {
     candidates: LineageCandidate[];
@@ -107,9 +113,9 @@
   });
   const countLabel = $derived(pair ? 'pair' : 'parent');
   const count = $derived(matches.length + ' ' + countLabel + (matches.length === 1 ? '' : 's'));
-  const hasSkills = $derived(coverage.totalCount > 0);
+  const skillTargets = $derived(parentTargets(coverage));
   const alternatives = $derived(availableParentSkills(visible));
-  const coreCount = $derived(coverage.items.filter((item) => item.tier === 'core').length);
+  const coreCount = $derived(skillTargets.filter((item) => item.tier === 'core').length);
 
   function toggleMissing(id: string) {
     if (allMissing.has(id)) allMissing.delete(id);
@@ -273,7 +279,8 @@
     </p>
     <p>
       Skill sources include your support deck. New and lost skills show how coverage would change if
-      you used this selection. Missing skills that another visible result offers appear first.
+      you used this selection. Missing skills that another visible result offers appear first. Gold
+      skills are not counted because parents cannot give them.
     </p>
     {#if pair}
       <p>Best fit previews different outfits first. Show all includes the other ranked pairings.</p>
@@ -456,11 +463,11 @@
             >
               <span class="preview-label">
                 <span class="totals">
-                  {#if hasSkills && fit.projected !== null}
+                  {#if skillTargets.length && fit.projected !== null}
                     <span>
-                      Skills <strong>{fit.projected}/{coverage.totalCount}</strong>
+                      Skills <strong>{fit.projected}/{skillTargets.length}</strong>
                     </span>
-                    {#if coreCount && coreCount !== coverage.totalCount}
+                    {#if coreCount && coreCount !== skillTargets.length}
                       <span class="core-count">
                         Core <strong>{coreCount - fit.missingCore}/{coreCount}</strong>
                       </span>

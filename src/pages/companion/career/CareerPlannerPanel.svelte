@@ -16,7 +16,12 @@
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import { normalizeRegion, type GameRegion } from '../companion-live-state';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
-  import { loadSetupCatalog, type SetupCatalog } from './setup/setup-catalog';
+  import {
+    loadSetupCatalog,
+    loadSupportCardSkills,
+    supportEventSkills,
+    type SetupCatalog
+  } from './setup/setup-catalog';
   import type { SetupStepId, SetupUmaRecord } from './setup/setup-library';
   import CareerSetupShell from './setup/CareerSetupShell.svelte';
 
@@ -43,12 +48,15 @@
   let baseCharacters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
   let baseSupportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
   let catalog = $state.raw<SetupCatalog | null>(null);
+  let supportCardSkills = $state.raw<ReadonlyMap<number, number[]> | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
   let region = $state<GameRegion>(
     normalizeRegion(untrack(() => session.livePacket?.region ?? session.liveTurn?.region))
   );
 
   const local = $derived(catalog?.local);
+  const localSupportHints = $derived(catalog?.supports?.supportCardHintSkills ?? null);
+  const localSupportEvents = $derived(supportEventSkills(supportCardSkills, localSupportHints));
   const characters = $derived(
     local?.characters.size ? mergeCharacters(local.characters, baseCharacters) : baseCharacters
   );
@@ -131,6 +139,11 @@
         if (active) baseCharacters = loaded;
       })
       .catch(() => undefined);
+    void loadSupportCardSkills()
+      .then((loaded) => {
+        if (active) supportCardSkills = loaded;
+      })
+      .catch(() => undefined);
     void loadSupportCards()
       .then((loaded) => {
         if (active) {
@@ -179,7 +192,8 @@
     localPrograms={local?.racePrograms}
     localRoutes={local?.routes}
     localSupportEffects={catalog?.supports?.supportCardEffects}
-    localSupportHints={catalog?.supports?.supportCardHintSkills}
+    {localSupportHints}
+    {localSupportEvents}
     localSupportLevels={catalog?.supports?.supportCardLevels}
     {session}
     {initialStep}

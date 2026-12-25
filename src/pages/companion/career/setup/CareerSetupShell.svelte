@@ -135,6 +135,7 @@
     localRoutes?: ReadonlyMap<number, MasterRouteGoal[]>;
     localSupportEffects?: ReadonlyMap<number, MasterSupportCardEffects> | null;
     localSupportHints?: ReadonlyMap<number, number[]> | null;
+    localSupportEvents?: ReadonlyMap<number, number[]> | null;
     localSupportLevels?: ReadonlyMap<number, number[]> | null;
     session?: CompanionBridgeSession | null;
     initialStep?: SetupStepId | null;
@@ -158,6 +159,7 @@
     localRoutes,
     localSupportEffects = null,
     localSupportHints = null,
+    localSupportEvents = null,
     localSupportLevels = null,
     session = null,
     initialStep = null,
@@ -311,6 +313,7 @@
       deck: effectiveDeckData,
       pins: pinState,
       hints: localSupportHints,
+      events: localSupportEvents,
       catalog: skillCatalog
     })
   );
@@ -1201,6 +1204,7 @@
       {pinState}
       {supportCardName}
       {localSupportHints}
+      {localSupportEvents}
       {region}
       {scenarios}
       {library}
@@ -1243,6 +1247,7 @@
       skillCatalog,
       supportCardEffects: localSupportEffects,
       supportCardHintSkills: localSupportHints,
+      supportCardEventSkills: localSupportEvents,
       supportCardLevels: localSupportLevels
     }}
     raceOptions={{
@@ -1491,6 +1496,7 @@
           defaultStyle={planStyleToSetupStyle(workingUma.style)}
           supportCardEffects={localSupportEffects}
           supportCardHintSkills={localSupportHints}
+          supportCardEventSkills={localSupportEvents}
           supportCardLevels={localSupportLevels}
           deckPresets={library.decks}
           activeDeckPresetId={resolvedDeck?.refId ?? null}

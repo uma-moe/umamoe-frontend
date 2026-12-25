@@ -170,7 +170,7 @@ dd {
     width: 118px;
   }
 
-  .sources :global(th[aria-label='Deck hints']) {
+  .sources :global(th[aria-label='Deck']) {
     width: 100px;
   }
 

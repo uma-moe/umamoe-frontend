@@ -30,6 +30,7 @@
     pinState: PreCareerPinState;
     supportCardName: (id: number) => string;
     localSupportHints: ReadonlyMap<number, number[]> | null;
+    localSupportEvents: ReadonlyMap<number, number[]> | null;
     liveCardId?: number | null;
     liveScenarioId?: number | null;
     onCustomize?: (plan: SetupUmaRecord, step: SetupStepId) => void;
@@ -45,6 +46,7 @@
     catalog,
     pinState,
     localSupportHints,
+    localSupportEvents,
     supportCardName,
     liveCardId = null,
     liveScenarioId = null,
@@ -65,6 +67,7 @@
       deck: resolveSlot(presets.deck, library.decks)?.data,
       pins: pinState,
       hints: localSupportHints,
+      events: localSupportEvents,
       catalog
     })
   );

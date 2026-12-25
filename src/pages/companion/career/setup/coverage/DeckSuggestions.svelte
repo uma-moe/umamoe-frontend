@@ -7,14 +7,15 @@
   import { statIconByName, supportCardHalf } from '@/lib/game-assets/art-links';
   import type { SupportCardPassiveBonuses } from '../../career-race';
   import type { DraftDeckSlot } from '../career-setup-state';
+  import type { SetupTargetCoverageItem } from '../setup-coverage';
   import {
     rankDeckSuggestions,
-    type DeckHintCandidate,
+    type DeckCardCandidate,
     type DeckSuggestionOrder
   } from './deck-suggestions';
 
   interface Props {
-    suggestions: DeckHintCandidate[];
+    suggestions: DeckCardCandidate[];
     slots: readonly DraftDeckSlot[];
     hasRoster: boolean;
     currentBonuses: ReadonlyMap<number, SupportCardPassiveBonuses>;
@@ -42,7 +43,7 @@
   const canSort = $derived(
     suggestions.length > 1 && suggestions.some(({ passive }) => passive !== null)
   );
-  const ranked = $derived(rankDeckSuggestions(suggestions, canSort ? order : 'hints'));
+  const ranked = $derived(rankDeckSuggestions(suggestions, canSort ? order : 'skills'));
   const visible = $derived(expanded ? ranked : ranked.slice(0, previewLimit));
   const destinations = $derived(
     slots.map((slot, index) => {
@@ -60,24 +61,36 @@
   }
 
   function selectOrder(value: string) {
-    if (value === 'hints' || value === 'training') order = value;
+    if (value === 'skills' || value === 'training') order = value;
   }
 
   function signed(value: number) {
     return value > 0 ? '+' + value : String(value);
   }
 
-  function swapDescription(candidate: DeckHintCandidate, currentId: number | null) {
+  function swapDescription(candidate: DeckCardCandidate, currentId: number | null) {
     if (currentId === null) return undefined;
 
     const replaced = currentBonuses.get(currentId);
-    const hints = candidate.newHints.length - (candidate.lostHintsByCard.get(currentId) ?? 0);
-    if (!candidate.passive || !replaced) return 'Hints ' + signed(hints);
+    const skills = candidate.newSkills.length - (candidate.lostSkillsByCard.get(currentId) ?? 0);
+    if (!candidate.passive || !replaced) return 'Skills ' + signed(skills);
 
     const training = candidate.passive.trainingEffectPct - replaced.trainingEffectPct;
-    return 'Training ' + signed(training) + '% / Hints ' + signed(hints);
+    return 'Training ' + signed(training) + '% / Skills ' + signed(skills);
   }
 </script>
+
+{#snippet targetList(heading: string, targets: SetupTargetCoverageItem[])}
+  <h4>{heading}</h4>
+  {#each targets as target (target.key)}
+    <span class="target">
+      <span>{target.label}</span>
+      <span>
+        {target.parentSlots.join(' / ') || (parentDataMissing ? 'Unknown' : 'Missing')}
+      </span>
+    </span>
+  {/each}
+{/snippet}
 
 <section
   class="suggestions"
@@ -92,11 +105,12 @@
       {/snippet}
       <div class="explanation">
         <p>
-          New hints count each target skill your deck lacks once. A parent spark can provide another
-          chance to learn it.
+          New skills count each target skill your deck lacks once, from training hints or card
+          events. Event skills can depend on your choices or on finishing the event chain. A parent
+          spark can provide another chance to learn a skill.
         </p>
         <p>
-          Sort by new hints or training effect. Ties use the other value, then favor skills without
+          Sort by new skills or training effect. Ties use the other value, then favor skills without
           a parent spark and cards you own.
         </p>
         <p>
@@ -113,7 +127,7 @@
         value={order}
         options={[
           { value: 'training', label: 'Training' },
-          { value: 'hints', label: 'New hints' }
+          { value: 'skills', label: 'New skills' }
         ]}
         onchange={selectOrder}
       />
@@ -136,7 +150,7 @@
 
   <ol id={listId}>
     {#each visible as suggestion (suggestion.id)}
-      {@const { card, id, passive, newHints, owned } = suggestion}
+      {@const { card, id, passive, newSkills, eventKeys, owned } = suggestion}
       {@const name = cardShortName(id)}
       {@const typeIcon = card.type ? statIconByName(card.type) : undefined}
       {@const level = passive ? 'Lv' + passive.level : ''}
@@ -144,9 +158,11 @@
       {@const train = passive ? '+' + passive.trainingEffectPct + '%' : '-'}
       {@const eligible = eligibleSlots(owned)}
       {@const empty = eligible.find((slot) => slot.current === null)}
-      {@const hints = newHints.map((target) => target.label).join(', ')}
+      {@const skillNames = newSkills.map((target) => target.label).join(', ')}
+      {@const newHints = newSkills.filter((target) => !eventKeys.has(target.key))}
+      {@const newEvents = newSkills.filter((target) => eventKeys.has(target.key))}
       <li>
-        <InspectPopover label={'Inspect ' + card.title + ' training and hints'}>
+        <InspectPopover label={'Inspect ' + card.title + ' training and skills'}>
           {#snippet trigger()}
             <span class="card">
               <img
@@ -174,17 +190,17 @@
                 </span>
               </span>
               <span class="preview">
-                <span>{newHints[0]?.label}</span>
-                {#if newHints.length > 1}
-                  <strong>+{newHints.length - 1}</strong>
+                <span>{newSkills[0]?.label}</span>
+                {#if newSkills.length > 1}
+                  <strong>+{newSkills.length - 1}</strong>
                 {/if}
               </span>
               <span
                 class="metric"
-                class:primary={order === 'hints' || !canSort}
+                class:primary={order === 'skills' || !canSort}
               >
-                <strong>{newHints.length}</strong>
-                {newHints.length === 1 ? 'hint' : 'hints'}
+                <strong>{newSkills.length}</strong>
+                {newSkills.length === 1 ? 'skill' : 'skills'}
               </span>
               <span
                 class="metric"
@@ -207,15 +223,12 @@
             {:else}
               <span>Training effect unavailable</span>
             {/if}
-            <h4>New deck hints</h4>
-            {#each newHints as target (target.key)}
-              <span class="target">
-                <span>{target.label}</span>
-                <span>
-                  {target.parentSlots.join(' / ') || (parentDataMissing ? 'Unknown' : 'Missing')}
-                </span>
-              </span>
-            {/each}
+            {#if newHints.length}
+              {@render targetList('New hints', newHints)}
+            {/if}
+            {#if newEvents.length}
+              {@render targetList('New event skills', newEvents)}
+            {/if}
           </div>
         </InspectPopover>
         {#if empty}
@@ -224,7 +237,7 @@
             variant="secondary"
             size="sm"
             icon={empty.borrow && width >= 400 ? undefined : 'add'}
-            ariaLabel={'Add ' + name + ' to ' + empty.name + ', hints for ' + hints}
+            ariaLabel={'Add ' + name + ' to ' + empty.name + ', skills: ' + skillNames}
             title={empty.borrow ? 'Borrow ' + name : 'Add ' + name + ' to ' + empty.name}
             onclick={() => onChoose(empty.index, id)}
           >

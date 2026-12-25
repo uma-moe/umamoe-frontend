@@ -24,7 +24,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderSources(hints: Map<number, number[]> | null) {
+function renderSources(
+  hints: Map<number, number[]> | null,
+  events: Map<number, number[]> | null = new Map([[30001, []]])
+) {
   const coverage = computeSetupTargetCoverage({
     coreSkillIds: [201601, 201611],
     bonusSkillIds: [],
@@ -33,6 +36,7 @@ function renderSources(hints: Map<number, number[]> | null) {
     slot2: null,
     deckSlots: [{ role: 'train', kind: 'speed', supportCardId: 30001, substitutes: [], why: null }],
     supportCardHintSkills: hints,
+    supportCardEventSkills: events,
     skillCatalog: null
   });
   const onNavigate = vi.fn();
@@ -62,6 +66,33 @@ describe('Skill sources', () => {
 
     expect(table.queryByText('Groundwork')).toBeNull();
     expect(table.getByText('Tail Held High')).toBeTruthy();
+  });
+
+  it('marks a deck card that only gives the target through its events', async () => {
+    renderSources(new Map([[30001, [201601]]]), new Map([[30001, [201611]]]));
+    const summary = screen.getByRole('button', { name: 'Skill sources' });
+    expect(summary.textContent).toContain('2/2 found');
+
+    await fireEvent.click(summary);
+    const table = within(await screen.findByRole('table', { name: 'Skill sources by target' }));
+    await table.findByText('Groundwork');
+
+    const eventRow = table.getByRole('row', { name: /Tail Held High/ });
+    const hintRow = table.getByRole('row', { name: /Groundwork/ });
+    expect(eventRow.textContent).toContain('Tokai Teio (event)');
+    expect(hintRow.textContent).not.toContain('(event)');
+  });
+
+  it('keeps unmatched targets unknown when a deck card has no event data', async () => {
+    renderSources(new Map([[30001, [201601]]]), new Map());
+    const summary = screen.getByRole('button', { name: 'Skill sources' });
+    expect(summary.textContent).toContain('1 unknown');
+
+    await fireEvent.click(summary);
+
+    expect(
+      await screen.findByText('Event skills are unknown for some cards in this deck.')
+    ).toBeTruthy();
   });
 
   it('labels offline hints as unknown and opens the relevant editor', async () => {
