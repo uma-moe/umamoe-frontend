@@ -281,11 +281,22 @@ test('actual results preserve the plan and carry savings forward through edits a
     expect(supportButton.height).toBe(32);
     const planned = row.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
     const nextPlanned = next.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
-    const plannedBox = (await planned.boundingBox())!;
-    expect(plannedBox.x).toBeCloseTo((await nextPlanned.boundingBox())!.x, 0);
-    if (isMobile) {
-      expect(plannedBox.width).toBe(80);
+    const plannedBox = await bounds(planned);
+    expect(plannedBox.x).toBeCloseTo((await bounds(nextPlanned)).x, 0);
+
+    if (compact) {
+      const minus = await bounds(row.getByRole('button', { name: 'Remove 10 pulls' }));
+      const plus = await bounds(row.getByRole('button', { name: 'Add 10 pulls' }));
+
+      expect(plannedBox.width).toBeGreaterThanOrEqual(48);
       expect(plannedBox.height).toBe(32);
+      expect(minus.x + minus.width).toBeCloseTo(plannedBox.x, 0);
+      expect(plus.x).toBeCloseTo(plannedBox.x + plannedBox.width, 0);
+      for (const button of [minus, plus]) {
+        expect(button.width).toBe(32);
+        expect(button.height).toBe(plannedBox.height);
+        expect(button.y).toBeCloseTo(plannedBox.y, 0);
+      }
     }
 
     expect(supportButton.x).toBeCloseTo(characterButton.x, 0);

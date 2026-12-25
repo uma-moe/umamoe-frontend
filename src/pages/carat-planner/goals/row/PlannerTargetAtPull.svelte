@@ -134,7 +134,7 @@
     {#if onupdate}
       <Icon
         name="chevron"
-        size={11}
+        size={10}
       />
     {/if}
   </span>
@@ -282,15 +282,17 @@
   }
   .pull-date-trigger,
   .pull-date-readonly {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 2px;
-    min-height: 36px;
-    width: var(--pull-date-width);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    align-content: space-evenly;
+    column-gap: 6px;
+    min-height: var(--row-control-height);
+    width: 100%;
     box-sizing: border-box;
     font-size: 10px;
-    line-height: 1.1;
+    line-height: 10px;
     text-align: center;
   }
   .pull-timing {
@@ -305,6 +307,9 @@
     color: var(--text-secondary);
     font-weight: 400;
     text-wrap: balance;
+  }
+  .at-pull > :global(.inspect:first-child .trigger) {
+    width: 100%;
   }
   .pull-date-trigger {
     border: 1px solid var(--factor-field-border);
@@ -422,6 +427,7 @@
     .at-pull > :global(:first-child) {
       grid-area: title;
       justify-self: end;
+      width: var(--pull-date-width);
     }
     .at-pull > :global(:last-child) {
       grid-area: balance;
@@ -450,7 +456,7 @@
     .at-pull :global(.inspect .trigger) {
       width: 100%;
       min-width: 0;
-      min-height: 32px;
+      min-height: var(--row-control-height);
     }
   }
 </style>

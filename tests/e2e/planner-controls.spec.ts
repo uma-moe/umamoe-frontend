@@ -187,7 +187,7 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   await bulk.screenshot({ path: testInfo.outputPath('planner-bulk-320.png') });
 });
 
-test('Planner target controls retain desktop steppers, compact mobile input, options and Uncap Crystal limits', async ({
+test('Planner target controls support desktop and mobile pull steppers, options and Uncap Crystal limits', async ({
   page,
   isMobile
 }, testInfo) => {
@@ -245,27 +245,38 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
         )
     )
     .toBe(true);
+
+  const addTen = row.getByRole('button', { name: 'Add 10 pulls' });
+  const removeTen = row.getByRole('button', { name: 'Remove 10 pulls' });
+  const addHundred = row.getByRole('button', { name: 'Add 100 pulls' });
+  const removeHundred = row.getByRole('button', { name: 'Remove 100 pulls' });
+
   if (isMobile) {
-    await expect(row.getByRole('button', { name: 'Add 100 pulls' })).toBeHidden();
-    expect((await pulls.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+    await expect(addHundred).toBeHidden();
+    await expect(removeHundred).toBeHidden();
+    await expect(row.locator('.stepper .number-controls')).toBeHidden();
   } else {
-    await row.getByRole('button', { name: 'Add 100 pulls' }).click();
+    await addHundred.click();
     await expect(pulls).toHaveValue('110');
-    await row.getByRole('button', { name: 'Add 10 pulls' }).click();
-    await expect(pulls).toHaveValue('120');
-    await row.getByRole('button', { name: 'Remove 10 pulls' }).click();
-    await expect(pulls).toHaveValue('110');
-    await row.getByRole('button', { name: 'Remove 100 pulls' }).click();
+    await removeHundred.click();
     await expect(pulls).toHaveValue('10');
   }
+
+  await pulls.fill('5');
+  await addTen.click();
+  await expect(pulls).toHaveValue('15');
+  await removeTen.click();
+  await expect(pulls).toHaveValue('5');
+  await removeTen.click();
+  await expect(pulls).toHaveValue('0');
+  await expect(removeTen).toBeDisabled();
+  if (!isMobile) await expect(removeHundred).toBeDisabled();
 
   await pulls.fill('6000');
   await pulls.blur();
   await expect(pulls).toHaveValue('5000');
-  if (!isMobile) await expect(row.getByRole('button', { name: 'Add 10 pulls' })).toBeDisabled();
-  await pulls.fill('0');
-  await pulls.blur();
-  if (!isMobile) await expect(row.getByRole('button', { name: 'Remove 100 pulls' })).toBeDisabled();
+  await expect(addTen).toBeDisabled();
+
   await pulls.fill('330');
   await pulls.blur();
   await expandBannerActions(row);

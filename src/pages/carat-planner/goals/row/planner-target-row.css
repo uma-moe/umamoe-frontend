@@ -1,4 +1,6 @@
 .target {
+  --row-control-height: 32px;
+  --art-width: 178px;
   min-width: 0;
   display: grid;
   grid-template-areas: 'title pickups balance pulls funding records actions';
@@ -51,7 +53,6 @@
   line-height: 1.25;
 }
 .target-title {
-  --art-width: 178px;
   --art-height: 48px;
   container: banner / inline-size;
   min-width: 0;
@@ -162,7 +163,7 @@
 .target-controls {
   grid-area: pulls;
   min-width: 0;
-  --control-height: 32px;
+  --control-height: var(--row-control-height);
   --select-description-color: var(--text-secondary);
 }
 .pull-count {
@@ -177,35 +178,30 @@
   gap: 0;
 }
 .stepper :global(.ui-button) {
-  min-height: 32px;
+  min-height: var(--row-control-height);
   border-radius: 0;
   color: var(--text-secondary);
   min-width: 0;
   padding-inline: 1px;
   font-size: 11px;
 }
+.stepper :global(.ui-button:nth-child(-n + 2)) {
+  border-right: 0;
+}
+.stepper :global(.ui-button:nth-last-child(-n + 2)) {
+  border-left: 0;
+}
+.stepper :global(input[type='number']) {
+  min-width: 0;
+  padding-inline: 6px 28px;
+  border-radius: 0;
+  text-align: center;
+}
 .stepper :global(.ui-button:first-child) {
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 .stepper :global(.ui-button:last-child) {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-@container planner-targets (min-width: 700px) {
-  .stepper :global(.ui-button:nth-child(-n + 2)) {
-    border-right: 0;
-  }
-  .stepper :global(.ui-button:nth-last-child(-n + 2)) {
-    border-left: 0;
-  }
-  .stepper :global(input[type='number']) {
-    border-radius: 0;
-    text-align: center;
-  }
-}
-.stepper :global(input[type='number']) {
-  min-width: 0;
-  padding-left: 6px;
-  padding-right: 28px;
 }
 .past-note {
   grid-column: 1/-1;
@@ -248,6 +244,8 @@
     display: none;
   }
   .target {
+    --art-width: 156px;
+    --pull-date-width: max(96px, calc(100% - var(--art-width) - 6px));
     grid-template-areas:
       'title pickups pickups records'
       'balance pulls funding actions';
@@ -258,10 +256,9 @@
   }
   /* Leave the end of the title track for the pull date. */
   .projected .target-title {
-    margin-inline-end: calc(var(--pull-date-width) + 4px);
+    margin-inline-end: calc(var(--pull-date-width) + 6px);
   }
   .target-title {
-    --art-width: 156px;
     --art-height: 42px;
   }
   .pull-count {
@@ -282,11 +279,12 @@
 }
 @container planner-targets (width < 700px) {
   .target {
+    --art-width: 145px;
     grid-template-areas:
       'title title actions'
       'pickups pickups pickups'
       'pulls funding funding';
-    grid-template-columns: 126px minmax(0, 1fr) 68px;
+    grid-template-columns: 150px minmax(0, 1fr) 68px;
     grid-template-rows: auto minmax(42px, auto) auto;
     gap: 3px 6px;
     padding: 3px 8px 4px;
@@ -299,7 +297,6 @@
     grid-template-rows: auto;
   }
   .target-title {
-    --art-width: 145px;
     --art-height: 39px;
     min-height: var(--art-height);
   }
@@ -307,22 +304,25 @@
     display: block;
   }
   .stepper {
-    display: block;
-    flex: 0 0 80px;
+    grid-template-columns: var(--row-control-height) minmax(0, 1fr) var(--row-control-height);
   }
-  .stepper :global(.ui-button) {
+  .stepper :global(.ui-button:first-child),
+  .stepper :global(.ui-button:last-child),
+  .stepper :global(.number-controls) {
     display: none;
   }
-  .target-controls :global(input) {
+  .stepper :global(.ui-button:nth-child(2)) {
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  }
+  .stepper :global(.ui-button:nth-last-child(2)) {
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  }
+  .stepper :global(input[type='number']) {
+    padding-inline: 2px;
     font-size: 16px;
   }
   .past-note {
     padding: 6px 0;
-  }
-}
-@container planner-targets (336px <= width < 700px) {
-  .target {
-    --pull-date-width: 110px;
   }
 }
 @container planner-targets (width < 496px) {

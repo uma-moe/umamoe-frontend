@@ -89,7 +89,8 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
         artwork: rect('.banner-media img'),
         title: rect('.target-title'),
         date: rect('.date'),
-        timing: rect('.pull-date-trigger'),
+        timing: rect('.at-pull .trigger'),
+        expand: rect('.action-disclosure .ui-button'),
         pickups: rect('.pickup-cell'),
         actions: rect('.target-actions > .ui-button'),
         controls: rect('.target-controls'),
@@ -98,14 +99,23 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
       };
     });
 
-    const { artwork, title, date, timing, pickups, actions, controls } = bounds;
+    const { artwork, title, date, timing, expand, pickups, actions, controls } = bounds;
     expect(artwork.left).toBe(title.left);
     expect(artwork.width).toBeGreaterThan(100);
     expect(artwork.right).toBeLessThanOrEqual(timing.left);
-    expect(timing.height).toBeLessThanOrEqual(artwork.height);
+    expect(timing.height).toBe(32);
     expect(timing.top).toBeLessThan(artwork.bottom);
     expect(timing.bottom).toBeGreaterThan(artwork.top);
     expect(timing.right).toBeLessThanOrEqual(actions.left);
+    if (expand.width > 0) {
+      expect(timing.left - artwork.right).toBeCloseTo(6, 0);
+      expect(expand.left - timing.right).toBeCloseTo(6, 0);
+      for (const button of [expand, actions]) {
+        expect(button.height).toBe(timing.height);
+        expect(button.top).toBeCloseTo(timing.top, 0);
+      }
+    }
+
     if (date.width > 0) {
       expect(date.left).toBeGreaterThanOrEqual(artwork.right);
       expect(date.right).toBeLessThanOrEqual(timing.left);

@@ -22,13 +22,13 @@
 }
 .target-actions > :global(.ui-button),
 .action-disclosure :global(.ui-button) {
-  width: 32px;
-  min-height: 32px;
+  width: var(--row-control-height);
+  min-height: var(--row-control-height);
   padding: 0;
 }
 .options-trigger {
-  width: 32px;
-  height: 32px;
+  width: var(--row-control-height);
+  height: var(--row-control-height);
   box-sizing: border-box;
   display: grid;
   place-items: center;
@@ -128,7 +128,7 @@
   .settings :global(.inspect),
   .settings :global(.trigger) {
     width: 100%;
-    min-height: 32px;
+    min-height: var(--row-control-height);
   }
   .options-trigger {
     display: flex;
