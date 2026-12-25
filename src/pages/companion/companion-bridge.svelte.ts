@@ -39,6 +39,7 @@ import {
   parseFollowedFriendRentalList,
   parseLiveCareerEvent,
   careerPacketLineage,
+  careerPacketFinalSkills,
   careerPacketRunId,
   careerPacketTrainee,
   extractPacketWinSaddleIds,
@@ -95,6 +96,7 @@ import {
   INITIAL_CAREER_SESSION,
   isCareerSessionFinished,
   isLateCareerSessionFrame,
+  isSkillBuyingPhase,
   readCareerSessionState,
   transitionCareerSession,
   type CareerSessionFrame,
@@ -1020,8 +1022,21 @@ export class CompanionBridgeSession {
   }
 
   #endFinishedCareer(cardId: number): void {
-    const runId = careerPacketRunId(this.livePacket);
+    const runId = this.#liveRunId();
 
+    this.#clearRunState();
+    this.careerSession = transitionCareerSession(this.careerSession, {
+      type: 'career-finished',
+      cardId,
+      runId
+    });
+  }
+
+  #liveRunId(): number | null {
+    return careerPacketRunId(this.livePacket) ?? this.livePhase?.single_mode_chara_id ?? null;
+  }
+
+  #clearRunState(): void {
     this.liveTurn = null;
     this.liveTurnAt = null;
     this.livePacket = null;
@@ -1037,11 +1052,6 @@ export class CompanionBridgeSession {
     this.liveSkillShopOverlay = null;
     this.#pendingRaceResult = null;
     this.liveTurnHistory = [];
-    this.careerSession = transitionCareerSession(this.careerSession, {
-      type: 'career-finished',
-      cardId,
-      runId
-    });
   }
 
   // Late frames of a finished career must not bring it back.
@@ -1172,7 +1182,24 @@ export class CompanionBridgeSession {
     return true;
   }
 
+  // After training is over, buying skills sends a home packet but the player is still in the shop.
+  #phaseAfterFinalPurchase(packet: LiveCareerPacketPayload): LiveCareerPhasePayload | null {
+    const phase = this.livePhase;
+    if (!phase || !isSkillBuyingPhase(phase.phase) || phase.card_id !== packet.card_id) return null;
+
+    const packetRunId = careerPacketRunId(packet);
+    const isAnotherRun =
+      packetRunId !== null &&
+      phase.single_mode_chara_id !== null &&
+      packetRunId !== phase.single_mode_chara_id;
+    if (isAnotherRun) return null;
+
+    const finalSkills = careerPacketFinalSkills(packet);
+    return finalSkills && { ...phase, ...finalSkills, capture_id: packet.capture_id };
+  }
+
   #applyLivePacket(packet: LiveCareerPacketPayload, timestamp: string): void {
+    const phaseAfterPurchase = this.#phaseAfterFinalPurchase(packet);
     const prevPacket = this.livePacket;
     const isNewRun =
       packet.turn <= 1 ||
@@ -1197,6 +1224,7 @@ export class CompanionBridgeSession {
       if (this.liveFactors && (packet.turn <= 72 || packet.card_id !== this.liveFactors.card_id)) {
         this.liveFactors = null;
       }
+      if (phaseAfterPurchase) this.#applyLivePhase(phaseAfterPurchase);
     }
     const common =
       packet.data.single_mode_load_common &&
@@ -1423,7 +1451,7 @@ export class CompanionBridgeSession {
 
   // The spark screen response can carry only the rank score and the rolled factors.
   #fillFactorsFromLiveRun(factors: LiveCareerFactorsPayload): LiveCareerFactorsPayload {
-    // Idle training sends only a phase frame, so an earlier run's turn and packet can still be here.
+    // An earlier run's turn and packet can still be here if this run's phase frame was missed.
     const runCardId =
       factors.card_id ||
       this.livePhase?.card_id ||
@@ -1552,25 +1580,33 @@ export class CompanionBridgeSession {
     this.inspirationEventsByTurn = next;
   }
 
+  // An idle run can start with a phase frame while an earlier run is still on screen.
+  #isPhaseOfAnotherRun(phase: LiveCareerPhasePayload): boolean {
+    const liveRunId = this.#liveRunId();
+    if (liveRunId !== null && phase.single_mode_chara_id !== null) {
+      return phase.single_mode_chara_id !== liveRunId;
+    }
+
+    const liveCardIds = [this.liveTurn, this.livePacket, this.livePhase, this.liveFactors]
+      .map((source) => source?.card_id ?? 0)
+      .filter((cardId) => cardId > 0);
+    return phase.card_id > 0 && liveCardIds.length > 0 && !liveCardIds.includes(phase.card_id);
+  }
+
   #applyLivePhase(phasePayload: LiveCareerPhasePayload): void {
     const isLateFrame = this.#isLateFrameOfFinishedCareer({
       cardId: phasePayload.card_id,
       turn: phasePayload.turn,
-      runId: null
+      runId: phasePayload.single_mode_chara_id
     });
     if (isLateFrame) return;
 
-    this.#clearStaleRacePreview(phasePayload.turn);
-    if (
-      phasePayload.card_id > 0 &&
-      this.liveTurn &&
-      this.liveTurn.card_id > 0 &&
-      phasePayload.card_id !== this.liveTurn.card_id
-    ) {
-      this.liveSkillShopOverlay = null;
-      this.inspirationEventsByTurn = new Map();
-      this.liveFactors = null;
+    // Without a card, the companion does not know the run yet, so the last one stays finished.
+    if (phasePayload.card_id > 0) {
+      this.careerSession = transitionCareerSession(this.careerSession, { type: 'run-frame' });
     }
+    if (this.#isPhaseOfAnotherRun(phasePayload)) this.#clearRunState();
+    this.#clearStaleRacePreview(phasePayload.turn);
     this.livePhase = phasePayload;
     if (phasePayload.phase === 'training') {
       this.liveSkillShopOverlay = null;
@@ -1591,6 +1627,7 @@ export class CompanionBridgeSession {
           1,
         skill_points: phasePayload.skill_points,
         stats: phasePayload.stats ? [...phasePayload.stats] : null,
+        aptitudes: phasePayload.aptitudes,
         skills: phasePayload.skills.map((s) => ({ ...s })),
         skill_tips: phasePayload.skill_tips.map((t) => ({ ...t }))
       };

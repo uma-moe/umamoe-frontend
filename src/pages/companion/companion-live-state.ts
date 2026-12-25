@@ -312,8 +312,11 @@ export interface LiveCareerPhasePayload {
   turn: number;
   card_id: number;
   scenario_id: number;
+  // Null when the companion does not know the run yet or is too old to send it.
+  single_mode_chara_id: number | null;
   skill_points: number | null;
   stats: [number, number, number, number, number] | null;
+  aptitudes: LiveAptitudesPayload | null;
   skills: LiveSkillPayload[];
   skill_tips: LiveSkillTipPayload[];
 }
@@ -324,6 +327,7 @@ export interface LiveSkillShopOverlay {
   scenario_id: number;
   skill_points: number | null;
   stats: [number, number, number, number, number] | null;
+  aptitudes: LiveAptitudesPayload | null;
   skills: LiveSkillPayload[];
   skill_tips: LiveSkillTipPayload[];
 }
@@ -1071,7 +1075,11 @@ function parseFactorEntries(raw: unknown): number[] {
 }
 
 export function careerPacketRunId(packet: LiveCareerPacketPayload | null): number | null {
-  const runId = asInt(packet?.career_static.chara_info?.single_mode_chara_id);
+  return parseRunId(packet?.career_static.chara_info?.single_mode_chara_id);
+}
+
+function parseRunId(raw: unknown): number | null {
+  const runId = asInt(raw);
   return runId > 0 ? runId : null;
 }
 
@@ -1130,6 +1138,26 @@ export function careerPacketTrainee(packet: LiveCareerPacketPayload) {
     stats: statSource ? parseCharaStats(statSource) : null,
     aptitudes: parseAptitudesField(aptitudeSource),
     skillIds: parseSkillIds(skillSource?.skill_array)
+  };
+}
+
+// The game sets this chara_info.state when training is over and only skill buying is left.
+const TRAINING_OVER_STATE = 3;
+
+/** Reads what the trainee can still buy after training is over, or null while training goes on. */
+export function careerPacketFinalSkills(packet: LiveCareerPacketPayload) {
+  const common = packet.data.single_mode_load_common;
+  const chara = [packet.data.chara_info, isRecord(common) ? common.chara_info : null].find(
+    isRecord
+  );
+  if (!chara || asInt(chara.state) !== TRAINING_OVER_STATE) return null;
+
+  return {
+    skill_points: asOptionalInt(chara.skill_point),
+    stats: parseCharaStats(chara),
+    aptitudes: parseAptitudesField(chara),
+    skills: parseLiveSkills(chara.skill_array),
+    skill_tips: parseLiveSkillTips(chara.skill_tips_array)
   };
 }
 
@@ -1338,6 +1366,18 @@ export function parseLiveCareerRacePreview(
   };
 }
 
+function parseLiveSkills(raw: unknown): LiveSkillPayload[] {
+  if (!Array.isArray(raw)) return [];
+
+  return raw
+    .filter(isRecord)
+    .map((skill) => ({
+      skill_id: asInt(skill.skill_id),
+      level: Math.max(1, asInt(skill.level, 1))
+    }))
+    .filter((skill) => skill.skill_id > 0);
+}
+
 function parseLiveSkillTips(raw: unknown): LiveSkillTipPayload[] {
   if (!Array.isArray(raw)) return [];
   const tips: LiveSkillTipPayload[] = [];
@@ -1407,16 +1447,6 @@ export function parseLiveCareerPhase(envelope: ClientEnvelope): LiveCareerPhaseP
   const rawPhase = typeof p.phase === 'string' ? p.phase : '';
   if (!VALID_CAREER_PHASES.has(rawPhase as LiveCareerPhaseName)) return null;
 
-  const skills: LiveSkillPayload[] = Array.isArray(p.skills)
-    ? p.skills
-        .filter(isRecord)
-        .map((skill) => ({
-          skill_id: asInt(skill.skill_id),
-          level: Math.max(1, asInt(skill.level, 1))
-        }))
-        .filter((skill) => skill.skill_id > 0)
-    : [];
-
   return {
     capture_id: asString(p.capture_id, envelope.messageId),
     phase: rawPhase as LiveCareerPhaseName,
@@ -1424,9 +1454,11 @@ export function parseLiveCareerPhase(envelope: ClientEnvelope): LiveCareerPhaseP
     turn: Math.max(0, asInt(p.turn)),
     card_id: asInt(p.card_id),
     scenario_id: asInt(p.scenario_id, 1),
+    single_mode_chara_id: parseRunId(p.single_mode_chara_id),
     skill_points: asOptionalInt(p.skill_points),
     stats: parseOptionalFiveStats(p.stats),
-    skills,
+    aptitudes: parseAptitudesField(p.aptitudes),
+    skills: parseLiveSkills(p.skills),
     skill_tips: parseLiveSkillTips(p.skill_tips)
   };
 }

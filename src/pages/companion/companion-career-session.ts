@@ -1,3 +1,5 @@
+import type { LiveCareerPhaseName } from './companion-live-state';
+
 // runId is the game's id for one career. It is null when the frame does not carry one.
 export interface CareerSessionFrame {
   cardId: number;
@@ -33,9 +35,15 @@ export function isLateCareerSessionFrame(
   return cardId === 0 || cardId === state.finishedCardId;
 }
 
+export function isSkillBuyingPhase(phase: LiveCareerPhaseName | undefined): boolean {
+  return phase === 'pre_complete' || phase === 'skills_shop';
+}
+
 export interface LiveCareerPresenceInput {
   liveTurn: { turn: number } | null;
   livePacket: { kind: 'home' | 'event' | 'static'; turn: number } | null;
+  livePhase: { phase: LiveCareerPhaseName } | null;
+  liveSkillShopOverlay: { turn: number } | null;
   liveFactors: unknown;
 }
 
@@ -51,10 +59,17 @@ export function inspectLiveCareerPresence(input: LiveCareerPresenceInput): LiveC
       ? input.livePacket.turn
       : null;
 
+  // Independent Training sends no turn or packet before the skill shop, only a phase with skill data.
+  const skillShop = isSkillBuyingPhase(input.livePhase?.phase) ? input.liveSkillShopOverlay : null;
+
   return {
-    hasModel: input.liveTurn !== null || input.livePacket !== null,
-    hasActivity: input.liveTurn !== null || packetTurn !== null || Boolean(input.liveFactors),
-    turnNumber: packetTurn ?? input.liveTurn?.turn ?? null
+    hasModel: input.liveTurn !== null || input.livePacket !== null || skillShop !== null,
+    hasActivity:
+      input.liveTurn !== null ||
+      packetTurn !== null ||
+      skillShop !== null ||
+      Boolean(input.liveFactors),
+    turnNumber: packetTurn ?? input.liveTurn?.turn ?? skillShop?.turn ?? null
   };
 }
 

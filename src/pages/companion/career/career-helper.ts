@@ -2739,7 +2739,7 @@ export function buildLiveCareerViewModel(params: {
     sparkTargets,
     isSample = false
   } = params;
-  if (!rawTurn && !packet) return null;
+  if (!rawTurn && !packet && !skillShopOverlay) return null;
 
   const catalog = isSample ? withSampleCatalogFallbacks(rawCatalog) : rawCatalog;
 
@@ -2749,7 +2749,8 @@ export function buildLiveCareerViewModel(params: {
   const overlay = extractPacketOverlay(sameTurnPacket);
   const pktChara = overlay?.charaInfo ?? null;
 
-  const turnNumber = turn?.turn ?? sameTurnPacket?.turn ?? packet?.turn ?? 1;
+  const turnNumber =
+    turn?.turn ?? sameTurnPacket?.turn ?? packet?.turn ?? skillShopOverlay?.turn ?? 1;
   const cardId =
     turn?.card_id ||
     sameTurnPacket?.card_id ||
@@ -3847,7 +3848,7 @@ export function buildLiveCareerViewModel(params: {
   ];
 
   const { items: aptitudes, raw: rawAptitudes } = buildAptitudeItems(
-    turn?.aptitudes ?? overlay?.aptitudes ?? null
+    turn?.aptitudes ?? overlay?.aptitudes ?? activeShopOverlay?.aptitudes ?? null
   );
 
   const nextFanDeficit = scheduledRaces.find((r) => r.fanDeficit > 0)?.fanDeficit ?? 0;
