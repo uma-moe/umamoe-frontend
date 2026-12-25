@@ -439,15 +439,11 @@
     display: none;
   }
   .app-shell[data-companion] .side-rail :global(.navigation-tree:not(.sheet) .navigation-tip) {
-    left: auto;
-    right: calc(100% + 9px);
     background: var(--factor-panel-bg);
   }
   .app-shell[data-companion]
     .side-rail
     :global(.navigation-tree:not(.sheet) .navigation-subsections) {
-    left: auto;
-    right: calc(100% + 9px);
     border-left-color: var(--border-primary);
     border-right-color: var(--border-subtle);
     border-radius: var(--radius-md) 0 0 var(--radius-md);
@@ -664,12 +660,10 @@
   scrollbar-width: none;
 }
 
-:global(:root[data-companion-rail='right'])
+:global(:root[data-companion-rail])
   .app-shell
   .side-rail
   :global(.navigation-tree:not(.sheet) .navigation-tip) {
-  left: auto;
-  right: calc(100% + 9px);
   background: var(--factor-panel-bg);
 }
 
@@ -677,8 +671,6 @@
   .app-shell
   .side-rail
   :global(.navigation-tree:not(.sheet) .navigation-subsections) {
-  left: auto;
-  right: calc(100% + 9px);
   border-left-color: var(--border-primary);
   border-right-color: var(--border-subtle);
   border-radius: var(--radius-md) 0 0 var(--radius-md);
@@ -688,18 +680,7 @@
 :global(:root[data-companion-rail='left'])
   .app-shell
   .side-rail
-  :global(.navigation-tree:not(.sheet) .navigation-tip) {
-  left: calc(100% + 9px);
-  right: auto;
-  background: var(--factor-panel-bg);
-}
-
-:global(:root[data-companion-rail='left'])
-  .app-shell
-  .side-rail
   :global(.navigation-tree:not(.sheet) .navigation-subsections) {
-  left: calc(100% + 9px);
-  right: auto;
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: var(--factor-panel-bg);
 }

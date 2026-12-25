@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
   import type { NavigationItem, NavigationVariant } from './navigation-types';
+  import { railPopover } from './rail-popover';
 
   interface Props {
     items: NavigationItem[];
@@ -21,6 +22,10 @@
 
   let navigationWidth = $state<number>();
 
+  let tipItem = $state<string>();
+
+  const isFlyout = $derived(variant === 'rail' && (navigationWidth ?? 0) < 100);
+
   function measureNavigation(node: HTMLElement) {
     const observer = new ResizeObserver(([entry]) => {
       if (entry) navigationWidth = entry.contentRect.width;
@@ -34,16 +39,12 @@
     };
   }
 
-  function isFlyout() {
-    return variant === 'rail' && (navigationWidth ?? 0) < 100;
-  }
-
   function toggle(item: NavigationItem) {
     openItems = openItems[item.id] ? {} : { [item.id]: true };
   }
 
   function handleNavigate() {
-    if (variant === 'sheet' || isFlyout()) openItems = {};
+    if (variant === 'sheet' || isFlyout) openItems = {};
 
     onnavigate?.();
   }
@@ -58,8 +59,21 @@
       ?.focus();
   }
 
+  function showTipOnHover(event: PointerEvent, item: NavigationItem) {
+    if (event.pointerType !== 'touch') tipItem = item.id;
+  }
+
+  function showTipOnFocus(event: FocusEvent, item: NavigationItem) {
+    if (!isFlyout || !(event.target instanceof Element)) return;
+    if (event.target.matches(':focus-visible')) tipItem = item.id;
+  }
+
+  function hideTip() {
+    tipItem = undefined;
+  }
+
   function handleOutsidePointer(event: PointerEvent) {
-    if (!isFlyout() || !Object.values(openItems).some(Boolean)) return;
+    if (!isFlyout || !Object.values(openItems).some(Boolean)) return;
     if (!event.composedPath().includes(navigationElement)) openItems = {};
   }
 
@@ -68,7 +82,7 @@
     const section = items.find((item) => item.expanded)?.id;
     if (section === currentSection) return;
     currentSection = section;
-    openItems = section && !isFlyout() ? { [section]: true } : {};
+    openItems = section && !isFlyout ? { [section]: true } : {};
   });
 </script>
 
@@ -88,7 +102,14 @@
       class:open={openItems[item.id]}
       class:current={item.current}
     >
-      <div class="navigation-parent">
+      <div
+        class="navigation-parent"
+        role="presentation"
+        onpointerenter={(event) => showTipOnHover(event, item)}
+        onpointerleave={hideTip}
+        onfocusin={(event) => showTipOnFocus(event, item)}
+        onfocusout={hideTip}
+      >
         {#if item.children?.length}
           <button
             class="navigation-link navigation-disclosure"
@@ -157,17 +178,21 @@
         {/if}
       </div>
       <!-- The compact rail hides the labels, so this names the icon on hover and focus. -->
-      <span
-        class="navigation-tip"
-        aria-hidden="true"
-      >
-        {item.badge ? `${item.label} (${item.badge})` : item.label}
-      </span>
+      {#if isFlyout && tipItem === item.id && !openItems[item.id]}
+        <span
+          class="navigation-tip"
+          aria-hidden="true"
+          {@attach railPopover('center')}
+        >
+          {item.badge ? `${item.label} (${item.badge})` : item.label}
+        </span>
+      {/if}
 
       {#if item.children?.length && openItems[item.id]}
         <div
           class="navigation-subsections"
           id={`${navigationId}-subsections-${item.id}`}
+          {@attach isFlyout ? railPopover('start') : undefined}
         >
           {#if item.groupOnly}
             <!-- The compact rail's flyout still needs to name the section it lists. -->
@@ -294,7 +319,27 @@
     transform: rotate(0);
   }
   .navigation-tip {
-    display: none;
+    position: fixed;
+    z-index: var(--z-overlay);
+    inset: auto;
+    width: max-content;
+    max-width: 220px;
+    margin: 0;
+    padding: 5px 9px;
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-md);
+    color: var(--color-text);
+    font-size: var(--font-xs);
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity var(--duration-fast);
+  }
+  @starting-style {
+    .navigation-tip {
+      opacity: 0;
+    }
   }
   .navigation-subsections {
     display: grid;
@@ -402,11 +447,14 @@
       border-radius: var(--radius-sm);
     }
     .navigation-tree:not(.sheet) .navigation-subsections {
-      position: absolute;
+      position: fixed;
       z-index: var(--z-overlay);
-      top: -1px;
-      left: calc(100% + 9px);
+      inset: auto;
       width: 204px;
+      /* Safari 26 stretches a fixed grid with the popover's fit-content height to the viewport (WebKit bug 270334). */
+      height: auto;
+      max-height: calc(100dvh - 16px);
+      overflow: auto;
       margin: 0;
       padding: 4px 6px 6px;
       border: 1px solid var(--border-primary);
@@ -443,39 +491,6 @@
     .navigation-tree:not(.sheet) .subsection-parent small {
       font-size: 9px;
       font-weight: 500;
-    }
-    .navigation-tree:not(.sheet) .navigation-tip {
-      position: absolute;
-      z-index: var(--z-overlay);
-      top: 50%;
-      left: calc(100% + 9px);
-      display: block;
-      width: max-content;
-      max-width: 220px;
-      padding: 5px 9px;
-      border: 1px solid var(--border-primary);
-      border-radius: var(--radius-sm);
-      background: var(--bg-secondary);
-      box-shadow: var(--shadow-md);
-      color: var(--color-text);
-      font-size: var(--font-xs);
-      white-space: nowrap;
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(-50%);
-      transition: opacity var(--duration-fast);
-    }
-    @media (hover: hover) {
-      .navigation-tree:not(.sheet) .navigation-parent:hover + .navigation-tip {
-        opacity: 1;
-      }
-    }
-    .navigation-tree:not(.sheet) .navigation-parent:has(:focus-visible) + .navigation-tip {
-      opacity: 1;
-    }
-    /* The open flyout already names the section and sits where the tip would. */
-    .navigation-tree:not(.sheet) .open > .navigation-parent + .navigation-tip {
-      opacity: 0;
     }
   }
 
@@ -526,11 +541,14 @@
       transform: rotate(-90deg);
     }
     :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-subsections {
-      position: absolute;
+      position: fixed;
       z-index: var(--z-overlay);
-      top: -1px;
-      left: calc(100% + 9px);
+      inset: auto;
       width: 204px;
+      /* Safari 26 stretches a fixed grid with the popover's fit-content height to the viewport (WebKit bug 270334). */
+      height: auto;
+      max-height: calc(100dvh - 16px);
+      overflow: auto;
       margin: 0;
       padding: 4px 6px 6px;
       border: 1px solid var(--border-primary);
@@ -563,48 +581,6 @@
       font-size: var(--font-xs);
       font-weight: 750;
       line-height: 1.25;
-    }
-    :global(:root[data-companion-rail]) .navigation-tree:not(.sheet) .navigation-tip {
-      position: absolute;
-      z-index: var(--z-overlay);
-      top: 50%;
-      left: calc(100% + 9px);
-      display: block;
-      width: max-content;
-      max-width: 220px;
-      padding: 5px 9px;
-      border: 1px solid var(--border-primary);
-      border-radius: var(--radius-sm);
-      background: var(--bg-secondary);
-      box-shadow: var(--shadow-md);
-      color: var(--color-text);
-      font-size: var(--font-xs);
-      white-space: nowrap;
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(-50%);
-      transition: opacity var(--duration-fast);
-    }
-    @media (hover: hover) {
-      :global(:root[data-companion-rail])
-        .navigation-tree:not(.sheet)
-        .navigation-parent:hover
-        + .navigation-tip {
-        opacity: 1;
-      }
-    }
-    :global(:root[data-companion-rail])
-      .navigation-tree:not(.sheet)
-      .navigation-parent:has(:focus-visible)
-      + .navigation-tip {
-      opacity: 1;
-    }
-    :global(:root[data-companion-rail])
-      .navigation-tree:not(.sheet)
-      .open
-      > .navigation-parent
-      + .navigation-tip {
-      opacity: 0;
     }
   }
 
