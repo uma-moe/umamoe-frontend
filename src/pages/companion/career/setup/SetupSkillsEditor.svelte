@@ -27,7 +27,7 @@
   import { skillListLabel } from './run-priorities';
   import { decodeSparkPresetCode } from '../spark-presets';
   import {
-    deckSkillHintCarriers,
+    deckSkillCarriers,
     skillChipRarity,
     skillMatchesCategory,
     type DraftDeckSlot,
@@ -200,9 +200,7 @@
   const hasSelection = $derived(selectionCount > 0);
 
   const hintCarriers = $derived(
-    deckSlots
-      ? deckSkillHintCarriers(deckSlots, supportCardHintSkills)
-      : new Map<number, number[]>()
+    deckSlots ? deckSkillCarriers(deckSlots, supportCardHintSkills) : new Map<number, number[]>()
   );
 
   const hasDeckHints = $derived(hintCarriers.size > 0);

@@ -29,7 +29,12 @@
   import type { CompanionBridgeSession } from '../companion-bridge.svelte';
   import { normalizeRegion } from '../companion-live-state';
   import { companionRepository, type SupportRosterEntry } from '../companion-repository';
-  import { loadSetupCatalog, type SetupCatalog } from './setup/setup-catalog';
+  import {
+    loadSetupCatalog,
+    loadSupportCardSkills,
+    supportEventSkills,
+    type SetupCatalog
+  } from './setup/setup-catalog';
   import { USER_SPARK_PRESETS_UPDATED_EVENT } from './spark-presets';
   import { careerStyleLabel } from './setup/career-setup-state';
   import {
@@ -93,6 +98,7 @@
   let baseSupportCards = $state.raw<ReadonlyMap<number, SupportCardData>>(new Map());
   let baseSkills = $state.raw<ReadonlyMap<number, SkillData>>(new Map());
   let catalog = $state.raw<SetupCatalog | null>(null);
+  let supportCardSkills = $state.raw<ReadonlyMap<number, number[]> | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
   let accountBranchesByCharaId = $state.raw<ReadonlyMap<number, LineageBranchSummary>>(new Map());
   let copiedViewerId = $state<string | null>(null);
@@ -145,6 +151,7 @@
   const supportCards = $derived(local?.supportCards.size ? local.supportCards : baseSupportCards);
   const skillsCatalog = $derived(local?.skills.size ? local.skills : baseSkills);
   const localSupportHints = $derived(catalog?.supports?.supportCardHintSkills ?? null);
+  const localSupportEvents = $derived(supportEventSkills(supportCardSkills, localSupportHints));
   const localSupportEffects = $derived(catalog?.supports?.supportCardEffects ?? null);
   const localSupportLevels = $derived(catalog?.supports?.supportCardLevels ?? null);
 
@@ -177,6 +184,7 @@
       deck: effectiveDeck.data,
       pins: pinState,
       hints: localSupportHints,
+      events: localSupportEvents,
       catalog: skillsCatalog
     })
   );
@@ -566,6 +574,11 @@
         if (active) baseCharacters = loaded;
       })
       .catch(() => undefined);
+    void loadSupportCardSkills()
+      .then((loaded) => {
+        if (active) supportCardSkills = loaded;
+      })
+      .catch(() => undefined);
     void loadSupportCards()
       .then((loaded) => {
         if (active) {
@@ -657,6 +670,7 @@
       {pinState}
       {supportCardName}
       {localSupportHints}
+      {localSupportEvents}
       lists={skillLists}
       catalog={skillsCatalog}
       liveCardId={session.livePreCareer?.selectedCardId}

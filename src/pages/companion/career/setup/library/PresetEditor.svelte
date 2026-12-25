@@ -27,6 +27,7 @@
       | 'roster'
       | 'supportCardEffects'
       | 'supportCardHintSkills'
+      | 'supportCardEventSkills'
       | 'supportCardLevels'
       | 'skillCatalog'
     >;

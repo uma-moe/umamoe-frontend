@@ -9,7 +9,7 @@ import {
 } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import { resolvePresetSkillMeta } from '../spark-presets';
-import { deckSkillHintCarriers, type DraftDeckSlot } from './career-setup-state';
+import { deckSkillCarriers, type DraftDeckSlot } from './career-setup-state';
 import type {
   PreCareerPinSlot,
   PreCareerPinState,
@@ -27,6 +27,8 @@ export interface SetupTargetCoverageItem {
   tier: 'core' | 'bonus' | 'spark';
   parentSlots: ('P1' | 'P2')[];
   deckCardIds: number[];
+  /** The part of `deckCardIds` that gives the skill through card events, not training hints. */
+  eventCardIds: number[];
 }
 
 export interface SetupTargetCoverageSummary {
@@ -37,6 +39,8 @@ export interface SetupTargetCoverageSummary {
   legacyCoveredCount: number;
   parentDataMissing: boolean;
   deckDataMissing: boolean;
+  /** At least one deck card has no event data, so an unmatched target may still have a source. */
+  eventDataMissing: boolean;
   uncoveredItems: SetupTargetCoverageItem[];
 }
 
@@ -68,12 +72,29 @@ export function collectBranchWhiteFactorIds(branch: LineageBranchSummary | null)
   return [...branch.whiteByFactor.keys()];
 }
 
+function deckCarriersByName(
+  carriers: ReadonlyMap<number, number[]>,
+  skillCatalog: ReadonlyMap<number, SkillData> | null
+) {
+  const byName = new Map<string, number[]>();
+  for (const [skillId, cardIds] of carriers) {
+    const skillName = skillCatalog?.get(skillId)?.name;
+    if (!skillName) continue;
+
+    const key = normalizeSkillSparkName(skillName);
+    byName.set(key, [...new Set([...(byName.get(key) ?? []), ...cardIds])]);
+  }
+
+  return byName;
+}
+
 export function planSkillSources(plan: {
   skills?: SetupSkillListData | null;
   parents?: SetupParentData | null;
   deck?: SetupDeckData | null;
   pins: PreCareerPinState;
   hints: ReadonlyMap<number, number[]> | null;
+  events: ReadonlyMap<number, number[]> | null;
   catalog: ReadonlyMap<number, SkillData> | null;
 }) {
   return computeSetupTargetCoverage({
@@ -84,7 +105,8 @@ export function planSkillSources(plan: {
     slot1: plan.pins.slot1,
     slot2: plan.pins.slot2,
     skillCatalog: plan.catalog,
-    supportCardHintSkills: plan.hints
+    supportCardHintSkills: plan.hints,
+    supportCardEventSkills: plan.events
   });
 }
 
@@ -96,6 +118,7 @@ export function computeSetupTargetCoverage(params: {
   slot2: PreCareerPinSlot | null;
   deckSlots: readonly DraftDeckSlot[];
   supportCardHintSkills: ReadonlyMap<number, number[]> | null;
+  supportCardEventSkills?: ReadonlyMap<number, number[]> | null;
   skillCatalog: ReadonlyMap<number, SkillData> | null;
 }): SetupTargetCoverageSummary {
   const {
@@ -106,27 +129,23 @@ export function computeSetupTargetCoverage(params: {
     slot2,
     deckSlots,
     supportCardHintSkills,
+    supportCardEventSkills = null,
     skillCatalog
   } = params;
 
-  const deckCarriers = deckSkillHintCarriers(deckSlots, supportCardHintSkills);
-  const deckCarriersByLabel = new Map<string, number[]>();
-  for (const [skillId, cardIds] of deckCarriers.entries()) {
-    const skillName = skillCatalog?.get(skillId)?.name;
-    if (!skillName) continue;
-    const key = normalizeSkillSparkName(skillName);
-    const existing = deckCarriersByLabel.get(key) ?? [];
-    for (const cid of cardIds) {
-      if (!existing.includes(cid)) existing.push(cid);
-    }
-    deckCarriersByLabel.set(key, existing);
-  }
+  const hintCarriers = deckSkillCarriers(deckSlots, supportCardHintSkills);
+  const hintCarriersByName = deckCarriersByName(hintCarriers, skillCatalog);
+  const eventCarriers = deckSkillCarriers(deckSlots, supportCardEventSkills);
+  const eventCarriersByName = deckCarriersByName(eventCarriers, skillCatalog);
 
   const first = parentSparks(slot1);
   const second = parentSparks(slot2);
   const parentDataMissing = first.incomplete || second.incomplete;
   const deckDataMissing =
     !supportCardHintSkills?.size && deckSlots.some((slot) => slot.supportCardId !== null);
+  const eventDataMissing = deckSlots.some(
+    ({ supportCardId }) => supportCardId !== null && !supportCardEventSkills?.has(supportCardId)
+  );
   const items: SetupTargetCoverageItem[] = [];
   const seenKeys = new Set<string>();
 
@@ -143,14 +162,20 @@ export function computeSetupTargetCoverage(params: {
     if (first.names.has(norm) || (spark && first.ids.has(id))) parentSlots.push('P1');
     if (second.names.has(norm) || (spark && second.ids.has(id))) parentSlots.push('P2');
 
-    const direct = spark ? undefined : deckCarriers.get(id);
+    const directHints = spark ? undefined : hintCarriers.get(id);
+    const hintCardIds = hintCarriersByName.get(norm) ?? directHints ?? [];
+    const directEvents = spark ? undefined : eventCarriers.get(id);
+    const eventCardIds = (eventCarriersByName.get(norm) ?? directEvents ?? []).filter(
+      (cardId) => !hintCardIds.includes(cardId)
+    );
     items.push({
       key: spark ? `factor:${id}` : `skill:${id}`,
       skillId: spark ? null : id,
       label,
       tier,
       parentSlots,
-      deckCardIds: deckCarriersByLabel.get(norm) ?? direct ?? []
+      deckCardIds: [...hintCardIds, ...eventCardIds],
+      eventCardIds
     });
   }
 
@@ -174,6 +199,7 @@ export function computeSetupTargetCoverage(params: {
     legacyCoveredCount,
     parentDataMissing,
     deckDataMissing,
+    eventDataMissing,
     uncoveredItems
   };
 }

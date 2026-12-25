@@ -347,7 +347,7 @@ test('builds a parent loop from pinned skill sources through matching white spar
   await expect(page.getByRole('radio', { name: 'Whites' })).toBeChecked();
 });
 
-test('ranks new deck hints by training and recalculates after adding a card', async ({
+test('ranks new deck skills by training and recalculates after adding a card', async ({
   page,
   isMobile
 }) => {
@@ -364,7 +364,7 @@ test('ranks new deck hints by training and recalculates after adding a card', as
   await expect(training).toBeChecked();
   await expect(best).toContainText('Kitasan Black');
   await expect(best).toContainText('+15%');
-  await expect(best).toContainText(/2\s*hints/);
+  await expect(best).toContainText(/2\s*skills/);
   const cards = suggestions.getByRole('listitem');
   await expect(cards).toHaveCount(6);
   await suggestions.getByRole('button', { name: /Show all \d+ suggested cards/ }).click();
@@ -372,8 +372,9 @@ test('ranks new deck hints by training and recalculates after adding a card', as
   await suggestions.getByRole('button', { name: /Show less/ }).click();
   await expect(cards).toHaveCount(6);
 
-  await suggestions.getByRole('radio', { name: 'New hints' }).click();
-  await expect(best).toContainText(/3\s*hints/);
+  await suggestions.getByRole('radio', { name: 'New skills' }).click();
+  await expect(cards.nth(1)).toContainText('Silence Suzuka');
+  await expect(cards.nth(1)).toContainText(/2\s*skills/);
   await training.click();
   await best.getByRole('button', { name: /^Add Kitasan Black to Slot #1/ }).click();
   await expect(page.getByRole('option', { name: /Slot #1: Kitasan Black/ })).toBeVisible();

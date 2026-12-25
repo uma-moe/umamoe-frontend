@@ -9,7 +9,7 @@
   import { skillIcon, supportCardHalf } from '@/lib/game-assets/art-links';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import SkillInspection from '../SkillInspection.svelte';
-  import type { SetupTargetCoverageSummary } from '../setup-coverage';
+  import type { SetupTargetCoverageItem, SetupTargetCoverageSummary } from '../setup-coverage';
 
   interface Props {
     coverage: SetupTargetCoverageSummary;
@@ -36,7 +36,7 @@
     } else {
       fields.push(
         { key: 'parents', label: 'Parent sparks', sortable: false },
-        { key: 'deck', label: 'Deck hints', sortable: false },
+        { key: 'deck', label: 'Deck', sortable: false },
         { key: 'status', label: 'Status', sortable: false }
       );
     }
@@ -44,14 +44,26 @@
     return fields;
   });
 
+  function deckHintCardIds(item: SetupTargetCoverageItem) {
+    return item.deckCardIds.filter((id) => !item.eventCardIds.includes(id));
+  }
+
+  function deckCardLabel(item: SetupTargetCoverageItem, id: number) {
+    const name = supportCardName(id);
+    return item.eventCardIds.includes(id) ? name + ' (event)' : name;
+  }
+
   const unmatched = $derived(coverage.totalCount - coverage.coveredCount);
-  const incomplete = $derived(coverage.parentDataMissing || coverage.deckDataMissing);
+  const incomplete = $derived(
+    coverage.parentDataMissing || coverage.deckDataMissing || coverage.eventDataMissing
+  );
   const gapLabel = $derived(incomplete ? 'Unknown' : 'Missing');
   const canFilter = $derived(unmatched > 0 && coverage.coveredCount > 0);
   const rows = $derived.by(() => {
     const targets = coverage.items.map((item, index) => {
       const sources: string[] = [...item.parentSlots];
-      if (item.deckCardIds.length) sources.push('Deck');
+      if (deckHintCardIds(item).length) sources.push('Deck');
+      else if (item.eventCardIds.length) sources.push('Event');
 
       return {
         id: item.key,
@@ -61,8 +73,8 @@
         source: sources.join('/') || gapLabel,
         parents: item.parentSlots.join(' / ') || (coverage.parentDataMissing ? 'Unknown' : '-'),
         deck:
-          item.deckCardIds.map(supportCardName).join(', ') ||
-          (coverage.deckDataMissing ? 'Unknown' : '-'),
+          item.deckCardIds.map((id) => deckCardLabel(item, id)).join(', ') ||
+          (coverage.deckDataMissing || coverage.eventDataMissing ? 'Unknown' : '-'),
         status: sources.length ? 'Found' : gapLabel
       };
     });
@@ -132,9 +144,10 @@
             </span>
           {/snippet}
           <p>
-            Each target counts once. P1 and P2 include their grandparents. A white spark or a
-            support card hint gives you a chance to learn a skill. Other sources, such as events,
-            are outside this check.
+            Each target counts once. P1 and P2 include their grandparents. A white spark, a support
+            card hint, or a support card event gives you a chance to learn a skill. Event skills can
+            depend on your choices or on finishing the event chain. Trainee and scenario events are
+            outside this check.
           </p>
         </InspectPopover>
         {#if onNavigate}
@@ -166,6 +179,9 @@
         <p class="unavailable">
           Deck hints are unknown. Connect Companion to load support card data.
         </p>
+      {/if}
+      {#if coverage.eventDataMissing && !coverage.deckDataMissing}
+        <p class="unavailable">Event skills are unknown for some cards in this deck.</p>
       {/if}
       {#if coverage.parentDataMissing}
         <p class="unavailable">
@@ -207,7 +223,15 @@
                   <dt>Parent sparks</dt>
                   <dd>{row.parents}</dd>
                   <dt>Deck hints</dt>
-                  <dd>{row.deck}</dd>
+                  <dd>
+                    {deckHintCardIds(item).map(supportCardName).join(', ') ||
+                      (coverage.deckDataMissing ? 'Unknown' : '-')}
+                  </dd>
+                  <dt>Card events</dt>
+                  <dd>
+                    {item.eventCardIds.map(supportCardName).join(', ') ||
+                      (coverage.eventDataMissing ? 'Unknown' : '-')}
+                  </dd>
                 </dl>
               </InspectPopover>
             {/key}
@@ -219,7 +243,7 @@
               {#each item.deckCardIds as id (id)}
                 <img
                   src={supportCardHalf(id)}
-                  alt={supportCardName(id)}
+                  alt={deckCardLabel(item, id)}
                   width="22"
                   height="22"
                   loading="lazy"
@@ -237,6 +261,14 @@
                   aria-hidden="true"
                 >
                   +{item.deckCardIds.length - 1}
+                </span>
+              {/if}
+              {#if !deckHintCardIds(item).length}
+                <span
+                  class="extra"
+                  aria-hidden="true"
+                >
+                  Event
                 </span>
               {/if}
             </span>

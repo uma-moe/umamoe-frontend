@@ -5,14 +5,22 @@ import { computeCardPassiveBonuses, SUPPORT_EFFECT_TRAINING_EFF } from '../../ca
 import { createEmptyDeckSlots } from '../career-setup-state';
 import type { SetupTargetCoverageItem } from '../setup-coverage';
 import {
-  deckHintCandidates,
+  deckCardCandidates,
   rankDeckSuggestions,
-  type DeckHintCandidate
+  type DeckCardCandidate
 } from './deck-suggestions';
 import DeckSuggestions from './DeckSuggestions.svelte';
 
 function target(id: number, label: string): SetupTargetCoverageItem {
-  return { key: 'skill:' + id, skillId: id, label, parentSlots: [], deckCardIds: [], tier: 'core' };
+  return {
+    key: 'skill:' + id,
+    skillId: id,
+    label,
+    parentSlots: [],
+    deckCardIds: [],
+    eventCardIds: [],
+    tier: 'core'
+  };
 }
 
 function card(id: number): SupportCardPickerOption {
@@ -39,15 +47,16 @@ const focus = target(2, 'Focus');
 function candidate(
   id: number,
   effect: number | null,
-  newHints: SetupTargetCoverageItem[]
-): DeckHintCandidate {
+  newSkills: SetupTargetCoverageItem[]
+): DeckCardCandidate {
   return {
     id,
     card: card(id),
     owned: false,
     passive: effect === null ? null : passiveAtCap(id, effect),
-    newHints,
-    lostHintsByCard: new Map(),
+    newSkills,
+    eventKeys: new Set(),
+    lostSkillsByCard: new Map(),
     parentOnlyCount: 0
   };
 }
@@ -68,7 +77,7 @@ describe('Suggested support cards', () => {
     vi.unstubAllGlobals();
   });
 
-  it('matches each new deck hint once, including skills with only a parent spark', () => {
+  it('matches each new deck skill once, including skills with only a parent spark', () => {
     const targets: SetupTargetCoverageItem[] = [
       { ...groundwork, parentSlots: ['P1'] },
       { ...focus, deckCardIds: [1] },
@@ -77,7 +86,7 @@ describe('Suggested support cards', () => {
       { ...target(6, 'Uma Stan'), deckCardIds: [1, 4] }
     ];
 
-    const candidates = deckHintCandidates({
+    const candidates = deckCardCandidates({
       targets,
       slots: [{ role: 'train', kind: 'speed', supportCardId: 1, substitutes: [], why: null }],
       cards: new Map([1, 2, 3].map((id) => [id, card(id)])),
@@ -86,6 +95,7 @@ describe('Suggested support cards', () => {
         [2, [1, 2, 3, 4, 1]],
         [3, [2]]
       ]),
+      events: null,
       skills: new Map([[4, { skill_id: 4, name: 'Right-Handed ◎', rarity: 1, icon: 'icon' }]]),
       roster: new Map(),
       passivesFor: (id) => passiveAtCap(id, 10)
@@ -94,14 +104,40 @@ describe('Suggested support cards', () => {
     expect(candidates).toHaveLength(1);
     expect(candidates[0]?.id).toBe(2);
     expect(candidates[0]?.parentOnlyCount).toBe(1);
-    expect(candidates[0]?.lostHintsByCard.get(1)).toBe(1);
-    expect(candidates[0]?.newHints.map((hint) => hint.label)).toEqual([
+    expect(candidates[0]?.lostSkillsByCard.get(1)).toBe(1);
+    expect(candidates[0]?.newSkills.map((hint) => hint.label)).toEqual([
       'Right-Handed ○',
       'Groundwork'
     ]);
   });
 
-  it('keeps every card available when ranking by new hints or training', () => {
+  it('suggests a card that only gives a missing skill through its events', () => {
+    const candidates = deckCardCandidates({
+      targets: [groundwork, focus],
+      slots: createEmptyDeckSlots(),
+      cards: new Map([2, 3].map((id) => [id, card(id)])),
+      hints: new Map([[2, [1]]]),
+      events: new Map([
+        [2, [2]],
+        [3, [2]]
+      ]),
+      skills: null,
+      roster: new Map(),
+      passivesFor: () => null
+    });
+
+    const sources = candidates.map(({ id, newSkills, eventKeys }) => ({
+      id,
+      skills: newSkills.map(({ label }) => label),
+      events: [...eventKeys]
+    }));
+    expect(sources).toEqual([
+      { id: 2, skills: ['Groundwork', 'Focus'], events: ['skill:2'] },
+      { id: 3, skills: ['Focus'], events: ['skill:2'] }
+    ]);
+  });
+
+  it('keeps every card available when ranking by new skills or training', () => {
     const owned = { ...candidate(1, 10, [groundwork]), owned: true };
     const pool = [
       owned,
@@ -113,10 +149,10 @@ describe('Suggested support cards', () => {
       candidate(7, 5, [groundwork, focus])
     ];
 
-    const hintsFirst = rankDeckSuggestions(pool, 'hints');
+    const skillsFirst = rankDeckSuggestions(pool, 'skills');
     const trainingFirst = rankDeckSuggestions(pool, 'training');
 
-    expect(hintsFirst.map(({ id }) => id)).toEqual([7, 3, 1, 2, 4, 5, 6]);
+    expect(skillsFirst.map(({ id }) => id)).toEqual([7, 3, 1, 2, 4, 5, 6]);
     expect(trainingFirst.map(({ id }) => id)).toEqual([3, 1, 2, 7, 4, 5, 6]);
   });
 
@@ -143,14 +179,14 @@ describe('Suggested support cards', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: /^Add Card 7/ }));
     expect(onChoose).toHaveBeenCalledWith(0, 7);
-    await fireEvent.click(screen.getByRole('radio', { name: 'New hints' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'New skills' }));
     await fireEvent.click(toggle);
     const preview = screen.getAllByRole('listitem');
     expect(preview).toHaveLength(6);
     expect(preview[0]?.textContent).toContain('Card 7');
   });
 
-  it('shows training first and lets a player prioritize new hints when adding a card', async () => {
+  it('shows training first and lets a player prioritize new skills when adding a card', async () => {
     const onChoose = vi.fn();
     render(DeckSuggestions, {
       props: {
@@ -166,11 +202,11 @@ describe('Suggested support cards', () => {
     expect(first?.textContent).toContain('Card 2');
     expect(first?.textContent).toContain('+15%');
 
-    await fireEvent.click(screen.getByRole('radio', { name: 'New hints' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'New skills' }));
     expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('Card 1');
 
     await fireEvent.click(
-      screen.getByRole('button', { name: 'Add Card 1 to Borrow, hints for Groundwork, Focus' })
+      screen.getByRole('button', { name: 'Add Card 1 to Borrow, skills: Groundwork, Focus' })
     );
     expect(onChoose).toHaveBeenCalledWith(5, 1);
   });
@@ -194,7 +230,7 @@ describe('Suggested support cards', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]?.textContent).toContain('+0%');
     expect(rows[1]?.textContent).not.toContain('+0%');
-    expect(screen.getByText('Training -10% / Hints +1')).toBeTruthy();
+    expect(screen.getByText('Training -10% / Skills +1')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Choose a card to replace/ })).toHaveLength(2);
   });
 });
