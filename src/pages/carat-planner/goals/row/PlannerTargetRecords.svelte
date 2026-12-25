@@ -142,7 +142,7 @@
       name="edit"
       size={16}
     />
-    <span class="sr-only">Notes</span>
+    <span class="action-label">Notes</span>
     {#if target.notes}
       <i aria-label="Has notes"></i>
     {/if}
@@ -192,7 +192,7 @@
       name={hasRecordedResults ? 'check' : 'clipboard'}
       size={16}
     />
-    <span class="sr-only">Results</span>
+    <span class="action-label">Results</span>
   </button>
   <Dialog
     bind:open={resultsOpen}

@@ -24,6 +24,7 @@
   import Button from '@/components/controls/Button.svelte';
 
   interface Props {
+    expanded?: boolean;
     target: PlannerTarget;
     projection: TargetProjection;
     resources: PlannerDataBundle;
@@ -33,10 +34,17 @@
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
   }
 
-  let { target, projection, resources, events, catalog, pickupCopyMemory, onupdate }: Props =
-    $props();
+  let {
+    expanded = $bindable(false),
+    target,
+    projection,
+    resources,
+    events,
+    catalog,
+    pickupCopyMemory,
+    onupdate
+  }: Props = $props();
 
-  let expanded = $state(false);
   let pickupSearch = $state('');
   let viewportWidth = $state<number>();
 
@@ -230,13 +238,21 @@
             <span class="goal-chance">Choose pickups</span>
           {/if}
         </Button>
+        {#if extraGoals}
+          <small
+            class="more-pickups"
+            title={extraGoals + ' more pickups'}
+          >
+            +{extraGoals}
+          </small>
+        {/if}
       </div>
     {:else}
       <small>No pickup data</small>
     {/if}
   </div>
 
-  {#if expanded}
+  {#if expanded && (options.length > 0 || goals.length)}
     <div class="goal-workspace">
       <PlannerGoalEditor
         {target}

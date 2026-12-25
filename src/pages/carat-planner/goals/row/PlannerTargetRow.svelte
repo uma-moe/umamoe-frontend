@@ -83,6 +83,7 @@
     onremove
   }: Props = $props();
 
+  let expanded = $state(false);
   let unavailableImage = $state<string>();
 
   const event = $derived(findPlannerTargetEvent(target, events));
@@ -223,6 +224,7 @@
   </div>
   {#if projection}
     <PlannerTargetAtPull
+      {expanded}
       {target}
       {projection}
       {bannerDates}
@@ -303,26 +305,28 @@
       {/if}
     </div>
   </div>
-  <PlannerTargetRecords
-    {target}
-    {stepUp}
-    {stepOptions}
-    {maxPulls}
-    {paidOnly}
-    {cardKind}
-    {pickupOptions}
-    {allGoalsMet}
-    {isActiveNow}
-    {oneditoropenchange}
-    {onupdate}
-  />
   <PlannerTargetActions
+    bind:expanded
     {target}
     {paidOnly}
     {onupdate}
     {onremove}
     showCrystals={cardKind === 'support' && !stepUp}
-  />
+  >
+    <PlannerTargetRecords
+      {target}
+      {stepUp}
+      {stepOptions}
+      {maxPulls}
+      {paidOnly}
+      {cardKind}
+      {pickupOptions}
+      {allGoalsMet}
+      {isActiveNow}
+      {oneditoropenchange}
+      {onupdate}
+    />
+  </PlannerTargetActions>
   {#if preliminarySummary}
     <div class="preliminary-row-note">
       <Icon
@@ -404,6 +408,7 @@
     </div>
   {:else if !past && projection}
     <PlannerTargetGoals
+      bind:expanded
       {target}
       {projection}
       {resources}

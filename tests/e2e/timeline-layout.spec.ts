@@ -18,7 +18,8 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
             title: 'Featured banner',
             is_confirmed: true,
             planner_data_available: true,
-            global_release_date: '2026-09-01T00:00:00Z',
+            global_release_date: '2026-12-24T00:00:00Z',
+            estimated_end_date: '2027-01-03T00:00:00Z',
             image_path: 'assets/images/character/banner/2021_30002.webp'
           }
         ]
@@ -62,11 +63,19 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
     .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
     .toBe(true);
   await expect(image).toHaveAttribute('alt', 'Featured banner');
+  const dateButton = target.getByRole('button', { name: 'Pull date for Featured banner' });
+  await expect(dateButton).toHaveAccessibleDescription(
+    /Banner dates Dec 24, 2026\s*–\s*Jan 3, 2027/
+  );
+  const range = dateButton.locator('.banner-range');
+  await expect(range).toHaveText('Dec 24, 2026 – Jan 3, 2027');
+
   const widths = isMobile ? [390, 360, 320] : [1920, 1536, 1301, 1280, 1024, 820, 768];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expect(image).toHaveCSS('object-fit', 'contain');
 
+    await expect(range).toBeVisible();
     const bounds = await target.evaluate((row) => {
       function rect(selector: string) {
         const node = row.querySelector(selector);
@@ -82,7 +91,7 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
         date: rect('.date'),
         timing: rect('.pull-date-trigger'),
         pickups: rect('.pickup-cell'),
-        actions: rect('.banner-actions'),
+        actions: rect('.target-actions > .ui-button'),
         controls: rect('.target-controls'),
         fits: row.scrollWidth <= row.clientWidth,
         height: row.getBoundingClientRect().height
@@ -93,6 +102,7 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
     expect(artwork.left).toBe(title.left);
     expect(artwork.width).toBeGreaterThan(100);
     expect(artwork.right).toBeLessThanOrEqual(timing.left);
+    expect(timing.height).toBeLessThanOrEqual(artwork.height);
     expect(timing.top).toBeLessThan(artwork.bottom);
     expect(timing.bottom).toBeGreaterThan(artwork.top);
     expect(timing.right).toBeLessThanOrEqual(actions.left);

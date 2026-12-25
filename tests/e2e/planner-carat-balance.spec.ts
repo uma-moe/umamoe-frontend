@@ -1,3 +1,4 @@
+import { expandBannerActions } from './fixtures/planner-actions';
 import { test, expect } from './fixtures/test';
 import {
   mockPlannerControls,
@@ -269,6 +270,7 @@ test('daily pack changes funded banner balances and Carats left while paid Carat
   const paidLeft = page.getByText('1,500 paid left', { exact: true });
   await expect(paidLeft).toBeVisible();
 
+  await expandBannerActions(page.locator('.target'));
   await balance.click();
   const breakdown = page.getByRole('dialog', { name: /Carat breakdown for/ });
   await expect(breakdown.getByRole('row', { name: 'Free 27,400 10,950 16,450' })).toBeVisible();
@@ -316,6 +318,7 @@ test('Carats at pull shows actual spending after tickets and respects the paid C
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('5');
   await expect(balance).toHaveText('1,800 → 1,800');
   await row.getByRole('spinbutton', { name: 'Planned pulls', exact: true }).fill('20');
+  await expandBannerActions(row);
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await row.getByRole('checkbox', { name: 'Allow paid Carats', exact: true }).check();
   await expect(balance).toHaveText('1,800 → 0');

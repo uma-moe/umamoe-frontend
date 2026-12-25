@@ -25,6 +25,23 @@
   width: 16px;
   height: 16px;
 }
+.action-label {
+  display: none;
+}
+@container planner-targets (width < 700px) {
+  .banner-actions {
+    grid-area: auto;
+    grid-column: span 2;
+    justify-self: stretch;
+    gap: 6px;
+  }
+  .action-trigger {
+    flex: 1;
+  }
+  .action-label {
+    display: inline;
+  }
+}
 .notes-trigger {
   position: relative;
 }

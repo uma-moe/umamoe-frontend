@@ -162,8 +162,10 @@
   .funding.short small {
     color: inherit;
   }
-  @container planner-targets (max-width: 700px) {
+  @container planner-targets (width < 700px) {
     .funding {
+      justify-content: flex-end;
+      text-align: right;
       font-size: 12px;
       gap: 4px;
     }

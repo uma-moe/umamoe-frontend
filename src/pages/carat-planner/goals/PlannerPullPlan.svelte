@@ -271,7 +271,10 @@
     </span>
     <span class="timing-heading">
       <span>Pull date</span>
-      <span>Carats before / after</span>
+      <span>
+        Carats
+        <span class="balance-detail">before / after</span>
+      </span>
     </span>
     <span>Planned pulls</span>
     <span>Budget</span>

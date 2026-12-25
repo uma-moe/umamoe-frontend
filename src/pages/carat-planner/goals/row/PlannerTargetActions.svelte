@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { PlannerTarget } from '@/lib/carat-planner/carat-planner';
   import { itemIcon } from '@/lib/game-assets/art-links';
   import Button from '@/components/controls/Button.svelte';
@@ -9,6 +10,8 @@
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
 
   interface Props {
+    expanded: boolean;
+    children: Snippet;
     target: PlannerTarget;
     paidOnly: boolean;
     showCrystals: boolean;
@@ -16,7 +19,17 @@
     onremove: () => void;
   }
 
-  let { target, paidOnly, showCrystals, onupdate, onremove }: Props = $props();
+  let {
+    expanded = $bindable(),
+    children,
+    target,
+    paidOnly,
+    showCrystals,
+    onupdate,
+    onremove
+  }: Props = $props();
+
+  const panelId = $props.id();
 </script>
 
 <div
@@ -24,6 +37,38 @@
   role="group"
   aria-label={`Actions for ${target.title}`}
 >
+  <div class="action-disclosure">
+    <Button
+      variant="secondary"
+      size="sm"
+      icon="chevron"
+      ariaLabel={'Banner actions for ' + target.title}
+      ariaControls={panelId}
+      ariaExpanded={expanded}
+      title={expanded ? 'Collapse banner details' : 'Show banner details and actions'}
+      onclick={() => (expanded = !expanded)}
+    />
+  </div>
+  <div
+    class="more-actions"
+    id={panelId}
+    class:expanded
+  >
+    {@render children()}
+    <div class="settings">
+      {@render targetOptions()}
+    </div>
+  </div>
+  <Button
+    variant="secondary"
+    size="sm"
+    icon="trash"
+    ariaLabel={`Remove ${target.title}`}
+    onclick={onremove}
+  />
+</div>
+
+{#snippet targetOptions()}
   <InspectPopover
     label="Target options"
     align="end"
@@ -37,6 +82,7 @@
           name="tune"
           size={16}
         />
+        <span class="options-label">Settings</span>
       </span>
     {/snippet}
     <div class="target-options">
@@ -146,7 +192,9 @@
                     onclick={() =>
                       onupdate((value) => (value[key] = Math.max(0, (value[key] ?? 0) - 1)))}
                   />
-                  <output aria-label={`${name} Uncap Crystals planned`}>{target[key] ?? 0}</output>
+                  <output aria-label={`${name} Uncap Crystals planned`}>
+                    {target[key] ?? 0}
+                  </output>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -164,14 +212,7 @@
       {/if}
     </div>
   </InspectPopover>
-  <Button
-    variant="secondary"
-    size="sm"
-    icon="trash"
-    ariaLabel={`Remove ${target.title}`}
-    onclick={onremove}
-  />
-</div>
+{/snippet}
 
 <style>
   @import './planner-target-actions.css';

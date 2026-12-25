@@ -1,3 +1,4 @@
+import { expandBannerActions } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockTimeline, mockGameArt } from './fixtures/api';
 import { mockPlannerControls, plannerControlsPlan } from './fixtures/planner-controls';
@@ -161,6 +162,7 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   }
 
   const custom = page.locator('[data-target-id="custom"]');
+  await expandBannerActions(custom);
   await custom.getByRole('button', { name: 'Target options', exact: true }).click();
   await custom.getByRole('checkbox', { name: 'Allow paid Carats' }).uncheck();
   await custom.getByRole('button', { name: 'Close Target options', exact: true }).click();
@@ -222,9 +224,14 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
     'aria-label',
     /7 support tickets available on Sep 10, 2026, 7 used and 0 remaining/
   );
+  if (isMobile) await expect(row.locator('.carat-balance')).toBeHidden();
+  await expandBannerActions(row);
   await row.getByRole('button', { name: /Carat breakdown for/ }).click();
   await expect(row.getByTitle('Rainbow Uncap Crystals available on Sep 10, 2026')).toHaveText('2');
   await page.keyboard.press('Escape');
+  const range = row.locator('.pull-date-trigger .banner-range');
+  await expect(range).toBeVisible();
+  await expect(range).toHaveText('Sep 1 – 10, 2026');
   await expect(row.locator('.pull-date-trigger')).toContainText('At end (Sep 10)');
   await expect
     .poll(() =>
@@ -261,6 +268,7 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   if (!isMobile) await expect(row.getByRole('button', { name: 'Remove 100 pulls' })).toBeDisabled();
   await pulls.fill('330');
   await pulls.blur();
+  await expandBannerActions(row);
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   const crystalCounters = row.locator('.crystal-stepper');
   await expect(crystalCounters).toHaveCount(2);
@@ -306,6 +314,7 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await page.keyboard.press('Escape');
   await expect(options).toBeHidden();
   await expect(row.locator('.pull-date-trigger')).toContainText('Pull on Sep 9');
+  await expect(range).toHaveText('Sep 1 – 10, 2026');
   await row
     .getByRole('button', { name: 'Pull date for Kitasan Black Support Pickup', exact: true })
     .click();
@@ -322,6 +331,7 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await expect(pullDateDialog).toBeHidden();
   await page.reload();
   await expect(pulls).toHaveValue('330');
+  await expandBannerActions(row);
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await expect(timing).toHaveText('Custom date');
   await expect(options.getByLabel('Pull date', { exact: true })).toHaveValue('2026-09-09');

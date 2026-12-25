@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from './fixtures/test';
+import { expandBannerActions } from './fixtures/planner-actions';
 import { mockPlannerControls } from './fixtures/planner-controls';
 
 test('Banner notes save while typing and survive closing, reload, JSON export/import, and clearing', async ({
@@ -14,6 +15,12 @@ test('Banner notes save while typing and survive closing, reload, JSON export/im
   const save = row.getByRole('button', { name: 'Save notes for First banner', exact: true });
   const preview = row.locator('.note-preview');
   const notes = 'LB3, +1 "selector"\nUsable LB2; 日本語 🎠 ';
+  if (isMobile) {
+    await expect(row).toBeVisible();
+    await expect(summary).toBeHidden();
+  }
+
+  await expandBannerActions(row);
   await expect(summary).toHaveText('Notes');
   await expect(preview).toHaveCount(0);
   const rowHeight = (await row.boundingBox())!.height;
@@ -34,6 +41,7 @@ test('Banner notes save while typing and survive closing, reload, JSON export/im
   await input.press('Escape');
   await expect(input).not.toBeVisible();
   await page.reload();
+  await expandBannerActions(row);
   await expect(summary).toHaveAttribute('title', notes + 'future');
   await expect(preview).toHaveText(notes + 'future');
   const viewport = page.viewportSize()!;
@@ -45,6 +53,7 @@ test('Banner notes save while typing and survive closing, reload, JSON export/im
   }
 
   await page.setViewportSize(viewport);
+  await expandBannerActions(row);
   await summary.click();
   await expect(input).toHaveValue(notes + 'future');
   await expect(input).toHaveAttribute('maxlength', '2000');
@@ -70,11 +79,16 @@ test('Banner notes save while typing and survive closing, reload, JSON export/im
     'Controls plan 2'
   );
 
-  if (!(await input.isVisible())) await summary.click();
+  if (!(await input.isVisible())) {
+    await expandBannerActions(row);
+    await summary.click();
+  }
+
   await expect(input).toHaveValue(notes + 'future');
   await input.fill('');
   await expect(preview).toHaveCount(0);
   await page.reload();
+  await expandBannerActions(row);
   await expect(summary).toHaveText('Notes');
   await summary.click();
   await expect(input).toHaveValue('');

@@ -197,7 +197,8 @@
 .completed-list {
   --banner-columns: 178px minmax(284px, 1fr) minmax(244px, 0.8fr) minmax(194px, 0.65fr)
     minmax(144px, 0.53fr) 68px 68px;
-  --timing-columns: 106px minmax(0, 1fr);
+  --pull-date-width: 106px;
+  --timing-columns: var(--pull-date-width) minmax(0, 1fr);
   container: planner-targets / inline-size;
   display: grid;
   gap: 0;
@@ -209,7 +210,7 @@
   .target-list,
   .completed-list {
     --banner-columns: 164px minmax(0, 1fr) 196px 188px 132px 68px 68px;
-    --timing-columns: 62px minmax(0, 1fr);
+    --pull-date-width: 96px;
   }
 }
 @container planner-targets (min-width: 1160px) {
@@ -243,6 +244,11 @@
   }
   .actions-heading {
     grid-column: span 2;
+  }
+}
+@container planner-targets (1160px <= width < 1248px) {
+  .timing-heading .balance-detail {
+    display: none;
   }
 }
 .all-completed-note {

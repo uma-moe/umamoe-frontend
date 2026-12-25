@@ -5,6 +5,7 @@
 
   interface Props {
     label: string;
+    description?: string;
     trigger: Snippet;
     children: Snippet;
     align?: 'start' | 'end';
@@ -15,6 +16,7 @@
 
   let {
     label,
+    description,
     trigger,
     children,
     align = 'start',
@@ -128,6 +130,7 @@
     type="button"
     class="trigger"
     aria-label={label}
+    aria-describedby={description ? id + '-description' : undefined}
     aria-expanded={open}
     aria-haspopup="dialog"
     popovertarget={id}
@@ -135,6 +138,14 @@
   >
     {@render trigger()}
   </button>
+  {#if description}
+    <span
+      class="sr-only"
+      id={id + '-description'}
+    >
+      {description}
+    </span>
+  {/if}
   <div
     bind:this={panel}
     {id}

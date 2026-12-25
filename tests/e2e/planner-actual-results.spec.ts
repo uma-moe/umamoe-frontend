@@ -1,5 +1,13 @@
-import { expect, test } from './fixtures/test';
+import { expect, test, type Locator } from './fixtures/test';
+import { expandBannerActions, setPickupDetails } from './fixtures/planner-actions';
 import { mockPlannerGoals } from './fixtures/planner-goals';
+
+async function bounds(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('Expected a visible planner element for ' + locator);
+
+  return box;
+}
 
 test('actual results preserve the plan and carry savings forward through edits and reloads', async ({
   page,
@@ -35,7 +43,31 @@ test('actual results preserve the plan and carry savings forward through edits a
     exact: true
   });
 
+  const nextEdit = next.getByRole('button', {
+    name: 'Actual results for Mejiro McQueen Pickup',
+    exact: true
+  });
   const editor = row.getByRole('dialog', { name: 'Actual results', exact: true });
+  const toggle = row.getByRole('button', {
+    name: 'Banner actions for Kitasan Black Support',
+    exact: true
+  });
+  const remove = row.getByRole('button', { name: 'Remove Kitasan Black Support', exact: true });
+  await expect(remove).toBeVisible();
+  if (isMobile) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(edit).toBeHidden();
+    await expect(row.getByRole('button', { name: 'Target options', exact: true })).toBeHidden();
+  }
+
+  await expandBannerActions(row);
+  await expandBannerActions(next);
+  await expect(nextEdit).toBeVisible();
+  if (isMobile) {
+    await expect(row.locator('.pickup-summary button')).toBeHidden();
+    await expect(row.locator('.goal-workspace')).toBeVisible();
+  }
+
   await expect(row.locator('.target-controls .banner-actions')).toHaveCount(0);
   await expect(
     row
@@ -45,10 +77,8 @@ test('actual results preserve the plan and carry savings forward through edits a
 
   await expect(row.locator('.goal-chance')).toContainText('%');
   await expect(next.locator('.funding')).toContainText('200 funded');
-  const supportAction = (await edit.boundingBox())!;
-  const characterAction = (await next
-    .getByRole('button', { name: 'Actual results for Mejiro McQueen Pickup', exact: true })
-    .boundingBox())!;
+  const supportAction = await bounds(edit);
+  const characterAction = await bounds(nextEdit);
 
   expect(supportAction.width).toBe(characterAction.width);
   await expect(edit).toHaveText('Results');
@@ -133,7 +163,7 @@ test('actual results preserve the plan and carry savings forward through edits a
   await completedDrawer.locator('.completed-summary').click();
   await expect(completedDrawer).toHaveAttribute('open');
   await expect(row.locator('.goal-previews')).toContainText('3 planned, 4 actual');
-  await row.getByLabel('Pickup goals for Kitasan Black Support', { exact: true }).click();
+  await setPickupDetails(row, true);
   await expect(row.locator('.selected-goal[data-pickup-id="30028"] .individual-chance')).toHaveText(
     'Met'
   );
@@ -144,7 +174,12 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(comparison.locator('.all-goals')).toContainText('Chance of all goals');
   await expect(comparison.locator('.all-goals > strong')).toContainText('%');
   await row.screenshot({ path: info.outputPath('recorded-goals-expanded.png'), scale: 'css' });
-  await row.getByLabel('Pickup goals for Kitasan Black Support', { exact: true }).click();
+  await setPickupDetails(row, false);
+  await expect(row.locator('.goal-workspace')).toBeHidden();
+  if (isMobile) {
+    await expect(edit).toBeHidden();
+  }
+
   await page
     .locator('.targets')
     .screenshot({ path: info.outputPath('actual-results.png'), scale: 'css' });
@@ -154,6 +189,7 @@ test('actual results preserve the plan and carry savings forward through edits a
   await completedDrawer.locator('.completed-summary').click();
   await expect(row.locator('.funding')).toContainText('50 actual / 200 planned');
   await expect(row.locator('.goal-chance > strong')).toHaveText('All goals met');
+  await expandBannerActions(row);
   await edit.click();
   await expect(pulls).toHaveValue('50');
   await expect(copies).toHaveValue('4');
@@ -210,6 +246,7 @@ test('actual results preserve the plan and carry savings forward through edits a
     .toBeNull();
   await editor.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await expect(editor).not.toBeVisible();
+  await expandBannerActions(row);
   await expect(edit).toHaveText('Results');
   await expect(row.locator('.goal-previews')).not.toContainText('4 actual');
   await expect(row.locator('.goal-chance')).toContainText('%');
@@ -219,18 +256,28 @@ test('actual results preserve the plan and carry savings forward through edits a
     ? [430, 390, 360, 320]
     : [1536, 1301, 1200, 1024, 900, 860, 800, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    const supportButton = (await edit.boundingBox())!;
-    const characterButton = (await next
-      .getByRole('button', { name: 'Actual results for Mejiro McQueen Pickup', exact: true })
-      .boundingBox())!;
-
-    const actions = (await row.locator('.target-actions').boundingBox())!;
-    const rowBox = (await row.boundingBox())!;
-    const rightInset = rowBox.x + rowBox.width - actions.x - actions.width;
-    const inset = rowBox.width <= 700 ? 8 : 10;
+    await expandBannerActions(row);
+    await expandBannerActions(next);
+    const supportButton = await bounds(edit);
+    const characterButton = await bounds(nextEdit);
+    const deleteButton = await bounds(remove);
+    const rowBox = await bounds(row);
+    const compact = rowBox.width < 700;
+    const rightInset = rowBox.x + rowBox.width - deleteButton.x - deleteButton.width;
+    const inset = compact ? 8 : 10;
     expect(rightInset).toBeCloseTo(inset + (isMobile ? 1 : 0), 0);
     await expect(row.locator('.notes-trigger svg')).toBeVisible();
-    expect(supportButton.width).toBe(32);
+    if (compact) {
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const expandButton = await bounds(toggle);
+      expect(expandButton.x + expandButton.width).toBeLessThanOrEqual(deleteButton.x);
+      expect(expandButton.y).toBeCloseTo(deleteButton.y, 0);
+      expect(supportButton.width).toBeGreaterThan(32);
+    } else {
+      await expect(toggle).toBeHidden();
+      expect(supportButton.width).toBe(32);
+    }
+
     expect(supportButton.height).toBe(32);
     const planned = row.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
     const nextPlanned = next.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
@@ -243,11 +290,25 @@ test('actual results preserve the plan and carry savings forward through edits a
 
     expect(supportButton.x).toBeCloseTo(characterButton.x, 0);
     for (const banner of [row, next]) {
-      const identity = (await banner.locator('.target-title').boundingBox())!;
-      const editors = (await banner.locator('.banner-actions').boundingBox())!;
-      expect(editors.x).toBeGreaterThanOrEqual(identity.x + identity.width);
+      const identity = await bounds(banner.locator('.target-title'));
+      const notes = await bounds(banner.locator('.notes-trigger'));
+      const results = await bounds(banner.locator('.results-trigger'));
+      const settings = await bounds(
+        banner.getByRole('button', { name: 'Target options', exact: true })
+      );
       expect(identity.width).toBeGreaterThan(100);
-      expect(editors.x + editors.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+      expect(notes.x + notes.width).toBeLessThanOrEqual(results.x);
+      expect(results.x + results.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+      if (compact) {
+        const pickups = await bounds(banner.locator('.pickup-cell'));
+        expect(notes.y).toBeGreaterThanOrEqual(pickups.y + pickups.height);
+        expect(notes.y).toBeCloseTo(results.y, 0);
+        expect(results.x + results.width).toBeLessThanOrEqual(settings.x);
+        expect(results.y + results.height / 2).toBeCloseTo(settings.y + settings.height / 2, 0);
+      } else {
+        expect(notes.x).toBeGreaterThanOrEqual(identity.x + identity.width);
+        expect(settings.x + settings.width).toBeLessThanOrEqual(deleteButton.x);
+      }
     }
 
     expect(await row.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -295,6 +356,7 @@ test('Active banner hides into Completed drawer when all goals are met and stops
   );
   const restored = (before + 30_000).toLocaleString('en-US');
 
+  await expandBannerActions(activeRow);
   await activeRow
     .getByRole('button', { name: 'Actual results for Kitasan Black Support', exact: true })
     .click();
@@ -321,6 +383,7 @@ test('Active banner hides into Completed drawer when all goals are met and stops
   // Switching the active banner between Banner start and Banner end keeps next-banner balance identical.
   await drawer.locator('.completed-summary').click();
   await expect(drawer).toHaveAttribute('open');
+  await expandBannerActions(activeRow);
   await activeRow.getByRole('button', { name: 'Target options', exact: true }).click();
   const pullTiming = activeRow.getByRole('combobox', { name: 'Pull on', exact: true });
   await pullTiming.click();

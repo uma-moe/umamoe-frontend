@@ -1,16 +1,27 @@
-.target-actions {
+.target-actions,
+.more-actions {
+  display: contents;
+}
+.settings,
+.action-disclosure {
   grid-area: actions;
+  justify-self: start;
   --inspect-popover-width: 334px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
+}
+.action-disclosure,
+.options-label {
+  display: none;
+}
+.target-actions > :global(.ui-button) {
+  grid-area: actions;
+  justify-self: end;
 }
 .target-options > small {
   color: var(--text-secondary);
   font-size: 10px;
 }
-.target-actions > :global(.ui-button) {
+.target-actions > :global(.ui-button),
+.action-disclosure :global(.ui-button) {
   width: 32px;
   min-height: 32px;
   padding: 0;
@@ -91,4 +102,45 @@
   min-width: 20px;
   text-align: center;
   font-weight: 700;
+}
+
+@container planner-targets (width < 700px) {
+  .action-disclosure {
+    display: flex;
+  }
+  .action-disclosure :global([aria-expanded='true'] svg) {
+    transform: rotate(180deg);
+  }
+  .more-actions {
+    display: none;
+  }
+  .more-actions.expanded {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding-block: 4px 2px;
+  }
+  .settings {
+    grid-area: auto;
+    justify-self: stretch;
+  }
+  .settings :global(.inspect),
+  .settings :global(.trigger) {
+    width: 100%;
+    min-height: 32px;
+  }
+  .options-trigger {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .options-label {
+    display: inline;
+  }
 }

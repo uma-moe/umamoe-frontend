@@ -1,3 +1,4 @@
+import { setPickupDetails } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockPlannerGoals } from './fixtures/planner-goals';
 import { detailGachas, detailTimeline } from './fixtures/timeline-details';
@@ -43,7 +44,7 @@ test('Large pickup lists stay bounded, searchable and selectable without hiding 
 
   await page.goto('/timeline?tab=carat-planner');
   const target = page.locator('[data-target-id="support-goals"]');
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Choose rate-ups', exact: true });
   expect((await picker.boundingBox())!.height).toBeLessThanOrEqual(542);
@@ -61,12 +62,12 @@ test('Large pickup lists stay bounded, searchable and selectable without hiding 
   await expect(picker.getByRole('searchbox')).toHaveValue('');
   await picker.screenshot({ path: info.outputPath('large-pickup-picker.png') });
   await page.keyboard.press('Escape');
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, false);
 
   await expect(target.locator('.goal-preview')).toHaveCount(2);
   await expect(target.locator('.joint')).toContainText('All 3');
   await expect(target.locator('.pickup-summary')).toContainText('+1');
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await expect(target.locator('.selected-goal')).toHaveCount(3);
 });
 
@@ -115,7 +116,7 @@ test('Select banners cap rate-up picks and count only the picks in the pool', as
 
   await page.goto('/timeline?tab=carat-planner');
   const target = page.locator('[data-target-id="support-goals"]');
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Choose rate-ups', exact: true });
   await expect(picker.getByText('Pick 2 of these 10.', { exact: true })).toBeVisible();
@@ -184,7 +185,7 @@ test('A second pickup fits the same closed banner height from phones to desktop'
       const bounds = await target.evaluate((row) => {
         const { height, left, right, top, bottom } = row.getBoundingClientRect();
         const contents = row.querySelectorAll(
-          '.goal-preview, .draw-odds, .joint, .target-controls, .banner-actions, .funding'
+          '.goal-preview, .draw-odds, .joint, .target-controls, .target-actions > .ui-button, .banner-range, .funding'
         );
         const fits = Array.from(contents).every((item) => {
           const box = item.getBoundingClientRect();
@@ -212,11 +213,11 @@ test('A second pickup fits the same closed banner height from phones to desktop'
   await expect(target.locator('.banner-media img')).toBeVisible();
   const twoPickups = await measureRows();
 
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await target
     .getByRole('button', { name: 'Remove Kitasan Black from rate-up goals', exact: true })
     .click();
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, false);
   await expect(target.locator('.goal-preview')).toHaveCount(1);
 
   const onePickup = await measureRows();
@@ -233,7 +234,7 @@ test('Planner rate-up goals preserve copies, crystal details and shared odds acr
   await expect(target.locator('.goal-preview').first()).toContainText(
     '1 copy required + 2 Rainbow Uncap'
   );
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   const selected = target.locator('.selected-goal');
   await expect(selected).toHaveCount(2);
   await expect(selected.first().locator('.individual-chance')).toHaveText('77.8%');
@@ -318,7 +319,7 @@ test('Planner rate-up goals preserve copies, crystal details and shared odds acr
     page.viewportSize()!.width
   );
   await page.reload();
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await expect(kitasan.getByRole('status')).toHaveText('5');
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   await picker.getByRole('button', { name: 'Remove Kitasan Black', exact: true }).click();
@@ -329,7 +330,7 @@ test('Planner rate-up goals preserve copies, crystal details and shared odds acr
   await expect(target.locator('.goal-preview')).toHaveCount(0);
   await expect(detailed).toHaveCount(0);
   await page.reload();
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await expect(selected).toHaveCount(0);
 });
 
@@ -341,7 +342,7 @@ test('Planner unavailable rates stay editable and detailed odds fit a narrow mob
   await page.goto('/timeline?tab=carat-planner');
   const target = page.locator('[data-target-id="support-goals"]');
   await expect(target.locator('.goal-chance')).toContainText('Rates unavailable');
-  await target.locator('.pickup-summary').click();
+  await setPickupDetails(target, true);
   await target.locator('.advanced-odds>summary').click();
   await expect(
     target.getByText('Published pickup rates are unavailable for the selected goals.')

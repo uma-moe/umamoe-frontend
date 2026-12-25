@@ -1,3 +1,4 @@
+import { setPickupDetails } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockTimeline } from './fixtures/api';
 import { plannerControlsPlan } from './fixtures/planner-controls';
@@ -90,7 +91,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.getByLabel('Paid banner', { exact: true })).toBeVisible();
   await expect(target.locator('.goal-chance')).toContainText('100.0%');
   await target.screenshot({ path: info.outputPath('step-up-collapsed.png') });
-  await target.getByLabel(`Pickup goals for ${event.title}`, { exact: true }).click();
+  await setPickupDetails(target, true);
   await expect(target.locator('.selected-goal')).toHaveCount(1);
   await expect(target.getByRole('button', { name: 'Choose rate-ups' })).toHaveCount(0);
   const advanced = target.locator('.advanced-odds');
@@ -134,7 +135,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(progress).toContainText('1,200 paid Carats');
   await expect(target.locator('.funding')).toContainText('20 planned pulls');
   await expect(target.locator('.goal-previews')).toContainText('2 copies required');
-  await target.getByLabel(`Pickup goals for ${event.title}`, { exact: true }).click();
+  await setPickupDetails(target, true);
   await target
     .getByRole('button', { name: 'Decrease desired copies of Chosen card', exact: true })
     .click();

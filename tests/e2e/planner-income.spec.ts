@@ -1,3 +1,4 @@
+import { expandBannerActions } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockPlannerIncome } from './fixtures/planner-income';
 import { mockTimeline } from './fixtures/api';
@@ -155,6 +156,7 @@ test('Income summary includes every resource and dated reward through the last p
 
   await expect(summary.locator('[data-currency="free_jewels"] dd')).toHaveText('+3,800');
   const row = page.locator('[data-target-id="first"]');
+  await expandBannerActions(row);
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await row.getByLabel('Pull date', { exact: true }).fill('2026-09-10');
   await expect(summary).toContainText('Sep 1, 2026 – Sep 10, 2026');

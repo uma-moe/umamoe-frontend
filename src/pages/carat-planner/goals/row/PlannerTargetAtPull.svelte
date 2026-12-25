@@ -31,6 +31,7 @@
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
 
   interface Props {
+    expanded: boolean;
     target: PlannerTarget;
     bannerDates: string;
     projection: TargetProjection;
@@ -40,7 +41,8 @@
     onupdate?: (mutator: (target: PlannerTarget) => void) => void;
   }
 
-  let { target, projection, bannerDates, gacha, paidOnly, cardKind, onupdate }: Props = $props();
+  let { expanded, target, projection, bannerDates, gacha, paidOnly, cardKind, onupdate }: Props =
+    $props();
 
   const stepUp = $derived(gacha?.step_up);
   const ticketKind = $derived(
@@ -77,6 +79,13 @@
           ? `At start (${shortPullDate})`
           : `At end (${shortPullDate})`
   );
+
+  const compactTiming = $derived.by(() => {
+    if (target.pullTiming === 'custom') return 'Pull on ' + shortPullDate;
+    if (sameDayBanner) return 'Pull date';
+
+    return target.pullTiming === 'start' ? 'Pull at start' : 'Pull at end';
+  });
 
   const timingDescription = $derived(
     target.pullTiming === 'custom'
@@ -118,13 +127,29 @@
   }
 </script>
 
+{#snippet pullDate()}
+  <span class="pull-timing">
+    <span class="timing-long">{timingLabel}</span>
+    <span class="timing-short">{compactTiming}</span>
+    {#if onupdate}
+      <Icon
+        name="chevron"
+        size={11}
+      />
+    {/if}
+  </span>
+  <span class="banner-range">{bannerDates}</span>
+{/snippet}
+
 <div
   class="at-pull"
+  class:expanded
   aria-label={`Projected balance through ${timingDescription}: ${caratLabel}${paidOnly ? '' : ', ' + ticketLabel}`}
 >
   {#if onupdate}
     <InspectPopover
       label={`Pull date for ${target.title}`}
+      description={timingDescription + '. Banner dates ' + bannerDates}
       align="start"
     >
       {#snippet trigger()}
@@ -132,12 +157,7 @@
           class="pull-date-trigger"
           title={`Projected through ${timingDescription}. Click to change pull date.`}
         >
-          <span class="timing-long">{timingLabel}</span>
-          <span class="timing-short">{shortPullDate}</span>
-          <Icon
-            name="chevron"
-            size={11}
-          />
+          {@render pullDate()}
         </span>
       {/snippet}
       <div class="pull-date-popover">
@@ -170,7 +190,7 @@
       </div>
     </InspectPopover>
   {:else}
-    <small>{timingLabel}</small>
+    <span class="pull-date-readonly">{@render pullDate()}</span>
   {/if}
   <InspectPopover label={'Carat breakdown for ' + target.title}>
     {#snippet trigger()}
@@ -260,28 +280,37 @@
     --inspect-popover-width: 360px;
     --inspect-popover-padding: 10px;
   }
-  .at-pull > small {
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    font-weight: 700;
-    font-size: 9px;
-    white-space: nowrap;
+  .pull-date-trigger,
+  .pull-date-readonly {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    min-height: 36px;
+    width: var(--pull-date-width);
+    box-sizing: border-box;
+    font-size: 10px;
+    line-height: 1.1;
+    text-align: center;
   }
-  .pull-date-trigger {
+  .pull-timing {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    min-height: 32px;
-    padding-inline: 6px;
-    box-sizing: border-box;
+    white-space: nowrap;
+    font-weight: 700;
+    font-size: 11px;
+  }
+  .banner-range {
+    color: var(--text-secondary);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+  .pull-date-trigger {
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
-    color: var(--text-secondary);
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1.25;
-    white-space: nowrap;
+    color: var(--text-primary);
     transition:
       border-color var(--duration-fast),
       color var(--duration-fast);
@@ -351,7 +380,7 @@
     color: var(--text-secondary);
     font-weight: 500;
   }
-  @container planner-targets (width < 870px) or (width >= 1160px) {
+  @container planner-targets (700px <= width < 870px) or (width >= 1160px) {
     .balance-label {
       display: none;
     }
@@ -369,6 +398,11 @@
     .carat-balance img {
       width: 14px;
       height: 14px;
+    }
+  }
+  @container planner-targets (1160px <= width < 1248px) {
+    .carat-balance {
+      display: grid;
     }
   }
   .carat-balance.large {
@@ -394,13 +428,27 @@
       justify-self: start;
     }
   }
-  @container planner-targets (width < 870px) {
-    .pull-date-trigger {
-      padding-inline: 4px;
-    }
-  }
   @container planner-targets (width < 700px) {
+    .at-pull:not(.expanded) > :global(:last-child) {
+      display: none;
+    }
+    .at-pull.expanded > :global(:last-child) {
+      grid-area: auto;
+      grid-column: 1 / -1;
+      justify-self: stretch;
+      border-top: 1px solid var(--border-subtle);
+      margin-top: 2px;
+    }
+    .balance-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .balance-trigger .carat-balance {
+      display: inline-flex;
+    }
     .at-pull :global(.inspect .trigger) {
+      width: 100%;
       min-width: 0;
       min-height: 32px;
     }

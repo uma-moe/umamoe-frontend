@@ -1,3 +1,4 @@
+import { expandBannerActions, setPickupDetails } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockTimeline } from './fixtures/api';
 import { detailRewards, detailTimeline, mockTimelineDetails } from './fixtures/timeline-details';
@@ -120,11 +121,12 @@ test('Timeline and Planner preserve configured pulls and goals through remove, r
   await expect(target).toHaveCount(1);
   await target.locator('.stepper input').fill('330');
   await target.locator('.stepper input').blur();
+  await expandBannerActions(target);
   await target.getByRole('button', { name: 'Target options', exact: true }).click();
   await target.getByRole('checkbox', { name: 'Use tickets first' }).uncheck();
   await target.getByRole('checkbox', { name: 'Allow paid Carats' }).check();
   await target.getByRole('button', { name: 'Close Target options', exact: true }).click();
-  await target.getByRole('button', { name: /Pickup goals for/ }).click();
+  await setPickupDetails(target, true);
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose rate-ups', exact: true })
@@ -384,7 +386,7 @@ test('Carat Planner accepts the compatible banner query and remains contained on
   await expect(pickup.locator('.goal-identity')).toContainText('Mejiro McQueen');
   await expect(pickup.locator('.draw-odds > strong')).toContainText('86.6%');
   await expect(pickup.locator('.spark')).toHaveText('100.0% with 1 spark');
-  await page.locator('.target .pickup-summary').click();
+  await setPickupDetails(page.locator('.target'), true);
   await expect(page.getByText('Rate-up goals', { exact: true })).toBeVisible();
   await expect(page.getByText('Detailed odds')).toBeVisible();
   await page.locator('.advanced-odds>summary').click();

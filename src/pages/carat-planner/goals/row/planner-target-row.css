@@ -228,7 +228,8 @@
 .pull-heading {
   display: none;
 }
-.repeated-title .banner-heading {
+.projected .has-image .date,
+.repeated-title .banner-identity {
   display: none;
 }
 @container planner-targets (min-width: 1160px) {
@@ -246,9 +247,6 @@
   .date :global(svg) {
     display: none;
   }
-  .repeated-title .date {
-    font-size: 11px;
-  }
   .target {
     grid-template-areas:
       'title pickups pickups records'
@@ -260,7 +258,7 @@
   }
   /* Leave the end of the title track for the pull date. */
   .projected .target-title {
-    margin-inline-end: 64px;
+    margin-inline-end: calc(var(--pull-date-width) + 4px);
   }
   .target-title {
     --art-width: 156px;
@@ -278,9 +276,6 @@
   }
 }
 @container planner-targets (870px <= width < 1160px) {
-  .projected .target-title {
-    margin-inline-end: 110px;
-  }
   .target:not(.step-up) .pull-heading {
     display: block;
   }
@@ -288,25 +283,32 @@
 @container planner-targets (width < 700px) {
   .target {
     grid-template-areas:
-      'title title records actions'
-      'balance pulls funding funding'
-      'pickups pickups pickups pickups';
-    grid-template-columns: minmax(192px, 1fr) 80px 68px 68px;
-    grid-template-rows: auto auto minmax(42px, auto);
+      'title title actions'
+      'pickups pickups pickups'
+      'pulls funding funding';
+    grid-template-columns: 126px minmax(0, 1fr) 68px;
+    grid-template-rows: auto minmax(42px, auto) auto;
     gap: 3px 6px;
     padding: 3px 8px 4px;
-    contain-intrinsic-block-size: auto 130px;
+    contain-intrinsic-block-size: auto 128px;
   }
   .target.step-up {
-    grid-template-columns: minmax(192px, 1fr) minmax(118px, 0.75fr) 68px 68px;
+    grid-template-columns: minmax(126px, 0.9fr) minmax(0, 1fr) 68px;
+  }
+  .target.past {
+    grid-template-rows: auto;
   }
   .target-title {
     --art-width: 145px;
     --art-height: 39px;
     min-height: var(--art-height);
   }
+  .target:not(.step-up) .pull-heading {
+    display: block;
+  }
   .stepper {
     display: block;
+    flex: 0 0 80px;
   }
   .stepper :global(.ui-button) {
     display: none;
@@ -318,51 +320,18 @@
     padding: 6px 0;
   }
 }
-@container planner-targets (width < 496px) {
+@container planner-targets (336px <= width < 700px) {
   .target {
-    grid-template-areas:
-      'title title records'
-      'balance balance actions'
-      'pulls funding funding'
-      'pickups pickups pickups';
-    grid-template-columns: 122px minmax(0, 1fr) 68px;
-    grid-template-rows: auto auto auto minmax(42px, auto);
-    contain-intrinsic-block-size: auto 164px;
+    --pull-date-width: 110px;
   }
-  .target.step-up {
-    grid-template-columns: minmax(126px, 0.9fr) minmax(0, 1fr) 68px;
-  }
+}
+@container planner-targets (width < 496px) {
   .step-up .target-controls {
     --select-label-size: 11px;
   }
   .step-up .target-controls :global(.select-control) {
     padding-inline: 5px;
     gap: 2px;
-  }
-}
-@container planner-targets (336px <= width < 496px) {
-  /* The 80px pull field and the 68px pair of actions share a grid track. */
-  .target:not(.step-up) {
-    grid-template-areas:
-      'title title records records actions'
-      'balance pulls pulls funding funding'
-      'pickups pickups pickups pickups pickups';
-    grid-template-columns: minmax(0, 1fr) 44px 30px 32px 68px;
-    grid-template-rows: auto auto minmax(42px, auto);
-    contain-intrinsic-block-size: auto 128px;
-  }
-}
-@container planner-targets (width < 336px) {
-  .target:not(.step-up) .pull-heading {
-    display: block;
-  }
-  .target-controls .stepper {
-    flex: 0 0 80px;
-  }
-}
-@container planner-targets (width < 700px) {
-  .target.past {
-    grid-template-rows: auto;
   }
 }
 @media (max-width: 767px) {
