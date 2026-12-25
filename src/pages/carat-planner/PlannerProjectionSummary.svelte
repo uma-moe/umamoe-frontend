@@ -1,113 +1,170 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { PlannerIncomeProjection } from './income/planner-income-edits';
   import { itemIcon } from '@/lib/game-assets/art-links';
   import { availableCrystals, type PlanProjection } from '@/lib/carat-planner/carat-planner';
   import Icon from '@/components/Icon.svelte';
 
-  let { projection }: { projection: PlanProjection } = $props();
+  interface CrystalBalance {
+    item: number;
+    rarity: 'SSR' | 'SR';
+    crystals: number;
+    shards: number;
+  }
+
+  interface Props {
+    projection: PlanProjection;
+    startingCarats: number;
+    income: PlannerIncomeProjection;
+    lastPull: string;
+    loading: boolean;
+    expanded: boolean;
+    children: Snippet;
+  }
+
+  let { projection, startingCarats, income, lastPull, loading, expanded, children }: Props =
+    $props();
+
+  const shortDate = $derived(
+    new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+      new Date(income.through + 'T00:00:00Z')
+    )
+  );
+
+  const balances = $derived(projection.balances);
+  const paidShortfall = $derived(projection.requiredPaidJewels);
+  const totalShortfall = $derived(projection.totalShortfallJewels);
 </script>
+
+{#snippet crystalBalance({ item, rarity, crystals, shards }: CrystalBalance)}
+  <span class="crystal">
+    <img
+      src={itemIcon(item)}
+      alt=""
+    />
+    <b>{rarity}</b>
+    <strong>{availableCrystals(crystals, shards)}</strong>
+    <small>({Math.trunc(Math.max(0, shards)) % 20}/20)</small>
+  </span>
+{/snippet}
 
 <div
   class="overview"
   role="group"
   aria-label="Projection summary"
 >
-  <div class:short={projection.totalShortfallJewels > 0}>
-    <Icon name={projection.totalShortfallJewels ? 'warning' : 'check'} />
-    <span>
-      <strong>
-        {projection.requiredPaidJewels
-          ? projection.requiredPaidJewels.toLocaleString()
-          : projection.totalShortfallJewels
-            ? projection.totalShortfallJewels.toLocaleString()
-            : 'Funded'}
-      </strong>
-      <small>
-        {projection.requiredPaidJewels
-          ? 'Requires paid Carats'
-          : projection.totalShortfallJewels
-            ? 'Carats short'
-            : 'Plan status'}
-      </small>
-      {#if projection.requiredPaidJewels && projection.totalShortfallJewels > projection.requiredPaidJewels}
+  <div
+    class="budget"
+    class:preview={income.preview}
+  >
+    <div class="figures">
+      <div>
+        <strong>{startingCarats.toLocaleString('en-US')}</strong>
+        <small>Starting Carats</small>
+      </div>
+      <div class="income">
+        <strong>
+          {#if loading}
+            -
+          {:else}
+            {income.carats.toLocaleString('en-US', { signDisplay: 'exceptZero' })}
+          {/if}
+        </strong>
         <small>
-          Plus {(projection.totalShortfallJewels - projection.requiredPaidJewels).toLocaleString()} Carats
-          short
+          {#if income.preview}
+            30-day income preview
+          {:else}
+            Income by
+            <time
+              datetime={income.through}
+              title={lastPull}
+            >
+              <span class="full-date">{lastPull}</span>
+              <span class="short-date">{shortDate}</span>
+            </time>
+          {/if}
         </small>
+      </div>
+      {#if !income.preview}
+        <div>
+          <strong>{projection.plannedPulls.toLocaleString('en-US')}</strong>
+          <small>Planned pulls</small>
+        </div>
       {/if}
-    </span>
+    </div>
+    {#if !income.preview}
+      <div
+        class="funding"
+        class:short={totalShortfall > 0}
+      >
+        {#if loading}
+          <small>Updating budget…</small>
+        {:else if totalShortfall > 0}
+          <Icon
+            name="warning"
+            size={17}
+          />
+          <span>
+            <strong>{totalShortfall.toLocaleString('en-US')}</strong>
+            <small>Carats short in total</small>
+            {#if paidShortfall > 0}
+              <small class="paid">Includes {paidShortfall.toLocaleString('en-US')} paid</small>
+            {/if}
+          </span>
+        {:else}
+          <Icon
+            name="check"
+            size={17}
+          />
+          <span>
+            <strong>{balances.freeJewels.toLocaleString('en-US')}</strong>
+            <small>Free Carats left</small>
+            {#if balances.paidJewels > 0}
+              <small class="paid">{balances.paidJewels.toLocaleString('en-US')} paid left</small>
+            {/if}
+          </span>
+        {/if}
+      </div>
+    {/if}
+    {@render children()}
   </div>
-  <div
-    title={projection.balances.paidJewels > 0
-      ? `${projection.balances.freeJewels.toLocaleString()} free Carats, ${projection.balances.paidJewels.toLocaleString()} paid Carats remaining`
-      : undefined}
-  >
-    <Icon
-      name="diamond"
-      size={18}
-    />
-    <span>
-      <strong>{projection.balances.freeJewels.toLocaleString()}</strong>
-      <small>Carats left</small>
-    </span>
-  </div>
-  <div>
-    <Icon
-      name="ticket"
-      size={18}
-    />
-    <span>
-      <strong>
-        {(projection.balances.umaTickets + projection.balances.supportTickets).toLocaleString()}
-      </strong>
-      <small>Tickets left</small>
-    </span>
-  </div>
-  <div
-    class="crystals"
-    aria-label="Uncap crystals"
-    title="Completed Uncap Crystals plus progress toward the next one. Every 20/20 shards crafts one more crystal."
-  >
-    <span
-      class="crystal-art"
-      aria-hidden="true"
-    >
-      <img
-        src={itemIcon(144)}
-        alt=""
-      />
-      <img
-        src={itemIcon(145)}
-        alt=""
-      />
-    </span>
-    <strong class="crystal-values">
+  {#if expanded}
+    <div class="resources">
+      <strong>{income.preview ? 'Available' : 'After pulls'}</strong>
+      {#if totalShortfall > 0}
+        <span>
+          {balances.freeJewels.toLocaleString('en-US')} free Carats,
+          {balances.paidJewels.toLocaleString('en-US')} paid
+        </span>
+      {/if}
       <span>
-        <b>SSR</b>
-        {availableCrystals(
-          projection.balances.rainbowFullCrystals,
-          projection.balances.rainbowCrystals
-        )}
-        <small>
-          ({Math.trunc(Math.max(0, projection.balances.rainbowCrystals)) % 20}/20)
-        </small>
+        <Icon
+          name="ticket"
+          size={15}
+        />
+        {(balances.umaTickets + balances.supportTickets).toLocaleString('en-US')} tickets
       </span>
-      <span>
-        <b>SR</b>
-        {availableCrystals(projection.balances.goldFullCrystals, projection.balances.goldCrystals)}
-        <small>({Math.trunc(Math.max(0, projection.balances.goldCrystals)) % 20}/20)</small>
+      <span
+        class="crystals"
+        role="group"
+        aria-label="Uncap crystals"
+        title="Uncap Crystals and shards toward the next crystal. Every 20 shards makes one crystal."
+      >
+        {@render crystalBalance({
+          item: 144,
+          rarity: 'SSR',
+          crystals: balances.rainbowFullCrystals,
+          shards: balances.rainbowCrystals
+        })}
+        {@render crystalBalance({
+          item: 145,
+          rarity: 'SR',
+          crystals: balances.goldFullCrystals,
+          shards: balances.goldCrystals
+        })}
       </span>
-    </strong>
-  </div>
-  <div>
-    <Icon
-      name="timeline"
-      size={18}
-    />
-    <span>
-      <strong>{projection.plannedPulls.toLocaleString()}</strong>
-      <small>Planned pulls</small>
-    </span>
-  </div>
+    </div>
+  {/if}
 </div>
 
 <style>

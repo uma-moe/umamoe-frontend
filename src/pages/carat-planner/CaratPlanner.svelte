@@ -40,7 +40,6 @@
   import { withCurrentPlan } from './planner-collection';
   import { plannerCloudSync, startPlannerCloudSync } from './planner-state';
   import PlannerBannerPicker from './PlannerBannerPicker.svelte';
-  import PlannerProjectionSummary from './PlannerProjectionSummary.svelte';
   import PlannerManager from './manager/PlannerManager.svelte';
   import PlannerSetup from './setup/PlannerSetup.svelte';
   import PlannerForecastChart, {
@@ -442,8 +441,7 @@
       bind:importError
       onpublish={publish}
       oncommit={commit}
-    />
-    <div class="workbench">
+    >
       <PlannerBannerPicker
         {events}
         projectionStart={plan.projectionStartDate}
@@ -452,8 +450,18 @@
         bind:query={eventSearch}
         onadd={addEvent}
       />
-      <PlannerProjectionSummary {projection} />
-    </div>
+    </PlannerManager>
+    <PlannerSetup
+      {projection}
+      {plan}
+      {events}
+      {resources}
+      {effectiveRewards}
+      {incomeGroups}
+      income={incomeProjection}
+      loading={loader.loading}
+      oncommit={commit}
+    />
   </section>
   {#if cloudStatus.kind === 'reverted'}
     <div
@@ -553,16 +561,6 @@
       {/if}
     </section>
   {/if}
-  <PlannerSetup
-    {plan}
-    {events}
-    {resources}
-    {effectiveRewards}
-    {incomeGroups}
-    income={incomeProjection}
-    loading={loader.loading}
-    oncommit={commit}
-  />
   {#if activeTargets.length && forecastPlacement === 'above'}
     <PlannerForecastChart
       {plan}

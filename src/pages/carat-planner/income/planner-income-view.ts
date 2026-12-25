@@ -445,14 +445,16 @@ export function summarizePlannerIncome(ledger: readonly PlannerLedgerEntry[]) {
         formatted: signedIncome.format(amounts[item.currency]!)
       }));
 
+  const carats = (totals.free_jewels ?? 0) + (totals.paid_jewels ?? 0);
   const combined = [
-    ['Carats', (totals.free_jewels ?? 0) + (totals.paid_jewels ?? 0)],
+    ['Carats', carats],
     ['tickets', (totals.uma_ticket ?? 0) + (totals.support_ticket ?? 0)],
     ['shards', (totals.rainbow_crystal ?? 0) + (totals.gold_crystal ?? 0)],
     ['Uncap Crystals', (totals.rainbow_full_crystal ?? 0) + (totals.gold_full_crystal ?? 0)]
   ] as const;
 
   return {
+    carats,
     resources: resources(totals),
     totalLabel:
       combined

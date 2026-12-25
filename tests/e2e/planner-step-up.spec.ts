@@ -1,3 +1,4 @@
+import { setPickupDetails } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockTimeline } from './fixtures/api';
 import { plannerControlsPlan } from './fixtures/planner-controls';
@@ -78,11 +79,11 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.locator('.funding')).toContainText('50 planned pulls');
   await expect(target.locator('.funding')).toContainText('Requires 2,801 paid Carats');
   await expect(
-    page.getByRole('group', { name: 'Projection summary' }).locator('strong').first()
+    page.getByRole('group', { name: 'Projection summary' }).locator('.funding strong')
   ).toHaveText('2,801');
 
   await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
-    'Requires paid Carats'
+    'Includes 2,801 paid'
   );
 
   await expect(target.locator('.pickup-details')).toHaveCount(1);
@@ -90,7 +91,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.getByLabel('Paid banner', { exact: true })).toBeVisible();
   await expect(target.locator('.goal-chance')).toContainText('100.0%');
   await target.screenshot({ path: info.outputPath('step-up-collapsed.png') });
-  await target.getByLabel(`Pickup goals for ${event.title}`, { exact: true }).click();
+  await setPickupDetails(target, true);
   await expect(target.locator('.selected-goal')).toHaveCount(1);
   await expect(target.getByRole('button', { name: 'Choose rate-ups' })).toHaveCount(0);
   const advanced = target.locator('.advanced-odds');
@@ -119,19 +120,22 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   const progress = target.getByRole('combobox', { name: 'Step-up progress', exact: true });
   await progress.click();
   await target
-    .getByRole('option', { name: 'Step 2 (20 pulls, 1,200 paid Carats)', exact: true })
+    .getByRole('option', { name: 'Step 2 (20 pulls) 1,200 paid Carats', exact: true })
     .click();
 
   await expect(target.locator('.funding')).toContainText('20 planned pulls');
   await expect(target.locator('.funding')).toContainText('Paid cost covered');
   await expect(advanced).toContainText('do not reach a guaranteed card choice');
   await expect(target.locator('.goal-chance')).toContainText('0.2%');
-  await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText('Funded');
+  await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
+    'Free Carats left'
+  );
   await page.reload();
-  await expect(progress).toContainText('Step 2 (20 pulls');
+  await expect(progress).toContainText('Step 2 (20 pulls)');
+  await expect(progress).toContainText('1,200 paid Carats');
   await expect(target.locator('.funding')).toContainText('20 planned pulls');
   await expect(target.locator('.goal-previews')).toContainText('2 copies required');
-  await target.getByLabel(`Pickup goals for ${event.title}`, { exact: true }).click();
+  await setPickupDetails(target, true);
   await target
     .getByRole('button', { name: 'Decrease desired copies of Chosen card', exact: true })
     .click();
@@ -153,7 +157,7 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
 
   await target.getByRole('combobox', { name: 'Actual step-up progress', exact: true }).click();
   await target
-    .getByRole('option', { name: 'Step 1 (10 pulls, 500 paid Carats)', exact: true })
+    .getByRole('option', { name: 'Step 1 (10 pulls) 500 paid Carats', exact: true })
     .click();
 
   await expect(target.locator('.funding')).toContainText('10 / 20 done');
@@ -171,7 +175,8 @@ test('Step-ups share banner goal controls, budget paid steps and survive reload'
   await expect(target.locator('.goal-chance > strong')).toHaveText('0/1 goals met');
   await actualCopies.fill('');
   await expect(target.locator('.goal-chance > strong')).toHaveText('Copies not recorded');
-  await expect(progress).toContainText('Step 2 (20 pulls');
+  await expect(progress).toContainText('Step 2 (20 pulls)');
+  await expect(progress).toContainText('1,200 paid Carats');
   await target
     .getByRole('dialog', { name: 'Actual results', exact: true })
     .screenshot({ path: info.outputPath('actual-step-up.png') });
@@ -243,14 +248,14 @@ test('ordinary paid banners can be added, show paid shortfalls and respect their
   await page.goto('/timeline?tab=carat-planner');
   const target = page.locator('article.target');
   await expect(target.locator('.funding')).toContainText('10 planned pulls');
-  await expect(target.locator('.funding')).toContainText('Requires 1 paid Carats');
+  await expect(target.locator('.funding')).toContainText('Requires 1 paid Carat');
   await expect(target.locator('.goal-chance')).toContainText('56.4%');
   await expect(
-    page.getByRole('group', { name: 'Projection summary' }).locator('strong').first()
+    page.getByRole('group', { name: 'Projection summary' }).locator('.funding strong')
   ).toHaveText('1');
 
   await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
-    'Requires paid Carats'
+    'Includes 1 paid'
   );
 
   await expect(target.getByLabel('Paid banner', { exact: true })).toBeVisible();
@@ -270,7 +275,7 @@ test('ordinary paid banners can be added, show paid shortfalls and respect their
   await page.reload();
   await expect(target.locator('.funding')).toContainText('Requires 1,500 paid Carats');
   await expect(
-    page.getByRole('group', { name: 'Projection summary' }).locator('strong').first()
+    page.getByRole('group', { name: 'Projection summary' }).locator('.funding strong')
   ).toHaveText('1,500');
 
   await expect(target.locator('.goal-chance')).toContainText('56.4%');

@@ -25,12 +25,15 @@
     type TargetProjection
   } from '@/lib/carat-planner/carat-planner';
   import Icon from '@/components/Icon.svelte';
+  import PlannerCaratBreakdown from './PlannerCaratBreakdown.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
 
   interface Props {
+    expanded: boolean;
     target: PlannerTarget;
+    bannerDates: string;
     projection: TargetProjection;
     gacha?: PlannerGachaEntry;
     paidOnly: boolean;
@@ -38,7 +41,8 @@
     onupdate?: (mutator: (target: PlannerTarget) => void) => void;
   }
 
-  let { target, projection, gacha, paidOnly, cardKind, onupdate }: Props = $props();
+  let { expanded, target, projection, bannerDates, gacha, paidOnly, cardKind, onupdate }: Props =
+    $props();
 
   const stepUp = $derived(gacha?.step_up);
   const ticketKind = $derived(
@@ -76,6 +80,13 @@
           : `At end (${shortPullDate})`
   );
 
+  const compactTiming = $derived.by(() => {
+    if (target.pullTiming === 'custom') return 'Pull on ' + shortPullDate;
+    if (sameDayBanner) return 'Pull date';
+
+    return target.pullTiming === 'start' ? 'Pull at start' : 'Pull at end';
+  });
+
   const timingDescription = $derived(
     target.pullTiming === 'custom'
       ? `custom pull date ${fullPullDate}`
@@ -98,8 +109,11 @@
     (projection.freeJewelsAfter ?? 0) + (projection.paidJewelsAfter ?? 0)
   );
 
+  const paidReserved = $derived(
+    !paidOnly && !target.allowPaidJewels && projection.balanceBefore.paidJewels > 0
+  );
   const caratLabel = $derived(
-    `${caratsBefore.toLocaleString()} Carats through ${timingDescription} (${projection.balanceBefore.freeJewels.toLocaleString()} free, ${projection.balanceBefore.paidJewels.toLocaleString()} paid), ${(caratsBefore - caratsAfter).toLocaleString()} spent, ${caratsAfter.toLocaleString()} remaining${!paidOnly && !target.allowPaidJewels && projection.balanceBefore.paidJewels > 0 ? '. Paid Carats are reserved and will not be spent.' : ''}`
+    `${caratsBefore.toLocaleString()} Carats through ${timingDescription} (${projection.balanceBefore.freeJewels.toLocaleString()} free, ${projection.balanceBefore.paidJewels.toLocaleString()} paid), ${(caratsBefore - caratsAfter).toLocaleString()} spent, ${caratsAfter.toLocaleString()} remaining${paidReserved ? '. Paid Carats are reserved and will not be spent.' : ''}`
   );
 
   function setPullTiming(value: string): void {
@@ -113,13 +127,29 @@
   }
 </script>
 
+{#snippet pullDate()}
+  <span class="pull-timing">
+    <span class="timing-long">{timingLabel}</span>
+    <span class="timing-short">{compactTiming}</span>
+    {#if onupdate}
+      <Icon
+        name="chevron"
+        size={10}
+      />
+    {/if}
+  </span>
+  <span class="banner-range">{bannerDates}</span>
+{/snippet}
+
 <div
   class="at-pull"
+  class:expanded
   aria-label={`Projected balance through ${timingDescription}: ${caratLabel}${paidOnly ? '' : ', ' + ticketLabel}`}
 >
   {#if onupdate}
     <InspectPopover
       label={`Pull date for ${target.title}`}
+      description={timingDescription + '. Banner dates ' + bannerDates}
       align="start"
     >
       {#snippet trigger()}
@@ -127,15 +157,12 @@
           class="pull-date-trigger"
           title={`Projected through ${timingDescription}. Click to change pull date.`}
         >
-          <span>{timingLabel}</span>
-          <Icon
-            name="chevron"
-            size={11}
-          />
+          {@render pullDate()}
         </span>
       {/snippet}
       <div class="pull-date-popover">
         <strong>Pull date</strong>
+        <small>{bannerDates}</small>
         <SegmentedControl
           label={`Pull timing for ${target.title}`}
           compact
@@ -163,94 +190,138 @@
       </div>
     </InspectPopover>
   {:else}
-    <small>{timingLabel}</small>
+    <span class="pull-date-readonly">{@render pullDate()}</span>
   {/if}
-  <span
-    class="carat-balance"
-    title={caratLabel}
-  >
-    <img
-      src={itemIcon(43)}
-      width="18"
-      height="18"
-      alt="Carats"
-    />
-    <b>{caratsBefore.toLocaleString()}</b>
-    <em>→ {caratsAfter.toLocaleString()}</em>
-  </span>
-  {#if !paidOnly}
-    <span title={ticketLabel}>
-      <img
-        src={itemIcon(ticketKind === 'support' ? 111 : 41)}
-        width="18"
-        height="18"
-        alt=""
-      />
-      <b>{ticketCount}</b>
-      {#if projection.ticketPulls}
-        <em>→ {ticketCount - projection.ticketPulls}</em>
-      {/if}
-    </span>
-    {#if cardKind === 'support' && !stepUp}
-      {#each ['rainbow', 'gold'] as kind}
+  <InspectPopover label={'Carat breakdown for ' + target.title}>
+    {#snippet trigger()}
+      <span class="balance-trigger">
+        <span class="balance-label">Carats before and after</span>
         <span
-          title={`${kind === 'rainbow' ? 'Rainbow' : 'Gold'} Uncap Crystals available on ${fullPullDate}`}
+          class="carat-balance"
+          class:large={caratsBefore >= 100000}
+          title={caratLabel}
         >
           <img
-            src={itemIcon(kind === 'rainbow' ? 144 : 145)}
+            src={itemIcon(43)}
+            width="18"
+            height="18"
+            alt="Carats"
+          />
+          <b>{caratsBefore.toLocaleString()}</b>
+          <em>→ {caratsAfter.toLocaleString()}</em>
+          <Icon
+            name="chevron"
+            size={12}
+          />
+        </span>
+      </span>
+    {/snippet}
+    <PlannerCaratBreakdown
+      {projection}
+      {fullPullDate}
+      {paidOnly}
+      {paidReserved}
+    />
+    {#if !paidOnly}
+      <div class="resource-details">
+        <span title={ticketLabel}>
+          <img
+            src={itemIcon(ticketKind === 'support' ? 111 : 41)}
             width="18"
             height="18"
             alt=""
           />
-          <b>
-            {kind === 'rainbow'
-              ? availableCrystals(
-                  projection.balanceBefore.rainbowFullCrystals,
-                  projection.balanceBefore.rainbowCrystals
-                )
-              : availableCrystals(
-                  projection.balanceBefore.goldFullCrystals,
-                  projection.balanceBefore.goldCrystals
-                )}
-          </b>
+          <span>{ticketKind === 'support' ? 'Support' : 'Trainee'} tickets</span>
+          <b>{ticketCount}</b>
+          {#if projection.ticketPulls}
+            <em>→ {ticketCount - projection.ticketPulls}</em>
+          {/if}
         </span>
-      {/each}
+        {#if cardKind === 'support' && !stepUp}
+          {#each ['rainbow', 'gold'] as kind}
+            <span
+              title={`${kind === 'rainbow' ? 'Rainbow' : 'Gold'} Uncap Crystals available on ${fullPullDate}`}
+            >
+              <img
+                src={itemIcon(kind === 'rainbow' ? 144 : 145)}
+                width="18"
+                height="18"
+                alt=""
+              />
+              <b>
+                {kind === 'rainbow'
+                  ? availableCrystals(
+                      projection.balanceBefore.rainbowFullCrystals,
+                      projection.balanceBefore.rainbowCrystals
+                    )
+                  : availableCrystals(
+                      projection.balanceBefore.goldFullCrystals,
+                      projection.balanceBefore.goldCrystals
+                    )}
+              </b>
+            </span>
+          {/each}
+        {/if}
+      </div>
     {/if}
-  {/if}
+  </InspectPopover>
 </div>
 
 <style>
   .at-pull {
-    grid-column: 1/-1;
-    display: flex;
+    grid-area: balance;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: var(--timing-columns);
     align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    --inspect-popover-width: 360px;
+    --inspect-popover-padding: 10px;
+  }
+  .pull-date-trigger,
+  .pull-date-readonly {
+    display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    justify-content: center;
+    align-items: center;
+    align-content: space-evenly;
+    column-gap: 6px;
+    min-height: var(--row-control-height);
+    width: 100%;
+    box-sizing: border-box;
     font-size: 10px;
+    line-height: 10px;
+    text-align: center;
   }
-  .at-pull > small {
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    font-weight: 700;
-    font-size: 9px;
-    white-space: nowrap;
-  }
-  .pull-date-trigger {
+  .pull-timing {
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    padding: 2px 6px;
+    white-space: nowrap;
+    font-weight: 700;
+    font-size: 11px;
+  }
+  .banner-range {
+    color: var(--text-secondary);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+  .at-pull > :global(.inspect:first-child .trigger) {
+    width: 100%;
+  }
+  .pull-date-trigger {
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
-    color: var(--text-secondary);
-    font-size: 9.5px;
-    font-weight: 700;
-    line-height: 1.25;
-    white-space: nowrap;
+    color: var(--text-primary);
     transition:
       border-color var(--duration-fast),
       color var(--duration-fast);
+  }
+  .timing-short {
+    display: none;
   }
   .pull-date-trigger:hover {
     border-color: var(--border-secondary);
@@ -268,7 +339,25 @@
     font-size: 11px;
     line-height: 1.35;
   }
-  .at-pull > span {
+  .balance-trigger {
+    display: grid;
+    gap: 3px;
+  }
+  .balance-label {
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  .resource-details {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .carat-balance:hover {
+    color: var(--accent-primary);
+  }
+  .carat-balance,
+  .resource-details > span {
     display: inline-flex;
     align-items: center;
     gap: 3px;
@@ -282,17 +371,92 @@
   }
   .at-pull em {
     font-style: normal;
-    color: var(--text-secondary);
+    font-weight: 700;
   }
-  @media (max-width: 767px) {
+  .carat-balance {
+    font-size: 12px;
+    padding: 1px 0;
+    row-gap: 0;
+    line-height: 1.15;
+    text-align: right;
+    background: transparent;
+  }
+  .carat-balance b {
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  @container planner-targets (700px <= width < 870px) or (width >= 1160px) {
+    .balance-label {
+      display: none;
+    }
+  }
+  @container planner-targets (width < 870px) or (1160px <= width < 1248px) {
+    .timing-long {
+      display: none;
+    }
+    .timing-short {
+      display: inline;
+    }
+    .carat-balance {
+      font-size: 11px;
+    }
+    .carat-balance img {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  @container planner-targets (1160px <= width < 1248px) {
+    .carat-balance {
+      display: grid;
+    }
+  }
+  .carat-balance.large {
+    display: grid;
+  }
+  .carat-balance img,
+  .carat-balance :global(svg) {
+    grid-row: 1 / 3;
+  }
+  .carat-balance em {
+    grid-area: 2 / 2;
+  }
+  @container planner-targets (width < 1160px) {
     .at-pull {
-      grid-column: 1/-1;
-      grid-row: 2;
+      display: contents;
+    }
+    .at-pull > :global(:first-child) {
+      grid-area: title;
+      justify-self: end;
+      width: var(--pull-date-width);
+    }
+    .at-pull > :global(:last-child) {
+      grid-area: balance;
+      justify-self: start;
+    }
+  }
+  @container planner-targets (width < 700px) {
+    .at-pull:not(.expanded) > :global(:last-child) {
+      display: none;
+    }
+    .at-pull.expanded > :global(:last-child) {
+      grid-area: auto;
+      grid-column: 1 / -1;
+      justify-self: stretch;
+      border-top: 1px solid var(--border-subtle);
       margin-top: 2px;
     }
+    .balance-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .balance-trigger .carat-balance {
+      display: inline-flex;
+    }
     .at-pull :global(.inspect .trigger) {
+      width: 100%;
       min-width: 0;
-      min-height: 24px;
+      min-height: var(--row-control-height);
     }
   }
 </style>

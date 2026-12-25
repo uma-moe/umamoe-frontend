@@ -12,6 +12,7 @@ export interface PickupGoalProbability {
   exchangeable: boolean;
   exchangeCopiesAvailable: number;
   randomCopiesNeeded: number;
+  drawProbability: number;
   probability: number;
 }
 
@@ -254,6 +255,15 @@ export function calculateMultiPickupProbability(
     const exchangeable = goal.exchangeable !== false;
     const exchangeCopiesAvailable = exchangeable ? sparkCopiesAvailable : 0;
     const randomCopiesNeeded = Math.max(0, requestedCopies - exchangeCopiesAvailable);
+    const rates = drawRates?.map((row) => row[index] ?? 0);
+    const chanceFromDraws = (copies: number) =>
+      rates ? varyingRateTail(rates, copies) : binomialTail(pulls, copies, pickupRate);
+
+    const drawProbability = chanceFromDraws(requestedCopies);
+    const probability = exchangeCopiesAvailable
+      ? chanceFromDraws(randomCopiesNeeded)
+      : drawProbability;
+
     return [
       {
         pickupId: Math.trunc(goal.pickupId),
@@ -262,12 +272,8 @@ export function calculateMultiPickupProbability(
         exchangeable,
         exchangeCopiesAvailable,
         randomCopiesNeeded,
-        probability: drawRates
-          ? varyingRateTail(
-              drawRates.map((rates) => rates[index]!),
-              randomCopiesNeeded
-            )
-          : binomialTail(pulls, randomCopiesNeeded, pickupRate)
+        drawProbability,
+        probability
       }
     ];
   });

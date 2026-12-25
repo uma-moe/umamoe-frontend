@@ -18,7 +18,8 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
             title: 'Featured banner',
             is_confirmed: true,
             planner_data_available: true,
-            global_release_date: '2026-09-01T00:00:00Z',
+            global_release_date: '2026-12-24T00:00:00Z',
+            estimated_end_date: '2027-01-03T00:00:00Z',
             image_path: 'assets/images/character/banner/2021_30002.webp'
           }
         ]
@@ -61,26 +62,83 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
   await expect
     .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
     .toBe(true);
-  for (const width of isMobile ? [390, 320] : [1536, 1301, 1024, 768]) {
+  await expect(image).toHaveAttribute('alt', 'Featured banner');
+  const dateButton = target.getByRole('button', { name: 'Pull date for Featured banner' });
+  await expect(dateButton).toHaveAccessibleDescription(
+    /Banner dates Dec 24, 2026\s*–\s*Jan 3, 2027/
+  );
+  const range = dateButton.locator('.banner-range');
+  await expect(range).toHaveText('Dec 24, 2026 – Jan 3, 2027');
+
+  const widths = isMobile ? [390, 360, 320] : [1920, 1536, 1301, 1280, 1024, 820, 768];
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expect(image).toHaveCSS('object-fit', 'contain');
-    const boxes = await target
-      .locator('.banner-media > img,.banner-identity,.target-controls')
-      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
 
-    const actions = (await target.locator('.banner-actions').boundingBox())!;
-    if (isMobile) expect(actions.y).toBeGreaterThanOrEqual(boxes[1].bottom);
-    else expect(actions.x).toBeGreaterThanOrEqual(boxes[1].right);
-    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
-    expect(boxes[1].right).toBeLessThanOrEqual(width);
-    const header = (await target.locator('.target-title').boundingBox())!;
-    expect(header.x + header.width - actions.x - actions.width).toBeCloseTo(10, 0);
-    expect(
-      boxes[2].x >= header.x + header.width - 1 || boxes[2].y >= header.y + header.height - 1
-    ).toBe(true);
-    expect(await target.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await expect(range).toBeVisible();
+    const bounds = await target.evaluate((row) => {
+      function rect(selector: string) {
+        const node = row.querySelector(selector);
+        if (!node) throw new Error('Missing ' + selector);
+
+        const { left, right, top, bottom, width, height } = node.getBoundingClientRect();
+        return { left, right, top, bottom, width, height };
+      }
+
+      return {
+        artwork: rect('.banner-media img'),
+        title: rect('.target-title'),
+        date: rect('.date'),
+        timing: rect('.at-pull .trigger'),
+        expand: rect('.action-disclosure .ui-button'),
+        pickups: rect('.pickup-cell'),
+        actions: rect('.target-actions > .ui-button'),
+        controls: rect('.target-controls'),
+        fits: row.scrollWidth <= row.clientWidth,
+        height: row.getBoundingClientRect().height
+      };
+    });
+
+    const { artwork, title, date, timing, expand, pickups, actions, controls } = bounds;
+    expect(artwork.left).toBe(title.left);
+    expect(artwork.width).toBeGreaterThan(100);
+    expect(artwork.right).toBeLessThanOrEqual(timing.left);
+    expect(timing.height).toBe(32);
+    expect(timing.top).toBeLessThan(artwork.bottom);
+    expect(timing.bottom).toBeGreaterThan(artwork.top);
+    expect(timing.right).toBeLessThanOrEqual(actions.left);
+    if (expand.width > 0) {
+      expect(timing.left - artwork.right).toBeCloseTo(6, 0);
+      expect(expand.left - timing.right).toBeCloseTo(6, 0);
+      for (const button of [expand, actions]) {
+        expect(button.height).toBe(timing.height);
+        expect(button.top).toBeCloseTo(timing.top, 0);
+      }
+    }
+
+    if (date.width > 0) {
+      expect(date.left).toBeGreaterThanOrEqual(artwork.right);
+      expect(date.right).toBeLessThanOrEqual(timing.left);
+    }
+
+    if (await page.locator('.target-list .banner-headings').isVisible()) {
+      expect(artwork.width).toBeGreaterThanOrEqual(160);
+      expect(artwork.height).toBeGreaterThanOrEqual(42);
+      expect(artwork.right).toBeLessThanOrEqual(pickups.left);
+      expect(bounds.height).toBeLessThanOrEqual(56);
+    } else {
+      expect(controls.top).toBeGreaterThanOrEqual(artwork.bottom);
+      expect(artwork.height).toBeGreaterThanOrEqual(32);
+    }
+
+    expect(bounds.fits).toBe(true);
     await target.screenshot({ path: info.outputPath(`planner-banner-${width}.png`), scale: 'css' });
   }
+
+  await image.dispatchEvent('error');
+  await expect(image).toHaveCount(0);
+  await expect(target.getByText('Featured banner', { exact: true })).toBeVisible();
+  await expect(target.locator('.date')).toBeVisible();
 });
 
 test('Timeline preserves grouped-event expansion, marker order, spacing and the mobile filter sheet', async ({

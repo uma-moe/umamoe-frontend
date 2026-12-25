@@ -1,5 +1,6 @@
+import { expandBannerActions } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
-import { mockTimeline } from './fixtures/api';
+import { mockTimeline, mockGameArt } from './fixtures/api';
 import { mockPlannerControls, plannerControlsPlan } from './fixtures/planner-controls';
 
 test('Planner Balance keeps Angular resource groups, editable values and compact mobile controls', async ({
@@ -118,6 +119,9 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   );
 
   await expect(page.getByText('Before plan start', { exact: true })).toHaveCount(2);
+  const settings = page.getByRole('button', { name: 'Banner settings', exact: true });
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await settings.click();
   const bulk = page.getByRole('group', { name: 'Apply settings to every planned banner' });
   const timing = bulk.getByRole('combobox', { name: 'Pull on', exact: true });
   const paid = bulk.getByRole('combobox', { name: 'Paid Carats', exact: true });
@@ -158,6 +162,7 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   }
 
   const custom = page.locator('[data-target-id="custom"]');
+  await expandBannerActions(custom);
   await custom.getByRole('button', { name: 'Target options', exact: true }).click();
   await custom.getByRole('checkbox', { name: 'Allow paid Carats' }).uncheck();
   await custom.getByRole('button', { name: 'Close Target options', exact: true }).click();
@@ -165,6 +170,7 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   await timing.click();
   await bulk.getByRole('option', { name: 'Banner end', exact: true }).click();
   await page.reload();
+  await settings.click();
   await expect(timing).toHaveText('Banner end');
   await expect(paid).toHaveText('Mixed');
   await page
@@ -181,7 +187,7 @@ test('Planner bulk settings preserve disabled targets, reorder pulls and restore
   await bulk.screenshot({ path: testInfo.outputPath('planner-bulk-320.png') });
 });
 
-test('Planner target controls retain desktop steppers, compact mobile input, options and Uncap Crystal limits', async ({
+test('Planner target controls support desktop and mobile pull steppers, options and Uncap Crystal limits', async ({
   page,
   isMobile
 }, testInfo) => {
@@ -218,7 +224,14 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
     'aria-label',
     /7 support tickets available on Sep 10, 2026, 7 used and 0 remaining/
   );
+  if (isMobile) await expect(row.locator('.carat-balance')).toBeHidden();
+  await expandBannerActions(row);
+  await row.getByRole('button', { name: /Carat breakdown for/ }).click();
   await expect(row.getByTitle('Rainbow Uncap Crystals available on Sep 10, 2026')).toHaveText('2');
+  await page.keyboard.press('Escape');
+  const range = row.locator('.pull-date-trigger .banner-range');
+  await expect(range).toBeVisible();
+  await expect(range).toHaveText('Sep 1 – 10, 2026');
   await expect(row.locator('.pull-date-trigger')).toContainText('At end (Sep 10)');
   await expect
     .poll(() =>
@@ -232,29 +245,49 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
         )
     )
     .toBe(true);
+
+  const addTen = row.getByRole('button', { name: 'Add 10 pulls' });
+  const removeTen = row.getByRole('button', { name: 'Remove 10 pulls' });
+  const addHundred = row.getByRole('button', { name: 'Add 100 pulls' });
+  const removeHundred = row.getByRole('button', { name: 'Remove 100 pulls' });
+
   if (isMobile) {
-    await expect(row.getByRole('button', { name: 'Add 100 pulls' })).toBeHidden();
-    expect((await pulls.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+    await expect(addHundred).toBeHidden();
+    await expect(removeHundred).toBeHidden();
+    await expect(row.locator('.stepper .number-controls')).toBeHidden();
   } else {
-    await row.getByRole('button', { name: 'Add 100 pulls' }).click();
+    await addHundred.click();
     await expect(pulls).toHaveValue('110');
-    await row.getByRole('button', { name: 'Add 10 pulls' }).click();
-    await expect(pulls).toHaveValue('120');
-    await row.getByRole('button', { name: 'Remove 10 pulls' }).click();
-    await expect(pulls).toHaveValue('110');
-    await row.getByRole('button', { name: 'Remove 100 pulls' }).click();
+    await removeHundred.click();
     await expect(pulls).toHaveValue('10');
   }
+
+  await pulls.fill('5');
+  await addTen.click();
+  await expect(pulls).toHaveValue('15');
+  await removeTen.click();
+  await expect(pulls).toHaveValue('5');
+  await removeTen.click();
+  await expect(pulls).toHaveValue('0');
+  await expect(removeTen).toBeDisabled();
+  if (!isMobile) await expect(removeHundred).toBeDisabled();
 
   await pulls.fill('6000');
   await pulls.blur();
   await expect(pulls).toHaveValue('5000');
-  if (!isMobile) await expect(row.getByRole('button', { name: 'Add 10 pulls' })).toBeDisabled();
-  await pulls.fill('0');
-  await pulls.blur();
-  if (!isMobile) await expect(row.getByRole('button', { name: 'Remove 100 pulls' })).toBeDisabled();
+  await expect(addTen).toBeDisabled();
+
   await pulls.fill('330');
   await pulls.blur();
+  await expandBannerActions(row);
+  await row.getByRole('button', { name: 'Target options', exact: true }).click();
+  const crystalCounters = row.locator('.crystal-stepper');
+  await expect(crystalCounters).toHaveCount(2);
+  const counters = await crystalCounters.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON())
+  );
+  expect(counters[0].y).toBe(counters[1].y);
+  expect(counters[0].right).toBeLessThan(counters[1].left);
   for (const color of ['Rainbow', 'Gold']) {
     const fewer = row.getByRole('button', { name: `Use one fewer ${color} Uncap Crystal` });
     const more = row.getByRole('button', { name: `Use one more ${color} Uncap Crystal` });
@@ -279,7 +312,6 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
     await expect(more).toBeDisabled();
   }
 
-  await row.getByRole('button', { name: 'Target options', exact: true }).click();
   const options = row.getByRole('dialog', { name: 'Target options', exact: true });
   const timing = options.getByRole('combobox', { name: 'Pull on', exact: true });
   await timing.click();
@@ -293,6 +325,7 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await page.keyboard.press('Escape');
   await expect(options).toBeHidden();
   await expect(row.locator('.pull-date-trigger')).toContainText('Pull on Sep 9');
+  await expect(range).toHaveText('Sep 1 – 10, 2026');
   await row
     .getByRole('button', { name: 'Pull date for Kitasan Black Support Pickup', exact: true })
     .click();
@@ -309,16 +342,17 @@ test('Planner target controls retain desktop steppers, compact mobile input, opt
   await expect(pullDateDialog).toBeHidden();
   await page.reload();
   await expect(pulls).toHaveValue('330');
+  await expandBannerActions(row);
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await expect(timing).toHaveText('Custom date');
   await expect(options.getByLabel('Pull date', { exact: true })).toHaveValue('2026-09-09');
   await expect(options.getByRole('checkbox', { name: 'Allow paid Carats' })).toBeChecked();
   await expect(options.getByRole('spinbutton', { name: 'Ticket limit' })).toHaveValue('3');
-  await options.getByRole('button', { name: 'Close Target options' }).click();
   for (const color of ['Rainbow', 'Gold'])
     await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveText(
       '20'
     );
+  await options.getByRole('button', { name: 'Close Target options' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     page.viewportSize()!.width
   );
@@ -411,11 +445,18 @@ test('Planner action combobox supports Added rows, keyboard selection, clear, es
   expect(await options.count()).toBeLessThan(40);
   const active = page.locator('#planner-banner-option-42');
   await expect(active).toBeVisible();
-  const bounds = await active.boundingBox(),
-    listBounds = await panel.boundingBox();
+  await expect
+    .poll(() =>
+      active.evaluate((option) => {
+        const list = option.closest('[role="listbox"]');
+        if (!list) throw new Error('Banner list is missing');
 
-  expect(bounds!.y).toBeGreaterThanOrEqual(listBounds!.y - 1);
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(listBounds!.y + listBounds!.height + 1);
+        const item = option.getBoundingClientRect();
+        const viewport = list.getBoundingClientRect();
+        return Math.max(viewport.top - item.top, item.bottom - viewport.bottom);
+      })
+    )
+    .toBeLessThanOrEqual(1);
   await panel.screenshot({ path: testInfo.outputPath('planner-banner-search.png') });
   await input.press('Enter');
   expect(
@@ -556,6 +597,7 @@ test('Planner supports Anniversary, Scenario, and Both era views with summaries 
   }, plan);
 
   await page.goto('/timeline?tab=carat-planner');
+  await page.getByRole('button', { name: 'Banner settings', exact: true }).click();
   const eraToolbar = page.getByRole('group', { name: 'Plan milestones and era filter' });
   await expect(eraToolbar).toBeVisible();
   await expect(
@@ -594,6 +636,7 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   isMobile
 }, testInfo) => {
   await mockTimeline(page);
+  await mockGameArt(page);
   await page.route('**/resources/test/banner_timeline.json*', (route) =>
     route.fulfill({
       json: {
@@ -611,6 +654,7 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
             id: 'b1',
             type: 'character_banner',
             title: 'Banner Alpha',
+            image_path: 'assets/images/character/banner/2021_30006.webp',
             global_release_date: '2026-09-15T00:00:00Z',
             jp_release_date: '2026-09-15T00:00:00Z',
             estimated_end_date: '2026-09-25T00:00:00Z',
@@ -620,6 +664,7 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
             id: 'b2',
             type: 'support_card_banner',
             title: 'Banner Beta',
+            image_path: 'assets/images/support/banner/2021_30011.webp',
             global_release_date: '2026-10-15T00:00:00Z',
             jp_release_date: '2026-10-15T00:00:00Z',
             estimated_end_date: '2026-10-25T00:00:00Z',
@@ -686,8 +731,33 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   }, plan);
 
   await page.goto('/timeline?tab=carat-planner');
+  const firstBanner = page.locator('[data-target-id="t1"]');
+  const artwork = firstBanner.locator('.banner-media img');
+  await expect(artwork).toBeVisible();
+  await expect(artwork).toHaveAttribute('src', /character\/banner\/2021_30006\.webp$/);
+  await expect(page.locator('[data-target-id="t2"] .banner-media img')).toBeVisible();
+  await expect(page.locator('[data-target-id="t3"] .banner-media')).toBeHidden();
+
+  await expect(artwork).toHaveAttribute('alt', 'Banner Alpha');
+  await expect(firstBanner.locator('.date')).toBeHidden();
+  const fallback = page.locator('[data-target-id="t3"] .banner-identity');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toContainText('Banner Gamma');
+
+  const pullDate = firstBanner.getByRole('button', {
+    name: 'Pull date for Banner Alpha',
+    exact: true
+  });
+  await pullDate.click();
+  await expect(firstBanner.locator('.pull-date-popover')).toContainText('Sep 15 – 25, 2026');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(0, 0);
+
   const forecast = page.getByRole('region', { name: 'Carat forecast', exact: true });
   await expect(forecast).toBeVisible();
+  await expect(forecast.locator('.forecast-collapsed-bar')).toBeVisible();
+  await expect(forecast.locator('.forecast-shortfall')).toContainText('Banner Beta');
+  await forecast.locator('.forecast-collapsed-bar').click();
   await expect(forecast.locator('svg').first()).toBeVisible();
   await expect(forecast.locator('.forecast-shortfall')).toContainText('Banner Beta');
   await expect(forecast.locator('.chart-host svg')).toBeVisible();
@@ -722,6 +792,17 @@ test('Carat forecast chart plots sawtooth drops, shortfall status, Pulls mode, p
   // Collapse and expand cleanly.
   await forecast.getByRole('button', { name: 'Collapse Carat forecast', exact: true }).click();
   await expect(forecast.locator('.forecast-collapsed-bar')).toBeVisible();
+  const shortfall = forecast.locator('.forecast-shortfall');
+  await expect(shortfall).toContainText('First shortfall');
+  await expect(shortfall.locator('strong')).toHaveText('15,450 Carats');
+  await expect(page.getByRole('group', { name: 'Projection summary' })).toContainText(
+    '27,150 Carats short in total'
+  );
+  if (isMobile) {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expect(shortfall.locator('strong')).toBeInViewport({ ratio: 1 });
+  }
+
   await forecast.locator('.forecast-collapsed-bar').click();
   await expect(forecast.locator('.chart-host svg')).toBeVisible();
 

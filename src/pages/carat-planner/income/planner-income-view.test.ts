@@ -112,6 +112,7 @@ it('summarizes scheduled income across currencies, competitive rewards and deduc
     }
   );
 
+  expect(summary.carats).toBe(4_690);
   expect(summary.totalLabel).toBe('+4,690 Carats, +13 tickets, +3 shards, +3 Uncap Crystals');
   expect(summary.sources.find((source) => source.label === 'Daily login')?.amountLabel).toBe(
     '+2,250 Free Carats'
@@ -126,6 +127,7 @@ it('summarizes scheduled income across currencies, competitive rewards and deduc
     '+650 Carats, +2 tickets'
   );
   expect(summarizePlannerIncome([])).toEqual({
+    carats: 0,
     resources: [],
     sources: [],
     totalLabel: '0 projected income'

@@ -130,7 +130,8 @@
           <p>
             {#if inferred}
               Estimated from standard banner rates.
-            {/if}Only selected featured cards count here.{#if distribution.guaranteedHits}
+            {/if}
+            Only selected featured cards count here.{#if distribution.guaranteedHits}
               Totals include {distribution.guaranteedHits} shared exchange {distribution.guaranteedHits ===
               1
                 ? 'copy'
