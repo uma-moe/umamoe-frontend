@@ -16,7 +16,8 @@
   let { plan, oncommit }: Props = $props();
 
   const currencyOptions = [
-    { value: 'free_jewels', label: 'Carats' },
+    { value: 'free_jewels', label: 'Free Carats' },
+    { value: 'paid_jewels', label: 'Paid Carats' },
     { value: 'uma_ticket', label: 'Uma ticket' },
     { value: 'support_ticket', label: 'Support ticket' },
     { value: 'rainbow_crystal', label: 'Rainbow Crystal Shard' },

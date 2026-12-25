@@ -90,6 +90,21 @@ export function requirement(goal: PlannerGoalView): string {
 }
 
 export function oddsLabel(name: string, odds?: PlannerGoalProjection): string {
-  if (odds?.probability === undefined) return `Odds unavailable for ${name}`;
-  return `${percent(odds.probability)} chance of at least ${odds.copiesNeededFromPulls} ${odds.copiesNeededFromPulls === 1 ? 'copy' : 'copies'} of ${name}${odds.crystalCopiesApplied ? `; ${odds.crystalCopiesApplied} ${odds.crystalKind === 'gold' ? 'Gold' : 'Rainbow'} Uncap Crystals supply the remaining limit breaks toward ${odds.desiredCopies} copies` : ''}`;
+  if (odds?.drawProbability === undefined) return 'Odds unavailable for ' + name;
+
+  const copies = odds.copiesNeededFromPulls;
+  const unit = copies === 1 ? 'copy' : 'copies';
+  const label =
+    percent(odds.drawProbability) +
+    ' chance of at least ' +
+    copies +
+    ' ' +
+    unit +
+    ' of ' +
+    name +
+    ' from draws';
+  if (!odds.crystalCopiesApplied) return label;
+
+  const crystal = odds.crystalKind === 'gold' ? 'Gold' : 'Rainbow';
+  return label + ', plus ' + odds.crystalCopiesApplied + ' ' + crystal + ' Uncap Crystals';
 }

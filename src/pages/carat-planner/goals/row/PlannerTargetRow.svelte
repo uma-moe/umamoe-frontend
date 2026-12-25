@@ -16,12 +16,13 @@
     paidBannerSteps,
     plannerCardKind
   } from '@/lib/carat-planner/gacha/planner-paid-banners';
-  import { itemIcon } from '@/lib/game-assets/art-links';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
   import {
+    arePlannerTargetGoalsMet,
     findGacha,
     findMergedPlannerTarget,
     findPlannerTargetEvent,
+    plannerPickupGoals,
     type PlannerDataBundle,
     type PlannerTarget,
     type TargetProjection
@@ -47,6 +48,9 @@
   interface Props {
     target: PlannerTarget;
     past?: boolean;
+    completed?: boolean;
+    highlighted?: boolean;
+    isActiveNow?: boolean;
     projection?: TargetProjection;
     resources: PlannerDataBundle;
     events: TimelineRecord[];
@@ -54,6 +58,7 @@
     preliminary?: TimelinePreliminarySummary | null;
     onopenpreliminary?: () => void;
     onswitchmerged?: (oldTargetId: string, destination: TimelineRecord) => void;
+    oneditoropenchange?: (open: boolean) => void;
     pickupCopyMemory: Map<string, number>;
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
     onremove: () => void;
@@ -62,6 +67,9 @@
   let {
     target,
     past = false,
+    completed = false,
+    highlighted = false,
+    isActiveNow = false,
     projection,
     resources,
     events,
@@ -69,12 +77,18 @@
     preliminary = null,
     onopenpreliminary,
     onswitchmerged,
+    oneditoropenchange,
     pickupCopyMemory,
     onupdate,
     onremove
   }: Props = $props();
 
+  let expanded = $state(false);
+  let unavailableImage = $state<string>();
+
   const event = $derived(findPlannerTargetEvent(target, events));
+  const imageSource = $derived(event?.image ?? target.imagePath);
+  const bannerImage = $derived(imageSource === unavailableImage ? undefined : imageSource);
   const mergedInto = $derived(
     event ? undefined : findMergedPlannerTarget(target, events)?.destination
   );
@@ -98,12 +112,34 @@
 
   const stepUp = $derived(gacha?.step_up);
   const pickupOptions = $derived(plannerPickupOptions(target, gacha, events, catalog));
-  const stepOptions = $derived(plannerStepOptions(stepUp));
+  const repeatsPickupNames = $derived.by(() => {
+    if (!bannerImage || past || !projection || paidOnly || isPreliminary || mergedInto)
+      return false;
 
-  function dateLabel(value?: string): string {
-    const date = new Date(`${value}T00:00:00Z`);
-    return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : 'Unknown';
-  }
+    const selected = plannerPickupGoals(target);
+    if (!selected.length || selected.length > 2) return false;
+
+    const names = pickupOptions
+      .filter((option) => selected.some((goal) => goal.pickupId === option.pickupId))
+      .map((option) => option.name);
+
+    return names.length === selected.length && displayTitle === names.join(' & ');
+  });
+
+  const stepOptions = $derived(plannerStepOptions(stepUp));
+  const allGoalsMet = $derived(
+    projection?.allGoalsMet ??
+      arePlannerTargetGoalsMet(target, gacha, resources.supportCardRarities)
+  );
+
+  const bannerDates = $derived.by(() => {
+    const start = new Date(target.bannerStart + 'T00:00:00Z');
+    const end = new Date(target.bannerEnd + 'T00:00:00Z');
+    if (!Number.isFinite(start.getTime())) return 'Dates unknown';
+    if (!Number.isFinite(end.getTime()) || end < start) return dateFormatter.format(start);
+
+    return dateFormatter.formatRange(start, end);
+  });
 
   function setPulls(pulls: number): void {
     onupdate(
@@ -119,132 +155,89 @@
 <article
   class="target"
   class:past
+  class:projected={Boolean(projection)}
+  class:completed={completed && !past}
+  class:step-up={Boolean(stepUp)}
+  class:highlighted
   class:is-preliminary={isPreliminary || Boolean(mergedInto)}
   data-target-id={target.id}
 >
   <div
     class="target-title"
-    class:has-image={Boolean(target.imagePath)}
+    class:has-image={Boolean(bannerImage)}
+    class:repeated-title={repeatsPickupNames}
+    title={displayTitle + ', ' + bannerDates}
   >
     <div class="banner-media">
-      {#if target.imagePath}
+      {#if bannerImage}
         <img
-          src={target.imagePath}
+          src={bannerImage}
           width="512"
-          height="125"
+          height="138"
           loading="lazy"
-          alt=""
+          alt={displayTitle}
+          onerror={() => (unavailableImage = bannerImage)}
         />
       {/if}
       {#if isPreliminary}
         <span class="preliminary-media-pill">PRELIMINARY</span>
       {/if}
     </div>
-    <div class="target-info">
-      <div class="banner-identity">
-        <div class="banner-heading">
-          <strong class:paid={paidOnly}>
-            {#if paidOnly}
-              <span
-                aria-label="Paid banner"
-                title="Paid banner"
-              >
-                <Icon
-                  name="paid"
-                  size={17}
-                />
-              </span>
-            {/if}{displayTitle}
-          </strong>
-          {#if isPreliminary}
-            <Badge tone="warning">Preliminary confirmed</Badge>
-          {:else if mergedInto}
-            <Badge tone="warning">Merged in preliminary data</Badge>
-          {/if}
-        </div>
-        <small class="date">
-          <Icon
-            name="calendar"
-            size={13}
-          />{dateLabel(target.bannerStart)} – {dateLabel(target.bannerEnd ?? target.bannerStart)}
-        </small>
-        {#if preliminarySummary}
-          <div class="preliminary-row-note">
-            <Icon
-              name="warning"
-              size={13}
-            />
-            <span>
-              Preliminary confirmed. Dates, pickups, and free pulls are still subject to change by
-              Cygames before official release.
-            </span>
-            {#if onopenpreliminary}
-              <button
-                type="button"
-                class="preliminary-row-link"
-                onclick={onopenpreliminary}
-              >
-                View changes
-              </button>
-            {/if}
-          </div>
+    {#if paidOnly}
+      <span
+        class="paid-icon"
+        aria-label="Paid banner"
+        title="Paid banner"
+      >
+        <Icon
+          name="paid"
+          size={17}
+        />
+      </span>
+    {/if}
+    <div class="banner-identity">
+      <div class="banner-heading">
+        <strong class:paid={paidOnly}>
+          {displayTitle}
+        </strong>
+        {#if isPreliminary}
+          <Badge tone="warning">Preliminary confirmed</Badge>
         {:else if mergedInto}
-          <div class="preliminary-row-note">
-            <Icon
-              name="warning"
-              size={13}
-            />
-            <span>
-              {`Absorbed into ${timelineDisplayTitle(mergedInto)} in preliminary data. Subject to change by Cygames.`}
-            </span>
-            {#if onswitchmerged}
-              <button
-                type="button"
-                class="preliminary-row-link"
-                onclick={() => onswitchmerged(target.id, mergedInto)}
-              >
-                Switch to merged banner
-              </button>
-            {/if}
-          </div>
+          <Badge tone="warning">Merged in preliminary data</Badge>
         {/if}
       </div>
-      <PlannerTargetRecords
-        {target}
-        {stepUp}
-        {stepOptions}
-        {maxPulls}
-        {paidOnly}
-        {cardKind}
-        {pickupOptions}
-        {onupdate}
-      />
-      {#if projection}
-        <PlannerTargetAtPull
-          {target}
-          {projection}
-          {gacha}
-          {paidOnly}
-          {cardKind}
-        />
-      {/if}
-      {#if target.notes}
-        <span
-          class="note-preview"
-          title={target.notes}
-        >
-          {target.notes}
-        </span>
-      {/if}
+      <small class="date">
+        <Icon
+          name="calendar"
+          size={13}
+        />{bannerDates}
+      </small>
     </div>
+    {#if target.notes}
+      <span
+        class="note-preview"
+        title={target.notes}
+      >
+        {target.notes}
+      </span>
+    {/if}
   </div>
+  {#if projection}
+    <PlannerTargetAtPull
+      {expanded}
+      {target}
+      {projection}
+      {bannerDates}
+      {gacha}
+      {paidOnly}
+      {cardKind}
+      {onupdate}
+    />
+  {/if}
   <div class="target-controls">
-    <div
-      class="pull-count"
-      class:step-progress={Boolean(stepUp)}
-    >
+    <div class="pull-count">
       <div class="pull-heading">
-        <span>Planned pulls</span>
+        <span>Pulls</span>
       </div>
       {#if stepUp}
         <SelectField
@@ -264,20 +257,22 @@
           <Button
             variant="secondary"
             size="sm"
-            ariaLabel="Add 100 pulls"
-            disabled={target.plannedPulls >= maxPulls}
-            onclick={() => setPulls(target.plannedPulls + 100)}
+            ariaLabel="Remove 100 pulls"
+            disabled={target.plannedPulls <= 0}
+            onclick={() => setPulls(target.plannedPulls - 100)}
           >
-            +100
-          </Button><Button
+            −100
+          </Button>
+          <Button
             variant="secondary"
             size="sm"
-            ariaLabel="Add 10 pulls"
-            disabled={target.plannedPulls >= maxPulls}
-            onclick={() => setPulls(target.plannedPulls + 10)}
+            ariaLabel="Remove 10 pulls"
+            disabled={target.plannedPulls <= 0}
+            onclick={() => setPulls(target.plannedPulls - 10)}
           >
-            +10
-          </Button><TextField
+            −10
+          </Button>
+          <TextField
             id={`pulls-${target.id}`}
             label="Planned pulls"
             hideLabel
@@ -287,90 +282,88 @@
             step={10}
             value={String(target.plannedPulls)}
             oninput={(event) => setPulls(Number((event.currentTarget as HTMLInputElement).value))}
-          /><Button
+          />
+          <Button
             variant="secondary"
             size="sm"
-            ariaLabel="Remove 10 pulls"
-            disabled={target.plannedPulls <= 0}
-            onclick={() => setPulls(target.plannedPulls - 10)}
+            ariaLabel="Add 10 pulls"
+            disabled={target.plannedPulls >= maxPulls}
+            onclick={() => setPulls(target.plannedPulls + 10)}
           >
-            −10
-          </Button><Button
+            +10
+          </Button>
+          <Button
             variant="secondary"
             size="sm"
-            ariaLabel="Remove 100 pulls"
-            disabled={target.plannedPulls <= 0}
-            onclick={() => setPulls(target.plannedPulls - 100)}
+            ariaLabel="Add 100 pulls"
+            disabled={target.plannedPulls >= maxPulls}
+            onclick={() => setPulls(target.plannedPulls + 100)}
           >
-            −100
+            +100
           </Button>
         </div>
       {/if}
     </div>
-    {#if cardKind === 'support' && !stepUp}
-      <div
-        class="crystal-plan"
-        role="group"
-        aria-label="Uncap Crystals to use on this banner"
-      >
-        <span title="Replace extra copies after the first">
-          <strong>Uncap crystals</strong>
-          <small>Replace extra copies after the first</small>
-        </span>
-        <div class="crystal-controls">
-          {#each ['rainbow', 'gold'] as kind}
-            {@const name = kind === 'rainbow' ? 'Rainbow' : 'Gold'}{@const key =
-              kind === 'rainbow' ? 'rainbowCrystalsPlanned' : 'goldCrystalsPlanned'}
-            <div class="crystal-control">
-              <span>
-                <img
-                  src={itemIcon(kind === 'rainbow' ? 144 : 145)}
-                  width="24"
-                  height="24"
-                  alt=""
-                />
-                <span>
-                  <strong>{name}</strong>
-                  <small>{kind === 'rainbow' ? 'SSR' : 'SR'} cards</small>
-                </span>
-              </span>
-              <div
-                class="crystal-stepper"
-                role="group"
-                aria-label={`${name} Uncap Crystals to use on this banner`}
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="minus"
-                  ariaLabel={`Use one fewer ${name} Uncap Crystal`}
-                  disabled={!target[key]}
-                  onclick={() =>
-                    onupdate((value) => (value[key] = Math.max(0, (value[key] ?? 0) - 1)))}
-                />
-                <output aria-label={`${name} Uncap Crystals planned`}>{target[key] ?? 0}</output>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="add"
-                  ariaLabel={`Use one more ${name} Uncap Crystal`}
-                  disabled={(target[key] ?? 0) >= 20}
-                  onclick={() =>
-                    onupdate((value) => (value[key] = Math.min(20, (value[key] ?? 0) + 1)))}
-                />
-              </div>
-            </div>
-          {/each}
-        </div>
-      </div>
-    {/if}
-    <PlannerTargetActions
-      {target}
-      {paidOnly}
-      {onupdate}
-      {onremove}
-    />
   </div>
+  <PlannerTargetActions
+    bind:expanded
+    {target}
+    {paidOnly}
+    {onupdate}
+    {onremove}
+    showCrystals={cardKind === 'support' && !stepUp}
+  >
+    <PlannerTargetRecords
+      {target}
+      {stepUp}
+      {stepOptions}
+      {maxPulls}
+      {paidOnly}
+      {cardKind}
+      {pickupOptions}
+      {allGoalsMet}
+      {isActiveNow}
+      {oneditoropenchange}
+      {onupdate}
+    />
+  </PlannerTargetActions>
+  {#if preliminarySummary}
+    <div class="preliminary-row-note">
+      <Icon
+        name="warning"
+        size={13}
+      />
+      <span>Dates, pickups and free pulls may change before release.</span>
+      {#if onopenpreliminary}
+        <button
+          type="button"
+          class="preliminary-row-link"
+          onclick={onopenpreliminary}
+        >
+          View changes
+        </button>
+      {/if}
+    </div>
+  {:else if mergedInto}
+    <div class="preliminary-row-note">
+      <Icon
+        name="warning"
+        size={13}
+      />
+      <span>
+        {`Absorbed into ${timelineDisplayTitle(mergedInto)} in preliminary data. Subject to change by Cygames.`}
+      </span>
+      {#if onswitchmerged}
+        <button
+          type="button"
+          class="preliminary-row-link"
+          onclick={() => onswitchmerged(target.id, mergedInto)}
+        >
+          Switch to merged banner
+        </button>
+      {/if}
+    </div>
+  {/if}
   {#if past}
     <div
       class="past-note"
@@ -383,6 +376,20 @@
       <span>
         <strong>Before plan start</strong>
         <small>Kept for editing, but excluded from this projection.</small>
+      </span>
+    </div>
+  {:else if completed && isActiveNow}
+    <div
+      class="past-note"
+      role="note"
+    >
+      <Icon
+        name="check"
+        size={16}
+      />
+      <span>
+        <strong>{allGoalsMet ? 'All goals met' : 'Done pulling'}</strong>
+        <small>Excluded from active spending while kept here for editing and history.</small>
       </span>
     </div>
   {/if}
@@ -401,6 +408,7 @@
     </div>
   {:else if !past && projection}
     <PlannerTargetGoals
+      bind:expanded
       {target}
       {projection}
       {resources}

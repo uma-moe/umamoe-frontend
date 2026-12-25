@@ -43,6 +43,7 @@ export async function mockPlannerGoals(page: Page, unavailable = false): Promise
           event.id === 'detail-support'
             ? {
                 ...event,
+                image_path: 'assets/images/support/banner/2021_30011.webp',
                 pickup_card_ids: ids,
                 related_support_cards: ['Kitasan Black', 'Special Week', 'Silence Suzuka']
               }

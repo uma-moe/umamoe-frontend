@@ -7,6 +7,7 @@ export interface PlannerRewardBundle {
   availableAt: string;
   availableUntil?: string;
   totals: Map<PlannerCurrency, number>;
+  rows: readonly PlannerRewardEntry[];
 }
 
 export function plannerCurrencyForSourceItem(
@@ -74,7 +75,8 @@ export function plannerRewardBundles(
       label: rows[0]?.label ?? 'Event rewards',
       availableAt: rows[0]?.available_at ?? '',
       availableUntil: rows[0]?.available_until,
-      totals
+      totals,
+      rows
     };
   });
 }

@@ -1,104 +1,145 @@
 .overview {
-  min-width: 0;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.budget {
   display: grid;
-  grid-template-columns: repeat(5, minmax(100px, 1fr));
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+}
+.budget.preview {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.preview .figures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.figures > div,
+.funding > span {
+  display: grid;
+  gap: 2px;
+}
+.figures > div + div,
+.funding {
+  padding-left: 12px;
   border-left: 1px solid var(--border-subtle);
 }
-.overview > div {
-  min-width: 0;
-  min-height: 58px;
+.budget strong {
+  font-size: 16px;
+  line-height: 1.2;
+}
+.budget small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.short-date {
+  display: none;
+}
+.funding {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-right: 1px solid var(--border-subtle);
-}
-.overview > div:first-child {
+  gap: 6px;
   color: var(--accent-secondary);
 }
-.overview > div:last-child {
-  border-right: 0;
-}
-.overview span {
-  min-width: 0;
-  display: grid;
-}
-.overview strong {
-  overflow: hidden;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-}
-.overview small {
-  color: var(--text-secondary);
-  font-size: 9px;
-  white-space: nowrap;
-}
-.overview .crystal-art {
-  width: 31px;
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-.crystal-art img {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-.crystal-art img + img {
-  margin: 8px 0 0 -9px;
-}
-.overview .crystal-values {
-  display: grid;
-  overflow: visible;
-  font-size: 11px;
-  line-height: 1.12;
-  gap: 1px;
-}
-.crystal-values > span {
-  display: grid;
-  grid-template-columns: 24px auto minmax(0, 1fr);
-  gap: 3px;
-  align-items: baseline;
-}
-.crystal-values b {
-  color: var(--text-secondary);
-  font-size: 10px;
-}
-.overview > div.short {
+.funding.short {
   color: var(--accent-error);
 }
-@media (max-width: 1100px) {
-  .overview {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.funding :global(svg) {
+  flex: none;
+}
+.resources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border-block: 1px solid var(--border-subtle);
+  font-size: 11px;
+}
+.resources > span,
+.crystal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.resources > .crystals {
+  gap: 12px;
+}
+.crystal img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.crystal b,
+.crystal small {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+@container assumptions (max-width: 860px) {
+  .budget {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 8px;
   }
-  .overview > div:nth-child(n + 3) {
-    border-top: 1px solid var(--border-subtle);
+  .figures {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1.35fr 1fr;
+    text-align: center;
+  }
+  .figures > div + div {
+    padding-left: 0;
+  }
+  .budget strong {
+    font-size: 14px;
+  }
+  .budget.preview .figures {
+    grid-column: 1;
+  }
+  .funding {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .funding > span {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+  .paid {
+    flex-basis: 100%;
+  }
+  .resources {
+    padding-inline: 8px;
   }
 }
-@media (max-width: 768px) {
-  .overview {
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container assumptions (max-width: 440px) {
+  .full-date {
+    display: none;
   }
-  .overview > div {
-    min-height: 50px;
-    padding: 7px 12px;
-    border-top: 0;
-    border-right: 0;
+  .short-date {
+    display: inline;
   }
-  .overview > div:first-child {
-    grid-column: 1/-1;
-    min-height: 48px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border-subtle);
+  .budget.preview .figures {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1.25fr;
   }
-  .overview > div:nth-child(3) {
-    border-top: 0;
+  .budget.preview {
+    grid-template-columns: auto;
   }
-  .overview > div:nth-child(3),
-  .overview > div:nth-child(5) {
-    border-left: 1px solid var(--border-subtle);
+  .budget.preview :global(.ui-button) {
+    width: 100%;
+  }
+}
+@container assumptions (max-width: 335px) {
+  .budget small {
+    font-size: 10px;
+  }
+  .budget {
+    column-gap: 4px;
   }
 }

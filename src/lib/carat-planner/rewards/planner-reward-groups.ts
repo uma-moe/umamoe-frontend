@@ -18,6 +18,11 @@ import {
 } from './planner-reward-currencies';
 import { plannerRewardAvailabilityWindow } from './planner-reward-availability';
 import {
+  remainingPlannerRewardSchedule,
+  resolvePlannerRewardSchedule,
+  type PlannerRewardScheduleInfo
+} from './planner-reward-schedule';
+import {
   conditionalRewardScenarioGroup,
   conditionalRewardScenarioSelectionMatches,
   plannerRewardNeedsEnabledOverride,
@@ -76,6 +81,16 @@ interface GroupRows {
 }
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC'
+});
+
+function shortDateLabel(dateKey: string): string {
+  const parsed = new Date(`${dateKey}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) ? shortDateFormatter.format(parsed) : dateKey;
+}
 const itemIds: Record<string, number> = {
   carats: 43,
   uma_ticket: 41,
@@ -227,8 +242,50 @@ function selectedRows(
   });
 }
 
+interface BundleScheduleState {
+  bundle: ReturnType<typeof plannerRewardBundles>[number];
+  schedule?: PlannerRewardScheduleInfo;
+  totals: Map<PlannerCurrency, number>;
+  remainingDays: number;
+  firstRemainingDate?: string;
+  lastRemainingDate?: string;
+}
+
+function bundleScheduleStates(
+  rewards: PlannerRewardEntry[],
+  events: readonly TimelineRecord[],
+  start: string | undefined,
+  plan?: Pick<CaratPlan, 'scenarioSelections' | 'variableRewardSelections'>
+): BundleScheduleState[] {
+  return plannerRewardBundles(selectedRows(rewards, plan)).map((bundle) => {
+    const schedule = resolvePlannerRewardSchedule(bundle, events, start);
+    if (!schedule?.staggered) {
+      return {
+        bundle,
+        schedule,
+        totals: bundle.totals,
+        remainingDays: 1,
+        firstRemainingDate: schedule?.firstDate,
+        lastRemainingDate: schedule?.lastDate
+      };
+    }
+
+    const remaining = remainingPlannerRewardSchedule(schedule, start);
+    return {
+      bundle,
+      schedule,
+      totals: remaining.totals,
+      remainingDays: remaining.remainingDays,
+      firstRemainingDate: remaining.firstRemainingDate,
+      lastRemainingDate: remaining.lastRemainingDate
+    };
+  });
+}
+
 function rewardBreakdown(
   rewards: PlannerRewardEntry[],
+  events: readonly TimelineRecord[],
+  start: string | undefined,
   plan?: Pick<CaratPlan, 'scenarioSelections' | 'variableRewardSelections'>
 ): string {
   const labels: Partial<Record<PlannerCurrency, string>> = {
@@ -240,20 +297,40 @@ function rewardBreakdown(
     gold_full_crystal: 'Gold Uncap Crystal'
   };
 
-  const lines = plannerRewardBundles(selectedRows(rewards, plan)).flatMap((bundle) => {
-    const carats =
-      (bundle.totals.get('free_jewels') ?? 0) + (bundle.totals.get('paid_jewels') ?? 0);
+  const lines = bundleScheduleStates(rewards, events, start, plan).flatMap((state) => {
+    const carats = (state.totals.get('free_jewels') ?? 0) + (state.totals.get('paid_jewels') ?? 0);
 
     const amounts = carats > 0 ? [integer.format(carats) + ' Carats'] : [];
     for (const [currency, label] of Object.entries(labels)) {
-      const amount = bundle.totals.get(currency as PlannerCurrency) ?? 0;
+      const amount = state.totals.get(currency as PlannerCurrency) ?? 0;
       if (amount > 0)
         amounts.push(integer.format(amount) + ' ' + label + (amount === 1 ? '' : 's'));
     }
 
-    return amounts.length
-      ? [cleanRewardLabel(bundle.label).replace(/ item details$/i, '') + ': ' + amounts.join(', ')]
-      : [];
+    if (!amounts.length) return [];
+    let scheduleNote = '';
+    if (state.schedule?.staggered && state.remainingDays > 0) {
+      const range =
+        state.firstRemainingDate &&
+        state.lastRemainingDate &&
+        state.firstRemainingDate !== state.lastRemainingDate
+          ? `, ${shortDateLabel(state.firstRemainingDate)} to ${shortDateLabel(state.lastRemainingDate)}`
+          : state.firstRemainingDate
+            ? `, ${shortDateLabel(state.firstRemainingDate)}`
+            : '';
+
+      scheduleNote =
+        state.remainingDays < state.schedule.totalDays
+          ? ` (${state.remainingDays} of ${state.schedule.totalDays} login days left${range})`
+          : ` (${state.schedule.totalDays} login days${range})`;
+    }
+
+    return [
+      cleanRewardLabel(state.bundle.label).replace(/ item details$/i, '') +
+        ': ' +
+        amounts.join(', ') +
+        scheduleNote
+    ];
   });
 
   if (!lines.length) return '';
@@ -271,6 +348,8 @@ function groupBenefits(
   group: GroupRows,
   options: PlannerRewardOption[],
   selection: PlannerRewardOption,
+  events: readonly TimelineRecord[],
+  start: string | undefined,
   plan?: Pick<CaratPlan, 'scenarioSelections' | 'variableRewardSelections'>
 ): PlannerRewardBenefitView[] {
   const benefits: PlannerRewardBenefitView[] = group.eventBenefits
@@ -304,8 +383,9 @@ function groupBenefits(
     if (amount > 0 && currencyLabels[kind]) totals.set(kind, (totals.get(kind) ?? 0) + amount);
   };
 
-  for (const bundle of plannerRewardBundles(selectedRows(group.rewards, plan)))
-    for (const [currency, amount] of bundle.totals) add(currency, amount);
+  const bundleStates = bundleScheduleStates(group.rewards, events, start, plan);
+  for (const state of bundleStates)
+    for (const [currency, amount] of state.totals) add(currency, amount);
   if (selection.id !== NOT_COUNTED.id)
     for (const [currency, amount] of Object.entries(selection.amounts)) add(currency, amount!);
   for (const [kind, amount] of totals) {
@@ -315,39 +395,31 @@ function groupBenefits(
       currencyLabels[kind] +
       (kind === 'carats' || amount === 1 ? '' : 's');
 
-    if (kind === 'carats')
-      for (const reward of group.rewards) {
-        if (
-          !['free_jewels', 'paid_jewels'].includes(reward.currency) ||
-          Number(reward.amount) !== amount
-        )
-          continue;
-        const match = reward.evidence?.match(
-          /^(\d+) days × ([\d,]+) Carats = ([\d,]+) Carats(?:;|$)/i
-        );
+    if (kind === 'carats') {
+      for (const state of bundleStates) {
+        if (!state.schedule?.staggered || state.remainingDays <= 0) continue;
+        const bundleCarats =
+          (state.totals.get('free_jewels') ?? 0) + (state.totals.get('paid_jewels') ?? 0);
 
-        if (!match) continue;
-        const [days, daily, total] = match
-          .slice(1)
-          .map((value) => Number(value.replaceAll(',', '')));
+        if (bundleCarats !== amount) continue;
+        const daily =
+          state.schedule.dailyAmount ??
+          (amount % state.remainingDays === 0 ? amount / state.remainingDays : undefined);
 
-        if (
-          [days, daily, total].every(Number.isSafeInteger) &&
-          days! > 0 &&
-          daily! > 0 &&
-          total === amount &&
-          days! * daily! === total
-        ) {
-          text =
-            integer.format(days!) +
-            ' days × ' +
-            integer.format(daily!) +
-            ' Carats = ' +
-            integer.format(amount) +
-            ' Carats';
-          break;
+        const isPartial = state.remainingDays < state.schedule.totalDays;
+        if (daily && daily * state.remainingDays === amount) {
+          text = isPartial
+            ? `${integer.format(state.remainingDays)} of ${integer.format(state.schedule.totalDays)} days left × ${integer.format(daily)} Carats = ${integer.format(amount)} Carats`
+            : `${integer.format(state.schedule.totalDays)} days × ${integer.format(daily)} Carats = ${integer.format(amount)} Carats`;
+        } else {
+          text = isPartial
+            ? `${integer.format(amount)} Carats (${integer.format(state.remainingDays)} of ${integer.format(state.schedule.totalDays)} days left)`
+            : `${integer.format(amount)} Carats (${integer.format(state.schedule.totalDays)} login days)`;
         }
+
+        break;
       }
+    }
 
     benefits.push({ id: 'currency:' + kind, kind, itemId: itemIds[kind], amount, text });
   }
@@ -431,13 +503,44 @@ export function buildPlannerRewardGroups(
         original.rewards.map((item) => item.available_until)
       );
 
-      const isPast = window
-        ? window.endsAt < cutoff
-        : dates.length > 0 && dates.every((date) => date < cutoff);
+      const scheduleByRewardId = new Map<string, PlannerRewardScheduleInfo>();
+      for (const bundle of plannerRewardBundles(original.rewards)) {
+        const schedule = resolvePlannerRewardSchedule(bundle, events, start);
+        if (schedule) {
+          for (const row of bundle.rows) scheduleByRewardId.set(row.id, schedule);
+        }
+      }
+
+      const staggeredLastDates = original.rewards
+        .map((item) => scheduleByRewardId.get(item.id))
+        .filter((schedule): schedule is PlannerRewardScheduleInfo => Boolean(schedule?.staggered))
+        .map((schedule) => schedule.lastDate)
+        .sort();
+
+      const allRewardsStaggered =
+        original.rewards.length > 0 &&
+        original.rewards.every((item) => scheduleByRewardId.get(item.id)?.staggered) &&
+        !original.eventBenefits.length &&
+        !original.competitiveVariants.length;
+
+      const isPast =
+        allRewardsStaggered && staggeredLastDates.length
+          ? staggeredLastDates.at(-1)! < cutoff
+          : window
+            ? window.endsAt < cutoff
+            : dates.length > 0 &&
+              dates.every((date) => date < cutoff) &&
+              (!staggeredLastDates.length || staggeredLastDates.at(-1)! < cutoff);
 
       const usable = (value?: string) => {
         const date = plannerTimestampDateKey(value);
         return !date || date >= start;
+      };
+
+      const rewardUsable = (item: PlannerRewardEntry) => {
+        const schedule = scheduleByRewardId.get(item.id);
+        if (schedule?.staggered) return schedule.lastDate >= start;
+        return usable(plannerTimestampDateKey(item.available_until) ?? item.available_at);
       };
 
       const group =
@@ -445,9 +548,7 @@ export function buildPlannerRewardGroups(
           ? original
           : {
               ...original,
-              rewards: original.rewards.filter((item) =>
-                usable(plannerTimestampDateKey(item.available_until) ?? item.available_at)
-              ),
+              rewards: original.rewards.filter(rewardUsable),
               eventBenefits: original.eventBenefits.filter((item) => usable(item.available_at)),
               competitiveVariants: original.competitiveVariants.filter((item) =>
                 usable(item.available_at ?? eventDate)
@@ -463,7 +564,15 @@ export function buildPlannerRewardGroups(
           event?.eventType
         );
 
-      const benefits = groupBenefits(group, variableOptions, selectedOption, plan);
+      const scheduleStart = isPast || !start ? undefined : start;
+      const benefits = groupBenefits(
+        group,
+        variableOptions,
+        selectedOption,
+        events,
+        scheduleStart,
+        plan
+      );
       const resources =
         original.rewards.length +
         original.eventBenefits.length +
@@ -509,7 +618,7 @@ export function buildPlannerRewardGroups(
         benefits,
         variableOptions,
         selectedOption,
-        breakdownTooltip: rewardBreakdown(group.rewards, plan),
+        breakdownTooltip: rewardBreakdown(group.rewards, events, scheduleStart, plan),
         searchText: [
           title,
           group.eventId,

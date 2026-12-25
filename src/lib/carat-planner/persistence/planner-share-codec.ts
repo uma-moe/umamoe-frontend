@@ -72,7 +72,8 @@ type CompactTarget = [
   number,
   string?,
   (number | null)?,
-  Record<string, number>?
+  Record<string, number>?,
+  (0 | 1)?
 ];
 type CompactPlan = [
   2,
@@ -214,28 +215,33 @@ function compactPlan(plan: CaratPlan): CompactPlan {
       item.endDate ?? null,
       item.every ?? null
     ]),
-    plan.targets.map((target) => [
-      target.eventId,
-      target.gachaId ?? null,
-      target.gachaIds ?? [],
-      target.title,
-      codeOf(BANNER_KINDS, target.bannerKind),
-      target.imagePath ?? null,
-      codeOf(PULL_TIMINGS, target.pullTiming),
-      target.customPullDate ?? null,
-      target.plannedPulls,
-      target.desiredCopies,
-      target.pickupId ?? null,
-      (target.pickupGoals ?? []).map((goal) => [goal.pickupId, goal.desiredCopies]),
-      target.useTickets ? 1 : 0,
-      target.ticketLimit ?? null,
-      target.allowPaidJewels ? 1 : 0,
-      target.rainbowCrystalsPlanned ?? 0,
-      target.goldCrystalsPlanned ?? 0,
-      target.notes || '',
-      target.actualPulls ?? null,
-      target.actualCopies ?? {}
-    ])
+    plan.targets.map((target): CompactTarget => {
+      const compact: CompactTarget = [
+        target.eventId,
+        target.gachaId ?? null,
+        target.gachaIds ?? [],
+        target.title,
+        codeOf(BANNER_KINDS, target.bannerKind),
+        target.imagePath ?? null,
+        codeOf(PULL_TIMINGS, target.pullTiming),
+        target.customPullDate ?? null,
+        target.plannedPulls,
+        target.desiredCopies,
+        target.pickupId ?? null,
+        (target.pickupGoals ?? []).map((goal) => [goal.pickupId, goal.desiredCopies]),
+        target.useTickets ? 1 : 0,
+        target.ticketLimit ?? null,
+        target.allowPaidJewels ? 1 : 0,
+        target.rainbowCrystalsPlanned ?? 0,
+        target.goldCrystalsPlanned ?? 0,
+        target.notes || '',
+        target.actualPulls ?? null,
+        target.actualCopies ?? {}
+      ];
+
+      if (target.pullCompleted) compact.push(1);
+      return compact;
+    })
   ];
 
   const preset = compactPreset(plan);
@@ -314,6 +320,7 @@ function expandPlan(raw: unknown): CaratPlan | null {
       ...(typeof target[17] === 'string' && target[17] ? { notes: target[17] } : {}),
       ...(target[18] == null ? {} : { actualPulls: target[18] }),
       ...(target[19] && Object.keys(target[19]).length ? { actualCopies: target[19] } : {}),
+      ...(target[20] === 1 ? { pullCompleted: true } : {}),
       desiredCopies: target[9],
       ...(target[10] !== null ? { pickupId: target[10] } : {}),
       pickupGoals: target[11].map(([pickupId, desiredCopies]) => ({ pickupId, desiredCopies })),

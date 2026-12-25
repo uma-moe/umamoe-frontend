@@ -1,3 +1,4 @@
+import { expandBannerActions } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockPlannerIncome } from './fixtures/planner-income';
 import { mockTimeline } from './fixtures/api';
@@ -155,6 +156,7 @@ test('Income summary includes every resource and dated reward through the last p
 
   await expect(summary.locator('[data-currency="free_jewels"] dd')).toHaveText('+3,800');
   const row = page.locator('[data-target-id="first"]');
+  await expandBannerActions(row);
   await row.getByRole('button', { name: 'Target options', exact: true }).click();
   await row.getByLabel('Pull date', { exact: true }).fill('2026-09-10');
   await expect(summary).toContainText('Sep 1, 2026 – Sep 10, 2026');
@@ -336,7 +338,7 @@ test('Planner keeps dated deductions when editing and reopening income, and upda
 
   await page.goto('/timeline?tab=carat-planner');
   const funding = page.locator('[data-target-id="first"] .funding');
-  await expect(funding.locator('small').first()).toHaveText('150 Carats short, 0 from resources');
+  await expect(funding.locator('small').first()).toHaveText('150 Carats short');
   await expect(funding.locator('strong')).toHaveText(/0\s*\/\s*1 funded/);
   const incomeTab = page
     .getByRole('tablist', { name: 'Planner assumptions' })
@@ -352,9 +354,9 @@ test('Planner keeps dated deductions when editing and reopening income, and upda
   await amounts.first().fill('-50');
   await expect(funding).toContainText('1 funded');
   await amounts.first().fill('-300');
-  await expect(funding.locator('small').first()).toHaveText('150 Carats short, 0 from resources');
+  await expect(funding.locator('small').first()).toHaveText('150 Carats short');
   await page.reload();
-  await expect(funding.locator('small').first()).toHaveText('150 Carats short, 0 from resources');
+  await expect(funding.locator('small').first()).toHaveText('150 Carats short');
   await page.getByRole('button', { name: /Plan assumptions/ }).click();
   await incomeTab.click();
   await expect(amounts.first()).toHaveValue('-300');
@@ -481,8 +483,8 @@ test('Planner income matches Angular sections, preset outcomes, grouped selectio
   await page.getByRole('combobox', { name: 'Frequency', exact: true }).click();
   await page.getByRole('option', { name: 'Monthly', exact: true }).click();
   await page.getByRole('combobox', { name: 'Resource', exact: true }).click();
-  await expect(page.getByRole('option')).toHaveCount(7);
-  await page.getByRole('option', { name: 'Carats', exact: true }).click();
+  await expect(page.getByRole('option')).toHaveCount(8);
+  await page.getByRole('option', { name: 'Free Carats', exact: true }).click();
   await panel.getByLabel('Starts', { exact: true }).fill('2026-09-02');
   const saved = await page.evaluate(
     () => JSON.parse(localStorage.getItem('carat-planner-plans-v1')!).plans[0]
@@ -496,6 +498,24 @@ test('Planner income matches Angular sections, preset outcomes, grouped selectio
     startDate: '2026-09-02',
     every: 1
   });
+
+  await page.getByRole('combobox', { name: 'Resource', exact: true }).click();
+  await page.getByRole('option', { name: 'Paid Carats', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('carat-planner-plans-v1')!).plans[0].customIncome[0]
+            .currency
+      )
+    )
+    .toBe('paid_jewels');
+
+  await expect(
+    page
+      .getByRole('region', { name: 'Projected income', exact: true })
+      .locator('[data-currency="paid_jewels"] dd')
+  ).toHaveText('+500');
 
   expect(saved.scenarioSelections).toMatchObject({
     story_event_rewards: 'none',

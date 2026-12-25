@@ -324,6 +324,7 @@
       <module.default
         active={tab === 'carat-planner'}
         {events}
+        {anniversaries}
         {catalog}
         {preliminary}
         {preliminaryEvents}

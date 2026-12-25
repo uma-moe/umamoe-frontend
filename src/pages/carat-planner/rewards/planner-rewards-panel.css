@@ -19,6 +19,10 @@
   right: 1px;
   top: 1px;
   height: calc(100% - 2px);
+  border: 0;
+}
+.query > :global(.ui-button:hover:not(:disabled)) {
+  border-color: transparent;
 }
 .query:has(> :global(.ui-button)) :global(input) {
   padding-right: 44px;
@@ -190,6 +194,7 @@ article.excluded .benefits {
   order: -1;
   display: flex;
   align-items: stretch;
+  overflow: hidden;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
   min-width: 0;
@@ -197,6 +202,15 @@ article.excluded .benefits {
 .result :global(.ui-button) {
   padding: 0 5px;
   flex-shrink: 0;
+  border: 0;
+  border-radius: 0;
+}
+.result :global(.ui-button:hover:not(:disabled)) {
+  border-color: transparent;
+}
+.result :global(.ui-button:focus-visible) {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
 }
 .current-result {
   min-width: 100px;

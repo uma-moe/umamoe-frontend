@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { itemIcon } from '@/lib/game-assets/art-links';
   import { isPaidBanner, plannerCardKind } from '@/lib/carat-planner/gacha/planner-paid-banners';
   import { selectBannerPickLimit } from '@/lib/carat-planner/gacha/planner-select-banners';
   import {
@@ -10,7 +11,6 @@
   import type { TimelinePickupCatalog } from '@/lib/timeline/events/timeline-pickups';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
   import {
-    oddsLabel,
     percent,
     plannerGoalOptions,
     plannerGoalViews,
@@ -20,9 +20,11 @@
   import PlannerGoalEditor from './PlannerGoalEditor.svelte';
   import PlannerGoalOdds from './PlannerGoalOdds.svelte';
   import PlannerPickupArt from './PlannerPickupArt.svelte';
-  import Icon from '@/components/Icon.svelte';
+  import PlannerTargetFunding from './row/PlannerTargetFunding.svelte';
+  import Button from '@/components/controls/Button.svelte';
 
   interface Props {
+    expanded?: boolean;
     target: PlannerTarget;
     projection: TargetProjection;
     resources: PlannerDataBundle;
@@ -32,10 +34,17 @@
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
   }
 
-  let { target, projection, resources, events, catalog, pickupCopyMemory, onupdate }: Props =
-    $props();
+  let {
+    expanded = $bindable(false),
+    target,
+    projection,
+    resources,
+    events,
+    catalog,
+    pickupCopyMemory,
+    onupdate
+  }: Props = $props();
 
-  let expanded = $state(false);
   let pickupSearch = $state('');
   let viewportWidth = $state<number>();
 
@@ -46,8 +55,9 @@
   const pickLimit = $derived(selectBannerPickLimit(gacha));
   const options = $derived(plannerGoalOptions(target, gacha, cardKind, events, catalog));
   const goals = $derived(plannerGoalViews(target, stepUp, options, projection));
-  const hasResults = $derived(target.actualPulls !== undefined || Boolean(target.actualCopies));
+  const isCompleted = $derived(Boolean(projection.completed));
   const recordedGoals = $derived(goals.filter((goal) => goal.actualCopies !== undefined).length);
+  const hasResults = $derived(isCompleted || recordedGoals > 0);
   const metGoals = $derived(goals.filter((goal) => goal.met).length);
   const ratesAvailable = $derived(
     goals.length > 0 && goals.every((goal) => goal.odds?.pickupRate !== undefined)
@@ -57,171 +67,192 @@
   const preliminary = $derived(
     gacha?.provenance === 'global_early_master' || gacha?.confidence === 'preliminary'
   );
-  const totalLabel = $derived(
-    !goals.length
-      ? 'Choose pickups'
-      : hasResults
-        ? !recordedGoals
-          ? 'Copies not recorded'
-          : recordedGoals < goals.length
-            ? `${recordedGoals}/${goals.length} recorded`
-            : metGoals === goals.length
-              ? 'All goals met'
-              : `${metGoals}/${goals.length} goals met`
-        : !ratesAvailable
-          ? 'Rates unavailable'
-          : percent(projection.pickupProbability)
+  const multiple = $derived(goals.length > 1);
+  const extraGoals = $derived(Math.max(0, goals.length - 2));
+  const usesSpark = $derived(
+    projection.sparkCopies > 0 && goals.some((goal) => goal.option.exchangeable)
   );
+  const sparkLabel = $derived(
+    projection.sparkCopies === 1 ? '1 spark' : projection.sparkCopies + ' sparks'
+  );
+  const oddsBasis = $derived.by(() => {
+    if (paidOnly && projection.shortfallJewels) return 'If paid';
 
-  const fundingLabel = $derived(
-    paidOnly
-      ? projection.shortfallJewels
-        ? `Requires ${projection.shortfallJewels.toLocaleString()} paid Carats`
-        : 'Paid cost covered'
-      : [
-          projection.shortfallJewels
-            ? `${projection.shortfallJewels.toLocaleString()} Carats short`
-            : '',
-          `${projection.ticketPulls + projection.freeJewelPulls + projection.paidJewelPulls} from resources`,
-          projection.freePullsUsed ? `${projection.freePullsUsed} free` : ''
-        ]
-          .filter(Boolean)
-          .join(', ')
-  );
+    const unit = projection.fundedPulls === 1 ? 'pull' : 'pulls';
+    const funded = projection.shortfallJewels ? 'funded ' : '';
+    return projection.fundedPulls + ' ' + funded + unit;
+  });
 
-  const savedPulls = $derived(
-    projection.plannedPulls - (projection.actualPulls ?? projection.plannedPulls)
-  );
+  const rateNote = $derived.by(() => {
+    if (inferred) return 'Estimated from standard rates';
+    if (preliminary) return 'Preliminary rates';
+
+    return '';
+  });
+
+  const resultSummary = $derived.by(() => {
+    if (!recordedGoals) return 'Copies not recorded';
+    if (recordedGoals < goals.length) return recordedGoals + '/' + goals.length + ' recorded';
+    if (metGoals === goals.length) return 'All goals met';
+
+    return metGoals + '/' + goals.length + ' goals met';
+  });
 </script>
 
 <svelte:window bind:innerWidth={viewportWidth} />
 
-<details
-  class="pickup-details"
-  bind:open={expanded}
->
-  <summary
-    class="pickup-summary"
-    aria-label={`Pickup goals for ${target.title}`}
-  >
-    <span
-      class="funding"
-      class:short={projection.shortfallJewels > 0}
-    >
-      <Icon
-        name={projection.shortfallJewels > 0 ? 'warning' : 'check'}
-        size={16}
-      />
-      <span>
-        <strong>
-          {#if projection.actualPulls !== undefined}
-            {projection.actualPulls} actual / {projection.plannedPulls}
-            planned
-          {:else if paidOnly}
-            {projection.plannedPulls} planned pulls
-          {:else}
-            {projection.fundedPulls}{#if projection.shortfallJewels}
-              / {projection.plannedPulls}
-            {/if} funded
-          {/if}
-        </strong>
-        <small>
-          {#if projection.actualPulls !== undefined}
-            <span
-              class="result-delta"
-              class:saved={savedPulls > 0}
-              class:over={savedPulls < 0}
-            >
-              {savedPulls > 0
-                ? `${savedPulls} pulls saved`
-                : savedPulls < 0
-                  ? `${-savedPulls} pulls over plan`
-                  : 'As planned'}
-            </span>
-            ,
-          {/if}{fundingLabel}{#if !paidOnly && projection.rewardCaratsGained > 0}
-            <span class="reward-contribution">
-              {', +' + projection.rewardCaratsGained.toLocaleString() + ' from rewards'}
-            </span>
-          {/if}
-        </small>
-      </span>
-    </span>
-    <small class="goals-label">Goals</small>
-    <span class="goal-previews">
-      {#each goals.slice(0, 3) as goal (goal.pickupId)}
-        <span class="goal-preview">
-          <PlannerPickupArt
-            option={goal.option}
-            size={30}
-            fallbackImage={target.imagePath}
-          />
-          <span>
-            <span>{goal.option.name}</span>
-            <small>
-              {#if goal.actualCopies !== undefined}
-                {goal.desiredCopies} planned,
-                <strong class="actual-copies">
-                  {goal.actualCopies} actual
-                </strong>
-              {:else}
-                {requirement(goal)}
-              {/if}
-            </small>
-          </span>
-          <b
-            class:met={hasResults && goal.met}
-            aria-label={hasResults
-              ? `${goal.option.name}: ${resultLabel(goal)}`
-              : oddsLabel(goal.option.name, goal.odds)}
+<div class="pickup-details">
+  <PlannerTargetFunding
+    {projection}
+    {paidOnly}
+  />
+  <div class="pickup-cell">
+    {#if goals.length}
+      <div
+        class="goal-previews"
+        class:multiple
+        class:recorded={hasResults}
+      >
+        {#each goals.slice(0, 2) as goal (goal.pickupId)}
+          {@const drawChance = goal.odds?.drawProbability}
+          {@const copies = goal.odds?.copiesNeededFromPulls ?? goal.desiredCopies}
+          {@const copyLabel =
+            goal.actualCopies === undefined
+              ? requirement(goal)
+              : goal.desiredCopies + ' planned, ' + goal.actualCopies + ' actual'}
+          <div
+            class="goal-preview"
+            data-pickup-id={goal.pickupId}
           >
-            {hasResults
-              ? goal.actualCopies === undefined
-                ? '—'
-                : resultLabel(goal)
-              : percent(goal.odds?.probability)}
-          </b>
-        </span>
-      {/each}
-      {#if !goals.length}
-        <small>Choose featured pickups</small>
-      {/if}
-      {#if goals.length > 3}
-        <small class="more-desktop">+{goals.length - 3} more</small>
-      {/if}
-      {#if goals.length > 1}
-        <small class="more-mobile">+{goals.length - 1} more</small>
-      {/if}
-    </span>
-    <span
-      class="goal-chance"
-      class:strong={hasResults
-        ? goals.length > 0 && metGoals === goals.length
-        : (projection.pickupProbability ?? 0) >= 0.5}
-    >
-      {#if goals.length}
-        <small>
-          {#if hasResults}
-            Results
-          {:else}
-            All goals{#if inferred}
-              (estimated)
-            {:else if preliminary}
-              (preliminary)
-            {:else if projection.sparkCopies}
-              with {projection.sparkCopies} shared spark{projection.sparkCopies === 1 ? '' : 's'}
+            <PlannerPickupArt
+              option={goal.option}
+              size={multiple ? 20 : 32}
+            />
+            <span class="goal-identity">
+              <strong title={goal.option.name}>{goal.option.name}</strong>
+              {#if multiple}
+                <small
+                  class="goal-copies"
+                  title={copyLabel}
+                >
+                  <span class="sr-only">{copyLabel}</span>
+                  <span aria-hidden="true">
+                    {#if goal.actualCopies !== undefined}
+                      {goal.actualCopies}/{copies}
+                    {:else}
+                      ×{copies}
+                      {#if goal.odds?.crystalCopiesApplied}
+                        + {goal.odds.crystalCopiesApplied}
+                        <img
+                          src={itemIcon(goal.odds.crystalKind === 'gold' ? 145 : 144)}
+                          width="12"
+                          height="12"
+                          alt=""
+                        />
+                      {/if}
+                    {/if}
+                  </span>
+                </small>
+              {:else}
+                <small title={copyLabel}>{copyLabel}</small>
+              {/if}
+            </span>
+            {#if hasResults}
+              {#if multiple}
+                <strong
+                  class="outcome"
+                  class:met={goal.met}
+                >
+                  {goal.actualCopies === undefined ? '-' : resultLabel(goal)}
+                </strong>
+              {/if}
+            {:else}
+              <span
+                class="draw-odds"
+                class:goal-chance={!multiple}
+              >
+                {#if drawChance === undefined}
+                  <small title="Rates unavailable">{multiple ? '-' : 'Rates unavailable'}</small>
+                {:else}
+                  <strong title={rateNote || undefined}>
+                    <span class="sr-only">{rateNote} Draw chance</span>
+                    {rateNote ? '≈' : ''}{percent(drawChance)}
+                  </strong>
+                  {#if !multiple && usesSpark}
+                    <small class="spark">{percent(goal.odds?.probability)} with {sparkLabel}</small>
+                  {:else if !multiple}
+                    <small>{oddsBasis}</small>
+                  {/if}
+                {/if}
+              </span>
             {/if}
+          </div>
+        {/each}
+        {#if hasResults || multiple}
+          <span
+            class="goal-chance joint"
+            title={oddsBasis}
+          >
+            {#if hasResults}
+              <strong class:met={metGoals === goals.length}>{resultSummary}</strong>
+            {:else}
+              <small>
+                {goals.length === 2 ? 'Both' : 'All ' + goals.length}
+                {#if usesSpark}
+                  <span>with {sparkLabel}</span>
+                {:else}
+                  <span class="sr-only">in {oddsBasis}</span>
+                {/if}
+              </small>
+              <strong>
+                {#if !ratesAvailable}
+                  Rates unavailable
+                {:else if projection.pickupProbability === undefined}
+                  Odds unavailable
+                {:else}
+                  {rateNote ? '≈' : ''}{percent(projection.pickupProbability)}
+                {/if}
+              </strong>
+            {/if}
+          </span>
+        {/if}
+      </div>
+    {/if}
+    {#if options.length > 0 || goals.length}
+      <div
+        class="pickup-summary"
+        class:compact={goals.length > 0}
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={extraGoals ? undefined : 'chevron'}
+          ariaLabel={'Pickup goals for ' + target.title}
+          title={expanded ? 'Close pickup details' : 'Choose pickups and view detailed odds'}
+          ariaExpanded={expanded}
+          onclick={() => (expanded = !expanded)}
+        >
+          {#if extraGoals}
+            <span title={extraGoals + ' more pickups'}>+{extraGoals}</span>
+          {:else if !goals.length}
+            <span class="goal-chance">Choose pickups</span>
           {/if}
-        </small>
-      {/if}
-      <strong>{totalLabel}</strong>
-    </span>
-    <Icon
-      name="chevron"
-      size={16}
-    />
-  </summary>
-  {#if expanded}
+        </Button>
+        {#if extraGoals}
+          <small
+            class="more-pickups"
+            title={extraGoals + ' more pickups'}
+          >
+            +{extraGoals}
+          </small>
+        {/if}
+      </div>
+    {:else}
+      <small>No pickup data</small>
+    {/if}
+  </div>
+
+  {#if expanded && (options.length > 0 || goals.length)}
     <div class="goal-workspace">
       <PlannerGoalEditor
         {target}
@@ -252,9 +283,8 @@
       {/if}
     </div>
   {/if}
-</details>
+</div>
 
 <style>
-  @import './goal-summary.css';
   @import './planner-target-goals.css';
 </style>

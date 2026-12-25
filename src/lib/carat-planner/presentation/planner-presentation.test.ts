@@ -17,6 +17,7 @@ import {
 } from '../carat-planner';
 import {
   filterPlannerBanners,
+  plannerEraSummaries,
   plannerPickupOptions,
   plannerPullPlanItems
 } from './planner-presentation';
@@ -519,5 +520,106 @@ describe('Angular Planner search and pull-plan presentation', () => {
       gachaId: 30155,
       date: undefined
     });
+  });
+
+  it('groups upcoming targets by anniversary, scenario, or both and computes per-era summaries', () => {
+    const plan = createPlan();
+    plan.projectionStartDate = '2026-12-01';
+    plan.balances.freeJewels = 60_000;
+    plan.targets = [
+      target('t1', '2026-12-10', '2026-12-15', { plannedPulls: 200 }),
+      target('t2', '2027-03-01', '2027-03-10', { plannedPulls: 200 }),
+      target('t3', '2027-06-01', '2027-06-10', { plannedPulls: 200 }),
+      target('done', '2026-11-28', '2026-12-12', { plannedPulls: 200, pullCompleted: true })
+    ];
+
+    const events = [
+      event('sc-gl', 'Grand Concert', '2026-10-01', { eventType: 'scenario_release' }),
+      event('sc-gm', 'Grandmasters', '2027-02-24', { eventType: 'scenario_release' }),
+      event('sc-larc', "Project L'Arc", '2027-05-20', { eventType: 'scenario_release' })
+    ];
+
+    const anniversaries = [
+      { date: new Date('2026-08-24T00:00:00Z'), label: '1.5-Year Anniversary', predicted: false },
+      { date: new Date('2027-02-24T00:00:00Z'), label: '2nd Anniversary', predicted: true }
+    ];
+
+    const completedTargetIds = new Set(['done']);
+    const byScenario = plannerPullPlanItems(plan, events, '2026-12-01', {
+      mode: 'scenario',
+      anniversaries,
+      completedTargetIds
+    });
+
+    expect(byScenario.map((item) => item.id)).toEqual([
+      'scenario:sc-gl',
+      'target:t1',
+      'scenario:sc-gm',
+      'target:t2',
+      'scenario:sc-larc',
+      'target:t3',
+      'target:done'
+    ]);
+
+    const byAnniversary = plannerPullPlanItems(plan, events, '2026-12-01', {
+      mode: 'anniversary',
+      anniversaries,
+      completedTargetIds
+    });
+
+    expect(byAnniversary.map((item) => item.id)).toEqual([
+      'anniversary:1.5',
+      'target:t1',
+      'anniversary:2',
+      'target:t2',
+      'target:t3',
+      'target:done'
+    ]);
+
+    const byBoth = plannerPullPlanItems(plan, events, '2026-12-01', {
+      mode: 'both',
+      anniversaries,
+      completedTargetIds
+    });
+
+    expect(byBoth.map((item) => (item.kind === 'target' ? item.id : item.label))).toEqual([
+      '1.5-Year Anniversary / Grand Concert',
+      'target:t1',
+      '2nd Anniversary / Grandmasters',
+      'target:t2',
+      "2nd Anniversary / Project L'Arc",
+      'target:t3',
+      'target:done'
+    ]);
+
+    const projection = projectPlan(plan);
+    const summaries = plannerEraSummaries(
+      byBoth,
+      new Map(projection.targets.map((item) => [item.targetId, item]))
+    );
+
+    expect(summaries).toMatchObject([
+      {
+        label: '1.5-Year Anniversary / Grand Concert',
+        bannerCount: 1,
+        pulls: 200,
+        shortfallJewels: 0,
+        endingFreeCarats: 30_000
+      },
+      {
+        label: '2nd Anniversary / Grandmasters',
+        bannerCount: 1,
+        pulls: 200,
+        shortfallJewels: 0,
+        endingFreeCarats: 0
+      },
+      {
+        label: "2nd Anniversary / Project L'Arc",
+        bannerCount: 1,
+        pulls: 200,
+        shortfallJewels: 30_000,
+        endingFreeCarats: 0
+      }
+    ]);
   });
 });

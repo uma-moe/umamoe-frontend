@@ -229,12 +229,10 @@ test('Planner preserves a name being edited when delayed banner resources arrive
     const name = page.getByRole('textbox', { name: 'Plan name', exact: true });
     await name.fill('My edited copy');
     release();
-    await expect(page.locator('.target .date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+    await expect(page.locator('.target .date')).toHaveText('Sep 1 – 10, 2026');
     await expect(name).toHaveValue('My edited copy');
     await name.blur();
-    await expect(page.getByRole('button', { name: 'Selected plan', exact: true })).toHaveText(
-      'My edited copy'
-    );
+    await expect(name).toHaveValue('My edited copy');
 
     await page.reload();
     await expect(name).toHaveValue('My edited copy');
@@ -281,7 +279,7 @@ for (const format of ['compact', 'cloud'] as const) {
 
     await page.goto(url);
     await expect(page.getByText(/Opened Controls plan \(shared\) 2/)).toBeVisible();
-    await expect(page.locator('.target .date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+    await expect(page.locator('.target .date')).toHaveText('Sep 1 – 10, 2026');
     const name = page.getByRole('textbox', { name: 'Plan name', exact: true });
     const pulls = page.getByRole('spinbutton', { name: 'Planned pulls', exact: true });
     await name.fill('My edited copy');
@@ -295,7 +293,7 @@ for (const format of ['compact', 'cloud'] as const) {
     if (format === 'cloud') expect(edited.id).toBe(`shared-${shareId}`);
     original.name = 'Updated publisher snapshot';
     original.targets[0]!.plannedPulls = 1;
-    const selected = page.getByRole('button', { name: 'Selected plan', exact: true });
+    const selected = page.getByRole('button', { name: 'Plans', exact: true });
     await selected.click();
     await page.getByRole('menuitemradio', { name: local.name, exact: true }).click();
     await expect(name).toHaveValue(local.name);
@@ -303,7 +301,7 @@ for (const format of ['compact', 'cloud'] as const) {
     await expect(page.locator('#timeline-event-character-1')).toBeVisible();
     await page.goto(url);
     await expect(page.getByText(/Opened My edited copy/)).toBeVisible();
-    await expect(page.locator('.target .date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+    await expect(page.locator('.target .date')).toHaveText('Sep 1 – 10, 2026');
     await expect(name).toHaveValue('My edited copy');
     await expect(pulls).toHaveValue('333');
     const reopened = await page.evaluate(() =>

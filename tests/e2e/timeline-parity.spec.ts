@@ -1,3 +1,4 @@
+import { expandBannerActions, setPickupDetails } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockTimeline } from './fixtures/api';
 import { detailRewards, detailTimeline, mockTimelineDetails } from './fixtures/timeline-details';
@@ -120,11 +121,12 @@ test('Timeline and Planner preserve configured pulls and goals through remove, r
   await expect(target).toHaveCount(1);
   await target.locator('.stepper input').fill('330');
   await target.locator('.stepper input').blur();
+  await expandBannerActions(target);
   await target.getByRole('button', { name: 'Target options', exact: true }).click();
   await target.getByRole('checkbox', { name: 'Use tickets first' }).uncheck();
   await target.getByRole('checkbox', { name: 'Allow paid Carats' }).check();
   await target.getByRole('button', { name: 'Close Target options', exact: true }).click();
-  await target.locator('summary').click();
+  await setPickupDetails(target, true);
   await target.getByRole('button', { name: 'Choose rate-ups', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Choose rate-ups', exact: true })
@@ -153,7 +155,7 @@ test('Timeline and Planner preserve configured pulls and goals through remove, r
     .click();
 
   await expect(target).toHaveCount(0);
-  await expect(page.getByText('Your plan is ready for its first banner')).toBeVisible();
+  await expect(page.getByText('Add your first banner', { exact: true })).toBeVisible();
   await page
     .getByRole('combobox', { name: 'Search character, support, or paid banners' })
     .fill('McQueen');
@@ -207,6 +209,7 @@ test('Planner search re-enables rewards inferred from the shared resource and re
   );
 
   const initial = createPlan('Reward plan');
+  initial.projectionStartDate = '2026-09-01';
   initial.disabledRewardIds = ['banner-gift'];
   initial.disabledEventIds = ['detail-banner'];
   await page.addInitScript(
@@ -296,7 +299,7 @@ for (const change of ['none', 'disable', 'switch plan'] as const) {
     ).toBeVisible();
 
     if (change === 'switch plan') {
-      await page.getByRole('button', { name: 'Selected plan', exact: true }).click();
+      await page.getByRole('button', { name: 'Plans', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Add plan', exact: true }).click();
     }
 
@@ -377,9 +380,13 @@ test('Carat Planner accepts the compatible banner query and remains contained on
   await expect(page.getByRole('region', { name: 'Planner controls and projection' })).toBeVisible();
   await expect(page.getByText('Mejiro McQueen Pickup')).toBeVisible();
   await expect(page.getByText('Pull plan')).toBeVisible();
-  await expect(page.getByText('200 funded', { exact: true })).toBeVisible();
-  await expect(page.locator('.target .funding')).toContainText('190 from resources, 10 free');
-  await page.locator('.target .pickup-summary').click();
+  await expect(page.getByText('200 / 200 funded', { exact: true })).toBeVisible();
+  await expect(page.locator('.target .funding')).toContainText('10 free');
+  const pickup = page.locator('.target .goal-preview');
+  await expect(pickup.locator('.goal-identity')).toContainText('Mejiro McQueen');
+  await expect(pickup.locator('.draw-odds > strong')).toContainText('86.6%');
+  await expect(pickup.locator('.spark')).toHaveText('100.0% with 1 spark');
+  await setPickupDetails(page.locator('.target'), true);
   await expect(page.getByText('Rate-up goals', { exact: true })).toBeVisible();
   await expect(page.getByText('Detailed odds')).toBeVisible();
   await page.locator('.advanced-odds>summary').click();
@@ -407,7 +414,7 @@ test('Carat Planner accepts the compatible banner query and remains contained on
   ).toBeVisible();
 
   await page.getByRole('tab', { name: 'Income', exact: true }).click();
-  await expect(page.getByText('Daily login')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Daily login / })).toBeVisible();
   const account = page.getByRole('button', { name: /^Account & recurring/ });
   await expect(account).toHaveAttribute('aria-expanded', 'false');
   await account.click();

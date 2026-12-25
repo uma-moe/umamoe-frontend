@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     plannerPickupGoals,
     recordedPlannerCount,
@@ -8,19 +8,23 @@
   } from '@/lib/carat-planner/carat-planner';
   import type { plannerPickupOptions } from '@/lib/carat-planner/presentation/planner-presentation';
   import Button from '@/components/controls/Button.svelte';
+  import Checkbox from '@/components/controls/Checkbox.svelte';
   import Icon from '@/components/Icon.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
+  import SelectField, { type SelectOption } from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
 
   interface Props {
     target: PlannerTarget;
     stepUp?: PlannerStepUp;
-    stepOptions: { value: string; label: string }[];
+    stepOptions: SelectOption[];
     maxPulls: number;
     paidOnly: boolean;
     cardKind: 'support' | 'character';
     pickupOptions: ReturnType<typeof plannerPickupOptions>;
+    allGoalsMet?: boolean;
+    isActiveNow?: boolean;
+    oneditoropenchange?: (open: boolean) => void;
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
   }
 
@@ -32,11 +36,21 @@
     paidOnly,
     cardKind,
     pickupOptions,
+    allGoalsMet = false,
+    isActiveNow = false,
+    oneditoropenchange,
     onupdate
   }: Props = $props();
 
   let notesOpen = $state(false);
   let resultsOpen = $state(false);
+
+  const isDone = $derived(Boolean(target.pullCompleted || allGoalsMet));
+  const hasRecordedResults = $derived(
+    target.actualPulls !== undefined ||
+      Boolean(target.actualCopies) ||
+      Boolean(target.pullCompleted)
+  );
 
   const actualGoals = $derived(
     stepUp
@@ -51,6 +65,30 @@
           };
         })
   );
+
+  const pullsSubtitle = $derived(
+    !isDone && target.actualPulls !== undefined
+      ? `${Math.max(0, target.plannedPulls - target.actualPulls)} of ${target.plannedPulls} planned pulls still budgeted`
+      : `${target.plannedPulls} planned, including free pulls and tickets`
+  );
+
+  const doneDescription = $derived(
+    allGoalsMet
+      ? 'All rate-up goals are met (results >= goals).'
+      : isDone
+        ? isActiveNow
+          ? 'Finished. No further pulls are deducted from your current balance.'
+          : 'Finished. Only final pulls done are deducted from the plan.'
+        : 'Leave unchecked while still pulling so remaining planned pulls stay budgeted.'
+  );
+
+  $effect(() => {
+    const open = notesOpen || resultsOpen;
+    untrack(() => oneditoropenchange?.(open));
+    return () => {
+      if (open) untrack(() => oneditoropenchange?.(false));
+    };
+  });
 
   async function openEditor(kind: 'notes' | 'results', trigger: HTMLButtonElement) {
     trigger.focus({ preventScroll: true });
@@ -104,7 +142,7 @@
       name="edit"
       size={16}
     />
-    <span>Notes</span>
+    <span class="action-label">Notes</span>
     {#if target.notes}
       <i aria-label="Has notes"></i>
     {/if}
@@ -143,7 +181,7 @@
   <button
     type="button"
     class="action-trigger results-trigger"
-    class:recorded={target.actualPulls !== undefined || Boolean(target.actualCopies)}
+    class:recorded={hasRecordedResults}
     title="Actual results"
     aria-label={`Actual results for ${target.title}`}
     aria-haspopup="dialog"
@@ -151,10 +189,10 @@
     onclick={(event) => openEditor('results', event.currentTarget)}
   >
     <Icon
-      name={target.actualPulls !== undefined || target.actualCopies ? 'check' : 'clipboard'}
+      name={hasRecordedResults ? 'check' : 'clipboard'}
       size={16}
     />
-    <span>Results</span>
+    <span class="action-label">Results</span>
   </button>
   <Dialog
     bind:open={resultsOpen}
@@ -170,8 +208,8 @@
         class:step-up={Boolean(stepUp)}
       >
         <span class="result-label">
-          <strong>Pulls done</strong>
-          <small>{target.plannedPulls} planned, including free pulls and tickets</small>
+          <strong>{isDone ? 'Final pulls done' : 'Pulls done so far'}</strong>
+          <small>{pullsSubtitle}</small>
         </span>
         {#if stepUp}
           <SelectField
@@ -191,11 +229,25 @@
             min={0}
             max={maxPulls}
             step={paidOnly ? 10 : 1}
-            placeholder="—"
+            placeholder="-"
             value={String(target.actualPulls ?? '')}
             oninput={(event) => setActualPulls((event.currentTarget as HTMLInputElement).value)}
           />
         {/if}
+      </div>
+      <div class="result-done">
+        <Checkbox
+          id={`pull-completed-${target.id}`}
+          label="Done pulling on this banner"
+          description={doneDescription}
+          checked={isDone}
+          disabled={allGoalsMet}
+          onchange={(checked) =>
+            onupdate((value) => {
+              if (checked) value.pullCompleted = true;
+              else delete value.pullCompleted;
+            })}
+        />
       </div>
       {#if actualGoals.length}
         <div class="result-copies">
@@ -233,7 +285,7 @@
                 min={0}
                 max={5000}
                 step={1}
-                placeholder="—"
+                placeholder="-"
                 value={String(target.actualCopies?.[goal.key] ?? '')}
                 oninput={(event) =>
                   setActualCopies(goal.key, (event.currentTarget as HTMLInputElement).value)}
@@ -243,7 +295,9 @@
           <small>Include exchanges, exclude Uncap Crystals.</small>
         </div>
       {/if}
-      <p>Saved automatically. Clear pulls to use your planned budget.</p>
+      <p>
+        Saved automatically. Clear pulls or uncheck Done pulling to restore your planned budget.
+      </p>
     </div>
   </Dialog>
 </div>

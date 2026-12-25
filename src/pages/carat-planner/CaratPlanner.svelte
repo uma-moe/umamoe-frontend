@@ -5,15 +5,19 @@
   } from '@/lib/timeline/events/timeline-reward-summary';
   import { onMount, untrack } from 'svelte';
   import { searchParams } from 'sv-router';
+  import type { TimelineAnniversary } from '@/lib/timeline/board/timeline-layout';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
   import {
     activePlan,
     buildPlannerLedger,
     clonePlanCollection,
     enabledPlannerTargets,
+    findGacha,
     findMergedPlannerTarget,
     findPlannerEvent,
     findPlannerTargetEvent,
+    isPlannerTargetActive,
+    isPlannerTargetCompleted,
     mergeTargetIntoBanner,
     plannerTargetEvents,
     resolvePlannerPullDate,
@@ -36,9 +40,12 @@
   import { withCurrentPlan } from './planner-collection';
   import { plannerCloudSync, startPlannerCloudSync } from './planner-state';
   import PlannerBannerPicker from './PlannerBannerPicker.svelte';
-  import PlannerProjectionSummary from './PlannerProjectionSummary.svelte';
   import PlannerManager from './manager/PlannerManager.svelte';
   import PlannerSetup from './setup/PlannerSetup.svelte';
+  import PlannerForecastChart, {
+    loadForecastPrefs,
+    type PlannerForecastPlacement
+  } from './forecast/PlannerForecastChart.svelte';
   import PlannerPullPlan from './goals/PlannerPullPlan.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -47,6 +54,7 @@
   interface Props {
     active?: boolean;
     events: TimelineRecord[];
+    anniversaries?: TimelineAnniversary[];
     catalog: TimelinePickupCatalog;
     preliminary?: TimelinePreliminarySummary | null;
     preliminaryEvents?: TimelineRecord[];
@@ -59,6 +67,7 @@
   let {
     active = true,
     events,
+    anniversaries = [],
     catalog,
     preliminary = null,
     preliminaryEvents = [],
@@ -77,6 +86,9 @@
   let handledBanner = '';
   let importError = $state('');
   let cloudStatus = $state(plannerCloudSync.currentStatus());
+  let forecastPlacement = $state<PlannerForecastPlacement>(loadForecastPrefs().placement);
+  let highlightedTargetId = $state('');
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
   const resources = $derived(loader.bundle);
   const rewardResource = $derived(resources.rewards);
@@ -95,6 +107,22 @@
     synchronizePlannerTargets(activePlan(collection), events, resources.gachas)
   );
 
+  const completedActiveTargetIds = $derived(
+    new Set(
+      enabledPlannerTargets(plan)
+        .filter(
+          (target) =>
+            isPlannerTargetActive(target, plan.projectionStartDate) &&
+            isPlannerTargetCompleted(
+              target,
+              findGacha(target, resources),
+              resources.supportCardRarities
+            )
+        )
+        .map((target) => target.id)
+    )
+  );
+
   // Pull counts, goals and current balances spend income; they do not rebuild it.
   const ledgerKey = $derived(
     JSON.stringify([
@@ -107,6 +135,7 @@
       plan.variableRewardSelections,
       plan.customIncome,
       enabledPlannerTargets(plan)
+        .filter((target) => !completedActiveTargetIds.has(target.id))
         .map((target) => resolvePlannerPullDate(target))
         .filter((date) => date >= plan.projectionStartDate)
         .sort()
@@ -129,9 +158,13 @@
     );
   });
 
-  const projection = $derived(
-    projectPlan(plan, { ...resources, rewards: effectiveRewards, timelineEvents: events }, ledger)
-  );
+  const effectiveBundle = $derived({
+    ...resources,
+    rewards: effectiveRewards,
+    timelineEvents: events
+  });
+
+  const projection = $derived(projectPlan(plan, effectiveBundle, ledger));
 
   const projectionByTarget = $derived(
     new Map(projection.targets.map((item) => [item.targetId, item]))
@@ -351,6 +384,24 @@
     if (loader.ready) untrack(startPlannerCloudSync);
   });
 
+  function focusTargetRow(targetId: string): void {
+    const safeId =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(targetId)
+        : targetId.replace(/["\\]/g, '\\$&');
+
+    const row = document.querySelector<HTMLElement>(`[data-target-id="${safeId}"]`);
+    if (!row) return;
+    const completedDrawer = row.closest<HTMLDetailsElement>('details.completed-section');
+    if (completedDrawer && !completedDrawer.open) completedDrawer.open = true;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    highlightedTargetId = targetId;
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+      if (highlightedTargetId === targetId) highlightedTargetId = '';
+    }, 1600);
+  }
+
   onMount(() => {
     const stopRewards = loader.watchRewards();
     const unsubscribe = plannerCloudSync.subscribe((status) => {
@@ -359,6 +410,7 @@
 
     void loader.load();
     return () => {
+      clearTimeout(highlightTimer);
       loader.destroy();
       stopRewards();
       unsubscribe();
@@ -389,8 +441,7 @@
       bind:importError
       onpublish={publish}
       oncommit={commit}
-    />
-    <div class="workbench">
+    >
       <PlannerBannerPicker
         {events}
         projectionStart={plan.projectionStartDate}
@@ -399,8 +450,18 @@
         bind:query={eventSearch}
         onadd={addEvent}
       />
-      <PlannerProjectionSummary {projection} />
-    </div>
+    </PlannerManager>
+    <PlannerSetup
+      {projection}
+      {plan}
+      {events}
+      {resources}
+      {effectiveRewards}
+      {incomeGroups}
+      income={incomeProjection}
+      loading={loader.loading}
+      oncommit={commit}
+    />
   </section>
   {#if cloudStatus.kind === 'reverted'}
     <div
@@ -500,29 +561,45 @@
       {/if}
     </section>
   {/if}
-  <PlannerSetup
-    {plan}
-    {events}
-    {resources}
-    {effectiveRewards}
-    {incomeGroups}
-    income={incomeProjection}
-    loading={loader.loading}
-    oncommit={commit}
-  />
+  {#if activeTargets.length && forecastPlacement === 'above'}
+    <PlannerForecastChart
+      {plan}
+      bundle={effectiveBundle}
+      {projection}
+      {events}
+      {anniversaries}
+      placement={forecastPlacement}
+      onplacementchange={(next) => (forecastPlacement = next)}
+      onselecttarget={focusTargetRow}
+    />
+  {/if}
   <PlannerPullPlan
     {plan}
     {activeTargets}
     {projectionByTarget}
     {resources}
     {events}
+    {anniversaries}
     {catalog}
     {preliminary}
+    {highlightedTargetId}
     {onopenpreliminary}
     onswitchmerged={switchMergedTarget}
     oncommit={commit}
     onremove={removeTarget}
   />
+  {#if activeTargets.length && forecastPlacement === 'below'}
+    <PlannerForecastChart
+      {plan}
+      bundle={effectiveBundle}
+      {projection}
+      {events}
+      {anniversaries}
+      placement={forecastPlacement}
+      onplacementchange={(next) => (forecastPlacement = next)}
+      onselecttarget={focusTargetRow}
+    />
+  {/if}
 </section>
 
 <style>

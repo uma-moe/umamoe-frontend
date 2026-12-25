@@ -81,9 +81,7 @@ test('Planner names remain drafts until blur, normalize once and retain the orig
   await expect(name).toHaveAttribute('maxlength', '80');
   await expect(name).toHaveAttribute('autocomplete', 'off');
   await name.fill('  My new name  ');
-  await expect(page.getByRole('button', { name: 'Selected plan', exact: true })).toHaveText(
-    'My new name'
-  );
+  await expect(name).toHaveValue('  My new name  ');
 
   expect(await stored(page)).toEqual(before);
   expect(saves).toHaveLength(savedCount);
@@ -148,27 +146,25 @@ test('Planner saves and retries across route navigation and syncs Timeline selec
 
   const navigate = async (name: string) => {
     const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
-    if (await menu.isVisible()) {
-      await menu.click();
-      const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
-      const direct = nav.getByRole('link', { name, exact: true });
-      if (await direct.isVisible()) await direct.click();
-      else {
-        await nav
-          .getByRole('button', { name: 'Open ' + name + ' subsections', exact: true })
-          .click();
+    const mobile = await menu.isVisible();
 
-        await nav.locator('.subsection-parent').click();
-      }
-    } else {
-      const rail = page.getByRole('navigation', { name: 'Main navigation' });
-      const direct = rail.getByRole('link', { name, exact: true });
-      if (await direct.isVisible()) await direct.click();
-      else {
-        await rail.getByRole('button', { name: 'Open ' + name + ' subsections' }).click();
-        await rail.locator('.subsection-parent').click();
-      }
+    if (mobile) await menu.click();
+
+    const navigation = page.getByRole('navigation', {
+      name: mobile ? 'Mobile navigation' : 'Main navigation',
+      exact: true
+    });
+
+    await expect(navigation).toBeVisible();
+
+    const destination = navigation.getByRole('link', { name, exact: true });
+    if (!(await destination.isVisible())) {
+      await navigation
+        .getByRole('button', { name: 'Open ' + name + ' subsections', exact: true })
+        .click();
     }
+
+    await destination.click();
   };
 
   await page.goto('/timeline?tab=carat-planner');

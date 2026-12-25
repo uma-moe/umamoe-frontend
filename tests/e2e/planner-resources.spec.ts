@@ -1,3 +1,4 @@
+import { setPickupDetails } from './fixtures/planner-actions';
 import { expect, test } from './fixtures/test';
 import { mockTimeline } from './fixtures/api';
 import { plannerControlsPlan } from './fixtures/planner-controls';
@@ -19,8 +20,8 @@ test('Planner import reports failures without data loss and round-trips Angular 
   }, original);
 
   await page.goto('/timeline?tab=carat-planner');
-  const selected = page.getByRole('button', { name: 'Selected plan', exact: true });
-  await expect(selected).toHaveText(original.name);
+  const planName = page.getByRole('textbox', { name: 'Plan name', exact: true });
+  await expect(planName).toHaveValue(original.name);
   await expect
     .poll(
       async () =>
@@ -69,10 +70,10 @@ test('Planner import reports failures without data loss and round-trips Angular 
     buffer: Buffer.from(JSON.stringify({ version: 1, plan: imported }))
   });
 
-  await expect(selected).toHaveText('Controls plan 2');
+  await expect(planName).toHaveValue('Controls plan 2');
   await expect(page.getByRole('alert')).toHaveCount(0);
   const row = page.locator('[data-target-id="imported-target"]');
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
   await expect(row.getByRole('spinbutton', { name: 'Planned pulls', exact: true })).toHaveValue(
     '222'
   );
@@ -99,7 +100,7 @@ test('Planner import reports failures without data loss and round-trips Angular 
     buffer: Buffer.from(JSON.stringify(exported))
   });
 
-  await expect(selected).toHaveText('Controls plan 2 2');
+  await expect(planName).toHaveValue('Controls plan 2 2');
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('carat-planner-plans-v1')!)
   );
@@ -107,8 +108,8 @@ test('Planner import reports failures without data loss and round-trips Angular 
   expect(saved.plans).toHaveLength(3);
   expect(saved.activePlanId).not.toBe('export-id');
   await page.reload();
-  await expect(selected).toHaveText('Controls plan 2 2');
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+  await expect(planName).toHaveValue('Controls plan 2 2');
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
 });
 
 test('Planner refreshes stored banner metadata without losing choices or writing on resource arrival', async ({
@@ -147,8 +148,8 @@ test('Planner refreshes stored banner metadata without losing choices or writing
   await page.goto('/timeline?tab=carat-planner');
   const row = page.locator('[data-target-id="saved"]');
   await expect(row.locator('.target-title strong')).toHaveText('Mejiro McQueen Pickup');
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
-  await row.locator('summary').click();
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
+  await setPickupDetails(row, true);
   const selectedGoal = row.getByRole('article', { name: 'Mejiro McQueen', exact: true });
   await expect(selectedGoal).toContainText('1.00% estimated per pull');
   await expect(selectedGoal.getByRole('status')).toHaveText('2');
@@ -178,7 +179,7 @@ test('Planner refreshes stored banner metadata without losing choices or writing
   expect(saved.targets[0].bannerStart).toBeUndefined();
   expect(saved.targets[0].bannerEnd).toBeUndefined();
   await page.reload();
-  await expect(row.locator('.date')).toHaveText('Sep 1, 2026 – Sep 10, 2026');
+  await expect(row.locator('.date')).toHaveText('Sep 1 – 10, 2026');
   await expect(row.getByRole('spinbutton', { name: 'Planned pulls', exact: true })).toHaveValue(
     '123'
   );
@@ -270,18 +271,20 @@ test('Planner loads absent imported targets, ignores old plan requests, and retr
   );
 
   await page.route('**/resources/test/planner_gacha_2029.json*', (route) =>
-    route.fulfill({ json: { gachas: repaired ? [gacha(8003, 'Repaired pickup')] : [] } })
+    repaired
+      ? route.fulfill({ json: { gachas: [gacha(8003, 'Repaired pickup')] } })
+      : route.fulfill({ status: 503, json: { error: 'Rates temporarily unavailable' } })
   );
 
   try {
     await page.goto('/timeline?tab=carat-planner');
     await expect.poll(() => oldRequested).toBe(true);
-    const select = page.getByRole('button', { name: 'Selected plan', exact: true });
+    const select = page.getByRole('button', { name: 'Plans', exact: true });
     await select.click();
     await page.getByRole('menuitemradio', { name: 'Plan 1', exact: true }).click();
     const current = page.locator('[data-target-id="target-1"]');
-    await expect(current.locator('.date')).toHaveText('Sep 25, 2026 – Oct 3, 2026');
-    await current.locator('summary').click();
+    await expect(current.locator('.date')).toHaveText('Sep 25 – Oct 3, 2026');
+    await setPickupDetails(current, true);
     await expect(
       current.getByRole('article', { name: 'Current plan pickup', exact: true })
     ).toBeVisible();
@@ -297,20 +300,18 @@ test('Planner loads absent imported targets, ignores old plan requests, and retr
     await expect(current.getByText('Old plan pickup')).toHaveCount(0);
     await select.click();
     await page.getByRole('menuitemradio', { name: 'Plan 2', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText(
-      'No protected gacha data was found for Imported banner 2.'
-    );
+    await expect(page.getByRole('alert')).toContainText('Some planner data is unavailable');
     repaired = true;
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     const fixed = page.locator('[data-target-id="target-2"]');
-    await expect(fixed.locator('.date')).toHaveText('Sep 25, 2026 – Oct 3, 2026');
-    await fixed.locator('summary').click();
+    await expect(fixed.locator('.date')).toHaveText('Sep 25 – Oct 3, 2026');
+    await setPickupDetails(fixed, true);
     await expect(
       fixed.getByRole('article', { name: 'Repaired pickup', exact: true })
     ).toBeVisible();
 
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Selected plan', exact: true }).click();
+    await page.getByRole('button', { name: 'Plans', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Add plan', exact: true }).click();
     await expect
       .poll(() =>

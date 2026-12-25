@@ -46,7 +46,7 @@
     batchSize={40}
     bind:query
     options={bannerOptions}
-    placeholder="Search names, banner types, or reruns…"
+    placeholder="Search for a banner to add…"
     clearLabel="Clear banner search"
     emptyText={events.length
       ? 'No banners match this search and type.'
@@ -95,10 +95,8 @@
   .picker {
     min-width: 0;
     position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 8px 10px;
+    display: grid;
+    gap: 6px;
   }
   .picker :global(.combo-panel) {
     max-height: min(320px, 46dvh);
@@ -148,9 +146,9 @@
     color: var(--accent-primary);
     font-size: 10px;
   }
-  @media (max-width: 768px) {
+  @container planner-workbench (max-width: 760px) {
     .picker {
-      padding: 10px 6px;
+      grid-column: 1 / -1;
     }
   }
   @media (max-width: 680px) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import {
     clonePlanCollection,
     createPlan,
@@ -20,6 +20,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
 
   interface Props {
+    children: Snippet;
     active: boolean;
     collection: CaratPlanCollection;
     plan: CaratPlan;
@@ -31,6 +32,7 @@
   }
 
   let {
+    children,
     active,
     collection,
     plan,
@@ -144,10 +146,8 @@
 <header class="manager">
   <div class="identity">
     <div class="plan-picker">
-      <span>Selected plan</span>
       <Menu
-        label={displayedName}
-        ariaLabel="Selected plan"
+        label="Plans"
         menuLabel="Select a plan"
         icon="book"
         items={planOptions}
@@ -157,6 +157,9 @@
     <TextField
       id="planner-name"
       label="Plan name"
+      hideLabel
+      suffixIcon="edit"
+      placeholder="Plan name"
       maxlength={80}
       autocomplete="off"
       value={displayedName}
@@ -173,6 +176,7 @@
       }}
     />
   </div>
+  {@render children()}
   <div
     class="actions"
     role="group"
