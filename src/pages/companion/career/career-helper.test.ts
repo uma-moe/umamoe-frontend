@@ -1827,6 +1827,39 @@ describe('career-planner UmaLadder calculations', () => {
     expect(vm?.facilities[4]?.level).toBe(1);
   });
 
+  it('builds the skill plan inputs of an idle run from its skill shop data alone', () => {
+    const model = buildLiveCareerViewModel({
+      turn: null,
+      packet: null,
+      catalog: makeTestCatalog(),
+      skillShopOverlay: {
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        skill_points: 3709,
+        stats: [1270, 744, 787, 552, 772],
+        aptitudes: { distance: [2, 5, 7, 7], style: [1, 7, 7, 5], ground: [7, 1] },
+        skills: [{ skill_id: 100061, level: 4 }],
+        skill_tips: [{ group_id: 20035, rarity: 1, level: 3 }]
+      }
+    });
+
+    expect(model).toMatchObject({
+      turn: 78,
+      cardId: 100601,
+      scenarioId: 5,
+      skillPoints: 3709,
+      stats: [1270, 744, 787, 552, 772],
+      rawAptitudes: {
+        distance: ['F', 'C', 'A', 'A'],
+        style: ['G', 'A', 'A', 'C'],
+        ground: ['A', 'G']
+      }
+    });
+    expect(model?.learnedSkills.map((skill) => skill.skillId)).toEqual([100061]);
+    expect(model?.skillHints).toHaveLength(1);
+  });
+
   it('tracks support card chain progression from evaluations, packets, and turn history', () => {
     const baseCatalog = makeTestCatalog();
     const catalog = {

@@ -15,6 +15,7 @@ import {
   pairUrlFromWsEndpoint,
   parsePairingFromSearch
 } from './companion-bridge.svelte';
+import { inspectLiveCareerPresence } from './companion-career-session';
 import {
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
@@ -88,6 +89,72 @@ function lastTurnPacketEnvelope(messageId: string, runId: number): ClientEnvelop
       kind: 'home',
       career_static: { chara_info: { single_mode_chara_id: runId } },
       data: {}
+    }
+  };
+}
+
+function idleResultPhaseEnvelope(
+  messageId: string,
+  run: { cardId: number; runId?: number }
+): ClientEnvelope {
+  return {
+    protocolVersion: 1,
+    messageId,
+    sequence: 1,
+    timestamp: '2026-12-25T02:39:36Z',
+    type: 'career.phase',
+    mode: 'snapshot',
+    payload: {
+      capture_id: `cap-${messageId}`,
+      phase: 'pre_complete',
+      view_id: 1300,
+      turn: 78,
+      card_id: run.cardId,
+      scenario_id: 5,
+      single_mode_chara_id: run.runId,
+      skill_points: 3709,
+      stats: [1270, 744, 787, 552, 772],
+      aptitudes: { distance: [2, 5, 7, 7], style: [1, 7, 7, 5], ground: [7, 1] },
+      skills: [{ skill_id: 100011, level: 4 }],
+      skill_tips: [{ group_id: 20035, rarity: 1, level: 3 }]
+    }
+  };
+}
+
+function skillPurchaseEnvelope(
+  messageId: string,
+  run: { cardId: number; runId: number; state: number }
+): ClientEnvelope {
+  return {
+    protocolVersion: 1,
+    messageId,
+    sequence: 1,
+    timestamp: '2026-12-25T05:59:33Z',
+    type: 'career.packet',
+    mode: 'snapshot',
+    payload: {
+      capture_id: `cap-${messageId}`,
+      turn: 78,
+      card_id: run.cardId,
+      scenario_id: 5,
+      kind: 'home',
+      career_static: { chara_info: { single_mode_chara_id: run.runId } },
+      data: {
+        chara_info: {
+          state: run.state,
+          speed: 1270,
+          stamina: 744,
+          power: 787,
+          guts: 552,
+          wiz: 772,
+          skill_point: 66,
+          skill_array: [
+            { skill_id: 100011, level: 4 },
+            { skill_id: 200352, level: 1 }
+          ],
+          skill_tips_array: [{ group_id: 20035, rarity: 1, level: 3 }]
+        }
+      }
     }
   };
 }
@@ -1121,6 +1188,92 @@ describe('CompanionBridgeSession', () => {
 
     transport.emit(veteranDeltaEnvelope('second-finish', { card_id: 100601 }));
     expect(session.livePacket).toBeNull();
+    session.stop();
+  });
+
+  it('opens a live career from an idle result and closes it when the trainee is finished', async () => {
+    const { transport, session } = await connectSession('tok-idle-result');
+
+    transport.emit(idleResultPhaseEnvelope('idle-result', { cardId: 100101, runId: 1727 }));
+
+    expect(session.livePacket).toBeNull();
+    expect(session.liveTurn).toBeNull();
+    expect(inspectLiveCareerPresence(session)).toEqual({
+      hasModel: true,
+      hasActivity: true,
+      turnNumber: 78
+    });
+    expect(session.liveSkillShopOverlay).toMatchObject({
+      skill_points: 3709,
+      aptitudes: { distance: [2, 5, 7, 7], style: [1, 7, 7, 5], ground: [7, 1] }
+    });
+
+    transport.emit(veteranDeltaEnvelope('idle-finish', { card_id: 100101 }));
+
+    expect(inspectLiveCareerPresence(session).hasModel).toBe(false);
+    session.stop();
+  });
+
+  it('opens a second idle result of the same trainee but not late phases of the first', async () => {
+    const { transport, session } = await connectSession('tok-idle-back-to-back');
+    transport.emit(idleResultPhaseEnvelope('first-result', { cardId: 100101, runId: 1727 }));
+    transport.emit(veteranDeltaEnvelope('first-finish', { card_id: 100101 }));
+
+    transport.emit(idleResultPhaseEnvelope('first-late', { cardId: 100101, runId: 1727 }));
+    expect(session.livePhase).toBeNull();
+
+    transport.emit(idleResultPhaseEnvelope('second-result', { cardId: 100101, runId: 1728 }));
+    expect(session.livePhase?.capture_id).toBe('cap-second-result');
+    expect(session.careerSession).toEqual({ kind: 'none' });
+    session.stop();
+  });
+
+  it('keeps the final skill shop open after a purchase and shows what is left to buy', async () => {
+    const { transport, session } = await connectSession('tok-final-purchase');
+    const run = { cardId: 100101, runId: 1728 };
+    transport.emit(idleResultPhaseEnvelope('idle-result', run));
+
+    transport.emit(skillPurchaseEnvelope('purchase', { ...run, state: 3 }));
+
+    expect(session.livePhase?.phase).toBe('pre_complete');
+    expect(session.liveSkillShopOverlay).toMatchObject({
+      skill_points: 66,
+      skills: [
+        { skill_id: 100011, level: 4 },
+        { skill_id: 200352, level: 1 }
+      ]
+    });
+    session.stop();
+  });
+
+  it('closes the skill shop on a home packet while training goes on or from another run', async () => {
+    const { transport, session } = await connectSession('tok-shop-closes');
+    const run = { cardId: 100101, runId: 1728 };
+
+    transport.emit(idleResultPhaseEnvelope('before-training', run));
+    transport.emit(skillPurchaseEnvelope('still-training', { ...run, state: 0 }));
+    expect(session.livePhase).toBeNull();
+
+    transport.emit(idleResultPhaseEnvelope('before-other-run', run));
+    transport.emit(skillPurchaseEnvelope('other-run', { ...run, runId: 1729, state: 3 }));
+    expect(session.livePhase).toBeNull();
+    session.stop();
+  });
+
+  it('replaces an unfinished earlier run when an idle result arrives', async () => {
+    const { transport, session } = await connectSession('tok-idle-replaces');
+    transport.emit(lastTurnPacketEnvelope('same-trainee', 1720));
+    transport.emit(finishSparksEnvelope('same-trainee-sparks', 100601));
+
+    transport.emit(idleResultPhaseEnvelope('same-trainee-idle', { cardId: 100601, runId: 1721 }));
+    expect(session.livePacket).toBeNull();
+    expect(session.liveFactors).toBeNull();
+    expect(session.livePhase?.single_mode_chara_id).toBe(1721);
+
+    transport.emit(lastTurnPacketEnvelope('skills-bought', 1721));
+    transport.emit(idleResultPhaseEnvelope('other-trainee-idle', { cardId: 100101 }));
+    expect(session.livePacket).toBeNull();
+    expect(session.liveSkillShopOverlay?.card_id).toBe(100101);
     session.stop();
   });
 

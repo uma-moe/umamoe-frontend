@@ -8,6 +8,7 @@ import {
   transitionCareerSession,
   type CareerSessionState
 } from './companion-career-session';
+import type { LiveCareerPhaseName } from './companion-live-state';
 
 describe('career session state machine', () => {
   it('starts with no finished marker and records a finished career', () => {
@@ -93,41 +94,76 @@ describe('career session state machine', () => {
 });
 
 describe('live career presence', () => {
+  const noCareer = {
+    liveTurn: null,
+    livePacket: null,
+    livePhase: null,
+    liveSkillShopOverlay: null,
+    liveFactors: null
+  };
+
+  it('counts an idle run buying skills as live without a packet or a turn', () => {
+    const liveSkillShopOverlay = { turn: 78 };
+    const buyingSkills = { hasModel: true, hasActivity: true, turnNumber: 78 };
+    const notLive = { hasModel: false, hasActivity: false, turnNumber: null };
+    const presenceIn = (phase: LiveCareerPhaseName) =>
+      inspectLiveCareerPresence({ ...noCareer, livePhase: { phase }, liveSkillShopOverlay });
+
+    expect(presenceIn('pre_complete')).toEqual(buyingSkills);
+    expect(presenceIn('skills_shop')).toEqual(buyingSkills);
+    expect(presenceIn('complete')).toEqual(notLive);
+    expect(
+      inspectLiveCareerPresence({ ...noCareer, livePhase: { phase: 'pre_complete' } })
+    ).toEqual(notLive);
+  });
+
   it('keeps the career model separate from page activity and turn number', () => {
     const staticPacket = { kind: 'static' as const, turn: 0 };
     const homePacket = { kind: 'home' as const, turn: 12 };
 
-    expect(
-      inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: null })
-    ).toEqual({ hasModel: false, hasActivity: false, turnNumber: null });
-    expect(
-      inspectLiveCareerPresence({ liveTurn: null, livePacket: staticPacket, liveFactors: null })
-    ).toEqual({ hasModel: true, hasActivity: false, turnNumber: null });
+    expect(inspectLiveCareerPresence({ ...noCareer })).toEqual({
+      hasModel: false,
+      hasActivity: false,
+      turnNumber: null
+    });
+    expect(inspectLiveCareerPresence({ ...noCareer, livePacket: staticPacket })).toEqual({
+      hasModel: true,
+      hasActivity: false,
+      turnNumber: null
+    });
     expect(
       inspectLiveCareerPresence({
+        ...noCareer,
         liveTurn: { turn: 7 },
-        livePacket: staticPacket,
-        liveFactors: null
+        livePacket: staticPacket
       })
     ).toEqual({ hasModel: true, hasActivity: true, turnNumber: 7 });
-    expect(
-      inspectLiveCareerPresence({ liveTurn: null, livePacket: homePacket, liveFactors: null })
-    ).toEqual({ hasModel: true, hasActivity: true, turnNumber: 12 });
+    expect(inspectLiveCareerPresence({ ...noCareer, livePacket: homePacket })).toEqual({
+      hasModel: true,
+      hasActivity: true,
+      turnNumber: 12
+    });
     expect(
       inspectLiveCareerPresence({
+        ...noCareer,
         liveTurn: { turn: 12 },
-        livePacket: homePacket,
-        liveFactors: null
+        livePacket: homePacket
       })
     ).toEqual({ hasModel: true, hasActivity: true, turnNumber: 12 });
-    expect(
-      inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: {} })
-    ).toEqual({ hasModel: false, hasActivity: true, turnNumber: null });
-    expect(
-      inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: undefined })
-    ).toEqual({ hasModel: false, hasActivity: false, turnNumber: null });
-    expect(
-      inspectLiveCareerPresence({ liveTurn: null, livePacket: null, liveFactors: false })
-    ).toEqual({ hasModel: false, hasActivity: false, turnNumber: null });
+    expect(inspectLiveCareerPresence({ ...noCareer, liveFactors: {} })).toEqual({
+      hasModel: false,
+      hasActivity: true,
+      turnNumber: null
+    });
+    expect(inspectLiveCareerPresence({ ...noCareer, liveFactors: undefined })).toEqual({
+      hasModel: false,
+      hasActivity: false,
+      turnNumber: null
+    });
+    expect(inspectLiveCareerPresence({ ...noCareer, liveFactors: false })).toEqual({
+      hasModel: false,
+      hasActivity: false,
+      turnNumber: null
+    });
   });
 });

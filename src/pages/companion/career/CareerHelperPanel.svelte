@@ -615,7 +615,10 @@
 
   const activeScenarioId = $derived(
     hasLiveCareer
-      ? (session.livePacket?.scenario_id ?? session.liveTurn?.scenario_id ?? 1)
+      ? (session.livePacket?.scenario_id ??
+          session.liveTurn?.scenario_id ??
+          session.liveSkillShopOverlay?.scenario_id ??
+          1)
       : isSampleFinishDemo
         ? DEMO_FINISH_CAREER_TURN.scenario_id
         : SAMPLE_CAREER_TURN.scenario_id
