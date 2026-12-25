@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { afterPagePaint } from '@/routes/after-page-paint';
   import Icon from '@/components/Icon.svelte';
   import { DISCORD_SUPPORT_URL } from '@/services/site/site-links';
   import { buildVersion, serviceStatus } from '@/services/site/site-services';
   import { copyText } from '@/lib/clipboard';
-  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { availableFindSources, findRequested, findSources } from '@/lib/find-loaded';
 
+  let StatusPopover =
+    $state<typeof import('@/components/overlays/InspectPopover.svelte').default>();
   let privacyUnavailable = $state(false);
   let settingsOpen = $state(false);
   let copied = $state(false);
@@ -33,6 +36,16 @@
       console.warn('Global settings could not be loaded. Opening them again will retry.', error);
     }
   }
+
+  onMount(async () => {
+    await afterPagePaint();
+
+    try {
+      StatusPopover = (await import('@/components/overlays/InspectPopover.svelte')).default;
+    } catch (error) {
+      console.warn('Service details unavailable. Using the status page link.', error);
+    }
+  });
 </script>
 
 <footer class="site-footer">
@@ -76,42 +89,55 @@
         />
         <span>Support us</span>
       </a>
-      <InspectPopover
-        label="Service status"
-        openOnHover
-      >
-        {#snippet trigger()}
-          <span class="status-trigger">
-            <span
-              class="status-dot"
-              data-status={$serviceStatus.state}
-            ></span>
-            Status
-          </span>
-        {/snippet}
-        <strong>
-          {$serviceStatus.state === 'operational'
-            ? 'All systems operational'
-            : $serviceStatus.state === 'degraded'
-              ? 'Some services are degraded'
-              : $serviceStatus.state === 'down'
-                ? 'Services unavailable'
-                : 'Status unavailable'}
-        </strong>
-        {#each $serviceStatus.endpoints as endpoint}
-          <div class="endpoint">
-            <span>{endpoint.name}</span>
-            <span>{endpoint.healthy ? 'Operational' : 'Unavailable'}</span>
-          </div>
-        {/each}
+      {#snippet statusLabel()}
+        <span class="status-trigger">
+          <span
+            class="status-dot"
+            data-status={$serviceStatus.state}
+          ></span>
+          Status
+        </span>
+      {/snippet}
+      {#if StatusPopover}
+        <StatusPopover
+          label="Service status"
+          openOnHover
+        >
+          {#snippet trigger()}
+            {@render statusLabel()}
+          {/snippet}
+          <strong>
+            {$serviceStatus.state === 'operational'
+              ? 'All systems operational'
+              : $serviceStatus.state === 'degraded'
+                ? 'Some services are degraded'
+                : $serviceStatus.state === 'down'
+                  ? 'Services unavailable'
+                  : 'Status unavailable'}
+          </strong>
+          {#each $serviceStatus.endpoints as endpoint}
+            <div class="endpoint">
+              <span>{endpoint.name}</span>
+              <span>{endpoint.healthy ? 'Operational' : 'Unavailable'}</span>
+            </div>
+          {/each}
+          <a
+            href="https://status.uma.moe/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open status page ↗
+          </a>
+        </StatusPopover>
+      {:else}
         <a
           href="https://status.uma.moe/"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Open status page ↗
+          {@render statusLabel()}
         </a>
-      </InspectPopover>
+      {/if}
       <a href="/privacy-policy">Privacy</a>
       {#if availableFindSources($findSources).length}
         <button
