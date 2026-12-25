@@ -570,7 +570,10 @@
                   <div class="run-identity-text">
                     <strong>{traineeLabel(run.card_id)} ({formatScenario(run.scenario_id)})</strong>
                     <span>
-                      {run.run_mode}, {run.region.toUpperCase()}, {run.turn_count} turns,{' '}
+                      {run.run_mode}, {run.region.toUpperCase()},{' '}
+                      {#if run.run_mode === 'manual'}
+                        {run.turn_count} turns,{' '}
+                      {/if}
                       {run.visibility}
                     </span>
                   </div>
