@@ -20,6 +20,7 @@ export type IconName =
   | 'gauge'
   | 'chart'
   | 'lineage'
+  | 'lineage-remove'
   | 'tierlist'
   | 'connect'
   | 'search'
