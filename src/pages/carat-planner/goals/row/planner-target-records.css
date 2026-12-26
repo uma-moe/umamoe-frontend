@@ -187,3 +187,22 @@
     min-height: var(--touch-target);
   }
 }
+
+@container pull-history (width >= 940px) {
+  .banner-actions {
+    gap: 4px;
+  }
+  .action-trigger {
+    flex: none;
+  }
+  .notes-trigger .action-label {
+    display: none;
+  }
+  .results-trigger {
+    width: auto;
+    padding-inline: 8px;
+  }
+  .results-trigger .action-label {
+    display: inline;
+  }
+}

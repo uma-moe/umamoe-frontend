@@ -17,10 +17,7 @@
   position: relative;
   z-index: 2;
 }
-.target.past,
-.target.completed {
-  color: var(--text-secondary);
-}
+
 .target.is-preliminary {
   background: color-mix(in srgb, var(--accent-warning) 4%, var(--surface-1));
 }
@@ -218,9 +215,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.past-note small {
-  font-size: 10px;
-}
+
 .pull-heading {
   line-height: 14px;
   display: none;
@@ -341,10 +336,7 @@
   .step-up .target-controls {
     grid-column: 1 / -1;
   }
-  .target.past {
-    grid-template-rows: auto;
-    row-gap: 0;
-  }
+
   .target-title {
     --art-height: 39px;
     min-height: var(--art-height);
