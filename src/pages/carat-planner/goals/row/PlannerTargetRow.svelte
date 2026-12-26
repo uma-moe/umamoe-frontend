@@ -36,6 +36,7 @@
   import type { TimelinePreliminarySummary } from '@/lib/timeline/prediction/timeline-prediction-types';
   import { plannerStepOptions } from './planner-target-steps';
   import PlannerTargetGoals from '../PlannerTargetGoals.svelte';
+  import PlannerUncapCrystals from './PlannerUncapCrystals.svelte';
   import PlannerTargetActions from './PlannerTargetActions.svelte';
   import PlannerTargetAtPull from './PlannerTargetAtPull.svelte';
   import PlannerTargetRecords from './PlannerTargetRecords.svelte';
@@ -111,6 +112,7 @@
   );
 
   const stepUp = $derived(gacha?.step_up);
+  const showCrystals = $derived(cardKind === 'support' && !stepUp);
   const pickupOptions = $derived(plannerPickupOptions(target, gacha, events, catalog));
   const repeatsPickupNames = $derived.by(() => {
     if (!bannerImage || past || !projection || paidOnly || isPreliminary || mergedInto)
@@ -224,7 +226,6 @@
   </div>
   {#if projection}
     <PlannerTargetAtPull
-      {expanded}
       {target}
       {projection}
       {bannerDates}
@@ -275,6 +276,7 @@
           <TextField
             id={`pulls-${target.id}`}
             label="Planned pulls"
+            inputmode="numeric"
             hideLabel
             type="number"
             min={0}
@@ -305,13 +307,19 @@
       {/if}
     </div>
   </div>
+  {#if showCrystals}
+    <PlannerUncapCrystals
+      {target}
+      projection={past || completed ? undefined : projection}
+      {onupdate}
+    />
+  {/if}
   <PlannerTargetActions
     bind:expanded
     {target}
     {paidOnly}
     {onupdate}
     {onremove}
-    showCrystals={cardKind === 'support' && !stepUp}
   >
     <PlannerTargetRecords
       {target}

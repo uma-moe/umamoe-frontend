@@ -69,8 +69,10 @@
   );
   const multiple = $derived(goals.length > 1);
   const extraGoals = $derived(Math.max(0, goals.length - 2));
-  const usesSpark = $derived(
-    projection.sparkCopies > 0 && goals.some((goal) => goal.option.exchangeable)
+  const exchangeable = $derived(goals.some((goal) => goal.option.exchangeable));
+  const usesSpark = $derived(projection.sparkCopies > 0 && exchangeable);
+  const showSparkProgress = $derived(
+    cardKind === 'character' && !paidOnly && !isCompleted && projection.sparkPulls > 0
   );
   const sparkLabel = $derived(
     projection.sparkCopies === 1 ? '1 spark' : projection.sparkCopies + ' sparks'
@@ -106,6 +108,25 @@
     {projection}
     {paidOnly}
   />
+  {#if showSparkProgress}
+    <div class="spark-progress">
+      {#if goals.length && !exchangeable}
+        <small>No exchange</small>
+      {:else}
+        {#if projection.sparkCopies > 0}
+          <strong class="spark">{sparkLabel} funded</strong>
+        {:else}
+          {@const needed = projection.sparkPulls - projection.fundedPulls}
+          <strong>{needed} {needed === 1 ? 'pull' : 'pulls'} to spark</strong>
+        {/if}
+        <progress
+          aria-label="Funded pulls toward the first spark"
+          value={Math.min(projection.fundedPulls, projection.sparkPulls)}
+          max={projection.sparkPulls}
+        ></progress>
+      {/if}
+    </div>
+  {/if}
   <div class="pickup-cell">
     {#if goals.length}
       <div
@@ -142,13 +163,15 @@
                     {:else}
                       ×{copies}
                       {#if goal.odds?.crystalCopiesApplied}
-                        + {goal.odds.crystalCopiesApplied}
-                        <img
-                          src={itemIcon(goal.odds.crystalKind === 'gold' ? 145 : 144)}
-                          width="12"
-                          height="12"
-                          alt=""
-                        />
+                        <span class="applied-crystals">
+                          + {goal.odds.crystalCopiesApplied}
+                          <img
+                            src={itemIcon(goal.odds.crystalKind === 'gold' ? 145 : 144)}
+                            width="12"
+                            height="12"
+                            alt=""
+                          />
+                        </span>
                       {/if}
                     {/if}
                   </span>
@@ -195,24 +218,23 @@
           >
             {#if hasResults}
               <strong class:met={metGoals === goals.length}>{resultSummary}</strong>
+            {:else if !ratesAvailable}
+              <strong>Rates unavailable</strong>
+            {:else if projection.pickupProbability === undefined}
+              <strong>Odds unavailable</strong>
             {:else}
               <small>
                 {goals.length === 2 ? 'Both' : 'All ' + goals.length}
                 {#if usesSpark}
-                  <span>with {sparkLabel}</span>
+                  <span>
+                    <span class="spark-prefix">with</span>
+                    {sparkLabel}
+                  </span>
                 {:else}
                   <span class="sr-only">in {oddsBasis}</span>
                 {/if}
               </small>
-              <strong>
-                {#if !ratesAvailable}
-                  Rates unavailable
-                {:else if projection.pickupProbability === undefined}
-                  Odds unavailable
-                {:else}
-                  {rateNote ? '≈' : ''}{percent(projection.pickupProbability)}
-                {/if}
-              </strong>
+              <strong>{rateNote ? '≈' : ''}{percent(projection.pickupProbability)}</strong>
             {/if}
           </span>
         {/if}
@@ -236,6 +258,8 @@
             <span title={extraGoals + ' more pickups'}>+{extraGoals}</span>
           {:else if !goals.length}
             <span class="goal-chance">Choose pickups</span>
+          {:else}
+            <span class="pickup-label">{expanded ? 'Close' : 'Edit goals'}</span>
           {/if}
         </Button>
         {#if extraGoals}

@@ -28,7 +28,7 @@
 .action-label {
   display: none;
 }
-@container planner-targets (width < 700px) {
+@container planner-targets (width < 630px) or (1140px <= width < 1340px) {
   .banner-actions {
     grid-area: auto;
     grid-column: span 2;

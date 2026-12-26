@@ -1,5 +1,6 @@
 import { expandBannerActions } from './fixtures/planner-actions';
-import { test, expect } from './fixtures/test';
+import { test, expect, type Page } from './fixtures/test';
+import type { CaratPlan } from '../../src/lib/carat-planner/carat-planner';
 import {
   mockPlannerControls,
   plannerControlsPlan,
@@ -11,6 +12,19 @@ import {
   expandPlannerCollectionFromCloud
 } from '../../src/lib/carat-planner/persistence/planner-cloud-codec';
 import { CONDITIONAL_REWARD_DEFAULT_SELECTIONS } from '../../src/lib/carat-planner/rewards/planner-reward-assumptions';
+
+async function openLocalPlan(page: Page, plan: CaratPlan): Promise<void> {
+  await page.addInitScript(
+    (plan) =>
+      localStorage.setItem(
+        'carat-planner-plans-v1',
+        JSON.stringify({ version: 1, activePlanId: plan.id, plans: [plan] })
+      ),
+    plan
+  );
+
+  await page.goto('/timeline?tab=carat-planner');
+}
 
 // Production publishes the continuing pack before an expired shop variant.
 const dailyPackRules = [
@@ -237,16 +251,7 @@ test('daily pack changes funded banner balances and Carats left while paid Carat
     { ...plan.targets.find((target) => target.id === 'first')!, plannedPulls: 200, pickupId: 1001 }
   ];
 
-  await page.addInitScript(
-    (plan) =>
-      localStorage.setItem(
-        'carat-planner-plans-v1',
-        JSON.stringify({ version: 1, activePlanId: plan.id, plans: [plan] })
-      ),
-    plan
-  );
-
-  await page.goto('/timeline?tab=carat-planner');
+  await openLocalPlan(page, plan);
   const balance = page.locator('.target .carat-balance');
   const caratsLeft = page
     .getByText('Free Carats left', { exact: true })
@@ -301,16 +306,7 @@ test('Carats at pull shows actual spending after tickets and respects the paid C
   plan.targets[0]!.plannedPulls = 15;
   plan.balances = { ...plan.balances, freeJewels: 1500, paidJewels: 300, umaTickets: 5 };
 
-  await page.addInitScript(
-    (plan) =>
-      localStorage.setItem(
-        'carat-planner-plans-v1',
-        JSON.stringify({ version: 1, activePlanId: plan.id, plans: [plan] })
-      ),
-    plan
-  );
-
-  await page.goto('/timeline?tab=carat-planner');
+  await openLocalPlan(page, plan);
   const row = page.locator('[data-target-id="first"]');
   const balance = row.locator('.carat-balance');
   await expect(balance).toHaveText('1,800 → 300');
@@ -323,4 +319,51 @@ test('Carats at pull shows actual spending after tickets and respects the paid C
   await row.getByRole('checkbox', { name: 'Allow paid Carats', exact: true }).check();
   await expect(balance).toHaveText('1,800 → 0');
   await expect(balance).toHaveAttribute('title', /1,800 spent/);
+});
+
+test('scheduled Carats stay clear of the scrollbar through the last income source', async ({
+  page,
+  isMobile
+}, info) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 844 });
+
+  await mockPlannerControls(page);
+  const plan = plannerControlsPlan();
+  plan.targets = plan.targets.filter((target) => target.id === 'first');
+  plan.customIncome = Array.from({ length: 24 }, (_, index) => ({
+    id: `gift-${index}`,
+    label: `Campaign login bonus ${index + 1}`,
+    currency: 'free_jewels',
+    amount: 12_345,
+    cadence: 'once',
+    startDate: '2026-09-05'
+  }));
+
+  await openLocalPlan(page, plan);
+  const row = page.locator('[data-target-id="first"]');
+  await row.getByRole('button', { name: /Carat breakdown for/ }).click();
+
+  const breakdown = page.getByRole('dialog', { name: /Carat breakdown for/ });
+  const schedule = breakdown.locator('dl');
+  const amounts = schedule.getByText('+12,345 Free Carats', { exact: true });
+  await expect(amounts).toHaveCount(plan.customIncome.length);
+  await schedule.evaluate((list) => list.scrollTo({ top: list.scrollHeight, behavior: 'instant' }));
+  await expect(amounts.last()).toBeInViewport({ ratio: 1 });
+
+  const layout = await schedule.evaluate((list) => {
+    const contentRight = list.getBoundingClientRect().left + list.clientWidth;
+    const amounts = Array.from(list.querySelectorAll('dd'));
+    const clearances = amounts.map((amount) => contentRight - amount.getBoundingClientRect().right);
+
+    return {
+      scrollTop: list.scrollTop,
+      horizontalOverflow: list.scrollWidth - list.clientWidth,
+      minimumClearance: Math.min(...clearances)
+    };
+  });
+
+  expect(layout.scrollTop).toBeGreaterThan(0);
+  expect(layout.horizontalOverflow).toBe(0);
+  expect(layout.minimumClearance).toBeGreaterThanOrEqual(14);
+  await breakdown.screenshot({ path: info.outputPath('carat-breakdown.png'), scale: 'css' });
 });

@@ -1,13 +1,12 @@
 .target {
   --row-control-height: 32px;
-  --art-width: 178px;
   min-width: 0;
   display: grid;
-  grid-template-areas: 'title pickups balance pulls funding records actions';
+  grid-template-areas: var(--banner-areas, 'title pickups timing balance pulls funding actions');
   grid-template-columns: var(--banner-columns);
   align-items: center;
   padding: 5px 10px;
-  column-gap: 8px;
+  column-gap: var(--banner-gap);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-1);
   content-visibility: auto;
@@ -36,7 +35,7 @@
 .banner-media {
   position: relative;
   min-width: 0;
-  flex: 0 1 var(--art-width);
+  flex: 0 1 100%;
 }
 .preliminary-media-pill {
   position: absolute;
@@ -162,6 +161,7 @@
 }
 .target-controls {
   grid-area: pulls;
+  container: pull-controls / inline-size;
   min-width: 0;
   --control-height: var(--row-control-height);
   --select-description-color: var(--text-secondary);
@@ -193,7 +193,7 @@
 }
 .stepper :global(input[type='number']) {
   min-width: 0;
-  padding-inline: 6px 28px;
+  padding-inline: 4px 27px;
   border-radius: 0;
   text-align: center;
 }
@@ -222,87 +222,26 @@
   font-size: 10px;
 }
 .pull-heading {
+  line-height: 14px;
   display: none;
+  font-size: 11px;
 }
 .projected .has-image .date,
 .repeated-title .banner-identity {
   display: none;
 }
-@container planner-targets (min-width: 1160px) {
+@container planner-targets (min-width: 1140px) {
   .target {
     padding-block: 3px;
     min-height: 56px;
   }
 }
-@container planner-targets (1160px <= width < 1248px) {
+@container pull-controls (width < 194px) {
   .stepper {
     grid-template-columns: 32px 26px minmax(0, 1fr) 26px 32px;
   }
 }
-@container planner-targets (width < 1160px) {
-  .date :global(svg) {
-    display: none;
-  }
-  .target {
-    --art-width: 156px;
-    --pull-date-width: max(96px, calc(100% - var(--art-width) - 6px));
-    grid-template-areas:
-      'title pickups pickups records'
-      'balance pulls funding actions';
-    grid-template-columns: minmax(220px, 1.15fr) minmax(202px, 1fr) minmax(150px, 0.8fr) 68px;
-    grid-template-rows: minmax(42px, auto) auto;
-    row-gap: 4px;
-    contain-intrinsic-block-size: auto 92px;
-  }
-  /* Leave the end of the title track for the pull date. */
-  .projected .target-title {
-    margin-inline-end: calc(var(--pull-date-width) + 6px);
-  }
-  .target-title {
-    --art-height: 42px;
-  }
-  .pull-count {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .stepper,
-  .pull-count :global(.field) {
-    flex: 1;
-    min-width: 0;
-  }
-}
-@container planner-targets (870px <= width < 1160px) {
-  .target:not(.step-up) .pull-heading {
-    display: block;
-  }
-}
-@container planner-targets (width < 700px) {
-  .target {
-    --art-width: 145px;
-    grid-template-areas:
-      'title title actions'
-      'pickups pickups pickups'
-      'pulls funding funding';
-    grid-template-columns: 150px minmax(0, 1fr) 68px;
-    grid-template-rows: auto minmax(42px, auto) auto;
-    gap: 3px 6px;
-    padding: 3px 8px 4px;
-    contain-intrinsic-block-size: auto 128px;
-  }
-  .target.step-up {
-    grid-template-columns: minmax(126px, 0.9fr) minmax(0, 1fr) 68px;
-  }
-  .target.past {
-    grid-template-rows: auto;
-  }
-  .target-title {
-    --art-height: 39px;
-    min-height: var(--art-height);
-  }
-  .target:not(.step-up) .pull-heading {
-    display: block;
-  }
+@container pull-controls (width < 180px) {
   .stepper {
     grid-template-columns: var(--row-control-height) minmax(0, 1fr) var(--row-control-height);
   }
@@ -321,23 +260,119 @@
     padding-inline: 2px;
     font-size: 16px;
   }
+}
+@container planner-targets (1140px <= width < 1340px) {
+  .target {
+    grid-template-columns: var(--laptop-columns);
+    column-gap: var(--laptop-gap);
+  }
+}
+@container planner-targets (width < 1140px) {
+  .target:not(.step-up) .pull-heading {
+    display: block;
+  }
+}
+@container planner-targets (630px <= width < 1140px) {
+  .target::before {
+    content: '';
+    grid-column: 3;
+    grid-row: 1 / -1;
+    align-self: stretch;
+    justify-self: start;
+    margin-left: calc(var(--column-gap) / -2);
+    border-left: 1px solid var(--border-subtle);
+  }
+  .target-controls {
+    align-self: end;
+  }
+  .step-up .target-controls {
+    grid-row: timing;
+    grid-column: pulls-start / crystals-end;
+  }
+  .target {
+    --column-gap: clamp(8px, calc(7cqi - 45px), 30px);
+    --art-width: clamp(128px, calc(27cqi - 48px), 196px);
+    --pull-width: clamp(128px, calc(60cqi - 278px), 200px);
+    grid-template-columns:
+      var(--art-width) minmax(0, 1fr) var(--pull-width) var(--crystal-width)
+      68px;
+    grid-template-areas:
+      'title date-label pulls crystals .'
+      'title timing pulls crystals records'
+      'pickups pickups balance funding actions';
+    grid-template-rows: minmax(14px, auto) var(--row-control-height) minmax(42px, auto);
+    gap: 3px var(--column-gap);
+    contain-intrinsic-block-size: auto 107px;
+  }
+  .target-title {
+    --art-height: 50px;
+  }
+  .banner-media > img {
+    object-position: left bottom;
+  }
+  .target:not(.projected) {
+    grid-template-rows: minmax(14px, auto) var(--row-control-height) auto;
+  }
+}
+@container planner-targets (width < 630px) {
+  .banner-media {
+    flex-basis: var(--art-width);
+  }
+  .date :global(svg) {
+    display: none;
+  }
+  .projected .target-title {
+    margin-inline-end: calc(var(--pull-date-width) + 6px);
+  }
+  .target {
+    --pull-date-width: max(96px, calc(100% - var(--art-width) - 6px));
+    --art-width: 145px;
+    grid-template-columns: clamp(124px, calc(50cqi - 24px), 176px) minmax(0, 1fr) 68px;
+    grid-template-rows: auto minmax(42px, auto) auto auto;
+    grid-template-areas:
+      'title title actions'
+      'pickups pickups pickups'
+      'pulls crystals crystals'
+      'balance funding funding';
+    gap: 4px 6px;
+    padding: 4px 8px;
+    contain-intrinsic-block-size: auto 188px;
+  }
+  .step-up .target-controls {
+    grid-column: 1 / -1;
+  }
+  .target.past {
+    grid-template-rows: auto;
+    row-gap: 0;
+  }
+  .target-title {
+    --art-height: 39px;
+    min-height: var(--art-height);
+  }
   .past-note {
     padding: 6px 0;
   }
 }
-@container planner-targets (width < 496px) {
+@container planner-targets (430px <= width < 630px) {
+  .target {
+    grid-template-columns: minmax(112px, 1fr) var(--crystal-width) minmax(0, 1fr) 68px;
+    grid-template-areas:
+      'title title title actions'
+      'pickups pickups funding funding'
+      'pulls crystals balance balance';
+    grid-template-rows: auto minmax(42px, auto) auto;
+    contain-intrinsic-block-size: auto 148px;
+  }
+  .step-up .target-controls {
+    grid-column: 1 / 3;
+  }
+}
+@container planner-targets (width < 430px) {
   .step-up .target-controls {
     --select-label-size: 11px;
   }
   .step-up .target-controls :global(.select-control) {
     padding-inline: 5px;
     gap: 2px;
-  }
-}
-@media (max-width: 767px) {
-  .target {
-    margin-bottom: 5px;
-    border: 1px solid var(--border-primary);
-    border-radius: var(--radius-md);
   }
 }
