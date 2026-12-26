@@ -139,7 +139,8 @@
           Count hypothetical recovery, velocity, acceleration, or opponent HP debuff skills on top
           of the build above.
         {/if}
-        Rivals use the debuffs counted here under their own conditions, so not every one lands on her.
+        Rivals use the debuffs counted here as in any race, so some miss her. A debuff never hits its
+        owner's own team, so leave out what your team brings.
       </p>
     </InspectPopover>
     {#if cleared && !total}<Button
