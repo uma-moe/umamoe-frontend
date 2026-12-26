@@ -110,6 +110,8 @@ export interface StaminaResult {
   /** Mean seconds a race spends in each mode, by the course's 24 sections, and the share of races that had it at all. */
   mode_seconds?: Record<string, number[]>;
   mode_races?: Record<string, number>;
+  /** Share of races in which each of her own skills fired, by skill ID. */
+  skill_races?: Record<string, number>;
   /** Every sampled race, when several were asked for; the fields above are then its median race. */
   distribution?: StaminaDistribution;
 }
@@ -143,6 +145,8 @@ export interface StaminaDistribution {
    */
   full_spurt_margin_hp: Array<number | null>;
   needed_max_hp: Array<number | null>;
+  /** How much later she finished than in the same race with HP to spare; zero when she had enough. */
+  hp_loss_seconds: number[];
   rushed: boolean[];
   /** HP across the course: percentiles of the races at evenly spaced distances. */
   hp_band: { distance_m: number[]; p10: number[]; p50: number[]; p90: number[] };

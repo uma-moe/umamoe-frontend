@@ -3,12 +3,11 @@ import type {
   StaminaExtraSkillInput,
   TraineeStats
 } from '../../requests/stamina-request';
-import type { CourseDebuffs } from './hp-debuffs';
 
 /**
- * The HP calculator's quick input: how many skills of each kind to add beyond her own, and the HP debuffs to expect
- * from other runners. `planEvents` turns it into the HP changes and extra skills the simulator races. What happens
- * between her and the other runners is not an input: the simulated field races it.
+ * The HP calculator's quick input: how many skills of each kind to add beyond her own, and the HP debuffs rivals
+ * bring. `planEvents` turns her extra skills into what the simulator races. What happens between her and the other
+ * runners, whether a debuff lands included, is not an input: the simulated field races it.
  */
 
 export type StatKey = keyof TraineeStats;
@@ -27,9 +26,8 @@ export interface HpPlan {
   accel: SkillCounts;
   /** Green skills: ◎ and gold add 60 to a stat, ○ adds 40. */
   green: Record<StatKey, { gold: number; white: number }>;
-  /** HP debuffs other runners' skills hit her with by the spurt check, and after it, by the skill's tier. */
-  debuffs: SkillCounts;
-  lateDebuffs: SkillCounts;
+  /** HP debuffs the other two teams bring: how many of their runners own each skill, by its ID. */
+  debuffs: Record<number, number>;
 }
 
 /** Heal as a percent of maximum HP. Unique recovery grows 2% of its value per level above 1. */
@@ -62,8 +60,7 @@ export function createHpPlan(): HpPlan {
     green: Object.fromEntries(
       STAT_KEYS.map((key) => [key, { gold: 0, white: 0 }])
     ) as HpPlan['green'],
-    debuffs: counts(),
-    lateDebuffs: counts()
+    debuffs: {}
   };
 }
 
@@ -75,7 +72,7 @@ export interface PlanCourse {
 
 /** One placed event, for the course strip. */
 export interface PlanMarker {
-  kind: 'recovery' | 'debuff' | 'speed' | 'accel';
+  kind: 'recovery' | 'speed' | 'accel';
   at: number;
   /** Metres of the stretch it can happen in, or roughly lasts. */
   length?: number;
@@ -130,14 +127,13 @@ const tally = (counts: SkillCounts) =>
     .join(', ');
 
 /**
- * Turns the plan into what the simulator races. Recovery and most HP debuffs land somewhere in mid race, before the
- * spurt decision at two thirds of the race, and late ones after it, for what each takes on this course. Speed skills
- * fire somewhere in the spurt, unique ones on the final straight, and acceleration skills near its start.
+ * Turns the skills added to her into what the simulator races. Recovery lands somewhere in mid race, before the spurt
+ * decision at two thirds of the race. Speed skills fire somewhere in the spurt, unique ones on the final straight, and
+ * acceleration skills near its start.
  */
 export function planEvents(
   plan: HpPlan,
-  course: PlanCourse,
-  debuffs: CourseDebuffs
+  course: PlanCourse
 ): {
   effects: StaminaEffectInput[];
   extraSkills: StaminaExtraSkillInput[];
@@ -152,50 +148,26 @@ export function planEvents(
   const extraSkills: StaminaExtraSkillInput[] = [];
   const markers: PlanMarker[] = [];
 
-  const hpChanges = (
-    counts: SkillCounts,
-    percentOf: (tier: keyof SkillCounts) => number,
-    from: number,
-    to: number,
-    marker: Pick<PlanMarker, 'kind'> & { name: string; where: string }
-  ) => {
-    const landing = { gold: 0, white: 0, unique: 0 };
-    for (const tier of TIERS) {
-      const hpPercent = percentOf(tier);
-      if (counts[tier] <= 0 || hpPercent === 0) continue;
+  for (const tier of TIERS) {
+    if (plan.recovery[tier] <= 0) continue;
 
-      landing[tier] = counts[tier];
-      effects.push({ count: counts[tier], hpPercent, startDistanceM: from, endDistanceM: to });
-    }
+    effects.push({
+      count: plan.recovery[tier],
+      hpPercent: tier === 'unique' ? uniqueRecovery(plan) : RECOVERY_PERCENT[tier],
+      startDistanceM: midRace,
+      endDistanceM: decision
+    });
+  }
 
-    const landed = tally(landing);
-    if (landed) {
-      markers.push({
-        kind: marker.kind,
-        at: from,
-        length: to - from,
-        label: marker.name + ' (' + landed + ') ' + marker.where
-      });
-    }
-  };
-
-  hpChanges(
-    plan.recovery,
-    (tier) => (tier === 'unique' ? uniqueRecovery(plan) : RECOVERY_PERCENT[tier]),
-    midRace,
-    decision,
-    { kind: 'recovery', name: 'Recovery', where: 'in mid race' }
-  );
-  hpChanges(plan.debuffs, (tier) => -(debuffs.mid[tier]?.percent ?? 0), midRace, decision, {
-    kind: 'debuff',
-    name: 'HP debuffs',
-    where: 'in mid race'
-  });
-  hpChanges(plan.lateDebuffs, (tier) => -(debuffs.late[tier]?.percent ?? 0), decision, finalLeg, {
-    kind: 'debuff',
-    name: 'Late HP debuffs',
-    where: 'after the spurt check'
-  });
+  const recoveries = tally(plan.recovery);
+  if (recoveries) {
+    markers.push({
+      kind: 'recovery',
+      at: midRace,
+      length: decision - midRace,
+      label: 'Recovery (' + recoveries + ') in mid race'
+    });
+  }
 
   for (const tier of TIERS) {
     const speed = SPEED_SKILLS[tier];
@@ -260,12 +232,6 @@ export const SKILL_ICONS = {
     white: 'utx_ico_skill_20041',
     gold: 'utx_ico_skill_20042',
     unique: 'utx_ico_skill_20043'
-  },
-  /** Other runners' skills that tire her; the game has no unique icon for them, so a unique shows as gold. */
-  debuffs: {
-    white: 'utx_ico_skill_30051',
-    gold: 'utx_ico_skill_30052',
-    unique: 'utx_ico_skill_30052'
   },
   green: {
     speed: 'utx_ico_skill_10011',

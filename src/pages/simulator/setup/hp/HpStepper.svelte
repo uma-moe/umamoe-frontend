@@ -10,8 +10,7 @@
     name,
     value = $bindable(0),
     max = MAX_COUNT,
-    small = false,
-    disabled = false
+    small = false
   }: {
     /** For the field, so a page can move focus to it. */
     id?: string;
@@ -21,7 +20,6 @@
     max?: number;
     /** The tighter version, for a table of counts. */
     small?: boolean;
-    disabled?: boolean;
   } = $props();
 
   const set = (next: number) => (value = Math.min(max, Math.max(0, Math.round(next))));
@@ -36,7 +34,7 @@
     type="button"
     tabindex="-1"
     aria-label={'Fewer ' + name.toLowerCase()}
-    disabled={disabled || value <= 0}
+    disabled={value <= 0}
     onclick={() => set(value - 1)}
   >
     −
@@ -49,7 +47,6 @@
     {max}
     step="1"
     aria-label={name}
-    {disabled}
     {value}
     onfocus={(event) => event.currentTarget.select()}
     oninput={(event) => {
@@ -62,7 +59,7 @@
     type="button"
     tabindex="-1"
     aria-label={'More ' + name.toLowerCase()}
-    disabled={disabled || value >= max}
+    disabled={value >= max}
     onclick={() => set(value + 1)}
   >
     +

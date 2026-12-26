@@ -1,7 +1,7 @@
 <script lang="ts">
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import type { StaminaResult } from '../../../simulator-repository';
-  import { finishHistogram, spurtMarginHistogram } from './hp-result';
+  import { finishHistogram, spareHistogram } from './hp-result';
 
   interface Props {
     result?: StaminaResult;
@@ -9,12 +9,12 @@
 
   let { result }: Props = $props();
 
-  let mode = $state<'spurt' | 'finish'>('spurt');
+  let mode = $state<'spare' | 'finish'>('spare');
 
-  const spurtHist = $derived(spurtMarginHistogram(result));
+  const spareHist = $derived(spareHistogram(result));
   const finishHist = $derived(finishHistogram(result));
-  const activeMode = $derived(mode === 'spurt' && spurtHist ? 'spurt' : 'finish');
-  const histogram = $derived(activeMode === 'spurt' ? spurtHist : finishHist);
+  const activeMode = $derived(mode === 'spare' && spareHist ? 'spare' : 'finish');
+  const histogram = $derived(activeMode === 'spare' ? spareHist : finishHist);
 
   const pos = (value: number, start: number, end: number) =>
     Math.max(0, Math.min(100, ((value - start) / Math.max(1, end - start)) * 100));
@@ -24,15 +24,15 @@
   <figure class="histogram-card">
     <figcaption class="hist-head">
       <span class="hist-title">
-        {activeMode === 'spurt' ? 'Spurt check margin' : 'Finish HP'}
+        {activeMode === 'spare' ? 'HP to spare' : 'Finish HP'}
         <small>{histogram.races} races</small>
       </span>
-      {#if spurtHist && finishHist}
+      {#if spareHist && finishHist}
         <SegmentedControl
           compact
           label="HP distribution metric"
           options={[
-            { value: 'spurt', label: 'Spurt margin', short: 'Spurt' },
+            { value: 'spare', label: 'HP to spare', short: 'Spare' },
             { value: 'finish', label: 'Finish HP', short: 'Finish' }
           ]}
           bind:value={mode}
@@ -42,7 +42,9 @@
     <div
       class="bars"
       role="img"
-      aria-label={(activeMode === 'spurt' ? 'Spurt check margin: ' : 'HP at the finish: ') +
+      aria-label={(activeMode === 'spare'
+        ? 'HP to spare for a full spurt: '
+        : 'HP at the finish: ') +
         histogram.counts.map((bin) => bin.count + ' races from ' + bin.from).join(', ')}
     >
       {#if histogram.start < 0 && histogram.end > 0}

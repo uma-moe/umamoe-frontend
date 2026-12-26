@@ -25,6 +25,8 @@ export type RaceType = (typeof RACE_TYPES)[number];
 /** `effects` limits: at most 256 groups totalling at most 1024 triggers. */
 export const MAX_EFFECT_GROUPS = 256;
 export const MAX_EFFECT_TRIGGERS = 1024;
+/** Runners of the other two teams, each of whom can bring one copy of a debuff. */
+export const OPPONENTS = 6;
 /** Races sampled per request, at most. */
 export const MAX_STAMINA_SAMPLES = 1000;
 
@@ -87,6 +89,12 @@ export interface StaminaExtraSkillInput {
   accelerationAddMps2?: number;
 }
 
+/** An HP debuff the other two teams bring, owned by `count` of their runners. */
+export interface RivalDebuffInput {
+  skillId: number;
+  count: number;
+}
+
 export interface StaminaForm extends RaceSetupInput {
   courseId: number;
   seed: number;
@@ -107,6 +115,7 @@ export interface StaminaForm extends RaceSetupInput {
   courseDistanceM?: number;
   effects?: Array<StaminaEffectInput>;
   extraSkills?: Array<StaminaExtraSkillInput>;
+  rivalDebuffs?: Array<RivalDebuffInput>;
 }
 
 /** Writes the simulator's `setup` block, clamping the ranges the API documents. */
@@ -153,7 +162,13 @@ export function buildStaminaRequest(form: StaminaForm) {
       base_duration_seconds: extra.baseDurationSeconds,
       target_speed_add_mps: extra.targetSpeedAddMps ?? 0,
       acceleration_add_mps2: extra.accelerationAddMps2 ?? 0
-    }))
+    })),
+    rival_debuffs: (form.rivalDebuffs ?? [])
+      .filter((debuff) => debuff.count > 0)
+      .map((debuff) => ({
+        skill_id: debuff.skillId,
+        count: Math.min(OPPONENTS, Math.round(debuff.count))
+      }))
   };
 }
 

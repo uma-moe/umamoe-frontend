@@ -1,4 +1,4 @@
-import { RACE_TYPES } from '../../requests/stamina-request';
+import { OPPONENTS, RACE_TYPES } from '../../requests/stamina-request';
 import { createHpPlan, STAT_KEYS, type HpPlan } from './hp-plan';
 
 /**
@@ -43,13 +43,35 @@ function restoreRaceType(saved: string): string {
   return listed ? saved : '0';
 }
 
+/** Debuffs used to be counted by tier. These are the skills a tier stood for, one per distance; the race picks. */
+const TIER_DEBUFFS = {
+  gold: [201021, 201161, 201221],
+  white: [201022, 201162, 201222],
+  unique: [110301]
+} as const;
+
+function restoreDebuffs(saved: unknown): HpPlan['debuffs'] {
+  const debuffs: HpPlan['debuffs'] = {};
+  for (const [key, value] of Object.entries(record(saved) ?? {})) {
+    const owners = Math.min(OPPONENTS, count(value, 0));
+    const skillIds =
+      key in TIER_DEBUFFS ? TIER_DEBUFFS[key as keyof typeof TIER_DEBUFFS] : [Number(key)];
+
+    for (const skillId of skillIds) {
+      if (owners > 0 && Number.isSafeInteger(skillId) && skillId > 0) debuffs[skillId] = owners;
+    }
+  }
+
+  return debuffs;
+}
+
 /** Reads a saved plan over the defaults, keeping only fields of the right type. */
 export function restorePlan(saved: unknown): HpPlan {
   const plan = createHpPlan(),
     data = record(saved);
 
   if (!data) return plan;
-  for (const kind of ['recovery', 'speed', 'accel', 'debuffs', 'lateDebuffs'] as const) {
+  for (const kind of ['recovery', 'speed', 'accel'] as const) {
     const group = record(data[kind]);
     if (!group) continue;
     for (const field of ['gold', 'white', 'unique'] as const)
@@ -72,12 +94,7 @@ export function restorePlan(saved: unknown): HpPlan {
       };
   }
 
-  // Debuffs used to be one count of a chosen percent; keep them as white or gold, whichever is nearer.
-  const debuffs = record(data.debuffs);
-  if (debuffs && 'count' in debuffs) {
-    const percent = count(debuffs.percent, 1);
-    plan.debuffs[percent >= 2 ? 'gold' : 'white'] = count(debuffs.count, 0);
-  }
+  plan.debuffs = restoreDebuffs(data.debuffs);
 
   return plan;
 }

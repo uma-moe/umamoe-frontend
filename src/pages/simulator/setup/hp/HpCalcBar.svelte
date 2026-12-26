@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
-  import type { HpSpread, HpVerdict } from '../../reports/outcomes/hp/hp-needed';
+  import type { HpVerdict } from '../../reports/outcomes/hp/hp-needed';
   import RunBar from '../../shell/RunBar.svelte';
 
   /**
@@ -11,9 +11,8 @@
   interface Props {
     hasCourse: boolean;
     hasRun: boolean;
-    spread?: HpSpread;
     verdict?: HpVerdict;
-    /** Stamina for a full spurt with HP left in half of her races, when stamina alone can give it. */
+    /** Stamina that is enough in 8 of 10 races, when any is. */
     stamina?: number;
     error: string;
     busy: boolean;
@@ -27,7 +26,6 @@
   let {
     hasCourse,
     hasRun,
-    spread,
     verdict,
     stamina,
     error,
@@ -56,16 +54,8 @@
     if (dirty) return 'Inputs changed, click Recalculate';
     if (pending) return 'Updating…';
 
-    const parts: string[] = [];
-    if (spread?.fullSpurtSpeed) parts.push(spread.fullSpurtSpeed.toFixed(2) + ' m/s');
-    if (spread?.deathImpact) {
-      const loss = spread.deathImpact.lengthsLost.p50;
-      parts.push(loss < 0.05 ? 'Death <0.1 L' : 'Death −' + loss.toFixed(1) + ' L');
-    } else if (verdict?.detail) {
-      parts.push(verdict.detail);
-    }
-
-    if (stamina) parts.push('Needs ≈ ' + stamina.toLocaleString('en-US') + ' stam');
+    const parts = verdict ? [verdict.detail] : [];
+    if (stamina) parts.push(stamina.toLocaleString('en-US') + ' stamina covers 8 in 10 races');
 
     return parts.join(', ');
   });

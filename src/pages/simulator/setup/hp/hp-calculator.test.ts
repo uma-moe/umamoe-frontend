@@ -4,19 +4,19 @@ import { restoreHpCalculator } from './hp-calculator.svelte';
 describe('HP calculator setups from a code or this browser', () => {
   it('keeps the skill counts and race format', () => {
     const setup = restoreHpCalculator({
-      plan: { recovery: { gold: 1, white: 2 }, lateDebuffs: { gold: 1 } },
+      plan: { recovery: { gold: 1, white: 2 }, debuffs: { 201221: 2, 200861: 9 } },
       raceType: '14'
     });
 
     expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
-    expect(setup.plan.lateDebuffs).toEqual({ gold: 1, white: 0, unique: 0 });
+    expect(setup.plan.debuffs).toEqual({ 201221: 2, 200861: 6 });
     expect(setup.raceType).toBe('14');
   });
 
   it('restores a setup from before the simulated field without its race modes and last spurt', () => {
     const setup = restoreHpCalculator({
       plan: {
-        debuffs: { gold: 2 },
+        debuffs: { gold: 2, white: 0, unique: 0 },
         positionFight: { on: true, seconds: 8.8 },
         downhill: true
       },
@@ -24,8 +24,8 @@ describe('HP calculator setups from a code or this browser', () => {
       fullSpurt: 'true'
     });
 
-    expect(setup.plan.debuffs).toEqual({ gold: 2, white: 0, unique: 0 });
-    expect(setup.plan.lateDebuffs).toEqual({ gold: 0, white: 0, unique: 0 });
+    // Debuffs counted by tier become that tier's skill for every distance; the race uses the one that works there.
+    expect(setup.plan.debuffs).toEqual({ 201021: 2, 201161: 2, 201221: 2 });
     expect(setup.plan).not.toHaveProperty('positionFight');
     expect(setup).not.toHaveProperty('fullSpurt');
   });

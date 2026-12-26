@@ -108,7 +108,7 @@
 /* One compact divided KPI strip across the top. */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
   border-radius: var(--radius-md);
   background: var(--surface-2, transparent);
   border: 1px solid var(--border-subtle);
@@ -185,15 +185,15 @@
   display: block;
 }
 
-.split .full {
+.split .enough {
   background: var(--accent-success);
 }
 
-.split .reduced {
+.split .close {
   background: var(--accent-warning);
 }
 
-.split .none {
+.split .short {
   background: var(--accent-error);
 }
 
@@ -259,8 +259,8 @@
   white-space: nowrap;
 }
 
-/* Full spurt target ladder and exhaustion length-loss summary. */
-.targets-card {
+/* How far each change gets her, as bars to compare. */
+.options-card {
   display: grid;
   gap: 5px;
   min-width: 0;
@@ -284,129 +284,56 @@
   font-weight: 650;
 }
 
-.target-meta {
+.card-meta {
   font-size: 11px;
   color: var(--text-secondary);
 }
 
-.target-meta b {
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.milestone-table {
+.options-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 
-.milestone-table thead th {
-  padding: 0 0 3px;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  text-align: right;
-}
-
-.milestone-table thead th:first-child {
-  text-align: left;
-}
-
-.milestone-table tbody th,
-.milestone-table td {
+.options-table th,
+.options-table td {
   padding: 4px 0;
   border-top: 1px solid var(--border-subtle);
-  text-align: right;
-  white-space: nowrap;
 }
 
-.milestone-table tbody th {
-  font-weight: 650;
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.target-speed {
-  padding-left: 8px;
-  color: var(--text-secondary);
-}
-
-.target-req {
-  padding-left: 10px;
-  color: var(--text-secondary);
-}
-
-.target-req b {
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.target-req small,
-.target-stam small {
-  margin-left: 2px;
-  font-size: 10px;
+.options-table th {
+  width: 1%;
+  padding-right: 12px;
   font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
   color: var(--text-secondary);
 }
 
-.target-stam {
-  padding-left: 10px;
+.options-table .now th,
+.option-share {
   font-weight: 650;
   color: var(--text-primary);
 }
 
-.num-warn {
-  color: var(--accent-warning);
+.option-bar i {
+  display: block;
+  min-width: 2px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent-success);
+}
+
+.now .option-bar i {
+  background: var(--text-secondary);
+}
+
+.option-share {
+  width: 44px;
+  text-align: right;
 }
 
 .num-bad {
-  color: var(--accent-error);
-}
-
-.death-strip {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 11px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.death-strip.with-border {
-  padding-top: 6px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.death-strip b {
-  color: var(--text-primary);
-  font-weight: 650;
-}
-
-.death-loss {
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.death-loss small {
-  margin-left: 3px;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.death-strip.good .death-loss {
-  color: var(--accent-success);
-}
-
-.death-strip.warn .death-loss {
-  color: var(--accent-warning);
-}
-
-.death-strip.bad .death-loss {
   color: var(--accent-error);
 }
 

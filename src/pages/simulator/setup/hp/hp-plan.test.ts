@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createHpPlan, planEvents, planStats, uniqueRecovery } from './hp-plan';
-import { NO_DEBUFFS, type CourseDebuffs } from './hp-debuffs';
 import {
   effectiveStamina,
   hpPerStamina,
@@ -14,14 +13,6 @@ const course = {
     { start: 900, end: 1500 },
     { start: 1950, end: 2400 }
   ]
-};
-
-const debuffs: CourseDebuffs = {
-  mid: {
-    gold: { name: 'Stamina Siphon', percent: 1 },
-    white: { name: 'Stamina Eater', percent: 0.5 }
-  },
-  late: { gold: { name: 'All-Seeing Eyes', percent: 3 } }
 };
 
 describe('HP calculator plan', () => {
@@ -52,7 +43,7 @@ describe('HP calculator plan', () => {
       uniqueLevel: 3
     });
 
-    const { effects, markers } = planEvents(plan, course, NO_DEBUFFS);
+    const { effects, markers } = planEvents(plan, course);
 
     expect(effects).toEqual([
       { count: 2, hpPercent: 5.5, startDistanceM: 400, endDistanceM: 1600 },
@@ -70,40 +61,12 @@ describe('HP calculator plan', () => {
     expect(uniqueRecovery(plan)).toBe(5.72);
   });
 
-  it('takes what HP debuffs take on this course, late ones after the spurt decision', () => {
-    const plan = createHpPlan();
-    plan.debuffs = { gold: 3, white: 4, unique: 0 };
-    plan.lateDebuffs = { gold: 1, white: 0, unique: 0 };
-
-    const { effects, markers } = planEvents(plan, course, debuffs);
-
-    expect(effects).toEqual([
-      { count: 3, hpPercent: -1, startDistanceM: 400, endDistanceM: 1600 },
-      { count: 4, hpPercent: -0.5, startDistanceM: 400, endDistanceM: 1600 },
-      { count: 1, hpPercent: -3, startDistanceM: 1600, endDistanceM: 2000 }
-    ]);
-    expect(markers.map((marker) => marker.label)).toEqual([
-      'HP debuffs (3 gold, 4 white) in mid race',
-      'Late HP debuffs (1 gold) after the spurt check'
-    ]);
-  });
-
-  it('leaves out debuffs no skill gives on this course', () => {
-    const plan = createHpPlan();
-    plan.debuffs = { gold: 0, white: 0, unique: 2 };
-
-    const { effects, markers } = planEvents(plan, course, debuffs);
-
-    expect(effects).toEqual([]);
-    expect(markers).toEqual([]);
-  });
-
   it('fires speed skills in the spurt, the unique on the final straight and acceleration as it starts', () => {
     const plan = createHpPlan();
     plan.speed = { gold: 0, white: 2, unique: 1 };
     plan.accel = { gold: 1, white: 0, unique: 0 };
 
-    const { extraSkills, markers } = planEvents(plan, course, NO_DEBUFFS);
+    const { extraSkills, markers } = planEvents(plan, course);
 
     expect(extraSkills).toEqual([
       { count: 1, stretch: 'spurt_start', baseDurationSeconds: 3, accelerationAddMps2: 0.4 },

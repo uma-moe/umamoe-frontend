@@ -7,6 +7,7 @@ import {
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import { skillIcon } from '@/lib/game-assets/art-links';
 import { resolveEncodedSkill, type SkillData } from '@/lib/game-data/skills/skills';
+import type { CourseDebuff } from '../../../setup/hp/hp-debuffs';
 import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
 import { GREEN_BONUS, STAT_KEYS, STAT_LABELS } from '../../../setup/hp/hp-plan';
 import type { StaminaResult } from '../../../simulator-repository';
@@ -30,6 +31,8 @@ export interface HpSkillTrigger {
   /** HP she had at the finish because of this skill, as the simulator measured it in the median race. */
   hpImpact?: number;
   fired: boolean;
+  /** Share of her races in which it fired. */
+  rate?: number;
   /** Why it did not fire in an observed race, when the race it ran in is known. */
   silent?: SilentReason;
   /** Every distance (in metres) where this skill triggered in the median race. */
@@ -144,6 +147,7 @@ export function buildHpTriggers({
   markers = [],
   plan,
   race,
+  debuffs = [],
   distance,
   catalog,
   effects
@@ -154,6 +158,8 @@ export function buildHpTriggers({
   plan?: HpPlan;
   /** The race the result ran, to tell a skill it rules out from one that only missed. */
   race?: HpRaceFacts;
+  /** HP debuffs the other two teams brought. */
+  debuffs?: Array<Pick<CourseDebuff, 'name'> & { count: number }>;
   /** The course's length, to place the modes of her races on it. */
   distance?: number;
   catalog: Map<number, SkillData>;
@@ -201,6 +207,7 @@ export function buildHpTriggers({
       hpPercent,
       hpDelta,
       hpImpact: impactById.get(skillId),
+      rate: result?.skill_races?.[skillId],
       fired,
       silent,
       distances: acts.map((entry) => entry.distance),
@@ -223,6 +230,15 @@ export function buildHpTriggers({
     at: marker.at,
     length: marker.length
   }));
+
+  for (const debuff of debuffs) {
+    extra.push({
+      kind: 'debuff',
+      label: debuff.name + ' ×' + debuff.count,
+      detail:
+        'Brought by ' + debuff.count + ' of the 6 opponents. It lands when its owner can cast it.'
+    });
+  }
 
   if (plan) {
     for (const stat of STAT_KEYS) {

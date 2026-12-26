@@ -222,6 +222,9 @@
               </span>
             {/if}
             <span class="chip-at">{firedAt(skill)}</span>
+            {#if skill.kind === 'recovery' && skill.rate !== undefined}
+              <span class="chip-at">fires in {Math.round(skill.rate * 100)}%</span>
+            {/if}
           </span>
         {/each}
       {:else if preCalcCounts.length > 0}

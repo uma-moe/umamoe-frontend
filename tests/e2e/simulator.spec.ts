@@ -1718,25 +1718,20 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   );
 
   await page.goto('/simulator/hp');
-  const counts = page.getByRole('group', { name: 'HP debuff counts', exact: true });
-  const gold = counts.getByRole('spinbutton', { name: 'Gold HP debuffs from other runners' });
+  const counts = page.getByRole('group', { name: 'HP debuffs rivals bring', exact: true });
+  const siphon = counts.getByRole('spinbutton', { name: 'Stamina Siphon from rivals' });
 
-  await expect(gold).toBeEnabled();
-  await expect(
-    counts.getByRole('spinbutton', { name: 'White HP debuffs from other runners' })
-  ).toBeDisabled();
+  // The page opens on a 2,500 m race: the sprint debuff has no counter there.
+  await expect(siphon).toHaveValue('0');
+  await expect(counts).toContainText('−3% HP, after the spurt check');
+  await expect(counts).not.toContainText('Sprint Drain');
 
-  await gold.fill('2');
-  await counts
-    .getByRole('spinbutton', { name: 'Gold late HP debuffs from other runners' })
-    .fill('1');
-
+  await siphon.fill('2');
   const triggers = page.getByRole('region', { name: 'Included skills and triggers' });
-  await expect(triggers).toContainText('HP debuffs (2 gold) in mid race');
-  await expect(triggers).toContainText('Late HP debuffs (1 gold) after the spurt check');
+  await expect(triggers).toContainText('Stamina Siphon ×2');
 
   await page.reload();
-  await expect(gold).toHaveValue('2');
+  await expect(siphon).toHaveValue('2');
 });
 
 test('HP calculator races her many times and answers with how often she spurts at top speed', async ({
@@ -1787,6 +1782,7 @@ test('HP calculator races her many times and answers with how often she spurts a
       effect_rate: spares.map(() => 0.055),
       full_spurt_margin_hp: spares,
       needed_max_hp: spares.map((spare) => 2614 - spare),
+      hp_loss_seconds: spares.map((spare) => Math.max(0, -spare) / 200),
       rushed: spares.map((_, i) => i === 3),
       hp_band: {
         distance_m: [0, 1250, 2500],
@@ -1834,6 +1830,7 @@ test('HP calculator races her many times and answers with how often she spurts a
       spurt_calculation_results: [1],
       mode_seconds: { pace_down: modes(1.2), rushed: modes(0) },
       mode_races: { pace_down: 0.4, rushed: 0 },
+      skill_races: { 200012: 1, 200351: 0.92 },
       distribution,
       n
     };
@@ -1925,9 +1922,9 @@ test('HP calculator races her many times and answers with how often she spurts a
   await page.getByRole('spinbutton', { name: 'Stamina', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(result.getByRole('status').first()).toContainText('100%');
-  await expect(result).toContainText('Full spurt');
-  await expect(result).toContainText('Death impact');
-  await expect(result).toContainText('Stamina needed');
+  await expect(result).toContainText('Enough HP');
+  await expect(result).toContainText('Never short');
+  await expect(result).toContainText('Stamina for 8 in 10 races');
   await expect(result).toContainText('2:29.28');
   await result.locator('.echarts-wrap').scrollIntoViewIfNeeded();
   await expect(result.locator('.echarts-wrap .chart-host svg')).toHaveCount(1);
@@ -1938,6 +1935,7 @@ test('HP calculator races her many times and answers with how often she spurts a
   });
   await expect(included).toContainText('Swinging Maestro');
   await expect(included).toContainText('1,120 m');
+  await expect(included).toContainText('fires in 92%');
   await expect(included).toContainText('Velocity (1 white)');
   // A skill that stayed silent says why: this right-handed course rules Left-Handed out.
   await expect(included.locator('.summary-meta')).toContainText('2 fired, 1 not for this race');
@@ -1985,15 +1983,15 @@ test('HP calculator races her many times and answers with how often she spurts a
     page.getByRole('button', { name: 'Recalculate', exact: true }).first()
   ).toBeVisible();
   await expect.poll(() => requests, { timeout: 6000 }).toBe(2);
-  // The answer reads how she spurted in each race and shows full spurt targets when below 100%.
+  // The answer counts the races she has the HP for, and shows what would help when that is not all of them.
   spares = [-100, -40, -20, 30, 60, 90, 120, 150, 180, 200];
   await page.getByRole('button', { name: 'More white recovery skills', exact: true }).click();
   await page.getByRole('button', { name: 'Recalculate', exact: true }).first().click();
   await expect(result.getByRole('status').first()).toContainText('70%');
-  await expect(result).toContainText('7 full, 2 reduced or late, 1 none');
-  await expect(
-    result.getByRole('region', { name: 'Full spurt targets', exact: true })
-  ).toContainText('90%');
+  await expect(result).toContainText('70% enough, 10% short by under a length, 20% short by more');
+  const help = result.getByRole('region', { name: 'What would help', exact: true });
+  await expect(help.getByRole('row', { name: /1 more white recovery/ })).toContainText('80%');
+  await expect(help.getByRole('row', { name: /1 more gold recovery/ })).toContainText('100%');
   // Counts can be typed, Clear takes every count back to none, and Undo brings them back.
   const white = page.getByRole('spinbutton', { name: 'White recovery skills', exact: true });
   await white.fill('3');

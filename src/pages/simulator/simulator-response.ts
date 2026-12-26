@@ -228,10 +228,15 @@ function simulatedField(value: Record<string, unknown>): boolean {
   const races = distribution.seeds.length;
   if (!numbersOrNull(distribution.full_spurt_margin_hp, races)) return false;
   if (!numbersOrNull(distribution.needed_max_hp, races)) return false;
+  if (!numbers(distribution.hp_loss_seconds) || distribution.hp_loss_seconds.length !== races) {
+    return false;
+  }
 
   return (
     isRecord(value.mode_seconds) &&
     isRecord(value.mode_races) &&
+    isRecord(value.skill_races) &&
+    numbers(Object.values(value.skill_races)) &&
     Object.values(value.mode_seconds).every(numbers) &&
     numbers(Object.values(value.mode_races))
   );

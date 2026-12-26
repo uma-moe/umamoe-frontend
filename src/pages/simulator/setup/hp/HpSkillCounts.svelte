@@ -20,15 +20,16 @@
     uniqueRecovery,
     type HpPlan
   } from './hp-plan';
-  import type { CourseDebuffs } from './hp-debuffs';
+  import type { CourseDebuff } from './hp-debuffs';
+  import { OPPONENTS } from '../../requests/stamina-request';
 
   /**
-   * The quick input: how many skills of each kind and tier to add beyond her own, and the HP debuffs to expect from
-   * rivals, with Clear and a way back.
+   * The quick input: how many skills of each kind and tier to add beyond her own, and the HP debuffs rivals
+   * bring, with Clear and a way back.
    */
   interface Props {
-    /** The HP debuffs rivals can use in the chosen race. */
-    debuffs: CourseDebuffs;
+    /** The HP debuffs rivals can use on her in the chosen race. */
+    debuffs: CourseDebuff[];
     /** How many skills her build has; the simulator races those itself. */
     skillCount?: number;
   }
@@ -40,11 +41,6 @@
     ['recovery', 'Recovery', 'recovery'],
     ['speed', 'Velocity', 'velocity'],
     ['accel', 'Accel', 'acceleration']
-  ] as const;
-
-  const DEBUFF_KINDS = [
-    ['debuffs', 'mid', 'Before spurt', 'HP debuffs from other runners'],
-    ['lateDebuffs', 'late', 'After spurt', 'late HP debuffs from other runners']
   ] as const;
 
   const TIERS = ['gold', 'white', 'unique'] as const;
@@ -65,10 +61,10 @@
   const uniqueHeal = $derived(Math.round(uniqueRecovery(plan) * 100) / 100);
 
   // Clear takes every count back to none, green skills too, with a way back.
-  type Counts = Pick<HpPlan, 'recovery' | 'speed' | 'accel' | 'debuffs' | 'lateDebuffs' | 'green'>;
+  type Counts = Pick<HpPlan, 'recovery' | 'speed' | 'accel' | 'debuffs' | 'green'>;
 
   let cleared = $state<Counts | null>(null);
-  const groups = $derived([plan.recovery, plan.speed, plan.accel, plan.debuffs, plan.lateDebuffs]);
+  const groups = $derived([plan.recovery, plan.speed, plan.accel]);
   const greens = $derived(
     STAT_KEYS.flatMap((stat) =>
       (['gold', 'white'] as const).flatMap((tier) =>
@@ -78,7 +74,9 @@
   );
 
   const total = $derived(
-    groups.reduce((sum, group) => sum + group.gold + group.white + group.unique, 0) + greens.length
+    groups.reduce((sum, group) => sum + group.gold + group.white + group.unique, 0) +
+      Object.values(plan.debuffs).reduce((sum, count) => sum + count, 0) +
+      greens.length
   );
 
   function clear() {
@@ -87,7 +85,6 @@
       speed: plan.speed,
       accel: plan.accel,
       debuffs: plan.debuffs,
-      lateDebuffs: plan.lateDebuffs,
       green: plan.green
     });
 
@@ -97,6 +94,7 @@
       group.unique = 0;
     }
 
+    plan.debuffs = {};
     for (const stat of STAT_KEYS) plan.green[stat] = { gold: 0, white: 0 };
   }
 
@@ -105,8 +103,7 @@
     Object.assign(plan.recovery, cleared.recovery);
     Object.assign(plan.speed, cleared.speed);
     Object.assign(plan.accel, cleared.accel);
-    Object.assign(plan.debuffs, cleared.debuffs);
-    Object.assign(plan.lateDebuffs, cleared.lateDebuffs);
+    plan.debuffs = cleared.debuffs;
     for (const stat of STAT_KEYS) plan.green[stat] = { ...cleared.green[stat] };
 
     cleared = null;
@@ -142,7 +139,7 @@
           Count hypothetical recovery, velocity, acceleration, or opponent HP debuff skills on top
           of the build above.
         {/if}
-        HP debuffs take what the skills for this distance take, and late ones land after the spurt check.
+        Rivals use the debuffs counted here under their own conditions, so not every one lands on her.
       </p>
     </InspectPopover>
     {#if cleared && !total}<Button
@@ -246,29 +243,26 @@
     </div>
 
     <div
-      class="table"
+      class="debuffs"
       role="group"
-      aria-label="HP debuff counts"
+      aria-label="HP debuffs rivals bring"
     >
-      {@render tierHeadings('HP debuffs')}
-      {#each DEBUFF_KINDS as [key, stretch, kind, noun]}
-        <span class="kind">{kind}</span>
-        {#each TIERS as tier}
-          {@const debuff = debuffs[stretch][tier]}
-          <HpCounter
-            compact
-            {tier}
-            icon={skillIcon(SKILL_ICONS.debuffs[tier])}
-            label={tier}
-            name={capitalized(tier) + ' ' + noun}
-            detail={debuff && '−' + debuff.percent + '% HP'}
-            title={debuff
-              ? 'Such as ' + debuff.name + ', −' + debuff.percent + '% HP each'
-              : 'No such skill works in this race'}
-            disabled={!debuff}
-            bind:value={plan[key][tier]}
-          />
-        {/each}
+      <span class="title">
+        HP debuffs rivals bring <small>how many of the 6 opponents own each</small>
+      </span>
+      {#each debuffs as debuff (debuff.skillId)}
+        <HpCounter
+          tier={debuff.tier}
+          icon={skillIcon(debuff.icon)}
+          label={debuff.name}
+          name={debuff.name + ' from rivals'}
+          detail={'−' + debuff.percent + '% HP' + (debuff.late ? ', after the spurt check' : '')}
+          max={OPPONENTS}
+          bind:value={
+            () => plan.debuffs[debuff.skillId] ?? 0,
+            (count) => (plan.debuffs[debuff.skillId] = count)
+          }
+        />
       {/each}
     </div>
   </div>
@@ -300,6 +294,22 @@
     gap: 4px 6px;
     align-content: start;
     align-items: center;
+  }
+  .debuffs {
+    --tile-height: 32px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 6px;
+    align-content: start;
+  }
+  .debuffs .title {
+    grid-column: 1 / -1;
+  }
+  .title small {
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-secondary);
   }
   .title {
     font-size: 12px;
@@ -396,6 +406,10 @@
   }
   /* A phone: the design system's control height. */
   @media (max-width: 767px) {
+    .debuffs {
+      --tile-height: var(--control-height);
+      grid-template-columns: minmax(0, 1fr);
+    }
     .table {
       --tile-height: var(--control-height);
       grid-template-columns: 76px repeat(3, minmax(0, 1fr));

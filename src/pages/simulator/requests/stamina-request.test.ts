@@ -139,6 +139,22 @@ describe('stamina request', () => {
     ]);
   });
 
+  it('hands rivals the counted debuffs, one per opponent at most', () => {
+    const body = buildStaminaRequest({
+      ...baseForm(),
+      rivalDebuffs: [
+        { skillId: 201221, count: 3 },
+        { skillId: 201222, count: 9 },
+        { skillId: 110301, count: 0 }
+      ]
+    });
+
+    expect(body.rival_debuffs).toEqual([
+      { skill_id: 201221, count: 3 },
+      { skill_id: 201222, count: 6 }
+    ]);
+  });
+
   it('asks for sampled races within the limit', () => {
     expect(Object.hasOwn(buildStaminaRequest(baseForm()), 'samples')).toBe(false);
     expect(buildStaminaRequest({ ...baseForm(), samples: 200 }).samples).toBe(200);

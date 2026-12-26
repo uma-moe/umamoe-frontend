@@ -111,6 +111,7 @@ describe('HP trigger classification', () => {
         { skill_id: 200351, hp: 131.8 },
         { skill_id: 200132, hp: -3.1 }
       ],
+      skill_races: { 200351: 0.92, 200132: 0.9, 200532: 0.4, 200012: 1 },
       mode_races: { rushed: 0.11 },
       mode_seconds: { rushed: Array.from({ length: 24 }, (_, i) => (i === 2 ? 0.55 : 0)) }
     } as Partial<StaminaResult> as StaminaResult;
@@ -124,6 +125,7 @@ describe('HP trigger classification', () => {
         { skillId: 200012, level: 1 }
       ],
       markers,
+      debuffs: [{ name: 'Stamina Siphon', count: 3 }],
       plan,
       distance: 2400,
       catalog,
@@ -141,10 +143,12 @@ describe('HP trigger classification', () => {
     const maestro = summary.owned.find((s) => s.skillId === 200351);
     expect(maestro?.hpPercent).toBeCloseTo(5.5);
     expect(maestro?.hpDelta).toBeCloseTo(132);
+    expect(maestro?.rate).toBe(0.92);
     expect(summary.owned.map((s) => s.hpImpact)).toEqual([-6.4, 131.8, -3.1, undefined]);
 
     expect(summary.extra.map((e) => [e.kind, e.label])).toEqual([
       ['velocity', 'Velocity (1 white) in the spurt'],
+      ['debuff', 'Stamina Siphon ×3'],
       ['passive', 'Speed ○ +40'],
       ['mode', 'Rushed in 11%']
     ]);

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import { courseDebuffs } from './hp-debuffs';
+import { broughtDebuffs, courseDebuffs } from './hp-debuffs';
 
+const PACE_CHASER = 2;
+const FRONT_RUNNER = 1;
 const long = {
-  runningStyle: 1,
+  runningStyle: PACE_CHASER,
   distanceType: 4,
   surface: 1,
   rotation: 1,
@@ -16,13 +18,24 @@ const long = {
 };
 
 const SKILLS: Array<[SkillData, number]> = [
-  [skill(1, 'Long gold', 2, 'distance_type==4&phase_random==1&order>=5'), -0.01],
-  [skill(2, 'Long white', 1, 'distance_type==4&phase_random==1&order>=5'), -0.005],
-  [skill(3, 'Medium gold', 2, 'distance_type==3&phase==1&blocked_front_continuetime>=1'), -0.03],
-  [skill(4, 'Late gold', 2, 'running_style==3&phase_random==2&order_rate>50'), -0.03],
-  [skill(5, 'Rushed only', 2, 'phase==1&temptation_opponent_count_behind>=1'), -0.03],
-  [skill(6, 'Unique', 5, 'phase==1&order>=2'), -0.005],
-  [skill(7, 'Recovery', 2, 'phase==1'), 0.055]
+  [skill(201441, 'All-Seeing Eyes', 2, 'running_style==3&phase_random==2&order_rate>50'), -0.03],
+  [skill(201221, 'Stamina Siphon', 2, 'distance_type==4&phase_random==1&order>=5'), -0.01],
+  [skill(201222, 'Stamina Eater', 1, 'distance_type==4&phase_random==1&order>=5'), -0.005],
+  [skill(201161, 'Medium only', 2, 'distance_type==3&phase==1'), -0.03],
+  [
+    skill(
+      200871,
+      'Flustered Pace Chasers',
+      1,
+      'running_style_count_senko_otherself>=1&phase_random==1'
+    ),
+    -0.01
+  ],
+  [skill(200772, 'Trick', 2, 'phase==1&temptation_opponent_count_behind>=1'), -0.03],
+  [skill(110301, 'Fangs', 5, 'phase==1&order>=2'), -0.005],
+  [skill(910301, 'Fangs, inherited', 1, 'phase==1&order>=2'), -0.0025],
+  [skill(102501211, 'Evolved Siphon', 6, 'distance_type==4&phase_random==1&order>=5'), -0.01],
+  [skill(200351, 'Recovery', 2, 'phase==1'), 0.055]
 ];
 
 function skill(id: number, name: string, rarity: number, conditions: string): SkillData {
@@ -37,28 +50,34 @@ const effects = new Map<number, SkillEffectAlternative[]>(
   ])
 );
 
-describe('HP debuffs of a course', () => {
-  it('takes the debuffs this distance allows, whatever style casts them, by when they land', () => {
-    expect(courseDebuffs(catalog, effects, long)).toEqual({
-      mid: {
-        gold: { name: 'Long gold', percent: 1 },
-        white: { name: 'Long white', percent: 0.5 },
-        unique: { name: 'Unique', percent: 0.5 }
-      },
-      late: { gold: { name: 'Late gold', percent: 3 } }
-    });
+describe('HP debuffs rivals can use on her', () => {
+  it('lists what this distance and her style allow, before the spurt check first', () => {
+    const listed = courseDebuffs(catalog, effects, long);
+
+    expect(listed.map(({ name, tier, percent, late }) => [name, tier, percent, late])).toEqual([
+      ['Stamina Siphon', 'gold', 1, false],
+      ['Flustered Pace Chasers', 'white', 1, false],
+      ['Stamina Eater', 'white', 0.5, false],
+      ['Fangs', 'unique', 0.5, false],
+      ['All-Seeing Eyes', 'gold', 3, true]
+    ]);
   });
 
-  it('changes with the distance and skips HP costs of her own skills', () => {
-    const own = new Map(effects).set(3, [
+  it('leaves out debuffs for another running style and HP a skill costs its owner', () => {
+    const own = new Map(effects).set(201221, [
       { seconds: 0, variableDuration: false, effects: [{ kind: 9, value: -0.02, target: 1 }] }
     ]);
-    const medium = { ...long, distanceType: 3, distance: 2400 };
 
-    expect(courseDebuffs(catalog, effects, medium).mid.gold).toEqual({
-      name: 'Medium gold',
-      percent: 3
-    });
-    expect(courseDebuffs(catalog, own, medium).mid.gold).toBeUndefined();
+    const listed = courseDebuffs(catalog, own, { ...long, runningStyle: FRONT_RUNNER });
+
+    expect(listed.map(({ name }) => name)).toEqual(['Stamina Eater', 'Fangs', 'All-Seeing Eyes']);
+  });
+
+  it('brings only counted debuffs that work in the race', () => {
+    const listed = courseDebuffs(catalog, effects, long);
+
+    const brought = broughtDebuffs(listed, { 201221: 3, 201222: 0, 201161: 3 });
+
+    expect(brought.map(({ skillId, count }) => [skillId, count])).toEqual([[201221, 3]]);
   });
 });

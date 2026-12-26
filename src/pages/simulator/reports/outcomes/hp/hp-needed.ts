@@ -1,4 +1,3 @@
-import { RECOVERY_PERCENT } from '../../../setup/hp/hp-plan';
 import type { StaminaResult } from '../../../simulator-repository';
 import { RACE_PHASES, effectiveStamina } from '../stamina-report';
 import { interpolateBand } from '@/components/charts/hp/hp-chart';
@@ -38,11 +37,10 @@ const DISTANCE_SPEED_MOD: Record<string, number> = {
   F: 0.2,
   G: 0.1
 };
-/** Deceleration after HP hits zero (m/s²), and metres per length (bashin). */
-const EXHAUSTED_DECEL_MPS2 = 1.2;
+/** Metres per length (bashin). */
 const LENGTH_METRES = 2.5;
 
-/** Full-spurt target speed, base late-race speed, and out-of-HP minimum speed in m/s. */
+/** Full-spurt target speed and base late-race speed in m/s. */
 export function fullSpurtSpeeds({
   distance,
   speed,
@@ -57,7 +55,7 @@ export function fullSpurtSpeeds({
   style: string;
   motivation: number;
   distanceAptitude?: string;
-}): { baseSpeed: number; lateSpeed: number; fullSpurtSpeed: number; minSpeed: number } {
+}): { lateSpeed: number; fullSpurtSpeed: number } {
   const baseSpeed = 20 - (distance - 2000) / 1000;
   const mot = MOTIVATION_MOD[motivation] ?? 1;
   const effSpeed = effectiveStamina(Math.max(1, speed)) * mot;
@@ -67,114 +65,9 @@ export function fullSpurtSpeeds({
   const lateSpeed = baseSpeed * (STYLE_LATE_SPEED[style] ?? 0.975) + speedBonus;
   const gutsBonus = Math.pow(450 * effGuts, 0.597) * 0.0001;
   const fullSpurtSpeed = (lateSpeed + 0.01 * baseSpeed) * 1.05 + speedBonus + gutsBonus;
-  const minSpeed = 0.85 * baseSpeed + Math.sqrt(200 * effGuts) * 0.001;
 
-  return { baseSpeed, lateSpeed, fullSpurtSpeed, minSpeed };
+  return { lateSpeed, fullSpurtSpeed };
 }
-
-/**
- * Estimates a race's achieved last-spurt target speed from its check HP vs full-spurt need,
- * using the game's late-race HP burn scaling proportional to `(v - baseSpeed + 12)^2 / v`.
- */
-export function estimatedSpurtSpeed({
-  checkHp,
-  needHp,
-  baseSpeed,
-  lateSpeed,
-  fullSpurtSpeed
-}: {
-  checkHp: number;
-  needHp: number;
-  baseSpeed: number;
-  lateSpeed: number;
-  fullSpurtSpeed: number;
-}): number {
-  if (!(needHp > 0) || checkHp >= needHp) return fullSpurtSpeed;
-  if (!(checkHp > 0)) return lateSpeed;
-
-  const hpCost = (v: number) => {
-    const delta = v - baseSpeed + 12;
-    return (delta * delta) / Math.max(1, v);
-  };
-
-  const targetCost = hpCost(fullSpurtSpeed) * (checkHp / needHp);
-  if (targetCost <= hpCost(lateSpeed)) return lateSpeed;
-
-  let low = lateSpeed;
-  let high = fullSpurtSpeed;
-  for (let step = 0; step < 12; step++) {
-    const mid = (low + high) / 2;
-    if (hpCost(mid) <= targetCost) low = mid;
-    else high = mid;
-  }
-
-  return low;
-}
-
-/** Formats extra HP needed as the smallest practical combination of gold (5.5%) and white (1.5%) recoveries. */
-export function formatRecoveriesNeeded(extraHp: number, maxHp: number): string | undefined {
-  if (!(extraHp > 0) || !(maxHp > 0)) return undefined;
-  const pct = (extraHp / maxHp) * 100;
-  const white = RECOVERY_PERCENT.white;
-  const gold = RECOVERY_PERCENT.gold;
-
-  if (pct <= white + 1e-6) return '1 white';
-  if (pct <= white * 2 + 1e-6) return '2 whites';
-  if (pct <= gold + 1e-6) return '1 gold';
-
-  const golds = Math.floor(pct / gold);
-  const rem = pct - golds * gold;
-  const goldText = golds === 1 ? '1 gold' : golds + ' golds';
-
-  if (rem <= 1e-6) return goldText;
-  if (rem <= white + 1e-6) return goldText + ' + 1 white';
-  if (rem <= white * 2 + 1e-6) return goldText + ' + 2 whites';
-  return golds + 1 + ' golds';
-}
-
-/**
- * Estimates time and lengths lost from running out of HP with `remainingDistanceM` left to the finish
- * (decelerating at 1.2 m/s² from spurt speed down to minimum speed). Running out 1 m before the line
- * loses <0.01 L; running out 150 m early loses multiple lengths.
- */
-export function exhaustionLengthLoss({
-  remainingDistanceM,
-  spurtSpeedMps,
-  minSpeedMps
-}: {
-  remainingDistanceM: number;
-  spurtSpeedMps: number;
-  minSpeedMps: number;
-}): { secondsLost: number; lengthsLost: number } {
-  if (!(remainingDistanceM > 0) || !(spurtSpeedMps > minSpeedMps) || !(minSpeedMps > 0)) {
-    return { secondsLost: 0, lengthsLost: 0 };
-  }
-
-  const tDecelMax = (spurtSpeedMps - minSpeedMps) / EXHAUSTED_DECEL_MPS2;
-  const dDecelMax = ((spurtSpeedMps + minSpeedMps) / 2) * tDecelMax;
-  const tIdeal = remainingDistanceM / spurtSpeedMps;
-
-  let tActual: number;
-  if (remainingDistanceM <= dDecelMax) {
-    const vFinish = Math.sqrt(
-      Math.max(
-        minSpeedMps * minSpeedMps,
-        spurtSpeedMps * spurtSpeedMps - 2 * EXHAUSTED_DECEL_MPS2 * remainingDistanceM
-      )
-    );
-    tActual = (spurtSpeedMps - vFinish) / EXHAUSTED_DECEL_MPS2;
-  } else {
-    tActual = tDecelMax + (remainingDistanceM - dDecelMax) / minSpeedMps;
-  }
-
-  const secondsLost = Math.max(0, tActual - tIdeal);
-  const lengthsLost = (secondsLost * spurtSpeedMps) / LENGTH_METRES;
-  return { secondsLost, lengthsLost };
-}
-
-/** The spurt decision's codes, as the simulator reports them. */
-const FULL_SPURT = 1;
-const REDUCED_SPURT = 2;
 
 /** One race of a calculation, from its distribution or, for a single race, from the result itself. */
 export interface HpRace {
@@ -182,9 +75,6 @@ export interface HpRace {
   check?: number;
   need?: number;
   at?: number;
-  /** What the first check decided, and what she ended up with: recovery after it can still bring the full spurt. */
-  first?: number;
-  decision: number;
   /** HP at the finish; below zero by what she was short when it ran out. */
   finish: number;
   exhaustedAt?: number;
@@ -201,8 +91,6 @@ export function hpRaces(result: StaminaResult): HpRace[] {
         check: result.check_hp[0],
         need: result.full_spurt_need_hp[0],
         at: result.spurt_calculation_distances[0],
-        first: result.spurt_calculation_results[0],
-        decision: result.last_spurt_decision,
         finish: result.exhausted_at ? -result.hp_deficit : result.remaining_hp,
         exhaustedAt: result.exhausted_at?.distance_m,
         time: result.finish_time_seconds,
@@ -215,8 +103,6 @@ export function hpRaces(result: StaminaResult): HpRace[] {
     check: d.check_hp[index] ?? undefined,
     need: d.full_spurt_need_hp[index] ?? undefined,
     at: d.check_distance_m[index] ?? undefined,
-    first: d.first_spurt_result[index] ?? undefined,
-    decision: d.last_spurt_decision[index]!,
     finish: d.exhausted_distance_m[index] != null ? -d.hp_deficit[index]! : d.remaining_hp[index]!,
     exhaustedAt: d.exhausted_distance_m[index] ?? undefined,
     time: d.finish_time_seconds[index]!,
@@ -250,107 +136,54 @@ function quantiles(values: Array<number | undefined>): HpQuantiles | undefined {
   return { p10: quantile(sorted, 0.1)!, p50: quantile(sorted, 0.5)!, p90: quantile(sorted, 0.9)! };
 }
 
-export interface HpDeathImpact {
-  /** Share of races where HP ran out before the finish (0–100). */
-  rate: number;
-  /** Distance left to the finish when HP ran out, among exhausted races. */
-  remainingM: HpQuantiles;
-  /** Estimated lengths lost from running out of HP, among exhausted races. */
-  lengthsLost: HpQuantiles;
-  /** Severity by median lengths lost: <0.25 L is minor, 0.25–1 L warning, >=1 L severe. */
-  tone: 'good' | 'warn' | 'bad';
-}
-
 /** What the races of a calculation add up to. */
 export interface HpSpread {
   races: number;
-  /** Races by how she spurted: full speed from the first check, slower or later, or not at all. */
-  full: number;
-  reduced: number;
-  none: number;
-  /** Races in which her HP ran out. */
+  /** Races with enough HP: a full spurt from the first check, and some left at the finish. */
+  enough: number;
+  /** Races short on HP, by whether that cost her less or more than a length. */
+  close: number;
+  short: number;
+  /** Races in which her HP ran out before the finish. */
   out: number;
+  /** Lengths being short on HP cost her, among the races it happened in. */
+  lengthsLost?: HpQuantiles;
   rushed: number;
-  /** Estimated full-spurt target speed in m/s when stats and distance are provided. */
+  /** Full-spurt target speed in m/s when stats and distance are provided. */
   fullSpurtSpeed?: number;
-  /** Estimated mean spurt speed across sampled races in m/s (equals `fullSpurtSpeed` at 100% full spurt). */
-  spurtSpeed?: number;
-  /** Impact of running out of HP in lengths lost, when at least one race ran out. */
-  deathImpact?: HpDeathImpact;
   finish: HpQuantiles;
   time: number;
 }
 
+/** A spurt's usual speed in m/s, for a runner whose own is not known. */
+const USUAL_SPURT_SPEED = 23;
+
 export function hpSpread(result: StaminaResult, runner: HpRunner): HpSpread {
   const races = hpRaces(result);
-  const out = races.filter((race) => race.exhaustedAt != null).length;
-  const full = races.filter(
-    (race) => race.decision === FULL_SPURT && (race.first ?? FULL_SPURT) === FULL_SPURT
-  ).length;
-  const none = races.filter(
-    (race) => race.decision !== FULL_SPURT && race.decision !== REDUCED_SPURT
-  ).length;
-
-  const courseDistance = runner.distance ?? result.distribution?.hp_band.distance_m.at(-1);
-  const speeds =
-    courseDistance && runner.speed != null && runner.guts != null
-      ? fullSpurtSpeeds({
-          distance: courseDistance,
-          speed: runner.speed,
-          guts: runner.guts,
-          style: runner.style,
-          motivation: runner.motivation,
-          distanceAptitude: runner.distanceAptitude
-        })
+  const { distance, speed, guts } = runner;
+  const fullSpurtSpeed =
+    distance && speed !== undefined && guts !== undefined
+      ? fullSpurtSpeeds({ ...runner, distance, speed, guts }).fullSpurtSpeed
       : undefined;
 
-  let deathImpact: HpDeathImpact | undefined;
-  if (out > 0 && courseDistance) {
-    const baseSpeed = 20 - (courseDistance - 2000) / 1000;
-    const spurtSpeedMps = speeds?.fullSpurtSpeed ?? baseSpeed * 1.15;
-    const minSpeedMps = speeds?.minSpeed ?? baseSpeed * 0.85;
-    const remainingList = races
-      .filter((race) => race.exhaustedAt != null)
-      .map((race) => Math.max(0, courseDistance - race.exhaustedAt!));
-    const lossList = remainingList.map(
-      (remainingDistanceM) =>
-        exhaustionLengthLoss({ remainingDistanceM, spurtSpeedMps, minSpeedMps }).lengthsLost
-    );
-    const remainingM = quantiles(remainingList);
-    const lengthsLost = quantiles(lossList);
-    if (remainingM && lengthsLost) {
-      const tone: HpDeathImpact['tone'] =
-        lengthsLost.p50 < 0.25 ? 'good' : lengthsLost.p50 < 1 ? 'warn' : 'bad';
-      deathImpact = {
-        rate: (out / Math.max(1, races.length)) * 100,
-        remainingM,
-        lengthsLost,
-        tone
-      };
-    }
-  }
-
-  let spurtSpeed: number | undefined;
-  const checkedRaces = races.filter((race) => race.check != null && race.need != null);
-  if (speeds && checkedRaces.length > 0) {
-    const sum = checkedRaces.reduce(
-      (total, race) =>
-        total + estimatedSpurtSpeed({ ...speeds, checkHp: race.check!, needHp: race.need! }),
-      0
-    );
-    spurtSpeed = sum / checkedRaces.length;
-  }
+  const margins = result.distribution?.full_spurt_margin_hp ?? [];
+  const seconds = result.distribution?.hp_loss_seconds ?? [];
+  const lengths = margins.flatMap((margin, index) =>
+    margin !== null && margin >= 0
+      ? []
+      : [(Math.max(0, seconds[index] ?? 0) * (fullSpurtSpeed ?? USUAL_SPURT_SPEED)) / LENGTH_METRES]
+  );
+  const close = lengths.filter((lost) => lost < 1).length;
 
   return {
     races: races.length,
-    full,
-    reduced: races.length - full - none,
-    none,
-    out,
+    enough: margins.length - lengths.length,
+    close,
+    short: lengths.length - close,
+    out: races.filter((race) => race.exhaustedAt != null).length,
+    lengthsLost: quantiles(lengths),
     rushed: races.filter((race) => race.rushed).length,
-    ...(speeds ? { fullSpurtSpeed: speeds.fullSpurtSpeed } : {}),
-    ...(spurtSpeed !== undefined ? { spurtSpeed } : {}),
-    ...(deathImpact ? { deathImpact } : {}),
+    fullSpurtSpeed,
     finish: quantiles(races.map((race) => race.finish))!,
     time: quantiles(races.map((race) => race.time))!.p50
   };
@@ -364,20 +197,25 @@ export interface HpVerdict {
   detail: string;
 }
 
-/**
- * Concise Uma-terminology verdict from how she actually spurted and survived across the sampled races.
- */
-export function hpVerdict(spread: HpSpread): HpVerdict {
-  const fullPct = Math.round((spread.full / Math.max(1, spread.races)) * 100);
-  const survivePct = Math.round(((spread.races - spread.out) / Math.max(1, spread.races)) * 100);
+export const percentOf = (count: number, all: number) =>
+  Math.round((count / Math.max(1, all)) * 100) + '%';
 
-  const share = spread.full / Math.max(1, spread.races);
-  const tone: HpVerdict['tone'] = share >= 0.95 ? 'good' : share >= 0.5 ? 'warn' : 'bad';
+export const lengthsText = (lengths: number) =>
+  lengths < 0.1 ? 'under 0.1 lengths' : lengths.toFixed(1) + ' lengths';
+
+/** Whether she has the HP for the race, and what it costs her when she does not. */
+export function hpVerdict(spread: HpSpread): HpVerdict {
+  const share = spread.enough / Math.max(1, spread.races);
+  let tone: HpVerdict['tone'] = 'bad';
+  if (share >= 0.8) tone = 'good';
+  else if (share >= 0.5) tone = 'warn';
 
   return {
     tone,
-    title: 'Full spurt ' + fullPct + '%',
-    detail: 'Survival ' + survivePct + '%'
+    title: 'Enough HP in ' + percentOf(spread.enough, spread.races) + ' of races',
+    detail: spread.lengthsLost
+      ? 'Loses ' + lengthsText(spread.lengthsLost.p50) + ' when short'
+      : 'Never short'
   };
 }
 

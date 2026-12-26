@@ -37,11 +37,11 @@
     saveSimulatorRunner,
     simulatorRunner
   } from './setup/runner/simulator-runner.svelte';
-  import { courseDebuffs, NO_DEBUFFS } from './setup/hp/hp-debuffs';
+  import { broughtDebuffs, courseDebuffs, type CourseDebuff } from './setup/hp/hp-debuffs';
   import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
   import type { SimulatorUma } from './simulator-uma';
   import { hpSpread, hpVerdict } from './reports/outcomes/hp/hp-needed';
-  import { staminaForRate } from './reports/outcomes/hp/hp-targets';
+  import { staminaForRate, TARGET_RATE } from './reports/outcomes/hp/hp-targets';
   import { runningStyleValue, type HpRaceFacts } from './reports/outcomes/hp/hp-untriggered';
   import { racedStamina } from './reports/outcomes/stamina-report';
   import { traineeMotivation, traineeRunningStyle, traineeStats } from './setup/trainee';
@@ -85,6 +85,7 @@
         };
         conditions: { ground: number; weather: number; season: number };
         markers: PlanMarker[];
+        debuffs: Array<CourseDebuff & { count: number }>;
         umaSkills: SimulatorUma['skills'];
         plan: HpPlan;
         key: string;
@@ -151,11 +152,10 @@
       distance: course.distance
     }
   );
-  const debuffs = $derived(
-    skillData && raceFacts ? courseDebuffs(...skillData, raceFacts) : NO_DEBUFFS
-  );
+  const debuffs = $derived(skillData && raceFacts ? courseDebuffs(...skillData, raceFacts) : []);
+  const brought = $derived(broughtDebuffs(debuffs, hpCalculator.plan.debuffs));
   // What the counts become on this course; the course strip shows it before calculating too.
-  const events = $derived(planEvents(hpCalculator.plan, geometry, debuffs));
+  const events = $derived(planEvents(hpCalculator.plan, geometry));
   const canRun = $derived(Boolean(course));
   const spread = $derived(run ? hpSpread(run.result, run.runner) : undefined);
   // Everything the calculation depends on, so the result can follow the inputs.
@@ -168,7 +168,7 @@
       trainee,
       simulatorRunner.uma.skills,
       hpCalculator.plan,
-      events.effects
+      brought
     ])
   );
 
@@ -219,7 +219,8 @@
     busy = true;
     const key = inputKey,
       target = $state.snapshot(course),
-      plan = events;
+      plan = events,
+      rivalDebuffs = $state.snapshot(brought);
 
     try {
       const form: StaminaForm = {
@@ -241,7 +242,8 @@
         skills: $state.snapshot(simulatorRunner.uma.skills),
         courseDistanceM: target.distance,
         effects: plan.effects,
-        extraSkills: plan.extraSkills
+        extraSkills: plan.extraSkills,
+        rivalDebuffs
       };
 
       const distAptitude =
@@ -270,6 +272,7 @@
         },
         conditions: { ground: form.ground, weather: form.weather, season: form.season },
         markers: plan.markers,
+        debuffs: rivalDebuffs,
         umaSkills: form.skills ?? [],
         plan: structuredClone($state.snapshot(hpCalculator.plan)),
         key
@@ -359,9 +362,8 @@
     <HpCalcBar
       hasCourse={!!course}
       hasRun={!!run}
-      {spread}
       {verdict}
-      stamina={run ? staminaForRate(run.result, run.runner, 0.5) : undefined}
+      stamina={run ? staminaForRate(run.result, run.runner, TARGET_RATE) : undefined}
       {error}
       {busy}
       {pending}
@@ -389,6 +391,7 @@
         umaSkills={run ? run.umaSkills : simulatorRunner.uma.skills}
         plan={run ? run.plan : hpCalculator.plan}
         markers={run ? run.markers : events.markers}
+        debuffs={run ? run.debuffs : brought}
         course={run ? run.course : course}
         conditions={run?.conditions}
         distance={run ? run.course.distance : geometry.distance}
