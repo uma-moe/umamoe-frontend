@@ -11,6 +11,7 @@
   import Artwork from '@/components/game/Artwork.svelte';
   import RankBadge from '@/components/game/RankBadge.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
+  import Tooltip from '@/components/overlays/Tooltip.svelte';
   import { umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { scenarioLabel } from '@/lib/game-data/scenarios';
@@ -30,6 +31,7 @@
     type TtCutoffsResponse,
     type TtVolumeResponse
   } from './companion-repository';
+  import { verificationBadge } from './run-verification';
 
   interface Props {
     accountId: string;
@@ -558,6 +560,7 @@
       {:else}
         <div class="run-list">
           {#each runs as run (run.run_id)}
+            {@const verification = verificationBadge(run)}
             <article class="run-item">
               <div class="run-top">
                 <div class="run-identity">
@@ -589,6 +592,11 @@
                   <Badge tone={run.status === 'completed' ? 'success' : 'neutral'}>
                     {run.status}
                   </Badge>
+                  {#if verification}
+                    <Tooltip text={verification.help}>
+                      <Badge tone={verification.tone}>{verification.label}</Badge>
+                    </Tooltip>
+                  {/if}
                 </div>
               </div>
 
