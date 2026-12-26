@@ -8,6 +8,7 @@ import {
   type DirectBatchOptions
 } from './companion-batch-client';
 import type { GameRegion } from './companion-live-state';
+import type { BotVerification } from './run-verification';
 export type { GameRegion } from './companion-live-state';
 
 export type { BatchIngestItem, BatchIngestItemResult, BatchIngestResponse, DirectBatchOptions };
@@ -83,6 +84,8 @@ export interface TrainingRunRow {
   visibility: 'private' | 'unlisted' | 'public';
   share_scope: 'summary_only' | 'full_replay';
   redact_trainer: boolean;
+  bot_verification?: BotVerification;
+  bot_checked_at?: string | null;
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
