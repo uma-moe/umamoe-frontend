@@ -56,7 +56,7 @@
     {
       key: 'rushed',
       label: 'Rushed',
-      where: 'in ' + Math.round(rushChance(wit)) + '% of races, by her wit',
+      where: 'in ' + rushChance(wit) + '% of races, by her wit',
       disabled: false
     },
     {
