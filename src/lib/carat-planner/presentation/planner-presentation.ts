@@ -191,6 +191,7 @@ export interface PlannerPullPlanOptions {
   mode?: PlannerEraMode;
   anniversaries?: readonly TimelineAnniversary[];
   completedTargetIds?: ReadonlySet<string>;
+  includeTarget?: (target: PlannerTarget) => boolean;
 }
 
 export interface PlannerEraSummary {
@@ -334,7 +335,10 @@ export function plannerPullPlanItems(
   const scenarios = plannerScenarioMilestones(events);
   const completedIds = options?.completedTargetIds;
 
-  const targets: PlannerPullTargetItem[] = enabledPlannerTargets(plan)
+  const enabled = enabledPlannerTargets(plan);
+  const visible = options?.includeTarget ? enabled.filter(options.includeTarget) : enabled;
+
+  const targets: PlannerPullTargetItem[] = visible
     .map((target) => {
       const date = resolvePlannerPullDate(target, today);
       const past = Boolean(plan.projectionStartDate && date < plan.projectionStartDate);

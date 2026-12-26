@@ -18,20 +18,10 @@
 
     if (projection.shortfallJewels) return short + ' ' + currency + ' short';
 
-    const included: string[] = [];
-    if (projection.ticketPulls) {
-      included.push(
-        projection.ticketPulls + (projection.ticketPulls === 1 ? ' ticket' : ' tickets')
-      );
-    }
-
     if (projection.freePullsUsed) {
-      included.push(
-        projection.freePullsUsed + (projection.freePullsUsed === 1 ? ' free pull' : ' free pulls')
-      );
+      const pulls = projection.freePullsUsed;
+      return 'Includes ' + pulls + (pulls === 1 ? ' free pull' : ' free pulls');
     }
-
-    if (included.length) return 'Includes ' + included.join(', ');
 
     const before = projection.balanceBefore;
     const spent =
@@ -162,7 +152,7 @@
   .funding.short small {
     color: inherit;
   }
-  @container planner-targets (width < 700px) {
+  @container planner-targets (width < 630px) {
     .funding {
       justify-content: flex-end;
       text-align: right;
@@ -173,12 +163,25 @@
       font-size: 10px;
     }
   }
+  @container planner-targets (630px <= width < 840px) or (1140px <= width < 1340px) {
+    .funding {
+      font-size: 12px;
+    }
+    .funding :global(svg) {
+      display: none;
+    }
+  }
   @container planner-targets (width < 496px) {
     .funding :global(svg) {
       display: none;
     }
   }
-  @container planner-targets (336px <= width < 496px) or (1160px <= width < 1248px) {
+  @container planner-targets (width >= 1340px) {
+    .funding.large strong {
+      font-size: 12px;
+    }
+  }
+  @container planner-targets (336px <= width < 496px) or (1140px <= width < 1340px) {
     .funding.large strong {
       font-size: 11px;
     }

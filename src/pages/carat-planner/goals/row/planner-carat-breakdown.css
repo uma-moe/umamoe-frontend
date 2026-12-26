@@ -38,6 +38,8 @@
   margin: 0;
   max-height: 32dvh;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: 16px;
 }
 .breakdown dl > div {
   display: flex;
@@ -50,6 +52,7 @@
 }
 .breakdown dd {
   margin: 0;
+  white-space: nowrap;
   text-align: right;
   font-weight: 600;
 }

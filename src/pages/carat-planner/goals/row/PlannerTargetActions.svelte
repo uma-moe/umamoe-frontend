@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { PlannerTarget } from '@/lib/carat-planner/carat-planner';
-  import { itemIcon } from '@/lib/game-assets/art-links';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -14,20 +13,11 @@
     children: Snippet;
     target: PlannerTarget;
     paidOnly: boolean;
-    showCrystals: boolean;
     onupdate: (mutator: (target: PlannerTarget) => void) => void;
     onremove: () => void;
   }
 
-  let {
-    expanded = $bindable(),
-    children,
-    target,
-    paidOnly,
-    showCrystals,
-    onupdate,
-    onremove
-  }: Props = $props();
+  let { expanded = $bindable(), children, target, paidOnly, onupdate, onremove }: Props = $props();
 
   const panelId = $props.id();
 </script>
@@ -76,7 +66,7 @@
     {#snippet trigger()}
       <span
         class="options-trigger"
-        title={showCrystals ? 'Pull settings and Uncap Crystals' : 'Pull settings'}
+        title="Pull settings"
       >
         <Icon
           name="tune"
@@ -150,65 +140,6 @@
               )}
           />
         {/if}
-      {/if}
-      {#if showCrystals}
-        <div
-          class="crystal-plan"
-          role="group"
-          aria-label="Uncap Crystals to use on this banner"
-        >
-          <span title="Replace extra copies after the first">
-            <strong>Uncap crystals</strong>
-            <small>Replace extra copies after the first</small>
-          </span>
-          <div class="crystal-controls">
-            {#each ['rainbow', 'gold'] as kind}
-              {@const name = kind === 'rainbow' ? 'Rainbow' : 'Gold'}
-              {@const key = kind === 'rainbow' ? 'rainbowCrystalsPlanned' : 'goldCrystalsPlanned'}
-              <div class="crystal-control">
-                <span>
-                  <img
-                    src={itemIcon(kind === 'rainbow' ? 144 : 145)}
-                    width="24"
-                    height="24"
-                    alt=""
-                  />
-                  <span>
-                    <strong>{name}</strong>
-                    <small>{kind === 'rainbow' ? 'SSR' : 'SR'} cards</small>
-                  </span>
-                </span>
-                <div
-                  class="crystal-stepper"
-                  role="group"
-                  aria-label={`${name} Uncap Crystals to use on this banner`}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="minus"
-                    ariaLabel={`Use one fewer ${name} Uncap Crystal`}
-                    disabled={!target[key]}
-                    onclick={() =>
-                      onupdate((value) => (value[key] = Math.max(0, (value[key] ?? 0) - 1)))}
-                  />
-                  <output aria-label={`${name} Uncap Crystals planned`}>
-                    {target[key] ?? 0}
-                  </output>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="add"
-                    ariaLabel={`Use one more ${name} Uncap Crystal`}
-                    disabled={(target[key] ?? 0) >= 20}
-                    onclick={() =>
-                      onupdate((value) => (value[key] = Math.min(20, (value[key] ?? 0) + 1)))}
-                  />
-                </div>
-              </div>
-            {/each}
-          </div>
-        </div>
       {/if}
     </div>
   </InspectPopover>

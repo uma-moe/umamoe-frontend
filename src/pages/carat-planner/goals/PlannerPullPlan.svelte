@@ -51,14 +51,18 @@
     plannerPullPlanItems,
     plannerScenarioMilestones,
     type PlannerEraMode,
+    type PlannerPullPlanItem,
     type PlannerPullTargetItem
   } from '@/lib/carat-planner/presentation/planner-presentation';
+  import { isPaidBanner, plannerCardKind } from '@/lib/carat-planner/gacha/planner-paid-banners';
   import type { TimelinePickupCatalog } from '@/lib/timeline/events/timeline-pickups';
   import type { TimelinePreliminarySummary } from '@/lib/timeline/prediction/timeline-prediction-types';
   import PlannerTargetRow from './row/PlannerTargetRow.svelte';
   import Icon from '@/components/Icon.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
+
+  type BannerType = 'character' | 'support' | 'combined';
 
   interface Props {
     plan: CaratPlan;
@@ -94,6 +98,7 @@
 
   const pickupCopyMemory = new Map<string, number>();
 
+  let bannerType = $state<BannerType>('combined');
   let eraMode = $state<PlannerEraMode>(loadEraMode());
   let settingsOpen = $state(false);
   let selectedEraId = $state('');
@@ -127,6 +132,7 @@
     plannerPullPlanItems(plan, events, undefined, {
       mode: eraMode,
       anniversaries,
+      includeTarget: bannerType === 'combined' ? undefined : matchesBannerType,
       completedTargetIds
     })
   );
@@ -165,6 +171,9 @@
         )
   );
 
+  const upcomingExtras = $derived(extraHeading(visibleUpcomingItems));
+  const archivedExtras = $derived(extraHeading(archivedTargets));
+
   const eraFilterOptions = $derived([
     {
       value: '',
@@ -178,7 +187,7 @@
 
   const targetCountLabel = $derived.by(() => {
     if (!archivedTargets.length) {
-      return `${activeTargets.length} ${activeTargets.length === 1 ? 'banner' : 'banners'}`;
+      return `${upcomingTargetCount} ${upcomingTargetCount === 1 ? 'banner' : 'banners'}`;
     }
 
     const parts = [`${upcomingTargetCount} upcoming`];
@@ -211,6 +220,63 @@
         : 'free-only'
       : ''
   );
+
+  function extraHeading(items: readonly PlannerPullPlanItem[]): string | undefined {
+    let sparks = false;
+    let crystals = false;
+
+    for (const item of items) {
+      if (item.kind !== 'target') continue;
+
+      const gacha = findGacha(item.target, resources);
+      if (gacha?.step_up) continue;
+
+      if (plannerCardKind(item.target, gacha) === 'support') {
+        crystals = true;
+      } else if (!item.past && !item.completed && !isPaidBanner(item.target, gacha)) {
+        const projection = projectionByTarget.get(item.target.id);
+        if (projection && projection.sparkPulls > 0) sparks = true;
+      }
+
+      if (sparks && crystals) return 'Spark / SSR & SR uncaps';
+    }
+
+    if (crystals) return 'SSR / SR uncaps';
+    if (sparks) return 'Spark';
+
+    return undefined;
+  }
+
+  function matchesBannerType(target: PlannerTarget): boolean {
+    return (
+      bannerType === 'combined' ||
+      plannerCardKind(target, findGacha(target, resources)) === bannerType
+    );
+  }
+
+  function setBannerType(value: string) {
+    if (value !== 'character' && value !== 'support' && value !== 'combined') return;
+
+    if (value === bannerType) return;
+
+    bannerType = value;
+    selectedEraId = '';
+  }
+
+  export function revealTarget(target: PlannerTarget) {
+    const waitingForCardType =
+      target.bannerKind === 'paid' && !findGacha(target, resources)?.banner_kind;
+    if (waitingForCardType || !matchesBannerType(target)) bannerType = 'combined';
+
+    if (archivedTargets.some((item) => item.target.id === target.id)) completedOpen = true;
+
+    if (
+      activeEraId &&
+      !visibleUpcomingItems.some((item) => item.kind === 'target' && item.target.id === target.id)
+    ) {
+      selectedEraId = '';
+    }
+  }
 
   function setEraMode(value: string): void {
     if (value !== 'anniversary' && value !== 'scenario' && value !== 'both') return;
@@ -259,7 +325,7 @@
   }
 </script>
 
-{#snippet bannerHeadings()}
+{#snippet bannerHeadings(extras: string | undefined)}
   <div
     class="banner-headings"
     aria-hidden="true"
@@ -269,14 +335,12 @@
       <span>Pickup goal</span>
       <span>Draw chance</span>
     </span>
-    <span class="timing-heading">
-      <span>Pull date</span>
-      <span>
-        Carats
-        <span class="balance-detail">before / after</span>
-      </span>
-    </span>
-    <span>Planned pulls</span>
+    <span class="timing-heading">Pull date</span>
+    <span title="Carats before and after the pull, tickets used / available">Balance at pull</span>
+    <span class="pulls-heading">Planned pulls</span>
+    {#if extras}
+      <span class="extra-heading">{extras}</span>
+    {/if}
     <span>Budget</span>
     <span class="actions-heading">Actions</span>
   </div>
@@ -286,9 +350,26 @@
   <header>
     <div class="plan-heading">
       <h2>Pull plan</h2>
-      <span>{targetCountLabel}</span>
-    </div>
-    {#if activeTargets.length}
+      {#if activeTargets.length}
+        <SegmentedControl
+          label="Banner type"
+          compact
+          options={[
+            { value: 'character', label: 'Uma' },
+            { value: 'support', label: 'Support' },
+            { value: 'combined', label: 'Combined' }
+          ]}
+          value={bannerType}
+          onchange={setBannerType}
+        />
+      {/if}
+      <span
+        class="target-count"
+        title={targetCountLabel}
+      >
+        <span class="full-count">{targetCountLabel}</span>
+        <span class="compact-count">{upcomingTargetCount} upcoming</span>
+      </span>
       {#if activeEraId && !settingsOpen}
         <Button
           variant="secondary"
@@ -300,11 +381,87 @@
           All eras
         </Button>
       {/if}
+    </div>
+    {#if activeTargets.length}
+      <div
+        id="planner-banner-settings"
+        hidden={!settingsOpen}
+      >
+        <div
+          class="target-bulk"
+          role="group"
+          aria-label="Apply settings to every planned banner"
+        >
+          <strong class="bulk-title">All banners</strong>
+          <SelectField
+            id="planner-all-timing"
+            label="Pull on"
+            options={[
+              { value: '', label: 'Individual' },
+              { value: 'start', label: 'Banner start' },
+              { value: 'end', label: 'Banner end' }
+            ]}
+            value={globalPullTiming}
+            onchange={applyGlobalPullTiming}
+          />
+          <SelectField
+            id="planner-all-paid"
+            label={regularTargets.length < activeTargets.length
+              ? 'Paid Carats (regular banners)'
+              : 'Paid Carats'}
+            disabled={!regularTargets.length}
+            options={[
+              { value: '', label: 'Mixed' },
+              { value: 'free-only', label: 'Do not use' },
+              { value: 'allow', label: 'Allowed' }
+            ]}
+            value={globalPaidCarats}
+            onchange={applyGlobalPaidCarats}
+          />
+        </div>
+        {#if upcomingTargetCount > 0 && (showEraMode || eraSummaries.length > 1)}
+          <div
+            class="era-toolbar"
+            role="group"
+            aria-label="Plan milestones and era filter"
+          >
+            {#if showEraMode}
+              <div class="era-mode-control">
+                <span class="era-control-label">Plan by</span>
+                <SegmentedControl
+                  label="Plan milestones"
+                  compact
+                  options={[
+                    { value: 'anniversary', label: 'Anniversaries', short: 'Anni' },
+                    { value: 'scenario', label: 'Scenarios', short: 'Scenario' },
+                    { value: 'both', label: 'Both', short: 'Both' }
+                  ]}
+                  value={eraMode}
+                  onchange={setEraMode}
+                />
+              </div>
+            {/if}
+            {#if eraSummaries.length > 1}
+              <div class="era-filter-control">
+                <SelectField
+                  id="planner-era-filter"
+                  label="Era"
+                  options={eraFilterOptions}
+                  value={activeEraId}
+                  onchange={(value) => (selectedEraId = value)}
+                />
+              </div>
+            {/if}
+          </div>
+        {/if}
+      </div>
       <Button
         variant="secondary"
         size="sm"
         icon="tune"
         ariaExpanded={settingsOpen}
+        ariaLabel="Banner settings"
+        title="Banner settings"
         ariaControls="planner-banner-settings"
         onclick={() => (settingsOpen = !settingsOpen)}
       >
@@ -312,86 +469,6 @@
       </Button>
     {/if}
   </header>
-  {#if activeTargets.length}
-    <div
-      id="planner-banner-settings"
-      hidden={!settingsOpen}
-    >
-      <div
-        class="target-bulk"
-        role="group"
-        aria-label="Apply settings to every planned banner"
-      >
-        <span class="bulk-title">
-          <Icon
-            name="tune"
-            size={15}
-          />
-          <strong>All banners</strong>
-        </span>
-        <SelectField
-          id="planner-all-timing"
-          label="Pull on"
-          options={[
-            { value: '', label: 'Individual' },
-            { value: 'start', label: 'Banner start' },
-            { value: 'end', label: 'Banner end' }
-          ]}
-          value={globalPullTiming}
-          onchange={applyGlobalPullTiming}
-        />
-        <SelectField
-          id="planner-all-paid"
-          label={regularTargets.length < activeTargets.length
-            ? 'Paid Carats (regular banners)'
-            : 'Paid Carats'}
-          disabled={!regularTargets.length}
-          options={[
-            { value: '', label: 'Mixed' },
-            { value: 'free-only', label: 'Do not use' },
-            { value: 'allow', label: 'Allowed' }
-          ]}
-          value={globalPaidCarats}
-          onchange={applyGlobalPaidCarats}
-        />
-      </div>
-      {#if upcomingTargetCount > 0 && (showEraMode || eraSummaries.length > 1)}
-        <div
-          class="era-toolbar"
-          role="group"
-          aria-label="Plan milestones and era filter"
-        >
-          {#if showEraMode}
-            <div class="era-mode-control">
-              <span class="era-control-label">Plan by</span>
-              <SegmentedControl
-                label="Plan milestones"
-                compact
-                options={[
-                  { value: 'anniversary', label: 'Anniversaries', short: 'Anni' },
-                  { value: 'scenario', label: 'Scenarios', short: 'Scenario' },
-                  { value: 'both', label: 'Both', short: 'Both' }
-                ]}
-                value={eraMode}
-                onchange={setEraMode}
-              />
-            </div>
-          {/if}
-          {#if eraSummaries.length > 1}
-            <div class="era-filter-control">
-              <SelectField
-                id="planner-era-filter"
-                label="Era"
-                options={eraFilterOptions}
-                value={activeEraId}
-                onchange={(value) => (selectedEraId = value)}
-              />
-            </div>
-          {/if}
-        </div>
-      {/if}
-    </div>
-  {/if}
   {#if !activeTargets.length}
     <div class="empty-targets">
       <span>
@@ -410,8 +487,11 @@
     </div>
   {:else}
     {#if visibleUpcomingItems.length}
-      <div class="target-list">
-        {@render bannerHeadings()}
+      <div
+        class="target-list"
+        class:with-extras={upcomingExtras}
+      >
+        {@render bannerHeadings(upcomingExtras)}
         {#each visibleUpcomingItems as item, index (item.id)}
           {#if item.kind !== 'target'}
             {@const summary = eraSummaryById.get(item.id)}
@@ -454,7 +534,7 @@
           {:else}
             {@const target = item.target}<LazyContent
               height={86}
-              eager={index < 2}
+              eager={index < 2 || target.id === highlightedTargetId}
             >
               <PlannerTargetRow
                 {target}
@@ -484,7 +564,14 @@
           name="check"
           size={16}
         />
-        <span>All planned banners are completed or before the plan start date.</span>
+        <span>All banners in this view are completed or before the plan start date.</span>
+      </div>
+    {:else}
+      <div
+        class="all-completed-note"
+        role="status"
+      >
+        No {bannerType === 'support' ? 'Support' : 'Uma'} banners in this plan.
       </div>
     {/if}
     {#if archivedTargets.length}
@@ -506,8 +593,11 @@
             size={16}
           />
         </summary>
-        <div class="completed-list">
-          {@render bannerHeadings()}
+        <div
+          class="completed-list"
+          class:with-extras={archivedExtras}
+        >
+          {@render bannerHeadings(archivedExtras)}
           {#each archivedTargets as item (item.id)}
             {@const target = item.target}
             <PlannerTargetRow

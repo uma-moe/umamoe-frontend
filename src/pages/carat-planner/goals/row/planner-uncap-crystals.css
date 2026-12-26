@@ -1,0 +1,105 @@
+.crystal-plan {
+  grid-area: crystals;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  width: min(100%, var(--crystal-width));
+  min-width: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.crystal-control {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.rarity {
+  display: flex;
+  line-height: 14px;
+  gap: 3px;
+}
+.crystal-input {
+  --control-height: calc(var(--row-control-height) - 2px);
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  padding-right: 17px;
+  border: 1px solid var(--factor-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--factor-field-bg);
+}
+.crystal-input:focus-within {
+  border-color: var(--accent-primary);
+}
+.available {
+  cursor: text;
+  white-space: nowrap;
+}
+.available.short {
+  color: var(--accent-warning);
+}
+.crystal-input :global(input[type='number']) {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  padding-inline: 17px 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+/* Place the stepper after the available count. */
+.crystal-input :global(.input-wrap) {
+  position: static;
+}
+.crystal-input :global(.prefix-icon) {
+  left: 3px;
+  width: 14px;
+  height: 14px;
+}
+.crystal-input :global(.number-controls) {
+  --number-stepper-width: 16px;
+  right: 1px;
+}
+.crystal-input.large-balance {
+  padding-right: 5px;
+}
+.crystal-input.large-balance :global(.number-controls) {
+  display: none;
+}
+@container planner-targets (630px <= width < 1140px) {
+  .crystal-plan {
+    align-self: end;
+  }
+}
+@container planner-targets (width >= 1140px) {
+  .rarity {
+    display: none;
+  }
+}
+@container planner-targets (width < 700px) {
+  .crystal-input {
+    padding-right: 5px;
+  }
+  .crystal-input :global(input[type='number']) {
+    font-size: 16px;
+  }
+  .crystal-input :global(.number-controls) {
+    display: none;
+  }
+}
+@container planner-targets (width < 430px) {
+  .crystal-plan {
+    width: 100%;
+    gap: 6px;
+  }
+  .crystal-input {
+    padding-inline-end: 6px;
+  }
+  .crystal-input :global(input[type='number']) {
+    font-weight: 400;
+  }
+}

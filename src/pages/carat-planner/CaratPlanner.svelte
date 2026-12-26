@@ -3,7 +3,7 @@
     buildTimelineRewardSummaries,
     withTimelineRewardFallbacks
   } from '@/lib/timeline/events/timeline-reward-summary';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { searchParams } from 'sv-router';
   import type { TimelineAnniversary } from '@/lib/timeline/board/timeline-layout';
   import type { TimelineRecord } from '@/pages/timeline/timeline-repository';
@@ -87,6 +87,7 @@
   let importError = $state('');
   let cloudStatus = $state(plannerCloudSync.currentStatus());
   let forecastPlacement = $state<PlannerForecastPlacement>(loadForecastPrefs().placement);
+  let pullPlan: PlannerPullPlan;
   let highlightedTargetId = $state('');
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -287,6 +288,9 @@
       )
     );
 
+    const added = activeTargets.find((target) => target.eventId === event.id);
+    if (added) pullPlan?.revealTarget(added);
+
     eventSearch = '';
   }
 
@@ -384,7 +388,20 @@
     if (loader.ready) untrack(startPlannerCloudSync);
   });
 
-  function focusTargetRow(targetId: string): void {
+  async function focusTargetRow(targetId: string) {
+    const target = activeTargets.find((item) => item.id === targetId);
+    if (!target) return;
+
+    pullPlan.revealTarget(target);
+    highlightedTargetId = targetId;
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+      if (highlightedTargetId === targetId) highlightedTargetId = '';
+    }, 1600);
+
+    await tick();
+    if (highlightedTargetId !== targetId) return;
+
     const safeId =
       typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
         ? CSS.escape(targetId)
@@ -392,14 +409,7 @@
 
     const row = document.querySelector<HTMLElement>(`[data-target-id="${safeId}"]`);
     if (!row) return;
-    const completedDrawer = row.closest<HTMLDetailsElement>('details.completed-section');
-    if (completedDrawer && !completedDrawer.open) completedDrawer.open = true;
     row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    highlightedTargetId = targetId;
-    clearTimeout(highlightTimer);
-    highlightTimer = setTimeout(() => {
-      if (highlightedTargetId === targetId) highlightedTargetId = '';
-    }, 1600);
   }
 
   onMount(() => {
@@ -574,6 +584,7 @@
     />
   {/if}
   <PlannerPullPlan
+    bind:this={pullPlan}
     {plan}
     {activeTargets}
     {projectionByTarget}
