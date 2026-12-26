@@ -1,0 +1,104 @@
+.target.archived {
+  grid-template-columns: var(--history-columns);
+  grid-template-areas: 'title pickups date result totals actions';
+  grid-template-rows: auto;
+  gap: 0 var(--history-gap);
+  padding-block: 4px;
+  min-height: 56px;
+  contain-intrinsic-block-size: auto 56px;
+}
+.archived .target-title {
+  --art-height: 46px;
+}
+.archived .banner-media {
+  flex-basis: 100%;
+}
+.archived .banner-media > img {
+  object-position: left center;
+}
+.archived .date {
+  display: none;
+}
+.history-editor {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: minmax(124px, 200px);
+  grid-template-areas: 'pulls';
+  align-items: end;
+  gap: 8px;
+  margin-top: 5px;
+  padding-block: 6px 3px;
+  border-top: 1px solid var(--border-subtle);
+}
+.history-editor.with-crystals {
+  grid-template-columns: minmax(124px, 200px) var(--crystal-width);
+  grid-template-areas: 'pulls crystals';
+}
+.history-editor.with-balance {
+  grid-template-columns: minmax(124px, 200px) 140px minmax(125px, 1fr);
+  grid-template-areas: 'pulls timing balance';
+}
+.history-editor.with-balance.with-crystals {
+  grid-template-columns: minmax(112px, 200px) var(--crystal-width) 140px minmax(142px, 1fr);
+  grid-template-areas: 'pulls crystals timing balance';
+}
+.history-editor .pull-heading,
+.history-editor :global(.rarity) {
+  display: flex;
+}
+.history-editor :global(.pull-date-label) {
+  display: none;
+}
+.archived .history-editor .target-controls {
+  grid-area: pulls;
+}
+@container planner-targets (630px <= width < 1140px) {
+  .target.archived::before {
+    content: none;
+  }
+}
+@container planner-targets (width < 940px) {
+  .target.archived {
+    grid-template-columns: clamp(120px, 16cqi, 150px) minmax(0, 1fr) 100px 105px 180px;
+    grid-template-areas: 'title pickups result totals actions' 'title pickups date totals actions';
+    grid-template-rows: minmax(22px, auto) minmax(22px, auto);
+    gap: 2px 8px;
+  }
+  .archived .target-title {
+    --art-height: 40px;
+  }
+}
+@container planner-targets (630px <= width < 780px) {
+  .target.archived {
+    grid-template-columns: clamp(120px, 19cqi, 150px) minmax(0, 1fr) 100px 100px 68px;
+  }
+}
+@container planner-targets (width < 630px) {
+  .target.archived {
+    --art-width: clamp(96px, calc(100cqi - 202px), 145px);
+    grid-template-columns: var(--art-width) minmax(0, 1fr) 30px 68px;
+    grid-template-areas: 'title result result actions' 'title date date actions' 'pickups pickups totals totals';
+    grid-template-rows: 19px 18px auto;
+    gap: 3px 6px;
+    padding-block: 6px;
+    contain-intrinsic-block-size: auto 100px;
+  }
+  .archived .target-title {
+    --art-height: 39px;
+  }
+  .history-editor.with-balance,
+  .history-editor.with-balance.with-crystals {
+    --pull-date-width: 100%;
+    grid-template-columns: minmax(112px, 1fr) minmax(136px, 1fr);
+    grid-template-areas: 'pulls title' 'balance balance';
+  }
+  .history-editor.with-crystals {
+    grid-template-columns: minmax(112px, 1fr) minmax(136px, 1fr);
+  }
+  .history-editor.with-balance.with-crystals {
+    grid-template-areas: 'pulls crystals' 'title balance';
+  }
+  .history-editor :global(.pull-balance) {
+    justify-self: start;
+  }
+}

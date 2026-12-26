@@ -27,7 +27,9 @@
     type PlannerTarget,
     type TargetProjection
   } from '@/lib/carat-planner/carat-planner';
-  import { plannerPickupOptions } from '@/lib/carat-planner/presentation/planner-presentation';
+  import type { PlannerPullTargetItem } from '@/lib/carat-planner/presentation/planner-presentation';
+  import { plannerGoalOptions } from '../planner-goal-view';
+  import PlannerHistorySummary from './PlannerHistorySummary.svelte';
   import { buildPreliminaryEventSummary } from '@/lib/timeline/events/timeline-preliminary';
   import {
     timelineDisplayTitle,
@@ -47,9 +49,7 @@
   import TextField from '@/components/controls/TextField.svelte';
 
   interface Props {
-    target: PlannerTarget;
-    past?: boolean;
-    completed?: boolean;
+    item: PlannerPullTargetItem;
     highlighted?: boolean;
     isActiveNow?: boolean;
     projection?: TargetProjection;
@@ -66,9 +66,7 @@
   }
 
   let {
-    target,
-    past = false,
-    completed = false,
+    item,
     highlighted = false,
     isActiveNow = false,
     projection,
@@ -87,6 +85,8 @@
   let expanded = $state(false);
   let unavailableImage = $state<string>();
 
+  const target = $derived(item.target);
+  const history = $derived(item.past || item.completed);
   const event = $derived(findPlannerTargetEvent(target, events));
   const imageSource = $derived(event?.image ?? target.imagePath);
   const bannerImage = $derived(imageSource === unavailableImage ? undefined : imageSource);
@@ -113,9 +113,9 @@
 
   const stepUp = $derived(gacha?.step_up);
   const showCrystals = $derived(cardKind === 'support' && !stepUp);
-  const pickupOptions = $derived(plannerPickupOptions(target, gacha, events, catalog));
+  const pickupOptions = $derived(plannerGoalOptions(target, gacha, cardKind, events, catalog));
   const repeatsPickupNames = $derived.by(() => {
-    if (!bannerImage || past || !projection || paidOnly || isPreliminary || mergedInto)
+    if (!bannerImage || history || !projection || paidOnly || isPreliminary || mergedInto)
       return false;
 
     const selected = plannerPickupGoals(target);
@@ -156,9 +156,8 @@
 
 <article
   class="target"
-  class:past
-  class:projected={Boolean(projection)}
-  class:completed={completed && !past}
+  class:archived={history}
+  class:projected={Boolean(projection) && !history}
   class:step-up={Boolean(stepUp)}
   class:highlighted
   class:is-preliminary={isPreliminary || Boolean(mergedInto)}
@@ -215,7 +214,7 @@
         />{bannerDates}
       </small>
     </div>
-    {#if target.notes}
+    {#if target.notes && (!history || expanded)}
       <span
         class="note-preview"
         title={target.notes}
@@ -224,6 +223,115 @@
       </span>
     {/if}
   </div>
+  {#if history}
+    <PlannerHistorySummary
+      history={item}
+      {displayTitle}
+      {bannerDates}
+      {pickupOptions}
+      {gacha}
+      {allGoalsMet}
+      supportCardRarities={resources.supportCardRarities}
+    />
+  {:else}
+    {@render planningControls()}
+  {/if}
+  <PlannerTargetActions
+    bind:expanded
+    {target}
+    {paidOnly}
+    {onupdate}
+    {onremove}
+  >
+    <PlannerTargetRecords
+      {target}
+      {stepUp}
+      {stepOptions}
+      {maxPulls}
+      {paidOnly}
+      {cardKind}
+      {pickupOptions}
+      {allGoalsMet}
+      {isActiveNow}
+      {oneditoropenchange}
+      {onupdate}
+    />
+  </PlannerTargetActions>
+  {#if history && expanded}
+    <div
+      class="history-editor"
+      class:with-crystals={showCrystals}
+      class:with-balance={projection !== undefined}
+    >
+      {@render planningControls()}
+    </div>
+  {/if}
+  {#if preliminarySummary}
+    <div class="preliminary-row-note">
+      <Icon
+        name="warning"
+        size={13}
+      />
+      <span>Dates, pickups and free pulls may change before release.</span>
+      {#if onopenpreliminary}
+        <button
+          type="button"
+          class="preliminary-row-link"
+          onclick={onopenpreliminary}
+        >
+          View changes
+        </button>
+      {/if}
+    </div>
+  {:else if mergedInto}
+    <div class="preliminary-row-note">
+      <Icon
+        name="warning"
+        size={13}
+      />
+      <span>
+        {`Absorbed into ${timelineDisplayTitle(mergedInto)} in preliminary data. Subject to change by Cygames.`}
+      </span>
+      {#if onswitchmerged}
+        <button
+          type="button"
+          class="preliminary-row-link"
+          onclick={() => onswitchmerged(target.id, mergedInto)}
+        >
+          Switch to merged banner
+        </button>
+      {/if}
+    </div>
+  {/if}
+  {#if paidOnly && !item.past && !maxPulls}
+    <div
+      class="past-note"
+      role="status"
+    >
+      <Icon
+        name="warning"
+        size={16}
+      />
+      <span>
+        Paid banner costs are unavailable. Funding and odds will appear when its data loads.
+      </span>
+    </div>
+  {:else if projection && (!history || expanded)}
+    <PlannerTargetGoals
+      detailsOnly={history}
+      bind:expanded
+      {target}
+      {projection}
+      {resources}
+      {events}
+      {catalog}
+      {pickupCopyMemory}
+      {onupdate}
+    />
+  {/if}
+</article>
+
+{#snippet planningControls()}
   {#if projection}
     <PlannerTargetAtPull
       {target}
@@ -238,7 +346,7 @@
   <div class="target-controls">
     <div class="pull-count">
       <div class="pull-heading">
-        <span>Pulls</span>
+        <span>{history ? 'Planned pulls' : 'Pulls'}</span>
       </div>
       {#if stepUp}
         <SelectField
@@ -310,124 +418,13 @@
   {#if showCrystals}
     <PlannerUncapCrystals
       {target}
-      projection={past || completed ? undefined : projection}
+      projection={history ? undefined : projection}
       {onupdate}
     />
   {/if}
-  <PlannerTargetActions
-    bind:expanded
-    {target}
-    {paidOnly}
-    {onupdate}
-    {onremove}
-  >
-    <PlannerTargetRecords
-      {target}
-      {stepUp}
-      {stepOptions}
-      {maxPulls}
-      {paidOnly}
-      {cardKind}
-      {pickupOptions}
-      {allGoalsMet}
-      {isActiveNow}
-      {oneditoropenchange}
-      {onupdate}
-    />
-  </PlannerTargetActions>
-  {#if preliminarySummary}
-    <div class="preliminary-row-note">
-      <Icon
-        name="warning"
-        size={13}
-      />
-      <span>Dates, pickups and free pulls may change before release.</span>
-      {#if onopenpreliminary}
-        <button
-          type="button"
-          class="preliminary-row-link"
-          onclick={onopenpreliminary}
-        >
-          View changes
-        </button>
-      {/if}
-    </div>
-  {:else if mergedInto}
-    <div class="preliminary-row-note">
-      <Icon
-        name="warning"
-        size={13}
-      />
-      <span>
-        {`Absorbed into ${timelineDisplayTitle(mergedInto)} in preliminary data. Subject to change by Cygames.`}
-      </span>
-      {#if onswitchmerged}
-        <button
-          type="button"
-          class="preliminary-row-link"
-          onclick={() => onswitchmerged(target.id, mergedInto)}
-        >
-          Switch to merged banner
-        </button>
-      {/if}
-    </div>
-  {/if}
-  {#if past}
-    <div
-      class="past-note"
-      role="note"
-    >
-      <Icon
-        name="timeline"
-        size={16}
-      />
-      <span>
-        <strong>Before plan start</strong>
-        <small>Kept for editing, but excluded from this projection.</small>
-      </span>
-    </div>
-  {:else if completed && isActiveNow}
-    <div
-      class="past-note"
-      role="note"
-    >
-      <Icon
-        name="check"
-        size={16}
-      />
-      <span>
-        <strong>{allGoalsMet ? 'All goals met' : 'Done pulling'}</strong>
-        <small>Excluded from active spending while kept here for editing and history.</small>
-      </span>
-    </div>
-  {/if}
-  {#if paidOnly && !past && !maxPulls}
-    <div
-      class="past-note"
-      role="status"
-    >
-      <Icon
-        name="warning"
-        size={16}
-      />
-      <span>
-        Paid banner costs are unavailable. Funding and odds will appear when its data loads.
-      </span>
-    </div>
-  {:else if !past && projection}
-    <PlannerTargetGoals
-      bind:expanded
-      {target}
-      {projection}
-      {resources}
-      {events}
-      {catalog}
-      {pickupCopyMemory}
-      {onupdate}
-    />
-  {/if}
-</article>
+{/snippet}
 
 <style>
   @import './planner-target-row.css';
+  @import './planner-history-row.css';
 </style>
