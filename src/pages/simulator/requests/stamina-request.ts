@@ -1,9 +1,8 @@
 /**
- * Builds the `/api/sim/stamina` body from the page's form state.
+ * Builds the `/api/sim/stamina` body from the page's form state: her race in a simulated field.
  *
- * Kept pure and separate from the component: this is the contract with the
- * simulator, and it is the part worth testing. `effects` and `states` are
- * normalized here, so the page can hand over raw rows without validating them.
+ * Kept pure and separate from the component: this is the contract with the simulator, and it is the part worth
+ * testing. `effects` are normalized here, so the page can hand over raw rows without validating them.
  */
 
 import type { MonteCarloSkill, MonteCarloSkillInput } from './race-sim-request';
@@ -26,8 +25,6 @@ export type RaceType = (typeof RACE_TYPES)[number];
 /** `effects` limits: at most 256 groups totalling at most 1024 triggers. */
 export const MAX_EFFECT_GROUPS = 256;
 export const MAX_EFFECT_TRIGGERS = 1024;
-/** `states` limit: at most 64 windows. */
-export const MAX_STATE_WINDOWS = 64;
 /** Races sampled per request, at most. */
 export const MAX_STAMINA_SAMPLES = 1000;
 
@@ -80,40 +77,14 @@ export interface StaminaEffect {
   end_distance_m?: number;
 }
 
-/** A distance window before normalization; flags combine and additions sum. */
-export interface StaminaStateInput {
-  startDistanceM: number;
-  /** Real seconds, not distance-scaled. */
-  durationSeconds: number;
-  spotStruggle?: boolean;
-  rushed?: boolean;
-  paceDown?: boolean;
-  downhill?: boolean;
-  dueling?: boolean;
+/** Skills beside her own that need no ID; each fires once at a random point of its stretch. */
+export interface StaminaExtraSkillInput {
+  count: number;
+  stretch: 'spurt' | 'spurt_start' | 'final_straight';
+  /** As skills list it, in seconds per 1,000 m. */
+  baseDurationSeconds: number;
   targetSpeedAddMps?: number;
-  currentSpeedAddMps?: number;
   accelerationAddMps2?: number;
-  hpConsumptionMultiplier?: number;
-  /** Share of sampled races, 0 to 1, that have this window; one race always has it. */
-  chance?: number;
-  /** Sampled races start the window up to this many metres after `startDistanceM`. */
-  startSpreadM?: number;
-}
-
-export interface StaminaState {
-  start_distance_m: number;
-  duration_seconds: number;
-  spot_struggle?: boolean;
-  rushed?: boolean;
-  pace_down?: boolean;
-  downhill?: boolean;
-  dueling?: boolean;
-  target_speed_add_mps?: number;
-  current_speed_add_mps?: number;
-  acceleration_add_mps2?: number;
-  hp_consumption_multiplier?: number;
-  chance?: number;
-  start_spread_m?: number;
 }
 
 export interface StaminaForm extends RaceSetupInput {
@@ -128,17 +99,14 @@ export interface StaminaForm extends RaceSetupInput {
   styleAptitudes: Array<AptitudeGrade>;
   /** Turf, Dirt. */
   groundAptitudes: Array<AptitudeGrade>;
-  fullSpurt: boolean;
-  /** Optional: skill conditions on the runner's place always hold. Sent only when true. */
-  positionChecksPass?: boolean;
-  /** Her own skills; the simulator races them, passives included, as a race would for her alone. */
+  /** Her own skills; the simulator races them, passives included. */
   skills?: Array<MonteCarloSkillInput>;
   /** Races to sample on seeds `seed`, `seed + 1`, …; one when left out. */
   samples?: number;
   /** Optional course length; when set, effect rows at or past the finish are dropped. */
   courseDistanceM?: number;
   effects?: Array<StaminaEffectInput>;
-  states?: Array<StaminaStateInput>;
+  extraSkills?: Array<StaminaExtraSkillInput>;
 }
 
 /** Writes the simulator's `setup` block, clamping the ranges the API documents. */
@@ -155,6 +123,8 @@ export function buildRaceSetup(input: RaceSetupInput): RaceSetup {
 
 export function buildStaminaRequest(form: StaminaForm) {
   const skills = buildSkills(form.skills ?? []);
+  const extraSkills = (form.extraSkills ?? []).filter((extra) => extra.count > 0);
+
   return {
     course_id: form.courseId,
     seed: toInt32(form.seed),
@@ -171,13 +141,19 @@ export function buildStaminaRequest(form: StaminaForm) {
       single_mode_team_rank: 0,
       ...(skills.length ? { skills } : {})
     },
-    full_spurt: form.fullSpurt,
-    ...(form.positionChecksPass ? { positionChecksPass: true } : {}),
+    simulated_field: true,
+    full_spurt: false,
     ...(form.samples !== undefined && form.samples !== 1
       ? { samples: clampInt(form.samples, 1, MAX_STAMINA_SAMPLES, 1) }
       : {}),
     effects: buildEffects(form.effects ?? [], form.courseDistanceM),
-    states: buildStates(form.states ?? [], form.courseDistanceM, form.runningStyle)
+    extra_skills: extraSkills.map((extra) => ({
+      count: extra.count,
+      stretch: extra.stretch,
+      base_duration_seconds: extra.baseDurationSeconds,
+      target_speed_add_mps: extra.targetSpeedAddMps ?? 0,
+      acceleration_add_mps2: extra.accelerationAddMps2 ?? 0
+    }))
   };
 }
 
@@ -218,92 +194,6 @@ function buildEffects(
 
     built.push(body);
     triggers += count;
-  }
-
-  return built;
-}
-
-/**
- * Normalizes distance windows: drops rows without a real window, clamps every addition and keeps a sampled start before
- * the finish.
- */
-function buildStates(
-  states: Array<StaminaStateInput>,
-  courseDistanceM?: number,
-  runningStyle?: string
-): Array<StaminaState> {
-  const finish =
-    courseDistanceM !== undefined && Number.isFinite(courseDistanceM) && courseDistanceM > 0
-      ? courseDistanceM
-      : Number.POSITIVE_INFINITY;
-  const allowSpotStruggle =
-    runningStyle === undefined || runningStyle === 'Nige' || runningStyle === 'Oonige';
-
-  const built: Array<StaminaState> = [];
-
-  for (const state of states) {
-    if (built.length >= MAX_STATE_WINDOWS) break;
-    if (!Number.isFinite(state.startDistanceM) || state.startDistanceM < 0) continue;
-    if (state.startDistanceM >= finish) continue;
-    if (!Number.isFinite(state.durationSeconds) || state.durationSeconds <= 0) continue;
-
-    const body: StaminaState = {
-      start_distance_m: state.startDistanceM,
-      duration_seconds: clampNumber(state.durationSeconds, 0.001, 1200, 1)
-    };
-
-    if (state.spotStruggle && allowSpotStruggle) body.spot_struggle = true;
-    if (state.rushed) body.rushed = true;
-    if (state.paceDown) body.pace_down = true;
-    if (state.downhill) body.downhill = true;
-    if (state.dueling) body.dueling = true;
-    if (state.targetSpeedAddMps !== undefined && Number.isFinite(state.targetSpeedAddMps)) {
-      body.target_speed_add_mps = clampNumber(state.targetSpeedAddMps, -30, 30, 0);
-    }
-
-    if (state.currentSpeedAddMps !== undefined && Number.isFinite(state.currentSpeedAddMps)) {
-      body.current_speed_add_mps = clampNumber(state.currentSpeedAddMps, -30, 30, 0);
-    }
-
-    if (state.accelerationAddMps2 !== undefined && Number.isFinite(state.accelerationAddMps2)) {
-      body.acceleration_add_mps2 = clampNumber(state.accelerationAddMps2, -30, 30, 0);
-    }
-
-    if (
-      state.hpConsumptionMultiplier !== undefined &&
-      Number.isFinite(state.hpConsumptionMultiplier)
-    ) {
-      body.hp_consumption_multiplier = clampNumber(state.hpConsumptionMultiplier, 0, 10, 1);
-    }
-
-    // If spot_struggle was the only flag on a non-front runner, skip the empty window.
-    const hadOnlyDisallowedSpot =
-      Boolean(state.spotStruggle) &&
-      !allowSpotStruggle &&
-      !body.rushed &&
-      !body.pace_down &&
-      !body.downhill &&
-      !body.dueling &&
-      body.target_speed_add_mps === undefined &&
-      body.current_speed_add_mps === undefined &&
-      body.acceleration_add_mps2 === undefined &&
-      body.hp_consumption_multiplier === undefined;
-    if (hadOnlyDisallowedSpot) continue;
-
-    if (state.chance !== undefined && Number.isFinite(state.chance) && state.chance < 1) {
-      body.chance = clampNumber(state.chance, 0, 1, 1);
-    }
-
-    const room = Math.max(0, finish - 1 - state.startDistanceM);
-    if (
-      state.startSpreadM !== undefined &&
-      Number.isFinite(state.startSpreadM) &&
-      state.startSpreadM > 0
-    ) {
-      body.start_spread_m = Math.min(state.startSpreadM, room);
-    }
-
-    built.push(body);
   }
 
   return built;

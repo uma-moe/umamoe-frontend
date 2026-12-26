@@ -2,59 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { restoreHpCalculator } from './hp-calculator.svelte';
 
 describe('HP calculator setups from a code or this browser', () => {
-  it('fills missing or invalid modes from the defaults without changing a saved duration', () => {
+  it('keeps the skill counts and race format', () => {
     const setup = restoreHpCalculator({
-      plan: { positionFight: { seconds: 4.5 }, rushed: { on: 'no' }, downhill: null }
+      plan: { recovery: { gold: 1, white: 2 }, lateDebuffs: { gold: 1 } },
+      raceType: '14'
     });
 
-    expect(setup.plan.positionFight).toEqual({ on: true, seconds: 4.5 });
-    expect(setup.plan.rushed.on).toBe(true);
-    expect(setup.plan.paceDown.on).toBe(false);
-    expect(setup.plan.duel.on).toBe(true);
-    expect(setup.plan.downhill).toBe(true);
+    expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
+    expect(setup.plan.lateDebuffs).toEqual({ gold: 1, white: 0, unique: 0 });
+    expect(setup.raceType).toBe('14');
   });
 
-  it('honours explicit mode settings even when they differ from the defaults', () => {
+  it('restores a setup from before the simulated field without its race modes and last spurt', () => {
     const setup = restoreHpCalculator({
       plan: {
-        positionFight: { on: false, seconds: 3.2 },
-        rushed: { on: false },
-        paceDown: { on: true },
-        duel: { on: false },
-        downhill: false
-      }
-    });
-
-    expect(setup.plan.positionFight).toEqual({ on: false, seconds: 3.2 });
-    expect(setup.plan.rushed.on).toBe(false);
-    expect(setup.plan.paceDown.on).toBe(true);
-    expect(setup.plan.duel.on).toBe(false);
-    expect(setup.plan.downhill).toBe(false);
-  });
-
-  it('keeps the HP plan and its race options', () => {
-    const saved = {
-      plan: {
-        recovery: { gold: 1, white: 2 },
+        debuffs: { gold: 2 },
         positionFight: { on: true, seconds: 8.8 },
         downhill: true
       },
-      raceType: '14',
+      raceType: '0',
       fullSpurt: 'true'
-    };
+    });
 
-    const setup = restoreHpCalculator(saved);
-
-    expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
-    expect(setup.plan.positionFight).toEqual({ on: true, seconds: 8.8 });
-    expect(setup.plan.downhill).toBe(true);
-    expect([setup.raceType, setup.fullSpurt]).toEqual(['14', 'true']);
+    expect(setup.plan.debuffs).toEqual({ gold: 2, white: 0, unique: 0 });
+    expect(setup.plan.lateDebuffs).toEqual({ gold: 0, white: 0, unique: 0 });
+    expect(setup.plan).not.toHaveProperty('positionFight');
+    expect(setup).not.toHaveProperty('fullSpurt');
   });
 
   it('starts from the defaults for options it can’t read', () => {
-    const setup = restoreHpCalculator({ fullSpurt: 'maybe', raceType: 5 });
-
-    expect([setup.raceType, setup.fullSpurt]).toEqual(['0', 'false']);
+    expect(restoreHpCalculator({ raceType: 5 }).raceType).toBe('0');
   });
 
   it('reads retired race formats as the format that simulates the same race', () => {

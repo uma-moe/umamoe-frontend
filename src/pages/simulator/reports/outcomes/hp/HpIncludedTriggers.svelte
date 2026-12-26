@@ -29,12 +29,15 @@
   const ruledOut = $derived(unfiredOwned.filter((skill) => skill.silent?.kind === 'ruled-out'));
   const missed = $derived(unfiredOwned.filter((skill) => skill.silent?.kind !== 'ruled-out'));
 
+  /** The modes of her races are not extras anyone added. */
+  const extraCount = $derived(triggers.extra.filter((item) => item.kind !== 'mode').length);
+
   const observedSummary = $derived(
     [
       triggers.firedCount + ' fired',
       missed.length > 0 ? missed.length + ' missed' : '',
       ruledOut.length > 0 ? ruledOut.length + ' not for this race' : '',
-      triggers.extra.length > 0 ? '+' + triggers.extra.length + ' extra' : ''
+      extraCount > 0 ? '+' + extraCount + ' extra' : ''
     ]
       .filter(Boolean)
       .join(', ')
@@ -158,7 +161,7 @@
         {:else}
           {[
             triggers.owned.length ? triggers.owned.length + ' build' : '',
-            triggers.extra.length ? triggers.extra.length + ' extra' : ''
+            extraCount ? extraCount + ' extra' : ''
           ]
             .filter(Boolean)
             .join(', ')}
@@ -240,6 +243,7 @@
         <span
           class="trigger-chip extra"
           style:--chip-color={TRIGGER_COLORS[item.kind]}
+          title={item.detail}
         >
           <i
             class="dot"

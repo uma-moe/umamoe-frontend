@@ -1,12 +1,6 @@
 import { RECOVERY_PERCENT } from '../../../setup/hp/hp-plan';
 import type { StaminaResult } from '../../../simulator-repository';
-import {
-  RACE_PHASES,
-  effectiveStamina,
-  hpPerStamina,
-  neededStamina,
-  staminaForMaxHp
-} from '../stamina-report';
+import { RACE_PHASES, effectiveStamina } from '../stamina-report';
 import { interpolateBand } from '@/components/charts/hp/hp-chart';
 
 /** The stamina, style and motivation an HP calculation ran with. */
@@ -182,23 +176,19 @@ export function exhaustionLengthLoss({
 const FULL_SPURT = 1;
 const REDUCED_SPURT = 2;
 
-const TARGET_BREAKPOINTS = [0.5, 0.8, 0.9, 0.95, 1] as const;
-const MILESTONE_LIMIT = 4;
-
 /** One race of a calculation, from its distribution or, for a single race, from the result itself. */
 export interface HpRace {
   /** HP and what a full spurt needs at the first spurt check, and where it was. */
   check?: number;
   need?: number;
   at?: number;
+  /** What the first check decided, and what she ended up with: recovery after it can still bring the full spurt. */
+  first?: number;
   decision: number;
   /** HP at the finish; below zero by what she was short when it ran out. */
   finish: number;
   exhaustedAt?: number;
   time: number;
-  /** Scheduled HP changes as a share of maximum HP: by the first check, and all of them. */
-  rateBefore: number;
-  rate: number;
   rushed: boolean;
 }
 
@@ -211,12 +201,11 @@ export function hpRaces(result: StaminaResult): HpRace[] {
         check: result.check_hp[0],
         need: result.full_spurt_need_hp[0],
         at: result.spurt_calculation_distances[0],
+        first: result.spurt_calculation_results[0],
         decision: result.last_spurt_decision,
         finish: result.exhausted_at ? -result.hp_deficit : result.remaining_hp,
         exhaustedAt: result.exhausted_at?.distance_m,
         time: result.finish_time_seconds,
-        rateBefore: 0,
-        rate: 0,
         rushed: false
       }
     ];
@@ -226,12 +215,11 @@ export function hpRaces(result: StaminaResult): HpRace[] {
     check: d.check_hp[index] ?? undefined,
     need: d.full_spurt_need_hp[index] ?? undefined,
     at: d.check_distance_m[index] ?? undefined,
+    first: d.first_spurt_result[index] ?? undefined,
     decision: d.last_spurt_decision[index]!,
     finish: d.exhausted_distance_m[index] != null ? -d.hp_deficit[index]! : d.remaining_hp[index]!,
     exhaustedAt: d.exhausted_distance_m[index] ?? undefined,
     time: d.finish_time_seconds[index]!,
-    rateBefore: d.effect_rate_before_check[index] ?? 0,
-    rate: d.effect_rate[index] ?? 0,
     rushed: d.rushed[index] ?? false
   }));
 }
@@ -276,7 +264,7 @@ export interface HpDeathImpact {
 /** What the races of a calculation add up to. */
 export interface HpSpread {
   races: number;
-  /** Races by how she spurted: full speed from the decision, slower or later, or not at all. */
+  /** Races by how she spurted: full speed from the first check, slower or later, or not at all. */
   full: number;
   reduced: number;
   none: number;
@@ -289,26 +277,19 @@ export interface HpSpread {
   spurtSpeed?: number;
   /** Impact of running out of HP in lengths lost, when at least one race ran out. */
   deathImpact?: HpDeathImpact;
-  /**
-   * Stamina, green skills included, at which each race's spurt check passes and she still reaches the finish with HP
-   * left; the same formula as the race simulator's stamina table.
-   */
-  needed?: HpQuantiles;
-  /** HP over (or under) a full spurt's need at the decision, and at the finish. */
-  spare?: HpQuantiles;
   finish: HpQuantiles;
   time: number;
 }
 
-export function hpSpread(result: StaminaResult, runner: HpRunner, forced: boolean): HpSpread {
+export function hpSpread(result: StaminaResult, runner: HpRunner): HpSpread {
   const races = hpRaces(result);
-  const stamina = effectiveStamina(runner.stamina);
-  const perPoint = hpPerStamina(runner.style, runner.motivation);
-
   const out = races.filter((race) => race.exhaustedAt != null).length;
-  const decided = (code: number) => races.filter((race) => race.decision === code).length;
-  const full = forced ? races.length - out : decided(FULL_SPURT);
-  const reduced = forced ? 0 : decided(REDUCED_SPURT);
+  const full = races.filter(
+    (race) => race.decision === FULL_SPURT && (race.first ?? FULL_SPURT) === FULL_SPURT
+  ).length;
+  const none = races.filter(
+    (race) => race.decision !== FULL_SPURT && race.decision !== REDUCED_SPURT
+  ).length;
 
   const courseDistance = runner.distance ?? result.distribution?.hp_band.distance_m.at(-1);
   const speeds =
@@ -350,62 +331,26 @@ export function hpSpread(result: StaminaResult, runner: HpRunner, forced: boolea
   }
 
   let spurtSpeed: number | undefined;
-  if (speeds) {
-    if (forced) {
-      spurtSpeed = speeds.fullSpurtSpeed;
-    } else {
-      const checkedRaces = races.filter((race) => race.check != null && race.need != null);
-      if (checkedRaces.length > 0) {
-        const sum = checkedRaces.reduce(
-          (acc, race) =>
-            acc +
-            estimatedSpurtSpeed({
-              checkHp: race.check!,
-              needHp: race.need!,
-              baseSpeed: speeds.baseSpeed,
-              lateSpeed: speeds.lateSpeed,
-              fullSpurtSpeed: speeds.fullSpurtSpeed
-            }),
-          0
-        );
-        spurtSpeed = sum / checkedRaces.length;
-      }
-    }
+  const checkedRaces = races.filter((race) => race.check != null && race.need != null);
+  if (speeds && checkedRaces.length > 0) {
+    const sum = checkedRaces.reduce(
+      (total, race) =>
+        total + estimatedSpurtSpeed({ ...speeds, checkHp: race.check!, needHp: race.need! }),
+      0
+    );
+    spurtSpeed = sum / checkedRaces.length;
   }
 
   return {
     races: races.length,
     full,
-    reduced,
-    none: races.length - full - reduced,
+    reduced: races.length - full - none,
+    none,
     out,
     rushed: races.filter((race) => race.rushed).length,
     ...(speeds ? { fullSpurtSpeed: speeds.fullSpurtSpeed } : {}),
     ...(spurtSpeed !== undefined ? { spurtSpeed } : {}),
     ...(deathImpact ? { deathImpact } : {}),
-    needed: quantiles(
-      races.map((race) =>
-        race.check == null || race.need == null
-          ? undefined
-          : neededStamina(
-              {
-                check: race.check,
-                need: race.need,
-                finalHp: Math.max(0, race.finish),
-                deficit: Math.max(0, -race.finish),
-                before: race.rateBefore,
-                total: race.rate
-              },
-              stamina,
-              perPoint
-            )
-      )
-    ),
-    spare: quantiles(
-      races.map((race) =>
-        race.check == null || race.need == null ? undefined : race.check - race.need
-      )
-    ),
     finish: quantiles(races.map((race) => race.finish))!,
     time: quantiles(races.map((race) => race.time))!.p50
   };
@@ -422,25 +367,9 @@ export interface HpVerdict {
 /**
  * Concise Uma-terminology verdict from how she actually spurted and survived across the sampled races.
  */
-export function hpVerdict(spread: HpSpread, forced: boolean): HpVerdict {
+export function hpVerdict(spread: HpSpread): HpVerdict {
   const fullPct = Math.round((spread.full / Math.max(1, spread.races)) * 100);
   const survivePct = Math.round(((spread.races - spread.out) / Math.max(1, spread.races)) * 100);
-
-  if (forced) {
-    if (spread.out === 0) {
-      return {
-        tone: 'good',
-        title: 'Survival ' + survivePct + '%',
-        detail: 'Full spurt forced, HP lasts every race'
-      };
-    }
-
-    return {
-      tone: spread.out > spread.races / 10 ? 'bad' : 'warn',
-      title: 'Survival ' + survivePct + '%',
-      detail: 'HP runs out in ' + spread.out + ' of ' + spread.races + ' races'
-    };
-  }
 
   const share = spread.full / Math.max(1, spread.races);
   const tone: HpVerdict['tone'] = share >= 0.95 ? 'good' : share >= 0.5 ? 'warn' : 'bad';
@@ -450,137 +379,6 @@ export function hpVerdict(spread: HpSpread, forced: boolean): HpVerdict {
     title: 'Full spurt ' + fullPct + '%',
     detail: 'Survival ' + survivePct + '%'
   };
-}
-
-/** Gold recovery skills in mid race that would make up `short` HP; `undefined` when she is not short. */
-export function goldRecoveryNeeded(short: number, maxHp: number): number | undefined {
-  if (!(short > 0) || !(maxHp > 0)) return undefined;
-  return Math.ceil(short / ((RECOVERY_PERCENT.gold / 100) * maxHp));
-}
-
-export interface StaminaTargetMilestone {
-  rate: number;
-  extraHp: number;
-  extraStamina?: number;
-  golds?: number;
-  recoveries?: string;
-  /** Estimated mean spurt speed (m/s) reached once `extraHp` is added. */
-  spurtSpeed?: number;
-}
-
-export interface StaminaCheckTargets {
-  passRate: number;
-  races: number;
-  milestones: StaminaTargetMilestone[];
-}
-
-function milestoneRates(passRate: number): number[] {
-  const rates = TARGET_BREAKPOINTS.filter((rate) => rate > passRate + 1e-9);
-  return rates.length ? rates.slice(-MILESTONE_LIMIT) : [1];
-}
-
-function coveringValue(sorted: number[], rate: number): number {
-  const index = Math.max(0, Math.ceil(sorted.length * rate - 1e-9) - 1);
-  return sorted[index] ?? 0;
-}
-
-/**
- * Milestone ladder for a stamina calculation check ('spurt' or 'survival'): how much extra HP and raw stamina
- * are needed to raise the pass rate up to 100%.
- */
-export function hpCheckMilestones(
-  result: StaminaResult,
-  runner: HpRunner,
-  check: 'spurt' | 'survival'
-): StaminaCheckTargets | undefined {
-  const races = hpRaces(result);
-  const perPoint = hpPerStamina(runner.style, runner.motivation);
-  const shortfalls: number[] = [];
-  const maxHpShortfalls: number[] = [];
-  let passed = 0;
-
-  const courseDistance = runner.distance ?? result.distribution?.hp_band.distance_m.at(-1);
-  const speeds =
-    check === 'spurt' && courseDistance && runner.speed != null && runner.guts != null
-      ? fullSpurtSpeeds({
-          distance: courseDistance,
-          speed: runner.speed,
-          guts: runner.guts,
-          style: runner.style,
-          motivation: runner.motivation,
-          distanceAptitude: runner.distanceAptitude
-        })
-      : undefined;
-  const checkedPairs: Array<{ check: number; need: number }> = [];
-
-  for (const race of races) {
-    if (check === 'spurt') {
-      if (race.check == null || race.need == null) continue;
-      checkedPairs.push({ check: race.check, need: race.need });
-      const margin = race.check - race.need;
-      if (margin >= 0) passed++;
-
-      const short = Math.max(0, -margin);
-      shortfalls.push(short);
-      maxHpShortfalls.push(short / Math.max(0.1, 1 + race.rateBefore));
-      continue;
-    }
-
-    const survived = race.exhaustedAt == null;
-    if (survived) passed++;
-
-    const short = survived ? 0 : Math.max(0, -race.finish);
-    shortfalls.push(short);
-    maxHpShortfalls.push(short / Math.max(0.1, 1 + race.rate));
-  }
-
-  if (!shortfalls.length) return undefined;
-
-  shortfalls.sort((a, b) => a - b);
-  maxHpShortfalls.sort((a, b) => a - b);
-
-  const count = shortfalls.length;
-  const passRate = passed / count;
-
-  const milestones =
-    passed === count
-      ? []
-      : milestoneRates(passRate).map((rate): StaminaTargetMilestone => {
-          const extraHp = coveringValue(shortfalls, rate);
-          const extraMaxHp = coveringValue(maxHpShortfalls, rate);
-          const extraStamina = staminaForMaxHp({
-            extraMaxHp,
-            rawStamina: runner.stamina,
-            hpPerPoint: perPoint
-          });
-
-          const spurtSpeed =
-            speeds && checkedPairs.length > 0
-              ? checkedPairs.reduce(
-                  (sum, pair) =>
-                    sum +
-                    estimatedSpurtSpeed({
-                      checkHp: pair.check + extraHp,
-                      needHp: pair.need,
-                      baseSpeed: speeds.baseSpeed,
-                      lateSpeed: speeds.lateSpeed,
-                      fullSpurtSpeed: speeds.fullSpurtSpeed
-                    }),
-                  0
-                ) / checkedPairs.length
-              : undefined;
-
-          return {
-            rate,
-            extraHp,
-            extraStamina,
-            golds: goldRecoveryNeeded(extraHp, result.max_hp),
-            recoveries: formatRecoveriesNeeded(extraHp, result.max_hp),
-            ...(spurtSpeed !== undefined ? { spurtSpeed } : {})
-          };
-        });
-
-  return { passRate, races: count, milestones };
 }
 
 export interface HpBillLine {

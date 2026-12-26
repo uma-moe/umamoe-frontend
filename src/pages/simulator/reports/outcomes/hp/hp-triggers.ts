@@ -11,6 +11,7 @@ import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
 import { GREEN_BONUS, STAT_KEYS, STAT_LABELS } from '../../../setup/hp/hp-plan';
 import type { StaminaResult } from '../../../simulator-repository';
 import type { SimulatorUma } from '../../../simulator-uma';
+import { hpModes } from './hp-modes';
 import { silentReason, type HpRaceFacts, type SilentReason } from './hp-untriggered';
 
 export { TRIGGER_COLORS, TRIGGER_LABELS, type HpCourseEvent, type HpTriggerKind };
@@ -39,9 +40,10 @@ export interface HpSkillTrigger {
 export interface HpPlanTrigger {
   kind: HpTriggerKind;
   label: string;
+  /** More than the label says, for its tooltip. */
+  detail?: string;
   at?: number;
   length?: number;
-  hpDelta?: number;
 }
 
 export interface HpTriggerSummary {
@@ -124,11 +126,8 @@ export function classifySkillEffects(
   return { kind: tags[0] ?? 'other', tags };
 }
 
-function mapMarkerKind(kind: PlanMarker['kind']): HpTriggerKind {
-  if (kind === 'speed') return 'velocity';
-  if (kind === 'state') return 'mode';
-  return kind;
-}
+const mapMarkerKind = (kind: PlanMarker['kind']): HpTriggerKind =>
+  kind === 'speed' ? 'velocity' : kind;
 
 function formatMetres(value: number): string {
   return Math.round(value).toLocaleString('en-US') + ' m';
@@ -136,7 +135,8 @@ function formatMetres(value: number): string {
 
 /**
  * Collects every skill and trigger included in an HP calculation: the runner's own skills
- * (with observed activation distances when simulated), extra counted skills, green bonuses, and race modes.
+ * (with observed activation distances when simulated), extra counted skills, green bonuses, and the modes
+ * her races went through.
  */
 export function buildHpTriggers({
   result,
@@ -144,6 +144,7 @@ export function buildHpTriggers({
   markers = [],
   plan,
   race,
+  distance,
   catalog,
   effects
 }: {
@@ -153,6 +154,8 @@ export function buildHpTriggers({
   plan?: HpPlan;
   /** The race the result ran, to tell a skill it rules out from one that only missed. */
   race?: HpRaceFacts;
+  /** The course's length, to place the modes of her races on it. */
+  distance?: number;
   catalog: Map<number, SkillData>;
   effects: ReadonlyMap<number, SkillEffectAlternative[]>;
 }): HpTriggerSummary {
@@ -265,6 +268,21 @@ export function buildHpTriggers({
       length: item.length,
       source: 'plan'
     });
+  }
+
+  for (const mode of distance ? hpModes(result, distance) : []) {
+    extra.push({ kind: 'mode', label: mode.label + ' in ' + mode.races, detail: mode.detail });
+
+    for (const { at, length } of mode.stretches) {
+      courseEvents.push({
+        kind: 'mode',
+        label: mode.label + ' ' + mode.races,
+        detail: mode.detail,
+        at,
+        length,
+        source: 'race'
+      });
+    }
   }
 
   return {

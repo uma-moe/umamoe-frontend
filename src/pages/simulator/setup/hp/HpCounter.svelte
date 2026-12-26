@@ -8,6 +8,8 @@
     label,
     name,
     detail,
+    title,
+    disabled = false,
     value = $bindable(0),
     max = MAX_COUNT,
     tier,
@@ -22,6 +24,9 @@
     name: string;
     /** What each one does, such as "+5.5%". */
     detail?: string;
+    /** The tooltip of a compact counter, in place of its name and detail. */
+    title?: string;
+    disabled?: boolean;
     value?: number;
     max?: number;
     /** Colors it as the game colors skills: gold, white, rainbow for unique. */
@@ -44,12 +49,13 @@
 <div class="cell">
   <div
     class="counter {tier ? 'tier-' + tier : ''}"
-    class:active={value > 0}
+    class:active={value > 0 && !disabled}
+    class:disabled
     class:with-below={!!below}
     class:compact
     role="group"
     aria-label={name}
-    title={compact ? name + (detail ? ': ' + detail + ' each' : '') : undefined}
+    title={compact ? (title ?? name + (detail ? ': ' + detail + ' each' : '')) : undefined}
   >
     {#if icon}<img
         class="icon"
@@ -71,6 +77,7 @@
       {name}
       {max}
       small={compact}
+      {disabled}
       bind:value
     />
     {@render children?.()}
@@ -98,6 +105,9 @@
   .counter.active {
     border-color: var(--border-primary);
     background: rgb(var(--tier) / 0.14);
+  }
+  .counter.disabled {
+    opacity: 0.5;
   }
   .tier-gold {
     --tier: 255 193 7;

@@ -9,7 +9,6 @@ import { createHpPlan, STAT_KEYS, type HpPlan } from './hp-plan';
 export interface HpCalculatorState {
   plan: HpPlan;
   raceType: string;
-  fullSpurt: string;
 }
 
 const STORAGE_KEY = 'uma.hp-calculator.v1';
@@ -17,8 +16,7 @@ const STORAGE_KEY = 'uma.hp-calculator.v1';
 function defaults(): HpCalculatorState {
   return {
     plan: createHpPlan(),
-    raceType: '0',
-    fullSpurt: 'false'
+    raceType: '0'
   };
 }
 
@@ -51,7 +49,7 @@ export function restorePlan(saved: unknown): HpPlan {
     data = record(saved);
 
   if (!data) return plan;
-  for (const kind of ['recovery', 'speed', 'accel', 'debuffs'] as const) {
+  for (const kind of ['recovery', 'speed', 'accel', 'debuffs', 'lateDebuffs'] as const) {
     const group = record(data[kind]);
     if (!group) continue;
     for (const field of ['gold', 'white', 'unique'] as const)
@@ -74,20 +72,6 @@ export function restorePlan(saved: unknown): HpPlan {
       };
   }
 
-  for (const key of ['positionFight', 'rushed', 'paceDown', 'duel'] as const) {
-    const item = record(data[key]);
-    if (!item) continue;
-
-    if (typeof item.on === 'boolean') plan[key].on = item.on;
-
-    const seconds = item.seconds;
-    if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) {
-      plan[key].seconds = seconds;
-    }
-  }
-
-  if (typeof data.downhill === 'boolean') plan.downhill = data.downhill;
-
   // Debuffs used to be one count of a chosen percent; keep them as white or gold, whichever is nearer.
   const debuffs = record(data.debuffs);
   if (debuffs && 'count' in debuffs) {
@@ -98,7 +82,10 @@ export function restorePlan(saved: unknown): HpPlan {
   return plan;
 }
 
-/** A saved or imported setup over the defaults, keeping only fields of the right type. */
+/**
+ * A saved or imported setup over the defaults, keeping only fields of the right type. Older setups also hold race
+ * modes and a forced last spurt, which the simulated field decides now.
+ */
 export function restoreHpCalculator(saved: unknown): HpCalculatorState {
   const state = defaults();
   const data = record(saved);
@@ -106,7 +93,6 @@ export function restoreHpCalculator(saved: unknown): HpCalculatorState {
 
   state.plan = restorePlan(data.plan);
   if (typeof data.raceType === 'string') state.raceType = restoreRaceType(data.raceType);
-  if (data.fullSpurt === 'true' || data.fullSpurt === 'false') state.fullSpurt = data.fullSpurt;
 
   return state;
 }

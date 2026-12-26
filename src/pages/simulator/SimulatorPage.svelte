@@ -2,6 +2,11 @@
   import { onMount } from 'svelte';
   import type { RaceCourse } from '@/lib/game-data/racing/courses';
   import {
+    loadSkillEffects,
+    type SkillEffectAlternative
+  } from '@/lib/game-data/skills/skill-effects';
+  import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
+  import {
     loadReplayCourses,
     type Course
   } from '@/pages/competitive/race-analysis/replay/replay-course';
@@ -18,7 +23,7 @@
     type BuildCodePage
   } from './setup/build/code/build-code';
   import HpRaceSection from './setup/hp/HpRaceSection.svelte';
-  import HpPlanInput from './setup/hp/HpPlanInput.svelte';
+  import HpSkillCounts from './setup/hp/HpSkillCounts.svelte';
   import HpCalcBar from './setup/hp/HpCalcBar.svelte';
   import { explainStaminaError, traineeGrades } from './setup/hp/hp-run';
   import StaminaResultPanel from './reports/outcomes/hp/StaminaResult.svelte';
@@ -32,16 +37,15 @@
     saveSimulatorRunner,
     simulatorRunner
   } from './setup/runner/simulator-runner.svelte';
+  import { courseDebuffs, NO_DEBUFFS } from './setup/hp/hp-debuffs';
   import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
   import type { SimulatorUma } from './simulator-uma';
   import { hpSpread, hpVerdict } from './reports/outcomes/hp/hp-needed';
+  import { staminaForRate } from './reports/outcomes/hp/hp-targets';
+  import { runningStyleValue, type HpRaceFacts } from './reports/outcomes/hp/hp-untriggered';
   import { racedStamina } from './reports/outcomes/stamina-report';
   import { traineeMotivation, traineeRunningStyle, traineeStats } from './setup/trainee';
-  import {
-    buildStaminaRequest,
-    type StaminaEffectInput,
-    type StaminaForm
-  } from './requests/stamina-request';
+  import { buildStaminaRequest, type StaminaForm } from './requests/stamina-request';
   import {
     simulatorRepository,
     type SimulatorRun,
@@ -55,7 +59,7 @@
 
   /**
    * Races sampled per calculation, on seeds from one fixed start so the same setup gives the same answer. Each race
-   * rolls her pace, where her skills land, whether she gets rushed and her spurt's wit roll.
+   * draws its own rivals and rolls everything a race rolls.
    */
   const SEED = 1,
     SAMPLES = 1000;
@@ -65,7 +69,6 @@
 
   let run = $state<
     | (SimulatorRun<StaminaResult> & {
-        forced: boolean;
         course: RaceCourse;
         /** Stamina she raced with, her own and counted green skills included, and `base` without them. */
         runner: {
@@ -81,7 +84,6 @@
           distance: number;
         };
         conditions: { ground: number; weather: number; season: number };
-        effects: StaminaEffectInput[];
         markers: PlanMarker[];
         umaSkills: SimulatorUma['skills'];
         plan: HpPlan;
@@ -97,6 +99,8 @@
   // Inputs whose calculation failed, so a failure is not retried until something changes.
   let failedKey = $state('');
   let courses = $state.raw<Record<string, Course>>({});
+  /** Every skill and what it does, for the HP debuffs rivals can use; until they load there are none to count. */
+  let skillData = $state.raw<[Map<number, SkillData>, Map<number, SkillEffectAlternative[]>]>();
 
   // Keep the setup and the runner in this browser as they change.
   $effect(saveHpCalculator);
@@ -112,6 +116,13 @@
         if (active)
           error = reason instanceof Error ? reason.message : 'Course details could not be loaded.';
       });
+    void Promise.all([loadSkills(), loadSkillEffects()])
+      .then((value) => {
+        if (active) skillData = value;
+      })
+      .catch(() => {
+        /* The HP debuff counters stay off; everything else calculates without them. */
+      });
 
     return () => {
       active = false;
@@ -126,23 +137,38 @@
   const trainee = $derived(simulatorRunner.uma.trainee);
   const runningStyle = $derived(traineeRunningStyle(trainee));
   const stats = $derived(planStats(traineeStats(trainee), hpCalculator.plan));
-  // What the counts and situations become on this course; the course strip shows it before calculating too.
-  const events = $derived(
-    planEvents(hpCalculator.plan, geometry, stats.guts, stats.wisdom, runningStyle)
+  /** What the race settles before the start, numbered as skill conditions number it. */
+  const raceFacts = $derived<HpRaceFacts | undefined>(
+    course && {
+      runningStyle: runningStyleValue(runningStyle),
+      distanceType: course.distance_type,
+      surface: course.surface,
+      rotation: course.turn,
+      ground: Number(simulatorSession.ground),
+      weather: Number(simulatorSession.weather),
+      season: Number(simulatorSession.season),
+      trackId: course.race_track_id,
+      distance: course.distance
+    }
   );
+  const debuffs = $derived(
+    skillData && raceFacts ? courseDebuffs(...skillData, raceFacts) : NO_DEBUFFS
+  );
+  // What the counts become on this course; the course strip shows it before calculating too.
+  const events = $derived(planEvents(hpCalculator.plan, geometry, debuffs));
   const canRun = $derived(Boolean(course));
-  const spread = $derived(run ? hpSpread(run.result, run.runner, run.forced) : undefined);
+  const spread = $derived(run ? hpSpread(run.result, run.runner) : undefined);
   // Everything the calculation depends on, so the result can follow the inputs.
   const inputKey = $derived(
     JSON.stringify([
       course?.course_id,
       selectedRaceInstanceId(),
       hpCalculator.raceType,
-      hpCalculator.fullSpurt,
       simulatorSession.ground,
       trainee,
       simulatorRunner.uma.skills,
-      hpCalculator.plan
+      hpCalculator.plan,
+      events.effects
     ])
   );
 
@@ -153,7 +179,7 @@
   // The result is on its way to the current inputs.
   const pending = $derived(busy || dirty);
 
-  const verdict = $derived(spread && run ? hpVerdict(spread, run.forced) : undefined);
+  const verdict = $derived(spread ? hpVerdict(spread) : undefined);
   let resultPanel = $state<HTMLElement>();
   let codeOpen = $state(false),
     jsonOpen = $state(false),
@@ -212,12 +238,10 @@
         distanceAptitudes: traineeGrades(trainee.distanceAptitudes),
         styleAptitudes: traineeGrades(trainee.styleAptitudes),
         groundAptitudes: traineeGrades(trainee.groundAptitudes),
-        fullSpurt: hpCalculator.fullSpurt === 'true',
-        positionChecksPass: true,
         skills: $state.snapshot(simulatorRunner.uma.skills),
         courseDistanceM: target.distance,
         effects: plan.effects,
-        states: plan.states
+        extraSkills: plan.extraSkills
       };
 
       const distAptitude =
@@ -226,7 +250,6 @@
       const response = await simulatorRepository.stamina({ body: buildStaminaRequest(form) });
       run = {
         ...response,
-        forced: form.fullSpurt,
         course: target,
         runner: {
           stamina:
@@ -246,7 +269,6 @@
           distance: target.distance
         },
         conditions: { ground: form.ground, weather: form.weather, season: form.season },
-        effects: plan.effects,
         markers: plan.markers,
         umaSkills: form.skills ?? [],
         plan: structuredClone($state.snapshot(hpCalculator.plan)),
@@ -329,11 +351,8 @@
         onscreenshot={() => (screenshotOpen = true)}
       />
       <HpRaceSection />
-      <HpPlanInput
-        course={geometry}
-        guts={stats.guts}
-        wit={stats.wisdom}
-        {runningStyle}
+      <HpSkillCounts
+        {debuffs}
         skillCount={simulatorRunner.uma.skills.length}
       />
     </div>
@@ -342,6 +361,7 @@
       hasRun={!!run}
       {spread}
       {verdict}
+      stamina={run ? staminaForRate(run.result, run.runner, 0.5) : undefined}
       {error}
       {busy}
       {pending}
@@ -358,7 +378,6 @@
       <StaminaResultPanel
         result={run?.result}
         raw={run?.raw}
-        forced={run?.forced}
         {busy}
         {pending}
         {dirty}

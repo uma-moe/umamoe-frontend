@@ -13,6 +13,8 @@
     hasRun: boolean;
     spread?: HpSpread;
     verdict?: HpVerdict;
+    /** Stamina for a full spurt with HP left in half of her races, when stamina alone can give it. */
+    stamina?: number;
     error: string;
     busy: boolean;
     pending: boolean;
@@ -27,6 +29,7 @@
     hasRun,
     spread,
     verdict,
+    stamina,
     error,
     busy,
     pending,
@@ -48,8 +51,8 @@
   });
 
   const detail = $derived.by(() => {
-    if (failed || !hasRun) return 'Simulates 1,000 solo races';
-    if (busy) return 'Running 1,000 solo races…';
+    if (failed || !hasRun) return 'Simulates 1,000 races against changing rivals';
+    if (busy) return 'Running 1,000 races…';
     if (dirty) return 'Inputs changed, click Recalculate';
     if (pending) return 'Updating…';
 
@@ -62,9 +65,7 @@
       parts.push(verdict.detail);
     }
 
-    if (spread?.needed) {
-      parts.push('Needs ≈ ' + Math.round(spread.needed.p50).toLocaleString('en-US') + ' stam');
-    }
+    if (stamina) parts.push('Needs ≈ ' + stamina.toLocaleString('en-US') + ' stam');
 
     return parts.join(', ');
   });

@@ -96,8 +96,7 @@ describe('HP trigger classification', () => {
     plan.green.speed.white = 1;
 
     const markers: PlanMarker[] = [
-      { kind: 'speed', at: 1600, length: 400, label: 'Speed (1 white) in the spurt' },
-      { kind: 'state', at: 200, length: 600, label: 'Rushed in 11% of races, early to mid race' }
+      { kind: 'speed', at: 1600, length: 400, label: 'Speed (1 white) in the spurt' }
     ];
 
     const result = {
@@ -111,8 +110,10 @@ describe('HP trigger classification', () => {
         { skill_id: 200012, hp: -6.4 },
         { skill_id: 200351, hp: 131.8 },
         { skill_id: 200132, hp: -3.1 }
-      ]
-    } as StaminaResult;
+      ],
+      mode_races: { rushed: 0.11 },
+      mode_seconds: { rushed: Array.from({ length: 24 }, (_, i) => (i === 2 ? 0.55 : 0)) }
+    } as Partial<StaminaResult> as StaminaResult;
 
     const summary = buildHpTriggers({
       result,
@@ -124,6 +125,7 @@ describe('HP trigger classification', () => {
       ],
       markers,
       plan,
+      distance: 2400,
       catalog,
       effects
     });
@@ -143,16 +145,16 @@ describe('HP trigger classification', () => {
 
     expect(summary.extra.map((e) => [e.kind, e.label])).toEqual([
       ['velocity', 'Velocity (1 white) in the spurt'],
-      ['mode', 'Rushed in 11% of races, early to mid race'],
-      ['passive', 'Speed ○ +40']
+      ['passive', 'Speed ○ +40'],
+      ['mode', 'Rushed in 11%']
     ]);
 
-    // Course events omit passives (distance 0) and keep active owned triggers + placed plan windows.
+    // Course events omit passives (distance 0) and keep active owned triggers, placed plan windows and race modes.
     expect(summary.courseEvents.map((e) => [e.source, e.kind, e.at])).toEqual([
       ['owned', 'recovery', 1120],
       ['owned', 'velocity', 1240],
       ['plan', 'velocity', 1600],
-      ['plan', 'mode', 200]
+      ['race', 'mode', 200]
     ]);
   });
 });
