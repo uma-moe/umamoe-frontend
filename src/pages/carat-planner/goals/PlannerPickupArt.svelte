@@ -17,17 +17,21 @@
   const fallback = $derived(cardIcon ? option.image : fallbackImage);
 
   function imageError(event: Event): void {
-    const image = event.currentTarget as HTMLImageElement;
+    const image = event.currentTarget;
+    if (!(image instanceof HTMLImageElement)) return;
+
     if (!image.dataset.fallback && fallback && image.getAttribute('src') !== fallback) {
       image.dataset.fallback = 'true';
       image.src = fallback;
-    } else image.hidden = true;
+      return;
+    }
+
+    image.hidden = true;
   }
 </script>
 
 <span
   class="pickup-art"
-  class:support={option.kind === 'support'}
   style:width={`${size}px`}
   style:height={`${size}px`}
 >
@@ -52,9 +56,6 @@
     flex: none;
     display: grid;
     place-items: center;
-    overflow: hidden;
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
   }
   .pickup-art img,
   .pickup-art :global(svg) {

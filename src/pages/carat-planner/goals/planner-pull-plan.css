@@ -238,8 +238,12 @@
 }
 .target-list,
 .completed-list {
-  --banner-gap: clamp(10px, calc(4cqi - 46px), 20px);
+  container: planner-targets / inline-size;
+  display: grid;
   --crystal-width: 148px;
+}
+.target-list {
+  --banner-gap: clamp(10px, calc(4cqi - 46px), 20px);
   --pull-width: clamp(120px, calc(90cqi - 1080px), 200px);
   --art-width: clamp(160px, 11cqi, 178px);
   --date-width: clamp(124px, calc(16cqi - 94px), 180px);
@@ -250,9 +254,6 @@
   --laptop-gap: clamp(6px, calc(2cqi - 16px), 10px);
   --laptop-columns: clamp(160px, 14cqi, 184px) minmax(0, 1fr) clamp(108px, 10cqi, 130px) 128px
     clamp(112px, calc(25cqi - 185px), 148px) var(--extra-column,) 112px 68px;
-  container: planner-targets / inline-size;
-  display: grid;
-  gap: 0;
 }
 .with-extras {
   --extra-column: var(--crystal-width);
@@ -297,7 +298,7 @@
     padding-right: 0;
   }
 }
-.all-completed-note {
+.no-matches {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -308,12 +309,11 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
-.all-completed-note :global(svg) {
-  color: var(--accent-secondary);
-  flex: none;
+
+.target-list + .completed-section {
+  margin-top: 10px;
 }
 .completed-section {
-  margin-top: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
@@ -365,11 +365,33 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.completed-list :global(.target) {
-  border-inline: 0;
-  border-top: 0;
-  border-radius: 0;
-  margin-bottom: 0;
+.completed-list {
+  container-name: planner-targets pull-history;
+  --history-columns: clamp(150px, 13cqi, 184px) minmax(0, 1.55fr) minmax(110px, 0.75fr)
+    minmax(130px, 0.85fr) minmax(156px, 0.85fr) 226px;
+  --history-gap: clamp(10px, 1.2cqi, 20px);
+}
+.history-headings {
+  display: none;
+}
+@container planner-targets (width >= 940px) {
+  .history-headings {
+    display: grid;
+    grid-template-columns: var(--history-columns);
+    align-items: center;
+    gap: var(--history-gap);
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .history-headings > :last-child {
+    text-align: center;
+  }
 }
 .completed-list :global(.target:last-child) {
   border-bottom: 0;

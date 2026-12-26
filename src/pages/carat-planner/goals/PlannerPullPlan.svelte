@@ -104,7 +104,7 @@
   let selectedEraId = $state('');
   let editingUpcomingIds = $state(new Set<string>());
   let editingArchivedIds = $state(new Set<string>());
-  let completedOpen = $state(false);
+  let historyOpen = $state<boolean>();
 
   const anniversaryMilestones = $derived(plannerAnniversaryMilestones(events, anniversaries));
   const scenarioMilestones = $derived(plannerScenarioMilestones(events));
@@ -172,7 +172,6 @@
   );
 
   const upcomingExtras = $derived(extraHeading(visibleUpcomingItems));
-  const archivedExtras = $derived(extraHeading(archivedTargets));
 
   const eraFilterOptions = $derived([
     {
@@ -268,7 +267,7 @@
       target.bannerKind === 'paid' && !findGacha(target, resources)?.banner_kind;
     if (waitingForCardType || !matchesBannerType(target)) bannerType = 'combined';
 
-    if (archivedTargets.some((item) => item.target.id === target.id)) completedOpen = true;
+    if (archivedTargets.some((item) => item.target.id === target.id)) historyOpen = true;
 
     if (
       activeEraId &&
@@ -325,7 +324,29 @@
   }
 </script>
 
-{#snippet bannerHeadings(extras: string | undefined)}
+{#snippet targetRow(item: PlannerPullTargetItem)}
+  {@const target = item.target}
+  <PlannerTargetRow
+    {item}
+    highlighted={highlightedTargetId === target.id}
+    isActiveNow={isPlannerTargetActive(target, plan.projectionStartDate)}
+    projection={projectionByTarget.get(target.id)}
+    {resources}
+    {events}
+    {catalog}
+    {preliminary}
+    {onopenpreliminary}
+    {onswitchmerged}
+    oneditoropenchange={item.past
+      ? undefined
+      : (open) => setTargetEditing(target.id, open, item.completed)}
+    {pickupCopyMemory}
+    onupdate={(mutator) => updateTarget(target.id, mutator)}
+    onremove={() => onremove(target.id)}
+  />
+{/snippet}
+
+{#snippet bannerHeadings()}
   <div
     class="banner-headings"
     aria-hidden="true"
@@ -338,8 +359,8 @@
     <span class="timing-heading">Pull date</span>
     <span title="Carats before and after the pull, tickets used / available">Balance at pull</span>
     <span class="pulls-heading">Planned pulls</span>
-    {#if extras}
-      <span class="extra-heading">{extras}</span>
+    {#if upcomingExtras}
+      <span class="extra-heading">{upcomingExtras}</span>
     {/if}
     <span>Budget</span>
     <span class="actions-heading">Actions</span>
@@ -491,7 +512,7 @@
         class="target-list"
         class:with-extras={upcomingExtras}
       >
-        {@render bannerHeadings(upcomingExtras)}
+        {@render bannerHeadings()}
         {#each visibleUpcomingItems as item, index (item.id)}
           {#if item.kind !== 'target'}
             {@const summary = eraSummaryById.get(item.id)}
@@ -532,43 +553,18 @@
               {/if}
             </div>
           {:else}
-            {@const target = item.target}<LazyContent
+            <LazyContent
               height={86}
-              eager={index < 2 || target.id === highlightedTargetId}
+              eager={index < 2 || item.target.id === highlightedTargetId}
             >
-              <PlannerTargetRow
-                {target}
-                past={item.past}
-                completed={item.completed}
-                highlighted={highlightedTargetId === target.id}
-                isActiveNow={isPlannerTargetActive(target, plan.projectionStartDate)}
-                projection={projectionByTarget.get(target.id)}
-                {resources}
-                {events}
-                {catalog}
-                {preliminary}
-                {onopenpreliminary}
-                {onswitchmerged}
-                oneditoropenchange={(open) => setTargetEditing(target.id, open, false)}
-                {pickupCopyMemory}
-                onupdate={(mutator) => updateTarget(target.id, mutator)}
-                onremove={() => onremove(target.id)}
-              />
+              {@render targetRow(item)}
             </LazyContent>
           {/if}
         {/each}
       </div>
-    {:else if archivedTargets.length}
-      <div class="all-completed-note">
-        <Icon
-          name="check"
-          size={16}
-        />
-        <span>All banners in this view are completed or before the plan start date.</span>
-      </div>
-    {:else}
+    {:else if !archivedTargets.length}
       <div
-        class="all-completed-note"
+        class="no-matches"
         role="status"
       >
         No {bannerType === 'support' ? 'Support' : 'Uma'} banners in this plan.
@@ -577,7 +573,7 @@
     {#if archivedTargets.length}
       <details
         class="completed-section"
-        bind:open={completedOpen}
+        bind:open={() => historyOpen ?? upcomingTargetCount === 0, (open) => (historyOpen = open)}
       >
         <summary class="completed-summary">
           <span class="completed-heading">
@@ -585,7 +581,7 @@
               name={completedCount ? 'check' : 'timeline'}
               size={15}
             />
-            <strong>Completed and past</strong>
+            <strong>Pull history</strong>
             <small>{archivedSummaryLabel}</small>
           </span>
           <Icon
@@ -593,33 +589,20 @@
             size={16}
           />
         </summary>
-        <div
-          class="completed-list"
-          class:with-extras={archivedExtras}
-        >
-          {@render bannerHeadings(archivedExtras)}
+        <div class="completed-list">
+          <div
+            class="history-headings"
+            aria-hidden="true"
+          >
+            <span>Banner</span>
+            <span>Pickups</span>
+            <span>Pull date</span>
+            <span>Result</span>
+            <span>Actual / planned pulls</span>
+            <span>Actions</span>
+          </div>
           {#each archivedTargets as item (item.id)}
-            {@const target = item.target}
-            <PlannerTargetRow
-              {target}
-              past={item.past}
-              completed={item.completed}
-              highlighted={highlightedTargetId === target.id}
-              isActiveNow={isPlannerTargetActive(target, plan.projectionStartDate)}
-              projection={projectionByTarget.get(target.id)}
-              {resources}
-              {events}
-              {catalog}
-              {preliminary}
-              {onopenpreliminary}
-              {onswitchmerged}
-              oneditoropenchange={item.completed
-                ? (open) => setTargetEditing(target.id, open, true)
-                : undefined}
-              {pickupCopyMemory}
-              onupdate={(mutator) => updateTarget(target.id, mutator)}
-              onremove={() => onremove(target.id)}
-            />
+            {@render targetRow(item)}
           {/each}
         </div>
       </details>

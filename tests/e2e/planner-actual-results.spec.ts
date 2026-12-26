@@ -156,13 +156,12 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(editor).toContainText('3 planned copies');
   await copies.press('Escape');
   await expect(editor).not.toBeVisible();
-  // Once closed, a completed banner moves into the collapsed Completed and past section.
   const completedDrawer = page.locator('.completed-section');
   await expect(completedDrawer).toBeVisible();
   await expect(completedDrawer).not.toHaveAttribute('open');
   await completedDrawer.locator('.completed-summary').click();
   await expect(completedDrawer).toHaveAttribute('open');
-  await expect(row.locator('.goal-previews')).toContainText('3 planned, 4 actual');
+  await expect(row.locator('.history-goals')).toContainText('3 planned, 4 actual');
   await setPickupDetails(row, true);
   await expect(row.locator('.selected-goal[data-pickup-id="30028"] .individual-chance')).toHaveText(
     'Met'
@@ -187,8 +186,8 @@ test('actual results preserve the plan and carry savings forward through edits a
   await page.reload();
   await expect(completedDrawer).not.toHaveAttribute('open');
   await completedDrawer.locator('.completed-summary').click();
-  await expect(row.locator('.funding')).toContainText('50 actual / 200 planned');
-  await expect(row.locator('.goal-chance > strong')).toHaveText('All goals met');
+  await expect(row.locator('.history-pulls')).toContainText('50 / 200');
+  await expect(row.locator('.history-status strong')).toHaveText('All goals met');
   await expandBannerActions(row);
   await edit.click();
   await expect(pulls).toHaveValue('50');
@@ -220,10 +219,10 @@ test('actual results preserve the plan and carry savings forward through edits a
   await expect(row.locator('.result-delta')).toHaveText('50 pulls over plan');
   await pulls.fill('');
   await expect(next.locator('.carat-balance b')).toHaveText(before.toLocaleString('en-US'));
-  await expect(row.locator('.goal-chance > strong')).toHaveText('All goals met');
+  await expect(row.locator('.history-status strong')).toHaveText('All goals met');
   await otherCopies.fill('');
   await copies.fill('0');
-  await expect(row.locator('.goal-chance > strong')).toHaveText('1/2 recorded');
+  await expect(row.locator('.history-status strong')).toHaveText('1/2 recorded');
   await expect(resultsButton).toHaveClass(/recorded/);
   await expect
     .poll(() =>
