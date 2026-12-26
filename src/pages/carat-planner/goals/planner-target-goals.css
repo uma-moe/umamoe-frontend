@@ -5,6 +5,44 @@ small {
   color: var(--text-secondary);
   font-size: 11px;
 }
+.spark-progress {
+  grid-area: crystals;
+  display: grid;
+  padding-inline: 2px;
+  gap: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.spark-progress progress {
+  appearance: none;
+  border: 0;
+  height: 4px;
+  width: 100%;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--border-primary);
+}
+.spark-progress progress::-webkit-progress-bar {
+  background: transparent;
+}
+.spark-progress progress::-webkit-progress-value {
+  background: var(--accent-primary);
+}
+.spark-progress progress::-moz-progress-bar {
+  background: var(--accent-primary);
+}
+@container planner-targets (630px <= width < 1140px) {
+  .spark-progress {
+    grid-row: timing;
+  }
+}
+@container planner-targets (width < 630px) {
+  .spark-progress {
+    align-content: center;
+    padding: 0;
+    font-size: 11px;
+  }
+}
 .pickup-cell {
   container: pickup-goals / inline-size;
   grid-area: pickups;
@@ -66,7 +104,7 @@ small {
 }
 .multiple,
 .recorded {
-  grid-template-columns: minmax(0, 1fr) 66px;
+  grid-template-columns: minmax(0, 1fr) minmax(66px, min-content);
   gap: 2px 6px;
 }
 .multiple .goal-preview {
@@ -79,6 +117,7 @@ small {
   gap: 6px;
   align-items: center;
 }
+.applied-crystals,
 .goal-copies > span {
   display: inline-flex;
   align-items: center;
@@ -132,7 +171,7 @@ small {
   .multiple,
   .recorded {
     column-gap: 4px;
-    grid-template-columns: minmax(0, 1fr) 62px;
+    grid-template-columns: minmax(0, 1fr) minmax(62px, min-content);
   }
 }
 @container pickup-goals (width < 300px) {
@@ -154,16 +193,41 @@ small {
     font-size: 10px;
   }
 }
+@container pickup-goals (width < 296px) {
+  .multiple {
+    grid-template-columns: minmax(0, 1fr) minmax(52px, min-content);
+  }
+  .multiple .goal-identity {
+    gap: 2px;
+  }
+  .spark-prefix,
+  .applied-crystals {
+    display: none;
+  }
+}
+.pickup-label,
 .more-pickups {
   display: none;
 }
-@container planner-targets (width < 700px) {
+@container planner-targets (width < 630px) or (1140px <= width < 1340px) {
   .pickup-summary.compact :global(.ui-button),
   .pickup-summary.compact:not(:has(.more-pickups)) {
     display: none;
   }
   .more-pickups {
     display: inline;
+  }
+}
+@container planner-targets (630px <= width < 1140px) {
+  @container pickup-goals (width >= 375px) {
+    .pickup-summary.compact:has(.pickup-label) :global(.ui-button) {
+      width: 98px;
+      gap: 5px;
+      color: var(--text-primary);
+    }
+    .pickup-label {
+      display: inline;
+    }
   }
 }
 @media (max-width: 1100px) {

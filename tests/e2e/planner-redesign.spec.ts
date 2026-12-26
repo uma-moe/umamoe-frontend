@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/test';
+import { LANE_STEP } from '../../src/lib/timeline/board/timeline-layout';
 import { mockAffinity, mockTimeline } from './fixtures/api';
 
 test('Lineage presents readable slots, explicit selection actions and expandable ancestors', async ({
@@ -68,29 +69,35 @@ test('Timeline packs sparse events into readable cards and retains event actions
   const card = page.locator('.event-card').first();
   await expect(card).toBeVisible();
   if (!isMobile) {
-    const lanes = await page
-      .locator('.date-lane')
-      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
+    const lanes = await page.locator('.date-lane').evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        x: node.getBoundingClientRect().x,
+        headerWidth: node.querySelector('.lane-header')?.clientWidth,
+        labelWidth: node.querySelector('.lane-header time')?.scrollWidth
+      }))
+    );
 
-    for (let i = 1; i < lanes.length; i++) expect(lanes[i]! - lanes[i - 1]!).toBeCloseTo(336, 0);
-    expect(await page.locator('.month-span').count()).toBeLessThan(8);
+    expect(lanes.length).toBeGreaterThan(1);
+    let previous: number | undefined;
+    for (const lane of lanes) {
+      if (previous !== undefined) expect(lane.x - previous).toBeCloseTo(LANE_STEP, 0);
+      expect(lane.labelWidth).toBeGreaterThan(0);
+      expect(lane.labelWidth).toBeLessThanOrEqual(lane.headerWidth ?? 0);
+      previous = lane.x;
+    }
+
     await expect(page.getByRole('button', { name: 'Compact gaps', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
 
-    const bands = await page.locator('.month-span').evaluateAll((nodes) =>
-      nodes.map((node) => ({
-        height: node.getBoundingClientRect().height,
-        width: node.getBoundingClientRect().width,
-        labelWidth: node.firstElementChild!.getBoundingClientRect().width
-      }))
-    );
+    const bands = await page
+      .locator('.month-span')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
 
-    for (const band of bands) {
-      expect(band.height).toBeGreaterThan(300);
-      expect(band.labelWidth).toBeLessThanOrEqual(band.width);
-    }
+    expect(bands.length).toBeGreaterThan(0);
+    expect(bands.length).toBeLessThan(8);
+    for (const height of bands) expect(height).toBeGreaterThan(300);
 
     await expect(card.locator('h3')).toHaveCSS('font-size', '14px');
   }

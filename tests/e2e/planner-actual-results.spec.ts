@@ -262,10 +262,12 @@ test('actual results preserve the plan and carry savings forward through edits a
     const characterButton = await bounds(nextEdit);
     const deleteButton = await bounds(remove);
     const rowBox = await bounds(row);
-    const compact = rowBox.width < 700;
+    const phone = rowBox.width < 630;
+    const compact = phone || (rowBox.width >= 1140 && rowBox.width < 1340);
     const rightInset = rowBox.x + rowBox.width - deleteButton.x - deleteButton.width;
-    const inset = compact ? 8 : 10;
-    expect(rightInset).toBeCloseTo(inset + (isMobile ? 1 : 0), 0);
+    const padding = phone ? 8 : 10;
+    const border = await row.evaluate((element) => element.clientLeft);
+    expect(rightInset).toBeCloseTo(padding + border, 0);
     await expect(row.locator('.notes-trigger svg')).toBeVisible();
     if (compact) {
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');

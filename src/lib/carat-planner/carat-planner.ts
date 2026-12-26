@@ -388,6 +388,7 @@ export interface TargetProjection {
   paidJewelsAfter: number;
   ticketsAfter: number;
   rewardCaratsGained: number;
+  sparkPulls: number;
   sparkCopies: number;
   rainbowCrystalsUsed: number;
   goldCrystalsUsed: number;
@@ -2058,6 +2059,7 @@ export function projectPlan(
       paidJewelsAfter: current.paidJewels,
       ticketsAfter: ticketKey ? current[ticketKey] : 0,
       rewardCaratsGained,
+      sparkPulls,
       sparkCopies: sparkPulls > 0 ? Math.floor(fundedPulls / sparkPulls) : 0,
       rainbowCrystalsUsed: isCompletedActive ? 0 : rainbowCrystalsUsed,
       goldCrystalsUsed: isCompletedActive ? 0 : goldCrystalsUsed,

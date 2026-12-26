@@ -224,8 +224,10 @@ test('Planner target controls support desktop and mobile pull steppers, options 
     'aria-label',
     /7 support tickets available on Sep 10, 2026, 7 used and 0 remaining/
   );
-  if (isMobile) await expect(row.locator('.carat-balance')).toBeHidden();
-  await expandBannerActions(row);
+  await expect(row.locator('.crystal-control .available')).toHaveText(['/ 2', '/ 0']);
+  await expect(row.getByLabel('Rainbow Uncap Crystals planned', { exact: true })).toBeVisible();
+  await expect(row.getByLabel('Gold Uncap Crystals planned', { exact: true })).toBeVisible();
+  await expect(row.locator('.carat-balance')).toBeVisible();
   await row.getByRole('button', { name: /Carat breakdown for/ }).click();
   await expect(row.getByTitle('Rainbow Uncap Crystals available on Sep 10, 2026')).toHaveText('2');
   await page.keyboard.press('Escape');
@@ -279,39 +281,30 @@ test('Planner target controls support desktop and mobile pull steppers, options 
 
   await pulls.fill('330');
   await pulls.blur();
-  await expandBannerActions(row);
-  await row.getByRole('button', { name: 'Target options', exact: true }).click();
-  const crystalCounters = row.locator('.crystal-stepper');
-  await expect(crystalCounters).toHaveCount(2);
-  const counters = await crystalCounters.evaluateAll((items) =>
-    items.map((item) => item.getBoundingClientRect().toJSON())
-  );
-  expect(counters[0].y).toBe(counters[1].y);
-  expect(counters[0].right).toBeLessThan(counters[1].left);
   for (const color of ['Rainbow', 'Gold']) {
-    const fewer = row.getByRole('button', { name: `Use one fewer ${color} Uncap Crystal` });
-    const more = row.getByRole('button', { name: `Use one more ${color} Uncap Crystal` });
-    await expect(fewer).toHaveCSS('border-top-width', '0px');
-    await expect(more).toHaveCSS('border-top-width', '0px');
-    await expect(fewer).toBeDisabled();
-    await more.click();
-    await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveText(
-      '1'
-    );
+    const label = color + ' Uncap Crystals planned';
+    const input = row.getByRole('spinbutton', { name: label });
+    const increase = row.getByRole('button', { name: 'Increase ' + label });
+    const decrease = row.getByRole('button', { name: 'Decrease ' + label });
 
-    await fewer.click();
-    await expect(fewer).toBeDisabled();
-    for (let index = 0; index < 20; index++) {
-      if (isMobile) await more.tap();
-      else await more.click();
-      await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveText(
-        String(index + 1)
-      );
+    await expect(input).toHaveValue('0');
+    if (!isMobile) {
+      await expect(decrease).toBeDisabled();
+      await increase.click();
+      await expect(input).toHaveValue('1');
+      await decrease.click();
+      await expect(input).toHaveValue('0');
     }
 
-    await expect(more).toBeDisabled();
+    await input.fill('-1');
+    await expect(input).toHaveValue('0');
+    await input.fill('25');
+    await expect(input).toHaveValue('20');
+    if (!isMobile) await expect(increase).toBeDisabled();
   }
 
+  await expandBannerActions(row);
+  await row.getByRole('button', { name: 'Target options', exact: true }).click();
   const options = row.getByRole('dialog', { name: 'Target options', exact: true });
   const timing = options.getByRole('combobox', { name: 'Pull on', exact: true });
   await timing.click();
@@ -349,7 +342,7 @@ test('Planner target controls support desktop and mobile pull steppers, options 
   await expect(options.getByRole('checkbox', { name: 'Allow paid Carats' })).toBeChecked();
   await expect(options.getByRole('spinbutton', { name: 'Ticket limit' })).toHaveValue('3');
   for (const color of ['Rainbow', 'Gold'])
-    await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveText(
+    await expect(row.getByLabel(`${color} Uncap Crystals planned`, { exact: true })).toHaveValue(
       '20'
     );
   await options.getByRole('button', { name: 'Close Target options' }).click();
@@ -469,7 +462,8 @@ test('Planner action combobox supports Added rows, keyboard selection, clear, es
 });
 
 test('Planner supports Anniversary, Scenario, and Both era views with summaries and filtering', async ({
-  page
+  page,
+  isMobile
 }, testInfo) => {
   await mockTimeline(page);
   await page.route('**/resources/test/banner_timeline.json*', (route) =>
@@ -597,9 +591,27 @@ test('Planner supports Anniversary, Scenario, and Both era views with summaries 
   }, plan);
 
   await page.goto('/timeline?tab=carat-planner');
-  await page.getByRole('button', { name: 'Banner settings', exact: true }).click();
+  const settings = page.getByRole('button', { name: 'Banner settings', exact: true });
+  const rightGap = () =>
+    settings.evaluate((button) => {
+      const toolbar = button.closest('header');
+      if (!toolbar) throw new Error('Missing pull plan header');
+
+      return toolbar.getBoundingClientRect().right - button.getBoundingClientRect().right;
+    });
+
+  await expect(settings).toBeVisible();
+  expect(await rightGap()).toBeCloseTo(0);
+  await settings.click();
+  expect(await rightGap()).toBeCloseTo(0);
+
   const eraToolbar = page.getByRole('group', { name: 'Plan milestones and era filter' });
   await expect(eraToolbar).toBeVisible();
+  if (!isMobile) {
+    const toolbar = page.locator('.targets > header');
+    await expect(toolbar).toHaveCSS('height', '32px');
+  }
+
   await expect(
     page.getByRole('separator', { name: /1\.5-Year Anniversary \/ Grand Concert/ })
   ).toHaveCount(1);

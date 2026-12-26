@@ -70,7 +70,14 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
   const range = dateButton.locator('.banner-range');
   await expect(range).toHaveText('Dec 24, 2026 – Jan 3, 2027');
 
-  const widths = isMobile ? [390, 360, 320] : [1920, 1536, 1301, 1280, 1024, 820, 768];
+  const settings = page.getByRole('button', { name: 'Banner settings', exact: true });
+  const pulls = target.getByRole('spinbutton', { name: 'Planned pulls' });
+  await pulls.fill('5000');
+  await pulls.blur();
+
+  const widths = isMobile
+    ? [390, 360, 320]
+    : [2560, 1920, 1536, 1384, 1362, 1301, 1280, 1024, 820, 768];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expect(image).toHaveCSS('object-fit', 'contain');
@@ -94,12 +101,17 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
         pickups: rect('.pickup-cell'),
         actions: rect('.target-actions > .ui-button'),
         controls: rect('.target-controls'),
+        stepper: rect('.stepper'),
         fits: row.scrollWidth <= row.clientWidth,
         height: row.getBoundingClientRect().height
       };
     });
 
     const { artwork, title, date, timing, expand, pickups, actions, controls } = bounds;
+    await expect(settings).toHaveCSS('height', '32px');
+    expect(bounds.stepper.width).toBeLessThanOrEqual(200);
+    await expect(pulls).toHaveValue('5000');
+    expect(await pulls.evaluate((input) => input.scrollWidth <= input.clientWidth)).toBe(true);
     expect(artwork.left).toBe(title.left);
     expect(artwork.width).toBeGreaterThan(100);
     expect(artwork.right).toBeLessThanOrEqual(timing.left);
@@ -107,7 +119,8 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
     expect(timing.top).toBeLessThan(artwork.bottom);
     expect(timing.bottom).toBeGreaterThan(artwork.top);
     expect(timing.right).toBeLessThanOrEqual(actions.left);
-    if (expand.width > 0) {
+    const tableLayout = await page.locator('.target-list .banner-headings').isVisible();
+    if (expand.width > 0 && !tableLayout) {
       expect(timing.left - artwork.right).toBeCloseTo(6, 0);
       expect(expand.left - timing.right).toBeCloseTo(6, 0);
       for (const button of [expand, actions]) {
@@ -121,14 +134,21 @@ test('Timeline keeps compact artwork cards and Carat Planner preserves banner al
       expect(date.right).toBeLessThanOrEqual(timing.left);
     }
 
-    if (await page.locator('.target-list .banner-headings').isVisible()) {
+    if (tableLayout) {
       expect(artwork.width).toBeGreaterThanOrEqual(160);
       expect(artwork.height).toBeGreaterThanOrEqual(42);
       expect(artwork.right).toBeLessThanOrEqual(pickups.left);
       expect(bounds.height).toBeLessThanOrEqual(56);
-    } else {
+      expect(bounds.height - artwork.height).toBeLessThanOrEqual(8);
+    } else if (expand.width > 0) {
       expect(controls.top).toBeGreaterThanOrEqual(artwork.bottom);
       expect(artwork.height).toBeGreaterThanOrEqual(32);
+    } else {
+      expect(controls.left).toBeGreaterThan(timing.right);
+      expect(artwork.height).toBeGreaterThanOrEqual(42);
+      expect(pickups.top).toBeGreaterThanOrEqual(artwork.bottom);
+      expect(pickups.left).toBeCloseTo(artwork.left, 0);
+      expect(bounds.height).toBeLessThanOrEqual(112);
     }
 
     expect(bounds.fits).toBe(true);
