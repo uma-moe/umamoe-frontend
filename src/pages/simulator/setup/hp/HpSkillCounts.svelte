@@ -8,7 +8,7 @@
   import HpCounter from './HpCounter.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SimSection from '../../shell/SimSection.svelte';
-  import { debuffMode, debuffModes, hpCalculator } from './hp-calculator.svelte';
+  import { hpCalculator } from './hp-calculator.svelte';
   import {
     ACCEL_SKILLS,
     GREEN_BONUS,
@@ -19,7 +19,6 @@
     STAT_LABELS,
     UNIQUE_RECOVERY_TIERS,
     uniqueRecovery,
-    type DebuffMode,
     type HpPlan
   } from './hp-plan';
   import type { CourseDebuff } from './hp-debuffs';
@@ -46,21 +45,11 @@
   ] as const;
 
   const TIERS = ['gold', 'white', 'unique'] as const;
-  /** Players mean either of the last two by a number of debuffs. */
-  const DEBUFF_READINGS: Record<DebuffMode, { label: string; note: string }> = {
-    usual: {
-      label: 'Usual in CM',
-      note: 'Each race draws its debuffers and their skills as recent CMs on this distance had them. The result shows how she does against each number of debuffers.'
-    },
-    room: {
-      label: 'In the room',
-      note: 'How many of the 6 opponents own each debuff. They cast it as in any race, so some miss her. Leave out what your own team brings, it never hits her.'
-    },
-    hit: {
-      label: 'Hit her',
-      note: 'How many of each debuff land on her in every race. In recent CMs about 1 in 4 of the HP debuffs her opponents owned hit her.'
-    }
-  };
+  /** Players mean either by a number of debuffs. */
+  const DEBUFF_READINGS = [
+    { value: 'race', label: 'Debuffs in race' },
+    { value: 'her', label: 'Debuffs hitting her' }
+  ];
 
   /** What one skill of a kind and tier does, for its tooltip. */
   function tierDetail(kind: (typeof KINDS)[number][0], tier: (typeof TIERS)[number]) {
@@ -100,9 +89,7 @@
 
   const total = $derived(
     groups.reduce((sum, group) => sum + group.gold + group.white + group.unique, 0) +
-      (debuffMode() === 'usual'
-        ? 0
-        : Object.values(plan.debuffs).reduce((sum, count) => sum + count, 0)) +
+      Object.values(plan.debuffs).reduce((sum, count) => sum + count, 0) +
       greens.length
   );
 
@@ -165,6 +152,12 @@
         {:else}
           Count hypothetical recovery, velocity, acceleration, or opponent HP debuff skills on top
           of the build above.
+        {/if}
+        {#if plan.debuffsHitHer}
+          Every debuff counted here hits her in every race.
+        {:else}
+          Rivals use the debuffs counted here as in any race, so some miss her. A debuff never hits
+          its owner's own team, so leave out what your team brings.
         {/if}
       </p>
     </InspectPopover>
@@ -271,34 +264,43 @@
     <div
       class="debuffs"
       role="group"
-      aria-label="HP debuffs from rivals"
+      aria-label="HP debuffs rivals bring"
     >
-      <span class="title">HP debuffs from rivals</span>
-      <div class="reading">
-        <SegmentedControl
-          compact
-          label="What the debuff counts mean"
-          options={debuffModes().map((mode) => ({ value: mode, ...DEBUFF_READINGS[mode] }))}
-          bind:value={debuffMode, (mode) => (plan.debuffMode = mode as DebuffMode)}
-        />
-      </div>
-      <p class="reading">{DEBUFF_READINGS[debuffMode()].note}</p>
-      {#if debuffMode() !== 'usual'}
-        {#each debuffs as debuff (debuff.skillId)}
-          <HpCounter
-            tier={debuff.tier}
-            icon={skillIcon(debuff.icon)}
-            label={debuff.name}
-            name={debuff.name + ' from rivals'}
-            detail={debuffDetail(debuff)}
-            max={OPPONENTS}
+      <div class="debuffs-head">
+        <span class="title">
+          HP debuffs rivals bring
+          <small>
+            {plan.debuffsHitHer
+              ? 'how many of each hit her in every race'
+              : 'how many of the 6 opponents own each'}
+          </small>
+        </span>
+        <div class="reading">
+          <SegmentedControl
+            compact
+            label="What the debuff counts mean"
+            options={DEBUFF_READINGS}
             bind:value={
-              () => plan.debuffs[debuff.countKey] ?? 0,
-              (count) => (plan.debuffs[debuff.countKey] = count)
+              () => (plan.debuffsHitHer ? 'her' : 'race'),
+              (reading) => (plan.debuffsHitHer = reading === 'her')
             }
           />
-        {/each}
-      {/if}
+        </div>
+      </div>
+      {#each debuffs as debuff (debuff.skillId)}
+        <HpCounter
+          tier={debuff.tier}
+          icon={skillIcon(debuff.icon)}
+          label={debuff.name}
+          name={debuff.name + ' from rivals'}
+          detail={debuffDetail(debuff)}
+          max={OPPONENTS}
+          bind:value={
+            () => plan.debuffs[debuff.countKey] ?? 0,
+            (count) => (plan.debuffs[debuff.countKey] = count)
+          }
+        />
+      {/each}
     </div>
   </div>
 </SimSection>
@@ -337,15 +339,20 @@
     gap: 4px 6px;
     align-content: start;
   }
-  .debuffs .title,
-  .reading {
+  .debuffs-head {
     grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
   }
-  p.reading {
-    max-width: 62ch;
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.5;
+  .reading {
+    margin-left: auto;
+  }
+  .title small {
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 400;
     color: var(--text-secondary);
   }
   .title {

@@ -232,9 +232,9 @@ function simulatedField(value: Record<string, unknown>): boolean {
     return false;
   }
 
-  for (const rivals of [distribution.lead_rivals, distribution.debuffers]) {
-    if (rivals !== undefined && (!numbers(rivals) || rivals.length !== races)) return false;
-  }
+  const leadRivals = distribution.lead_rivals;
+  if (leadRivals !== undefined && (!numbers(leadRivals) || leadRivals.length !== races))
+    return false;
 
   return (
     isRecord(value.mode_seconds) &&
