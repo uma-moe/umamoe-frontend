@@ -22,6 +22,7 @@
   import { formatRaceTime } from '@/lib/race/replay/race-display';
   import { percent as fmtPct } from '@/pages/competitive/race-analysis/simulation/win-rates/estimate-format';
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
+  import type { CountedDebuff } from '../../../setup/hp/hp-debuffs';
   import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
   import type { StaminaResult } from '../../../simulator-repository';
   import type { SimulatorUma } from '../../../simulator-uma';
@@ -31,21 +32,15 @@
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
   import { hpLedger } from './hp-ledger';
-  import {
-    hpCheckMilestones,
-    hpPhaseBudget,
-    hpSpread,
-    hpVerdict,
-    type HpRunner
-  } from './hp-needed';
+  import { hpPhaseBudget, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
   import { signed, whole } from './hp-result';
+  import { spurtTargets, staminaForRate, TARGET_RATE } from './hp-targets';
   import { buildHpTriggers } from './hp-triggers';
   import { runningStyleValue, witActivationChance, type HpRaceFacts } from './hp-untriggered';
 
   let {
     result,
     raw = '',
-    forced = false,
     busy = false,
     pending = false,
     dirty = false,
@@ -57,13 +52,13 @@
     umaSkills = [],
     plan,
     markers = [],
+    debuffs = [],
     course,
     conditions,
     distance
   }: {
     result?: StaminaResult;
     raw?: string;
-    forced?: boolean;
     busy?: boolean;
     pending?: boolean;
     dirty?: boolean;
@@ -75,6 +70,8 @@
     umaSkills?: SimulatorUma['skills'];
     plan?: HpPlan;
     markers?: PlanMarker[];
+    /** HP debuffs the other two teams brought. */
+    debuffs?: CountedDebuff[];
     course?: RaceCourse;
     /** The ground, weather and season the result ran in, as the simulator numbers them. */
     conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;
@@ -107,28 +104,40 @@
     runner ? { ...runner, distance: runner.distance ?? distance } : undefined
   );
   const spread = $derived(
-    result && runnerWithDistance ? hpSpread(result, runnerWithDistance, forced) : undefined
+    result && runnerWithDistance ? hpSpread(result, runnerWithDistance) : undefined
   );
-  const verdict = $derived(spread ? hpVerdict(spread, forced) : undefined);
+  const verdict = $derived(spread ? hpVerdict(spread) : undefined);
   const budget = $derived(result && distance ? hpPhaseBudget(result, distance) : undefined);
-  const needed = $derived(spread?.needed);
-
-  const fullSpurtPct = $derived(
-    spread ? Math.round((spread.full / Math.max(1, spread.races)) * 100) : undefined
+  const needed = $derived(
+    result && runnerWithDistance
+      ? staminaForRate(result, runnerWithDistance, TARGET_RATE)
+      : undefined
+  );
+  const targets = $derived(
+    result && runnerWithDistance ? spurtTargets(result, runnerWithDistance) : []
   );
   const deathImpact = $derived(spread?.deathImpact);
-
-  const spurtTargets = $derived(
-    result && runnerWithDistance && !forced
-      ? hpCheckMilestones(result, runnerWithDistance, 'spurt')
+  const reducedSpeed = $derived(
+    spread?.spurtSpeed !== undefined &&
+      spread.fullSpurtSpeed !== undefined &&
+      spread.fullSpurtSpeed - spread.spurtSpeed >= 0.005
+      ? spread.spurtSpeed
       : undefined
   );
 
-  const hasReducedSpeed = $derived(
-    spread?.spurtSpeed !== undefined &&
-      spread?.fullSpurtSpeed !== undefined &&
-      spread.fullSpurtSpeed - spread.spurtSpeed >= 0.005
-  );
+  /** Her spurt speed, against a full spurt's when it falls short, her time and how often she rushed. */
+  const typicalRace = $derived.by(() => {
+    if (!spread) return '';
+
+    const reduced = reducedSpeed === undefined ? '' : reducedSpeed.toFixed(2) + ' / ';
+    return [
+      spread.fullSpurtSpeed && reduced + spread.fullSpurtSpeed.toFixed(2) + ' m/s',
+      formatRaceTime(spread.time, 2),
+      spread.rushed && 'rushed ' + Math.round((spread.rushed / spread.races) * 100) + '%'
+    ]
+      .filter(Boolean)
+      .join(', ');
+  });
 
   const decision = $derived(
     result && result.check_hp[0] != null && result.spurt_calculation_distances[0] != null
@@ -170,8 +179,10 @@
       result,
       umaSkills,
       markers,
+      debuffs,
       plan,
       race: raceFacts,
+      distance,
       catalog: skillCatalog,
       effects: skillEffects
     })
@@ -200,8 +211,7 @@
   }
 
   function formatLoss(lengths: number): string {
-    if (lengths < 0.05) return '<0.1 L';
-    return '−' + lengths.toFixed(1) + ' L';
+    return lengths < 0.05 ? '<0.1 L' : '−' + lengths.toFixed(1) + ' L';
   }
 
   onMount(() => {
@@ -227,12 +237,11 @@
       >
         {#snippet trigger()}<InfoIcon />{/snippet}
         <p class="about-hp">
-          Simulates {spread && spread.races > 1
-            ? spread.races.toLocaleString('en-US') + ' solo races'
-            : 'a solo race'} at base pace, rolling skill timing, rushing, and wit checks{forced
-            ? ', with full last spurt forced'
-            : ''}. She runs alone, so conditions on her place or on the runners around her count as
-          met. Skills for another distance, surface, ground or running style never trigger.
+          Simulates {(spread?.races ?? 1000).toLocaleString('en-US')} full races on this course. Each
+          one has eight new rivals with her stats and random skills that work here, in running styles
+          as common as in Champions Meetings. Pace up, pace down, rushing, position fights and duels come
+          from those races. A full spurt is one at top speed from the first check to the finish. Death
+          impact is measured against the same race with HP to spare.
         </p>
       </InspectPopover>
       {#if dirty && onrecalculate && !error}
@@ -294,7 +303,7 @@
         {blocked ||
           (busy
             ? 'Checking full spurt rate, exhaustion impact, and skill triggers.'
-            : 'Press Calculate HP to simulate 1,000 solo races.')}
+            : 'Press Calculate HP to simulate 1,000 races against changing rivals.')}
       </p>
     </div>
   {:else}
@@ -304,9 +313,9 @@
       role="status"
     >
       <div class={'kpi-cell ' + verdict.tone}>
-        <span class="kpi-label">{forced ? 'Spurt mode' : 'Full spurt'}</span>
-        <strong class="kpi-value">{forced ? 'Forced' : fullSpurtPct + '%'}</strong>
-        {#if !forced && spread.races > 1}
+        <span class="kpi-label">Full spurt</span>
+        <strong class="kpi-value">{Math.round((spread.full / spread.races) * 100)}%</strong>
+        {#if spread.races > 1}
           <div
             class="split"
             aria-hidden="true"
@@ -326,9 +335,7 @@
           </div>
         {/if}
         <span class="kpi-sub">
-          {#if forced}
-            Always max speed
-          {:else if spread.races === 1}
+          {#if spread.races === 1}
             {spread.full ? 'Full speed' : spread.reduced ? 'Reduced spurt' : 'No spurt'}
           {:else}
             {[
@@ -362,18 +369,11 @@
 
       <div class="kpi-cell">
         <span class="kpi-label">Stamina needed</span>
-        <strong class="kpi-value">
-          {needed ? '≈ ' + whole(needed.p50) : '-'}
-        </strong>
+        <strong class="kpi-value">{needed ? '≈ ' + whole(needed) : 'Needs recovery'}</strong>
         <span class="kpi-sub">
           {#if needed}
-            <span>
-              90% no-death: <b>{whole(needed.p90)}</b>
-              ,
-            </span>
-            <span>
-              has <b>{whole(runner?.stamina)}</b>
-            </span>
+            Full spurt in {fmtPct(TARGET_RATE * 100)}, has
+            <b>{whole(runner?.stamina)}</b>
           {:else}
             Has <b>{whole(runner?.stamina)}</b>
           {/if}
@@ -391,25 +391,8 @@
           {/if}
         </strong>
         <span class="kpi-sub">
-          {#if spread.fullSpurtSpeed}
-            <span>
-              {#if hasReducedSpeed && spread.spurtSpeed !== undefined}
-                <b>{spread.spurtSpeed.toFixed(2)}</b>
-                / {spread.fullSpurtSpeed.toFixed(2)} m/s,
-              {:else}
-                <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
-                ,
-              {/if}
-            </span>
-          {/if}
-          {formatRaceTime(spread.time, 2)}
-          {#if spread.rushed > 0}
-            <span>, rushed {Math.round((spread.rushed / spread.races) * 100)}%</span>
-          {/if}
-          {#if result.wasted_recovery_hp >= 1}
-            <span>
-              , <span class="num-warn">overheal {whole(result.wasted_recovery_hp)}</span>
-            </span>
+          {typicalRace}{#if result.wasted_recovery_hp >= 1}
+            <span class="num-warn">, overheal {whole(result.wasted_recovery_hp)}</span>
           {/if}
         </span>
       </div>
@@ -475,21 +458,17 @@
           />
         {/if}
 
-        {#if (spurtTargets?.milestones.length ?? 0) > 0 || deathImpact}
+        {#if targets.length || deathImpact}
           <section
             class="targets-card"
             aria-label="Full spurt targets"
           >
             <header class="card-head">
-              <h3>
-                {(spurtTargets?.milestones.length ?? 0) > 0
-                  ? 'Full spurt targets'
-                  : 'Exhaustion impact'}
-              </h3>
+              <h3>{targets.length ? 'Full spurt targets' : 'Exhaustion impact'}</h3>
               {#if spread.fullSpurtSpeed}
                 <span class="target-meta">
-                  {#if hasReducedSpeed && spread.spurtSpeed !== undefined}
-                    Spurt speed <b>{spread.spurtSpeed.toFixed(2)}</b>
+                  {#if reducedSpeed !== undefined}
+                    Spurt speed <b>{reducedSpeed.toFixed(2)}</b>
                     /
                     <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
                   {:else}
@@ -499,7 +478,7 @@
               {/if}
             </header>
 
-            {#if spurtTargets && spurtTargets.milestones.length > 0}
+            {#if targets.length}
               <table class="milestone-table">
                 <caption class="sr-only">
                   Spurt speed, required HP or recoveries, and stamina for full spurt
@@ -515,7 +494,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  {#each spurtTargets.milestones as item (item.rate)}
+                  {#each targets as item (item.rate)}
                     <tr>
                       <th scope="row">{fmtPct(item.rate * 100)}</th>
                       {#if spread.fullSpurtSpeed}
@@ -527,25 +506,17 @@
                       {/if}
                       <td
                         class="target-req"
-                        title={item.recoveries
-                          ? 'Requires +' +
-                            Math.ceil(item.extraHp) +
-                            ' HP (' +
-                            item.recoveries +
-                            ', 1 white = 1.5%, 1 gold = 5.5%)'
-                          : 'Requires +' + Math.ceil(item.extraHp) + ' HP'}
+                        title="As recovery before the spurt check: 1 white = 1.5%, 1 gold = 5.5%"
                       >
-                        <b>+{Math.ceil(item.extraHp)} HP</b>
+                        <b>+{whole(Math.ceil(item.extraHp))} HP</b>
                         {#if item.recoveries}
                           <small>({item.recoveries})</small>
                         {/if}
                       </td>
                       <td class="target-stam">
-                        {item.extraStamina !== undefined && runner
-                          ? whole(runner.stamina + item.extraStamina)
-                          : '-'}
-                        {#if item.extraStamina !== undefined}
-                          <small>(+{whole(item.extraStamina)})</small>
+                        {item.stamina === undefined ? '-' : whole(item.stamina)}
+                        {#if item.stamina !== undefined && runner}
+                          <small>(+{whole(Math.max(0, item.stamina - runner.stamina))})</small>
                         {/if}
                       </td>
                     </tr>
@@ -557,14 +528,11 @@
             {#if deathImpact}
               <div
                 class={'death-strip ' + deathImpact.tone}
-                class:with-border={(spurtTargets?.milestones.length ?? 0) > 0}
+                class:with-border={targets.length > 0}
               >
                 <span>
                   Runs out in <b>{Math.round(deathImpact.rate)}%</b>
                   of races ({Math.round(deathImpact.remainingM.p50).toLocaleString('en-US')} m left)
-                  {#if needed && runner && needed.p50 > runner.stamina}
-                    <span>(≈ {whole(needed.p50)} Stamina to finish)</span>
-                  {/if}
                 </span>
                 <strong class="death-loss">
                   {formatLoss(deathImpact.lengthsLost.p50)}

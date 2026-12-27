@@ -44,6 +44,9 @@ function modeBarStyle(label: string): { label: string; color: string } {
     return { label: 'Position fight' + suffix, color: '#f28c5c' };
   if (lower.includes('rushed')) return { label: 'Rushed' + suffix, color: '#ec6f7e' };
   if (lower.includes('pace down')) return { label: 'Pace down' + suffix, color: '#69b7ee' };
+  if (lower.includes('pace up')) return { label: 'Pace up' + suffix, color: '#e3b35f' };
+  if (lower.includes('speed up')) return { label: 'Speed up' + suffix, color: '#e3b35f' };
+  if (lower.includes('overtake')) return { label: 'Overtake' + suffix, color: '#f2a0c0' };
   if (lower.includes('downhill')) return { label: 'Downhill' + suffix, color: '#4dc6b3' };
   if (lower.includes('duel')) return { label: 'Duel' + suffix, color: '#c084fc' };
   return { label, color: TRIGGER_COLORS.mode };

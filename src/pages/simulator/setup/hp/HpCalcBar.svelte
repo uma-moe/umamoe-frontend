@@ -13,6 +13,8 @@
     hasRun: boolean;
     spread?: HpSpread;
     verdict?: HpVerdict;
+    /** Stamina for a full spurt in 8 of 10 races, when any is enough. */
+    stamina?: number;
     error: string;
     busy: boolean;
     pending: boolean;
@@ -27,6 +29,7 @@
     hasRun,
     spread,
     verdict,
+    stamina,
     error,
     busy,
     pending,
@@ -48,25 +51,18 @@
   });
 
   const detail = $derived.by(() => {
-    if (failed || !hasRun) return 'Simulates 1,000 solo races';
-    if (busy) return 'Running 1,000 solo races…';
+    if (failed || !hasRun) return 'Simulates 1,000 races against changing rivals';
+    if (busy) return 'Running 1,000 races…';
     if (dirty) return 'Inputs changed, click Recalculate';
     if (pending) return 'Updating…';
 
-    const parts: string[] = [];
-    if (spread?.fullSpurtSpeed) parts.push(spread.fullSpurtSpeed.toFixed(2) + ' m/s');
-    if (spread?.deathImpact) {
-      const loss = spread.deathImpact.lengthsLost.p50;
-      parts.push(loss < 0.05 ? 'Death <0.1 L' : 'Death −' + loss.toFixed(1) + ' L');
-    } else if (verdict?.detail) {
-      parts.push(verdict.detail);
-    }
-
-    if (spread?.needed) {
-      parts.push('Needs ≈ ' + Math.round(spread.needed.p50).toLocaleString('en-US') + ' stam');
-    }
-
-    return parts.join(', ');
+    return [
+      verdict?.detail,
+      spread?.fullSpurtSpeed && spread.fullSpurtSpeed.toFixed(2) + ' m/s',
+      stamina && 'Needs ≈ ' + stamina.toLocaleString('en-US') + ' stam'
+    ]
+      .filter(Boolean)
+      .join(', ');
   });
 </script>
 

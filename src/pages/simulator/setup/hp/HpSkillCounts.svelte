@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
@@ -10,7 +9,6 @@
   import { hpCalculator } from './hp-calculator.svelte';
   import {
     ACCEL_SKILLS,
-    DEBUFF_PERCENT,
     GREEN_BONUS,
     RECOVERY_PERCENT,
     SKILL_ICONS,
@@ -34,8 +32,7 @@
   const KINDS = [
     ['recovery', 'Recovery', 'recovery'],
     ['speed', 'Velocity', 'velocity'],
-    ['accel', 'Accel', 'acceleration'],
-    ['debuffs', 'HP debuffs', 'HP debuff']
+    ['accel', 'Accel', 'acceleration']
   ] as const;
 
   const TIERS = ['gold', 'white', 'unique'] as const;
@@ -43,7 +40,6 @@
   function tierDetail(kind: (typeof KINDS)[number][0], tier: (typeof TIERS)[number]) {
     if (kind === 'recovery')
       return '+' + (tier === 'unique' ? uniqueHeal : RECOVERY_PERCENT[tier]) + '% HP';
-    if (kind === 'debuffs') return '−' + DEBUFF_PERCENT[tier] + '% HP';
     return (
       '+' +
       (kind === 'speed' ? SPEED_SKILLS : ACCEL_SKILLS)[tier].add +
@@ -51,13 +47,16 @@
     );
   }
 
+  const capitalized = (tier: string) => tier[0]!.toUpperCase() + tier.slice(1);
+
   // What one unique heals at its level.
   const uniqueHeal = $derived(Math.round(uniqueRecovery(plan) * 100) / 100);
 
   // Clear takes every count back to none, green skills too, with a way back.
-  type Counts = Pick<HpPlan, 'recovery' | 'speed' | 'accel' | 'debuffs' | 'green'>;
+  type Counts = Pick<HpPlan, 'recovery' | 'speed' | 'accel' | 'green'>;
 
   let cleared = $state<Counts | null>(null);
+  const groups = $derived([plan.recovery, plan.speed, plan.accel]);
   const greens = $derived(
     STAT_KEYS.flatMap((stat) =>
       (['gold', 'white'] as const).flatMap((tier) =>
@@ -67,10 +66,7 @@
   );
 
   const total = $derived(
-    [plan.recovery, plan.speed, plan.accel, plan.debuffs].reduce(
-      (sum, group) => sum + group.gold + group.white + group.unique,
-      0
-    ) + greens.length
+    groups.reduce((sum, group) => sum + group.gold + group.white + group.unique, 0) + greens.length
   );
 
   function clear() {
@@ -78,11 +74,10 @@
       recovery: plan.recovery,
       speed: plan.speed,
       accel: plan.accel,
-      debuffs: plan.debuffs,
       green: plan.green
     });
 
-    for (const group of [plan.recovery, plan.speed, plan.accel, plan.debuffs]) {
+    for (const group of groups) {
       group.gold = 0;
       group.white = 0;
       group.unique = 0;
@@ -96,7 +91,6 @@
     Object.assign(plan.recovery, cleared.recovery);
     Object.assign(plan.speed, cleared.speed);
     Object.assign(plan.accel, cleared.accel);
-    Object.assign(plan.debuffs, cleared.debuffs);
     for (const stat of STAT_KEYS) plan.green[stat] = { ...cleared.green[stat] };
 
     cleared = null;
@@ -112,38 +106,48 @@
   number={3}
   title="Extra skills"
 >
-  {#snippet actions()}
+  {#snippet info()}
     <InspectPopover
       label="About extra skills"
       openOnHover
-      align="end"
     >
       {#snippet trigger()}<InfoIcon />{/snippet}
       <p class="about-skills">
         {#if skillCount}
           Her {skillCount} learned {skillCount === 1 ? 'skill races' : 'skills race'} automatically. Count
-          only additional hypothetical skills or opponent HP debuffs here.
+          only additional hypothetical skills here.
         {:else}
-          Count hypothetical recovery, velocity, acceleration, or opponent HP debuff skills on top
-          of the build above.
+          Count hypothetical recovery, velocity, or acceleration skills on top of the build above.
         {/if}
       </p>
     </InspectPopover>
-    {#if cleared && !total}<Button
-        variant="ghost"
-        size="sm"
+  {/snippet}
+  {#snippet middle()}
+    <div class="headings">
+      {#each TIERS as tier}
+        <span class="tier {tier}">{capitalized(tier)}</span>
+      {/each}
+    </div>
+  {/snippet}
+  {#snippet actions()}
+    {#if cleared && !total}
+      <IconButton
         icon="back"
-        onclick={undo}
-      >
-        Undo clear
-      </Button>{:else}<Button
-        variant="ghost"
         size="sm"
+        label="Undo clear"
+        title="Undo clear"
+        onclick={undo}
+      />
+    {:else}
+      <IconButton
+        icon="close"
+        size="sm"
+        label="Clear"
+        title="Clear"
         disabled={!total}
         onclick={clear}
-      >
-        Clear
-      </Button>{/if}
+      />
+    {/if}
   {/snippet}
   <!-- How many of each kind and tier: a row per kind, a column per tier. -->
   <div
@@ -151,25 +155,15 @@
     role="group"
     aria-label="Skill counts"
   >
-    <span></span>
-    {#each TIERS as tier}<span class="tier {tier}">
-        {tier[0]!.toUpperCase() + tier.slice(1)}
-      </span>{/each}
     {#each KINDS as [key, kind, noun]}
       <span class="kind">{kind}</span>
       {#each TIERS as tier}
         <HpCounter
-          compact
           {tier}
           icon={skillIcon(SKILL_ICONS[key][tier])}
-          label={tier}
-          name={tier[0]!.toUpperCase() +
-            tier.slice(1) +
-            ' ' +
-            noun +
-            (key === 'debuffs' ? 's from other runners' : ' skills')}
+          name={capitalized(tier) + ' ' + noun + ' skills'}
           detail={tierDetail(key, tier)}
-          max={tier === 'unique' && key !== 'debuffs' ? 2 : undefined}
+          max={tier === 'unique' ? 2 : undefined}
           bind:value={plan[key][tier]}
         />
       {/each}
@@ -248,12 +242,29 @@
   :global(:root[data-theme='light']) .tier.unique {
     color: #92400e;
   }
-  /* The counts: a row per kind, a column per tier. */
+  .headings,
+  .table {
+    --columns: 84px repeat(3, minmax(0, 1fr));
+  }
+  /* Laid over the title row, each above its column. */
+  .headings {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: var(--columns);
+    column-gap: 6px;
+    align-items: center;
+    pointer-events: none;
+  }
+  .headings .tier:first-child {
+    grid-column-start: 2;
+  }
   .table {
     --tile-height: 32px;
     display: grid;
-    grid-template-columns: 76px repeat(3, minmax(0, 1fr));
+    grid-template-columns: var(--columns);
     gap: 4px 6px;
+    align-content: start;
     align-items: center;
   }
   .tier {
@@ -338,11 +349,22 @@
     width: 14px;
     height: 14px;
   }
+  /* No room beside the title: a row of their own. */
+  @container sim-form (max-width: 480px) {
+    .headings {
+      position: static;
+      order: 1;
+      width: 100%;
+    }
+  }
   /* A phone: the design system's control height. */
   @media (max-width: 767px) {
+    .headings,
+    .table {
+      --columns: 76px repeat(3, minmax(0, 1fr));
+    }
     .table {
       --tile-height: var(--control-height);
-      grid-template-columns: 64px repeat(3, minmax(0, 1fr));
     }
     .heal :global(button.select-control) {
       height: var(--control-height);

@@ -327,13 +327,15 @@
   text-align: left;
 }
 
+.milestone-table :is(th, td) + :is(th, td) {
+  padding-left: 10px;
+}
+
 .target-speed {
-  padding-left: 8px;
   color: var(--text-secondary);
 }
 
 .target-req {
-  padding-left: 10px;
   color: var(--text-secondary);
 }
 
@@ -351,7 +353,6 @@
 }
 
 .target-stam {
-  padding-left: 10px;
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -464,5 +465,11 @@ pre {
 @media (max-width: 520px) {
   .kpi-value {
     font-size: 16px;
+  }
+
+  .target-req small,
+  .target-stam small {
+    display: block;
+    margin-left: 0;
   }
 }

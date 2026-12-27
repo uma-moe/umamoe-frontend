@@ -82,11 +82,14 @@ export function finishHistogram(result: StaminaResult | undefined): HpHistogram 
   return buildHpHistogram(hpRaces(result).map((race) => Math.round(race.finish)));
 }
 
-/** Distribution of first spurt-check margin (check HP minus full-spurt need) across sampled races. */
-export function spurtMarginHistogram(result: StaminaResult | undefined): HpHistogram | undefined {
-  if (!result?.distribution) return undefined;
-  const margins = hpRaces(result).flatMap((race) =>
-    race.check != null && race.need != null ? [Math.round(race.check - race.need)] : []
+/**
+ * Distribution of the HP she has to spare for a full spurt that reaches the finish, at the tighter of the spurt check
+ * and the finish; negative when short.
+ */
+export function spareHistogram(result: StaminaResult | undefined): HpHistogram | undefined {
+  const margins = result?.distribution?.full_spurt_margin_hp ?? [];
+
+  return buildHpHistogram(
+    margins.flatMap((margin) => (margin === null ? [] : [Math.round(margin)]))
   );
-  return buildHpHistogram(margins);
 }
