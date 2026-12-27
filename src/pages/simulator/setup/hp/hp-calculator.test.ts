@@ -16,6 +16,19 @@ describe('HP calculator setups from a code or this browser', () => {
     expect(setup.raceType).toBe('14');
   });
 
+  it('lets rivals bring the usual debuffs unless the setup counts its own', () => {
+    const modes = [
+      {},
+      { debuffs: { 201221: 0 } },
+      { debuffs: { 201221: 2 } },
+      { debuffs: { 201221: 2 }, debuffMode: 'usual' },
+      { debuffs: {}, debuffMode: 'hit' },
+      { debuffs: {}, debuffMode: 'other' }
+    ].map((plan) => restoreHpCalculator({ plan }).plan.debuffMode);
+
+    expect(modes).toEqual(['usual', 'usual', 'room', 'usual', 'hit', 'usual']);
+  });
+
   it('restores a setup from before the simulated field without its race modes and last spurt', () => {
     const setup = restoreHpCalculator({
       plan: {

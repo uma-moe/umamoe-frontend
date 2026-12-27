@@ -149,6 +149,8 @@ export interface StaminaDistribution {
   hp_loss_seconds: number[];
   /** For a Front Runner or Runaway: how many rivals share that style and can fight her for the lead. */
   lead_rivals?: number[];
+  /** With the usual debuffs: how many opponents are debuffers. */
+  debuffers?: number[];
   rushed: boolean[];
   /** HP across the course: percentiles of the races at evenly spaced distances. */
   hp_band: { distance_m: number[]; p10: number[]; p50: number[]; p90: number[] };

@@ -1,29 +1,39 @@
 <script lang="ts">
-  import type { LeadCase } from './hp-lead';
+  import type { HpCase } from './hp-cases';
   import { whole } from './hp-result';
 
-  let { cases, runaway }: { cases: LeadCase[]; runaway: boolean } = $props();
+  interface Props {
+    title: string;
+    /** Why the cases differ, in a sentence. */
+    note: string;
+    /** Heading of the first column. */
+    heading: string;
+    cases: HpCase[];
+    /** Names a case by its number of rivals. */
+    label: (rivals: number) => string;
+  }
 
-  const style = $derived(runaway ? 'Runaway' : 'Front Runner');
+  let { title, note, heading, cases, label }: Props = $props();
+
   const percent = (share: number) => Math.round(share * 100) + '%';
 </script>
 
-<section class="lead">
-  <h3>Alone in front or not</h3>
-  <p>Two {style}s fight for the lead early in the race, and that burns HP.</p>
+<section class="cases">
+  <h3>{title}</h3>
+  <p>{note}</p>
   <table>
     <thead>
       <tr>
-        <th scope="col">Rivals</th>
+        <th scope="col">{heading}</th>
         <th scope="col">Enough HP</th>
         <th scope="col">Stamina for 8 in 10</th>
-        <th scope="col">Simulated races</th>
+        <th scope="col">Races</th>
       </tr>
     </thead>
     <tbody>
-      {#each cases as row (row.contested)}
+      {#each cases as row (row.rivals)}
         <tr>
-          <th scope="row">{row.contested ? 'Another ' + style : 'No other ' + style}</th>
+          <th scope="row">{label(row.rivals)}</th>
           <td class="enough">{percent(row.enough)}</td>
           <td>{row.stamina ? whole(row.stamina) : 'Needs recovery'}</td>
           <td>{percent(row.races)}</td>
@@ -34,7 +44,8 @@
 </section>
 
 <style>
-  .lead {
+  .cases {
+    align-content: start;
     display: grid;
     gap: 4px;
     padding: 7px 10px 8px;
@@ -57,7 +68,7 @@
   }
   table {
     width: 100%;
-    max-width: 560px;
+    max-width: 620px;
     border-collapse: collapse;
   }
   th,

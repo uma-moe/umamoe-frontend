@@ -28,6 +28,7 @@
   import { explainStaminaError, traineeGrades } from './setup/hp/hp-run';
   import StaminaResultPanel from './reports/outcomes/hp/StaminaResult.svelte';
   import {
+    debuffMode,
     hpCalculator,
     restoreHpCalculator,
     saveHpCalculator
@@ -37,8 +38,19 @@
     saveSimulatorRunner,
     simulatorRunner
   } from './setup/runner/simulator-runner.svelte';
-  import { broughtDebuffs, courseDebuffs, type CourseDebuff } from './setup/hp/hp-debuffs';
-  import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
+  import {
+    broughtDebuffs,
+    courseDebuffs,
+    landedDebuffs,
+    type CourseDebuff
+  } from './setup/hp/hp-debuffs';
+  import {
+    planEvents,
+    planStats,
+    type DebuffMode,
+    type HpPlan,
+    type PlanMarker
+  } from './setup/hp/hp-plan';
   import type { SimulatorUma } from './simulator-uma';
   import { hpSpread, hpVerdict } from './reports/outcomes/hp/hp-needed';
   import { staminaForRate, TARGET_RATE } from './reports/outcomes/hp/hp-targets';
@@ -86,6 +98,7 @@
         conditions: { ground: number; weather: number; season: number };
         markers: PlanMarker[];
         debuffs: Array<CourseDebuff & { count: number }>;
+        debuffMode: DebuffMode;
         umaSkills: SimulatorUma['skills'];
         plan: HpPlan;
         key: string;
@@ -153,7 +166,10 @@
     }
   );
   const debuffs = $derived(skillData && raceFacts ? courseDebuffs(...skillData, raceFacts) : []);
-  const brought = $derived(broughtDebuffs(debuffs, hpCalculator.plan.debuffs));
+  const mode = $derived(debuffMode());
+  const counted = $derived(
+    mode === 'usual' ? [] : broughtDebuffs(debuffs, hpCalculator.plan.debuffs)
+  );
   // What the counts become on this course; the course strip shows it before calculating too.
   const events = $derived(planEvents(hpCalculator.plan, geometry));
   const canRun = $derived(Boolean(course));
@@ -168,7 +184,8 @@
       trainee,
       simulatorRunner.uma.skills,
       hpCalculator.plan,
-      brought
+      mode,
+      counted
     ])
   );
 
@@ -220,7 +237,8 @@
     const key = inputKey,
       target = $state.snapshot(course),
       plan = events,
-      rivalDebuffs = $state.snapshot(brought);
+      debuffsAre = mode,
+      countedDebuffs = $state.snapshot(counted) as typeof counted;
 
     try {
       const form: StaminaForm = {
@@ -241,9 +259,13 @@
         groundAptitudes: traineeGrades(trainee.groundAptitudes),
         skills: $state.snapshot(simulatorRunner.uma.skills),
         courseDistanceM: target.distance,
-        effects: plan.effects,
+        effects:
+          debuffsAre === 'hit'
+            ? [...plan.effects, ...landedDebuffs(countedDebuffs, target.distance)]
+            : plan.effects,
         extraSkills: plan.extraSkills,
-        rivalDebuffs
+        rivalDebuffs: debuffsAre === 'room' ? countedDebuffs : [],
+        usualDebuffs: debuffsAre === 'usual'
       };
 
       const distAptitude =
@@ -272,7 +294,8 @@
         },
         conditions: { ground: form.ground, weather: form.weather, season: form.season },
         markers: plan.markers,
-        debuffs: rivalDebuffs,
+        debuffs: countedDebuffs,
+        debuffMode: debuffsAre,
         umaSkills: form.skills ?? [],
         plan: structuredClone($state.snapshot(hpCalculator.plan)),
         key
@@ -391,7 +414,8 @@
         umaSkills={run ? run.umaSkills : simulatorRunner.uma.skills}
         plan={run ? run.plan : hpCalculator.plan}
         markers={run ? run.markers : events.markers}
-        debuffs={run ? run.debuffs : brought}
+        debuffs={run ? run.debuffs : counted}
+        debuffMode={run ? run.debuffMode : mode}
         course={run ? run.course : course}
         conditions={run?.conditions}
         distance={run ? run.course.distance : geometry.distance}

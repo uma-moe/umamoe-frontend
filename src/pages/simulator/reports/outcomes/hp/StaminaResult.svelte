@@ -24,7 +24,7 @@
   import { percent as fmtPct } from '@/pages/competitive/race-analysis/simulation/win-rates/estimate-format';
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
   import type { CourseDebuff } from '../../../setup/hp/hp-debuffs';
-  import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
+  import type { DebuffMode, HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
   import type { StaminaResult } from '../../../simulator-repository';
   import type { SimulatorUma } from '../../../simulator-uma';
   import HpChart from '@/components/charts/hp/HpChart.svelte';
@@ -33,8 +33,8 @@
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
-  import HpLeadCases from './HpLeadCases.svelte';
-  import { leadCases } from './hp-lead';
+  import HpCases from './HpCases.svelte';
+  import { debufferCases, leadCases } from './hp-cases';
   import { hpLedger } from './hp-ledger';
   import {
     hpPhaseBudget,
@@ -64,6 +64,7 @@
     plan,
     markers = [],
     debuffs = [],
+    debuffMode = 'room',
     course,
     conditions,
     distance
@@ -81,8 +82,9 @@
     umaSkills?: SimulatorUma['skills'];
     plan?: HpPlan;
     markers?: PlanMarker[];
-    /** HP debuffs the other two teams brought. */
+    /** The counted HP debuffs, and what their counts mean. */
     debuffs?: Array<CourseDebuff & { count: number }>;
+    debuffMode?: DebuffMode;
     course?: RaceCourse;
     /** The ground, weather and season the result ran in, as the simulator numbers them. */
     conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;
@@ -134,12 +136,27 @@
     runner?.style === 'Oonige' || umaSkills.some((skill) => skill.skillId === RUNAWAY_SKILL_ID)
   );
 
+  const frontStyle = $derived(runaway ? 'Runaway' : 'Front Runner');
+  const debuffers = $derived(
+    result && runnerWithDistance ? debufferCases(result, runnerWithDistance, runaway) : []
+  );
+
   /** Average share of her maximum HP that debuffs took. */
   const debuffLoss = $derived.by(() => {
     const lost = result?.distribution?.debuff_hp_loss ?? [];
     if (!result || !lost.length) return 0;
 
     return (lost.reduce((sum, hp) => sum + hp, 0) / lost.length / result.max_hp) * 100;
+  });
+
+  /** With debuffs counted in the room, what they would take if every one hit her shows how many miss. */
+  const debuffText = $derived.by(() => {
+    const all = debuffs.reduce((sum, { count, percent }) => sum + count * percent, 0);
+    const taken = 'debuffs take ' + debuffLoss.toFixed(1) + '% HP';
+
+    return debuffMode === 'room' && all > debuffLoss
+      ? taken + ' of the ' + all.toFixed(1) + '% in the room'
+      : taken;
   });
 
   const outcomes = $derived(
@@ -191,6 +208,7 @@
       umaSkills,
       markers,
       debuffs,
+      debuffsHit: debuffMode === 'hit',
       plan,
       race: raceFacts,
       distance,
@@ -382,7 +400,7 @@
               ? whole(decision.check) + ' HP at the spurt check, needs ' + whole(decision.need)
               : '',
             spread.fullSpurtSpeed ? 'full spurt ' + spread.fullSpurtSpeed.toFixed(2) + ' m/s' : '',
-            debuffLoss >= 0.05 ? 'debuffs take ' + debuffLoss.toFixed(1) + '% HP' : ''
+            debuffLoss >= 0.05 ? debuffText : ''
           ]
             .filter(Boolean)
             .join(', ')}
@@ -390,14 +408,33 @@
       </div>
     </div>
 
-    {#if lead.length}
-      <HpLeadCases
-        cases={lead}
-        {runaway}
-      />
+    {#if lead.length || debuffers.length}
+      <div class="hp-cases">
+        {#if debuffers.length}
+          <HpCases
+            title="By debuffers in the race"
+            note={'How she does against each number of debuffers among the 6 opponents' +
+              (runaway && lead.length ? ', without another Runaway.' : '.')}
+            heading="Debuffers"
+            cases={debuffers}
+            label={(rivals) => (rivals ? String(rivals) : 'None')}
+          />
+        {/if}
+        {#if lead.length}
+          <HpCases
+            title="Alone in front or not"
+            note={'Two ' +
+              frontStyle +
+              's fight for the lead early in the race, and that burns HP.'}
+            heading="Rivals"
+            cases={lead}
+            label={(rivals) => (rivals ? 'Another ' : 'No other ') + frontStyle}
+          />
+        {/if}
+      </div>
     {/if}
 
-    <HpAccuracy />
+    <HpAccuracy {debuffMode} />
 
     <!-- Side-by-side workspace matching Replay Diagnostics' DiagnosticsHp layout. -->
     <div class="hp-workspace">

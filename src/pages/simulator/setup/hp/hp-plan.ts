@@ -19,6 +19,14 @@ export interface SkillCounts {
   unique: number;
 }
 
+/**
+ * How rivals' HP debuffs are entered. Players read a number of debuffs in two ways, so both are on offer: how many are
+ * in the `room`, some of which miss her, or how many `hit` her in every race. `usual` counts none and lets every race
+ * draw what recent Champions Meetings had.
+ */
+export const DEBUFF_MODES = ['usual', 'room', 'hit'] as const;
+export type DebuffMode = (typeof DEBUFF_MODES)[number];
+
 export interface HpPlan {
   /** Recovery skills; the unique's heal and level apply to every unique counted. */
   recovery: SkillCounts & { uniquePercent: number; uniqueLevel: number };
@@ -26,8 +34,9 @@ export interface HpPlan {
   accel: SkillCounts;
   /** Green skills: ◎ and gold add 60 to a stat, ○ adds 40. */
   green: Record<StatKey, { gold: number; white: number }>;
-  /** HP debuffs the other two teams bring: how many of their runners own each skill, by its `countKey`. */
+  /** HP debuffs from the other two teams, by `countKey`. What the counts mean is up to `debuffMode`. */
   debuffs: Record<string, number>;
+  debuffMode: DebuffMode;
 }
 
 /** Heal as a percent of maximum HP. Unique recovery grows 2% of its value per level above 1. */
@@ -60,7 +69,8 @@ export function createHpPlan(): HpPlan {
     green: Object.fromEntries(
       STAT_KEYS.map((key) => [key, { gold: 0, white: 0 }])
     ) as HpPlan['green'],
-    debuffs: {}
+    debuffs: {},
+    debuffMode: 'usual'
   };
 }
 

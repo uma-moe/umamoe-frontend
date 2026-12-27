@@ -105,6 +105,13 @@
   margin-top: 4px;
 }
 
+/* Her odds by who else races, side by side where they fit. */
+.hp-cases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 8px;
+}
+
 /* One compact divided KPI strip across the top. */
 .kpi-strip {
   display: grid;

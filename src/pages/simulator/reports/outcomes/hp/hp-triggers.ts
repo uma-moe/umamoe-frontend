@@ -148,6 +148,7 @@ export function buildHpTriggers({
   plan,
   race,
   debuffs = [],
+  debuffsHit = false,
   distance,
   catalog,
   effects
@@ -158,8 +159,9 @@ export function buildHpTriggers({
   plan?: HpPlan;
   /** The race the result ran, to tell a skill it rules out from one that only missed. */
   race?: HpRaceFacts;
-  /** HP debuffs the other two teams brought. */
+  /** HP debuffs the other two teams brought, or that landed on her with `debuffsHit`. */
   debuffs?: Array<Pick<CourseDebuff, 'name'> & { count: number }>;
+  debuffsHit?: boolean;
   /** The course's length, to place the modes of her races on it. */
   distance?: number;
   catalog: Map<number, SkillData>;
@@ -235,8 +237,9 @@ export function buildHpTriggers({
     extra.push({
       kind: 'debuff',
       label: debuff.name + ' ×' + debuff.count,
-      detail:
-        'Brought by ' + debuff.count + ' of the 6 opponents. It lands when its owner can cast it.'
+      detail: debuffsHit
+        ? 'Hits her ' + (debuff.count > 1 ? debuff.count + ' times' : 'once') + ' in every race.'
+        : 'Brought by ' + debuff.count + ' of the 6 opponents. It lands when its owner can cast it.'
     });
   }
 

@@ -1718,8 +1718,12 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   );
 
   await page.goto('/simulator/hp');
-  const counts = page.getByRole('group', { name: 'HP debuffs rivals bring', exact: true });
+  const counts = page.getByRole('group', { name: 'HP debuffs from rivals', exact: true });
   const siphon = counts.getByRole('spinbutton', { name: 'Stamina Siphon from rivals' });
+
+  // Rivals bring what is usual until someone counts for herself.
+  await expect(siphon).toHaveCount(0);
+  await counts.getByRole('radio', { name: 'In the room' }).click();
 
   // The page opens on a 2,500 m race: the sprint debuff has no counter there.
   await expect(siphon).toHaveValue('0');
@@ -1730,8 +1734,13 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   const triggers = page.getByRole('region', { name: 'Included skills and triggers' });
   await expect(triggers).toContainText('Stamina Siphon ×2');
 
+  // The same counts can mean hits on her instead, and the page remembers which.
+  await counts.getByRole('radio', { name: 'Hit her' }).click();
+  await expect(siphon).toHaveValue('2');
+
   await page.reload();
   await expect(siphon).toHaveValue('2');
+  await expect(counts.getByRole('radio', { name: 'Hit her' })).toBeChecked();
 });
 
 test('HP calculator races her many times and answers with how often she spurts at top speed', async ({
@@ -1926,7 +1935,7 @@ test('HP calculator races her many times and answers with how often she spurts a
   await expect(result).toContainText('Never short');
   // The page shows how often its answers held in real fields.
   await result.getByRole('button', { name: 'Can I trust this?', exact: true }).click();
-  await expect(result.getByRole('row', { name: /^80%/ })).toContainText('78%');
+  await expect(result.getByRole('row', { name: /^79%/ })).toContainText('80%');
   await expect(result).toContainText('Stamina for 8 in 10 races');
   await expect(result).toContainText('2:29.28');
   await result.locator('.echarts-wrap').scrollIntoViewIfNeeded();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import { broughtDebuffs, courseDebuffs } from './hp-debuffs';
+import { broughtDebuffs, courseDebuffs, landedDebuffs } from './hp-debuffs';
 
 const PACE_CHASER = 2;
 const FRONT_RUNNER = 1;
@@ -73,7 +73,7 @@ describe('HP debuffs rivals can use on her', () => {
 
     expect(listed.at(-1)).toMatchObject({
       name: 'Medium only',
-      late: false,
+      window: [0.5, 1],
       firedBy: '564 Escapades'
     });
     expect(listed.filter(({ firedBy }) => firedBy)).toHaveLength(1);
@@ -93,6 +93,15 @@ describe('HP debuffs rivals can use on her', () => {
     const listed = courseDebuffs(catalog, own, { ...long, runningStyle: FRONT_RUNNER });
 
     expect(listed.map(({ name }) => name)).toEqual(['Stamina Eater', 'Fangs', 'All-Seeing Eyes']);
+  });
+
+  it('lands counted debuffs on her in the part of the race they fire in', () => {
+    const counted = broughtDebuffs(courseDebuffs(catalog, effects, long), { 201221: 3, 201441: 1 });
+
+    expect(landedDebuffs(counted, 3000)).toEqual([
+      { count: 3, hpPercent: -1, startDistanceM: 500, endDistanceM: 2000 },
+      { count: 1, hpPercent: -3, startDistanceM: 2000, endDistanceM: 2500 }
+    ]);
   });
 
   it('brings only counted debuffs that work in the race', () => {

@@ -155,6 +155,16 @@ describe('stamina request', () => {
     ]);
   });
 
+  it('asks for the usual debuffs instead of counted ones', () => {
+    const rivalDebuffs = [{ skillId: 201221, count: 3 }];
+
+    const usual = buildStaminaRequest({ ...baseForm(), rivalDebuffs, usualDebuffs: true });
+    const counted = buildStaminaRequest({ ...baseForm(), rivalDebuffs });
+
+    expect(usual).toMatchObject({ usual_debuffs: true, rival_debuffs: [] });
+    expect(counted).not.toHaveProperty('usual_debuffs');
+  });
+
   it('asks for sampled races within the limit', () => {
     expect(Object.hasOwn(buildStaminaRequest(baseForm()), 'samples')).toBe(false);
     expect(buildStaminaRequest({ ...baseForm(), samples: 200 }).samples).toBe(200);

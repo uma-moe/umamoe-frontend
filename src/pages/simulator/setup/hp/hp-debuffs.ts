@@ -3,6 +3,7 @@ import type { ConditionTerm } from '@/lib/game-data/skills/skill-conditions';
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import { isEvoSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import { settledValue, type HpRaceFacts } from '../../reports/outcomes/hp/hp-untriggered';
+import type { StaminaEffectInput } from '../../requests/stamina-request';
 import type { SkillCounts } from './hp-plan';
 
 /** An HP debuff rivals can use on her in a race. */
@@ -15,7 +16,9 @@ export interface CourseDebuff {
   tier: keyof SkillCounts;
   /** Share of maximum HP it takes when it lands. */
   percent: number;
-  /** Whether it lands after the spurt check. */
+  /** Where it can land, in shares of the course. */
+  window: readonly [number, number];
+  /** Whether that is after the spurt check. */
   late: boolean;
   /** The skill its owner needs to cast it here, when its own conditions rule this race out. */
   firedBy?: string;
@@ -28,8 +31,17 @@ const FIRES_GOLD_EFFECT = 37;
 export const FIRED_PREFIX = 'fired-';
 /** An inherited unique takes less, too little to count. */
 const LEAST_PERCENT = 0.5;
-/** The spurt check comes as this race phase starts. */
-const LATE_RACE = 2;
+/** Early, mid and late race and the final leg, in shares of the course. The spurt check comes as the late race starts. */
+const PHASES = [
+  [0, 1 / 6],
+  [1 / 6, 2 / 3],
+  [2 / 3, 5 / 6],
+  [5 / 6, 1]
+] as const;
+const MID_RACE = 1;
+const SPURT_CHECK = 2 / 3;
+/** A gold fired by another skill lands anywhere in the second half. */
+const FIRED_WINDOW = [1 / 2, 1] as const;
 
 /** A debuff for one running style asks for a runner of it, such as `running_style_count_senko_otherself>=1`. */
 const TARGET_STYLE = /^running_style_count_(nige|senko|sashi|oikomi)_otherself$/;
@@ -51,10 +63,12 @@ function canHitHer(terms: ConditionTerm[], race: HpRaceFacts): boolean {
   });
 }
 
-const isLate = (terms: ConditionTerm[]) =>
-  terms.some(
-    (term) => term.key.startsWith('phase') && !term.op.startsWith('<') && term.value >= LATE_RACE
-  );
+/** The race phase its conditions name; mid race when they name none. */
+function phaseWindow(terms: ConditionTerm[]): readonly [number, number] {
+  const phase = terms.find((term) => term.key.startsWith('phase') && term.op === '==');
+
+  return PHASES[phase?.value ?? MID_RACE] ?? PHASES[MID_RACE];
+}
 
 function hpTaken(alternatives: SkillEffectAlternative[]): number {
   const taken = alternatives.flatMap((alternative) =>
@@ -111,6 +125,8 @@ export function courseDebuffs(
     const forced = !terms && branches.length > 0 && tier === 'gold';
     if (!terms && !(forced && trigger)) return [];
 
+    const window = terms ? phaseWindow(terms) : FIRED_WINDOW;
+
     return [
       {
         skillId,
@@ -120,8 +136,8 @@ export function courseDebuffs(
         icon: skill.icon,
         tier,
         percent,
-        // The trigger fires halfway through the race.
-        late: terms !== undefined && isLate(terms),
+        window,
+        late: window[0] >= SPURT_CHECK,
         ...(forced ? { firedBy: trigger } : {})
       }
     ];
@@ -146,4 +162,17 @@ export function broughtDebuffs(
 
     return count > 0 ? [{ ...debuff, count }] : [];
   });
+}
+
+/** Counted debuffs as HP changes that land on her in every race, each somewhere in its window. */
+export function landedDebuffs(
+  counted: Array<CourseDebuff & { count: number }>,
+  distance: number
+): StaminaEffectInput[] {
+  return counted.map(({ count, percent, window: [from, to] }) => ({
+    count,
+    hpPercent: -percent,
+    startDistanceM: Math.round(from * distance),
+    endDistanceM: Math.min(distance - 1, Math.round(to * distance))
+  }));
 }

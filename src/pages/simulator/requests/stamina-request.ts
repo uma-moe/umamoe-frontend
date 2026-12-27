@@ -116,6 +116,8 @@ export interface StaminaForm extends RaceSetupInput {
   effects?: Array<StaminaEffectInput>;
   extraSkills?: Array<StaminaExtraSkillInput>;
   rivalDebuffs?: Array<RivalDebuffInput>;
+  /** Rivals bring what is usual in Champions Meetings at the distance, in place of `rivalDebuffs`. */
+  usualDebuffs?: boolean;
 }
 
 /** Writes the simulator's `setup` block, clamping the ranges the API documents. */
@@ -163,7 +165,8 @@ export function buildStaminaRequest(form: StaminaForm) {
       target_speed_add_mps: extra.targetSpeedAddMps ?? 0,
       acceleration_add_mps2: extra.accelerationAddMps2 ?? 0
     })),
-    rival_debuffs: (form.rivalDebuffs ?? [])
+    ...(form.usualDebuffs ? { usual_debuffs: true } : {}),
+    rival_debuffs: (form.usualDebuffs ? [] : (form.rivalDebuffs ?? []))
       .filter((debuff) => debuff.count > 0)
       .map((debuff) => ({
         skill_id: debuff.skillId,

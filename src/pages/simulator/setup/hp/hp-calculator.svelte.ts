@@ -1,6 +1,6 @@
 import { OPPONENTS, RACE_TYPES } from '../../requests/stamina-request';
 import { FIRED_PREFIX } from './hp-debuffs';
-import { createHpPlan, STAT_KEYS, type HpPlan } from './hp-plan';
+import { createHpPlan, DEBUFF_MODES, STAT_KEYS, type DebuffMode, type HpPlan } from './hp-plan';
 
 /**
  * The HP calculator's own skill counts and race options, kept apart from the race field so nothing here changes the
@@ -98,6 +98,10 @@ export function restorePlan(saved: unknown): HpPlan {
   }
 
   plan.debuffs = restoreDebuffs(data.debuffs);
+  // Older setups never said; the ones that count debuffs keep their counts.
+  const counted = Object.keys(plan.debuffs).length > 0;
+  plan.debuffMode =
+    DEBUFF_MODES.find((mode) => mode === data.debuffMode) ?? (counted ? 'room' : 'usual');
 
   return plan;
 }
@@ -127,6 +131,20 @@ function restore(): HpCalculatorState {
 }
 
 export const hpCalculator = $state<HpCalculatorState>(restore());
+
+const CHAMPIONS_MEETING = '0';
+
+/** The ways to enter debuffs in the chosen race format: only Champions Meetings have usual ones to go by. */
+export const debuffModes = (): readonly DebuffMode[] =>
+  hpCalculator.raceType === CHAMPIONS_MEETING
+    ? DEBUFF_MODES
+    : DEBUFF_MODES.filter((mode) => mode !== 'usual');
+
+export function debuffMode(): DebuffMode {
+  const { debuffMode: chosen } = hpCalculator.plan;
+
+  return debuffModes().includes(chosen) ? chosen : 'room';
+}
 
 /** Saves the setup in this browser; call it from an effect so every change is kept. */
 export function saveHpCalculator(): void {
