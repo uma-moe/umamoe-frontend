@@ -41,8 +41,12 @@ The helper runs a synchronous `render(data)` with a fresh copy of the current ca
 - `data.facilities` includes gains, skill points, energy change, failure rate, EV, hints, shards and partners. `previewFacility` includes the helper's preview. `selectedFacility` and `hoveredFacility` reflect the game. A missing selection is `null`. Index zero is valid.
 - `deck`, `skills`, `hints` and `scheduledRaces` are lists. `phase`, `event`, `racePreview` and `lastRace` can be `null`. See [widget-data.ts](./widget-data.ts) for the field definitions.
 
+## Styling
+
+Use simple tag and class selectors, descendant or child selectors, and comma-separated lists. Use solid colors, typography, spacing, flex or grid, and the theme colors `var(--accent)` and `var(--muted)`. Both the CSS tab and inline styles use the same [allowed properties and functions](./widget-style.ts). Unsupported rules and declarations are dropped before rendering. Images, external fonts, imports, custom properties, animations and resource URLs are unavailable.
+
 ## Limits
 
-Up to six widgets share the layout. Each has up to 16,384 characters of TypeScript, 8,192 characters of CSS and 32,768 characters of output with at most 256 elements. A timed-out widget pauses until you edit its code.
+Up to six widgets share the layout. Each has up to 16,384 characters of TypeScript, 8,192 characters of CSS and 32,768 characters of output with at most 256 elements and 16 levels of nesting. A timed-out widget pauses until you edit its code.
 
 Only the host handles the WebSocket and browser storage. Widgets receive selected game values. They run in a fresh QuickJS context inside a worker without host bindings, imports or browser APIs. The result is checked against an allowlist and displayed in a sandboxed, scriptless frame. External requests, links, forms and embedded content are disabled.

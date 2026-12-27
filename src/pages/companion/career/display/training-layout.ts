@@ -47,14 +47,18 @@ export const TRAINING_BLOCK_LABELS: Record<BuiltInBlock, string> = {
 };
 
 export function readTrainingOrder(value: unknown): TrainingSection[] {
-  if (!Array.isArray(value) || value.length !== DEFAULT_TRAINING_ORDER.length) {
-    return [...DEFAULT_TRAINING_ORDER];
+  return readOrder(value, DEFAULT_TRAINING_ORDER);
+}
+
+export function readOrder<Key extends string>(value: unknown, defaults: readonly Key[]): Key[] {
+  if (!Array.isArray(value) || value.length !== defaults.length) {
+    return [...defaults];
   }
 
-  const order: TrainingSection[] = [];
+  const order: Key[] = [];
   for (const id of value) {
-    const block = DEFAULT_TRAINING_ORDER.find((item) => item === id);
-    if (!block || order.includes(block)) return [...DEFAULT_TRAINING_ORDER];
+    const block = defaults.find((item) => item === id);
+    if (!block || order.includes(block)) return [...defaults];
 
     order.push(block);
   }
@@ -62,11 +66,7 @@ export function readTrainingOrder(value: unknown): TrainingSection[] {
   return order;
 }
 
-export function moveTrainingBlock(
-  order: TrainingSection[],
-  from: TrainingSection,
-  to: TrainingSection
-) {
+export function moveTrainingBlock<Key extends string>(order: Key[], from: Key, to: Key) {
   if (from === to) return order;
 
   const result = order.filter((block) => block !== from);
@@ -80,6 +80,22 @@ function usesDefaultOrder(order: TrainingSection[]) {
 
 export function usesCompactTrainingLayout(layout: CompanionStageLayout, order: TrainingSection[]) {
   return layout === 'tall' && usesDefaultOrder(order);
+}
+
+// A summary beside a full-height card would still occupy the entire row.
+export function separateSummaries(
+  rows: TrainingSection[][],
+  isSummary: (block: TrainingSection) => boolean
+) {
+  return rows.flatMap((row) => {
+    if (row.length < 2) return [row];
+
+    const summaries = row.filter(isSummary);
+    if (!summaries.length || summaries.length === row.length) return [row];
+
+    const full = row.filter((block) => !isSummary(block));
+    return summaries[0] === row[0] ? [summaries, full] : [full, summaries];
+  });
 }
 
 function isFullWidth(block: TrainingSection, layout: CompanionStageLayout) {

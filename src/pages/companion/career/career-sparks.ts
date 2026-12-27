@@ -1,3 +1,4 @@
+import { skillTier } from '@/lib/game-data/skills/skill-priorities';
 import type { AptitudeGradeValue } from '@/components/game/AptitudeGrade.svelte';
 import { CAREER_STAT_LABELS } from '@/components/game/career-types';
 import { scenarioLogo, skillIcon } from '@/lib/game-assets/art-links';
@@ -2094,9 +2095,15 @@ function buildWhiteScoreDistribution(params: {
   return out;
 }
 
+function targetPercentage(probability: number) {
+  const percent = probability * 100;
+  return percent < 0.1 ? percent : Math.round(percent * 10) / 10;
+}
+
 export function computeSparkRerollOdds(params: {
   factors: LiveCareerFactorsPayload;
   targets: SparkRerollTargets;
+  preferTargetCount?: boolean;
   factorsCatalog?: ReadonlyMap<number, MasterFactorEntry>;
   skillsCatalog?: ReadonlyMap<number, SkillData>;
   g1SaddleGroups?: ReadonlyMap<number, number>;
@@ -3018,23 +3025,31 @@ export function computeSparkRerollOdds(params: {
   const coreTotalCount = loopActive ? coreSkillIds.length : 0;
 
   const wantedWhiteSet = targets.wantedWhiteKeys ?? new Set<string>();
-  const bestRollSource: 'original' | 'candidate' =
-    candidateRarity &&
-    (candidateRarity.score - currentRarity.score >= 0.05 ||
-      (Math.abs(candidateRarity.score - currentRarity.score) < 0.05 &&
-        (whiteCandidates.filter(
-          (c) =>
-            whiteCandidateMatchesTargetKey(c, wantedWhiteSet, whiteKeyAliases) &&
-            c.candidateStars > 0
-        ).length >
-          whiteCandidates.filter(
-            (c) =>
-              whiteCandidateMatchesTargetKey(c, wantedWhiteSet, whiteKeyAliases) &&
-              c.rolledStars > 0
-          ).length ||
-          candidateCoreHitCount > coreHitCount)))
-      ? 'candidate'
-      : 'original';
+  const selectedCandidates = whiteCandidates.filter((candidate) =>
+    whiteCandidateMatchesTargetKey(candidate, wantedWhiteSet, whiteKeyAliases)
+  );
+  const selectedWhiteCount = selectedCandidates.length;
+  const currentWhiteHits = selectedCandidates.filter(
+    (candidate) => candidate.rolledStars > 0
+  ).length;
+  const candidateWhiteHits = selectedCandidates.filter(
+    (candidate) => candidate.candidateStars > 0
+  ).length;
+  const hitDifference = candidateWhiteHits - currentWhiteHits;
+
+  function chooseBestRoll(): 'original' | 'candidate' {
+    if (!candidateRarity) return 'original';
+    if (params.preferTargetCount && hitDifference !== 0) {
+      return hitDifference > 0 ? 'candidate' : 'original';
+    }
+
+    const difference = candidateRarity.score - currentRarity.score;
+    if (Math.abs(difference) >= 0.05) return difference > 0 ? 'candidate' : 'original';
+
+    return hitDifference > 0 || candidateCoreHitCount > coreHitCount ? 'candidate' : 'original';
+  }
+
+  const bestRollSource = chooseBestRoll();
   const bestRollScore =
     bestRollSource === 'candidate' && candidateRarity ? candidateRarity.score : currentRarity.score;
 
@@ -3054,28 +3069,22 @@ export function computeSparkRerollOdds(params: {
   }
   bestBetterOneRollProb = Math.max(0, Math.min(1, bestBetterOneRollProb));
 
-  const selectedCandidates = whiteCandidates.filter((c) =>
-    whiteCandidateMatchesTargetKey(c, wantedWhiteSet, whiteKeyAliases)
-  );
-  const selectedWhiteCount = selectedCandidates.length;
-  const currentWhiteHits = selectedCandidates.filter((c) => c.rolledStars > 0).length;
-  const candidateWhiteHits = selectedCandidates.filter((c) => c.candidateStars > 0).length;
-  const activeWhiteTargetHitsForDist =
-    bestRollSource === 'candidate' && candidateRoll ? candidateWhiteHits : currentWhiteHits;
+  const activeWhiteTargetHits =
+    bestRollSource === 'candidate' ? candidateWhiteHits : currentWhiteHits;
 
   const neededProbs = selectedCandidates.map((c) => Math.max(0, Math.min(1, c.procPct / 100)));
   const neededCountDist =
     neededProbs.length > 0 ? whiteCountDistribution(neededProbs) : new Float64Array(0);
   const expectedNeededHits = Math.round(neededProbs.reduce((sum, p) => sum + p, 0) * 10) / 10;
   let moreNeededOneRollProb = 0;
-  for (let k = activeWhiteTargetHitsForDist + 1; k < neededCountDist.length; k += 1) {
-    moreNeededOneRollProb += neededCountDist[k]!;
+  for (let k = activeWhiteTargetHits + 1; k < neededCountDist.length; k += 1) {
+    moreNeededOneRollProb += neededCountDist[k] ?? 0;
   }
   moreNeededOneRollProb = Math.max(0, Math.min(1, moreNeededOneRollProb));
-  const moreNeededOneRollPct = Math.round(moreNeededOneRollProb * 1000) / 10;
+  const moreNeededOneRollPct = targetPercentage(moreNeededOneRollProb);
   const moreNeededRemainingPct =
     rerollsRemaining > 0
-      ? Math.round((1 - Math.pow(1 - moreNeededOneRollProb, rerollsRemaining)) * 1000) / 10
+      ? targetPercentage(-Math.expm1(rerollsRemaining * Math.log1p(-moreNeededOneRollProb)))
       : 0;
   const neededTargetBuckets: SparkWhiteCountBucket[] = (() => {
     if (selectedCandidates.length === 0 || neededCountDist.length === 0) return [];
@@ -3106,8 +3115,8 @@ export function computeSparkRerollOdds(params: {
       buckets.push({
         count: k,
         label: isTail ? `${k}+` : `${k}`,
-        pct: Math.round(prob * 1000) / 10,
-        cumAtLeastPct: Math.round(Math.min(1, cum) * 1000) / 10,
+        pct: targetPercentage(prob),
+        cumAtLeastPct: targetPercentage(Math.min(1, cum)),
         isOriginal: isTail ? currentWhiteHits >= k : currentWhiteHits === k,
         isCandidate: candidateRoll
           ? isTail
@@ -3247,8 +3256,6 @@ export function computeSparkRerollOdds(params: {
         } upgradeable to 3★`
       : null;
 
-  const activeWhiteTargetHits =
-    bestRollSource === 'candidate' ? candidateWhiteHits : currentWhiteHits;
   const activeRarity =
     bestRollSource === 'candidate' && candidateRarity ? candidateRarity : currentRarity;
 
@@ -3295,11 +3302,11 @@ export function computeSparkRerollOdds(params: {
   if (loopActive && coreTotalCount > 0) {
     if (matchedCoreNames.length > 0) {
       decisionReasons.push(
-        `Matched ${matchedCoreNames.length}/${coreTotalCount} core whites (${matchedCoreNames.join(', ')})`
+        `Matched ${matchedCoreNames.length}/${coreTotalCount} ${skillTier.core} whites (${matchedCoreNames.join(', ')})`
       );
     } else {
       decisionReasons.push(
-        `Missed all ${coreTotalCount} core whites (${missedCoreNames.slice(0, 3).join(', ')})`
+        `Missed all ${coreTotalCount} ${skillTier.core} whites (${missedCoreNames.slice(0, 3).join(', ')})`
       );
     }
   } else if (selectedWhiteCount > 0) {
@@ -3397,6 +3404,9 @@ export function computeSparkRerollOdds(params: {
 
 export function formatSparkPct(val: number): string {
   if (!Number.isFinite(val) || val <= 0) return '0%';
+  if (val < 0.01) return '<0.01%';
+  if (val < 0.1) return `${val.toFixed(2)}%`;
+
   return val >= 10 ? `${Math.round(val)}%` : `${val.toFixed(1)}%`;
 }
 

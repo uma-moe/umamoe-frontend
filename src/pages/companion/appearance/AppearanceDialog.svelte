@@ -43,7 +43,9 @@
   let confirmationTimer: ReturnType<typeof setTimeout> | undefined;
 
   function typeSize(event: Event) {
-    sizeDraft = (event.currentTarget as HTMLInputElement).value;
+    if (!(event.currentTarget instanceof HTMLInputElement)) return;
+
+    sizeDraft = event.currentTarget.value;
     const size = Number(sizeDraft);
     if (isTextSize(size)) ontext({ ...text, size });
   }

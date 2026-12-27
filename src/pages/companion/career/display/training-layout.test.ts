@@ -3,11 +3,21 @@ import {
   DEFAULT_TRAINING_ORDER,
   moveTrainingBlock,
   readTrainingOrder,
+  separateSummaries,
   trainingRows,
   type TrainingBlock
 } from './training-layout';
 
 describe('Career Helper layout', () => {
+  it('keeps summaries short while the other automatic cards share the available width', () => {
+    const rows = separateSummaries(
+      [['training', 'skills'], ['deck', 'scenario', 'details'], ['footer']],
+      (block) => block === 'skills' || block === 'deck' || block === 'footer'
+    );
+
+    expect(rows).toEqual([['training'], ['skills'], ['deck'], ['scenario', 'details'], ['footer']]);
+  });
+
   it('moves a panel across rows without changing the saved order until Apply', () => {
     const saved = [...DEFAULT_TRAINING_ORDER];
     const order = moveTrainingBlock(saved, 'training', 'deck');

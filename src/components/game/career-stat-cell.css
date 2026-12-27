@@ -42,6 +42,23 @@
   min-width: 0;
 }
 
+.numbers .stat-cell-row,
+.numbers .stat-cell-left,
+.large-value .stat-cell-row,
+.large-value .stat-cell-left {
+  flex-wrap: wrap;
+}
+
+.stat-cell.numbers .stat-short-label {
+  display: inline;
+  color: var(--bar-color);
+  font-size: 0.8em;
+}
+
+.numbers .stat-val {
+  color: var(--bar-color);
+}
+
 .stat-cell-right {
   display: inline-flex;
   align-items: center;
@@ -56,10 +73,18 @@
 }
 
 .stat-val {
-  font-size: var(--font-sm);
+  font-size: calc(var(--font-lg) * var(--stat-scale));
   font-weight: 800;
   line-height: 1;
   color: var(--color-text);
+}
+
+.stat-val.separate {
+  align-self: center;
+}
+
+.stat-cell-row:not(:has(.stat-cell-left > *, .stat-cell-right)) {
+  display: none;
 }
 
 .stat-cell-foot {
@@ -213,7 +238,7 @@
 }
 
 :global([data-stage-layout='tall']) .stat-val {
-  font-size: var(--font-sm);
+  font-size: calc(var(--font-sm) * var(--stat-scale));
 }
 
 :global([data-stage-layout='tall']) .stat-short-label,
@@ -243,7 +268,7 @@
 .standalone .stat-cell-row {
   min-height: 0;
   gap: 3px;
-  font-size: clamp(11px, min(11cqw, 38cqh), 36px);
+  font-size: clamp(var(--font-sm), min(11cqw, 38cqh), 36px);
 }
 
 .standalone .stat-cell-left {
@@ -256,7 +281,14 @@
   height: 1em;
 }
 
-.standalone .stat-val,
+.stat-cell.standalone .stat-val {
+  font-size: min(
+    calc(clamp(var(--font-sm), min(11cqw, 38cqh), 36px) * var(--stat-scale)),
+    34cqw,
+    53cqh
+  );
+}
+
 .standalone .stat-short-label,
 .standalone .stat-cap-inline,
 .standalone .stat-safe-tag,
@@ -266,7 +298,7 @@
 
 .standalone .stat-preview,
 .standalone .stat-rank {
-  font-size: max(8px, 0.66em);
+  font-size: max(var(--font-xs), 0.66em);
 }
 
 .standalone .stat-track {
@@ -274,7 +306,7 @@
 }
 
 .standalone .stat-cell-foot {
-  font-size: clamp(8px, min(6.7cqw, 23cqh), 20px);
+  font-size: clamp(var(--font-xs), min(6.7cqw, 23cqh), 20px);
 }
 
 .stat-full-label {
@@ -322,5 +354,14 @@
   .stat-icon-img,
   .stat-cap-inline {
     display: none;
+  }
+}
+
+@container cockpit (max-width: 26em) {
+  .stat-cell:not(.standalone) .stat-cell-row,
+  .stat-cell:not(.standalone) .stat-cell-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 }

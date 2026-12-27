@@ -1588,6 +1588,8 @@ describe('career-planner UmaLadder calculations', () => {
     expect(masterModel!.milestones.some((m) => m.kind === 'fans' && m.fanDeficit === 2999)).toBe(
       true
     );
+    expect(masterModel?.milestones.find((item) => item.kind === 'fans')?.isRace).toBe(false);
+    expect(masterModel?.milestones.find((item) => item.kind === 'goal')?.isRace).toBe(true);
     expect(
       masterModel!.scheduledRaces.map((r) => [r.turn, r.goalRequirement, r.fanDeficit])
     ).toEqual([
@@ -2315,6 +2317,27 @@ describe('career-planner UmaLadder calculations', () => {
     });
     expect(aoharuVm?.facilities[0]?.aoharuBurstCount).toBe(1);
     expect(aoharuVm?.facilities[0]?.aoharuSpiritCount).toBe(2);
+  });
+
+  it.each([
+    { scenarioId: 2, isRace: true },
+    { scenarioId: 3, isRace: false },
+    { scenarioId: 5, isRace: true },
+    { scenarioId: 7, isRace: false }
+  ])('classifies race markers for scenario $scenarioId', ({ scenarioId, isRace }) => {
+    const model = buildLiveCareerViewModel({
+      turn: { ...SAMPLE_CAREER_TURN, scenario_id: scenarioId },
+      packet: { ...SAMPLE_CAREER_PACKET, scenario_id: scenarioId },
+      catalog: makeTestCatalog(),
+      isSample: true
+    });
+
+    const events = model?.milestones.filter((item) => item.kind === 'scenario') ?? [];
+
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.every((event) => event.isRace === isRace)).toBe(true);
+    expect(model?.milestones.find((item) => item.kind === 'summer')?.isRace).toBe(false);
+    expect(model?.milestones.find((item) => item.kind === 'finale')?.isRace).toBe(true);
   });
 
   it('always emits discrete Finals race milestones at T74, T76, and T78 for 3-stage scenarios and single T78 GM Finals', () => {

@@ -1,4 +1,4 @@
-import { MAX_WIDGET_SOURCE } from '../widget';
+import { MAX_WIDGET_ERROR, MAX_WIDGET_HTML, MAX_WIDGET_SOURCE } from '../widget';
 
 export type WidgetRequest = { source: string; dataJson: string };
 export type WidgetResult = { ok: true; html: string } | { ok: false; error: string };
@@ -6,6 +6,27 @@ export type WidgetReply = WidgetResult | { stopped: string };
 
 const STARTUP_MS = 15_000;
 const RESPONSE_MS = 1_000;
+
+function isWidgetReply(value: unknown): value is WidgetReply {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if ('stopped' in value) {
+    return typeof value.stopped === 'string' && value.stopped.length <= MAX_WIDGET_ERROR;
+  }
+
+  if (!('ok' in value)) return false;
+  if (value.ok === true) {
+    return (
+      'html' in value && typeof value.html === 'string' && value.html.length <= MAX_WIDGET_HTML
+    );
+  }
+
+  return (
+    value.ok === false &&
+    'error' in value &&
+    typeof value.error === 'string' &&
+    value.error.length <= MAX_WIDGET_ERROR
+  );
+}
 
 export class WidgetRunner {
   #worker: Worker | null = null;
@@ -52,14 +73,20 @@ export class WidgetRunner {
         () => this.#fail('Widget runtime took too long to load.'),
         STARTUP_MS
       );
-      worker.onmessage = ({ data }: MessageEvent<'ready' | WidgetReply>) => {
+      worker.onmessage = ({ data }: MessageEvent<unknown>) => {
         if (worker !== this.#worker) return;
 
         clearTimeout(this.#timer);
-        if (data === 'ready') {
+        if (data === 'ready' && !this.#ready) {
           this.#ready = true;
+        } else if (!isWidgetReply(data)) {
+          this.#fail('Invalid widget response.');
+          return;
         } else if ('stopped' in data) {
           this.#fail(data.stopped);
+          return;
+        } else if (this.#running === null) {
+          this.#fail('Unexpected widget response.');
           return;
         } else {
           this.#running = null;

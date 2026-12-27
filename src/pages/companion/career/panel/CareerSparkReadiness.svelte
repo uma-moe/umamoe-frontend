@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { CAREER_STAT_KEYS } from '@/components/game/career-types';
   import { statIcon } from '@/lib/game-assets/art-links';
@@ -155,7 +156,7 @@
               onchange={(next) => onbucketchange(next as 'core' | 'flex')}
             />
           {:else}
-            <span>{activeLoopPreset.name} Core</span>
+            <span>{activeLoopPreset.name} {skillTier.core}</span>
           {/if}
         </div>
         <span class="spark-section-meta">
@@ -169,7 +170,7 @@
             class="spark-skill-row"
             class:is-learned={entry.status === 'learned'}
             class:is-hinted={entry.status === 'hinted'}
-            title={`${entry.name} (${entry.bucket === 'core' ? 'Core' : 'Flex'} in ${activeLoopPreset.name})`}
+            title={`${entry.name} (${skillTier[entry.bucket]} in ${activeLoopPreset.name})`}
           >
             <div class="spark-skill-main">
               <span
@@ -177,7 +178,7 @@
                 class:is-preset-core={entry.bucket === 'core'}
                 class:is-high={entry.bucket === 'flex'}
               >
-                {entry.bucket === 'core' ? 'Core' : 'Flex'}
+                {skillTier[entry.bucket]}
               </span>
               <strong class="spark-skill-name">
                 {entry.name}

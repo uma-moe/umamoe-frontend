@@ -8,6 +8,7 @@
   import { isWidgetId, type HudWidget, type WidgetId } from '../widgets/widget';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import TrainingPlacement from './TrainingPlacement.svelte';
+  import type { TrainingCards } from './training-display';
   import {
     GRID_COLUMN_STEPS,
     GRID_ROW_STEPS,
@@ -30,12 +31,15 @@
     TRAINING_BLOCK_LABELS,
     TRAINING_BLOCKS,
     isStatBlock,
+    type BuiltInBlock,
     type TrainingBlock,
     type TrainingSection
   } from './training-layout';
 
   interface Props {
     layout: CompanionStageLayout;
+    cards: TrainingCards;
+    oncard: (block: BuiltInBlock) => void;
     actions: Snippet;
     rows: TrainingSection[][];
     blocks: Record<TrainingSection, Snippet | undefined>;
@@ -71,6 +75,8 @@
 
   let {
     layout,
+    cards,
+    oncard,
     actions,
     rows,
     blocks,
@@ -90,6 +96,7 @@
 
   const patternId = $props.id();
   let root: HTMLDivElement;
+  let gridWidth = $state(0);
   let drag = $state.raw<Drag | null>(null);
   let target = $state.raw<GridRect | null>(null);
   let keyboard = $state.raw<{ block: TrainingBlock; handle: GridHandle } | null>(null);
@@ -115,7 +122,7 @@
     ...widgetIds
   ]);
   const base = $derived(
-    populateTrainingGrid({ rows, layout, grid, stats: detached, widgets: widgetIds })
+    populateTrainingGrid({ rows, layout, grid, gridWidth, stats: detached, widgets: widgetIds })
   );
   const overlaps = $derived(overlappingBlocks(base));
   const layerItems = $derived(overlaps.map((id) => ({ id, label: panelName(id) })));
@@ -389,6 +396,7 @@
 
 <div
   bind:this={root}
+  bind:clientWidth={gridWidth}
   class="panel-grid"
   role="group"
   aria-label="Career panels"
@@ -515,6 +523,16 @@
               <span>{name}</span>
             </button>
             <span class="size">{rect.w} × {rect.h}</span>
+            {#if !isWidgetId(block)}
+              <Button
+                icon="tune"
+                variant="ghost"
+                size="sm"
+                ariaLabel={`Customize ${name}`}
+                title={`Customize ${name}`}
+                onclick={() => oncard(block)}
+              />
+            {/if}
             {#if block !== 'header'}
               <Button
                 icon="eye-off"
@@ -571,6 +589,7 @@
         {:else}
           <TrainingPanelContent
             {block}
+            card={cards[block]}
             headerWithoutStats={block === 'header' && (split || !stats.length)}
             {editing}
             {onedit}

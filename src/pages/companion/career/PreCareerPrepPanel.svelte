@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import type { IconName } from '@/components/icon-types';
   import Icon from '@/components/Icon.svelte';
@@ -191,9 +192,9 @@
 
   const skillSummary = $derived.by(() => {
     const parts: string[] = [];
-    if (skillData?.core.length) parts.push(`${skillData.core.length} core`);
-    if (skillData?.bonus.length) parts.push(`${skillData.bonus.length} good`);
-    if (skillData?.block.length) parts.push(`${skillData.block.length} skip`);
+    if (skillData?.core.length) parts.push(`${skillData.core.length} ${skillTier.core}`);
+    if (skillData?.bonus.length) parts.push(`${skillData.bonus.length} ${skillTier.bonus}`);
+    if (skillData?.block.length) parts.push(`${skillData.block.length} ${skillTier.block}`);
 
     return parts.join(' / ');
   });
@@ -774,7 +775,7 @@
       {#if skillData?.core.length}
         <div class="core">
           <SkillPreview
-            label="Core skills"
+            label={`${skillTier.core} skills`}
             ids={skillData.core}
             catalog={skillsCatalog}
           />

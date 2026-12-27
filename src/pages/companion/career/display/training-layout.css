@@ -25,8 +25,8 @@
   border-left: 1px solid var(--border-subtle);
 }
 
-[data-training-block='training'] {
-  min-width: 492px;
+[data-training-block='training']:not(.summary) {
+  min-width: min(100%, max(460px, 35em));
 }
 
 [data-training-block='skills'] {
@@ -45,7 +45,11 @@
   flex-grow: 1.15;
 }
 
-.docked [data-training-block='skills'] {
+[data-training-block].summary {
+  min-height: 38px;
+}
+
+.docked [data-training-block='skills']:not(.summary) {
   min-height: 400px;
 }
 

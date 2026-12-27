@@ -1,3 +1,4 @@
+import { skillTier } from '@/lib/game-data/skills/skill-priorities';
 import type { LiveSparkReadiness } from '../career-sparks';
 
 export function readinessBadgeTone(
@@ -16,7 +17,7 @@ export function scenarioMatchLabel(match: LiveSparkReadiness['scenarioFit']['loo
 }
 
 export function loopTierLabel(tier: 'core' | 'high' | 'situational'): string {
-  if (tier === 'core') return 'Core';
+  if (tier === 'core') return skillTier.core;
   if (tier === 'high') return 'High';
   return 'Sit';
 }

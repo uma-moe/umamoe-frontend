@@ -17,6 +17,7 @@
     type CompanionText
   } from './appearance/appearance';
   import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
+  import type { BuiltInBlock } from './career/display/training-layout';
   import WidgetEditor from './career/widgets/WidgetEditor.svelte';
   import type { HudWidget } from './career/widgets/widget';
   import {
@@ -113,12 +114,13 @@
   let stageNaturalHeight = $state(900);
   let careerCockpitActive = $state(false);
   let appearanceOpen = $state(false);
-  let companionText = $state.raw(loadCompanionText());
-  let textSaveFailed = $state(false);
+  let appearance = $state.raw(loadCompanionText());
+  let appearanceSaveFailed = $state(false);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
   let editingHeights = $state<TrainingDisplay['fitHeights']>({});
   let layoutDraft = $state.raw<TrainingDisplay | null>(null);
   let displayDraft = $state<TrainingDisplay | null>(null);
+  let displayTarget = $state<BuiltInBlock | 'hud'>();
   let widgetPreview = $state.raw<(() => string) | null>(null);
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
@@ -131,14 +133,16 @@
   const session = new CompanionBridgeSession();
   const heightStabilizer = createStageHeightStabilizer(900);
   const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
-  const weightStyle = $derived(TEXT_WEIGHT_STYLES[companionText.weight]);
+  const weightStyle = $derived(TEXT_WEIGHT_STYLES[appearance.weight]);
   const windowOpacity = $derived(
     session.connectionState === 'connected' ? (session.desktopStatus?.windowOpacity ?? null) : null
   );
 
-  function changeText(next: CompanionText) {
-    companionText = next;
-    textSaveFailed = !saveCompanionText(next);
+  function changeAppearance(next: CompanionText) {
+    if (appearance.size !== next.size) heightStabilizer.reset();
+
+    appearance = next;
+    appearanceSaveFailed = !saveCompanionText(next);
   }
 
   function saveDisplay(next: TrainingDisplay) {
@@ -172,7 +176,8 @@
     if (layoutDraft) layoutDraft = resetTrainingLayout(layoutDraft, stageLayout);
   }
 
-  function customizeTraining() {
+  function customizeTraining(target?: BuiltInBlock | 'hud') {
+    displayTarget = target;
     displayDraft = readTrainingDisplay(layoutDraft ?? trainingDisplay);
   }
 
@@ -201,10 +206,10 @@
   const hasLiveCareer = $derived(liveCareerPresence.hasActivity);
   const liveTurnNumber = $derived(liveCareerPresence.turnNumber);
   const fitViewportHeight = $derived(
-    activeTab === 'career' && careerEndView !== 'reroll' && (hasLiveCareer || careerCockpitActive)
+    activeTab === 'career' && (careerEndView !== null || hasLiveCareer || careerCockpitActive)
   );
   const stageLayout = $derived(
-    chooseCompanionStageLayout(availWidth, windowHeight, fitViewportHeight)
+    chooseCompanionStageLayout(availWidth, windowHeight, fitViewportHeight, appearance.size)
   );
   const fillsWindow = $derived(fitViewportHeight && careerEndView === 'finish');
   const layoutFitHeight = $derived.by(() => {
@@ -224,11 +229,13 @@
   );
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const editingLayout = $derived(layoutDraft !== null);
-  const previewingVisibility = $derived(editingLayout && displayDraft !== null);
+  const previewingDisplay = $derived(
+    displayDraft !== null && activeTab === 'career' && careerCockpitActive
+  );
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived.by(() => {
     if (!fitViewportHeight) return 1;
-    if (!previewingVisibility || !viewportBox || !stageHeight) return stageGeometry.scale;
+    if (!previewingDisplay || !viewportBox || !stageHeight) return stageGeometry.scale;
 
     // Fit the existing grid beside the dialog without switching layouts or moving panels.
     return Math.min(
@@ -294,7 +301,9 @@
     let overlayHeight = 0;
     const overlays = stageEl.querySelectorAll<HTMLElement>('[data-companion-overlay]');
     for (const overlay of overlays) {
-      overlayHeight += overlay.offsetHeight + 6;
+      const parent = overlay.parentElement;
+      const gap = parent ? parseFloat(getComputedStyle(parent).rowGap) || 0 : 0;
+      overlayHeight += overlay.offsetHeight + gap;
     }
 
     // On the first switch to the other layout, measure it once before its panels move.
@@ -500,6 +509,13 @@
   });
 
   $effect(() => {
+    if (activeTab !== 'career') {
+      careerCockpitActive = false;
+      careerEndView = null;
+    }
+  });
+
+  $effect(() => {
     if (!hasLiveCareer) {
       autoJumpedToCareer = false;
       return;
@@ -673,7 +689,7 @@
         bind:this={viewportEl}
         bind:contentRect={viewportBox}
         class="companion-viewport"
-        class:companion-viewport--preview={previewingVisibility}
+        class:companion-viewport--preview={previewingDisplay}
       >
         <main
           bind:this={stageEl}
@@ -684,8 +700,9 @@
             activeTab !== 'races'}
           class:companion-shell--races={activeTab === 'races'}
           class:companion-shell--records={recordsTab}
+          class:companion-shell--results={careerEndView !== null}
           data-companion-stage
-          style:--companion-text-size={`${companionText.size}px`}
+          style:--companion-text-size={`${appearance.size}px`}
           style:font-weight={weightStyle.weight}
           style:-webkit-text-stroke-width={weightStyle.stroke}
           data-stage-layout={stageLayout}
@@ -778,7 +795,7 @@
             <CompanionBridgePanel
               {session}
               onAppearance={() => (appearanceOpen = true)}
-              onCustomizeTraining={customizeTraining}
+              onCustomizeTraining={() => customizeTraining()}
               accountId={selectedAccountId}
               isSignedIn={Boolean($authUser)}
               {companionToken}
@@ -846,10 +863,10 @@
 
         {#if appearanceOpen}
           <AppearanceDialog
-            text={companionText}
-            {textSaveFailed}
+            text={appearance}
+            textSaveFailed={appearanceSaveFailed}
             {windowOpacity}
-            ontext={changeText}
+            ontext={changeAppearance}
             onopacity={(value) => session.updateDesktopSettings({ windowOpacity: value })}
             onclose={() => (appearanceOpen = false)}
           />
@@ -866,7 +883,8 @@
         {#if displayDraft}
           <TrainingDisplayDialog
             bind:draft={displayDraft}
-            visibilityOnly={previewingVisibility}
+            initialTarget={displayTarget}
+            {editingLayout}
             onapply={applyTrainingDisplay}
             onclose={() => (displayDraft = null)}
           />

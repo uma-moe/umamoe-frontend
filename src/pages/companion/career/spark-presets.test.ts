@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { SkillData } from '@/lib/game-data/skills/skills';
 import { DEMO_FINISH_SKILL_CATALOG } from './career-end-demos';
 import {
   computeSparkRerollOdds,
   SAMPLE_CAREER_FACTORS,
-  SAMPLE_FACTORS_CATALOG
+  SAMPLE_FACTORS_CATALOG,
+  type SparkRerollTargets
 } from './career-sparks';
 import {
   buildPresetMidCareerChecklist,
@@ -13,11 +15,86 @@ import {
   deriveWantedWhiteKeysFromPreset,
   DUMMY_SPARK_PRESETS,
   encodeSparkPresetCode,
+  GENERAL_SPARK_PRESET,
   matchPresetSkillToCandidate
 } from './spark-presets';
 
+describe('skill list rerolls', () => {
+  const skillsCatalog = new Map<number, SkillData>([
+    [
+      200331,
+      { skill_id: 200331, name: 'Professor of Curvature', rarity: 2, icon: 'utx_ico_skill_20012' }
+    ],
+    [200332, { skill_id: 200332, name: 'Corner Adept ○', rarity: 1, icon: 'utx_ico_skill_20011' }],
+    [
+      200352,
+      { skill_id: 200352, name: 'Straightaway Adept', rarity: 1, icon: 'utx_ico_skill_20011' }
+    ]
+  ]);
+  const targets: SparkRerollTargets = {
+    priority: 'whites',
+    wantedBlueStats: new Set<number>(),
+    wantedPinkKeys: new Set()
+  };
+
+  function oddsForList(current: number[], candidate: number[] = []) {
+    const factors = {
+      ...SAMPLE_CAREER_FACTORS,
+      skill_ids: [200331, 200352, 200462],
+      factors: current,
+      candidate_factors: candidate,
+      max_reroll_count: 2
+    };
+    const run = { factors, factorsCatalog: SAMPLE_FACTORS_CATALOG, skillsCatalog };
+    const available = computeSparkRerollOdds({ ...run, targets });
+    const wantedWhiteKeys = deriveWantedWhiteKeysFromPreset({
+      preset: {
+        ...GENERAL_SPARK_PRESET,
+        skill_ids: [200352],
+        nice_skill_ids: [200332],
+        avoid_skill_ids: [200462]
+      },
+      scenarioId: factors.scenario_id,
+      candidates: available.whiteCandidates,
+      skillsCatalog
+    });
+
+    return computeSparkRerollOdds({
+      ...run,
+      targets: { ...targets, wantedWhiteKeys },
+      preferTargetCount: true
+    });
+  }
+
+  it.each([
+    ['Core', 2003502],
+    ['Good', 2003302]
+  ] as const)('beating a single %s hit requires both the 20% and 40% sparks', (_, hit) => {
+    const odds = oddsForList([hit, 2004602]);
+
+    expect(odds.loopTargets.selectedWhiteCount).toBe(2);
+    expect(odds.loopTargets.currentWhiteHits).toBe(1);
+    expect(odds.moreNeededOneRollPct).toBe(8);
+    expect(odds.moreNeededRemainingPct).toBe(15.4);
+  });
+
+  it('counts either target as an improvement when only a Skip spark rolled', () => {
+    const odds = oddsForList([2004602]);
+
+    expect(odds.loopTargets.currentWhiteHits).toBe(0);
+    expect(odds.moreNeededOneRollPct).toBe(52);
+  });
+
+  it('compares against the roll with more targets even if the other has more stars', () => {
+    const odds = oddsForList([103, 3202, 2003302, 2004602], [401, 2003302, 2003502]);
+
+    expect(odds.bestRollSource).toBe('candidate');
+    expect(odds.moreNeededOneRollPct).toBe(0);
+  });
+});
+
 describe('spark-presets UMAMOE1 codec and dummy provider', () => {
-  it('decodes UMAMOE1 preset codes with Core, Flex, Ban, Scenario spark bases, and flags', () => {
+  it('decodes UMAMOE1 preset codes with Core, Good, Skip, scenario spark bases and flags', () => {
     const code =
       'UMAMOE1.eyJuIjoidGVzdCIsInMiOlsyMDE0MTEsMjAxNDgyLDIwMTcwMiwyMDI2NzIsMjAwNDgyLDIwMjI3Ml0sImkiOlsyMDI3MDIsMjAyMTkyLDIwMTY5MiwyMDIwNjEsMjAyMzgyLDIwMDA3MiwyMDIyNTIsMjAxNDIxXSwiYSI6WzIwMjQxMiwyMDI1MjIsMjAwMjIyLDIwMDI4MiwyMDEwNjFdLCJiIjpbMzAwMDEwLDMwMDAyMCwzMDAwMzAsMzAwMDQwLDMwMDA1MF0sInUiOlsxLDFdfQ';
     const preset = decodeSparkPresetCode(code);

@@ -1050,7 +1050,7 @@
   }
 
   .scenario-head {
-    --control-height: 24px;
+    --control-height: var(--companion-control-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -1222,13 +1222,13 @@
   }
 
   .gm-view-switch {
-    --segmented-compact-height: 22px;
+    --segmented-compact-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
   }
 
   :global([data-stage-layout='tall']) .gm-view-switch {
-    --segmented-compact-height: 20px;
+    --segmented-compact-height: var(--companion-control-height);
   }
 
   .gm-view-switch :global(.segments.compact button) {

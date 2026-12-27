@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import DataTable from '@/components/data/DataTable.svelte';
@@ -21,7 +22,7 @@
   let { coverage, catalog, supportCardName, onNavigate }: Props = $props();
 
   const uid = $props.id();
-  const tiers = { core: 'Core', bonus: 'Good', spark: 'Spark' };
+  const tiers = { core: skillTier.core, bonus: skillTier.bonus, spark: 'Spark' };
 
   let width = $state(640);
   let open = $state(false);

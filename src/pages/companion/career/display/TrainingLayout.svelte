@@ -4,11 +4,21 @@
   import type { CompanionStageLayout } from '../../companion-scale';
   import type { HudWidget } from '../widgets/widget';
   import TrainingPanelGrid from './TrainingPanelGrid.svelte';
+  import TrainingPanelContent from './TrainingPanelContent.svelte';
+  import type { TrainingCards } from './training-display';
   import type { TrainingGrid } from './training-grid';
-  import { trainingRows, type TrainingBlock, type TrainingSection } from './training-layout';
+  import {
+    separateSummaries,
+    trainingRows,
+    type BuiltInBlock,
+    type TrainingBlock,
+    type TrainingSection
+  } from './training-layout';
 
   interface Props {
     layout: CompanionStageLayout;
+    cards: TrainingCards;
+    oncard: (block: BuiltInBlock) => void;
     actions: Snippet;
     order: TrainingSection[];
     blocks: Record<TrainingSection, Snippet | undefined>;
@@ -28,6 +38,8 @@
 
   let {
     layout,
+    cards,
+    oncard,
     actions,
     order,
     blocks,
@@ -50,11 +62,16 @@
   const rows = $derived(
     trainingRows({ layout, order, editing: useGrid, visible: (block) => Boolean(blocks[block]) })
   );
+  const automaticRows = $derived(
+    separateSummaries(rows, (block) => cards[block]?.detail === 'summary')
+  );
 </script>
 
 {#if useGrid}
   <TrainingPanelGrid
     {layout}
+    {cards}
+    {oncard}
     {actions}
     {rows}
     {blocks}
@@ -72,16 +89,37 @@
     {oncancel}
   />
 {:else}
-  {#each rows as row (row[0])}
+  {#each automaticRows as row (row[0])}
     <div
       class="training-row"
+      data-companion-overlay={row[0] === 'spotlight' ? 'spotlight' : undefined}
       class:docked={layout === 'tall'}
     >
       {#each row as block (block)}
-        <div data-training-block={block}>
-          <div class="panel-body">
-            {@render blocks[block]?.()}
-          </div>
+        {@const card = cards[block]}
+        <div
+          data-training-block={block}
+          class:summary={card?.detail === 'summary'}
+        >
+          {#if card?.detail === 'summary'}
+            <TrainingPanelContent
+              {block}
+              {card}
+              {onedit}
+              editing={false}
+              summary={summaries[block]}
+            >
+              {@render blocks[block]?.()}
+            </TrainingPanelContent>
+          {:else}
+            <div
+              class="panel-body"
+              data-card-text={card?.size}
+              style:--card-text-scale={card?.size === undefined ? undefined : card.size / 100}
+            >
+              {@render blocks[block]?.()}
+            </div>
+          {/if}
         </div>
       {/each}
     </div>

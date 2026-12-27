@@ -1,44 +1,45 @@
-<script lang="ts">
+<script
+  lang="ts"
+  generics="Key extends string"
+>
   import { onDestroy, tick } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import {
-    TRAINING_BLOCK_LABELS,
-    moveTrainingBlock,
-    type TrainingSection
-  } from './training-layout';
+  import { moveTrainingBlock } from './training-layout';
 
   interface Props {
-    order: TrainingSection[];
-    onchange: (next: TrainingSection[]) => void;
+    order: Key[];
+    labels: Record<Key, string>;
+    matrix?: boolean;
+    onchange: (next: Key[]) => void;
   }
 
   interface Drag {
-    source: TrainingSection;
+    source: Key;
     pointerId: number;
     startY: number;
     viewport: HTMLElement | null;
   }
 
   const instructionsId = $props.id();
-  let { order, onchange }: Props = $props();
+  let { order, labels, matrix = false, onchange }: Props = $props();
 
   let list: HTMLOListElement;
   let drag = $state.raw<Drag | null>(null);
-  let target = $state<TrainingSection | null>(null);
+  let target = $state<Key | null>(null);
   let announcement = $state('');
   let pointerY = 0;
   let frame: number | undefined;
 
   const preview = $derived(drag && target ? moveTrainingBlock(order, drag.source, target) : order);
 
-  async function move(source: TrainingSection, destination: TrainingSection | undefined) {
+  async function move(source: Key, destination: Key | undefined) {
     if (!destination || destination === source) return;
 
     const next = moveTrainingBlock(order, source, destination);
     const index = next.indexOf(source);
     onchange(next);
-    announcement = `${TRAINING_BLOCK_LABELS[source]} moved to position ${index + 1} of ${next.length}.`;
+    announcement = `${labels[source]} moved to position ${index + 1} of ${next.length}.`;
 
     await tick();
     const row = list?.children.item(index);
@@ -46,7 +47,7 @@
     row?.scrollIntoView({ block: 'nearest' });
   }
 
-  function moveWithKey(event: KeyboardEvent, source: TrainingSection, index: number) {
+  function moveWithKey(event: KeyboardEvent, source: Key, index: number) {
     if (drag || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
 
     event.preventDefault();
@@ -54,7 +55,7 @@
     void move(source, order[index + step]);
   }
 
-  function beginDrag(event: PointerEvent, source: TrainingSection) {
+  function beginDrag(event: PointerEvent, source: Key) {
     if (drag || event.button !== 0 || !event.isPrimary) return;
 
     event.preventDefault();
@@ -135,11 +136,15 @@
 
 <p class="instructions">
   <span id={instructionsId}>Drag a handle or use the up and down arrows.</span>
-  Panels sit side by side where space allows. Hidden panels keep their position.
+  {#if matrix}
+    Hidden rows keep their position.
+  {:else}
+    Panels sit side by side where space allows. Hidden panels keep their position.
+  {/if}
 </p>
 <ol
   bind:this={list}
-  aria-label="Training panel order"
+  aria-label={matrix ? 'Matrix row order' : 'Training panel order'}
   class:dragging={drag !== null}
   onpointermove={dragOver}
   onpointerup={drop}
@@ -147,7 +152,7 @@
   onlostpointercapture={cancelDrag}
 >
   {#each preview as block, index (block)}
-    {@const label = TRAINING_BLOCK_LABELS[block]}
+    {@const label = labels[block]}
     <li class:moving={drag?.source === block}>
       <button
         type="button"

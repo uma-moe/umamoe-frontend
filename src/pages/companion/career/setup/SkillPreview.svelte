@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import Button from '@/components/controls/Button.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
   import SkillPoints from '@/components/game/SkillPoints.svelte';
@@ -44,11 +45,11 @@
     class:overview
   >
     <header
-      class:core={label.startsWith('Core')}
-      class:good={label === 'Good'}
-      class:skip={label === 'Skip'}
+      class:core={label.startsWith(skillTier.core)}
+      class:good={label === skillTier.bonus}
+      class:skip={label === skillTier.block}
     >
-      <strong>{!overview && label === 'Core skills' ? 'Core' : label}</strong>
+      <strong>{!overview && label === `${skillTier.core} skills` ? skillTier.core : label}</strong>
       <span>{ids.length}</span>
       {#if points != null}
         <SkillPoints value={points} />

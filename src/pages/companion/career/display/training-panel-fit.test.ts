@@ -3,6 +3,14 @@ import { fitTrainingPanel } from './training-panel-fit';
 import { DEFAULT_TRAINING_ORDER } from './training-layout';
 
 describe('Adaptive training panels', () => {
+  it('lets players keep a summary in a large panel or read a full panel by scrolling', () => {
+    const summary = fitTrainingPanel('skills', 1024, 600, 'summary');
+    const full = fitTrainingPanel('training', 110, 64, 'full');
+
+    expect(summary.compact).toBe(true);
+    expect(full).toEqual({ compact: false, zoom: 1 });
+  });
+
   it.each(DEFAULT_TRAINING_ORDER)('enlarges %s when there is room on both axes', (panel) => {
     const fit = fitTrainingPanel(panel, 1024, 600);
 
@@ -15,8 +23,18 @@ describe('Adaptive training panels', () => {
     expect(fitTrainingPanel(panel, 110, 32).compact).toBe(true);
   });
 
-  it('uses the available width to scale down the training table', () => {
-    expect(fitTrainingPanel('training', 400, 375)).toEqual({ compact: false, zoom: 0.8 });
+  it.each(['header', 'status', 'training'] as const)('keeps %s readable on a phone', (panel) => {
+    expect(fitTrainingPanel(panel, 320, 225)).toEqual({ compact: false, zoom: 1 });
+    expect(fitTrainingPanel(panel, 160, 225).compact).toBe(true);
+  });
+
+  it.each(DEFAULT_TRAINING_ORDER)('never shrinks %s below the selected text size', (panel) => {
+    expect(fitTrainingPanel(panel, 320, 155).zoom).toBe(1);
+  });
+
+  it('keeps the timeline interactive in a single row', () => {
+    expect(fitTrainingPanel('timeline', 320, 38)).toEqual({ compact: false, zoom: 1 });
+    expect(fitTrainingPanel('timeline', 320, 24).compact).toBe(true);
   });
 
   it('reserves room for full training rows before increasing the zoom', () => {
@@ -31,7 +49,7 @@ describe('Adaptive training panels', () => {
   });
 
   it('keeps a short skill list scrollable until its controls no longer fit', () => {
-    expect(fitTrainingPanel('skills', 400, 128)).toEqual({ compact: false, zoom: 0.72 });
+    expect(fitTrainingPanel('skills', 400, 128)).toEqual({ compact: false, zoom: 1 });
     expect(fitTrainingPanel('skills', 400, 80).compact).toBe(true);
   });
 });

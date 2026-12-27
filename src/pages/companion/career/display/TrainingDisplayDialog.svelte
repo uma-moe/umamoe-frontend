@@ -1,20 +1,33 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Checkbox from '@/components/controls/Checkbox.svelte';
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Tabs from '@/components/navigation/Tabs.svelte';
   import { CAREER_STAT_KEYS, CAREER_STAT_LABELS } from '@/components/game/career-types';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import TrainingLayoutEditor from './TrainingLayoutEditor.svelte';
-  import { OFFER_DETAILS, readTrainingDisplay, type TrainingDisplay } from './training-display';
+  import TrainingCardEditor from './TrainingCardEditor.svelte';
+  import HudNumberEditor from './HudNumberEditor.svelte';
+  import { readHudNumbers } from './hud-numbers';
+  import { TRAINING_BLOCK_LABELS, type BuiltInBlock } from './training-layout';
+  import { HUD_SECTIONS } from './hud-options';
+  import {
+    OFFER_DETAILS,
+    readHud,
+    readTrainingDisplay,
+    type TrainingDisplay
+  } from './training-display';
 
   interface Props {
     draft: TrainingDisplay;
-    visibilityOnly?: boolean;
+    initialTarget?: BuiltInBlock | 'hud';
+    editingLayout: boolean;
     onapply: (next: TrainingDisplay) => void;
     onclose: () => void;
   }
 
-  let { draft = $bindable(), visibilityOnly = false, onapply, onclose }: Props = $props();
+  let { draft = $bindable(), initialTarget, editingLayout, onapply, onclose }: Props = $props();
 
   function options<Key extends string>(labels: Record<Key, string>) {
     const items: { key: Key; label: string }[] = [];
@@ -73,12 +86,18 @@
     inspiration: 'Inspiration timer'
   });
 
-  const tabs = [
+  const tabs = $derived([
+    { id: 'hud', label: 'HUD' },
+    { id: 'numbers', label: 'Numbers' },
     { id: 'visibility', label: 'Visibility' },
-    { id: 'layout', label: 'Layout' }
-  ];
+    { id: 'cards', label: 'Cards' },
+    ...(editingLayout ? [] : [{ id: 'layout', label: 'Layout' }])
+  ]);
 
-  let tab = $state('visibility');
+  const initialCard = untrack(() => (initialTarget === 'hud' ? undefined : initialTarget));
+  const defaultTab = untrack(() => (initialTarget === 'hud' ? 'hud' : 'visibility'));
+  let tab = $state<string>(initialCard ? 'cards' : defaultTab);
+  let card = $state<BuiltInBlock>(initialCard ?? 'training');
   const selectedDetails = $derived(OFFER_DETAILS.filter((key) => draft.rows[key]));
 </script>
 
@@ -86,24 +105,59 @@
   open
   compact
   title="Customize training"
-  description={visibilityOnly ? 'Apply, then Done to save' : 'Saved in this browser'}
+  description={editingLayout ? 'Apply, then Done to save' : 'Saved in this browser'}
   maxWidth="600px"
   maxHeight="92dvh"
   {onclose}
 >
-  {#if !visibilityOnly}
-    <div class="display-tabs">
-      <Tabs
-        label="Training display"
-        items={tabs}
-        value={tab}
-        variant="pills"
-        compact
-        onchange={(next) => (tab = next)}
-      />
+  <div class="display-tabs">
+    <Tabs
+      label="Training display"
+      items={tabs}
+      value={tab}
+      variant="pills"
+      compact
+      onchange={(next) => (tab = next)}
+    />
+  </div>
+  {#if tab === 'hud'}
+    <div class="display-options hud-options">
+      {#each HUD_SECTIONS as section (section.view)}
+        <fieldset>
+          <legend>
+            <span class="hud-mode">
+              {section.label}
+              {#if section.modes}
+                <SegmentedControl
+                  compact
+                  label={section.label}
+                  options={section.modes}
+                  bind:value={draft.hud[section.view]}
+                />
+              {/if}
+            </span>
+          </legend>
+          {#each section.readings as item (item.key)}
+            <Checkbox
+              id={`hud-${item.key}`}
+              label={item.label}
+              bind:checked={draft.hud.show[item.key]}
+            />
+          {/each}
+        </fieldset>
+      {/each}
     </div>
-  {/if}
-  {#if !visibilityOnly && tab === 'layout'}
+  {:else if tab === 'numbers'}
+    <HudNumberEditor
+      bind:numbers={draft.numbers}
+      bind:showBonds={draft.hud.show.bondValues}
+    />
+  {:else if tab === 'cards'}
+    <TrainingCardEditor
+      bind:card
+      bind:cards={draft.cards}
+    />
+  {:else if !editingLayout && tab === 'layout'}
     {#if draft.grids.wide || draft.grids.tall}
       <p>Use Edit layout beside Tools in Career Helper to move or resize panels.</p>
       <Button
@@ -119,6 +173,7 @@
     {:else}
       <TrainingLayoutEditor
         order={draft.order}
+        labels={TRAINING_BLOCK_LABELS}
         onchange={(order) => (draft.order = order)}
       />
     {/if}
@@ -191,13 +246,40 @@
   {/if}
 
   {#snippet actions()}
-    <Button
-      variant="ghost"
-      size="sm"
-      onclick={() => (draft = readTrainingDisplay({ widgets: draft.widgets }))}
-    >
-      Reset defaults
-    </Button>
+    {#if tab === 'hud'}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => (draft.hud = readHud(null))}
+      >
+        Reset HUD
+      </Button>
+    {:else if tab === 'numbers'}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => (draft.numbers = readHudNumbers(null))}
+      >
+        Reset numbers
+      </Button>
+    {:else if tab === 'cards'}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!draft.cards[card]}
+        onclick={() => delete draft.cards[card]}
+      >
+        Reset card
+      </Button>
+    {:else}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => (draft = readTrainingDisplay({ widgets: draft.widgets }))}
+      >
+        Reset defaults
+      </Button>
+    {/if}
     <Button
       variant="secondary"
       size="sm"

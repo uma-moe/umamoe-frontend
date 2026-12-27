@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_WIDGET_SOURCE } from '../widget';
-import { WidgetRunner, type WidgetReply } from './widget-runner';
+import { WidgetRunner } from './widget-runner';
 
 class TestWorker {
   static instances: TestWorker[] = [];
   postMessage = vi.fn();
   terminate = vi.fn();
-  onmessage?: (message: { data: WidgetReply | 'ready' }) => void;
+  onmessage?: (message: { data: unknown }) => void;
   onerror?: () => void;
 
   constructor() {
@@ -121,6 +121,25 @@ describe('widget updates', () => {
       error: expect.stringContaining('load')
     });
   });
+
+  it.each([null, 'ready', { ok: true, html: 5 }, { ok: true, html: 'a'.repeat(32769) }])(
+    'pauses the widget on an invalid reply (%#)',
+    (data) => {
+      runner.update('code', '{}');
+      const worker = TestWorker.latest();
+      worker.onmessage?.({ data: 'ready' });
+
+      worker.onmessage?.({ data });
+      runner.update('code', 'next');
+
+      expect(worker.terminate).toHaveBeenCalledOnce();
+      expect(onresult).toHaveBeenCalledExactlyOnceWith({
+        ok: false,
+        error: 'Invalid widget response.'
+      });
+      expect(TestWorker.instances).toHaveLength(1);
+    }
+  );
 
   it('rejects oversized source before launching the worker', () => {
     runner.update('x'.repeat(MAX_WIDGET_SOURCE + 1), '{}');

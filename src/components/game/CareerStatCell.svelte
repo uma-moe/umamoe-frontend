@@ -5,9 +5,13 @@
     type CareerStatBarData
   } from '@/pages/companion/career/career-planner';
   import { CAREER_STAT_LABELS } from './career-types';
+  import type { HudDisplay } from '@/pages/companion/career/display/training-display';
+  import type { NumberStyle } from '@/pages/companion/career/display/hud-numbers';
 
   interface Props {
     bar: CareerStatBarData;
+    hud: HudDisplay;
+    numberStyle: NumberStyle;
     projectedDelta?: number;
     projectedRawDelta?: number;
     endingBonus: boolean;
@@ -17,6 +21,8 @@
 
   let {
     bar,
+    hud,
+    numberStyle,
     projectedDelta,
     projectedRawDelta,
     endingBonus,
@@ -29,7 +35,8 @@
 
   const label = $derived(CAREER_STAT_LABELS[bar.key].full);
   const rankSrc = $derived(statusRankIcon(bar.rank.iconIndex));
-  const delta = $derived(projectedRawDelta ?? projectedDelta ?? 0);
+  const delta = $derived(hud.show.statChanges ? (projectedRawDelta ?? projectedDelta ?? 0) : 0);
+  const numbers = $derived(hud.stats === 'numbers');
   const signedDelta = $derived(delta > 0 ? `+${delta}` : String(delta));
   const previewValue = $derived(
     delta === 0 ? bar.value : Math.min(bar.cap, Math.max(0, bar.value + delta))
@@ -70,6 +77,9 @@
 <div
   class="stat-cell"
   class:standalone
+  class:numbers
+  class:large-value={numberStyle.size > 130}
+  style:--stat-scale={numberStyle.size / 100}
   class:is-previewing={delta !== 0}
   class:is-overcap-warn={nearSafeCap}
   class:is-overcap-danger={overSafeCap}
@@ -79,9 +89,15 @@
   aria-label={label}
   title={tooltip}
 >
+  {#if numberStyle.position === 'start'}
+    <strong class="stat-val separate">{bar.value}</strong>
+  {/if}
   <div class="stat-cell-row">
     <span class="stat-cell-left">
-      {#if !statIconFailed}
+      {#if numbers}
+        <span class="stat-short-label">{bar.shortLabel}</span>
+      {/if}
+      {#if hud.show.statIcons && !statIconFailed}
         <img
           class="stat-icon-img"
           src={statIcon(bar.key)}
@@ -92,7 +108,9 @@
           onerror={() => (statIconFailed = true)}
         />
       {/if}
-      <strong class="stat-val">{bar.value}</strong>
+      {#if numberStyle.position === 'inline'}
+        <strong class="stat-val">{bar.value}</strong>
+      {/if}
       {#if delta !== 0}
         <span
           class="stat-preview"
@@ -104,68 +122,79 @@
       {/if}
     </span>
 
-    <span class="stat-cell-right">
-      {#if failedRankSrc !== rankSrc}
-        <img
-          class="stat-rank-img"
-          src={rankSrc}
-          alt={bar.rank.label}
-          width="18"
-          height="18"
-          decoding="async"
-          onerror={() => (failedRankSrc = rankSrc)}
-        />
-      {:else}
-        <span
-          class="stat-rank"
-          style:color={bar.rank.colorToken}
-        >
-          {bar.rank.label}
-        </span>
-      {/if}
-    </span>
-  </div>
-
-  <div class="stat-track">
-    {#if previewFillPct > bar.fillPct}
-      <span
-        class="stat-track-preview"
-        class:is-waste={overSafeCap}
-        style:left={`${bar.fillPct}%`}
-        style:width={`${previewFillPct - bar.fillPct}%`}
-      ></span>
-    {/if}
-    <span
-      class="stat-track-fill"
-      style:width={`${bar.fillPct}%`}
-    ></span>
-    {#if endingBonus && reserveWidthPct > 0}
-      <span
-        class="stat-ending-reserve"
-        class:is-warn={nearSafeCap}
-        class:is-danger={overSafeCap}
-        style:width={`max(5px, ${reserveWidthPct}%)`}
-      ></span>
-    {/if}
-  </div>
-
-  <div class="stat-cell-foot">
-    {#if standalone}
-      <span class="stat-full-label">{label}</span>
-    {/if}
-    {#if standalone || (!overSafeCap && !nearSafeCap)}
-      <span class="stat-short-label">{bar.shortLabel}</span>
-    {/if}
-    {#if overSafeCap}
-      <span class="stat-overcap-tag">
-        -{projectedWaste}
-        <span>{' overcap'}</span>
+    {#if hud.show.statRanks}
+      <span class="stat-cell-right">
+        {#if failedRankSrc !== rankSrc}
+          <img
+            class="stat-rank-img"
+            src={rankSrc}
+            alt={bar.rank.label}
+            width="18"
+            height="18"
+            decoding="async"
+            onerror={() => (failedRankSrc = rankSrc)}
+          />
+        {:else}
+          <span
+            class="stat-rank"
+            style:color={bar.rank.colorToken}
+          >
+            {bar.rank.label}
+          </span>
+        {/if}
       </span>
-    {:else if nearSafeCap}
-      <span class="stat-safe-tag">≤{bar.safeCap}</span>
     {/if}
-    <span class="stat-cap-inline">/{bar.cap}</span>
   </div>
+
+  {#if !numbers}
+    <div class="stat-track">
+      {#if previewFillPct > bar.fillPct}
+        <span
+          class="stat-track-preview"
+          class:is-waste={overSafeCap}
+          style:left={`${bar.fillPct}%`}
+          style:width={`${previewFillPct - bar.fillPct}%`}
+        ></span>
+      {/if}
+      <span
+        class="stat-track-fill"
+        style:width={`${bar.fillPct}%`}
+      ></span>
+      {#if endingBonus && reserveWidthPct > 0}
+        <span
+          class="stat-ending-reserve"
+          class:is-warn={nearSafeCap}
+          class:is-danger={overSafeCap}
+          style:width={`max(5px, ${reserveWidthPct}%)`}
+        ></span>
+      {/if}
+    </div>
+  {/if}
+
+  {#if !numbers || hud.show.statCaps || overSafeCap || nearSafeCap}
+    <div class="stat-cell-foot">
+      {#if !numbers && standalone}
+        <span class="stat-full-label">{label}</span>
+      {/if}
+      {#if !numbers && (standalone || (!overSafeCap && !nearSafeCap))}
+        <span class="stat-short-label">{bar.shortLabel}</span>
+      {/if}
+      {#if overSafeCap}
+        <span class="stat-overcap-tag">
+          -{projectedWaste}
+          <span>{' overcap'}</span>
+        </span>
+      {:else if nearSafeCap}
+        <span class="stat-safe-tag">≤{bar.safeCap}</span>
+      {/if}
+      {#if hud.show.statCaps}
+        <span class="stat-cap-inline">/{bar.cap}</span>
+      {/if}
+    </div>
+  {/if}
+  {#if numberStyle.position === 'end'}
+    <strong class="stat-val separate">{bar.value}</strong>
+  {/if}
 </div>
 
 <style>

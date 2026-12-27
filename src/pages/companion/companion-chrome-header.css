@@ -5,8 +5,8 @@
   --accent-primary-rgb: 100 181 246;
   --color-accent: var(--stat-speed);
   --color-accent-soft: rgb(100 181 246 / 0.16);
-  --control-height: 26px;
-  --touch-target: 26px;
+  --control-height: var(--companion-control-height, 30px);
+  --touch-target: var(--control-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -59,14 +59,14 @@
 .companion-tabs-wrap :global(.tabs.compact) {
   padding: 1px;
   flex-wrap: nowrap;
-  height: 26px;
+  height: calc(var(--control-height) + 4px);
   box-sizing: border-box;
   align-items: center;
 }
 
 .companion-tabs-wrap :global(.tabs.compact .tab) {
-  height: 22px;
-  min-height: 22px;
+  height: var(--control-height);
+  min-height: var(--control-height);
   padding: 0 8px;
   white-space: nowrap;
   font-size: var(--font-sm);
@@ -83,7 +83,6 @@
 }
 
 .companion-controls {
-  --control-height: 26px;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -113,8 +112,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
-  min-height: 26px;
+  height: var(--control-height);
+  min-height: var(--control-height);
   padding: 0 7px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
@@ -143,7 +142,7 @@
 }
 
 .companion-dock-controls {
-  --segmented-compact-height: 26px;
+  --segmented-compact-height: var(--control-height);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -156,8 +155,8 @@
 }
 
 .companion-layout-menu :global(.trigger) {
-  height: 26px;
-  min-height: 26px;
+  height: var(--control-height);
+  min-height: var(--control-height);
   padding: 0 7px;
   font-size: var(--font-sm);
   line-height: 1.25;
@@ -165,16 +164,16 @@
 }
 
 .companion-controls :global(.icon-button--sm) {
-  width: 26px;
-  height: 26px;
+  width: var(--control-height);
+  height: var(--control-height);
   border-color: var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--factor-field-bg);
 }
 
 .companion-controls :global(.ui-button--sm) {
-  min-height: 26px;
-  height: 26px;
+  min-height: var(--control-height);
+  height: var(--control-height);
   padding-block: 0;
   font-size: var(--font-sm);
   white-space: nowrap;
@@ -187,7 +186,7 @@
 }
 
 .companion-account-select :global(.select-control) {
-  height: 26px;
+  height: var(--control-height);
   padding: 0 7px;
   gap: 4px;
   font-size: var(--font-sm);
@@ -243,14 +242,14 @@
 
 .companion-chrome-bar.is-compact .companion-float-control :global(.ui-button--sm),
 .is-narrow .companion-float-control :global(.ui-button--sm) {
-  width: 26px;
+  width: var(--control-height);
   padding: 0;
   gap: 0;
 }
 
 .companion-chrome-bar.is-compact .companion-tabs-wrap :global(.tabs.compact .tab) {
   padding: 0 6px;
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
 }
 
 .companion-chrome-bar.is-compact .companion-pill {
@@ -261,20 +260,6 @@
 .companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tab) {
   padding-inline: var(--space-2);
   font-size: var(--font-sm);
-}
-
-@media (pointer: coarse) {
-  .companion-chrome-bar:not(.is-compact),
-  .companion-chrome-bar:not(.is-compact) .companion-controls {
-    --control-height: 30px;
-  }
-
-  .companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tabs.compact) {
-    height: var(--control-height);
-  }
-  .companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tab) {
-    height: 26px;
-  }
 }
 
 .is-condensed .companion-brand h1,
@@ -343,7 +328,7 @@
 
   .companion-tabs-wrap :global(.tabs.compact .tab) {
     padding: 0 6px;
-    font-size: var(--font-xs);
+    font-size: var(--font-sm);
   }
 
   .companion-account-select {
@@ -361,7 +346,7 @@
   .companion-chrome-bar.is-narrow .companion-tabs-wrap :global(.tabs.compact .tab) {
     gap: 2px;
     padding-inline: 2px;
-    font-size: var(--font-xs);
+    font-size: var(--font-sm);
   }
 
   .is-narrow .companion-pill {
@@ -379,7 +364,7 @@
   }
 
   .companion-controls .companion-float-control :global(.ui-button--sm) {
-    width: 26px;
+    width: var(--control-height);
     padding: 0;
     gap: 0;
   }

@@ -11,6 +11,7 @@
     align?: 'start' | 'end';
     placement?: 'below' | 'over';
     openOnHover?: boolean;
+    hovered?: boolean;
     onopenchange?: (open: boolean) => void;
   }
 
@@ -22,6 +23,7 @@
     align = 'start',
     placement = 'below',
     openOnHover = false,
+    hovered,
     onopenchange
   }: Props = $props();
 
@@ -75,11 +77,12 @@
 
   function hover(show: boolean) {
     if (!openOnHover || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
-    if (show && !panel.matches(':popover-open')) {
+    if (show && !panel.matches(':popover-open') && control.getClientRects().length > 0) {
       hoverOpened = true;
       panel.showPopover();
     } else if (
       !show &&
+      !hovered &&
       panel.matches(':popover-open') &&
       !panel.contains(document.activeElement) &&
       document.activeElement !== control
@@ -99,8 +102,22 @@
   function escape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !panel.matches(':popover-open') || event.defaultPrevented) return;
     event.preventDefault();
+    if (hovered !== undefined && hoverOpened && !panel.contains(document.activeElement)) {
+      panel.hidePopover();
+      return;
+    }
+
     close();
   }
+
+  $effect(() => {
+    if (!openOnHover || hovered === undefined) return;
+
+    // The trigger can share hover with a larger control, such as a table column.
+    const show = hovered;
+    const frame = requestAnimationFrame(() => hover(show));
+    return () => cancelAnimationFrame(frame);
+  });
 
   $effect(positionPanel);
 

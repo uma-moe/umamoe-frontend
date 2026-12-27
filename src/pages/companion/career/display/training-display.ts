@@ -1,4 +1,5 @@
 import type { CompanionStageLayout } from '../../companion-scale';
+import { MATRIX_ROWS, readHudNumbers } from './hud-numbers';
 import {
   isWidgetId,
   readWidgets,
@@ -14,7 +15,13 @@ import {
   removeGridWidget,
   type TrainingGrid
 } from './training-grid';
-import { isStatBlock, readTrainingOrder, type TrainingBlock } from './training-layout';
+import {
+  TRAINING_BLOCKS,
+  isStatBlock,
+  readTrainingOrder,
+  type BuiltInBlock,
+  type TrainingBlock
+} from './training-layout';
 
 const DISPLAY_KEY = 'uma:companion-training-display-v1';
 const LEGACY_ROWS_KEY = 'uma:companion-table-rows-v2';
@@ -55,10 +62,68 @@ const defaultWidgets: HudWidget[] = [];
 type FitHeights = Partial<Record<CompanionStageLayout, number>>;
 const automaticHeights: FitHeights = {};
 
+export interface CardPreferences {
+  size?: number;
+  detail?: 'full' | 'summary';
+}
+
+export type TrainingCards = Partial<Record<BuiltInBlock, CardPreferences>>;
+const defaultCards: TrainingCards = {};
+
+const HUD_READINGS = {
+  statIcons: true,
+  statRanks: true,
+  statCaps: true,
+  statChanges: true,
+  timelineYears: true,
+  timelineRemaining: true,
+  timelineGoal: true,
+  timelineCamps: true,
+  timelineScenario: true,
+  timelineFans: true,
+  evBars: true,
+  partnerBonds: true,
+  hintMarkers: true,
+  rainbowMarkers: true,
+  deckArt: true,
+  deckBonuses: true,
+  limitBreaks: true,
+  chains: true,
+  locations: true,
+  bondValues: true,
+  bondBars: true,
+  staff: true,
+  fanFest: true,
+  sparkChance: true,
+  hintLevels: false,
+  hintPips: true,
+  eventSources: true,
+  learned: true
+};
+
+export interface HudDisplay {
+  stats: 'bars' | 'numbers';
+  partners: 'portraits' | 'initials' | 'count';
+  deck: 'list' | 'grid';
+  skills: 'auto' | 'list' | 'columns';
+  show: typeof HUD_READINGS;
+}
+
+export const DEFAULT_HUD: HudDisplay = {
+  stats: 'bars',
+  partners: 'portraits',
+  deck: 'list',
+  skills: 'auto',
+  show: HUD_READINGS
+};
+
 export const DEFAULT_TRAINING_DISPLAY = {
   gridVersion: 2,
   grids: automaticGrids,
   fitHeights: automaticHeights,
+  cards: defaultCards,
+  hud: DEFAULT_HUD,
+  numbers: readHudNumbers(null),
   widgets: defaultWidgets,
   order: readTrainingOrder(null),
   panels: {
@@ -121,16 +186,7 @@ export function resetTrainingLayout(display: TrainingDisplay, layout: CompanionS
   return { ...display, fitHeights, grids: { ...display.grids, [layout]: undefined } };
 }
 
-export const OFFER_DETAILS = [
-  'evScore',
-  'totalGain',
-  'statBreakdown',
-  'skillPoints',
-  'energy',
-  'failRate',
-  'rainbows',
-  'partners'
-] as const satisfies readonly (keyof FacilityTableRowPrefs)[];
+export const OFFER_DETAILS = MATRIX_ROWS satisfies readonly (keyof FacilityTableRowPrefs)[];
 
 export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock): TrainingDisplay {
   if (isWidgetId(block)) {
@@ -192,6 +248,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export const CARD_TEXT_SIZE = { min: 90, max: 135, step: 5 } as const;
+
+function isCardSize(size: unknown): size is number {
+  const { min, max, step } = CARD_TEXT_SIZE;
+  return typeof size === 'number' && size >= min && size <= max && size % step === 0;
+}
+
+function readCards(value: unknown): TrainingCards {
+  const cards: TrainingCards = {};
+  if (!isRecord(value)) return cards;
+
+  for (const block of TRAINING_BLOCKS) {
+    if (isWidgetId(block)) continue;
+
+    const saved = value[block];
+    if (!isRecord(saved)) continue;
+
+    const card: CardPreferences = {};
+    if (isCardSize(saved.size)) card.size = saved.size;
+    if (saved.detail === 'full' || saved.detail === 'summary') card.detail = saved.detail;
+    if (card.size !== undefined || card.detail) cards[block] = card;
+  }
+
+  return cards;
+}
+
 function readFlags<Key extends string>(defaults: Record<Key, boolean>, value: unknown) {
   const result = { ...defaults };
   if (!isRecord(value)) return result;
@@ -202,6 +284,22 @@ function readFlags<Key extends string>(defaults: Record<Key, boolean>, value: un
   }
 
   return result;
+}
+
+export function readHud(value: unknown): HudDisplay {
+  const saved = isRecord(value) ? value : {};
+
+  return {
+    stats: saved.stats === 'numbers' ? saved.stats : DEFAULT_HUD.stats,
+    partners:
+      saved.partners === 'initials' || saved.partners === 'count'
+        ? saved.partners
+        : DEFAULT_HUD.partners,
+    deck: saved.deck === 'grid' ? saved.deck : DEFAULT_HUD.deck,
+    skills:
+      saved.skills === 'list' || saved.skills === 'columns' ? saved.skills : DEFAULT_HUD.skills,
+    show: readFlags(HUD_READINGS, saved.show)
+  };
 }
 
 export function readTrainingDisplay(value: unknown): TrainingDisplay {
@@ -215,6 +313,9 @@ export function readTrainingDisplay(value: unknown): TrainingDisplay {
   const display = {
     gridVersion: defaults.gridVersion,
     fitHeights: readFitHeights(saved.fitHeights),
+    cards: readCards(saved.cards),
+    hud: readHud(saved.hud),
+    numbers: readHudNumbers(saved.numbers),
     widgets: defaults.widgets,
     grids: {
       wide: readGrid(grids.wide, 'wide'),

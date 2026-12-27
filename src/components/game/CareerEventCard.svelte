@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
@@ -322,9 +323,9 @@
       {#if loopBucket}
         <span
           class={`event-loop-tag is-${loopBucket}`}
-          title={`${loopBucket === 'core' ? 'Core' : loopBucket === 'flex' ? 'Flex' : 'Banned'} skill in ${loopListName || 'active looping list'}`}
+          title={`${skillTier[loopBucket]} skill in ${loopListName || 'active looping list'}`}
         >
-          {loopBucket === 'core' ? 'Core' : loopBucket === 'flex' ? 'Flex' : 'Ban'}
+          {skillTier[loopBucket]}
         </span>
       {/if}
     </span>
@@ -343,7 +344,6 @@
 
 <section
   class="event-card"
-  data-companion-overlay
   aria-label="Live event choices and career slot-in analysis"
 >
   <header class="event-head">
@@ -742,7 +742,7 @@
   }
 
   .event-head {
-    --control-height: 24px;
+    --control-height: var(--companion-control-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -854,8 +854,8 @@
   }
 
   .event-actions :global(.ui-button--sm) {
-    min-height: 24px;
-    height: 24px;
+    min-height: var(--companion-control-height);
+    height: auto;
     padding: 0 8px;
     font-size: var(--font-xs);
     border-radius: var(--radius-sm);
@@ -1142,7 +1142,7 @@
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
     min-width: 0;
-    --skill-row-height: 18px;
+    --skill-row-height: var(--companion-row-height);
     --skill-row-icon: 16px;
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;

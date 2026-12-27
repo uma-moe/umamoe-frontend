@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import type { ComponentProps } from 'svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import Icon from '@/components/Icon.svelte';
@@ -303,9 +304,9 @@
           <h3>{group}</h3>
           {#if !narrow}
             <span class="counts">
-              <span>Core</span>
-              <span>Good</span>
-              <span>Skip</span>
+              <span>{skillTier.core}</span>
+              <span>{skillTier.bonus}</span>
+              <span>{skillTier.block}</span>
             </span>
           {/if}
         </div>
@@ -417,9 +418,12 @@
                 </span>
               {:else if narrow && item.kind === 'skills' && names.length}
                 <span class="small-counts">
-                  <span>{item.record.core.length} core</span>
-                  <span>{item.record.bonus.length} good</span>
-                  {#if item.record.block.length}<span>{item.record.block.length} skip</span>{/if}
+                  <span>{item.record.core.length} {skillTier.core}</span>
+                  <span>{item.record.bonus.length} {skillTier.bonus}</span>
+                  {#if item.record.block.length}<span>
+                      {item.record.block.length}
+                      {skillTier.block}
+                    </span>{/if}
                 </span>
               {/if}
             </span>

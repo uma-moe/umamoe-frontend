@@ -1,10 +1,15 @@
 /* Players set the size of the page itself. The window around it keeps the default. */
 .companion-window,
-.companion-shell {
-  --font-xs: max(12px, calc(var(--companion-text-size, 14px) - 2px));
-  --font-sm: var(--companion-text-size, 14px);
+.companion-shell,
+.companion-shell :global([data-card-text]) {
+  --font-xs: max(12px, calc(var(--font-sm) - 2px));
+  --font-sm: max(12px, calc(var(--companion-text-size, 14px) * var(--card-text-scale, 1)));
   --font-md: var(--font-sm);
-  --font-lg: calc(var(--companion-text-size, 14px) + 2px);
+  --font-lg: calc(var(--font-sm) + 2px);
+  --control-height: var(--companion-control-height);
+  --touch-target: var(--control-height);
+  --segmented-compact-height: var(--control-height);
+  font-size: var(--font-sm);
   --companion-row-height: max(28px, calc(var(--font-sm) * 1.6));
   --companion-control-height: max(30px, calc(var(--font-sm) * 1.7));
 }
@@ -98,8 +103,6 @@
   --bond-cutoff: #38d9e8;
   --bond-cutoff-soft: rgb(56 217 232 / 0.18);
   --bond-rainbow-grad: linear-gradient(90deg, #ffad1e, #fbbf24, #22c55e, #2ac0ff);
-  --control-height: 28px;
-  --touch-target: 28px;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.25rem;
@@ -124,6 +127,10 @@
   --bond-cutoff: #0e7490;
   --bond-cutoff-soft: rgb(14 116 144 / 0.14);
   --bond-rainbow-grad: linear-gradient(90deg, #ea580c, #d97706, #15803d, #0284c7);
+}
+
+.companion-shell--results {
+  min-height: 100%;
 }
 
 /* Shared controls and chips draw smaller text on the rest of the site. */
@@ -153,9 +160,6 @@
 }
 
 .companion-shell--planning {
-  --control-height: 26px;
-  --touch-target: var(--control-height);
-  --segmented-compact-height: var(--control-height);
   --space-2: 6px;
   --space-3: 8px;
   --space-4: 12px;
@@ -251,12 +255,6 @@
   }
 }
 
-@media (pointer: coarse) {
-  .companion-shell--planning {
-    --control-height: 30px;
-  }
-}
-
 .companion-shell :global(.tabs.navigation .tab.active) {
   border-color: transparent;
 }
@@ -277,13 +275,11 @@
   --dialog-heading-direction: row;
   --dialog-heading-items: baseline;
   --dialog-heading-padding: 0;
-  --dialog-title-size: var(--font-sm);
+  --dialog-title-size: var(--font-lg);
   --dialog-title-wrap: nowrap;
-  --dialog-description-size: var(--font-sm);
+  --dialog-description-size: var(--font-xs);
   --dialog-description-wrap: nowrap;
   --dialog-mobile-footer-padding: 7px 12px;
-  --control-height: 26px;
-  --touch-target: 26px;
   width: min(92vw, 500px);
   max-width: calc(100% - 16px);
   max-height: var(--dialog-height-limit);
@@ -336,8 +332,8 @@
 
 .companion-shell :global(dialog .ui-button),
 .companion-shell :global(dialog .ui-button--sm) {
-  min-height: 26px;
-  height: 26px;
+  min-height: var(--companion-control-height);
+  height: auto;
   padding: 0 10px;
   font-size: var(--font-sm);
 }
@@ -349,7 +345,7 @@
 
 .companion-shell :global(dialog .cm-presets) {
   --search-height: 40px;
-  --control-height: 28px;
+  --control-height: var(--companion-control-height);
 }
 
 .companion-shell :global(dialog .cm-presets .schedule) {

@@ -184,12 +184,12 @@
           />
         </div>
         <p>
-          Each career update calls <code>render(data)</code>
-          . Return a string with text, layout tags, tables or gauges. Style them with CSS.
+          Return text or display HTML from <code>render(data)</code>
+          . Live data shows the current turn.
         </p>
         <p>
-          Open Live data to see the available fields. TypeScript runs without type checking. Widgets
-          have no access to storage, browser APIs, imports or the network.
+          Widgets run locally without network or storage access. Only basic layout, text and color
+          styles apply.
         </p>
       </section>
     </div>

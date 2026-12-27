@@ -1,3 +1,5 @@
+import { DEFAULT_TEXT } from './appearance/appearance';
+
 export const COMPANION_DESIGN_WIDTH = 1000;
 export const COMPANION_TALL_DESIGN_WIDTH = 640;
 export const COMPANION_MAX_STAGE_WIDTH = 1920;
@@ -35,7 +37,8 @@ export interface CompanionStageGeometry {
 export function chooseCompanionStageLayout(
   availWidth: number,
   availHeight: number,
-  fitHeight: boolean
+  fitHeight: boolean,
+  textSize = DEFAULT_TEXT.size
 ): CompanionStageLayout {
   if (
     !fitHeight ||
@@ -47,7 +50,8 @@ export function chooseCompanionStageLayout(
     return 'wide';
   }
 
-  if (availWidth - COMPANION_STAGE_PAD_X < COMPANION_TWO_COLUMN_WIDTH) return 'tall';
+  const twoColumnWidth = COMPANION_TWO_COLUMN_WIDTH * Math.max(1, textSize / DEFAULT_TEXT.size);
+  if (availWidth - COMPANION_STAGE_PAD_X < twoColumnWidth) return 'tall';
 
   return availHeight / availWidth >= COMPANION_TALL_ASPECT_THRESHOLD ? 'tall' : 'wide';
 }

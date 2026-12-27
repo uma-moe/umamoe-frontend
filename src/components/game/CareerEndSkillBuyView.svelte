@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount, untrack } from 'svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import Badge from '@/components/Badge.svelte';
@@ -13,8 +14,7 @@
   import RankBadge from './RankBadge.svelte';
   import SkillChip from './SkillChip.svelte';
   import SkillPoints from './SkillPoints.svelte';
-  import { CAREER_STAT_KEYS } from './career-types';
-  import { skillIcon, statIcon, statusRankIcon } from '@/lib/game-assets/art-links';
+  import { skillIcon } from '@/lib/game-assets/art-links';
   import { describeCourse, trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
   import { getStatRankInfo } from '@/lib/rank';
   import type { SkillData } from '@/lib/game-data/skills/skills';
@@ -423,13 +423,13 @@
     const opts: Array<{ value: string; label: string }> = [
       {
         value: 'needed',
-        label: `Core (${parentPlan.plannedPresetNeededCount}/${parentPlan.totalPresetNeededCount})`
+        label: `${skillTier.needed} (${parentPlan.plannedPresetNeededCount}/${parentPlan.totalPresetNeededCount})`
       }
     ];
     if (parentPlan.niceTargets.length > 0) {
       opts.push({
         value: 'nice',
-        label: `Flex (${niceCoveredCount}/${parentPlan.niceTargets.length})`
+        label: `${skillTier.nice} (${niceCoveredCount}/${parentPlan.niceTargets.length})`
       });
     }
     return opts;
@@ -1041,7 +1041,7 @@
         </span>
         {#if row.isKey}
           <span class="sk-tag is-key">Key</span>
-        {:else if row.tierTag}
+        {:else if row.tierTag && row.tierTag !== 'T0'}
           <span class="sk-tag">{row.tierTag}</span>
         {/if}
       </button>
@@ -1057,7 +1057,7 @@
         </span>
         {#if row.isKey}
           <span class="sk-tag is-key">Key</span>
-        {:else if row.tierTag}
+        {:else if row.tierTag && row.tierTag !== 'T0'}
           <span class="sk-tag">{row.tierTag}</span>
         {/if}
       </span>
@@ -1100,6 +1100,39 @@
       {/if}
     </span>
   </div>
+{/snippet}
+
+{#snippet priceDetails(
+  price: { name: string; base: number; hint: number; cost: number; extra?: string },
+  candidate?: ParentSkillBuyCandidate
+)}
+  <InspectPopover
+    label={`Cost for ${price.name}, ${price.cost} SP`}
+    align="end"
+    openOnHover
+  >
+    {#snippet trigger()}
+      <strong class="cost-cell">{price.cost.toLocaleString('en-US')}</strong>
+    {/snippet}
+    <p class="formula-help">
+      {price.name} costs
+      <strong>{price.cost} SP</strong>
+      with hint level {price.hint}. Base price {price.base} SP.
+      {#if price.extra}{price.extra}{/if}
+    </p>
+    {#if candidate}
+      <div class="price-lineage">
+        <button
+          type="button"
+          class="lineage-chip"
+          onclick={(event) => cycleLineageCount(candidate.sparkKey, candidate.lineageCount, event)}
+        >
+          Lineage {candidate.lineageCount}/6
+        </button>
+        <span>{candidate.tierLabel} roll {candidate.finalChancePct.toFixed(1)}%</span>
+      </div>
+    {/if}
+  </InspectPopover>
 {/snippet}
 
 {#snippet lockHelp()}
@@ -1151,8 +1184,14 @@
           class:is-picked-nice={row.recommended && row.bucket === 'nice'}
           class:is-skipped={!row.recommended}
           tabindex="0"
-          onclick={() => toggleParentCandidate(row.skillId)}
+          onclick={(e) => {
+            if (e.target instanceof Element && e.target.closest('button, [popover]')) return;
+
+            toggleParentCandidate(row.skillId);
+          }}
           onkeydown={(e) => {
+            if (e.target !== e.currentTarget) return;
+
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               toggleParentCandidate(row.skillId);
@@ -1174,18 +1213,18 @@
                 <span class="sk-tag is-key">Locked</span>
               {:else if row.skipped}
                 <span class="sk-tag is-avoid">Dropped</span>
-              {:else if !row.recommended}
+              {:else if !row.recommended && row.bucket !== 'avoid'}
                 <span class="sk-tag">Skip</span>
               {/if}
               {#if row.tier === 'gold'}
                 <span class="sk-tag is-upgrade">Gold</span>
               {/if}
               {#if row.bucket === 'needed'}
-                <span class="sk-tag is-need">Core</span>
+                <span class="sk-tag is-need">{skillTier.needed}</span>
               {:else if row.bucket === 'nice'}
-                <span class="sk-tag is-nice">Flex</span>
+                <span class="sk-tag is-nice">{skillTier.nice}</span>
               {:else if row.bucket === 'avoid'}
-                <span class="sk-tag is-avoid">Ban</span>
+                <span class="sk-tag is-avoid">{skillTier.avoid}</span>
               {/if}
               {#if row.upgradesOwnedTier}
                 <span class="sk-tag is-upgrade">Upgrade</span>
@@ -1219,7 +1258,16 @@
             </div>
           </td>
           <td class="col-cost">
-            <SkillPoints value={row.totalCostWithPrereq} />
+            {@render priceDetails(
+              {
+                name: row.name,
+                base: row.baseCost,
+                hint: row.hintLevel,
+                cost: row.totalCostWithPrereq,
+                extra: row.totalCostWithPrereq > row.spCost ? 'Includes prerequisites.' : undefined
+              },
+              row
+            )}
           </td>
         </tr>
       {/each}
@@ -1337,33 +1385,14 @@
     aria-label="Final trainee stats"
   >
     {#each readiness.perStatTiers as st (st.statIndex)}
-      {@const statKey = CAREER_STAT_KEYS[st.statIndex]}
       {@const statRank = getStatRankInfo(st.value)}
       <div
         class="statline-cell"
-        title={`${STAT_SHORT_LABELS[st.statIndex]} ${st.value} (${statRank.label}, ${st.threeStarChancePct}% 3★ Blue tier)`}
+        title={`${STAT_SHORT_LABELS[st.statIndex]} ${st.value} (${statRank.label}, ${st.threeStarChancePct}% 3-star blue tier)`}
       >
         <span class="statline-top">
-          <span class="statline-label-group">
-            {#if statKey}
-              <img
-                src={statIcon(statKey)}
-                alt=""
-                width="13"
-                height="13"
-                decoding="async"
-              />
-            {/if}
-            <span class="statline-label">{STAT_SHORT_LABELS[st.statIndex]}</span>
-          </span>
-          <img
-            class="statline-rank-ico"
-            src={statusRankIcon(statRank.iconIndex)}
-            alt={statRank.label}
-            width="14"
-            height="14"
-            decoding="async"
-          />
+          <span class="statline-label">{STAT_SHORT_LABELS[st.statIndex]}</span>
+          <span class="statline-rank">{statRank.label}</span>
         </span>
         <span class="statline-bottom">
           <strong class="statline-val">{st.value}</strong>
@@ -1411,7 +1440,7 @@
                 1
               )}
             </strong>
-            core
+            {skillTier.needed}
             <strong class:is-good={parentPlan.afterAnyNeededPct >= 50}>
               ({parentPlan.afterAnyNeededPct.toFixed(0)}% 1+)
             </strong>
@@ -1461,8 +1490,8 @@
           <p class="formula-help">
             Each purchased skill rolls its white spark at base% x 1.1^n, where base% is 20% for
             White (○), 25% for Double Circle (◎), and 40% for Gold, and n (0 to 6) is how many
-            parents and grandparents carry that spark. Avg core adds the roll chance of every bought
-            and planned Core skill on your active list.
+            parents and grandparents carry that spark. Avg {skillTier.needed} adds the roll chance of
+            every bought and planned {skillTier.needed} skill on your active list.
           </p>
         </InspectPopover>
       {:else}
@@ -1571,7 +1600,7 @@
               {/each}
             {:else}
               <div class="empty-pane-msg">
-                No {effectiveSkillListTab === 'needed' ? 'Core' : 'Flex'} skills hinted or bought yet.
+                No {skillTier[effectiveSkillListTab]} skills hinted or bought yet.
               </div>
             {/if}
 
@@ -1946,8 +1975,15 @@
                   class:is-picked={isPicked && !isSkipped}
                   class:is-skipped={isSkipped}
                   tabindex="0"
-                  onclick={() => toggleAceCandidate(offer.skillId)}
+                  onclick={(e) => {
+                    if (e.target instanceof Element && e.target.closest('button, [popover]'))
+                      return;
+
+                    toggleAceCandidate(offer.skillId);
+                  }}
                   onkeydown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       toggleAceCandidate(offer.skillId);
@@ -1983,7 +2019,13 @@
                     </div>
                   </td>
                   <td class="col-cost">
-                    <SkillPoints value={offer.cost} />
+                    {@render priceDetails({
+                      name: offer.skill.name,
+                      base: offer.base,
+                      hint: offer.hint,
+                      cost: offer.cost,
+                      extra: needsText
+                    })}
                   </td>
                 </tr>
               {/each}

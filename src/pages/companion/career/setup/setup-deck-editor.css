@@ -36,7 +36,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  --control-height: 26px;
+  --control-height: var(--companion-control-height);
   --menu-width: 100%;
   --inspect-popover-width: 340px;
   --inspect-popover-padding: 12px;
@@ -49,7 +49,7 @@
   bottom: 6%;
   right: 6%;
   z-index: 1;
-  --control-height: 24px;
+  --control-height: var(--companion-control-height);
 }
 .card-options :global(.trigger.icon-only) {
   background: rgb(0 0 0 / 78%);
@@ -242,7 +242,7 @@
     padding-inline: 2px;
   }
   .card-options {
-    --control-height: 21px;
+    --control-height: var(--companion-control-height);
   }
   .card-state {
     font-size: var(--font-xs);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillPrioritySummary } from '@/lib/game-data/skills/skill-priorities';
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
@@ -124,6 +125,30 @@
   }
 </script>
 
+{#snippet presetOption(preset: SparkSkillPreset)}
+  {@const targets = { core: preset.skill_ids.length, good: preset.nice_skill_ids.length }}
+  <button
+    type="button"
+    class="lp-option"
+    class:is-active={activePreset.id === preset.id}
+    onclick={(e) => handleSelect(preset.id, e.currentTarget)}
+    title={`${preset.name}, ${skillPrioritySummary({ ...targets, skip: preset.avoid_skill_ids.length })}`}
+  >
+    <span class="lp-opt-name">{preset.name}</span>
+    <span class="lp-opt-end">
+      <span class="lp-opt-count">
+        {skillPrioritySummary(targets)}
+      </span>
+      {#if activePreset.id === preset.id}
+        <Icon
+          name="check"
+          size={12}
+        />
+      {/if}
+    </span>
+  </button>
+{/snippet}
+
 <div
   class="loop-picker-anchor"
   class:is-compact={compact}
@@ -229,52 +254,14 @@
         {#if filteredLoopPresets.length > 0}
           <div class="lp-group-label">Loop</div>
           {#each filteredLoopPresets as preset (preset.id)}
-            <button
-              type="button"
-              class="lp-option"
-              class:is-active={activePreset.id === preset.id}
-              onclick={(e) => handleSelect(preset.id, e.currentTarget)}
-              title={`${preset.name}: ${preset.skill_ids.length} core, ${preset.nice_skill_ids.length} flex`}
-            >
-              <span class="lp-opt-name">{preset.name}</span>
-              <span class="lp-opt-end">
-                <span class="lp-opt-count">
-                  {preset.skill_ids.length}c / {preset.nice_skill_ids.length}f
-                </span>
-                {#if activePreset.id === preset.id}
-                  <Icon
-                    name="check"
-                    size={12}
-                  />
-                {/if}
-              </span>
-            </button>
+            {@render presetOption(preset)}
           {/each}
         {/if}
 
         {#if filteredLadderPresets.length > 0}
           <div class="lp-group-label">Generics</div>
           {#each filteredLadderPresets as preset (preset.id)}
-            <button
-              type="button"
-              class="lp-option"
-              class:is-active={activePreset.id === preset.id}
-              onclick={(e) => handleSelect(preset.id, e.currentTarget)}
-              title={`${preset.name}: ${preset.skill_ids.length} core, ${preset.nice_skill_ids.length} flex`}
-            >
-              <span class="lp-opt-name">{preset.name}</span>
-              <span class="lp-opt-end">
-                <span class="lp-opt-count">
-                  {preset.skill_ids.length}c / {preset.nice_skill_ids.length}f
-                </span>
-                {#if activePreset.id === preset.id}
-                  <Icon
-                    name="check"
-                    size={12}
-                  />
-                {/if}
-              </span>
-            </button>
+            {@render presetOption(preset)}
           {/each}
         {/if}
 
@@ -282,26 +269,7 @@
           <div class="lp-group-label">Imported</div>
           {#each filteredUserPresets as preset (preset.id)}
             <div class="lp-user-row">
-              <button
-                type="button"
-                class="lp-option"
-                class:is-active={activePreset.id === preset.id}
-                onclick={(e) => handleSelect(preset.id, e.currentTarget)}
-                title={`${preset.name}: ${preset.skill_ids.length} core, ${preset.nice_skill_ids.length} flex`}
-              >
-                <span class="lp-opt-name">{preset.name}</span>
-                <span class="lp-opt-end">
-                  <span class="lp-opt-count">
-                    {preset.skill_ids.length}c / {preset.nice_skill_ids.length}f
-                  </span>
-                  {#if activePreset.id === preset.id}
-                    <Icon
-                      name="check"
-                      size={12}
-                    />
-                  {/if}
-                </span>
-              </button>
+              {@render presetOption(preset)}
               <IconButton
                 icon="trash"
                 size="sm"
@@ -435,7 +403,7 @@
   }
 
   .lp-filter-bar {
-    --segmented-compact-height: 22px;
+    --segmented-compact-height: var(--companion-control-height);
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -591,7 +559,7 @@
   }
 
   .lp-import-row {
-    --control-height: 24px;
+    --control-height: var(--companion-control-height);
     display: flex;
     align-items: center;
     gap: 4px;

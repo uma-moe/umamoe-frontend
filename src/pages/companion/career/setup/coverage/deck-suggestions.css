@@ -1,6 +1,6 @@
 .suggestions {
   container: suggestions / inline-size;
-  --control-height: 28px;
+  --control-height: var(--companion-control-height);
   --segmented-compact-height: var(--control-height);
   min-width: 0;
   margin-top: var(--space-1);

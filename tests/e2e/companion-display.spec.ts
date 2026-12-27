@@ -56,6 +56,7 @@ function neighboringBoxes(page: Page, edited: string) {
 
 function topPanelAtCenter(panel: Locator) {
   return panel.evaluate((element) => {
+    element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     const { left, top, width, height } = element.getBoundingClientRect();
     const hit = document.elementFromPoint(left + width / 2, top + height / 2);
     return hit?.closest('[data-training-block]')?.getAttribute('data-training-block');
@@ -122,7 +123,7 @@ for (const viewport of [
   { width: 640, height: 1008 },
   { width: 1440, height: 900 }
 ]) {
-  test(`Done, Cancel and Escape preserve the Career Helper scale at ${viewport.width}x${viewport.height}`, async ({
+  test(`Done, Cancel and Escape preserve the layout scale at ${viewport.width}x${viewport.height}`, async ({
     page
   }) => {
     await page.setViewportSize(viewport);
@@ -402,7 +403,10 @@ test('a minimal display keeps the current turn and a way to restore every panel'
 }) => {
   await page.goto(sampleTurn);
   const turn = page.locator('.hero-turn-tag');
-  const currentTurn = await turn.innerText();
+  const progress = page.getByRole('progressbar', { name: 'Career progress' });
+  await expect(progress).toHaveAttribute('aria-valuenow', '36', { timeout: 15_000 });
+  await expect(turn).toHaveCount(0);
+
   const dialog = await openVisibility(page);
 
   for (const group of ['Career Helper', 'Turn header', 'Footer']) {
@@ -413,7 +417,8 @@ test('a minimal display keeps the current turn and a way to restore every panel'
   }
 
   await saveVisibility(page);
-  await expect(turn).toHaveText(currentTurn);
+  await expect(turn).toHaveText('T36/78');
+  await expect(progress).toBeHidden();
   await expect(page.locator('[data-training-block]')).toHaveCount(1);
   await expect(page.locator('[data-training-block]')).toHaveAttribute(
     'data-training-block',
@@ -426,6 +431,8 @@ test('a minimal display keeps the current turn and a way to restore every panel'
   await saveVisibility(page);
   await expect(page.getByRole('region', { name: 'Training offers' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview Event' })).toBeVisible();
+  await expect(progress).toBeVisible();
+  await expect(turn).toHaveCount(0);
 });
 
 test('dragging and resizing Training offers persists until the layout is reset', async ({
@@ -698,6 +705,28 @@ test('a minimum-size Training offers panel expands temporarily and can be resize
   await done.click();
   await expect(training).toHaveAttribute('data-grid-w', '24');
   await expect(training).toHaveAttribute('data-grid-h', '12');
+});
+
+test('Full detail keeps the training matrix reachable inside a small saved panel', async ({
+  page
+}) => {
+  await page.goto(sampleTurn);
+  const training = page.locator('[data-training-block="training"]');
+  const resize = training.getByRole('button', { name: 'Resize Training offers', exact: true });
+  await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
+  const original = await gridBox(training);
+
+  for (let height = original.height; height > 8; height -= 4) await resize.press('Shift+ArrowUp');
+  await training.getByRole('button', { name: 'Customize Training offers' }).click();
+  await page.getByRole('radio', { name: 'Full', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.reload();
+
+  await expect(training).toHaveAttribute('data-grid-h', '8', { timeout: 15_000 });
+  const partners = training.getByRole('rowheader', { name: 'Partners' });
+  await partners.scrollIntoViewIfNeeded();
+  await expect(partners).toBeInViewport();
 });
 
 test('a covered Skill planner can be brought forward and moved without shifting Training offers', async ({

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { untrack } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -421,8 +422,8 @@
         <InspectPopover label="How spark matches are counted">
           {#snippet trigger()}<InfoIcon />{/snippet}
           <p>
-            Good whites count each Core, Good or selected white spark once across the lineage. Build
-            fit rewards the green sparks you selected when direct parents rolled them.
+            Good whites count each {skillTier.core}, {skillTier.bonus} or selected white spark once across
+            the lineage. Build fit rewards the green sparks you selected when direct parents rolled them.
           </p>
           <p>
             {#if loop}

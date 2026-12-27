@@ -25,6 +25,13 @@ test('keeps the General spark view within a phone width', async ({ page }) => {
 test('compares kept and new skill stars and separates the next roll from lineage', async ({
   page
 }) => {
+  const verdict = page.locator('.verdict-strip');
+  await expect(verdict).toContainText('2/4 Core');
+  await expect(verdict).toContainText('3/7 Good');
+  await expect(verdict).toContainText('for more Core + Good sparks');
+  const initialChance = await verdict.locator('.verdict-pct').innerText();
+  expect(initialChance).not.toBe('0%');
+
   const table = page.getByRole('table', { name: 'Spark stars and roll chances' });
   const row = table.getByRole('row', { name: /Nimble Navigator/ });
   await expect(row).toBeVisible();
@@ -37,6 +44,10 @@ test('compares kept and new skill stars and separates the next roll from lineage
 
   await row.getByRole('button', { name: 'Move Nimble Navigator to Good' }).click();
   await expect(row.getByRole('button', { name: 'Move Nimble Navigator to Core' })).toBeVisible();
+  await expect(verdict).toContainText('1/3 Core');
+  await expect(verdict).toContainText('4/8 Good');
+  await expect(verdict.locator('.verdict-pct')).toHaveText(initialChance);
+  await expect(page.getByRole('radio', { name: 'Core + Good' })).toBeChecked();
 
   await page.getByRole('radio', { name: 'Roll 0', exact: true }).click();
   await expect(table.getByRole('columnheader', { name: 'New', exact: true })).toHaveCount(0);

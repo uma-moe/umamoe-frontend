@@ -117,7 +117,7 @@ p {
   position: absolute;
   right: 0;
   top: 0;
-  --touch-target: 26px;
+  --touch-target: var(--companion-control-height);
 }
 .keep :global(.ui-button) {
   height: 26px;

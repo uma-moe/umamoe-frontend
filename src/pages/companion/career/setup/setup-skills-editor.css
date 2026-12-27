@@ -303,11 +303,10 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
-  padding-block: 1px;
 }
 
 .skill-tier-seg :global(.ui-button.ui-button--sm) {
-  --control-height: 24px;
+  --control-height: var(--companion-control-height);
   --factor-field-bg: var(--bg-secondary);
   --factor-field-border: var(--border-primary);
   min-width: 0;
@@ -374,7 +373,7 @@
   .narrow-sort {
     display: flex;
     justify-content: flex-end;
-    --control-height: 26px;
+    --control-height: var(--companion-control-height);
   }
 
   .narrow-sort :global(.trigger) {
@@ -383,12 +382,6 @@
 
   .skills-table-name :global(.inspect) {
     max-width: none;
-  }
-}
-
-@media (pointer: coarse) {
-  .skill-tier-seg :global(.ui-button.ui-button--sm) {
-    --control-height: 28px;
   }
 }
 

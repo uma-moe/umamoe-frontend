@@ -23,6 +23,7 @@
 
   let { value, budget, note, emphasis = false }: Props = $props();
 
+  let iconFailed = $state(false);
   const format = (amount: number) => amount.toLocaleString('en-US');
 
   const amount = $derived(value === null || value === undefined ? '-' : format(value));
@@ -35,11 +36,14 @@
   class:emphasis
   {title}
 >
-  <img
-    src={SKILL_POINTS_ICON}
-    alt=""
-    decoding="async"
-  />
+  {#if !iconFailed}
+    <img
+      src={SKILL_POINTS_ICON}
+      onerror={() => (iconFailed = true)}
+      alt=""
+      decoding="async"
+    />
+  {/if}
   <strong>{amount}</strong>
   {#if budget !== undefined}
     <span class="budget">/ {format(budget)}</span>

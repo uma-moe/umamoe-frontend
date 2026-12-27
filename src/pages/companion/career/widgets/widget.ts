@@ -9,6 +9,8 @@ export const WIDGET_IDS = [
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export const MAX_WIDGET_SOURCE = 16384;
 export const MAX_WIDGET_CSS = 8192;
+export const MAX_WIDGET_HTML = 32_768;
+export const MAX_WIDGET_ERROR = 256;
 export const MAX_WIDGET_NAME = 40;
 
 export interface HudWidget {

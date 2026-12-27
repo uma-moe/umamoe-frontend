@@ -86,11 +86,11 @@
       }))
   );
 
-  const condensed = $derived(headerWidth > 0 && headerWidth < 890);
+  const condensed = $derived(headerWidth > 0 && headerWidth < 1020);
   const singleRowWidth = $derived(
-    (verifiedAccounts.length || desktopStatus?.silentMode ? 635 : 555) +
+    (verifiedAccounts.length || desktopStatus?.silentMode ? 740 : 660) +
       ($recordsAccess ? 55 : 0) +
-      (showFloatControl ? 90 : 0)
+      (showFloatControl ? 112 : 0)
   );
   const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
 

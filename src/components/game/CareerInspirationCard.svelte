@@ -204,8 +204,8 @@
   }
 
   .insp-head {
-    --control-height: 24px;
-    --segmented-compact-height: 24px;
+    --control-height: var(--companion-control-height);
+    --segmented-compact-height: var(--companion-control-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -260,7 +260,7 @@
   }
 
   .insp-controls {
-    --segmented-compact-height: 24px;
+    --segmented-compact-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -420,7 +420,7 @@
   }
 
   .insp-hint-chips {
-    --skill-row-height: 18px;
+    --skill-row-height: var(--companion-row-height);
     --skill-row-icon: 15px;
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;

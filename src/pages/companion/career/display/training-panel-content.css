@@ -13,8 +13,14 @@
   overflow: hidden;
 }
 
-.panel-content {
+.panel-content,
+.panel-surface.full {
   overflow: auto;
+}
+
+.panel-surface.full .panel-content {
+  flex: 1 0 auto;
+  overflow: visible;
 }
 
 .panel-surface:not([popover]) .panel-content > :global(.cockpit-hero) {

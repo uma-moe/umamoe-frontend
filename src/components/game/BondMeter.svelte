@@ -68,15 +68,8 @@
   </div>
   {#if !hideValue}
     <span class="bond-value">
-      {#if rainbowReady}
-        <span
-          class="rainbow-star"
-          title="Rainbow training possible (80+ bond)"
-        >
-          ★
-        </span>
-      {/if}
       <span
+        title={rainbowReady ? 'Rainbow training possible (80+ bond)' : undefined}
         class:is-rainbow-val={rainbowReady && clamped < 100}
         class:is-max-val={clamped >= 100}
       >
@@ -93,7 +86,7 @@
               ? `+${safeGain} bond reaches target cutoff (${clamped} -> ${projectedTotal}/100)`
               : `+${safeGain} bond from current training (${clamped} -> ${projectedTotal})`}
         >
-          {unlocksRainbow || reachesCutoff ? `★+${safeGain}` : `+${safeGain}`}
+          +{safeGain}
         </span>
       {/if}
     </span>
@@ -172,11 +165,7 @@
   }
 
   .bond-preview--rainbow {
-    background: linear-gradient(
-      90deg,
-      var(--bond-gain, #22c55e) 0%,
-      var(--bond-rainbow, #ffad1e) 100%
-    );
+    background: var(--bond-rainbow, #ffad1e);
   }
 
   /* Uma Launcher-aligned bond tiers with zero green collision: Blue (<60) -> Cyan (60-79) -> Orange (80+ Rainbow) -> Gold (100). */
@@ -227,14 +216,6 @@
   .bond-gain-pill.is-rainbow {
     background: color-mix(in srgb, var(--bond-rainbow, #ffad1e) 24%, transparent);
     color: var(--bond-rainbow, #ffad1e);
-  }
-
-  .rainbow-star {
-    display: inline-block;
-    font-size: var(--font-sm);
-    line-height: 1;
-    color: var(--bond-rainbow, #ffad1e);
-    flex: none;
   }
 
   .is-rainbow-val {

@@ -5,6 +5,7 @@
   top: 0;
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -16,7 +17,7 @@
 .layout-toolbar > span {
   margin-right: auto;
   color: var(--text-secondary);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 
 @container (max-width: 990px) {
@@ -36,6 +37,7 @@
   }
 
   .layout-toolbar > :global(.ui-button) {
+    white-space: nowrap;
     gap: 4px;
     padding-inline: 6px;
   }
@@ -122,7 +124,7 @@
 }
 
 .panel-tools {
-  --control-height: 26px;
+  --control-height: var(--companion-control-height);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -161,7 +163,7 @@
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   font-weight: 700;
   text-align: left;
   cursor: grab;
@@ -188,7 +190,7 @@
 .size {
   flex: none;
   color: var(--text-secondary);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -231,7 +233,7 @@
 }
 
 .stat-panel .panel-tools {
-  --control-height: 22px;
+  --control-height: var(--companion-control-height);
   padding-block: 1px;
   padding-right: 12px;
 }

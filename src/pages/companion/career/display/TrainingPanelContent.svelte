@@ -2,19 +2,21 @@
   import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { TRAINING_BLOCK_LABELS, type BuiltInBlock } from './training-layout';
-  import { fitTrainingPanel } from './training-panel-fit';
+  import { TRAINING_BLOCK_LABELS, isStatBlock, type BuiltInBlock } from './training-layout';
+  import { fitTrainingPanel, PANEL_SIZES } from './training-panel-fit';
+  import type { CardPreferences } from './training-display';
 
   interface Props {
     block: BuiltInBlock;
     summary?: string;
+    card?: CardPreferences;
     editing: boolean;
     headerWithoutStats?: boolean;
     onedit: () => void;
     children: Snippet;
   }
 
-  let { block, summary, editing, headerWithoutStats, onedit, children }: Props = $props();
+  let { block, summary, card, editing, headerWithoutStats, onedit, children }: Props = $props();
 
   const id = $props.id();
   let viewport: HTMLDivElement;
@@ -26,15 +28,20 @@
   let expandedHeight = $state(0);
 
   const name = $derived(TRAINING_BLOCK_LABELS[block]);
-  const fit = $derived(fitTrainingPanel(headerWithoutStats ? 'status' : block, width, height));
+  const content = $derived(headerWithoutStats ? 'status' : block);
+  const fit = $derived(fitTrainingPanel(content, width, height, card?.detail));
+  const fullSize = $derived.by(() => {
+    if (card?.detail !== 'full') return undefined;
+    if (content !== 'status' && isStatBlock(content)) return { width: 110, height: 58 };
+
+    return PANEL_SIZES[content];
+  });
 
   function sizeOverlay() {
     const stageZoom = viewport.getBoundingClientRect().width / viewport.offsetWidth;
-    const availableWidth = window.innerWidth - 24;
-    const scale = Math.min(1, availableWidth / 640);
-    expandedWidth = Math.min(920, availableWidth / scale);
-    expandedHeight = Math.min(560, (window.innerHeight - 48) / scale);
-    expandedZoom = scale / stageZoom;
+    expandedWidth = Math.min(920, window.innerWidth - 24);
+    expandedHeight = Math.min(560, window.innerHeight - 48);
+    expandedZoom = 1 / stageZoom;
   }
 </script>
 
@@ -49,6 +56,8 @@
   bind:clientWidth={width}
   bind:clientHeight={height}
   class="panel-viewport"
+  data-card-text={card?.size}
+  style:--card-text-scale={card?.size === undefined ? undefined : card.size / 100}
   inert={editing && height < 22}
 >
   {#if fit.compact}
@@ -88,6 +97,7 @@
   <div
     {id}
     class="panel-surface"
+    class:full={fullSize !== undefined}
     popover={fit.compact ? 'auto' : undefined}
     role={fit.compact ? 'dialog' : undefined}
     aria-label={fit.compact ? name : undefined}
@@ -116,7 +126,11 @@
         </button>
       </div>
     {/if}
-    <div class="panel-content">
+    <div
+      class="panel-content"
+      style:min-width={fullSize ? `${fullSize.width}px` : undefined}
+      style:min-height={fullSize ? `${fullSize.height}px` : undefined}
+    >
       {@render children()}
     </div>
   </div>

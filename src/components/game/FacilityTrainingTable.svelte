@@ -17,7 +17,7 @@
   } from '@/pages/companion/career/career-race';
   import {
     DEFAULT_FACILITY_ROW_PREFS,
-    OFFER_DETAILS,
+    type HudDisplay,
     type FacilityTableRowPrefs
   } from '@/pages/companion/career/display/training-display';
   import {
@@ -26,8 +26,11 @@
   } from '@/pages/companion/career/turn-action/turn-action';
   import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
   import SkillPoints from './SkillPoints.svelte';
+  import TrainingPartnerRow from './TrainingPartnerRow.svelte';
+  import { MATRIX_LABELS, type HudNumbers } from '@/pages/companion/career/display/hud-numbers';
   import {
     CAREER_STAT_KEYS,
+    CAREER_STAT_LABELS,
     type CareerFacilityColumn,
     type CareerPartnerPresence,
     type CareerScheduledRace,
@@ -40,6 +43,8 @@
     columns: CareerFacilityColumn[];
     gainMode?: GainDisplayMode;
     rows?: FacilityTableRowPrefs;
+    hud: HudDisplay;
+    matrix: HudNumbers['matrix'];
     selectedFacility?: number | null;
     liveSelectedFacility?: number | null;
     hoveredFacility?: number | null;
@@ -71,6 +76,8 @@
     columns,
     gainMode = $bindable<GainDisplayMode>('compensated'),
     rows = DEFAULT_FACILITY_ROW_PREFS,
+    hud,
+    matrix,
     selectedFacility = null,
     liveSelectedFacility = null,
     hoveredFacility = null,
@@ -103,17 +110,6 @@
     { value: 'tiles', label: 'Cards' }
   ];
 
-  const metricLabels = {
-    evScore: 'EV',
-    totalGain: 'Total',
-    statBreakdown: 'Stats',
-    skillPoints: 'SP',
-    energy: 'Energy',
-    failRate: 'Fail %',
-    rainbows: 'Bonus',
-    partners: 'Partners'
-  } satisfies Record<(typeof OFFER_DETAILS)[number], string>;
-
   let displayMode = $state<'matrix' | 'tiles'>(loadStoredViewMode());
   let explainedId = $state<string | null>(null);
   const explained = $derived(columns.find((column) => column.id === explainedId));
@@ -125,7 +121,7 @@
   let prevSelectedFacility: number | null = null;
   let prevLiveSelectedFacility: number | null = null;
 
-  const visibleMetrics = $derived(OFFER_DETAILS.filter((key) => rows[key]));
+  const visibleMetrics = $derived(matrix.order.filter((key) => rows[key]));
   const trainingIsBestAction = $derived(
     rows.recommendation && (turnAction === null || turnAction.kind === 'train')
   );
@@ -311,6 +307,12 @@
     explainedId = col.id;
   }
 
+  function selectFromCell(event: MouseEvent, column: CareerFacilityColumn) {
+    if (event.target instanceof Element && event.target.closest('.inspect, .ev-trigger')) return;
+
+    handleSelectColumn(column.facilityIndex);
+  }
+
   function markImageFailed(src: string): void {
     if (failedImages.has(src)) return;
     const next = new Set(failedImages);
@@ -393,7 +395,7 @@
 
   function hasBonus(col: CareerFacilityColumn): boolean {
     return Boolean(
-      col.rainbowCount > 0 ||
+      (hud.show.rainbowMarkers && col.rainbowCount > 0) ||
       col.gmShardColor ||
       (rows.recommendation && col.gmVerdictTag) ||
       (col.glTokens && col.glTokens.length > 0) ||
@@ -448,12 +450,17 @@
       {#if displayMode === 'tiles'}
         <span class="tile-ev-label">EV</span>
       {/if}
-      <strong class={`ev-val ev-val--${tier}`}>{Math.round(col.evScore)}</strong>
+      <strong
+        class={`ev-val ev-val--${tier}`}
+        style:--digits={String(Math.round(col.evScore)).length}
+      >
+        {Math.round(col.evScore)}
+      </strong>
       {#if isBestPick(col)}
         <span class="ev-best-tag">Best</span>
       {/if}
     </span>
-    {#if rows.recommendation}
+    {#if rows.recommendation && hud.show.evBars}
       <span class="ev-bar-track">
         <span
           class={`ev-bar-fill ev-bar-fill--${tier}`}
@@ -470,14 +477,20 @@
     {#each CAREER_STAT_KEYS as key, index (key)}
       {@const gain = gains[index] ?? 0}
       {#if gain !== 0}
+        {@const icon = statIcon(key)}
         <span class="matrix-stat-chip">
-          <img
-            src={statIcon(key)}
-            alt={key}
-            width="12"
-            height="12"
-            decoding="async"
-          />
+          {#if hud.show.statIcons && !failedImages.has(icon)}
+            <img
+              src={icon}
+              onerror={() => markImageFailed(icon)}
+              alt={key}
+              width="12"
+              height="12"
+              decoding="async"
+            />
+          {:else}
+            <span style:color={`var(--stat-${key})`}>{CAREER_STAT_LABELS[key].short}</span>
+          {/if}
           <span>{displayMode === 'tiles' ? signedGain(gain) : gain}</span>
         </span>
       {/if}
@@ -560,16 +573,12 @@
   {:else if col.scenarioNote}
     <span class="tile-scenario-tag">{col.scenarioNote}</span>
   {/if}
-  {#if col.rainbowCount > 0}
+  {#if hud.show.rainbowMarkers && col.rainbowCount > 0}
     <span
-      class="tile-rainbow-pill"
-      title={col.rainbowCount > 1 ? `${col.rainbowCount}x Rainbow training` : 'Rainbow training'}
+      class="rainbow-count"
+      title="Rainbow training"
     >
-      <Icon
-        name="star"
-        size={9}
-      />
-      <span>x{col.rainbowCount}</span>
+      Rainbow {col.rainbowCount}
     </span>
   {/if}
   {#if rows.recommendation && col.gmVerdictTag}
@@ -582,34 +591,35 @@
   {/if}
 {/snippet}
 
-{#snippet partners(col: CareerFacilityColumn)}
-  {#each col.partners as partner (`p-${col.id}-${partner.id}`)}
-    {@const image = partner.image}
-    {@const rainbow = rows.rainbows && partner.isRainbow}
-    <span
-      class:tile-partner={displayMode === 'tiles'}
-      class:matrix-partner={displayMode === 'matrix'}
-      class:is-rainbow={rainbow}
-      title={partnerTitle(partner)}
-    >
-      <span class="partner-art-frame">
-        {#if image && !failedImages.has(image)}
-          <img
-            class:is-npc-art={partner.isSpecialNpc}
-            src={image}
-            alt={partner.name}
-            width={displayMode === 'tiles' ? 30 : 36}
-            height={displayMode === 'tiles' ? 32 : 38}
-            decoding="async"
-            onerror={() => markImageFailed(image)}
-          />
-        {:else}
-          <span class="tile-partner-init">
-            {partner.initials ?? partner.name.slice(0, 2).toUpperCase()}
-          </span>
-        {/if}
-      </span>
-      <span class="partner-meta-line">
+{#snippet portrait(partner: CareerPartnerPresence)}
+  {@const image = partner.image}
+  {@const rainbow = rows.rainbows && hud.show.rainbowMarkers && partner.isRainbow}
+  <span
+    class:tile-partner={displayMode === 'tiles'}
+    class:matrix-partner={displayMode === 'matrix'}
+    class:initials={hud.partners === 'initials'}
+    class:is-rainbow={rainbow}
+    title={partnerTitle(partner)}
+  >
+    <span class="partner-art-frame">
+      {#if hud.partners !== 'initials' && image && !failedImages.has(image)}
+        <img
+          class:is-npc-art={partner.isSpecialNpc}
+          src={image}
+          alt={partner.name}
+          width={displayMode === 'tiles' ? 30 : 36}
+          height={displayMode === 'tiles' ? 32 : 38}
+          decoding="async"
+          onerror={() => markImageFailed(image)}
+        />
+      {:else}
+        <span class="tile-partner-init">
+          {partner.initials ?? partner.name.slice(0, 2).toUpperCase()}
+        </span>
+      {/if}
+    </span>
+    <span class="partner-meta-line">
+      {#if hud.show.partnerBonds}
         <span
           class="partner-bond-val"
           class:is-useful={partner.usefulBondGain > 0}
@@ -624,28 +634,20 @@
             {partner.bond}
           {/if}
         </span>
-        {#if partner.hasHint}
-          <span
-            class="partner-hint-pill"
-            class:is-maxed={partner.allHintsMaxed}
-          >
-            !
-          </span>
-        {/if}
-        {#if rainbow}
-          <span
-            class="partner-rainbow-star"
-            aria-hidden="true"
-          >
-            <Icon
-              name="star"
-              size={8}
-            />
-          </span>
-        {/if}
-      </span>
+      {/if}
+      {#if hud.show.hintMarkers && partner.hasHint}
+        <span
+          class="partner-hint-pill"
+          class:is-maxed={partner.allHintsMaxed}
+        >
+          !
+        </span>
+      {/if}
+      {#if rainbow}
+        <span class="sr-only">Rainbow training</span>
+      {/if}
     </span>
-  {/each}
+  </span>
 {/snippet}
 
 <section
@@ -760,6 +762,7 @@
         onmouseleave={() => onhoverfacility?.(null)}
       >
         {#each columns as col (col.id)}
+          {@const icon = col.icon && statIcon(col.icon)}
           {@const isHovered = hoveredFacility === col.facilityIndex}
           {@const isSelected = selectedFacility === col.facilityIndex}
           {@const isLive = liveSelectedFacility === col.facilityIndex}
@@ -768,13 +771,13 @@
             role="presentation"
             class="offer-col"
             class:is-best={isBestPick(col)}
-            class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
+            class:is-rainbow={hud.show.rainbowMarkers && rows.rainbows && col.rainbowCount > 0}
             class:is-active={isHovered || isSelected}
             class:is-hovered={isHovered}
             class:is-live={isLive}
             style:--tile-stat={statVar}
             title={offerTitle(col)}
-            onclick={() => handleSelectColumn(col.facilityIndex)}
+            onclick={(event) => selectFromCell(event, col)}
             onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
           >
             <button
@@ -786,9 +789,10 @@
               onblur={() => onhoverfacility?.(null)}
             >
               <span class="tile-primary">
-                {#if col.icon}
+                {#if hud.show.statIcons && icon && !failedImages.has(icon)}
                   <img
-                    src={statIcon(col.icon)}
+                    src={icon}
+                    onerror={() => markImageFailed(icon)}
                     alt=""
                     width="16"
                     height="16"
@@ -843,9 +847,19 @@
             {/if}
 
             {#if rows.partners}
-              {#if col.partners.length}
+              {#if col.partners.length && hud.partners === 'count'}
+                <TrainingPartnerRow
+                  facility={col.label}
+                  hovered={isHovered}
+                  countOnly
+                  partners={col.partners}
+                  {portrait}
+                />
+              {:else if col.partners.length}
                 <div class="tile-partners">
-                  {@render partners(col)}
+                  {#each col.partners as partner (partner.id)}
+                    {@render portrait(partner)}
+                  {/each}
                 </div>
               {:else}
                 <span class="tile-empty">Solo</span>
@@ -877,6 +891,11 @@
     <div class="matrix-scroll">
       <table
         class="matrix-table"
+        style:--ev-scale={matrix.evScore / 100}
+        style:--total-scale={matrix.totalGain / 100}
+        style:--sp-scale={matrix.skillPoints / 100}
+        style:--energy-scale={matrix.energy / 100}
+        style:--failure-scale={matrix.failRate / 100}
         class:is-refresh-1={refreshPhase === 1}
         class:is-refresh-2={refreshPhase === 2}
         onmouseleave={() => onhoverfacility?.(null)}
@@ -892,13 +911,14 @@
             {#each columns as col (col.id)}
               {@const isLive = liveSelectedFacility === col.facilityIndex}
               {@const isSelected = selectedFacility === col.facilityIndex}
+              {@const icon = col.icon && statIcon(col.icon)}
               {@const isHovered = hoveredFacility === col.facilityIndex}
               {@const statVar = statColorVar(col)}
               <th
                 scope="col"
                 style:--col-stat={statVar}
                 class:is-best={isBestPick(col)}
-                class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
+                class:is-rainbow={hud.show.rainbowMarkers && rows.rainbows && col.rainbowCount > 0}
                 class:is-active={isHovered || isSelected}
                 class:is-hovered={isHovered}
                 class:is-live={isLive}
@@ -914,9 +934,10 @@
                   onclick={() => handleSelectColumn(col.facilityIndex)}
                 >
                   <span class="matrix-col-head">
-                    {#if col.icon}
+                    {#if hud.show.statIcons && icon && !failedImages.has(icon)}
                       <img
-                        src={statIcon(col.icon)}
+                        src={icon}
+                        onerror={() => markImageFailed(icon)}
                         alt=""
                         width="14"
                         height="14"
@@ -950,50 +971,63 @@
                 scope="row"
                 onmouseenter={() => onhoverfacility?.(null)}
               >
-                {metricLabels[metric]}
+                {MATRIX_LABELS[metric]}
               </th>
               {#each columns as col (col.id)}
                 <td
                   style:--col-stat={statColorVar(col)}
+                  class:partners-cell={metric === 'partners'}
                   class={metric === 'evScore' ? `ev-cell ev-cell--${evTier(col)}` : undefined}
                   class:is-best={isBestPick(col)}
-                  class:is-rainbow={rows.rainbows && col.rainbowCount > 0}
+                  class:is-rainbow={hud.show.rainbowMarkers &&
+                    rows.rainbows &&
+                    col.rainbowCount > 0}
                   class:is-active={hoveredFacility === col.facilityIndex ||
                     selectedFacility === col.facilityIndex}
                   class:is-hovered={hoveredFacility === col.facilityIndex}
                   class:is-live={liveSelectedFacility === col.facilityIndex}
                   class:is-gain={metric === 'energy' && (col.energyDelta ?? 0) > 0}
                   onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
+                  onclick={(event) => selectFromCell(event, col)}
                 >
                   {#if metric === 'evScore'}
                     <div class="matrix-ev-cell">
                       {@render evScore(col)}
                     </div>
                   {:else if metric === 'totalGain'}
-                    <strong class="matrix-total-val">{signedGain(activeTotalGain(col))}</strong>
+                    <span class="matrix-reading">
+                      <strong class="matrix-total-val">{signedGain(activeTotalGain(col))}</strong>
+                    </span>
                   {:else if metric === 'statBreakdown'}
                     <span class="matrix-stat-list">
                       {@render stats(col)}
                     </span>
                   {:else if metric === 'skillPoints'}
-                    {@render skillPoints(col)}
+                    <span class="matrix-reading">
+                      {@render skillPoints(col)}
+                    </span>
                   {:else if metric === 'energy'}
-                    {signedGain(col.energyDelta)}
+                    <span class="matrix-reading">
+                      <span class="matrix-energy">{signedGain(col.energyDelta)}</span>
+                    </span>
                   {:else if metric === 'failRate'}
-                    <span class={`matrix-fail ${failClass(col.failRate)}`}>
-                      {col.failRate === null ? '-' : `${col.failRate}%`}
+                    <span class="matrix-reading">
+                      <span class={`matrix-fail ${failClass(col.failRate)}`}>
+                        {col.failRate === null ? '-' : `${col.failRate}%`}
+                      </span>
                     </span>
                   {:else if metric === 'rainbows' && hasBonus(col)}
                     <span class="matrix-bonus-cell">
                       {@render bonuses(col)}
                     </span>
                   {:else if metric === 'partners' && col.partners.length}
-                    <div class="matrix-partners-cell">
-                      <span class="matrix-partners">
-                        {@render partners(col)}
-                      </span>
-                    </div>
+                    <TrainingPartnerRow
+                      facility={col.label}
+                      hovered={hoveredFacility === col.facilityIndex}
+                      countOnly={hud.partners === 'count'}
+                      partners={col.partners}
+                      {portrait}
+                    />
                   {:else}
                     <span class="matrix-dash">-</span>
                   {/if}

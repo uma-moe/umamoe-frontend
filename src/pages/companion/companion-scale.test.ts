@@ -21,6 +21,12 @@ describe('chooseCompanionStageLayout', () => {
     expect(chooseCompanionStageLayout(width, height, true)).toBe(layout);
   });
 
+  it('gives larger text a full row in a half-screen window', () => {
+    expect(chooseCompanionStageLayout(900, 1008, true, 14)).toBe('wide');
+    expect(chooseCompanionStageLayout(900, 1008, true, 20)).toBe('tall');
+    expect(chooseCompanionStageLayout(1300, 1008, true, 20)).toBe('wide');
+  });
+
   it('keeps other tabs and unmeasured windows on the wide layout', () => {
     expect(chooseCompanionStageLayout(588, 1000, false)).toBe('wide');
     expect(chooseCompanionStageLayout(0, 1000, true)).toBe('wide');

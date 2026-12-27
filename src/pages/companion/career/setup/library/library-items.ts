@@ -1,3 +1,4 @@
+import { skillTier, skillPrioritySummary } from '@/lib/game-data/skills/skill-priorities';
 import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { GameRegion } from '../../../companion-live-state';
@@ -142,7 +143,7 @@ export function itemSummary(item: LibraryItem, characterName: (id: number) => st
     }
     case 'skills': {
       const { core, bonus, block } = item.record;
-      return `${core.length} core / ${bonus.length} good / ${block.length} skip`;
+      return skillPrioritySummary({ core: core.length, good: bonus.length, skip: block.length });
     }
     case 'decks':
       return `${item.record.slots.filter((slot) => slot.supportCardId !== null).length}/6 cards`;
@@ -195,9 +196,9 @@ export function matchingSkills(
   if (!catalog?.size) return;
 
   const tiers = [
-    { label: 'Core', ids: list.core },
-    { label: 'Good', ids: list.bonus },
-    { label: 'Skip', ids: list.block }
+    { label: skillTier.core, ids: list.core },
+    { label: skillTier.bonus, ids: list.bonus },
+    { label: skillTier.block, ids: list.block }
   ];
 
   for (const tier of tiers) {
@@ -229,11 +230,11 @@ export function previewNames({
 
   const { tier, skills } = match;
   // Show what distinguishes similar lists without changing the saved skill order.
-  if (tier === 'Core') {
+  if (tier === skillTier.core) {
     skills.sort((a, b) => (frequency.get(a.skill_id) ?? 0) - (frequency.get(b.skill_id) ?? 0));
   }
   const names = [...new Set(skills.map((skill) => skill.name))];
-  if (tier !== 'Core') names[0] = tier + ' / ' + names[0];
+  if (tier !== skillTier.core) names[0] = tier + ' / ' + names[0];
 
   return names;
 }

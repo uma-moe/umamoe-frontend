@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import Button from '@/components/controls/Button.svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
@@ -256,9 +257,9 @@
   >
     {#snippet trigger()}<InfoIcon />{/snippet}
     <p>
-      Good whites count distinct sparks from your Core and Good lists and selected white targets.
-      Best fit scores affinity and your selected spark categories. Only a direct parent with the
-      requested green spark earns points for that unique. Open Build fit in Details to see the
+      Good whites count distinct sparks from your {skillTier.core} and {skillTier.bonus} lists and selected
+      white targets. Best fit scores affinity and your selected spark categories. Only a direct parent
+      with the requested green spark earns points for that unique. Open Build fit in Details to see the
       points.
     </p>
     {#if loop}
@@ -469,7 +470,8 @@
                     </span>
                     {#if coreCount && coreCount !== skillTargets.length}
                       <span class="core-count">
-                        Core <strong>{coreCount - fit.missingCore}/{coreCount}</strong>
+                        {skillTier.core}
+                        <strong>{coreCount - fit.missingCore}/{coreCount}</strong>
                       </span>
                     {/if}
                     {#if fit.gained.length}

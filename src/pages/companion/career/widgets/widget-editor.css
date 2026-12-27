@@ -53,7 +53,7 @@ textarea:focus-visible {
 h3 {
   display: flex;
   align-items: center;
-  font-size: 0.875rem;
+  font-size: var(--font-sm);
   min-height: 32px;
   margin: 0;
 }
@@ -68,7 +68,7 @@ h3 {
 
 p,
 .confirm {
-  font-size: 0.8125rem;
+  font-size: var(--font-sm);
   line-height: 1.4;
   color: var(--text-secondary);
   margin: 0;

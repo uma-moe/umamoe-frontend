@@ -64,7 +64,7 @@ h3 {
   color: var(--accent-warning);
 }
 .stat-targets {
-  --control-height: 28px;
+  --control-height: var(--companion-control-height);
   --touch-target: var(--control-height);
   --segmented-compact-height: var(--control-height);
 }

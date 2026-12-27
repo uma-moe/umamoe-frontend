@@ -20,7 +20,7 @@ strong {
 
 header :global(.ui-button) {
   margin-left: auto;
-  --control-height: 24px;
+  --control-height: var(--companion-control-height);
 }
 
 .skills {

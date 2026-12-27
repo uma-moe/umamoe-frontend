@@ -1,9 +1,8 @@
 import type { QuickJSWASMModule, QuickJSContext } from 'quickjs-emscripten-core';
 import { transform } from 'sucrase';
+import { MAX_WIDGET_ERROR, MAX_WIDGET_HTML } from '../widget';
 import type { WidgetReply, WidgetRequest, WidgetResult } from './widget-runner';
 
-const MAX_HTML = 32_768;
-const MAX_ERROR = 256;
 const EXECUTION_MS = 80;
 
 function readOutput(context: QuickJSContext, script: string): WidgetResult {
@@ -11,7 +10,7 @@ function readOutput(context: QuickJSContext, script: string): WidgetResult {
 
   try {
     if (result.error) {
-      const error = context.getString(result.error).slice(0, MAX_ERROR);
+      const error = context.getString(result.error).slice(0, MAX_WIDGET_ERROR);
       return { ok: false, error: error || 'Could not run the widget.' };
     }
 
@@ -20,7 +19,7 @@ function readOutput(context: QuickJSContext, script: string): WidgetResult {
     }
 
     const html = context.getString(result.value);
-    if (html.length > MAX_HTML) {
+    if (html.length > MAX_WIDGET_HTML) {
       return { ok: false, error: 'Keep the rendered HTML under 32,768 characters.' };
     }
 
@@ -44,7 +43,7 @@ export function createWidgetRenderer(engine: QuickJSWASMModule) {
         compiled = { source, code };
       } catch (reason) {
         const error = reason instanceof Error ? reason.message : 'Invalid TypeScript.';
-        return { ok: false, error: error.slice(0, MAX_ERROR) };
+        return { ok: false, error: error.slice(0, MAX_WIDGET_ERROR) };
       }
     }
 

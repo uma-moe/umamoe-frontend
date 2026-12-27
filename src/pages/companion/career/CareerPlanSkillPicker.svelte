@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import TextField from '@/components/controls/TextField.svelte';
@@ -17,9 +18,9 @@
   let { skills = $bindable() }: Props = $props();
 
   const BUCKETS: Array<{ id: SkillBucket; label: string }> = [
-    { id: 'needed', label: 'Needed' },
-    { id: 'nice', label: 'Nice' },
-    { id: 'avoid', label: 'Avoid' }
+    { id: 'needed', label: skillTier.needed },
+    { id: 'nice', label: skillTier.nice },
+    { id: 'avoid', label: skillTier.avoid }
   ];
   const MAX_RESULTS = 8;
 

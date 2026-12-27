@@ -1,4 +1,5 @@
 .cockpit-hero {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -6,14 +7,14 @@
 }
 
 .hero-status-bar {
-  --control-height: 24px;
+  --control-height: var(--companion-control-height);
   box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   min-height: 32px;
-  padding: 4px 10px;
+  padding: 2px 10px;
   min-width: 0;
 }
 
@@ -29,8 +30,8 @@
 
 .hero-status-left :global(.mood-pill.compact) {
   box-sizing: border-box;
-  height: 22px;
-  min-height: 22px;
+  height: auto;
+  min-height: var(--companion-control-height);
   padding: 0 7px 0 4px;
   font-size: var(--font-xs);
 }
@@ -44,6 +45,31 @@
 
 .hero-conditions {
   display: contents;
+}
+
+@container (max-width: 760px) {
+  .hero-status-bar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .hero-status-left {
+    display: contents;
+  }
+
+  .hero-status-right {
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+
+  .hero-conditions {
+    order: 1;
+    display: flex;
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    gap: 4px;
+  }
 }
 
 .cond-chip {
@@ -150,7 +176,7 @@
 }
 
 .hero-actions {
-  --control-height: 24px;
+  --control-height: var(--companion-control-height);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -160,8 +186,8 @@
 .hero-actions :global(.trigger),
 .hero-actions :global(.ui-button) {
   box-sizing: border-box;
-  height: 24px;
-  min-height: 24px;
+  height: auto;
+  min-height: var(--companion-control-height);
   padding: 0 8px;
   font-size: var(--font-sm);
   gap: 4px;
@@ -290,6 +316,7 @@
 
 .rating-head-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -297,8 +324,26 @@
   width: 100%;
 }
 
+.rating-head-row.enlarged {
+  container-type: inline-size;
+}
+
+.rating-head-row.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.rating-head-row.below {
+  flex-direction: column-reverse;
+}
+
+.rating-head-row.enlarged .rating-floor {
+  font-size: min(calc(var(--score-base-size, var(--font-lg)) * var(--score-scale)), 22cqw);
+}
+
 .rating-floor {
-  font-size: var(--font-lg);
+  font-size: calc(var(--score-base-size, var(--font-lg)) * var(--score-scale));
   font-weight: 800;
   line-height: 1;
   color: var(--color-text);
@@ -428,6 +473,7 @@
 
 .hero-advisory-text {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .stat-preview {
@@ -500,11 +546,11 @@
 }
 
 :global([data-stage-layout='tall']) .rating-head-row {
-  gap: 8px;
+  gap: 2px 8px;
 }
 
 :global([data-stage-layout='tall']) .rating-floor {
-  font-size: var(--font-sm);
+  --score-base-size: var(--font-sm);
 }
 
 :global([data-stage-layout='tall']) .rating-progress-row {
@@ -516,17 +562,16 @@
 }
 
 @container cockpit (max-width: 35em) {
-  .hero-status-bar {
-    flex-direction: column-reverse;
-  }
-
   .hero-status-right {
-    align-self: flex-end;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    min-width: 0;
   }
 
-  .hero-vitals-band {
+  :global([data-stage-layout='tall']) .hero-vitals-band {
     --points-width: 66px;
-    --fans-width: 60px;
+    --fans-width: max(66px, 4em);
     flex-wrap: wrap;
   }
 

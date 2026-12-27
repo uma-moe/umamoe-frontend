@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -231,8 +232,9 @@
         {/snippet}
         {#snippet children()}
           <p>
-            Add matching white sparks from the Core and Good skills in a list. Existing targets stay
-            selected. You can also search for individual skill, race and scenario sparks.
+            Add matching white sparks from the {skillTier.core} and {skillTier.bonus} skills in a list.
+            Existing targets stay selected. You can also search for individual skill, race and scenario
+            sparks.
           </p>
           {#if remaining.length}
             <p><strong>Matching sparks to add</strong></p>
@@ -290,7 +292,8 @@
 
     {#if activeList && activeList.id === defaultSkillListId && remaining.length}
       <p class="match-note">
-        Core and Good skills already count for parent matches. Add their sparks to track rerolls.
+        {skillTier.core} and {skillTier.bonus} skills already count for parent matches. Add their sparks
+        to track rerolls.
       </p>
     {/if}
 

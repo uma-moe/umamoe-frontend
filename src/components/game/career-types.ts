@@ -207,6 +207,7 @@ export interface CareerScheduledRace {
 
 export interface CareerTimelineMilestone {
   id: string;
+  isRace: boolean;
   turn: number;
   endTurn?: number;
   kind: 'debut' | 'goal' | 'fans' | 'summer' | 'scenario' | 'finale' | 'reserved';

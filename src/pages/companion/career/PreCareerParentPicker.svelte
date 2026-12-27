@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -183,7 +184,9 @@
     {
       id: 'default',
       label: 'No manual targets',
-      description: skillIds.length ? 'Keep whites from Core and Good skills' : 'Affinity and stars',
+      description: skillIds.length
+        ? `Keep whites from ${skillTier.core} and ${skillTier.bonus} skills`
+        : 'Affinity and stars',
       separator: true,
       checked: sparkSelection === null
     },

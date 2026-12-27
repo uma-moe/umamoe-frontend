@@ -7,9 +7,16 @@
   gap: 6px 14px;
   min-height: 30px;
   padding: 4px 10px;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
   min-width: 0;
+}
+
+.footer-counters,
+.footer-lv-items,
+.footer-right {
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .footer-counters {
@@ -115,7 +122,7 @@
 }
 
 .footer-insp-actions {
-  --control-height: 20px;
+  --control-height: var(--companion-control-height);
   display: inline-flex;
   align-items: center;
   gap: 4px;

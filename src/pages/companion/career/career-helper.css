@@ -5,7 +5,7 @@
   min-width: 0;
 }
 
-.career-workspace.is-spark-fullscreen:has(:global(.spark-demo)) {
+.career-workspace.is-spark-fullscreen:has(:global(.career-sample-bar)) {
   container-type: inline-size;
 }
 
@@ -82,7 +82,7 @@
 }
 
 .utility-head {
-  --control-height: 24px;
+  --control-height: var(--companion-control-height);
   box-sizing: border-box;
   display: flex;
   align-items: center;

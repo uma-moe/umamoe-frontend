@@ -1256,6 +1256,7 @@ function buildScenarioMilestones(params: {
           turn: goal.turn,
           endTurn: undefined,
           kind: isDebut ? 'debut' : isFinale ? 'finale' : 'goal',
+          isRace: true,
           label: name,
           shortLabel,
           detail: placeDetail,
@@ -1277,6 +1278,7 @@ function buildScenarioMilestones(params: {
           id: `fans-${goal.turn}`,
           turn: goal.turn,
           kind: 'fans',
+          isRace: false,
           label: `${goal.value1.toLocaleString('en-US')} Fans`,
           shortLabel: `${Math.round(goal.value1 / 1000)}k Fans`,
           detail: deficit > 0 ? `need +${deficit.toLocaleString('en-US')}` : 'Met',
@@ -1291,6 +1293,7 @@ function buildScenarioMilestones(params: {
           id: `multi-${goal.turn}`,
           turn: goal.turn,
           kind: 'goal',
+          isRace: false,
           label: `${goal.value2}x ${gLabel} Top ${goal.value1}`,
           shortLabel: `${goal.value2}x ${gLabel}`,
           completed: turnsUntil < 0,
@@ -1304,6 +1307,7 @@ function buildScenarioMilestones(params: {
       id: 'fallback-debut',
       turn: 12,
       kind: 'debut',
+      isRace: true,
       label: 'Junior Make Debut',
       shortLabel: 'Debut',
       detail: 'Run',
@@ -1338,6 +1342,7 @@ function buildScenarioMilestones(params: {
         id: `scenario-finale-${stage.turn}`,
         turn: stage.turn,
         kind: 'finale',
+        isRace: true,
         label: `${finalePrefix} ${stage.stage}`,
         shortLabel: `${finaleShortPrefix} ${stage.shortStage}`,
         completed: turnNumber > stage.turn,
@@ -1353,6 +1358,7 @@ function buildScenarioMilestones(params: {
       turn: 37,
       endTurn: 40,
       kind: 'summer',
+      isRace: false,
       label: 'Classic Summer Camp',
       shortLabel: 'Summer 1',
       completed: turnNumber > 40,
@@ -1364,6 +1370,7 @@ function buildScenarioMilestones(params: {
       turn: 61,
       endTurn: 64,
       kind: 'summer',
+      isRace: false,
       label: 'Senior Summer Camp',
       shortLabel: 'Summer 2',
       completed: turnNumber > 64,
@@ -1381,6 +1388,7 @@ function buildScenarioMilestones(params: {
         id: `aoharu-${t}`,
         turn: t,
         kind: 'scenario',
+        isRace: true,
         label: idx === turns.length - 1 ? 'Unity Cup Finals' : `Unity Cup Rd.${idx + 1}`,
         shortLabel: idx === turns.length - 1 ? 'Unity Final' : `Cup ${idx + 1}`,
         completed: turnNumber > t,
@@ -1397,6 +1405,7 @@ function buildScenarioMilestones(params: {
         id: `live-${t}`,
         turn: t,
         kind: 'scenario',
+        isRace: false,
         label: idx === turns.length - 1 ? 'Grand Live Finale' : `Concert #${idx + 1}`,
         shortLabel: `Live ${idx + 1}`,
         completed: turnNumber > t,
@@ -1411,6 +1420,7 @@ function buildScenarioMilestones(params: {
         id: `gm-${gmRace.turn}`,
         turn: gmRace.turn,
         kind: 'scenario',
+        isRace: true,
         label: gmRace.label,
         shortLabel: gmRace.shortLabel,
         completed: turnNumber > gmRace.turn,
@@ -1425,6 +1435,7 @@ function buildScenarioMilestones(params: {
         turn: 41,
         endTurn: 44,
         kind: 'scenario',
+        isRace: false,
         label: "Classic L'Arc Overseas",
         shortLabel: "L'Arc 1",
         completed: turnNumber > 44,
@@ -1436,6 +1447,7 @@ function buildScenarioMilestones(params: {
         turn: 65,
         endTurn: 66,
         kind: 'finale',
+        isRace: true,
         label: "Senior Prix de l'Arc",
         shortLabel: "L'Arc Final",
         completed: turnNumber > 66,
@@ -1449,6 +1461,7 @@ function buildScenarioMilestones(params: {
         id: `uaf-${t}`,
         turn: t,
         kind: 'scenario',
+        isRace: false,
         label: `U.A.F. Festival #${idx + 1}`,
         shortLabel: `UAF ${idx + 1}`,
         completed: turnNumber > t,
@@ -1461,13 +1474,18 @@ function buildScenarioMilestones(params: {
   for (const race of scheduledRaces) {
     if (race.isGoal) continue;
     if (race.turn === null || race.turn > maxTurns) continue;
-    if (out.some((m) => m.turn === race.turn && (m.kind === 'goal' || m.kind === 'debut'))) {
-      continue;
-    }
+
+    const hasGoalRace = out.some(
+      (item) =>
+        item.turn === race.turn && item.isRace && (item.kind === 'goal' || item.kind === 'debut')
+    );
+    if (hasGoalRace) continue;
+
     out.push({
       id: `reserved-${race.programId}-${race.turn}`,
       turn: race.turn,
       kind: 'reserved',
+      isRace: true,
       label: race.badge.name,
       shortLabel: (race.badge.shortName || race.badge.name).slice(0, 20),
       grade: race.badge.grade,

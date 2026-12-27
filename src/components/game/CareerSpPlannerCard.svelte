@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -13,6 +14,7 @@
   } from '@/pages/companion/career/career-planner';
   import type { LoopPresetSkillBucket } from '@/pages/companion/career/spark-presets';
   import SkillChip from './SkillChip.svelte';
+  import type { HudDisplay } from '@/pages/companion/career/display/training-display';
   import SkillPoints from './SkillPoints.svelte';
   import {
     CAREER_STAT_KEYS,
@@ -23,6 +25,7 @@
 
   interface Props {
     plan: SpPlannerResult;
+    hud: HudDisplay;
     learnedSkills: CareerSkillBadgeData[];
     partnerHintPools?: CareerPartnerHintPool[];
     eventSkillPool?: CareerHintPoolSkill[];
@@ -50,6 +53,7 @@
 
   let {
     plan,
+    hud,
     learnedSkills,
     partnerHintPools = [],
     eventSkillPool = [],
@@ -267,44 +271,53 @@
   {#if bucket}
     <span
       class={`loop-list-tag is-${bucket}`}
-      title={`${bucket === 'core' ? 'Core' : bucket === 'flex' ? 'Flex' : 'Banned'} skill in ${loopListName || 'active looping list'}`}
+      title={`${skillTier[bucket]} skill in ${loopListName || 'active looping list'}`}
     >
-      {bucket === 'core' ? 'Core' : bucket === 'flex' ? 'Flex' : 'Ban'}
+      {skillTier[bucket]}
     </span>
   {/if}
 {/snippet}
 
 {#snippet hintLevelAndSpark(hintLevel: number, isOwned: boolean, sparkPct: number | null)}
-  <span
-    class="hint-spark-pct"
-    title={sparkPct !== null ? `White spark chance ${sparkPct}%` : 'No white spark roll'}
-  >
-    {formatSparkPct(sparkPct)}
-  </span>
+  {#if hud.show.sparkChance}
+    <span
+      class="hint-spark-pct"
+      title={sparkPct !== null ? `White spark chance ${sparkPct}%` : 'No white spark roll'}
+    >
+      {formatSparkPct(sparkPct)}
+    </span>
+  {/if}
   {#if isOwned}
     <span class="hint-owned-slot">
       <span class="hint-status-tag is-owned">Owned</span>
     </span>
   {:else}
-    <span
-      class="hint-lv-num"
-      class:is-max={hintLevel >= 5}
-      class:is-zero={hintLevel === 0}
-    >
-      {formatHintLevel(hintLevel)}
-    </span>
-    <span
-      class="hint-pips"
-      aria-hidden="true"
-    >
-      {#each HINT_PIPS as pip (pip)}
-        <span
-          class="hint-pip"
-          class:is-filled={pip <= hintLevel}
-          class:is-max={hintLevel >= 5}
-        ></span>
-      {/each}
-    </span>
+    {#if hud.show.hintLevels}
+      <span
+        class="hint-lv-num"
+        class:is-max={hintLevel >= 5}
+        class:is-zero={hintLevel === 0}
+      >
+        {formatHintLevel(hintLevel)}
+      </span>
+    {/if}
+    {#if hud.show.hintPips}
+      <span
+        class="hint-pips"
+        title={`Hint level ${hintLevel}`}
+        role={hud.show.hintLevels ? undefined : 'img'}
+        aria-label={hud.show.hintLevels ? undefined : `Hint level ${hintLevel}`}
+        aria-hidden={hud.show.hintLevels}
+      >
+        {#each HINT_PIPS as pip (pip)}
+          <span
+            class="hint-pip"
+            class:is-filled={pip <= hintLevel}
+            class:is-max={hintLevel >= 5}
+          ></span>
+        {/each}
+      </span>
+    {/if}
   {/if}
 {/snippet}
 
@@ -326,12 +339,6 @@
           class="sp-col-name"
         >
           Hinted Skill
-        </th>
-        <th
-          scope="col"
-          class="sp-col-hint"
-        >
-          Hint
         </th>
         <th
           scope="col"
@@ -408,40 +415,12 @@
               {@render loopTag(row.skillId, row.name)}
             </span>
           </td>
-          <td class="sp-col-hint">
-            <span
-              class="hint-gauge"
-              title={row.hintLevel > 0
-                ? `Hint Lv.${row.hintLevel} (-${discount}%)`
-                : 'No hint discount (Lv.0)'}
-            >
-              <span
-                class="hint-lv-txt"
-                class:is-max={row.hintLevel >= 5}
-                class:is-zero={row.hintLevel === 0}
-              >
-                {formatHintLevel(row.hintLevel)}
-              </span>
-              <span
-                class="hint-pips"
-                aria-hidden="true"
-              >
-                {#each HINT_PIPS as pip (pip)}
-                  <span
-                    class="hint-pip"
-                    class:is-filled={pip <= row.hintLevel}
-                    class:is-max={row.hintLevel >= 5}
-                  ></span>
-                {/each}
-              </span>
-            </span>
-          </td>
           <td class="sp-col-cost">
             <span class="sp-cost-cell">
-              {#if discount > 0 && row.spCost < row.baseCost}
-                <s class="sp-base-strike">{row.baseCost}</s>
-              {/if}
-              <SkillPoints value={row.spCost} />
+              <SkillPoints
+                value={row.spCost}
+                note={`Base ${row.baseCost} SP, hint level ${row.hintLevel}, ${discount}% discount`}
+              />
             </span>
           </td>
           <td
@@ -476,6 +455,7 @@
 
 <section
   class="sp-section"
+  data-hint-layout={hud.skills}
   aria-label="Skill hints and SP planner"
 >
   <header class="sp-head">
@@ -1086,7 +1066,7 @@
                         variant="row"
                       />
                       {@render loopTag(sk.skillId, sk.name)}
-                      {#if sk.sourceCardImage}
+                      {#if hud.show.eventSources && sk.sourceCardImage}
                         <img
                           class="hint-src-thumb"
                           src={sk.sourceCardImage}
@@ -1096,7 +1076,7 @@
                           height="14"
                           decoding="async"
                         />
-                      {:else if sk.sourceCardName}
+                      {:else if hud.show.eventSources && sk.sourceCardName}
                         <span class="hint-src-tag">{sk.sourceCardName}</span>
                       {/if}
                     </span>
@@ -1348,7 +1328,7 @@
     {/if}
   {/if}
 
-  {#if panelMode !== 'sparks' && learnedSkills.length > 0}
+  {#if hud.show.learned && panelMode !== 'sparks' && learnedSkills.length > 0}
     <section
       class="sp-learned-panel"
       aria-label="Learned skills"
@@ -1415,7 +1395,7 @@
   }
 
   .sp-head {
-    --control-height: 24px;
+    --control-height: var(--companion-control-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -1493,7 +1473,7 @@
   }
 
   .sp-head-picker :global(.loop-picker-trigger.is-compact) {
-    height: 24px;
+    height: var(--companion-control-height);
     padding: 0 7px;
   }
 
@@ -1502,7 +1482,7 @@
   }
 
   .sp-controls {
-    --segmented-compact-height: 24px;
+    --segmented-compact-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1515,7 +1495,7 @@
   }
 
   .sp-subbar {
-    --control-height: 22px;
+    --control-height: var(--companion-control-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -1637,7 +1617,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 22px;
+    min-height: var(--companion-row-height);
     padding: 2px 8px;
     line-height: 1;
     background: color-mix(in srgb, var(--surface-2) 65%, transparent);
@@ -1761,14 +1741,14 @@
   }
 
   .hint-clear-wrap {
-    --control-height: 18px;
+    --control-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
   }
 
   .hint-clear-wrap :global(.ui-button) {
-    height: 18px;
-    min-height: 18px;
+    height: auto;
+    min-height: var(--companion-control-height);
     padding: 0 5px;
     border-radius: var(--radius-xs);
     font-size: var(--font-xs);
@@ -1806,7 +1786,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: 20px;
+    min-height: var(--companion-row-height);
     padding: 1.5px 7px;
     line-height: 1;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
@@ -1818,22 +1798,38 @@
     border-bottom: 0;
   }
 
+  [data-hint-layout='columns'] .hint-skill-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   @container (min-width: 560px) {
-    .hint-skill-list {
+    [data-hint-layout='auto'] .hint-skill-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+  }
 
-    .hint-skill-row:nth-child(odd) {
-      border-right: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
+  [data-hint-layout='columns'] .hint-skill-row:nth-child(odd) {
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  @container (max-width: 460px) {
+    [data-hint-layout='columns'] .hint-skill-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 1px;
+      padding-block: 3px;
     }
 
-    .hint-skill-row:only-child {
-      border-bottom: 0;
+    [data-hint-layout='columns'] .hint-skill-right:empty {
+      display: none;
     }
+  }
 
-    .hint-skill-row:nth-last-child(2):nth-child(odd) {
-      border-bottom: 0;
+  @container (min-width: 560px) {
+    [data-hint-layout='auto'] .hint-skill-row:nth-child(odd) {
+      border-right: 1px solid var(--border-subtle);
     }
   }
 
@@ -2082,7 +2078,7 @@
   }
 
   .sp-buy-controls {
-    --segmented-compact-height: 22px;
+    --segmented-compact-height: var(--companion-control-height);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2130,17 +2126,11 @@
 
     .sp-buy-split .sp-col-eff,
     .sp-buy-split .sp-table:not(.is-sort-explorer) .sp-col-exp,
-    .sp-buy-split .sp-table.is-sort-explorer .sp-col-pts,
-    .sp-buy-split .sp-col-hint .hint-pips,
-    .sp-buy-split .sp-base-strike {
+    .sp-buy-split .sp-table.is-sort-explorer .sp-col-pts {
       display: none;
     }
 
     .sp-buy-split .sp-col-pick {
-      width: 28px;
-    }
-
-    .sp-buy-split .sp-col-hint {
       width: 28px;
     }
 
@@ -2265,7 +2255,7 @@
     width: auto;
     max-width: 0;
     overflow: hidden;
-    --skill-row-height: 18px;
+    --skill-row-height: var(--companion-row-height);
     --skill-row-icon: 15px;
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
@@ -2284,10 +2274,6 @@
 
   .sp-col-name :global(.skill-chip.row) {
     max-width: 100%;
-  }
-
-  .sp-col-hint {
-    width: 60px;
   }
 
   .sp-col-cost {
@@ -2309,17 +2295,12 @@
 
   :global([data-stage-layout='tall']) .sp-col-eff,
   :global([data-stage-layout='tall']) .sp-table:not(.is-sort-explorer) .sp-col-exp,
-  :global([data-stage-layout='tall']) .sp-table.is-sort-explorer .sp-col-pts,
-  :global([data-stage-layout='tall']) .sp-col-hint .hint-pips {
+  :global([data-stage-layout='tall']) .sp-table.is-sort-explorer .sp-col-pts {
     display: none;
   }
 
   :global([data-stage-layout='tall']) .sp-col-pick {
     width: 28px;
-  }
-
-  :global([data-stage-layout='tall']) .sp-col-hint {
-    width: 24px;
   }
 
   :global([data-stage-layout='tall']) .sp-col-cost {
@@ -2385,46 +2366,11 @@
     color: #15803d;
   }
 
-  .hint-gauge {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-  }
-
-  .hint-lv-txt {
-    font-size: var(--font-xs);
-    font-weight: 750;
-    color: #fbbf24;
-    min-width: 24px;
-  }
-
-  .hint-lv-txt.is-zero {
-    color: var(--color-text-subtle);
-    font-weight: 600;
-  }
-
-  .hint-lv-txt.is-max {
-    color: #4ade80;
-  }
-
-  :global(:root[data-theme='light']) .hint-lv-txt:not(.is-zero):not(.is-max) {
-    color: #b45309;
-  }
-
-  :global(:root[data-theme='light']) .hint-lv-txt.is-max {
-    color: #15803d;
-  }
-
   .sp-cost-cell {
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
     gap: 3px;
-  }
-
-  .sp-base-strike {
-    font-size: var(--font-xs);
-    color: var(--color-text-subtle);
   }
 
   .sp-num {
@@ -2488,12 +2434,12 @@
   }
 
   .sp-reset-btn {
-    --control-height: 22px;
+    --control-height: var(--companion-control-height);
   }
 
   .sp-reset-btn :global(.ui-button) {
-    height: 22px;
-    min-height: 22px;
+    height: auto;
+    min-height: var(--companion-control-height);
     padding: 0 7px;
     border-radius: var(--radius-sm);
     font-size: var(--font-xs);
@@ -2603,9 +2549,7 @@
 
   /* Beside the deck, skill names matter more than how the price was worked out. */
   @container (max-width: 380px) {
-    .sp-col-hint,
-    .sp-col-spark,
-    .sp-base-strike {
+    .sp-col-spark {
       display: none;
     }
   }

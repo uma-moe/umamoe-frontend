@@ -506,11 +506,23 @@
     align-items: start;
   }
 
-  @container sync (max-width: 799px) {
+  @container sync (max-width: 700px) {
     .sync-checks,
     .sync-pair {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  .sync-checks :global(.checkbox.field) {
+    padding-block: 6px;
+  }
+
+  .sync-checks :global(.checkbox.field strong) {
+    font-size: var(--font-sm);
+  }
+
+  .sync-checks :global(.checkbox.field small) {
+    font-size: var(--font-xs);
   }
 
   .sync-actions {

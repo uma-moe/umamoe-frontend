@@ -46,17 +46,36 @@ describe('Career Helper grid population', () => {
 
     expect(grid).toEqual({
       header: { x: 0, y: 0, w: 192, h: 48 },
-      timeline: { x: 0, y: 48, w: 192, h: 28 },
-      setup: { x: 0, y: 76, w: 192, h: 16 },
-      training: { x: 0, y: 92, w: 96, h: 100 },
-      skills: { x: 96, y: 92, w: 96, h: 100 },
-      spotlight: { x: 0, y: 192, w: 192, h: 100 },
-      deck: { x: 0, y: 292, w: 64, h: 84 },
-      scenario: { x: 64, y: 292, w: 64, h: 84 },
-      details: { x: 128, y: 292, w: 64, h: 84 },
-      footer: { x: 0, y: 376, w: 192, h: 16 }
+      timeline: { x: 0, y: 48, w: 192, h: 12 },
+      setup: { x: 0, y: 60, w: 192, h: 16 },
+      training: { x: 0, y: 76, w: 96, h: 100 },
+      skills: { x: 96, y: 76, w: 96, h: 100 },
+      spotlight: { x: 0, y: 176, w: 192, h: 100 },
+      deck: { x: 0, y: 276, w: 64, h: 84 },
+      scenario: { x: 64, y: 276, w: 64, h: 84 },
+      details: { x: 128, y: 276, w: 64, h: 84 },
+      footer: { x: 0, y: 360, w: 192, h: 16 }
     });
     expect(readTrainingGrid(grid, 'wide')).toEqual(grid);
+  });
+
+  it('gives a new phone header space to wrap without changing saved positions', () => {
+    const phone = populateTrainingGrid({
+      rows: [['header'], ['training']],
+      layout: 'tall',
+      gridWidth: 320,
+      grid: undefined
+    });
+    const restored = populateTrainingGrid({
+      rows: [['header'], ['training']],
+      layout: 'tall',
+      gridWidth: 590,
+      grid: phone
+    });
+
+    expect(phone.header?.h).toBe(84);
+    expect(phone.training?.y).toBe(phone.header?.h);
+    expect(restored).toEqual(phone);
   });
 
   it('splits a compact row when equal widths would make panels too narrow', () => {
@@ -113,7 +132,7 @@ describe('Career Helper grid population', () => {
       grid: { header, footer }
     });
 
-    expect(visible).toEqual({ header, timeline: { x: 0, y: 60, w: 192, h: 28 }, footer });
+    expect(visible).toEqual({ header, timeline: { x: 0, y: 60, w: 192, h: 12 }, footer });
   });
 
   it('appends a pair together when the preferred row is occupied', () => {

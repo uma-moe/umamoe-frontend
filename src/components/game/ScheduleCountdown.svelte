@@ -461,7 +461,7 @@
 
   .kind-pill {
     box-sizing: border-box;
-    width: 32px;
+    min-width: 2.7em;
     padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: var(--surface-3);

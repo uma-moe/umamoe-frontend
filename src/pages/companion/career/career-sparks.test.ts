@@ -826,6 +826,8 @@ describe('career-sparks view-model additions and formatting helpers', () => {
     expect(formatSparkPct(0)).toBe('0%');
     expect(formatSparkPct(-2)).toBe('0%');
     expect(formatSparkPct(Number.NaN)).toBe('0%');
+    expect(formatSparkPct(0.001)).toBe('<0.01%');
+    expect(formatSparkPct(0.026)).toBe('0.03%');
     expect(formatSparkPct(4.26)).toBe('4.3%');
     expect(formatSparkPct(10)).toBe('10%');
     expect(formatSparkPct(58.4)).toBe('58%');

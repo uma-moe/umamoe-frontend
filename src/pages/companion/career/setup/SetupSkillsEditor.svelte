@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier, skillPrioritySummary } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import Menu from '@/components/navigation/Menu.svelte';
@@ -134,14 +135,14 @@
     skillPresets.map((item) => ({
       value: item.id,
       label: skillListLabel(item),
-      description: `${item.core.length} core / ${item.bonus.length} good`
+      description: skillPrioritySummary({ core: item.core.length, good: item.bonus.length })
     }))
   );
 
   const priorities = [
-    { bucket: 'core', label: 'Core' },
-    { bucket: 'bonus', label: 'Good' },
-    { bucket: 'block', label: 'Skip' }
+    { bucket: 'core', label: skillTier.core },
+    { bucket: 'bonus', label: skillTier.bonus },
+    { bucket: 'block', label: skillTier.block }
   ] satisfies Array<{ bucket: SkillBucket; label: string }>;
 
   const QUICK_BUCKET_OPTIONS = priorities.map(({ bucket, label }) => ({
@@ -192,9 +193,9 @@
   );
 
   const tiers = $derived([
-    { bucket: 'core', label: 'Core', ids: data.core, points: coreSp },
-    { bucket: 'bonus', label: 'Good', ids: data.bonus, points: bonusSp },
-    { bucket: 'block', label: 'Skip', ids: data.block, points: null }
+    { bucket: 'core', label: skillTier.core, ids: data.core, points: coreSp },
+    { bucket: 'bonus', label: skillTier.bonus, ids: data.bonus, points: bonusSp },
+    { bucket: 'block', label: skillTier.block, ids: data.block, points: null }
   ]);
   const selectionCount = $derived(data.core.length + data.bonus.length + data.block.length);
   const hasSelection = $derived(selectionCount > 0);
@@ -563,11 +564,11 @@
           {/snippet}
           <div class="priority-help">
             <p>
-              <strong>Core</strong>
+              <strong>{skillTier.core}</strong>
               skills are your first choices.
-              <strong>Good</strong>
+              <strong>{skillTier.bonus}</strong>
               skills are useful extras.
-              <strong>Skip</strong>
+              <strong>{skillTier.block}</strong>
               keeps a skill out of your targets.
             </p>
             <p>
@@ -575,8 +576,8 @@
               current priority again to remove it.
             </p>
             <p>
-              SP is the base cost of Core and Good skills, including prerequisites, before hint
-              discounts.
+              SP is the base cost of {skillTier.core} and {skillTier.bonus} skills, including prerequisites,
+              before hint discounts.
             </p>
           </div>
         </InspectPopover>
@@ -662,8 +663,11 @@
                         <div class="setup-code-preview">
                           <strong>{decodedImportPreview.name}</strong>
                           <span class="setup-sheet__meta-text">
-                            Core {decodedImportPreview.coreCount}, Good {decodedImportPreview.bonusCount},
-                            Skip {decodedImportPreview.blockCount}
+                            {skillPrioritySummary({
+                              core: decodedImportPreview.coreCount,
+                              good: decodedImportPreview.bonusCount,
+                              skip: decodedImportPreview.blockCount
+                            })}
                           </span>
                         </div>
                       {:else}
@@ -753,7 +757,8 @@
       </Disclosure>
     {:else}
       <p class="priority-guide">
-        Pick Core for must-have skills, Good for extras or Skip to exclude a skill.
+        Pick {skillTier.core} for must-have skills, {skillTier.bonus} for extras or {skillTier.block}
+        to exclude a skill.
       </p>
     {/if}
   </section>
@@ -1042,21 +1047,21 @@
                             size="sm"
                             onclick={() => togglePriority(row.id, 'core')}
                           >
-                            Core
+                            {skillTier.core}
                           </Button>
                           <Button
                             variant={currentBucket === 'bonus' ? 'primary' : 'secondary'}
                             size="sm"
                             onclick={() => togglePriority(row.id, 'bonus')}
                           >
-                            Good
+                            {skillTier.bonus}
                           </Button>
                           <Button
                             variant={currentBucket === 'block' ? 'danger' : 'secondary'}
                             size="sm"
                             onclick={() => togglePriority(row.id, 'block')}
                           >
-                            Skip
+                            {skillTier.block}
                           </Button>
                         </div>
                       </SkillInspection>

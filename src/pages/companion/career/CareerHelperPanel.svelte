@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onDestroy, onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
@@ -21,7 +22,7 @@
   import { buildWidgetData } from './widgets/widget-data';
   import type { HudWidget } from './widgets/widget';
   import { hasSplitStats, type TrainingGrid } from './display/training-grid';
-  import { usesCompactTrainingLayout } from './display/training-layout';
+  import { usesCompactTrainingLayout, type BuiltInBlock } from './display/training-layout';
   import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
   import ScenarioTrackerPanel from '@/components/game/ScenarioTrackerPanel.svelte';
   import ScheduleCountdown from '@/components/game/ScheduleCountdown.svelte';
@@ -228,7 +229,7 @@
     onChangeLayout: (next: TrainingDisplay) => void;
     onResetLayout: () => void;
     onCancelLayout: () => void;
-    onCustomizeTraining: () => void;
+    onCustomizeTraining: (target?: BuiltInBlock | 'hud') => void;
     onEditWidgets: (getData: () => string) => void;
     accountId: string;
     stageLayout?: CompanionStageLayout;
@@ -774,8 +775,8 @@
     if (coreTotal === 0) return '';
     const learned = activePresetCoreItems.filter((item) => item.status === 'learned').length;
     const hinted = activePresetCoreItems.filter((item) => item.status === 'hinted').length;
-    if (hinted > 0) return `${learned}/${coreTotal} core, ${hinted} hinted`;
-    return `${learned}/${coreTotal} core`;
+    if (hinted > 0) return `${learned}/${coreTotal} ${skillTier.core}, ${hinted} hinted`;
+    return `${learned}/${coreTotal} ${skillTier.core}`;
   });
 
   const effectiveMidSparksBucket = $derived<'core' | 'flex'>(
@@ -784,10 +785,10 @@
 
   const midSparksBucketOptions = $derived.by(() => {
     const opts: Array<{ value: string; label: string }> = [
-      { value: 'core', label: `Core (${activePresetCoreItems.length})` }
+      { value: 'core', label: `${skillTier.core} (${activePresetCoreItems.length})` }
     ];
     if (activePresetFlexItems.length > 0) {
-      opts.push({ value: 'flex', label: `Flex (${activePresetFlexItems.length})` });
+      opts.push({ value: 'flex', label: `${skillTier.flex} (${activePresetFlexItems.length})` });
     }
     return opts;
   });
@@ -2433,7 +2434,7 @@
             icon="eye"
             size="sm"
             variant="secondary"
-            onclick={onCustomizeTraining}
+            onclick={() => onCustomizeTraining()}
           >
             Visibility
           </Button>
@@ -2451,6 +2452,15 @@
             onclick={() => applyFinalBuy({ type: 'toggle', open: isEndBuyOpen })}
           >
             {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
+          </Button>
+        {/if}
+        {#if !editingLayout}
+          <Button
+            size="sm"
+            variant="secondary"
+            onclick={() => onCustomizeTraining('hud')}
+          >
+            HUD
           </Button>
         {/if}
         <Button
@@ -2484,6 +2494,8 @@
         {@const bar = career.statBars[index]}
         {#if bar}
           <CareerStatCell
+            hud={display.hud}
+            numberStyle={display.numbers.stat}
             standalone={statsDetached}
             {bar}
             {endingBreakdownSummary}
@@ -2496,6 +2508,8 @@
 
       {#snippet turnHeader()}
         <CareerTurnHeader
+          showTurn={!panels.timeline}
+          ratingStyle={display.numbers.rating}
           display={display.header}
           stats={statsDetached ? [] : visibleStats}
           {statCell}
@@ -2531,6 +2545,7 @@
       {/snippet}
       {#snippet timeline()}
         <CareerTimelineStrip
+          hud={display.hud}
           turn={career.turn}
           maxTurns={career.maxTurns}
           milestones={career.milestones}
@@ -2555,6 +2570,7 @@
       {#snippet skillPlanner()}
         <div class="cockpit-skills-fill">
           <CareerSpPlannerCard
+            hud={display.hud}
             plan={effectiveSpPlan ?? spPlan}
             learnedSkills={career.learnedSkills}
             partnerHintPools={career.partnerHintPools}
@@ -2588,6 +2604,8 @@
 
       {#snippet trainingOffers()}
         <FacilityTrainingTable
+          hud={display.hud}
+          matrix={display.numbers.matrix}
           columns={career.facilities}
           bind:gainMode
           rows={display.rows}
@@ -2737,6 +2755,8 @@
 
       {#snippet supportDeck()}
         <CareerDeckBar
+          hud={display.hud}
+          numbers={display.numbers}
           partners={career.deckPartners}
           highlightedFacility={previewFacility}
           {selectedPartnerSlot}
@@ -2831,6 +2851,8 @@
 
       <TrainingLayout
         layout={stageLayout}
+        cards={display.cards}
+        oncard={onCustomizeTraining}
         widgets={display.widgets}
         {widgetCell}
         stats={visibleStats}
@@ -2844,8 +2866,13 @@
           ? onResetLayout
           : undefined}
         summaries={{
-          header: `T${career.turn}/${career.maxTurns}`,
-          timeline: career.calendarLabel,
+          speed: String(career.stats[0]),
+          stamina: String(career.stats[1]),
+          power: String(career.stats[2]),
+          guts: String(career.stats[3]),
+          wit: String(career.stats[4]),
+          header: panels.timeline ? career.calendarLabel : `T${career.turn}/${career.maxTurns}`,
+          timeline: `T${career.turn}/${career.maxTurns}`,
           setup: activeCareerSetup?.name,
           training: display.rows.recommendation ? turnActionSummary?.label : undefined,
           skills: `${career.skillPoints} SP`,

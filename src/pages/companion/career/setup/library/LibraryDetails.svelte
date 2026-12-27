@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import type { ComponentProps } from 'svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -123,7 +124,7 @@
   {#if skills?.data?.core.length}
     <SkillPreview
       showAll
-      label="Core"
+      label={skillTier.core}
       ids={skills.data.core}
       {catalog}
     />
@@ -132,9 +133,9 @@
   {@const { core, bonus, block } = item.record}
   {#if core.length || bonus.length || block.length}
     {@const tiers = [
-      { label: 'Core', ids: core },
-      { label: 'Good', ids: bonus },
-      { label: 'Skip', ids: block }
+      { label: skillTier.core, ids: core },
+      { label: skillTier.bonus, ids: bonus },
+      { label: skillTier.block, ids: block }
     ]}
     {#each tiers as tier (tier.label)}
       <SkillPreview

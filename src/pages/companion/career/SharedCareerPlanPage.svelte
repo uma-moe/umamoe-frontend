@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -311,19 +312,19 @@
             <ul class="shared-plan-card__list">
               {#if shared.plan.targets.skills.needed.length > 0}
                 <li>
-                  <strong>Needed:</strong>
+                  <strong>{skillTier.needed}</strong>
                   {shared.plan.targets.skills.needed.map(skillName).join(', ')}
                 </li>
               {/if}
               {#if shared.plan.targets.skills.nice.length > 0}
                 <li>
-                  <strong>Nice:</strong>
+                  <strong>{skillTier.nice}</strong>
                   {shared.plan.targets.skills.nice.map(skillName).join(', ')}
                 </li>
               {/if}
               {#if shared.plan.targets.skills.avoid.length > 0}
                 <li>
-                  <strong>Avoid:</strong>
+                  <strong>{skillTier.avoid}</strong>
                   {shared.plan.targets.skills.avoid.map(skillName).join(', ')}
                 </li>
               {/if}

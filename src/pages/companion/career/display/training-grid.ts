@@ -24,7 +24,7 @@ const MAX_PANEL_ROWS = 48 * GRID_ROW_STEPS;
 const STAT_ROWS = 16;
 const DEFAULT_HEIGHT_UNITS: Record<TrainingSection, number> = {
   header: 12,
-  timeline: 7,
+  timeline: 3,
   setup: 4,
   training: 25,
   skills: 21,
@@ -156,8 +156,8 @@ function placeMissingBlock({ preferred, placed, minWidth, layout }: FreeSlot): G
     const above = rect.y - preferred.h;
     const end = rect.y + rect.h;
     bottom = Math.max(bottom, end);
-    if (above >= 0 && Math.abs(above - preferred.y) < preferred.h) nearby.add(above);
-    if (Math.abs(end - preferred.y) < preferred.h) nearby.add(end);
+    if (above >= 0 && Math.abs(above - preferred.y) <= preferred.h) nearby.add(above);
+    if (Math.abs(end - preferred.y) <= preferred.h) nearby.add(end);
   }
 
   const byDistance = [...nearby].sort(
@@ -198,12 +198,14 @@ export function populateTrainingGrid({
   rows,
   layout,
   grid,
+  gridWidth,
   stats = [],
   widgets = []
 }: {
   rows: TrainingSection[][];
   layout: CompanionStageLayout;
   grid: TrainingGrid | undefined;
+  gridWidth?: number;
   stats?: CareerStatKey[];
   widgets?: WidgetId[];
 }): TrainingGrid {
@@ -217,11 +219,14 @@ export function populateTrainingGrid({
     placed.push(saved);
   }
 
+  // On phones the status controls and the turn hint both wrap onto extra lines.
+  const tallHeaderUnits = gridWidth !== undefined && gridWidth < 490 ? 21 : 16;
   let y = 0;
   for (const row of fitRows(rows, layout)) {
     const width = gridColumns(layout) / row.length;
     const height = Math.max(...row.map((id) => DEFAULT_HEIGHT_UNITS[id]));
-    const rowHeight = (layout === 'tall' && row.includes('header') ? 14 : height) * GRID_ROW_STEPS;
+    const rowHeight =
+      (layout === 'tall' && row.includes('header') ? tallHeaderUnits : height) * GRID_ROW_STEPS;
     const sibling = row.find((id) => result[id]);
     let rowY = sibling ? result[sibling]?.y : undefined;
     for (const [index, block] of row.entries()) {

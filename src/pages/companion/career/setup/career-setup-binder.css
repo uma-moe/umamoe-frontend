@@ -1635,7 +1635,7 @@
 .setup-popover-panel--filters {
   gap: 10px;
   min-width: 248px;
-  --segmented-compact-height: 28px;
+  --segmented-compact-height: var(--companion-control-height);
 }
 
 .setup-popover-panel--filters header {

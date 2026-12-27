@@ -14,16 +14,19 @@
     type TurnHeaderDisplay
   } from '@/pages/companion/career/display/training-display';
   import EnergyBar from './EnergyBar.svelte';
+  import type { NumberStyle } from '@/pages/companion/career/display/hud-numbers';
   import MoodBadge from './MoodBadge.svelte';
   import RankBadge from './RankBadge.svelte';
   import type { CareerConditionBadge, CareerLivePaceJudge, CareerStatKey } from './career-types';
 
   interface Props {
+    ratingStyle: NumberStyle;
     traineeName: string;
     traineeSubtitle?: string;
     traineeImage?: string;
     scenarioName: string;
     scenarioImage?: string;
+    showTurn: boolean;
     turn: number;
     maxTurns: number;
     calendarLabel: string;
@@ -53,8 +56,10 @@
   }
 
   let {
+    ratingStyle,
     traineeName,
     scenarioName,
+    showTurn,
     turn,
     maxTurns,
     calendarLabel,
@@ -292,7 +297,12 @@
 >
   <div class="hero-status-bar">
     <div class="hero-status-left">
-      <span class="hero-quiet-cal">{cleanCalendar}</span>
+      <span
+        class="hero-quiet-cal"
+        title={`${traineeName} (${cleanCalendar}, ${scenarioName})`}
+      >
+        {cleanCalendar}
+      </span>
       {#if display.mood}
         <MoodBadge
           {mood}
@@ -357,12 +367,9 @@
           <span aria-hidden="true">Stats P{livePaceJudge.parsePct}</span>
         </span>
       {/if}
-      <span
-        class="hero-turn-tag"
-        title={`${traineeName} (${cleanCalendar}, ${scenarioName})`}
-      >
-        T{turn}/{maxTurns}
-      </span>
+      {#if showTurn}
+        <span class="hero-turn-tag">T{turn}/{maxTurns}</span>
+      {/if}
       {#if actions}
         <div class="hero-actions">
           {@render actions()}
@@ -455,9 +462,15 @@
               />
             {/if}
             <div class="rating-scores">
-              <div class="rating-head-row">
+              <div
+                class="rating-head-row"
+                class:stacked={ratingStyle.position !== 'inline'}
+                class:below={ratingStyle.position === 'end'}
+                class:enlarged={ratingStyle.size > 100}
+              >
                 <strong
                   class="rating-floor"
+                  style:--score-scale={ratingStyle.size / 100}
                   class:is-gain={effectiveHoverDelta > 0}
                   class:is-loss={effectiveHoverDelta < 0}
                 >

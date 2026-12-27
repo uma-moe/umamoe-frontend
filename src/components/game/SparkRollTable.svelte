@@ -21,6 +21,7 @@
 </script>
 
 <script lang="ts">
+  import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
@@ -47,13 +48,13 @@
   const hasNext = $derived(odds.rerollsRemaining > 0);
   const targetGroups = $derived(
     [
-      { name: 'Core', rows: buckets.needed },
-      { name: 'Good', rows: buckets.nice }
+      { name: skillTier.needed, rows: buckets.needed },
+      { name: skillTier.nice, rows: buckets.nice }
     ].filter((group) => group.rows.length)
   );
   const otherGroups = $derived(
     [
-      { name: 'Skip', rows: buckets.avoid },
+      { name: skillTier.avoid, rows: buckets.avoid },
       { name: 'Other sparks', rows: buckets.other }
     ].filter((group) => group.rows.length)
   );
@@ -157,8 +158,8 @@
         {/if}
         {#if preset}
           <p>
-            Select a learned skill to switch between Core and Good for this comparison. Select
-            another eligible spark to add it to Core.
+            Select a learned skill to switch between {skillTier.needed} and {skillTier.nice}. Both
+            count equally toward a better roll. Select another eligible spark to add it to {skillTier.needed}.
           </p>
         {/if}
       </InspectPopover>
@@ -286,7 +287,7 @@
                     />
                   {/snippet}
                   {#if preset && candidate && candidate.kind !== 'scenario' && row.bucket !== 'avoid'}
-                    {@const action = `Move ${row.name} to ${row.bucket === 'needed' ? 'Good' : 'Core'}`}
+                    {@const action = `Move ${row.name} to ${row.bucket === 'needed' ? skillTier.nice : skillTier.needed}`}
                     <button
                       class="skill"
                       type="button"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier, skillPrioritySummary } from '@/lib/game-data/skills/skill-priorities';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import RadioGroup from '@/components/controls/RadioGroup.svelte';
@@ -61,7 +62,7 @@
     ...lists.map((item) => ({
       value: item.id,
       label: skillListLabel(item),
-      description: `${item.core.length} core / ${item.bonus.length} good`
+      description: skillPrioritySummary({ core: item.core.length, good: item.bonus.length })
     }))
   ]);
 
@@ -177,7 +178,7 @@
   </div>
   {#if !onEdit && data?.core.length}
     <SkillPreview
-      label="Core skills"
+      label={`${skillTier.core} skills`}
       ids={data.core}
       {catalog}
       overview

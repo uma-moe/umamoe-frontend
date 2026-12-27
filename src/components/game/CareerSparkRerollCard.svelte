@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { skillTier, targetTierLabel } from '@/lib/game-data/skills/skill-priorities';
   import { onMount, untrack } from 'svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import Badge from '@/components/Badge.svelte';
@@ -81,7 +82,7 @@
     ontargetschange?: (targets: SparkRerollTargets) => void;
   }
 
-  type ChartMetric = 'needed' | 'whiteStars' | 'whiteCount';
+  type ChartMetric = 'targets' | 'whiteStars' | 'whiteCount';
 
   interface ObservedRollEntry {
     step: number;
@@ -89,7 +90,7 @@
     factorIds: readonly number[];
     roll: DecodedSparkRoll;
     rarity: SparkRollRarityMetrics;
-    neededHits: number;
+    targetHits: number;
   }
 
   let {
@@ -135,7 +136,7 @@
   let customAvoidKeys = $state.raw<Set<string>>(new Set());
   let customRemovedKeys = $state.raw<Set<string>>(new Set());
   let filtersPopoverOpen = $state(false);
-  let chartMetric = $state<ChartMetric>('needed');
+  let chartMetric = $state<ChartMetric>('targets');
   let hoveredBarIdx = $state<number | null>(null);
   let rollHistory = $state.raw<ObservedRollEntry[]>([]);
   let selectedRollStep = $state<number | null>(null);
@@ -224,6 +225,7 @@
     })
   );
 
+  const hasCustomTargets = $derived(customNeededKeys.size > 0 || customNiceKeys.size > 0);
   const effectiveWantedWhiteKeys = $derived.by(() => {
     const keys = new Set<string>();
     if (isPresetMode) {
@@ -234,14 +236,14 @@
         skillsCatalog
       });
       for (const k of fromPreset) {
-        if (!customRemovedKeys.has(k) && !customNiceKeys.has(k) && !customAvoidKeys.has(k)) {
+        if (!customRemovedKeys.has(k) && !customAvoidKeys.has(k)) {
           keys.add(k);
         }
       }
     }
-    for (const k of customNeededKeys) {
-      keys.add(k);
-    }
+    for (const key of customNeededKeys) keys.add(key);
+    for (const key of customNiceKeys) keys.add(key);
+
     return keys;
   });
 
@@ -259,6 +261,7 @@
       : computeSparkRerollOdds({
           factors,
           targets: effectiveTargets,
+          preferTargetCount: true,
           factorsCatalog,
           skillsCatalog,
           g1SaddleGroups,
@@ -286,23 +289,6 @@
       : odds.currentRarity
   );
 
-  function countNeededHitsForRoll(roll: DecodedSparkRoll): number {
-    if (effectiveWantedWhiteKeys.size === 0) return 0;
-    let hits = 0;
-    const seen = new Set<string>();
-    for (const w of roll.whites) {
-      const key = whiteCandidateKeyForFactor(w);
-      if (
-        whiteCandidateMatchesTargetKey(w, effectiveWantedWhiteKeys, odds.whiteKeyAliases) &&
-        !seen.has(key)
-      ) {
-        seen.add(key);
-        hits += 1;
-      }
-    }
-    return hits;
-  }
-
   $effect(() => {
     const runKey = `${factors.trained_chara_id}:${factors.card_id}:${isSample ? 'sample' : 'live'}`;
     const step = odds.rerollsUsed;
@@ -313,7 +299,7 @@
       factorIds: factors.factors,
       roll: odds.current,
       rarity: odds.currentRarity,
-      neededHits: countNeededHitsForRoll(odds.current)
+      targetHits: odds.loopTargets.currentWhiteHits
     };
 
     const nextMap = new Map<number, ObservedRollEntry>();
@@ -339,7 +325,7 @@
         factorIds: seed.factorIds,
         roll: history.current,
         rarity: history.currentRarity,
-        neededHits: countNeededHitsForRoll(history.current)
+        targetHits: history.loopTargets.currentWhiteHits
       });
     }
 
@@ -356,7 +342,7 @@
         factorIds: factors.candidate_factors,
         roll: comparison.reroll,
         rarity: odds.candidateRarity,
-        neededHits: countNeededHitsForRoll(comparison.reroll)
+        targetHits: odds.loopTargets.candidateWhiteHits
       });
     }
 
@@ -508,7 +494,12 @@
   });
 
   const totalPresetNeededCount = $derived(presetSkillBuckets.needed.length);
-  const learnedNeededCount = $derived(presetSkillBuckets.needed.filter((r) => r.candidate).length);
+  const eligibleTargetCount = $derived(odds.loopTargets.selectedWhiteCount);
+  const bestTargetHits = $derived(
+    odds.bestRollSource === 'candidate'
+      ? odds.loopTargets.candidateWhiteHits
+      : odds.loopTargets.currentWhiteHits
+  );
   const activePresetMatchesScenario = $derived(
     isPresetMode &&
       activePreset.spark_bases.some(
@@ -542,15 +533,19 @@
   });
 
   function bucketForRolledWhite(factor: DecodedSparkFactor): SkillBucketKind {
-    if (isPresetMode || customNeededKeys.size > 0) {
+    if (isPresetMode || hasCustomTargets) {
       if (factor.whiteKind === 'scenario' && activePresetMatchesScenario) {
         return 'needed';
       }
-      if (whiteCandidateMatchesTargetKey(factor, effectiveWantedWhiteKeys, odds.whiteKeyAliases)) {
-        return 'needed';
-      }
       const norm = normalizeLoopSkillName(stripPlusSuffix(factor.name));
-      return whiteBucketByNormName.get(norm) ?? 'other';
+      const bucket = whiteBucketByNormName.get(norm);
+      if (bucket) return bucket;
+
+      const key = whiteCandidateKeyForFactor(factor);
+      if (presetSkillBuckets.nice.some((row) => row.candidate?.key === key)) return 'nice';
+      return whiteCandidateMatchesTargetKey(factor, effectiveWantedWhiteKeys, odds.whiteKeyAliases)
+        ? 'needed'
+        : 'other';
     }
     if (bestTrackedFitPreset) {
       if (
@@ -635,12 +630,10 @@
     return `${odds.rerollsRemaining} ${odds.rerollsRemaining === 1 ? 'reroll' : 'rerolls'} left`;
   });
 
-  const hasActiveNeededTargets = $derived(
-    (isPresetMode || customNeededKeys.size > 0) && learnedNeededCount > 0
-  );
+  const hasActiveTargets = $derived(eligibleTargetCount > 0);
 
   const headlineBeatOneRollPct = $derived(
-    hasActiveNeededTargets
+    hasActiveTargets
       ? odds.moreNeededOneRollPct
       : comparison
         ? odds.bestBetterOneRollPct
@@ -648,7 +641,7 @@
   );
 
   const headlineBeatRemainingPct = $derived(
-    hasActiveNeededTargets
+    hasActiveTargets
       ? odds.moreNeededRemainingPct
       : comparison
         ? odds.bestBetterRemainingPct
@@ -666,14 +659,14 @@
 
   const effectiveShouldContinue = $derived.by(() => {
     if (odds.rerollsRemaining <= 0) return false;
-    if (hasActiveNeededTargets) {
+    if (hasActiveTargets) {
       return headlineBeatRemainingPct >= 30;
     }
     return odds.shouldContinueRerolling;
   });
 
   const singleVerdict = $derived<'reroll' | 'borderline' | 'keep'>(
-    hasActiveNeededTargets
+    hasActiveTargets
       ? headlineBeatOneRollPct >= 40
         ? 'reroll'
         : headlineBeatOneRollPct >= 18
@@ -690,21 +683,31 @@
     singleVerdict === 'reroll' ? 'success' : singleVerdict === 'borderline' ? 'warning' : 'accent'
   );
 
+  const comparisonWinner = $derived.by(() => {
+    if (!comparison) return null;
+    if (!hasActiveTargets) return comparison.winner;
+
+    const { candidateWhiteHits, currentWhiteHits } = odds.loopTargets;
+    if (candidateWhiteHits === currentWhiteHits) return comparison.winner;
+
+    return candidateWhiteHits > currentWhiteHits ? 'reroll' : 'original';
+  });
+
   const comparePickLabel = $derived.by(() => {
     if (!comparison) return '';
-    if (comparison.winner === 'reroll') {
+    if (comparisonWinner === 'reroll') {
       return 'Use new roll';
     }
-    if (comparison.winner === 'original') {
+    if (comparisonWinner === 'original') {
       return 'Keep previous';
     }
     return 'Even rolls';
   });
 
   const comparePickTone = $derived<'success' | 'warning' | 'neutral'>(
-    comparison?.winner === 'reroll'
+    comparisonWinner === 'reroll'
       ? 'success'
-      : comparison?.winner === 'original'
+      : comparisonWinner === 'original'
         ? 'warning'
         : 'neutral'
   );
@@ -740,8 +743,8 @@
 
   const chartMetricOptions = $derived.by(() => {
     const opts: Array<{ value: ChartMetric; label: string }> = [];
-    if (hasActiveNeededTargets) {
-      opts.push({ value: 'needed', label: 'Core' });
+    if (hasActiveTargets) {
+      opts.push({ value: 'targets', label: targetTierLabel });
     }
     if (isPresetMode) {
       opts.push({ value: 'whiteCount', label: 'Whites' });
@@ -754,7 +757,7 @@
   });
 
   const effectiveChartMetric = $derived<ChartMetric>(
-    chartMetric === 'needed' && !hasActiveNeededTargets
+    chartMetric === 'targets' && !hasActiveTargets
       ? isPresetMode
         ? 'whiteCount'
         : 'whiteStars'
@@ -762,7 +765,7 @@
   );
 
   const activeBuckets = $derived<SparkWhiteCountBucket[]>(
-    effectiveChartMetric === 'needed'
+    effectiveChartMetric === 'targets'
       ? odds.neededTargetBuckets
       : effectiveChartMetric === 'whiteCount'
         ? odds.whiteCountBuckets
@@ -772,14 +775,14 @@
   const maxBucketPct = $derived(Math.max(1, ...activeBuckets.map((b) => b.pct)));
 
   const activeChartBestVal = $derived.by(() => {
-    if (effectiveChartMetric === 'needed') return bestRollNeededHits;
+    if (effectiveChartMetric === 'targets') return bestTargetHits;
     if (effectiveChartMetric === 'whiteCount') return activeBestRoll.whiteCount;
     return activeBestRoll.whiteStarTotal;
   });
 
   const chartAvgLabel = $derived.by(() => {
-    if (effectiveChartMetric === 'needed') {
-      return `${learnedNeededCount} learned, ${odds.expectedNeededHits.toFixed(1)} avg`;
+    if (effectiveChartMetric === 'targets') {
+      return `${eligibleTargetCount} learned, ${odds.expectedNeededHits.toFixed(1)} avg`;
     }
     if (effectiveChartMetric === 'whiteCount') {
       return `avg ${odds.expectedWhites.toFixed(1)} of ${odds.whiteCandidateCount}`;
@@ -788,22 +791,22 @@
   });
 
   const chartBeatInfo = $derived.by(() => {
+    if (effectiveChartMetric === 'targets') {
+      return {
+        thresholdLabel: `${activeChartBestVal + 1}+ ${targetTierLabel}`,
+        beatOnePct: odds.moreNeededOneRollPct,
+        beatRemPct: odds.moreNeededRemainingPct
+      };
+    }
+
     const nextBucket = activeBuckets.find((b) => b.count === activeChartBestVal + 1);
-    const beatOnePct =
-      effectiveChartMetric === 'needed'
-        ? odds.moreNeededOneRollPct
-        : (nextBucket?.cumAtLeastPct ?? 0);
+    const beatOnePct = nextBucket?.cumAtLeastPct ?? 0;
     const p = Math.max(0, Math.min(1, beatOnePct / 100));
     const beatRemPct =
       odds.rerollsRemaining > 1
         ? Math.round((1 - Math.pow(1 - p, odds.rerollsRemaining)) * 1000) / 10
         : beatOnePct;
-    const unit =
-      effectiveChartMetric === 'needed'
-        ? 'core'
-        : effectiveChartMetric === 'whiteCount'
-          ? 'whites'
-          : '★';
+    const unit = effectiveChartMetric === 'whiteCount' ? 'whites' : '★';
     return {
       thresholdLabel: `${activeChartBestVal + 1}${unit === '★' ? '★+' : `+ ${unit}`}`,
       beatOnePct,
@@ -815,8 +818,8 @@
     if (hoveredBarIdx !== null && hoveredBarIdx >= 0 && hoveredBarIdx < activeBuckets.length) {
       const b = activeBuckets[hoveredBarIdx]!;
       const noun =
-        effectiveChartMetric === 'needed'
-          ? 'core'
+        effectiveChartMetric === 'targets'
+          ? targetTierLabel
           : effectiveChartMetric === 'whiteCount'
             ? 'whites'
             : 'white ★';
@@ -826,8 +829,8 @@
     if (!odds.rerollsRemaining) return 'No rerolls left';
     if (activeChartBestVal >= odds.whiteCandidateCount && effectiveChartMetric === 'whiteCount')
       return 'All eligible white sparks rolled';
-    if (activeChartBestVal >= learnedNeededCount && effectiveChartMetric === 'needed')
-      return 'All eligible Core sparks rolled';
+    if (activeChartBestVal >= eligibleTargetCount && effectiveChartMetric === 'targets')
+      return `All eligible ${targetTierLabel} sparks rolled`;
     if (odds.rerollsRemaining > 1) {
       return `${formatSparkPct(chartBeatInfo.beatOnePct)} for ${chartBeatInfo.thresholdLabel} next (${formatSparkPct(chartBeatInfo.beatRemPct)} in ${odds.rerollsRemaining} left)`;
     }
@@ -851,9 +854,9 @@
         priority,
         wantedBlueStats: [...wantedBlueStats],
         wantedPinkKeys: [...wantedPinkKeys],
-        ...(customNeededKeys.size > 0
+        ...(hasCustomTargets
           ? {
-              wantedWhiteKeys: [...customNeededKeys],
+              wantedWhiteKeys: [...customNeededKeys, ...customNiceKeys],
               hasExplicitWhiteSelection: true
             }
           : {})
@@ -873,7 +876,7 @@
     customRemovedKeys = new Set();
     hoveredBarIdx = null;
     const next = allPresets.find((p) => p.id === presetId);
-    chartMetric = next && next.group !== 'general' ? 'needed' : 'whiteStars';
+    chartMetric = next && next.group !== 'general' ? 'targets' : 'whiteStars';
     ontargetschange?.(effectiveTargets);
   }
 
@@ -932,7 +935,6 @@
 
     if (row.bucket === 'needed') {
       nextNice.add(key);
-      nextRemoved.add(key);
     } else if (row.bucket === 'nice' || row.bucket === 'other') {
       nextNeeded.add(key);
     } else {
@@ -943,9 +945,8 @@
     customNiceKeys = nextNice;
     customAvoidKeys = nextAvoid;
     customRemovedKeys = nextRemoved;
-    if (nextNeeded.size > 0 && chartMetric !== 'needed' && isPresetMode) {
-      chartMetric = 'needed';
-    }
+    if (hasCustomTargets) chartMetric = 'targets';
+
     ontargetschange?.(effectiveTargets);
   }
 
@@ -1066,7 +1067,7 @@
   );
 
   const bestTrackedFitPreset = $derived<SparkSkillPreset | null>(
-    !isPresetMode && customNeededKeys.size === 0 && (crossPresetFits[0]?.usefulHits ?? 0) > 0
+    !isPresetMode && !hasCustomTargets && (crossPresetFits[0]?.usefulHits ?? 0) > 0
       ? crossPresetFits[0]!.preset
       : null
   );
@@ -1286,12 +1287,12 @@
         {/if}
         {#if odds.rerollsRemaining === 0}
           <span class="verdict-text">No rerolls left</span>
-        {:else if hasActiveNeededTargets && bestRollNeededHits === learnedNeededCount}
-          <span class="verdict-text">All eligible Core sparks rolled</span>
+        {:else if hasActiveTargets && bestTargetHits === eligibleTargetCount}
+          <span class="verdict-text">All eligible {targetTierLabel} sparks rolled</span>
         {:else}
           <span class="verdict-text">
             <strong class="verdict-pct">{formatSparkPct(headlineBeatOneRollPct)}</strong>
-            {hasActiveNeededTargets ? 'for more Core' : 'for a better roll'} next try
+            {hasActiveTargets ? `for more ${targetTierLabel} sparks` : 'for a better roll'} next try
             {#if odds.rerollsRemaining > 1}
               <span class="remaining">
                 ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} tries)
@@ -1311,9 +1312,13 @@
               {formatRollRarityPct(bestRarity.topPct, bestRarity.bottomPct)}
             </strong>
             <strong class:is-good={bestRollNeededHits > 0}>
-              {bestRollNeededHits}/{totalPresetNeededCount} Core
+              {bestRollNeededHits}/{totalPresetNeededCount}
+              {skillTier.needed}
             </strong>
-            <span class="verdict-sub">{bestRollNiceHits} Good</span>
+            <span class="verdict-sub">
+              {bestRollNiceHits}/{presetSkillBuckets.nice.length}
+              {skillTier.nice}
+            </span>
           </span>
         {:else}
           <span
@@ -1477,12 +1482,13 @@
             class="roll-col-metric"
             title={rarityTitle}
           >
-            {#if hasOddsData && isPresetMode && totalPresetNeededCount > 0}
+            {#if hasOddsData && hasActiveTargets}
               <span
                 class="roll-need-count"
-                class:is-good={entry.neededHits > 0}
+                class:is-good={entry.targetHits > 0}
+                title={targetTierLabel}
               >
-                {entry.neededHits}/{totalPresetNeededCount}
+                {entry.targetHits}/{eligibleTargetCount}
               </span>
             {/if}
             {#if hasOddsData}
@@ -1577,7 +1583,7 @@
                     class:is-needed={wBucket === 'needed'}
                     class:is-nice={wBucket === 'nice'}
                     class:is-avoid={wBucket === 'avoid'}
-                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${wBucket === 'needed' ? 'Core' : wBucket === 'nice' ? 'Good' : 'Skip'}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
+                    title={`${chipTitle(w)}${wBucket !== 'other' ? ` (${skillTier[wBucket]}${!isPresetMode && bestTrackedFitPreset ? ` in ${bestTrackedFitPreset.name}` : ''})` : ''}`}
                   >
                     {#if w.whiteKind === 'skill' && wIcon}
                       <span class="rw-chip-wrap">
@@ -1613,11 +1619,11 @@
                       <span class="rw-name">{w.name}</span>
                     {/if}
                     {#if wBucket === 'needed'}
-                      <span class="rw-tier is-needed">Core</span>
+                      <span class="rw-tier is-needed">{skillTier.needed}</span>
                     {:else if wBucket === 'nice'}
-                      <span class="rw-tier is-nice">Good</span>
+                      <span class="rw-tier is-nice">{skillTier.nice}</span>
                     {:else if wBucket === 'avoid'}
-                      <span class="rw-tier is-avoid">Skip</span>
+                      <span class="rw-tier is-avoid">{skillTier.avoid}</span>
                     {/if}
                     <span
                       class="rw-stars"
@@ -2056,7 +2062,8 @@
               class="fit-nice-count"
               class:is-hit={fit.niceHits > 0}
             >
-              {fit.niceHits} good
+              {fit.niceHits}
+              {skillTier.nice}
             </span>
             <span
               class="fit-bar-track"
@@ -2192,10 +2199,11 @@
                     class="fit-nice-count"
                     class:is-hit={fit.niceHits > 0}
                   >
-                    {fit.niceHits} good
+                    {fit.niceHits}
+                    {skillTier.nice}
                   </span>
                   {#if fit.avoidHits > 0}
-                    <span class="fit-avoid-count">{fit.avoidHits} banned</span>
+                    <span class="fit-avoid-count">{fit.avoidHits} {skillTier.avoid}</span>
                   {/if}
                 </span>
                 <span

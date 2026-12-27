@@ -164,6 +164,30 @@ describe('Career Helper display', () => {
     expect(display.fitHeights).toEqual({});
   });
 
+  it('persists independent card settings and drops invalid or unknown preferences', () => {
+    const draft = readTrainingDisplay({
+      cards: {
+        training: { size: 125, detail: 'full', other: 1 },
+        timeline: { size: '90', detail: 'summary' },
+        skill: { size: 135 },
+        speed: { size: 95, detail: 'invalid' },
+        header: { size: 200 },
+        deck: [],
+        widget1: { size: 115 }
+      }
+    });
+
+    expect(saveTrainingDisplay(draft)).toBe(true);
+    const saved = loadTrainingDisplay();
+
+    expect(saved.cards).toEqual({
+      training: { size: 125, detail: 'full' },
+      timeline: { detail: 'summary' },
+      speed: { size: 95 }
+    });
+    expect(saved.grids).toEqual(DEFAULT_TRAINING_DISPLAY.grids);
+  });
+
   it('only resets the invalid grid when opening a saved layout', () => {
     const wide = { training: { x: 40, y: 40, w: 136, h: 80 } };
     const display = readTrainingDisplay({

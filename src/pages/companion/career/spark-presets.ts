@@ -777,7 +777,7 @@ export function deriveWantedWhiteKeysFromPreset(params: {
   const { preset, scenarioId, candidates, skillsCatalog } = params;
   const keys = new Set<string>();
 
-  for (const skillId of preset.skill_ids) {
+  for (const skillId of [...preset.skill_ids, ...preset.nice_skill_ids]) {
     const matched = matchPresetSkillToCandidate(skillId, candidates, skillsCatalog);
     if (matched) {
       keys.add(matched.key);

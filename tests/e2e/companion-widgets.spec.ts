@@ -114,7 +114,8 @@ test('widgets cannot see session storage, access browser APIs or load remote res
   const source = dialog.getByRole('textbox', { name: 'TypeScript' });
   await source.fill(`
     function render(data: WidgetData) {
-      const keys = ["sessionStorage","localStorage","window","document","parent","fetch","WebSocket","postMessage"]
+      const keys = ["sessionStorage","localStorage","window","document","parent","fetch","WebSocket","postMessage",
+        "XMLHttpRequest","navigator","EventSource","Worker","importScripts","location","indexedDB","caches","WebTransport","open"]
       const available = keys.filter(name => name in globalThis)
       return JSON.stringify([available, JSON.stringify(data).includes("private-sentinel")])
     }
@@ -133,6 +134,7 @@ test('widgets cannot see session storage, access browser APIs or load remote res
     .getByRole('textbox', { name: 'CSS' })
     .fill('body { background: url(https://widget.invalid/image); color: rgb(255, 0, 0) }');
   await expect(preview).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(dialog.locator('iframe')).not.toHaveAttribute('srcdoc', /widget\.invalid/);
   await dialog.getByRole('tab', { name: 'TypeScript' }).click();
   await source.fill(`function render() { return '<img src="https://widget.invalid/image">' }`);
   await expect(dialog.getByText(/<img> is unavailable/)).toBeVisible();
@@ -144,4 +146,33 @@ test('widgets cannot see session storage, access browser APIs or load remote res
   await source.fill('function render() { return "Recovered" }');
   await expect(preview).toHaveText('Recovered');
   expect(await page.evaluate(() => sessionStorage.getItem('test-secret'))).toBe('private-sentinel');
+});
+
+test('saved widgets only render local styles after a reload', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('**/widget-resource/**', (route) => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  const dialog = await editWidgets(page);
+  await dialog.getByRole('textbox', { name: 'TypeScript' }).fill(`
+    function render() {
+      return '<b style="color: green; background-image: url(/widget-resource/icon)">Local</b>'
+    }`);
+  await dialog.getByRole('tab', { name: 'CSS' }).click();
+  await dialog.getByRole('textbox', { name: 'CSS' }).fill(`
+    @import "https://widget.invalid/widget-resource/css";
+    @font-face { font-family: remote; src: url(/widget-resource/font) }
+    b { font-family: remote; background: url(https://widget.invalid/widget-resource/image) }
+  `);
+  await expect(dialog.frameLocator('iframe').locator('b')).toHaveText('Local');
+  await button(page, 'Add widget').click();
+  await button(page, 'Done').click();
+  await page.reload();
+
+  const tile = page.locator('[data-training-block="widget1"]');
+  await expect(tile.frameLocator('iframe').locator('b')).toHaveCSS('color', 'rgb(0, 128, 0)');
+  await expect(tile.locator('iframe')).toHaveAttribute('sandbox', '');
+  await expect(tile.locator('iframe')).not.toHaveAttribute('srcdoc', /widget-resource/);
+  expect(requests).toEqual([]);
 });

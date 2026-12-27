@@ -715,8 +715,8 @@
   }
 
   .prerace-head {
-    --control-height: 24px;
-    --segmented-compact-height: 24px;
+    --control-height: var(--companion-control-height);
+    --segmented-compact-height: var(--companion-control-height);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -830,8 +830,8 @@
   }
 
   .prerace-controls {
-    --control-height: 24px;
-    --segmented-compact-height: 24px;
+    --control-height: var(--companion-control-height);
+    --segmented-compact-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
@@ -853,8 +853,8 @@
   }
 
   .prerace-sim-link :global(.ui-button--sm) {
-    min-height: 24px;
-    height: 24px;
+    min-height: var(--companion-control-height);
+    height: auto;
     padding: 0 8px;
     gap: 4px;
     font-size: var(--font-sm);
@@ -1162,7 +1162,7 @@
   }
 
   .prerace-verdict-end {
-    --control-height: 22px;
+    --control-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1170,8 +1170,8 @@
   }
 
   .prerace-verdict-end :global(.ui-button--sm) {
-    min-height: 22px;
-    height: 22px;
+    min-height: var(--companion-control-height);
+    height: auto;
     padding: 0 7px;
     font-size: var(--font-xs);
     border-radius: var(--radius-xs);
