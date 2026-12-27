@@ -1947,9 +1947,6 @@ test('HP calculator races her many times and answers with how often she spurts a
   await expect(result.getByRole('status').first()).toContainText('100%');
   await expect(result).toContainText('Full spurt');
   await expect(result).toContainText('Never runs out');
-  // The page shows how often its answers held in real fields.
-  await result.getByRole('button', { name: 'Can I trust this?', exact: true }).click();
-  await expect(result.getByRole('row', { name: /^80%/ })).toContainText('78%');
   await expect(result).toContainText('Stamina needed');
   await expect(result).toContainText('2:29.28');
   await result.locator('.echarts-wrap').scrollIntoViewIfNeeded();

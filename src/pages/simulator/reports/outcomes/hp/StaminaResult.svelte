@@ -28,7 +28,6 @@
   import type { SimulatorUma } from '../../../simulator-uma';
   import HpChart from '@/components/charts/hp/HpChart.svelte';
   import type { HpChartView } from '@/components/charts/hp/hp-chart';
-  import HpAccuracy from './HpAccuracy.svelte';
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
@@ -590,10 +589,6 @@
       {triggers}
       {activationChance}
     />
-  {/if}
-
-  {#if spread && !error}
-    <HpAccuracy />
   {/if}
 </div>
 
