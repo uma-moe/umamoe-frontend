@@ -28,6 +28,7 @@
   import type { SimulatorUma } from '../../../simulator-uma';
   import HpChart from '@/components/charts/hp/HpChart.svelte';
   import type { HpChartView } from '@/components/charts/hp/hp-chart';
+  import HpAccuracy from './HpAccuracy.svelte';
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
@@ -139,7 +140,7 @@
           { tone: 'enough', count: spread.enough, text: 'enough' },
           { tone: 'close', count: spread.close, text: 'short by under a length' },
           { tone: 'short', count: spread.short, text: 'short by more' }
-        ].filter((outcome) => outcome.count > 0)
+        ].filter((outcome) => percentOf(outcome.count, spread.races) !== '0%')
       : []
   );
 
@@ -380,6 +381,8 @@
         </span>
       </div>
     </div>
+
+    <HpAccuracy />
 
     <!-- Side-by-side workspace matching Replay Diagnostics' DiagnosticsHp layout. -->
     <div class="hp-workspace">
