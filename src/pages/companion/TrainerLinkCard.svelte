@@ -38,10 +38,7 @@
     const known = trainers.map(hintFor).filter((hint) => hint !== null);
     if (!isUnseen || unlinkedTrainerId === null) return known;
 
-    return [
-      ...known,
-      { key: unlinkedTrainerId, ...finishCareerHint(`trainer ${unlinkedTrainerId}`) }
-    ];
+    return [...known, { key: unlinkedTrainerId, ...linkHint(`trainer ${unlinkedTrainerId}`) }];
   });
 
   const isWaiting = $derived(isUnseen || trainers.some((trainer) => trainer.state === 'watching'));
@@ -72,11 +69,11 @@
       : `trainer ${trainer.accountId}`;
   }
 
-  function finishCareerHint(name: string): Pick<Hint, 'title' | 'tone' | 'text'> {
+  function linkHint(name: string): Pick<Hint, 'title' | 'tone' | 'text'> {
     return {
       title: 'Link your trainer without a code',
       tone: 'info',
-      text: `Finish a career as ${name} while Umapyon runs. This page then asks whether to link it.`
+      text: `uma.moe checks ${name} when you log in to the game, and then asks here whether to link it. If nothing happens within a minute, restart the game or finish a career while Umapyon runs.`
     };
   }
 
@@ -88,7 +85,7 @@
       case 'proven':
         return null;
       case 'watching':
-        return { key, ...finishCareerHint(name) };
+        return { key, ...linkHint(name) };
       case 'taken':
         return {
           key,
@@ -127,7 +124,7 @@
     title="Is this your trainer?"
     reportable={false}
   >
-    <p>Umapyon finished a career as {label(trainer)}. Link this trainer to your uma.moe account?</p>
+    <p>Umapyon saw you play as {label(trainer)}. Link this trainer to your uma.moe account?</p>
     <div class="answers">
       <Button
         variant="primary"

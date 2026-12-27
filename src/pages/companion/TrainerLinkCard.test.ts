@@ -92,7 +92,7 @@ describe('TrainerLinkCard', () => {
     expect(container.textContent?.trim()).toBe('');
   });
 
-  it('asks as soon as the finished career is proven', async () => {
+  it('asks as soon as the trainer is proven', async () => {
     vi.useFakeTimers();
     open();
     await vi.advanceTimersByTimeAsync(0);

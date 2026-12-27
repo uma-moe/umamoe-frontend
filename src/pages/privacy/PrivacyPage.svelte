@@ -232,9 +232,9 @@
         </p>
         <p>
           If you use the Umapyon companion with a trainer that is not linked yet, it sends us the
-          Trainer ID and the fans of a finished career. We compare them with the public fan total of
-          that trainer to check that it is yours, and then ask you before linking it. We delete
-          these checks with your account.
+          Trainer ID when the game logs in, and the fans of a finished career. We compare the time
+          of the login and the fans with the public profile and club of that trainer to check that
+          it is yours, and then ask you before linking it. We delete these checks with your account.
         </p>
         <h3>API Keys</h3>
         <p>
