@@ -464,7 +464,8 @@ header:has(.result-count) h2 {
     display: contents;
   }
   .career .title {
-    margin-right: 72px;
+    /* Clears the absolute action buttons, which widen with the text size. */
+    margin-right: calc(76px + 2 * var(--font-sm));
     gap: var(--space-1);
   }
   .career .subtitle,
