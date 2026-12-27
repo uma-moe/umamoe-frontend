@@ -21,6 +21,7 @@
   import RunAnalysisView from '@/pages/training/RunAnalysisView.svelte';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
+  import { hasUnverifiedRun, verificationText } from './verified-runs';
   import {
     companionRepository,
     type AnalyticsSummaryResponse,
@@ -556,6 +557,15 @@
           No training runs yet. Runs upload automatically while Companion is running.
         </p>
       {:else}
+        {#if hasUnverifiedRun(runs)}
+          <Banner
+            title="Some runs are unverified"
+            reportable={false}
+          >
+            Install the latest Umapyon version and keep it open during your careers, so that new
+            runs can be verified.
+          </Banner>
+        {/if}
         <div class="run-list">
           {#each runs as run (run.run_id)}
             <article class="run-item">
@@ -576,6 +586,9 @@
                       {/if}
                       {run.visibility}
                     </span>
+                    {#if verificationText(run)}
+                      <span>{verificationText(run)}</span>
+                    {/if}
                   </div>
                 </div>
                 <div class="run-badges">

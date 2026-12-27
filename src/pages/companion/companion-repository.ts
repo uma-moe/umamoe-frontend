@@ -74,6 +74,8 @@ export interface TrainingRunRow {
   historical_log_score_runs?: number | null;
   current_log_score?: number | null;
   log_score_locked_at?: string | null;
+  verification?: 'verified' | 'unchecked' | 'unverified';
+  kept_until?: string;
   final_stats: Record<string, unknown>;
   deck: unknown[];
   parents: unknown[];
