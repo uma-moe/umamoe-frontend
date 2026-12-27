@@ -245,26 +245,6 @@
   flex: none;
 }
 
-.sandbox-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.sandbox-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 160px;
-  padding: 8px 10px;
-  border: 1px solid var(--factor-field-border);
-  border-radius: var(--radius-md);
-  background: var(--factor-field-bg);
-  color: var(--factor-field-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: var(--font-xs);
-  resize: vertical;
-}
-
 .runs-pre {
   margin: 0;
   padding: var(--space-2);

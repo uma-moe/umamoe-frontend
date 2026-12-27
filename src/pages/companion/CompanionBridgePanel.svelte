@@ -19,17 +19,21 @@
   import { CompanionBridgeSession, DEFAULT_COMPANION_WS_ENDPOINT } from './companion-bridge.svelte';
   import {
     formatDesktopWindowLayout,
+    needsUploadToken,
     type DesktopWindowLayout,
     type ScreenshotHotkey,
     type ScreenshotLayout
   } from './companion-live-state';
   import { companionRepository, type HeartbeatResponse } from './companion-repository';
   import { defaultBrowserDeviceName, ensureCompanionSession } from './companion-sessions';
+  import type { UmapyonConnectionState } from './connection/umapyon-connection.svelte';
   import CompanionIntegrationsBar from './CompanionIntegrationsBar.svelte';
   import CompanionSessionsPanel from './CompanionSessionsPanel.svelte';
 
   interface Props {
     session: CompanionBridgeSession;
+    /** Whether Umapyon may upload for this user. */
+    uploads: UmapyonConnectionState;
     accountId: string;
     isSignedIn: boolean;
     companionToken: string | null;
@@ -46,6 +50,7 @@
 
   let {
     session,
+    uploads,
     accountId,
     isSignedIn,
     companionToken,
@@ -235,22 +240,42 @@
     isSignedIn && accountId
       ? 'Verified'
       : !isSignedIn && desktop?.uploadKey
-        ? 'Key active'
+        ? 'Uploads on'
         : isSignedIn
           ? 'Link ID'
           : 'Signed out'
   );
-  const uploadKeyStepReady = $derived(Boolean(desktop?.uploadKey || session.tokenHandedOff));
-  const uploadKeyStepPending = $derived(Boolean(isSignedIn && !desktop?.uploadKey));
-  const uploadKeyStepStatus = $derived(
-    desktop?.uploadKey
-      ? 'Saved'
-      : session.tokenHandedOff
-        ? 'Sent'
-        : isSignedIn
-          ? 'Not sent'
-          : 'Optional'
-  );
+  const uploadsReady = $derived(Boolean(desktop?.uploadKey));
+  const uploadsStep = $derived(describeUploads(uploads));
+
+  function describeUploads(connection: UmapyonConnectionState): { status: string; text: string } {
+    switch (connection.kind) {
+      case 'connected':
+        return {
+          status: 'Ready',
+          text: 'Umapyon signs and uploads your data in the background. No tab has to stay open.'
+        };
+      case 'connecting':
+        return { status: 'Connecting', text: 'Connecting Umapyon to your account.' };
+      case 'outdated':
+        return {
+          status: 'Update needed',
+          text: uploadsReady
+            ? 'This Umapyon still uploads, but its runs stay unverified. Update it.'
+            : 'Update Umapyon to connect it, or send a key to this version for now.'
+        };
+      case 'removed':
+        return { status: 'Disconnected', text: 'You removed this PC from your account.' };
+      case 'banned':
+        return { status: 'Blocked', text: 'This account cannot upload.' };
+      case 'other-site':
+        return { status: 'Other site', text: `Umapyon uploads to ${connection.site}.` };
+      case 'offline':
+      case 'signed-out':
+        return { status: 'Optional', text: 'Available after sign-in for automatic uploads.' };
+    }
+  }
+
   const bridgeStepPending = $derived(
     session.connectionState === 'pairing' || session.connectionState === 'reconnecting'
   );
@@ -293,14 +318,11 @@
     }
   });
 
-  const detectedAccountCandidate = $derived(
-    session.accountNotLinked?.accountId ?? session.detectedTrainerId ?? ''
-  );
+  const detectedAccountCandidate = $derived(session.detectedTrainerId ?? '');
 
   const showInlineLinkCard = $derived(
     isSignedIn &&
       (!accountId ||
-        Boolean(session.accountNotLinked) ||
         Boolean(
           session.detectedTrainerId && !verifiedAccountIds.includes(session.detectedTrainerId)
         ))
@@ -462,18 +484,17 @@
     }
   }
 
+  /** Only for versions of Umapyon that still upload with a token. */
   async function ensureAndPushUploadKey(): Promise<boolean> {
     if (!isSignedIn) return false;
-    if (desktop?.uploadKey) return true;
+    if (!desktop || !needsUploadToken(desktop)) return true;
+
     keySetupBusy = true;
     keySetupError = '';
     try {
       let activeToken = companionToken;
-      if (!activeToken || session.sessionUnauthorized) {
-        const result = await ensureCompanionSession({
-          deviceName: defaultBrowserDeviceName(),
-          forceRotate: session.sessionUnauthorized
-        });
+      if (!activeToken) {
+        const result = await ensureCompanionSession({ deviceName: defaultBrowserDeviceName() });
         activeToken = result.session.token;
         onTokenChanged?.(activeToken);
       }
@@ -521,7 +542,7 @@
     modeFeedbackTone = 'success';
     if (localOnly) {
       modeFeedback = closeWindow
-        ? 'Silent mode saved in local-only mode. Click the tray icon or visit uma.moe/companion anytime to return or add an upload key.'
+        ? 'Silent mode saved in local-only mode. Click the tray icon or visit uma.moe/companion anytime to return or connect your account.'
         : 'Silent mode enabled in local-only mode. No companion window will open when you launch the game.';
     } else {
       modeFeedback = closeWindow
@@ -529,6 +550,10 @@
         : 'Silent mode enabled. Background uploads continue with no UI when you launch the game.';
     }
   }
+
+  const uploadsCanStart = $derived(
+    uploadsReady || uploads.kind === 'connecting' || uploads.kind === 'outdated'
+  );
 
   async function handleChooseSilentMode(closeWindow: boolean): Promise<void> {
     modeFeedback = '';
@@ -541,7 +566,7 @@
     if (isSignedIn && !desktop?.uploadKey) {
       const ok = await ensureAndPushUploadKey();
       if (!ok) return;
-      commitSilentMode(silentModeActive ? true : closeWindow, false);
+      commitSilentMode(silentModeActive ? true : closeWindow, !uploadsCanStart);
       return;
     }
     if (silentModeActive) {
@@ -703,7 +728,7 @@
             {:else if !isSignedIn}
               Sign in to sync runs and veterans.
             {:else if !accountId}
-              Link and verify your Trainer ID below.
+              Log in to the game and Umapyon links your trainer, or use a code below.
             {:else}
               Account verified.
             {/if}
@@ -722,28 +747,19 @@
       <li class="setup-step">
         <div>
           <div class="setup-step-head">
-            <strong>Upload key</strong>
+            <strong>Uploads</strong>
             <span
               class="step-status"
-              class:step-status--ready={uploadKeyStepReady}
-              class:step-status--pending={uploadKeyStepPending}
+              class:step-status--ready={uploads.kind === 'connected'}
+              class:step-status--pending={uploads.kind === 'connecting' ||
+                uploads.kind === 'outdated'}
             >
-              {uploadKeyStepStatus}
+              {uploadsStep.status}
             </span>
           </div>
-          <p>
-            {#if desktop?.uploadKey}
-              The desktop app can upload in the background.
-            {:else if session.tokenHandedOff}
-              Sent to the desktop app.
-            {:else if !isSignedIn}
-              Available after sign-in for automatic uploads.
-            {:else}
-              Send a key to allow automatic uploads.
-            {/if}
-          </p>
+          <p>{uploadsStep.text}</p>
         </div>
-        {#if isSignedIn && !desktop?.uploadKey}
+        {#if isSignedIn && desktop && needsUploadToken(desktop)}
           <Button
             variant="secondary"
             size="sm"
@@ -766,12 +782,12 @@
         <h2 id="inline-link-trainer-heading">Link &amp; Verify Trainer ID</h2>
       </div>
       <p class="setup-muted">
-        {#if session.accountNotLinked}
-          Uploads are paused until you verify this account.
-        {:else if detectedAccountCandidate}
-          Companion detected your account.
+        {#if detectedAccountCandidate}
+          Umapyon detected this account and links it when you log in to the game or finish a career.
+          The code in your profile comment always works.
         {:else}
-          Link and verify your Trainer ID to attribute companion uploads to your uma.moe profile.
+          Umapyon links your trainer when you log in to the game. You can also link it with a code
+          in your profile comment.
         {/if}
       </p>
 
@@ -902,11 +918,11 @@
         <div class="verify-box">
           <p class="setup-muted">
             {#if desktop?.localArchive}
-              No cloud upload key is configured yet. Sign in or open in your browser to add a key,
-              or continue in local-only mode (archives to Documents\uma-moe).
+              Umapyon does not upload yet. Sign in to connect it, or continue in local-only mode
+              (archives to Documents\uma-moe).
             {:else}
-              No cloud upload key is configured and local archiving is off. Sign in or open in your
-              browser to add a key, or continue anyway to hide the companion window.
+              Umapyon does not upload yet and local archiving is off. Sign in to connect it, or
+              continue anyway to hide the companion window.
             {/if}
           </p>
           <div
@@ -1342,7 +1358,7 @@
         />
         <StatTile
           label="Uploads"
-          value={desktop.uploadKey ? 'Desktop Direct' : 'Key Needed'}
+          value={desktop.uploadKey ? 'Desktop Direct' : 'Not connected'}
           detail={desktop.uploadLabel || 'Background ingest'}
           tone={desktop.uploadKey ? 'success' : 'warning'}
           compact
@@ -1372,13 +1388,12 @@
 
   <Disclosure
     id="companion-sessions-disclosure"
-    title="Sessions & keys"
-    description="Manage scoped upload keys"
+    title="Connected PCs"
+    description="PCs that upload for you"
     icon="lock"
   >
     <CompanionSessionsPanel
       {isSignedIn}
-      sessionUnauthorized={session.sessionUnauthorized}
       {onTokenChanged}
     />
   </Disclosure>
@@ -1441,36 +1456,6 @@
             Test Heartbeat
           </Button>
         </div>
-
-        <p class="setup-muted">
-          {#if session.desktopHandlesUploads}
-            Browser auto-forwarder paused because the desktop companion uploads directly.
-          {:else}
-            Browser forwarder: {session.syncUploadedCount} uploaded, {session.syncPendingCount}
-            queued, {session.syncFailedCount} failed.
-          {/if}
-        </p>
-
-        {#if !session.desktopHandlesUploads}
-          <div class="setup-actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              onclick={() => session.setAutoSyncEnabled(!session.autoSyncEnabled)}
-            >
-              {session.autoSyncEnabled ? 'Browser Auto-Sync: On' : 'Browser Auto-Sync: Off'}
-            </Button>
-            {#if session.activeRun}
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() => session.finalizeActiveRun()}
-              >
-                Finalize Active Run
-              </Button>
-            {/if}
-          </div>
-        {/if}
 
         {#if heartbeatError}
           <Banner

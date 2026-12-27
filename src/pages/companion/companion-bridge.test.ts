@@ -297,58 +297,40 @@ describe('CompanionBridgeSession', () => {
     expect(parsePairingFromSearch('')).toBeNull();
   });
 
-  it('forwards training.turn frames from transport directly to ingest without dropping turns', async () => {
-    const transport = new FakeTransport();
-    const fetcher = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            endpoint: 'ws://127.0.0.1:42420/ws',
-            token: 'auto-paired-token',
-            expiresAt: '2999-01-01T00:00:00.000Z'
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-    );
-    const poster = vi.fn(async () => ({
-      status: 'ok',
-      skipped: false,
-      inserted: 1,
-      updated: 0,
-      deleted: 0,
-      total: 1
-    }));
-    const session = new CompanionBridgeSession(transport, false, fetcher, poster);
-    session.setAccountId('123456789012');
-    session.activate();
-
-    await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
+  it('connects a Umapyon with its own key and never sends it a token', async () => {
+    const { transport, session } = await connectSession('tok-register');
+    session.setUploadToken('uma_cmp_old');
 
     transport.emit({
       protocolVersion: 1,
-      messageId: 'tag-1',
+      messageId: 'status-key',
       sequence: 1,
-      timestamp: '2026-12-02T15:00:00.000Z',
-      source: 'training-tracker',
-      region: 'global',
-      type: 'training.turn',
-      mode: 'event',
+      timestamp: '2026-12-27T10:00:00.000Z',
+      type: 'client.status',
+      mode: 'snapshot',
       payload: {
-        capture_id: 'cap-1',
-        turn: 1,
-        card_id: 100101,
-        scenario_id: 2,
-        stats: [300, 200, 250, 150, 200]
+        companion_version: '1.0.0',
+        upload_key: false,
+        installation: {
+          state: 'not_connected',
+          registration: { user_id: 'user-1', key: 'aa', proof: 'bb' }
+        }
       }
     });
 
-    await session.flushSync();
-    expect(poster).toHaveBeenCalledWith(
-      '/ingest/training-run/turn',
-      '123456789012',
-      expect.objectContaining({ turn: 1, run_mode: 'manual', region: 'global' })
-    );
-    expect(session.syncUploadedCount).toBe(1);
+    expect(session.desktopStatus?.installation).toEqual({
+      state: 'not_connected',
+      userId: null,
+      registration: { userId: 'user-1', key: 'aa', proof: 'bb' }
+    });
+    expect(session.requestRegistration('user-1')).toBe(true);
+    expect(session.confirmRegistration('user-1')).toBe(true);
+    expect(session.announceLinkedTrainer()).toBe(true);
+    expect(transport.sentCommands).toEqual([
+      { type: 'companion.register', userId: 'user-1' },
+      { type: 'companion.registered', userId: 'user-1' },
+      { type: 'companion.links_changed' }
+    ]);
     session.stop();
   });
 
@@ -540,18 +522,9 @@ describe('CompanionBridgeSession', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         )
     );
-    const poster = vi.fn(async () => ({
-      status: 'ok',
-      skipped: false,
-      inserted: 1,
-      updated: 0,
-      deleted: 0,
-      total: 1
-    }));
 
-    const session = new CompanionBridgeSession(transport, false, fetcher, poster);
-    session.setAccountId('123456789012');
-    session.setAuthTokens({ companionToken: 'uma_cmp_auto_handoff', bearerToken: null });
+    const session = new CompanionBridgeSession(transport, false, fetcher);
+    session.setUploadToken('uma_cmp_auto_handoff');
     session.activate();
     await vi.waitFor(() => expect(transport.connectCalls).toBe(1));
 
@@ -631,7 +604,7 @@ describe('CompanionBridgeSession', () => {
       }
     });
 
-    expect(session.desktopHandlesUploads).toBe(true);
+    expect(session.desktopStatus?.uploadKey).toBe(true);
     expect(session.desktopStatus?.windowLayout).toBe('beside-game');
 
     transport.emit({
@@ -702,8 +675,6 @@ describe('CompanionBridgeSession', () => {
       }
     });
 
-    await session.flushSync();
-    expect(poster).not.toHaveBeenCalled();
     expect(session.liveTurn?.turn).toBe(12);
     expect(session.livePacket?.turn).toBe(12);
     expect(session.livePacket?.kind).toBe('home');
@@ -795,7 +766,6 @@ describe('CompanionBridgeSession', () => {
         data: { chara_info: { speed: 300, vital: 70, max_vital: 100 } }
       }
     });
-    await session.flushSync();
 
     expect(session.livePacket).toMatchObject({
       capture_id: 'cap-home',
@@ -2190,22 +2160,12 @@ describe('CompanionBridgeSession', () => {
       vi.unstubAllGlobals();
     });
 
-    it('disconnects transport on pause, preserves auth/account/search for resume, and clears paused on stop', async () => {
+    it('disconnects transport on pause, preserves token/search for resume, and clears paused on stop', async () => {
       const transport = new FakeTransport();
       const fetcher = vi.fn(async () => new Response('{}', { status: 503 }));
-      const poster = vi.fn(async () => ({
-        status: 'ok',
-        skipped: false,
-        inserted: 1,
-        updated: 0,
-        deleted: 0,
-        total: 1
-      }));
 
-      const session = new CompanionBridgeSession(transport, false, fetcher, poster);
-      session.setAccountId('987654321012');
-      session.setAuthTokens({ companionToken: 'uma_cmp_pause_test', bearerToken: 'bearer-1' });
-      session.setAutoSyncEnabled(true);
+      const session = new CompanionBridgeSession(transport, false, fetcher);
+      session.setUploadToken('uma_cmp_pause_test');
 
       expect(session.paused).toBe(false);
       expect(session.resume()).toBeNull();
@@ -2299,12 +2259,7 @@ describe('CompanionBridgeSession', () => {
           stats: [250, 220, 230, 200, 210]
         }
       });
-      await session.flushSync();
-      expect(poster).toHaveBeenCalledWith(
-        '/ingest/training-run/turn',
-        '987654321012',
-        expect.objectContaining({ turn: 5 })
-      );
+      expect(session.liveTurn?.turn).toBe(5);
 
       session.pause();
       expect(session.paused).toBe(true);
@@ -2314,7 +2269,7 @@ describe('CompanionBridgeSession', () => {
       expect(session.resume()).toBeNull();
     });
 
-    it('releases leader lock, resolves pending flushes, terminates worker on pause, and re-acquires on resume', async () => {
+    it('releases leader lock, terminates worker on pause, and re-acquires on resume', async () => {
       const postedMessages: unknown[] = [];
       let channelClosedCount = 0;
       const workerInstances: Array<{
@@ -2383,28 +2338,20 @@ describe('CompanionBridgeSession', () => {
       });
 
       const session = new CompanionBridgeSession();
-      session.setAccountId('555111222333');
-      session.setAuthTokens({ companionToken: 'uma_cmp_worker', bearerToken: null });
+      session.setUploadToken('uma_cmp_worker');
       session.activate('?endpoint=ws://127.0.0.1:42420/ws&token=tok-w&ttl=15');
 
       await vi.waitFor(() => expect(workerInstances).toHaveLength(1));
       expect(session.isBackgroundWorkerActive).toBe(true);
       expect(lockAcquiredCount).toBe(1);
 
-      let flushSettled = false;
-      const flushPromise = session.flushSync().then(() => {
-        flushSettled = true;
-      });
-
       session.pause();
-      await flushPromise;
 
-      expect(flushSettled).toBe(true);
       expect(session.paused).toBe(true);
       expect(session.active).toBe(false);
       expect(session.isBackgroundWorkerActive).toBe(false);
       expect(workerInstances[0]?.terminated).toBe(true);
-      expect(lockReleasedCount).toBe(1);
+      await vi.waitFor(() => expect(lockReleasedCount).toBe(1));
       expect(postedMessages).toContainEqual({ type: 'leader-released' });
       expect(channelClosedCount).toBe(1);
 
@@ -2415,10 +2362,7 @@ describe('CompanionBridgeSession', () => {
       await vi.waitFor(() => expect(workerInstances).toHaveLength(2));
       expect(lockAcquiredCount).toBe(2);
       expect(workerInstances[1]?.posted).toEqual(
-        expect.arrayContaining([
-          { type: 'set-auth', companionToken: 'uma_cmp_worker', bearerToken: null },
-          expect.objectContaining({ type: 'set-account', accountId: '555111222333' })
-        ])
+        expect.arrayContaining([{ type: 'set-upload-token', token: 'uma_cmp_worker' }])
       );
 
       session.stop();

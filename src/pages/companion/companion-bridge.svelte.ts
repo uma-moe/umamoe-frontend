@@ -23,16 +23,8 @@ import {
   type CompanionEnvelopeSummary
 } from './companion-envelope-summary';
 import {
-  CompanionIngestForwarder,
-  writeStoredActiveRun,
-  type AccountNotLinkedNotice,
-  type ActiveManualRunState,
-  type BatchIngestPoster,
-  type IngestForwarderSnapshot,
-  type IngestPoster
-} from './companion-ingest-forwarder';
-import {
   isClearedCareerRacePreview,
+  needsUploadToken,
   isSameSparkRun,
   veteransDeltaCardIds,
   parseDesktopCompanionStatus,
@@ -118,11 +110,6 @@ export interface CompanionBridgeConnectInput {
   ttlMinutes: number;
 }
 
-export interface CompanionAuthTokens {
-  companionToken: string | null;
-  bearerToken: string | null;
-}
-
 export interface DesktopSettingsPatch {
   silentMode?: boolean;
   setupCompleted?: boolean;
@@ -178,7 +165,6 @@ interface MirroredBridgeState {
   lastEventAt: string | null;
   companionHttpOrigin: string;
   envelopes: CompanionEnvelopeSummary[];
-  desktopHandlesUploads: boolean;
   desktopStatus: DesktopCompanionStatus | null;
   tokenHandedOff: boolean;
   careerSession: CareerSessionState;
@@ -202,15 +188,7 @@ interface MirroredBridgeState {
   liveTeamTrial: LiveTeamTrialMatchPayload | null;
   teamTrialArchiveCount: number;
   liveTurnHistory: TurnHistoryEntry[];
-  activeRun: ActiveManualRunState | null;
   detectedTrainerId: string | null;
-  accountNotLinked: AccountNotLinkedNotice | null;
-  sessionUnauthorized: boolean;
-  syncPendingCount: number;
-  syncUploadedCount: number;
-  syncFailedCount: number;
-  lastSyncAt: string | null;
-  lastSyncError: string;
 }
 
 type LeaderChannelMessage =
@@ -230,8 +208,6 @@ export class CompanionBridgeSession {
   lastEventAt = $state<string | null>(null);
   companionHttpOrigin = $state('http://127.0.0.1:42420');
   envelopes = $state.raw<CompanionEnvelopeSummary[]>([]);
-  autoSyncEnabled = $state(true);
-  desktopHandlesUploads = $state(false);
   desktopStatus = $state<DesktopCompanionStatus | null>(null);
   tokenHandedOff = $state(false);
   careerSession = $state.raw<CareerSessionState>(INITIAL_CAREER_SESSION);
@@ -258,22 +234,13 @@ export class CompanionBridgeSession {
   teamTrialArchiveCount = $state(0);
   eventEffectsCache = $state.raw<ReadonlyMap<number, ChoiceRewardOptionPayload[]>>(new Map());
   liveTurnHistory = $state.raw<TurnHistoryEntry[]>([]);
-  activeRun = $state<ActiveManualRunState | null>(null);
   detectedTrainerId = $state<string | null>(null);
-  accountNotLinked = $state<AccountNotLinkedNotice | null>(null);
-  sessionUnauthorized = $state(false);
   isBackgroundWorkerActive = $state(false);
   standbyOtherTab = $state(false);
-  syncPendingCount = $state(0);
-  syncUploadedCount = $state(0);
-  syncFailedCount = $state(0);
-  lastSyncAt = $state<string | null>(null);
-  lastSyncError = $state('');
 
   readonly #transport: ClientTransport | null;
   readonly #bridge: ClientBridge | null;
   readonly #fetcher: FetchLike;
-  readonly #forwarder: CompanionIngestForwarder | null;
   readonly #useWorkerMode: boolean;
 
   #worker: Worker | null = null;
@@ -281,11 +248,7 @@ export class CompanionBridgeSession {
   #releaseLeaderLock: (() => void) | null = null;
   #leaderWaitController: AbortController | null = null;
   #broadcastQueued = false;
-  #flushCounter = 0;
-  #flushWaiters = new Map<number, () => void>();
-  #accountId = '';
-  #authTokens: CompanionAuthTokens = { companionToken: null, bearerToken: null };
-  #userAutoSyncEnabled = true;
+  #uploadToken: string | null = null;
   #handedOffToken: string | null = null;
   #unsubscribers: Array<() => void> = [];
   #autoPairTimer: ReturnType<typeof setTimeout> | undefined;
@@ -295,87 +258,30 @@ export class CompanionBridgeSession {
   #activationGeneration = 0;
   #pendingRaceResult: LiveRaceResultPayload | null = null;
 
-  constructor(
-    transport?: ClientTransport,
-    autoReconnect = true,
-    fetcher?: FetchLike,
-    poster?: IngestPoster,
-    batchPoster?: BatchIngestPoster
-  ) {
+  constructor(transport?: ClientTransport, autoReconnect = true, fetcher?: FetchLike) {
     this.#fetcher = fetcher ?? ((input, init) => window.fetch(input, init));
     // The Umapyon Mac webview tunnels loopback calls from page scripts only, so a worker socket would never connect.
     const isInsideUmapyonWebview = '__umapyonBridge' in window;
-    const canUseWorker =
-      !transport &&
-      !poster &&
-      !batchPoster &&
-      typeof Worker !== 'undefined' &&
-      !isInsideUmapyonWebview;
+    const canUseWorker = !transport && typeof Worker !== 'undefined' && !isInsideUmapyonWebview;
     this.#useWorkerMode = canUseWorker;
 
     if (canUseWorker) {
       this.#transport = null;
       this.#bridge = null;
-      this.#forwarder = null;
     } else {
       this.#transport = transport ?? new LoopbackWebSocketTransport();
       this.#bridge = new ClientBridge(this.#transport, { autoReconnect });
-      this.#forwarder = new CompanionIngestForwarder({
-        poster,
-        batchPoster,
-        onSessionUnauthorized: () => {
-          this.sessionUnauthorized = true;
-        }
-      });
     }
   }
 
-  setAccountId(accountId: string): void {
-    const clean = accountId.trim();
-    this.#accountId = clean;
-    this.accountNotLinked = null;
-
-    if (this.#forwarder) {
-      this.#forwarder.setAccountId(clean);
-      return;
-    }
-
+  /** Umapyon versions that still upload with a token get it from this page. */
+  setUploadToken(token: string | null): void {
+    this.#uploadToken = token?.trim() || null;
     if (this.#worker) {
-      this.#postToWorker({
-        type: 'set-account',
-        accountId: clean,
-        activeRun: readStoredActiveRunFromSession(clean)
-      });
-    }
-  }
-
-  setAuthTokens(tokens: CompanionAuthTokens): void {
-    this.#authTokens = {
-      companionToken: tokens.companionToken?.trim() || null,
-      bearerToken: tokens.bearerToken?.trim() || null
-    };
-    if (this.#authTokens.companionToken) {
-      this.sessionUnauthorized = false;
-    }
-    if (this.#worker) {
-      this.#postToWorker({
-        type: 'set-auth',
-        companionToken: this.#authTokens.companionToken,
-        bearerToken: this.#authTokens.bearerToken
-      });
+      this.#postToWorker({ type: 'set-upload-token', token: this.#uploadToken });
       return;
     }
     this.#maybeHandoffTokenDirect();
-  }
-
-  setAutoSyncEnabled(enabled: boolean): void {
-    this.#userAutoSyncEnabled = enabled;
-    this.autoSyncEnabled = enabled;
-    if (this.#forwarder) {
-      this.#forwarder.setEnabled(enabled && !this.desktopHandlesUploads);
-      return;
-    }
-    this.#postToWorker({ type: 'set-auto-sync', enabled });
   }
 
   sendCompanionToken(token: string): boolean {
@@ -384,6 +290,20 @@ export class CompanionBridgeSession {
     this.#handedOffToken = trimmed;
     this.tokenHandedOff = true;
     return this.#sendCommand({ type: 'companion.token', token: trimmed });
+  }
+
+  /** Umapyon answers with its public key, signed for this user, in the next `client.status`. */
+  requestRegistration(userId: string): boolean {
+    return this.#sendCommand({ type: 'companion.register', userId });
+  }
+
+  confirmRegistration(userId: string): boolean {
+    return this.#sendCommand({ type: 'companion.registered', userId });
+  }
+
+  /** Uploads of a trainer that was not linked wait in Umapyon until then. */
+  announceLinkedTrainer(): boolean {
+    return this.#sendCommand({ type: 'companion.links_changed' });
   }
 
   updateDesktopSettings(patch: DesktopSettingsPatch): boolean {
@@ -555,39 +475,6 @@ export class CompanionBridgeSession {
     this.#scheduleStateBroadcast();
   }
 
-  clearAccountNotLinked(): void {
-    this.accountNotLinked = null;
-    if (this.#forwarder) {
-      this.#forwarder.clearAccountNotLinked();
-      return;
-    }
-    this.#postToWorker({ type: 'clear-account-not-linked' });
-  }
-
-  finalizeActiveRun(): boolean {
-    if (this.#forwarder) {
-      return this.#forwarder.finalizeActiveRun();
-    }
-    if (!this.#worker || !this.activeRun || this.activeRun.uploadedTurns.length === 0) {
-      return false;
-    }
-    this.#postToWorker({ type: 'finalize-run' });
-    return true;
-  }
-
-  async flushSync(): Promise<void> {
-    if (this.#forwarder) {
-      await this.#forwarder.flush();
-      return;
-    }
-    if (!this.#worker) return;
-    const requestId = ++this.#flushCounter;
-    await new Promise<void>((resolve) => {
-      this.#flushWaiters.set(requestId, resolve);
-      this.#postToWorker({ type: 'flush', requestId });
-    });
-  }
-
   activate(search = ''): CompanionBridgeConnectInput | null {
     if (this.active) return readSavedPairing();
     this.#activationGeneration += 1;
@@ -603,7 +490,7 @@ export class CompanionBridgeSession {
       return parsePairingFromSearch(search) ?? readSavedPairing();
     }
 
-    if (this.#transport && this.#forwarder) {
+    if (this.#transport) {
       this.#unsubscribers.push(
         clientConnection.subscribe((value) => {
           this.connectionState = value;
@@ -728,12 +615,9 @@ export class CompanionBridgeSession {
           const detected = extractDetectedTrainerId(envelope);
           if (detected) this.detectedTrainerId = detected;
           this.#recordEnvelopeSummary(summarizeEnvelope(envelope));
-          this.#forwarder?.ingestEnvelope(envelope);
           clientLastEnvelope.set(null);
-        }),
-        this.#forwarder.subscribe((snap) => this.#applyForwarderSnapshot(snap))
+        })
       );
-      this.#forwarder.setEnabled(this.#userAutoSyncEnabled && !this.desktopHandlesUploads);
     }
 
     return this.#startPairingFromSearchOrSaved(search);
@@ -933,9 +817,6 @@ export class CompanionBridgeSession {
       this.isBackgroundWorkerActive = false;
     }
 
-    for (const resolve of this.#flushWaiters.values()) resolve();
-    this.#flushWaiters.clear();
-
     const wasLeader = this.#releaseLeaderLock !== null;
     if (this.#releaseLeaderLock) {
       this.#releaseLeaderLock();
@@ -972,7 +853,6 @@ export class CompanionBridgeSession {
     this.careerSession = transitionCareerSession(this.careerSession, { type: 'cleared' });
     this.liveIdleTraining = null;
     this.desktopStatus = null;
-    this.desktopHandlesUploads = false;
     this.tokenHandedOff = false;
     clientLastEnvelope.set(null);
     this.lastError = '';
@@ -980,12 +860,7 @@ export class CompanionBridgeSession {
 
     if (!keepPreservedState) {
       this.#initialSearch = '';
-      this.#accountId = '';
-      this.#authTokens = { companionToken: null, bearerToken: null };
-      this.#userAutoSyncEnabled = true;
-      this.autoSyncEnabled = true;
-      this.#forwarder?.setAccountId('');
-      this.#forwarder?.setEnabled(true);
+      this.#uploadToken = null;
     }
   }
 
@@ -1750,19 +1625,15 @@ export class CompanionBridgeSession {
 
   #applyDesktopStatus(status: DesktopCompanionStatus): void {
     this.desktopStatus = status;
-    this.desktopHandlesUploads = status.uploadKey;
     if (status.uploadKey) {
       this.tokenHandedOff = true;
-    }
-    if (this.#forwarder) {
-      this.#forwarder.setEnabled(this.#userAutoSyncEnabled && !status.uploadKey);
     }
   }
 
   #maybeHandoffTokenDirect(): void {
-    const token = this.#authTokens.companionToken;
+    const token = this.#uploadToken;
     if (!token || this.connectionState !== 'connected') return;
-    if (!this.desktopStatus || this.desktopStatus.uploadKey) return;
+    if (!this.desktopStatus || !needsUploadToken(this.desktopStatus)) return;
     if (this.#handedOffToken === token) return;
     this.sendCompanionToken(token);
   }
@@ -1816,7 +1687,6 @@ export class CompanionBridgeSession {
       lastEventAt: this.lastEventAt,
       companionHttpOrigin: this.companionHttpOrigin,
       envelopes: this.envelopes.slice(0, MAX_ENVELOPE_LOG),
-      desktopHandlesUploads: this.desktopHandlesUploads,
       desktopStatus: this.desktopStatus ? $state.snapshot(this.desktopStatus) : null,
       tokenHandedOff: this.tokenHandedOff,
       careerSession: $state.snapshot(this.careerSession),
@@ -1840,15 +1710,7 @@ export class CompanionBridgeSession {
       liveTeamTrial: this.liveTeamTrial,
       teamTrialArchiveCount: this.teamTrialArchiveCount,
       liveTurnHistory: this.liveTurnHistory,
-      activeRun: this.activeRun ? $state.snapshot(this.activeRun) : null,
-      detectedTrainerId: this.detectedTrainerId,
-      accountNotLinked: this.accountNotLinked ? $state.snapshot(this.accountNotLinked) : null,
-      sessionUnauthorized: this.sessionUnauthorized,
-      syncPendingCount: this.syncPendingCount,
-      syncUploadedCount: this.syncUploadedCount,
-      syncFailedCount: this.syncFailedCount,
-      lastSyncAt: this.lastSyncAt,
-      lastSyncError: this.lastSyncError
+      detectedTrainerId: this.detectedTrainerId
     };
   }
 
@@ -1871,7 +1733,6 @@ export class CompanionBridgeSession {
     clientLastEvent.set(state.lastEventAt);
     this.companionHttpOrigin = state.companionHttpOrigin;
     this.envelopes = state.envelopes;
-    this.desktopHandlesUploads = state.desktopHandlesUploads;
     this.desktopStatus = state.desktopStatus;
     this.tokenHandedOff = state.tokenHandedOff;
     this.careerSession = readCareerSessionState(state.careerSession);
@@ -1895,15 +1756,7 @@ export class CompanionBridgeSession {
     this.liveTeamTrial = state.liveTeamTrial;
     this.teamTrialArchiveCount = state.teamTrialArchiveCount;
     this.liveTurnHistory = state.liveTurnHistory;
-    this.activeRun = state.activeRun;
     this.detectedTrainerId = state.detectedTrainerId;
-    this.accountNotLinked = state.accountNotLinked;
-    this.sessionUnauthorized = state.sessionUnauthorized;
-    this.syncPendingCount = state.syncPendingCount;
-    this.syncUploadedCount = state.syncUploadedCount;
-    this.syncFailedCount = state.syncFailedCount;
-    this.lastSyncAt = state.lastSyncAt;
-    this.lastSyncError = state.lastSyncError;
   }
 
   #setupLeaderChannel(): void {
@@ -2161,17 +2014,6 @@ export class CompanionBridgeSession {
             this.#fetcher
           );
           break;
-        case 'sync-snapshot':
-          this.#applyForwarderSnapshot(msg.snapshot);
-          if (this.#accountId) {
-            writeStoredActiveRun(this.#accountId, msg.snapshot.activeRun);
-          }
-          this.#scheduleStateBroadcast();
-          break;
-        case 'session-unauthorized':
-          this.sessionUnauthorized = true;
-          this.#scheduleStateBroadcast();
-          break;
         case 'pairing-rejected':
           clearSavedPairing();
           if (this.active && !this.standbyOtherTab && !this.#manualDisconnect) {
@@ -2186,14 +2028,6 @@ export class CompanionBridgeSession {
           this.lastError = msg.message;
           this.#scheduleStateBroadcast();
           break;
-        case 'flushed': {
-          const resolve = this.#flushWaiters.get(msg.requestId);
-          if (resolve) {
-            this.#flushWaiters.delete(msg.requestId);
-            resolve();
-          }
-          break;
-        }
       }
     };
 
@@ -2202,19 +2036,7 @@ export class CompanionBridgeSession {
       this.#scheduleStateBroadcast();
     };
 
-    this.#postToWorker({
-      type: 'set-auth',
-      companionToken: this.#authTokens.companionToken,
-      bearerToken: this.#authTokens.bearerToken
-    });
-    this.#postToWorker({ type: 'set-auto-sync', enabled: this.#userAutoSyncEnabled });
-    if (this.#accountId) {
-      this.#postToWorker({
-        type: 'set-account',
-        accountId: this.#accountId,
-        activeRun: readStoredActiveRunFromSession(this.#accountId)
-      });
-    }
+    this.#postToWorker({ type: 'set-upload-token', token: this.#uploadToken });
 
     this.#startPairingFromSearchOrSaved(this.#initialSearch);
   }
@@ -2235,19 +2057,6 @@ export class CompanionBridgeSession {
     if (!alreadyLogged) {
       this.envelopes = [summary, ...this.envelopes].slice(0, MAX_ENVELOPE_LOG);
     }
-  }
-
-  #applyForwarderSnapshot(snap: IngestForwarderSnapshot): void {
-    this.activeRun = snap.activeRun;
-    if (snap.detectedAccountId) {
-      this.detectedTrainerId = snap.detectedAccountId;
-    }
-    this.accountNotLinked = snap.accountNotLinked;
-    this.syncPendingCount = snap.pendingCount;
-    this.syncUploadedCount = snap.uploadedCount;
-    this.syncFailedCount = snap.failedCount;
-    this.lastSyncAt = snap.lastUploadedAt;
-    this.lastSyncError = snap.lastError;
   }
 
   #clearAutoPairTimer(): void {
@@ -2284,16 +2093,6 @@ export function parsePairingFromSearch(search: string): CompanionBridgeConnectIn
     token,
     ttlMinutes: Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 15
   };
-}
-
-function readStoredActiveRunFromSession(accountId: string): ActiveManualRunState | null {
-  if (!accountId || typeof sessionStorage === 'undefined') return null;
-  try {
-    const raw = sessionStorage.getItem(`uma:companion-active-run:${accountId}`);
-    return raw ? (JSON.parse(raw) as ActiveManualRunState) : null;
-  } catch {
-    return null;
-  }
 }
 
 function readSavedPairing(): CompanionBridgeConnectInput | null {

@@ -4,19 +4,14 @@ import type {
   ClientConnectionState,
   ClientTransportStatus
 } from '@/services/client/client-types';
-import { postIngestBatchDirect } from './companion-batch-client';
 import {
   extractDetectedTrainerId,
   summarizeEnvelope,
   type CompanionEnvelopeSummary
 } from './companion-envelope-summary';
 import {
-  CompanionIngestForwarder,
-  type ActiveManualRunState,
-  type IngestForwarderSnapshot
-} from './companion-ingest-forwarder';
-import {
   isClearedCareerRacePreview,
+  needsUploadToken,
   parseDesktopCompanionStatus,
   parseLiveCareerEvent,
   parseLiveCareerFactors,
@@ -64,12 +59,7 @@ export type WorkerInboundMessage =
   | { type: 'request-snapshot' }
   | { type: 'send-command'; command: Record<string, unknown> }
   | { type: 'use-cloud-fallback' }
-  | { type: 'set-account'; accountId: string; activeRun?: ActiveManualRunState | null }
-  | { type: 'set-auto-sync'; enabled: boolean }
-  | { type: 'set-auth'; companionToken: string | null; bearerToken: string | null }
-  | { type: 'clear-account-not-linked' }
-  | { type: 'finalize-run'; overrides?: Record<string, unknown> }
-  | { type: 'flush'; requestId: number };
+  | { type: 'set-upload-token'; token: string | null };
 
 export type WorkerOutboundMessage =
   | { type: 'connection'; state: ClientConnectionState; timestamp?: string }
@@ -107,22 +97,17 @@ export type WorkerOutboundMessage =
   | { type: 'race-data'; race: LiveRaceDataPayload; timestamp: string }
   | { type: 'race-lifecycle'; lifecycle: LiveRaceLifecyclePayload; timestamp: string }
   | { type: 'screenshot-request'; request: ScreenshotRenderRequestPayload }
-  | { type: 'sync-snapshot'; snapshot: IngestForwarderSnapshot }
-  | { type: 'session-unauthorized' }
   | { type: 'pairing-rejected'; endpoint: string }
-  | { type: 'error'; message: string }
-  | { type: 'flushed'; requestId: number };
+  | { type: 'error'; message: string };
 
 const RECONNECT_DELAY_MS = 1200;
 
-let companionToken: string | null = null;
-let bearerToken: string | null = null;
+let uploadToken: string | null = null;
 let currentDescriptor: ClientConnectionDescriptor | null = null;
 let manualDisconnect = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let connectingPromise: Promise<void> | null = null;
 let socketOpen = false;
-let userAutoSyncEnabled = true;
 let desktopStatus: DesktopCompanionStatus | null = null;
 let handedOffToken: string | null = null;
 let latestCareerPacket: LiveCareerPacketPayload | null = null;
@@ -132,40 +117,22 @@ function post(message: WorkerOutboundMessage): void {
 }
 
 const transport = new LoopbackWebSocketTransport();
-const forwarder = new CompanionIngestForwarder({
-  batchPoster: (items, accountId) =>
-    postIngestBatchDirect(items, accountId, {
-      companionToken,
-      bearerToken
-    }),
-  onSessionUnauthorized: () => post({ type: 'session-unauthorized' })
-});
 
-function syncForwarderEnabled(): void {
-  const desktopHandlesUploads = Boolean(desktopStatus?.uploadKey);
-  forwarder.setEnabled(userAutoSyncEnabled && !desktopHandlesUploads);
-}
-
-function maybeHandoffCompanionToken(): void {
-  if (!socketOpen || !companionToken || !desktopStatus || desktopStatus.uploadKey) return;
-  if (handedOffToken === companionToken) return;
-  handedOffToken = companionToken;
-  transport.send({ type: 'companion.token', token: companionToken });
+function maybeHandoffUploadToken(): void {
+  if (!socketOpen || !uploadToken || !desktopStatus || !needsUploadToken(desktopStatus)) return;
+  if (handedOffToken === uploadToken) return;
+  handedOffToken = uploadToken;
+  transport.send({ type: 'companion.token', token: uploadToken });
   post({ type: 'token-handed-off' });
 }
-
-forwarder.subscribe((snapshot) => {
-  post({ type: 'sync-snapshot', snapshot });
-});
 
 transport.subscribe((envelope) => {
   if (envelope.type === 'client.status') {
     const parsedStatus = parseDesktopCompanionStatus(envelope.payload);
     if (parsedStatus) {
       desktopStatus = parsedStatus;
-      syncForwarderEnabled();
       post({ type: 'desktop-status', status: parsedStatus });
-      maybeHandoffCompanionToken();
+      maybeHandoffUploadToken();
     }
   } else if (envelope.type === 'training.turn') {
     const parsedTurn = parseLiveTrainingTurn(envelope);
@@ -286,7 +253,6 @@ transport.subscribe((envelope) => {
     }
   }
 
-  forwarder.ingestEnvelope(envelope);
   const detected = extractDetectedTrainerId(envelope);
   if (detected) {
     post({ type: 'detected-trainer', accountId: detected });
@@ -308,7 +274,7 @@ transport.subscribeStatus((status: ClientTransportStatus) => {
     socketOpen = true;
     handedOffToken = null;
     post({ type: 'connection', state: 'connected' });
-    maybeHandoffCompanionToken();
+    maybeHandoffUploadToken();
     return;
   }
   socketOpen = false;
@@ -391,31 +357,9 @@ self.onmessage = (event: MessageEvent<WorkerInboundMessage>) => {
       transport.disconnect();
       post({ type: 'connection', state: 'cloud-fallback' });
       break;
-    case 'set-account':
-      forwarder.setAccountId(msg.accountId);
-      if (msg.activeRun) {
-        forwarder.setActiveRun(msg.activeRun);
-      }
-      break;
-    case 'set-auto-sync':
-      userAutoSyncEnabled = msg.enabled;
-      syncForwarderEnabled();
-      break;
-    case 'set-auth':
-      companionToken = msg.companionToken;
-      bearerToken = msg.bearerToken;
-      maybeHandoffCompanionToken();
-      break;
-    case 'clear-account-not-linked':
-      forwarder.clearAccountNotLinked();
-      break;
-    case 'finalize-run':
-      forwarder.finalizeActiveRun(msg.overrides);
-      break;
-    case 'flush':
-      void forwarder.flush().finally(() => {
-        post({ type: 'flushed', requestId: msg.requestId });
-      });
+    case 'set-upload-token':
+      uploadToken = msg.token;
+      maybeHandoffUploadToken();
       break;
   }
 };
