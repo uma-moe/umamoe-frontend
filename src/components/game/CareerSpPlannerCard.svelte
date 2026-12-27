@@ -162,6 +162,8 @@
 
   function formatHintLevel(hintLevel: number): string {
     const clamped = Math.max(0, Math.trunc(hintLevel));
+    if (clamped === 0) return '-';
+
     return clamped >= 5 ? 'MAX' : `Lv.${clamped}`;
   }
 
@@ -172,6 +174,11 @@
   function totalDiscountPct(hintLevel: number): number {
     const clamped = Math.max(0, Math.min(5, Math.trunc(hintLevel)));
     return Math.min(50, (HINT_DISCOUNT_PCT[clamped] ?? 0) + (hasFastLearner ? 10 : 0));
+  }
+
+  function skillPriceText(hintLevel: number, baseCost: number): string {
+    const discount = totalDiscountPct(hintLevel);
+    return `Hint Lv.${Math.max(0, hintLevel)}, ${discount}% off ${baseCost} SP`;
   }
 
   function facilityKey(index: number | null): (typeof CAREER_STAT_KEYS)[number] | null {
@@ -378,7 +385,7 @@
               ontoggleskill(row.skillId);
             }
           }}
-          title={`Click to cycle Auto / Lock / Drop${row.sparkChancePct !== null ? ` (Spark roll ${row.sparkChancePct}%)` : ''}`}
+          title={`${skillPriceText(row.hintLevel, row.baseCost)}. Click to cycle Auto / Lock / Drop${row.sparkChancePct !== null ? ` (Spark roll ${row.sparkChancePct}%)` : ''}`}
         >
           <td class="sp-col-pick">
             <span
@@ -1429,7 +1436,7 @@
 
   .sp-title-group h3 {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
     white-space: nowrap;
@@ -1441,7 +1448,7 @@
     border-radius: var(--radius-xs);
     background: rgb(var(--accent-error-rgb) / 0.16);
     color: var(--accent-error);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 1.2;
     white-space: nowrap;
@@ -1457,7 +1464,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -1559,7 +1566,7 @@
   .loop-list-tag {
     padding: 0 4px;
     border-radius: var(--radius-xs);
-    font-size: 8.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 13px;
     white-space: nowrap;
@@ -1600,7 +1607,7 @@
     padding: 3px 6px;
     border-bottom: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-2) 60%, transparent);
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     white-space: nowrap;
   }
@@ -1647,7 +1654,7 @@
     align-items: center;
     gap: 5px;
     min-width: 0;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     color: var(--color-text);
     white-space: nowrap;
     overflow: hidden;
@@ -1669,7 +1676,7 @@
   }
 
   .hint-section-title {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -1684,7 +1691,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     flex: none;
   }
@@ -1702,7 +1709,7 @@
     border-radius: var(--radius-xs);
     background: rgb(239 68 68 / 0.18);
     color: #f87171;
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1.2;
     white-space: nowrap;
@@ -1723,20 +1730,20 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 1.2;
     white-space: nowrap;
   }
 
   .hint-no-trigger {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
     white-space: nowrap;
   }
 
   .hint-pool-state {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -1764,7 +1771,7 @@
     min-height: 18px;
     padding: 0 5px;
     border-radius: var(--radius-xs);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
   }
 
   .hint-sub-bar {
@@ -1772,7 +1779,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 1px 6px;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 50%, transparent);
@@ -1781,7 +1788,7 @@
   .hint-empty-sub {
     margin: 0;
     padding: 5px 6px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
   }
 
@@ -1856,7 +1863,7 @@
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
-    --skill-row-font-size: 10.5px;
+    --skill-row-font-size: var(--font-xs);
   }
 
   .hint-skill-name :global(.skill-chip.row) {
@@ -1941,7 +1948,7 @@
   }
 
   .hint-src-tag {
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 600;
     color: var(--color-text-subtle);
     max-width: 56px;
@@ -1951,7 +1958,7 @@
   }
 
   .hint-ev-delta {
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: #4ade80;
     flex: none;
@@ -1964,7 +1971,7 @@
   .hint-status-tag {
     padding: 0 4px;
     border-radius: var(--radius-xs);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 1.35;
   }
@@ -1980,20 +1987,20 @@
   }
 
   .hint-spark-pct {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--color-text-subtle);
-    width: 26px;
+    width: 2.2em;
     text-align: right;
     flex: none;
   }
 
   .hint-lv-num {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     color: #fbbf24;
-    width: 25px;
+    width: 2.2em;
     text-align: right;
     flex: none;
   }
@@ -2060,7 +2067,7 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     cursor: pointer;
     text-align: left;
   }
@@ -2070,7 +2077,7 @@
   }
 
   .hint-acc-caret {
-    font-size: 9px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
   }
 
@@ -2182,7 +2189,7 @@
   .sp-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-variant-numeric: tabular-nums;
   }
 
@@ -2216,7 +2223,7 @@
     z-index: 1;
     padding-block: 3px;
     background: var(--surface-2);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
   }
@@ -2263,7 +2270,7 @@
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
-    --skill-row-font-size: 11px;
+    --skill-row-font-size: var(--font-sm);
   }
 
   .sp-skill-wrap {
@@ -2353,7 +2360,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-subtle);
-    font-size: 8.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     letter-spacing: 0.03em;
   }
@@ -2385,7 +2392,7 @@
   }
 
   .hint-lv-txt {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: #fbbf24;
     min-width: 24px;
@@ -2416,7 +2423,7 @@
   }
 
   .sp-base-strike {
-    font-size: 9px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
   }
 
@@ -2449,7 +2456,7 @@
     padding: 2px 6px;
     border-top: 1px solid var(--border-subtle);
     background: color-mix(in srgb, var(--surface-2) 55%, transparent);
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -2489,13 +2496,13 @@
     min-height: 22px;
     padding: 0 7px;
     border-radius: var(--radius-sm);
-    font-size: 10px;
+    font-size: var(--font-xs);
   }
 
   .sp-empty-note {
     margin: 0;
     padding: 10px 8px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     flex: 1 1 auto;
   }
@@ -2531,7 +2538,7 @@
   }
 
   .sp-learned-label {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -2553,7 +2560,7 @@
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 4px;
-    --skill-row-font-size: 10.5px;
+    --skill-row-font-size: var(--font-xs);
   }
 
   .sp-learned-item {
@@ -2592,5 +2599,14 @@
         .skill-name
     ) {
     color: var(--skill-text);
+  }
+
+  /* Beside the deck, skill names matter more than how the price was worked out. */
+  @container (max-width: 380px) {
+    .sp-col-hint,
+    .sp-col-spark,
+    .sp-base-strike {
+      display: none;
+    }
   }
 </style>

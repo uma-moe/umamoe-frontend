@@ -21,7 +21,8 @@
   border-radius: var(--radius-lg);
   background: var(--card-surface-bg);
   min-width: 0;
-  container-type: inline-size;
+  container: cockpit / inline-size;
+  font-size: var(--font-sm);
 }
 
 .cockpit-spotlight-band {
@@ -96,7 +97,7 @@
 
 .utility-head h3 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-sm);
   font-weight: 750;
   color: var(--color-text);
   white-space: nowrap;
@@ -138,14 +139,14 @@
   min-height: 20px;
   height: 20px;
   padding: 0 8px;
-  font-size: 10.5px;
+  font-size: var(--font-xs);
 }
 
 .utility-tabs-bar :global(.tabs.navigation small) {
   height: 14px;
   min-width: 14px;
   margin-left: 4px;
-  font-size: 9px;
+  font-size: var(--font-xs);
   line-height: 12px;
 }
 
@@ -157,9 +158,8 @@
   border-color: transparent;
 }
 
-:global([data-stage-layout='tall']) .utility-panel {
-  min-height: 0;
-  overflow: hidden;
+:global([data-stage-layout='tall'] .docked) .utility-panel {
+  position: static;
 }
 
 :global([data-stage-layout='tall']) .utility-head {
@@ -177,11 +177,10 @@
 
 :global([data-stage-layout='tall']) .utility-tabs-bar :global(.tabs.compact .tab) {
   padding: 0 6px;
-  font-size: 10px;
+  font-size: var(--font-xs);
 }
 
 :global([data-stage-layout='tall']) .utility-body {
-  max-height: 320px;
   min-height: 0;
   overflow-y: auto;
   padding: 7px 8px 8px;

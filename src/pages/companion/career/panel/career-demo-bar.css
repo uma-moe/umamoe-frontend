@@ -10,7 +10,7 @@
   border: 1px solid var(--card-surface-border);
   border-radius: var(--radius-lg);
   background: var(--card-surface-bg);
-  font-size: 11px;
+  font-size: var(--font-sm);
   color: var(--color-text-muted);
 }
 
@@ -34,12 +34,21 @@
   height: 24px;
   min-height: 24px;
   padding: 0 9px;
-  font-size: 11px;
+  font-size: var(--font-sm);
 }
 
 .sample-mode-swap {
   display: inline-flex;
   align-items: center;
+}
+
+.career-sample-bar:not(.spark-demo),
+.career-sample-bar:not(.spark-demo) .career-sample-actions {
+  flex-wrap: wrap;
+}
+
+.career-sample-bar:not(.spark-demo) .career-sample-actions {
+  flex: 0 1 auto;
 }
 
 @container (max-width: 565px) {

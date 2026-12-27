@@ -30,14 +30,15 @@ test('Appearance resizes HUD text, remembers weight and leaves the header access
   const initialWidth = await textWidth(label);
   const initialBar = await bar.boundingBox();
   const dialog = page.getByRole('dialog', { name: 'Appearance' });
-  const size = dialog.getByRole('slider', { name: 'Text size' });
+  const size = dialog.getByRole('spinbutton', { name: 'Text size' });
   const bold = dialog.getByRole('radio', { name: 'Bold' });
   const done = dialog.getByRole('button', { name: 'Done' });
 
   await appearance.click();
   await expect(dialog.getByRole('slider', { name: 'Window opacity' })).toBeDisabled();
-  await size.press('End');
-  await expect(size).toHaveValue('135');
+  await size.fill('99');
+  await size.blur();
+  await expect(size).toHaveValue('20');
   await bold.click();
   await done.click();
 
@@ -51,13 +52,13 @@ test('Appearance resizes HUD text, remembers weight and leaves the header access
   await page.getByRole('tab', { name: 'Settings' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Appearance', exact: true }).click();
   await expect(bold).toBeChecked();
-  await expect(size).toHaveValue('135');
+  await expect(size).toHaveValue('20');
   await dialog.getByRole('button', { name: 'Reset defaults' }).click();
-  await expect(size).toHaveValue('100');
+  await expect(size).toHaveValue('14');
   await expect(dialog.getByRole('radio', { name: 'Default' })).toBeChecked();
   await done.click();
 
   await page.getByRole('tab', { name: 'Career' }).click();
-  await expect(label).toHaveCSS('font-size-adjust', 'none');
+  await expect.poll(() => textWidth(label)).toBe(initialWidth);
   await expect(page.locator('[data-companion-stage]')).not.toHaveCSS('font-weight', '700');
 });

@@ -993,12 +993,18 @@
   }
 
   function formatDeltaPct(val: number): string {
-    return val > 0 ? `+${val.toFixed(1)}%` : '0%';
+    return val > 0 ? `+${formatChance(val)}` : '0%';
   }
 
-  function formatHintLv(lv: number): string {
-    const c = Math.max(0, Math.trunc(lv));
-    return c >= 5 ? 'MAX' : `Lv.${c}`;
+  function formatChance(pct: number): string {
+    return `${Number(pct.toFixed(1))}%`;
+  }
+
+  function hintPriceText(hintLevel: number, baseCost: number): string {
+    const level = Math.max(0, Math.trunc(hintLevel));
+    const levelText = level >= 5 ? 'Max hint' : `Hint Lv.${level}`;
+    const discount = discountPct(hintLevel);
+    return discount > 0 ? `${levelText}, ${discount}% off ${baseCost} SP` : levelText;
   }
 
   function offerNeedsText(offer: PricedOffer): string {
@@ -1061,9 +1067,10 @@
       class="lineage-chip"
       class:is-stacked={row.lineageCount >= 3}
       onclick={(e) => cycleLineageCount(row.sparkKey, row.lineageCount, e)}
+      aria-label={`Parent lineage copies for ${row.name}: ${row.lineageCount} of 6`}
       title={`Parent lineage copies: ${row.lineageCount}/6 (base% x 1.1^${row.lineageCount}). Click to adjust.`}
     >
-      {row.lineageCount}/6
+      {row.lineageCount > 0 ? `${row.lineageCount}/6` : '-'}
     </button>
     <span class="target-end">
       {#if row.status === 'planned'}
@@ -1074,23 +1081,36 @@
         >
           {row.ownedTier
             ? `${tierLabelText(row.ownedTier)} to ${tierLabelText(row.plannedTier)}`
-            : `Buy ${tierLabelText(row.plannedTier)}`}
+            : row.plannedTier === 'white'
+              ? 'Buy'
+              : `Buy ${tierLabelText(row.plannedTier)}`}
         </span>
         <strong
           class="chance-val"
           class:is-gold={row.plannedChancePct >= 40}
           class:is-good={row.plannedChancePct >= 25 && row.plannedChancePct < 40}
         >
-          {row.plannedChancePct.toFixed(1)}%
+          {formatChance(row.plannedChancePct)}
         </strong>
       {:else if row.status === 'owned'}
-        <span class="status-pill is-owned">Owned {tierLabelText(row.ownedTier)}</span>
-        <strong class="chance-val">{row.currentChancePct.toFixed(1)}%</strong>
+        <span class="status-pill is-owned">Bought {tierLabelText(row.ownedTier)}</span>
+        <strong class="chance-val">{formatChance(row.currentChancePct)}</strong>
       {:else if row.status === 'hinted'}
         <span class="status-pill is-hinted">{row.bestHintCost ?? 0} SP</span>
       {/if}
     </span>
   </div>
+{/snippet}
+
+{#snippet lockHelp()}
+  <InspectPopover label="How to change the plan">
+    {#snippet trigger()}
+      <InfoIcon />
+    {/snippet}
+    <p class="formula-help">
+      Click a skill to lock it into the plan. Click again to drop it, and once more to undo.
+    </p>
+  </InspectPopover>
 {/snippet}
 
 {#snippet parentBuyTable(rows: readonly ParentSkillBuyCandidate[])}
@@ -1099,21 +1119,9 @@
       <tr>
         <th
           scope="col"
-          class="col-pick"
-        >
-          Pick
-        </th>
-        <th
-          scope="col"
           class="col-skill"
         >
-          Hinted Skill
-        </th>
-        <th
-          scope="col"
-          class="col-tier"
-        >
-          Tier
+          Skill
         </th>
         <th
           scope="col"
@@ -1138,14 +1146,10 @@
     </thead>
     <tbody>
       {#each rows as row (row.skillId)}
-        {@const disc = discountPct(row.hintLevel)}
         <tr
           class:is-picked={row.recommended && row.bucket === 'needed'}
           class:is-picked-nice={row.recommended && row.bucket === 'nice'}
-          class:is-picked-other={row.recommended &&
-            row.bucket !== 'needed' &&
-            row.bucket !== 'nice'}
-          class:is-skipped={row.skipped || row.bucket === 'avoid'}
+          class:is-skipped={!row.recommended}
           tabindex="0"
           onclick={() => toggleParentCandidate(row.skillId)}
           onkeydown={(e) => {
@@ -1154,18 +1158,8 @@
               toggleParentCandidate(row.skillId);
             }
           }}
-          title={`Click to cycle Auto, Lock, or Drop. ${row.tierLabel} base ${row.baseChancePct}% x 1.1^${row.lineageCount} = ${row.finalChancePct.toFixed(1)}%`}
+          title={`${hintPriceText(row.hintLevel, row.baseCost)}. ${row.tierLabel} base ${row.baseChancePct}% x 1.1^${row.lineageCount} = ${row.finalChancePct.toFixed(1)}%`}
         >
-          <td class="col-pick">
-            <span
-              class="pick-pill"
-              class:is-lock={row.locked}
-              class:is-buy={row.recommended && !row.locked}
-              class:is-skip={row.skipped}
-            >
-              {row.locked ? 'LOCK' : row.skipped ? 'DROP' : row.recommended ? 'BUY' : '-'}
-            </span>
-          </td>
           <td class="col-skill">
             <div class="skill-cell">
               <span class="chip-wrap">
@@ -1176,6 +1170,16 @@
                   variant="row"
                 />
               </span>
+              {#if row.locked}
+                <span class="sk-tag is-key">Locked</span>
+              {:else if row.skipped}
+                <span class="sk-tag is-avoid">Dropped</span>
+              {:else if !row.recommended}
+                <span class="sk-tag">Skip</span>
+              {/if}
+              {#if row.tier === 'gold'}
+                <span class="sk-tag is-upgrade">Gold</span>
+              {/if}
               {#if row.bucket === 'needed'}
                 <span class="sk-tag is-need">Core</span>
               {:else if row.bucket === 'nice'}
@@ -1184,18 +1188,9 @@
                 <span class="sk-tag is-avoid">Ban</span>
               {/if}
               {#if row.upgradesOwnedTier}
-                <span class="sk-tag is-upgrade">Upgr</span>
+                <span class="sk-tag is-upgrade">Upgrade</span>
               {/if}
             </div>
-          </td>
-          <td class="col-tier">
-            <span
-              class="tier-badge"
-              class:is-gold={row.tier === 'gold'}
-              class:is-double={row.tier === 'double-circle'}
-            >
-              {row.tierLabel}
-            </span>
           </td>
           <td class="col-lineage">
             <button
@@ -1203,9 +1198,10 @@
               class="lineage-chip"
               class:is-stacked={row.lineageCount >= 3}
               onclick={(e) => cycleLineageCount(row.sparkKey, row.lineageCount, e)}
+              aria-label={`Parent lineage copies for ${row.name}: ${row.lineageCount} of 6`}
               title={`Parent lineage copies: ${row.lineageCount}/6. Click to cycle 0/6 to 6/6.`}
             >
-              {row.lineageCount}/6
+              {row.lineageCount > 0 ? `${row.lineageCount}/6` : '-'}
             </button>
           </td>
           <td class="col-chance">
@@ -1215,7 +1211,7 @@
                 class:is-gold={row.finalChancePct >= 40}
                 class:is-good={row.finalChancePct >= 25 && row.finalChancePct < 40}
               >
-                {row.finalChancePct.toFixed(1)}%
+                {formatChance(row.finalChancePct)}
               </strong>
               {#if row.upgradesOwnedTier}
                 <span class="chance-delta">{formatDeltaPct(row.marginalChancePct)}</span>
@@ -1223,13 +1219,7 @@
             </div>
           </td>
           <td class="col-cost">
-            <div class="cost-cell">
-              <span class="hint-tag">{formatHintLv(row.hintLevel)}</span>
-              {#if disc > 0 && row.spCost < row.baseCost}
-                <s class="base-strike">{row.baseCost}</s>
-              {/if}
-              <SkillPoints value={row.totalCostWithPrereq} />
-            </div>
+            <SkillPoints value={row.totalCostWithPrereq} />
           </td>
         </tr>
       {/each}
@@ -1411,7 +1401,7 @@
           class="plan-fact"
           title={`${parentPlan.pickedCount} buys planned`}
         >
-          {parentPlan.remainingSp} left ({parentPlan.pickedCount})
+          {parentPlan.remainingSp} left
         </span>
         {#if activePreset.group !== 'general'}
           <span class="plan-fact plan-impact">
@@ -1435,24 +1425,21 @@
           </span>
         {/if}
       {:else if acePlannedSummary}
-        <span class="plan-fact">
-          {Math.max(0, acePlannedSummary.budget - acePlannedSummary.spentSp)} left ({acePlannedSummary.count}
-          buys)
+        <span
+          class="plan-fact"
+          title={`${acePlannedSummary.count} buys planned`}
+        >
+          {Math.max(0, acePlannedSummary.budget - acePlannedSummary.spentSp)} left
         </span>
         {#if acePlannedSummary.gainText}
           <span class="plan-fact plan-impact">
             <strong class="is-good">{acePlannedSummary.gainText}</strong>
           </span>
         {/if}
-      {:else}
+      {:else if projectedRankProgress.nextRankLabel}
         <span class="plan-fact">
-          {skillHints.length} hints, {learnedSkills.length} bought
+          {projectedRankProgress.pointsToNext.toLocaleString('en-US')} to {projectedRankProgress.nextRankLabel}
         </span>
-        {#if projectedRankProgress.nextRankLabel}
-          <span class="plan-fact">
-            {projectedRankProgress.pointsToNext.toLocaleString('en-US')} to {projectedRankProgress.nextRankLabel}
-          </span>
-        {/if}
       {/if}
     </div>
 
@@ -1462,7 +1449,7 @@
           class="overview-blue-chip"
           title={readiness.eligiblePinkKeys.map((k) => PINK_APTITUDE_LABELS[k]).join(', ')}
         >
-          3★ Blue {readiness.any3StarBluePct.toFixed(1)}%
+          3★ Blue {formatChance(readiness.any3StarBluePct)}
         </span>
         <InspectPopover
           label="Looping spark calculation"
@@ -1478,15 +1465,6 @@
             and planned Core skill on your active list.
           </p>
         </InspectPopover>
-        {#if parentLockedIds.size > 0 || parentSkippedIds.size > 0 || lineageOverrides.size > 0}
-          <Button
-            variant="secondary"
-            size="sm"
-            onclick={resetParentOverrides}
-          >
-            Reset
-          </Button>
-        {/if}
       {:else}
         {#if isTeamTrials}
           <InspectPopover
@@ -1503,15 +1481,6 @@
             </p>
           </InspectPopover>
         {/if}
-        {#if aceLockedIds.size > 0 || aceSkippedIds.size > 0}
-          <Button
-            variant="secondary"
-            size="sm"
-            onclick={resetAceOverrides}
-          >
-            Reset
-          </Button>
-        {/if}
         <Button
           variant="primary"
           size="sm"
@@ -1527,23 +1496,37 @@
 
   {#if purpose === 'parent'}
     <div class="finish-body-grid">
-      <div class="finish-pane finish-pane--primary">
+      <div
+        class="finish-pane finish-pane--primary"
+        style:--list-rows={Math.max(2, visibleParentCandidates.length)}
+      >
         <div class="pane-head">
           <div class="pane-head-left">
             <h3>Buyable Hints ({visibleParentCandidates.length})</h3>
-            <span class="pane-meta">Click row to Lock / Drop</span>
+            {@render lockHelp()}
           </div>
-          {#if otherParentCandidates.length > 0}
-            <Button
-              variant={showOtherParentHints ? 'primary' : 'secondary'}
-              size="sm"
-              onclick={() => (showOtherParentHints = !showOtherParentHints)}
-            >
-              {showOtherParentHints
-                ? `Hide Other (${otherParentCandidates.length})`
-                : `Other Hints (${otherParentCandidates.length})`}
-            </Button>
-          {/if}
+          <div class="pane-actions">
+            {#if parentLockedIds.size > 0 || parentSkippedIds.size > 0 || lineageOverrides.size > 0}
+              <Button
+                variant="secondary"
+                size="sm"
+                onclick={resetParentOverrides}
+              >
+                Reset
+              </Button>
+            {/if}
+            {#if otherParentCandidates.length > 0}
+              <Button
+                variant="secondary"
+                size="sm"
+                onclick={() => (showOtherParentHints = !showOtherParentHints)}
+              >
+                {showOtherParentHints
+                  ? `Hide Other (${otherParentCandidates.length})`
+                  : `Show Other (${otherParentCandidates.length})`}
+              </Button>
+            {/if}
+          </div>
         </div>
 
         <div class="buy-table-scroll">
@@ -1570,7 +1553,6 @@
               <h3>Skill List</h3>
             {/if}
           </div>
-          <span class="preset-pill">{activePreset.name}</span>
         </div>
 
         <div class="target-list-body">
@@ -1580,12 +1562,8 @@
             </div>
           {:else}
             <div class="sub-bar">
-              <span>
-                {effectiveSkillListTab === 'needed'
-                  ? `Covered (${parentPlan.ownedPresetNeededCount} bought, ${Math.max(0, parentPlan.plannedPresetNeededCount - parentPlan.ownedPresetNeededCount)} planned)`
-                  : `Actionable (${actionableSkillListTargets.length})`}
-              </span>
-              <span>Lineage / Roll %</span>
+              <span>Available</span>
+              <span>Lineage, Roll %</span>
             </div>
             {#if actionableSkillListTargets.length > 0}
               {#each actionableSkillListTargets as row (row.id)}
@@ -1809,23 +1787,20 @@
               <Badge tone="warning">Setup changed</Badge>
             {/if}
           </div>
-          <span class="pane-meta-group">
-            {#if activeAceAptitudes.length > 0}
-              <span class="ace-apt-readout">
-                {#each activeAceAptitudes as apt (apt.label)}
-                  <span
-                    class="ace-apt-item"
-                    class:is-s={apt.grade === 'S'}
-                    class:is-low={apt.grade !== 'S' && apt.grade !== 'A' && apt.grade !== 'B'}
-                  >
-                    {apt.label}
-                    <strong>{apt.grade}</strong>
-                  </span>
-                {/each}
-              </span>
-            {/if}
-            <span class="pane-meta">{activeAceTargetLabel}</span>
-          </span>
+          {#if activeAceAptitudes.length > 0}
+            <span class="ace-apt-readout">
+              {#each activeAceAptitudes as apt (apt.label)}
+                <span
+                  class="ace-apt-item"
+                  class:is-s={apt.grade === 'S'}
+                  class:is-low={apt.grade !== 'S' && apt.grade !== 'A' && apt.grade !== 'B'}
+                >
+                  {apt.label}
+                  <strong>{apt.grade}</strong>
+                </span>
+              {/each}
+            </span>
+          {/if}
         </div>
 
         <div class="ace-result-body">
@@ -1914,24 +1889,33 @@
             {/if}
           {:else}
             <div class="ace-status-strip">
-              <span>
-                Ready to evaluate {acePricedBundle.purchases.length} hints within
-                {career.skillPoints.toLocaleString('en-US')} SP for {activeAceTargetLabel}
-              </span>
+              <span>Press Plan skills to find the best buys for your SP.</span>
             </div>
           {/if}
         </div>
       </div>
 
-      <div class="finish-pane finish-pane--secondary">
+      <div
+        class="finish-pane finish-pane--secondary"
+        style:--list-rows={Math.max(2, aceAllDisplayOffers.length)}
+      >
         <div class="pane-head">
           <div class="pane-head-left">
             <h3>Skills on Offer ({aceAllDisplayOffers.length})</h3>
             <span class="pane-meta">
               <SkillPoints value={aceTotalOfferCost} /> total
             </span>
+            {@render lockHelp()}
           </div>
-          <span class="pane-meta">Click row to Lock / Drop</span>
+          {#if aceLockedIds.size > 0 || aceSkippedIds.size > 0}
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={resetAceOverrides}
+            >
+              Reset
+            </Button>
+          {/if}
         </div>
 
         <div class="ace-offers-scroll">
@@ -1940,15 +1924,9 @@
               <tr>
                 <th
                   scope="col"
-                  class="col-pick"
-                >
-                  Pick
-                </th>
-                <th
-                  scope="col"
                   class="col-skill"
                 >
-                  Hinted Skill
+                  Skill
                 </th>
                 <th
                   scope="col"
@@ -1975,18 +1953,8 @@
                       toggleAceCandidate(offer.skillId);
                     }
                   }}
-                  title={`Click to cycle Auto, Lock, or Drop${needsText ? ` (${needsText})` : ''}`}
+                  title={`${hintPriceText(offer.hint, offer.base)}${needsText ? `, ${needsText}` : ''}`}
                 >
-                  <td class="col-pick">
-                    <span
-                      class="pick-pill"
-                      class:is-lock={isLocked}
-                      class:is-buy={isPicked && !isLocked && !isSkipped}
-                      class:is-skip={isSkipped}
-                    >
-                      {isLocked ? 'LOCK' : isSkipped ? 'DROP' : isPicked ? 'BUY' : '-'}
-                    </span>
-                  </td>
                   <td class="col-skill">
                     <div class="skill-cell">
                       <span class="chip-wrap">
@@ -1997,24 +1965,25 @@
                           variant="row"
                         />
                       </span>
+                      {#if isLocked}
+                        <span class="sk-tag is-key">Locked</span>
+                      {:else if isSkipped}
+                        <span class="sk-tag is-avoid">Dropped</span>
+                      {:else if isPicked}
+                        <span class="sk-tag is-need">Buy</span>
+                      {/if}
                       {#if offer.buildsOn?.owned}
                         <span
                           class="sk-tag is-upgrade"
                           title={needsText}
                         >
-                          Upgr
+                          Upgrade
                         </span>
                       {/if}
                     </div>
                   </td>
                   <td class="col-cost">
-                    <span class="cost-cell">
-                      <span class="hint-tag">{formatHintLv(offer.hint)}</span>
-                      {#if offer.cost < offer.base}
-                        <s class="base-strike">{offer.base}</s>
-                      {/if}
-                      <SkillPoints value={offer.cost} />
-                    </span>
+                    <SkillPoints value={offer.cost} />
                   </td>
                 </tr>
               {/each}

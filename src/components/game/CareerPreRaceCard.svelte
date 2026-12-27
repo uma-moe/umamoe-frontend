@@ -782,7 +782,7 @@
   .prerace-title-group :global(.badge) {
     min-height: 19px;
     padding: 1px 7px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 700;
     white-space: nowrap;
     flex: none;
@@ -796,7 +796,7 @@
     height: 18px;
     padding: 0 5px;
     border-radius: var(--radius-xs);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1;
     white-space: nowrap;
@@ -821,7 +821,7 @@
   }
 
   .prerace-meta {
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -840,7 +840,7 @@
   }
 
   .prerace-updating {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 650;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -857,7 +857,7 @@
     height: 24px;
     padding: 0 8px;
     gap: 4px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 650;
     border-radius: var(--radius-sm);
     color: var(--color-text-muted);
@@ -894,7 +894,7 @@
 
   .prerace-loading {
     padding: 12px 10px;
-    font-size: 12px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
   }
 
@@ -962,14 +962,14 @@
   }
 
   .prerace-hero-label {
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 650;
     color: var(--color-text-muted);
     white-space: nowrap;
   }
 
   .prerace-hero-value {
-    font-size: 18px;
+    font-size: calc(var(--font-lg) + 2px);
     font-weight: 800;
     line-height: 1;
     color: var(--color-text);
@@ -1009,7 +1009,7 @@
     gap: 4px;
     padding: 0 8px;
     min-width: 0;
-    font-size: 11px;
+    font-size: var(--font-sm);
     white-space: nowrap;
   }
 
@@ -1026,13 +1026,13 @@
   }
 
   .prerace-sub-stat span {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
     font-weight: 600;
   }
 
   .prerace-sub-stat strong {
-    font-size: 11.5px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
   }
@@ -1083,7 +1083,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 4px 10px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
   }
 
@@ -1136,7 +1136,7 @@
   }
 
   .prerace-verdict-headline {
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
@@ -1155,7 +1155,7 @@
   }
 
   .prerace-verdict-detail {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     line-height: 1.3;
     min-width: 0;
@@ -1173,7 +1173,7 @@
     min-height: 22px;
     height: 22px;
     padding: 0 7px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     border-radius: var(--radius-xs);
   }
 
@@ -1181,7 +1181,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
@@ -1200,7 +1200,7 @@
     gap: 8px;
     padding: 0 8px 6px;
     border-bottom: 1px solid var(--border-subtle);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
   }
@@ -1230,7 +1230,7 @@
     min-height: 24px;
     padding: 2px 8px;
     border-radius: var(--radius-xs);
-    font-size: 11px;
+    font-size: var(--font-sm);
     min-width: 0;
   }
 
@@ -1256,7 +1256,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     white-space: nowrap;
     flex: none;
@@ -1336,7 +1336,7 @@
     display: flex;
     align-items: center;
     padding: 8px 6px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
   }
 
@@ -1351,7 +1351,7 @@
   }
 
   .prerace-styles-label {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -1386,7 +1386,7 @@
     background: transparent;
     color: var(--color-text-muted);
     font: inherit;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 650;
     white-space: nowrap;
     cursor: pointer;
@@ -1426,7 +1426,7 @@
   }
 
   .prerace-style-apt {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1;
   }
@@ -1452,7 +1452,7 @@
   }
 
   .prerace-style-pct {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text);
   }
@@ -1495,5 +1495,20 @@
 
   .prerace-card.is-compact .prerace-col {
     padding: 8px 10px;
+  }
+
+  /* Fail is the rest of Pass, so it goes first when names need the room. */
+  @container cockpit (max-width: 35em) {
+    .prerace-table-head.is-skills,
+    .prerace-skill-row {
+      grid-template-columns: minmax(0, 1fr) 46px 36px 40px;
+      gap: 5px;
+    }
+
+    .prerace-table-head.is-skills > :last-child,
+    .prerace-skill-row > :last-child,
+    .prerace-tag:not(.is-pick, .is-safe) {
+      display: none;
+    }
   }
 </style>

@@ -925,7 +925,7 @@
                     {/if}
                     <span class="matrix-col-label">{col.shortLabel}</span>
                     {#if rows.levels && col.level !== null}
-                      <small class="col-level">Level {col.level}</small>
+                      <small class="col-level">Lv.{col.level}</small>
                     {/if}
                     {#if isLive}
                       <span

@@ -187,9 +187,7 @@ for (const viewport of [
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(edit).toBeVisible();
     await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
-    await expect
-      .poll(() => viewportEl.evaluate((element) => element.scrollHeight - element.clientHeight))
-      .toBeLessThanOrEqual(2);
+    await expect.poll(() => stageGeometry(stage)).toEqual(automatic);
   });
 }
 

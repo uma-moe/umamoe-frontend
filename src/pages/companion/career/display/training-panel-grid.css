@@ -1,5 +1,6 @@
 .layout-toolbar {
-  font-size-adjust: none;
+  --font-sm: 14px;
+  --font-xs: 12px;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -15,7 +16,7 @@
 .layout-toolbar > span {
   margin-right: auto;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-sm);
 }
 
 @container (max-width: 990px) {
@@ -160,7 +161,7 @@
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-sm);
   font-weight: 700;
   text-align: left;
   cursor: grab;
@@ -187,7 +188,7 @@
 .size {
   flex: none;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
 }
 

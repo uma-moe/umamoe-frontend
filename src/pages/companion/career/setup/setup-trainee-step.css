@@ -9,7 +9,7 @@
 .trainee-step {
   --trainee-height: 48px;
   --trainee-chosen-height: 56px;
-  --trainee-name-size: 1rem;
+  --trainee-name-size: var(--font-lg);
   --trainee-detail-size: var(--font-sm);
 }
 .trainee-step:has(.goals) {
@@ -26,7 +26,7 @@ h3 {
   flex: 1;
   margin: 0;
   white-space: nowrap;
-  font-size: 1rem;
+  font-size: var(--font-lg);
   font-weight: 600;
   line-height: 1.2;
 }

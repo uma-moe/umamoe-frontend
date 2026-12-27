@@ -16,7 +16,7 @@
   outline-offset: -2px;
   background: color-mix(in srgb, var(--bg-primary) 52%, transparent);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 700;
 }
 

@@ -42,10 +42,22 @@ describe('Career Helper layout', () => {
       ['header'],
       ['timeline'],
       ['training'],
-      ['deck', 'details', 'skills'],
+      ['deck', 'skills'],
+      ['details'],
       ['footer']
     ]);
   });
+
+  it.each(['wide', 'tall'] as const)(
+    'shows an open event above the training offers in the default %s layout',
+    (layout) => {
+      const order = [...DEFAULT_TRAINING_ORDER];
+      const blocks = trainingRows({ order, layout, visible: () => true }).flat();
+
+      expect(blocks.slice(0, 2)).toEqual(['header', 'spotlight']);
+      expect(blocks).toHaveLength(layout === 'wide' ? order.length : order.length - 1);
+    }
+  );
 
   it('keeps offers full width when docked and skips hidden panels without leaving empty rows', () => {
     const order = moveTrainingBlock([...DEFAULT_TRAINING_ORDER], 'skills', 'timeline');

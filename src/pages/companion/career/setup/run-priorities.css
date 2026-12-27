@@ -12,7 +12,7 @@
 }
 
 .goals :global(.cards legend) {
-  font-size: 1rem;
+  font-size: var(--font-lg);
   font-weight: 600;
   color: var(--text-primary);
 }

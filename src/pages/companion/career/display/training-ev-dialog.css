@@ -6,7 +6,7 @@
   display: grid;
   gap: 8px;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--font-sm);
   line-height: 1.4;
 }
 
@@ -16,7 +16,7 @@ p {
 
 .lead {
   color: var(--color-text);
-  font-size: 15px;
+  font-size: var(--font-lg);
   font-weight: 700;
 }
 

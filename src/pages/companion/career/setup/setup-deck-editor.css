@@ -245,7 +245,7 @@
     --control-height: 21px;
   }
   .card-state {
-    font-size: 10px;
+    font-size: var(--font-xs);
   }
 }
 @container support-slot (width < 88px) {

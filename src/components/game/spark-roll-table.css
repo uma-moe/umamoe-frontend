@@ -2,10 +2,10 @@ section {
   --skill-row-height: 23px;
   --skill-row-icon: 19px;
   --skill-row-pad-left: 6px;
-  --skill-row-font-size: 12px;
+  --skill-row-font-size: var(--font-sm);
   --gutter: 10px;
   border-bottom: 1px solid var(--border-primary);
-  font-size: 12px;
+  font-size: var(--font-sm);
 }
 
 header,
@@ -23,7 +23,7 @@ header,
 }
 
 h3 {
-  font-size: 13px;
+  font-size: var(--font-sm);
   margin: 0;
   white-space: nowrap;
 }
@@ -56,7 +56,7 @@ thead th,
 .excluded,
 .empty,
 .reason {
-  font-size: 11px;
+  font-size: var(--font-sm);
   color: var(--text-secondary);
 }
 
@@ -75,7 +75,7 @@ thead th {
 }
 
 .single .roll {
-  width: 82px;
+  width: 5.86em;
 }
 
 .roll,
@@ -106,7 +106,7 @@ thead th {
 
 .group {
   background: var(--bg-tertiary);
-  font-size: 11px;
+  font-size: var(--font-sm);
 }
 
 .group th {
@@ -160,25 +160,25 @@ th :global(.skill-chip) {
   color: var(--text-muted);
 }
 
-@container spark-screen (max-width: 460px) {
+@container spark-screen (max-width: 32.86em) {
   section {
     --gutter: 6px;
-    --skill-row-font-size: 11px;
+    --skill-row-font-size: var(--font-sm);
     --skill-row-icon: 17px;
     --skill-row-pad-left: 4px;
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .roll {
-    width: 39px;
+    width: 2.79em;
   }
 
   .chance {
-    width: 47px;
+    width: 3.36em;
   }
 
   .parent {
-    width: 28px;
+    width: 2em;
   }
 
   .long,
@@ -192,21 +192,21 @@ th :global(.skill-chip) {
   }
 }
 
-@container spark-screen (max-width: 315px) {
+@container spark-screen (max-width: 22.5em) {
   .roll {
-    width: 30px;
+    width: 2.14em;
   }
 
   .average {
-    font-size: 9px;
+    font-size: var(--font-xs);
   }
 
   .chance {
-    width: 39px;
+    width: 2.79em;
   }
 
   .parent {
-    width: 22px;
+    width: 1.57em;
   }
 
   .parent :global(.art) {

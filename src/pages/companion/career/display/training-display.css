@@ -24,7 +24,7 @@ legend {
   margin-bottom: var(--space-1);
   padding: 0 0 var(--space-1);
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 0.875rem;
+  font-size: var(--font-sm);
   font-weight: 700;
 }
 
@@ -40,7 +40,7 @@ fieldset :global(.checkbox .box) {
 }
 
 fieldset :global(.checkbox strong) {
-  font-size: 0.8125rem;
+  font-size: var(--font-sm);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -62,6 +62,6 @@ fieldset :global(.checkbox strong) {
   }
 
   fieldset :global(.checkbox strong) {
-    font-size: 0.75rem;
+    font-size: var(--font-sm);
   }
 }

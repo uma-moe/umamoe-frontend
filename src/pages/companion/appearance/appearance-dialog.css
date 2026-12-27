@@ -11,12 +11,12 @@
   background: var(--bg-secondary);
   padding: var(--space-3);
   border-radius: var(--radius-md);
-  font-size: 0.875rem;
+  font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .preview strong {
-  font-size: 1.125rem;
+  font-size: 1.3em;
 }
 
 .gain {
@@ -27,13 +27,24 @@
   margin-left: auto;
 }
 
-.weight {
+.setting {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   font-size: var(--font-sm);
+}
+
+.size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+
+.size :global(.field) {
+  width: 92px;
 }
 
 .opacity {

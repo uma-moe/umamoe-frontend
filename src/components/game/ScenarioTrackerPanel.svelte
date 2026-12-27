@@ -1079,7 +1079,7 @@
 
   .scenario-head h3 {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
     white-space: nowrap;
@@ -1105,7 +1105,7 @@
     justify-content: center;
     gap: 5px;
     padding: 3px 6px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     color: var(--color-text);
     white-space: nowrap;
     min-width: 0;
@@ -1210,7 +1210,7 @@
   }
 
   .gm-race-cd {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -1233,7 +1233,7 @@
 
   .gm-view-switch :global(.segments.compact button) {
     padding-inline: 7px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 650;
   }
 
@@ -1431,7 +1431,7 @@
   .gm-anchor-num {
     position: absolute;
     top: calc(100% + 1px);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 1;
     color: var(--color-text-muted);
@@ -1475,11 +1475,11 @@
   .gm-verdict-right :global(.badge) {
     min-height: 16px;
     padding: 0 6px;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
   }
 
   .gm-duel-text {
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
@@ -1493,7 +1493,7 @@
   }
 
   .gm-slot-count {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text-muted);
     flex: none;
@@ -1527,7 +1527,7 @@
   }
 
   .gm-plan-target {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1.15;
     white-space: nowrap;
@@ -1551,7 +1551,7 @@
   }
 
   .gm-plan-meta {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 650;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -1561,7 +1561,7 @@
   }
 
   .gm-plan-reason {
-    font-size: 10px;
+    font-size: var(--font-xs);
     line-height: 1.25;
     color: var(--color-text);
     white-space: nowrap;
@@ -1570,7 +1570,7 @@
   }
 
   .gm-plan-sub {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     line-height: 1.2;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -1590,7 +1590,7 @@
   }
 
   .gm-mini-x2 {
-    font-size: 8.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     color: var(--accent-warning);
   }
@@ -1613,7 +1613,7 @@
     grid-template-columns: 72px minmax(0, 1fr);
     align-items: center;
     gap: 6px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     line-height: 1.25;
   }
 
@@ -1663,13 +1663,13 @@
   }
 
   .gm-sim-heading {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text-subtle);
   }
 
   .gm-sim-count {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
   }
@@ -1708,7 +1708,7 @@
     align-items: center;
     gap: 2px;
     flex: none;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text);
   }
@@ -1728,7 +1728,7 @@
   }
 
   .gm-sim-outcome {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     font-weight: 650;
     min-width: 0;
@@ -1751,7 +1751,7 @@
     gap: 4px;
     padding: 3px 5px;
     min-width: 0;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1798,7 +1798,7 @@
   }
 
   .scenario-tag {
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 650;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -1808,7 +1808,7 @@
   .scenario-muted {
     margin: 0;
     padding: 8px 10px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
   }
 
@@ -1822,7 +1822,7 @@
   .ura-akikawa {
     display: flex;
     justify-content: space-between;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -1842,7 +1842,7 @@
     gap: 6px;
     padding: 6px 10px 8px;
     border-top: 1px solid var(--border-subtle);
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1873,7 +1873,7 @@
   }
 
   .flat-metric span {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
   }
 
@@ -1884,7 +1884,7 @@
   }
 
   .flat-metric strong {
-    font-size: 13px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
   }
@@ -1902,7 +1902,7 @@
     gap: 8px;
     padding: 3px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .shop-row:last-child {
@@ -1936,7 +1936,7 @@
   }
 
   .shop-info span {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
   }
 
@@ -1955,7 +1955,7 @@
 
   .shop-turns {
     color: var(--color-text-muted);
-    font-size: 10px;
+    font-size: var(--font-xs);
   }
 
   .owned-strip {
@@ -1975,7 +1975,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 650;
     white-space: nowrap;
     flex: none;
@@ -2001,7 +2001,7 @@
     grid-template-columns: 74px minmax(0, 1fr) 36px;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .token-label {
