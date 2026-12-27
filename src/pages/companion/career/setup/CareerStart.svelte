@@ -158,8 +158,6 @@
     --plan-gap: var(--space-2);
     --segmented-compact-height: var(--control-height);
     --touch-target: var(--control-height);
-    --font-sm: 0.8125rem;
-    --font-md: 0.875rem;
     container: career-start / inline-size;
     min-width: 0;
     background: var(--card-surface-bg);

@@ -2,9 +2,8 @@
   --disclosure-compact-content-gap: 0;
   --skill-row-height: 20px;
   --skill-row-icon: 20px;
-  --skill-row-font-size: 0.75rem;
+  --skill-row-font-size: var(--font-sm);
   --skill-row-pad-left: var(--space-1);
-  --font-sm: 0.8125rem;
   container: skill-sources / inline-size;
   min-width: 0;
   border-bottom: 1px solid var(--border-primary);
@@ -122,7 +121,7 @@ dd {
 
 .sources :global(.compact td) {
   padding-block: 0;
-  font-size: 0.75rem;
+  font-size: var(--font-sm);
 }
 
 .sources :global(th[aria-label='Tier']),

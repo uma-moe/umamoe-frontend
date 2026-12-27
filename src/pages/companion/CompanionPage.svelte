@@ -12,9 +12,8 @@
   import AppearanceDialog from './appearance/AppearanceDialog.svelte';
   import {
     loadCompanionText,
-    measureTextAspect,
     saveCompanionText,
-    textStyle,
+    TEXT_WEIGHT_STYLES,
     type CompanionText
   } from './appearance/appearance';
   import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
@@ -42,7 +41,6 @@
   import {
     chooseCompanionStageLayout,
     COMPANION_DESIGN_WIDTH,
-    COMPANION_TALL_DESIGN_WIDTH,
     computeCompanionStageGeometry,
     createStageHeightStabilizer,
     createViewportWidthStabilizer
@@ -117,7 +115,6 @@
   let appearanceOpen = $state(false);
   let companionText = $state.raw(loadCompanionText());
   let textSaveFailed = $state(false);
-  let fontAspect = $state(0.52);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
   let editingHeights = $state<TrainingDisplay['fitHeights']>({});
   let layoutDraft = $state.raw<TrainingDisplay | null>(null);
@@ -134,7 +131,7 @@
   const session = new CompanionBridgeSession();
   const heightStabilizer = createStageHeightStabilizer(900);
   const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
-  const readingStyle = $derived(textStyle(companionText, fontAspect));
+  const weightStyle = $derived(TEXT_WEIGHT_STYLES[companionText.weight]);
   const windowOpacity = $derived(
     session.connectionState === 'connected' ? (session.desktopStatus?.windowOpacity ?? null) : null
   );
@@ -209,9 +206,7 @@
   const stageLayout = $derived(
     chooseCompanionStageLayout(availWidth, windowHeight, fitViewportHeight)
   );
-  const stageMinDesignWidth = $derived(
-    stageLayout === 'tall' ? COMPANION_TALL_DESIGN_WIDTH : COMPANION_DESIGN_WIDTH
-  );
+  const fillsWindow = $derived(fitViewportHeight && careerEndView === 'finish');
   const layoutFitHeight = $derived.by(() => {
     if (!careerCockpitActive || careerEndView !== null) return undefined;
     if (layoutDraft) return editingHeights[stageLayout];
@@ -223,9 +218,8 @@
     computeCompanionStageGeometry({
       availWidth,
       availHeight,
-      naturalHeight: (layoutFitHeight ?? stageNaturalHeight) + 2,
-      fitHeight: fitViewportHeight,
-      designWidth: stageMinDesignWidth
+      layout: stageLayout,
+      naturalHeight: fillsWindow ? undefined : (layoutFitHeight ?? stageNaturalHeight) + 2
     })
   );
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
@@ -323,7 +317,6 @@
   }
 
   onMount(() => {
-    fontAspect = measureTextAspect();
     const search = typeof window !== 'undefined' ? window.location.search : '';
     void runOneShotHeadlessScreenshot(search);
     const initialPairing = session.activate(search);
@@ -680,7 +673,6 @@
         bind:this={viewportEl}
         bind:contentRect={viewportBox}
         class="companion-viewport"
-        class:companion-viewport--cockpit={fitViewportHeight}
         class:companion-viewport--preview={previewingVisibility}
       >
         <main
@@ -693,12 +685,13 @@
           class:companion-shell--races={activeTab === 'races'}
           class:companion-shell--records={recordsTab}
           data-companion-stage
-          style:font-size-adjust={readingStyle.adjust}
-          style:font-weight={readingStyle.weight}
-          style:-webkit-text-stroke-width={readingStyle.stroke}
+          style:--companion-text-size={`${companionText.size}px`}
+          style:font-weight={weightStyle.weight}
+          style:-webkit-text-stroke-width={weightStyle.stroke}
           data-stage-layout={stageLayout}
           data-scale={stageScale}
           style:width={fitViewportHeight ? `${stageWidth}px` : '100%'}
+          style:min-height={fillsWindow ? `${stageGeometry.stageHeight}px` : undefined}
           style:zoom={fitViewportHeight ? stageScale : undefined}
         >
           {#if pipError}
@@ -854,7 +847,6 @@
         {#if appearanceOpen}
           <AppearanceDialog
             text={companionText}
-            {readingStyle}
             {textSaveFailed}
             {windowOpacity}
             ontext={changeText}

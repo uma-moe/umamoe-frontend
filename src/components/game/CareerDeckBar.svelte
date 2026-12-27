@@ -582,6 +582,7 @@
 
 <style>
   .deck-section {
+    container: deck / inline-size;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -602,7 +603,7 @@
 
   .deck-head h3 {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
     white-space: nowrap;
@@ -617,7 +618,7 @@
   }
 
   .deck-bonuses {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 650;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -633,14 +634,14 @@
     min-height: 22px;
     padding: 0 7px;
     border-radius: var(--radius-sm);
-    font-size: 10px;
+    font-size: var(--font-xs);
   }
 
   .deck-empty {
     margin: 0;
     padding: 8px;
     color: var(--color-text-muted);
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .deck-list,
@@ -717,8 +718,8 @@
     align-items: center;
     gap: 7px;
     padding: 3px 8px;
-    min-height: 36px;
-    height: 36px;
+    min-height: 40px;
+    height: 40px;
     min-width: 0;
   }
 
@@ -775,7 +776,7 @@
     place-items: center;
     background: var(--accent-error);
     color: #ffffff;
-    font-size: 8px;
+    font-size: var(--font-xs);
     font-weight: 900;
     line-height: 1;
     pointer-events: none;
@@ -798,12 +799,12 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
-    height: 14px;
-    line-height: 1.15;
+    height: 18px;
+    line-height: 1.25;
   }
 
   .deck-card-name {
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
@@ -829,12 +830,12 @@
   .deck-lb {
     display: inline-flex;
     align-items: center;
-    font-size: 8px;
+    font-size: var(--font-xs);
     flex: none;
   }
 
   .staff-role-txt {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 650;
     color: var(--color-text-subtle);
     white-space: nowrap;
@@ -861,7 +862,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     white-space: nowrap;
   }
@@ -914,7 +915,7 @@
     width: 100%;
     text-align: center;
     color: var(--color-text-subtle);
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .row-bond-inline {
@@ -932,7 +933,7 @@
   }
 
   .deck-bond-num {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1;
     width: 22px;
@@ -975,7 +976,7 @@
 
   .staff-target-tag {
     margin-left: auto;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
     font-variant-numeric: tabular-nums;
@@ -996,7 +997,7 @@
     border-radius: var(--radius-xs);
     background: rgb(34 197 94 / 0.16);
     color: #4ade80;
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1.25;
     flex: none;
@@ -1017,7 +1018,7 @@
     border-radius: var(--radius-xs);
     background: var(--color-danger-soft);
     color: var(--accent-error);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1.25;
     flex: none;
@@ -1038,7 +1039,7 @@
     min-height: 24px;
     padding: 3px 8px;
     border-top: 1px solid var(--border-subtle);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -1091,5 +1092,12 @@
 
   :global(:root[data-theme='light']) .fanfest-foot-metrics .is-ok {
     color: #15803d;
+  }
+
+  @container deck (max-width: 340px) {
+    .deck-lb,
+    .staff-role-txt {
+      display: none;
+    }
   }
 </style>

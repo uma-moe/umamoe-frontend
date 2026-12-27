@@ -202,7 +202,7 @@
     gap: 3px;
     flex: none;
     color: var(--color-text);
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 700;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -214,7 +214,7 @@
     border-radius: var(--radius-xs);
     background: var(--bond-gain-soft, rgb(34 197 94 / 0.18));
     color: var(--bond-gain, #22c55e);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1.1;
   }
@@ -231,7 +231,7 @@
 
   .rainbow-star {
     display: inline-block;
-    font-size: 11px;
+    font-size: var(--font-sm);
     line-height: 1;
     color: var(--bond-rainbow, #ffad1e);
     flex: none;

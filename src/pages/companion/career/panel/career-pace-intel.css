@@ -10,7 +10,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--font-sm);
   color: var(--color-text-muted);
 }
 
@@ -58,21 +58,21 @@
 }
 
 .pace-kpi span {
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 650;
   color: var(--color-text-subtle);
   white-space: nowrap;
 }
 
 .pace-kpi strong {
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 750;
   color: var(--color-text);
   white-space: nowrap;
 }
 
 .pace-kpi small {
-  font-size: 10px;
+  font-size: var(--font-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -105,7 +105,7 @@
 }
 
 .spark-readiness-title {
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-weight: 750;
   color: var(--color-text);
   white-space: nowrap;
@@ -115,7 +115,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -135,7 +135,7 @@
   height: 22px;
   min-height: 22px;
   padding: 0 8px;
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   border-color: var(--border-primary);
 }
 

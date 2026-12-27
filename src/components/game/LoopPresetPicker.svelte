@@ -365,13 +365,13 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
+    height: var(--companion-control-height, 30px);
     padding: 0 8px;
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
     color: var(--color-text);
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
@@ -382,10 +382,10 @@
   }
 
   .loop-picker-trigger.is-compact {
-    height: 22px;
+    height: 26px;
     padding: 0 6px;
     gap: 4px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
   }
 
   .loop-picker-trigger:hover,
@@ -429,7 +429,7 @@
   }
 
   .lp-head strong {
-    font-size: 12px;
+    font-size: var(--font-sm);
     font-weight: 700;
     color: var(--color-text);
   }
@@ -451,7 +451,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
+    height: var(--companion-control-height, 30px);
     padding: 0 6px;
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-sm);
@@ -473,7 +473,7 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .lp-search-input:focus {
@@ -511,14 +511,14 @@
 
   .lp-empty {
     padding: 10px 6px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-subtle);
     text-align: center;
   }
 
   .lp-group-label {
     padding: 4px 6px 1px;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
   }
@@ -529,7 +529,7 @@
     justify-content: space-between;
     gap: 6px;
     width: 100%;
-    min-height: 24px;
+    min-height: var(--companion-control-height, 30px);
     padding: 2px 6px;
     border: 0;
     border-radius: var(--radius-xs);
@@ -551,7 +551,7 @@
   }
 
   .lp-opt-name {
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -567,7 +567,7 @@
   }
 
   .lp-opt-count {
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 600;
     color: var(--color-text-subtle);
   }
@@ -598,24 +598,24 @@
   }
 
   .lp-import-row :global(.ui-button--sm) {
-    height: 24px;
-    min-height: 24px;
+    height: var(--companion-control-height, 30px);
+    min-height: var(--companion-control-height, 30px);
     padding: 0 7px;
-    font-size: 10.5px;
+    font-size: var(--font-sm);
   }
 
   .lp-import-input {
     box-sizing: border-box;
     flex: 1 1 auto;
     min-width: 0;
-    height: 24px;
+    height: var(--companion-control-height, 30px);
     padding: 0 7px;
     border: 1px solid var(--factor-field-border);
     border-radius: var(--radius-sm);
     background: var(--factor-field-bg);
     color: var(--color-text);
     font: inherit;
-    font-size: 10.5px;
+    font-size: var(--font-sm);
   }
 
   .lp-import-input:focus {
@@ -624,7 +624,7 @@
   }
 
   .lp-import-error {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 600;
     color: var(--accent-error);
   }

@@ -6,8 +6,6 @@
   --control-height: 30px;
   --segmented-compact-height: 30px;
   --touch-target: 30px;
-  --font-sm: 0.8125rem;
-  --font-md: 0.875rem;
   min-width: 0;
   color: var(--text-primary);
 }

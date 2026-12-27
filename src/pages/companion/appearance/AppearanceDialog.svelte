@@ -1,23 +1,24 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Slider from '@/components/controls/Slider.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
+  import TextField from '@/components/controls/TextField.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import {
     DEFAULT_TEXT,
     MAX_TEXT_SIZE,
     MIN_TEXT_SIZE,
     MIN_WINDOW_OPACITY,
-    TEXT_SIZE_STEP,
+    TEXT_WEIGHT_STYLES,
+    isTextSize,
     isTextWeight,
-    type CompanionText,
-    type textStyle
+    nearestTextSize,
+    type CompanionText
   } from './appearance';
 
   interface Props {
     text: CompanionText;
-    readingStyle: ReturnType<typeof textStyle>;
     textSaveFailed: boolean;
     windowOpacity: number | null;
     ontext: (next: CompanionText) => void;
@@ -31,13 +32,27 @@
     { value: 'bold', label: 'Bold' }
   ];
 
-  let { text, readingStyle, textSaveFailed, windowOpacity, ontext, onopacity, onclose }: Props =
-    $props();
+  let { text, textSaveFailed, windowOpacity, ontext, onopacity, onclose }: Props = $props();
 
+  const weightStyle = $derived(TEXT_WEIGHT_STYLES[text.weight]);
+
+  let sizeDraft = $state(untrack(() => String(text.size)));
   let requested = $state<number | null>(null);
   let failed = $state(false);
   let sendTimer: ReturnType<typeof setTimeout> | undefined;
   let confirmationTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function typeSize(event: Event) {
+    sizeDraft = (event.currentTarget as HTMLInputElement).value;
+    const size = Number(sizeDraft);
+    if (isTextSize(size)) ontext({ ...text, size });
+  }
+
+  function finishSize() {
+    const size = sizeDraft === '' ? text.size : nearestTextSize(Number(sizeDraft));
+    sizeDraft = String(size);
+    if (size !== text.size) ontext({ ...text, size });
+  }
 
   function clearRequest() {
     clearTimeout(sendTimer);
@@ -73,6 +88,7 @@
 
   function reset() {
     ontext(DEFAULT_TEXT);
+    sizeDraft = String(DEFAULT_TEXT.size);
     changeOpacity(100);
   }
 
@@ -100,9 +116,9 @@
     <div
       class="preview"
       aria-label="Text preview"
-      style:font-size-adjust={readingStyle.adjust}
-      style:font-weight={readingStyle.weight}
-      style:-webkit-text-stroke-width={readingStyle.stroke}
+      style:font-size={`${text.size}px`}
+      style:font-weight={weightStyle.weight}
+      style:-webkit-text-stroke-width={weightStyle.stroke}
     >
       <span>Speed</span>
       <strong>782</strong>
@@ -110,17 +126,27 @@
       <span class="energy">Energy 64 / 100</span>
     </div>
 
-    <Slider
-      id="companion-text-size"
-      label="Text size"
-      min={MIN_TEXT_SIZE}
-      max={MAX_TEXT_SIZE}
-      step={TEXT_SIZE_STEP}
-      unit="%"
-      value={text.size}
-      onchange={(size) => ontext({ ...text, size })}
-    />
-    <div class="weight">
+    <div class="setting">
+      <strong>Text size</strong>
+      <div class="size">
+        <span id="companion-text-size-range">{MIN_TEXT_SIZE} to {MAX_TEXT_SIZE} px</span>
+        <TextField
+          id="companion-text-size"
+          label="Text size"
+          hideLabel
+          type="number"
+          inputmode="numeric"
+          min={MIN_TEXT_SIZE}
+          max={MAX_TEXT_SIZE}
+          step={1}
+          ariaDescribedby="companion-text-size-range"
+          value={sizeDraft}
+          oninput={typeSize}
+          onblur={finishSize}
+        />
+      </div>
+    </div>
+    <div class="setting">
       <strong>Font weight</strong>
       <SegmentedControl
         label="Font weight"

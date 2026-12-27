@@ -772,7 +772,7 @@
     border-radius: var(--radius-xs);
     background: var(--color-accent-soft);
     color: var(--color-accent);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1;
     white-space: nowrap;
@@ -823,13 +823,13 @@
   }
 
   .chain-label {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-muted);
   }
 
   .event-passive {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 600;
     color: var(--color-text-subtle);
     white-space: nowrap;
@@ -841,7 +841,7 @@
   .choice-impacts :global(.badge) {
     min-height: 19px;
     padding: 1px 7px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 700;
     flex: none;
   }
@@ -1046,7 +1046,7 @@
   }
 
   .branch-tag {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
     white-space: nowrap;
@@ -1147,7 +1147,7 @@
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
-    --skill-row-font-size: 11px;
+    --skill-row-font-size: var(--font-sm);
   }
 
   .eff-skill-row.is-loop-core {
@@ -1171,7 +1171,7 @@
   .event-loop-tag {
     padding: 0 4px;
     border-radius: var(--radius-xs);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 14px;
     white-space: nowrap;
@@ -1194,7 +1194,7 @@
   }
 
   .slot-note {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 700;
     white-space: nowrap;
     flex: none;
@@ -1242,5 +1242,17 @@
     display: inline-flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  :global([data-stage-layout='tall']) .event-source {
+    display: none;
+  }
+
+  @container cockpit (max-width: 35em) {
+    .event-head,
+    .event-identity,
+    .choice-head {
+      flex-wrap: wrap;
+    }
   }
 </style>

@@ -2458,15 +2458,22 @@
           variant={editingLayout ? 'primary' : 'secondary'}
           size="sm"
           ariaPressed={editingLayout}
+          ariaLabel={editingLayout ? undefined : 'Edit layout'}
+          title={editingLayout ? undefined : 'Edit layout'}
           onclick={onToggleLayout}
         >
-          {editingLayout ? 'Done' : 'Edit layout'}
+          {#if editingLayout}
+            Done
+          {:else if wide}
+            Edit layout
+          {/if}
         </Button>
         <Menu
           label="Tools"
           ariaLabel="Export and simulator tools"
           menuLabel="Career tools"
           icon="tools"
+          iconOnly={!wide}
           items={toolsMenuItems}
           onselect={handleToolSelect}
         />

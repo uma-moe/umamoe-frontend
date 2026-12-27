@@ -1,4 +1,6 @@
 .companion-chrome-bar {
+  --font-xs: 0.75rem;
+  --font-sm: 0.875rem;
   --accent-primary: var(--stat-speed);
   --accent-primary-rgb: 100 181 246;
   --color-accent: var(--stat-speed);
@@ -42,7 +44,7 @@
 .companion-brand h1,
 .companion-brand-label {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 750;
   white-space: nowrap;
 }
@@ -67,7 +69,11 @@
   min-height: 22px;
   padding: 0 8px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-sm);
+}
+
+.companion-chrome-bar :global(.tabs.navigation .tab:not(.active)) {
+  color: var(--text-secondary);
 }
 
 .companion-chrome-bar :global(.tabs.navigation .tab.active),
@@ -114,7 +120,7 @@
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--color-text);
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   font-weight: 650;
   white-space: nowrap;
   flex: none;
@@ -153,7 +159,7 @@
   height: 26px;
   min-height: 26px;
   padding: 0 7px;
-  font-size: 11px;
+  font-size: var(--font-sm);
   line-height: 1.25;
   gap: 4px;
 }
@@ -170,7 +176,7 @@
   min-height: 26px;
   height: 26px;
   padding-block: 0;
-  font-size: 11px;
+  font-size: var(--font-sm);
   white-space: nowrap;
 }
 
@@ -184,7 +190,7 @@
   height: 26px;
   padding: 0 7px;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--font-sm);
 }
 
 .companion-account-select :global(.selected-copy) {
@@ -196,7 +202,7 @@
 }
 
 .companion-account-select :global(.selected-copy .rich-copy > span) {
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-weight: 650;
 }
 
@@ -244,12 +250,12 @@
 
 .companion-chrome-bar.is-compact .companion-tabs-wrap :global(.tabs.compact .tab) {
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: var(--font-xs);
 }
 
 .companion-chrome-bar.is-compact .companion-pill {
   padding: 1px 5px;
-  font-size: 10px;
+  font-size: var(--font-xs);
 }
 
 .companion-chrome-bar:not(.is-compact) .companion-tabs-wrap :global(.tab) {
@@ -281,7 +287,7 @@
   flex: 1 0 auto;
   min-width: max-content;
   padding-inline: 6px;
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
 }
 
 .companion-chrome-bar.is-narrow {
@@ -337,7 +343,7 @@
 
   .companion-tabs-wrap :global(.tabs.compact .tab) {
     padding: 0 6px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
   }
 
   .companion-account-select {

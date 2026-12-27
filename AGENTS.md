@@ -34,6 +34,7 @@ Write for the next maintainer. Passing tests and compiling are necessary, but th
 # UI design
 
 - Follow [DESIGN.md](DESIGN.md) for layout, density, library components, and visual styling on every UI change.
+- For the Companion, also follow [src/pages/companion/DESIGN.md](src/pages/companion/DESIGN.md). It wins where the two disagree, and it also covers the career components in `src/components/game/` that only the Companion renders.
 - Avoid typical AI UI patterns: unmotivated animations, gradients, glowing blurs, decorative monospace eyebrows, pulsing static status badges, card-in-card nesting, emoji prefixes, performative marketing copy, and prompt or architecture leakage in user-facing text. Every visual element and string must orient the user, communicate state, or support their task.
 
 # Svelte readability

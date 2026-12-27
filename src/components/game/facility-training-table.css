@@ -31,7 +31,7 @@
 
 .training-head h3 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-sm);
   font-weight: 750;
   color: var(--color-text);
   white-space: nowrap;
@@ -56,7 +56,7 @@
   min-width: 0;
   max-width: 100%;
   padding: 0 7px;
-  font-size: 11px;
+  font-size: var(--font-sm);
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -134,7 +134,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-danger-soft);
   color: var(--accent-error);
-  font-size: 10px;
+  font-size: var(--font-xs);
   font-weight: 750;
   white-space: nowrap;
   flex: none;
@@ -170,7 +170,7 @@
 .ev-val {
   text-decoration: underline dotted 1px;
   text-underline-offset: 2px;
-  font-size: 18px;
+  font-size: calc(var(--font-lg) + 2px);
   font-weight: 850;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -214,7 +214,7 @@
   border-radius: var(--radius-xs);
   background: rgb(34 197 94 / 0.22);
   color: #4ade80;
-  font-size: 9px;
+  font-size: var(--font-xs);
   font-weight: 850;
   line-height: 1.2;
   letter-spacing: 0.03em;
@@ -302,6 +302,7 @@
 }
 
 .offer-strip-scroll {
+  position: relative;
   overflow-x: auto;
   overflow-y: auto;
   flex: 1 1 auto;
@@ -395,12 +396,12 @@
   display: flex;
   align-items: baseline;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--font-sm);
   color: var(--color-text-muted);
 }
 
 .tile-total strong {
-  font-size: 13px;
+  font-size: var(--font-sm);
   color: var(--tile-stat, var(--color-text));
 }
 
@@ -440,7 +441,7 @@
 }
 
 .tile-primary-val {
-  font-size: 12px;
+  font-size: var(--font-sm);
   font-weight: 850;
   line-height: 1;
   color: var(--tile-stat, var(--color-text));
@@ -449,7 +450,7 @@
 
 .tile-lv {
   white-space: nowrap;
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 700;
   color: var(--color-text-subtle);
 }
@@ -477,7 +478,7 @@
   align-items: center;
   gap: 3px;
   color: var(--color-text);
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 800;
   line-height: 1;
 }
@@ -487,7 +488,7 @@
   border-radius: var(--radius-xs);
   background: var(--surface-3);
   color: var(--color-text);
-  font-size: 9px;
+  font-size: var(--font-xs);
   font-weight: 800;
   line-height: 1.1;
 }
@@ -497,7 +498,7 @@
   border-radius: var(--radius-xs);
   background: var(--surface-3);
   color: var(--color-text-muted);
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -507,7 +508,7 @@
   border-radius: var(--radius-xs);
   background: var(--surface-3);
   color: var(--color-text-muted);
-  font-size: 9px;
+  font-size: var(--font-xs);
   font-weight: 750;
   line-height: 1.15;
   white-space: nowrap;
@@ -543,7 +544,7 @@
 }
 
 .gm-bonus-sp {
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 800;
   color: var(--color-accent);
   font-variant-numeric: tabular-nums;
@@ -562,7 +563,7 @@
     rgb(251 191 36 / 0.24)
   );
   color: #fde68a;
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 800;
   line-height: 1;
   white-space: nowrap;
@@ -619,7 +620,7 @@
 }
 
 .tile-ev-label {
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 750;
   color: var(--color-text-subtle);
 }
@@ -634,7 +635,7 @@
   flex-wrap: wrap;
   gap: 6px;
   min-height: 15px;
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-weight: 700;
   color: var(--color-text);
   line-height: 1;
@@ -700,7 +701,7 @@
 }
 
 .tile-partner-init {
-  font-size: 9px;
+  font-size: var(--font-xs);
   font-weight: 800;
   color: var(--color-text-muted);
 }
@@ -716,7 +717,7 @@
 }
 
 .partner-bond-val {
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 750;
   color: var(--color-text-muted);
 }
@@ -738,7 +739,7 @@
 }
 
 .partner-bond-val.is-max {
-  font-size: 8.5px;
+  font-size: var(--font-xs);
   color: var(--color-text-subtle);
 }
 
@@ -750,7 +751,7 @@
   border-radius: 2px;
   background: var(--accent-error);
   color: #ffffff;
-  font-size: 8px;
+  font-size: var(--font-xs);
   font-weight: 900;
   line-height: 1;
 }
@@ -772,7 +773,7 @@
 }
 
 .tile-empty {
-  font-size: 10px;
+  font-size: var(--font-xs);
   color: var(--color-text-subtle);
 }
 
@@ -784,7 +785,7 @@
   gap: 4px;
   padding-top: 5px;
   border-top: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent);
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   font-weight: 650;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -821,6 +822,7 @@
 }
 
 .matrix-scroll {
+  position: relative;
   overflow-x: auto;
   overflow-y: auto;
   flex: 1 1 auto;
@@ -832,7 +834,7 @@
   height: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -854,7 +856,7 @@
 }
 
 .matrix-table thead th {
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-weight: 750;
   color: var(--color-text-muted);
   padding: 0;
@@ -903,7 +905,7 @@
 
 .matrix-col-head small {
   color: var(--color-text-subtle);
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 700;
 }
 
@@ -911,9 +913,9 @@
 .matrix-table tbody th {
   text-align: left;
   color: var(--color-text-subtle);
-  font-size: 10px;
+  font-size: var(--font-xs);
   font-weight: 700;
-  width: 54px;
+  width: 4.5em;
   padding-left: 10px;
 }
 
@@ -1003,7 +1005,7 @@
 }
 
 .matrix-total-val {
-  font-size: 12px;
+  font-size: var(--font-sm);
   font-weight: 800;
   color: var(--col-stat, var(--color-text));
 }
@@ -1028,7 +1030,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 10.5px;
+  font-size: var(--font-xs);
   font-weight: 650;
   color: var(--color-text);
 }
@@ -1165,7 +1167,7 @@
   justify-content: center;
   gap: 2px 5px;
   max-width: 100%;
-  font-size: 11px;
+  font-size: var(--font-sm);
   font-weight: 750;
   line-height: 1.1;
   white-space: nowrap;
@@ -1180,7 +1182,7 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--accent-success) 16%, transparent);
   color: var(--accent-success);
-  font-size: 8.5px;
+  font-size: var(--font-xs);
   font-weight: 800;
   line-height: 1.1;
   white-space: nowrap;
@@ -1197,7 +1199,7 @@
 }
 
 .action-shard-outcome {
-  font-size: 9.5px;
+  font-size: var(--font-xs);
   font-weight: 600;
   line-height: 1.15;
   color: var(--color-text-subtle);
@@ -1278,12 +1280,12 @@
 }
 
 :global([data-stage-layout='tall']) .ev-val {
-  font-size: 12px;
+  font-size: var(--font-sm);
 }
 
 :global([data-stage-layout='tall']) .matrix-table thead th:first-child,
 :global([data-stage-layout='tall']) .matrix-table tbody th {
-  width: 52px;
+  width: 4.4em;
   padding-left: 6px;
 }
 
@@ -1314,5 +1316,29 @@
   .matrix-table.is-refresh-2 tbody {
     transition-duration: 0ms;
     animation: none;
+  }
+}
+
+@container cockpit (max-width: 35em) {
+  .training-head {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 4px;
+  }
+
+  .training-head-left {
+    flex: 1 0 100%;
+  }
+
+  .matrix-table,
+  .offer-strip {
+    min-width: 35em;
+  }
+
+  .matrix-table tr > th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--card-surface-bg);
   }
 }

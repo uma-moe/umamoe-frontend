@@ -333,6 +333,8 @@
 
 <style>
   .schedule-block {
+    container: schedule / inline-size;
+    font-size: var(--font-sm);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -356,13 +358,13 @@
   }
 
   .section-label {
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-muted);
   }
 
   .section-meta {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
     white-space: nowrap;
   }
@@ -383,7 +385,7 @@
     min-height: 24px;
     padding: 3px 5px;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-variant-numeric: tabular-nums;
   }
 
@@ -435,7 +437,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 800;
     line-height: 1.1;
     text-align: center;
@@ -464,7 +466,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 750;
     line-height: 1.1;
     text-align: center;
@@ -501,7 +503,7 @@
 
   .race-course,
   .race-req {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-subtle);
     white-space: nowrap;
     flex: none;
@@ -523,7 +525,7 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 650;
     color: var(--accent-success);
     white-space: nowrap;
@@ -547,20 +549,20 @@
   }
 
   .race-when {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--color-text-muted);
     white-space: nowrap;
   }
 
   .fan-warn {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--accent-error);
     font-weight: 750;
     white-space: nowrap;
   }
 
   .fan-ok {
-    font-size: 10px;
+    font-size: var(--font-xs);
     color: var(--accent-success);
     font-weight: 650;
     white-space: nowrap;
@@ -571,7 +573,7 @@
     border-radius: var(--radius-xs);
     background: var(--color-warning-soft);
     color: var(--accent-warning);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 800;
   }
 
@@ -580,13 +582,13 @@
     border-radius: var(--radius-xs);
     background: var(--color-accent-soft);
     color: var(--stat-speed);
-    font-size: 9px;
+    font-size: var(--font-xs);
     font-weight: 800;
   }
 
   .schedule-empty {
     margin: 2px 0;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
   }
 
@@ -599,6 +601,14 @@
   :global([data-stage-layout='tall']) .race-rows li {
     padding: 3px 2px;
     gap: 4px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
+  }
+
+  @container schedule (max-width: 32em) {
+    .race-banner-thumb,
+    .race-banner-spacer,
+    .race-course {
+      display: none;
+    }
   }
 </style>

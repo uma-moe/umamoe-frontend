@@ -227,7 +227,7 @@
 
   .insp-title-group h3 {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
     white-space: nowrap;
@@ -235,7 +235,7 @@
   }
 
   .insp-turn-tag {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -246,12 +246,12 @@
   .insp-title-group :global(.badge) {
     min-height: 20px;
     padding: 2px 7px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     flex: none;
   }
 
   .insp-summary-copy {
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -301,7 +301,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
     white-space: nowrap;
   }
@@ -334,7 +334,7 @@
   .insp-stat-total {
     padding-left: 8px;
     border-left: 1px solid var(--border-subtle);
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
     white-space: nowrap;
   }
@@ -358,7 +358,7 @@
     padding: 2px 6px;
     border-radius: var(--radius-xs);
     background: var(--surface-2);
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 700;
     color: var(--color-text);
   }
@@ -372,7 +372,7 @@
   }
 
   .insp-arrow {
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 600;
     color: var(--color-text-subtle);
   }
@@ -399,7 +399,7 @@
     align-items: center;
     gap: 5px;
     min-height: 20px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 750;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -425,7 +425,7 @@
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 4px;
-    --skill-row-font-size: 11px;
+    --skill-row-font-size: var(--font-sm);
   }
 
   .insp-hint-pill {
@@ -436,7 +436,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xs);
     background: var(--surface-2);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-variant-numeric: tabular-nums;
     max-width: 100%;
   }
@@ -456,7 +456,7 @@
   .insp-empty {
     margin: 0;
     padding: 8px 10px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
   }
 </style>

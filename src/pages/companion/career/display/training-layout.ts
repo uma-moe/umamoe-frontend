@@ -74,8 +74,12 @@ export function moveTrainingBlock(
   return result;
 }
 
+function usesDefaultOrder(order: TrainingSection[]) {
+  return order.every((item, index) => item === DEFAULT_TRAINING_ORDER[index]);
+}
+
 export function usesCompactTrainingLayout(layout: CompanionStageLayout, order: TrainingSection[]) {
-  return layout === 'tall' && order.every((item, index) => item === DEFAULT_TRAINING_ORDER[index]);
+  return layout === 'tall' && usesDefaultOrder(order);
 }
 
 function isFullWidth(block: TrainingSection, layout: CompanionStageLayout) {
@@ -103,24 +107,29 @@ export function trainingRows({
   editing?: boolean;
   visible: (block: TrainingSection) => boolean;
 }): TrainingSection[][] {
-  // The original docked layout stacks the deck and detail tabs beside the skill planner.
+  // Scenario is one of the detail tabs here, and the tabs need the full width to stay readable.
   if (!editing && usesCompactTrainingLayout(layout, order)) {
     const rows: TrainingSection[][] = [
       ['header'],
+      ['spotlight'],
       ['timeline'],
       ['setup'],
       ['training'],
-      ['spotlight'],
-      ['deck', 'details', 'skills'],
+      ['deck', 'skills'],
+      ['details'],
       ['footer']
     ];
 
     return rows.map((row) => row.filter(visible)).filter((row) => row.length > 0);
   }
 
+  // An open event or race is the decision to make, so it goes above the training offers.
+  const shownOrder =
+    !editing && usesDefaultOrder(order) ? moveTrainingBlock(order, 'spotlight', 'timeline') : order;
+
   const rows: TrainingSection[][] = [];
   let row: TrainingSection[] = [];
-  for (const block of order) {
+  for (const block of shownOrder) {
     if (!visible(block)) continue;
 
     if (isFullWidth(block, layout)) {

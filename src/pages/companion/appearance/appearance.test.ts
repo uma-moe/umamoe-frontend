@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TEXT,
   loadCompanionText,
+  nearestTextSize,
   saveCompanionText,
-  textStyle,
   type CompanionText
 } from './appearance';
 
@@ -15,42 +15,42 @@ describe('Companion text preferences', () => {
     localStorage.removeItem(textKey);
   });
 
-  it('leaves font sizing and weight unchanged by default', () => {
-    const text = loadCompanionText();
-
-    expect(text).toEqual({ size: 100, weight: 'default' });
-    expect(textStyle(text, 0.52)).toEqual({
-      adjust: undefined,
-      weight: undefined,
-      stroke: undefined
-    });
+  it('starts at 14px with the default weight', () => {
+    expect(loadCompanionText()).toEqual({ size: 14, weight: 'default' });
   });
 
   it.each([
-    { size: 90, weight: 'medium' },
-    { size: 135, weight: 'bold' }
-  ] satisfies CompanionText[])('restores $size% $weight text from local storage', (text) => {
+    { size: 12, weight: 'medium' },
+    { size: 20, weight: 'bold' }
+  ] satisfies CompanionText[])('restores $size px $weight text from local storage', (text) => {
     expect(saveCompanionText(text)).toBe(true);
     expect(loadCompanionText()).toEqual(text);
   });
 
-  it('scales the measured font aspect with the requested size', () => {
-    const style = textStyle({ size: 125, weight: 'bold' }, 0.52);
-
-    expect(style.adjust).toBeCloseTo(0.65);
-    expect(style.weight).toBe(700);
+  it.each([
+    [4, 12],
+    [15.4, 15],
+    [99, 20]
+  ])('moves a typed size of %s to the nearest allowed size', (typed, expected) => {
+    expect(nearestTextSize(typed)).toBe(expected);
   });
 
-  it.each([85, 140, 103, '110', null])('ignores invalid size %j and preserves weight', (size) => {
+  it('replaces a percentage saved by older versions but keeps its weight', () => {
+    localStorage.setItem(textKey, JSON.stringify({ size: 135, weight: 'bold' }));
+
+    expect(loadCompanionText()).toEqual({ size: 14, weight: 'bold' });
+  });
+
+  it.each([11, 21, 14.5, '16', null])('ignores invalid size %j and preserves weight', (size) => {
     localStorage.setItem(textKey, JSON.stringify({ size, weight: 'medium' }));
 
-    expect(loadCompanionText()).toEqual({ size: 100, weight: 'medium' });
+    expect(loadCompanionText()).toEqual({ size: 14, weight: 'medium' });
   });
 
   it('keeps a valid size when the weight is unknown', () => {
-    localStorage.setItem(textKey, JSON.stringify({ size: 115, weight: 'heavy' }));
+    localStorage.setItem(textKey, JSON.stringify({ size: 16, weight: 'heavy' }));
 
-    expect(loadCompanionText()).toEqual({ size: 115, weight: 'default' });
+    expect(loadCompanionText()).toEqual({ size: 16, weight: 'default' });
   });
 
   it.each(['{', 'null', 'true'])('recovers from invalid stored preferences %s', (raw) => {
@@ -63,6 +63,6 @@ describe('Companion text preferences', () => {
     vi.stubGlobal('localStorage', undefined);
 
     expect(loadCompanionText()).toEqual(DEFAULT_TEXT);
-    expect(saveCompanionText({ size: 105, weight: 'bold' })).toBe(false);
+    expect(saveCompanionText({ size: 16, weight: 'bold' })).toBe(false);
   });
 });

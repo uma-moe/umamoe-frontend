@@ -76,7 +76,6 @@
     <div
       class="training-row"
       class:docked={layout === 'tall'}
-      class:stacked={layout === 'tall' && row.length === 3}
     >
       {#each row as block (block)}
         <div data-training-block={block}>

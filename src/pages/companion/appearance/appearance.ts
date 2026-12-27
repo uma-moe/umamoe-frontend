@@ -1,16 +1,16 @@
 export const MIN_WINDOW_OPACITY = 35;
-export const MIN_TEXT_SIZE = 90;
-export const MAX_TEXT_SIZE = 135;
-export const TEXT_SIZE_STEP = 5;
+export const MIN_TEXT_SIZE = 12;
+export const MAX_TEXT_SIZE = 20;
 
 export type TextWeight = 'default' | 'medium' | 'bold';
 
 export interface CompanionText {
+  /** Main text size in pixels. Small text and titles follow it in companion.css. */
   size: number;
   weight: TextWeight;
 }
 
-export const DEFAULT_TEXT: CompanionText = { size: 100, weight: 'default' };
+export const DEFAULT_TEXT: CompanionText = { size: 14, weight: 'default' };
 const TEXT_KEY = 'uma:companion-text-v1';
 
 export function isWindowOpacity(value: unknown): value is number {
@@ -26,13 +26,17 @@ export function isTextWeight(value: unknown): value is TextWeight {
   return value === 'default' || value === 'medium' || value === 'bold';
 }
 
-function isTextSize(value: unknown): value is number {
+export function isTextSize(value: unknown): value is number {
   return (
     typeof value === 'number' &&
+    Number.isInteger(value) &&
     value >= MIN_TEXT_SIZE &&
-    value <= MAX_TEXT_SIZE &&
-    value % TEXT_SIZE_STEP === 0
+    value <= MAX_TEXT_SIZE
   );
+}
+
+export function nearestTextSize(value: number): number {
+  return Math.min(MAX_TEXT_SIZE, Math.max(MIN_TEXT_SIZE, Math.round(value)));
 }
 
 export function loadCompanionText(): CompanionText {
@@ -61,25 +65,8 @@ export function saveCompanionText(text: CompanionText): boolean {
   }
 }
 
-// Match the installed UI font so the same percentage scales both px and rem labels.
-export function measureTextAspect(): number {
-  const context = document.createElement('canvas').getContext('2d');
-  if (!context) return 0.52;
-
-  context.font = `200px ${getComputedStyle(document.body).fontFamily}`;
-  const ratio = context.measureText('x').actualBoundingBoxAscent / 200;
-  return ratio > 0 && ratio < 1 ? ratio : 0.52;
-}
-
-const strength = {
+export const TEXT_WEIGHT_STYLES = {
   default: { weight: undefined, stroke: undefined },
   medium: { weight: 550, stroke: '0.012em' },
   bold: { weight: 700, stroke: '0.024em' }
-};
-
-export function textStyle(text: CompanionText, aspect: number) {
-  return {
-    adjust: text.size === 100 ? undefined : (text.size * aspect) / 100,
-    ...strength[text.weight]
-  };
-}
+} satisfies Record<TextWeight, { weight?: number; stroke?: string }>;

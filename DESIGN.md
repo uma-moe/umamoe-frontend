@@ -183,7 +183,7 @@ Dark monochrome charcoal steps paired with a clear sky-blue primary accent and c
 - **Title** (600, `1rem`, 1.2): Section, table, and chart titles sitting on one row with their controls.
 - **Body** (400, `0.875rem` with `1rem` base on desktop, 1.5): Readable prose and descriptions, capped around 70ch in headers.
 - **Label** (700, `0.8125rem`, 1.0): Buttons, tabs, segmented switches, filter chips, and compact table values.
-- **Caption** (600, `0.6875rem`, 1.3): Badges, chart ticks, metadata, and compact Career Helper readouts.
+- **Caption** (600, `0.6875rem`, 1.3): Badges, chart ticks, and metadata. The Companion uses its own larger sizes, see `src/pages/companion/DESIGN.md`.
 - **Mono** (500, `0.8125rem`, 1.25): Trainer IDs, SQL/UQL editors, race timings, and numeric codes.
 
 ### Named Rules

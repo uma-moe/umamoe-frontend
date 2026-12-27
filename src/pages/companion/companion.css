@@ -1,4 +1,16 @@
+/* Players set the size of the page itself. The window around it keeps the default. */
+.companion-window,
+.companion-shell {
+  --font-xs: max(12px, calc(var(--companion-text-size, 14px) - 2px));
+  --font-sm: var(--companion-text-size, 14px);
+  --font-md: var(--font-sm);
+  --font-lg: calc(var(--companion-text-size, 14px) + 2px);
+  --companion-row-height: max(28px, calc(var(--font-sm) * 1.6));
+  --companion-control-height: max(30px, calc(var(--font-sm) * 1.7));
+}
+
 .companion-window {
+  --companion-gutter: 8px;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -7,7 +19,7 @@
 
 .companion-window > :global(.companion-chrome-bar) {
   flex: none;
-  margin: 4px 6px 0;
+  margin: 4px var(--companion-gutter) 0;
 }
 
 .companion-viewport {
@@ -18,15 +30,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 4px 6px;
+  padding: 4px 0 4px var(--companion-gutter);
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
   justify-content: flex-start;
+  scrollbar-gutter: stable;
 }
 
-.companion-viewport--cockpit {
-  scrollbar-gutter: stable;
+/* The scrollbar takes the place of the right padding, so the page lines up with the top bar. */
+.companion-viewport::-webkit-scrollbar {
+  width: var(--companion-gutter);
+}
+
+.companion-viewport::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .companion-viewport {
+    scrollbar-width: thin;
+  }
 }
 
 .companion-viewport--preview {
@@ -47,7 +72,7 @@
 @media (max-width: 899px), (orientation: portrait) {
   .companion-viewport--preview {
     --visibility-height: max(210px, 42dvh);
-    padding-right: 6px;
+    padding-right: 0;
     padding-bottom: calc(var(--visibility-height) + 12px);
   }
 
@@ -75,10 +100,6 @@
   --bond-rainbow-grad: linear-gradient(90deg, #ffad1e, #fbbf24, #22c55e, #2ac0ff);
   --control-height: 28px;
   --touch-target: 28px;
-  --font-xs: 0.6875rem;
-  --font-sm: 0.8125rem;
-  --font-md: 0.875rem;
-  --font-lg: 1rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.25rem;
@@ -105,11 +126,35 @@
   --bond-rainbow-grad: linear-gradient(90deg, #ea580c, #d97706, #15803d, #0284c7);
 }
 
+/* Shared controls and chips draw smaller text on the rest of the site. */
+.companion-shell :global(.segments.compact) {
+  min-height: calc(var(--font-sm) * 1.7);
+}
+
+.companion-shell :global(.segments.compact button) {
+  font-size: var(--font-sm);
+}
+
+.companion-shell :global(.career-cockpit-frame .segments.compact button),
+.companion-shell :global(.career-sample-actions .segments.compact button),
+.companion-shell :global(.tabs.compact .tab),
+.companion-shell :global(.tabs .tab-copy strong),
+.companion-shell :global(.aptitude-group.aptitude-group h4),
+.companion-shell :global(.aptitude-group .aptitude-items .aptitude-item > span),
+.companion-shell :global(.skill-points .budget),
+.companion-shell :global(.skill-chip .skill-level),
+.companion-shell :global(.spark :is(.level, .star, .name, .chance)) {
+  font-size: var(--font-xs);
+}
+
+/* Row chips clip their name, so leave room for letters such as g and y. */
+.companion-shell :global(.skill-chip.row .skill-name) {
+  line-height: 1.4;
+}
+
 .companion-shell--planning {
   --control-height: 26px;
   --touch-target: var(--control-height);
-  --font-sm: inherit;
-  --font-md: inherit;
   --segmented-compact-height: var(--control-height);
   --space-2: 6px;
   --space-3: 8px;
@@ -117,7 +162,7 @@
   --plan-padding: 10px;
   --plan-label-width: 82px;
   --plan-columns: repeat(6, minmax(0, 1fr));
-  --select-description-size: 0.6875rem;
+  --select-description-size: var(--font-xs);
   --select-description-color: var(--text-secondary);
   max-width: var(--page-content-normal);
   gap: var(--space-2);
@@ -126,8 +171,6 @@
 .companion-shell--races {
   --control-height: 32px;
   --touch-target: 32px;
-  --font-sm: inherit;
-  --font-md: inherit;
   --segmented-compact-height: 32px;
   width: 100%;
   max-width: var(--page-content-wide);
@@ -135,7 +178,6 @@
 }
 
 .companion-shell--records {
-  --font-xs: 0.75rem;
   max-width: var(--page-content-normal);
 }
 
@@ -235,9 +277,9 @@
   --dialog-heading-direction: row;
   --dialog-heading-items: baseline;
   --dialog-heading-padding: 0;
-  --dialog-title-size: 13px;
+  --dialog-title-size: var(--font-sm);
   --dialog-title-wrap: nowrap;
-  --dialog-description-size: 11px;
+  --dialog-description-size: var(--font-sm);
   --dialog-description-wrap: nowrap;
   --dialog-mobile-footer-padding: 7px 12px;
   --control-height: 26px;
@@ -297,7 +339,7 @@
   min-height: 26px;
   height: 26px;
   padding: 0 10px;
-  font-size: 11px;
+  font-size: var(--font-sm);
 }
 
 .companion-shell :global(dialog .ui-button svg) {

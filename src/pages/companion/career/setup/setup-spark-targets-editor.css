@@ -4,7 +4,6 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   --spark-label: 124px;
-  --font-sm: 0.8125rem;
   --segmented-compact-height: var(--control-height);
 }
 

@@ -1,31 +1,36 @@
 export const COMPANION_DESIGN_WIDTH = 1000;
 export const COMPANION_TALL_DESIGN_WIDTH = 640;
 export const COMPANION_MAX_STAGE_WIDTH = 1920;
-export const COMPANION_STAGE_PAD_X = 12;
+/** Left gutter only. The scrollbar fills the right one, outside the measured width. */
+export const COMPANION_STAGE_PAD_X = 8;
 export const COMPANION_STAGE_PAD_Y = 8;
 export const COMPANION_TALL_ASPECT_THRESHOLD = 1.25;
+/** Narrowest stage that still fits two columns. A half-screen window at 1080p does. */
+export const COMPANION_TWO_COLUMN_WIDTH = 860;
+
+const MAX_STAGE_SCALE = 3.6;
+/** Height for a view that fills the window, with a comfortable number of list rows. */
+const FILLED_HEIGHT: Record<CompanionStageLayout, number> = { wide: 760, tall: 880 };
 
 export type CompanionStageLayout = 'wide' | 'tall';
 
-export interface CompanionScaleInput {
+export interface CompanionStageInput {
   availWidth: number;
   availHeight: number;
-  naturalHeight: number;
-  fitHeight: boolean;
-  designWidth?: number;
+  layout: CompanionStageLayout;
+  /** Leave out for views that stretch to `stageHeight`, or their own height feeds back into the zoom. */
+  naturalHeight?: number;
 }
 
 export interface CompanionStageGeometry {
   scale: number;
   stageWidth: number;
+  stageHeight: number;
 }
 
 /**
- * Picks the canonical stage layout for the current browser window proportions:
- * - `'tall'` (`560px`, 1-column cockpit) when the viewport is notably taller than wide
- *   (e.g. 4K tall half-screen, 1080p Right 1/3 sidebar), eliminating empty bottom space
- *   and boosting text readability.
- * - `'wide'` (`1000px`, 2-column cockpit) for landscape, Career Slot, and fullscreen monitors.
+ * Picks the Career Helper layout for the window. `tall` is one column, for windows that are
+ * narrow or clearly taller than wide. Other tabs always use `wide`.
  */
 export function chooseCompanionStageLayout(
   availWidth: number,
@@ -41,64 +46,35 @@ export function chooseCompanionStageLayout(
   ) {
     return 'wide';
   }
+
+  if (availWidth - COMPANION_STAGE_PAD_X < COMPANION_TWO_COLUMN_WIDTH) return 'tall';
+
   return availHeight / availWidth >= COMPANION_TALL_ASPECT_THRESHOLD ? 'tall' : 'wide';
 }
 
 /**
- * Computes a proportional scale-to-fit zoom factor for the fixed-layout companion stage.
- * - Career cockpit (`fitHeight: true`): fits both width and height cleanly into the viewport
- *   without collapsing into mobile breakpoints, scaling up to fill 1440p and 4K monitors.
- * - Without `fitHeight`: fits the width only and lets the height scroll.
+ * Sizes the Career Helper stage. The zoom grows while all the content fits the window and never
+ * goes below 1, so text keeps the size the player picked and taller content scrolls.
  */
-export function computeCompanionScale(input: CompanionScaleInput): number {
-  const designWidth = input.designWidth ?? COMPANION_DESIGN_WIDTH;
-  if (!Number.isFinite(input.availWidth) || input.availWidth <= 0 || designWidth <= 0) {
-    return 1;
-  }
+export function computeCompanionStageGeometry({
+  availWidth,
+  availHeight,
+  layout,
+  naturalHeight
+}: CompanionStageInput): CompanionStageGeometry {
+  const usableW = Math.max(240, availWidth - COMPANION_STAGE_PAD_X);
+  const usableH = Math.max(240, availHeight - COMPANION_STAGE_PAD_Y);
 
-  const usableW = Math.max(240, input.availWidth - COMPANION_STAGE_PAD_X);
-  const scaleW = usableW / designWidth;
+  const designWidth = layout === 'wide' ? COMPANION_DESIGN_WIDTH : COMPANION_TALL_DESIGN_WIDTH;
+  const contentHeight = naturalHeight ?? FILLED_HEIGHT[layout];
+  const fit = Math.min(usableW / designWidth, usableH / contentHeight);
+  const scale = Math.floor(Math.max(1, Math.min(MAX_STAGE_SCALE, fit)) * 1000) / 1000;
 
-  if (
-    !input.fitHeight ||
-    !Number.isFinite(input.availHeight) ||
-    input.availHeight <= 0 ||
-    !Number.isFinite(input.naturalHeight) ||
-    input.naturalHeight <= 0
-  ) {
-    const floorWidthScale = Math.min(scaleW, 0.45);
-    const clampedWidthScale = Math.max(floorWidthScale, Math.min(2.6, scaleW));
-    return Math.floor(clampedWidthScale * 1000) / 1000;
-  }
-
-  const usableH = Math.max(240, input.availHeight - COMPANION_STAGE_PAD_Y);
-  const scaleH = usableH / input.naturalHeight;
-  const ideal = Math.min(scaleW, scaleH);
-  // Prevent impossibly flat windows (e.g. 1200x260) from crushing typography past readability,
-  // while scaling smoothly up to fill 4K displays (up to 3.6x).
-  const floorScale = Math.min(scaleW, 0.52);
-  const clamped = Math.max(floorScale, Math.min(3.6, ideal));
-  return Math.floor(clamped * 1000) / 1000;
-}
-
-/**
- * Computes both the zoom factor and the fluid logical stage width so the companion fills
- * 100% of the available horizontal viewport width while still fitting the full viewport height
- * (eliminating unused left/right side margins on 4K, 2K, 1080p, and tall portrait windows).
- */
-export function computeCompanionStageGeometry(input: CompanionScaleInput): CompanionStageGeometry {
-  const minDesignWidth = input.designWidth ?? COMPANION_DESIGN_WIDTH;
-  const scale = computeCompanionScale(input);
-  if (!Number.isFinite(input.availWidth) || input.availWidth <= 0 || scale <= 0) {
-    return { scale, stageWidth: minDesignWidth };
-  }
-  const usableW = Math.max(240, input.availWidth - COMPANION_STAGE_PAD_X);
-  const fullWidthAtScale = Math.floor(usableW / scale);
-  const stageWidth = Math.max(
-    minDesignWidth,
-    Math.min(COMPANION_MAX_STAGE_WIDTH, fullWidthAtScale)
-  );
-  return { scale, stageWidth };
+  return {
+    scale,
+    stageWidth: Math.min(COMPANION_MAX_STAGE_WIDTH, Math.floor(usableW / scale)),
+    stageHeight: Math.floor(usableH / scale)
+  };
 }
 
 const STABILIZER_WINDOW_MS = 600;

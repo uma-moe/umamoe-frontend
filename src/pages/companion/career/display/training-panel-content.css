@@ -44,7 +44,7 @@
 .compact-panel {
   display: flex;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--font-sm);
 }
 
 .compact-panel {

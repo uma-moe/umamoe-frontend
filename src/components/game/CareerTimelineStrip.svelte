@@ -59,7 +59,6 @@
   }
 
   const safeMaxTurns = $derived(Math.max(1, maxTurns));
-  const turnsRemaining = $derived(Math.max(0, safeMaxTurns - turn));
 
   const nextMilestone = $derived(
     milestones.find((m) => m.turnsUntil >= 0 && m.kind !== 'summer') ??
@@ -321,18 +320,6 @@
         size={13}
       />
       <span class="timeline-title">Timeline</span>
-      <span
-        class="timeline-turn-current"
-        title={`Current turn ${turn} of ${safeMaxTurns}`}
-      >
-        T{turn}/{safeMaxTurns}
-      </span>
-      <span
-        class="timeline-left-pill"
-        title={`Turn ${turn} of ${safeMaxTurns} (${turnsRemaining} turns remaining in run)`}
-      >
-        {turnsRemaining}t left
-      </span>
       {#if nextMilestone}
         <span
           class="timeline-next-callout"
@@ -649,44 +636,15 @@
     gap: 6px;
     min-width: 0;
     color: var(--color-text-muted);
-    font-size: 11px;
+    font-size: var(--font-sm);
     white-space: nowrap;
     overflow: hidden;
   }
 
   .timeline-title {
-    font-size: 12px;
+    font-size: var(--font-sm);
     font-weight: 750;
     color: var(--color-text);
-    flex: none;
-  }
-
-  .timeline-turn-current {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: var(--radius-xs);
-    background: var(--surface-3);
-    color: var(--color-text);
-    font-size: 12.5px;
-    font-weight: 800;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    flex: none;
-  }
-
-  .timeline-left-pill {
-    display: inline-flex;
-    align-items: center;
-    height: 18px;
-    padding: 0 5px;
-    border-radius: var(--radius-xs);
-    background: var(--surface-3);
-    color: var(--color-text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
     flex: none;
   }
 
@@ -697,7 +655,7 @@
     padding-left: 7px;
     border-left: 1px solid var(--border-subtle);
     color: var(--color-text-muted);
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-variant-numeric: tabular-nums;
     min-width: 0;
     overflow: hidden;
@@ -738,7 +696,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 650;
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -782,7 +740,7 @@
     min-height: 24px;
     padding: 0 9px;
     border-radius: var(--radius-sm);
-    font-size: 11px;
+    font-size: var(--font-sm);
     font-weight: 650;
   }
 
@@ -900,7 +858,7 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 800;
     letter-spacing: 0.04em;
     line-height: 1;
@@ -1087,13 +1045,13 @@
     gap: 8px;
     padding: 5px 10px;
     border-bottom: 1px solid var(--border-subtle);
-    font-size: 11px;
+    font-size: var(--font-sm);
   }
 
   .turn-log-empty {
     margin: 0;
     padding: 10px;
-    font-size: 11px;
+    font-size: var(--font-sm);
     color: var(--color-text-muted);
   }
 
@@ -1105,7 +1063,7 @@
   .turn-log-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-variant-numeric: tabular-nums;
   }
 
@@ -1124,7 +1082,7 @@
     top: 0;
     z-index: 1;
     background: var(--surface-overlay);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text-subtle);
   }
@@ -1141,7 +1099,7 @@
 
   .log-cal {
     color: var(--color-text-subtle);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
   }
 
   .log-action-inner {
@@ -1155,7 +1113,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface-3);
     color: var(--color-text-muted);
-    font-size: 9.5px;
+    font-size: var(--font-xs);
     font-weight: 650;
   }
 
@@ -1227,7 +1185,7 @@
 
   :global([data-stage-layout='tall']) .tl-legend-item {
     gap: 3px;
-    font-size: 9.5px;
+    font-size: var(--font-xs);
   }
 
   :global([data-stage-layout='tall']) .tl-legend-swatch {
@@ -1244,6 +1202,20 @@
   }
 
   :global([data-stage-layout='tall']) .tl-phase-label {
-    font-size: 10px;
+    font-size: var(--font-xs);
+  }
+
+  .is-finals .tl-phase-label {
+    letter-spacing: 0;
+  }
+
+  .tl-col--finals {
+    min-width: calc(var(--font-xs) * 4.4);
+  }
+
+  @container cockpit (max-width: 35em) {
+    .timeline-legend {
+      display: none;
+    }
   }
 </style>

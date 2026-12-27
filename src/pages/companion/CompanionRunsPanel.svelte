@@ -586,9 +586,9 @@
                     />
                     <Badge tone="neutral">{run.rank_score.toLocaleString('en-US')}</Badge>
                   {/if}
-                  <Badge tone={run.status === 'completed' ? 'success' : 'neutral'}>
-                    {run.status}
-                  </Badge>
+                  {#if run.status !== 'completed'}
+                    <Badge>{run.status}</Badge>
+                  {/if}
                 </div>
               </div>
 

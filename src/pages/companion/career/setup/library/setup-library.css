@@ -1,5 +1,4 @@
 .library {
-  --font-sm: 0.8125rem;
   --control-height: 30px;
   --touch-target: var(--control-height);
   --side: var(--plan-padding);
