@@ -125,6 +125,7 @@ export interface RaceReplayRow {
   r2_key: string | null;
   r2_size_bytes: number | null;
   sim_status?: string | null;
+  verification?: 'verified' | 'unchecked' | 'unverified';
   summary: Record<string, unknown>;
   share_id: string | null;
   visibility: 'private' | 'unlisted' | 'public';

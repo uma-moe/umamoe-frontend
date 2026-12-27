@@ -55,6 +55,7 @@
   let courses = $state.raw<ReadonlyMap<string, string>>(new Map());
 
   const storageLabels = { local: '', cloud: 'Cloud', both: 'Local + cloud' };
+  const verificationLabels = { verified: 'Verified', unchecked: '', unverified: 'Unverified' };
 
   const summaries = $derived(
     rows.map((row) => ({ row, ...replaySummary({ row, outcomes, cupView }) }))
@@ -80,6 +81,7 @@
       const access = change?.visibility ?? item.visibility;
       const visibility = access == null ? 'Local' : recordLabel(access);
       const storage = item.storage ? storageLabels[item.storage] : '';
+      const verification = item.verification ? verificationLabels[item.verification] : '';
       const title = cupView ? meetingReplayLabel(item) : name + race;
       const compactSource =
         meetingId == null &&
@@ -97,7 +99,8 @@
         when?.day,
         when?.time,
         visibility,
-        storage
+        storage,
+        verification
       ]
         .join(' ')
         .toLowerCase();
@@ -114,9 +117,8 @@
         best: best?.rank ?? Number.NaN,
         bestTitle,
         average: averageFinishMs ?? Number.NaN,
-        course,
+        details: [storage, verification, course].filter(Boolean).join(' / '),
         visibility,
-        storage,
         access: access ?? 'local',
         link: access === 'private' ? '' : (replayLink(item.replay_id) ?? ''),
         shortDate: when?.day.replace(/ \d{4}$/, '') ?? '-',
@@ -271,18 +273,12 @@
                 <strong class="full">{row.title}</strong>
                 <strong class="short">{row.shortTitle}</strong>
               {/if}
-              {#if row.course || row.storage}
+              {#if row.details}
                 <span
                   class="course"
-                  title={[row.storage, row.course].filter(Boolean).join(' / ')}
+                  title={String(row.details)}
                 >
-                  {#if row.storage}
-                    <span>{row.storage}</span>
-                    {#if row.course}
-                      /
-                    {/if}
-                  {/if}
-                  {row.course}
+                  {row.details}
                 </span>
               {/if}
             </div>

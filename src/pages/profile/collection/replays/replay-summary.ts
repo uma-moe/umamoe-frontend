@@ -11,7 +11,7 @@ type ReplayMetadata = Pick<
 >;
 
 export type ReplayListEntry = ReplayMetadata &
-  Pick<RaceReplayRow, 'recorded_at' | 'race_id'> &
+  Pick<RaceReplayRow, 'recorded_at' | 'race_id' | 'verification'> &
   (
     | (Pick<RaceReplayRow, 'visibility' | 'share_id'> & { storage?: 'cloud' | 'both' })
     | { storage: 'local'; visibility: null; share_id: null }
