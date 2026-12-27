@@ -376,6 +376,7 @@
     <HpCalcBar
       hasCourse={!!course}
       hasRun={!!run}
+      {spread}
       {verdict}
       stamina={run ? staminaForRate(run.result, run.runner, TARGET_RATE) : undefined}
       {error}
