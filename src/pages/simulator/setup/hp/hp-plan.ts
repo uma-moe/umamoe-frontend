@@ -26,8 +26,8 @@ export interface HpPlan {
   accel: SkillCounts;
   /** Green skills: ◎ and gold add 60 to a stat, ○ adds 40. */
   green: Record<StatKey, { gold: number; white: number }>;
-  /** HP debuffs the other two teams bring: how many of their runners own each skill, by its ID. */
-  debuffs: Record<number, number>;
+  /** HP debuffs the other two teams bring: how many of their runners own each skill, by its `countKey`. */
+  debuffs: Record<string, number>;
 }
 
 /** Heal as a percent of maximum HP. Unique recovery grows 2% of its value per level above 1. */

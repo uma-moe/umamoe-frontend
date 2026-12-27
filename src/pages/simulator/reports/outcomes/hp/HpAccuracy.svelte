@@ -3,40 +3,68 @@
   import { HP_ACCURACY } from './hp-accuracy';
 
   const races = HP_ACCURACY.races.toLocaleString('en-US');
+  /** Good odds, but not a sure thing: where it matters most that the figure holds. */
+  const likely = HP_ACCURACY.answers[3]!;
 </script>
 
 <Disclosure
   id="hp-accuracy"
-  title="How often is this right?"
-  description={HP_ACCURACY.right + '% of ' + races + ' recorded CM races'}
+  title="Can I trust this?"
+  description={'When it said ' +
+    likely.said +
+    '%, ' +
+    likely.held +
+    '% had enough HP in real CM fields'}
   compact
 >
   <div class="accuracy">
     <p>
-      One Uma from each of {races} real races ({HP_ACCURACY.meetings}) was entered here with the HP
-      debuffs her opponents had. This is how the answers compare with what happened to her.
+      One Uma from each of {races} real fields ({HP_ACCURACY.meetings}) was entered here with the HP
+      debuffs her opponents had. This is how often she then had enough HP in her race. For a Front
+      Runner or Runaway, the row that fits her race counts.
     </p>
-    <table class="accuracy-table">
-      <thead>
-        <tr>
-          <th scope="col">Calculator said</th>
-          <th scope="col">Really had enough HP</th>
-          <th scope="col">Races</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each HP_ACCURACY.bands as band (band.said)}
+    <div class="tables">
+      <table>
+        <thead>
           <tr>
-            <td>{band.said}</td>
-            <td>{band.held}%</td>
-            <td>{band.races.toLocaleString('en-US')}</td>
+            <th scope="col">Calculator said</th>
+            <th scope="col">Had enough HP</th>
+            <th scope="col">Races</th>
           </tr>
-        {/each}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {#each HP_ACCURACY.answers as answer (answer.said)}
+            <tr>
+              <th scope="row">{answer.said}%</th>
+              <td>{answer.held}%</td>
+              <td>{answer.races.toLocaleString('en-US')}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Distance</th>
+            <th scope="col">Right call</th>
+            <th scope="col">Best possible</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each HP_ACCURACY.distances as row (row.metres)}
+            <tr>
+              <th scope="row">{row.metres.toLocaleString('en-US')} m{row.racedAgain ? '*' : ''}</th>
+              <td>{row.right}%</td>
+              <td>{row.withRealBuilds}%</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
     <p>
-      Even with all nine real builds, the race simulator is right in {HP_ACCURACY.withRealBuilds}%.
-      The rest is luck in the race. {HP_ACCURACY.limits}
+      Best possible is the race simulator with all nine real builds. The rest is luck in the race.
+      Fields marked * have no recording that fits the current game version, so their real builds
+      were raced again in the simulator.
     </p>
   </div>
 </Disclosure>
@@ -54,27 +82,33 @@
     max-width: 78ch;
     margin: 0;
   }
-  .accuracy-table {
-    width: 100%;
+  .tables {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 8px 32px;
+  }
+  table {
+    flex: 1 1 260px;
     max-width: 440px;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
-  .accuracy-table th,
-  .accuracy-table td {
+  th,
+  td {
     padding: 3px 0;
     border-top: 1px solid var(--border-subtle);
+    font-weight: 500;
     text-align: right;
   }
-  .accuracy-table th:first-child,
-  .accuracy-table td:first-child {
+  th:first-child {
     text-align: left;
   }
-  .accuracy-table thead th {
+  thead th {
     border-top: 0;
-    font-weight: 500;
   }
-  .accuracy-table td {
+  tbody th,
+  td {
     color: var(--text-primary);
   }
 </style>

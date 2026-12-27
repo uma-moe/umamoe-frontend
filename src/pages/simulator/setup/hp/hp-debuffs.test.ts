@@ -63,6 +63,28 @@ describe('HP debuffs rivals can use on her', () => {
     ]);
   });
 
+  it('adds the golds another skill can fire here, after the others', () => {
+    const escapades = skill(910071, '564 Escapades', 1, 'distance_rate_after_random==50');
+    const firing = new Map(effects).set(910071, [
+      { seconds: 3, variableDuration: false, effects: [{ kind: 37, value: 1, target: 1 }] }
+    ]);
+
+    const listed = courseDebuffs(new Map(catalog).set(910071, escapades), firing, long);
+
+    expect(listed.at(-1)).toMatchObject({
+      name: 'Medium only',
+      late: false,
+      firedBy: '564 Escapades'
+    });
+    expect(listed.filter(({ firedBy }) => firedBy)).toHaveLength(1);
+    // Those counted for a race it works in on its own stay there.
+    expect(broughtDebuffs(listed, { 201161: 3 })).toEqual([]);
+    expect(broughtDebuffs(listed, { 'fired-201161': 2 })).toMatchObject([
+      { skillId: 201161, count: 2 }
+    ]);
+    expect(listed.map(({ name }) => name)).not.toContain('Trick');
+  });
+
   it('leaves out debuffs for another running style and HP a skill costs its owner', () => {
     const own = new Map(effects).set(201221, [
       { seconds: 0, variableDuration: false, effects: [{ kind: 9, value: -0.02, target: 1 }] }

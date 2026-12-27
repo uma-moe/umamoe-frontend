@@ -1,4 +1,5 @@
 import { OPPONENTS, RACE_TYPES } from '../../requests/stamina-request';
+import { FIRED_PREFIX } from './hp-debuffs';
 import { createHpPlan, STAT_KEYS, type HpPlan } from './hp-plan';
 
 /**
@@ -50,15 +51,17 @@ const TIER_DEBUFFS = {
   unique: [110301]
 } as const;
 
+const COUNT_KEY = new RegExp('^(' + FIRED_PREFIX + ')?[1-9][0-9]*$');
+
 function restoreDebuffs(saved: unknown): HpPlan['debuffs'] {
   const debuffs: HpPlan['debuffs'] = {};
   for (const [key, value] of Object.entries(record(saved) ?? {})) {
     const owners = Math.min(OPPONENTS, count(value, 0));
-    const skillIds =
-      key in TIER_DEBUFFS ? TIER_DEBUFFS[key as keyof typeof TIER_DEBUFFS] : [Number(key)];
+    const keys =
+      key in TIER_DEBUFFS ? TIER_DEBUFFS[key as keyof typeof TIER_DEBUFFS].map(String) : [key];
 
-    for (const skillId of skillIds) {
-      if (owners > 0 && Number.isSafeInteger(skillId) && skillId > 0) debuffs[skillId] = owners;
+    for (const countKey of keys) {
+      if (owners > 0 && COUNT_KEY.test(countKey)) debuffs[countKey] = owners;
     }
   }
 

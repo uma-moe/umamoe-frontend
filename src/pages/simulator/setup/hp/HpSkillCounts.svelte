@@ -55,6 +55,13 @@
     );
   }
 
+  function debuffDetail({ percent, late, firedBy }: CourseDebuff): string {
+    const taken = '−' + percent + '% HP';
+    if (firedBy) return taken + ', needs ' + firedBy;
+
+    return late ? taken + ', after the spurt check' : taken;
+  }
+
   const capitalized = (tier: string) => tier[0]!.toUpperCase() + tier.slice(1);
 
   // What one unique heals at its level.
@@ -257,11 +264,11 @@
           icon={skillIcon(debuff.icon)}
           label={debuff.name}
           name={debuff.name + ' from rivals'}
-          detail={'−' + debuff.percent + '% HP' + (debuff.late ? ', after the spurt check' : '')}
+          detail={debuffDetail(debuff)}
           max={OPPONENTS}
           bind:value={
-            () => plan.debuffs[debuff.skillId] ?? 0,
-            (count) => (plan.debuffs[debuff.skillId] = count)
+            () => plan.debuffs[debuff.countKey] ?? 0,
+            (count) => (plan.debuffs[debuff.countKey] = count)
           }
         />
       {/each}

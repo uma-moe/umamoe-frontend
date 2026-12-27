@@ -147,6 +147,8 @@ export interface StaminaDistribution {
   needed_max_hp: Array<number | null>;
   /** How much later she finished than in the same race with HP to spare; zero when she had enough. */
   hp_loss_seconds: number[];
+  /** For a Front Runner or Runaway: how many rivals share that style and can fight her for the lead. */
+  lead_rivals?: number[];
   rushed: boolean[];
   /** HP across the course: percentiles of the races at evenly spaced distances. */
   hp_band: { distance_m: number[]; p10: number[]; p50: number[]; p90: number[] };

@@ -20,6 +20,7 @@
   } from '@/lib/game-data/skills/skill-effects';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
+  import { RUNAWAY_SKILL_ID } from '@/pages/competitive/race-analysis/replay/speed-up-check';
   import { percent as fmtPct } from '@/pages/competitive/race-analysis/simulation/win-rates/estimate-format';
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
   import type { CourseDebuff } from '../../../setup/hp/hp-debuffs';
@@ -32,6 +33,8 @@
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
+  import HpLeadCases from './HpLeadCases.svelte';
+  import { leadCases } from './hp-lead';
   import { hpLedger } from './hp-ledger';
   import {
     hpPhaseBudget,
@@ -124,6 +127,11 @@
   const missing = $derived(needed && runner ? Math.round(needed - runner.stamina) : undefined);
   const options = $derived(
     result && runnerWithDistance ? hpOptions(result, runnerWithDistance) : []
+  );
+
+  const lead = $derived(result && runnerWithDistance ? leadCases(result, runnerWithDistance) : []);
+  const runaway = $derived(
+    runner?.style === 'Oonige' || umaSkills.some((skill) => skill.skillId === RUNAWAY_SKILL_ID)
   );
 
   /** Average share of her maximum HP that debuffs took. */
@@ -381,6 +389,13 @@
         </span>
       </div>
     </div>
+
+    {#if lead.length}
+      <HpLeadCases
+        cases={lead}
+        {runaway}
+      />
+    {/if}
 
     <HpAccuracy />
 

@@ -4,12 +4,15 @@ import { restoreHpCalculator } from './hp-calculator.svelte';
 describe('HP calculator setups from a code or this browser', () => {
   it('keeps the skill counts and race format', () => {
     const setup = restoreHpCalculator({
-      plan: { recovery: { gold: 1, white: 2 }, debuffs: { 201221: 2, 200861: 9 } },
+      plan: {
+        recovery: { gold: 1, white: 2 },
+        debuffs: { 201221: 2, 200861: 9, 'fired-201161': 1, nonsense: 1 }
+      },
       raceType: '14'
     });
 
     expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
-    expect(setup.plan.debuffs).toEqual({ 201221: 2, 200861: 6 });
+    expect(setup.plan.debuffs).toEqual({ 201221: 2, 200861: 6, 'fired-201161': 1 });
     expect(setup.raceType).toBe('14');
   });
 
