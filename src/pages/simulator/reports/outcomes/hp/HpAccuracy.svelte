@@ -3,18 +3,11 @@
   import { HP_ACCURACY } from './hp-accuracy';
 
   const races = HP_ACCURACY.races.toLocaleString('en-US');
-  /** Good odds, but not a sure thing: where it matters most that the figure holds. */
-  const likely = HP_ACCURACY.answers[3]!;
 </script>
 
 <Disclosure
   id="hp-accuracy"
   title="Can I trust this?"
-  description={'When it said ' +
-    likely.said +
-    '%, ' +
-    likely.held +
-    '% had enough HP in real CM fields'}
   compact
 >
   <div class="accuracy">
@@ -90,8 +83,8 @@
   }
   table {
     flex: 1 1 260px;
-    max-width: 440px;
     border-collapse: collapse;
+    table-layout: fixed;
     font-variant-numeric: tabular-nums;
   }
   th,

@@ -151,10 +151,8 @@
       <span class="kind">{kind}</span>
       {#each TIERS as tier}
         <HpCounter
-          compact
           {tier}
           icon={skillIcon(SKILL_ICONS[key][tier])}
-          label={tier}
           name={capitalized(tier) + ' ' + noun + ' skills'}
           detail={tierDetail(key, tier)}
           max={tier === 'unique' ? 2 : undefined}
@@ -240,6 +238,7 @@
   .table {
     --tile-height: 32px;
     display: grid;
+    grid-template-rows: var(--heading-row, auto);
     grid-template-columns: 84px repeat(3, minmax(0, 1fr));
     gap: 4px 6px;
     align-content: start;

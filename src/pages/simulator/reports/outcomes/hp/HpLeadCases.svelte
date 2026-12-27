@@ -1,4 +1,6 @@
 <script lang="ts">
+  import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import type { LeadCase } from './hp-lead';
   import { whole } from './hp-result';
 
@@ -9,8 +11,16 @@
 </script>
 
 <section class="lead">
-  <h3>Alone in front or not</h3>
-  <p>Two {style}s fight for the lead early in the race, and that burns HP.</p>
+  <header>
+    <h3>Alone in front or not</h3>
+    <InspectPopover
+      label="About the fight for the lead"
+      openOnHover
+    >
+      {#snippet trigger()}<InfoIcon />{/snippet}
+      <p>Two {style}s fight for the lead early in the race, and that burns HP.</p>
+    </InspectPopover>
+  </header>
   <table>
     <thead>
       <tr>
@@ -44,6 +54,11 @@
     font-size: 12px;
     line-height: 1.5;
   }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   h3,
   p {
     margin: 0;
@@ -53,12 +68,13 @@
     font-weight: 650;
   }
   p {
+    max-width: 34ch;
     color: var(--text-secondary);
   }
   table {
     width: 100%;
-    max-width: 560px;
     border-collapse: collapse;
+    table-layout: fixed;
   }
   th,
   td {

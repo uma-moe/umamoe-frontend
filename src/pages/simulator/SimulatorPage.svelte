@@ -457,6 +457,8 @@
   /* Her extra skills and her rivals' debuffs side by side, as one band of the form, spaced as SimSection spaces the
      bands above it. */
   .pair {
+    /* Both tables open with a row this high, so their counters line up. */
+    --heading-row: 26px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 20px;
@@ -469,8 +471,9 @@
     border-top: 0;
   }
   /* A narrow form: the two one above the other. */
-  @container sim-form (max-width: 720px) {
+  @container sim-form (max-width: 760px) {
     .pair {
+      --heading-row: auto;
       grid-template-columns: minmax(0, 1fr);
       gap: 12px;
     }

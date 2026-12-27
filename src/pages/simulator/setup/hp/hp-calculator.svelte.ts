@@ -91,6 +91,7 @@ export function restorePlan(saved: unknown): HpPlan {
     plan.simpleDebuffs[tier] = Math.min(OPPONENTS, count(simple?.[tier], 0));
 
   plan.debuffs = restoreDebuffs(data.debuffs);
+  plan.detailedDebuffs = data.detailedDebuffs === true;
   plan.debuffsHitHer = data.debuffsHitHer === true;
 
   return plan;

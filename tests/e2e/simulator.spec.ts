@@ -1726,17 +1726,17 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   await counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' }).fill('1');
   await expect(triggers).toContainText('Stamina Siphon ×1');
 
-  // By skill they wait behind a click, and the sprint debuff has no counter here.
+  // By skill they are counted instead, never on top. The sprint debuff has no counter here.
   await expect(siphon).toBeHidden();
-  await counts.getByRole('button', { name: 'Detailed debuffs' }).click();
+  await counts.getByRole('radio', { name: 'Detailed' }).click();
   await expect(siphon).toHaveValue('0');
-  await expect(counts).toContainText('−3% HP, after the spurt check');
   await expect(counts).not.toContainText('Sprint Drain');
+  await expect(page.getByText('Stamina Siphon ×1')).toBeHidden();
 
   await siphon.fill('2');
-  await expect(triggers).toContainText('Stamina Siphon ×3');
+  await expect(triggers).toContainText('Stamina Siphon ×2');
 
-  // The same counts can mean hits on her instead, and the page remembers which.
+  // The same counts can mean hits on her instead, and the page remembers both choices.
   await expect(counts.getByRole('radio', { name: 'Debuffs in race' })).toBeChecked();
   await counts.getByRole('radio', { name: 'Debuffs hitting her' }).click();
 
@@ -1744,14 +1744,17 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   await expect(siphon).toHaveValue('2');
   await expect(counts.getByRole('radio', { name: 'Debuffs hitting her' })).toBeChecked();
 
-  // Clearing the debuffs takes both kinds of counts, with a way back.
-  const gold = counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' });
   await counts.getByRole('button', { name: 'Clear HP debuffs', exact: true }).click();
-  await expect(gold).toHaveValue('0');
   await expect(siphon).toHaveValue('0');
   await counts.getByRole('button', { name: 'Undo clear HP debuffs', exact: true }).click();
-  await expect(gold).toHaveValue('1');
   await expect(siphon).toHaveValue('2');
+
+  // The counts by tier are still there.
+  await counts.getByRole('radio', { name: 'Simple' }).click();
+  await expect(counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' })).toHaveValue(
+    '1'
+  );
+  await expect(triggers).toContainText('Stamina Siphon ×1');
 });
 
 test('HP calculator races her many times and answers with how often she spurts at top speed', async ({

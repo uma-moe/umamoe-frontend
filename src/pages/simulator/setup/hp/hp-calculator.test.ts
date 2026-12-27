@@ -7,7 +7,8 @@ describe('HP calculator setups from a code or this browser', () => {
       plan: {
         recovery: { gold: 1, white: 2 },
         simpleDebuffs: { gold: 1, white: 9 },
-        debuffs: { 201221: 2, 200861: 9, 'fired-201161': 1, nonsense: 1 }
+        debuffs: { 201221: 2, 200861: 9, 'fired-201161': 1, nonsense: 1 },
+        detailedDebuffs: true
       },
       raceType: '14'
     });
@@ -15,6 +16,7 @@ describe('HP calculator setups from a code or this browser', () => {
     expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
     expect(setup.plan.simpleDebuffs).toEqual({ gold: 1, white: 6, unique: 0 });
     expect(setup.plan.debuffs).toEqual({ 201221: 2, 200861: 6, 'fired-201161': 1 });
+    expect(setup.plan.detailedDebuffs).toBe(true);
     expect(setup.raceType).toBe('14');
   });
 
@@ -39,6 +41,7 @@ describe('HP calculator setups from a code or this browser', () => {
 
     expect(setup.plan.simpleDebuffs).toEqual({ gold: 2, white: 0, unique: 0 });
     expect(setup.plan.debuffs).toEqual({});
+    expect(setup.plan.detailedDebuffs).toBe(false);
     expect(setup.plan).not.toHaveProperty('positionFight');
     expect(setup).not.toHaveProperty('fullSpurt');
   });

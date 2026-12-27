@@ -28,8 +28,9 @@ export interface HpPlan {
   green: Record<StatKey, { gold: number; white: number }>;
   /** HP debuffs the other two teams bring: how many of their runners own one, by tier. */
   simpleDebuffs: SkillCounts;
-  /** More of them by skill, under its `countKey`. */
+  /** The same by skill, under its `countKey`. Only one of the two counts, see `detailedDebuffs`. */
   debuffs: Record<string, number>;
+  detailedDebuffs: boolean;
   /** The counts are debuffs that hit her in every race instead, whoever owns them. */
   debuffsHitHer: boolean;
 }
@@ -66,6 +67,7 @@ export function createHpPlan(): HpPlan {
     ) as HpPlan['green'],
     simpleDebuffs: counts(),
     debuffs: {},
+    detailedDebuffs: false,
     debuffsHitHer: false
   };
 }

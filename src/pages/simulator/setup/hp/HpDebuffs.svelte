@@ -2,17 +2,15 @@
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
-  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
   import { OPPONENTS } from '../../requests/stamina-request';
   import SimSection from '../../shell/SimSection.svelte';
   import HpCounter from './HpCounter.svelte';
   import { hpCalculator } from './hp-calculator.svelte';
-  import { simpleDebuffs, type CourseDebuff } from './hp-debuffs';
-  import type { HpPlan } from './hp-plan';
+  import { broughtDebuffs, simpleDebuffs, type CourseDebuff } from './hp-debuffs';
+  import { createHpPlan, type HpPlan } from './hp-plan';
 
-  /** The HP debuffs of her rivals: by tier, with a list by skill to add to them. */
   interface Props {
     /** The HP debuffs rivals can use on her in the chosen race. */
     debuffs: CourseDebuff[];
@@ -28,25 +26,12 @@
     ['unique', 'Unique']
   ] as const;
 
-  /** Players mean either by a number of debuffs. */
-  const READINGS = [
-    { value: 'race', label: 'Debuffs in race' },
-    { value: 'her', label: 'Debuffs hitting her' }
-  ];
-
   const plan = $derived(hpCalculator.plan);
   const simple = $derived(simpleDebuffs(debuffs, distanceType));
-  /** Debuffs of this race counted by skill. */
-  const detailed = $derived(
-    debuffs.reduce((sum, { countKey }) => sum + (plan.debuffs[countKey] ?? 0), 0)
-  );
-  let detailsOpen = $state(Object.keys(hpCalculator.plan.debuffs).length > 0);
+  const counted = $derived(broughtDebuffs(debuffs, distanceType, plan).length > 0);
+  const late = $derived(debuffs.filter((debuff) => debuff.late));
+  const fired = $derived(debuffs.filter((debuff) => debuff.firedBy));
 
-  const counted = $derived(
-    [...Object.values(plan.simpleDebuffs), ...Object.values(plan.debuffs)].some(
-      (count) => count > 0
-    )
-  );
   let cleared = $state<Pick<HpPlan, 'simpleDebuffs' | 'debuffs'> | null>(null);
 
   // Once something is counted again, Undo would throw it away, so it goes.
@@ -56,8 +41,9 @@
 
   function clear() {
     cleared = $state.snapshot({ simpleDebuffs: plan.simpleDebuffs, debuffs: plan.debuffs });
-    plan.simpleDebuffs = { gold: 0, white: 0, unique: 0 };
-    plan.debuffs = {};
+
+    if (plan.detailedDebuffs) plan.debuffs = {};
+    else plan.simpleDebuffs = createHpPlan().simpleDebuffs;
   }
 
   function undo() {
@@ -67,18 +53,13 @@
     cleared = null;
   }
 
-  function detail({ percent, late, firedBy }: CourseDebuff): string {
-    const taken = '−' + percent + '% HP';
-    if (firedBy) return taken + ', needs ' + firedBy;
-
-    return late ? taken + ', after the spurt check' : taken;
-  }
+  const taken = (debuff?: CourseDebuff) => (debuff ? '−' + debuff.percent + '%' : undefined);
+  const names = (some: CourseDebuff[]) => some.map(({ name }) => name).join(' and ');
 </script>
 
 <SimSection
   number={4}
   title="HP debuffs"
-  note={plan.debuffsHitHer ? 'how many of each hit her' : 'how many of 6 opponents own each'}
 >
   {#snippet actions()}
     <InspectPopover
@@ -87,24 +68,27 @@
       align="end"
     >
       {#snippet trigger()}<InfoIcon />{/snippet}
-      <p class="about">
+      <div class="about">
         {#if plan.debuffsHitHer}
-          Every debuff counted here hits her in every race.
+          <p>Count how many of each hit her. They do in every race.</p>
         {:else}
-          Rivals use the debuffs counted here as in any race, so some miss her. A debuff never hits
-          its owner's own team, so leave out what your team brings.
+          <p>
+            Count how many of her 6 opponents own each. They use them as in any race, so some miss
+            her. Leave out what her own team brings, it never hits her.
+          </p>
         {/if}
-      </p>
+        {#if plan.detailedDebuffs}
+          {#if late.length}
+            <p>{names(late)} hit after the spurt check.</p>
+          {/if}
+          {#if fired.length}
+            <p>{names(fired)} only work here with {fired[0]?.firedBy}.</p>
+          {/if}
+        {:else}
+          <p>Gold, white and unique each stand for the usual debuff at this distance.</p>
+        {/if}
+      </div>
     </InspectPopover>
-    <SegmentedControl
-      compact
-      label="What the debuff counts mean"
-      options={READINGS}
-      bind:value={
-        () => (plan.debuffsHitHer ? 'her' : 'race'),
-        (reading) => (plan.debuffsHitHer = reading === 'her')
-      }
-    />
     {#if cleared && !counted}
       <Button
         variant="ghost"
@@ -128,25 +112,36 @@
     {/if}
   {/snippet}
   <div class="debuffs">
-    {#each TIERS as [tier, label] (tier)}
-      {@const debuff = simple[tier]}
-      <HpCounter
-        {tier}
-        icon={skillIcon(debuff?.icon)}
-        {label}
-        name={label + ' HP debuffs from rivals'}
-        detail={debuff ? debuff.name + ', ' + detail(debuff) : 'None at this distance'}
-        max={OPPONENTS}
-        bind:value={plan.simpleDebuffs[tier]}
+    <div class="switches">
+      <SegmentedControl
+        compact
+        label="How to count debuffs"
+        options={[
+          { value: 'simple', label: 'Simple' },
+          { value: 'detailed', label: 'Detailed' }
+        ]}
+        bind:value={
+          () => (plan.detailedDebuffs ? 'detailed' : 'simple'),
+          (view) => {
+            plan.detailedDebuffs = view === 'detailed';
+            cleared = null;
+          }
+        }
       />
-    {/each}
-    <Disclosure
-      id="hp-detailed-debuffs"
-      title="Detailed debuffs"
-      description={detailed ? detailed + ' counted' : 'by skill, on top of the ones above'}
-      compact
-      bind:open={detailsOpen}
-    >
+      <SegmentedControl
+        compact
+        label="What the debuff counts mean"
+        options={[
+          { value: 'race', label: 'Debuffs in race', short: 'In race' },
+          { value: 'her', label: 'Debuffs hitting her', short: 'Hitting her' }
+        ]}
+        bind:value={
+          () => (plan.debuffsHitHer ? 'her' : 'race'),
+          (reading) => (plan.debuffsHitHer = reading === 'her')
+        }
+      />
+    </div>
+    {#if plan.detailedDebuffs}
       <div class="detailed">
         {#each debuffs as debuff (debuff.skillId)}
           <HpCounter
@@ -154,7 +149,7 @@
             icon={skillIcon(debuff.icon)}
             label={debuff.name}
             name={debuff.name + ' from rivals'}
-            detail={detail(debuff)}
+            detail={taken(debuff)}
             max={OPPONENTS}
             bind:value={
               () => plan.debuffs[debuff.countKey] ?? 0,
@@ -163,32 +158,89 @@
           />
         {/each}
       </div>
-    </Disclosure>
+    {:else}
+      <div class="simple">
+        {#each TIERS as [tier, title] (tier)}
+          <span class="kind">{title}</span>
+          <HpCounter
+            {tier}
+            icon={skillIcon(simple[tier]?.icon)}
+            label={simple[tier]?.name ?? 'None at this distance'}
+            name={title + ' HP debuffs from rivals'}
+            detail={taken(simple[tier])}
+            max={OPPONENTS}
+            bind:value={plan.simpleDebuffs[tier]}
+          />
+        {/each}
+      </div>
+    {/if}
   </div>
 </SimSection>
 
 <style>
   .debuffs,
-  .detailed {
-    --tile-height: 32px;
+  .simple,
+  .detailed,
+  .switches {
     display: grid;
     gap: 4px 6px;
+  }
+  .debuffs {
+    --tile-height: 32px;
+    container: hp-debuffs / inline-size;
+  }
+  .simple {
+    grid-template-columns: 84px minmax(0, 1fr);
+    align-items: center;
   }
   .detailed {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .detailed > :global(:last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
+  }
+  .switches {
+    grid-template-columns: repeat(2, minmax(max-content, 1fr));
+  }
+  .switches :global(.segments) {
+    width: 100%;
+  }
+  .switches :global(button) {
+    flex: 1;
+  }
+  .kind {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
   .about {
-    max-width: 34ch;
-    margin: 0;
+    display: grid;
+    gap: 6px;
+    max-width: 36ch;
     font-size: 12px;
     line-height: 1.5;
     color: var(--text-secondary);
   }
-  /* A phone: the design system's control height. */
+  .about p {
+    margin: 0;
+  }
+  /* Names before icons, in all rows alike. */
+  @container hp-debuffs (min-width: 450px) and (max-width: 600px) {
+    .detailed :global(.icon) {
+      display: none;
+    }
+  }
+  @container hp-debuffs (max-width: 380px) {
+    .simple :global(.icon) {
+      display: none;
+    }
+  }
   @media (max-width: 767px) {
-    .debuffs,
-    .detailed {
+    .debuffs {
       --tile-height: var(--control-height);
+    }
+    .simple {
+      grid-template-columns: 76px minmax(0, 1fr);
     }
     .detailed {
       grid-template-columns: minmax(0, 1fr);

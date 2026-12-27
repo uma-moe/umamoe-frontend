@@ -3,7 +3,7 @@ import type { ConditionTerm } from '@/lib/game-data/skills/skill-conditions';
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import { isEvoSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import { settledValue, type HpRaceFacts } from '../../reports/outcomes/hp/hp-untriggered';
-import { OPPONENTS, type StaminaEffectInput } from '../../requests/stamina-request';
+import type { StaminaEffectInput } from '../../requests/stamina-request';
 import type { HpPlan, SkillCounts } from './hp-plan';
 
 /** An HP debuff rivals can use on her in a race. */
@@ -176,19 +176,21 @@ export function simpleDebuffs(
   );
 }
 
-/** The race's debuffs that are counted, by tier and by skill together. Every opponent has one of a skill at most. */
+/** The race's debuffs that are counted, by tier or by skill, whichever the plan uses. */
 export function broughtDebuffs(
   debuffs: CourseDebuff[],
   distanceType: number,
-  plan: Pick<HpPlan, 'simpleDebuffs' | 'debuffs'>
+  plan: Pick<HpPlan, 'simpleDebuffs' | 'debuffs' | 'detailedDebuffs'>
 ): CountedDebuff[] {
   const simple = simpleDebuffs(debuffs, distanceType);
 
   return debuffs.flatMap((debuff) => {
     const tier = TIERS.find((tier) => simple[tier] === debuff);
-    const count = (plan.debuffs[debuff.countKey] ?? 0) + (tier ? plan.simpleDebuffs[tier] : 0);
+    const bySkill = plan.debuffs[debuff.countKey] ?? 0;
+    const byTier = tier ? plan.simpleDebuffs[tier] : 0;
+    const count = plan.detailedDebuffs ? bySkill : byTier;
 
-    return count > 0 ? [{ ...debuff, count: Math.min(OPPONENTS, count) }] : [];
+    return count > 0 ? [{ ...debuff, count }] : [];
   });
 }
 
