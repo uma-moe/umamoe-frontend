@@ -465,7 +465,7 @@ test('inspects a pair and carries both pins into Career Helper', async ({ page }
   });
   await expect(page.getByText('P1 / Mejiro McQueen', { exact: true })).toBeVisible();
   await expect(page.getByText('P2 / Oguri Cap', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Good whites 1\/\d+ \/ Direct uniques 1\/1/)).toBeVisible();
+  await expect(page.getByText(/Target whites 1\/\d+ \/ Direct uniques 1\/1/)).toBeVisible();
   await expect(page.getByText('Triumphant Pulse', { exact: true })).toBeVisible();
   await expect(page.locator('.spark--green.matched')).toContainText('Triumphant Pulse');
   await expectPickerFits(page);
@@ -512,7 +512,7 @@ test('targets a rolled unique in place and counts shared white sparks once', asy
 
   await expect(oguri.getByRole('heading', { name: /Oguri Cap/ })).toBeVisible();
   await expect(details.getByLabel(/^5 star Groundwork/)).toBeVisible();
-  await expect(details.getByText(/^Good whites\s*1\/[1-9]\d*$/)).toBeVisible();
+  await expect(details.getByText(/^Target whites\s*1\/[1-9]\d*$/)).toBeVisible();
   await expect(details).not.toContainText('Uniques');
   const fit = details.getByRole('button', { name: /Build fit/ });
   await fit.click();
@@ -529,7 +529,7 @@ test('targets a rolled unique in place and counts shared white sparks once', asy
   await expect(breakdown).toContainText('Target uniques on parents');
   await expect(details.locator('.target-sparks')).toContainText(/P2.*Triumphant Pulse/);
   await expect(oguri.locator('.spark--green.matched')).toContainText('Triumphant Pulse');
-  await expect(details.getByText(/^Good whites\s*1\/[1-9]\d*$/)).toBeVisible();
+  await expect(details.getByText(/^Target whites\s*1\/[1-9]\d*$/)).toBeVisible();
 });
 
 test('recovers from an empty search and keeps one parent from a pair', async ({ page }) => {

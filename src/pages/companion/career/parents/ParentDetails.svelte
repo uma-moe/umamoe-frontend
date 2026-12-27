@@ -219,7 +219,7 @@
         </button>
       </h3>
       <div>
-        <span>{whites.length ? 'Good whites' : 'Whites'}</span>
+        <span>{whites.length ? 'Target whites' : 'Whites'}</span>
         <strong class:match={candidate.goodWhiteCount > 0}>
           {whites.length
             ? candidate.goodWhiteCount + '/' + whites.length
@@ -422,8 +422,9 @@
         <InspectPopover label="How spark matches are counted">
           {#snippet trigger()}<InfoIcon />{/snippet}
           <p>
-            Good whites count each {skillTier.core}, {skillTier.bonus} or selected white spark once across
-            the lineage. Build fit rewards the green sparks you selected when direct parents rolled them.
+            Target whites count each {skillTier.core}, {skillTier.bonus} or selected white spark once
+            across the lineage. Build fit rewards the green sparks you selected when direct parents rolled
+            them.
           </p>
           <p>
             {#if loop}

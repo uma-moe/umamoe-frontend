@@ -135,7 +135,7 @@ export function pinnedSparkMatches(
 
   const labels = [];
   if (targets.white.length)
-    labels.push('Good whites ' + count(targets.white, 'ancestorWhiteFactorIds'));
+    labels.push('Target whites ' + count(targets.white, 'ancestorWhiteFactorIds'));
   if (targets.green?.length)
     labels.push('Direct uniques ' + count(targets.green, 'ownGreenFactorIds'));
   return labels.join(' / ');

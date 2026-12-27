@@ -257,7 +257,7 @@
   >
     {#snippet trigger()}<InfoIcon />{/snippet}
     <p>
-      Good whites count distinct sparks from your {skillTier.core} and {skillTier.bonus} lists and selected
+      Target whites count distinct sparks from your {skillTier.core} and {skillTier.bonus} lists and selected
       white targets. Best fit scores affinity and your selected spark categories. Only a direct parent
       with the requested green spark earns points for that unique. Open Build fit in Details to see the
       points.
@@ -265,7 +265,7 @@
     {#if loop}
       <p>
         Parent Loop favors white sparks that more parents and grandparents have. A 3× spark is on
-        three veterans. It counts once under Good whites and once under On 2+ veterans.
+        three veterans. It counts once under Target whites and once under On 2+ veterans.
       </p>
     {:else}
       <p>
@@ -384,7 +384,7 @@
             <span class:matched={candidate.goodWhiteCount > 0}>
               {#if whiteCount}
                 <small>
-                  <span class="qualifier">Good</span>
+                  <span class="qualifier">Target</span>
                   whites
                 </small>
                 <strong>{candidate.goodWhiteCount}/{whiteCount}</strong>

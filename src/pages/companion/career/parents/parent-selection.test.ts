@@ -66,7 +66,7 @@ describe('pinned spark matches', () => {
     };
 
     expect(pinnedSparkMatches([first, second], targets)).toBe(
-      'Good whites 2/3 / Direct uniques 1/2'
+      'Target whites 2/3 / Direct uniques 1/2'
     );
   });
 
@@ -78,8 +78,10 @@ describe('pinned spark matches', () => {
       ancestorWhiteFactorIds: undefined
     };
 
-    expect(pinnedSparkMatches([known, legacy], targets)).toBe('Good whites - / Direct uniques -');
-    expect(pinnedSparkMatches([known, null], targets)).toBe('Good whites 0/3 / Direct uniques 0/2');
+    expect(pinnedSparkMatches([known, legacy], targets)).toBe('Target whites - / Direct uniques -');
+    expect(pinnedSparkMatches([known, null], targets)).toBe(
+      'Target whites 0/3 / Direct uniques 0/2'
+    );
     expect(pinnedSparkMatches([null, null], targets)).toBe('');
   });
 });
