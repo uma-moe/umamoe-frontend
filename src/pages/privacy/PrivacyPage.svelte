@@ -10,6 +10,7 @@
   const links = [
     ['overview', 'Overview'],
     ['information-collection', 'Data We Collect'],
+    ['companion', 'Umapyon Companion'],
     ['accounts', 'Accounts & Authentication'],
     ['cookies', 'Cookies'],
     ['advertising', 'Advertising'],
@@ -80,7 +81,7 @@
   <div class="privacy-page">
     <PageHeading
       title="Privacy Policy"
-      description="Last updated: December 1, 2026"
+      description="Last updated: December 27, 2026"
     />
     <div class="policy-content">
       {#if privacyNotice}
@@ -208,6 +209,66 @@
           <li>We do not collect detailed behavioral profiles.</li>
           <li>We do not collect precise location data.</li>
         </ul>
+      </section>
+
+      <section id="companion">
+        <h2>
+          <Icon
+            name="database"
+            size={20}
+          />Umapyon Companion
+        </h2>
+        <p>
+          Umapyon is an optional desktop app. This section applies only if you install it and
+          connect it to your uma.moe account.
+        </p>
+        <h3>Game Data It Uploads</h3>
+        <ul>
+          <li>
+            Your trainer profile, currency totals, rewards, scouts, support cards, characters,
+            titles, trophies and veterans.
+          </li>
+          <li>Finished careers with the choices and stats of each turn.</li>
+          <li>
+            Champions Meeting, League of Heroes and event results, and recorded Champions Meeting,
+            Room Match and Team Trials races. Races and rankings can contain the trainer names and
+            runners of other players.
+          </li>
+        </ul>
+        <p>
+          You choose which of these are stored in the sync settings on the companion page. The app
+          never uploads your game login, your game session or your game password.
+        </p>
+        <h3>Verified Careers</h3>
+        <p>
+          We check whether the turns of an uploaded career fit together. A career that fails this
+          check, or that comes from an outdated version of the app, is shown as unverified and can
+          be deleted 30 days after the upload.
+        </p>
+        <h3>Installation Key</h3>
+        <p>
+          On the first upload the app creates a random key and registers its public half with your
+          uma.moe account. We use it to recognize uploads from that installation and to notice
+          uploads that were changed on the way. The key is not derived from your hardware or your
+          operating system. We store the public key, the device label, and when it was created and
+          last used. You can see each installation under Companion Sessions in your settings and
+          revoke it there. It is deleted with your account.
+        </p>
+        <h3>Official Server Check</h3>
+        <p>
+          While the game runs, the app checks on your computer that the game talks to the official
+          game servers. For this it looks at the server address the game uses, the address settings
+          of your computer and known redirect tools inside the game. Uploads carry only the result
+          of this check.
+        </p>
+        <h3>Crash Reports</h3>
+        <p>
+          If the app or its game module crashes, the app sends a report with the error, the end of
+          its own log, the app version, the game edition and the operating system version. Windows
+          user names and access tokens are removed first. Reports are on by default and can be
+          turned off in the app under Settings, Send crash reports. We store them and post a summary
+          to a private team channel.
+        </p>
       </section>
 
       <section id="accounts">
