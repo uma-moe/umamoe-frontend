@@ -316,7 +316,7 @@ describe('career-sparks scoring, readiness, reroll odds, and comparison', () => 
       [100401, 3]
     ]);
     expect(odds.whiteCandidates.find((skill) => skill.key === key)?.procPct).toBe(53.2);
-    expect(odds.moreNeededOneRollPct).toBe(53.2);
+    expect(odds.betterTargetsOneRollPct).toBe(53.2);
     expect(odds.expectedWhites).toBe(0.7);
   });
 
@@ -327,7 +327,7 @@ describe('career-sparks scoring, readiness, reroll odds, and comparison', () => 
     });
 
     expect(odds.rerollsRemaining).toBe(0);
-    expect(odds.moreNeededRemainingPct).toBe(0);
+    expect(odds.betterTargetsRemainingPct).toBe(0);
     expect(odds.lineage.parents).toEqual([]);
   });
 
@@ -1723,7 +1723,7 @@ describe('loop-aware spark scoring, presets, readiness, and persistence', () => 
     expect(odds.expectedNeededHits).toBeCloseTo(1.0, 1);
     expect(odds.neededTargetBuckets[1]!.isOriginal).toBe(true);
     expect(odds.neededTargetBuckets[2]!.isCandidate).toBe(true);
-    expect(odds.moreNeededOneRollPct).toBeCloseTo(odds.neededTargetBuckets[3]!.cumAtLeastPct, 1);
-    expect(odds.moreNeededRemainingPct).toBeGreaterThan(odds.moreNeededOneRollPct);
+    expect(odds.betterTargetsOneRollPct).toBeCloseTo(odds.neededTargetBuckets[3]!.cumAtLeastPct, 1);
+    expect(odds.betterTargetsRemainingPct).toBeGreaterThan(odds.betterTargetsOneRollPct);
   });
 });
