@@ -44,25 +44,13 @@ function restoreRaceType(saved: string): string {
   return listed ? saved : '0';
 }
 
-/** Debuffs used to be counted by tier. These are the skills a tier stood for, one per distance; the race picks. */
-const TIER_DEBUFFS = {
-  gold: [201021, 201161, 201221],
-  white: [201022, 201162, 201222],
-  unique: [110301]
-} as const;
-
 const COUNT_KEY = new RegExp('^(' + FIRED_PREFIX + ')?[1-9][0-9]*$');
 
 function restoreDebuffs(saved: unknown): HpPlan['debuffs'] {
   const debuffs: HpPlan['debuffs'] = {};
-  for (const [key, value] of Object.entries(record(saved) ?? {})) {
+  for (const [countKey, value] of Object.entries(record(saved) ?? {})) {
     const owners = Math.min(OPPONENTS, count(value, 0));
-    const keys =
-      key in TIER_DEBUFFS ? TIER_DEBUFFS[key as keyof typeof TIER_DEBUFFS].map(String) : [key];
-
-    for (const countKey of keys) {
-      if (owners > 0 && COUNT_KEY.test(countKey)) debuffs[countKey] = owners;
-    }
+    if (owners > 0 && COUNT_KEY.test(countKey)) debuffs[countKey] = owners;
   }
 
   return debuffs;
@@ -96,6 +84,11 @@ export function restorePlan(saved: unknown): HpPlan {
         white: count(item.white, 0)
       };
   }
+
+  // Older setups count debuffs by tier only, where the ones by skill are now.
+  const simple = record(data.simpleDebuffs) ?? record(data.debuffs);
+  for (const tier of ['gold', 'white', 'unique'] as const)
+    plan.simpleDebuffs[tier] = Math.min(OPPONENTS, count(simple?.[tier], 0));
 
   plan.debuffs = restoreDebuffs(data.debuffs);
   plan.debuffsHitHer = data.debuffsHitHer === true;

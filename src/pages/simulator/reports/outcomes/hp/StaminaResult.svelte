@@ -23,7 +23,7 @@
   import { RUNAWAY_SKILL_ID } from '@/pages/competitive/race-analysis/replay/speed-up-check';
   import { percent as fmtPct } from '@/pages/competitive/race-analysis/simulation/win-rates/estimate-format';
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
-  import type { CourseDebuff } from '../../../setup/hp/hp-debuffs';
+  import type { CountedDebuff } from '../../../setup/hp/hp-debuffs';
   import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
   import type { StaminaResult } from '../../../simulator-repository';
   import type { SimulatorUma } from '../../../simulator-uma';
@@ -82,7 +82,7 @@
     plan?: HpPlan;
     markers?: PlanMarker[];
     /** HP debuffs the other two teams brought. */
-    debuffs?: Array<CourseDebuff & { count: number }>;
+    debuffs?: CountedDebuff[];
     course?: RaceCourse;
     /** The ground, weather and season the result ran in, as the simulator numbers them. */
     conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import type { SkillData } from '@/lib/game-data/skills/skills';
-import { broughtDebuffs, courseDebuffs, landedDebuffs } from './hp-debuffs';
+import { broughtDebuffs, courseDebuffs, landedDebuffs, simpleDebuffs } from './hp-debuffs';
 
 const PACE_CHASER = 2;
 const FRONT_RUNNER = 1;
+const MILE = 2;
+const LONG = 4;
+const none = { gold: 0, white: 0, unique: 0 };
 const long = {
   runningStyle: PACE_CHASER,
   distanceType: 4,
@@ -78,10 +81,10 @@ describe('HP debuffs rivals can use on her', () => {
     });
     expect(listed.filter(({ firedBy }) => firedBy)).toHaveLength(1);
     // Those counted for a race it works in on its own stay there.
-    expect(broughtDebuffs(listed, { 201161: 3 })).toEqual([]);
-    expect(broughtDebuffs(listed, { 'fired-201161': 2 })).toMatchObject([
-      { skillId: 201161, count: 2 }
-    ]);
+    const brought = (debuffs: Record<string, number>) =>
+      broughtDebuffs(listed, LONG, { simpleDebuffs: none, debuffs });
+    expect(brought({ 201161: 3 })).toEqual([]);
+    expect(brought({ 'fired-201161': 2 })).toMatchObject([{ skillId: 201161, count: 2 }]);
     expect(listed.map(({ name }) => name)).not.toContain('Trick');
   });
 
@@ -96,7 +99,10 @@ describe('HP debuffs rivals can use on her', () => {
   });
 
   it('lands counted debuffs on her in the part of the race they fire in', () => {
-    const counted = broughtDebuffs(courseDebuffs(catalog, effects, long), { 201221: 3, 201441: 1 });
+    const counted = broughtDebuffs(courseDebuffs(catalog, effects, long), LONG, {
+      simpleDebuffs: none,
+      debuffs: { 201221: 3, 201441: 1 }
+    });
 
     expect(landedDebuffs(counted, 3000)).toEqual([
       { count: 3, hpPercent: -1, startDistanceM: 500, endDistanceM: 2000 },
@@ -107,8 +113,29 @@ describe('HP debuffs rivals can use on her', () => {
   it('brings only counted debuffs that work in the race', () => {
     const listed = courseDebuffs(catalog, effects, long);
 
-    const brought = broughtDebuffs(listed, { 201221: 3, 201222: 0, 201161: 3 });
+    const brought = broughtDebuffs(listed, LONG, {
+      simpleDebuffs: none,
+      debuffs: { 201221: 3, 201222: 0, 201161: 3 }
+    });
 
     expect(brought.map(({ skillId, count }) => [skillId, count])).toEqual([[201221, 3]]);
+  });
+
+  it('counts a tier as the usual skill of the distance, on top of the same skill counted by name', () => {
+    const listed = courseDebuffs(catalog, effects, long);
+    const mile = courseDebuffs(catalog, effects, { ...long, distanceType: MILE });
+
+    const brought = broughtDebuffs(listed, LONG, {
+      simpleDebuffs: { gold: 5, white: 2, unique: 0 },
+      debuffs: { 201221: 3 }
+    });
+
+    // One of a skill for each of the six opponents at most.
+    expect(brought.map(({ name, count }) => [name, count])).toEqual([
+      ['Stamina Siphon', 6],
+      ['Stamina Eater', 2]
+    ]);
+    expect(simpleDebuffs(mile, MILE).gold?.name).toBe('All-Seeing Eyes');
+    expect(simpleDebuffs(mile, MILE).white).toBeUndefined();
   });
 });

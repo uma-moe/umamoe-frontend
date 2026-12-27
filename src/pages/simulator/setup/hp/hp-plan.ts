@@ -26,7 +26,9 @@ export interface HpPlan {
   accel: SkillCounts;
   /** Green skills: ◎ and gold add 60 to a stat, ○ adds 40. */
   green: Record<StatKey, { gold: number; white: number }>;
-  /** HP debuffs the other two teams bring, by `countKey`: how many of their runners own each skill. */
+  /** HP debuffs the other two teams bring: how many of their runners own one, by tier. */
+  simpleDebuffs: SkillCounts;
+  /** More of them by skill, under its `countKey`. */
   debuffs: Record<string, number>;
   /** The counts are debuffs that hit her in every race instead, whoever owns them. */
   debuffsHitHer: boolean;
@@ -62,6 +64,7 @@ export function createHpPlan(): HpPlan {
     green: Object.fromEntries(
       STAT_KEYS.map((key) => [key, { gold: 0, white: 0 }])
     ) as HpPlan['green'],
+    simpleDebuffs: counts(),
     debuffs: {},
     debuffsHitHer: false
   };

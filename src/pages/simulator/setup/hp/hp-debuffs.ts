@@ -3,8 +3,8 @@ import type { ConditionTerm } from '@/lib/game-data/skills/skill-conditions';
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import { isEvoSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import { settledValue, type HpRaceFacts } from '../../reports/outcomes/hp/hp-untriggered';
-import type { StaminaEffectInput } from '../../requests/stamina-request';
-import type { SkillCounts } from './hp-plan';
+import { OPPONENTS, type StaminaEffectInput } from '../../requests/stamina-request';
+import type { HpPlan, SkillCounts } from './hp-plan';
 
 /** An HP debuff rivals can use on her in a race. */
 export interface CourseDebuff {
@@ -23,6 +23,8 @@ export interface CourseDebuff {
   /** The skill its owner needs to cast it here, when its own conditions rule this race out. */
   firedBy?: string;
 }
+
+export type CountedDebuff = CourseDebuff & { count: number };
 
 const HP_EFFECT = 9;
 const TARGETS_SELF = 1;
@@ -152,23 +154,46 @@ export function courseDebuffs(
   );
 }
 
-/** The debuffs of the race someone counted, with how many opponents bring each. */
+const TIERS = ['gold', 'white', 'unique'] as const;
+/** The skill a tier stands for on a sprint, mile, medium and long course. */
+const SIMPLE_DEBUFFS = {
+  gold: [201021, 201441, 201161, 201221],
+  white: [201022, 201442, 201162, 201222],
+  unique: [110301, 110301, 110301, 110301]
+} as const;
+
+/** What one debuff of each tier is in a race of `distanceType`, where the game data has it. */
+export function simpleDebuffs(
+  debuffs: CourseDebuff[],
+  distanceType: number
+): Partial<Record<keyof SkillCounts, CourseDebuff>> {
+  return Object.fromEntries(
+    TIERS.map((tier) => {
+      const skillId = SIMPLE_DEBUFFS[tier][distanceType - 1];
+
+      return [tier, debuffs.find((debuff) => debuff.skillId === skillId && !debuff.firedBy)];
+    })
+  );
+}
+
+/** The race's debuffs that are counted, by tier and by skill together. Every opponent has one of a skill at most. */
 export function broughtDebuffs(
   debuffs: CourseDebuff[],
-  counts: Record<string, number>
-): Array<CourseDebuff & { count: number }> {
-  return debuffs.flatMap((debuff) => {
-    const count = counts[debuff.countKey] ?? 0;
+  distanceType: number,
+  plan: Pick<HpPlan, 'simpleDebuffs' | 'debuffs'>
+): CountedDebuff[] {
+  const simple = simpleDebuffs(debuffs, distanceType);
 
-    return count > 0 ? [{ ...debuff, count }] : [];
+  return debuffs.flatMap((debuff) => {
+    const tier = TIERS.find((tier) => simple[tier] === debuff);
+    const count = (plan.debuffs[debuff.countKey] ?? 0) + (tier ? plan.simpleDebuffs[tier] : 0);
+
+    return count > 0 ? [{ ...debuff, count: Math.min(OPPONENTS, count) }] : [];
   });
 }
 
 /** Counted debuffs as HP changes that land on her in every race, each somewhere in its window. */
-export function landedDebuffs(
-  counted: Array<CourseDebuff & { count: number }>,
-  distance: number
-): StaminaEffectInput[] {
+export function landedDebuffs(counted: CountedDebuff[], distance: number): StaminaEffectInput[] {
   return counted.map(({ count, percent, window: [from, to] }) => ({
     count,
     hpPercent: -percent,

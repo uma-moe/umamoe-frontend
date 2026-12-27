@@ -4,6 +4,7 @@
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
   import HpCounter from './HpCounter.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -21,7 +22,7 @@
     uniqueRecovery,
     type HpPlan
   } from './hp-plan';
-  import type { CourseDebuff } from './hp-debuffs';
+  import { simpleDebuffs, type CourseDebuff } from './hp-debuffs';
   import { OPPONENTS } from '../../requests/stamina-request';
 
   /**
@@ -31,13 +32,21 @@
   interface Props {
     /** The HP debuffs rivals can use on her in the chosen race. */
     debuffs: CourseDebuff[];
+    /** Sprint, mile, medium or long, 1 to 4. */
+    distanceType: number;
     /** How many skills her build has; the simulator races those itself. */
     skillCount?: number;
   }
 
-  let { debuffs, skillCount = 0 }: Props = $props();
+  let { debuffs, distanceType, skillCount = 0 }: Props = $props();
 
   const plan = $derived(hpCalculator.plan);
+  const simple = $derived(simpleDebuffs(debuffs, distanceType));
+  /** Debuffs of this race counted by skill. */
+  const detailed = $derived(
+    debuffs.reduce((sum, { countKey }) => sum + (plan.debuffs[countKey] ?? 0), 0)
+  );
+  let detailsOpen = $state(Object.keys(hpCalculator.plan.debuffs).length > 0);
   const KINDS = [
     ['recovery', 'Recovery', 'recovery'],
     ['speed', 'Velocity', 'velocity'],
@@ -75,10 +84,13 @@
   const uniqueHeal = $derived(Math.round(uniqueRecovery(plan) * 100) / 100);
 
   // Clear takes every count back to none, green skills too, with a way back.
-  type Counts = Pick<HpPlan, 'recovery' | 'speed' | 'accel' | 'debuffs' | 'green'>;
+  type Counts = Pick<
+    HpPlan,
+    'recovery' | 'speed' | 'accel' | 'simpleDebuffs' | 'debuffs' | 'green'
+  >;
 
   let cleared = $state<Counts | null>(null);
-  const groups = $derived([plan.recovery, plan.speed, plan.accel]);
+  const groups = $derived([plan.recovery, plan.speed, plan.accel, plan.simpleDebuffs]);
   const greens = $derived(
     STAT_KEYS.flatMap((stat) =>
       (['gold', 'white'] as const).flatMap((tier) =>
@@ -98,6 +110,7 @@
       recovery: plan.recovery,
       speed: plan.speed,
       accel: plan.accel,
+      simpleDebuffs: plan.simpleDebuffs,
       debuffs: plan.debuffs,
       green: plan.green
     });
@@ -117,6 +130,7 @@
     Object.assign(plan.recovery, cleared.recovery);
     Object.assign(plan.speed, cleared.speed);
     Object.assign(plan.accel, cleared.accel);
+    Object.assign(plan.simpleDebuffs, cleared.simpleDebuffs);
     plan.debuffs = cleared.debuffs;
     for (const stat of STAT_KEYS) plan.green[stat] = { ...cleared.green[stat] };
 
@@ -287,20 +301,46 @@
           />
         </div>
       </div>
-      {#each debuffs as debuff (debuff.skillId)}
-        <HpCounter
-          tier={debuff.tier}
-          icon={skillIcon(debuff.icon)}
-          label={debuff.name}
-          name={debuff.name + ' from rivals'}
-          detail={debuffDetail(debuff)}
-          max={OPPONENTS}
-          bind:value={
-            () => plan.debuffs[debuff.countKey] ?? 0,
-            (count) => (plan.debuffs[debuff.countKey] = count)
-          }
-        />
-      {/each}
+      <div class="simple">
+        {#each TIERS as tier}<span class="tier {tier}">{capitalized(tier)}</span>{/each}
+        {#each TIERS as tier}
+          {@const debuff = simple[tier]}
+          <HpCounter
+            compact
+            {tier}
+            icon={skillIcon(debuff?.icon)}
+            label={tier}
+            name={capitalized(tier) + ' HP debuffs from rivals'}
+            detail={debuff ? '−' + debuff.percent + '% HP' : 'none here'}
+            max={OPPONENTS}
+            bind:value={plan.simpleDebuffs[tier]}
+          />
+        {/each}
+      </div>
+      <Disclosure
+        id="hp-detailed-debuffs"
+        title="Detailed debuffs"
+        description={detailed ? detailed + ' counted' : 'by skill, on top of the ones above'}
+        compact
+        bind:open={detailsOpen}
+      >
+        <div class="detailed">
+          {#each debuffs as debuff (debuff.skillId)}
+            <HpCounter
+              tier={debuff.tier}
+              icon={skillIcon(debuff.icon)}
+              label={debuff.name}
+              name={debuff.name + ' from rivals'}
+              detail={debuffDetail(debuff)}
+              max={OPPONENTS}
+              bind:value={
+                () => plan.debuffs[debuff.countKey] ?? 0,
+                (count) => (plan.debuffs[debuff.countKey] = count)
+              }
+            />
+          {/each}
+        </div>
+      </Disclosure>
     </div>
   </div>
 </SimSection>
@@ -335,12 +375,19 @@
   .debuffs {
     --tile-height: 32px;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 6px;
     align-content: start;
   }
+  .simple,
+  .detailed {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 6px;
+  }
+  .detailed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .debuffs-head {
-    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -452,6 +499,8 @@
   @media (max-width: 767px) {
     .debuffs {
       --tile-height: var(--control-height);
+    }
+    .detailed {
       grid-template-columns: minmax(0, 1fr);
     }
     .table {

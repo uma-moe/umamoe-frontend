@@ -41,7 +41,7 @@
     broughtDebuffs,
     courseDebuffs,
     landedDebuffs,
-    type CourseDebuff
+    type CountedDebuff
   } from './setup/hp/hp-debuffs';
   import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
   import type { SimulatorUma } from './simulator-uma';
@@ -90,7 +90,7 @@
         };
         conditions: { ground: number; weather: number; season: number };
         markers: PlanMarker[];
-        debuffs: Array<CourseDebuff & { count: number }>;
+        debuffs: CountedDebuff[];
         umaSkills: SimulatorUma['skills'];
         plan: HpPlan;
         key: string;
@@ -158,7 +158,9 @@
     }
   );
   const debuffs = $derived(skillData && raceFacts ? courseDebuffs(...skillData, raceFacts) : []);
-  const brought = $derived(broughtDebuffs(debuffs, hpCalculator.plan.debuffs));
+  const brought = $derived(
+    broughtDebuffs(debuffs, raceFacts?.distanceType ?? 0, hpCalculator.plan)
+  );
   // What the counts become on this course; the course strip shows it before calculating too.
   const events = $derived(planEvents(hpCalculator.plan, geometry));
   const canRun = $derived(Boolean(course));
@@ -364,6 +366,7 @@
       <HpRaceSection />
       <HpSkillCounts
         {debuffs}
+        distanceType={raceFacts?.distanceType ?? 0}
         skillCount={simulatorRunner.uma.skills.length}
       />
     </div>

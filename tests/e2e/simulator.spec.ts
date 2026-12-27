@@ -1721,14 +1721,20 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   const counts = page.getByRole('group', { name: 'HP debuffs rivals bring', exact: true });
   const siphon = counts.getByRole('spinbutton', { name: 'Stamina Siphon from rivals' });
 
-  // The page opens on a 2,500 m race: the sprint debuff has no counter there.
+  // Debuffs are counted by tier: on this 2,500 m race a gold one is Stamina Siphon.
+  const triggers = page.getByRole('region', { name: 'Included skills and triggers' });
+  await counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' }).fill('1');
+  await expect(triggers).toContainText('Stamina Siphon ×1');
+
+  // By skill they wait behind a click, and the sprint debuff has no counter here.
+  await expect(siphon).toBeHidden();
+  await counts.getByRole('button', { name: 'Detailed debuffs' }).click();
   await expect(siphon).toHaveValue('0');
   await expect(counts).toContainText('−3% HP, after the spurt check');
   await expect(counts).not.toContainText('Sprint Drain');
 
   await siphon.fill('2');
-  const triggers = page.getByRole('region', { name: 'Included skills and triggers' });
-  await expect(triggers).toContainText('Stamina Siphon ×2');
+  await expect(triggers).toContainText('Stamina Siphon ×3');
 
   // The same counts can mean hits on her instead, and the page remembers which.
   await expect(counts.getByRole('radio', { name: 'Debuffs in race' })).toBeChecked();
