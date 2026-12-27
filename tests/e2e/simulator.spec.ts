@@ -1945,12 +1945,12 @@ test('HP calculator races her many times and answers with how often she spurts a
   await page.getByRole('spinbutton', { name: 'Stamina', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(result.getByRole('status').first()).toContainText('100%');
-  await expect(result).toContainText('Enough HP');
-  await expect(result).toContainText('Never short');
+  await expect(result).toContainText('Full spurt');
+  await expect(result).toContainText('Never runs out');
   // The page shows how often its answers held in real fields.
   await result.getByRole('button', { name: 'Can I trust this?', exact: true }).click();
   await expect(result.getByRole('row', { name: /^80%/ })).toContainText('78%');
-  await expect(result).toContainText('Stamina for 8 in 10 races');
+  await expect(result).toContainText('Stamina needed');
   await expect(result).toContainText('2:29.28');
   await result.locator('.echarts-wrap').scrollIntoViewIfNeeded();
   await expect(result.locator('.echarts-wrap .chart-host svg')).toHaveCount(1);
@@ -2009,15 +2009,14 @@ test('HP calculator races her many times and answers with how often she spurts a
     page.getByRole('button', { name: 'Recalculate', exact: true }).first()
   ).toBeVisible();
   await expect.poll(() => requests, { timeout: 6000 }).toBe(2);
-  // The answer counts the races she has the HP for, and shows what would help when that is not all of them.
+  // The answer counts her full spurts, and shows what more of them take.
   spares = [-100, -40, -20, 30, 60, 90, 120, 150, 180, 200];
   await page.getByRole('button', { name: 'More white recovery skills', exact: true }).click();
   await page.getByRole('button', { name: 'Recalculate', exact: true }).first().click();
   await expect(result.getByRole('status').first()).toContainText('70%');
-  await expect(result).toContainText('70% enough, 10% short by under a length, 20% short by more');
-  const help = result.getByRole('region', { name: 'What would help', exact: true });
-  await expect(help.getByRole('row', { name: /1 more white recovery/ })).toContainText('80%');
-  await expect(help.getByRole('row', { name: /1 more gold recovery/ })).toContainText('100%');
+  const targets = result.getByRole('region', { name: 'Full spurt targets', exact: true });
+  await expect(targets.getByRole('row', { name: /^80%/ })).toContainText('+20 HP (1 white)');
+  await expect(targets.getByRole('row', { name: /^99%/ })).toContainText('+100 HP (1 gold)');
   // Counts can be typed, Clear takes every count back to none, and Undo brings them back.
   const white = page.getByRole('spinbutton', { name: 'White recovery skills', exact: true });
   await white.fill('3');

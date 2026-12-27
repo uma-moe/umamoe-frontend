@@ -20,7 +20,6 @@
   } from '@/lib/game-data/skills/skill-effects';
   import { loadSkills, type SkillData } from '@/lib/game-data/skills/skills';
   import { formatRaceTime } from '@/lib/race/replay/race-display';
-  import { RUNAWAY_SKILL_ID } from '@/pages/competitive/race-analysis/replay/speed-up-check';
   import { percent as fmtPct } from '@/pages/competitive/race-analysis/simulation/win-rates/estimate-format';
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
   import type { CountedDebuff } from '../../../setup/hp/hp-debuffs';
@@ -33,19 +32,10 @@
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
-  import HpLeadCases from './HpLeadCases.svelte';
-  import { leadCases } from './hp-lead';
   import { hpLedger } from './hp-ledger';
-  import {
-    hpPhaseBudget,
-    hpSpread,
-    hpVerdict,
-    lengthsText,
-    percentOf,
-    type HpRunner
-  } from './hp-needed';
+  import { hpPhaseBudget, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
   import { signed, whole } from './hp-result';
-  import { hpOptions, staminaForRate, TARGET_RATE } from './hp-targets';
+  import { spurtTargets, staminaForRate, TARGET_RATE } from './hp-targets';
   import { buildHpTriggers } from './hp-triggers';
   import { runningStyleValue, witActivationChance, type HpRaceFacts } from './hp-untriggered';
 
@@ -124,33 +114,31 @@
       ? staminaForRate(result, runnerWithDistance, TARGET_RATE)
       : undefined
   );
-  const missing = $derived(needed && runner ? Math.round(needed - runner.stamina) : undefined);
-  const options = $derived(
-    result && runnerWithDistance ? hpOptions(result, runnerWithDistance) : []
+  const targets = $derived(
+    result && runnerWithDistance ? spurtTargets(result, runnerWithDistance) : []
+  );
+  const deathImpact = $derived(spread?.deathImpact);
+  const reducedSpeed = $derived(
+    spread?.spurtSpeed !== undefined &&
+      spread.fullSpurtSpeed !== undefined &&
+      spread.fullSpurtSpeed - spread.spurtSpeed >= 0.005
+      ? spread.spurtSpeed
+      : undefined
   );
 
-  const lead = $derived(result && runnerWithDistance ? leadCases(result, runnerWithDistance) : []);
-  const runaway = $derived(
-    runner?.style === 'Oonige' || umaSkills.some((skill) => skill.skillId === RUNAWAY_SKILL_ID)
-  );
+  /** Her spurt speed, against a full spurt's when it falls short, her time and how often she rushed. */
+  const typicalRace = $derived.by(() => {
+    if (!spread) return '';
 
-  /** Average share of her maximum HP that debuffs took. */
-  const debuffLoss = $derived.by(() => {
-    const lost = result?.distribution?.debuff_hp_loss ?? [];
-    if (!result || !lost.length) return 0;
-
-    return (lost.reduce((sum, hp) => sum + hp, 0) / lost.length / result.max_hp) * 100;
+    const reduced = reducedSpeed === undefined ? '' : reducedSpeed.toFixed(2) + ' / ';
+    return [
+      spread.fullSpurtSpeed && reduced + spread.fullSpurtSpeed.toFixed(2) + ' m/s',
+      formatRaceTime(spread.time, 2),
+      spread.rushed && 'rushed ' + Math.round((spread.rushed / spread.races) * 100) + '%'
+    ]
+      .filter(Boolean)
+      .join(', ');
   });
-
-  const outcomes = $derived(
-    spread
-      ? [
-          { tone: 'enough', count: spread.enough, text: 'enough' },
-          { tone: 'close', count: spread.close, text: 'short by under a length' },
-          { tone: 'short', count: spread.short, text: 'short by more' }
-        ].filter((outcome) => percentOf(outcome.count, spread.races) !== '0%')
-      : []
-  );
 
   const decision = $derived(
     result && result.check_hp[0] != null && result.spurt_calculation_distances[0] != null
@@ -166,6 +154,8 @@
         }
       : undefined
   );
+
+  const decisionShort = $derived(Boolean(decision && decision.check < decision.need));
 
   const raceFacts = $derived<HpRaceFacts | undefined>(
     course && runner && conditions
@@ -221,6 +211,10 @@
     return 'None';
   }
 
+  function formatLoss(lengths: number): string {
+    return lengths < 0.05 ? '<0.1 L' : '−' + lengths.toFixed(1) + ' L';
+  }
+
   onMount(() => {
     void loadSkills()
       .then((skills) => (skillCatalog = skills))
@@ -247,8 +241,8 @@
           Simulates {(spread?.races ?? 1000).toLocaleString('en-US')} full races on this course. Each
           one has eight new rivals with her stats and random skills that work here, in running styles
           as common as in Champions Meetings. Pace up, pace down, rushing, position fights and duels come
-          from those races. Enough HP means a full spurt from the first check with HP left at the finish.
-          What being short costs is measured against the same race with HP to spare.
+          from those races. A full spurt is one at top speed from the first check to the finish. Death
+          impact is measured against the same race with HP to spare.
         </p>
       </InspectPopover>
       {#if dirty && onrecalculate && !error}
@@ -314,90 +308,96 @@
       </p>
     </div>
   {:else}
-    <!-- One strip: does her HP last, what it costs when it does not, and the stamina that settles it. -->
+    <!-- Single slim KPI strip: full spurt, exhaustion length loss, stamina needed, spurt check & speed. -->
     <div
       class="kpi-strip"
       role="status"
     >
-      <div class={'kpi-cell wide ' + verdict.tone}>
-        <span class="kpi-label">Enough HP</span>
-        <strong class="kpi-value">
-          {percentOf(spread.enough, spread.races)}
-          <small>of races</small>
-        </strong>
-        <div
-          class="split"
-          aria-hidden="true"
-        >
-          {#each outcomes as outcome (outcome.tone)}
+      <div class={'kpi-cell ' + verdict.tone}>
+        <span class="kpi-label">Full spurt</span>
+        <strong class="kpi-value">{Math.round((spread.full / spread.races) * 100)}%</strong>
+        {#if spread.races > 1}
+          <div
+            class="split"
+            aria-hidden="true"
+          >
             <i
-              class={outcome.tone}
-              style:width={shareWidth(outcome.count, spread.races)}
+              class="full"
+              style:width={shareWidth(spread.full, spread.races)}
             ></i>
-          {/each}
-        </div>
+            <i
+              class="reduced"
+              style:width={shareWidth(spread.reduced, spread.races)}
+            ></i>
+            <i
+              class="none"
+              style:width={shareWidth(spread.none, spread.races)}
+            ></i>
+          </div>
+        {/if}
         <span class="kpi-sub">
-          {outcomes
-            .map((outcome) => percentOf(outcome.count, spread.races) + ' ' + outcome.text)
-            .join(', ')}
+          {#if spread.races === 1}
+            {spread.full ? 'Full speed' : spread.reduced ? 'Reduced spurt' : 'No spurt'}
+          {:else}
+            {[
+              spread.full.toLocaleString('en-US') + ' full',
+              spread.reduced ? spread.reduced.toLocaleString('en-US') + ' reduced' : '',
+              spread.none ? spread.none.toLocaleString('en-US') + ' none' : ''
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          {/if}
         </span>
       </div>
 
-      <div class="kpi-cell">
-        <span class="kpi-label">When short</span>
+      <div class={'kpi-cell ' + (deathImpact ? deathImpact.tone : 'good')}>
+        <span class="kpi-label">Death impact</span>
         <strong class="kpi-value">
-          {spread.lengthsLost ? '−' + lengthsText(spread.lengthsLost.p50) : 'Never short'}
+          {deathImpact ? formatLoss(deathImpact.lengthsLost.p50) : '0 L'}
         </strong>
         <span class="kpi-sub">
-          {spread.lengthsLost ? 'A bad race −' + lengthsText(spread.lengthsLost.p90) + ', ' : ''}
-          {spread.out
-            ? 'runs out in ' + percentOf(spread.out, spread.races) + ' of races'
-            : 'HP never runs out'}
-        </span>
-      </div>
-
-      <div class="kpi-cell">
-        <span class="kpi-label">Stamina for 8 in 10 races</span>
-        <strong class="kpi-value">{needed ? whole(needed) : 'Needs recovery'}</strong>
-        <span class="kpi-sub">
-          {#if missing === undefined}
-            Stamina alone cannot do it, she has <b>{whole(runner?.stamina)}</b>
-          {:else if missing <= 0}
-            She has <b>{whole(runner?.stamina)}</b>
+          {#if deathImpact}
+            Ran out {Math.round(deathImpact.rate)}%, {Math.round(
+              deathImpact.remainingM.p50
+            ).toLocaleString('en-US')} m left{#if deathImpact.tone === 'good'}
+              <span>(minor)</span>
+            {/if}
           {:else}
-            She has <b>{whole(runner?.stamina)}</b>
-            and is
-            <b>{whole(missing)}</b>
-            short
+            Never runs out, median <b>{signed(spread.finish.p50)} HP</b>
           {/if}
         </span>
       </div>
 
       <div class="kpi-cell">
-        <span class="kpi-label">Typical race</span>
-        <strong class="kpi-value">{formatRaceTime(spread.time, 2)}</strong>
+        <span class="kpi-label">Stamina needed</span>
+        <strong class="kpi-value">{needed ? '≈ ' + whole(needed) : 'Needs recovery'}</strong>
         <span class="kpi-sub">
-          {[
-            decision
-              ? whole(decision.check) + ' HP at the spurt check, needs ' + whole(decision.need)
-              : '',
-            spread.fullSpurtSpeed ? 'full spurt ' + spread.fullSpurtSpeed.toFixed(2) + ' m/s' : '',
-            debuffLoss >= 0.05 ? 'debuffs take ' + debuffLoss.toFixed(1) + '% HP' : ''
-          ]
-            .filter(Boolean)
-            .join(', ')}
+          {#if needed}
+            Full spurt in {fmtPct(TARGET_RATE * 100)}, has
+            <b>{whole(runner?.stamina)}</b>
+          {:else}
+            Has <b>{whole(runner?.stamina)}</b>
+          {/if}
+        </span>
+      </div>
+
+      <div class="kpi-cell">
+        <span class="kpi-label">Spurt check &amp; speed</span>
+        <strong class="kpi-value">
+          {#if decision}
+            <span class:num-bad={decisionShort}>{whole(decision.check)}</span>
+            <small>/ {whole(decision.need)} HP</small>
+          {:else}
+            {formatRaceTime(spread.time, 2)}
+          {/if}
+        </strong>
+        <span class="kpi-sub">
+          {typicalRace}{#if result.wasted_recovery_hp >= 1}
+            <span class="num-warn">, overheal {whole(result.wasted_recovery_hp)}</span>
+          {/if}
         </span>
       </div>
     </div>
-
-    {#if lead.length}
-      <HpLeadCases
-        cases={lead}
-        {runaway}
-      />
-    {/if}
-
-    <HpAccuracy />
 
     <!-- Side-by-side workspace matching Replay Diagnostics' DiagnosticsHp layout. -->
     <div class="hp-workspace">
@@ -459,29 +459,90 @@
           />
         {/if}
 
-        {#if spread.enough < spread.races}
+        {#if targets.length || deathImpact}
           <section
-            class="options-card"
-            aria-label="What would help"
+            class="targets-card"
+            aria-label="Full spurt targets"
           >
             <header class="card-head">
-              <h3>What would help</h3>
-              <span class="card-meta">Races with enough HP</span>
+              <h3>{targets.length ? 'Full spurt targets' : 'Exhaustion impact'}</h3>
+              {#if spread.fullSpurtSpeed}
+                <span class="target-meta">
+                  {#if reducedSpeed !== undefined}
+                    Spurt speed <b>{reducedSpeed.toFixed(2)}</b>
+                    /
+                    <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
+                  {:else}
+                    Spurt speed <b>{spread.fullSpurtSpeed.toFixed(2)} m/s</b>
+                  {/if}
+                </span>
+              {/if}
             </header>
-            <table class="options-table">
-              <caption class="sr-only">Share of races with enough HP after each change</caption>
-              <tbody>
-                {#each [{ label: 'As she is', share: spread.enough / spread.races }, ...options] as option, index (option.label)}
-                  <tr class:now={index === 0}>
-                    <th scope="row">{option.label}</th>
-                    <td class="option-bar">
-                      <i style:width={option.share * 100 + '%'}></i>
-                    </td>
-                    <td class="option-share">{fmtPct(option.share * 100)}</td>
+
+            {#if targets.length}
+              <table class="milestone-table">
+                <caption class="sr-only">
+                  Spurt speed, required HP or recoveries, and stamina for full spurt
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Full spurt</th>
+                    {#if spread.fullSpurtSpeed}
+                      <th scope="col">Spurt speed</th>
+                    {/if}
+                    <th scope="col">Requires</th>
+                    <th scope="col">Stamina</th>
                   </tr>
-                {/each}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {#each targets as item (item.rate)}
+                    <tr>
+                      <th scope="row">{fmtPct(item.rate * 100)}</th>
+                      {#if spread.fullSpurtSpeed}
+                        <td class="target-speed">
+                          {item.spurtSpeed !== undefined
+                            ? item.spurtSpeed.toFixed(2) + ' m/s'
+                            : spread.fullSpurtSpeed.toFixed(2) + ' m/s'}
+                        </td>
+                      {/if}
+                      <td
+                        class="target-req"
+                        title="As recovery before the spurt check: 1 white = 1.5%, 1 gold = 5.5%"
+                      >
+                        <b>+{whole(Math.ceil(item.extraHp))} HP</b>
+                        {#if item.recoveries}
+                          <small>({item.recoveries})</small>
+                        {/if}
+                      </td>
+                      <td class="target-stam">
+                        {item.stamina === undefined ? '-' : whole(item.stamina)}
+                        {#if item.stamina !== undefined && runner}
+                          <small>(+{whole(Math.max(0, item.stamina - runner.stamina))})</small>
+                        {/if}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
+
+            {#if deathImpact}
+              <div
+                class={'death-strip ' + deathImpact.tone}
+                class:with-border={targets.length > 0}
+              >
+                <span>
+                  Runs out in <b>{Math.round(deathImpact.rate)}%</b>
+                  of races ({Math.round(deathImpact.remainingM.p50).toLocaleString('en-US')} m left)
+                </span>
+                <strong class="death-loss">
+                  {formatLoss(deathImpact.lengthsLost.p50)}
+                  {#if deathImpact.lengthsLost.p90 - deathImpact.lengthsLost.p50 >= 0.15}
+                    <small>(p90 {formatLoss(deathImpact.lengthsLost.p90)})</small>
+                  {/if}
+                </strong>
+              </div>
+            {/if}
           </section>
         {/if}
 
@@ -529,6 +590,10 @@
       {triggers}
       {activationChance}
     />
+  {/if}
+
+  {#if spread && !error}
+    <HpAccuracy />
   {/if}
 </div>
 

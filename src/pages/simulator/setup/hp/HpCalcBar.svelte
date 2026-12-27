@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
   import Icon from '@/components/Icon.svelte';
-  import type { HpVerdict } from '../../reports/outcomes/hp/hp-needed';
+  import type { HpSpread, HpVerdict } from '../../reports/outcomes/hp/hp-needed';
   import RunBar from '../../shell/RunBar.svelte';
 
   /**
@@ -11,8 +11,9 @@
   interface Props {
     hasCourse: boolean;
     hasRun: boolean;
+    spread?: HpSpread;
     verdict?: HpVerdict;
-    /** Stamina that is enough in 8 of 10 races, when any is. */
+    /** Stamina for a full spurt in 8 of 10 races, when any is enough. */
     stamina?: number;
     error: string;
     busy: boolean;
@@ -26,6 +27,7 @@
   let {
     hasCourse,
     hasRun,
+    spread,
     verdict,
     stamina,
     error,
@@ -54,10 +56,13 @@
     if (dirty) return 'Inputs changed, click Recalculate';
     if (pending) return 'Updating…';
 
-    const parts = verdict ? [verdict.detail] : [];
-    if (stamina) parts.push(stamina.toLocaleString('en-US') + ' stamina covers 8 in 10 races');
-
-    return parts.join(', ');
+    return [
+      verdict?.detail,
+      spread?.fullSpurtSpeed && spread.fullSpurtSpeed.toFixed(2) + ' m/s',
+      stamina && 'Needs ≈ ' + stamina.toLocaleString('en-US') + ' stam'
+    ]
+      .filter(Boolean)
+      .join(', ');
   });
 </script>
 

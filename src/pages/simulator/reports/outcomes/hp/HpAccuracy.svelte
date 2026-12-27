@@ -13,15 +13,14 @@
   <div class="accuracy">
     <p>
       One Uma from each of {races} real fields ({HP_ACCURACY.meetings}) was entered here with the HP
-      debuffs her opponents had. This is how often she then had enough HP in her race. For a Front
-      Runner or Runaway, the row that fits her race counts.
+      debuffs her opponents had. This is how often she then spurted fully to the finish in her race.
     </p>
     <div class="tables">
       <table>
         <thead>
           <tr>
             <th scope="col">Calculator said</th>
-            <th scope="col">Had enough HP</th>
+            <th scope="col">Full spurt in her race</th>
             <th scope="col">Races</th>
           </tr>
         </thead>
