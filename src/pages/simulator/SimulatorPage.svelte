@@ -23,6 +23,7 @@
     type BuildCodePage
   } from './setup/build/code/build-code';
   import HpRaceSection from './setup/hp/HpRaceSection.svelte';
+  import HpDebuffs from './setup/hp/HpDebuffs.svelte';
   import HpSkillCounts from './setup/hp/HpSkillCounts.svelte';
   import HpCalcBar from './setup/hp/HpCalcBar.svelte';
   import { explainStaminaError, traineeGrades } from './setup/hp/hp-run';
@@ -364,11 +365,13 @@
         onscreenshot={() => (screenshotOpen = true)}
       />
       <HpRaceSection />
-      <HpSkillCounts
-        {debuffs}
-        distanceType={raceFacts?.distanceType ?? 0}
-        skillCount={simulatorRunner.uma.skills.length}
-      />
+      <div class="pair">
+        <HpSkillCounts skillCount={simulatorRunner.uma.skills.length} />
+        <HpDebuffs
+          {debuffs}
+          distanceType={raceFacts?.distanceType ?? 0}
+        />
+      </div>
     </div>
     <HpCalcBar
       hasCourse={!!course}
@@ -451,6 +454,27 @@
   .hp-form {
     container: sim-form / inline-size;
   }
+  /* Her extra skills and her rivals' debuffs side by side, as one band of the form, spaced as SimSection spaces the
+     bands above it. */
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 20px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .pair > :global(.hp-section) {
+    align-content: start;
+    padding: 0;
+    border-top: 0;
+  }
+  /* A narrow form: the two one above the other. */
+  @container sim-form (max-width: 720px) {
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+  }
   .hp-result {
     container: hp-result / inline-size;
     scroll-margin-top: calc(var(--app-header-height, 64px) + 12px);
@@ -464,6 +488,9 @@
     .hp-form,
     .hp-result {
       padding: 8px;
+    }
+    .pair {
+      padding-top: 10px;
     }
   }
 </style>

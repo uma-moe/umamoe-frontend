@@ -1718,7 +1718,7 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   );
 
   await page.goto('/simulator/hp');
-  const counts = page.getByRole('group', { name: 'HP debuffs rivals bring', exact: true });
+  const counts = page.getByRole('region', { name: 'HP debuffs', exact: true });
   const siphon = counts.getByRole('spinbutton', { name: 'Stamina Siphon from rivals' });
 
   // Debuffs are counted by tier: on this 2,500 m race a gold one is Stamina Siphon.
@@ -1743,6 +1743,15 @@ test('HP calculator offers only the HP debuffs its race allows', async ({ page }
   await page.reload();
   await expect(siphon).toHaveValue('2');
   await expect(counts.getByRole('radio', { name: 'Debuffs hitting her' })).toBeChecked();
+
+  // Clearing the debuffs takes both kinds of counts, with a way back.
+  const gold = counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' });
+  await counts.getByRole('button', { name: 'Clear HP debuffs', exact: true }).click();
+  await expect(gold).toHaveValue('0');
+  await expect(siphon).toHaveValue('0');
+  await counts.getByRole('button', { name: 'Undo clear HP debuffs', exact: true }).click();
+  await expect(gold).toHaveValue('1');
+  await expect(siphon).toHaveValue('2');
 });
 
 test('HP calculator races her many times and answers with how often she spurts at top speed', async ({
