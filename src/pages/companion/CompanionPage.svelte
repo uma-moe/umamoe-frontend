@@ -58,6 +58,7 @@
   import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
+  import TrainerLinkCard from './TrainerLinkCard.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
   import { runOneShotHeadlessScreenshot } from './screenshot-worker';
 
@@ -138,6 +139,13 @@
   const windowOpacity = $derived(
     session.connectionState === 'connected' ? (session.desktopStatus?.windowOpacity ?? null) : null
   );
+
+  const unlinkedTrainerId = $derived.by(() => {
+    const seen = session.accountNotLinked?.accountId ?? session.detectedTrainerId;
+    const isLinked = verifiedAccounts.some((account) => account.account_id === seen);
+
+    return seen && !isLinked ? seen : null;
+  });
 
   function changeText(next: CompanionText) {
     companionText = next;
@@ -721,6 +729,14 @@
             >
               {accountsError}
             </Banner>
+          {/if}
+
+          {#if $authUser}
+            <TrainerLinkCard
+              {unlinkedTrainerId}
+              showHints={activeTab === 'settings'}
+              onLinked={handleAccountVerified}
+            />
           {/if}
 
           {#if activeTab === 'career' || activeTab === 'setup'}

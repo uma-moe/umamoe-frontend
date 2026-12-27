@@ -80,7 +80,7 @@
   <div class="privacy-page">
     <PageHeading
       title="Privacy Policy"
-      description="Last updated: December 1, 2026"
+      description="Last updated: December 27, 2026"
     />
     <div class="policy-content">
       {#if privacyNotice}
@@ -229,6 +229,12 @@
           verification and to display your trainer name in rankings. Linked Trainer IDs and
           associated public game data (trainer name, representative character) are visible to other
           users.
+        </p>
+        <p>
+          If you use the Umapyon companion with a trainer that is not linked yet, it sends us the
+          Trainer ID and the fans of a finished career. We compare them with the public fan total of
+          that trainer to check that it is yours, and then ask you before linking it. We delete
+          these checks with your account.
         </p>
         <h3>API Keys</h3>
         <p>
