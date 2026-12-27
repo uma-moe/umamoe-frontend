@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -61,11 +61,10 @@
   number={4}
   title="HP debuffs"
 >
-  {#snippet actions()}
+  {#snippet info()}
     <InspectPopover
       label="About HP debuffs"
       openOnHover
-      align="end"
     >
       {#snippet trigger()}<InfoIcon />{/snippet}
       <div class="about">
@@ -89,29 +88,8 @@
         {/if}
       </div>
     </InspectPopover>
-    {#if cleared && !counted}
-      <Button
-        variant="ghost"
-        size="sm"
-        icon="back"
-        ariaLabel="Undo clear HP debuffs"
-        onclick={undo}
-      >
-        Undo clear
-      </Button>
-    {:else}
-      <Button
-        variant="ghost"
-        size="sm"
-        ariaLabel="Clear HP debuffs"
-        disabled={!counted}
-        onclick={clear}
-      >
-        Clear
-      </Button>
-    {/if}
   {/snippet}
-  <div class="debuffs">
+  {#snippet middle()}
     <div class="switches">
       <SegmentedControl
         compact
@@ -141,6 +119,28 @@
         }
       />
     </div>
+  {/snippet}
+  {#snippet actions()}
+    {#if cleared && !counted}
+      <IconButton
+        icon="back"
+        size="sm"
+        label="Undo clear HP debuffs"
+        title="Undo clear"
+        onclick={undo}
+      />
+    {:else}
+      <IconButton
+        icon="close"
+        size="sm"
+        label="Clear HP debuffs"
+        title="Clear"
+        disabled={!counted}
+        onclick={clear}
+      />
+    {/if}
+  {/snippet}
+  <div class="debuffs">
     {#if plan.detailedDebuffs}
       <div class="detailed">
         {#each debuffs as debuff (debuff.skillId)}
@@ -180,8 +180,7 @@
 <style>
   .debuffs,
   .simple,
-  .detailed,
-  .switches {
+  .detailed {
     display: grid;
     gap: 4px 6px;
   }
@@ -200,13 +199,13 @@
     grid-column: 1 / -1;
   }
   .switches {
-    grid-template-columns: repeat(2, minmax(max-content, 1fr));
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    gap: 6px;
   }
   .switches :global(.segments) {
-    width: 100%;
-  }
-  .switches :global(button) {
-    flex: 1;
+    flex: none;
   }
   .kind {
     font-size: 12px;
@@ -223,6 +222,28 @@
   }
   .about p {
     margin: 0;
+  }
+  /* Half of a form this wide holds the title row only with the short labels. */
+  @container sim-form (max-width: 1115px) {
+    .switches :global(.label-full) {
+      display: none;
+    }
+    .switches :global(.label-short) {
+      display: inline;
+    }
+  }
+  /* No room beside the title: a row of their own, half each. */
+  @container sim-form (max-width: 520px) {
+    .switches {
+      order: 1;
+      flex: 1 0 100%;
+    }
+    .switches :global(.segments) {
+      flex: 1;
+    }
+    .switches :global(button) {
+      flex: 1;
+    }
   }
   /* Names before icons, in all rows alike. */
   @container hp-debuffs (min-width: 450px) and (max-width: 600px) {

@@ -6,6 +6,8 @@
     number,
     title,
     note,
+    info,
+    middle,
     actions,
     children
   }: {
@@ -13,6 +15,10 @@
     title: string;
     /** A short line beside the title. */
     note?: string;
+    /** The info button, right after the title. */
+    info?: Snippet;
+    /** Between the title and the actions, such as column headings or switches. */
+    middle?: Snippet;
     actions?: Snippet;
     children: Snippet;
   } = $props();
@@ -34,7 +40,9 @@
       </span>
       {title}
     </h2>
+    {@render info?.()}
     {#if note}<span class="note">{note}</span>{/if}
+    {@render middle?.()}
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
   </header>
   {@render children()}
@@ -56,6 +64,7 @@
     padding-bottom: 0;
   }
   header {
+    position: relative;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -102,6 +111,10 @@
     border-radius: var(--radius-sm);
     font-size: 11px;
   }
+  .actions :global(.icon-button) {
+    width: 28px;
+    height: 28px;
+  }
   .actions :global(.menu > .trigger) {
     color: var(--color-text);
     font-weight: 700;
@@ -117,6 +130,11 @@
     .actions :global(.menu > .trigger) {
       height: var(--control-height);
       min-height: var(--control-height);
+    }
+
+    .actions :global(.icon-button) {
+      width: var(--control-height);
+      height: var(--control-height);
     }
   }
   @media (max-width: 640px) {

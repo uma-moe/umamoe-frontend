@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import { skillIcon } from '@/lib/game-assets/art-links';
@@ -107,11 +106,10 @@
   number={3}
   title="Extra skills"
 >
-  {#snippet actions()}
+  {#snippet info()}
     <InspectPopover
       label="About extra skills"
       openOnHover
-      align="end"
     >
       {#snippet trigger()}<InfoIcon />{/snippet}
       <p class="about-skills">
@@ -123,21 +121,33 @@
         {/if}
       </p>
     </InspectPopover>
-    {#if cleared && !total}<Button
-        variant="ghost"
-        size="sm"
+  {/snippet}
+  {#snippet middle()}
+    <div class="headings">
+      {#each TIERS as tier}
+        <span class="tier {tier}">{capitalized(tier)}</span>
+      {/each}
+    </div>
+  {/snippet}
+  {#snippet actions()}
+    {#if cleared && !total}
+      <IconButton
         icon="back"
-        onclick={undo}
-      >
-        Undo clear
-      </Button>{:else}<Button
-        variant="ghost"
         size="sm"
+        label="Undo clear"
+        title="Undo clear"
+        onclick={undo}
+      />
+    {:else}
+      <IconButton
+        icon="close"
+        size="sm"
+        label="Clear"
+        title="Clear"
         disabled={!total}
         onclick={clear}
-      >
-        Clear
-      </Button>{/if}
+      />
+    {/if}
   {/snippet}
   <!-- How many of each kind and tier: a row per kind, a column per tier. -->
   <div
@@ -145,8 +155,6 @@
     role="group"
     aria-label="Skill counts"
   >
-    <span></span>
-    {#each TIERS as tier}<span class="tier {tier}">{capitalized(tier)}</span>{/each}
     {#each KINDS as [key, kind, noun]}
       <span class="kind">{kind}</span>
       {#each TIERS as tier}
@@ -234,12 +242,27 @@
   :global(:root[data-theme='light']) .tier.unique {
     color: #92400e;
   }
-  /* The counts: a row per kind, a column per tier. */
+  .headings,
+  .table {
+    --columns: 84px repeat(3, minmax(0, 1fr));
+  }
+  /* Laid over the title row, each above its column. */
+  .headings {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: var(--columns);
+    column-gap: 6px;
+    align-items: center;
+    pointer-events: none;
+  }
+  .headings .tier:first-child {
+    grid-column-start: 2;
+  }
   .table {
     --tile-height: 32px;
     display: grid;
-    grid-template-rows: var(--heading-row, auto);
-    grid-template-columns: 84px repeat(3, minmax(0, 1fr));
+    grid-template-columns: var(--columns);
     gap: 4px 6px;
     align-content: start;
     align-items: center;
@@ -326,11 +349,22 @@
     width: 14px;
     height: 14px;
   }
+  /* No room beside the title: a row of their own. */
+  @container sim-form (max-width: 480px) {
+    .headings {
+      position: static;
+      order: 1;
+      width: 100%;
+    }
+  }
   /* A phone: the design system's control height. */
   @media (max-width: 767px) {
+    .headings,
+    .table {
+      --columns: 76px repeat(3, minmax(0, 1fr));
+    }
     .table {
       --tile-height: var(--control-height);
-      grid-template-columns: 76px repeat(3, minmax(0, 1fr));
     }
     .heal :global(button.select-control) {
       height: var(--control-height);
