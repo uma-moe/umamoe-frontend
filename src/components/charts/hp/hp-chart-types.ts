@@ -24,7 +24,7 @@ export interface HpCourseEvent {
   at: number;
   length?: number;
   hpDelta?: number;
-  source: 'owned' | 'plan';
+  source: 'owned' | 'plan' | 'race';
 }
 
 export const TRIGGER_LABELS: Record<HpTriggerKind, string> = {

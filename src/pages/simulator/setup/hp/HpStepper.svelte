@@ -9,8 +9,7 @@
     id,
     name,
     value = $bindable(0),
-    max = MAX_COUNT,
-    small = false
+    max = MAX_COUNT
   }: {
     /** For the field, so a page can move focus to it. */
     id?: string;
@@ -18,8 +17,6 @@
     name: string;
     value?: number;
     max?: number;
-    /** The tighter version, for a table of counts. */
-    small?: boolean;
   } = $props();
 
   const set = (next: number) => (value = Math.min(max, Math.max(0, Math.round(next))));
@@ -27,7 +24,6 @@
 
 <span
   class="stepper"
-  class:small
   class:zero={value === 0}
 >
   <button
@@ -75,15 +71,15 @@
   button {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 1px solid var(--border-primary);
-    border-radius: 6px;
+    border-radius: 5px;
     background: var(--surface-1);
     color: var(--text-primary);
     font: inherit;
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1;
     cursor: pointer;
   }
@@ -95,15 +91,15 @@
     opacity: 0.35;
   }
   input {
-    width: 30px;
-    height: 28px;
+    width: 22px;
+    height: 24px;
     padding: 0;
     border: 1px solid transparent;
     border-radius: 6px;
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     text-align: center;
     font-variant-numeric: tabular-nums;
@@ -126,32 +122,13 @@
   .zero input {
     color: var(--text-secondary);
   }
-  /* In a table of counts: the same control, tighter. */
-  .small button {
-    width: 24px;
-    height: 24px;
-    border-radius: 5px;
-    font-size: 14px;
-  }
-  .small input {
-    width: 22px;
-    height: 24px;
-    font-size: 12px;
-  }
   /* A phone: the design system's control height. */
   @media (max-width: 767px) {
-    .stepper:not(.small) button {
-      width: var(--control-height);
-      height: var(--control-height);
-    }
-    .stepper:not(.small) input {
-      height: var(--control-height);
-    }
-    .small button {
+    button {
       width: 28px;
       height: var(--control-height);
     }
-    .small input {
+    input {
       height: var(--control-height);
     }
   }

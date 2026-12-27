@@ -40,6 +40,11 @@ const SETTLED: Record<string, (race: HpRaceFacts) => number> = {
   is_basis_distance: (race) => (race.distance % STANDARD_DISTANCE_STEP === 0 ? 1 : 0)
 };
 
+/** What the race settles a term's key at before the start, or `undefined` for one only the race decides. */
+export function settledValue(key: string, race: HpRaceFacts): number | undefined {
+  return SETTLED[key]?.(race);
+}
+
 /** What each value of a settled term is called, by its number, and the word that follows a list of them. */
 const NAMED: Record<string, { names: string[]; noun?: string }> = {
   running_style: { names: ['', 'Front Runner', 'Pace Chaser', 'Late Surger', 'End Closer'] },
@@ -93,8 +98,8 @@ export function silentReason(conditions: string, race: HpRaceFacts): SilentReaso
 
   for (const terms of parseConditions(conditions)) {
     const failed = terms.filter((term) => {
-      const settled = SETTLED[term.key];
-      return settled !== undefined && !conditionHolds(term, settled(race));
+      const settled = settledValue(term.key, race);
+      return settled !== undefined && !conditionHolds(term, settled);
     });
     if (failed.length === 0) return { kind: 'missed' };
 

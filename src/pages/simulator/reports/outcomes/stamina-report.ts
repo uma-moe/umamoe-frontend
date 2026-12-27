@@ -15,7 +15,7 @@ const STYLE_HP: Record<string, number> = {
   Oonige: 0.86
 };
 
-const MOTIVATION: Record<number, number> = { 1: 0.96, 2: 0.98, 3: 1, 4: 1.02, 5: 1.04 };
+export const MOTIVATION: Record<number, number> = { 1: 0.96, 2: 0.98, 3: 1, 4: 1.02, 5: 1.04 };
 
 /** Raw stats above 1200 count half. */
 const compress = (raw: number) => (raw > 1200 ? 1200 + (raw - 1200) / 2 : raw);

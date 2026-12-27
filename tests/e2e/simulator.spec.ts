@@ -1684,37 +1684,77 @@ test('Setup shows a compact card per runner with her stats, skill points, skill 
   await expect(skillList).toBeFocused();
 });
 
-test('HP calculator applies the default race modes only to eligible running styles', async ({
-  page
-}) => {
+test('HP calculator offers only the HP debuffs its race allows', async ({ page }) => {
+  const debuff = (skill_id: number, name: string, rarity: number, conditions: string) => ({
+    skill_id,
+    name,
+    rarity,
+    conditions,
+    icon: 'utx_ico_skill_30051.webp'
+  });
+  const debuffs = [
+    { ...debuff(201221, 'Stamina Siphon', 2, 'distance_type==4&phase_random==1'), modifier: -100 },
+    { ...debuff(201441, 'All-Seeing Eyes', 2, 'phase_random==2'), modifier: -300 },
+    { ...debuff(201022, 'Sprint Drain', 1, 'distance_type==1&phase_random==0'), modifier: -100 }
+  ];
+
+  await page.route('**/resources/**/skills.json*', (route) => route.fulfill({ json: debuffs }));
+  await page.route('**/resources/**/simulator_skills.json*', (route) =>
+    route.fulfill({
+      json: {
+        skills: debuffs.map(({ skill_id, conditions, modifier }) => ({
+          skill_id,
+          alternatives: [
+            {
+              base_duration: 0,
+              precondition: '',
+              condition: conditions,
+              effects: [{ effect_type: 9, modifier, target: 9 }]
+            }
+          ]
+        }))
+      }
+    })
+  );
+
   await page.goto('/simulator/hp');
-  const modes = page.getByRole('region', { name: 'Race modes', exact: true });
-  const fight = modes.getByRole('checkbox', { name: /Position fight/ });
+  const counts = page.getByRole('region', { name: 'HP debuffs', exact: true });
+  const siphon = counts.getByRole('spinbutton', { name: 'Stamina Siphon from rivals' });
+
+  // Debuffs are counted by tier: on this 2,500 m race a gold one is Stamina Siphon.
   const triggers = page.getByRole('region', { name: 'Included skills and triggers' });
-  const style = page.getByRole('combobox', { name: 'Running style', exact: true });
+  await counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' }).fill('1');
+  await expect(triggers).toContainText('Stamina Siphon ×1');
 
-  await expect(fight).toBeChecked();
-  await expect(modes.getByRole('checkbox', { name: /Rushed/ })).toBeChecked();
-  await expect(modes.getByRole('checkbox', { name: /Pace down/ })).not.toBeChecked();
-  await expect(modes.getByRole('checkbox', { name: /Duel/ })).toBeChecked();
-  await expect(modes.getByRole('checkbox', { name: /Downhill mode/ })).toBeChecked();
-  await expect(triggers).toContainText('Position fight');
+  // By skill they are counted instead, never on top. The sprint debuff has no counter here.
+  await expect(siphon).toBeHidden();
+  await counts.getByRole('radio', { name: 'Detailed' }).click();
+  await expect(siphon).toHaveValue('0');
+  await expect(counts).not.toContainText('Sprint Drain');
+  await expect(page.getByText('Stamina Siphon ×1')).toBeHidden();
 
-  await style.click();
-  await page.getByRole('option', { name: 'Pace Chaser', exact: true }).click();
-  await expect(fight).toBeDisabled();
-  await expect(fight).not.toBeChecked();
-  await expect(triggers).not.toContainText('Position fight');
+  await siphon.fill('2');
+  await expect(triggers).toContainText('Stamina Siphon ×2');
 
-  await style.click();
-  await page.getByRole('option', { name: 'Front Runner', exact: true }).click();
-  await expect(fight).toBeChecked();
-  await expect(triggers).toContainText('Position fight');
+  // The same counts can mean hits on her instead, and the page remembers both choices.
+  await expect(counts.getByRole('radio', { name: 'Debuffs in race' })).toBeChecked();
+  await counts.getByRole('radio', { name: 'Debuffs hitting her' }).click();
 
-  await fight.uncheck();
   await page.reload();
-  await expect(fight).not.toBeChecked();
-  await expect(triggers).not.toContainText('Position fight');
+  await expect(siphon).toHaveValue('2');
+  await expect(counts.getByRole('radio', { name: 'Debuffs hitting her' })).toBeChecked();
+
+  await counts.getByRole('button', { name: 'Clear HP debuffs', exact: true }).click();
+  await expect(siphon).toHaveValue('0');
+  await counts.getByRole('button', { name: 'Undo clear HP debuffs', exact: true }).click();
+  await expect(siphon).toHaveValue('2');
+
+  // The counts by tier are still there.
+  await counts.getByRole('radio', { name: 'Simple' }).click();
+  await expect(counts.getByRole('spinbutton', { name: 'Gold HP debuffs from rivals' })).toHaveValue(
+    '1'
+  );
+  await expect(triggers).toContainText('Stamina Siphon ×1');
 });
 
 test('HP calculator races her many times and answers with how often she spurts at top speed', async ({
@@ -1723,7 +1763,7 @@ test('HP calculator races her many times and answers with how often she spurts a
   type Sent = {
     samples: number;
     seed: number;
-    positionChecksPass?: boolean;
+    simulated_field: boolean;
     uma: { stats: { stamina: number } };
     effects: {
       count: number;
@@ -1731,13 +1771,7 @@ test('HP calculator races her many times and answers with how often she spurts a
       start_distance_m: number;
       end_distance_m?: number;
     }[];
-    states: {
-      rushed?: boolean;
-      chance?: number;
-      start_spread_m?: number;
-      duration_seconds: number;
-      target_speed_add_mps?: number;
-    }[];
+    extra_skills: { count: number; stretch: string; target_speed_add_mps: number }[];
   };
 
   let sent: Sent | undefined,
@@ -1769,6 +1803,9 @@ test('HP calculator races her many times and answers with how often she spurts a
       debuff_before_check_hp: spares.map(() => 0),
       effect_rate_before_check: spares.map(() => 0.055),
       effect_rate: spares.map(() => 0.055),
+      full_spurt_margin_hp: spares,
+      needed_max_hp: spares.map((spare) => 2614 - spare),
+      hp_loss_seconds: spares.map((spare) => Math.max(0, -spare) / 200),
       rushed: spares.map((_, i) => i === 3),
       hp_band: {
         distance_m: [0, 1250, 2500],
@@ -1779,8 +1816,11 @@ test('HP calculator races her many times and answers with how often she spurts a
       median: 4
     };
 
+    const modes = (seconds: number) =>
+      Array.from({ length: 24 }, (_, section) => (section === 1 ? seconds : 0));
+
     return {
-      model: 'fixture',
+      model: 'simulated_field',
       course_id: 10506,
       seed: 5,
       survived: true,
@@ -1811,6 +1851,9 @@ test('HP calculator races her many times and answers with how often she spurts a
       check_hp: [771 + spares[4]!],
       full_spurt_need_hp: [771],
       spurt_calculation_results: [1],
+      mode_seconds: { pace_down: modes(1.2), rushed: modes(0) },
+      mode_races: { pace_down: 0.4, rushed: 0 },
+      skill_races: { 200012: 1, 200351: 0.92 },
       distribution,
       n
     };
@@ -1823,7 +1866,7 @@ test('HP calculator races her many times and answers with how often she spurts a
       return route.fulfill({
         status: 422,
         contentType: 'text/plain',
-        body: 'Failed to deserialize the JSON body into the target type: unknown field `samples`'
+        body: 'Failed to deserialize the JSON body into the target type: unknown field `simulated_field`'
       });
     if (fail) return route.fulfill({ status: 500, json: { error: 'simulator offline' } });
     return route.fulfill({ json: reply() });
@@ -1850,19 +1893,14 @@ test('HP calculator races her many times and answers with how often she spurts a
   await page.getByRole('button', { name: 'More gold recovery skills', exact: true }).click();
   await expect(gold).toHaveValue('1');
   await page.getByRole('button', { name: 'More white velocity skills', exact: true }).click();
-  // Race modes show their usual length as a value until one is typed. She gets rushed by her wit's chance.
-  const rushed = page.getByRole('group', { name: 'Rushed', exact: true });
-  await expect(rushed.getByRole('checkbox')).toBeChecked();
-  await expect(rushed.getByLabel('Rushed seconds')).toHaveValue('5.2');
-  await expect(rushed).toContainText(/in \d+% of races, by her wit/);
-  // Extra skills and race modes appear in Included skills and triggers before calculating.
+  // Extra skills appear in Included skills and triggers before calculating.
   const preTriggers = page.getByRole('region', {
     name: 'Included skills and triggers',
     exact: true
   });
   await expect(preTriggers).toContainText('Recovery (1 gold)');
   await expect(preTriggers).toContainText('Velocity (1 white)');
-  // The race row has five controls aligned across the form.
+  // The race row has four controls aligned across the form.
   const lefts = (ids: string) =>
     page
       .locator(ids)
@@ -1873,7 +1911,7 @@ test('HP calculator races her many times and answers with how often she spurts a
     .evaluate((node) => node.clientWidth <= 560);
 
   const row = await page
-    .locator('#sim-track,#sim-course,#hp-ground,#hp-race-type,#hp-spurt')
+    .locator('#sim-track,#sim-course,#hp-ground,#hp-race-type')
     .evaluateAll((nodes) =>
       nodes.map((node) => [
         Math.round(node.getBoundingClientRect().top),
@@ -1882,18 +1920,12 @@ test('HP calculator races her many times and answers with how often she spurts a
     );
 
   if (narrowForm) {
-    const [track, course, ground, format, spurt] = row;
+    const [track, course, ground, format] = row;
     expect(course![0]).toBeGreaterThan(track![0]!);
-    // The ground's four segments take a row of their own, and the format and spurt share the next.
     expect(ground![0]).toBeGreaterThan(course![0]!);
     expect(format![0]).toBeGreaterThan(ground![0]!);
-    expect(spurt![0]).toBe(format![0]);
-    const [trackLeft, courseLeft, groundLeft, formatLeft, spurtLeft] = await lefts(
-      '#sim-track,#sim-course,#hp-ground,#hp-race-type,#hp-spurt'
-    );
-
-    expect([courseLeft, groundLeft, formatLeft]).toEqual([trackLeft, trackLeft, trackLeft]);
-    expect(spurtLeft).toBeGreaterThan(formatLeft!);
+    const formLefts = await lefts('#sim-track,#sim-course,#hp-ground,#hp-race-type');
+    expect(new Set(formLefts).size).toBe(1);
   } else expect(new Set(row.map(([top]) => top)).size).toBe(1);
 
   expect(new Set(row.map(([, height]) => height)).size).toBe(1);
@@ -1913,9 +1945,12 @@ test('HP calculator races her many times and answers with how often she spurts a
   await page.getByRole('spinbutton', { name: 'Stamina', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(result.getByRole('status').first()).toContainText('100%');
-  await expect(result).toContainText('Full spurt');
-  await expect(result).toContainText('Death impact');
-  await expect(result).toContainText('Stamina needed');
+  await expect(result).toContainText('Enough HP');
+  await expect(result).toContainText('Never short');
+  // The page shows how often its answers held in real fields.
+  await result.getByRole('button', { name: 'Can I trust this?', exact: true }).click();
+  await expect(result.getByRole('row', { name: /^80%/ })).toContainText('78%');
+  await expect(result).toContainText('Stamina for 8 in 10 races');
   await expect(result).toContainText('2:29.28');
   await result.locator('.echarts-wrap').scrollIntoViewIfNeeded();
   await expect(result.locator('.echarts-wrap .chart-host svg')).toHaveCount(1);
@@ -1926,6 +1961,7 @@ test('HP calculator races her many times and answers with how often she spurts a
   });
   await expect(included).toContainText('Swinging Maestro');
   await expect(included).toContainText('1,120 m');
+  await expect(included).toContainText('fires in 92%');
   await expect(included).toContainText('Velocity (1 white)');
   // A skill that stayed silent says why: this right-handed course rules Left-Handed out.
   await expect(included.locator('.summary-meta')).toContainText('2 fired, 1 not for this race');
@@ -1937,9 +1973,9 @@ test('HP calculator races her many times and answers with how often she spurts a
 
   expect(sent?.samples).toBe(1000);
   expect(sent?.seed).toBe(1);
-  expect(sent?.positionChecksPass).toBe(true);
+  expect(sent?.simulated_field).toBe(true);
   expect(sent?.uma.stats.stamina).toBe(900);
-  // Recovery can land anywhere in mid race, and she is rushed by chance somewhere early to mid race.
+  // Recovery can land anywhere in mid race, and velocity skills are raced as skills of the last spurt.
   expect(sent?.effects).toEqual([
     expect.objectContaining({
       count: 1,
@@ -1949,20 +1985,12 @@ test('HP calculator races her many times and answers with how often she spurts a
     })
   ]);
 
-  expect(sent?.states).toContainEqual(
-    expect.objectContaining({
-      rushed: true,
-      duration_seconds: 5.2,
-      chance: expect.any(Number),
-      start_spread_m: expect.any(Number)
-    })
-  );
-
-  expect(
-    sent?.states.some(
-      (state) => state.target_speed_add_mps === 0.15 && (state.start_spread_m ?? 0) > 0
-    )
-  ).toBe(true);
+  expect(sent?.extra_skills).toEqual([
+    expect.objectContaining({ count: 1, stretch: 'spurt', target_speed_add_mps: 0.15 })
+  ]);
+  // What the pack did in her races is listed with how often it happened.
+  await expect(included).toContainText('Pace down in 40%');
+  await expect(included).not.toContainText('Rushed');
   // HP breakdown is one sum of the median race. Her measured skills are one total line (each skill's figure is on
   // its chip), the recovery her Maestro gave leaves the race's total, and running is what remains.
   const ledger = result.getByRole('table', { name: 'HP from the start to the finish' });
@@ -1981,15 +2009,15 @@ test('HP calculator races her many times and answers with how often she spurts a
     page.getByRole('button', { name: 'Recalculate', exact: true }).first()
   ).toBeVisible();
   await expect.poll(() => requests, { timeout: 6000 }).toBe(2);
-  // The answer reads how she spurted in each race and shows full spurt targets when below 100%.
+  // The answer counts the races she has the HP for, and shows what would help when that is not all of them.
   spares = [-100, -40, -20, 30, 60, 90, 120, 150, 180, 200];
   await page.getByRole('button', { name: 'More white recovery skills', exact: true }).click();
   await page.getByRole('button', { name: 'Recalculate', exact: true }).first().click();
   await expect(result.getByRole('status').first()).toContainText('70%');
-  await expect(result).toContainText('7 full, 2 reduced, 1 none');
-  await expect(
-    result.getByRole('region', { name: 'Full spurt targets', exact: true })
-  ).toContainText('90%');
+  await expect(result).toContainText('70% enough, 10% short by under a length, 20% short by more');
+  const help = result.getByRole('region', { name: 'What would help', exact: true });
+  await expect(help.getByRole('row', { name: /1 more white recovery/ })).toContainText('80%');
+  await expect(help.getByRole('row', { name: /1 more gold recovery/ })).toContainText('100%');
   // Counts can be typed, Clear takes every count back to none, and Undo brings them back.
   const white = page.getByRole('spinbutton', { name: 'White recovery skills', exact: true });
   await white.fill('3');
@@ -2006,10 +2034,10 @@ test('HP calculator races her many times and answers with how often she spurts a
   const failed = requests;
   await page.waitForTimeout(800);
   expect(requests).toBe(failed);
-  // An older simulator that cannot sample races is named as such.
+  // An older simulator without the simulated field is named as such.
   fail = 'old';
   await result.getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(result).toContainText('older build that cannot sample races');
+  await expect(result).toContainText('older build that cannot race her in a simulated field');
   fail = false;
   spares = spares.map(() => 141);
   await result.getByRole('button', { name: 'Try again', exact: true }).click();
@@ -3254,21 +3282,13 @@ test('All simulator pages support one-click clear with undo and removing down to
     .click();
   await expect(offersSection.locator('.offers li')).toHaveCount(1);
 
-  // 3. HP calculator: one-click Clear runner and Race modes Clear with Undo.
+  // 3. HP calculator: one-click Clear runner.
   await page.goto('/simulator/hp');
   const hpRunner = page.getByRole('region', { name: 'Runner', exact: true });
   await expect(hpRunner.getByRole('button', { name: 'Clear runner', exact: true })).toBeEnabled();
   await hpRunner.getByRole('button', { name: 'Clear runner', exact: true }).click();
   await expect(hpRunner.getByRole('button', { name: 'Pick an Uma', exact: true })).toBeVisible();
   await expect(hpRunner.getByLabel('Speed', { exact: true })).toHaveValue('1200');
-
-  const modesSection = page.getByRole('region', { name: 'Race modes', exact: true });
-  await modesSection.getByRole('checkbox', { name: /Rushed/ }).check();
-  await expect(modesSection.getByRole('checkbox', { name: /Rushed/ })).toBeChecked();
-  await modesSection.getByRole('button', { name: 'Clear race modes', exact: true }).click();
-  await expect(modesSection.getByRole('checkbox', { name: /Rushed/ })).not.toBeChecked();
-  await modesSection.getByRole('button', { name: 'Undo clear race modes', exact: true }).click();
-  await expect(modesSection.getByRole('checkbox', { name: /Rushed/ })).toBeChecked();
 
   // 4. Team compare: one-click Clear teams with Undo, remove all teams down to 0, and persist empty state.
   await page.goto('/simulator/teams');

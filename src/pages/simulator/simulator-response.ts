@@ -215,6 +215,37 @@ function skillHp(value: unknown): boolean {
   );
 }
 
+const numbersOrNull = (value: unknown, length: number) =>
+  Array.isArray(value) &&
+  value.length === length &&
+  value.every((entry) => entry === null || Number.isFinite(entry));
+
+/** What only a simulated field reports: how each race went on a full spurt, and the modes of her races. */
+function simulatedField(value: Record<string, unknown>): boolean {
+  const distribution = value.distribution;
+  if (!isRecord(distribution) || !Array.isArray(distribution.seeds)) return false;
+
+  const races = distribution.seeds.length;
+  if (!numbersOrNull(distribution.full_spurt_margin_hp, races)) return false;
+  if (!numbersOrNull(distribution.needed_max_hp, races)) return false;
+  if (!numbers(distribution.hp_loss_seconds) || distribution.hp_loss_seconds.length !== races) {
+    return false;
+  }
+
+  const leadRivals = distribution.lead_rivals;
+  if (leadRivals !== undefined && (!numbers(leadRivals) || leadRivals.length !== races))
+    return false;
+
+  return (
+    isRecord(value.mode_seconds) &&
+    isRecord(value.mode_races) &&
+    isRecord(value.skill_races) &&
+    numbers(Object.values(value.skill_races)) &&
+    Object.values(value.mode_seconds).every(numbers) &&
+    numbers(Object.values(value.mode_races))
+  );
+}
+
 function stamina(value: Record<string, unknown>): boolean {
   if (
     typeof value.model !== 'string' ||
@@ -256,6 +287,7 @@ function stamina(value: Record<string, unknown>): boolean {
   )
     return false;
   if (value.skill_hp !== undefined && !skillHp(value.skill_hp)) return false;
+  if (value.model === 'simulated_field' && !simulatedField(value)) return false;
   if (value.exhausted_at === null) return true;
   return (
     isRecord(value.exhausted_at) &&

@@ -1,4 +1,5 @@
-import { RACE_TYPES } from '../../requests/stamina-request';
+import { OPPONENTS, RACE_TYPES } from '../../requests/stamina-request';
+import { FIRED_PREFIX } from './hp-debuffs';
 import { createHpPlan, STAT_KEYS, type HpPlan } from './hp-plan';
 
 /**
@@ -9,7 +10,6 @@ import { createHpPlan, STAT_KEYS, type HpPlan } from './hp-plan';
 export interface HpCalculatorState {
   plan: HpPlan;
   raceType: string;
-  fullSpurt: string;
 }
 
 const STORAGE_KEY = 'uma.hp-calculator.v1';
@@ -17,8 +17,7 @@ const STORAGE_KEY = 'uma.hp-calculator.v1';
 function defaults(): HpCalculatorState {
   return {
     plan: createHpPlan(),
-    raceType: '0',
-    fullSpurt: 'false'
+    raceType: '0'
   };
 }
 
@@ -45,13 +44,25 @@ function restoreRaceType(saved: string): string {
   return listed ? saved : '0';
 }
 
+const COUNT_KEY = new RegExp('^(' + FIRED_PREFIX + ')?[1-9][0-9]*$');
+
+function restoreDebuffs(saved: unknown): HpPlan['debuffs'] {
+  const debuffs: HpPlan['debuffs'] = {};
+  for (const [countKey, value] of Object.entries(record(saved) ?? {})) {
+    const owners = Math.min(OPPONENTS, count(value, 0));
+    if (owners > 0 && COUNT_KEY.test(countKey)) debuffs[countKey] = owners;
+  }
+
+  return debuffs;
+}
+
 /** Reads a saved plan over the defaults, keeping only fields of the right type. */
 export function restorePlan(saved: unknown): HpPlan {
   const plan = createHpPlan(),
     data = record(saved);
 
   if (!data) return plan;
-  for (const kind of ['recovery', 'speed', 'accel', 'debuffs'] as const) {
+  for (const kind of ['recovery', 'speed', 'accel'] as const) {
     const group = record(data[kind]);
     if (!group) continue;
     for (const field of ['gold', 'white', 'unique'] as const)
@@ -74,31 +85,22 @@ export function restorePlan(saved: unknown): HpPlan {
       };
   }
 
-  for (const key of ['positionFight', 'rushed', 'paceDown', 'duel'] as const) {
-    const item = record(data[key]);
-    if (!item) continue;
+  // Older setups count debuffs by tier only, where the ones by skill are now.
+  const simple = record(data.simpleDebuffs) ?? record(data.debuffs);
+  for (const tier of ['gold', 'white', 'unique'] as const)
+    plan.simpleDebuffs[tier] = Math.min(OPPONENTS, count(simple?.[tier], 0));
 
-    if (typeof item.on === 'boolean') plan[key].on = item.on;
-
-    const seconds = item.seconds;
-    if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) {
-      plan[key].seconds = seconds;
-    }
-  }
-
-  if (typeof data.downhill === 'boolean') plan.downhill = data.downhill;
-
-  // Debuffs used to be one count of a chosen percent; keep them as white or gold, whichever is nearer.
-  const debuffs = record(data.debuffs);
-  if (debuffs && 'count' in debuffs) {
-    const percent = count(debuffs.percent, 1);
-    plan.debuffs[percent >= 2 ? 'gold' : 'white'] = count(debuffs.count, 0);
-  }
+  plan.debuffs = restoreDebuffs(data.debuffs);
+  plan.detailedDebuffs = data.detailedDebuffs === true;
+  plan.debuffsHitHer = data.debuffsHitHer === true;
 
   return plan;
 }
 
-/** A saved or imported setup over the defaults, keeping only fields of the right type. */
+/**
+ * A saved or imported setup over the defaults, keeping only fields of the right type. Older setups also hold race
+ * modes and a forced last spurt, which the simulated field decides now.
+ */
 export function restoreHpCalculator(saved: unknown): HpCalculatorState {
   const state = defaults();
   const data = record(saved);
@@ -106,7 +108,6 @@ export function restoreHpCalculator(saved: unknown): HpCalculatorState {
 
   state.plan = restorePlan(data.plan);
   if (typeof data.raceType === 'string') state.raceType = restoreRaceType(data.raceType);
-  if (data.fullSpurt === 'true' || data.fullSpurt === 'false') state.fullSpurt = data.fullSpurt;
 
   return state;
 }

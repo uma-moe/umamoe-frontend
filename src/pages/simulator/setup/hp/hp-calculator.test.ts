@@ -2,59 +2,52 @@ import { describe, expect, it } from 'vitest';
 import { restoreHpCalculator } from './hp-calculator.svelte';
 
 describe('HP calculator setups from a code or this browser', () => {
-  it('fills missing or invalid modes from the defaults without changing a saved duration', () => {
+  it('keeps the skill counts and race format', () => {
     const setup = restoreHpCalculator({
-      plan: { positionFight: { seconds: 4.5 }, rushed: { on: 'no' }, downhill: null }
-    });
-
-    expect(setup.plan.positionFight).toEqual({ on: true, seconds: 4.5 });
-    expect(setup.plan.rushed.on).toBe(true);
-    expect(setup.plan.paceDown.on).toBe(false);
-    expect(setup.plan.duel.on).toBe(true);
-    expect(setup.plan.downhill).toBe(true);
-  });
-
-  it('honours explicit mode settings even when they differ from the defaults', () => {
-    const setup = restoreHpCalculator({
-      plan: {
-        positionFight: { on: false, seconds: 3.2 },
-        rushed: { on: false },
-        paceDown: { on: true },
-        duel: { on: false },
-        downhill: false
-      }
-    });
-
-    expect(setup.plan.positionFight).toEqual({ on: false, seconds: 3.2 });
-    expect(setup.plan.rushed.on).toBe(false);
-    expect(setup.plan.paceDown.on).toBe(true);
-    expect(setup.plan.duel.on).toBe(false);
-    expect(setup.plan.downhill).toBe(false);
-  });
-
-  it('keeps the HP plan and its race options', () => {
-    const saved = {
       plan: {
         recovery: { gold: 1, white: 2 },
+        simpleDebuffs: { gold: 1, white: 9 },
+        debuffs: { 201221: 2, 200861: 9, 'fired-201161': 1, nonsense: 1 },
+        detailedDebuffs: true
+      },
+      raceType: '14'
+    });
+
+    expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
+    expect(setup.plan.simpleDebuffs).toEqual({ gold: 1, white: 6, unique: 0 });
+    expect(setup.plan.debuffs).toEqual({ 201221: 2, 200861: 6, 'fired-201161': 1 });
+    expect(setup.plan.detailedDebuffs).toBe(true);
+    expect(setup.raceType).toBe('14');
+  });
+
+  it('reads debuff counts as debuffs in the race unless the setup says they hit her', () => {
+    const hitHer = [{}, { debuffsHitHer: true }, { debuffsHitHer: 'yes' }].map(
+      (plan) => restoreHpCalculator({ plan }).plan.debuffsHitHer
+    );
+
+    expect(hitHer).toEqual([false, true, false]);
+  });
+
+  it('restores a setup from before the simulated field without its race modes and last spurt', () => {
+    const setup = restoreHpCalculator({
+      plan: {
+        debuffs: { gold: 2, white: 0, unique: 0 },
         positionFight: { on: true, seconds: 8.8 },
         downhill: true
       },
-      raceType: '14',
+      raceType: '0',
       fullSpurt: 'true'
-    };
+    });
 
-    const setup = restoreHpCalculator(saved);
-
-    expect([setup.plan.recovery.gold, setup.plan.recovery.white]).toEqual([1, 2]);
-    expect(setup.plan.positionFight).toEqual({ on: true, seconds: 8.8 });
-    expect(setup.plan.downhill).toBe(true);
-    expect([setup.raceType, setup.fullSpurt]).toEqual(['14', 'true']);
+    expect(setup.plan.simpleDebuffs).toEqual({ gold: 2, white: 0, unique: 0 });
+    expect(setup.plan.debuffs).toEqual({});
+    expect(setup.plan.detailedDebuffs).toBe(false);
+    expect(setup.plan).not.toHaveProperty('positionFight');
+    expect(setup).not.toHaveProperty('fullSpurt');
   });
 
   it('starts from the defaults for options it can’t read', () => {
-    const setup = restoreHpCalculator({ fullSpurt: 'maybe', raceType: 5 });
-
-    expect([setup.raceType, setup.fullSpurt]).toEqual(['0', 'false']);
+    expect(restoreHpCalculator({ raceType: 5 }).raceType).toBe('0');
   });
 
   it('reads retired race formats as the format that simulates the same race', () => {

@@ -7,10 +7,12 @@ import {
 import type { SkillEffectAlternative } from '@/lib/game-data/skills/skill-effects';
 import { skillIcon } from '@/lib/game-assets/art-links';
 import { resolveEncodedSkill, type SkillData } from '@/lib/game-data/skills/skills';
+import type { CourseDebuff } from '../../../setup/hp/hp-debuffs';
 import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
 import { GREEN_BONUS, STAT_KEYS, STAT_LABELS } from '../../../setup/hp/hp-plan';
 import type { StaminaResult } from '../../../simulator-repository';
 import type { SimulatorUma } from '../../../simulator-uma';
+import { hpModes } from './hp-modes';
 import { silentReason, type HpRaceFacts, type SilentReason } from './hp-untriggered';
 
 export { TRIGGER_COLORS, TRIGGER_LABELS, type HpCourseEvent, type HpTriggerKind };
@@ -29,6 +31,8 @@ export interface HpSkillTrigger {
   /** HP she had at the finish because of this skill, as the simulator measured it in the median race. */
   hpImpact?: number;
   fired: boolean;
+  /** Share of her races in which it fired. */
+  rate?: number;
   /** Why it did not fire in an observed race, when the race it ran in is known. */
   silent?: SilentReason;
   /** Every distance (in metres) where this skill triggered in the median race. */
@@ -39,9 +43,10 @@ export interface HpSkillTrigger {
 export interface HpPlanTrigger {
   kind: HpTriggerKind;
   label: string;
+  /** More than the label says, for its tooltip. */
+  detail?: string;
   at?: number;
   length?: number;
-  hpDelta?: number;
 }
 
 export interface HpTriggerSummary {
@@ -124,11 +129,8 @@ export function classifySkillEffects(
   return { kind: tags[0] ?? 'other', tags };
 }
 
-function mapMarkerKind(kind: PlanMarker['kind']): HpTriggerKind {
-  if (kind === 'speed') return 'velocity';
-  if (kind === 'state') return 'mode';
-  return kind;
-}
+const mapMarkerKind = (kind: PlanMarker['kind']): HpTriggerKind =>
+  kind === 'speed' ? 'velocity' : kind;
 
 function formatMetres(value: number): string {
   return Math.round(value).toLocaleString('en-US') + ' m';
@@ -136,7 +138,8 @@ function formatMetres(value: number): string {
 
 /**
  * Collects every skill and trigger included in an HP calculation: the runner's own skills
- * (with observed activation distances when simulated), extra counted skills, green bonuses, and race modes.
+ * (with observed activation distances when simulated), extra counted skills, green bonuses, and the modes
+ * her races went through.
  */
 export function buildHpTriggers({
   result,
@@ -144,6 +147,8 @@ export function buildHpTriggers({
   markers = [],
   plan,
   race,
+  debuffs = [],
+  distance,
   catalog,
   effects
 }: {
@@ -153,6 +158,10 @@ export function buildHpTriggers({
   plan?: HpPlan;
   /** The race the result ran, to tell a skill it rules out from one that only missed. */
   race?: HpRaceFacts;
+  /** HP debuffs the other two teams brought. */
+  debuffs?: Array<Pick<CourseDebuff, 'name'> & { count: number }>;
+  /** The course's length, to place the modes of her races on it. */
+  distance?: number;
   catalog: Map<number, SkillData>;
   effects: ReadonlyMap<number, SkillEffectAlternative[]>;
 }): HpTriggerSummary {
@@ -198,6 +207,7 @@ export function buildHpTriggers({
       hpPercent,
       hpDelta,
       hpImpact: impactById.get(skillId),
+      rate: result?.skill_races?.[skillId],
       fired,
       silent,
       distances: acts.map((entry) => entry.distance),
@@ -220,6 +230,16 @@ export function buildHpTriggers({
     at: marker.at,
     length: marker.length
   }));
+
+  for (const debuff of debuffs) {
+    extra.push({
+      kind: 'debuff',
+      label: debuff.name + ' ×' + debuff.count,
+      detail: plan?.debuffsHitHer
+        ? 'Hits her ' + (debuff.count > 1 ? debuff.count + ' times' : 'once') + ' in every race.'
+        : 'Brought by ' + debuff.count + ' of the 6 opponents. It lands when its owner can cast it.'
+    });
+  }
 
   if (plan) {
     for (const stat of STAT_KEYS) {
@@ -265,6 +285,21 @@ export function buildHpTriggers({
       length: item.length,
       source: 'plan'
     });
+  }
+
+  for (const mode of distance ? hpModes(result, distance) : []) {
+    extra.push({ kind: 'mode', label: mode.label + ' in ' + mode.races, detail: mode.detail });
+
+    for (const { at, length } of mode.stretches) {
+      courseEvents.push({
+        kind: 'mode',
+        label: mode.label + ' ' + mode.races,
+        detail: mode.detail,
+        at,
+        length,
+        source: 'race'
+      });
+    }
   }
 
   return {
