@@ -17,7 +17,12 @@
   import { skillIcon } from '@/lib/game-assets/art-links';
   import { describeCourse, trackName, type RaceCourse } from '@/lib/game-data/racing/courses';
   import { getStatRankInfo } from '@/lib/rank';
-  import type { SkillData } from '@/lib/game-data/skills/skills';
+  import { isEvoSkill, loadReleasedSkillIds, type SkillData } from '@/lib/game-data/skills/skills';
+  import { resourceCache } from '@/services/resources/resource-cache';
+  import {
+    buildAceSkillOffers,
+    nextAceOfferOverrides
+  } from '@/pages/companion/career/career-end-ace-offers';
   import {
     bestRunningStyle,
     buildCareerOptimizerUrl,
@@ -77,11 +82,7 @@
   import ToggleField from '@/pages/simulator/shell/ToggleField.svelte';
   import { buildRaces } from '@/pages/simulator/setup/build/build-races';
   import { explainBuildError } from '@/pages/simulator/setup/build/build-run';
-  import {
-    offerPurchases,
-    type PricedOffer,
-    type SkillOffer
-  } from '@/pages/simulator/setup/build/skill-offers';
+  import { isFreeEvoOffer, type PricedOffer } from '@/pages/simulator/setup/build/skill-offers';
   import TrackPool from '@/pages/simulator/setup/build/TrackPool.svelte';
   import {
     defaultPool,
@@ -295,6 +296,7 @@
   let trackPoolDialogOpen = $state(false);
   let aceLockedIds = $state.raw<Set<number>>(new Set());
   let aceSkippedIds = $state.raw<Set<number>>(new Set());
+  let releasedSkillIds = $state.raw<ReadonlySet<number> | undefined>(undefined);
   let aceBusy = $state(false);
   let aceError = $state('');
   let aceOpeningFull = $state(false);
@@ -308,7 +310,21 @@
   } | null>(null);
 
   onMount(() => {
+    let active = true;
     void ensureSimulatorCourses();
+    const refreshReleasedSkills = (): void => {
+      void loadReleasedSkillIds()
+        .then((ids) => {
+          if (active && ids.size > 0) releasedSkillIds = ids;
+        })
+        .catch(() => {
+          // Keep evolutions usable when simulator_skills is unavailable.
+        });
+    };
+    refreshReleasedSkills();
+    const stopResourceUpdates = resourceCache.onUpdate((name) => {
+      if (name === 'simulator_skills') refreshReleasedSkills();
+    });
     const handleActiveSync = (): void => {
       const next = presetProvider.loadActivePresetId();
       if (next !== activePresetId) {
@@ -332,6 +348,8 @@
     window.addEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUsersSync);
     window.addEventListener('storage', handleStorage);
     return () => {
+      active = false;
+      stopResourceUpdates();
       window.removeEventListener(ACTIVE_SPARK_PRESET_UPDATED_EVENT, handleActiveSync);
       window.removeEventListener(USER_SPARK_PRESETS_UPDATED_EVENT, handleUsersSync);
       window.removeEventListener('storage', handleStorage);
@@ -607,46 +625,26 @@
     return map;
   });
 
-  const aceOffersList = $derived.by<SkillOffer[]>(() => {
-    const owned = new Set(learnedSkills.map((s) => s.skillId));
-    return skillHints
-      .filter((h) => !owned.has(h.skillId) && !aceSkippedIds.has(h.skillId))
-      .map((h) => ({
-        skillId: h.skillId,
-        hint: h.hintLevel,
-        locked: aceLockedIds.has(h.skillId)
-      }));
-  });
-
-  const acePricedBundle = $derived(
-    offerPurchases(
-      aceOffersList,
-      learnedSkills.map((s) => s.skillId),
-      aceSkillLookup,
-      hasFastLearner
-    )
+  const aceOffers = $derived(
+    buildAceSkillOffers({
+      cardId: career.cardId,
+      learnedSkillIds: learnedSkills.map((s) => s.skillId),
+      skillHints,
+      skillLookup: aceSkillLookup,
+      released: releasedSkillIds,
+      hasFastLearner,
+      lockedIds: aceLockedIds,
+      skippedIds: aceSkippedIds
+    })
   );
 
-  const aceAllDisplayOffers = $derived.by(() => {
-    const owned = new Set(learnedSkills.map((s) => s.skillId));
-    const full = offerPurchases(
-      skillHints
-        .filter((h) => !owned.has(h.skillId))
-        .map((h) => ({
-          skillId: h.skillId,
-          hint: h.hintLevel,
-          locked: aceLockedIds.has(h.skillId)
-        })),
-      learnedSkills.map((s) => s.skillId),
-      aceSkillLookup,
-      hasFastLearner
-    );
-    return full.priced;
-  });
+  const acePricedBundle = $derived(aceOffers.bundle);
+  const aceAllDisplayOffers = $derived(aceOffers.displayOffers);
+  const aceSkippedByBaseIds = $derived(aceOffers.skippedByBaseIds);
 
   const aceTotalOfferCost = $derived(
     aceAllDisplayOffers
-      .filter((o) => !aceSkippedIds.has(o.skillId))
+      .filter((o) => !aceSkippedIds.has(o.skillId) && !aceSkippedByBaseIds.has(o.skillId))
       .reduce((sum, o) => sum + o.cost, 0)
   );
 
@@ -667,6 +665,7 @@
       aceDebuffPercent,
       activeTtPool.map((c) => c.course_id),
       career.skillPoints,
+      acePricedBundle.priced.map((o) => o.skillId),
       [...aceLockedIds].sort(),
       [...aceSkippedIds].sort()
     ])
@@ -679,14 +678,17 @@
           ttGoal: aceTtGoal,
           targetLabel: activeAceTargetLabel,
           spBudget: career.skillPoints,
-          offers: aceAllDisplayOffers.map((o) => ({
-            skillId: o.skillId,
-            name: o.skill.name,
-            icon: skillIcon(o.skill.icon),
-            cost: o.cost,
-            locked: aceLockedIds.has(o.skillId),
-            skipped: aceSkippedIds.has(o.skillId)
-          }))
+          offers: aceAllDisplayOffers.map((o) => {
+            const skipped = aceSkippedIds.has(o.skillId) || aceSkippedByBaseIds.has(o.skillId);
+            return {
+              skillId: o.skillId,
+              name: o.skill.name,
+              icon: skillIcon(o.skill.icon),
+              cost: o.cost,
+              locked: !skipped && aceLockedIds.has(o.skillId),
+              skipped
+            };
+          })
         })
       : null
   );
@@ -814,18 +816,14 @@
   });
 
   function toggleAceCandidate(skillId: number): void {
-    const nextLocked = new Set(aceLockedIds);
-    const nextSkipped = new Set(aceSkippedIds);
-    if (nextLocked.has(skillId)) {
-      nextLocked.delete(skillId);
-      nextSkipped.add(skillId);
-    } else if (nextSkipped.has(skillId)) {
-      nextSkipped.delete(skillId);
-    } else {
-      nextLocked.add(skillId);
-    }
-    aceLockedIds = nextLocked;
-    aceSkippedIds = nextSkipped;
+    const next = nextAceOfferOverrides({
+      skillId,
+      lockedIds: aceLockedIds,
+      skippedIds: aceSkippedIds,
+      unboughtEvoBaseById: aceOffers.unboughtEvoBaseById
+    });
+    aceLockedIds = next.lockedIds;
+    aceSkippedIds = next.skippedIds;
   }
 
   function resetAceOverrides(): void {
@@ -975,7 +973,7 @@
     skill: SkillData
   ): 'normal' | 'gold' | 'evolved' | 'unique-inherited' {
     if (skill.skill_id >= 900000 && skill.skill_id < 1000000) return 'unique-inherited';
-    if (skill.rarity === 6) return 'evolved';
+    if (isEvoSkill(skill)) return 'evolved';
     if (skill.rarity === 2) return 'gold';
     return 'normal';
   }
@@ -1012,6 +1010,14 @@
     if (offer.buildsOn) return `needs ${offer.buildsOn.skill.name}`;
     if (offer.bundled?.length) return `includes ${offer.bundled.map((s) => s.name).join(', ')}`;
     return '';
+  }
+
+  function offerTitleText(offer: PricedOffer, needsText: string): string {
+    if (isFreeEvoOffer(offer)) {
+      return needsText ? `Evolution, 0 SP, ${needsText}` : 'Evolution, 0 SP';
+    }
+
+    return `${hintPriceText(offer.hint, offer.base)}${needsText ? `, ${needsText}` : ''}`;
   }
 </script>
 
@@ -1103,7 +1109,14 @@
 {/snippet}
 
 {#snippet priceDetails(
-  price: { name: string; base: number; hint: number; cost: number; extra?: string },
+  price: {
+    name: string;
+    base: number;
+    hint: number;
+    cost: number;
+    extra?: string;
+    freeEvo?: boolean;
+  },
   candidate?: ParentSkillBuyCandidate
 )}
   <InspectPopover
@@ -1114,12 +1127,20 @@
     {#snippet trigger()}
       <strong class="cost-cell">{price.cost.toLocaleString('en-US')}</strong>
     {/snippet}
-    <p class="formula-help">
-      {price.name} costs
-      <strong>{price.cost} SP</strong>
-      with hint level {price.hint}. Base price {price.base} SP.
-      {#if price.extra}{price.extra}{/if}
-    </p>
+    {#if price.freeEvo}
+      <p class="formula-help">
+        {price.name} is an evolution and costs
+        <strong>0 SP</strong>
+        {price.extra ? `on top of its gold skill (${price.extra}).` : 'on top of its gold skill.'}
+      </p>
+    {:else}
+      <p class="formula-help">
+        {price.name} costs
+        <strong>{price.cost} SP</strong>
+        with hint level {price.hint}. Base price {price.base} SP.
+        {#if price.extra}{price.extra}{/if}
+      </p>
+    {/if}
     {#if candidate}
       <div class="price-lineage">
         <button
@@ -1967,10 +1988,12 @@
             </thead>
             <tbody>
               {#each aceAllDisplayOffers as offer (offer.skillId)}
-                {@const isLocked = aceLockedIds.has(offer.skillId)}
-                {@const isSkipped = aceSkippedIds.has(offer.skillId)}
+                {@const isSkipped =
+                  aceSkippedIds.has(offer.skillId) || aceSkippedByBaseIds.has(offer.skillId)}
+                {@const isLocked = !isSkipped && aceLockedIds.has(offer.skillId)}
                 {@const isPicked = acePickedSkillIds.has(offer.skillId)}
                 {@const needsText = offerNeedsText(offer)}
+                {@const freeEvo = isFreeEvoOffer(offer)}
                 <tr
                   class:is-picked={isPicked && !isSkipped}
                   class:is-skipped={isSkipped}
@@ -1989,7 +2012,7 @@
                       toggleAceCandidate(offer.skillId);
                     }
                   }}
-                  title={`${hintPriceText(offer.hint, offer.base)}${needsText ? `, ${needsText}` : ''}`}
+                  title={offerTitleText(offer, needsText)}
                 >
                   <td class="col-skill">
                     <div class="skill-cell">
@@ -2024,7 +2047,8 @@
                       base: offer.base,
                       hint: offer.hint,
                       cost: offer.cost,
-                      extra: needsText
+                      extra: needsText,
+                      freeEvo
                     })}
                   </td>
                 </tr>
