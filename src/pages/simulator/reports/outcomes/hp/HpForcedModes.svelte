@@ -5,7 +5,7 @@
 
   interface Props {
     forced: ForcedModes;
-    /** Whether she runs in front, where a position fight can happen. */
+    /** Whether she runs in front, where a spot struggle can happen. */
     leads: boolean;
     onchange: (forced: ForcedModes) => void;
   }
@@ -19,7 +19,7 @@
   ];
 
   const modes = $derived<Array<[ForcedMode, string]>>([
-    ...(leads ? [['spot_struggle', 'Position fight'] as [ForcedMode, string]] : []),
+    ...(leads ? [['spot_struggle', 'Spot struggle'] as [ForcedMode, string]] : []),
     ['rushed', 'Rushed']
   ]);
 </script>

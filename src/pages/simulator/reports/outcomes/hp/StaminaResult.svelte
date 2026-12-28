@@ -84,7 +84,7 @@
     distance?: number;
     /** What has to happen to her in every race, or in none. */
     forced: ForcedModes;
-    /** Whether she runs in front, where a position fight can happen. */
+    /** Whether she runs in front, where a spot struggle can happen. */
     leads: boolean;
     onforce: (forced: ForcedModes) => void;
   } = $props();
@@ -251,9 +251,9 @@
         <p class="about-hp">
           Simulates {(spread?.races ?? 1000).toLocaleString('en-US')} full races on this course. Each
           one has eight new rivals with her stats and random skills that work here, in running styles
-          as common as in Champions Meetings. Pace up, pace down, rushing, position fights and duels come
+          as common as in Champions Meetings. Pace up, pace down, rushing, spot struggles and duels come
           from those races. A full spurt is one at top speed from the first check to the finish. Death
-          impact is measured against the same race with HP to spare. Random leaves position fights and
+          impact is measured against the same race with HP to spare. Random leaves spot struggles and
           rushing to the race, Never and Always settle them for all races.
         </p>
       </InspectPopover>

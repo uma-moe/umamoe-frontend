@@ -7,7 +7,7 @@ export type Happens = 'random' | 'never' | 'always';
 
 /** How the line under her full spurts names the races without and with each. */
 const RACES: Record<ForcedMode, { without: string; with: string }> = {
-  spot_struggle: { without: 'without position fight', with: 'with' },
+  spot_struggle: { without: 'without spot struggle', with: 'with' },
   rushed: { without: 'when not rushed', with: 'when rushed' }
 };
 
