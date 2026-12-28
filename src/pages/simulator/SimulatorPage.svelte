@@ -46,7 +46,7 @@
   } from './setup/hp/hp-debuffs';
   import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
   import type { SimulatorUma } from './simulator-uma';
-  import { nextForced, withoutForced, type ForcedMode } from './reports/outcomes/hp/hp-forced';
+  import { withForced } from './reports/outcomes/hp/hp-forced';
   import { hpSpread, hpVerdict } from './reports/outcomes/hp/hp-needed';
   import { staminaForRate, TARGET_RATE } from './reports/outcomes/hp/hp-targets';
   import { runningStyleValue, type HpRaceFacts } from './reports/outcomes/hp/hp-untriggered';
@@ -99,7 +99,6 @@
         debuffs: CountedDebuff[];
         umaSkills: SimulatorUma['skills'];
         plan: HpPlan;
-        forced: ForcedModes;
         key: string;
       })
     | null
@@ -174,11 +173,8 @@
   const canRun = $derived(Boolean(course));
   const spread = $derived(run ? hpSpread(run.result, run.runner) : undefined);
   /** Only runners who lead can fight for the position. */
-  const forcedHere = $derived.by((): ForcedModes => {
-    if (['Nige', 'Oonige'].includes(runningStyle)) return forced;
-
-    return forced.rushed === undefined ? {} : { rushed: forced.rushed };
-  });
+  const leads = $derived(['Nige', 'Oonige'].includes(runningStyle));
+  const forcedHere = $derived(leads ? forced : withForced(forced, 'spot_struggle', 'random'));
   // Everything the calculation depends on, so the result can follow the inputs.
   const inputKey = $derived(
     JSON.stringify([
@@ -298,7 +294,6 @@
         debuffs: rivalDebuffs,
         umaSkills: form.skills ?? [],
         plan: structuredClone($state.snapshot(hpCalculator.plan)),
-        forced: form.forcedModes ?? {},
         key
       };
 
@@ -312,9 +307,9 @@
     }
   }
 
-  function force(mode: ForcedMode, keep = true) {
-    forced = keep ? nextForced(forced, mode) : withoutForced(forced, mode);
-    void send();
+  function force(next: ForcedModes) {
+    forced = next;
+    if (live) void send();
   }
 
   function showResult() {
@@ -428,7 +423,8 @@
         course={run ? run.course : course}
         conditions={run?.conditions}
         distance={run ? run.course.distance : geometry.distance}
-        forced={run?.forced}
+        {forced}
+        {leads}
         onforce={force}
       />
     </aside>

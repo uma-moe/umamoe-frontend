@@ -43,8 +43,6 @@ export interface HpSkillTrigger {
 export interface HpPlanTrigger {
   kind: HpTriggerKind;
   label: string;
-  /** A mode's name in the simulator. */
-  mode?: string;
   /** More than the label says, for its tooltip. */
   detail?: string;
   at?: number;
@@ -290,12 +288,7 @@ export function buildHpTriggers({
   }
 
   for (const mode of distance ? hpModes(result, distance) : []) {
-    extra.push({
-      kind: 'mode',
-      label: mode.label + ' in ' + mode.races,
-      mode: mode.key,
-      detail: mode.detail
-    });
+    extra.push({ kind: 'mode', label: mode.label + ' in ' + mode.races, detail: mode.detail });
 
     for (const { at, length } of mode.stretches) {
       courseEvents.push({

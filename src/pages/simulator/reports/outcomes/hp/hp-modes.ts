@@ -2,8 +2,6 @@ import type { StaminaResult } from '../../../simulator-repository';
 
 /** One mode of her races: how often it came up, and where. */
 export interface HpMode {
-  /** Its name in the simulator. */
-  key: string;
   label: string;
   /** Share of races that had it, such as "43%". */
   races: string;
@@ -57,7 +55,6 @@ export function hpModes(result: StaminaResult | undefined, distance: number): Hp
 
     return [
       {
-        key,
         label,
         races,
         detail: label + ' in ' + races + ' of races, for ' + each.toFixed(1) + ' s each',

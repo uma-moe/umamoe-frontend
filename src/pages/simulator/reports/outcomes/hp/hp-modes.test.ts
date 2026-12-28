@@ -19,14 +19,12 @@ describe('modes of her races', () => {
 
     expect(hpModes(result, 2400)).toEqual([
       {
-        key: 'pace_down',
         label: 'Pace down',
         races: '40%',
         detail: 'Pace down in 40% of races, for 3.0 s each',
         stretches: [{ at: 100, length: 100 }]
       },
       {
-        key: 'downhill',
         label: 'Downhill',
         races: '50%',
         detail: 'Downhill in 50% of races, for 5.2 s each',

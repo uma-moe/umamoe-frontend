@@ -1,12 +1,8 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
-  import FilterChip from '@/components/filters/FilterChip.svelte';
-  import type { ForcedModes } from '../../../requests/stamina-request';
-  import { FORCED_MODES, forcedLabel, isForceable, type ForcedMode } from './hp-forced';
   import {
     TRIGGER_COLORS,
     TRIGGER_LABELS,
-    type HpPlanTrigger,
     type HpSkillTrigger,
     type HpTriggerKind,
     type HpTriggerSummary
@@ -16,12 +12,9 @@
     triggers: HpTriggerSummary;
     /** The share of her races in which a skill passes its wit roll, when her wit is known. */
     activationChance?: number;
-    /** What the shown races were made to have or to lack. */
-    forced?: ForcedModes;
-    onforce?: (mode: ForcedMode) => void;
   }
 
-  let { triggers, activationChance, forced = {}, onforce }: Props = $props();
+  let { triggers, activationChance }: Props = $props();
 
   let showUnfired = $state(false);
 
@@ -37,22 +30,7 @@
   const missed = $derived(unfiredOwned.filter((skill) => skill.silent?.kind !== 'ruled-out'));
 
   /** The modes of her races are not extras anyone added. */
-  const added = $derived(triggers.extra.filter((item) => item.kind !== 'mode'));
-  const otherModes = $derived(
-    triggers.extra.filter((item) => item.kind === 'mode' && !isForceable(item.mode))
-  );
-  const forceable = $derived(
-    FORCED_MODES.flatMap((mode) => {
-      const item = triggers.extra.find((extra) => extra.mode === mode);
-      const happens = forced[mode];
-      if (happens !== undefined) {
-        return [{ mode, label: forcedLabel(mode, happens), detail: undefined, on: true }];
-      }
-
-      return item ? [{ mode, label: item.label, detail: item.detail, on: false }] : [];
-    })
-  );
-  const extraCount = $derived(added.length);
+  const extraCount = $derived(triggers.extra.filter((item) => item.kind !== 'mode').length);
 
   const observedSummary = $derived(
     [
@@ -170,23 +148,6 @@
   </ul>
 {/snippet}
 
-{#snippet extraChip(item: HpPlanTrigger)}
-  <span
-    class="trigger-chip extra"
-    style:--chip-color={TRIGGER_COLORS[item.kind]}
-    title={item.detail}
-  >
-    <i
-      class="dot"
-      aria-hidden="true"
-    ></i>
-    <strong class="chip-name">{item.label}</strong>
-    {#if item.at !== undefined}
-      <span class="chip-at">{metres(item.at)}</span>
-    {/if}
-  </span>
-{/snippet}
-
 {#if hasAny}
   <section
     class="triggers-bar"
@@ -281,23 +242,21 @@
         {/each}
       {/if}
 
-      {#each added as item, index (item.kind + ':' + item.label + ':' + index)}
-        {@render extraChip(item)}
-      {/each}
-      {#each forceable as chip (chip.mode)}
+      {#each triggers.extra as item, index (item.kind + ':' + item.label + ':' + index)}
         <span
-          class="force"
-          title={chip.detail}
+          class="trigger-chip extra"
+          style:--chip-color={TRIGGER_COLORS[item.kind]}
+          title={item.detail}
         >
-          <FilterChip
-            label={chip.label}
-            selected={chip.on}
-            onclick={() => onforce?.(chip.mode)}
-          />
+          <i
+            class="dot"
+            aria-hidden="true"
+          ></i>
+          <strong class="chip-name">{item.label}</strong>
+          {#if item.at !== undefined}
+            <span class="chip-at">{metres(item.at)}</span>
+          {/if}
         </span>
-      {/each}
-      {#each otherModes as item (item.mode)}
-        {@render extraChip(item)}
       {/each}
 
       {#if triggers.hasObservation && firedSkills.length === 0 && triggers.extra.length === 0}

@@ -4,7 +4,6 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Icon from '@/components/Icon.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
-  import FilterChip from '@/components/filters/FilterChip.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -32,8 +31,9 @@
   import type { HpChartView } from '@/components/charts/hp/hp-chart';
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
+  import HpForcedModes from './HpForcedModes.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
-  import { decidingMode, forcedLabel, forcedList, type ForcedMode } from './hp-forced';
+  import { decidingMode } from './hp-forced';
   import { hpLedger } from './hp-ledger';
   import { hpPhaseBudget, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
   import { signed, whole } from './hp-result';
@@ -59,7 +59,8 @@
     course,
     conditions,
     distance,
-    forced = {},
+    forced,
+    leads,
     onforce
   }: {
     result?: StaminaResult;
@@ -81,10 +82,11 @@
     /** The ground, weather and season the result ran in, as the simulator numbers them. */
     conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;
     distance?: number;
-    /** What the shown races were made to have or to lack. */
-    forced?: ForcedModes;
-    /** Asks for the next state of a mode; `false` lifts what was forced. */
-    onforce?: (mode: ForcedMode, keep?: boolean) => void;
+    /** What has to happen to her in every race, or in none. */
+    forced: ForcedModes;
+    /** Whether she runs in front, where a position fight can happen. */
+    leads: boolean;
+    onforce: (forced: ForcedModes) => void;
   } = $props();
 
   let rawOpen = $state(false);
@@ -251,21 +253,10 @@
           one has eight new rivals with her stats and random skills that work here, in running styles
           as common as in Champions Meetings. Pace up, pace down, rushing, position fights and duels come
           from those races. A full spurt is one at top speed from the first check to the finish. Death
-          impact is measured against the same race with HP to spare. Click Position fight or Rushed under
-          Skills & triggers to race only without it, then only with it.
+          impact is measured against the same race with HP to spare. Random leaves position fights and
+          rushing to the race, Never and Always settle them for all races.
         </p>
       </InspectPopover>
-      {#each forcedList(forced) as { mode, happens } (mode)}
-        <span class="forced">
-          <FilterChip
-            label={forcedLabel(mode, happens)}
-            selected
-            removable
-            onclick={() => onforce?.(mode)}
-            onremove={() => onforce?.(mode, false)}
-          />
-        </span>
-      {/each}
       {#if dirty && onrecalculate && !error}
         <Button
           size="sm"
@@ -278,6 +269,13 @@
       {:else if pending && result && !error}
         <span class="updating">Updating…</span>
       {/if}
+    </div>
+    <div class="top-modes">
+      <HpForcedModes
+        {forced}
+        {leads}
+        onchange={onforce}
+      />
     </div>
     {#if result && raw}
       <Button
@@ -612,8 +610,6 @@
     <HpIncludedTriggers
       {triggers}
       {activationChance}
-      {forced}
-      {onforce}
     />
   {/if}
 </div>

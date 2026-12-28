@@ -1,27 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { StaminaResult } from '../../../simulator-repository';
-import { decidingMode, forcedLabel, forcedList, isForceable, nextForced } from './hp-forced';
+import { decidingMode, howOften, withForced } from './hp-forced';
 
 describe('forcing a mode', () => {
-  it('goes from up to the race to never, to always and back', () => {
-    const never = nextForced({ rushed: true }, 'spot_struggle');
-    const always = nextForced(never, 'spot_struggle');
-    const free = nextForced(always, 'spot_struggle');
+  it('sets one mode and leaves the other alone', () => {
+    const never = withForced({ rushed: true }, 'spot_struggle', 'never');
+    const random = withForced(never, 'rushed', 'random');
 
-    expect([never, always, free]).toEqual([
-      { rushed: true, spot_struggle: false },
-      { rushed: true, spot_struggle: true },
-      { rushed: true }
-    ]);
-  });
-
-  it('lists what is forced by name', () => {
-    const labels = forcedList({ rushed: true, spot_struggle: false }).map(({ mode, happens }) =>
-      forcedLabel(mode, happens)
-    );
-
-    expect(labels).toEqual(['Without position fight', 'Always rushed']);
-    expect(isForceable('duel')).toBe(false);
+    expect(never).toEqual({ rushed: true, spot_struggle: false });
+    expect(random).toEqual({ spot_struggle: false });
+    expect(howOften(never, 'rushed')).toBe('always');
+    expect(howOften(never, 'spot_struggle')).toBe('never');
+    expect(howOften(random, 'rushed')).toBe('random');
   });
 });
 
