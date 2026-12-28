@@ -40,10 +40,9 @@ export function readRecordings(data: unknown, accountId: string) {
 }
 
 export async function recentRecordings(account: string, signal: AbortSignal) {
-  const { value, alias } = replaySourceName('cm');
-  const kinds = alias ? [value, alias] : [value];
+  const { value, aliases = [] } = replaySourceName('cm');
   const pages = await Promise.all(
-    kinds.map(async (kind) => {
+    [value, ...aliases].map(async (kind) => {
       const data = await appHttp.request<unknown>(
         '/api/v4/companion/replays/' + encodeURIComponent(account),
         {

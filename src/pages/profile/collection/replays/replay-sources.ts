@@ -8,7 +8,8 @@ interface ReplaySource {
   label: string;
   short: string;
   icon: IconName;
-  alias?: string;
+  /** Other keys that stored replays of this source can have. */
+  aliases?: string[];
 }
 
 const commonSources: ReplaySource[] = [
@@ -16,28 +17,30 @@ const commonSources: ReplaySource[] = [
     value: 'cm',
     label: 'Champions Meeting',
     short: 'CM',
-    alias: 'champions_meeting',
+    aliases: ['champions_meeting'],
     icon: 'trophy'
   },
   {
     value: 'league_of_heroes',
     label: 'League of Heroes',
     short: 'LoH',
-    alias: 'loh',
+    aliases: ['loh'],
     icon: 'rankings'
   },
   {
     value: 'team_trials',
     label: 'Team Trials',
     short: 'TT',
-    alias: 'team_stadium',
+    aliases: ['tt', 'team_stadium'],
     icon: 'stadium'
   },
   { value: 'room_match', label: 'Room Match', short: 'Room', icon: 'users' }
 ];
 
 export function replaySourceName(kind: string): ReplaySource {
-  const match = commonSources.find((source) => source.value === kind || source.alias === kind);
+  const match = commonSources.find(
+    (source) => source.value === kind || source.aliases?.includes(kind)
+  );
   if (match) return match;
 
   const label = recordLabel(kind);
@@ -51,10 +54,10 @@ export function replaySources(
   const options: Segment[] = [{ value: '', label: 'All sources', short: 'All' }];
   const other = new Set(kinds);
 
-  for (const { value, alias, label, short } of commonSources) {
+  for (const { value, aliases = [], label, short } of commonSources) {
     options.push({ value, label, short });
     other.delete(value);
-    if (alias) other.delete(alias);
+    for (const alias of aliases) other.delete(alias);
   }
 
   for (const value of other) {
@@ -110,35 +113,30 @@ export function replayPagesBySource<T extends Pick<RaceReplayRow, 'race_kind' | 
   pageSize,
   load
 }: SourcePages<T>) {
-  // The API accepts one exact source key. Merge both spellings before cutting a page.
-  const { alias } = replaySourceName(source);
+  // The API accepts one exact source key. Merge all spellings before cutting a page.
+  const { aliases = [] } = replaySourceName(source);
+  const lists = [source, ...aliases].map((kind) => ({ kind, consumed: 0, hasMore: true }));
   const pages: T[][] = [];
-  let consumed = 0;
-  let aliasConsumed = 0;
-  let hasMore = true;
-  let hasMoreAliases = true;
 
-  async function nextPage(alternate: string) {
-    const [main, other] = await Promise.all([
-      hasMore ? load(source, consumed) : [],
-      hasMoreAliases ? load(alternate, aliasConsumed) : []
-    ]);
-    const merged = [...main, ...other].sort(
-      (a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at)
+  async function nextPage() {
+    const loaded = await Promise.all(
+      lists.map(async (list) => ({
+        list,
+        rows: list.hasMore ? await load(list.kind, list.consumed) : []
+      }))
     );
-    const visible = Math.min(merged.length, pageSize);
-    let primaryCount = 0;
-    for (let i = 0; i < visible; i++) {
-      if (merged[i]?.race_kind === source) primaryCount++;
+    const merged = loaded
+      .flatMap(({ list, rows }) => rows.map((row) => ({ list, row })))
+      .sort((a, b) => Date.parse(b.row.recorded_at) - Date.parse(a.row.recorded_at));
+    const visible = merged.slice(0, pageSize);
+
+    for (const { list, rows } of loaded) {
+      const shown = visible.filter((entry) => entry.list === list).length;
+      list.consumed += shown;
+      list.hasMore = shown < rows.length;
     }
 
-    const aliasCount = visible - primaryCount;
-
-    consumed += primaryCount;
-    aliasConsumed += aliasCount;
-    hasMore = primaryCount < main.length;
-    hasMoreAliases = aliasCount < other.length;
-    pages.push(merged.slice(0, pageSize + 1));
+    pages.push(merged.slice(0, pageSize + 1).map(({ row }) => row));
   }
 
   return async (offset: number) => {
@@ -150,11 +148,11 @@ export function replayPagesBySource<T extends Pick<RaceReplayRow, 'race_kind' | 
     }
 
     if (!source && !offset) return latest;
-    if (!alias) return load(source, offset);
+    if (!aliases.length) return load(source, offset);
 
     const index = offset / pageSize;
-    while (pages.length <= index && (hasMore || hasMoreAliases)) {
-      await nextPage(alias);
+    while (pages.length <= index && lists.some((list) => list.hasMore)) {
+      await nextPage();
     }
 
     return pages[index] ?? [];
