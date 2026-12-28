@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures/test';
-import { mockDatabase } from './fixtures/api';
+import { mockDatabase, mockVeteranProfile } from './fixtures/api';
 
 test('landing and data pages preserve content widths, gutters and ad rails at every approved width', async ({
   page
@@ -50,6 +50,41 @@ test('landing and data pages preserve content widths, gutters and ad rails at ev
       await expect(left).toBeHidden();
     }
   }
+});
+
+test('Veterans keeps its cards clear of the right ad behind a compact sidebar', async ({
+  page
+}) => {
+  await mockVeteranProfile(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/veterans/123456789012?ad_placeholders=1');
+
+  const results = page.locator('.collection-results');
+  const ad = page.locator('[data-ad-position="right-rail"]');
+  const sidebar = page.locator('[data-shell-rail]');
+  await expect(results.locator('.veteran-card').first()).toBeVisible();
+
+  for (const width of [1715, 1799, 1800, 1860, 1920, 2214, 2215, 2319, 2320, 2560, 3840]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await expect(ad).toBeVisible();
+
+    const resultsBox = (await results.boundingBox())!;
+    const adBox = (await ad.boundingBox())!;
+    const gap = adBox.x - (resultsBox.x + resultsBox.width);
+    expect(gap, `gap at ${width}px`).toBeGreaterThanOrEqual(11);
+    expect((await sidebar.boundingBox())!.width, `sidebar at ${width}px`).toBeCloseTo(
+      width >= 2320 ? 240 : 64,
+      0
+    );
+  }
+
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await navigation.getByRole('button', { name: 'Open Tools subsections' }).click();
+  await expect(navigation.locator('.navigation-subsections')).toBeInViewport({ ratio: 1 });
+
+  await navigation.getByRole('link', { name: 'Database', exact: true }).click();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeCloseTo(240, 0);
 });
 
 test('mobile shell exposes all destinations from the header', async ({ page }) => {

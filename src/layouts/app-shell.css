@@ -327,6 +327,7 @@
     height: 100%;
     max-height: 100dvh;
     min-height: 0;
+    container: shell-rail / inline-size;
     grid-column: 1;
     grid-row: 1 / -1;
     display: flex;
@@ -362,32 +363,32 @@
 }
 
 @container app-viewport (min-width: 1800px) {
-  .app-shell {
+  .app-shell:not(.compact-navigation) {
     grid-template-columns: var(--rail-expanded) minmax(0, 1fr);
   }
   .utility-bar {
     padding-inline: var(--page-gutter-expanded);
   }
-  .rail-brand {
+  .app-shell:not(.compact-navigation) .rail-brand {
     display: flex;
     justify-content: flex-start;
     gap: 10px;
     padding: 0 calc(var(--space-3) + var(--space-2));
   }
-  .rail-brand > span {
+  .app-shell:not(.compact-navigation) .rail-brand > span {
     display: flex;
     flex-direction: column;
     line-height: 1.1;
   }
-  .rail-brand strong {
+  .app-shell:not(.compact-navigation) .rail-brand strong {
     font-size: 20px;
   }
-  .rail-brand small {
+  .app-shell:not(.compact-navigation) .rail-brand small {
     color: var(--color-text-subtle);
     font-size: 10px;
     text-transform: uppercase;
   }
-  .rail-scroll {
+  .app-shell:not(.compact-navigation) .rail-scroll {
     overflow-y: auto;
     padding: var(--space-3) var(--space-3) 0;
     scrollbar-width: thin;

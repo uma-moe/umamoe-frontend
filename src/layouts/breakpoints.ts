@@ -70,6 +70,16 @@ export const PAGE_LAYOUT = {
   }
 } as const;
 
+// These pages fill the full width, so their right ad gets its own column instead of floating over the content.
+// The navigation stays compact on them until the full navigation, the content and the ad all fit.
+const AD_COLUMN_ROUTES: ReadonlySet<string> = new Set(['veterans']);
+
+export const AD_COLUMN_FULL_NAVIGATION_MIN = 2320;
+
+export function hasAdColumn(routeId: string | undefined): boolean {
+  return routeId !== undefined && AD_COLUMN_ROUTES.has(routeId);
+}
+
 export function shellLayoutForWidth(width: number): ShellLayoutMode {
   if (width >= SCREEN_BREAKPOINTS.expanded) return 'expanded';
   if (width >= SCREEN_BREAKPOINTS.compact) return 'compact';

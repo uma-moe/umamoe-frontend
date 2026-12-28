@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onMount } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { searchParams } from 'sv-router';
   import { tourAudience } from '@/components/tours/tour-state';
   import {
@@ -11,6 +12,7 @@
   } from '@/lib/find-loaded';
   import { router, pendingRoute } from '@/routes/router';
   import { navigationForPath, routeDefinitionForPath } from '@/routes/route-manifest';
+  import { AD_COLUMN_FULL_NAVIGATION_MIN, hasAdColumn } from './breakpoints';
   import { theme, toggleTheme } from '@/stores/theme';
   import { authUser, authReady, logout } from '@/services/auth/auth-state';
   import { activeWorkspace, workspaces } from '@/lib/workspaces/workspace-state';
@@ -109,6 +111,8 @@
   }
 
   const currentRoute = $derived(routeDefinitionForPath(router.route.pathname));
+  const fullNavigationFits = new MediaQuery(`(min-width:${AD_COLUMN_FULL_NAVIGATION_MIN}px)`);
+  const compactNavigation = $derived(hasAdColumn(currentRoute?.id) && !fullNavigationFits.current);
   const navigation = $derived(
     navigationForPath(router.route.pathname, searchParams.toURLSearchParams().toString())
   );
@@ -270,7 +274,10 @@
   class="app-viewport"
   data-app-shell
 >
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    class:compact-navigation={compactNavigation}
+  >
     <header
       bind:this={utilityBar}
       class="utility-bar"
