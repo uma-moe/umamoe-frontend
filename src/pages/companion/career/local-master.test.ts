@@ -22,12 +22,14 @@ describe('local-master catalog parsing and choice reward decoding', () => {
     const catalog = parseLocalMasterCatalog({
       skills: [
         { ...wireSkill, id: 102001211, name: 'Breakaway Scheme', evolves_from: 200541 },
-        { ...wireSkill, id: 101901111, name: 'Ultimate Uma Simp' }
+        { ...wireSkill, id: 101901111, name: 'Ultimate Uma Simp' },
+        { ...wireSkill, id: 101901112, name: 'Zero Link Evo', evolves_from: 0 }
       ]
     });
 
     expect(catalog.skills.get(102001211)?.evolvesFrom).toBe(200541);
     expect(catalog.skills.get(101901111)?.evolvesFrom).toBeUndefined();
+    expect(catalog.skills.get(101901112)?.evolvesFrom).toBeUndefined();
   });
 
   it('parses local master.mdb wire JSON into lookup maps including routes and NPC names', () => {
