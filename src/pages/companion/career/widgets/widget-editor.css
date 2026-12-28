@@ -4,19 +4,6 @@
   container-type: inline-size;
 }
 
-.identity,
-.library {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-.identity :global(.checkbox),
-.library :global(.ui-button) {
-  min-height: var(--control-height);
-}
-
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(220px, 1fr);

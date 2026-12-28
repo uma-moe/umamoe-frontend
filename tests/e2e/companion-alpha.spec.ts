@@ -54,3 +54,27 @@ test('testers can return to the install guide from disconnected settings', async
     'https://discord.uma.moe/'
   );
 });
+
+test('the guide compares sample offers and links directly to the demo stages', async ({ page }) => {
+  await page.goto('/companion/alpha');
+  const preview = page.getByRole('region', { name: 'Sample training' });
+  await expect(preview.getByText('+44', { exact: true })).toBeVisible();
+  await preview.getByRole('radio', { name: 'Wit' }).click();
+  await expect(preview.getByText('+29', { exact: true })).toBeVisible();
+  await expect(preview.getByText('+44', { exact: true })).toHaveCount(0);
+  await expect(preview.getByRole('link', { name: 'Skill buying' })).toHaveAttribute(
+    'href',
+    '/companion/career?sample=finish'
+  );
+  await expect(preview.getByRole('link', { name: 'Spark reroll' })).toHaveAttribute(
+    'href',
+    '/companion/career?sample=sparks'
+  );
+
+  for (const width of [1167, 660, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect
+      .poll(() => page.locator('.alpha-guide').evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+  }
+});

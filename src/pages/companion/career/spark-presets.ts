@@ -38,6 +38,7 @@ export interface PresetMidCareerChecklistItem {
 export interface SparkSkillPreset {
   id: string;
   name: string;
+  shortName?: string;
   group: SparkPresetGroup;
   use_loop: boolean;
   use_sp: boolean;
@@ -306,6 +307,7 @@ export const DUMMY_SPARK_PRESETS: readonly SparkSkillPreset[] = [
   {
     id: 'ladder-front-9',
     name: '[FRONT] 9/9 Generics',
+    shortName: 'Front 9/9',
     group: 'ladder',
     use_loop: true,
     use_sp: true,
@@ -322,6 +324,7 @@ export const DUMMY_SPARK_PRESETS: readonly SparkSkillPreset[] = [
   {
     id: 'ladder-pace-9',
     name: '[PACE] 9/9 Generics',
+    shortName: 'Pace 9/9',
     group: 'ladder',
     use_loop: true,
     use_sp: true,
@@ -339,6 +342,7 @@ export const DUMMY_SPARK_PRESETS: readonly SparkSkillPreset[] = [
   {
     id: 'ladder-late-11',
     name: '[LATE] 11/11 Generics',
+    shortName: 'Late 11/11',
     group: 'ladder',
     use_loop: true,
     use_sp: true,
@@ -354,6 +358,7 @@ export const DUMMY_SPARK_PRESETS: readonly SparkSkillPreset[] = [
   {
     id: 'ladder-end-11',
     name: '[END] 11/11 Generics',
+    shortName: 'End 11/11',
     group: 'ladder',
     use_loop: true,
     use_sp: true,

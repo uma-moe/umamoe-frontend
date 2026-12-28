@@ -5,6 +5,40 @@
   flex-direction: column;
   gap: var(--slider-label-gap, 5px);
 }
+.field.inline {
+  display: grid;
+  grid-template-columns: var(--slider-label-width, 7.5em) minmax(0, 1fr) 4.5ch;
+  align-items: center;
+  gap: 0;
+}
+.inline.without-label {
+  grid-template-columns: 0 minmax(0, 1fr) 4.5ch;
+}
+.inline .header {
+  display: contents;
+}
+.inline output {
+  grid-column: 3;
+  grid-row: 1;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.inline .slider-wrap {
+  grid-column: 2;
+  grid-row: 1;
+  margin-inline: 12px;
+}
+.inline .slider-wrap,
+.inline .thumb {
+  height: var(--control-height);
+}
+.inline .visual-knob {
+  width: 14px;
+  height: 14px;
+}
+.inline .track {
+  height: 3px;
+}
 .field--blue {
   --slider-color: #42bcf7;
 }

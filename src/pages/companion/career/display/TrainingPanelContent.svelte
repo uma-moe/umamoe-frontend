@@ -57,6 +57,9 @@
   bind:clientHeight={height}
   class="panel-viewport"
   data-card-text={card?.size}
+  style:--hud-spacing={`${card?.spacing ?? 0}px`}
+  style:--hud-group-gap={card?.groupGap === undefined ? undefined : `${card.groupGap}px`}
+  style:--timeline-thickness={card?.trackHeight === undefined ? undefined : `${card.trackHeight}px`}
   style:--card-text-scale={card?.size === undefined ? undefined : card.size / 100}
   inert={editing && height < 22}
 >
@@ -102,6 +105,7 @@
     role={fit.compact ? 'dialog' : undefined}
     aria-label={fit.compact ? name : undefined}
     style:zoom={fit.compact ? expandedZoom : fit.zoom}
+    style:--panel-heading-zoom={fit.compact ? 1 : 1 / fit.zoom}
     style:width={fit.compact ? `${expandedWidth}px` : undefined}
     style:height={fit.compact ? `${expandedHeight}px` : undefined}
     onbeforetoggle={(event) => {

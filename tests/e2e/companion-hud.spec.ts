@@ -1,19 +1,22 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-async function openHud(page: Page) {
-  await button(page, 'HUD').click();
-  const dialog = page.getByRole('dialog', { name: 'Customize training' });
-  await expect(dialog.getByRole('tab', { name: 'HUD' })).toHaveAttribute('aria-selected', 'true');
-  return dialog;
+async function selectPanel(page: Page, name: string) {
+  const editor = page.getByRole('region', { name: 'Panel settings' });
+  await editor.getByRole('combobox', { name: 'Panel', exact: true }).click();
+  await editor.getByRole('option', { name, exact: true }).click();
 }
 
-async function openNumbers(page: Page) {
-  const dialog = await openHud(page);
-  await dialog.getByRole('tab', { name: 'Numbers' }).click();
-  return dialog;
+async function openPanel(page: Page, panel: string) {
+  await button(page, 'Edit layout').click();
+  await button(page, `Customize ${panel}`).click();
+
+  const settings = page.getByRole('region', { name: 'Panel settings' });
+  await expect(settings).toBeVisible();
+
+  return settings;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -22,39 +25,43 @@ test.beforeEach(async ({ page }) => {
   await mockResources(page);
   await page.route('http://127.0.0.1:42420/**', (route) => route.abort());
   await page.goto('/companion/career?sample=1');
-  await expect(button(page, 'HUD')).toBeVisible({ timeout: 15_000 });
+  await expect(button(page, 'Edit layout')).toBeVisible({ timeout: 15_000 });
 });
 
 test('HUD switches preview across panels and persist without changing the saved grid', async ({
   page
 }) => {
   const deck = page.locator('.deck-list');
-  const markers = page.locator('.deck-hint-dot, .partner-hint-pill');
+  const markers = page.locator('.deck-hint-dot');
   const ranks = page.locator('.stat-cell-right');
-  const dialog = await openHud(page);
+  const dialog = await openPanel(page, 'Support deck');
   const toggle = (name: string) => dialog.getByRole('checkbox', { name, exact: true });
+  const mode = (name: string) => dialog.getByRole('radio', { name, exact: true });
   await toggle('Hint markers').uncheck();
-  await toggle('Ranks').uncheck();
   await expect(markers).toHaveCount(0);
+  await expect(page.locator('.partner-hint-pill').first()).toBeVisible();
+  await selectPanel(page, 'Turn header');
+  await toggle('Ranks').uncheck();
   await expect(ranks).toHaveCount(0);
   await button(page, 'Cancel').click();
   await expect(markers.first()).toBeVisible();
   await expect(ranks).toHaveCount(5);
 
-  await openHud(page);
-  for (const name of ['Numbers', 'Initials', 'Grid', 'Columns']) {
-    await dialog.getByRole('radio', { name, exact: true }).click();
-  }
-  for (const name of [
-    'Rainbow markers',
-    'Card art',
-    'Bond bars',
-    'Spark chances',
-    'Learned skills'
-  ]) {
-    await toggle(name).uncheck();
-  }
-  await button(page, 'Apply').click();
+  await openPanel(page, 'Turn header');
+  await mode('Numbers').click();
+  await selectPanel(page, 'Training offers');
+  await mode('Initials').click();
+  await toggle('Rainbow markers').uncheck();
+  await selectPanel(page, 'Support deck');
+  await mode('Grid').click();
+  await toggle('Rainbow markers').uncheck();
+  await toggle('Card art').uncheck();
+  await toggle('Bond bars').uncheck();
+  await selectPanel(page, 'Skill planner');
+  await mode('Columns').click();
+  await toggle('Spark chances').uncheck();
+  await toggle('Learned skills').uncheck();
+  await button(page, 'Done').click();
   await page.reload();
 
   await expect(deck).toHaveCSS('display', 'grid', { timeout: 15_000 });
@@ -69,9 +76,14 @@ test('HUD switches preview across panels and persist without changing the saved 
   await expect(page.locator('[data-training-block][data-grid-x]')).toHaveCount(0);
   await expect(deck.locator('.deck-hint-dot').first()).toBeVisible();
 
-  await openHud(page);
-  await button(page, 'Reset HUD').click();
-  await button(page, 'Apply').click();
+  await openPanel(page, 'Support deck');
+  await button(page, 'Reset panel').click();
+  await expect(page.locator('.stat-track')).toHaveCount(0);
+  for (const name of ['Turn header', 'Training offers', 'Skill planner']) {
+    await selectPanel(page, name);
+    await button(page, 'Reset panel').click();
+  }
+  await button(page, 'Done').click();
   await expect(deck).toHaveCSS('display', 'flex');
   await expect(page.locator('.stat-track')).toHaveCount(5);
   await expect(page.locator('.rainbow-count').first()).toHaveText('Rainbow 2');
@@ -142,7 +154,7 @@ test('timeline details preview independently and keep the calendar available', a
   const camps = timeline.locator('.event-span');
   const years = timeline.locator('.timeline-years');
   const boundaries = timeline.locator('.year-boundary');
-  const dialog = await openHud(page);
+  const dialog = await openPanel(page, 'Timeline');
   const toggle = (name: string) => dialog.getByRole('checkbox', { name, exact: true });
 
   const settings = dialog.getByRole('group', { name: 'Timeline', exact: true });
@@ -156,12 +168,12 @@ test('timeline details preview independently and keep the calendar available', a
   await expect(years).toHaveCount(1);
   await expect(boundaries).toHaveCount(3);
 
-  await openHud(page);
+  await openPanel(page, 'Timeline');
   await toggle('Summer camps').uncheck();
   await toggle('Scenario events').uncheck();
   await toggle('Next goal').uncheck();
   await toggle('Turns left').uncheck();
-  await button(page, 'Apply').click();
+  await button(page, 'Done').click();
   await page.reload();
 
   await expect(boundaries).toHaveCount(3, { timeout: 15_000 });
@@ -183,12 +195,12 @@ test('a single support bond can move ahead of its artwork at 400% without moving
   const first = cards.first().locator('.deck-bond-num');
   const second = cards.nth(1).locator('.row-bond-inline .deck-bond-num');
   const originalSize = await second.evaluate((value) => getComputedStyle(value).fontSize);
-  const dialog = await openNumbers(page);
-  await dialog.getByRole('combobox', { name: 'Apply to' }).click();
-  await dialog.getByRole('option', { name: 'Deck slot 1' }).click();
+  const dialog = await openPanel(page, 'Support deck');
+  await cards.first().click();
+  await expect(dialog.getByRole('combobox', { name: 'Apply to' })).toContainText('Kitasan Black');
   await dialog.getByRole('radio', { name: 'First' }).click();
   await dialog.getByRole('slider', { name: 'Number size' }).press('End');
-  await button(page, 'Apply').click();
+  await button(page, 'Done').click();
   await page.reload();
 
   await expect(first).toHaveCSS('font-size', '56px', { timeout: 15_000 });
@@ -198,16 +210,16 @@ test('a single support bond can move ahead of its artwork at 400% without moving
   if (!value || !art) throw new Error('Missing support card bounds');
   expect(value.x + value.width).toBeLessThanOrEqual(art.x);
 
-  await openNumbers(page);
+  await openPanel(page, 'Support deck');
   await dialog.getByRole('radio', { name: 'Last' }).click();
-  await button(page, 'Apply').click();
+  await button(page, 'Done').click();
   await expect(first).toHaveCSS('font-size', '56px');
   await expect(cards.nth(1).locator('.deck-bond-num:last-child')).toBeVisible();
-  await openNumbers(page);
+  await openPanel(page, 'Support deck');
   await dialog.getByRole('combobox', { name: 'Apply to' }).click();
-  await dialog.getByRole('option', { name: 'Deck slot 1' }).click();
+  await dialog.getByRole('option', { name: /^1\. Kitasan Black/ }).click();
   await button(page, 'Use deck defaults').click();
-  await button(page, 'Apply').click();
+  await button(page, 'Done').click();
   await expect(cards.first().locator('.deck-bond-num:last-child')).toHaveCSS(
     'font-size',
     originalSize
@@ -215,16 +227,15 @@ test('a single support bond can move ahead of its artwork at 400% without moving
 });
 
 test('matrix rows and scores can move within their panel', async ({ page }) => {
-  const dialog = await openNumbers(page);
-  const reading = dialog.getByRole('combobox', { name: 'Reading' });
-  await reading.click();
-  await dialog.getByRole('option', { name: 'Training matrix' }).click();
+  const dialog = await openPanel(page, 'Training offers');
   await dialog.getByRole('slider', { name: 'EV size' }).press('End');
   await dialog.getByRole('button', { name: 'Move Total up' }).click();
-  await reading.click();
-  await dialog.getByRole('option', { name: 'Rating score' }).click();
-  await dialog.getByRole('radio', { name: 'Below' }).click();
-  await button(page, 'Apply').click();
+  await selectPanel(page, 'Turn header');
+  await dialog
+    .getByRole('group', { name: 'Rating score' })
+    .getByRole('radio', { name: 'Below' })
+    .click();
+  await button(page, 'Done').click();
   await page.reload();
 
   const rows = page.locator('.matrix-table tbody th');
@@ -238,13 +249,45 @@ test('matrix rows and scores can move within their panel', async ({ page }) => {
   expect(size).toBeGreaterThan(24);
 });
 
+test('dragging a shorter reading over a taller one keeps the preview and drop in sync', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  const editor = await openPanel(page, 'Training offers');
+  const list = editor.getByRole('list', { name: 'Matrix row order' });
+  await list.scrollIntoViewIfNeeded();
+  const total = await button(page, 'Move Total').boundingBox();
+  const evBars = await list.getByRole('checkbox', { name: 'EV bars' }).boundingBox();
+  if (!total || !evBars) throw new Error('Missing reading controls');
+
+  const x = total.x + total.width / 2;
+  await page.mouse.move(x, total.y + total.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, evBars.y + evBars.height / 2, { steps: 6 });
+  const preview = await list.evaluate(async (element) => {
+    const positions = [];
+    for (let frame = 0; frame < 5; frame++) {
+      await new Promise(requestAnimationFrame);
+      positions.push(element.firstElementChild?.classList.contains('moving'));
+    }
+
+    return positions;
+  });
+  await page.mouse.up();
+
+  expect(preview.every(Boolean)).toBe(true);
+  await expect(list.getByRole('listitem').first()).toContainText('Total gain');
+  await button(page, 'Move Total').press('ArrowDown');
+  await expect(list.getByRole('listitem').first()).toContainText('EV score');
+});
+
 test('partner counts open from the stat column and the count without changing selection', async ({
   page,
   isMobile
 }) => {
-  const dialog = await openHud(page);
+  const dialog = await openPanel(page, 'Training offers');
   await dialog.getByRole('radio', { name: 'Count' }).click();
-  await button(page, 'Apply').click();
+  await button(page, 'Done').click();
   const wit = page.locator('.matrix-col-btn').last();
   const trigger = page
     .locator('.partners-cell')
@@ -272,4 +315,529 @@ test('partner counts open from the stat column and the count without changing se
   await roster.getByRole('button', { name: /Close/ }).click();
   await expect(roster).toBeHidden();
   await expect(wit).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('deck layout and names adapt at the panel width and keep hidden supports identifiable', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await button(page, 'Edit layout').click();
+  await button(page, 'Move Support deck').click();
+
+  const editor = page.getByRole('region', { name: 'Panel settings' });
+  const deck = page.locator('.deck-list');
+  const cards = deck.locator('.deck-row-btn');
+  const names = deck.locator('.deck-card-name');
+  const nameChoice = editor.getByRole('radiogroup', { name: 'Names', exact: true });
+  await editor.getByRole('radio', { name: 'Grid', exact: true }).click();
+  await editor.getByRole('radio', { name: '6', exact: true }).click();
+  await expect(deck.locator('.deck-card-name[data-culled]').first()).toBeHidden();
+  await expect.poll(() => deck.locator('.deck-card-name[data-culled]').count()).toBeGreaterThan(0);
+
+  await nameChoice.getByRole('radio', { name: 'Full' }).click();
+  await expect(names).toHaveCount(6);
+  await expect(names.first()).toHaveCSS('white-space', 'normal');
+  await nameChoice.getByRole('radio', { name: 'Hidden' }).click();
+  await expect(names).toHaveCount(0);
+  await expect(cards.first()).toHaveAccessibleName('Edit Kitasan Black bond');
+
+  await editor.getByRole('radio', { name: 'Strip' }).click();
+  await expect(deck).toHaveCSS('grid-auto-flow', 'column');
+  await editor.getByRole('checkbox', { name: 'Card art' }).uncheck();
+  await expect(cards.first().locator('.deck-slot')).toContainText('1');
+  await button(page, 'Done').click();
+  await page.reload();
+  await expect(cards.first()).toHaveAccessibleName(/Kitasan Black/);
+  await expect(cards.first()).toHaveAttribute('title', /Kitasan Black/);
+  await expect(names).toHaveCount(0);
+});
+
+test('the panel selector previews alternate views and Cancel restores the original training view', async ({
+  page
+}) => {
+  const settings = await openPanel(page, 'Support deck');
+  await settings.getByRole('combobox', { name: 'Panel', exact: true }).click();
+  await settings.getByRole('option', { name: 'Training offers' }).click();
+  await settings.getByRole('radio', { name: 'Cards', exact: true }).click();
+  const offers = page.getByRole('region', { name: 'Training offers' });
+  await expect(offers.getByRole('group', { name: 'Facility training offers' })).toBeVisible();
+  await expect(settings.getByRole('slider', { name: 'EV size' })).toHaveCount(0);
+  await button(page, 'Cancel').click();
+  await expect(offers.getByRole('table')).toBeVisible();
+});
+
+test('preview shows the timeline without handles and keeps edits in the same draft', async ({
+  page
+}) => {
+  const settings = await openPanel(page, 'Timeline');
+  const progress = page.getByRole('progressbar', { name: 'Career progress' });
+  const move = button(page, 'Move Timeline');
+  await button(page, 'Preview').click();
+
+  await expect(move).toHaveCount(0);
+  await expect(progress).toBeInViewport();
+  await settings.getByRole('checkbox', { name: 'Turns left' }).uncheck();
+  await expect(page.locator('.turns-left')).toHaveCount(0);
+  await button(page, 'Edit panels').click();
+  await expect(move).toBeVisible();
+  await expect(settings.getByRole('checkbox', { name: 'Turns left' })).not.toBeChecked();
+
+  await button(page, 'Cancel').click();
+  await expect(page.getByText('42 turns left')).toBeVisible();
+});
+
+test('projected gains leave training in place at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const header = page.locator('.cockpit-hero');
+  const stamina = page.locator('.matrix-col-btn').nth(1);
+  await page.evaluate(() => document.fonts.ready);
+  await stamina.scrollIntoViewIfNeeded();
+  const before = await header.evaluate((el) => el.offsetHeight);
+  await stamina.focus();
+  await expect(header.locator('.stat-preview').first()).toBeVisible();
+  expect(await header.evaluate((el) => el.offsetHeight)).toBe(before);
+});
+
+test('split stat numbers have independent sizes and return to the header when grouped', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await button(page, 'Edit layout').click();
+  await button(page, 'Split stats').click();
+  await button(page, 'Customize Speed').click();
+  const settings = page.getByRole('region', { name: 'Panel settings' });
+  await settings.getByRole('slider', { name: 'Number size' }).press('End');
+  await settings.getByRole('radio', { name: 'Above' }).click();
+
+  const speed = page.locator('[data-training-block="speed"]');
+  await expect(speed.locator('.stat-val.separate')).toHaveCount(1);
+  await expect(page.locator('[data-training-block="wit"] .stat-val.separate')).toHaveCount(0);
+  await button(page, 'Done').click();
+  await page.reload();
+  await expect(speed.locator('.stat-val.separate')).toHaveCount(1);
+
+  await openPanel(page, 'Speed');
+  await button(page, 'Group stats').click();
+  await expect(settings.getByRole('combobox', { name: 'Panel' })).toContainText('Turn header');
+  await expect(page.locator('[data-training-block="header"] .stat-val.separate')).toHaveCount(0);
+});
+
+async function expectAlignedControls(controls: Locator) {
+  const edges = await controls.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return { top: Math.round(top), bottom: Math.round(bottom) };
+    })
+  );
+
+  expect(edges.length).toBeGreaterThan(1);
+  expect(edges[0].bottom).toBeGreaterThan(edges[0].top);
+  for (const edge of edges.slice(1)) expect(edge).toEqual(edges[0]);
+}
+
+test('the editor aligns panel controls, layout fields and widget actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1799, height: 1209 });
+  const editor = await openPanel(page, 'Training offers');
+  await page.evaluate(() => document.fonts.ready);
+
+  await expectAlignedControls(
+    page.locator('.layout-toolbar > .ui-button, .layout-toolbar .menu > .trigger')
+  );
+  await expectAlignedControls(editor.locator('.editor-title button'));
+  const matrix = editor.getByRole('list', { name: 'Matrix row order' });
+  const energy = matrix
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('slider', { name: 'Energy size' }) });
+  await expectAlignedControls(energy.locator('.handle, .checkbox, .slider-wrap, .moves button'));
+
+  for (const width of [1799, 660, 390, 320]) {
+    await page.setViewportSize({ width, height: 950 });
+    await expect(editor).toBeInViewport({ ratio: 0.99 });
+    await expectAlignedControls(
+      editor.locator('.settings-bar .select-control, .settings-bar .ui-button')
+    );
+    const scroll = editor.locator('.panel-settings-scroll');
+    expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+
+  await button(page, 'Visibility').click();
+  await expectAlignedControls(
+    editor.locator('.settings-bar .select-control, .settings-bar .ui-button')
+  );
+  await expectAlignedControls(editor.locator('form input, form button'));
+
+  await button(page, 'Widgets').click();
+  const library = page.getByRole('region', { name: 'Widget library' });
+  await expectAlignedControls(library.locator('.editor-title button'));
+  await expectAlignedControls(library.locator('.widget-row').first().getByRole('button'));
+});
+
+test('dragging the inspector, minimizing and resizing preserve the layout', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const editor = await openPanel(page, 'Training offers');
+  const grid = page.locator('.panel-grid');
+  const dimensions = await grid.boundingBox();
+  const handle = button(page, 'Move panel settings');
+  await handle.hover();
+  await page.mouse.down();
+  await page.mouse.move(440, 280, { steps: 8 });
+  await page.mouse.up();
+  const dragged = await editor.boundingBox();
+  if (!dragged) throw new Error('Missing panel settings');
+  expect(dragged.x).toBeLessThan(450);
+  await handle.press('ArrowRight');
+  expect((await editor.boundingBox())?.x).toBe(dragged.x + 12);
+  await button(page, 'Minimize').click();
+  await expect(editor.getByRole('slider').first()).toBeHidden();
+  await button(page, 'Expand').click();
+  await expect(editor.getByRole('slider').first()).toBeVisible();
+  expect(await grid.boundingBox()).toEqual(dimensions);
+
+  for (const width of [660, 390, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect(editor).toBeInViewport({ ratio: 0.99 });
+    await expect
+      .poll(() => editor.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBe(0);
+    await expect(button(page, 'Done')).toBeInViewport();
+  }
+});
+
+test('large split values keep their label and bar inside the tile', async ({ page }) => {
+  await page.setViewportSize({ width: 1799, height: 1209 });
+  await button(page, 'Edit layout').click();
+  await button(page, 'Split stats').click();
+  await button(page, 'Customize Speed').click();
+  const editor = page.getByRole('region', { name: 'Panel settings' });
+  const tile = page.locator('[data-training-block="speed"]');
+  await editor.getByRole('slider', { name: 'Text size' }).press('Home');
+  await editor.getByRole('slider', { name: 'Number size' }).press('End');
+  await editor.getByRole('radio', { name: 'Right' }).click();
+
+  for (const position of ['Above', 'Inline', 'Below']) {
+    await editor.getByRole('radio', { name: position }).click();
+    const fits = await tile.evaluate((el) => {
+      const area = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll('.stat-val,.stat-track,.stat-full-label')).every(
+        (node) => {
+          const rect = node.getBoundingClientRect();
+          return (
+            rect.height > 0 &&
+            rect.left >= area.left &&
+            rect.right <= area.right &&
+            rect.top >= area.top &&
+            rect.bottom <= area.bottom
+          );
+        }
+      );
+    });
+    expect(fits).toBe(true);
+  }
+
+  await editor.getByRole('checkbox', { name: 'Progress bar' }).uncheck();
+  await editor.getByRole('radio', { name: 'Hidden' }).click();
+  await button(page, 'Done').click();
+  await page.reload();
+  await expect(tile.locator('.stat-val')).toHaveText('782');
+  await expect(tile.locator('.stat-track,.stat-full-label')).toHaveCount(0);
+  await expect(page.locator('[data-training-block="wit"] .stat-track')).toBeVisible();
+});
+
+test('skill list spacing, groups and schedule columns can be changed independently', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const editor = await openPanel(page, 'Skill planner');
+  const hint = page.locator('.hint-skill-row').first();
+  const original = await hint.evaluate((el) => el.offsetHeight);
+  const spacing = editor.getByRole('slider', { name: 'Row spacing' });
+  await spacing.press('End');
+  expect(await hint.evaluate((el) => el.offsetHeight)).toBeGreaterThan(original);
+  await spacing.press('Home');
+  expect(await hint.evaluate((el) => el.offsetHeight)).toBeLessThan(original);
+  await editor.getByRole('slider', { name: 'Group spacing' }).press('End');
+  await editor.getByRole('combobox', { name: 'Panel', exact: true }).click();
+  await editor.getByRole('option', { name: 'Goals and pace' }).click();
+
+  const grades = page.locator('.race-apts');
+  await expect(grades.first()).toContainText('Dst');
+  await expect(grades.first()).toContainText('Srf');
+  await editor.getByRole('checkbox', { name: 'Aptitudes' }).uncheck();
+  await expect(grades).toHaveCount(0);
+  await button(page, 'Done').click();
+  await page.reload();
+  await expect(hint).toBeVisible();
+  await expect(grades).toHaveCount(0);
+  expect(await hint.evaluate((el) => el.offsetHeight)).toBeLessThan(original);
+});
+
+test('saved layouts can be restored by name and Cancel discards a removal', async ({ page }) => {
+  await button(page, 'Edit layout').click();
+  await button(page, 'Visibility').click();
+  const panel = page.getByRole('region', { name: 'Panel settings' });
+  const timeline = panel.getByRole('checkbox', { name: 'Timeline', exact: true });
+  await timeline.uncheck();
+  await panel.getByRole('textbox', { name: 'Layout name' }).fill('Compact');
+  await button(page, 'Save layout').click();
+  await timeline.check();
+  await button(page, 'Done').click();
+
+  await page.reload();
+  await button(page, 'Edit layout').click();
+  await button(page, 'Visibility').click();
+  await expect(timeline).toBeChecked();
+  await button(page, 'Load Compact').click();
+  await expect(timeline).not.toBeChecked();
+  await button(page, 'Remove Compact').click();
+  await button(page, 'Cancel').click();
+
+  await button(page, 'Edit layout').click();
+  await button(page, 'Visibility').click();
+  await expect(timeline).toBeChecked();
+  await expect(button(page, 'Load Compact')).toBeVisible();
+});
+
+test('enlarged header and matrix numbers stay in their columns on small screens', async ({
+  page
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'uma:companion-training-display-v1',
+      JSON.stringify({
+        cards: { header: { size: 135 }, training: { size: 135 } },
+        numbers: {
+          stat: { size: 250, position: 'end' },
+          rating: { size: 250, position: 'start' },
+          matrix: { evScore: 250, energy: 250, totalGain: 250 }
+        },
+        hud: { partners: 'initials' }
+      })
+    );
+  });
+  await page.reload();
+  await expect(page.locator('.stat-val.separate')).toHaveCount(5);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 660, 1037, 1920]) {
+    await page.setViewportSize({ width, height: 1008 });
+    const columns = page.locator('.stat-cell,.rating-head-row,.matrix-table td');
+    await expect
+      .poll(() =>
+        columns.evaluateAll((elements) =>
+          elements
+            .filter((el) => el.scrollWidth > el.clientWidth + 2)
+            .map((el) => el.textContent?.trim())
+        )
+      )
+      .toEqual([]);
+
+    const centers = await page
+      .locator('.partners-cell')
+      .first()
+      .locator('.tile-partner-init')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().bottom));
+    expect(centers).toHaveLength(2);
+    expect(centers[0]).toBeCloseTo(centers[1], 0);
+  }
+});
+
+test('wrapped skill and scenario headers stay above their content at large text sizes', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 660, height: 620 });
+  await page.evaluate(() =>
+    localStorage.setItem('uma:companion-text-v1', JSON.stringify({ size: 20, weight: 'bold' }))
+  );
+  await page.reload();
+  await button(page, 'Edit layout').click();
+  await button(page, 'Customize Support deck').click();
+  await button(page, 'Minimize').click();
+
+  for (const selector of ['.sp-head', '.scenario-head', '.utility-head']) {
+    const header = page.locator(selector).first();
+    await expect(header).toBeVisible();
+    await expect
+      .poll(() =>
+        header.evaluate((el) => {
+          const bottom = el.getBoundingClientRect().bottom;
+          return [...el.querySelectorAll('button')].every(
+            (button) => button.getBoundingClientRect().bottom <= bottom + 1
+          );
+        })
+      )
+      .toBe(true);
+  }
+});
+
+test('live and edit mode keep panel headings and their controls level', async ({ page }) => {
+  await page.setViewportSize({ width: 1798, height: 1208 });
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const mode of ['live', 'edit']) {
+    if (mode === 'edit') await button(page, 'Edit layout').click();
+
+    for (const selector of [
+      '.training-head, .sp-head',
+      '.sp-head .loop-picker-trigger, .sp-head .segments, .training-head .segments',
+      '.deck-head, .scenario-head, .utility-head',
+      '.scenario-head .segments, .utility-head .tabs'
+    ]) {
+      const row = page.locator(selector);
+
+      await expect
+        .poll(
+          () =>
+            row.evaluateAll((elements) => {
+              const bounds = elements.map((element) => element.getBoundingClientRect());
+              const tops = bounds.map((rect) => rect.top);
+              const bottoms = bounds.map((rect) => rect.bottom);
+
+              return (
+                bounds.length > 1 &&
+                bounds.every((rect) => rect.height > 0) &&
+                Math.max(...tops) - Math.min(...tops) < 1 &&
+                Math.max(...bottoms) - Math.min(...bottoms) < 1
+              );
+            }),
+          { message: mode + ' header alignment for ' + selector }
+        )
+        .toBe(true);
+    }
+  }
+});
+
+test('the race schedule shows one grade and aligned, labeled rewards', async ({ page }) => {
+  await page.setViewportSize({ width: 1798, height: 1208 });
+  const races = page.locator('.race-rows.today li');
+  await expect(races).toHaveCount(3);
+  const first = races.first();
+
+  await expect(first).toContainText('+31k fans');
+  await expect(first).toContainText('spark available');
+  expect((await first.innerText()).match(/G1/g)).toHaveLength(1);
+  for (const selector of ['.race-name', '.race-apts', '.reward-sp', '.reward-txt > :last-child']) {
+    const edges = await races
+      .locator(selector)
+      .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().right));
+    expect(edges).toHaveLength(3);
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(1);
+  }
+});
+
+test('the skill list picker searches and switches lists with management out of the way', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  const trigger = page.locator('.sp-head .trigger');
+  await trigger.click();
+  const picker = page.getByRole('dialog', { name: 'Switch active looping skill list' });
+  const search = picker.getByRole('searchbox');
+  await expect(picker.getByRole('button', { name: 'Import' })).toBeHidden();
+  await search.fill('no such list');
+  await expect(picker.getByText('No matching lists')).toBeVisible();
+  await search.fill('Front');
+  await picker.getByRole('button', { name: /^Front,/ }).click();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toContainText('Front');
+  await trigger.click();
+  await expect(search).toHaveValue('');
+  await expect(picker.getByRole('button', { name: /^Front,/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(picker.locator('summary')).toHaveCount(0);
+  await search.fill('UMAMOE1.invalid');
+  await picker.getByRole('button', { name: 'Import' }).click();
+  await expect(picker.getByRole('alert')).toContainText('Invalid list code');
+});
+
+test('races stay on one line beside the game and in the three-panel layout', async ({ page }) => {
+  for (const width of [1167, 660, 390, 320]) {
+    await page.setViewportSize({ width, height: 1209 });
+    await page
+      .locator('.utility-panel')
+      .getByRole('tab', { name: /^Goals/ })
+      .click();
+    const rows = page.locator('.schedule-block li');
+    await expect(rows.first()).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          rows.evaluateAll((items) =>
+            items.every((row) => {
+              const name = row.querySelector('.race-name')?.getBoundingClientRect();
+              if (!name || name.width < 24 || row.scrollWidth > row.clientWidth + 1) return false;
+
+              const middle = name.y + name.height / 2;
+              return [...row.querySelectorAll('.race-right span, .race-apts, .grade-pill')].every(
+                (cell) => {
+                  const box = cell.getBoundingClientRect();
+                  return !box.width || Math.abs(box.y + box.height / 2 - middle) < 2;
+                }
+              );
+            })
+          ),
+        String(width)
+      )
+      .toBe(true);
+    if (width === 1167) {
+      const first = page.locator('.today .race-name').first();
+      await expect
+        .poll(() => first.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+      await expect(page.locator('.today .reward-fans').first()).toHaveText('+31k fans');
+    }
+  }
+});
+
+test('skill icons, card portraits and learned skills resize independently and persist', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1167, height: 1209 });
+  const editor = await openPanel(page, 'Skill planner');
+  const dimensions = async () =>
+    Promise.all(
+      [
+        '.hint-skill-row .skill-chip img',
+        '.hint-group-head .hint-card-thumb',
+        '.sp-learned-grid .skill-chip img'
+      ].map((selector) =>
+        page
+          .locator(selector)
+          .first()
+          .evaluate((el) => el.clientHeight)
+      )
+    );
+  await expect.poll(dimensions).toEqual([20, 22, 24]);
+  await editor.getByRole('slider', { name: 'Skill icons' }).press('End');
+  await expect.poll(dimensions).toEqual([36, 22, 24]);
+  await editor.getByRole('slider', { name: 'Card portraits' }).press('Home');
+  await editor.getByRole('slider', { name: 'Learned icons' }).press('ArrowRight');
+  await expect.poll(dimensions).toEqual([36, 14, 25]);
+  await button(page, 'Done').click();
+  await page.reload();
+  await expect.poll(dimensions).toEqual([36, 14, 25]);
+});
+
+test('a pasted list can be imported and deleting it requires confirmation', async ({ page }) => {
+  const trigger = page.locator('.sp-head .trigger');
+  await trigger.click();
+  const picker = page.getByRole('dialog', { name: 'Switch active looping skill list' });
+  const code =
+    'UMAMOE1.' +
+    Buffer.from(
+      JSON.stringify({ n: 'Test list', s: [201262, 210052], i: [210101], a: [] })
+    ).toString('base64url');
+
+  await picker.getByRole('searchbox').fill(code);
+  await picker.getByRole('button', { name: 'Import' }).click();
+  await expect(trigger).toContainText('Test list');
+  await trigger.click();
+  await expect(picker.getByRole('status')).toContainText('2 Core');
+  await picker.getByRole('button', { name: 'Delete Test list' }).click();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(trigger).toContainText('Test list');
+  await picker.getByRole('button', { name: 'Delete Test list' }).click();
+  await picker.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(trigger).toContainText('Pace');
+  await expect(picker.getByText('Test list')).toHaveCount(0);
 });

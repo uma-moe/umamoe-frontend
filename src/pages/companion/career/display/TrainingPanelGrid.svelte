@@ -5,6 +5,7 @@
   import type { CareerStatKey } from '@/components/game/career-types';
   import Menu from '@/components/navigation/Menu.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
+  import { getWidgetDrop } from '../widgets/widget-drop';
   import { isWidgetId, type HudWidget, type WidgetId } from '../widgets/widget';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import TrainingPlacement from './TrainingPlacement.svelte';
@@ -14,6 +15,7 @@
     GRID_ROW_STEPS,
     GRID_ROW_HEIGHT,
     MAX_GRID_ROWS,
+    clampGridRect,
     bringPanelToFront,
     gridColumns,
     groupStats,
@@ -39,7 +41,8 @@
   interface Props {
     layout: CompanionStageLayout;
     cards: TrainingCards;
-    oncard: (block: BuiltInBlock) => void;
+    selectedPanel?: BuiltInBlock | 'panels';
+    oncard: (block: TrainingBlock) => void;
     actions: Snippet;
     rows: TrainingSection[][];
     blocks: Record<TrainingSection, Snippet | undefined>;
@@ -76,6 +79,7 @@
   let {
     layout,
     cards,
+    selectedPanel,
     oncard,
     actions,
     rows,
@@ -105,8 +109,11 @@
   let readout = $state({ x: 0, y: 0, above: true });
   let announcement = $state('');
   let scrollFrame = 0;
+  let movedTitle = false;
   let pointerX = 0;
   let pointerY = 0;
+  const widgetDrop = getWidgetDrop();
+  let ghost = $state<GridRect>();
   let previousWidgets: WidgetId[] | undefined;
 
   const columns = $derived(gridColumns(layout));
@@ -135,6 +142,20 @@
     return TRAINING_BLOCK_LABELS[block];
   }
 
+  function previewWidget(id: WidgetId, point: { x: number; y: number }) {
+    ghost = undefined;
+    const underPointer = document.elementFromPoint(point.x, point.y);
+    if (!underPointer || !root.contains(underPointer)) return;
+
+    const area = root.getBoundingClientRect();
+    const scale = area.width / root.offsetWidth;
+    const { w, h } = grid?.[id] ?? { w: 6 * GRID_COLUMN_STEPS, h: 6 * GRID_ROW_STEPS };
+    const x = ((point.x - area.x) * columns) / area.width - w / 2;
+    const y = (point.y - area.y) / scale / rowHeight - h / 2;
+    ghost = clampGridRect(id, { x, y, w, h }, layout);
+    return placeGridBlock({ grid: retainHiddenBlocks(base, grid), block: id, rect: ghost, layout });
+  }
+
   function toggleStats() {
     const current = retainHiddenBlocks(base, grid);
     announcement = split
@@ -149,7 +170,9 @@
     onhide(block);
     await tick();
 
-    announcement = `${name} hidden. Use Visibility to restore it.`;
+    announcement = isWidgetId(block)
+      ? `${name} returned to the widget library.`
+      : `${name} hidden. Use Visibility to restore it.`;
     const next = visible[index] ?? 'header';
     root.querySelector<HTMLButtonElement>(`[data-training-block="${next}"] .panel-handle`)?.focus();
   }
@@ -216,6 +239,7 @@
     const zoom = bounds.width / root.offsetWidth;
     keyboard = null;
     const rowCount = Math.max(...Object.values(base).map((rect) => rect.y + rect.h));
+    movedTitle = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag = {
       block,
@@ -238,6 +262,15 @@
     if (!drag) return;
 
     const bounds = root.getBoundingClientRect();
+    const distance = Math.hypot(
+      pointerX - bounds.left - drag.originX,
+      pointerY - bounds.top - drag.originY
+    );
+    if (drag.handle === 'move' && !movedTitle) {
+      if (distance < 4) return;
+      movedTitle = true;
+    }
+
     const dx = (pointerX - bounds.left - drag.originX) / drag.cellWidth;
     const dy = (pointerY - bounds.top - drag.originY) / drag.cellHeight;
     const viewportTop = drag.viewport?.getBoundingClientRect().top ?? 0;
@@ -343,6 +376,18 @@
     announcement = `${panelName(added)} visible. Drag its title or use the arrow keys to move it.`;
   });
 
+  $effect(() => {
+    if (!editing) return;
+
+    widgetDrop.preview = previewWidget;
+    widgetDrop.clear = () => (ghost = undefined);
+    return () => {
+      widgetDrop.preview = undefined;
+      widgetDrop.clear = undefined;
+      ghost = undefined;
+    };
+  });
+
   onDestroy(cancelDrag);
 </script>
 
@@ -352,7 +397,10 @@
 />
 
 {#if editing || overlaps.length > 0}
-  <div class="layout-toolbar">
+  <div
+    class="layout-toolbar"
+    class:arranging={editing}
+  >
     {#if overlaps.length > 0}
       <Menu
         label={`Overlaps (${overlaps.length})`}
@@ -366,28 +414,32 @@
       </Menu>
       <span>Select a panel to bring it to the front.</span>
     {:else}
-      <span>Drag a title to move its panel or an edge to resize it.</span>
+      <span>Select a title to edit. Drag it to move or drag an edge to resize.</span>
     {/if}
     {#if editing}
       <Button
         variant="secondary"
         size="sm"
+        ariaLabel={split ? 'Group stats' : 'Split stats'}
         disabled={!split && !stats.length}
         title={split
           ? 'Return the five stats to the turn header'
           : 'Move and resize each stat independently'}
         onclick={toggleStats}
       >
-        {split ? 'Group stats' : 'Split stats'}
+        {split ? 'Group' : 'Split'}
+        <span class="action-detail">{' stats'}</span>
       </Button>
       <Button
         variant="ghost"
         size="sm"
+        ariaLabel="Reset layout"
         title={`Restore automatic layout for ${layout} windows`}
         disabled={!onreset}
         onclick={onreset}
       >
-        Reset layout
+        Reset
+        <span class="action-detail">{' layout'}</span>
       </Button>
       {@render actions()}
     {/if}
@@ -412,6 +464,13 @@
   onlostpointercapture={cancelDrag}
 >
   {#if editing}
+    {#if ghost}
+      <div
+        class="drop-preview"
+        style:grid-column={`${ghost.x + 1} / span ${ghost.w}`}
+        style:grid-row={`${ghost.y + 1} / span ${ghost.h}`}
+      ></div>
+    {/if}
     <svg
       class="guides"
       aria-hidden="true"
@@ -488,6 +547,7 @@
     {#if rect}
       <div
         data-training-block={block}
+        class:customizing={selectedPanel === block}
         data-grid-x={rect.x}
         data-grid-y={rect.y}
         data-grid-w={rect.w}
@@ -511,7 +571,10 @@
               class="panel-handle"
               aria-label={`Move ${name}`}
               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-              title={`Drag to move ${name} or use the arrow keys. Hold Shift for larger steps.`}
+              title={`Select to edit. Drag to move ${name} or use the arrow keys. Hold Shift for larger steps.`}
+              onclick={(event) => {
+                if (!movedTitle || event.detail === 0) oncard(block);
+              }}
               onpointerdown={(event) => startDrag(event, block, 'move')}
               onkeydown={(event) => adjustWithKey(event, block, 'move')}
               onblur={() => (keyboard = null)}
@@ -523,16 +586,15 @@
               <span>{name}</span>
             </button>
             <span class="size">{rect.w} × {rect.h}</span>
-            {#if !isWidgetId(block)}
-              <Button
-                icon="tune"
-                variant="ghost"
-                size="sm"
-                ariaLabel={`Customize ${name}`}
-                title={`Customize ${name}`}
-                onclick={() => oncard(block)}
-              />
-            {/if}
+            <Button
+              icon="tune"
+              variant="ghost"
+              size="sm"
+              ariaLabel={`Customize ${name}`}
+              ariaPressed={selectedPanel === block}
+              title={`Customize ${name}`}
+              onclick={() => oncard(block)}
+            />
             {#if block !== 'header'}
               <Button
                 icon="eye-off"
@@ -614,5 +676,6 @@
 </div>
 
 <style>
+  @import './layout-toolbar.css';
   @import './training-panel-grid.css';
 </style>

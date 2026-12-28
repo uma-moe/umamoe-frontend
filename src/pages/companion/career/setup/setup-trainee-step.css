@@ -161,7 +161,7 @@ h3 {
     padding-inline: var(--space-2);
   }
 }
-@container career-setup (width < 430px) {
+@container career-setup (width < 31em) {
   .stat-targets :global(.segments) {
     order: 1;
     flex-basis: 100%;
@@ -280,5 +280,21 @@ h3 {
   .timeline li {
     grid-template-columns: 54px minmax(0, 1fr);
     gap: var(--space-1);
+  }
+}
+
+@container career-setup (width < 16em) {
+  .stat-targets :global(.segments) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
+  }
+
+  .stat-targets :global(.segments button) {
+    min-height: var(--control-height);
+  }
+
+  .stat-targets header {
+    flex-wrap: wrap;
   }
 }

@@ -220,9 +220,11 @@ export function populateTrainingGrid({
   }
 
   // On phones the status controls and the turn hint both wrap onto extra lines.
-  const tallHeaderUnits = gridWidth !== undefined && gridWidth < 490 ? 21 : 16;
+  const narrow = layout === 'tall' && gridWidth !== undefined && gridWidth < 490;
+  const tallHeaderUnits = narrow ? 21 : 16;
+  const fitted = narrow ? rows.flat().map((block) => [block]) : fitRows(rows, layout);
   let y = 0;
-  for (const row of fitRows(rows, layout)) {
+  for (const row of fitted) {
     const width = gridColumns(layout) / row.length;
     const height = Math.max(...row.map((id) => DEFAULT_HEIGHT_UNITS[id]));
     const rowHeight =

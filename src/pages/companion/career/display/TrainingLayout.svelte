@@ -18,7 +18,8 @@
   interface Props {
     layout: CompanionStageLayout;
     cards: TrainingCards;
-    oncard: (block: BuiltInBlock) => void;
+    selectedPanel?: BuiltInBlock | 'panels';
+    oncard: (block: TrainingBlock) => void;
     actions: Snippet;
     order: TrainingSection[];
     blocks: Record<TrainingSection, Snippet | undefined>;
@@ -39,6 +40,7 @@
   let {
     layout,
     cards,
+    selectedPanel,
     oncard,
     actions,
     order,
@@ -71,6 +73,7 @@
   <TrainingPanelGrid
     {layout}
     {cards}
+    {selectedPanel}
     {oncard}
     {actions}
     {rows}
@@ -115,6 +118,13 @@
             <div
               class="panel-body"
               data-card-text={card?.size}
+              style:--hud-spacing={`${card?.spacing ?? 0}px`}
+              style:--hud-group-gap={card?.groupGap === undefined
+                ? undefined
+                : `${card.groupGap}px`}
+              style:--timeline-thickness={card?.trackHeight === undefined
+                ? undefined
+                : `${card.trackHeight}px`}
               style:--card-text-scale={card?.size === undefined ? undefined : card.size / 100}
             >
               {@render blocks[block]?.()}

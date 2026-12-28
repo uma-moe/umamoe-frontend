@@ -3,11 +3,17 @@ import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 
 const sampleTurn = '/companion/career?sample=1';
 
+async function selectPanel(page: Page, name: string) {
+  const editor = page.getByRole('region', { name: 'Panel settings' });
+  await editor.getByRole('combobox', { name: 'Panel', exact: true }).click();
+  await editor.getByRole('option', { name, exact: true }).click();
+}
+
 async function openVisibility(page: Page) {
   await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
   await page.getByRole('button', { name: 'Visibility', exact: true }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  const dialog = page.getByRole('region', { name: 'Panel settings' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('tab', { name: 'Layout' })).toHaveCount(0);
 
@@ -15,8 +21,8 @@ async function openVisibility(page: Page) {
 }
 
 async function saveVisibility(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Customize training' });
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  const dialog = page.getByRole('region', { name: 'Panel settings' });
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 }
@@ -98,10 +104,10 @@ test('Edit layout beside Tools previews hidden panels until Done or Cancel', asy
   await hideTimeline.click();
   await expect(timeline).toBeHidden();
   await page.getByRole('button', { name: 'Visibility', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  const dialog = page.getByRole('region', { name: 'Panel settings' });
   await expect(dialog.getByRole('checkbox', { name: 'Timeline' })).not.toBeChecked();
   await dialog.getByRole('checkbox', { name: 'Skill planner' }).uncheck();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(planner).toBeHidden();
 
@@ -253,41 +259,49 @@ test('Visibility previews panels and metrics live and Cancel keeps the last appl
   await expect
     .poll(() =>
       dialog.evaluate((element) => {
-        const preview = document.querySelector('[data-companion-stage]')?.getBoundingClientRect();
+        const preview = document.querySelector('.companion-viewport')?.getBoundingClientRect();
         if (!preview) return false;
 
         const controls = element.getBoundingClientRect();
-        return preview.right <= controls.left || preview.bottom <= controls.top;
+        return (
+          controls.width <= 360 &&
+          controls.top >= preview.top &&
+          controls.bottom <= preview.bottom &&
+          controls.right <= preview.right
+        );
       })
     )
     .toBe(true);
 
   await showTimeline.uncheck();
   await expect(timeline).toBeHidden();
+  await selectPanel(page, 'Training offers');
   await showScore.uncheck();
   await expect(score).toBeHidden();
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Visibility', exact: true }).click();
   await expect(showTimeline).not.toBeChecked();
+  await selectPanel(page, 'Training offers');
   await expect(showScore).not.toBeChecked();
-  await showTimeline.check();
-  await expect(timeline).toBeVisible();
-  await showScore.check();
-  await expect(score).toBeVisible();
-
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(timeline).toBeHidden();
-  await expect(score).toBeHidden();
   const saved = await page.evaluate(() =>
     localStorage.getItem('uma:companion-training-display-v1')
   );
   expect(saved).toBeNull();
 
   await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await openVisibility(page);
+  await showTimeline.check();
+  await expect(timeline).toBeVisible();
+  await selectPanel(page, 'Training offers');
+  await showScore.check();
+  await expect(score).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(timeline).toBeHidden();
+  await expect(score).toBeHidden();
   await page.reload();
   await expect(training.getByRole('table')).toBeVisible({ timeout: 15_000 });
   await expect(timeline).toBeHidden();
@@ -305,6 +319,7 @@ test('Matrix and Cards share the EV score and energy change choices', async ({ p
   const dialog = await openVisibility(page);
   const showScore = dialog.getByRole('checkbox', { name: 'EV score' });
   const showEnergy = dialog.getByRole('checkbox', { name: 'Energy change' });
+  await selectPanel(page, 'Training offers');
   await showScore.uncheck();
   await showEnergy.uncheck();
   await saveVisibility(page);
@@ -320,6 +335,7 @@ test('Matrix and Cards share the EV score and energy change choices', async ({ p
   await expect(cards.locator('.tile-energy')).toHaveCount(0);
 
   await openVisibility(page);
+  await selectPanel(page, 'Training offers');
   await showScore.check();
   await showEnergy.check();
   await saveVisibility(page);
@@ -343,7 +359,7 @@ test('Escape closes Visibility before it discards a pending keyboard move', asyn
 
   const visibility = page.getByRole('button', { name: 'Visibility', exact: true });
   await visibility.click();
-  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  const dialog = page.getByRole('region', { name: 'Panel settings' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('checkbox', { name: 'Timeline' }).uncheck();
   await expect(timeline).toBeHidden();
@@ -351,6 +367,10 @@ test('Escape closes Visibility before it discards a pending keyboard move', asyn
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(visibility).toBeVisible();
+  await expect(timeline).toBeHidden();
+  await visibility.click();
+  await dialog.getByRole('checkbox', { name: 'Timeline' }).check();
+  await page.keyboard.press('Escape');
   await expect(timeline).toBeVisible();
   expect(await gridBox(timeline)).toEqual(moved);
 
@@ -381,7 +401,7 @@ test('Settings can restore hidden training offers on a narrow screen', async ({ 
   const showOffers = dialog.getByRole('checkbox', { name: 'Training offers' });
   const showDeck = dialog.getByRole('checkbox', { name: 'Support deck' });
   const apply = dialog.getByRole('button', { name: 'Apply' });
-  await expect(dialog.getByRole('tab', { name: 'Layout' })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Panel order' })).toBeVisible();
   await expect(dialog).toBeInViewport({ ratio: 0.99 });
   const overflow = await dialog
     .locator('.dialog-panel > .content')
@@ -409,8 +429,12 @@ test('a minimal display keeps the current turn and a way to restore every panel'
 
   const dialog = await openVisibility(page);
 
-  for (const group of ['Career Helper', 'Turn header', 'Footer']) {
-    const section = dialog.getByRole('group', { name: group, exact: true });
+  for (const group of ['Career Helper', 'Footer', 'Turn readings']) {
+    if (group === 'Turn readings') await selectPanel(page, 'Turn header');
+    const section = dialog
+      .getByRole('group', { name: group, exact: true })
+      .locator('.checks')
+      .first();
     for (const option of await section.getByRole('checkbox').all()) {
       await option.uncheck();
     }
@@ -707,7 +731,7 @@ test('a minimum-size Training offers panel expands temporarily and can be resize
   await expect(training).toHaveAttribute('data-grid-h', '12');
 });
 
-test('Full detail keeps the training matrix reachable inside a small saved panel', async ({
+test('Keeping full size keeps the training matrix reachable inside a small saved panel', async ({
   page
 }) => {
   await page.goto(sampleTurn);
@@ -718,8 +742,10 @@ test('Full detail keeps the training matrix reachable inside a small saved panel
 
   for (let height = original.height; height > 8; height -= 4) await resize.press('Shift+ArrowUp');
   await training.getByRole('button', { name: 'Customize Training offers' }).click();
-  await page.getByRole('radio', { name: 'Full', exact: true }).click();
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await page
+    .getByRole('radiogroup', { name: 'Panel size mode' })
+    .getByRole('radio', { name: 'Fixed' })
+    .click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.reload();
 
@@ -872,6 +898,8 @@ test('enlarging Training offers scales its content while edit controls keep thei
 
   await expect(heading).toBeVisible();
   const initialZoom = await contentZoom();
+  const score = training.locator('.matrix-ev-row .ev-trigger').first();
+  const originalScore = await sizeInStage(score);
   const originalHeading = await sizeInStage(heading);
   const originalTools = await sizeInStage(tools);
   const originalGrip = await sizeInStage(resize);
@@ -879,11 +907,13 @@ test('enlarging Training offers scales its content while edit controls keep thei
   async function expectLargerContent() {
     await expect(async () => {
       const zoom = await contentZoom();
-      const size = await sizeInStage(heading);
+      const scoreSize = await sizeInStage(score);
+      const headingSize = await sizeInStage(heading);
       expect(zoom).toBeGreaterThan(1);
       expect(zoom).toBeGreaterThan(initialZoom);
-      expect(size.width).toBeGreaterThan(originalHeading.width);
-      expect(size.height).toBeGreaterThan(originalHeading.height);
+      expect(scoreSize.height).toBeGreaterThan(originalScore.height);
+      expect(Math.abs(headingSize.height - originalHeading.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(headingSize.width - originalHeading.width)).toBeLessThanOrEqual(1);
     }).toPass({ timeout: 5_000 });
   }
 

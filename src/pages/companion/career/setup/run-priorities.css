@@ -1,59 +1,9 @@
 .priorities {
-  --radio-columns: 2;
   display: grid;
   padding: var(--plan-padding);
   gap: var(--space-3);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-}
-
-.goals {
-  grid-column: 1 / -1;
-}
-
-.goals :global(.cards legend) {
-  font-size: var(--font-lg);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.goals :global(.cards .options) {
-  gap: var(--space-3);
-}
-
-.goals :global(.cards label) {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--plan-padding);
-  background: var(--factor-field-bg);
-}
-
-.goals :global(.cards label.selected) {
-  border-color: var(--border-primary);
-  background: var(--color-accent-soft);
-}
-
-.goals :global(.cards label.selected strong) {
-  color: var(--color-accent);
-}
-
-.goals :global(.cards .radio) {
-  display: grid;
-  flex: none;
-  width: 18px;
-  height: 18px;
-}
-
-.goals :global(.cards strong) {
-  font-size: var(--font-md);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.goals :global(.cards small) {
-  font-size: var(--font-sm);
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .overview {
@@ -168,16 +118,18 @@
   }
 }
 
-@container career-start (width < 525px) {
+@container career-start (min-width: 40em) {
   .priorities {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 
-  .goals :global(.cards label) {
-    gap: var(--space-2);
+  .priorities-row {
+    grid-column: 1 / -1;
   }
+}
 
-  .goals :global(.cards small) {
+@container career-start (max-width: 22em) {
+  .priorities :global(.segments button) {
     font-size: var(--font-xs);
   }
 }
@@ -210,5 +162,23 @@
 
   .skill-list-count {
     display: none;
+  }
+}
+
+@container career-setup (width < 17em) {
+  .overview .run-type,
+  .overview .running-style,
+  .overview .priorities-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container career-start (width < 15em) {
+  .priorities .running-style :global(.segments) {
+    grid-auto-columns: auto;
+  }
+
+  .priorities .running-style :global(.segments button) {
+    padding-inline: 1px;
   }
 }

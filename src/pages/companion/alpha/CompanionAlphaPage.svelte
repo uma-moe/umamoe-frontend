@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Card from '@/components/cards/Card.svelte';
   import Button from '@/components/controls/Button.svelte';
+  import Card from '@/components/cards/Card.svelte';
+  import TrainingPreview from './TrainingPreview.svelte';
   import AppPage from '@/layouts/AppPage.svelte';
   import { DISCORD_SUPPORT_URL } from '@/services/site/site-links';
   import CompanionShellHost from '../CompanionShellHost.svelte';
@@ -30,89 +31,111 @@
   routeId="companion"
   title="Companion"
   badge="Alpha"
-  description="Plan a career and compare training options, event choices and skill hints as you play."
+  description="Compare training gains, check hints and plan races beside the game."
   adsEnabled={false}
 >
   <div class="alpha-guide">
-    <section>
-      <header>
-        <h2>Try it in your browser</h2>
-        <Button
-          href="/companion/career?sample=1"
-          size="sm"
-          icon="play"
-        >
-          Try demo
-        </Button>
-      </header>
-      <p>
-        Explore a sample turn, then open <a href="/companion/setup">Setup</a>
-        to choose a trainee, build a support deck and plan races. No sign-in or installation needed.
-      </p>
-      <p>
-        Select <strong>Edit layout</strong>
-        beside Tools. Drag a panel by its title and resize it from an edge or corner. Small panels show
-        a summary you can expand. Panels can overlap. Use
-        <strong>Overlaps</strong>
-        to bring a covered panel to the front. Hide a panel with the eye button or open
-        <strong>Visibility</strong>
-        to bring it back. Select
-        <strong>Done</strong>
-        to save your layout in this browser. Wide and tall windows keep separate layouts. If a panel extends
-        below the window, scroll down to reach it.
-      </p>
-      <p>
-        Open <strong>Appearance</strong>
-        in the Career Helper navigation bar to change text size and weight. In the window opened by the
-        latest Umapyon build, lower
-        <strong>Window opacity</strong>
-        to see the game behind it. This fades the text too.
-      </p>
-    </section>
-
+    <Card><TrainingPreview /></Card>
     <Card>
-      <section>
+      <section class="installation">
         <h2>Play with live data</h2>
+        <p><strong>Windows 10 or 11 (64-bit), Global Steam only.</strong></p>
         <p>
-          <strong>Windows 10 or 11 (64-bit), Global Steam only.</strong>
-          Umapyon, the unsigned desktop app, starts with Windows and installs a plugin in the game folder
-          to read game data.
+          Umapyon is an unsigned desktop app. It starts with Windows and installs a plugin in the
+          game folder to read game data.
         </p>
         <ol>
-          <li>Close the game, extract the ZIP from your invitation and run umapyon.exe.</li>
+          <li>Close the game. Extract the ZIP from your invitation and run umapyon.exe.</li>
           <li>
-            Right-click Umapyon in the Windows tray. Choose <strong>Branch &gt; Beta</strong>
-            before starting the game.
+            Right-click Umapyon in the Windows tray. Select <strong>Beta</strong>
+            under Branch.
           </li>
           <li>
-            Open <a href="/companion/settings">Companion Settings</a>
-            on this PC. Select
-            <strong>Detect Companion</strong>
-            if the app stays offline.
+            Open Companion Settings on this PC. Select <strong>Detect Companion</strong>
+            if Umapyon stays offline.
           </li>
-          <li>
-            Start the game and open <a href="/companion/career">Career Helper</a>
-            to compare turns and event choices with your game.
-          </li>
+          <li>Start the game and open Career Helper.</li>
         </ol>
-        <p>
-          By default, Umapyon saves data in Documents\uma-moe and shows game activity on Discord.
-          You can change both in the tray. Umapyon can reuse an existing upload key to sync game
-          data even when your browser is closed.
-        </p>
-        <p>
-          To remove it, close the game and choose <strong>Uninstall</strong>
-          in the tray. Your saved data stays in Documents\uma-moe.
-        </p>
+        <nav aria-label="Live career">
+          <Button
+            size="sm"
+            variant="secondary"
+            href="/companion/settings"
+            ariaLabel="Companion Settings"
+          >
+            <span class="settings-prefix">Companion</span>
+            Settings
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            href="/companion/career"
+          >
+            Career Helper
+          </Button>
+        </nav>
       </section>
     </Card>
 
     <section>
-      <h2>Send feedback</h2>
+      <h2>Set up your HUD</h2>
       <p>
-        Select <strong>Feedback</strong>
-        at the bottom of the sidebar. Tell us what you tried, what you expected and what happened. You
-        can also
+        Open <a href="/companion/setup">Setup</a>
+        to choose your trainee, support deck and races.
+      </p>
+      <dl>
+        <div>
+          <dt>Edit layout</dt>
+          <dd>
+            Drag a panel by its title. Drag an edge to resize it. Select the title to change its
+            contents.
+          </dd>
+        </div>
+        <div>
+          <dt>Visibility</dt>
+          <dd>Restore hidden panels. Use Overlaps to bring a covered panel to the front.</dd>
+        </div>
+        <div>
+          <dt>Appearance</dt>
+          <dd>Adjust text size and weight. In Umapyon, window opacity also affects text.</dd>
+        </div>
+        <div>
+          <dt>Done</dt>
+          <dd>Save this layout in your browser. Wide and tall windows keep separate layouts.</dd>
+        </div>
+      </dl>
+    </section>
+    <section>
+      <h2>Desktop data and privacy</h2>
+      <p>Change local storage and Discord preferences in the Umapyon tray menu.</p>
+      <dl>
+        <div>
+          <dt>Saved data</dt>
+          <dd>Umapyon saves your runs in Documents\uma-moe by default.</dd>
+        </div>
+        <div>
+          <dt>Discord</dt>
+          <dd>Game activity is shared on Discord by default.</dd>
+        </div>
+        <div>
+          <dt>Uploads</dt>
+          <dd>
+            With an existing upload key, Umapyon can sync game data while your browser is closed.
+          </dd>
+        </div>
+        <div>
+          <dt>Uninstall</dt>
+          <dd>
+            Close the game and choose <strong>Uninstall</strong>
+            in the tray. Your saved data stays on this PC.
+          </dd>
+        </div>
+      </dl>
+    </section>
+    <footer>
+      <p>
+        Use <strong>Feedback</strong>
+        in the sidebar to report a problem, or
         <a
           href={DISCORD_SUPPORT_URL}
           target="_blank"
@@ -122,7 +145,7 @@
         </a>
         if the form won’t open.
       </p>
-    </section>
+    </footer>
   </div>
 </AppPage>
 

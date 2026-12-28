@@ -2,7 +2,6 @@
   import { skillTier, skillPrioritySummary } from '@/lib/game-data/skills/skill-priorities';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import RadioGroup from '@/components/controls/RadioGroup.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectFieldSlim from '@/components/controls/SelectFieldSlim.svelte';
   import Menu from '@/components/navigation/Menu.svelte';
@@ -28,8 +27,8 @@
 
   const uid = $props.id();
   const goals = [
-    { value: 'run', label: 'Ace Run', description: 'Build a racer' },
-    { value: 'loop', label: 'Parent Loop', description: 'Pass on skills' }
+    { value: 'run', label: 'Ace Run' },
+    { value: 'loop', label: 'Parent Loop' }
   ];
   const styles = [
     { value: '', label: 'Any' },
@@ -95,17 +94,17 @@
   class="priorities"
   class:overview={Boolean(onEdit)}
 >
+  <div class="run-type">
+    <div class="field-title">Run type</div>
+    <SegmentedControl
+      compact
+      label="Run type"
+      value={plan.runGoal}
+      options={goals}
+      onchange={chooseGoal}
+    />
+  </div>
   {#if onEdit}
-    <div class="run-type">
-      <div class="field-title">Run type</div>
-      <SegmentedControl
-        compact
-        label="Run type"
-        value={plan.runGoal}
-        options={goals}
-        onchange={chooseGoal}
-      />
-    </div>
     <div class="running-style">
       <div class="field-title">Run style</div>
       <Menu
@@ -117,15 +116,6 @@
       />
     </div>
   {:else}
-    <div class="goals">
-      <RadioGroup
-        id={uid + '-goal'}
-        legend="New career"
-        cards
-        options={goals}
-        bind:value={() => plan.runGoal, chooseGoal}
-      />
-    </div>
     <div class="running-style">
       <div class="field-title">Running style</div>
       <SegmentedControl

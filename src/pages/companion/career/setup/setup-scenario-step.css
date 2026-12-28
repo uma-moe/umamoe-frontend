@@ -11,6 +11,7 @@
 
 .scenario-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
@@ -93,9 +94,8 @@ h3 {
 .scenario-name {
   font-size: var(--font-sm);
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .selected-mark {
@@ -118,7 +118,7 @@ h3 {
   white-space: nowrap;
 }
 
-@container (max-width: 495px) {
+@container (max-width: 36em) {
   .scenario-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -130,7 +130,7 @@ h3 {
   }
 }
 
-@container (min-width: 690px) {
+@container (min-width: 50em) {
   .scenario-grid.six-choices {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -171,7 +171,7 @@ h3 {
   }
 }
 
-@container (max-width: 495px) {
+@container (max-width: 36em) {
   .scenario-heading {
     gap: var(--space-1);
   }
@@ -201,7 +201,7 @@ h3 {
   }
 }
 
-@container (max-width: 335px) {
+@container (max-width: 25em) {
   .scenario,
   .scenario.selected {
     grid-template-columns: minmax(0, 1fr);
@@ -220,4 +220,20 @@ h3 {
 
 .scenario-heading :global(.segments button.selected) {
   border-color: transparent;
+}
+
+@container (width < 16em) {
+  .scenario-heading h3 {
+    flex-basis: 100%;
+  }
+
+  .scenario-heading :global(.segments) {
+    margin-right: auto;
+  }
+}
+
+@container (width < 13em) {
+  .scenario-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

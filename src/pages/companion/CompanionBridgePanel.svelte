@@ -7,9 +7,7 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
-  import StatTile from '@/components/game/StatTile.svelte';
   import Icon from '@/components/Icon.svelte';
-  import Disclosure from '@/components/overlays/Disclosure.svelte';
   import { copyText } from '@/lib/clipboard';
   import { rankTextIcon, umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
@@ -27,7 +25,8 @@
   import { companionRepository, type HeartbeatResponse } from './companion-repository';
   import { defaultBrowserDeviceName, ensureCompanionSession } from './companion-sessions';
   import type { UmapyonConnectionState } from './connection/umapyon-connection.svelte';
-  import CompanionIntegrationsBar from './CompanionIntegrationsBar.svelte';
+  import PageHeading from '@/layouts/PageHeading.svelte';
+  import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import CompanionSessionsPanel from './CompanionSessionsPanel.svelte';
 
   interface Props {
@@ -48,6 +47,14 @@
     initialTtlMinutes?: number;
   }
 
+  const sections: TabItem[] = [
+    { id: 'general', label: 'General' },
+    { id: 'screenshots', label: 'Screenshots' },
+    { id: 'discord', label: 'Discord' },
+    { id: 'sessions', label: 'Connected PCs' },
+    { id: 'diagnostics', label: 'Pairing' }
+  ];
+
   let {
     session,
     uploads,
@@ -64,6 +71,12 @@
     initialToken = '',
     initialTtlMinutes = 15
   }: Props = $props();
+
+  const initialSection =
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('section');
+  let section = $state(sections.find((item) => item.id === initialSection)?.id ?? 'general');
 
   let linkAccountIdInput = $state('');
   let linkingAccount = $state<LinkedAccount | null>(null);
@@ -134,6 +147,15 @@
       clearInterval(clockTimer);
     };
   });
+
+  function selectSection(id: string) {
+    section = id;
+    const url = new URL(window.location.href);
+    if (id === 'general') url.searchParams.delete('section');
+    else url.searchParams.set('section', id);
+
+    window.history.replaceState(window.history.state, '', url);
+  }
 
   function formatElapsed(startedAt: number | null, nowSec: number): string {
     const secs = startedAt && startedAt > 0 ? Math.max(0, nowSec - startedAt) : 14 * 60 + 32;
@@ -619,62 +641,12 @@
   }
 </script>
 
-<div class="setup-stack">
-  {#if silentModeActive}
-    <Banner
-      title="Silent mode is active"
-      tone="info"
-      reportable={false}
-    >
-      Background data upload runs without opening the companion window. Click the system tray icon
-      or visit uma.moe/companion anytime to reopen this page.
-    </Banner>
-  {/if}
-
-  {#if modeFeedback}
-    <Banner
-      title={modeFeedback}
-      tone={modeFeedbackTone}
-      reportable={false}
-    />
-  {/if}
-
-  {#if keySetupError}
-    <Banner
-      title="Upload key error"
-      tone="warning"
-      reportable={false}
-    >
-      {keySetupError}
-    </Banner>
-  {/if}
-
-  {#if session.lastError}
-    <Banner
-      title="Connection notice"
-      tone="warning"
-      reportable={false}
-    >
-      {session.lastError}
-    </Banner>
-  {/if}
-
+{#snippet generalSettings()}
   <section
     class="setup-card"
     aria-labelledby="setup-steps-heading"
   >
-    <div class="setup-head">
-      <h2 id="setup-steps-heading">Companion Settings</h2>
-      {#if __APP_ENVIRONMENT__ !== 'production'}
-        <Button
-          variant="secondary"
-          size="sm"
-          href="/companion/alpha"
-        >
-          Alpha guide
-        </Button>
-      {/if}
-    </div>
+    <h2 id="setup-steps-heading">Connection</h2>
 
     <ol class="setup-steps">
       <li class="setup-step">
@@ -693,7 +665,7 @@
             {#if isConnected}
               Live game data connected{desktop ? ` (v${desktop.companionVersion})` : ''}.
               {#if __APP_ENVIRONMENT__ === 'beta' && desktop?.branch === 'live'}
-                For the alpha, switch Umapyon to Branch &gt; Beta in the Windows tray.
+                Switch Umapyon to the Beta branch in the Windows tray.
               {/if}
             {:else}
               Start Companion on this PC to follow turns live.
@@ -703,7 +675,6 @@
         <Button
           variant={isConnected ? 'secondary' : 'primary'}
           size="sm"
-          icon="refresh"
           loading={connecting}
           onclick={() => void handleAutoPair()}
         >
@@ -741,6 +712,14 @@
             href="/login?returnTo=/companion/settings"
           >
             Sign In
+          </Button>
+        {:else}
+          <Button
+            variant="secondary"
+            size="sm"
+            href="/settings"
+          >
+            Account settings
           </Button>
         {/if}
       </li>
@@ -834,7 +813,6 @@
             <Button
               variant="secondary"
               size="sm"
-              icon="copy"
               onclick={() =>
                 void handleCopyVerificationToken(linkingAccount?.verification_token ?? '')}
             >
@@ -860,33 +838,24 @@
   {/if}
 
   <section
-    class="setup-card mode-grid"
+    class="setup-card"
     aria-label="Companion operating modes"
   >
-    <article
-      class="mode-card"
-      class:mode-card--active={Boolean(desktop?.setupCompleted && !desktop.silentMode)}
-    >
+    <h2>Desktop mode</h2>
+    <article class="mode-card">
       <div class="mode-card-head">
-        <div class="mode-card-title">
-          <Icon
-            name="gamepad"
-            size={18}
-          />
-          <h3>Career Helper</h3>
-        </div>
+        <h3>Career Helper</h3>
         {#if desktop?.setupCompleted && !desktop.silentMode}
           <Badge tone="success">Active</Badge>
         {/if}
       </div>
 
-      <p class="setup-muted">View training outcomes, events and skill hints alongside the game.</p>
+      <p class="setup-muted">Show training, events and skill hints beside the game.</p>
 
       <div class="mode-footer">
         <Button
           variant="secondary"
           size="sm"
-          icon="gamepad"
           loading={keySetupBusy}
           onclick={() => void handleChooseCareerHelper()}
         >
@@ -895,24 +864,15 @@
       </div>
     </article>
 
-    <article
-      class="mode-card"
-      class:mode-card--active={silentModeActive}
-    >
+    <article class="mode-card">
       <div class="mode-card-head">
-        <div class="mode-card-title">
-          <Icon
-            name="eye-off"
-            size={18}
-          />
-          <h3>Silent Mode</h3>
-        </div>
+        <h3>Silent Mode</h3>
         {#if silentModeActive}
           <Badge tone="success">Active</Badge>
         {/if}
       </div>
 
-      <p class="setup-muted">Sync in the background. Reopen Companion from the system tray.</p>
+      <p class="setup-muted">Keep syncing with the window closed.</p>
 
       {#if silentConfirmLocalOnly}
         <div class="verify-box">
@@ -949,7 +909,6 @@
             <Button
               variant="secondary"
               size="sm"
-              icon="eye-off"
               onclick={() => commitSilentMode(pendingSilentClose, true)}
             >
               Continue Local-Only
@@ -969,7 +928,6 @@
         <Button
           variant="secondary"
           size="sm"
-          icon="eye-off"
           loading={keySetupBusy}
           disabled={!isConnected}
           title={!isConnected
@@ -997,14 +955,9 @@
     class="setup-card layout-bar"
     aria-label="Companion window settings"
   >
+    <h2>Window and HUD</h2>
     <div class="layout-bar-row">
-      <div class="layout-bar-title">
-        <Icon
-          name="tune"
-          size={16}
-        />
-        <strong>Text and opacity</strong>
-      </div>
+      <strong>Text and opacity</strong>
       <Button
         variant="secondary"
         size="sm"
@@ -1013,14 +966,8 @@
         Appearance
       </Button>
     </div>
-    <div class="layout-bar-row layout-bar-row--divider">
-      <div class="layout-bar-title">
-        <Icon
-          name="grid"
-          size={16}
-        />
-        <strong>Career Helper</strong>
-      </div>
+    <div class="layout-bar-row">
+      <strong>Panels and readings</strong>
       <Button
         variant="secondary"
         size="sm"
@@ -1029,14 +976,8 @@
         Customize training
       </Button>
     </div>
-    <div class="layout-bar-row layout-bar-row--divider">
-      <div class="layout-bar-title">
-        <Icon
-          name="crop"
-          size={16}
-        />
-        <strong>Window size</strong>
-      </div>
+    <div class="layout-bar-row">
+      <strong>Window size</strong>
       <SegmentedControl
         label="Docked companion window size"
         compact
@@ -1050,14 +991,8 @@
       />
     </div>
 
-    <div class="layout-bar-row layout-bar-row--divider">
-      <div class="layout-bar-title">
-        <Icon
-          name="compass"
-          size={16}
-        />
-        <strong>Browser</strong>
-      </div>
+    <div class="layout-bar-row">
+      <strong>Browser</strong>
       <div class="browser-control-group">
         <div class="browser-select-wrap">
           <SelectField
@@ -1092,20 +1027,28 @@
         </Button>
       </div>
     </div>
+    {#if desktop}
+      <Checkbox
+        id="desktop-open-on-game-start"
+        label="Open companion window when Uma Musume starts"
+        description="Ignored while Silent Mode is enabled."
+        variant="field"
+        checked={desktop.openOnGameStart}
+        disabled={desktop.silentMode}
+        onchange={(checked) => session.updateDesktopSettings({ openOnGameStart: checked })}
+      />
+    {/if}
   </section>
+{/snippet}
 
+{#snippet screenshotSettings()}
   <section
     class="setup-card layout-bar"
     aria-label="In-game Uma screenshot settings"
   >
+    <h2>Screenshots</h2>
     <div class="layout-bar-row">
-      <div class="layout-bar-title">
-        <Icon
-          name="image"
-          size={16}
-        />
-        <strong>Uma screenshots</strong>
-      </div>
+      <strong>Image layout</strong>
       <SegmentedControl
         label="Uma screenshot layout"
         compact
@@ -1119,14 +1062,8 @@
       />
     </div>
 
-    <div class="layout-bar-row layout-bar-row--divider">
-      <div class="layout-bar-title">
-        <Icon
-          name="copy"
-          size={16}
-        />
-        <strong>In-game hotkey</strong>
-      </div>
+    <div class="layout-bar-row">
+      <strong>In-game hotkey</strong>
       <div class="browser-control-group">
         <div class="browser-select-wrap">
           <SelectField
@@ -1146,7 +1083,6 @@
         <Button
           variant="secondary"
           size="sm"
-          icon="copy"
           loading={screenshotCopyBusy}
           disabled={!isConnected}
           onclick={() => void handleTestScreenshotCopy()}
@@ -1183,12 +1119,11 @@
       <p class="setup-muted shot-settings-note">{screenshotCopyNote}</p>
     {/if}
   </section>
+{/snippet}
 
-  <Disclosure
-    id="discord-rpc"
-    title="Discord Rich Presence"
-    icon="discord"
-  >
+{#snippet discordSettings()}
+  <section class="setup-card">
+    <h2>Discord Rich Presence</h2>
     <div class="setup-head">
       <div class="discord-rpc-title">
         <strong>Show game activity</strong>
@@ -1312,15 +1247,24 @@
         </dl>
       </div>
     </div>
-  </Disclosure>
+  </section>
+{/snippet}
 
+{#snippet connectedComputers()}
+  <CompanionSessionsPanel
+    {isSignedIn}
+    {onTokenChanged}
+  />
+{/snippet}
+
+{#snippet connectionDiagnostics()}
   {#if desktop}
     <section
       class="setup-card"
       aria-label="Desktop companion runtime status"
     >
       <div class="setup-head">
-        <h2>Desktop Status</h2>
+        <h2>Desktop status</h2>
         <div class="setup-actions">
           <Button
             variant="ghost"
@@ -1341,173 +1285,215 @@
         </div>
       </div>
 
-      <div class="status-tiles">
-        <StatTile
-          label="Game"
-          value={desktop.gameRunning ? 'Running' : desktop.gameDetected ? 'Detected' : 'Not found'}
-          detail={desktop.gameEdition ?? 'Waiting for Steam or DMM'}
-          tone={desktop.gameRunning ? 'success' : 'neutral'}
-          compact
-        />
-        <StatTile
-          label="Plugin"
-          value={desktop.pluginConnected ? 'Connected' : 'Standby'}
-          detail={desktop.hookLabel || 'Hook ready'}
-          tone={desktop.pluginConnected ? 'success' : 'neutral'}
-          compact
-        />
-        <StatTile
-          label="Uploads"
-          value={desktop.uploadKey ? 'Desktop Direct' : 'Not connected'}
-          detail={desktop.uploadLabel || 'Background ingest'}
-          tone={desktop.uploadKey ? 'success' : 'warning'}
-          compact
-        />
-        <StatTile
-          label="Mode"
-          value={desktop.silentMode ? 'Silent' : 'Career UI'}
-          detail={`Layout: ${formatDesktopWindowLayout(desktop.windowLayout)}`}
-          tone="accent"
-          compact
-        />
-      </div>
-
-      <Checkbox
-        id="desktop-open-on-game-start"
-        label="Open companion window when Uma Musume starts"
-        description="Ignored while Silent Mode is enabled."
-        variant="field"
-        checked={desktop.openOnGameStart}
-        disabled={desktop.silentMode}
-        onchange={(checked) => session.updateDesktopSettings({ openOnGameStart: checked })}
-      />
+      <dl class="runtime">
+        <dt>Game</dt>
+        <dd>
+          {desktop.gameRunning ? 'Running' : desktop.gameDetected ? 'Detected' : 'Not found'} ({desktop.gameEdition ??
+            'Waiting for Steam or DMM'})
+        </dd>
+        <dt>Plugin</dt>
+        <dd>
+          {desktop.pluginConnected ? 'Connected' : 'Standby'} ({desktop.hookLabel || 'Hook ready'})
+        </dd>
+        <dt>Uploads</dt>
+        <dd>
+          {desktop.uploadKey ? 'Desktop Direct' : 'Not connected'} ({desktop.uploadLabel ||
+            'Background ingest'})
+        </dd>
+        <dt>Window</dt>
+        <dd>{desktop.silentMode ? 'Silent' : formatDesktopWindowLayout(desktop.windowLayout)}</dd>
+      </dl>
     </section>
   {/if}
 
-  <CompanionIntegrationsBar {accountId} />
+  <div class="diag-grid">
+    <section class="setup-card">
+      <h2>Manual pairing</h2>
+      <div class="diag-fields">
+        <TextField
+          id="ws-endpoint"
+          label="Local connection address"
+          bind:value={endpoint}
+          placeholder="ws://127.0.0.1:42420/ws"
+        />
+        <TextField
+          id="ws-token"
+          label="Short-lived pairing token"
+          bind:value={token}
+          placeholder="Pairing code from tray menu"
+        />
+        <TextField
+          id="ws-ttl"
+          label="Pairing duration (minutes)"
+          type="number"
+          min={1}
+          max={1440}
+          bind:value={ttlMinutesText}
+        />
+      </div>
 
-  <Disclosure
-    id="companion-sessions-disclosure"
-    title="Connected PCs"
-    description="PCs that upload for you"
-    icon="lock"
-  >
-    <CompanionSessionsPanel
-      {isSignedIn}
-      {onTokenChanged}
-    />
-  </Disclosure>
+      <div class="setup-actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={connecting}
+          onclick={() => void handleManualConnect()}
+        >
+          Manual Connect
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onclick={() => session.useCloudFallback()}
+        >
+          Cloud Fallback
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={heartbeatBusy}
+          disabled={!accountId}
+          onclick={() => void handleHeartbeat()}
+        >
+          Test Heartbeat
+        </Button>
+      </div>
 
-  <Disclosure
-    id="companion-diagnostics-disclosure"
-    title="Manual pairing & diagnostics"
-    description={`${session.envelopes.length} recent envelopes`}
-    icon="monitor-heart"
-  >
-    <div class="diag-grid">
-      <section class="setup-card">
-        <h3>Manual Pairing &amp; Fallback</h3>
-        <div class="diag-fields">
-          <TextField
-            id="ws-endpoint"
-            label="Loopback WebSocket endpoint"
-            bind:value={endpoint}
-            placeholder="ws://127.0.0.1:42420/ws"
-          />
-          <TextField
-            id="ws-token"
-            label="Short-lived pairing token"
-            bind:value={token}
-            placeholder="Pairing code from tray menu"
-          />
-          <TextField
-            id="ws-ttl"
-            label="Pairing TTL (minutes)"
-            type="number"
-            min={1}
-            max={1440}
-            bind:value={ttlMinutesText}
-          />
-        </div>
+      {#if heartbeatError}
+        <Banner
+          title="Heartbeat failed"
+          tone="danger"
+          reportable={false}
+        >
+          {heartbeatError}
+        </Banner>
+      {/if}
+      {#if heartbeatResult}
+        <pre class="companion-pre">{JSON.stringify(heartbeatResult, null, 2)}</pre>
+      {/if}
+    </section>
 
-        <div class="setup-actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={connecting}
-            onclick={() => void handleManualConnect()}
-          >
-            Manual Connect
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onclick={() => session.useCloudFallback()}
-          >
-            Cloud Fallback
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={heartbeatBusy}
-            disabled={!accountId}
-            onclick={() => void handleHeartbeat()}
-          >
-            Test Heartbeat
-          </Button>
-        </div>
+    <section class="setup-card">
+      <div class="setup-head">
+        <h2>Connection log ({session.envelopes.length})</h2>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!session.envelopes.length}
+          onclick={() => session.clearLog()}
+        >
+          Clear
+        </Button>
+      </div>
 
-        {#if heartbeatError}
-          <Banner
-            title="Heartbeat failed"
-            tone="danger"
-            reportable={false}
-          >
-            {heartbeatError}
-          </Banner>
-        {/if}
-        {#if heartbeatResult}
-          <pre class="companion-pre">{JSON.stringify(heartbeatResult, null, 2)}</pre>
-        {/if}
-      </section>
-
-      <section class="setup-card">
-        <div class="setup-head">
-          <h3>Live Stream ({session.envelopes.length})</h3>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!session.envelopes.length}
-            onclick={() => session.clearLog()}
-          >
-            Clear
-          </Button>
-        </div>
-
-        {#if !session.envelopes.length}
-          <p class="setup-muted">
-            No envelopes received yet. Last event: {session.lastEventAt ?? '-'}.
-          </p>
-        {:else}
-          <div class="companion-log">
-            {#each session.envelopes as envelope (`${envelope.messageId}-${envelope.sequence}`)}
-              <div class="companion-log-item">
-                <div class="companion-log-meta">
-                  <span>{envelope.type} ({envelope.mode})</span>
-                  <span>
-                    seq {envelope.sequence}, {envelope.byteSize >= 1024
-                      ? `${(envelope.byteSize / 1024).toFixed(1)} KB`
-                      : `${envelope.byteSize} B`}
-                  </span>
-                </div>
-                <pre class="companion-pre">{envelope.preview}</pre>
+      {#if !session.envelopes.length}
+        <p class="setup-muted">No events received yet.</p>
+      {:else}
+        <div class="companion-log">
+          {#each session.envelopes as envelope (`${envelope.messageId}-${envelope.sequence}`)}
+            <div class="companion-log-item">
+              <div class="companion-log-meta">
+                <span>{envelope.type} ({envelope.mode})</span>
+                <span>
+                  seq {envelope.sequence}, {envelope.byteSize >= 1024
+                    ? `${(envelope.byteSize / 1024).toFixed(1)} KB`
+                    : `${envelope.byteSize} B`}
+                </span>
               </div>
-            {/each}
-          </div>
+              <pre class="companion-pre">{envelope.preview}</pre>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </section>
+  </div>
+{/snippet}
+
+<div class="setup-stack">
+  {#if silentModeActive}
+    <Banner
+      title="Silent mode is active"
+      tone="info"
+      reportable={false}
+    >
+      Background data upload runs without opening the companion window. Click the system tray icon
+      or visit uma.moe/companion anytime to reopen this page.
+    </Banner>
+  {/if}
+
+  {#if modeFeedback}
+    <Banner
+      title={modeFeedback}
+      tone={modeFeedbackTone}
+      reportable={false}
+    />
+  {/if}
+
+  {#if keySetupError}
+    <Banner
+      title="Upload key error"
+      tone="warning"
+      reportable={false}
+    >
+      {keySetupError}
+    </Banner>
+  {/if}
+
+  {#if session.lastError}
+    <Banner
+      title="Connection notice"
+      tone="warning"
+      reportable={false}
+    >
+      {session.lastError}
+    </Banner>
+  {/if}
+
+  <div class="settings-workspace">
+    <PageHeading
+      title="Companion Settings"
+      compact
+    >
+      {#snippet actions()}
+        <Button
+          size="sm"
+          variant="secondary"
+          href="/tools"
+        >
+          Tools
+        </Button>
+        {#if __APP_ENVIRONMENT__ !== 'production'}
+          <Button
+            size="sm"
+            variant="secondary"
+            href="/companion/alpha"
+          >
+            Alpha guide
+          </Button>
         {/if}
-      </section>
+      {/snippet}
+    </PageHeading>
+    <Tabs
+      items={sections}
+      label="Settings categories"
+      variant="underline"
+      value={section}
+      onchange={selectSection}
+    />
+    <div class="preferences">
+      {#if section === 'general'}
+        {@render generalSettings()}
+      {:else if section === 'screenshots'}
+        {@render screenshotSettings()}
+      {:else if section === 'discord'}
+        {@render discordSettings()}
+      {:else if section === 'sessions'}
+        {@render connectedComputers()}
+      {:else if section === 'diagnostics'}
+        {@render connectionDiagnostics()}
+      {/if}
     </div>
-  </Disclosure>
+  </div>
 </div>
 
 <style>

@@ -246,7 +246,6 @@
           label="Search library"
           type="search"
           hideLabel
-          prefixIcon="search"
           placeholder={category === 'skills'
             ? 'Search lists or skills'
             : 'Search ' + current?.label.toLowerCase()}
@@ -266,7 +265,6 @@
       {@const kind = category}
       <Button
         size="sm"
-        icon="add"
         onclick={() => onNew(kind)}
       >
         New {current?.singular}
@@ -279,6 +277,7 @@
     items={tabs}
     value={category}
     controls={uid + '-items'}
+    variant="underline"
     compact
     onchange={selectCategory}
   />
@@ -366,10 +365,6 @@
                   {@const plan = item.record}
                   {@const trainee = plan.cardId ? characterName(plan.cardId) : ''}
                   <span class="run-type">
-                    <Icon
-                      name={plan.runGoal === 'loop' ? 'lineage' : 'trophy'}
-                      size={13}
-                    />
                     {plan.runGoal === 'loop' ? 'Parent loop' : 'Ace run'}
                   </span>
                   {#if plan.style}<span>{careerStyleLabel(plan.style)}</span>{/if}
@@ -381,7 +376,7 @@
                     {names}
                     {catalog}
                   />
-                {:else}
+                {:else if item.kind !== 'skills' || open || narrow}
                   <span title={preview}>
                     {preview ||
                       (item.kind === 'schedules'
@@ -547,7 +542,7 @@
       {#if search.trim()}
         <p class="empty">No matches for "{search}".</p>
       {:else if category === 'umas'}
-        <p class="empty">Save a career to reuse it here.</p>
+        <p class="empty">Save a plan to reuse your trainee, deck and schedule.</p>
       {:else}
         <p class="empty">
           No saved {current?.label.toLowerCase()} yet. Create one to reuse across careers.

@@ -1,11 +1,5 @@
-<script
-  lang="ts"
-  module
->
-  export type GainDisplayMode = 'raw' | 'compensated' | 'both';
-</script>
-
 <script lang="ts">
+  import { trainingModes, gainModes } from '@/pages/companion/career/display/hud-options';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -41,7 +35,6 @@
 
   interface Props {
     columns: CareerFacilityColumn[];
-    gainMode?: GainDisplayMode;
     rows?: FacilityTableRowPrefs;
     hud: HudDisplay;
     matrix: HudNumbers['matrix'];
@@ -68,13 +61,13 @@
     turnAction?: TurnAction | null;
     onselectfacility?: (facilityIndex: number | null) => void;
     onhoverfacility?: (facilityIndex: number | null) => void;
-    ongainmodechange?: (mode: GainDisplayMode) => void;
+    ongainmodechange: (mode: HudDisplay['gains']) => void;
+    onviewchange: (mode: HudDisplay['training']) => void;
     onopenraces?: () => void;
   }
 
   let {
     columns,
-    gainMode = $bindable<GainDisplayMode>('compensated'),
     rows = DEFAULT_FACILITY_ROW_PREFS,
     hud,
     matrix,
@@ -95,22 +88,12 @@
     onselectfacility,
     onhoverfacility,
     ongainmodechange,
+    onviewchange,
     onopenraces
   }: Props = $props();
 
-  const VIEW_STORAGE_KEY = 'uma:companion-training-view-v1';
-
-  const gainModeOptions = [
-    { value: 'compensated', label: 'Overcap' },
-    { value: 'raw', label: 'Raw' }
-  ];
-
-  const viewModeOptions = [
-    { value: 'matrix', label: 'Matrix' },
-    { value: 'tiles', label: 'Cards' }
-  ];
-
-  let displayMode = $state<'matrix' | 'tiles'>(loadStoredViewMode());
+  const gainMode = $derived(hud.gains);
+  const displayMode = $derived(hud.training);
   let explainedId = $state<string | null>(null);
   const explained = $derived(columns.find((column) => column.id === explainedId));
   let failedImages = $state.raw<Set<string>>(new Set());
@@ -232,17 +215,6 @@
     ];
   });
 
-  function loadStoredViewMode(): 'matrix' | 'tiles' {
-    if (typeof localStorage === 'undefined') return 'matrix';
-    try {
-      const raw = localStorage.getItem(VIEW_STORAGE_KEY);
-      if (raw === 'matrix' || raw === 'tiles') return raw;
-    } catch {
-      return 'matrix';
-    }
-    return 'matrix';
-  }
-
   function findActionShard(key: 'rest' | 'rec' | 'race'): GrandMastersActionShard | null {
     if (!rows.rainbows) return null;
 
@@ -258,20 +230,11 @@
   function changeGainMode(value: string) {
     if (value !== 'raw' && value !== 'compensated') return;
 
-    gainMode = value;
-    ongainmodechange?.(value);
+    ongainmodechange(value);
   }
 
   function saveDisplayMode(next: string): void {
-    if (next !== 'matrix' && next !== 'tiles') return;
-
-    displayMode = next;
-
-    try {
-      localStorage.setItem(VIEW_STORAGE_KEY, next);
-    } catch {
-      return;
-    }
+    if (next === 'matrix' || next === 'tiles') onviewchange(next);
   }
 
   function evTier(col: CareerFacilityColumn) {
@@ -305,6 +268,10 @@
   function explainEv(event: MouseEvent, col: CareerFacilityColumn) {
     event.stopPropagation();
     explainedId = col.id;
+  }
+
+  function previewColumn(event: PointerEvent, index: number) {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') onhoverfacility?.(index);
   }
 
   function selectFromCell(event: MouseEvent, column: CareerFacilityColumn) {
@@ -479,7 +446,7 @@
       {#if gain !== 0}
         {@const icon = statIcon(key)}
         <span class="matrix-stat-chip">
-          {#if hud.show.statIcons && !failedImages.has(icon)}
+          {#if hud.show.trainingIcons && !failedImages.has(icon)}
             <img
               src={icon}
               onerror={() => markImageFailed(icon)}
@@ -654,7 +621,7 @@
   class="training-band"
   aria-label="Training offers"
 >
-  <header class="training-head">
+  <header class="training-head hud-panel-head">
     <div class="training-head-left">
       <h3>Training</h3>
       {#if rows.raceCallout && goalRaceToday}
@@ -732,15 +699,15 @@
     <div class="training-controls">
       {#if rows.totalGain || rows.statBreakdown}
         <SegmentedControl
-          options={gainModeOptions}
-          value={gainMode === 'raw' ? 'raw' : 'compensated'}
+          options={gainModes}
+          value={gainMode}
           compact
           label="Stat gain display mode"
           onchange={changeGainMode}
         />
       {/if}
       <SegmentedControl
-        options={viewModeOptions}
+        options={trainingModes}
         value={displayMode}
         compact
         label="Training view layout"
@@ -778,7 +745,7 @@
             style:--tile-stat={statVar}
             title={offerTitle(col)}
             onclick={(event) => selectFromCell(event, col)}
-            onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
+            onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
           >
             <button
               type="button"
@@ -789,7 +756,7 @@
               onblur={() => onhoverfacility?.(null)}
             >
               <span class="tile-primary">
-                {#if hud.show.statIcons && icon && !failedImages.has(icon)}
+                {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
                   <img
                     src={icon}
                     onerror={() => markImageFailed(icon)}
@@ -928,13 +895,13 @@
                   class="matrix-col-btn"
                   aria-pressed={isSelected}
                   title={offerTitle(col)}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
+                  onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
                   onfocus={() => onhoverfacility?.(col.facilityIndex)}
                   onblur={() => onhoverfacility?.(null)}
                   onclick={() => handleSelectColumn(col.facilityIndex)}
                 >
                   <span class="matrix-col-head">
-                    {#if hud.show.statIcons && icon && !failedImages.has(icon)}
+                    {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
                       <img
                         src={icon}
                         onerror={() => markImageFailed(icon)}
@@ -987,7 +954,7 @@
                   class:is-hovered={hoveredFacility === col.facilityIndex}
                   class:is-live={liveSelectedFacility === col.facilityIndex}
                   class:is-gain={metric === 'energy' && (col.energyDelta ?? 0) > 0}
-                  onmouseenter={() => onhoverfacility?.(col.facilityIndex)}
+                  onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
                   onclick={(event) => selectFromCell(event, col)}
                 >
                   {#if metric === 'evScore'}

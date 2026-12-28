@@ -1,0 +1,61 @@
+.panel-settings {
+  position: fixed;
+  z-index: 20;
+  --editor-inset: 10px;
+  width: clamp(360px, 25em, 460px);
+  container: inspector / inline-size;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+  background: var(--card-surface-bg);
+  overflow: hidden;
+}
+
+.editor-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 1px 3px 1px var(--editor-inset);
+}
+
+.editor-title :global(.icon-button) {
+  width: var(--control-height);
+  height: var(--control-height);
+}
+
+.editor-grip {
+  padding: 0;
+  align-self: stretch;
+  min-width: 0;
+  flex: 1;
+  cursor: grab;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+}
+
+.editor-grip:active {
+  cursor: grabbing;
+}
+
+.editor-body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(740px, 73dvh);
+  padding-inline: var(--editor-inset);
+}
+
+.narrow .editor-body {
+  max-height: min(390px, 36dvh);
+}

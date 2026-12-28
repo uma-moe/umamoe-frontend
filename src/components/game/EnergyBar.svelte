@@ -119,6 +119,11 @@
     white-space: nowrap;
   }
 
+  .thick .energy-head {
+    min-height: calc(var(--font-xs) * 1.3);
+    align-items: center;
+  }
+
   .energy-label {
     color: var(--color-text-muted);
     font-weight: 700;
@@ -140,6 +145,10 @@
     align-items: baseline;
     gap: 2px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .thick .energy-numbers {
+    align-items: center;
   }
 
   .energy-numbers strong {

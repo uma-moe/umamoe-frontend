@@ -129,7 +129,7 @@ small {
   }
 }
 
-@container trainee-selector (width < 218px) {
+@container trainee-selector (width < 16em) {
   .count {
     display: none;
   }

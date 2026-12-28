@@ -62,7 +62,7 @@ test('a card can change size and detail without changing other cards or forcing 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const training = page.locator('[data-training-block="training"]');
   const label = training.getByRole('rowheader', { name: 'Energy' });
-  const dialog = page.getByRole('dialog', { name: 'Customize training' });
+  const dialog = page.getByRole('region', { name: 'Panel settings' });
   const slider = dialog.getByRole('slider', { name: 'Text size' });
   const edit = button('Edit layout');
   const customize = button('Customize Training offers');
@@ -72,8 +72,10 @@ test('a card can change size and detail without changing other cards or forcing 
   await edit.click();
   await customize.click();
   await slider.press('End');
-  await dialog.getByRole('radio', { name: 'Summary' }).click();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog
+    .getByRole('radiogroup', { name: 'Panel size mode' })
+    .getByRole('radio', { name: 'Collapsed' })
+    .click();
   await expect(button('Expand Training offers')).toBeVisible();
   await button('Cancel').click();
   await expect(label).toBeVisible();
@@ -82,10 +84,12 @@ test('a card can change size and detail without changing other cards or forcing 
   await edit.click();
   await customize.click();
   await slider.press('End');
-  await dialog.getByRole('button', { name: 'Apply' }).click();
-  await button('Customize Timeline').click();
-  await dialog.getByRole('radio', { name: 'Summary' }).click();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('combobox', { name: 'Panel', exact: true }).click();
+  await dialog.getByRole('option', { name: 'Timeline', exact: true }).click();
+  await dialog
+    .getByRole('radiogroup', { name: 'Panel size mode' })
+    .getByRole('radio', { name: 'Collapsed' })
+    .click();
   await button('Done').click();
   await page.reload();
 
@@ -99,8 +103,7 @@ test('a card can change size and detail without changing other cards or forcing 
 
   await edit.click();
   await customize.click();
-  await dialog.getByRole('button', { name: 'Reset card' }).click();
-  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await dialog.getByRole('button', { name: 'Reset panel' }).click();
   await button('Done').click();
   await expect.poll(() => textWidth(label)).toBeCloseTo(before, 0);
   await expect(button('Expand Timeline')).toBeVisible();

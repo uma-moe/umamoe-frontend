@@ -5,6 +5,7 @@
   --skill-row-font-size: var(--font-sm);
   --skill-row-pad-left: var(--space-1);
   container: skill-sources / inline-size;
+  font-size: var(--font-sm);
   min-width: 0;
   border-bottom: 1px solid var(--border-primary);
   font-variant-numeric: tabular-nums;
@@ -13,6 +14,7 @@
 
 .sources :global(details.compact > summary) {
   padding: var(--space-2) var(--plan-padding);
+  flex-wrap: nowrap;
   min-height: 36px;
 }
 
@@ -33,7 +35,9 @@
 
 .summary {
   flex: 1;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-1) var(--space-4);
   font-size: var(--font-sm);
 }
 
@@ -187,7 +191,7 @@ dd {
   }
 }
 
-@container skill-sources (width < 530px) {
+@container skill-sources (width < 39em) {
   .count {
     display: none;
   }
@@ -207,7 +211,7 @@ dd {
   }
 }
 
-@container skill-sources (width < 390px) {
+@container skill-sources (width < 30em) {
   .summary,
   .controls,
   .actions {
@@ -225,15 +229,28 @@ dd {
     --skill-row-font-size: var(--font-xs);
     font-size: var(--font-xs);
   }
-}
-
-@container skill-sources (width < 420px) {
   .controls :global(.segments button) {
     padding-inline: var(--space-1);
   }
 
   .actions :global(.ui-button) {
-    width: var(--control-height);
+    min-width: var(--control-height);
     gap: 0;
+  }
+}
+
+@container skill-sources (width < 31em) {
+  .source-action {
+    display: none;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+}
+
+@container skill-sources (width < 21em) {
+  .summary strong:first-child {
+    flex-basis: 100%;
   }
 }

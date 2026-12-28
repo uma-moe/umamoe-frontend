@@ -49,8 +49,9 @@ test('a verified owner can open a full run and return to Companion history', asy
   await page.route(api + 'analytics/*', (route) =>
     route.fulfill({ json: { manual: [], independent: [] } })
   );
-  await page.route(api + 'runs/**', (route) =>
-    route.fulfill({ json: route.request().url().includes('include_log=true') ? run : [run] })
+  await page.route(api + 'runs/**', (route) => route.fulfill({ json: [run] }));
+  await page.route(api + 'shares/runs/demo?include_log=true', (route) =>
+    route.fulfill({ json: { ...run, is_owner: true } })
   );
 
   await page.goto('/companion/runs');

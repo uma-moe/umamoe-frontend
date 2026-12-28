@@ -16,7 +16,12 @@ describe('Career HUD preferences', () => {
       cards: { header: { size: 125 } }
     });
 
-    expect(saved.hud.show).toEqual({ ...DEFAULT_HUD.show, hintMarkers: false, statRanks: false });
+    expect(saved.hud.show).toEqual({
+      ...DEFAULT_HUD.show,
+      deckHints: false,
+      hintMarkers: false,
+      statRanks: false
+    });
     expect(saved.cards.header?.size).toBe(125);
     expect(saved.grids).toEqual({ wide: undefined, tall: undefined });
     expect(readTrainingDisplay(saved)).toEqual(saved);
@@ -36,6 +41,16 @@ describe('Career HUD preferences', () => {
     expect(settings.stat).toEqual({ size: 100, position: 'inline' });
     expect(settings.rating.size).toBe(100);
     expect(settings.matrix).toMatchObject({ evScore: 100, totalGain: 250, energy: 100 });
+  });
+
+  it('validates detached stat overrides separately from grouped stats', () => {
+    const settings = readHudNumbers({
+      stat: { size: 115 },
+      splitStats: { speed: { size: 250, position: 'start' }, other: { size: 150 }, power: false }
+    });
+
+    expect(settings.splitStats).toEqual({ speed: { size: 250, position: 'start' } });
+    expect(settings.stat).toEqual({ size: 115, position: 'inline' });
   });
 
   it('keeps hidden matrix rows in position and discards malformed orders', () => {

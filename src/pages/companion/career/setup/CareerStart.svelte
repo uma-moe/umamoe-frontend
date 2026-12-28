@@ -1,6 +1,5 @@
 <script lang="ts">
   import Button from '@/components/controls/Button.svelte';
-  import Icon from '@/components/Icon.svelte';
   import type { SkillData } from '@/lib/game-data/skills/skills';
   import { normalizeRegion, type GameRegion } from '../../companion-live-state';
   import CareerPresets, {
@@ -87,6 +86,7 @@
   class="career-start"
   aria-label="New career"
 >
+  <h2>New career</h2>
   <RunPriorities
     plan={draft}
     {lists}
@@ -133,10 +133,6 @@
         onclick={() => onCustomize?.(createPlan(), 'goal')}
       >
         {onUse ? 'Customize' : 'Continue to plan'}
-        <Icon
-          name="arrow-right"
-          size={15}
-        />
       </Button>
     {/if}
     {#if onUse}
@@ -154,7 +150,7 @@
 
 <style>
   .career-start {
-    --control-height: 30px;
+    --control-height: var(--companion-control-height);
     --plan-gap: var(--space-2);
     --segmented-compact-height: var(--control-height);
     --touch-target: var(--control-height);
@@ -162,8 +158,16 @@
     min-width: 0;
     background: var(--card-surface-bg);
     border: 1px solid var(--card-surface-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--card-surface-shadow);
+    border-radius: var(--radius-md);
+  }
+
+  h2 {
+    margin: 0;
+    padding: var(--plan-padding) var(--plan-padding) 0;
+    font-size: var(--font-lg);
+    display: flex;
+    align-items: center;
+    min-height: calc(var(--control-height) + var(--plan-padding));
   }
 
   footer {
@@ -171,24 +175,13 @@
     justify-content: flex-end;
     gap: var(--space-2);
     padding: var(--space-2) var(--plan-padding);
-    background: var(--bg-secondary);
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+
     border-top: 1px solid var(--border-subtle);
   }
 
-  footer :global(.ui-button > span) {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  @container career-start (max-width: 400px) {
+  @container career-start (max-width: 30em) {
     footer :global(.ui-button) {
       flex: 1;
-    }
-
-    footer :global(.ui-button > span svg) {
-      display: none;
     }
   }
 </style>

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  applyLayout,
+  captureLayout,
+  updateWidgets,
   DEFAULT_TRAINING_DISPLAY,
   OFFER_DETAILS,
   hideTrainingBlock,
@@ -9,6 +12,8 @@ import {
   withLayoutFit,
   saveTrainingDisplay
 } from './training-display';
+import { energyWidget } from '../widgets/widget-example';
+import { resetPanel } from './hud-options';
 import { splitStats } from './training-grid';
 
 describe('Hiding Career Helper blocks', () => {
@@ -70,6 +75,26 @@ describe('Career Helper display', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
+  });
+
+  it('limits saved image sizes to supported skills panel values', () => {
+    const saved = readTrainingDisplay({
+      cards: {
+        skills: { skillIconSize: 14, portraitSize: 36, learnedIconSize: 25 },
+        deck: { skillIconSize: 24 }
+      }
+    });
+    expect(saved.cards.skills).toEqual({
+      skillIconSize: 14,
+      portraitSize: 36,
+      learnedIconSize: 25
+    });
+    expect(saved.cards.deck).toBeUndefined();
+
+    const invalid = readTrainingDisplay({
+      cards: { skills: { skillIconSize: 13, portraitSize: 37, learnedIconSize: '24' } }
+    });
+    expect(invalid.cards.skills).toBeUndefined();
   });
 
   it('keeps existing Matrix choices until a new layout is applied', () => {
@@ -208,6 +233,68 @@ describe('Career Helper display', () => {
     expect(display.panels.timeline).toBe(false);
   });
 
+  it('migrates quick controls and keeps subsequent changes in the display', () => {
+    localStorage.setItem('uma:companion-training-view-v1', 'tiles');
+    localStorage.setItem('uma:companion-gain-mode', 'raw');
+    localStorage.setItem('uma:companion-hide-maxed', 'true');
+
+    const display = loadTrainingDisplay();
+    expect(display.hud).toMatchObject({ training: 'tiles', gains: 'raw', hideMaxed: true });
+
+    display.hud.training = 'matrix';
+    display.hud.gains = 'compensated';
+    display.hud.hideMaxed = false;
+    saveTrainingDisplay(display);
+
+    expect(loadTrainingDisplay().hud).toEqual(DEFAULT_TRAINING_DISPLAY.hud);
+  });
+
+  it('validates names and columns while preserving valid deck preferences', () => {
+    const saved = readTrainingDisplay({
+      hud: { deck: 'strip', deckNames: 'hidden', deckColumns: 6 }
+    });
+    expect(readTrainingDisplay(saved).hud).toMatchObject({
+      deck: 'strip',
+      deckNames: 'hidden',
+      deckColumns: 6
+    });
+
+    const invalid = readTrainingDisplay({
+      hud: { deck: 42, deckNames: true, deckColumns: 7, hideMaxed: 'false' }
+    });
+    expect(invalid.hud).toEqual(DEFAULT_TRAINING_DISPLAY.hud);
+  });
+
+  it('copies shared marker preferences once and resets only the chosen panel', () => {
+    const draft = readTrainingDisplay({
+      hud: { deckNames: 'hidden', show: { hintMarkers: false, statIcons: false } },
+      panels: { deck: false, skills: false },
+      cards: { deck: { size: 125 }, training: { detail: 'summary' } },
+      numbers: { slots: { 1: { size: 400 } }, stat: { size: 150 } }
+    });
+    expect(draft.hud.show).toMatchObject({
+      deckHints: false,
+      trainingIcons: false,
+      deckIcons: false
+    });
+
+    resetPanel(draft, 'deck');
+    const saved = readTrainingDisplay(draft);
+
+    expect(saved.hud.show).toMatchObject({
+      deckHints: true,
+      deckIcons: true,
+      trainingIcons: false,
+      statIcons: false,
+      hintMarkers: false
+    });
+    expect(saved.hud.deckNames).toBe('auto');
+    expect(saved.panels).toMatchObject({ deck: true, skills: false });
+    expect(saved.cards).toEqual({ training: { detail: 'summary' } });
+    expect(saved.numbers.slots).toEqual({});
+    expect(saved.numbers.stat.size).toBe(150);
+  });
+
   it('recovers from invalid JSON', () => {
     localStorage.setItem('uma:companion-training-display-v1', '{');
 
@@ -221,5 +308,94 @@ describe('Career Helper display', () => {
 
     expect(saveTrainingDisplay(display)).toBe(false);
     expect(loadTrainingDisplay().panels.skills).toBe(true);
+  });
+});
+
+describe('Panel-specific appearance', () => {
+  it('keeps bounded spacing, timeline and split stat settings across a reload', () => {
+    const saved = readTrainingDisplay({
+      cards: {
+        training: { spacing: -6, statRanks: false },
+        timeline: { trackHeight: 22 },
+        speed: { size: 90, align: 'right', label: 'hidden', statBar: false, statChanges: false },
+        skills: { spacing: 18, groupGap: 0 }
+      }
+    });
+    const reloaded = readTrainingDisplay(JSON.parse(JSON.stringify(saved)));
+
+    expect(reloaded.cards).toEqual({
+      training: { spacing: -6 },
+      timeline: { trackHeight: 22 },
+      speed: { size: 90, align: 'right', label: 'hidden', statBar: false, statChanges: false },
+      skills: { spacing: 18, groupGap: 0 }
+    });
+  });
+
+  it('drops invalid settings without losing the other appearance choices', () => {
+    const saved = readTrainingDisplay({
+      cards: {
+        speed: { statCaps: 'yes', statRanks: false, align: 'float', label: 1 },
+        timeline: { trackHeight: 23 },
+        deck: { spacing: -8 },
+        skills: { spacing: Infinity, groupGap: 22 },
+        details: { spacing: 0.1 }
+      }
+    });
+
+    expect(saved.cards).toEqual({ speed: { statRanks: false } });
+  });
+});
+
+describe('Saved HUD layouts', () => {
+  it('restores independent settings without storing or replacing widget source', () => {
+    const draft = readTrainingDisplay({
+      cards: { skills: { spacing: 4 } },
+      widgets: [energyWidget('widget1')]
+    });
+    const preset = captureLayout('Training', draft);
+    draft.cards = {};
+    const updated = {
+      ...energyWidget('widget1'),
+      source: 'function render() { return "New" }',
+      visible: false
+    };
+    const edited = updateWidgets(draft, [updated]);
+    const loaded = applyLayout(edited, preset);
+
+    expect(JSON.stringify(preset)).not.toContain('function render');
+    expect(loaded.widgets).toEqual([{ ...updated, visible: true }]);
+    expect(loaded.cards).toEqual({ skills: { spacing: 4 } });
+    expect(edited.cards).toEqual({});
+  });
+
+  it('unlinks a deleted widget before its slot can be reused', () => {
+    const display = readTrainingDisplay({
+      widgets: [energyWidget('widget1')],
+      gridVersion: 2,
+      grids: { wide: { widget1: { x: 1, y: 0, w: 60, h: 24 } } }
+    });
+    display.presets.push(captureLayout('Races', display));
+    const deleted = updateWidgets(display, []);
+    const reloaded = readTrainingDisplay(JSON.parse(JSON.stringify(deleted)));
+    expect(reloaded.presets[0]?.visible).toEqual([]);
+    expect(reloaded.presets[0]?.settings.grids.wide).toBeUndefined();
+  });
+
+  it('discards unknown preset fields and invalid widget references at the storage boundary', () => {
+    const display = readTrainingDisplay({
+      presets: [
+        null,
+        { name: '', settings: {} },
+        {
+          name: 'A',
+          settings: { widgets: [energyWidget('widget1')], panels: { deck: false } },
+          visible: ['bad', 'widget1']
+        }
+      ]
+    });
+    expect(display.presets).toHaveLength(1);
+    expect(display.presets[0]?.visible).toEqual([]);
+    expect(display.presets[0]?.settings.panels.deck).toBe(false);
+    expect(display.presets[0]?.settings).not.toHaveProperty('widgets');
   });
 });

@@ -7,7 +7,6 @@
   import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import type { RaceScheduleYear } from '@/components/game/race-types';
-  import type { IconName } from '@/components/icon-types';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import type {
@@ -169,15 +168,6 @@
     onOpenCareerHelper
   }: Props = $props();
 
-  const stepIcons: Record<SetupStepId, IconName> = {
-    goal: 'clipboard',
-    targets: 'book',
-    sparks: 'star',
-    legacies: 'lineage',
-    deck: 'cards',
-    schedule: 'calendar'
-  };
-
   const initialLibrary = loadSetupLibrary();
   const initialSkills = loadSkillListLibrary();
   const initialActive = untrack(() => loadActiveCareerSetup(accountId));
@@ -192,7 +182,13 @@
   let view = $state<'library' | 'career' | PresetItem>(
     untrack(() => initialStep) ? 'career' : 'library'
   );
-  let category = $state<SetupCategory>('umas');
+  const initialCategory =
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('library');
+  let category = $state<SetupCategory>(
+    categories.find((item) => item.id === initialCategory)?.id ?? 'umas'
+  );
   let workingUma = $state<SetupUmaRecord>(
     initialPlan ??
       createEmptyUmaRecord(
@@ -419,7 +415,6 @@
     sections.map((step) => ({
       id: step.id,
       label: setupWidth >= 740 ? step.label : step.shortLabel,
-      icon: setupWidth >= 890 ? stepIcons[step.id] : undefined,
       description: stepSummaries[step.id]
     }))
   );
@@ -472,13 +467,22 @@
     lastFollowedScreen = session?.livePreCareer?.screen ?? '';
   }
 
+  function selectCategory(next: SetupCategory) {
+    category = next;
+    const url = new URL(window.location.href);
+    if (next === 'umas') url.searchParams.delete('library');
+    else url.searchParams.set('library', next);
+
+    window.history.replaceState(window.history.state, '', url);
+  }
+
   function startDraft(plan: SetupUmaRecord, step: SetupStepId = 'goal') {
     openEditor(plan);
     const hasPreset = Boolean(plan.skills || plan.parents || plan.deck || plan.schedule);
     dirty = hasPreset || plan.runGoal === 'loop' || plan.scenarioId !== null || plan.style !== null;
     changeStep(step);
     automaticName = true;
-    category = 'umas';
+    selectCategory('umas');
   }
 
   function createCareer(preset: PresetItem) {
@@ -1189,44 +1193,51 @@
   />
 {/if}
 {#if view === 'library'}
-  <div hidden={category !== 'umas'}>
-    <CareerStart
-      {pinState}
-      {supportCardName}
-      {localSupportHints}
-      {localSupportEvents}
-      {region}
-      {scenarios}
-      {library}
-      lists={skillLists}
-      catalog={skillCatalog}
-      liveCardId={session?.livePreCareer?.selectedCardId}
-      liveScenarioId={session?.liveTurn?.scenario_id}
-      onCustomize={startDraft}
-    />
+  <div class="setup-home">
+    <div class="setup-columns">
+      <div
+        class="new-career"
+        class:browsing={category !== 'umas'}
+      >
+        <CareerStart
+          {pinState}
+          {supportCardName}
+          {localSupportHints}
+          {localSupportEvents}
+          {region}
+          {scenarios}
+          {library}
+          lists={skillLists}
+          catalog={skillCatalog}
+          liveCardId={session?.livePreCareer?.selectedCardId}
+          liveScenarioId={session?.liveTurn?.scenario_id}
+          onCustomize={startDraft}
+        />
+      </div>
+      <SetupLibrary
+        {library}
+        lists={skillLists}
+        catalog={skillCatalog}
+        bind:category={() => category, selectCategory}
+        activeId={activeSetup?.umaId}
+        {scenarios}
+        {characterName}
+        deckOptions={{
+          supportCards,
+          roster,
+          supportCardName,
+          supportCardEffects: localSupportEffects,
+          supportCardLevels: localSupportLevels
+        }}
+        onNew={(kind) => (view = newPreset(kind, region))}
+        onEdit={editItem}
+        onDuplicate={openDuplicate}
+        onUse={useCareer}
+        onStart={createCareer}
+        onDelete={(item) => (deleting = item)}
+      />
+    </div>
   </div>
-  <SetupLibrary
-    {library}
-    lists={skillLists}
-    catalog={skillCatalog}
-    bind:category
-    activeId={activeSetup?.umaId}
-    {scenarios}
-    {characterName}
-    deckOptions={{
-      supportCards,
-      roster,
-      supportCardName,
-      supportCardEffects: localSupportEffects,
-      supportCardLevels: localSupportLevels
-    }}
-    onNew={(kind) => (view = newPreset(kind, region))}
-    onEdit={editItem}
-    onDuplicate={openDuplicate}
-    onUse={useCareer}
-    onStart={createCareer}
-    onDelete={(item) => (deleting = item)}
-  />
 {:else if view !== 'career'}
   <PresetEditor
     item={view}
@@ -1283,7 +1294,6 @@
           id="cw-setup-name"
           label="Setup name"
           hideLabel
-          prefixIcon={compact ? undefined : 'edit'}
           maxlength={CAREER_PLAN_NAME_MAX_LENGTH}
           placeholder="Setup name"
           value={workingUma.name}
@@ -1303,7 +1313,7 @@
         <Button
           variant="ghost"
           size="sm"
-          icon="clipboard"
+          icon={setupWidth < 540 ? 'clipboard' : undefined}
           ariaLabel="Run notes"
           ariaControls="cw-run-note"
           ariaExpanded={notesOpen}
@@ -1363,6 +1373,7 @@
     >
       <Tabs
         id="career-step"
+        variant="underline"
         label="Setup sections"
         items={stepTabs}
         value={activeStep}

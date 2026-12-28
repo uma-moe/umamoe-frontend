@@ -180,7 +180,7 @@ test('applies a loop list from Career Helper and keeps it when switching plans',
 
   const tabs = page.getByRole('tablist', { name: 'Companion sections' });
   await tabs.getByRole('tab', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'Discord Rich Presence' }).click();
+  await page.getByRole('tab', { name: 'Discord', exact: true }).click();
   const preview = page.getByLabel('Discord Rich Presence preview');
   await preview.scrollIntoViewIfNeeded();
   await expect(preview).toBeInViewport();
@@ -744,4 +744,94 @@ test('continues loading collapsed careers on scroll and filters beyond the first
   await expect(cards).toHaveCount(1);
   await cards.first().click();
   await expect(page.getByRole('button', { name: 'Edit career' })).toBeVisible();
+});
+
+test('settings categories stay usable in narrow and wide Companion windows', async ({ page }) => {
+  await page.goto('/companion/settings?sample=1');
+  const categories = page.getByRole('tablist', { name: 'Settings categories' });
+  await expect(categories).toBeVisible();
+  const tabs = categories.getByRole('tab');
+  await expect(tabs).toHaveCount(5);
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'Tools', exact: true })
+  ).toHaveAttribute('href', '/tools');
+
+  for (const width of [1300, 660, 390, 320]) {
+    await page.setViewportSize({ width, height: 950 });
+    for (const category of await tabs.all()) {
+      await category.click();
+      await expect(category).toHaveAttribute('aria-selected', 'true');
+      const overflow = await page
+        .locator('.settings-workspace')
+        .evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(overflow, String(width) + ' ' + (await category.innerText())).toBeLessThanOrEqual(1);
+    }
+  }
+
+  await categories.getByRole('tab', { name: 'General' }).click();
+  await expect(page.getByRole('button', { name: 'Customize training' })).toBeVisible();
+});
+
+test('setup keeps the new career choices while browsing the library', async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 950 });
+  await page.goto('/companion/setup');
+  const parent = page.getByRole('radio', { name: 'Parent Loop' });
+  await parent.click();
+  const library = page.getByRole('tablist', { name: 'Setup library' });
+  await library.getByRole('tab', { name: /Skill lists/ }).click();
+  await expect(parent).toBeChecked();
+  const start = await controlBounds(page.getByRole('region', { name: 'New career' }));
+  const lists = await controlBounds(page.getByRole('region', { name: 'Setup library' }));
+  expect(lists.right - lists.width).toBeGreaterThan(start.right);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(parent).toBeHidden();
+  await library.getByRole('tab', { name: /Careers|Runs/ }).click();
+  await expect(parent).toBeChecked();
+});
+
+test('settings and library links keep the selected category on reload', async ({ page }) => {
+  await page.goto('/companion/settings?sample=1');
+  const categories = page.getByRole('tablist', { name: 'Settings categories' });
+  await categories.getByRole('tab', { name: 'Screenshots' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Screenshots' })).toBeVisible();
+
+  await page
+    .getByRole('tablist', { name: 'Companion sections' })
+    .getByRole('tab', { name: 'Setup' })
+    .click();
+  const lists = page
+    .getByRole('tablist', { name: 'Setup library' })
+    .getByRole('tab', { name: /Skills|Skill lists/ });
+  await lists.click();
+  await page.reload();
+  await expect(lists).toHaveAttribute('aria-selected', 'true');
+  expect(new URL(page.url()).searchParams.has('section')).toBe(false);
+});
+
+test('large bold text keeps setup navigation and skill coverage readable', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('uma:companion-text-v1', JSON.stringify({ size: 20, weight: 'bold' }))
+  );
+  await page.goto('/companion/setup');
+  await page.getByRole('radio', { name: 'Parent Loop' }).click();
+  await page.getByRole('radio', { name: 'Front Runner' }).click();
+  await page.getByRole('button', { name: 'Continue to plan' }).click();
+  const sources = page.getByRole('button', { name: 'Skill sources', exact: true });
+  await expect(sources).toBeVisible();
+  for (const width of [660, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const tabs = page.getByRole('tablist', { name: 'Setup sections' }).getByRole('tab');
+    await expect
+      .poll(() =>
+        tabs.evaluateAll((items) => items.every((tab) => tab.scrollWidth <= tab.clientWidth + 1))
+      )
+      .toBe(true);
+    await expect
+      .poll(() => sources.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    await expect
+      .poll(() => page.locator('.setup-shell').evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+  }
 });

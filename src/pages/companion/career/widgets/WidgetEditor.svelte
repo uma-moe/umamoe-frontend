@@ -1,23 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
-  import Checkbox from '@/components/controls/Checkbox.svelte';
-  import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Tabs from '@/components/navigation/Tabs.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import WidgetPanel from './WidgetPanel.svelte';
-  import { energyWidget } from './widget-example';
-  import {
-    MAX_WIDGET_CSS,
-    MAX_WIDGET_NAME,
-    MAX_WIDGET_SOURCE,
-    WIDGET_IDS,
-    type HudWidget
-  } from './widget';
+
+  import { MAX_WIDGET_CSS, MAX_WIDGET_NAME, MAX_WIDGET_SOURCE, type HudWidget } from './widget';
 
   interface Props {
     widgets: HudWidget[];
+    initial: HudWidget;
     dataJson: string;
     onapply: (next: HudWidget[]) => void;
     onclose: () => void;
@@ -29,50 +22,21 @@
     { id: 'data', label: 'Live data' }
   ];
 
-  let { widgets, dataJson, onapply, onclose }: Props = $props();
+  let { widgets, initial, dataJson, onapply, onclose }: Props = $props();
 
-  let draft = $state<HudWidget>(
-    untrack(() => ({ ...(widgets[0] ?? energyWidget(WIDGET_IDS[0])) }))
-  );
+  let draft = $state<HudWidget>(untrack(() => ({ ...initial })));
   let tab = $state('ts');
   let valid = $state(false);
   let deleting = $state(false);
 
   const existing = $derived(widgets.find(({ id }) => id === draft.id));
-  const options = $derived(widgets.map(({ id, name }) => ({ value: id, label: name })));
-  const freeSlot = $derived(WIDGET_IDS.find((id) => !widgets.some((widget) => widget.id === id)));
   const duplicate = $derived(
     widgets.some(
       (widget) =>
         widget.id !== draft.id && widget.name.toLowerCase() === draft.name.trim().toLowerCase()
     )
   );
-  const edited = $derived(
-    existing &&
-      (existing.name !== draft.name ||
-        existing.visible !== draft.visible ||
-        existing.source !== draft.source ||
-        existing.css !== draft.css)
-  );
   const formattedData = $derived(JSON.stringify(JSON.parse(dataJson), null, 2));
-
-  function select(id: string) {
-    const widget = widgets.find((item) => item.id === id);
-    if (!widget) return;
-
-    draft = { ...widget };
-    deleting = false;
-  }
-
-  function startWidget() {
-    if (!freeSlot) return;
-
-    const widget = energyWidget(freeSlot);
-    widget.name = `Widget ${widgets.length + 1}`;
-    draft = widget;
-    tab = 'ts';
-    deleting = false;
-  }
 
   function apply() {
     if (!valid || !draft.name.trim() || duplicate) return;
@@ -101,45 +65,14 @@
   {onclose}
 >
   <div class="editor">
-    {#if existing}
-      <div class="library">
-        <SelectField
-          id="hud-library"
-          label="Saved widget"
-          hideLabel
-          {options}
-          value={existing.id}
-          disabled={edited}
-          onchange={select}
-        />
-        <Button
-          size="sm"
-          variant="secondary"
-          icon="add"
-          onclick={startWidget}
-          disabled={!freeSlot || edited}
-          title={freeSlot ? 'Create another widget' : 'Six widgets per layout'}
-        >
-          New widget
-        </Button>
-      </div>
-    {/if}
-    <div class="identity">
-      <TextField
-        id="hud-widget-name"
-        label="Widget name"
-        bind:value={draft.name}
-        maxlength={MAX_WIDGET_NAME}
-        autocomplete="off"
-        error={duplicate ? 'Choose a different name.' : undefined}
-      />
-      <Checkbox
-        id="hud-widget-visible"
-        label="Show on HUD"
-        bind:checked={draft.visible}
-      />
-    </div>
-
+    <TextField
+      id="hud-widget-name"
+      label="Widget name"
+      bind:value={draft.name}
+      maxlength={MAX_WIDGET_NAME}
+      autocomplete="off"
+      error={duplicate ? 'Choose a different name.' : undefined}
+    />
     <div class="workspace">
       <div class="source">
         <Tabs

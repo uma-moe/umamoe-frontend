@@ -26,7 +26,8 @@
     eventBondPreview?: ReadonlyMap<number, number> | null;
     deckBonuses?: CareerDeckBonuses | null;
     akikawaFanFest?: CareerAkikawaFanFest | null;
-    hideMaxed?: boolean;
+    editingSlot?: number;
+    oneditpartner?: (slot: number) => void;
     onhidemaxedchange?: (hide: boolean) => void;
     onhoverpartner?: (slot: number | null) => void;
     onselectpartner?: (slot: number | null) => void;
@@ -42,12 +43,15 @@
     eventBondPreview = null,
     deckBonuses = null,
     akikawaFanFest = null,
-    hideMaxed = $bindable(false),
+    editingSlot,
+    oneditpartner,
     onhidemaxedchange,
     onhoverpartner,
     onselectpartner
   }: Props = $props();
 
+  let deckList = $state<HTMLDivElement>();
+  const hideMaxed = $derived(hud.hideMaxed);
   const failedIcons = new SvelteSet<string>();
   const visiblePartners = $derived(
     hideMaxed ? partners.filter((partner) => partner.bond < 100) : partners
@@ -55,6 +59,16 @@
 
   const allDeckCards = $derived(partners.filter((partner) => !partner.isSpecialNpc));
   const deckCards = $derived(visiblePartners.filter((partner) => !partner.isSpecialNpc));
+  const largestBond = $derived.by(() => {
+    if (!hud.show.bondValues) return 1;
+    let size = 100;
+    for (const { slot } of deckCards) {
+      size = Math.max(size, numbers.slots[slot]?.size ?? numbers.bond.size);
+    }
+
+    return size / 100;
+  });
+
   const specialNpcs = $derived(partners.filter((partner) => partner.isSpecialNpc));
   const akikawaNpc = $derived(
     specialNpcs.find((n) => n.charaId === 102 || n.charaId === 9002 || /akikawa/i.test(n.name)) ??
@@ -152,7 +166,45 @@
     if (bond >= 60) return 'is-mid';
     return 'is-low';
   }
+
+  function fitName(node: HTMLElement) {
+    const observer = new ResizeObserver(() => {
+      node.toggleAttribute('data-culled', node.scrollWidth > node.clientWidth);
+    });
+    observer.observe(node);
+
+    return { destroy: () => observer.disconnect() };
+  }
+
+  $effect(() => {
+    if (!editingSlot || !deckList) return;
+    hud.deck;
+    hud.deckColumns;
+
+    deckList
+      .querySelector('.deck-row-btn.editing')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 </script>
+
+{#snippet partnerName(partner: CareerDeckPartner)}
+  {#if hud.deckNames === 'full'}
+    <strong
+      class="deck-card-name full"
+      title={partner.title ?? partner.name}
+    >
+      {partner.name}
+    </strong>
+  {:else if hud.deckNames === 'auto'}
+    <strong
+      class="deck-card-name"
+      use:fitName
+      title={partner.title ?? partner.name}
+    >
+      {partner.name}
+    </strong>
+  {/if}
+{/snippet}
 
 {#snippet bondAmount(partner: CareerDeckPartner, style: NumberStyle)}
   <span
@@ -168,9 +220,12 @@
 <section
   class="deck-section"
   class:grid={hud.deck === 'grid'}
+  class:strip={hud.deck === 'strip'}
+  class:full-names={hud.deckNames === 'full'}
+  style:--deck-columns={hud.deckColumns || undefined}
   aria-label="Support deck, bonds, and chain progression"
 >
-  <header class="deck-head">
+  <header class="deck-head hud-panel-head">
     <h3>Support Deck</h3>
     <div class="deck-head-right">
       {#if hud.show.deckBonuses && deckBonuses?.hasMasterData}
@@ -188,10 +243,7 @@
           <Button
             variant="secondary"
             size="sm"
-            onclick={() => {
-              hideMaxed = !hideMaxed;
-              onhidemaxedchange?.(hideMaxed);
-            }}
+            onclick={() => onhidemaxedchange?.(!hideMaxed)}
           >
             {hideMaxed ? `All (${partners.length})` : `Hide 100 (${maxedCount})`}
           </Button>
@@ -208,7 +260,11 @@
     </p>
   {:else}
     <div
+      bind:this={deckList}
       class="deck-list"
+      style:--largest-bond={largestBond}
+      class:fixed={hud.deckColumns > 0}
+      class:six-cards={deckCards.length === 6}
       role="list"
     >
       {#each deckCards as partner (`${partner.slot}-${partner.charaId}-${partner.supportCardId ?? 'card'}`)}
@@ -252,7 +308,7 @@
             partner.facilityIndex !== highlightedFacility &&
             !isPinned &&
             !isHoveredCard}
-        {@const activeRainbow = hud.show.rainbowMarkers && isPartnerActiveRainbow(partner)}
+        {@const activeRainbow = hud.show.deckRainbows && isPartnerActiveRainbow(partner)}
         {@const typeIcon = partner.type && statIcon(partner.type)}
         {@const isGroupCard = partner.type === 'group'}
         {@const chainTotal = partner.chainTotal ?? 0}
@@ -270,11 +326,18 @@
             type="button"
             class="deck-row-btn"
             class:large-bond={hud.show.bondValues && bondStyle.size > 175}
-            aria-pressed={isPinned}
-            title={`${partner.name}${partner.hintGainPerHit && partner.hintGainPerHit > 1 ? ` (Hint +${partner.hintGainPerHit} Lv per trigger)` : ''}. Click to pin hints.`}
+            class:editing={editingSlot === partner.slot}
+            aria-label={oneditpartner ? `Edit ${partner.name} bond` : undefined}
+            aria-pressed={oneditpartner ? undefined : isPinned}
+            title={oneditpartner
+              ? `Edit ${partner.name} bond`
+              : `${partner.name}${partner.hintGainPerHit && partner.hintGainPerHit > 1 ? ` (Hint +${partner.hintGainPerHit} Lv per trigger)` : ''}. Click to pin hints.`}
             onmouseenter={() => onhoverpartner?.(partner.slot)}
             onmouseleave={() => onhoverpartner?.(null)}
-            onclick={() => onselectpartner?.(isPinned ? null : partner.slot)}
+            onclick={() => {
+              if (oneditpartner) oneditpartner(partner.slot);
+              else onselectpartner?.(isPinned ? null : partner.slot);
+            }}
           >
             {#if hud.show.bondValues && bondStyle.position === 'start'}
               {@render bondAmount(partner, bondStyle)}
@@ -287,7 +350,7 @@
                   kind="card"
                   size="xs"
                 />
-                {#if hud.show.hintMarkers && partner.hasHint}
+                {#if hud.show.deckHints && partner.hasHint}
                   <span
                     class="deck-hint-dot"
                     class:is-maxed={partner.allHintsMaxed}
@@ -301,9 +364,18 @@
               </div>
             {/if}
 
+            {#if !hud.show.deckArt && hud.deckNames !== 'full'}
+              <span
+                class="deck-slot"
+                title={partner.name}
+              >
+                {partner.slot}
+                <span class="sr-only">{partner.name}</span>
+              </span>
+            {/if}
             <div class="row-main">
               <div class="row-top">
-                {#if !hud.show.deckArt && hud.show.hintMarkers && partner.hasHint}
+                {#if !hud.show.deckArt && hud.show.deckHints && partner.hasHint}
                   <span
                     class="deck-hint-dot inline"
                     class:is-maxed={partner.allHintsMaxed}
@@ -312,7 +384,7 @@
                     !
                   </span>
                 {/if}
-                {#if hud.show.statIcons && typeIcon && !failedIcons.has(typeIcon)}
+                {#if hud.show.deckIcons && typeIcon && !failedIcons.has(typeIcon)}
                   <img
                     class="deck-type-icon"
                     src={typeIcon}
@@ -323,12 +395,7 @@
                     decoding="async"
                   />
                 {/if}
-                <strong
-                  class="deck-card-name"
-                  title={partner.title ? `${partner.name} (${partner.title})` : partner.name}
-                >
-                  {partner.name}
-                </strong>
+                {@render partnerName(partner)}
                 {#if hud.show.limitBreaks && partner.limitBreak !== null}
                   <span class="deck-lb">
                     <LimitBreak value={partner.limitBreak} />
@@ -408,7 +475,7 @@
                     style:--fac-color={`var(--stat-${facKey})`}
                     title={`Training at ${CAREER_STAT_LABELS[facKey].full}${activeRainbow ? ' (Active Rainbow)' : ''}`}
                   >
-                    {#if hud.show.statIcons && facilityIcon && !failedIcons.has(facilityIcon)}
+                    {#if hud.show.deckIcons && facilityIcon && !failedIcons.has(facilityIcon)}
                       <img
                         src={facilityIcon}
                         onerror={() => failedIcons.add(facilityIcon)}
@@ -484,6 +551,9 @@
             : `${partner.name}: Bond ${partner.bond}/100`}
         >
           <div class="deck-row-static">
+            {#if !hud.show.deckArt && hud.deckNames !== 'full'}
+              <span class="sr-only">{partner.name}</span>
+            {/if}
             {#if hud.show.deckArt}
               <div class="deck-art-wrap is-npc-art">
                 <Artwork
@@ -492,7 +562,7 @@
                   kind="card"
                   size="xs"
                 />
-                {#if hud.show.hintMarkers && partner.hasHint}
+                {#if hud.show.deckHints && partner.hasHint}
                   <span
                     class="deck-hint-dot"
                     title="Skill hint available on this training"
@@ -505,7 +575,7 @@
 
             <div class="row-main">
               <div class="row-top">
-                {#if !hud.show.deckArt && hud.show.hintMarkers && partner.hasHint}
+                {#if !hud.show.deckArt && hud.show.deckHints && partner.hasHint}
                   <span
                     class="deck-hint-dot inline"
                     title="Skill hint available"
@@ -513,12 +583,7 @@
                     !
                   </span>
                 {/if}
-                <strong
-                  class="deck-card-name"
-                  title={partner.name}
-                >
-                  {partner.name}
-                </strong>
+                {@render partnerName(partner)}
                 <span class="staff-role-txt">{entry.roleLabel}</span>
                 {#if displayedGain > 0}
                   <span class="deck-gain-tag">+{displayedGain}</span>
@@ -570,7 +635,7 @@
                     style:--fac-color={`var(--stat-${facKey})`}
                     title={`Training at ${CAREER_STAT_LABELS[facKey].full}`}
                   >
-                    {#if hud.show.statIcons && facilityIcon && !failedIcons.has(facilityIcon)}
+                    {#if hud.show.deckIcons && facilityIcon && !failedIcons.has(facilityIcon)}
                       <img
                         src={facilityIcon}
                         onerror={() => failedIcons.add(facilityIcon)}
@@ -646,16 +711,9 @@
   }
 
   .deck-head {
-    --control-height: var(--companion-control-height);
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 2px 6px;
-    min-height: 30px;
-    padding: 3px 8px;
-    border-bottom: 1px solid var(--border-subtle);
   }
 
   .deck-head h3 {
@@ -681,16 +739,12 @@
     font-weight: 650;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .deck-maxed-btn {
-    --control-height: var(--companion-control-height);
+    text-wrap: balance;
   }
 
   .deck-maxed-btn :global(.ui-button) {
     height: auto;
-    min-height: var(--companion-control-height);
+    min-height: var(--hud-control-height);
     padding: 0 7px;
     border-radius: var(--radius-sm);
     font-size: var(--font-xs);
@@ -749,8 +803,8 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 3px 8px;
-    min-height: max(40px, var(--companion-control-height));
+    padding: max(0px, calc(3px + var(--hud-spacing, 0px) / 2)) 8px;
+    min-height: max(calc(40px + var(--hud-spacing, 0px)), var(--companion-control-height));
     min-width: 0;
   }
 
@@ -772,9 +826,14 @@
     outline-offset: -2px;
   }
 
+  .deck-list {
+    --bond-space: calc(2em * var(--largest-bond) + 16px);
+  }
+
   .grid .deck-list {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(max(144px, var(--bond-space)), 100%), 1fr));
+    overflow-x: auto;
     gap: 1px;
   }
 
@@ -786,7 +845,7 @@
     flex-wrap: wrap;
     gap: 4px;
     height: 100%;
-    padding: 6px;
+    padding: calc(6px + var(--hud-spacing, 0px) / 2) 6px;
   }
 
   .grid .deck-row-btn .deck-loc-col {
@@ -798,11 +857,78 @@
     order: 1;
   }
 
-  .large-bond .row-top,
-  .grid .deck-row-btn .row-top {
+  .grid .deck-row-btn > .deck-bond-num:last-child {
+    order: 2;
+  }
+
+  @container deck (434px <= width < 869px) {
+    .grid .deck-list.six-cards:not(.fixed) {
+      grid-template-columns: repeat(3, minmax(var(--bond-space), 1fr));
+    }
+  }
+
+  .grid .deck-list.fixed {
+    grid-template-columns: repeat(var(--deck-columns), minmax(max(116px, var(--bond-space)), 1fr));
+  }
+
+  .strip .deck-list {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max(104px, var(--bond-space)), 1fr);
+    overflow-x: auto;
+  }
+
+  .strip .deck-row-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: 100%;
+    padding: calc(5px + var(--hud-spacing, 0px) / 2) 5px;
+  }
+
+  .strip .deck-row-btn .row-main {
+    width: 100%;
+    flex: none;
+  }
+
+  .strip .deck-row-btn .deck-loc-col {
+    width: 100%;
+  }
+
+  .large-bond .row-bond-inline,
+  .strip .deck-row-btn .row-bond-inline,
+  .grid .deck-row-btn .row-bond-inline {
     flex-wrap: wrap;
-    height: auto;
-    min-height: 14px;
+  }
+
+  .large-bond .row-bond-inline .deck-meter-flex {
+    flex-basis: 100%;
+  }
+
+  @container deck (max-width: 25em) {
+    .deck-section:not(.grid, .strip) .large-bond:has(> .deck-bond-num) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .deck-section:not(.grid, .strip) .large-bond:has(> .deck-bond-num) .row-main {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+
+    .deck-section:not(.grid, .strip) .large-bond:has(> .deck-bond-num) .deck-loc-col {
+      justify-self: end;
+    }
+  }
+
+  .deck-row-btn.editing {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+
+  .deck-slot {
+    font-weight: 700;
+    color: var(--text-secondary);
   }
 
   .deck-art-wrap {
@@ -869,7 +995,6 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
-    min-height: 18px;
     line-height: 1.25;
   }
 
@@ -882,6 +1007,28 @@
     text-overflow: ellipsis;
     min-width: 0;
     flex: 0 1 auto;
+  }
+
+  .deck-card-name:global([data-culled]) {
+    visibility: hidden;
+    height: 0;
+  }
+
+  .full-names .row-top {
+    flex-wrap: wrap;
+  }
+
+  .deck-card-name.full {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  :is(.grid, .strip):not(.full-names) .row-top:has(.deck-card-name) {
+    min-height: 1.25em;
+  }
+
+  .row-top:empty {
+    display: none;
   }
 
   .deck-type-icon {
@@ -1135,12 +1282,5 @@
 
   :global(:root[data-theme='light']) .fanfest-foot-metrics .is-ok {
     color: #15803d;
-  }
-
-  @container deck (max-width: 340px) {
-    .deck-lb,
-    .staff-role-txt {
-      display: none;
-    }
   }
 </style>

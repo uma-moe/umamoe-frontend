@@ -98,10 +98,6 @@
           />
         </span>
       {:else}
-        <Icon
-          name="search"
-          size={16}
-        />
         <span class="prompt">{placeholder}</span>
         {#if !loading && options.length}
           <small class="count">

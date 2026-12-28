@@ -1,45 +1,28 @@
-.layout-toolbar {
-  --font-sm: 14px;
-  --font-xs: 12px;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 5px 8px;
-  background: var(--card-surface-bg);
-  border-bottom: 1px solid var(--border-subtle);
+@container cockpit (max-width: 580px) {
+  .layout-toolbar.arranging {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .layout-toolbar.arranging :global(.menu:first-child) {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .layout-toolbar.arranging :global(.menu:last-child),
+  .layout-toolbar.arranging :global(.menu:last-child .trigger) {
+    width: 100%;
+  }
+
+  .layout-toolbar.arranging > :global(.ui-button) {
+    padding-inline: 2px;
+    font-size: var(--font-xs);
+  }
 }
 
-.layout-toolbar > span {
-  margin-right: auto;
-  color: var(--text-secondary);
-  font-size: var(--font-xs);
-}
-
-@container (max-width: 990px) {
-  .layout-toolbar > span {
+@container cockpit (max-width: 350px) {
+  .layout-toolbar .action-detail {
     display: none;
-  }
-
-  .layout-toolbar :global(.menu:first-child) {
-    margin-right: auto;
-  }
-}
-
-@container (max-width: 760px) {
-  .layout-toolbar {
-    gap: 4px;
-    padding-inline: 4px;
-  }
-
-  .layout-toolbar > :global(.ui-button) {
-    white-space: nowrap;
-    gap: 4px;
-    padding-inline: 6px;
   }
 }
 
@@ -94,6 +77,16 @@
   outline: 2px solid var(--border-strong);
 }
 
+.editing [data-training-block].customizing {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  z-index: calc(var(--panel-count) + 1);
+}
+
+.editing .customizing .panel-handle {
+  color: var(--color-accent);
+}
+
 [data-training-block].moving {
   z-index: calc(var(--panel-count) + 3);
   box-shadow: var(--shadow-dropdown);
@@ -124,11 +117,11 @@
 }
 
 .panel-tools {
-  --control-height: var(--companion-control-height);
+  --control-height: var(--hud-control-height);
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 2px;
+  padding: 3px 6px;
   flex: none;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border-subtle);
@@ -143,7 +136,10 @@
   z-index: 3;
   height: var(--control-height);
   min-height: var(--control-height);
-  padding: 0 6px;
+  width: var(--control-height);
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
   flex: none;
 }
 
@@ -187,7 +183,14 @@
   color: var(--accent-primary);
 }
 
+.panel-tools :global(.ui-button:hover),
+.customizing .panel-tools :global(.ui-button[aria-pressed='true']) {
+  color: var(--accent-primary);
+  background: var(--color-accent-soft);
+}
+
 .size {
+  margin-right: 5px;
   flex: none;
   color: var(--text-secondary);
   font-size: var(--font-xs);
@@ -209,10 +212,6 @@
   .panel-handle :global(svg) {
     display: none;
   }
-
-  .panel-tools :global(.ui-button) {
-    padding: 0 3px;
-  }
 }
 
 .dragging {
@@ -233,7 +232,7 @@
 }
 
 .stat-panel .panel-tools {
-  --control-height: var(--companion-control-height);
+  --control-height: var(--hud-control-height);
   padding-block: 1px;
   padding-right: 12px;
 }
@@ -372,5 +371,48 @@
     inset-block: 7px;
     height: auto;
     width: 7px;
+  }
+}
+
+.drop-preview {
+  z-index: calc(var(--panel-count) + 4);
+  pointer-events: none;
+  background: var(--color-accent-soft);
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+@container (max-height: 84px) {
+  .editing .customizing .panel-tools {
+    position: absolute;
+    bottom: 100%;
+    inset-inline: 0;
+    height: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+}
+
+@container (max-width: 108px) {
+  .panel-handle span {
+    display: none;
+  }
+
+  .panel-handle :global(svg) {
+    display: block;
+  }
+
+  .stat-panel .panel-tools :global(.ui-button) {
+    padding-inline: 2px;
+  }
+}
+
+@container (max-width: 80px) {
+  .stat-panel .panel-tools {
+    padding-inline: 3px;
+  }
+
+  .stat-panel .panel-tools :global(.ui-button[aria-pressed]) {
+    display: none;
   }
 }

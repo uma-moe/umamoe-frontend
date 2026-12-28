@@ -59,14 +59,14 @@
 .companion-tabs-wrap :global(.tabs.compact) {
   padding: 1px;
   flex-wrap: nowrap;
-  height: calc(var(--control-height) + 4px);
+  height: var(--control-height);
   box-sizing: border-box;
   align-items: center;
 }
 
 .companion-tabs-wrap :global(.tabs.compact .tab) {
-  height: var(--control-height);
-  min-height: var(--control-height);
+  height: 100%;
+  min-height: 0;
   padding: 0 8px;
   white-space: nowrap;
   font-size: var(--font-sm);

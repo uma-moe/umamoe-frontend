@@ -1,12 +1,12 @@
 <script lang="ts">
+  import type { CareerStatKey } from '@/components/game/career-types';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Slider from '@/components/controls/Slider.svelte';
-  import TrainingLayoutEditor from './TrainingLayoutEditor.svelte';
+
   import {
     BOND_SIZE_LIMIT,
-    MATRIX_LABELS,
     MIN_READING_SIZE,
     READING_SIZE_LIMIT,
     READING_STEP,
@@ -16,22 +16,20 @@
 
   interface Props {
     numbers: HudNumbers;
-    showBonds: boolean;
+    target: 'bond' | 'stat' | 'rating' | { stat: CareerStatKey };
+    slot?: number;
+    slotNames?: string[];
   }
 
-  const targets = [
-    { value: 'bond', label: 'Support bonds' },
-    { value: 'stat', label: 'Stat values' },
-    { value: 'rating', label: 'Rating score' },
-    { value: 'matrix', label: 'Training matrix' }
-  ];
-  const slots = [
+  let { numbers = $bindable(), target, slot = $bindable(0), slotNames = [] }: Props = $props();
+
+  const slots = $derived([
     { value: '0', label: 'All support cards' },
     ...Array.from({ length: 6 }, (_, index) => ({
       value: String(index + 1),
-      label: `Deck slot ${index + 1}`
+      label: slotNames[index] ? `${index + 1}. ${slotNames[index]}` : `Deck slot ${index + 1}`
     }))
-  ];
+  ]);
   const horizontal = [
     { value: 'start', label: 'First' },
     { value: 'inline', label: 'By bar' },
@@ -42,79 +40,36 @@
     { value: 'inline', label: 'Inline' },
     { value: 'end', label: 'Below' }
   ];
-  const metrics = ['evScore', 'totalGain', 'skillPoints', 'energy', 'failRate'] as const;
 
-  let { numbers = $bindable(), showBonds = $bindable() }: Props = $props();
-  let target = $state<'bond' | 'stat' | 'rating' | 'matrix'>('bond');
-  let slot = $state(0);
   const individual = $derived(target === 'bond' && slot !== 0);
+  const reading = $derived(typeof target === 'object' ? target.stat : target);
   const current = $derived.by(() => {
-    if (target === 'matrix') return null;
+    if (typeof target === 'object') return numbers.splitStats[target.stat] ?? numbers.stat;
     if (individual) return numbers.slots[slot] ?? numbers.bond;
     return numbers[target];
   });
 
   function update(change: Partial<NumberStyle>) {
-    if (!current || target === 'matrix') return;
+    if (!current) return;
 
     const next = { ...current, ...change };
-    if (individual) numbers.slots[slot] = next;
+    if (typeof target === 'object') numbers.splitStats[target.stat] = next;
+    else if (individual) numbers.slots[slot] = next;
     else numbers[target] = next;
   }
 </script>
 
 <div class="readings">
-  <div class="reading-fields">
+  {#if target === 'bond'}
     <SelectField
-      id="hud-reading"
-      label="Reading"
-      options={targets}
-      value={target}
-      onchange={(value) => {
-        if (value === 'stat' || value === 'rating' || value === 'matrix' || value === 'bond')
-          target = value;
-      }}
+      id="hud-bond-slot"
+      label="Apply to"
+      options={slots}
+      value={String(slot)}
+      onchange={(value) => (slot = Number(value))}
     />
-    {#if target === 'bond'}
-      <SelectField
-        id="hud-bond-slot"
-        label="Apply to"
-        options={slots}
-        value={String(slot)}
-        onchange={(value) => (slot = Number(value))}
-      />
-    {/if}
-  </div>
-  {#if target === 'matrix'}
-    {#each metrics as metric (metric)}
-      <Slider
-        id={`hud-size-${metric}`}
-        label={`${MATRIX_LABELS[metric]} size`}
-        unit="%"
-        min={MIN_READING_SIZE}
-        max={READING_SIZE_LIMIT}
-        step={READING_STEP}
-        value={numbers.matrix[metric]}
-        onchange={(size) => (numbers.matrix[metric] = size)}
-      />
-    {/each}
-    <strong>Row order</strong>
-    <TrainingLayoutEditor
-      matrix
-      order={numbers.matrix.order}
-      labels={MATRIX_LABELS}
-      onchange={(order) => (numbers.matrix.order = order)}
-    />
-  {:else if current}
-    {#if target === 'bond' && !showBonds}
-      <Button
-        size="sm"
-        variant="secondary"
-        onclick={() => (showBonds = true)}
-      >
-        Show bond values
-      </Button>
-    {/if}
+  {/if}
+  {#if current}
     <div class="placement">
       <strong>Position</strong>
       <SegmentedControl
@@ -129,7 +84,8 @@
       />
     </div>
     <Slider
-      id="hud-number-size"
+      inline
+      id={`hud-${reading}-size`}
       label="Number size"
       unit="%"
       min={MIN_READING_SIZE}
@@ -146,6 +102,14 @@
       >
         Use deck defaults
       </Button>
+    {:else if typeof target === 'object' && numbers.splitStats[target.stat]}
+      <Button
+        size="sm"
+        variant="ghost"
+        onclick={() => delete numbers.splitStats[target.stat]}
+      >
+        Use stat defaults
+      </Button>
     {/if}
   {/if}
 </div>
@@ -154,14 +118,8 @@
   .readings {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: 4px;
     font-size: var(--font-sm);
-  }
-
-  .reading-fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-    gap: var(--space-3);
   }
 
   .placement {

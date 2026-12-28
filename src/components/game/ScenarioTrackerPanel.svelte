@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import Badge from '@/components/Badge.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import { characterIcon, itemIcon, statIcon } from '@/lib/game-assets/art-links';
@@ -19,7 +20,7 @@
 
   let { tracker, scenarioImage }: Props = $props();
 
-  let failedUrls = $state.raw<Set<string>>(new Set());
+  const failedUrls = new SvelteSet<string>();
   let scenarioLogoFailed = $state(false);
   let duelOpen = $state(false);
 
@@ -95,11 +96,12 @@
     mental: '#a78bfa'
   };
 
-  function markUrlFailed(url: string): void {
-    if (failedUrls.has(url)) return;
-    const next = new Set(failedUrls);
-    next.add(url);
-    failedUrls = next;
+  // The regional retry can replace src before the final error reaches the component.
+  function handleImageError(event: Event) {
+    if (!(event.currentTarget instanceof HTMLImageElement)) return;
+
+    const source = event.currentTarget.dataset.source;
+    if (source) failedUrls.add(source);
   }
 
   function resolveGoddessPortrait(
@@ -195,7 +197,7 @@
     {@const apexState = duel?.apex ?? 'empty'}
     {@const bothL3Filled = l3[0] !== 'empty' && l3[1] !== 'empty'}
     {@const apexProjected = !bothL3Filled && apexState !== 'empty'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -262,7 +264,8 @@
                 width="18"
                 height="18"
                 decoding="async"
-                onerror={() => markUrlFailed(img)}
+                data-source={img}
+                onerror={handleImageError}
               />
             </span>
           {:else}
@@ -402,7 +405,8 @@
                   width="30"
                   height="30"
                   decoding="async"
-                  onerror={() => markUrlFailed(apexPortrait)}
+                  data-source={apexPortrait}
+                  onerror={handleImageError}
                 />
               </span>
             {:else}
@@ -579,7 +583,8 @@
                       width="14"
                       height="14"
                       decoding="async"
-                      onerror={() => markUrlFailed(img)}
+                      data-source={img}
+                      onerror={handleImageError}
                     />
                   </span>
                 {:else}
@@ -681,7 +686,7 @@
       </div>
     {/if}
   {:else if tracker.kind === 'ura'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -736,7 +741,7 @@
       {/each}
     </div>
   {:else if tracker.kind === 'aoharu'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -791,7 +796,7 @@
       {/if}
     </div>
   {:else if tracker.kind === 'trackblazer'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -823,7 +828,8 @@
                   width="20"
                   height="20"
                   decoding="async"
-                  onerror={() => markUrlFailed(imgSrc)}
+                  data-source={imgSrc}
+                  onerror={handleImageError}
                 />
               {/if}
               <div class="shop-info">
@@ -859,7 +865,8 @@
                 width="14"
                 height="14"
                 decoding="async"
-                onerror={() => markUrlFailed(ownedImg)}
+                data-source={ownedImg}
+                onerror={handleImageError}
               />
             {/if}
             <span>{owned.name} x{owned.count}</span>
@@ -868,7 +875,7 @@
       </div>
     {/if}
   {:else if tracker.kind === 'grand_live'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -911,7 +918,7 @@
       {/each}
     </div>
   {:else if tracker.kind === 'project_larc'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -947,7 +954,7 @@
       {/if}
     </div>
   {:else if tracker.kind === 'uaf'}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -1003,7 +1010,7 @@
       </div>
     </div>
   {:else}
-    <header class="scenario-head">
+    <header class="scenario-head hud-panel-head">
       <div class="scenario-head-left">
         {#if scenarioImage && !scenarioLogoFailed}
           <img
@@ -1050,16 +1057,9 @@
   }
 
   .scenario-head {
-    --control-height: var(--companion-control-height);
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: 32px;
-    min-height: 32px;
-    padding: 0 10px;
-    border-bottom: 1px solid var(--border-subtle);
+    flex-wrap: wrap;
   }
 
   .scenario-head-left {
@@ -1087,6 +1087,8 @@
 
   .scenario-head-right {
     display: inline-flex;
+    max-width: 100%;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     flex: none;
@@ -1222,13 +1224,8 @@
   }
 
   .gm-view-switch {
-    --segmented-compact-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
-  }
-
-  :global([data-stage-layout='tall']) .gm-view-switch {
-    --segmented-compact-height: var(--companion-control-height);
   }
 
   .gm-view-switch :global(.segments.compact button) {
@@ -1436,11 +1433,6 @@
     line-height: 1;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
-  }
-
-  :global([data-stage-layout='tall']) .scenario-head {
-    height: 26px;
-    min-height: 26px;
   }
 
   :global([data-stage-layout='tall']) .scenario-head-left h3 {

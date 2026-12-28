@@ -1,7 +1,8 @@
 .library {
-  --control-height: 30px;
+  --control-height: var(--companion-control-height);
   --touch-target: var(--control-height);
   --side: var(--plan-padding);
+  font-size: var(--font-sm);
   --action: var(--control-height);
   --start-width: 92px;
   display: grid;
@@ -24,6 +25,12 @@ header,
   min-width: 0;
 }
 
+header {
+  min-height: calc(var(--control-height) + var(--side) + 1px);
+  padding-inline: var(--side);
+  padding-top: calc(var(--side) + 1px);
+}
+
 h2,
 h3 {
   margin: 0;
@@ -38,18 +45,18 @@ h3 {
 
 .library :global(.tabs.compact) {
   width: 100%;
-  padding: 2px;
+  padding: 0;
 }
 
 .library :global(.tabs .tab) {
   white-space: nowrap;
   flex: 1;
-  min-width: 0;
+  min-width: max-content;
   padding-inline: var(--space-1);
 }
 
 .library :global(.tabs .tab.active) {
-  background: var(--color-accent-soft);
+  color: var(--color-accent);
   box-shadow: none;
 }
 
@@ -334,9 +341,7 @@ header:has(.result-count) h2 {
 .career-meta > span {
   gap: var(--space-1);
 }
-.career .run-type :global(svg) {
-  color: var(--color-accent);
-}
+
 .career .subtitle > span + span,
 .career-meta > span + span {
   padding-left: var(--space-2);
@@ -367,7 +372,7 @@ header:has(.result-count) h2 {
 .empty {
   font-size: var(--font-sm);
   color: var(--text-secondary);
-  margin: var(--space-2) 0;
+  margin: var(--space-2) var(--side);
   overflow-wrap: anywhere;
 }
 
@@ -386,7 +391,7 @@ header:has(.result-count) h2 {
     height: 34px;
   }
 }
-@container setup-library (max-width: 529px) {
+@container setup-library (max-width: 38em) {
   .group,
   .row {
     --start-width: 42px;
@@ -431,7 +436,7 @@ header:has(.result-count) h2 {
   }
   .library :global(.tabs .tab) {
     font-size: var(--font-xs);
-    padding-inline: 1px;
+    padding-inline: var(--space-1);
   }
 }
 @container setup-library (max-width: 409px) {

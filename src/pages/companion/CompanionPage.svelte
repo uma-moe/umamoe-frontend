@@ -15,10 +15,12 @@
     TEXT_WEIGHT_STYLES,
     type CompanionText
   } from './appearance/appearance';
+  import { hasSplitStats, type TrainingGrid } from './career/display/training-grid';
   import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
-  import type { BuiltInBlock } from './career/display/training-layout';
-  import WidgetEditor from './career/widgets/WidgetEditor.svelte';
-  import type { HudWidget } from './career/widgets/widget';
+  import { isStatBlock, type BuiltInBlock } from './career/display/training-layout';
+  import WidgetLibrary from './career/widgets/WidgetLibrary.svelte';
+  import { setWidgetDrop } from './career/widgets/widget-drop';
+  import type { HudWidget, WidgetId } from './career/widgets/widget';
   import {
     loadTrainingDisplay,
     readTrainingDisplay,
@@ -108,8 +110,6 @@
 
   let viewportEl = $state<HTMLDivElement>();
   let stageEl = $state<HTMLElement>();
-  let viewportBox = $state<DOMRectReadOnly>();
-  let stageHeight = $state(0);
   let windowHeight = $state(1000);
   let availWidth = $state(COMPANION_DESIGN_WIDTH);
   let availHeight = $state(1000);
@@ -120,10 +120,13 @@
   let appearanceSaveFailed = $state(false);
   let trainingDisplay = $state.raw(loadTrainingDisplay());
   let editingHeights = $state<TrainingDisplay['fitHeights']>({});
-  let layoutDraft = $state.raw<TrainingDisplay | null>(null);
+  let editingLayout = $state(false);
+  let previewingLayout = $state(false);
   let displayDraft = $state<TrainingDisplay | null>(null);
-  let displayTarget = $state<BuiltInBlock | 'hud'>();
-  let widgetPreview = $state.raw<(() => string) | null>(null);
+  let displayTarget = $state<BuiltInBlock | 'panels'>();
+  let bondSlot = $state(0);
+  let slotNames = $state<string[]>([]);
+  let widgetPreview = $state.raw<{ getData: () => string; id?: WidgetId } | null>(null);
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
   let pipOpening = $state(false);
@@ -132,6 +135,7 @@
   let pipHandle: { close: () => void } | null = null;
   let pageUnmounted = false;
 
+  setWidgetDrop({});
   const session = new CompanionBridgeSession();
   const umapyon = new UmapyonConnection(session);
   const heightStabilizer = createStageHeightStabilizer(900);
@@ -162,12 +166,21 @@
 
     trainingDisplay = next;
     displaySaveFailed = !saveTrainingDisplay(next);
-    layoutDraft = null;
+    closeLayout();
+  }
+
+  function closeLayout() {
+    editingLayout = false;
+    previewingLayout = false;
+    displayDraft = null;
+    displayTarget = undefined;
+    slotNames = [];
+    widgetPreview = null;
   }
 
   function toggleLayoutEditing() {
-    if (layoutDraft) {
-      saveDisplay(layoutDraft);
+    if (displayDraft) {
+      saveDisplay(readTrainingDisplay(displayDraft));
       return;
     }
 
@@ -175,41 +188,80 @@
       ...trainingDisplay.fitHeights,
       [stageLayout]: layoutFitHeight ?? stageNaturalHeight
     };
-    layoutDraft = trainingDisplay;
+    displayDraft = readTrainingDisplay(trainingDisplay);
+    editingLayout = true;
   }
 
   function updateLayout(next: TrainingDisplay) {
-    layoutDraft = withLayoutFit(next, stageLayout, layoutFitHeight ?? stageNaturalHeight);
+    if (!displayDraft) {
+      saveDisplay(next);
+      return;
+    }
+
+    displayDraft = withLayoutFit(next, stageLayout, layoutFitHeight ?? stageNaturalHeight);
   }
 
   function resetLayout() {
-    if (layoutDraft) layoutDraft = resetTrainingLayout(layoutDraft, stageLayout);
+    if (displayDraft) displayDraft = resetTrainingLayout(displayDraft, stageLayout);
   }
 
-  function customizeTraining(target?: BuiltInBlock | 'hud') {
+  function selectPanel(target: BuiltInBlock | 'panels', slot = 0) {
+    widgetPreview = null;
     displayTarget = target;
-    displayDraft = readTrainingDisplay(layoutDraft ?? trainingDisplay);
+    bondSlot = slot;
   }
 
-  function applyTrainingDisplay(next: TrainingDisplay) {
-    if (layoutDraft) updateLayout(next);
-    else saveDisplay(next);
-
-    displayDraft = null;
+  function customizeTraining({
+    target,
+    names,
+    slot
+  }: {
+    target?: BuiltInBlock;
+    names: string[];
+    slot?: number;
+  }) {
+    slotNames = names;
+    selectPanel(target ?? 'panels', slot);
   }
 
-  function applyWidgets(widgets: HudWidget[]) {
-    if (layoutDraft) updateLayout(updateWidgets(layoutDraft, widgets));
+  function openSettings() {
+    displayDraft = readTrainingDisplay(trainingDisplay);
+    selectPanel('panels');
+  }
+
+  function closeSettings() {
+    displayTarget = undefined;
+    if (!editingLayout) displayDraft = null;
+  }
+
+  function exitPreview(event: KeyboardEvent) {
+    if (!previewingLayout || event.key !== 'Escape' || event.defaultPrevented) return;
+    if (document.querySelector('dialog[open], :popover-open')) return;
+
+    event.preventDefault();
+    previewingLayout = false;
+  }
+
+  function escapeLayout() {
+    if (widgetPreview) widgetPreview = null;
+    else if (displayTarget) closeSettings();
+    else closeLayout();
+  }
+
+  function applyWidgets(widgets: HudWidget[], grid?: TrainingGrid) {
+    if (!displayDraft) return;
+
+    const next = updateWidgets(displayDraft, widgets);
+    if (grid) next.grids = { ...next.grids, [stageLayout]: grid };
+    updateLayout(next);
     widgetPreview = null;
   }
 
   $effect(() => {
-    if (!layoutDraft) return;
+    if (!editingLayout) return;
     if (activeTab === 'career' && careerCockpitActive && careerEndView === null) return;
 
-    layoutDraft = null;
-    displayDraft = null;
-    widgetPreview = null;
+    closeLayout();
   });
 
   const liveCareerPresence = $derived(inspectLiveCareerPresence(session));
@@ -224,7 +276,7 @@
   const fillsWindow = $derived(fitViewportHeight && careerEndView === 'finish');
   const layoutFitHeight = $derived.by(() => {
     if (!careerCockpitActive || careerEndView !== null) return undefined;
-    if (layoutDraft) return editingHeights[stageLayout];
+    if (editingLayout) return editingHeights[stageLayout];
 
     return trainingDisplay.fitHeights[stageLayout];
   });
@@ -238,21 +290,42 @@
     })
   );
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
-  const editingLayout = $derived(layoutDraft !== null);
-  const previewingDisplay = $derived(
-    displayDraft !== null && activeTab === 'career' && careerCockpitActive
-  );
   const stageWidth = $derived(stageGeometry.stageWidth);
-  const stageScale = $derived.by(() => {
-    if (!fitViewportHeight) return 1;
-    if (!previewingDisplay || !viewportBox || !stageHeight) return stageGeometry.scale;
+  const stageScale = $derived(fitViewportHeight ? stageGeometry.scale : 1);
+  const splitStats = $derived(hasSplitStats(displayDraft?.grids[stageLayout]));
 
-    // Fit the existing grid beside the dialog without switching layouts or moving panels.
-    return Math.min(
-      stageGeometry.scale,
-      viewportBox.width / stageWidth,
-      viewportBox.height / stageHeight
-    );
+  $effect(() => {
+    if (displayTarget && displayTarget !== 'panels' && isStatBlock(displayTarget) && !splitStats) {
+      selectPanel('header');
+    }
+  });
+
+  $effect(() => {
+    const target = displayTarget;
+    previewingLayout;
+    const viewport = viewportEl;
+    const stage = stageEl;
+    if (!editingLayout || !target || target === 'panels' || !viewport || !stage) return;
+
+    const frame = requestAnimationFrame(() => {
+      const panel = stage.querySelector<HTMLElement>(`[data-training-block="${target}"]`);
+      if (!panel) return;
+
+      const bounds = viewport.getBoundingClientRect();
+      const toolbar = stage.querySelector('.layout-toolbar');
+      const top = bounds.top + (toolbar?.getBoundingClientRect().height ?? 0) + 8;
+      const rect = panel.getBoundingClientRect();
+      const narrow = bounds.width < 762;
+      const bottom = narrow
+        ? bounds.bottom - Math.min(390, window.innerHeight * 0.36) - 60
+        : bounds.bottom;
+      if (rect.top >= top && rect.bottom <= bottom) return;
+
+      const space = Math.max(0, bottom - top - rect.height);
+      viewport.scrollTop += rect.top - top - space / 2;
+    });
+
+    return () => cancelAnimationFrame(frame);
   });
 
   const pageTitle = $derived.by(() => {
@@ -641,13 +714,22 @@
                 ? '/companion/runs'
                 : '/companion/sync';
     const params = new URLSearchParams(window.location.search);
-    if (next !== 'settings') params.delete('setup');
+    if (next !== 'settings') {
+      params.delete('setup');
+      params.delete('section');
+    }
+
+    if (next !== 'setup') params.delete('library');
+
     const query = params.toString();
     window.history.replaceState(null, '', query ? `${nextPath}?${query}` : nextPath);
   }
 </script>
 
-<svelte:window onresize={measureViewport} />
+<svelte:window
+  onresize={measureViewport}
+  onkeydown={exitPreview}
+/>
 
 <svelte:head>
   <title>{pageTitle}</title>
@@ -700,13 +782,10 @@
       />
       <div
         bind:this={viewportEl}
-        bind:contentRect={viewportBox}
         class="companion-viewport"
-        class:companion-viewport--preview={previewingDisplay}
       >
         <main
           bind:this={stageEl}
-          bind:offsetHeight={stageHeight}
           class="companion-shell"
           class:companion-shell--planning={!fitViewportHeight &&
             !recordsTab &&
@@ -823,7 +902,7 @@
               {session}
               uploads={umapyon.state}
               onAppearance={() => (appearanceOpen = true)}
-              onCustomizeTraining={() => customizeTraining()}
+              onCustomizeTraining={openSettings}
               accountId={selectedAccountId}
               isSignedIn={Boolean($authUser)}
               {companionToken}
@@ -848,14 +927,22 @@
           {:else if activeTab === 'career'}
             <CareerHelperPanel
               {session}
-              display={displayDraft ?? layoutDraft ?? trainingDisplay}
+              display={displayDraft ?? trainingDisplay}
               {editingLayout}
+              bind:previewingLayout
               onToggleLayout={toggleLayoutEditing}
               onChangeLayout={updateLayout}
               onResetLayout={resetLayout}
-              onCancelLayout={() => (layoutDraft = null)}
+              onCancelLayout={closeLayout}
+              onEscapeLayout={escapeLayout}
+              selectedPanel={displayTarget}
+              {bondSlot}
               onCustomizeTraining={customizeTraining}
-              onEditWidgets={(getData) => (widgetPreview = getData)}
+              onEditWidgets={(getData, id) => {
+                closeSettings();
+                previewingLayout = false;
+                widgetPreview = { getData, id };
+              }}
               accountId={selectedAccountId}
               {stageLayout}
               onOpenSetup={() => selectTab('settings')}
@@ -899,25 +986,31 @@
             onclose={() => (appearanceOpen = false)}
           />
         {/if}
-
-        {#if layoutDraft && widgetPreview}
-          <WidgetEditor
-            widgets={layoutDraft.widgets}
-            dataJson={widgetPreview()}
+      </div>
+      {#if displayDraft && widgetPreview && !previewingLayout}
+        {#key widgetPreview}
+          <WidgetLibrary
+            widgets={displayDraft.widgets}
+            getData={widgetPreview.getData}
+            initial={widgetPreview.id}
             onapply={applyWidgets}
             onclose={() => (widgetPreview = null)}
           />
-        {/if}
-        {#if displayDraft}
-          <TrainingDisplayDialog
-            bind:draft={displayDraft}
-            initialTarget={displayTarget}
-            {editingLayout}
-            onapply={applyTrainingDisplay}
-            onclose={() => (displayDraft = null)}
-          />
-        {/if}
-      </div>
+        {/key}
+      {/if}
+      {#if displayTarget && displayDraft}
+        <TrainingDisplayDialog
+          bind:draft={displayDraft}
+          target={displayTarget}
+          bind:slot={bondSlot}
+          {slotNames}
+          {editingLayout}
+          {splitStats}
+          onselect={selectPanel}
+          onapply={saveDisplay}
+          onclose={closeSettings}
+        />
+      {/if}
     {/if}
   </div>
 </PageFrame>

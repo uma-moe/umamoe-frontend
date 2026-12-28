@@ -1,6 +1,7 @@
 <script lang="ts">
   import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import type { Snippet } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -14,7 +15,11 @@
   } from '@/pages/companion/career/career-planner';
   import type { LoopPresetSkillBucket } from '@/pages/companion/career/spark-presets';
   import SkillChip from './SkillChip.svelte';
-  import type { HudDisplay } from '@/pages/companion/career/display/training-display';
+  import {
+    DEFAULT_SKILL_IMAGES,
+    type SkillImages,
+    type HudDisplay
+  } from '@/pages/companion/career/display/training-display';
   import SkillPoints from './SkillPoints.svelte';
   import {
     CAREER_STAT_KEYS,
@@ -26,6 +31,7 @@
   interface Props {
     plan: SpPlannerResult;
     hud: HudDisplay;
+    images?: SkillImages;
     learnedSkills: CareerSkillBadgeData[];
     partnerHintPools?: CareerPartnerHintPool[];
     eventSkillPool?: CareerHintPoolSkill[];
@@ -54,6 +60,7 @@
   let {
     plan,
     hud,
+    images,
     learnedSkills,
     partnerHintPools = [],
     eventSkillPool = [],
@@ -82,6 +89,7 @@
   const HINT_DISCOUNT_PCT = [0, 10, 20, 30, 35, 40] as const;
   const HINT_PIPS = [1, 2, 3, 4, 5] as const;
 
+  const failedSources = new SvelteSet<string>();
   let learnedOpen = $state(true);
   let expandedCardSlots = $state.raw<Set<number>>(new Set());
   let expandedSectionKeys = $state.raw<Set<string>>(new Set());
@@ -265,6 +273,18 @@
 
   const activeUsefulHintCards = $derived(activeHintPools.filter((p) => !p.allTrainingMaxed).length);
 </script>
+
+{#snippet cardPortrait(image: string | null | undefined)}
+  {#if image && !failedSources.has(image)}
+    <img
+      class="hint-card-thumb"
+      src={image}
+      alt=""
+      decoding="async"
+      onerror={() => failedSources.add(image)}
+    />
+  {/if}
+{/snippet}
 
 {#snippet loopTag(skillId: number, name?: string)}
   {@const bucket = loopSkillStatus?.(skillId, name) ?? null}
@@ -456,9 +476,12 @@
 <section
   class="sp-section"
   data-hint-layout={hud.skills}
+  style:--skill-icon-size={`${images?.skillIconSize ?? DEFAULT_SKILL_IMAGES.skillIconSize}px`}
+  style:--card-portrait-size={`${images?.portraitSize ?? DEFAULT_SKILL_IMAGES.portraitSize}px`}
+  style:--learned-icon-size={`${images?.learnedIconSize ?? DEFAULT_SKILL_IMAGES.learnedIconSize}px`}
   aria-label="Skill hints and SP planner"
 >
-  <header class="sp-head">
+  <header class="sp-head hud-panel-head">
     <div class="sp-title-group">
       <h3>{panelMode === 'sparks' ? 'Sparks' : 'Skills'}</h3>
       {#if panelMode === 'hints'}
@@ -534,16 +557,7 @@
         <div class="hint-group is-focused">
           <div class="hint-group-head">
             <span class="hint-card-id">
-              {#if focusedPartnerPool.image}
-                <img
-                  class="hint-card-thumb"
-                  src={focusedPartnerPool.image}
-                  alt=""
-                  width="16"
-                  height="16"
-                  decoding="async"
-                />
-              {/if}
+              {@render cardPortrait(focusedPartnerPool.image)}
               <strong>{focusedPartnerPool.name}</strong>
               {#if facKey}
                 <span class="hint-fac-mini">
@@ -700,16 +714,7 @@
                 {#if pool.hasHintNow}
                   <div class="hint-group-head">
                     <span class="hint-card-id">
-                      {#if pool.image}
-                        <img
-                          class="hint-card-thumb"
-                          src={pool.image}
-                          alt=""
-                          width="16"
-                          height="16"
-                          decoding="async"
-                        />
-                      {/if}
+                      {@render cardPortrait(pool.image)}
                       <strong>{pool.name}</strong>
                     </span>
                     <span class="hint-group-meta">
@@ -739,16 +744,7 @@
                     onclick={() => toggleCardPool(pool.slot)}
                   >
                     <span class="hint-card-id">
-                      {#if pool.image}
-                        <img
-                          class="hint-card-thumb"
-                          src={pool.image}
-                          alt=""
-                          width="16"
-                          height="16"
-                          decoding="async"
-                        />
-                      {/if}
+                      {@render cardPortrait(pool.image)}
                       <strong>{pool.name}</strong>
                     </span>
                     <span class="hint-group-meta">
@@ -842,16 +838,7 @@
                   <div class="hint-group-sub">
                     <div class="hint-group-head">
                       <span class="hint-card-id">
-                        {#if pool.image}
-                          <img
-                            class="hint-card-thumb"
-                            src={pool.image}
-                            alt=""
-                            width="16"
-                            height="16"
-                            decoding="async"
-                          />
-                        {/if}
+                        {@render cardPortrait(pool.image)}
                         <strong>{pool.name}</strong>
                         {#if facKey}
                           <span class="hint-fac-mini">
@@ -916,16 +903,7 @@
               <div class="hint-group is-focused">
                 <div class="hint-group-head">
                   <span class="hint-card-id">
-                    {#if pool.image}
-                      <img
-                        class="hint-card-thumb"
-                        src={pool.image}
-                        alt=""
-                        width="16"
-                        height="16"
-                        decoding="async"
-                      />
-                    {/if}
+                    {@render cardPortrait(pool.image)}
                     <strong>{pool.name}</strong>
                     {#if facKey}
                       <span class="hint-fac-mini">
@@ -1066,10 +1044,17 @@
                         variant="row"
                       />
                       {@render loopTag(sk.skillId, sk.name)}
-                      {#if hud.show.eventSources && sk.sourceCardImage}
+                      {#if hud.show.eventSources && sk.sourceCardImage && !failedSources.has(sk.sourceCardImage)}
                         <img
                           class="hint-src-thumb"
                           src={sk.sourceCardImage}
+                          data-source={sk.sourceCardImage}
+                          onerror={(event) => {
+                            if (!(event.currentTarget instanceof HTMLImageElement)) return;
+
+                            const url = event.currentTarget.dataset.source;
+                            if (url) failedSources.add(url);
+                          }}
                           alt={sk.sourceCardName ?? ''}
                           title={sk.sourceCardName ?? ''}
                           width="14"
@@ -1077,7 +1062,12 @@
                           decoding="async"
                         />
                       {:else if hud.show.eventSources && sk.sourceCardName}
-                        <span class="hint-src-tag">{sk.sourceCardName}</span>
+                        <span
+                          class="hint-src-tag"
+                          title={sk.sourceCardName}
+                        >
+                          {sk.sourceCardName}
+                        </span>
                       {/if}
                     </span>
                     <span class="hint-skill-right">
@@ -1165,7 +1155,6 @@
           <div class="hint-group">
             <div class="hint-group-head">
               <span class="hint-section-title">Deck Hint Pools</span>
-              <span class="hint-pool-state">Expand</span>
             </div>
             {#each otherInactiveDeckPools as pool (pool.slot)}
               {#if pool.trainingSkills.length > 0}
@@ -1179,16 +1168,7 @@
                     onclick={() => toggleCardExpanded(pool.slot)}
                   >
                     <span class="hint-card-id">
-                      {#if pool.image}
-                        <img
-                          class="hint-card-thumb"
-                          src={pool.image}
-                          alt=""
-                          width="15"
-                          height="15"
-                          decoding="async"
-                        />
-                      {/if}
+                      {@render cardPortrait(pool.image)}
                       <span>{pool.name}</span>
                       {#if facKey}
                         <span class="hint-fac-mini">
@@ -1353,17 +1333,13 @@
       {#if learnedOpen}
         <div class="sp-learned-grid">
           {#each learnedSkills as skill, idx (`learned-${skill.skillId}-${idx}`)}
-            {@const loopBucket = loopSkillStatus?.(skill.skillId, skill.name) ?? null}
-            <span
-              class="sp-learned-item"
-              class:is-loop-core={loopBucket === 'core'}
-            >
+            <span class="sp-learned-item">
               <SkillChip
                 name={skill.name}
                 icon={skill.icon}
                 level={skill.level > 1 ? `Lv.${skill.level}` : undefined}
                 rarity={skill.rarity}
-                variant="row"
+                compact
               />
               {@render loopTag(skill.skillId, skill.name)}
             </span>
@@ -1395,16 +1371,8 @@
   }
 
   .sp-head {
-    --control-height: var(--companion-control-height);
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
     gap: 6px;
     flex-wrap: nowrap;
-    min-height: 32px;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--border-subtle);
-    min-width: 0;
   }
 
   .sp-title-group {
@@ -1472,17 +1440,11 @@
     display: inline-flex;
   }
 
-  .sp-head-picker :global(.loop-picker-trigger.is-compact) {
-    height: var(--companion-control-height);
-    padding: 0 7px;
-  }
-
   .sp-head-picker :global(.loop-picker-val) {
     max-width: 168px;
   }
 
   .sp-controls {
-    --segmented-compact-height: var(--companion-control-height);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1515,10 +1477,10 @@
     min-width: 0;
   }
 
-  @container (max-width: 390px) {
+  @container (max-width: 28em) {
     .sp-head {
       flex-wrap: wrap;
-      padding: 4px 7px;
+      padding-inline: 7px;
       gap: 4px 6px;
     }
 
@@ -1540,6 +1502,20 @@
     .sp-subbar {
       padding: 3px 7px;
       gap: 6px;
+    }
+  }
+
+  @container (max-width: 20em) {
+    .sp-head-picker {
+      order: 0;
+      flex: 0 1 auto;
+      margin-left: auto;
+    }
+
+    .sp-controls {
+      margin-left: 0;
+      max-width: 100%;
+      overflow-x: auto;
     }
   }
 
@@ -1570,7 +1546,7 @@
 
   .hints-scroll {
     flex: 1 1 0;
-    min-height: 120px;
+    min-height: min(120px, 5em);
     overflow-y: auto;
     overflow-x: hidden;
     display: flex;
@@ -1604,6 +1580,10 @@
     min-width: 0;
   }
 
+  .hint-group + .hint-group {
+    margin-top: var(--hud-group-gap, 0px);
+  }
+
   .hint-group:last-child {
     border-bottom: 0;
   }
@@ -1617,12 +1597,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: var(--companion-row-height);
+    min-height: max(1.45em, calc(var(--companion-row-height) + var(--hud-spacing, 0px)));
     padding: 2px 8px;
     line-height: 1;
     background: color-mix(in srgb, var(--surface-2) 65%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
     min-width: 0;
+  }
+
+  @container (max-width: 19em) {
+    .hint-group-head,
+    .hint-group-head .hint-group-meta {
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
   }
 
   .hint-group.is-focused > .hint-group-head {
@@ -1647,8 +1635,8 @@
   }
 
   .hint-card-thumb {
-    width: 16px;
-    height: 16px;
+    width: var(--card-portrait-size);
+    height: var(--card-portrait-size);
     border-radius: 2px;
     object-fit: cover;
     object-position: top center;
@@ -1786,8 +1774,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    min-height: var(--companion-row-height);
-    padding: 1.5px 7px;
+    min-height: max(1.45em, calc(24px + var(--hud-spacing, 0px)));
+    padding: 0 7px;
     line-height: 1;
     border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 45%, transparent);
     font-variant-numeric: tabular-nums;
@@ -1854,8 +1842,8 @@
     min-width: 0;
     flex: 1 1 auto;
     overflow: hidden;
-    --skill-row-height: 17px;
-    --skill-row-icon: 14px;
+    --skill-row-height: max(17px, calc(var(--font-xs) * 1.35));
+    --skill-row-icon: var(--skill-icon-size);
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
@@ -1935,8 +1923,8 @@
   }
 
   .hint-src-thumb {
-    width: 14px;
-    height: 14px;
+    width: var(--card-portrait-size);
+    height: var(--card-portrait-size);
     border-radius: 2px;
     object-fit: cover;
     object-position: top center;
@@ -2022,16 +2010,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 1.5px;
-    width: 21px;
+    gap: 2px;
     flex: none;
   }
 
   .hint-pip {
-    width: 3px;
-    height: 7px;
-    border-radius: 0;
-    background: var(--surface-3);
+    width: max(5px, 0.38em);
+    height: max(11px, 0.8em);
+    border-radius: 1px;
+    background: var(--border-strong);
   }
 
   .hint-pip.is-filled {
@@ -2057,7 +2044,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    height: 22px;
+    min-height: max(var(--companion-row-height), calc(var(--card-portrait-size) + 4px));
     padding: 0 6px;
     border: 0;
     background: transparent;
@@ -2255,8 +2242,8 @@
     width: auto;
     max-width: 0;
     overflow: hidden;
-    --skill-row-height: var(--companion-row-height);
-    --skill-row-icon: 15px;
+    --skill-row-height: max(1.45em, calc(24px + var(--hud-spacing, 0px)));
+    --skill-row-icon: var(--skill-icon-size);
     --skill-row-gap: 4px;
     --skill-row-pad-left: 6px;
     --skill-row-pad-right: 2px;
@@ -2501,50 +2488,32 @@
     overflow-y: auto;
     scrollbar-width: thin;
     min-width: 0;
-    --skill-row-height: 17px;
-    --skill-row-icon: 14px;
-    --skill-row-gap: 4px;
-    --skill-row-pad-left: 6px;
-    --skill-row-pad-right: 4px;
-    --skill-row-font-size: var(--font-xs);
   }
 
   .sp-learned-item {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    max-width: 100%;
-    padding: 1px 5px 1px 2px;
-    border-radius: var(--radius-xs);
-    background: var(--skill-bg, var(--surface-2));
-    border: 1px solid var(--border-subtle);
-    min-width: 0;
-  }
-
-  .sp-learned-item.is-loop-core {
-    background: rgb(var(--accent-success-rgb) / 0.1);
-  }
-
-  .sp-learned-grid :global(.skill-chip.row) {
+    gap: 4px;
     max-width: 100%;
     min-width: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
   }
 
-  .sp-learned-grid
-    :global(
-      .skill-chip.row:is(
-          .rarity-gold,
-          .rarity-evolved,
-          .rarity-special,
-          .rarity-unique-inherited,
-          .rarity-unique-main
-        )
-        .skill-name
-    ) {
-    color: var(--skill-text);
+  .sp-learned-item :global(.skill-chip) {
+    font-size: var(--font-xs);
+    min-width: 0;
+    min-height: var(--learned-icon-size);
+    align-items: center;
+  }
+
+  .sp-learned-item :global(.skill-chip img) {
+    width: var(--learned-icon-size);
+    height: var(--learned-icon-size);
+  }
+
+  .sp-learned-item :global(.skill-body) {
+    align-items: center;
+    min-height: var(--learned-icon-size);
+    padding-block: 0;
   }
 
   /* Beside the deck, skill names matter more than how the price was worked out. */

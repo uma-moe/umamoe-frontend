@@ -2,15 +2,16 @@
   lang="ts"
   generics="Key extends string"
 >
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, type Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
-  import Button from '@/components/controls/Button.svelte';
+  import IconButton from '@/components/controls/IconButton.svelte';
   import { moveTrainingBlock } from './training-layout';
 
   interface Props {
     order: Key[];
     labels: Record<Key, string>;
-    matrix?: boolean;
+    reading?: Snippet<[Key]>;
+    options?: Snippet<[Key]>;
     onchange: (next: Key[]) => void;
   }
 
@@ -18,11 +19,12 @@
     source: Key;
     pointerId: number;
     startY: number;
+    rowEnds: number[];
     viewport: HTMLElement | null;
   }
 
   const instructionsId = $props.id();
-  let { order, labels, matrix = false, onchange }: Props = $props();
+  let { order, labels, reading, options, onchange }: Props = $props();
 
   let list: HTMLOListElement;
   let drag = $state.raw<Drag | null>(null);
@@ -59,23 +61,27 @@
     if (drag || event.button !== 0 || !event.isPrimary) return;
 
     event.preventDefault();
-    // The list keeps capture while the keyed handle moves between rows.
     list.setPointerCapture(event.pointerId);
+
+    // Reordering rows of different heights would move the drop zones under a stationary pointer.
+    const top = list.getBoundingClientRect().top;
+    const rowEnds = Array.from(list.children, (row) => row.getBoundingClientRect().bottom - top);
+
     drag = {
       source,
+      rowEnds,
       pointerId: event.pointerId,
       startY: event.clientY,
-      viewport: list.closest<HTMLElement>('.dialog-panel .content')
+      viewport: list.closest<HTMLElement>('.panel-settings-scroll, .dialog-panel .content')
     };
   }
 
   function blockAt(y: number) {
-    for (let index = 0; index < order.length; index += 1) {
-      const row = list.children.item(index);
-      if (row && y < row.getBoundingClientRect().bottom) return order[index];
-    }
+    if (!drag) return;
 
-    return order.at(-1);
+    const offset = y - list.getBoundingClientRect().top;
+    const index = drag.rowEnds.findIndex((end) => offset < end);
+    return index === -1 ? order.at(-1) : order[index];
   }
 
   function trackPosition() {
@@ -134,17 +140,25 @@
   onkeydown={cancelWithEscape}
 />
 
-<p class="instructions">
-  <span id={instructionsId}>Drag a handle or use the up and down arrows.</span>
-  {#if matrix}
-    Hidden rows keep their position.
-  {:else}
-    Panels sit side by side where space allows. Hidden panels keep their position.
-  {/if}
-</p>
+<span
+  class="sr-only"
+  id={instructionsId}
+>
+  Drag or press the up and down arrow keys to reorder.
+</span>
+{#if reading}
+  <div
+    class="row-columns"
+    aria-hidden="true"
+  >
+    <span>Show</span>
+    <span>Number size</span>
+    <span>Order</span>
+  </div>
+{/if}
 <ol
   bind:this={list}
-  aria-label={matrix ? 'Matrix row order' : 'Training panel order'}
+  aria-label={reading ? 'Matrix row order' : 'Training panel order'}
   class:dragging={drag !== null}
   onpointermove={dragOver}
   onpointerup={drop}
@@ -153,49 +167,57 @@
 >
   {#each preview as block, index (block)}
     {@const label = labels[block]}
-    <li class:moving={drag?.source === block}>
+    <li
+      class:with-options={reading !== undefined}
+      class:moving={drag?.source === block}
+    >
       <button
         type="button"
         class="handle"
         aria-label={`Move ${label}`}
         aria-describedby={instructionsId}
         aria-keyshortcuts="ArrowUp ArrowDown"
-        title={`Move ${label}`}
+        title={`Drag ${label} or use the up and down arrows`}
         onpointerdown={(event) => beginDrag(event, block)}
         onkeydown={(event) => moveWithKey(event, block, index)}
       >
         <Icon
           name="menu"
-          size={18}
+          size={16}
         />
       </button>
-      <span
-        class="position"
-        aria-hidden="true"
-      >
-        {index + 1}
-      </span>
-      <span class="panel-name">{label}</span>
+      {#if reading}
+        <div class="reading">
+          {@render reading(block)}
+        </div>
+      {:else}
+        <span
+          class="position"
+          aria-hidden="true"
+        >
+          {index + 1}
+        </span>
+        <span class="panel-name">{label}</span>
+      {/if}
       <div class="moves">
-        <Button
-          variant="ghost"
+        <IconButton
           size="sm"
           icon="chevron"
-          ariaLabel={`Move ${label} up`}
-          title={`Move ${label} up`}
+          label={`Move ${label} up`}
           disabled={index === 0 || drag !== null}
           onclick={() => move(block, order[index - 1])}
         />
-        <Button
-          variant="ghost"
+        <IconButton
           size="sm"
           icon="chevron"
-          ariaLabel={`Move ${label} down`}
-          title={`Move ${label} down`}
+          label={`Move ${label} down`}
           disabled={index === order.length - 1 || drag !== null}
           onclick={() => move(block, order[index + 1])}
         />
       </div>
+      {#if options}
+        <div class="row-options">{@render options(block)}</div>
+      {/if}
     </li>
   {/each}
 </ol>

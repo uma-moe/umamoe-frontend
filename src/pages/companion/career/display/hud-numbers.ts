@@ -1,3 +1,4 @@
+import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
 import { readOrder } from './training-layout';
 
 export const MATRIX_ROWS = [
@@ -34,6 +35,7 @@ export interface HudNumbers {
   bond: NumberStyle;
   slots: Partial<Record<number, NumberStyle>>;
   stat: NumberStyle;
+  splitStats: Partial<Record<CareerStatKey, NumberStyle>>;
   rating: NumberStyle;
   matrix: {
     order: MatrixRow[];
@@ -72,6 +74,14 @@ function readStyle(value: unknown, limit = READING_SIZE_LIMIT): NumberStyle {
 export function readHudNumbers(value: unknown): HudNumbers {
   const saved = record(value) ? value : {};
   const matrix = record(saved.matrix) ? saved.matrix : {};
+  const splitStats: HudNumbers['splitStats'] = {};
+  if (record(saved.splitStats)) {
+    for (const key of CAREER_STAT_KEYS) {
+      const style = saved.splitStats[key];
+      if (record(style)) splitStats[key] = readStyle(style);
+    }
+  }
+
   const slots: HudNumbers['slots'] = {};
   if (record(saved.slots)) {
     for (let slot = 1; slot <= 6; slot++) {
@@ -83,6 +93,7 @@ export function readHudNumbers(value: unknown): HudNumbers {
   return {
     bond: readStyle(saved.bond, BOND_SIZE_LIMIT),
     slots,
+    splitStats,
     stat: readStyle(saved.stat),
     rating: readStyle(saved.rating),
     matrix: {

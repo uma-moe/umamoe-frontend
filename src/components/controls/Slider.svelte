@@ -21,6 +21,7 @@
     showValueLabels?: boolean;
     showOutput?: boolean;
     hideLabel?: boolean;
+    inline?: boolean;
     disabled?: boolean;
     onchange?: (value: number, endValue?: number) => void;
   }
@@ -44,6 +45,7 @@
     showValueLabels = false,
     showOutput = true,
     hideLabel = false,
+    inline = false,
     disabled = false,
     onchange
   }: Props = $props();
@@ -139,6 +141,8 @@
 <div
   class="field field--{tone}"
   class:disabled
+  class:inline
+  class:without-label={inline && hideLabel}
   class:with-value-labels={showValueLabels}
   role="group"
   aria-labelledby="{id}-label"
@@ -147,7 +151,12 @@
     class="header"
     class:sr-only={hideLabel && !showOutput}
   >
-    <span id="{id}-label">{label}</span>
+    <span
+      id="{id}-label"
+      class:sr-only={inline && hideLabel}
+    >
+      {label}
+    </span>
     {#if showOutput}
       <output for={isRange ? `${id}-start ${id}-end` : `${id}-start`}>
         {formatted(value)}{#if isRange}

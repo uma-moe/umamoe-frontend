@@ -5,7 +5,10 @@
     type CareerStatBarData
   } from '@/pages/companion/career/career-planner';
   import { CAREER_STAT_LABELS } from './career-types';
-  import type { HudDisplay } from '@/pages/companion/career/display/training-display';
+  import type {
+    CardPreferences,
+    HudDisplay
+  } from '@/pages/companion/career/display/training-display';
   import type { NumberStyle } from '@/pages/companion/career/display/hud-numbers';
 
   interface Props {
@@ -17,6 +20,7 @@
     endingBonus: boolean;
     endingBreakdownSummary?: string;
     standalone?: boolean;
+    preferences?: CardPreferences;
   }
 
   let {
@@ -27,6 +31,7 @@
     projectedRawDelta,
     endingBonus,
     endingBreakdownSummary,
+    preferences,
     standalone = false
   }: Props = $props();
 
@@ -35,8 +40,12 @@
 
   const label = $derived(CAREER_STAT_LABELS[bar.key].full);
   const rankSrc = $derived(statusRankIcon(bar.rank.iconIndex));
-  const delta = $derived(hud.show.statChanges ? (projectedRawDelta ?? projectedDelta ?? 0) : 0);
-  const numbers = $derived(hud.stats === 'numbers');
+  const showGains = $derived(preferences?.statChanges ?? hud.show.statChanges);
+  const showCaps = $derived(preferences?.statCaps ?? hud.show.statCaps);
+  const showRank = $derived(preferences?.statRanks ?? hud.show.statRanks);
+  const showIcon = $derived(preferences?.statIcons ?? hud.show.statIcons);
+  const delta = $derived(showGains ? (projectedRawDelta ?? projectedDelta ?? 0) : 0);
+  const numbers = $derived(!(preferences?.statBar ?? hud.stats === 'bars'));
   const signedDelta = $derived(delta > 0 ? `+${delta}` : String(delta));
   const previewValue = $derived(
     delta === 0 ? bar.value : Math.min(bar.cap, Math.max(0, bar.value + delta))
@@ -77,6 +86,10 @@
 <div
   class="stat-cell"
   class:standalone
+  class:show-gains={showGains}
+  data-align={preferences?.align ?? 'left'}
+  data-label={preferences?.label ?? 'full'}
+  data-position={numberStyle.position}
   class:numbers
   class:large-value={numberStyle.size > 130}
   style:--stat-scale={numberStyle.size / 100}
@@ -89,40 +102,21 @@
   aria-label={label}
   title={tooltip}
 >
-  {#if numberStyle.position === 'start'}
-    <strong class="stat-val separate">{bar.value}</strong>
-  {/if}
-  <div class="stat-cell-row">
-    <span class="stat-cell-left">
-      {#if numbers}
-        <span class="stat-short-label">{bar.shortLabel}</span>
-      {/if}
-      {#if hud.show.statIcons && !statIconFailed}
-        <img
-          class="stat-icon-img"
-          src={statIcon(bar.key)}
-          alt=""
-          width="16"
-          height="16"
-          decoding="async"
-          onerror={() => (statIconFailed = true)}
-        />
-      {/if}
-      {#if numberStyle.position === 'inline'}
-        <strong class="stat-val">{bar.value}</strong>
-      {/if}
-      {#if delta !== 0}
-        <span
-          class="stat-preview"
-          class:is-down={delta < 0}
-          class:is-waste={overSafeCap && delta > 0}
-        >
-          {signedDelta}
-        </span>
-      {/if}
-    </span>
-
-    {#if hud.show.statRanks}
+  {#snippet statIconImage()}
+    {#if showIcon && !statIconFailed}
+      <img
+        class="stat-icon-img"
+        src={statIcon(bar.key)}
+        alt=""
+        width="16"
+        height="16"
+        decoding="async"
+        onerror={() => (statIconFailed = true)}
+      />
+    {/if}
+  {/snippet}
+  {#snippet rankImage()}
+    {#if showRank}
       <span class="stat-cell-right">
         {#if failedRankSrc !== rankSrc}
           <img
@@ -144,7 +138,69 @@
         {/if}
       </span>
     {/if}
-  </div>
+  {/snippet}
+  {#snippet gain()}
+    {#if delta !== 0}
+      <span
+        class="stat-preview"
+        class:is-down={delta < 0}
+        class:is-waste={overSafeCap && delta > 0}
+      >
+        {signedDelta}
+      </span>
+    {/if}
+  {/snippet}
+  {#snippet cap()}
+    {#if overSafeCap}
+      <span class="stat-overcap-tag">
+        -{projectedWaste}
+        <span>{' overcap'}</span>
+      </span>
+    {:else if nearSafeCap}
+      <span class="stat-safe-tag">≤{bar.safeCap}</span>
+    {/if}
+    {#if showCaps}
+      <span class="stat-cap-inline">/{bar.cap}</span>
+    {/if}
+  {/snippet}
+  {#if standalone}
+    <div class="tile-meta">
+      {@render statIconImage()}
+      {#if preferences?.label !== 'hidden'}
+        <span class="stat-full-label">
+          {preferences?.label === 'short' ? bar.shortLabel : label}
+        </span>
+      {/if}
+      {@render rankImage()}
+      {@render cap()}
+    </div>
+    <div class="tile-value">
+      <strong
+        class="stat-val"
+        class:separate={numberStyle.position !== 'inline'}
+      >
+        {bar.value}
+      </strong>
+      {@render gain()}
+    </div>
+  {:else}
+    {#if numberStyle.position === 'start'}
+      <strong class="stat-val separate">{bar.value}</strong>
+    {/if}
+    <div class="stat-cell-row">
+      <span class="stat-cell-left">
+        {#if numbers}
+          <span class="stat-short-label">{bar.shortLabel}</span>
+        {/if}
+        {@render statIconImage()}
+        {#if numberStyle.position === 'inline'}
+          <strong class="stat-val">{bar.value}</strong>
+        {/if}
+        {@render gain()}
+      </span>
+      {@render rankImage()}
+    </div>
+  {/if}
 
   {#if !numbers}
     <div class="stat-track">
@@ -171,29 +227,18 @@
     </div>
   {/if}
 
-  {#if !numbers || hud.show.statCaps || overSafeCap || nearSafeCap}
-    <div class="stat-cell-foot">
-      {#if !numbers && standalone}
-        <span class="stat-full-label">{label}</span>
-      {/if}
-      {#if !numbers && (standalone || (!overSafeCap && !nearSafeCap))}
-        <span class="stat-short-label">{bar.shortLabel}</span>
-      {/if}
-      {#if overSafeCap}
-        <span class="stat-overcap-tag">
-          -{projectedWaste}
-          <span>{' overcap'}</span>
-        </span>
-      {:else if nearSafeCap}
-        <span class="stat-safe-tag">≤{bar.safeCap}</span>
-      {/if}
-      {#if hud.show.statCaps}
-        <span class="stat-cap-inline">/{bar.cap}</span>
-      {/if}
-    </div>
-  {/if}
-  {#if numberStyle.position === 'end'}
-    <strong class="stat-val separate">{bar.value}</strong>
+  {#if !standalone}
+    {#if !numbers || showCaps || overSafeCap || nearSafeCap}
+      <div class="stat-cell-foot">
+        {#if !numbers && !overSafeCap && !nearSafeCap}
+          <span class="stat-short-label">{bar.shortLabel}</span>
+        {/if}
+        {@render cap()}
+      </div>
+    {/if}
+    {#if numberStyle.position === 'end'}
+      <strong class="stat-val separate">{bar.value}</strong>
+    {/if}
   {/if}
 </div>
 

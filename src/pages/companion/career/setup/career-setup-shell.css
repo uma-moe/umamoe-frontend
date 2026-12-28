@@ -1,8 +1,42 @@
+.setup-home {
+  container: setup-home / inline-size;
+  font-size: var(--font-sm);
+}
+
+.setup-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+  align-items: start;
+}
+
+.new-career {
+  min-width: 0;
+}
+
+@container setup-home (min-width: 70em) {
+  .setup-columns {
+    grid-template-columns: minmax(22em, 1fr) minmax(0, 2fr);
+    gap: var(--space-5);
+  }
+}
+
+@container setup-home (width < 70em) {
+  .new-career.browsing {
+    display: none;
+  }
+}
+
 .setup-shell {
-  --setup-control-height: 30px;
+  --setup-control-height: var(--companion-control-height);
+  background: var(--card-surface-bg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--card-surface-border);
   --plan-padding: 12px;
   --plan-gap: var(--space-2);
   container: career-setup / inline-size;
+  font-size: var(--font-sm);
   min-width: 0;
 }
 
@@ -31,7 +65,7 @@
 }
 
 .setup-toolbar {
-  padding-top: var(--space-1);
+  padding-top: var(--space-3);
 }
 
 .setup-name {
@@ -109,19 +143,20 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--bg-primary);
-  padding: 0 var(--plan-padding) var(--space-2);
+  background: var(--card-surface-bg);
+  padding: 0 var(--plan-padding);
   border-bottom: 1px solid var(--border-primary);
 }
 
 .step-navigation :global(.tabs) {
   width: 100%;
   flex-wrap: nowrap;
-  padding: 2px;
+  padding: 0;
+  border-bottom: 0;
 }
 
 .step-navigation :global(.tabs .tab) {
-  min-width: 0;
+  min-width: max-content;
   flex: 1 1 auto;
   justify-content: center;
   min-height: calc(var(--control-height) - 2px);
@@ -129,12 +164,6 @@
   padding: 4px var(--space-1);
   line-height: 1.35;
   white-space: nowrap;
-}
-
-.step-navigation :global(.tab > svg) {
-  flex: none;
-  width: 15px;
-  height: 15px;
 }
 
 .step-navigation :global(.tab-copy) {
@@ -154,14 +183,14 @@
   white-space: nowrap;
 }
 
-@container career-setup (max-width: 430px) {
+@container career-setup (max-width: 32em) {
   .step-navigation :global(.tab-copy small) {
     display: none;
   }
 }
 
 .step-navigation :global(.tabs .tab.active) {
-  background: var(--color-accent-soft);
+  color: var(--color-accent);
   box-shadow: none;
 }
 
@@ -237,7 +266,7 @@
   bottom: 0;
   z-index: 4;
   justify-content: space-between;
-  background: var(--bg-primary);
+  background: var(--card-surface-bg);
   border-top: 1px solid var(--border-primary);
   color: var(--text-secondary);
   font-size: var(--font-sm);
@@ -279,9 +308,9 @@
   }
 }
 
-@container career-setup (max-width: 355px) {
+@container career-setup (max-width: 26em) {
   .setup-toolbar {
-    padding-inline: 0;
+    padding-inline: var(--space-1);
   }
 
   .setup-toolbar > :global(.ui-button) {
@@ -298,5 +327,29 @@
 
   .step-navigation :global(.tab-copy strong) {
     font-size: var(--font-xs);
+  }
+}
+
+@container career-setup (width < 20em) {
+  .setup-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
+  }
+
+  .setup-name {
+    grid-column: 2 / -1;
+  }
+
+  .note-toggle {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .step-navigation :global(.tabs .tab) {
+    padding-inline: var(--space-2);
+  }
+
+  .step-actions {
+    flex-wrap: wrap;
   }
 }

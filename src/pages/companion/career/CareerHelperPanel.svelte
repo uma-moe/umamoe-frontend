@@ -14,15 +14,17 @@
   import CareerTimelineStrip from '@/components/game/CareerTimelineStrip.svelte';
   import CareerTurnHeader from '@/components/game/CareerTurnHeader.svelte';
   import LoopPresetPicker from '@/components/game/LoopPresetPicker.svelte';
-  import FacilityTrainingTable, {
-    type GainDisplayMode
-  } from '@/components/game/FacilityTrainingTable.svelte';
+  import FacilityTrainingTable from '@/components/game/FacilityTrainingTable.svelte';
   import TrainingLayout from './display/TrainingLayout.svelte';
   import WidgetPanel from './widgets/WidgetPanel.svelte';
   import { buildWidgetData } from './widgets/widget-data';
-  import type { HudWidget } from './widgets/widget';
+  import { isWidgetId, type HudWidget, type WidgetId } from './widgets/widget';
   import { hasSplitStats, type TrainingGrid } from './display/training-grid';
-  import { usesCompactTrainingLayout, type BuiltInBlock } from './display/training-layout';
+  import {
+    usesCompactTrainingLayout,
+    type TrainingBlock,
+    type BuiltInBlock
+  } from './display/training-layout';
   import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
   import ScenarioTrackerPanel from '@/components/game/ScenarioTrackerPanel.svelte';
   import ScheduleCountdown from '@/components/game/ScheduleCountdown.svelte';
@@ -225,12 +227,20 @@
     session: CompanionBridgeSession;
     display: TrainingDisplay;
     editingLayout: boolean;
+    previewingLayout: boolean;
     onToggleLayout: () => void;
     onChangeLayout: (next: TrainingDisplay) => void;
     onResetLayout: () => void;
     onCancelLayout: () => void;
-    onCustomizeTraining: (target?: BuiltInBlock | 'hud') => void;
-    onEditWidgets: (getData: () => string) => void;
+    onCustomizeTraining: (selection: {
+      target?: BuiltInBlock;
+      slot?: number;
+      names: string[];
+    }) => void;
+    onEscapeLayout: () => void;
+    selectedPanel?: BuiltInBlock | 'panels';
+    bondSlot: number;
+    onEditWidgets: (getData: () => string, id?: WidgetId) => void;
     accountId: string;
     stageLayout?: CompanionStageLayout;
     onOpenSetup?: () => void;
@@ -243,11 +253,15 @@
     session,
     display,
     editingLayout,
+    previewingLayout = $bindable(),
     onToggleLayout,
     onChangeLayout,
     onResetLayout,
     onCancelLayout,
     onCustomizeTraining,
+    onEscapeLayout,
+    selectedPanel,
+    bondSlot,
     onEditWidgets,
     accountId,
     stageLayout = 'wide',
@@ -256,29 +270,6 @@
     onCockpitActiveChange,
     onCareerEndViewChange
   }: Props = $props();
-
-  const GAIN_STORAGE_KEY = 'uma:companion-gain-mode';
-  const HIDE_MAXED_STORAGE_KEY = 'uma:companion-hide-maxed';
-
-  function loadStoredGainMode(): GainDisplayMode {
-    if (typeof localStorage === 'undefined') return 'compensated';
-    try {
-      const raw = localStorage.getItem(GAIN_STORAGE_KEY);
-      if (raw === 'raw' || raw === 'compensated' || raw === 'both') return raw;
-    } catch {
-      return 'compensated';
-    }
-    return 'compensated';
-  }
-
-  function loadStoredHideMaxed(): boolean {
-    if (typeof localStorage === 'undefined') return false;
-    try {
-      return localStorage.getItem(HIDE_MAXED_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  }
 
   let localCatalog = $state.raw<LocalMasterCatalogData | null>(null);
   let localAssets = $state.raw<LocalAssetIndex>({ chara: new Set(), venus: new Set() });
@@ -339,13 +330,11 @@
   let hoveredEventChoice = $state<AnalyzedEventChoice | null>(null);
   let hoveredEventPreview = $state<EventChoiceHoverPreview | null>(null);
   let selectedEventChoice = $state<AnalyzedEventChoice | null>(null);
-  let gainMode = $state<GainDisplayMode>(loadStoredGainMode());
   const visibleStats = $derived(
     CAREER_STAT_KEYS.filter((key) => display.header.stats && display.stats[key])
   );
   const statsDetached = $derived(hasSplitStats(display.grids[stageLayout]));
   const panels = $derived(display.panels);
-  let hideMaxed = $state(loadStoredHideMaxed());
   let spStrategy = $state<SpPlannerStrategy>('rating');
   let spSort = $state<SpPlannerSort>('efficiency');
   let userPickedSpSort = $state(false);
@@ -1071,9 +1060,11 @@
       : null
   );
 
+  const selectionTurn = $derived(career?.turn);
+
   $effect(() => {
     liveSelectedFacility;
-    career?.turn;
+    selectionTurn;
     manualSelection = { active: false, facility: null };
     selectedPartnerSlot = null;
     hoveredPartnerSlot = null;
@@ -1435,7 +1426,8 @@
     () => {
       if (activeEventChoicePreview) return activeEventChoicePreview.statDeltas;
       if (!selectedColumn) return null;
-      const base = gainMode === 'raw' ? selectedColumn.rawGains : selectedColumn.compensatedGains;
+      const base =
+        display.hud.gains === 'raw' ? selectedColumn.rawGains : selectedColumn.compensatedGains;
       const bonus = selectedColumn.gmBonusStats;
       if (!bonus) return base;
       return [
@@ -2025,22 +2017,22 @@
     avoidedSkillIds = new Set();
   }
 
-  function saveGainMode(next: GainDisplayMode): void {
-    gainMode = next;
-    try {
-      localStorage.setItem(GAIN_STORAGE_KEY, next);
-    } catch {
-      return;
-    }
+  function changeHud(change: Partial<TrainingDisplay['hud']>) {
+    onChangeLayout({ ...display, hud: { ...display.hud, ...change } });
   }
 
-  function saveHideMaxed(next: boolean): void {
-    hideMaxed = next;
-    try {
-      localStorage.setItem(HIDE_MAXED_STORAGE_KEY, String(next));
-    } catch {
+  function customizePanel(target?: TrainingBlock, slot?: number) {
+    if (isWidgetId(target)) {
+      onEditWidgets(() => widgetDataJson, target);
       return;
     }
+
+    const names: string[] = [];
+    for (const partner of career?.deckPartners ?? []) {
+      if (!partner.isSpecialNpc) names[partner.slot - 1] = partner.name;
+    }
+
+    onCustomizeTraining({ target, slot, names });
   }
 
   async function handleOpenRaceSim(): Promise<void> {
@@ -2164,8 +2156,9 @@
     return JSON.stringify(data);
   });
 
+  const arrangingPanels = $derived(editingLayout && !previewingLayout);
   const compactLayout = $derived(
-    !editingLayout &&
+    !arrangingPanels &&
       !display.grids[stageLayout] &&
       !display.widgets.some((widget) => widget.visible) &&
       usesCompactTrainingLayout(stageLayout, display.order)
@@ -2422,21 +2415,29 @@
     <div class="career-cockpit-frame">
       {#snippet turnActions()}
         {#if editingLayout}
+          {#if !previewingLayout}
+            <Button
+              size="sm"
+              variant="secondary"
+              onclick={() => onEditWidgets(() => widgetDataJson)}
+            >
+              Widgets
+            </Button>
+          {/if}
           <Button
-            icon="grid"
             size="sm"
             variant="secondary"
-            onclick={() => onEditWidgets(() => widgetDataJson)}
-          >
-            Widgets
-          </Button>
-          <Button
-            icon="eye"
-            size="sm"
-            variant="secondary"
-            onclick={() => onCustomizeTraining()}
+            onclick={() => customizePanel()}
           >
             Visibility
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            ariaPressed={previewingLayout}
+            onclick={() => (previewingLayout = !previewingLayout)}
+          >
+            {previewingLayout ? 'Edit panels' : 'Preview'}
           </Button>
           <Button
             size="sm"
@@ -2454,17 +2455,8 @@
             {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
           </Button>
         {/if}
-        {#if !editingLayout}
-          <Button
-            size="sm"
-            variant="secondary"
-            onclick={() => onCustomizeTraining('hud')}
-          >
-            HUD
-          </Button>
-        {/if}
         <Button
-          icon={editingLayout ? 'check' : 'edit'}
+          icon={editingLayout ? undefined : 'edit'}
           variant={editingLayout ? 'primary' : 'secondary'}
           size="sm"
           ariaPressed={editingLayout}
@@ -2495,8 +2487,11 @@
         {#if bar}
           <CareerStatCell
             hud={display.hud}
-            numberStyle={display.numbers.stat}
+            numberStyle={statsDetached
+              ? (display.numbers.splitStats[key] ?? display.numbers.stat)
+              : display.numbers.stat}
             standalone={statsDetached}
+            preferences={statsDetached ? display.cards[key] : undefined}
             {bar}
             {endingBreakdownSummary}
             projectedDelta={projectedStatDeltas?.[index]}
@@ -2571,6 +2566,7 @@
         <div class="cockpit-skills-fill">
           <CareerSpPlannerCard
             hud={display.hud}
+            images={display.cards.skills}
             plan={effectiveSpPlan ?? spPlan}
             learnedSkills={career.learnedSkills}
             partnerHintPools={career.partnerHintPools}
@@ -2607,7 +2603,6 @@
           hud={display.hud}
           matrix={display.numbers.matrix}
           columns={career.facilities}
-          bind:gainMode
           rows={display.rows}
           {selectedFacility}
           {liveSelectedFacility}
@@ -2632,7 +2627,8 @@
           turnAction={career.turnAction}
           onselectfacility={handleSelectFacility}
           onhoverfacility={(idx) => (hoveredFacility = idx)}
-          ongainmodechange={saveGainMode}
+          ongainmodechange={(gains) => changeHud({ gains })}
+          onviewchange={(training) => changeHud({ training })}
           onopenraces={panels.goals ? () => selectUtilityTab('goals') : undefined}
         />
       {/snippet}
@@ -2716,7 +2712,7 @@
           class="utility-panel"
           aria-label="Career details"
         >
-          <header class="utility-head">
+          <header class="utility-head hud-panel-head">
             {#if wide || utilityTabItems.length === 1}<h3>{activeUtilityTitle}</h3>{/if}
             {#if utilityTabItems.length > 1}
               <div class="utility-tabs-bar">
@@ -2740,6 +2736,7 @@
               />
             {:else if activeUtilityTabId === 'goals'}
               <ScheduleCountdown
+                show={display.hud.show}
                 races={mergedScheduledRaces}
                 currentFans={career.fans}
                 deckBonuses={career.deckBonuses}
@@ -2764,9 +2761,10 @@
           {eventBondPreview}
           deckBonuses={career.deckBonuses}
           akikawaFanFest={career.akikawaFanFest}
-          bind:hideMaxed
-          onhidemaxedchange={saveHideMaxed}
-          onhoverpartner={(slot) => (hoveredPartnerSlot = slot)}
+          onhidemaxedchange={(hideMaxed) => changeHud({ hideMaxed })}
+          oneditpartner={arrangingPanels ? (slot) => customizePanel('deck', slot) : undefined}
+          editingSlot={arrangingPanels && selectedPanel === 'deck' ? bondSlot : 0}
+          onhoverpartner={arrangingPanels ? undefined : (slot) => (hoveredPartnerSlot = slot)}
           onselectpartner={handleSelectPartner}
         />
       {/snippet}
@@ -2849,19 +2847,27 @@
         />
       {/snippet}
 
+      {#if previewingLayout}
+        <div class="layout-toolbar preview">
+          <span>Layout preview</span>
+          {@render turnActions()}
+        </div>
+      {/if}
+
       <TrainingLayout
         layout={stageLayout}
         cards={display.cards}
-        oncard={onCustomizeTraining}
+        oncard={customizePanel}
+        {selectedPanel}
         widgets={display.widgets}
         {widgetCell}
         stats={visibleStats}
         {statCell}
         actions={turnActions}
         order={display.order}
-        editing={editingLayout}
+        editing={arrangingPanels}
         grid={display.grids[stageLayout]}
-        onedit={onToggleLayout}
+        onedit={previewingLayout ? () => (previewingLayout = false) : onToggleLayout}
         onreset={display.grids[stageLayout] || display.fitHeights[stageLayout] !== undefined
           ? onResetLayout
           : undefined}
@@ -2884,7 +2890,7 @@
         }}
         ongridchange={changeGrid}
         onhide={(block) => onChangeLayout(hideTrainingBlock(display, block))}
-        oncancel={onCancelLayout}
+        oncancel={onEscapeLayout}
         blocks={{
           header: turnHeader,
           timeline: panels.timeline ? timeline : undefined,
@@ -2904,4 +2910,5 @@
 
 <style>
   @import './career-helper.css';
+  @import './display/layout-toolbar.css';
 </style>

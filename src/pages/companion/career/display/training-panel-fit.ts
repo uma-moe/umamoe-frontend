@@ -88,8 +88,10 @@ export function fitTrainingPanel(
   if (block !== 'status' && isStatBlock(block)) return { compact: false, zoom: 1 };
 
   const size = PANEL_SIZES[block];
+  if (detail === 'full') return { compact: false, zoom: 1 };
+
   const min = size.summaryBelow;
-  const compact = detail !== 'full' && (width < min.width || height < min.height);
+  const compact = width < min.width || height < min.height;
   const growth = Math.min(width / size.growFrom.width, height / size.growFrom.height);
   return { compact, zoom: Math.max(1, Math.min(2, growth)) };
 }

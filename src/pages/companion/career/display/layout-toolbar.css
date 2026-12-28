@@ -1,0 +1,51 @@
+.layout-toolbar {
+  --font-sm: 14px;
+  --font-xs: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--card-surface-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.layout-toolbar > :global(.ui-button),
+.layout-toolbar :global(.menu > .trigger:not(.icon-only)) {
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+}
+
+.layout-toolbar > span {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+@container (max-width: 990px) {
+  .layout-toolbar > span {
+    display: none;
+  }
+
+  .layout-toolbar :global(.menu:first-child) {
+    margin-right: auto;
+  }
+}
+
+@container (max-width: 760px) {
+  .layout-toolbar {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .layout-toolbar > :global(.ui-button) {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}

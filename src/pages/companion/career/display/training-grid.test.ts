@@ -14,7 +14,7 @@ import {
   retainHiddenBlocks,
   type TrainingGrid
 } from './training-grid';
-import { DEFAULT_TRAINING_ORDER } from './training-layout';
+import { DEFAULT_TRAINING_ORDER, type TrainingSection } from './training-layout';
 
 const training = { x: 0, y: 0, w: 96, h: 48 };
 const skills = { x: 96, y: 0, w: 96, h: 48 };
@@ -57,6 +57,19 @@ describe('Career Helper grid population', () => {
       footer: { x: 0, y: 360, w: 192, h: 16 }
     });
     expect(readTrainingGrid(grid, 'wide')).toEqual(grid);
+  });
+
+  it('stacks narrow automatic panels without overwriting a saved layout', () => {
+    const rows: TrainingSection[][] = [['skills', 'deck']];
+    const wide = populateTrainingGrid({ layout: 'tall', rows, gridWidth: 590, grid: undefined });
+    const phone = populateTrainingGrid({ layout: 'tall', rows, gridWidth: 320, grid: undefined });
+
+    expect(wide.deck?.w).toBe(48);
+    expect(phone.deck?.w).toBe(96);
+    expect(phone.deck?.y).toBe(phone.skills?.h);
+    expect(populateTrainingGrid({ layout: 'tall', rows, gridWidth: 320, grid: wide })).toEqual(
+      wide
+    );
   });
 
   it('gives a new phone header space to wrap without changing saved positions', () => {

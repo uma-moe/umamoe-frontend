@@ -25,6 +25,20 @@
   font-size: var(--font-sm);
 }
 
+/* Let the contents grow with the panel while neighboring headers stay aligned. */
+.career-cockpit-frame :global(.hud-panel-head) {
+  zoom: var(--panel-heading-zoom, 1);
+  --control-height: var(--hud-control-height);
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: calc(var(--hud-control-height) + 9px);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .cockpit-spotlight-band {
   display: flex;
   flex-direction: column;
@@ -67,7 +81,8 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .utility-panel {
@@ -82,17 +97,9 @@
 }
 
 .utility-head {
-  --control-height: var(--companion-control-height);
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border-subtle);
-  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .utility-head h3 {
@@ -121,6 +128,7 @@
 
 .utility-tabs-bar {
   display: flex;
+  margin-left: auto;
   align-items: center;
   min-width: 0;
   max-width: 100%;
@@ -129,15 +137,15 @@
 
 .utility-tabs-bar :global(.tabs.compact) {
   box-sizing: border-box;
-  height: 24px;
+  height: var(--hud-control-height);
   max-width: 100%;
   padding: 1px;
   align-items: center;
 }
 
 .utility-tabs-bar :global(.tabs.compact .tab) {
-  min-height: 20px;
-  height: 20px;
+  min-height: calc(var(--hud-control-height) - 4px);
+  height: auto;
   padding: 0 8px;
   font-size: var(--font-xs);
 }
@@ -162,14 +170,6 @@
   position: static;
 }
 
-:global([data-stage-layout='tall']) .utility-head {
-  padding: 0 8px;
-}
-
-:global([data-stage-layout='tall']) .utility-tabs-bar {
-  width: 100%;
-}
-
 :global([data-stage-layout='tall']) .utility-tabs-bar :global(.tabs.compact) {
   width: 100%;
   overflow-x: auto;
@@ -184,4 +184,25 @@
   min-height: 0;
   overflow-y: auto;
   padding: 7px 8px 8px;
+}
+
+@container cockpit (max-width: 380px) {
+  .layout-toolbar.preview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .layout-toolbar.preview > :global(.ui-button[aria-pressed='true'].ui-button--secondary) {
+    grid-column: span 2;
+  }
+
+  .layout-toolbar.preview :global(.menu),
+  .layout-toolbar.preview :global(.menu .trigger) {
+    width: 100%;
+  }
+
+  .layout-toolbar.preview > :global(.ui-button) {
+    font-size: var(--font-xs);
+    padding-inline: 2px;
+  }
 }

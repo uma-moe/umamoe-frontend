@@ -1,21 +1,19 @@
-import type { HudDisplay } from './training-display';
-
-type HudView = Exclude<keyof HudDisplay, 'show'>;
-type HudMode = {
-  [View in HudView]: {
-    view: View;
-    modes: { value: HudDisplay[View]; label: string }[];
-  };
-}[HudView];
+import { isStatBlock, type BuiltInBlock } from './training-layout';
+import { readTrainingDisplay, type TrainingDisplay, type HudDisplay } from './training-display';
 
 type HudSection = {
   label: string;
   readings: { key: keyof HudDisplay['show']; label: string }[];
-} & (HudMode | { view: 'timeline'; modes?: never });
+};
 
-export const HUD_SECTIONS = [
-  {
-    view: 'stats',
+type HudSections = {
+  [View in 'stats' | 'partners' | 'deck' | 'skills']: HudSection & {
+    modes: { value: HudDisplay[View]; label: string }[];
+  };
+} & { timeline: HudSection; details: HudSection };
+
+export const HUD_SECTIONS = {
+  stats: {
     label: 'Stats',
     modes: [
       { value: 'bars', label: 'Bars' },
@@ -28,8 +26,7 @@ export const HUD_SECTIONS = [
       { key: 'statChanges', label: 'Projected gains' }
     ]
   },
-  {
-    view: 'timeline',
+  timeline: {
     label: 'Timeline',
     readings: [
       { key: 'timelineYears', label: 'Year labels' },
@@ -40,8 +37,17 @@ export const HUD_SECTIONS = [
       { key: 'timelineFans', label: 'Fan targets' }
     ]
   },
-  {
-    view: 'partners',
+  details: {
+    label: 'Race schedule',
+    readings: [
+      { key: 'raceBanners', label: 'Race banners' },
+      { key: 'raceCourse', label: 'Course' },
+      { key: 'raceAptitudes', label: 'Aptitudes' },
+      { key: 'raceRewards', label: 'Rewards' },
+      { key: 'raceRequirements', label: 'Goal requirements' }
+    ]
+  },
+  partners: {
     label: 'Training partners',
     modes: [
       { value: 'portraits', label: 'Portraits' },
@@ -49,21 +55,25 @@ export const HUD_SECTIONS = [
       { value: 'count', label: 'Count' }
     ],
     readings: [
+      { key: 'trainingIcons', label: 'Stat icons' },
       { key: 'partnerBonds', label: 'Partner bonds' },
       { key: 'evBars', label: 'EV bars' },
       { key: 'hintMarkers', label: 'Hint markers' },
       { key: 'rainbowMarkers', label: 'Rainbow markers' }
     ]
   },
-  {
-    view: 'deck',
+  deck: {
     label: 'Support deck',
     modes: [
       { value: 'list', label: 'List' },
-      { value: 'grid', label: 'Grid' }
+      { value: 'grid', label: 'Grid' },
+      { value: 'strip', label: 'Strip' }
     ],
     readings: [
       { key: 'deckArt', label: 'Card art' },
+      { key: 'deckIcons', label: 'Stat icons' },
+      { key: 'deckHints', label: 'Hint markers' },
+      { key: 'deckRainbows', label: 'Rainbow markers' },
       { key: 'locations', label: 'Training location' },
       { key: 'bondValues', label: 'Bond values' },
       { key: 'bondBars', label: 'Bond bars' },
@@ -74,8 +84,7 @@ export const HUD_SECTIONS = [
       { key: 'fanFest', label: 'Fan Fest' }
     ]
   },
-  {
-    view: 'skills',
+  skills: {
     label: 'Skill hints',
     modes: [
       { value: 'auto', label: 'Auto' },
@@ -90,4 +99,142 @@ export const HUD_SECTIONS = [
       { key: 'learned', label: 'Learned skills' }
     ]
   }
-] satisfies HudSection[];
+} satisfies HudSections;
+
+function options<Key extends string>(labels: Record<Key, string>) {
+  const items: { key: Key; label: string }[] = [];
+  for (const key in labels) items.push({ key, label: labels[key] });
+
+  return items;
+}
+
+export const panels = options<keyof TrainingDisplay['panels']>({
+  training: 'Training offers',
+  skills: 'Skill planner',
+  deck: 'Support deck',
+  timeline: 'Timeline',
+  setup: 'Active setup',
+  scenario: 'Scenario',
+  goals: 'Goals and races',
+  pace: 'Run pace',
+  events: 'Event choices',
+  preRace: 'Pre-race preview',
+  inspiration: 'Inspiration results',
+  projections: 'Hover previews'
+});
+
+export const header = options<keyof TrainingDisplay['header']>({
+  mood: 'Mood',
+  conditions: 'Conditions',
+  energy: 'Energy',
+  skillPoints: 'Skill points',
+  fans: 'Fans',
+  rating: 'Rating',
+  stats: 'Stats',
+  endingBonus: 'Ending bonus',
+  paceBadge: 'Pace badge',
+  advisory: 'Training advice'
+});
+
+export const rows = options<keyof TrainingDisplay['rows']>({
+  evScore: 'EV score',
+  recommendation: 'Best offer',
+  totalGain: 'Total gain',
+  statBreakdown: 'Stat split',
+  skillPoints: 'SP gain',
+  energy: 'Energy change',
+  failRate: 'Failure rate',
+  rainbows: 'Bonus and shards',
+  partners: 'Partners',
+  levels: 'Facility levels',
+  raceCallout: 'Race shortcut',
+  actions: 'Other actions'
+});
+
+export const footer = options<keyof TrainingDisplay['footer']>({
+  counters: 'Run counters',
+  levels: 'Level progress',
+  fans: 'Fan warnings',
+  inspiration: 'Inspiration timer'
+});
+
+export const trainingModes = [
+  { value: 'matrix', label: 'Matrix' },
+  { value: 'tiles', label: 'Cards' }
+];
+export const gainModes = [
+  { value: 'compensated', label: 'Overcap' },
+  { value: 'raw', label: 'Raw' }
+];
+export const nameModes = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'full', label: 'Full' },
+  { value: 'hidden', label: 'Hidden' }
+];
+
+export function panelOptions(card: BuiltInBlock) {
+  return panels.filter(({ key }) => {
+    if (card === 'details') return key === 'goals' || key === 'pace';
+    if (card === 'spotlight') return key === 'events' || key === 'preRace' || key === 'inspiration';
+    if (card === 'training') return key === 'training' || key === 'projections';
+    return key === card;
+  });
+}
+
+export function resetPanel(draft: TrainingDisplay, card: BuiltInBlock) {
+  const defaults = readTrainingDisplay(null);
+  delete draft.cards[card];
+  if (isStatBlock(card)) {
+    draft.stats[card] = true;
+    delete draft.numbers.splitStats[card];
+    return;
+  }
+
+  for (const { key } of panelOptions(card)) draft.panels[key] = defaults.panels[key];
+
+  function resetReadings(section: keyof typeof HUD_SECTIONS) {
+    for (const { key } of HUD_SECTIONS[section].readings)
+      draft.hud.show[key] = defaults.hud.show[key];
+  }
+
+  switch (card) {
+    case 'deck':
+      resetReadings('deck');
+      draft.hud.deck = defaults.hud.deck;
+      draft.hud.deckNames = defaults.hud.deckNames;
+      draft.hud.deckColumns = defaults.hud.deckColumns;
+      draft.hud.hideMaxed = defaults.hud.hideMaxed;
+      draft.numbers.bond = defaults.numbers.bond;
+      draft.numbers.slots = {};
+      break;
+    case 'header':
+      resetReadings('stats');
+      draft.hud.stats = defaults.hud.stats;
+      draft.header = defaults.header;
+      draft.stats = defaults.stats;
+      draft.numbers.stat = defaults.numbers.stat;
+      draft.numbers.rating = defaults.numbers.rating;
+      break;
+    case 'training':
+      resetReadings('partners');
+      draft.hud.partners = defaults.hud.partners;
+      draft.hud.training = defaults.hud.training;
+      draft.hud.gains = defaults.hud.gains;
+      draft.rows = defaults.rows;
+      draft.numbers.matrix = defaults.numbers.matrix;
+      break;
+    case 'details':
+      resetReadings('details');
+      break;
+    case 'timeline':
+      resetReadings('timeline');
+      break;
+    case 'skills':
+      resetReadings('skills');
+      draft.hud.skills = defaults.hud.skills;
+      break;
+    case 'footer':
+      draft.footer = defaults.footer;
+      break;
+  }
+}

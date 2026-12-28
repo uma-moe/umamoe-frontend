@@ -1,0 +1,74 @@
+.library {
+  padding-block: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.library.dragging {
+  user-select: none;
+}
+
+p {
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+h3 {
+  font-size: var(--font-sm);
+  margin: 8px 0 2px;
+}
+
+.widget-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  padding-block: 2px;
+}
+
+.widget-row :global(.ui-button) {
+  padding: 0 var(--space-2);
+}
+
+.widget-row:last-of-type {
+  margin-bottom: 8px;
+}
+
+strong,
+button {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+button {
+  background: transparent;
+  border: none;
+  cursor: grab;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  min-height: var(--control-height);
+  padding: 0 6px 0 0;
+  touch-action: none;
+  gap: 4px;
+  user-select: none;
+}
+
+button:active {
+  cursor: grabbing;
+}
+
+button:hover,
+button span {
+  color: var(--accent-primary);
+}
+
+button span {
+  flex: none;
+}

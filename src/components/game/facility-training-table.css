@@ -9,18 +9,9 @@
 
 .training-head {
   container: training-head / inline-size;
-  flex: none;
-  --control-height: var(--companion-control-height);
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 5px;
   flex-wrap: nowrap;
-  min-height: max(32px, calc(var(--control-height) + 1px));
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border-subtle);
-  min-width: 0;
 }
 
 .training-head-left {
@@ -53,8 +44,8 @@
 .training-callout-btn :global(.ui-button) {
   box-sizing: border-box;
   justify-content: flex-start;
-  height: var(--control-height);
-  min-height: var(--control-height);
+  height: var(--hud-control-height);
+  min-height: var(--hud-control-height);
   min-width: 0;
   max-width: 100%;
   padding: 0 7px;
@@ -330,7 +321,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 6px;
+  gap: calc(6px + var(--hud-spacing, 0px));
   min-width: 0;
   overflow: hidden;
   padding: 8px 8px 7px;
@@ -985,11 +976,18 @@
 }
 
 .matrix-bonus-cell {
-  display: inline-flex;
+  display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 3px 4px;
+}
+
+.matrix-bonus-cell .rainbow-count,
+.matrix-bonus-cell .gm-verdict-tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .matrix-stat-list {
@@ -1057,7 +1055,7 @@
 
 .matrix-partner .partner-art-frame {
   width: 100%;
-  height: max(36px, calc(13px + 1.15em));
+  height: max(36px, calc(15px + 1.2em));
 }
 
 .matrix-partner .partner-hint-pill {
@@ -1071,7 +1069,7 @@
 }
 
 .initials .partner-art-frame {
-  height: calc(13px + 1.15em);
+  height: calc(15px + 1.2em);
   background: transparent;
 }
 
@@ -1080,9 +1078,10 @@
   color: var(--color-text);
 }
 
-.matrix-partner:has(.partner-hint-pill) .partner-art-frame:has(.tile-partner-init) {
+.matrix-partner .partner-art-frame:has(.tile-partner-init) {
   box-sizing: border-box;
-  padding-top: 13px;
+  align-items: end;
+  padding-bottom: 2px;
 }
 
 .matrix-table td.partners-cell {
@@ -1285,4 +1284,8 @@
   .offer-strip {
     min-width: max(460px, 29em);
   }
+}
+
+.matrix-table tbody tr :is(th, td) {
+  padding-block: max(0px, calc(2px + var(--hud-spacing, 0px) / 2));
 }
