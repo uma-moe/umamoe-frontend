@@ -101,6 +101,7 @@
   import {
     categories,
     detachPreset,
+    duplicateCareer,
     usesPreset,
     itemName,
     linkPreset,
@@ -359,7 +360,6 @@
     ...(session?.connectionState === 'connected'
       ? [{ id: 'follow', label: 'Follow game screens', checked: followGame, toggle: true }]
       : []),
-    { id: 'duplicate', label: 'Duplicate setup', icon: 'copy', disabled: !selectedUma },
     {
       id: 'price',
       label: pricingBusy ? 'Opening simulator...' : 'Price in simulator',
@@ -607,17 +607,8 @@
     updatePlan((current) => ({ ...current, region: nextRegion }));
   }
 
-  function duplicateCurrentSetup(): void {
-    const copy = createEmptyUmaRecord(region, {
-      ...$state.snapshot(workingUma),
-      id: createSetupId('uma'),
-      name: (workingUma.name + ' (Copy)').slice(0, CAREER_PLAN_NAME_MAX_LENGTH),
-      remotePlanId: null,
-      visibility: 'private',
-      shareId: null,
-      sharePath: null
-    });
-    openEditor(copy);
+  function openDuplicate(plan: SetupUmaRecord): void {
+    openEditor(duplicateCareer(plan, library.umas));
     dirty = true;
   }
 
@@ -961,8 +952,7 @@
       return;
     }
 
-    if (id === 'duplicate') duplicateCurrentSetup();
-    else if (id === 'delete' && selectedUma) deleting = { kind: 'umas', record: selectedUma };
+    if (id === 'delete' && selectedUma) deleting = { kind: 'umas', record: selectedUma };
     else if (id === 'price') void handlePriceInSimulator();
     else if (id === 'share') void handleToggleUmaShare('unlisted');
     else if (id === 'unshare') void handleToggleUmaShare('private');
@@ -1232,6 +1222,7 @@
     }}
     onNew={(kind) => (view = newPreset(kind, region))}
     onEdit={editItem}
+    onDuplicate={openDuplicate}
     onUse={useCareer}
     onStart={createCareer}
     onDelete={(item) => (deleting = item)}
@@ -1322,6 +1313,13 @@
           {setupWidth < 540 ? '' : 'Notes'}
         </Button>
       </div>
+      <IconButton
+        variant="toolbar"
+        icon="copy"
+        label="Duplicate setup"
+        disabled={!selectedUma}
+        onclick={() => openDuplicate(workingUma)}
+      />
       <Button
         size="sm"
         variant="secondary"
