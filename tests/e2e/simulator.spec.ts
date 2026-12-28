@@ -1772,9 +1772,11 @@ test('HP calculator races her many times and answers with how often she spurts a
       end_distance_m?: number;
     }[];
     extra_skills: { count: number; stretch: string; target_speed_add_mps: number }[];
+    forced_modes?: { rushed?: boolean };
   };
 
   let sent: Sent | undefined,
+    rushes = 0,
     fail: false | 'old' | 'down' = false,
     requests = 0,
     spares = [141, 141, 141, 141, 141, 141, 141, 141, 141, 141];
@@ -1851,8 +1853,8 @@ test('HP calculator races her many times and answers with how often she spurts a
       check_hp: [771 + spares[4]!],
       full_spurt_need_hp: [771],
       spurt_calculation_results: [1],
-      mode_seconds: { pace_down: modes(1.2), rushed: modes(0) },
-      mode_races: { pace_down: 0.4, rushed: 0 },
+      mode_seconds: { pace_down: modes(1.2), rushed: modes(rushes * 3) },
+      mode_races: { pace_down: 0.4, rushed: rushes },
       skill_races: { 200012: 1, 200351: 0.92 },
       distribution,
       n
@@ -2008,12 +2010,21 @@ test('HP calculator races her many times and answers with how often she spurts a
   await expect.poll(() => requests, { timeout: 6000 }).toBe(2);
   // The answer counts her full spurts, and shows what more of them take.
   spares = [-100, -40, -20, 30, 60, 90, 120, 150, 180, 200];
+  rushes = 0.1;
   await page.getByRole('button', { name: 'More white recovery skills', exact: true }).click();
   await page.getByRole('button', { name: 'Recalculate', exact: true }).first().click();
   await expect(result.getByRole('status').first()).toContainText('70%');
   const targets = result.getByRole('region', { name: 'Full spurt targets', exact: true });
   await expect(targets.getByRole('row', { name: /^80%/ })).toContainText('+20 HP (1 white)');
   await expect(targets.getByRole('row', { name: /^99%/ })).toContainText('+100 HP (1 gold)');
+  // A click on Rushed races her without it, another in every race, and removing it leaves it to the race.
+  await included.getByRole('button', { name: 'Rushed in 10%', exact: true }).click();
+  await included.getByRole('button', { name: 'Never rushed', exact: true }).click();
+  await expect(included.getByRole('button', { name: 'Always rushed', exact: true })).toBeVisible();
+  expect(sent?.forced_modes).toEqual({ rushed: true });
+  await result.getByRole('button', { name: 'Remove Always rushed', exact: true }).click();
+  await expect(included.getByRole('button', { name: 'Rushed in 10%', exact: true })).toBeVisible();
+  expect(sent?.forced_modes).toBeUndefined();
   // Counts can be typed, Clear takes every count back to none, and Undo brings them back.
   const white = page.getByRole('spinbutton', { name: 'White recovery skills', exact: true });
   await white.fill('3');

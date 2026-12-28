@@ -4,6 +4,7 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import Icon from '@/components/Icon.svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
+  import FilterChip from '@/components/filters/FilterChip.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import Disclosure from '@/components/overlays/Disclosure.svelte';
   import InspectPopover from '@/components/overlays/InspectPopover.svelte';
@@ -24,6 +25,7 @@
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
   import type { CountedDebuff } from '../../../setup/hp/hp-debuffs';
   import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
+  import type { ForcedModes } from '../../../requests/stamina-request';
   import type { StaminaResult } from '../../../simulator-repository';
   import type { SimulatorUma } from '../../../simulator-uma';
   import HpChart from '@/components/charts/hp/HpChart.svelte';
@@ -31,6 +33,7 @@
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
+  import { decidingMode, forcedLabel, forcedList, type ForcedMode } from './hp-forced';
   import { hpLedger } from './hp-ledger';
   import { hpPhaseBudget, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
   import { signed, whole } from './hp-result';
@@ -55,7 +58,9 @@
     debuffs = [],
     course,
     conditions,
-    distance
+    distance,
+    forced = {},
+    onforce
   }: {
     result?: StaminaResult;
     raw?: string;
@@ -76,6 +81,10 @@
     /** The ground, weather and season the result ran in, as the simulator numbers them. */
     conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;
     distance?: number;
+    /** What the shown races were made to have or to lack. */
+    forced?: ForcedModes;
+    /** Asks for the next state of a mode; `false` lifts what was forced. */
+    onforce?: (mode: ForcedMode, keep?: boolean) => void;
   } = $props();
 
   let rawOpen = $state(false);
@@ -117,6 +126,7 @@
     result && runnerWithDistance ? spurtTargets(result, runnerWithDistance) : []
   );
   const deathImpact = $derived(spread?.deathImpact);
+  const deciding = $derived(decidingMode(result));
   const reducedSpeed = $derived(
     spread?.spurtSpeed !== undefined &&
       spread.fullSpurtSpeed !== undefined &&
@@ -241,9 +251,21 @@
           one has eight new rivals with her stats and random skills that work here, in running styles
           as common as in Champions Meetings. Pace up, pace down, rushing, position fights and duels come
           from those races. A full spurt is one at top speed from the first check to the finish. Death
-          impact is measured against the same race with HP to spare.
+          impact is measured against the same race with HP to spare. Click Position fight or Rushed under
+          Skills & triggers to race only without it, then only with it.
         </p>
       </InspectPopover>
+      {#each forcedList(forced) as { mode, happens } (mode)}
+        <span class="forced">
+          <FilterChip
+            label={forcedLabel(mode, happens)}
+            selected
+            removable
+            onclick={() => onforce?.(mode)}
+            onremove={() => onforce?.(mode, false)}
+          />
+        </span>
+      {/each}
       {#if dirty && onrecalculate && !error}
         <Button
           size="sm"
@@ -335,7 +357,9 @@
           </div>
         {/if}
         <span class="kpi-sub">
-          {#if spread.races === 1}
+          {#if deciding}
+            {deciding}
+          {:else if spread.races === 1}
             {spread.full ? 'Full speed' : spread.reduced ? 'Reduced spurt' : 'No spurt'}
           {:else}
             {[
@@ -588,6 +612,8 @@
     <HpIncludedTriggers
       {triggers}
       {activationChance}
+      {forced}
+      {onforce}
     />
   {/if}
 </div>

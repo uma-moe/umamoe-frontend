@@ -46,12 +46,17 @@
   } from './setup/hp/hp-debuffs';
   import { planEvents, planStats, type HpPlan, type PlanMarker } from './setup/hp/hp-plan';
   import type { SimulatorUma } from './simulator-uma';
+  import { nextForced, withoutForced, type ForcedMode } from './reports/outcomes/hp/hp-forced';
   import { hpSpread, hpVerdict } from './reports/outcomes/hp/hp-needed';
   import { staminaForRate, TARGET_RATE } from './reports/outcomes/hp/hp-targets';
   import { runningStyleValue, type HpRaceFacts } from './reports/outcomes/hp/hp-untriggered';
-  import { racedStamina } from './reports/outcomes/stamina-report';
+  import { racedStamina, racedStyle } from './reports/outcomes/stamina-report';
   import { traineeMotivation, traineeRunningStyle, traineeStats } from './setup/trainee';
-  import { buildStaminaRequest, type StaminaForm } from './requests/stamina-request';
+  import {
+    buildStaminaRequest,
+    type ForcedModes,
+    type StaminaForm
+  } from './requests/stamina-request';
   import {
     simulatorRepository,
     type SimulatorRun,
@@ -94,11 +99,13 @@
         debuffs: CountedDebuff[];
         umaSkills: SimulatorUma['skills'];
         plan: HpPlan;
+        forced: ForcedModes;
         key: string;
       })
     | null
   >(null);
 
+  let forced = $state.raw<ForcedModes>({});
   let error = $state('');
   let busy = $state(false);
   // After the first calculation the result follows every change; until then nothing is sent on its own.
@@ -166,6 +173,12 @@
   const events = $derived(planEvents(hpCalculator.plan, geometry));
   const canRun = $derived(Boolean(course));
   const spread = $derived(run ? hpSpread(run.result, run.runner) : undefined);
+  /** Only runners who lead can fight for the position. */
+  const forcedHere = $derived.by((): ForcedModes => {
+    if (['Nige', 'Oonige'].includes(runningStyle)) return forced;
+
+    return forced.rushed === undefined ? {} : { rushed: forced.rushed };
+  });
   // Everything the calculation depends on, so the result can follow the inputs.
   const inputKey = $derived(
     JSON.stringify([
@@ -176,7 +189,8 @@
       trainee,
       simulatorRunner.uma.skills,
       hpCalculator.plan,
-      brought
+      brought,
+      forcedHere
     ])
   );
 
@@ -254,26 +268,24 @@
           ? [...plan.effects, ...landedDebuffs(rivalDebuffs, target.distance)]
           : plan.effects,
         extraSkills: plan.extraSkills,
-        rivalDebuffs: hitHer ? [] : rivalDebuffs
+        rivalDebuffs: hitHer ? [] : rivalDebuffs,
+        forcedModes: forcedHere
       };
 
       const distAptitude =
         form.distanceAptitudes[Math.max(0, (target.distance_type ?? 3) - 1)] ?? 'A';
 
       const response = await simulatorRepository.stamina({ body: buildStaminaRequest(form) });
+      const style = racedStyle(form.runningStyle, form.skills);
       run = {
         ...response,
         course: target,
         runner: {
           stamina:
-            racedStamina(
-              response.result.max_hp,
-              target.distance,
-              form.runningStyle,
-              form.motivation
-            ) ?? stats.stamina,
+            racedStamina(response.result.max_hp, target.distance, style, form.motivation) ??
+            stats.stamina,
           base: traineeStats(trainee).stamina,
-          style: form.runningStyle,
+          style,
           motivation: form.motivation,
           speed: stats.speed,
           guts: stats.guts,
@@ -286,6 +298,7 @@
         debuffs: rivalDebuffs,
         umaSkills: form.skills ?? [],
         plan: structuredClone($state.snapshot(hpCalculator.plan)),
+        forced: form.forcedModes ?? {},
         key
       };
 
@@ -297,6 +310,11 @@
     } finally {
       busy = false;
     }
+  }
+
+  function force(mode: ForcedMode, keep = true) {
+    forced = keep ? nextForced(forced, mode) : withoutForced(forced, mode);
+    void send();
   }
 
   function showResult() {
@@ -410,6 +428,8 @@
         course={run ? run.course : course}
         conditions={run?.conditions}
         distance={run ? run.course.distance : geometry.distance}
+        forced={run?.forced}
+        onforce={force}
       />
     </aside>
   </div>

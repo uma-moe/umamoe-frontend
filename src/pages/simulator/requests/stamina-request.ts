@@ -95,6 +95,13 @@ export interface RivalDebuffInput {
   count: number;
 }
 
+/** What happens to her in every race or in none; a mode left out is up to the race. */
+export interface ForcedModes {
+  rushed?: boolean;
+  /** Only for a Front Runner or a Runaway. */
+  spot_struggle?: boolean;
+}
+
 export interface StaminaForm extends RaceSetupInput {
   courseId: number;
   seed: number;
@@ -116,6 +123,7 @@ export interface StaminaForm extends RaceSetupInput {
   effects?: Array<StaminaEffectInput>;
   extraSkills?: Array<StaminaExtraSkillInput>;
   rivalDebuffs?: Array<RivalDebuffInput>;
+  forcedModes?: ForcedModes;
 }
 
 /** Writes the simulator's `setup` block, clamping the ranges the API documents. */
@@ -168,7 +176,8 @@ export function buildStaminaRequest(form: StaminaForm) {
       .map((debuff) => ({
         skill_id: debuff.skillId,
         count: Math.min(OPPONENTS, Math.round(debuff.count))
-      }))
+      })),
+    ...(Object.keys(form.forcedModes ?? {}).length ? { forced_modes: form.forcedModes } : {})
   };
 }
 

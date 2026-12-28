@@ -15,6 +15,7 @@
 
 .top-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -35,6 +36,7 @@
 }
 
 .top :global(.ui-button) {
+  flex: none;
   height: 26px;
   min-height: 26px;
   font-size: 11px;
@@ -472,4 +474,21 @@ pre {
     display: block;
     margin-left: 0;
   }
+}
+
+/* What the races were made to have, at the height of the title. */
+.forced {
+  display: inline-flex;
+}
+
+.forced :global(button) {
+  min-height: 24px;
+  white-space: nowrap;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.forced :global(button.remove) {
+  width: 24px;
+  padding: 0;
 }
