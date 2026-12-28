@@ -85,8 +85,9 @@ test('runs open as a full page, retain the turn in the link and return to histor
   await page.route(api + 'analytics/*', (route) =>
     route.fulfill({ json: { manual: [], independent: [] } })
   );
-  await page.route(api + 'runs/**', (route) =>
-    route.fulfill({ json: route.request().url().includes('include_log=true') ? run : [run] })
+  await page.route(api + 'runs/**', (route) => route.fulfill({ json: [run] }));
+  await page.route(api + 'shares/runs/demo*', (route) =>
+    route.fulfill({ json: { ...run, share_id: 'demo', is_owner: true } })
   );
   await page.goto(trainer + '/runs');
   await expect(page.getByRole('link', { name: /^Open run for / })).toBeVisible();
@@ -141,9 +142,9 @@ test('event results keep the date and recorded zeroes on a phone', async ({ page
           rank: 7,
           win_count: 2,
           clear_count: 0,
-          updated_at: '2026-10-05'
+          updated_at: '2026-10-05T12:00:00Z'
         },
-        { event_id: 451, event_type: 'story_event', score: 0, updated_at: '2026-10-04' }
+        { event_id: 451, event_type: 'story_event', score: 0, updated_at: '2026-10-04T12:00:00Z' }
       ]
     })
   );
