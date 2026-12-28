@@ -1,3 +1,4 @@
+import { RUNAWAY_SKILL_ID } from '@/pages/competitive/race-analysis/replay/speed-up-check';
 import type { MonteCarloResult } from '../../simulator-repository';
 import type { FieldRunner } from '../../requests/race-sim-request';
 import type { ReportBand } from '../simulation-report';
@@ -14,6 +15,13 @@ const STYLE_HP: Record<string, number> = {
   Oikomi: 0.995,
   Oonige: 0.86
 };
+
+/** The style her HP counts by: the Runaway skill makes a Front Runner a Runaway. */
+export function racedStyle(style: string, skills: Array<{ skillId: number }> = []): string {
+  const runsAway = skills.some((skill) => skill.skillId === RUNAWAY_SKILL_ID);
+
+  return style === 'Nige' && runsAway ? 'Oonige' : style;
+}
 
 export const MOTIVATION: Record<number, number> = { 1: 0.96, 2: 0.98, 3: 1, 4: 1.02, 5: 1.04 };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hpByDistance, staminaRaces, staminaReport } from './stamina-report';
+import { hpByDistance, racedStyle, staminaRaces, staminaReport } from './stamina-report';
 import type { ReportDiagnostic, ReportTelemetry, SimulationReport } from '../simulation-report';
 import type { MonteCarloResult } from '../../simulator-repository';
 
@@ -107,6 +107,16 @@ const runner = {
   running_style: 'Sashi',
   motivation: 3
 };
+
+describe('running style behind her HP', () => {
+  it('is Runaway for a Front Runner with the Runaway skill', () => {
+    const skills = [{ skillId: 200351 }, { skillId: 202051 }];
+
+    expect(racedStyle('Nige', skills)).toBe('Oonige');
+    expect(racedStyle('Senko', skills)).toBe('Senko');
+    expect(racedStyle('Nige')).toBe('Nige');
+  });
+});
 
 describe('stamina report', () => {
   it('estimates the stamina each race needed for a full spurt that still reaches the finish', () => {

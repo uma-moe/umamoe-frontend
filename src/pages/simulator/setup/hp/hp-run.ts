@@ -10,6 +10,10 @@ export function traineeGrades(values: Array<string>): Array<AptitudeGrade> {
  * proxy that keeps only the status, answers 422. Say what to do about it.
  */
 export function explainStaminaError(message: string) {
+  if (message.includes('no race came out as forced_modes ask')) {
+    return 'She got into a position fight in none of these races.';
+  }
+
   return /unknown field `|^422\b/.test(message)
     ? 'The simulator running here is an older build that cannot race her in a simulated field. Rebuild and restart it.'
     : message;

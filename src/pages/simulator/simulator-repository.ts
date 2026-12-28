@@ -148,6 +148,8 @@ export interface StaminaDistribution {
   /** How much later she finished than in the same race with HP to spare; zero when she had enough. */
   hp_loss_seconds: number[];
   rushed: boolean[];
+  /** Whether she got into a position fight in each race. */
+  spot_struggle?: boolean[];
   /** HP across the course: percentiles of the races at evenly spaced distances. */
   hp_band: { distance_m: number[]; p10: number[]; p50: number[]; p90: number[] };
   /** Index of the median race, whose fields the result carries. */
