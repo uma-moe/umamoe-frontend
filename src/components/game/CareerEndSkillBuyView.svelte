@@ -1214,7 +1214,7 @@
               {:else if row.skipped}
                 <span class="sk-tag is-avoid">Dropped</span>
               {:else if !row.recommended && row.bucket !== 'avoid'}
-                <span class="sk-tag">Skip</span>
+                <span class="sk-tag">No buy</span>
               {/if}
               {#if row.tier === 'gold'}
                 <span class="sk-tag is-upgrade">Gold</span>
