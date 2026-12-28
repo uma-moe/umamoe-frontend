@@ -483,7 +483,10 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
       icon: sk.icon_id > 0 ? `utx_ico_skill_${sk.icon_id}` : '',
       baseCost: sk.base_cost ?? undefined,
       gradeValue: sk.grade_value !== 0 ? sk.grade_value : undefined,
-      evolvesFrom: sk.evolves_from,
+      evolvesFrom:
+        sk.evolves_from != null && Number.isInteger(sk.evolves_from) && sk.evolves_from > 0
+          ? sk.evolves_from
+          : undefined,
       order: sk.disp_order > 0 ? sk.disp_order : undefined,
       groupId: sk.group_id > 0 ? sk.group_id : undefined,
       groupRate: sk.group_rate !== 0 ? sk.group_rate : undefined,

@@ -61,10 +61,22 @@ export interface DesktopBrowserOption {
   isDefault: boolean;
 }
 
+const INSTALLATION_STATES = ['connected', 'not_connected', 'removed', 'banned'] as const;
+
+/** What Umapyon knows about the account it uploads for. */
+export interface UmapyonInstallation {
+  state: (typeof INSTALLATION_STATES)[number];
+  userId: string | null;
+  /** The public key, signed for a user that asked to connect. */
+  registration: { userId: string; key: string; proof: string } | null;
+}
+
 export interface DesktopCompanionStatus {
   companionVersion: string;
   pluginConnected: boolean;
   uploadKey: boolean;
+  /** Missing in versions that still upload with a token. */
+  installation: UmapyonInstallation | null;
   silentMode: boolean;
   setupCompleted: boolean;
   openOnGameStart: boolean;
@@ -611,6 +623,27 @@ export function withKnownWinSaddleIds(
   return { ...incoming, win_saddle_ids: knownIds };
 }
 
+function parseInstallation(value: unknown): UmapyonInstallation | null {
+  if (!isRecord(value)) return null;
+
+  const state = INSTALLATION_STATES.find((known) => known === value.state);
+  if (!state) return null;
+
+  const offer = isRecord(value.registration) ? value.registration : null;
+  const registration = offer && {
+    userId: asString(offer.user_id),
+    key: asString(offer.key),
+    proof: asString(offer.proof)
+  };
+
+  return { state, userId: asString(value.user_id) || null, registration };
+}
+
+/** Versions without an installation key get their token from this page. */
+export function needsUploadToken(status: DesktopCompanionStatus): boolean {
+  return status.installation === null && !status.uploadKey;
+}
+
 export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionStatus | null {
   if (!isRecord(payload)) return null;
   const hasDesktopFields =
@@ -661,6 +694,7 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
     companionVersion: asString(payload.companion_version, asString(payload.version, '0.1.0')),
     pluginConnected: asBool(payload.plugin_connected),
     uploadKey: asBool(payload.upload_key),
+    installation: parseInstallation(payload.installation),
     silentMode: asBool(payload.silent_mode),
     setupCompleted: asBool(payload.setup_completed),
     openOnGameStart: asBool(payload.open_on_game_start, true),

@@ -1,16 +1,6 @@
 import { appHttp } from '@/services/http/app-http';
-import {
-  buildGzipRequestInit,
-  postIngestBatchDirect,
-  type BatchIngestItem,
-  type BatchIngestItemResult,
-  type BatchIngestResponse,
-  type DirectBatchOptions
-} from './companion-batch-client';
 import type { GameRegion } from './companion-live-state';
 export type { GameRegion } from './companion-live-state';
-
-export type { BatchIngestItem, BatchIngestItemResult, BatchIngestResponse, DirectBatchOptions };
 
 export interface CompanionSessionSummary {
   session_id: string;
@@ -74,6 +64,9 @@ export interface TrainingRunRow {
   historical_log_score_runs?: number | null;
   current_log_score?: number | null;
   log_score_locked_at?: string | null;
+  verification?: 'verified' | 'unverified';
+  verification_reason?: string;
+  kept_until?: string;
   final_stats: Record<string, unknown>;
   deck: unknown[];
   parents: unknown[];
@@ -123,6 +116,8 @@ export interface RaceReplayRow {
   r2_key: string | null;
   r2_size_bytes: number | null;
   sim_status?: string | null;
+  verification?: 'verified' | 'unverified';
+  verification_reason?: string;
   summary: Record<string, unknown>;
   share_id: string | null;
   visibility: 'private' | 'unlisted' | 'public';
@@ -230,20 +225,6 @@ export interface CompanionDeleteSummary {
   deleted_postgres_rows: number;
   deleted_r2_objects: number;
   r2_cleanup_performed: boolean;
-}
-
-export interface CompanionIngestResponse {
-  status: string;
-  skipped: boolean;
-  reason?: string;
-  inserted: number;
-  updated: number;
-  deleted: number;
-  total: number;
-  id?: string;
-  r2_key?: string;
-  r2_prefix?: string;
-  r2_turns_prefix?: string;
 }
 
 export interface HeartbeatResponse {
@@ -489,34 +470,5 @@ export const companionRepository = {
   revokeAllSessions: () =>
     appHttp.request<{ status: string; revoked_count: number }>('/api/v4/companion/sessions', {
       method: 'DELETE'
-    }),
-
-  postIngestBatch: async (
-    items: BatchIngestItem[],
-    accountId?: string,
-    options: DirectBatchOptions = {}
-  ): Promise<BatchIngestResponse> => {
-    if (options.companionToken?.trim() || options.bearerToken?.trim()) {
-      return postIngestBatchDirect(items, accountId, options);
-    }
-    const { body, headers } = await buildGzipRequestInit({ items });
-    return appHttp.request<BatchIngestResponse>('/ingest/batch', {
-      method: 'POST',
-      query: { account_id: accountId || undefined },
-      body,
-      headers
-    });
-  },
-
-  postIngestTest: (
-    endpointPath: string,
-    accountId: string,
-    body: Record<string, unknown> | unknown[]
-  ) => {
-    const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
-    return appHttp.request<CompanionIngestResponse>(`${cleanPath}?account_id=${enc(accountId)}`, {
-      method: 'POST',
-      body
-    });
-  }
+    })
 };

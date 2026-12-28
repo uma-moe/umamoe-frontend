@@ -12,6 +12,8 @@ const COMPANION_COMPONENTS = [
   'src/pages/companion/CompanionBridgePanel.svelte',
   'src/pages/companion/CompanionSessionsPanel.svelte',
   'src/pages/companion/CompanionSyncPanel.svelte',
+  'src/pages/companion/connection/TrainerLinks.svelte',
+  'src/pages/companion/connection/UmapyonNotice.svelte',
   'src/pages/companion/CompanionRunsPanel.svelte',
   'src/pages/companion/races/CompanionRacesPanel.svelte',
   'src/pages/companion/races/CompanionLiveRaceWatch.svelte',

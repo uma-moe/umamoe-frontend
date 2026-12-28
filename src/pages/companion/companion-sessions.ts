@@ -86,15 +86,12 @@ export function clearStoredCompanionSession(): void {
 }
 
 /**
- * Reuse-first companion token resolution:
- * - Keeps and reuses an existing locally stored token when still active on the server.
- * - Only mints a new token if the local token is missing, revoked, or `forceRotate` is requested,
- *   and then revokes only superseded stale session(s) for that same `device_name`.
+ * The upload token for versions of Umapyon that do not have their own key yet. A stored token is
+ * reused as long as it is active. A new one replaces older ones with the same `device_name`.
  */
 export async function ensureCompanionSession(
   options: {
     deviceName?: string;
-    forceRotate?: boolean;
     repo?: CompanionSessionsClient;
   } = {}
 ): Promise<EnsureCompanionSessionResult> {
@@ -102,11 +99,7 @@ export async function ensureCompanionSession(
   const sessions = await repo.listSessions(false);
   const stored = readStoredCompanionSession();
 
-  if (
-    !options.forceRotate &&
-    stored &&
-    sessions.some((s) => s.session_id === stored.sessionId && s.revoked_at === null)
-  ) {
+  if (stored && sessions.some((s) => s.session_id === stored.sessionId && s.revoked_at === null)) {
     return {
       session: stored,
       minted: false,

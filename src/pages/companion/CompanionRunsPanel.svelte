@@ -4,7 +4,6 @@
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
-  import TextField from '@/components/controls/TextField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -21,6 +20,7 @@
   import RunAnalysisView from '@/pages/training/RunAnalysisView.svelte';
   import { trainingRepository } from '@/pages/training/training-repository';
   import type { ScenarioBenchmarks } from '@/pages/training/training-types';
+  import { hasRunOfOldVersion, runVerificationText } from './verified-runs';
   import {
     companionRepository,
     type AnalyticsSummaryResponse,
@@ -61,117 +61,6 @@
     { value: 'global', label: 'Global' },
     { value: 'jp', label: 'JP' }
   ];
-
-  const ingestPresets: Record<string, { path: string; payload: unknown }> = {
-    'Manual Run': {
-      path: '/ingest/training-run',
-      payload: {
-        region: 'global',
-        scenario_id: 2,
-        card_id: 100101,
-        run_mode: 'manual',
-        status: 'completed',
-        rank_score: 26500,
-        luck_score: 0.72,
-        sparks_3star_count: 1,
-        final_stats: { speed: 1200, stamina: 1050, power: 1180, guts: 650, wit: 1120 },
-        deck: [30028, 30037, 30016, 30019, 30024, 30034],
-        summary_metrics: { turns: 2 },
-        turn_log: {
-          turns: [
-            { turn: 1, action: 'speed' },
-            { turn: 2, action: 'wit' }
-          ]
-        }
-      }
-    },
-    'Manual Run Turn': {
-      path: '/ingest/training-run/turn',
-      payload: {
-        run_id: '11111111-1111-4111-8111-111111111111',
-        region: 'global',
-        scenario_id: 2,
-        card_id: 100101,
-        run_mode: 'manual',
-        turn: 1,
-        payload: {
-          turn: 1,
-          month: 1,
-          card_id: 100101,
-          scenario_id: 2,
-          stats: [300, 200, 250, 150, 200]
-        }
-      }
-    },
-    'Independent Run': {
-      path: '/ingest/training-run',
-      payload: {
-        region: 'global',
-        scenario_id: 2,
-        card_id: 100101,
-        run_mode: 'independent',
-        status: 'completed',
-        rank_score: 21400,
-        luck_score: 0.12,
-        sparks_3star_count: 0,
-        final_stats: { speed: 1050, stamina: 880, power: 980, guts: 590, wit: 900 },
-        deck: [30028, 30037, 30016, 30019, 30024, 30034],
-        summary_metrics: { auto: true }
-      }
-    },
-    'Support Roster': {
-      path: '/ingest/support-roster',
-      payload: {
-        replace_all: false,
-        cards: [{ support_card_id: 30028, limit_break: 4, level: 50, experience: 100000 }]
-      }
-    },
-    'CM Result': {
-      path: '/ingest/cm-result',
-      payload: {
-        cm_id: 22,
-        round_no: 1,
-        league: 'graded',
-        group_id: 'A',
-        wins: 14,
-        losses: 6,
-        final_rank: 1,
-        team_json: [{ card_id: 100101, rank_score: 25400 }]
-      }
-    },
-    'TT Cutoff': {
-      path: '/ingest/tt-cutoff',
-      payload: {
-        region: 'global',
-        term_id: 202601,
-        team_class: 6,
-        border_line: {
-          promotion_rank: 0,
-          keep_rank: 12500,
-          demotion_rank: 31250,
-          promotion_point: 0,
-          keep_point: 542000,
-          demotion_point: 485000
-        },
-        observed_rank: 8200,
-        best_point: 561000
-      }
-    },
-    'Auth-Leak Guard (expect 400)': {
-      path: '/ingest/training-run',
-      payload: {
-        scenario_id: 2,
-        run_mode: 'independent',
-        auth_key: 'should-always-trigger-http-400'
-      }
-    }
-  };
-
-  let targetPath = $state('/ingest/training-run');
-  let payloadText = $state(JSON.stringify(ingestPresets['Independent Run']!.payload, null, 2));
-  let ingestBusy = $state(false);
-  let ingestResultText = $state('');
-  let ingestError = $state('');
 
   onMount(() => {
     let active = true;
@@ -264,51 +153,6 @@
       error = reason instanceof Error ? reason.message : 'Failed to load runs or analytics.';
     } finally {
       loading = false;
-    }
-  }
-
-  function applyPreset(name: string): void {
-    const preset = ingestPresets[name];
-    if (!preset) return;
-    targetPath = preset.path;
-    payloadText = JSON.stringify(preset.payload, null, 2);
-    ingestResultText = '';
-    ingestError = '';
-  }
-
-  async function sendIngest(): Promise<void> {
-    if (!accountId || ingestBusy) return;
-    ingestError = '';
-    ingestResultText = '';
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(payloadText);
-    } catch {
-      ingestError = 'Payload must be valid JSON.';
-      return;
-    }
-
-    const isObjectOrArray =
-      Array.isArray(parsed) || (parsed !== null && typeof parsed === 'object');
-    if (!isObjectOrArray) {
-      ingestError = 'Payload must be a JSON object or array.';
-      return;
-    }
-
-    ingestBusy = true;
-    try {
-      const res = await companionRepository.postIngestTest(
-        targetPath,
-        accountId,
-        parsed as Record<string, unknown> | unknown[]
-      );
-      ingestResultText = JSON.stringify(res, null, 2);
-      await loadRunsAndAnalytics(accountId);
-    } catch (reason: unknown) {
-      ingestError = reason instanceof Error ? reason.message : 'Ingest request failed.';
-    } finally {
-      ingestBusy = false;
     }
   }
 
@@ -556,6 +400,15 @@
           No training runs yet. Runs upload automatically while Companion is running.
         </p>
       {:else}
+        {#if hasRunOfOldVersion(runs)}
+          <Banner
+            title="Some runs come from an old Umapyon version"
+            reportable={false}
+          >
+            They can never be verified. Update Umapyon and start it before your careers, so that new
+            runs can be.
+          </Banner>
+        {/if}
         <div class="run-list">
           {#each runs as run (run.run_id)}
             <article class="run-item">
@@ -576,6 +429,9 @@
                       {/if}
                       {run.visibility}
                     </span>
+                    {#if runVerificationText(run)}
+                      <span>{runVerificationText(run)}</span>
+                    {/if}
                   </div>
                 </div>
                 <div class="run-badges">
@@ -767,66 +623,6 @@
         </p>
       {/if}
     </section>
-
-    <Disclosure
-      id="companion-ingest-sandbox"
-      title="Ingest Endpoint Sandbox"
-      description="Developer payload tester"
-      icon="tools"
-    >
-      <div class="runs-card">
-        <div class="sandbox-body">
-          <div class="runs-actions">
-            {#each Object.keys(ingestPresets) as presetName (presetName)}
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() => applyPreset(presetName)}
-              >
-                {presetName}
-              </Button>
-            {/each}
-          </div>
-
-          <TextField
-            id="ingest-target-path"
-            label="Target ingest path"
-            bind:value={targetPath}
-          />
-
-          <textarea
-            id="ingest-payload"
-            class="sandbox-textarea"
-            aria-label="JSON payload body"
-            bind:value={payloadText}></textarea>
-
-          <div class="runs-actions">
-            <Button
-              variant="primary"
-              size="sm"
-              loading={ingestBusy}
-              onclick={() => void sendIngest()}
-            >
-              Send Ingest Request
-            </Button>
-          </div>
-
-          {#if ingestError}
-            <Banner
-              title="Ingest response error"
-              tone="danger"
-              reportable={false}
-            >
-              {ingestError}
-            </Banner>
-          {/if}
-
-          {#if ingestResultText}
-            <pre class="runs-pre">{ingestResultText}</pre>
-          {/if}
-        </div>
-      </div>
-    </Disclosure>
   </div>
 {/if}
 

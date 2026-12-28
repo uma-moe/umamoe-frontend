@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
-  import { getAuthToken } from '@/services/auth/auth-token';
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
@@ -53,6 +52,9 @@
     readStoredCompanionRailSide
   } from './companion-rail-sync';
   import { readStoredCompanionSession } from './companion-sessions';
+  import TrainerLinks from './connection/TrainerLinks.svelte';
+  import { UmapyonConnection } from './connection/umapyon-connection.svelte';
+  import UmapyonNotice from './connection/UmapyonNotice.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
   import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
@@ -131,12 +133,20 @@
   let pageUnmounted = false;
 
   const session = new CompanionBridgeSession();
+  const umapyon = new UmapyonConnection(session);
   const heightStabilizer = createStageHeightStabilizer(900);
   const widthStabilizer = createViewportWidthStabilizer(COMPANION_DESIGN_WIDTH);
   const weightStyle = $derived(TEXT_WEIGHT_STYLES[appearance.weight]);
   const windowOpacity = $derived(
     session.connectionState === 'connected' ? (session.desktopStatus?.windowOpacity ?? null) : null
   );
+
+  const unlinkedTrainerId = $derived.by(() => {
+    const seen = session.detectedTrainerId;
+    const isLinked = verifiedAccounts.some((account) => account.account_id === seen);
+
+    return seen && !isLinked ? seen : null;
+  });
 
   function changeAppearance(next: CompanionText) {
     if (appearance.size !== next.size) heightStabilizer.reset();
@@ -366,6 +376,7 @@
         handle.close();
       }
       session.stop();
+      umapyon.dispose();
       if (!readStoredCompanionRailSide()) {
         clearCompanionRailSide();
       }
@@ -475,10 +486,6 @@
   });
 
   $effect(() => {
-    session.setAccountId(selectedAccountId);
-  });
-
-  $effect(() => {
     const account = selectedAccountId;
     if (!account || !$authUser) {
       selectionStatus = { kind: 'ready' };
@@ -493,10 +500,16 @@
   });
 
   $effect(() => {
-    session.setAuthTokens({
-      companionToken,
-      bearerToken: $authUser ? (getAuthToken() ?? null) : null
-    });
+    session.setUploadToken(companionToken);
+  });
+
+  $effect(() => {
+    if (!$authReady) return;
+
+    const status = session.connectionState === 'connected' ? session.desktopStatus : null;
+    const userId = $authUser?.id ?? null;
+    const isFollower = session.standbyOtherTab;
+    untrack(() => umapyon.follow(status, userId, !isFollower));
   });
 
   $effect(() => {
@@ -564,7 +577,7 @@
   async function handleAccountVerified(accountId: string): Promise<void> {
     try {
       await reloadLinkedAccounts(accountId);
-      session.clearAccountNotLinked();
+      session.announceLinkedTrainer();
     } catch (reason: unknown) {
       accountsError =
         reason instanceof Error ? reason.message : 'Could not load linked trainer accounts.';
@@ -733,6 +746,20 @@
             </Banner>
           {/if}
 
+          {#if activeTab !== 'career'}
+            <UmapyonNotice
+              state={umapyon.state}
+              onConnectAgain={() => umapyon.connectAgain()}
+            />
+            {#if $authUser}
+              <TrainerLinks
+                {unlinkedTrainerId}
+                onLinked={handleAccountVerified}
+                onAllowed={() => session.announceLinkedTrainer()}
+              />
+            {/if}
+          {/if}
+
           {#if activeTab === 'career' || activeTab === 'setup'}
             {#if selectionStatus.kind === 'error'}
               <div
@@ -794,6 +821,7 @@
           {#if activeTab === 'settings'}
             <CompanionBridgePanel
               {session}
+              uploads={umapyon.state}
               onAppearance={() => (appearanceOpen = true)}
               onCustomizeTraining={() => customizeTraining()}
               accountId={selectedAccountId}

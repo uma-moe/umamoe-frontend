@@ -22,6 +22,7 @@ import {
   toggleCalendarScheduleEntry
 } from './career-setup-state';
 import {
+  createDefaultStatTargets,
   createEmptyUmaRecord,
   createEmptySkillListData,
   saveSetupLibrary,
@@ -755,6 +756,63 @@ describe('CareerSetupShell', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Edit career' }));
     expect(await screen.findByDisplayValue('Mile Core')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Trainee.*Oguri Cap/ })).toBeTruthy();
+  });
+
+  it('duplicates a career from the list without changing the original', async () => {
+    const original = createEmptyUmaRecord('global', {
+      name: 'Oguri Mile Ace',
+      cardId: 100602,
+      scenarioId: 4,
+      style: 'senko',
+      statTargets: createDefaultStatTargets(),
+      deck: { mode: 'linked', refId: 'deck-1' },
+      parents: { mode: 'linked', refId: 'parents-1' },
+      schedule: { mode: 'linked', refId: 'schedule-1' },
+      skills: {
+        mode: 'override',
+        label: 'Custom list',
+        data: { ...createEmptySkillListData(), core: [200102] }
+      }
+    });
+    saveSetupLibrary({ ...loadSetupLibrary(), umas: [original] });
+    mocks.planSave.mockResolvedValue(baseSavedPlan);
+    renderShell(true);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Duplicate Oguri Mile Ace' }));
+    expect(screen.getByDisplayValue('Oguri Mile Ace (Copy)')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('tab', { name: /Skills/ }));
+    await waitFor(() => expect(screen.getByText('72%')).toBeTruthy());
+    const priorities = screen.getByRole('group', { name: 'Priority for Corner Adept' });
+    await fireEvent.click(within(priorities).getByRole('button', { name: 'Good' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    const [copy, saved] = loadSetupLibrary().umas;
+    const { cardId, scenarioId, style, statTargets, deck, parents, schedule } = original;
+    expect(copy).toMatchObject({
+      name: 'Oguri Mile Ace (Copy)',
+      cardId,
+      scenarioId,
+      style,
+      statTargets,
+      deck,
+      parents,
+      schedule
+    });
+    expect(copy?.skills).not.toEqual(original.skills);
+    expect(saved).toEqual(JSON.parse(JSON.stringify(original)));
+  });
+
+  it('duplicates an open career from its header', async () => {
+    const original = createEmptyUmaRecord('global', { name: 'Oguri Mile Ace' });
+    saveSetupLibrary({ ...loadSetupLibrary(), umas: [original] });
+    renderShell(true);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit Oguri Mile Ace' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Setup actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate setup' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Duplicate setup' }));
+
+    expect(screen.getByDisplayValue('Oguri Mile Ace (Copy)')).toBeTruthy();
   });
 
   it('creates a standalone list and keeps career-specific edits out of it', async () => {

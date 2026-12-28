@@ -310,6 +310,7 @@ describe('Companion capability gating and Float control rendering', () => {
       accountId: '',
       isSignedIn: false,
       companionToken: null,
+      uploads: { kind: 'offline' },
       onCustomizeTraining: vi.fn(),
       onAppearance: vi.fn()
     });
@@ -394,6 +395,7 @@ describe('Companion capability gating and Float control rendering', () => {
       accountId: '',
       isSignedIn: false,
       companionToken: null,
+      uploads: { kind: 'offline' },
       onCustomizeTraining: vi.fn(),
       onAppearance: vi.fn()
     });

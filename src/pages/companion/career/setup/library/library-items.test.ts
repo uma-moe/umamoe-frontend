@@ -8,6 +8,7 @@ import {
 import {
   coreFrequency,
   deckDescription,
+  duplicateCareer,
   itemSummary,
   previewNames,
   visibleNames
@@ -81,5 +82,50 @@ describe('Setup library summaries', () => {
     });
     const summary = itemSummary({ kind: 'umas', record }, () => 'Agnes Digital');
     expect(summary).toBe('Ace run / Front Runner');
+  });
+});
+
+describe('duplicateCareer', () => {
+  it('starts as a private career with no link to the original account plan', () => {
+    const original = createEmptyUmaRecord('global', {
+      name: 'Mile Ace',
+      remotePlanId: 'plan-1',
+      remoteAccountId: 'account-1',
+      visibility: 'unlisted',
+      shareId: 'share-1',
+      sharePath: '/career-plans/share-1'
+    });
+
+    const copy = duplicateCareer(original, [original]);
+
+    expect(copy.id).not.toBe(original.id);
+    expect(copy).toMatchObject({
+      name: 'Mile Ace (Copy)',
+      remotePlanId: null,
+      remoteAccountId: undefined,
+      visibility: 'private',
+      shareId: null,
+      sharePath: null
+    });
+  });
+
+  it('numbers repeated copies, including a copy of a copy', () => {
+    const original = createEmptyUmaRecord('global', { name: 'Mile Ace' });
+    const first = duplicateCareer(original, [original]);
+    const second = duplicateCareer(original, [original, first]);
+    const third = duplicateCareer(first, [original, first, second]);
+
+    expect([first.name, second.name, third.name]).toEqual([
+      'Mile Ace (Copy)',
+      'Mile Ace (Copy 2)',
+      'Mile Ace (Copy 3)'
+    ]);
+  });
+
+  it('keeps the copy suffix when the original name is at the length limit', () => {
+    const original = createEmptyUmaRecord('global', { name: 'A'.repeat(64) });
+    const copy = duplicateCareer(original, [original]);
+
+    expect(copy.name).toBe('A'.repeat(57) + ' (Copy)');
   });
 });

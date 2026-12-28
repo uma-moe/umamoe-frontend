@@ -44,6 +44,7 @@
     deckOptions: ComponentProps<typeof LibraryDetails>['deckOptions'];
     onNew: (category: PresetItem['kind']) => void;
     onEdit: (item: LibraryItem) => void;
+    onDuplicate: (item: SetupUmaRecord) => void;
     onUse: (item: SetupUmaRecord) => void;
     onStart: (item: PresetItem) => void;
     onDelete: (item: LibraryItem) => void;
@@ -60,6 +61,7 @@
     deckOptions,
     onNew,
     onEdit,
+    onDuplicate,
     onUse,
     onStart,
     onDelete
@@ -475,6 +477,13 @@
                 title="Edit career"
                 icon="edit"
                 onclick={() => onEdit(item)}
+              />
+              <IconButton
+                size="sm"
+                label={'Duplicate ' + name}
+                title="Duplicate career"
+                icon="copy"
+                onclick={() => onDuplicate(plan)}
               />
               <Button
                 size="sm"

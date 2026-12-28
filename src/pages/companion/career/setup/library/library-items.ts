@@ -2,6 +2,7 @@ import { skillTier, skillPrioritySummary } from '@/lib/game-data/skills/skill-pr
 import type { SupportCardPickerOption } from '@/components/pickers/picker-types';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import type { GameRegion } from '../../../companion-live-state';
+import { CAREER_PLAN_NAME_MAX_LENGTH } from '../../career-plan-repository';
 import { careerStyleLabel, deckTypeSummary } from '../career-setup-state';
 import { skillListLabel } from '../run-priorities';
 import {
@@ -86,6 +87,39 @@ export function linkPreset(item: PresetItem): Partial<SetupUmaRecord> {
     case 'schedules':
       return { schedule: linked };
   }
+}
+
+// Account plans are matched by name, so a copy that reuses one would overwrite that career's plan.
+function availableCopyName(name: string, careers: readonly SetupUmaRecord[]): string {
+  const base = name.trim().replace(/ \(Copy(?: \d+)?\)$/, '');
+  const existing = new Set(careers.map((career) => career.name));
+  let suffix = ' (Copy)';
+  let candidate = '';
+  let index = 2;
+
+  do {
+    candidate = base.slice(0, CAREER_PLAN_NAME_MAX_LENGTH - suffix.length).trimEnd() + suffix;
+    suffix = ` (Copy ${index++})`;
+  } while (existing.has(candidate));
+
+  return candidate;
+}
+
+export function duplicateCareer(
+  plan: SetupUmaRecord,
+  careers: readonly SetupUmaRecord[]
+): SetupUmaRecord {
+  return {
+    ...plan,
+    id: createSetupId('uma'),
+    name: availableCopyName(plan.name, careers),
+    remotePlanId: null,
+    remoteAccountId: undefined,
+    visibility: 'private',
+    shareId: null,
+    sharePath: null,
+    updatedAt: new Date().toISOString()
+  };
 }
 
 export function newPreset(kind: PresetItem['kind'], region: GameRegion): PresetItem {

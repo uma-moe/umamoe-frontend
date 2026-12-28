@@ -51,22 +51,13 @@ describe('companionRepository', () => {
     });
   });
 
-  it('targets companion ingest endpoints with account_id query param', async () => {
+  it('sends a heartbeat for an account', async () => {
     const { companionRepository } = await import('./companion-repository');
 
     await companionRepository.heartbeat('987654');
     expect(request).toHaveBeenLastCalledWith('/ingest/companion/heartbeat?account_id=987654', {
       method: 'POST',
       body: {}
-    });
-
-    await companionRepository.postIngestTest('/ingest/training-run', '987654', {
-      scenario_id: 2,
-      run_mode: 'independent'
-    });
-    expect(request).toHaveBeenLastCalledWith('/ingest/training-run?account_id=987654', {
-      method: 'POST',
-      body: { scenario_id: 2, run_mode: 'independent' }
     });
   });
 
@@ -97,7 +88,7 @@ describe('companionRepository', () => {
     });
   });
 
-  it('calls companion session management endpoints and batch ingest with companion token', async () => {
+  it('calls companion session management endpoints', async () => {
     const { companionRepository } = await import('./companion-repository');
 
     await companionRepository.listSessions();
@@ -125,42 +116,6 @@ describe('companionRepository', () => {
     expect(request).toHaveBeenLastCalledWith('/api/v4/companion/sessions', {
       method: 'DELETE'
     });
-
-    const { postIngestBatchDirect } = await import('./companion-batch-client');
-    const fetcher = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            status: 'ok',
-            total: 1,
-            succeeded: 1,
-            skipped: 0,
-            failed: 0,
-            results: [{ index: 0, type: 'profile', ok: true, status: 200 }]
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )
-    );
-
-    const batchRes = await postIngestBatchDirect(
-      [{ type: 'profile', payload: { trainer_name: 'Gold Ship' } }],
-      '280420104509',
-      {
-        companionToken: 'uma_cmp_testtoken',
-        fetcher
-      }
-    );
-
-    expect(batchRes.succeeded).toBe(1);
-    expect(fetcher).toHaveBeenCalledWith(
-      '/ingest/batch?account_id=280420104509',
-      expect.objectContaining({
-        method: 'POST',
-        headers: expect.objectContaining({
-          'X-Companion-Token': 'uma_cmp_testtoken'
-        })
-      })
-    );
   });
 
   it('calls companion replay list and delete endpoints with filters and encoded ids', async () => {
