@@ -158,8 +158,9 @@
         {/if}
         {#if preset}
           <p>
-            Select a learned skill to switch between {skillTier.needed} and {skillTier.nice}. Both
-            count equally toward a better roll. Select another eligible spark to add it to {skillTier.needed}.
+            Select a learned skill to switch between {skillTier.needed} and {skillTier.nice}. More
+            {skillTier.needed} sparks always make a better roll, and {skillTier.nice} sparks break ties.
+            Select another eligible spark to add it to {skillTier.needed}.
           </p>
         {/if}
       </InspectPopover>

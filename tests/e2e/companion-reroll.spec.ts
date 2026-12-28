@@ -28,7 +28,7 @@ test('compares kept and new skill stars and separates the next roll from lineage
   const verdict = page.locator('.verdict-strip');
   await expect(verdict).toContainText('2/4 Core');
   await expect(verdict).toContainText('3/7 Good');
-  await expect(verdict).toContainText('for more Core + Good sparks');
+  await expect(verdict).toContainText('for a better Core + Good roll');
   const initialChance = await verdict.locator('.verdict-pct').innerText();
   expect(initialChance).not.toBe('0%');
 
@@ -53,6 +53,17 @@ test('compares kept and new skill stars and separates the next roll from lineage
   await expect(table.getByRole('columnheader', { name: 'New', exact: true })).toHaveCount(0);
   await expect(table.getByRole('columnheader', { name: 'Now', exact: true })).toBeVisible();
   await expect(row.locator('td')).toHaveText(['-', '29%', '4/6', '2★', '1★']);
+});
+
+test('needs only the Core sparks for a better roll once the missing spark is Core', async ({
+  page
+}) => {
+  const chance = page.locator('.verdict-strip .verdict-pct');
+  await expect(chance).toHaveText('0.03%');
+
+  await page.getByRole('button', { name: "Move Playtime's Over! to Core" }).click();
+
+  await expect(chance).toHaveText('1.7%');
 });
 
 test('keeps the reroll comparison at readable scale when the list and history expand', async ({

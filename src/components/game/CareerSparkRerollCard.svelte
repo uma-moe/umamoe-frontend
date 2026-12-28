@@ -27,6 +27,7 @@
   import type { MasterFactorEntry } from '@/pages/companion/career/local-master';
   import {
     compareFactorRolls,
+    compareTargetHits,
     computeSparkRerollOdds,
     formatSparkOneInN,
     formatSparkPct,
@@ -52,7 +53,7 @@
     ACTIVE_SPARK_PRESET_STORAGE_KEY,
     ACTIVE_SPARK_PRESET_UPDATED_EVENT,
     createDummySparkPresetProvider,
-    deriveWantedWhiteKeysFromPreset,
+    deriveWhiteTargetsFromPreset,
     evaluateRollAcrossPresets,
     GENERAL_SPARK_PRESET,
     iconForSparkCandidate,
@@ -226,33 +227,47 @@
   );
 
   const hasCustomTargets = $derived(customNeededKeys.size > 0 || customNiceKeys.size > 0);
-  const effectiveWantedWhiteKeys = $derived.by(() => {
-    const keys = new Set<string>();
+  const whiteTargets = $derived.by(() => {
+    const wanted = new Set<string>();
+    const good = new Set<string>();
+
     if (isPresetMode) {
-      const fromPreset = deriveWantedWhiteKeysFromPreset({
+      const fromPreset = deriveWhiteTargetsFromPreset({
         preset: activePreset,
         scenarioId: factors.scenario_id,
         candidates: preOdds.whiteCandidates,
         skillsCatalog
       });
-      for (const k of fromPreset) {
-        if (!customRemovedKeys.has(k) && !customAvoidKeys.has(k)) {
-          keys.add(k);
-        }
+
+      for (const key of fromPreset.wantedWhiteKeys) {
+        if (customRemovedKeys.has(key) || customAvoidKeys.has(key)) continue;
+
+        wanted.add(key);
+        if (fromPreset.goodWhiteKeys.has(key)) good.add(key);
       }
     }
-    for (const key of customNeededKeys) keys.add(key);
-    for (const key of customNiceKeys) keys.add(key);
 
-    return keys;
+    for (const key of customNeededKeys) {
+      wanted.add(key);
+      good.delete(key);
+    }
+
+    for (const key of customNiceKeys) {
+      wanted.add(key);
+      good.add(key);
+    }
+
+    return { wanted, good };
   });
+  const effectiveWantedWhiteKeys = $derived(whiteTargets.wanted);
 
   const effectiveTargets = $derived<SparkRerollTargets>({
     priority: isPresetMode ? 'whites' : priority,
     loopRole: 'none',
     wantedBlueStats,
     wantedPinkKeys,
-    wantedWhiteKeys: effectiveWantedWhiteKeys
+    wantedWhiteKeys: effectiveWantedWhiteKeys,
+    goodWhiteKeys: whiteTargets.good
   });
 
   const odds = $derived(
@@ -631,10 +646,11 @@
   });
 
   const hasActiveTargets = $derived(eligibleTargetCount > 0);
+  const betterTargetsLabel = `a better ${targetTierLabel} roll`;
 
   const headlineBeatOneRollPct = $derived(
     hasActiveTargets
-      ? odds.moreNeededOneRollPct
+      ? odds.betterTargetsOneRollPct
       : comparison
         ? odds.bestBetterOneRollPct
         : odds.betterOverallPct
@@ -642,7 +658,7 @@
 
   const headlineBeatRemainingPct = $derived(
     hasActiveTargets
-      ? odds.moreNeededRemainingPct
+      ? odds.betterTargetsRemainingPct
       : comparison
         ? odds.bestBetterRemainingPct
         : odds.rerollsRemaining > 1
@@ -687,10 +703,11 @@
     if (!comparison) return null;
     if (!hasActiveTargets) return comparison.winner;
 
-    const { candidateWhiteHits, currentWhiteHits } = odds.loopTargets;
-    if (candidateWhiteHits === currentWhiteHits) return comparison.winner;
+    const { candidateTargetHits, currentTargetHits } = odds.loopTargets;
+    const hitDifference = compareTargetHits(candidateTargetHits, currentTargetHits);
+    if (hitDifference === 0) return comparison.winner;
 
-    return candidateWhiteHits > currentWhiteHits ? 'reroll' : 'original';
+    return hitDifference > 0 ? 'reroll' : 'original';
   });
 
   const comparePickLabel = $derived.by(() => {
@@ -793,9 +810,9 @@
   const chartBeatInfo = $derived.by(() => {
     if (effectiveChartMetric === 'targets') {
       return {
-        thresholdLabel: `${activeChartBestVal + 1}+ ${targetTierLabel}`,
-        beatOnePct: odds.moreNeededOneRollPct,
-        beatRemPct: odds.moreNeededRemainingPct
+        thresholdLabel: betterTargetsLabel,
+        beatOnePct: odds.betterTargetsOneRollPct,
+        beatRemPct: odds.betterTargetsRemainingPct
       };
     }
 
@@ -1292,7 +1309,7 @@
         {:else}
           <span class="verdict-text">
             <strong class="verdict-pct">{formatSparkPct(headlineBeatOneRollPct)}</strong>
-            {hasActiveTargets ? `for more ${targetTierLabel} sparks` : 'for a better roll'} next try
+            for {hasActiveTargets ? betterTargetsLabel : 'a better roll'} next try
             {#if odds.rerollsRemaining > 1}
               <span class="remaining">
                 ({formatSparkPct(headlineBeatRemainingPct)} in {odds.rerollsRemaining} tries)
