@@ -155,7 +155,7 @@ test('deleting a cloud replay requires confirmation and leaves the local recordi
 test('sharing a cloud race copies the revocable viewer URL and Private removes the link', async ({
   page
 }) => {
-  const shareId = 'Qr12AS45ZX36po97';
+  const shareId = cloudRace.replay_id;
   const writes: unknown[] = [];
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -183,7 +183,7 @@ test('sharing a cloud race copies the revocable viewer URL and Private removes t
   const share = row.getByRole('button', { name: /^Share / });
   const access = row.getByRole('button', { name: /^Visibility for / });
   await share.click();
-  await page.getByRole('button', { name: 'Create and copy link' }).click();
+  await page.getByRole('button', { name: 'Save and copy link' }).click();
 
   await expect(access).toHaveAccessibleName(/Unlisted/);
   const viewerUrl = new URL('/replays/' + shareId, page.url()).href;

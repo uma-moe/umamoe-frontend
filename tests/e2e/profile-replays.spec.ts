@@ -233,7 +233,8 @@ test('filtering a paged replay list includes older uploads and carries the sourc
     const source = params.get('race_kind');
     const offset = Number(params.get('offset'));
     requests.push((source ?? 'all') + '/' + offset);
-    if (source === 'team_stadium') {
+    if (source === 'team_stadium') return route.fulfill({ json: [] });
+    if (source === 'tt') {
       return route.fulfill({
         json: [
           {
@@ -279,7 +280,13 @@ test('filtering a paged replay list includes older uploads and carries the sourc
   await expect(
     page.getByRole('button', { name: 'Open replay for Room Match #0', exact: true })
   ).toBeVisible();
-  expect(requests.sort()).toEqual(['all/0', 'team_stadium/0', 'team_trials/0', 'team_trials/24']);
+  expect(requests.sort()).toEqual([
+    'all/0',
+    'team_stadium/0',
+    'team_trials/0',
+    'team_trials/24',
+    'tt/0'
+  ]);
 });
 
 test('an unavailable recording keeps the source, search and sort', async ({ page }) => {

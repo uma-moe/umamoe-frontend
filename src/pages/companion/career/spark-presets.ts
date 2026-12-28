@@ -768,38 +768,49 @@ export function matchPresetSkillToCandidate(
   return null;
 }
 
-export function deriveWantedWhiteKeysFromPreset(params: {
+/** Lists every wanted white spark. `goodWhiteKeys` is the part of them that is Good, not Core. */
+export function deriveWhiteTargetsFromPreset(params: {
   preset: SparkSkillPreset;
   scenarioId: number;
   candidates: readonly SparkWhiteCandidate[];
   skillsCatalog?: ReadonlyMap<number, SkillData>;
-}): Set<string> {
+}): { wantedWhiteKeys: Set<string>; goodWhiteKeys: Set<string> } {
   const { preset, scenarioId, candidates, skillsCatalog } = params;
-  const keys = new Set<string>();
 
-  for (const skillId of [...preset.skill_ids, ...preset.nice_skill_ids]) {
+  function targetKeyForSkill(skillId: number): string | null {
     const matched = matchPresetSkillToCandidate(skillId, candidates, skillsCatalog);
-    if (matched) {
-      keys.add(matched.key);
-      continue;
-    }
+    if (matched) return matched.key;
+
     const meta = resolvePresetSkillMeta(skillId, skillsCatalog);
     if (!meta.name.startsWith('Skill ')) {
-      keys.add(`skill:${normalizeLoopSkillName(stripPlusSuffix(meta.name))}`);
-    } else {
-      const base = Math.floor(skillId / 10);
-      if (base > 0) keys.add(`skill:${base}`);
+      return `skill:${normalizeLoopSkillName(stripPlusSuffix(meta.name))}`;
     }
+
+    const base = Math.floor(skillId / 10);
+    return base > 0 ? `skill:${base}` : null;
+  }
+
+  const coreKeys = new Set<string>();
+  for (const skillId of preset.skill_ids) {
+    const key = targetKeyForSkill(skillId);
+    if (key) coreKeys.add(key);
   }
 
   for (const sparkBase of preset.spark_bases) {
     const scen = SCENARIO_SPARK_BASE_BY_ID.get(sparkBase);
     if (scen && scen.scenarioId === scenarioId) {
-      keys.add('scenario');
+      coreKeys.add('scenario');
     }
   }
 
-  return keys;
+  // A list can hold the same skill as Core and Good. Core wins.
+  const goodWhiteKeys = new Set<string>();
+  for (const skillId of preset.nice_skill_ids) {
+    const key = targetKeyForSkill(skillId);
+    if (key && !coreKeys.has(key)) goodWhiteKeys.add(key);
+  }
+
+  return { wantedWhiteKeys: new Set([...coreKeys, ...goodWhiteKeys]), goodWhiteKeys };
 }
 
 function rollWhiteMatchesSkillId(

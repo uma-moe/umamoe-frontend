@@ -12,7 +12,7 @@ import {
   createDummySparkPresetProvider,
   createPresetSkillLookup,
   decodeSparkPresetCode,
-  deriveWantedWhiteKeysFromPreset,
+  deriveWhiteTargetsFromPreset,
   DUMMY_SPARK_PRESETS,
   encodeSparkPresetCode,
   GENERAL_SPARK_PRESET,
@@ -29,7 +29,8 @@ describe('skill list rerolls', () => {
     [
       200352,
       { skill_id: 200352, name: 'Straightaway Adept', rarity: 1, icon: 'utx_ico_skill_20011' }
-    ]
+    ],
+    [200462, { skill_id: 200462, name: 'Homestretch Haste', rarity: 1, icon: '' }]
   ]);
   const targets: SparkRerollTargets = {
     priority: 'whites',
@@ -37,7 +38,14 @@ describe('skill list rerolls', () => {
     wantedPinkKeys: new Set()
   };
 
-  function oddsForList(current: number[], candidate: number[] = []) {
+  const skillList = {
+    ...GENERAL_SPARK_PRESET,
+    skill_ids: [200352],
+    nice_skill_ids: [200332],
+    avoid_skill_ids: [200462]
+  };
+
+  function oddsForList(current: number[], candidate: number[] = [], preset = skillList) {
     const factors = {
       ...SAMPLE_CAREER_FACTORS,
       skill_ids: [200331, 200352, 200462],
@@ -47,13 +55,8 @@ describe('skill list rerolls', () => {
     };
     const run = { factors, factorsCatalog: SAMPLE_FACTORS_CATALOG, skillsCatalog };
     const available = computeSparkRerollOdds({ ...run, targets });
-    const wantedWhiteKeys = deriveWantedWhiteKeysFromPreset({
-      preset: {
-        ...GENERAL_SPARK_PRESET,
-        skill_ids: [200352],
-        nice_skill_ids: [200332],
-        avoid_skill_ids: [200462]
-      },
+    const whiteTargets = deriveWhiteTargetsFromPreset({
+      preset,
       scenarioId: factors.scenario_id,
       candidates: available.whiteCandidates,
       skillsCatalog
@@ -61,35 +64,55 @@ describe('skill list rerolls', () => {
 
     return computeSparkRerollOdds({
       ...run,
-      targets: { ...targets, wantedWhiteKeys },
+      targets: { ...targets, ...whiteTargets },
       preferTargetCount: true
     });
   }
 
-  it.each([
-    ['Core', 2003502],
-    ['Good', 2003302]
-  ] as const)('beating a single %s hit requires both the 20% and 40% sparks', (_, hit) => {
-    const odds = oddsForList([hit, 2004602]);
+  it('needs only the missing 20% Core to beat a roll with a Good spark', () => {
+    const odds = oddsForList([2003302, 2004602]);
 
-    expect(odds.loopTargets.selectedWhiteCount).toBe(2);
-    expect(odds.loopTargets.currentWhiteHits).toBe(1);
-    expect(odds.moreNeededOneRollPct).toBe(8);
-    expect(odds.moreNeededRemainingPct).toBe(15.4);
+    expect(odds.loopTargets.currentTargetHits).toEqual({ core: 0, good: 1 });
+    expect(odds.betterTargetsOneRollPct).toBe(20);
+    expect(odds.betterTargetsRemainingPct).toBe(36);
+  });
+
+  it('needs the 20% Core again plus the missing 40% Good once every Core rolled', () => {
+    const odds = oddsForList([2003502, 2004602]);
+
+    expect(odds.loopTargets.currentTargetHits).toEqual({ core: 1, good: 0 });
+    expect(odds.betterTargetsOneRollPct).toBe(8);
+    expect(odds.betterTargetsRemainingPct).toBe(15.4);
+  });
+
+  it('keeps one Core over several Good sparks', () => {
+    const twoGoodSkills = { ...skillList, nice_skill_ids: [200332, 200462], avoid_skill_ids: [] };
+
+    const odds = oddsForList([2003502], [2003302, 2004602], twoGoodSkills);
+
+    expect(odds.loopTargets.candidateTargetHits).toEqual({ core: 0, good: 2 });
+    expect(odds.bestRollSource).toBe('original');
+    expect(odds.betterTargetsOneRollPct).toBe(10.4);
+  });
+
+  it('counts a skill on both lists as Core', () => {
+    const odds = oddsForList([2003302], [], { ...skillList, skill_ids: [200332, 200352] });
+
+    expect(odds.loopTargets.currentTargetHits).toEqual({ core: 1, good: 0 });
   });
 
   it('counts either target as an improvement when only a Skip spark rolled', () => {
     const odds = oddsForList([2004602]);
 
     expect(odds.loopTargets.currentWhiteHits).toBe(0);
-    expect(odds.moreNeededOneRollPct).toBe(52);
+    expect(odds.betterTargetsOneRollPct).toBe(52);
   });
 
-  it('compares against the roll with more targets even if the other has more stars', () => {
+  it('compares against the roll with better targets even if the other has more stars', () => {
     const odds = oddsForList([103, 3202, 2003302, 2004602], [401, 2003302, 2003502]);
 
     expect(odds.bestRollSource).toBe('candidate');
-    expect(odds.moreNeededOneRollPct).toBe(0);
+    expect(odds.betterTargetsOneRollPct).toBe(0);
   });
 });
 
@@ -144,7 +167,7 @@ describe('spark-presets UMAMOE1 codec and dummy provider', () => {
     const nimble = matchPresetSkillToCandidate(200492, odds.whiteCandidates);
     expect(nimble?.name).toBe('Nimble Navigator');
 
-    const wanted = deriveWantedWhiteKeysFromPreset({
+    const { wantedWhiteKeys: wanted } = deriveWhiteTargetsFromPreset({
       preset: lateLadder,
       scenarioId: SAMPLE_CAREER_FACTORS.scenario_id,
       candidates: odds.whiteCandidates

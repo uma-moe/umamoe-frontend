@@ -20,6 +20,21 @@
   min-width: 0;
 }
 
+.top-modes {
+  margin-left: auto;
+}
+
+@media (max-width: 767px) {
+  .top {
+    flex-wrap: wrap;
+  }
+
+  .top-modes {
+    order: 1;
+    width: 100%;
+  }
+}
+
 .top h2 {
   margin: 0;
   font-size: 14px;

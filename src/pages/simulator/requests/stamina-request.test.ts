@@ -155,6 +155,17 @@ describe('stamina request', () => {
     ]);
   });
 
+  it('sends what has to happen to her only when something does', () => {
+    expect(buildStaminaRequest(baseForm())).not.toHaveProperty('forced_modes');
+    expect(buildStaminaRequest({ ...baseForm(), forcedModes: {} })).not.toHaveProperty(
+      'forced_modes'
+    );
+    expect(
+      buildStaminaRequest({ ...baseForm(), forcedModes: { rushed: true, spot_struggle: false } })
+        .forced_modes
+    ).toEqual({ rushed: true, spot_struggle: false });
+  });
+
   it('asks for sampled races within the limit', () => {
     expect(Object.hasOwn(buildStaminaRequest(baseForm()), 'samples')).toBe(false);
     expect(buildStaminaRequest({ ...baseForm(), samples: 200 }).samples).toBe(200);

@@ -261,6 +261,13 @@ export interface SparkRerollTargets {
   wantedBlueStats: ReadonlySet<number>;
   wantedPinkKeys: ReadonlySet<PinkAptitudeKey>;
   wantedWhiteKeys?: ReadonlySet<string>;
+  /** Subset of `wantedWhiteKeys` that only breaks ties. The other wanted sparks are Core. */
+  goodWhiteKeys?: ReadonlySet<string>;
+}
+
+export interface SparkTargetHits {
+  core: number;
+  good: number;
 }
 
 export interface SparkWhiteCandidate {
@@ -286,6 +293,8 @@ export interface SparkLoopTargetStats {
   hasAnyTarget: boolean;
   currentWhiteHits: number;
   candidateWhiteHits: number;
+  currentTargetHits: SparkTargetHits;
+  candidateTargetHits: SparkTargetHits;
   allWhitesOneRollPct: number;
   anyWhiteOneRollPct: number;
   blueTargetOneRollPct: number;
@@ -390,8 +399,8 @@ export interface SparkRerollOddsResult {
   neededTargetBuckets: SparkWhiteCountBucket[];
   lineage: ReturnType<typeof sparkLineage>;
   expectedNeededHits: number;
-  moreNeededOneRollPct: number;
-  moreNeededRemainingPct: number;
+  betterTargetsOneRollPct: number;
+  betterTargetsRemainingPct: number;
   rollQualityBuckets: SparkRollQualityBucket[];
   currentRarity: SparkRollRarityMetrics;
   candidateRarity: SparkRollRarityMetrics | null;
@@ -2095,6 +2104,21 @@ function buildWhiteScoreDistribution(params: {
   return out;
 }
 
+/** Positive when `a` is the better roll. No number of Good sparks makes up for a missing Core. */
+export function compareTargetHits(a: SparkTargetHits, b: SparkTargetHits): number {
+  return a.core - b.core || a.good - b.good;
+}
+
+function hitCountDistribution(candidates: readonly SparkWhiteCandidate[]): Float64Array {
+  return whiteCountDistribution(
+    candidates.map((candidate) => Math.max(0, Math.min(1, candidate.procPct / 100)))
+  );
+}
+
+function chanceOfMoreHits(distribution: Float64Array, hits: number): number {
+  return distribution.subarray(hits + 1).reduce((sum, probability) => sum + probability, 0);
+}
+
 function targetPercentage(probability: number) {
   const percent = probability * 100;
   return percent < 0.1 ? percent : Math.round(percent * 10) / 10;
@@ -3029,13 +3053,23 @@ export function computeSparkRerollOdds(params: {
     whiteCandidateMatchesTargetKey(candidate, wantedWhiteSet, whiteKeyAliases)
   );
   const selectedWhiteCount = selectedCandidates.length;
-  const currentWhiteHits = selectedCandidates.filter(
-    (candidate) => candidate.rolledStars > 0
-  ).length;
-  const candidateWhiteHits = selectedCandidates.filter(
-    (candidate) => candidate.candidateStars > 0
-  ).length;
-  const hitDifference = candidateWhiteHits - currentWhiteHits;
+  const isGoodTarget = (candidate: SparkWhiteCandidate) =>
+    whiteCandidateMatchesTargetKey(candidate, targets.goodWhiteKeys, whiteKeyAliases);
+  const goodTargets = selectedCandidates.filter(isGoodTarget);
+  const coreTargets = selectedCandidates.filter((candidate) => !isGoodTarget(candidate));
+
+  function countTargetHits(stars: 'rolledStars' | 'candidateStars'): SparkTargetHits {
+    return {
+      core: coreTargets.filter((candidate) => candidate[stars] > 0).length,
+      good: goodTargets.filter((candidate) => candidate[stars] > 0).length
+    };
+  }
+
+  const currentTargetHits = countTargetHits('rolledStars');
+  const candidateTargetHits = countTargetHits('candidateStars');
+  const currentWhiteHits = currentTargetHits.core + currentTargetHits.good;
+  const candidateWhiteHits = candidateTargetHits.core + candidateTargetHits.good;
+  const hitDifference = compareTargetHits(candidateTargetHits, currentTargetHits);
 
   function chooseBestRoll(): 'original' | 'candidate' {
     if (!candidateRarity) return 'original';
@@ -3076,15 +3110,21 @@ export function computeSparkRerollOdds(params: {
   const neededCountDist =
     neededProbs.length > 0 ? whiteCountDistribution(neededProbs) : new Float64Array(0);
   const expectedNeededHits = Math.round(neededProbs.reduce((sum, p) => sum + p, 0) * 10) / 10;
-  let moreNeededOneRollProb = 0;
-  for (let k = activeWhiteTargetHits + 1; k < neededCountDist.length; k += 1) {
-    moreNeededOneRollProb += neededCountDist[k] ?? 0;
-  }
-  moreNeededOneRollProb = Math.max(0, Math.min(1, moreNeededOneRollProb));
-  const moreNeededOneRollPct = targetPercentage(moreNeededOneRollProb);
-  const moreNeededRemainingPct =
+
+  const bestTargetHits = bestRollSource === 'candidate' ? candidateTargetHits : currentTargetHits;
+  const coreHitDist = hitCountDistribution(coreTargets);
+  const goodHitDist = hitCountDistribution(goodTargets);
+  const moreCoreProb = chanceOfMoreHits(coreHitDist, bestTargetHits.core);
+  const sameCoreProb = coreHitDist[bestTargetHits.core] ?? 0;
+  const moreGoodProb = chanceOfMoreHits(goodHitDist, bestTargetHits.good);
+  const betterTargetsOneRollProb = Math.max(
+    0,
+    Math.min(1, moreCoreProb + sameCoreProb * moreGoodProb)
+  );
+  const betterTargetsOneRollPct = targetPercentage(betterTargetsOneRollProb);
+  const betterTargetsRemainingPct =
     rerollsRemaining > 0
-      ? targetPercentage(-Math.expm1(rerollsRemaining * Math.log1p(-moreNeededOneRollProb)))
+      ? targetPercentage(-Math.expm1(rerollsRemaining * Math.log1p(-betterTargetsOneRollProb)))
       : 0;
   const neededTargetBuckets: SparkWhiteCountBucket[] = (() => {
     if (selectedCandidates.length === 0 || neededCountDist.length === 0) return [];
@@ -3152,6 +3192,8 @@ export function computeSparkRerollOdds(params: {
     hasAnyTarget,
     currentWhiteHits,
     candidateWhiteHits,
+    currentTargetHits,
+    candidateTargetHits,
     allWhitesOneRollPct: selectedWhiteCount > 0 ? Math.round(allWhitesProb * 1000) / 10 : 100,
     anyWhiteOneRollPct: selectedWhiteCount > 0 ? Math.round(anyWhiteProb * 1000) / 10 : 100,
     blueTargetOneRollPct: Math.round(blueTargetProb * 1000) / 10,
@@ -3371,8 +3413,8 @@ export function computeSparkRerollOdds(params: {
     neededTargetBuckets,
     lineage,
     expectedNeededHits,
-    moreNeededOneRollPct,
-    moreNeededRemainingPct,
+    betterTargetsOneRollPct,
+    betterTargetsRemainingPct,
     rollQualityBuckets,
     currentRarity,
     candidateRarity,
