@@ -342,7 +342,7 @@ test('share a run summary from Profile Runs, copy its unlisted link and retry a 
     updates.push(body);
     if (updates.length === 2) return route.fulfill({ status: 409, json: {} });
 
-    return route.fulfill({ json: { run_id: 'demo', ...body, share_id: 'shared-demo' } });
+    return route.fulfill({ json: { run_id: 'demo', ...body, share_id: 'demo' } });
   });
 
   await page.goto(trainer + '/runs');
@@ -359,9 +359,9 @@ test('share a run summary from Profile Runs, copy its unlisted link and retry a 
   await expect(dialog).toHaveAccessibleName(/^Share .*run/i);
   await expect(trainerOption).not.toBeChecked();
   await expect(historyOption).not.toBeChecked();
-  await dialog.getByRole('button', { name: 'Create and copy link' }).click();
+  await dialog.getByRole('button', { name: 'Save and copy link' }).click();
 
-  const url = new URL('/run/shared-demo', page.url()).href;
+  const url = new URL('/run/demo', page.url()).href;
   const clipboard = () => page.evaluate(() => sessionStorage.getItem('copied'));
   await expect.poll(clipboard).toBe(url);
   await expect(visibility).toBeVisible();

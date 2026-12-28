@@ -9,7 +9,7 @@ const entry = {
   race_id: 22,
   recorded_at: '2026-12-15T12:00:00Z'
 };
-const shareId = 'Qr12AS45ZX36po97';
+const shareId = entry.replay_id;
 const path = '/profile/' + accountId + '/replays';
 
 test.beforeEach(async ({ page }) => {
@@ -65,7 +65,7 @@ test('share creates one link, copy reuses it and Private revokes access', async 
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(writes).toHaveLength(0);
   await share.click();
-  await page.getByRole('button', { name: 'Create and copy link' }).click();
+  await page.getByRole('button', { name: 'Save and copy link' }).click();
 
   await expect(access).toHaveAccessibleName(/Unlisted/);
   await expect.poll(clipboard).toBe(link);
