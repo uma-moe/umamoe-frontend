@@ -1,5 +1,6 @@
 import type { ForcedModes } from '../../../requests/stamina-request';
 import type { StaminaResult } from '../../../simulator-repository';
+import { raceShare } from './hp-needed';
 
 /** The modes the result can rule out or have in every race. */
 export type ForcedMode = keyof ForcedModes;
@@ -56,6 +57,6 @@ export function decidingMode(result: StaminaResult | undefined): string {
   if (!most || most.gap < WORTH_SAYING) return '';
 
   const races = RACES[most.mode];
-  const percent = (share: number) => Math.round(share * 100) + '% ';
-  return percent(most.without) + races.without + ', ' + percent(most.having) + races.with;
+  const without = raceShare(most.without, 1) + ' ' + races.without;
+  return without + ', ' + raceShare(most.having, 1) + ' ' + races.with;
 }

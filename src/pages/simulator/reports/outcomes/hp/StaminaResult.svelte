@@ -35,7 +35,7 @@
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
   import { decidingMode } from './hp-forced';
   import { hpLedger } from './hp-ledger';
-  import { hpPhaseBudget, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
+  import { hpPhaseBudget, hpSpread, hpVerdict, raceShare, type HpRunner } from './hp-needed';
   import { signed, whole } from './hp-result';
   import { spurtTargets, staminaForRate, TARGET_RATE } from './hp-targets';
   import { buildHpTriggers } from './hp-triggers';
@@ -145,7 +145,7 @@
     return [
       spread.fullSpurtSpeed && reduced + spread.fullSpurtSpeed.toFixed(2) + ' m/s',
       formatRaceTime(spread.time, 2),
-      spread.rushed && 'rushed ' + Math.round((spread.rushed / spread.races) * 100) + '%'
+      spread.rushed && 'rushed ' + raceShare(spread.rushed, spread.races)
     ]
       .filter(Boolean)
       .join(', ');
@@ -334,7 +334,7 @@
     >
       <div class={'kpi-cell ' + verdict.tone}>
         <span class="kpi-label">Full spurt</span>
-        <strong class="kpi-value">{Math.round((spread.full / spread.races) * 100)}%</strong>
+        <strong class="kpi-value">{raceShare(spread.full, spread.races)}</strong>
         {#if spread.races > 1}
           <div
             class="split"
@@ -378,7 +378,7 @@
         </strong>
         <span class="kpi-sub">
           {#if deathImpact}
-            Ran out {Math.round(deathImpact.rate)}%, {Math.round(
+            Ran out {raceShare(spread.out, spread.races)}, {Math.round(
               deathImpact.remainingM.p50
             ).toLocaleString('en-US')} m left{#if deathImpact.tone === 'good'}
               <span>(minor)</span>
@@ -553,7 +553,7 @@
                 class:with-border={targets.length > 0}
               >
                 <span>
-                  Runs out in <b>{Math.round(deathImpact.rate)}%</b>
+                  Runs out in <b>{raceShare(spread.out, spread.races)}</b>
                   of races ({Math.round(deathImpact.remainingM.p50).toLocaleString('en-US')} m left)
                 </span>
                 <strong class="death-loss">

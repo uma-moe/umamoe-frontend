@@ -8,7 +8,8 @@ import {
   hpRaces,
   hpSpread,
   hpVerdict,
-  quantile
+  quantile,
+  raceShare
 } from './hp-needed';
 import { formatRecoveriesNeeded, spurtTargets, staminaForRate } from './hp-targets';
 
@@ -116,7 +117,7 @@ describe('HP spread and verdict', () => {
     const spread = hpSpread(sampled(), runner);
 
     expect(spread).toMatchObject({ races: 10, full: 8, reduced: 1, none: 1, out: 1, rushed: 2 });
-    expect(spread.deathImpact).toMatchObject({ rate: 10, tone: 'bad' });
+    expect(spread.deathImpact).toMatchObject({ tone: 'bad' });
     expect(spread.deathImpact!.remainingM.p50).toBe(40);
     expect(spread.deathImpact!.lengthsLost.p50).toBeCloseTo(2.76);
     expect(spread.finish.p10).toBeCloseTo(-13);
@@ -146,6 +147,12 @@ describe('HP spread and verdict', () => {
     expect(spread.fullSpurtSpeed).toBe(fullSpurtSpeed);
     expect(spread.spurtSpeed).toBeLessThan(fullSpurtSpeed);
     expect(spread.deathImpact!.lengthsLost.p50).toBeCloseTo((0.3 * fullSpurtSpeed) / 2.5);
+  });
+
+  it('calls it 100% only when every race went well, and 0% only when none did', () => {
+    const shares = [1000, 999, 996, 505, 3, 0].map((count) => raceShare(count, 1000));
+
+    expect(shares).toEqual(['100%', '99%', '99%', '51%', '1%', '0%']);
   });
 
   it('answers with the share of full spurts and survival', () => {
