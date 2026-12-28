@@ -14,6 +14,7 @@ const RUN_REASONS: Record<string, string> = {
   build_changed: 'the finished Uma does not match the career',
   gain_too_big: 'a turn gained more than the game can give',
   gains_unexplained: 'the stats do not match the turns',
+  official_differs: 'the Uma has other values on the official server',
   rating_wrong: 'the rating does not match the finished Uma',
   rating_unknown: 'uma.moe does not know this rating yet'
 };
