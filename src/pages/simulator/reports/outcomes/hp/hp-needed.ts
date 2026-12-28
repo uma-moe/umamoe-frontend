@@ -183,8 +183,6 @@ function quantiles(values: Array<number | undefined>): HpQuantiles | undefined {
 }
 
 export interface HpDeathImpact {
-  /** Share of races in which her HP ran out before the finish, 0 to 100. */
-  rate: number;
   /** Metres left to the finish when it ran out, among those races. */
   remainingM: HpQuantiles;
   /** Lengths those races lost against the same race with HP to spare. */
@@ -271,7 +269,7 @@ function deathImpact(
   if (lengthsLost.p50 < 0.25) tone = 'good';
   else if (lengthsLost.p50 < 1) tone = 'warn';
 
-  return { rate: (deaths.length / races.length) * 100, remainingM, lengthsLost, tone };
+  return { remainingM, lengthsLost, tone };
 }
 
 export function hpSpread(result: StaminaResult, runner: HpRunner): HpSpread {
@@ -308,8 +306,13 @@ export interface HpVerdict {
   detail: string;
 }
 
-const percentOf = (count: number, all: number) =>
-  Math.round((count / Math.max(1, all)) * 100) + '%';
+/** A share of her races in whole percent. Only none of them reads 0%, and only all of them 100%. */
+export function raceShare(count: number, races: number): string {
+  if (count <= 0) return '0%';
+  if (count >= races) return '100%';
+
+  return Math.min(99, Math.max(1, Math.round((count / races) * 100))) + '%';
+}
 
 /** Concise verdict from how she spurted and whether her HP lasted. */
 export function hpVerdict(spread: HpSpread): HpVerdict {
@@ -320,8 +323,8 @@ export function hpVerdict(spread: HpSpread): HpVerdict {
 
   return {
     tone,
-    title: 'Full spurt ' + percentOf(spread.full, spread.races),
-    detail: 'Survival ' + percentOf(spread.races - spread.out, spread.races)
+    title: 'Full spurt ' + raceShare(spread.full, spread.races),
+    detail: 'Survival ' + raceShare(spread.races - spread.out, spread.races)
   };
 }
 
